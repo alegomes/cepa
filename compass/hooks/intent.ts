@@ -1,6 +1,7 @@
 // Reads the YAML subset that `cepa-intent` writes to `.claude/session-intent`.
 // The writer is unique (common/bin/cepa-intent) and only emits `key: "value"`,
-// `step: N` and the `plan:` list of quoted items; `history:` is ignored.
+// `step: N`, the `plan:` list of quoted items and the `deviations:` list of maps
+// (only the count and the last `text:` are kept); `history:` is ignored.
 // The old keys (proposito, para_quando, plano, passo, ...) are still read.
 
 export type Intent = {
@@ -11,6 +12,8 @@ export type Intent = {
   stepSince: string
   sessionId: string
   openedAt: string
+  deviations: number
+  lastDeviation: string
 }
 
 const unquote = (raw: string): string => {
@@ -29,9 +32,22 @@ export const parseIntent = (text: string): Intent | null => {
   const fields: Record<string, string> = {}
   const plan: string[] = []
   let block = ''
+  let deviations = 0
+  let lastDeviation = ''
+  const deviationText = (body: string) => {
+    if (body.startsWith('text:')) lastDeviation = unquote(body.slice(5))
+  }
   for (const line of text.split('\n')) {
     if (line.startsWith('  - ')) {
       if (block === 'plan' || block === 'plano') plan.push(unquote(line.slice(4)))
+      if (block === 'deviations') {
+        deviations += 1
+        deviationText(line.slice(4).trim())
+      }
+      continue
+    }
+    if (block === 'deviations' && line.startsWith('    ')) {
+      deviationText(line.trim())
       continue
     }
     if (line.startsWith(' ') || line.trim() === '') continue
@@ -50,6 +66,8 @@ export const parseIntent = (text: string): Intent | null => {
     stepSince: fields.step_since ?? fields.passo_desde ?? '',
     sessionId: fields.session_id ?? '',
     openedAt: fields.opened_at ?? fields.aberto_em ?? '',
+    deviations,
+    lastDeviation,
   }
 }
 

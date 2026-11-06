@@ -39,6 +39,7 @@ const gate = atom({ plugin: 'compass', key: 'gate' } as const, null)
 const END_SOUND = 'sons/fim.wav'
 
 let previousStep = 0
+let previousIntentDeviations = -1
 let previousDeviations = -1
 let previousRun: Run | null = null
 // Path of the most recent `.jsonl`, found every 30 s along with the queues.
@@ -58,11 +59,18 @@ async function reread($: EngineInterface) {
   if (fresh === (await read($, intentText))) return
   await update($, intentText, () => fresh)
   const intent = fresh === null ? null : parseIntent(fresh)
+  // Every stage of the session's life shows up as a toast: intent recorded,
+  // step advanced, plan fulfilled and each deviation the agent recorded.
+  if (intent && previousStep === 0 && previousIntentDeviations >= 0) $.ui.toast(`Intenção gravada: ${intent.purpose}`)
   if (intent && previousStep > 0 && intent.step !== previousStep) {
     const name = intent.plan[intent.step - 1]
-    $.ui.toast(name ? `Passo ${intent.step}: ${name}` : 'Plano cumprido')
+    $.ui.toast(name ? `Passo ${intent.step}: ${name}` : 'Objetivo da sessão alcançado. Nova intenção, nova sessão.')
+  }
+  if (intent && previousIntentDeviations >= 0 && intent.deviations > previousIntentDeviations) {
+    $.ui.toast(`Desvio do objetivo: ${intent.lastDeviation}`, { timeoutMs: 8000 })
   }
   previousStep = intent?.step ?? 0
+  previousIntentDeviations = intent?.deviations ?? 0
 }
 
 async function rereadMode($: EngineInterface) {
@@ -387,8 +395,8 @@ export const register: Register = on => {
             'Sessão',
             'sem intenção',
             <Box flexDirection="column" marginTop={1}>
-              <Text dimColor>Esta sessão ainda não tem intenção gravada.</Text>
-              <Text dimColor>Grave com cepa-intent write.</Text>
+              <Text color="yellow">Esta sessão ainda não tem intenção gravada.</Text>
+              <Text dimColor>O agente pergunta a intenção antes de qualquer trabalho.</Text>
             </Box>,
           )}
           {modeLevel}
@@ -437,9 +445,18 @@ export const register: Register = on => {
                 return <Text>○ {name}</Text>
               })}
             </Box>
+            {intent.deviations > 0 && (
+              <Box flexDirection="column" marginTop={1}>
+                <Text color="yellow">
+                  {intent.deviations === 1 ? '1 desvio do objetivo' : `${intent.deviations} desvios do objetivo`}
+                </Text>
+                {intent.lastDeviation !== '' && <Text dimColor wrap="truncate-end">último: {intent.lastDeviation}</Text>}
+              </Box>
+            )}
             {fulfilled && (
-              <Box marginTop={1}>
-                <Text color="green">Plano cumprido. Hora de /common:wrap-up.</Text>
+              <Box flexDirection="column" marginTop={1}>
+                <Text color="green">Objetivo da sessão alcançado.</Text>
+                <Text dimColor>Nova intenção, nova sessão. Feche com /common:wrap-up.</Text>
               </Box>
             )}
           </Box>,

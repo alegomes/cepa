@@ -34,6 +34,7 @@ Usage:
     cepa-intent close             # run by /common:wrap-up: end-of-session telemetry
     cepa-intent remind "<text>" --context "<one sentence>" [--at YYYY-MM-DD]
     cepa-intent reminders         # read-only: the owner's reminders, with date
+    cepa-intent deviation "<text>"  # a request fell outside the current step
 
 Rules:
   - `step` is the step IN PROGRESS (1-based). `--step N` accepts 1..M, and M+1,
@@ -81,6 +82,13 @@ Rules:
     (fb-20261104-3, 2026-11-04: "eu disse? nem lembrava"). `--at` defaults to
     today (UTC). It only appends, atomically; it records `session` (8 chars) and
     `branch`. Telemetry: `reminder.written` (session=, no text).
+  - `deviation` (alias `desvio`) records that the owner's request of this turn
+    does not fit the current step (or arrived after the plan was fulfilled):
+    appends {at, step, text} to `deviations:` in the intent and emits
+    `intent.deviation` (passo=, passos=, cumprido=0|1, no text), which
+    /common:metrics counts. The owner asked for it on 2026-11-06: in long
+    sessions the switch of subject went unnoticed. It changes nothing else:
+    whether the request becomes a step or a new session is the owner's call.
   - `reminders` (alias `lembretes`) prints only the reminders block; `state`
     ends with the same block, in every state (the `cepa-until` run included),
     when there is at least one reminder.
@@ -349,7 +357,7 @@ def close_session(root, current):
 # and is mapped right after parsing.
 ACTIONS = {"gravar": "write", "mostrar": "show", "continuar": "continue",
            "estado": "state", "encerrar": "close",
-           "lembrar": "remind", "lembretes": "reminders"}
+           "lembrar": "remind", "lembretes": "reminders", "desvio": "deviation"}
 ACTION_NAMES = tuple(ACTIONS) + tuple(ACTIONS.values())
 
 
@@ -379,6 +387,7 @@ def main():
             "  close      what /common:wrap-up runs: end-of-session telemetry\n"
             "  remind     records an owner reminder with its date and a context sentence\n"
             "  reminders  read-only: lists the owner's reminders (state ends with them too)\n"
+            "  deviation  records that this turn's request falls outside the current step\n"
             "\n"
             "With no action, --step/--purpose/--plan edit the existing intent. A plan\n"
             "item has no ':'; with `write`, the action comes BEFORE --plan (which\n"
@@ -396,6 +405,8 @@ def main():
             ('cepa intent remind "revisitar o ADR 14" --context "spec de contratos"',
              "record an owner reminder (today's date)"),
             ("cepa intent reminders", "list the owner's reminders"),
+            ('cepa intent deviation "pediu para revisar o README"',
+             "record a request outside the current step"),
         ],
         exit_codes=[
             (0, "ok (state and close always exit 0 when called without extra options)"),
@@ -411,10 +422,12 @@ def main():
                     help="remind: the date of the reminder (default: today, UTC)")
     ap.add_argument("action", nargs="?", choices=_ActionChoices(ACTIONS.values()),
                     metavar="ACTION",
-                    help="one of write, show, continue, state, close, remind or reminders "
+                    help="one of write, show, continue, state, close, remind, reminders or "
+                         "deviation "
                          "(default: show)")
     ap.add_argument("text", nargs="?", metavar="TEXT",
-                    help="only for remind: the reminder, in the owner's words")
+                    help="only for remind and deviation: the reminder, or the request "
+                         "that falls outside the step, in a few words")
     ap.add_argument("--purpose", "--proposito", dest="purpose", metavar="TEXT",
                     help="what this session wants to deliver, in one sentence")
     ap.add_argument("--by-when", "--para-quando", dest="by_when", metavar="WHEN",
@@ -445,8 +458,8 @@ def main():
         show_state(root, current)
         return
 
-    if a.text is not None and a.action != "remind":
-        refuse("o texto posicional só vale com `remind`.")
+    if a.text is not None and a.action not in ("remind", "deviation"):
+        refuse("o texto posicional só vale com `remind` e `deviation`.")
     if a.action != "remind" and (a.context is not None or a.at is not None):
         refuse("--context e --at só valem com `remind`.")
 
@@ -480,6 +493,29 @@ def main():
         emit_event(root, "reminder.written")
         print(f"lembrete gravado ({at}): {text}")
         print(f"arquivo: {target}")
+        return
+
+    if a.action == "deviation":
+        if a.step is not None or a.purpose or a.plan or a.by_when or a.reason:
+            refuse("deviation não aceita --step/--purpose/--plan/--by-when/--reason.")
+        text = " ".join((a.text or "").split())
+        if not text:
+            refuse("deviation exige o pedido fora do passo em poucas palavras: "
+                   "`cepa-intent deviation \"<texto>\"`.")
+        if not exists:
+            refuse("não há intenção gravada; sem objetivo não há desvio. Grave a "
+                   "intenção antes (`cepa-intent write ...`).", 3)
+        d = dict(current)
+        m = len(d["plan"])
+        step = d.get("step") if isinstance(d.get("step"), int) else 1
+        d["deviations"] = list(current.get("deviations") or []) + [
+            {"at": now_utc(), "step": str(step), "text": text}]
+        write_intent(root, d)
+        emit_event(root, "intent.deviation", passo=step, passos=m,
+                   cumprido=1 if step > m else 0)
+        n = len(d["deviations"])
+        where = "depois do plano cumprido" if step > m else f"no passo {step}/{m}"
+        print(f"desvio {n} registrado {where}: {text}")
         return
 
     if a.action == "close":

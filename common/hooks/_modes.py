@@ -204,6 +204,8 @@ def read_session_mode(root):
 #                 scalars (quoted "..." or bare)
 #   plan          list of 1 to PLAN_MAX texts (`- item`)
 #   step          integer, 1-based: the step IN PROGRESS, not the last one done
+#   deviations    list of maps (at, step, text): each request the agent saw
+#                 fall outside the current step (`cepa-intent deviation`)
 #   history       list of maps (`- at: ...` and indented keys below)
 #
 # A second file in the same format, `.claude/reminders` (REMINDERS_FILE), lives
@@ -232,7 +234,7 @@ REMINDERS_FILE = ".claude/reminders"
 PLAN_MAX = 6
 
 # Keys whose value is a list of maps; any other list is a list of texts.
-_INTENT_MAP_LISTS = ("history", "reminders")
+_INTENT_MAP_LISTS = ("history", "reminders", "deviations")
 
 # Old keys -> new, at the top of the file and inside the history entries.
 _LEGACY_INTENT_KEYS = {
@@ -343,7 +345,8 @@ def read_reminders(main_root):
 # reader preserves) go after, so a future version of the format is not erased
 # by an old `cepa-intent`.
 _INTENT_ORDER = ("purpose", "by_when", "plan", "step", "step_since",
-                 "session_id", "branch", "opened_at", "summary", "history")
+                 "session_id", "branch", "opened_at", "summary", "deviations",
+                 "history")
 
 
 def _intent_quotes(value):

@@ -17,8 +17,10 @@ Along with the mode goes the session's INTENT (`.claude/session-intent`,
 written only by `cepa-intent`; design in docs/estrategia-intencao-da-sessao.md),
 capped at two lines, in one of three states:
 
-  - no recorded intent (and a session opened by `cepa`, that is, with a mode):
-    the session's first three prompts and the request to propose and record.
+  - no recorded intent (with or without a mode, as long as the turn has a
+    prompt): the session's first three prompts and the order to ASK the owner
+    for the intent before any work (the owner, 2026-11-06: "ninguém nunca me
+    pede a intenção antes de qualquer coisa").
     The prompts are the intent in the owner's voice before any deviation (path
     C4);
   - intent recorded by ANOTHER session: the date and the question "do I
@@ -27,6 +29,10 @@ capped at two lines, in one of three states:
   - this session's intent: purpose, step N/M with how many turns the cursor has
     been stalled, and the next step. The age is what gives away the cursor the
     agent forgot to advance (decision D2); the whole plan stays in whereami.
+    It also says what to do when the request falls outside the plan: say
+    "Desvio do objetivo" and record it with `cepa-intent deviation`. With the
+    plan fulfilled: tell the owner the goal was reached and that a new intent
+    belongs in a new session.
 
 A `cepa-until` run (`CEPA_UNTIL_RUN`) gets no intent at all: there the intent is
 the plan.yaml item, and a file inherited from another session would become a
@@ -44,7 +50,7 @@ A `[lembretes]` line also comes on the first turn only (and not in a `cepa-until
 run) when `.claude/reminders` in the main clone has owner reminders: it counts
 them and gives the oldest date; the list is `/common:whereami`.
 
-Never blocks anything. With no mode and no intent, it is silent.
+Never blocks anything. With no mode, no intent and no prompt, it is silent.
 """
 
 import json
@@ -222,7 +228,10 @@ def intent_lines(root, payload, has_mode):
     intent = read_intent(root)
     plan = (intent or {}).get("plan")
     if not intent or not intent.get("purpose") or not isinstance(plan, list) or not plan:
-        if not has_mode:
+        # Without a mode it used to be silent, and 38 of the 58 sessions with 15+
+        # prompts (2026-10/11 telemetry) never recorded an intent. With no mode it
+        # asks too, as long as the turn has a prompt (no prompt = nothing to ask).
+        if not has_mode and not (payload.get("prompt") or "").strip():
             return []
         prompts = first_prompts(root, payload.get("session_id"),
                                 payload.get("prompt"))
@@ -230,11 +239,14 @@ def intent_lines(root, payload, has_mode):
         return [
             "[intenção] Esta sessão ainda não tem intenção gravada. "
             f"Primeiros prompts: {listing}.",
-            "Se este prompt tem conteúdo, proponha em três linhas (propósito, para "
-            "quando, plano numerado), grave com `cepa-intent write --purpose "
-            '"..." --by-when "..." --plan "passo 1" "passo 2"`, e feche com: a '
-            "qualquer momento `/common:whereami` mostra onde estamos. Se o prompt é "
-            "trivial ou um comando de abertura, não proponha ainda.",
+            "Se este prompt pede trabalho, PERGUNTE a intenção ao dono ANTES de "
+            "qualquer outra coisa: abra a resposta com a proposta em três linhas "
+            "(propósito, para quando, plano numerado) e peça que confirme ou "
+            "corrija; não faça nada além de ler até ele responder. Com a resposta, "
+            'grave com `cepa-intent write --purpose "..." --by-when "..." --plan '
+            '"passo 1" "passo 2"` e diga: a qualquer momento `/common:whereami` '
+            "mostra onde estamos. Se o prompt é trivial ou um comando de abertura, "
+            "não pergunte ainda.",
         ]
 
     prop = cut(intent["purpose"], PURPOSE_CUT)
@@ -248,8 +260,12 @@ def intent_lines(root, payload, has_mode):
     if step > m:
         stop = cut(intent.get("by_when"), PURPOSE_CUT)
         return [f"[intenção] {prop}. Plano cumprido ({m}/{m})"
-                + (f"; ponto de parada: {stop}" if stop else "")
-                + ". Próximo: hora de /common:wrap-up."]
+                + (f"; ponto de parada: {stop}" if stop else "") + ".",
+                "Abra a resposta dizendo ao dono que o objetivo da sessão foi "
+                "alcançado e que qualquer nova intenção deve ser feita em nova "
+                "sessão; ofereça /common:wrap-up. Não comece trabalho novo aqui: um "
+                "pedido novo é desvio, registre com `cepa-intent deviation "
+                '"<pedido>"`.']
     k = turns_since(root, intent.get("step_since"))
     age = f" (há {k} turno{'s' if k != 1 else ''})" if k is not None else ""
     name = cut(plan[step - 1], STEP_CUT)
@@ -257,7 +273,10 @@ def intent_lines(root, payload, has_mode):
            else "plano cumprido: hora de /common:wrap-up")
     return [
         f"[intenção] {prop}. Passo {step}/{m}: {name}{age}. Próximo: {nxt}.",
-        f"Ao concluir o passo, rode `cepa-intent --step {step + 1}`.",
+        f"Ao concluir o passo, rode `cepa-intent --step {step + 1}`. Se o pedido "
+        "deste turno não cabe no plano, abra a resposta com \"Desvio do objetivo: "
+        "<pedido>. Viro passo novo ou abro outra sessão?\" e rode `cepa-intent "
+        'deviation "<pedido>"`.',
     ]
 
 

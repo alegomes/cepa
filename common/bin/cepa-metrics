@@ -116,12 +116,16 @@ def intent_lines(events):
     per-session counts. Returns [] if there is no intent.* event."""
     by_event_name = defaultdict(set)
     asked, no_session = 0, 0
+    deviations, after_done = 0, 0
     for e in events:
         ev = e.get("event", "")
         if not ev.startswith("intent."):
             continue
         if ev == "intent.asked":
             asked += 1
+        if ev == "intent.deviation":
+            deviations += 1
+            after_done += 1 if str(e.get("cumprido")) == "1" else 0
         if e.get("session"):
             by_event_name[ev].add(e["session"])
         else:
@@ -132,6 +136,7 @@ def intent_lines(events):
     advanced = written & by_event_name["intent.cursor_advanced"]
     never_advanced = written - advanced
     at_last_step = written & by_event_name["intent.finished_at_last_step"]
+    deviated = written & by_event_name["intent.deviation"]
     n = len(written)
 
     def pct(x):
@@ -144,7 +149,10 @@ def intent_lines(events):
          f"({len(never_advanced)} ÷ {n} × 100 = {pct(len(never_advanced))})",
          f"    terminaram no último passo (wrap-up com cursor em M ou M+1): "
          f"{len(at_last_step)} de {n} ({len(at_last_step)} ÷ {n} × 100 = {pct(len(at_last_step))})",
-         f"    perguntas \"onde estamos / próximo passo\" (intent.asked): {asked}"]
+         f"    perguntas \"onde estamos / próximo passo\" (intent.asked): {asked}",
+         f"    com ao menos um desvio do objetivo: {len(deviated)} de {n} "
+         f"({len(deviated)} ÷ {n} × 100 = {pct(len(deviated))}); desvios no total: "
+         f"{deviations}, dos quais {after_done} depois do plano cumprido"]
     if n >= 10 and len(never_advanced) * 2 > n:
         L.append("    ⚠ critério do ciclo 2: com 10+ sessões, mais da metade nunca "
                  "avançou o cursor — C2 entra.")
@@ -155,7 +163,9 @@ def intent_lines(events):
           "      gravada = ao menos um intent.written; avançou = a mesma sessão tem",
           "      intent.cursor_advanced; nunca avançou = gravada − avançou;",
           "      último passo = intent.finished_at_last_step (emitido pelo wrap-up);",
-          "      perguntas = total de intent.asked (eventos, não sessões).",
+          "      perguntas = total de intent.asked (eventos, não sessões);",
+          "      desvio = intent.deviation (cepa-intent deviation): sessões distintas na",
+          "      fração, eventos no total; depois do plano cumprido = campo cumprido=1.",
           "      C2 entra se, com 10+ sessões gravadas, nunca-avançou > metade, ou se os",
           "      turnos DEPOIS da rotina (seção Atrito das pontas) não caírem."]
     if no_session:
@@ -403,7 +413,7 @@ def main():
     known = {"session_start", "session_end", "build_result", "gate_block", "gate_warn",
              "proof_verdict", "proof_block", "report_style", "prompt", "token_usage",
              "intent.written", "intent.cursor_advanced", "intent.asked",
-             "intent.finished_at_last_step"}
+             "intent.finished_at_last_step", "intent.deviation"}
     custom = Counter(e.get("event") for e in events if e.get("event") not in known)
 
     if args.as_json:
