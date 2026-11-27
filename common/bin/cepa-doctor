@@ -1090,11 +1090,17 @@ def check_until_waiting(root: Path):
             item = f"; {m['item']} ficou `{m.get('status')}`"
         warn("until", f"fila `{m['fila']}`: o supervisor do run {m['run']} "
                       f"morreu sem fechar o registro ({m['como']}){item} — "
-                      + (f"o build completo que faltou: {m['comando']}"
+                      + ("a branch do run não tem commit sobre a base: nada a "
+                         "aterrissar nem a construir"
+                         if m.get("sem_commits") else
+                         f"o build completo que faltou: {m['comando']}"
                          if m.get("comando") else
                          "o run não tinha build completo")
-                      + (f"; {m['fechar']} mostra o plano, com --yes roda o "
-                         "build e deixa o run pronto para aterrissar"
+                      + ((f"; {m['fechar']} mostra o plano, com --yes descarta a "
+                          "worktree e a branch vazias e fecha o registro"
+                          if m.get("sem_commits") else
+                          f"; {m['fechar']} mostra o plano, com --yes roda o "
+                          "build e deixa o run pronto para aterrissar")
                          if m.get("fechar") else ""))
     for r in runs:
         warn("until", f"fila `{r['fila']}`: o run {r['run']} deixou "

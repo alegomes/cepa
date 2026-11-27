@@ -7330,6 +7330,11 @@ def _cmd_close_dead(argv, wrote):
             "that build in the run worktree (recreating it from the run branch if it\n"
             "is gone).\n"
             "\n"
+            "A run that died before its first commit (the branch has nothing over\n"
+            "the start) has nothing to build or land: it records `run_end`, leaves\n"
+            "the run `encerrado` and removes the run worktree and branch (refused\n"
+            "while the worktree has uncommitted changes).\n"
+            "\n"
             "Green: it records `run_end` and leaves the run waiting for the owner,\n"
             "ready to merge. Red: nothing changes, and cepa doctor keeps\n"
             "pointing at the run. It refuses while the supervisor or the child\n"
@@ -7406,17 +7411,23 @@ def _cmd_close_dead(argv, wrote):
     if not tree:
         return refuse("the run did not record its worktree")
     tree = Path(tree)
-    recreate = not tree.is_dir()
+    empty = bool(m.get("sem_commits"))
+    recreate = not tree.is_dir() and not empty
 
     print(f"close run {run_id} of queue {queue} ({m['como']})")
     if m.get("item"):
         print(f"  item in flight: {m['item']}, status `{m.get('status')}`")
     print(f"  worktree   : {tree}"
           + (f" (gone; recreated from `{branch}`)" if recreate else ""))
-    print(f"  build      : {verify or 'none (the run skipped the build)'}")
-    print("  green      : records `run_end` and leaves the run `esperando-dono` with the "
-          "merge action")
-    print("  red        : changes nothing; the doctor keeps pointing at the run")
+    if empty:
+        print("  no commits : the run branch has nothing over the start; no build; "
+              "records `run_end`, leaves the run `encerrado` and removes the "
+              "worktree and branch")
+    else:
+        print(f"  build      : {verify or 'none (the run skipped the build)'}")
+        print("  green      : records `run_end` and leaves the run `esperando-dono` "
+              "with the merge action")
+        print("  red        : changes nothing; the doctor keeps pointing at the run")
     if not a.yes:
         print(f"\nnothing was done. To execute: cepa-run close-dead "
               f"{a.target} --yes")
@@ -7427,11 +7438,22 @@ def _cmd_close_dead(argv, wrote):
         c, error = git(["worktree", "add", str(tree), str(branch)], repo)
         if c != 0:
             return refuse(f"could not recreate the run worktree: {error}")
-    dirty_files = dirty_tree(tree)
+    dirty_files = dirty_tree(tree) if tree.is_dir() else []
     if dirty_files:
         return refuse("the run worktree has uncommitted changes; the build "
                       "would measure what does not go to the branch. Commit or "
                       "stash first:\n  " + "\n  ".join(dirty_files[:10]))
+
+    if empty:
+        # Take the worktree and branch off the disk FIRST: if that fails the run
+        # stays `rodando` (and listed by `pending`), never closed with leftovers.
+        lines, removed = remove_run_tree_and_branch(
+            repo, str(tree), str(branch), force_branch=True)
+        for line in lines:
+            print(line)
+        if not removed:
+            return refuse("could not remove the run worktree and branch; the "
+                          "run stays `rodando` and `pending` keeps listing it")
 
     record_path = Path(m["registro"])
     # From here the record is written: `cmd_close_dead` commits it on the way out.
@@ -7442,7 +7464,7 @@ def _cmd_close_dead(argv, wrote):
         with record_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")
 
-    if verify:
+    if verify and not empty:
         print(f"\nfull build: {verify}")
         green, sec, reason = run_verify(verify, tree, 4 * 3600,
                                          record_path.with_suffix(".log"))
@@ -7455,15 +7477,19 @@ def _cmd_close_dead(argv, wrote):
         print(f"green in {human(timedelta(seconds=int(sec)))}")
 
     base = m.get("base")
-    c, n = git(["rev-list", "--count", f"{base}..HEAD"], tree)
+    c, n = git(["rev-list", "--count", f"{base}..HEAD"], tree) \
+        if tree.is_dir() else (1, "")
     n = int(n) if c == 0 and n.isdigit() else -1
+    if empty:
+        n = 0
     reason = ("interrompido" if item_states.get("estado") == "interrompido"
               else "supervisor-morto")
     log_event({"evento": "run_end", "motivo": reason,
               "detalhe": f"closed by fecha-morto ({m['como']})",
               "fechado_por": "fecha-morto", "item_em_voo": m.get("item")})
     stays = []
-    if m.get("item") and m.get("status") != "done":
+    # Empty run: no `stays` note; the queue's orphan reservation recovers the item.
+    if m.get("item") and not empty and m.get("status") != "done":
         stays.append({"id": m["item"], "texto": (
             f"was left `{m.get('status')}` when the supervisor died; the next "
             "run picks it up through the orphan reservation")})
@@ -7477,7 +7503,10 @@ def _cmd_close_dead(argv, wrote):
     tmp.write_text(json.dumps(item_states, ensure_ascii=False, indent=2) + "\n",
                    encoding="utf-8")
     os.replace(tmp, path)
-    if actions:
+    if empty:
+        print(f"the run is `{item_states['estado']}` (no commit over the start; "
+              "worktree and branch removed)")
+    elif actions:
         print(f"the run is `esperando-dono`. Next step: "
               f"{actions[0]['comando']}")
     else:
@@ -7729,8 +7758,16 @@ def dead_runs(repo, now=None):
         code, sha = git(["rev-parse", "--verify", "-q", str(branch)], root)
         if code != 0:
             continue
+        # A run that died before its first commit has the tip at the run base,
+        # trivially an ancestor of HEAD: that is not "landed", and the dead run
+        # must stay listed (kairos-etapa-1/2026-11-21-1407).
+        base = start.get("base")
+        no_commits = False
+        if base:
+            c, n = git(["rev-list", "--count", f"{base}..{sha}"], root)
+            no_commits = c == 0 and n.strip() == "0"
         code, _ = git(["merge-base", "--is-ancestor", sha, "HEAD"], root)
-        if code == 0:
+        if code == 0 and not no_commits:
             continue
         in_flight, in_flight_queue = None, None
         for e in events:
@@ -7751,7 +7788,7 @@ def dead_runs(repo, now=None):
         tree = item_states.get("arvore") or start.get("arvore")
         verify = item_states.get("verify") if "verify" in item_states else start.get("verify")
         command = None
-        if verify and tree:
+        if verify and tree and not no_commits:
             command = f"cd {shlex.quote(tree)} && {verify}"
             if not Path(tree).is_dir():
                 command = (f"git -C {shlex.quote(str(root))} worktree add "
@@ -7764,7 +7801,7 @@ def dead_runs(repo, now=None):
                         "fechar": f"cepa-run close-dead {queue}/"
                                   f"{item_states.get('run')}",
                         "estado_json": str(path), "registro": str(record_path),
-                        "base": start.get("base")})
+                        "base": start.get("base"), "sem_commits": no_commits})
     return found
 
 
@@ -7860,6 +7897,13 @@ def dead_run_phrase(m):
         item = (f"; the item in flight, {m['item']}, is `{m.get('status')}`"
                 + (" without the full build the supervisor runs after "
                    "each done" if m.get("status") == "done" else ""))
+    if m.get("sem_commits"):
+        return (f"queue {m['fila']} · run {m['run']}: the supervisor died before "
+                f"the first commit ({m['como']}){item}. The run branch "
+                f"`{m['branch']}` has no commit over the start: nothing to land "
+                f"and nothing to build. To discard the empty run worktree and "
+                f"branch and close the record: {m['fechar']} (without --yes only "
+                "shows the plan)")
     offer = (f" — the full build that is missing: {m['comando']}"
               if m.get("comando") else
               " — the run had no full build (verify skipped)")

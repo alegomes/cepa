@@ -633,6 +633,98 @@ def test_close_dead_green_leaves_the_run_ready_to_land():
               not pending_ones(root).get("mortos"), str(pending_ones(root)))
 
 
+def night_that_died_without_commits(tmp):
+    """The run that died at the start of its item (kairos-etapa-1/2026-11-21-1407):
+    the run branch is still at the run base, nothing was committed."""
+    root, start = night_that_died(tmp)
+    r = subprocess.run(["git", "-C", start["arvore"], "reset", "--hard", start["base"]],
+                       capture_output=True, text=True)
+    check("a fixture volta a branch do run para a base", r.returncode == 0,
+          r.stdout + r.stderr)
+    return root, start
+
+
+def test_pending_accuses_dead_run_with_no_commits():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died_without_commits(tmp)
+        dead_ones = pending_ones(root).get("mortos") or []
+        check("pendentes lista o run morto sem commits em mortos",
+              len(dead_ones) == 1 and dead_ones[0].get("run") == run_of(start),
+              str(dead_ones))
+        m = dead_ones[0] if dead_ones else {}
+        check("...com o comando fechar", m.get("fechar")
+              == f"cepa-run close-dead fila/{run_of(start)}", str(m))
+        check("...sem comando de build (não há o que construir)",
+              not m.get("comando") and m.get("sem_commits") is True, str(m))
+        p = subprocess.run([sys.executable, str(CEPA_UNTIL), "pendentes",
+                            "--repo", str(root)], capture_output=True, text=True,
+                           timeout=60)
+        check("o texto diz que o run morreu e que não há nada a aterrissar",
+              "died" in p.stdout and "None" not in p.stdout
+              and "nothing to land" in p.stdout
+              and f"cepa-run close-dead fila/{run_of(start)}" in p.stdout,
+              p.stdout + p.stderr)
+
+
+def test_close_dead_closes_a_dead_run_with_no_commits():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died_without_commits(tmp)
+        run_id = run_of(start)
+        p = closes(root, run_id, "--yes")
+        check("fecha-morto --yes sai 0", p.returncode == 0, p.stdout + p.stderr)
+        ev = ledger_of(root)
+        check("...não roda build (sem verify)",
+              not any(e["evento"] == "verify" for e in ev), str(ev[-3:]))
+        check("...e fecha o registro com run_end", ev[-1]["evento"] == "run_end",
+              str(ev[-1]))
+        check("...o estado vira encerrado", state(root).get("estado") == "encerrado",
+              str(state(root)))
+        check("...a worktree do run some", not Path(start["arvore"]).exists(),
+              start["arvore"])
+        b = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q",
+                            start["branch"]], capture_output=True, text=True)
+        check("...e a branch também", b.returncode != 0, b.stdout)
+        check("...o doctor para de apontar o run",
+              not pending_ones(root).get("mortos"), str(pending_ones(root)))
+
+
+def test_close_dead_refuses_dirty_worktree_of_a_run_with_no_commits():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died_without_commits(tmp)
+        tree = Path(start["arvore"])
+        (tree / "meio.txt").write_text("x")
+        subprocess.run(["git", "-C", str(tree), "add", "meio.txt"], check=True)
+        p = closes(root, run_of(start), "--yes")
+        check("worktree suja: recusa com 3 e não apaga nada",
+              p.returncode == 3 and tree.exists(), p.stdout + p.stderr)
+        check("...dizendo que há mudanças não commitadas",
+              "uncommitted changes" in p.stderr, p.stdout + p.stderr)
+        b = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q",
+                            start["branch"]], capture_output=True, text=True)
+        check("...a branch continua lá", b.returncode == 0, b.stdout)
+        check("...e o estado continua rodando", state(root).get("estado") == "rodando",
+              str(state(root)))
+
+
+def test_close_dead_closes_a_run_with_no_commits_whose_worktree_is_gone():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died_without_commits(tmp)
+        tree = Path(start["arvore"])
+        r = subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force",
+                            str(tree)], capture_output=True, text=True)
+        check("a fixture apaga a worktree", r.returncode == 0 and not tree.exists(),
+              r.stdout + r.stderr)
+        p = closes(root, run_of(start), "--yes")
+        check("sem worktree: fecha-morto --yes sai 0", p.returncode == 0,
+              p.stdout + p.stderr)
+        check("...o estado vira encerrado", state(root).get("estado") == "encerrado",
+              str(state(root)))
+        b = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q",
+                            start["branch"]], capture_output=True, text=True)
+        check("...a branch some e não recriou a worktree",
+              b.returncode != 0 and not tree.exists(), b.stdout)
+
+
 def test_close_dead_red_does_not_change_the_state():
     with tempfile.TemporaryDirectory() as tmp:
         root, start = night_that_died(tmp)
