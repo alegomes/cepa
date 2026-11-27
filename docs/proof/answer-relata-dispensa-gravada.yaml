@@ -1,0 +1,44 @@
+schema_version: 2
+card: answer-relata-dispensa-gravada
+verdict: proven
+reviewed_at: 2026-11-27T13:00:00-03:00
+base_commit: 896217bf
+head_commit: 08f0557dc02ffb8294db15ecfaa2f3783a8495a6
+issue_type: Bug
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue close_write (tracked extras commit without prior git add)", module: common-bin, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue cmd_answer refusal + item_waivers + waiver_state_lines", module: common-bin, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue cmd_answer waiver lines via _tui.verbatim", module: common-bin, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Repo Python, nao Quarkus. Superficie externa = CLI `cepa-queue answer` em PTY
+    contra repo git temporario real (tests/test_cepa_plan_answer_waiver.py).
+    Perturbacoes em worktree --detach em /tmp, removido ao final.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    perturbation:
+      status: pass
+      results:
+        - "GREEN baseline em 08f0557d: `python3 tests/test_cepa_plan_answer_waiver.py` -> all green, rc=0"
+        - "KILLED: close_write volta a chamar `git add` (remove `tracked or`, linha 3232) -> rc=1, 4 falhas"
+        - "KILLED: remove 'esta resposta nao gravou nada' da recusa (linha 4462) -> rc=1, 1 falha"
+        - "KILLED: waiver_state_lines retorna [] -> rc=1, 3 falhas"
+        - "KILLED: texto 'ja foi aceita pelo dono em' alterado (linha 4138) -> rc=1, 1 falha"
+        - "KILLED: _tui.verbatim(line) -> print(line) (linha 4588) -> rc=1, 1 falha"
+        - "KILLED (antes sobrevivia): ramo `if rc == 0 and out.strip():` -> `if False:` (linha 4144) -> rc=1, falha 'a recusa diz que o arquivo esta sem commit, com o comando que commita'"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "todos os hunks de comportamento quebrados (6 perturbacoes) em 08f0557d -> `python3 tests/test_cepa_plan_answer_waiver.py` rc=1 em cada; baseline rc=0"
+  l4_adversarial_input:
+    status: n/a
+    reason: "o diff nao abre superficie de entrada nova: nenhum modulo api-rest; a entrada do CLI `answer` (texto da resposta) nao mudou de parsing"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base 896217bf (common/bin/cepa-queue) + tests/test_cepa_plan_answer_waiver.py de 08f0557d -> rc=1, 9 linhas FAIL; HEAD -> all green rc=0"
+routing_reason: "Bug RED no base e verde no HEAD; as 6 perturbacoes de comportamento viraram RED no HEAD, inclusive a que sobrevivia (comando de commit sugerido para dispensa sem commit), agora exigida pelo teste. Nenhum double substitui a classe alterada."

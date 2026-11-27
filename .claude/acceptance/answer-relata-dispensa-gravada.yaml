@@ -1,0 +1,52 @@
+schema_version: 1
+card: answer-relata-dispensa-gravada
+status: complete
+audited_at: 2026-11-27T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "A saída diz o que foi gravado (a dispensa aceita), em vez de dizer que nada aconteceu quando algo aconteceu."
+    altitude: cli
+    surface: "`cepa-plan answer` (-> cepa-queue) rodado num PTY (on_tty) em repo git real com .gitignore `.claude/`; saída/stderr da recusa de um item done sem rota"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_answer_waiver.py::test_done_item_in_host_repo_commits_the_waiver_and_a_second_answer_says_so (segunda resposta) e ::test_refusal_names_a_proposal_left_undecided"
+      layer: "subprocess da CLI real em PTY, repo git descartável"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_plan_answer_waiver.py
+          ok  segunda resposta: recusada (sai 2)
+          ok  ...diz que não gravou nada
+          ok  ...e diz que a dispensa já foi aceita, com o arquivo
+          ok  done sem rota com proposta: recusada (sai 2)
+          ok  ...diz que a proposta segue sem decisão
+        all green
+    verdict: complete
+    gap: null
+    note: "A linha 'dispensa aceita pelo dono: <arquivo>' da primeira resposta é afirmada por test_yes_converts_the_proposal_into_a_waiver (repo sem .gitignore), não no cenário host; o cenário host afirma o relato na segunda resposta e a lista de arquivos na linha de commit sem assert dedicado."
+  - id: AC2
+    text: "O comando faz o commit do arquivo que mudou (a dispensa), como o `decide` já faz; a árvore termina limpa."
+    altitude: cli
+    surface: "`cepa-plan answer` em PTY, repo git com `.claude/` ignorado e proposta versionada; `git status --porcelain` e `git show --name-only HEAD` depois"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_answer_waiver.py::test_done_item_in_host_repo_commits_the_waiver_and_a_second_answer_says_so"
+      layer: "CLI real em PTY + git real"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_plan_answer_waiver.py
+          ok  ...a árvore termina limpa (nada staged nem modificado)
+          ok  ...o arquivo da dispensa entrou no commit da resposta
+          ok  ...e a saída não diz que o commit levou só a fila
+          ok  ...a árvore segue limpa
+        all green
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "Teste que falta: item `done` com dispensa proposta, o `answer` relata a dispensa e a árvore termina limpa."
+    altitude: cli
+    surface: "idem AC1/AC2"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_answer_waiver.py::test_done_item_in_host_repo_commits_the_waiver_and_a_second_answer_says_so"
+      layer: "CLI real em PTY + git real"
+      evidence: verified
+      run: "python3 tests/test_cepa_plan_answer_waiver.py -> all green (10 testes, 0 falhas); vizinhos test_cepa_plan_answer_creates_item / _no_work_warning / _owner_item -> tudo ok"
+    verdict: complete
+    gap: null
