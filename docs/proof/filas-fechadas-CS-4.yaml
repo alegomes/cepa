@@ -1,0 +1,45 @@
+schema_version: 2
+card: filas-fechadas-CS-4
+verdict: proven
+reviewed_at: 2026-11-27T22:00:00-03:00
+base_commit: 9fea05e
+head_commit: 1630ba1a
+issue_type: Story
+history:
+  - "round 1 @ 05b62779: UNPROVEN. 11 perturbations killed, 7 survived (S1-S7: awaiting_archive done/pending/open_points checks, cmd_status only-closed fallback, split_open_closed mode and unreadable filters)."
+  - "round 2 @ 1630ba1a: PROVEN. Commit 1630ba1a is tests only (git diff --stat 05b62779..1630ba1a: tests/test_cepa_plan_lists_closed.py only), so production is identical to round 1. S1-S7 and the 11 earlier kills re-applied; all RED."
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (awaiting_archive, split_open_closed, cmd_status, ready_of_queue aguardando_arquivo, cmd_ready; single_track_queues removed)"
+      module: cli
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_plan_lists_closed.py runs the real common/bin/cepa-queue by subprocess against real git repos
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Throwaway detached worktree /tmp/proof-fcs4b (git worktree add --detach ... 1630ba1a), removed with git worktree remove --force; primary tree untouched except this file."
+        - "GREEN first: python3 tests/test_cepa_plan_lists_closed.py -> 'all ok'."
+        - "Round-1 survivors, each applied to common/bin/cepa-queue, test run, file restored by git checkout: S1 (drop any-not-done/dropped check) 4 FAIL; S2 (done-required -> False) 4 FAIL; S3 (open_points term -> False) 4 FAIL; S4 (names = opened) 2 FAIL; S5 (if not opened) 3 FAIL; S6 (mode filter in split_open_closed -> False) 3 FAIL; S7 (error/isinstance filter -> False) 1 FAIL. All RED."
+        - "Round-1 kills re-applied, all rc=1: always-open, always-closed, names = opened + closed, stderr closed line removed, aguardando_arquivo forced False, shown = queues, closed_names = [], json field [], header len(queues), final print removed, waiting_of_item removed from awaiting_archive."
+        - "Neighbors green at 1630ba1a: test_cepa_plan_ready_closed_leftover, ready_header_waiting, ready, single_track, status_code_and_epic, test_cepa_queue_ready_and_decide_queue, test_cepa_plan_archive, test_cepa_plan_archive_waiting."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; every changed behavior hunk listed above was broken on purpose and the suite went RED (rc=1 / FAIL lines) at 1630ba1a"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes how two read-only list commands group queues already on disk; it adds no parsing of external input and touches no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug. Declared red test at base: common/bin/cepa-queue from 9fea05e4 in the throwaway worktree, python3 tests/test_cepa_plan_lists_closed.py (1630ba1a version) -> 16 FAIL (RED). At 1630ba1a -> 'all ok'."
+routing_reason: "Provado. A rodada 1 achou 7 trechos do código novo que podiam ser quebrados sem nenhum teste ficar vermelho (fila mista, só descartada, com ponto aberto, só fechadas, fila de outro modo, fila ilegível). O commit 1630ba1a só adicionou testes, e cada um dos 7 trechos, reaplicado, agora deixa o teste vermelho, junto com as 11 quebras já pegas. O teste do critério CS-4 também fica vermelho na base (16 falhas)."

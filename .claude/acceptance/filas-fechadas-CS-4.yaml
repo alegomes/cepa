@@ -1,0 +1,35 @@
+schema_version: 1
+card: filas-fechadas-CS-4
+status: complete
+audited_at: 2026-11-27T00:00:00-03:00
+covers: 9fea05e..05b6277
+audited_commit: 05b62779
+criteria:
+  - id: AC1
+    text: "CS-4: as listas separam abertas, fechadas em espera e arquivadas. Red test: com as filas `aberta-1` e `aberta-2` (itens `pending`), `recente` (fechada há 6 dias) e `velha` (já em `_archive`), `cepa-plan status` sem nome lista `aberta-1` e `aberta-2`, depois uma linha \"fechadas, aguardando arquivo: recente\", e não cita `velha`. `cepa-plan ready` imprime os blocos de `aberta-1` e `aberta-2`, a mesma linha única para `recente` e nenhum bloco \"fila fechada: tudo concluído ou descartado\". (docs/spec/filas-fechadas-saem-da-vista.md, seção CS-4; Escopo: fila arquivada não aparece; Decided-without-asking: com uma só fila aberta, status sem nome abre direto)"
+    altitude: cli
+    surface: "`cepa-plan status` (sem nome) e `cepa-plan ready` (texto e --json) como subprocesso real (common/bin/cepa-plan -> cepa-queue) num repo git de fixture; asserções em exit code, stdout/stderr."
+    demonstrated_by:
+      test: "tests/test_cepa_plan_lists_closed.py::test_declared_red_test"
+      layer: "subprocesso real; fixture aberta-1/aberta-2 (pending), recente (done+dropped, commit de 6 dias), velha (fechada 20 dias, arquivada por `cepa-plan archive` real e conferida em _archive). status: nomes abertos, linha única depois deles, recente fora dos nomes abertos, velha ausente. ready: blocos das duas abertas, linha única exatamente 1x, sem bloco de recente, sem 'tudo concluído ou descartado', sem velha, cabeçalho conta 2 filas; --json mantém filas e acrescenta fechadas_aguardando_arquivo."
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_plan_lists_closed.py -> "all ok", 20 linhas "ok", 0 fail, rc=0 (HEAD 05b62779), foreground
+        python3 tests/test_cepa_plan_ready.py, test_cepa_plan_ready_closed_leftover.py, test_cepa_plan_ready_header_waiting.py, test_cepa_plan_single_track.py, test_cepa_plan_status_code_and_epic.py, test_cepa_plan_archive.py, test_cepa_plan_archive_waiting.py -> todos rc=0, verdes
+      also_demonstrated_by:
+        - test: "tests/test_cepa_plan_lists_closed.py::test_single_open_queue_opens_directly"
+          layer: "cli: com uma fila aberta e uma fechada, status sem nome sai 0 e mostra os itens da aberta, não os da fechada (decisão sem perguntar da spec)"
+          evidence: verified
+          run: "mesma execução, all ok"
+        - test: "tests/test_cepa_plan_lists_closed.py::test_closed_with_task_for_the_owner_stays_a_block"
+          layer: "cli: fila fechada com tarefa esperando o dono continua bloco e entre as abertas"
+          evidence: verified
+          run: "mesma execução, all ok"
+    verdict: complete
+    gap: null
+notes:
+  - "Rodados só os testes alvo e vizinhos, em primeiro plano. Suíte completa (tests/run-all.sh) fica com o supervisor da run."
+  - "Três testes de ready existentes foram atualizados (contagem de filas no cabeçalho e bloco de fila fechada virou a linha única); conferi no diff que a mudança segue a spec e que nenhuma asserção foi enfraquecida além do comportamento que o CS-4 muda."
+  - "Observação, não gap: awaiting_archive não consulta runs pendentes de aterrissar (documentado no código); archive, que consulta, recusa mover. Fora do critério CS-4."
+  - "Fora de escopo: CS-5 e CS-6 (ler/gravar fila arquivada pelo nome)."
+  - "Nenhum teste afirma defeito; nenhuma deferral invocada."
