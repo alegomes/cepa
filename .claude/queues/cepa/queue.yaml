@@ -3776,22 +3776,71 @@ items:
   why: 'Origem: feedback fb-20261122-2 (2026-11-22); BACKLOG.md § Uma run que morre
     continua `running` no estado e `cepa run pending` não a lista (ainda não priorizado:
     entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
-  human_pending: null
-  evidence: null
+  human_pending: Instalar o pytest no python3 da máquina (python3 -m pip install
+    --user pytest, ou o pacote python3-pytest) e rodar tests/run-all.sh
+  evidence: 'Tentativa 2 (run until/2026-11-27-0901). O vermelho da tentativa 1
+    NÃO é do código: tests/run-all.sh sai 2 em 0s na linha 107 (''ERRO: arquivo(s)
+    precisam do pytest e ele não está instalado em python3'') porque /usr/bin/python3
+    (3.12, host island-madeleine) não tem pytest (python3 -c ''import pytest'' ->
+    ModuleNotFoundError). A base 896217bf sai 2 do mesmo jeito: todo item deste
+    run vai ficar vermelho no verify do supervisor até o pytest voltar. Código pronto
+    no ramo lateral until/2026-11-27-0901-vermelho-cepa-run-morta-fica-running (0fc10dc0
+    cepa-run pending lista run morta antes do 1º commit + close-dead; ab7ecdf3 testes;
+    76229eda acceptance COMPLETE e proof PROVEN). Reconferido nesta tentativa: cherry-pick
+    --no-commit do ramo lateral + python3 tests/test_cepa_until_dead_supervisor.py
+    = tudo verde; árvore restaurada a 896217bf, nada commitado no branch noturno.
+    Próxima tentativa: git cherry-pick 896217bf..until/2026-11-27-0901-vermelho-cepa-run-morta-fica-running
+    e finish done; não reabrir o trabalho.'
   sem_epic: true
+  decisions:
+  - texto: Um run morto sem nenhum commit é fechado por close-dead removendo a worktree
+      e a branch vazias, sem build e sem nota do item em voo (a reserva órfã da
+      fila recupera o item)
+    commit: 0fc10dc0178f884782ad81e592ff9fe32789989c
+  route_kind: owner-task
+  owner_question: 'Instalo o pytest nesta máquina e devolvo o item à fila? Recomendo
+    sim: sem ele nenhum item da noite passa na verificação'
+  owner_summary:
+    pedido: fazer a lista de rodadas pendentes reconhecer uma rodada que morreu
+      e deixar fechá-la
+    pronto: a correção está feita, revisada e com os testes dela passando, guardada
+      à parte
+    impede: 'a verificação final não roda nenhum teste: falta nesta máquina a ferramenta
+      de testes pytest, e a suíte recusa seguir sem ela'
+    se_sim: a correção guardada volta para a fila e entra assim que a verificação
+      final passar
+    se_nao: a correção fica guardada à parte, fora do trabalho da noite
+    item_se_nao: nenhum
 - id: no-busy-wait-libera-monitor
   title: '`no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa
     para esperar'
   why: 'Origem: feedback fb-20261122-3 (2026-11-22); BACKLOG.md § `no-busy-wait`
     barra o laço `until` do Monitor, que é a ferramenta certa para esperar (ainda
     não priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
+    the run branch (`tests/run-all.sh`) exited 2, and the 2nd build exited 2. Output
+    in the `.log` of run 2026-11-27-0901. The commits of every attempt are in `until/2026-11-27-0901-vermelho-cepa-no-busy-wait-libera-monitor-v2`
+    and the run branch went back to 896217bf9c. Marked `blocked`: the item already
+    came back with the note and went red again. The card in Jira may have moved
+    to Review before the build — check it.'
   sem_epic: true
+  decisions:
+  - texto: Para distinguir o Monitor do Bash (o Claude Code manda o mesmo payload
+      aos dois), o hook do Monitor deixa um marcador e o do Bash, só quando ia barrar,
+      espera até 2 segundos por ele; sem marcador, barra como antes
+    commit: 6f6c6fb750d4d0a35b7dfc90a5fe269c52e66dbd
+  - texto: Quando o mesmo pedido chega ao bloqueador de espera como comando comum
+      e como espera do Monitor, o bloqueador espera até 2 segundos pelo sinal do
+      Monitor antes de barrar; sem o sinal, barra como antes
+    commit: 03e8444aedcc83ff6ec4f7799e1855dda8fa4b96
+  owner_summary:
+    impede: the agent delivered, but the project's full test suite failed after
+      it, and failed again when the item came back to be fixed.
 - id: answer-relata-dispensa-gravada
   title: '`cepa queue answer` diz que não fez nada e grava a dispensa sem commit'
   why: 'Origem: feedback fb-20261122-4 (2026-11-22); BACKLOG.md § `cepa queue answer`
@@ -3800,8 +3849,19 @@ items:
   status: pending
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'This is return 1 of 2: the item closed `done`, but the full build of
+    the run branch (`tests/run-all.sh`) exited 2, and the 2nd build exited 2. Output
+    in the `.log` of run 2026-11-27-0901. The commits of every attempt are in `until/2026-11-27-0901-vermelho-cepa-answer-relata-dispensa-gravada`
+    and the run branch went back to 896217bf9c. The item went back to `pending`:
+    reuse the side branch (`git cherry-pick` or `git merge` inside the attempt)
+    or redo it; the supervisor''s build judges the result. Disabling or deleting
+    the failing test does not count as a fix.'
   sem_epic: true
+  decisions:
+  - texto: 'Item entregue sem rota aberta, mas com dispensa proposta: o answer continua
+      recusando e agora diz que a dispensa segue proposta e que nada foi gravado,
+      em vez de decidir a dispensa por conta própria'
+    commit: e6a3c4b92e664ba4d5538694a78fc9f4db024074
 - id: fim-da-run-legivel-sem-print
   title: O fim de uma run só fica legível depois que o dono manda print para o modelo
     traduzir
