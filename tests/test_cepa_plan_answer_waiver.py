@@ -232,6 +232,25 @@ def test_refusal_names_a_proposal_left_undecided():
               "segue proposta, sem decisão" in out and path.name in out, out)
         check("...e a proposta não foi tocada",
               yaml.safe_load(path.read_text()).get("status") == "proposta")
+        # The proposal was written after the repo's last commit: out of git.
+        rel = f".claude/waivers/{path.name}"
+        check("...e diz que o arquivo está sem commit, com o comando que commita",
+              "esse arquivo está sem commit; para commitar:" in out
+              and f"add -f -- {rel} && git -C" in out and f"commit -m" in out
+              and out.rstrip().endswith(rel), out)
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = builds(tmp)
+        plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
+        data = yaml.safe_load(plan.read_text())
+        data["items"][0].update(status="done", human_pending=None)
+        plan.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+        subprocess.run(["git", "-C", str(root), "-c", "user.email=t@t", "-c",
+                        "user.name=t", "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(root), "-c", "user.email=t@t", "-c",
+                        "user.name=t", "commit", "-qm", "tudo versionado"], check=True)
+        rc, out = answer(root, "a1", "sim: aceito")
+        check("proposta versionada e limpa: recusa sem comando de commit",
+              rc == 2 and "sem commit" not in out, out)
 
 
 def test_broken_yaml_alongside_does_not_crash_answer():
