@@ -706,6 +706,63 @@ def test_close_dead_refuses_dirty_worktree_of_a_run_with_no_commits():
               str(state(root)))
 
 
+def test_dead_run_already_landed_stays_out_of_the_list():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died(tmp)
+        check("antes de pousar, o run morto com commits é listado",
+              len(pending_ones(root).get("mortos") or []) == 1,
+              str(pending_ones(root)))
+        r = subprocess.run(["git", "-C", str(root), "merge", "--no-edit",
+                            start["branch"]], capture_output=True, text=True)
+        check("a fixture funde a branch do run no clone", r.returncode == 0,
+              r.stdout + r.stderr)
+        check("run morto cuja branch (com commits) já está no HEAD não é listado",
+              not pending_ones(root).get("mortos"), str(pending_ones(root)))
+
+
+def test_doctor_says_nothing_to_land_for_a_dead_run_with_no_commits():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died_without_commits(tmp)
+        p = subprocess.run([sys.executable, str(DOCTOR), "--projeto"],
+                           cwd=str(root), capture_output=True, text=True,
+                           timeout=120, env=dict(os.environ,
+                                                 CEPA_DOCTOR_INSTALL="off"))
+        out = p.stdout + p.stderr
+        lines = [l for l in out.splitlines() if "[until]" in l]
+        check("o doctor diz que a branch não tem commit sobre a base",
+              any("não tem commit sobre a base" in l for l in lines), out[-1500:])
+        check("...com o comando close-dead",
+              any(f"cepa-run close-dead fila/{run_of(start)}" in l for l in lines),
+              "\n".join(lines))
+        check("...e sem prometer build completo",
+              not any("build completo que faltou" in l or "None" in l
+                      for l in lines), "\n".join(lines))
+
+
+def test_close_dead_keeps_the_run_listed_when_the_removal_fails():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died_without_commits(tmp)
+        tree = Path(start["arvore"])
+        r = subprocess.run(["git", "-C", str(root), "worktree", "lock", str(tree)],
+                           capture_output=True, text=True)
+        check("a fixture trava a worktree (o git recusa removê-la)",
+              r.returncode == 0, r.stdout + r.stderr)
+        n_before = len(ledger_of(root))
+        p = closes(root, run_of(start), "--yes")
+        check("remoção falha: sai 3", p.returncode == 3, p.stdout + p.stderr)
+        check("...dizendo que o run continua rodando",
+              "stays `rodando`" in p.stderr, p.stdout + p.stderr)
+        check("...o estado continua rodando", state(root).get("estado") == "rodando",
+              str(state(root)))
+        ev = ledger_of(root)
+        check("...sem run_end no registro",
+              len(ev) == n_before and not any(e["evento"] == "run_end" for e in ev),
+              str(ev[-2:]))
+        check("...e o pending ainda lista o run",
+              len(pending_ones(root).get("mortos") or []) == 1,
+              str(pending_ones(root)))
+
+
 def test_close_dead_closes_a_run_with_no_commits_whose_worktree_is_gone():
     with tempfile.TemporaryDirectory() as tmp:
         root, start = night_that_died_without_commits(tmp)
