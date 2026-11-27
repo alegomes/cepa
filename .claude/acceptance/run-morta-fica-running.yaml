@@ -1,0 +1,65 @@
+key: run-morta-fica-running
+status: complete
+diff: 896217bf..ab7ecdf3
+criteria:
+  - id: AC1
+    text: >
+      A run whose .estado.json says rodando but whose supervisor pid no longer
+      exists is listed by `cepa run pending` (text and --json mortos) as dead,
+      including when it died before its first commit (tip == base).
+    altitude: cli
+    surface: "cepa-until pendentes (text) and pending --json `mortos`"
+    test: tests/test_cepa_until_dead_supervisor.py::test_pending_accuses_dead_run_with_no_commits
+    layer: subprocess (CLI binary, real git repo fixture)
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_until_dead_supervisor.py -> "tudo verde", 107 ok
+      checks, 0 failures; includes "pendentes lista o run morto sem commits em
+      mortos" and the text check ("died", "nothing to land", close-dead command).
+    gap: null
+  - id: AC2
+    text: "The listing points to `cepa-run close-dead <queue>/<run>`."
+    altitude: cli
+    surface: "pending `fechar` field, pending text, cepa-doctor [until] warn"
+    test: tests/test_cepa_until_dead_supervisor.py (no-commits test + test_pending_and_doctor_say_to_run_close_dead)
+    layer: subprocess
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_until_dead_supervisor.py -> "tudo verde", EXIT 0, 121 ok, 0 failed;
+      includes test_doctor_says_nothing_to_land_for_a_dead_run_with_no_commits
+      ("o doctor diz que a branch não tem commit sobre a base", close-dead command, no build promise).
+    gap: null
+  - id: AC3
+    text: >
+      close-dead --yes closes the record (no longer rodando), removes the
+      left-behind worktree, without discarding uncommitted work.
+    altitude: cli
+    surface: "cepa-until fecha-morto <queue>/<run> --yes"
+    test: >
+      test_close_dead_closes_a_dead_run_with_no_commits,
+      test_close_dead_refuses_dirty_worktree_of_a_run_with_no_commits,
+      test_close_dead_closes_a_run_with_no_commits_whose_worktree_is_gone
+    layer: subprocess
+    evidence: verified
+    run: "python3 tests/test_cepa_until_dead_supervisor.py -> tudo verde (107 ok, 0 fail)"
+    gap: null
+  - id: AC4
+    text: >
+      Runs that genuinely landed (commits already in HEAD) still leave the
+      list; live supervisors are not accused.
+    altitude: cli
+    surface: "pending --json mortos for a run with commits already merged into HEAD"
+    test: >
+      test_dead_run_already_landed_stays_out_of_the_list (merges the run branch
+      into HEAD, asserts mortos empty after being listed before);
+      test_pending_does_not_accuse_run_with_live_supervisor
+    layer: subprocess
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_until_dead_supervisor.py -> "tudo verde", EXIT 0, 121 ok;
+      "run morto cuja branch (com commits) já está no HEAD não é listado" ok.
+    gap: null
+report:
+  summary: >
+    AC1-AC4 demonstrated at CLI altitude and verified green (121 checks, 0
+    failures). Extra: test_close_dead_keeps_the_run_listed_when_the_removal_fails.

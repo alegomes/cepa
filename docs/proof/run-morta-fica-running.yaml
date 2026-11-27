@@ -1,0 +1,45 @@
+schema_version: 2
+card: run-morta-fica-running
+verdict: proven
+reviewed_at: 2026-11-27T00:00:00Z
+base_commit: 896217bf9ce6c731d434672d456d11bee111da12
+head_commit: ab7ecdf3ed2f100fed24e8beaa9bba47833e898e
+issue_type: Bug
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (dead_runs, _cmd_close_dead, dead_run_phrase)", module: cli, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-doctor (check_until_waiting)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "green first: python3 tests/test_cepa_until_dead_supervisor.py at ab7ecdf3 -> tudo verde"
+        - "KILLED cepa-run:7383 drop `and not no_commits` (ancestor exception): 17 falhas"
+        - "KILLED cepa-run:7383 condition -> True: 36 falhas (landed dead run guard)"
+        - "KILLED cepa-run:7404 drop `and not no_commits` (no build command): 1 falha"
+        - "KILLED cepa-run:7513 dead_run_phrase empty branch off: 1 falha"
+        - "KILLED cepa-run:7080 build not skipped when empty: 6 falhas"
+        - "KILLED cepa-run:7060 removal skipped: 8 falhas"
+        - "KILLED cepa-run:7067 `if not removed:` -> False (remove-before-write refusal): 5 falhas (remoção falha: sai 3, estado continua rodando, sem run_end, pending ainda lista)"
+        - "KILLED cepa-doctor:1094,1100 sem_commits phrase off: 1 falha (o doctor diz que a branch não tem commit sobre a base)"
+        - "SURVIVED (accepted as low risk, unobserved side note, not a behavior of the card's claim) cepa-run:7105 `and not empty` on the `stays` note: suite verde"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk perturbed and turned a check RED, except the `stays` side note at cepa-run:7105 (no observable effect on the close path)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "diff only changes how a dead run record is classified and closed; no parsing of external input (no api-rest module)"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base code (cepa-run, cepa-doctor at 896217bf) + tests of ab7ecdf3 -> '17 falha(s)'; head ab7ecdf3 -> tudo verde"
+routing_reason: "Regression red at base, green at head; every changed behavior hunk (ancestor exception, empty close path incl. remove-before-write refusal, pending and doctor phrases) turns a check RED when broken. Only the `stays` note at 7105 survives; it has no externally visible effect."
