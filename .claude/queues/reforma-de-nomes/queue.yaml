@@ -397,7 +397,7 @@ items:
     `design/`, `marketing/`, `review-gate/`, `maestro/` ou `compass/` na raiz. A
     suíte inteira passa com os scripts em `cepa/bin/`. Depois do CS-1, CS-2, CS-3,
     CS-4, CS-5, CS-6, CS-7, CS-8, CS-9 e CS-10.'
-  status: blocked
+  status: pending
   blocked_by:
   - CS-1
   - CS-2
@@ -410,8 +410,17 @@ items:
   - CS-9
   - CS-10
   human_pending: null
-  evidence: 'Not started; no commit. Precondition in docs/spec/reforma-de-nomes-dos-comandos.md:139
-    (''a troca entra com nenhuma run aberta'') is false: this item runs inside cepa-run
+  evidence: 'Resposta do dono em 2026-11-27: sim: Faço a troca dos nomes numa sessão
+    acompanhada, sem rodada desatendida aberta? Recomendo sim: dentro de uma rodada,
+    a reinstalação automática derruba as outras sessões. O item voltou de `blocked`
+    para `pending`. Pergunta respondida: Faço a troca dos nomes numa sessão acompanhada,
+    sem rodada desatendida aberta? Recomendo sim: dentro de uma rodada, a reinstalação
+    automática derruba as outras sessões. O que cada opção prometia: se sim, a troca
+    é feita numa sessão acompanhada por você, sem rodada aberta, junto com o ajuste
+    das configurações que ligam os plugins; se não, o item fica parado e os quatro
+    que dependem dele também. O dono escolheu o "sim". Evidência anterior: Not started;
+    no commit. Precondition in docs/spec/reforma-de-nomes-dos-comandos.md:139 (''a
+    troca entra com nenhuma run aberta'') is false: this item runs inside cepa-run
     reforma-de-nomes (pid 96227) and a second run is open (cepa-run lotes-de-faturamento-c1,
     pid 33374, claude -p /common:queue-run ... pid 56806). Concrete breakage: cepa-run''s
     cepa-repo exception reinstalls with ''sh bin/install.sh --clean'' from this
@@ -426,19 +435,6 @@ items:
     CS-14 (enabled-keys migration) so the install never sees old keys without plugins;
     also owner PATH/aliases pointing at /Users/alegomes/coding/cepa/common/bin/cepa
     break at land.'
-  owner_question: 'Faço a troca dos nomes numa sessão acompanhada, sem rodada desatendida
-    aberta? Recomendo sim: dentro de uma rodada, a reinstalação automática derruba
-    as outras sessões'
-  owner_summary:
-    pedido: trocar o nome dos 12 plugins e das pastas deles para os nomes novos
-      começando com cepa
-    pronto: 'nada foi mexido; medi o tamanho da troca: 867 arquivos citam as pastas
-      antigas'
-    impede: a rodada reinstala os plugins sozinha depois de cada item; com os nomes
-      novos, as sessões abertas e a outra rodada perdem os comandos que usam hoje
-    se_sim: a troca é feita numa sessão acompanhada por você, sem rodada aberta,
-      junto com o ajuste das configurações que ligam os plugins
-    se_nao: o item fica parado e os quatro que dependem dele também
 - id: CS-13
   title: toda referência a comando, skill ou agente usa o prefixo novo e aponta
     para algo que existe
