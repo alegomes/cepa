@@ -722,7 +722,10 @@ items:
   status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-11-11: não: O tronco do ciclo 2 ainda não
+  evidence: 'Resposta do dono em 2026-11-27: não: O tronco do ciclo 2 ainda não
+    rodou onda nenhuma. Devolvo a calibragem à fila mesmo assim? Recomendo não:
+    nada mudou desde 06/11. O dono manteve o item como estava (`blocked`). Evidência
+    anterior: Resposta do dono em 2026-11-11: não: O tronco do ciclo 2 ainda não
     rodou onda nenhuma. Devolvo a calibragem à fila mesmo assim? Recomendo não:
     nada mudou desde 06/11. O dono manteve o item como estava (`blocked`). Evidência
     anterior: Resposta do dono em 2026-11-11: não: O tronco do ciclo 2 ainda não
@@ -863,12 +866,18 @@ items:
     custo (57.375 -> 38.032 tokens por execucao).
   status: done
   blocked_by: []
-  human_pending: 'rodar bin/install.sh --clean e reiniciar o Claude Code: o atlassian-expert
-    novo e o jira-write-lock so valem com common 2.20.0 e board-flow 0.24.0 no cache.
-    Depois, numa sessao local, pedir ao atlassian-expert uma leitura de card e confirmar
-    que ele usou twg e nao MCP.'
-  evidence: 'session/pendencias_ai_memory: 937fc1b (jira-write-lock + _jiramut),
-    d70e366 (atlassian-expert), cfa3054 (docs).'
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-11-27: sim: rodar bin/install.sh --clean e
+    reiniciar o Claude Code: o atlassian-expert novo e o jira-write-lock so valem
+    com common 2.20.0 e board-flow 0.24.0 no cache. Depois, numa sessao local, pedir
+    ao atlassian-expert uma leitura de card e confirmar que ele usou twg e nao MCP..
+    Rota humana fechada pelo dono: rodar bin/install.sh --clean e reiniciar o Claude
+    Code: o atlassian-expert novo e o jira-write-lock so valem com common 2.20.0
+    e board-flow 0.24.0 no cache. Depois, numa sessao local, pedir ao atlassian-expert
+    uma leitura de card e confirmar que ele usou twg e nao MCP.. A resposta não
+    criou item: a rota não declarava o item que esta resposta cria. Evidência anterior:
+    session/pendencias_ai_memory: 937fc1b (jira-write-lock + _jiramut), d70e366
+    (atlassian-expert), cfa3054 (docs).'
 - id: classificador-nh-doc-so-nada-a-provar
   title: classify_needs_human.py reconhece artefato so de documentacao como nada-a-provar
   why: 'decidido pelo dono em 2026-09-25 no prove-drain do wego-acesso-backend.
@@ -2098,9 +2107,16 @@ items:
     Primeiro dos seis porque os pilotos já deram o desenho e o aceite (tests/test_gauntlet_command.py).
   status: done
   blocked_by: []
-  human_pending: Rodar /common:gauntlet uma vez num alvo pequeno para validar o
-    script canonico com agentes reais (~600k tokens)
-  evidence: 'Commits 078dff5 (common/commands/gauntlet.md, common/gauntlet/gauntlet.workflow.js,
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-11-27: sim: Rodo o gauntlet de verdade uma
+    vez, num alvo pequeno, para validar o script com agentes reais? Recomendo sim:
+    custa menos que descobrir erro no primeiro uso. Rota humana fechada pelo dono:
+    Rodar /common:gauntlet uma vez num alvo pequeno para validar o script canonico
+    com agentes reais (~600k tokens). Pergunta respondida: Rodo o gauntlet de verdade
+    uma vez, num alvo pequeno, para validar o script com agentes reais? Recomendo
+    sim: custa menos que descobrir erro no primeiro uso. A resposta não criou item:
+    a rota não declarava o item que esta resposta cria. Evidência anterior: Commits
+    078dff5 (common/commands/gauntlet.md, common/gauntlet/gauntlet.workflow.js,
     common/gauntlet/angulos.md, tests/test_gauntlet_command.py, docs/commands.md,
     marketplace.json, plugin.json 2.26.6->2.27.0, BACKLOG status), ffa4134 (tests/test_gauntlet_workflow.py:
     script executado em harness node com agentes simulados — fases, isolamento,
@@ -2113,9 +2129,6 @@ items:
     do gauntlet (~600k tokens) nao feito — o harness prova a logica, nao a qualidade
     da saida dos agentes; registry compartilhado com /common:advisors adiado para
     depois do primeiro uso. Build completo e do supervisor.'
-  owner_question: 'Rodo o gauntlet de verdade uma vez, num alvo pequeno, para validar
-    o script com agentes reais? Recomendo sim: custa menos que descobrir erro no
-    primeiro uso'
 - id: next-nome-do-programa-nao-e-project-key
   title: /common:next acha a fila pela fatia de trabalho nomeada, sem forçar <project_key>/plan.yaml
     como candidato automático
@@ -2401,38 +2414,42 @@ items:
     os lê'
   status: done
   blocked_by: []
-  human_pending: Decidir se os motivos de parada/adiamento do cepa-plan queue --json
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-11-27: sim: Traduzo também os motivos de parada
+    do cepa-plan queue (teto, fim-da-fila, bloqueado-antes...) para inglês? Recomendo
+    sim: é texto fixo do produto, regra que você já decidiu. Rota humana fechada
+    pelo dono: Decidir se os motivos de parada/adiamento do cepa-plan queue --json
     (teto, fim-da-fila, bloqueado, reservado, depende-de-adiado, bloqueado-antes)
-    também vão para inglês
-  evidence: 'Código na branch da rodada until/2026-10-23-2130 (sem merge, sem push:
-    build completo e pouso são do supervisor). Commits: 290f157 (cherry-pick -x
-    de 80edad2, skills-agents-in-english, porque a branch until/2026-10-23-1919
-    não pousou na main e as 4 fatias foram escritas em cima dele), f26a765 (as 4
-    fatias A-D recuperadas da árvore SUJA do worktree cepa-until-2026-10-23-1919
-    — a branch *-interface-wip da instrução nunca foi criada; 114 arquivos: cepa-intencao->cepa-intent,
-    cepa-modos->cepa-modes, /common:fila->/common:queue-status, /common:modos->/common:modes,
-    ~40 flags, 7 modos, chaves de session-mode/session-intent, prefixo ''queue <nome>:'',
-    status/títulos de Epic e spec, rótulos do plain-report, texto fixo de Jira;
-    nomes antigos aceitos como alias; tests/test_cepa_until_aliases_ingles.py passou
-    a chamar isola(), o único vermelho que a 1919 deixou), 84fde4d (chave de cabeçalho
-    da fila demonstra->demonstrates com leitores aceitando as duas e 2 testes novos;
-    corpo do commit do cepa-plan answer em inglês). Suíte inteira tests/run-all.sh
-    verde: 140 arquivos (45 na passada direta + 92 em 4 blocos paralelos para caber
-    nos 10 min + 3 pytest, 79 casos). Gates: pair-reviewer APPROVE (2x: fatias e
-    delta demonstrates; nits de docstring anotados, não bloqueantes), completion-auditor
-    COMPLETE com ressalva em .claude/acceptance/interface-in-english.yaml. proof-reviewer
-    não rodou: topologia build-solo não o tem e o dono pediu só pair-reviewer +
-    completion-auditor; a prova RED é por ordem (teste de alias escrito antes).
-    FICOU DE FORA, por ser leitura do título e não decisão: os motivos de parada/adiamento
-    que cepa-plan queue --json emite (teto, fim-da-fila, bloqueado, reservado, depende-de-adiado,
+    também vão para inglês. Pergunta respondida: Traduzo também os motivos de parada
+    do cepa-plan queue (teto, fim-da-fila, bloqueado-antes...) para inglês? Recomendo
+    sim: é texto fixo do produto, regra que você já decidiu. A resposta não criou
+    item: a rota não declarava o item que esta resposta cria. Evidência anterior:
+    Código na branch da rodada until/2026-10-23-2130 (sem merge, sem push: build
+    completo e pouso são do supervisor). Commits: 290f157 (cherry-pick -x de 80edad2,
+    skills-agents-in-english, porque a branch until/2026-10-23-1919 não pousou na
+    main e as 4 fatias foram escritas em cima dele), f26a765 (as 4 fatias A-D recuperadas
+    da árvore SUJA do worktree cepa-until-2026-10-23-1919 — a branch *-interface-wip
+    da instrução nunca foi criada; 114 arquivos: cepa-intencao->cepa-intent, cepa-modos->cepa-modes,
+    /common:fila->/common:queue-status, /common:modos->/common:modes, ~40 flags,
+    7 modos, chaves de session-mode/session-intent, prefixo ''queue <nome>:'', status/títulos
+    de Epic e spec, rótulos do plain-report, texto fixo de Jira; nomes antigos aceitos
+    como alias; tests/test_cepa_until_aliases_ingles.py passou a chamar isola(),
+    o único vermelho que a 1919 deixou), 84fde4d (chave de cabeçalho da fila demonstra->demonstrates
+    com leitores aceitando as duas e 2 testes novos; corpo do commit do cepa-plan
+    answer em inglês). Suíte inteira tests/run-all.sh verde: 140 arquivos (45 na
+    passada direta + 92 em 4 blocos paralelos para caber nos 10 min + 3 pytest,
+    79 casos). Gates: pair-reviewer APPROVE (2x: fatias e delta demonstrates; nits
+    de docstring anotados, não bloqueantes), completion-auditor COMPLETE com ressalva
+    em .claude/acceptance/interface-in-english.yaml. proof-reviewer não rodou: topologia
+    build-solo não o tem e o dono pediu só pair-reviewer + completion-auditor; a
+    prova RED é por ordem (teste de alias escrito antes). FICOU DE FORA, por ser
+    leitura do título e não decisão: os motivos de parada/adiamento que cepa-plan
+    queue --json emite (teto, fim-da-fila, bloqueado, reservado, depende-de-adiado,
     bloqueado-antes) seguem em português e são lidos por 18 arquivos (cepa-until,
     compass, contrato do drain-plan, testes). ATENÇÃO: o worktree /Users/alegomes/cepa-worktrees/cepa-until-2026-10-23-1919
     continua com os 114 arquivos sujos (agora redundantes, já estão em f26a765)
     e por isso ''cepa-until aterrissar cepa/2026-10-23-1919'' segue recusado; descartar
     essa sujeira é decisão do dono.'
-  owner_question: 'Traduzo também os motivos de parada do cepa-plan queue (teto,
-    fim-da-fila, bloqueado-antes...) para inglês? Recomendo sim: é texto fixo do
-    produto, regra que você já decidiu'
 - id: renomear-para-queue
   title: 'Renomear plan.yaml, .claude/programs/, a chave program: e o comando /common:plan
     para o termo queue, com migração das filas existentes nos repos de cliente'
@@ -2448,14 +2465,17 @@ items:
   status: done
   blocked_by:
   - comandos-em-ingles
-  human_pending: Rodar cepa-plan migrate --all nos quatro repos (cepa, wego-acessos-backend,
-    wego-digitacao-backend, wego-product) e confirmar que /common:queue, cepa-until
-    e o compass leem .claude/queues
-  evidence: 'Merge 1551d88 no main. Migração real em 2026-10-22: cepa (3b5ea67,
-    e760b12, 0353bd3, 0098c2c, e7939c7), wego-acessos-backend (abce6e7d, 4f2f1df8),
-    wego-digitacao-backend (ea5d04a, 5de53dc), wego-product (migrada; .claude/ gitignored).
-    Consumidores no layout novo: tests/run-all.sh queue cepa_plan 7/7, compass claude
-    plugin test 99 pass, cepa-until lê queues com fallback. completion-auditor COMPLETE
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-11-27: I don''t know if it still applies.
+    Rota humana fechada pelo dono: Rodar cepa-plan migrate --all nos quatro repos
+    (cepa, wego-acessos-backend, wego-digitacao-backend, wego-product) e confirmar
+    que /common:queue, cepa-until e o compass leem .claude/queues. A resposta não
+    criou item: a rota não declarava o item que esta resposta cria. Evidência anterior:
+    Merge 1551d88 no main. Migração real em 2026-10-22: cepa (3b5ea67, e760b12,
+    0353bd3, 0098c2c, e7939c7), wego-acessos-backend (abce6e7d, 4f2f1df8), wego-digitacao-backend
+    (ea5d04a, 5de53dc), wego-product (migrada; .claude/ gitignored). Consumidores
+    no layout novo: tests/run-all.sh queue cepa_plan 7/7, compass claude plugin
+    test 99 pass, cepa-until lê queues com fallback. completion-auditor COMPLETE
     (.claude/acceptance/renomear-para-queue.yaml); proof-reviewer PROVEN (docs/proof/renomear-para-queue.yaml).
     Suíte completa no main após merge: 138/139, falha única intermitente registrada
     no item until-sigterm-teste-instavel.'
@@ -3776,20 +3796,28 @@ items:
   why: 'Origem: feedback fb-20261122-2 (2026-11-22); BACKLOG.md § Uma run que morre
     continua `running` no estado e `cepa run pending` não a lista (ainda não priorizado:
     entrou no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
-  human_pending: Instalar o pytest no python3 da máquina (python3 -m pip install
-    --user pytest, ou o pacote python3-pytest) e rodar tests/run-all.sh
-  evidence: 'Tentativa 2 (run until/2026-11-27-0901). O vermelho da tentativa 1
-    NÃO é do código: tests/run-all.sh sai 2 em 0s na linha 107 (''ERRO: arquivo(s)
-    precisam do pytest e ele não está instalado em python3'') porque /usr/bin/python3
-    (3.12, host island-madeleine) não tem pytest (python3 -c ''import pytest'' ->
-    ModuleNotFoundError). A base 896217bf sai 2 do mesmo jeito: todo item deste
-    run vai ficar vermelho no verify do supervisor até o pytest voltar. Código pronto
-    no ramo lateral until/2026-11-27-0901-vermelho-cepa-run-morta-fica-running (0fc10dc0
-    cepa-run pending lista run morta antes do 1º commit + close-dead; ab7ecdf3 testes;
-    76229eda acceptance COMPLETE e proof PROVEN). Reconferido nesta tentativa: cherry-pick
-    --no-commit do ramo lateral + python3 tests/test_cepa_until_dead_supervisor.py
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-11-27: sim: Instalo o pytest nesta máquina
+    e devolvo o item à fila? Recomendo sim: sem ele nenhum item da noite passa na
+    verificação. Rota humana fechada pelo dono: Instalar o pytest no python3 da
+    máquina (python3 -m pip install --user pytest, ou o pacote python3-pytest) e
+    rodar tests/run-all.sh. O item voltou de `blocked` para `pending`. Pergunta
+    respondida: Instalo o pytest nesta máquina e devolvo o item à fila? Recomendo
+    sim: sem ele nenhum item da noite passa na verificação. O que cada opção prometia:
+    se sim, a correção guardada volta para a fila e entra assim que a verificação
+    final passar; se não, a correção fica guardada à parte, fora do trabalho da
+    noite. O dono escolheu o "sim". Evidência anterior: Tentativa 2 (run until/2026-11-27-0901).
+    O vermelho da tentativa 1 NÃO é do código: tests/run-all.sh sai 2 em 0s na linha
+    107 (''ERRO: arquivo(s) precisam do pytest e ele não está instalado em python3'')
+    porque /usr/bin/python3 (3.12, host island-madeleine) não tem pytest (python3
+    -c ''import pytest'' -> ModuleNotFoundError). A base 896217bf sai 2 do mesmo
+    jeito: todo item deste run vai ficar vermelho no verify do supervisor até o
+    pytest voltar. Código pronto no ramo lateral until/2026-11-27-0901-vermelho-cepa-run-morta-fica-running
+    (0fc10dc0 cepa-run pending lista run morta antes do 1º commit + close-dead;
+    ab7ecdf3 testes; 76229eda acceptance COMPLETE e proof PROVEN). Reconferido nesta
+    tentativa: cherry-pick --no-commit do ramo lateral + python3 tests/test_cepa_until_dead_supervisor.py
     = tudo verde; árvore restaurada a 896217bf, nada commitado no branch noturno.
     Próxima tentativa: git cherry-pick 896217bf..until/2026-11-27-0901-vermelho-cepa-run-morta-fica-running
     e finish done; não reabrir o trabalho.'
@@ -3799,32 +3827,20 @@ items:
       e a branch vazias, sem build e sem nota do item em voo (a reserva órfã da
       fila recupera o item)
     commit: 0fc10dc0178f884782ad81e592ff9fe32789989c
-  route_kind: owner-task
-  owner_question: 'Instalo o pytest nesta máquina e devolvo o item à fila? Recomendo
-    sim: sem ele nenhum item da noite passa na verificação'
-  owner_summary:
-    pedido: fazer a lista de rodadas pendentes reconhecer uma rodada que morreu
-      e deixar fechá-la
-    pronto: a correção está feita, revisada e com os testes dela passando, guardada
-      à parte
-    impede: 'a verificação final não roda nenhum teste: falta nesta máquina a ferramenta
-      de testes pytest, e a suíte recusa seguir sem ela'
-    se_sim: a correção guardada volta para a fila e entra assim que a verificação
-      final passar
-    se_nao: a correção fica guardada à parte, fora do trabalho da noite
-    item_se_nao: nenhum
 - id: no-busy-wait-libera-monitor
   title: '`no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa
     para esperar'
   why: 'Origem: feedback fb-20261122-3 (2026-11-22); BACKLOG.md § `no-busy-wait`
     barra o laço `until` do Monitor, que é a ferramenta certa para esperar (ainda
     não priorizado: entrou no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
-    the run branch (`tests/run-all.sh`) exited 2, and the 2nd build exited 2. Output
-    in the `.log` of run 2026-11-27-0901. The commits of every attempt are in `until/2026-11-27-0901-vermelho-cepa-no-busy-wait-libera-monitor-v2`
+  evidence: 'Resposta do dono em 2026-11-27: sim: unblock the item. O item voltou
+    de `blocked` para `pending`. Evidência anterior: This is return 2 of 2: the
+    item closed `done`, but the full build of the run branch (`tests/run-all.sh`)
+    exited 2, and the 2nd build exited 2. Output in the `.log` of run 2026-11-27-0901.
+    The commits of every attempt are in `until/2026-11-27-0901-vermelho-cepa-no-busy-wait-libera-monitor-v2`
     and the run branch went back to 896217bf9c. Marked `blocked`: the item already
     came back with the note and went red again. The card in Jira may have moved
     to Review before the build — check it.'
@@ -3838,9 +3854,6 @@ items:
       e como espera do Monitor, o bloqueador espera até 2 segundos pelo sinal do
       Monitor antes de barrar; sem o sinal, barra como antes
     commit: 03e8444aedcc83ff6ec4f7799e1855dda8fa4b96
-  owner_summary:
-    impede: the agent delivered, but the project's full test suite failed after
-      it, and failed again when the item came back to be fixed.
 - id: answer-relata-dispensa-gravada
   title: '`cepa queue answer` diz que não fez nada e grava a dispensa sem commit'
   why: 'Origem: feedback fb-20261122-4 (2026-11-22); BACKLOG.md § `cepa queue answer`
