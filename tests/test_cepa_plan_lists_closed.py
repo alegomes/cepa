@@ -118,9 +118,143 @@ def test_closed_with_task_for_the_owner_stays_a_block():
               "sobra" in p.stderr.split("fechadas, aguardando")[0], p.stderr)
 
 
+def set_items(root, name, edit):
+    import yaml
+    qf = base.queue_dir(root, name) / "queue.yaml"
+    plan = yaml.safe_load(qf.read_text(encoding="utf-8"))
+    edit(plan["items"])
+    qf.write_text(yaml.safe_dump(plan, allow_unicode=True), encoding="utf-8")
+
+
+def closed_line(text):
+    return next((l for l in text.splitlines()
+                 if l.startswith("fechadas, aguardando arquivo")), "")
+
+
+def test_mixed_queue_stays_open():
+    # a `done` + `pending` queue is not closed: open in both lists
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build(tmp)
+        base.write_queue(root, "mista", ["done", "pending"])
+        p = base.cli(root, "status")
+        check("mixed: status lists it among the open",
+              "aberta-1, aberta-2, mista" in p.stderr.splitlines()[0], p.stderr)
+        check("mixed: not in the closed line",
+              "mista" not in closed_line(p.stderr), p.stderr)
+        p = base.cli(root, "ready")
+        check("mixed: ready shows its block", "fila mista " in p.stdout, p.stdout)
+        check("mixed: not in the closed line",
+              "mista" not in closed_line(p.stdout), p.stdout)
+
+
+def test_only_dropped_is_not_closed():
+    # nothing was ever delivered: not "closed" (queue_closed's rule)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build(tmp)
+        base.write_queue(root, "descartada", ["dropped", "dropped"])
+        p = base.cli(root, "status")
+        check("only dropped: status lists it among the open",
+              "aberta-2, descartada" in p.stderr.splitlines()[0], p.stderr)
+        check("only dropped: not in the closed line",
+              "descartada" not in closed_line(p.stderr), p.stderr)
+        p = base.cli(root, "ready")
+        check("only dropped: not in the closed line",
+              "descartada" not in closed_line(p.stdout), p.stdout)
+        check("only dropped: ready keeps its block",
+              "fila descartada " in p.stdout, p.stdout)
+
+
+def test_open_point_keeps_a_closed_queue_open():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build(tmp)
+        base.write_queue(root, "ponto", ["done"])
+        set_items(root, "ponto", lambda items: items[0].update(
+            pendencias=[{"texto": "validar à mão"}]))
+        p = base.cli(root, "status")
+        check("open point: status lists it among the open",
+              "aberta-2, ponto" in p.stderr.splitlines()[0], p.stderr)
+        check("open point: not in the closed line",
+              "ponto" not in closed_line(p.stderr), p.stderr)
+        p = base.cli(root, "ready")
+        check("open point: ready keeps its block",
+              "fila ponto " in p.stdout, p.stdout)
+        check("open point: not in the closed line",
+              "ponto" not in closed_line(p.stdout), p.stdout)
+        # a resolved point does not hold it
+        set_items(root, "ponto", lambda items: items[0].update(
+            pendencias=[{"texto": "validar à mão", "resolvida_em": "2026-11-20"}]))
+        p = base.cli(root, "ready")
+        check("resolved point: in the closed line",
+              "ponto" in closed_line(p.stdout), p.stdout)
+
+
+def test_only_closed_queues_keep_the_old_behaviour():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = base.new_repo(tmp)
+        for n in ("fecha-1", "fecha-2"):
+            base.write_queue(root, n, ["done"])
+        base.commit(root, "f", base.days_ago(2), ".claude/queues")
+        p = base.cli(root, "status")
+        check("two closed, none open: exit 2 asking which",
+              p.returncode == 2
+              and "há mais de uma fila; diga qual: fecha-1, fecha-2" in p.stderr,
+              p.stdout + p.stderr)
+        check("two closed, none open: not 'nenhuma fila'",
+              "nenhuma fila" not in p.stderr, p.stderr)
+        p = base.cli(root, "ready")
+        check("two closed: ready prints the closed line",
+              "fechadas, aguardando arquivo: fecha-1, fecha-2" in p.stdout,
+              p.stdout)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = base.new_repo(tmp)
+        base.write_queue(root, "unica", ["done"])
+        base.commit(root, "u", base.days_ago(2), ".claude/queues")
+        p = base.cli(root, "status")
+        check("one closed, none open: status opens it",
+              p.returncode == 0 and "unica-0" in p.stdout, p.stdout + p.stderr)
+
+
+def test_waves_plan_is_in_neither_list():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build(tmp, opens=("so-uma",))
+        base.write_queue(root, "ondas", ["pending"], mode="parallel-waves")
+        base.write_queue(root, "ondas-fechada", ["done"], mode="parallel-waves")
+        p = base.cli(root, "status")
+        check("waves: one open queue still opens directly",
+              p.returncode == 0 and "so-uma-0" in p.stdout, p.stdout + p.stderr)
+        check("waves: not in the closed line",
+              "ondas" not in closed_line(p.stdout + p.stderr), p.stderr)
+        base.write_queue(root, "outra", ["pending"])
+        p = base.cli(root, "status")
+        first = p.stderr.splitlines()[0] if p.stderr else ""
+        check("waves: names only the real queues",
+              first.endswith("outra, so-uma") and "ondas" not in p.stderr,
+              p.stderr)
+
+
+def test_unreadable_queue_is_not_counted():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build(tmp, opens=("so-uma",))
+        broken = base.queue_dir(root, "quebrada")
+        broken.mkdir(parents=True)
+        (broken / "queue.yaml").write_text("items: [\n  : : {{\n",
+                                           encoding="utf-8")
+        p = base.cli(root, "status")
+        check("unreadable: no crash, the open queue opens directly",
+              p.returncode == 0 and "so-uma-0" in p.stdout
+              and "Traceback" not in p.stderr, p.stdout + p.stderr)
+        check("unreadable: not named among open or closed",
+              "quebrada" not in closed_line(p.stdout + p.stderr), p.stderr)
+
+
 def main():
     for t in (test_declared_red_test, test_single_open_queue_opens_directly,
-              test_closed_with_task_for_the_owner_stays_a_block):
+              test_closed_with_task_for_the_owner_stays_a_block,
+              test_mixed_queue_stays_open, test_only_dropped_is_not_closed,
+              test_open_point_keeps_a_closed_queue_open,
+              test_only_closed_queues_keep_the_old_behaviour,
+              test_waves_plan_is_in_neither_list,
+              test_unreadable_queue_is_not_counted):
         print(t.__name__)
         t()
     if FAILURES:
