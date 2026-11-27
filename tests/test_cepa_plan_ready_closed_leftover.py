@@ -106,10 +106,12 @@ def main():
         check("s: one leftover task is singular, dropped route not counted",
               s == "fila s · 0 de 0 pendentes prontos — fila fechada, 1 tarefa "
                    "espera você (cepa run decide s)", repr(s))
-        q = line_of(out, "q")
-        check("q: closed with no route still says tudo concluído ou descartado",
-              q == "fila q · 0 de 0 pendentes prontos — fila fechada: tudo "
-                   "concluído ou descartado", repr(q))
+        # CS-4: closed with nothing waiting on the owner is no block, only
+        # the single line of the queues waiting for the archive.
+        check("q: closed with no route is in the single closed line, no block",
+              line_of(out, "q") == ""
+              and "fechadas, aguardando arquivo: q" in out
+              and "tudo concluído ou descartado" not in out, out)
         rr = line_of(out, "r")
         check("r: a route answered 'não' is not a task waiting on the owner",
               "esperam você" not in rr and "espera você" not in rr, repr(rr))

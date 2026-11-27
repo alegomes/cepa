@@ -1683,14 +1683,40 @@ STATUS_GROUPS = (
 )
 
 
-def single_track_queues(root):
-    """The names of the repo's single-track queues, in alphabetical order."""
-    names = []
+CLOSED_LINE = "fechadas, aguardando arquivo: "
+
+
+def awaiting_archive(plan):
+    """CS-4: a queue the lists move out of the way, into the single "fechadas,
+    aguardando arquivo" line. The closed rule is `queue_closed`'s (an item,
+    every one `done` or `dropped`) and, as in the spec, nothing waits on the
+    owner: no route left (answered "não" included), no open point. A closed
+    queue that still waits on him stays among the open ones, where he sees it.
+    Age is not asked here: the 7 days only decide when `archive` moves it.
+    Runs waiting to land are deliberately NOT checked either: that needs
+    `cepa-run pending`, which is heavy and has side effects (it may close a
+    landed run and write in the queue's folder), too much for a read-only
+    list. So a closed queue with a run to land shows in the closed line while
+    `archive`, which does check, refuses to move it."""
+    items = [it for it in (plan.get("items") or []) if isinstance(it, dict)]
+    if not items or any(status_of(it) not in ("done", "dropped") for it in items):
+        return False
+    if not any(status_of(it) == "done" for it in items):
+        return False
+    return not any(waiting_of_item(it) or (status_of(it) != "dropped"
+                                           and open_points(it))
+                   for it in items)
+
+
+def split_open_closed(root):
+    """([open names], [names awaiting archive]) of the single-track queues."""
+    opened, closed = [], []
     for name, qfile in qp.queue_files(root):
         plan, error = read_plan(qfile)
-        if not error and isinstance(plan, dict) and mode_of(plan) == MODE:
-            names.append(name)
-    return names
+        if error or not isinstance(plan, dict) or mode_of(plan) != MODE:
+            continue
+        (closed if awaiting_archive(plan) else opened).append(name)
+    return opened, closed
 
 
 # ── where the item's code is, asked to git ───────────────────────────────────
@@ -1877,14 +1903,19 @@ def owner_lines(lines, queue):
 
 def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False):
     if not name:
-        names = single_track_queues(root)
-        if not names:
+        opened, closed = split_open_closed(root)
+        if not opened and not closed:
             print(f"nenhuma fila em {root / qp.NEW_DIR} — quem "
                   "escreve é o /common:queue", file=sys.stderr)
             return 2
+        # CS-4: the closed ones are out of the count; with none open at all,
+        # they are all there is and the old rule applies to them.
+        names = opened or closed
         if len(names) > 1:
             print("há mais de uma fila; diga qual: " + ", ".join(names),
                   file=sys.stderr)
+            if opened and closed:
+                print(CLOSED_LINE + ", ".join(closed), file=sys.stderr)
             return 2
         name = names[0]
     target = queue_path(root, name)
@@ -2062,6 +2093,8 @@ def ready_of_queue(root, name, target=None):
             "prontos": ready, "pendentes": len(pending),
             "tarefas_sobrando": len(leftover) - leftover_no,
             "tarefas_respondidas_nao": leftover_no,
+            # CS-4: one rule for the lists, `awaiting_archive`
+            "aguardando_arquivo": awaiting_archive(plan),
             "abertos": sum(1 for it in items
                            if status_of(it) not in ("done", "dropped")),
             "esperam_dono": waiting,
@@ -2077,9 +2110,9 @@ def ready_of_queue(root, name, target=None):
 
 
 def cmd_ready(root, as_json):
-    # Walks the files, not `single_track_queues`: that helper drops an
-    # unreadable queue in silence, and a queue that vanishes from this list
-    # without a word is exactly what the owner must hear about.
+    # Walks the files, not `split_open_closed`: that one drops an unreadable
+    # queue in silence, and a queue that vanishes from this list without a
+    # word is exactly what the owner must hear about.
     queues, unreadable = [], 0
     for name, qfile in qp.queue_files(root):
         summary, warnings, error = ready_of_queue(root, name, qfile)
@@ -2096,17 +2129,22 @@ def cmd_ready(root, as_json):
         print(f"nenhuma fila em {root / qp.NEW_DIR} — quem escreve é o "
               "/common:queue", file=sys.stderr)
         return 2
+    # CS-4: closed queues with nothing waiting on the owner leave the blocks
+    # for one line; `filas` in --json keeps all of them (backward compatible).
+    shown = [q for q in queues if not q["aguardando_arquivo"]]
+    closed_names = [q["queue"] for q in queues if q["aguardando_arquivo"]]
     total = sum(len(q["prontos"]) for q in queues)
     wait_p = sum(q["esperam_dono_pendentes"] for q in queues)
     wait_b = sum(q["esperam_dono_bloqueados"] for q in queues)
     if as_json:
         print(json.dumps({"root": str(root), "filas": queues,
+                          "fechadas_aguardando_arquivo": closed_names,
                           "total_prontos": total,
                           "total_esperam_dono": {"pendentes": wait_p,
                                                  "bloqueados": wait_b}},
                          ensure_ascii=False, indent=2))
         return 0
-    header = f"prontos para construir · {len(queues)} filas · {total} itens"
+    header = f"prontos para construir · {len(shown)} filas · {total} itens"
     # fb-20261120-5: "0 itens" alone read as "nothing pending".
     parts = []
     if wait_p:
@@ -2116,7 +2154,7 @@ def cmd_ready(root, as_json):
     if parts:
         header += " · esperam você: " + " e ".join(parts)
     print(header)
-    for q in queues:
+    for q in shown:
         ready = q["prontos"]
         head = f"\nfila {q['queue']} · {len(ready)} de {q['pendentes']} pendentes prontos"
         if ready:
@@ -2146,6 +2184,8 @@ def cmd_ready(root, as_json):
         else:
             print(head + " — nada pronto: os abertos esperam outro item ou "
                   "estão reservados")
+    if closed_names:
+        print("\n" + CLOSED_LINE + ", ".join(closed_names))
     return 0
 
 # ── what waits on the owner, across every queue: `cepa-queue waiting` ───────

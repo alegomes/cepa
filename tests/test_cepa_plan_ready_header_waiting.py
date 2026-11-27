@@ -133,7 +133,7 @@ def main():
         root = repo_with(tmp, {"q": [item("Q-1", status="done")]})
         line, _ = first_line(root)
         check("only done items: no suffix",
-              line == "prontos para construir · 1 filas · 0 itens", line)
+              line == "prontos para construir · 0 filas · 0 itens", line)
 
     # 5. counted once / not counted.
     with tempfile.TemporaryDirectory() as tmp:

@@ -149,7 +149,7 @@ def main():
         check("ready (text) exit 0", r.returncode == 0, r.stderr)
         out = r.stdout
         check("text header counts queues and items",
-              "4 filas · 3 itens" in out, out.splitlines()[0])
+              "3 filas · 3 itens" in out, out.splitlines()[0])
         check("text lists the ready items with position",
               "    5. B-5 — item B-5" in out and "    6. B-6 — item B-6" in out
               and "    7. B-7 — item B-7" in out, out)
@@ -158,8 +158,11 @@ def main():
         check("text does not list what is not ready",
               not any(f"{i} — item" in out for i in ("B-2", "B-3", "B-4", "G-1")),
               out)
+        # CS-4 (filas-fechadas-saem-da-vista): a closed queue with nothing
+        # waiting on the owner is the single "fechadas, aguardando arquivo" line
         check("closed queue is one line saying so",
-              "fila alpha · 0 de 0 pendentes prontos — fila fechada" in out, out)
+              "fechadas, aguardando arquivo: alpha" in out
+              and "fila alpha " not in out, out)
         check("queue held by the owner names the items and the command",
               "fila gamma · 0 de 1 pendentes prontos — esperam você: G-1 "
               "(cepa run decide gamma)" in out, out)
