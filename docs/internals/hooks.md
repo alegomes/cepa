@@ -514,13 +514,22 @@ acceptance audit (`.claude/acceptance/<KEY>.yaml`, written by
 past this gate uncaught because it never showed up as an `mcp__...` call. See
 [`../acceptance-completeness.md`](../acceptance-completeness.md).
 
-### no-busy-wait.py (PreToolUse, matcher `Bash`)
+### no-busy-wait.py (PreToolUse, matchers `Bash` and `Monitor`)
 
 Owner: `common/hooks/`. Blocks active-waiting Bash (`sleep`-in-a-loop,
 polling a marker file, `wait` on a backgrounded PID), measured as the
 single biggest wall-clock cost in the harness's own transcripts
 (2026-08-26 measurement). Steers the agent toward `run_in_background` +
 being re-invoked on completion instead of burning a turn in a spin-loop.
+
+A loop inside `Monitor` passes: the Monitor runs in the background and is the
+supported way to wait for a condition (fb-20261122-3). Claude Code (measured on
+2.1.332) also fires the `Bash`-matcher hooks for a Monitor call, with a payload
+identical to a real Bash call, and runs both hook processes in parallel. So the
+`Monitor`-matcher run writes a marker named after the `tool_use_id`
+(`$TMPDIR/cepa-monitor-calls-<uid>/`, `CEPA_MONITOR_MARK_DIR`), and the Bash
+path, only when it is about to block, waits up to `CEPA_MONITOR_GRACE` (2s)
+for that marker. No marker, no block lifted.
 
 ### validation-owed-gate.py (Stop)
 

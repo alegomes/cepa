@@ -65,6 +65,38 @@ probing EXTERNAL state the harness does not notify (a remote pipeline, a
 third-party queue). Using it by reflex, to get rid of the block, returns
 exactly the 150 minutes this guard exists to cut.
 
+THE MONITOR TOOL IS NOT BUSY WAITING (fb-20261122-3)
+----------------------------------------------------
+A `Monitor` call runs its command in the background and never holds the turn;
+`until ...; do sleep N; done` is exactly what it is for. Yet in the 2026-11-21
+kairos-etapa-1 run (items C1-54 and C1-55) this hook blocked such loops, although
+it is registered only for the `Bash` matcher. Measured on 2026-11-27, Claude Code
+2.1.332, with a nested `claude -p --settings` dumping the hook payloads:
+
+  1. A Monitor call ALSO fires the `Bash`-matcher PreToolUse hooks, with a payload
+     `tool_name: "Bash"`, `tool_input: {command, description}` -- byte-for-byte the
+     shape of a real Bash call (no timeout_ms, no extra field). `tool_name` alone
+     cannot tell them apart.
+  2. The `Monitor`-matcher hooks get `tool_name: "Monitor"`, `tool_input: {command,
+     description, timeout_ms}` and the SAME `tool_use_id` as the synthesized Bash
+     payload.
+  3. The two invocations run in PARALLEL (the Bash-matcher one started ~30ms BEFORE
+     the Monitor-matcher one).
+  4. The transcript does not yet contain the tool_use at PreToolUse time, so it
+     cannot be consulted.
+
+So the hook is registered under BOTH matchers. Under `Monitor` it only drops a marker
+file named after `tool_use_id`. Under `Bash`, when (and only when) the command would
+be blocked, it waits a short bounded grace for the marker of its own `tool_use_id`:
+found -> it was a Monitor call, allow; not found -> a real Bash call, block as always.
+Allowed commands pay nothing. No `tool_use_id` -> block (fail closed, as before).
+The endless-watcher case inside a `cepa-until` window is `no-background-build`'s job
+and is unchanged.
+
+Env (read through _cepaenv):
+  CEPA_MONITOR_MARK_DIR  marker directory (default: <tmp>/cepa-monitor-calls-<uid>)
+  CEPA_MONITOR_GRACE     grace in seconds for the marker (default 2.0)
+
 Exit codes:
   0 - allowed
   2 - blocked: busy wait
@@ -74,8 +106,12 @@ import json
 import os
 import re
 import sys
+import tempfile
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _cepaenv as E  # noqa: E402
+
 try:
     import _telemetry as T
 except Exception:  # telemetry must never break the gate
@@ -107,6 +143,13 @@ _SLEEP_LONG = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)")
 
 SEQ_CEILING = 200
 SLEEP_CEILING = 30
+
+ENV_MARK_DIR = "CEPA_MONITOR_MARK_DIR"
+ENV_GRACE = "CEPA_MONITOR_GRACE"
+# How long a would-be block waits for the Monitor-matcher hook's marker.
+MONITOR_GRACE_SEC = 2.0
+MONITOR_POLL_SEC = 0.05
+MARKER_MAX_AGE_SEC = 3600
 
 
 def reason_for(command: str):
@@ -144,6 +187,83 @@ def blocks(command: str):
     return reason_for(command)
 
 
+def _safe_id(tool_use_id) -> str:
+    """Marker file name for a tool_use_id: only [A-Za-z0-9_-]; empty if unusable."""
+    if not isinstance(tool_use_id, str):
+        return ""
+    return re.sub(r"[^A-Za-z0-9_-]", "", tool_use_id)[:128]
+
+
+def mark_dir(env=None) -> str:
+    env = os.environ if env is None else env
+    d = E.get(ENV_MARK_DIR, "", env)
+    if d:
+        return d
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    return os.path.join(tempfile.gettempdir(), f"cepa-monitor-calls-{uid}")
+
+
+def grace_seconds(env=None) -> float:
+    env = os.environ if env is None else env
+    try:
+        return max(0.0, float(E.get(ENV_GRACE, str(MONITOR_GRACE_SEC), env)))
+    except (TypeError, ValueError):
+        return MONITOR_GRACE_SEC
+
+
+def prune_markers(directory: str, now=None, max_age=MARKER_MAX_AGE_SEC):
+    now = time.time() if now is None else now
+    try:
+        for name in os.listdir(directory):
+            path = os.path.join(directory, name)
+            try:
+                if now - os.path.getmtime(path) > max_age:
+                    os.remove(path)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def write_marker(tool_use_id, env=None) -> bool:
+    """Monitor side: record that this tool_use_id is a Monitor call. Never raises."""
+    name = _safe_id(tool_use_id)
+    if not name:
+        return False
+    try:
+        d = mark_dir(env)
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        prune_markers(d)
+        with open(os.path.join(d, name), "w") as f:
+            f.write(str(time.time()))
+        return True
+    except Exception:
+        return False
+
+
+def wait_for_marker(tool_use_id, env=None, grace=None, poll=MONITOR_POLL_SEC) -> bool:
+    """Bash side: True if a Monitor marker for this id shows up within the grace.
+
+    Consumes the marker when found. Missing/unusable id -> False immediately.
+    """
+    name = _safe_id(tool_use_id)
+    if not name:
+        return False
+    path = os.path.join(mark_dir(env), name)
+    grace = grace_seconds(env) if grace is None else grace
+    deadline = time.monotonic() + grace
+    while True:
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(poll)
+
+
 def main():
     raw = sys.stdin.read()
     try:
@@ -152,13 +272,27 @@ def main():
         print("[no-busy-wait] payload ilegível; liberando", file=sys.stderr)
         sys.exit(0)
 
-    if payload.get("tool_name") != "Bash":
+    tool = payload.get("tool_name")
+    if tool == "Monitor":
+        # A Monitor never holds the turn. Leave the marker for the parallel,
+        # synthesized Bash-payload invocation, and always allow.
+        write_marker(payload.get("tool_use_id"))
+        sys.exit(0)
+
+    if tool != "Bash":
         sys.exit(0)
 
     command = (payload.get("tool_input") or {}).get("command", "") or ""
     hit = blocks(command)
     if not hit:
         sys.exit(0)
+
+    try:
+        if wait_for_marker(payload.get("tool_use_id")):
+            T.emit("busy_wait_monitor_pass")
+            sys.exit(0)
+    except Exception:
+        pass  # fail closed: fall through to the block
 
     label, excerpt = hit
     T.emit("busy_wait_block", reason=label)
@@ -186,8 +320,9 @@ def main():
         "       `claude -p` e não há turno seguinte para colher o resultado.\n"
         "       Lá, build roda em primeiro plano; quem cobra é o\n"
         "       `no-background-build`.\n"
-        "    3. Se você precisa aguardar uma CONDIÇÃO, use a ferramenta `Monitor`\n"
-        "       em vez de laço com sleep.\n"
+        "    3. Se você precisa aguardar uma CONDIÇÃO, use a ferramenta `Monitor`:\n"
+        "       o laço `until ...; do sleep N; done` DENTRO do Monitor passa por\n"
+        "       este hook. No Bash, em primeiro plano, não.\n"
         "    4. Se é mesmo estado externo que ninguém notifica (pipeline remoto,\n"
         "       fila de terceiro), acrescente `# espera-ok` ao comando.\n\n"
         "  A opção 4 é uma afirmação sua de que não existe notificação para isso.\n"

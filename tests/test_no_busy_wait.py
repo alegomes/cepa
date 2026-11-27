@@ -102,9 +102,121 @@ def message_failures():
     return out
 
 
+LOOP_CMD = "until grep -q X /tmp/f; do sleep 5; done"
+WHILE_CMD = "while ! grep -q DONE /tmp/f; do sleep 5; done"
+
+
+def monitor_failures():
+    """The Monitor tool is the supported way to wait (fb-20261122-3, 2026-11-27).
+
+    Measured: a Monitor call also fires the Bash-matcher hooks with a payload identical to
+    a real Bash call, in parallel with (and ~30ms before) the Monitor-matcher hook, sharing
+    its tool_use_id. The Monitor-matcher run leaves a marker; the Bash-shaped run waits a
+    short grace for it before blocking.
+    """
+    import json
+    import os
+    import subprocess
+    import tempfile
+    import time
+
+    out = []
+
+    def env_for(d, grace="0.3"):
+        return {**os.environ, "CEPA_MONITOR_MARK_DIR": d, "CEPA_MONITOR_GRACE": grace}
+
+    def payload(tool, command, tid):
+        inp = {"command": command, "description": "x"}
+        if tool == "Monitor":
+            inp["timeout_ms"] = 60000
+        p = {"tool_name": tool, "tool_input": inp}
+        if tid is not None:
+            p["tool_use_id"] = tid
+        return json.dumps(p)
+
+    def run(pl, env):
+        return subprocess.run([sys.executable, str(HOOK)], input=pl, capture_output=True,
+                              text=True, env=env, timeout=30)
+
+    # a. Monitor payload passes and writes the marker
+    with tempfile.TemporaryDirectory() as d:
+        r = run(payload("Monitor", LOOP_CMD, "toolu_A1"), env_for(d))
+        if r.returncode != 0:
+            out.append(f"MONITOR a: Monitor com until+sleep devia sair 0, saiu {r.returncode}")
+        if not os.path.exists(os.path.join(d, "toolu_A1")):
+            out.append("MONITOR a: o Monitor nao gravou o marcador")
+
+    # b. real race order: Bash-shaped process first, Monitor-matcher ~80ms later
+    with tempfile.TemporaryDirectory() as d:
+        env = env_for(d, grace="3")
+        t0 = time.monotonic()
+        bash_proc = subprocess.Popen([sys.executable, str(HOOK)], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     text=True, env=env)
+        bash_proc.stdin.write(payload("Bash", LOOP_CMD, "toolu_B1"))
+        bash_proc.stdin.close()
+        time.sleep(0.08)
+        rm = run(payload("Monitor", LOOP_CMD, "toolu_B1"), env)
+        rc = bash_proc.wait(timeout=30)
+        err = bash_proc.stderr.read()
+        if rm.returncode != 0 or rc != 0:
+            out.append(f"MONITOR b: corrida Bash-primeiro devia liberar (monitor={rm.returncode}, "
+                       f"bash={rc}) {err[:80]!r}")
+        if os.path.exists(os.path.join(d, "toolu_B1")):
+            out.append("MONITOR b: o marcador devia ser consumido")
+        if time.monotonic() - t0 > 2.5:
+            out.append("MONITOR b: demorou demais para liberar")
+
+    # c. real Bash, no marker -> blocked (also Bash with no tool_use_id)
+    with tempfile.TemporaryDirectory() as d:
+        r = run(payload("Bash", WHILE_CMD, "toolu_C1"), env_for(d, grace="0.2"))
+        if r.returncode != 2:
+            out.append(f"MONITOR c: Bash while+sleep sem marcador devia sair 2, saiu {r.returncode}")
+        r = run(payload("Bash", WHILE_CMD, None), env_for(d, grace="0.2"))
+        if r.returncode != 2:
+            out.append(f"MONITOR c: Bash sem tool_use_id devia sair 2, saiu {r.returncode}")
+        if "laço" not in r.stderr or "Monitor" not in r.stderr:
+            out.append("MONITOR c: a mensagem de bloqueio deve citar o Monitor")
+
+    # d. marker for A does not release B (and is left in place)
+    with tempfile.TemporaryDirectory() as d:
+        run(payload("Monitor", LOOP_CMD, "toolu_A2"), env_for(d))
+        r = run(payload("Bash", LOOP_CMD, "toolu_B2"), env_for(d, grace="0.2"))
+        if r.returncode != 2:
+            out.append(f"MONITOR d: marcador de A liberou B (saiu {r.returncode})")
+
+    # allowed Bash command pays no wait even with a long grace
+    with tempfile.TemporaryDirectory() as d:
+        t0 = time.monotonic()
+        r = run(payload("Bash", "echo oi", "toolu_E1"), env_for(d, grace="30"))
+        if r.returncode != 0 or time.monotonic() - t0 > 5:
+            out.append("MONITOR: comando liberado nao devia esperar o marcador")
+
+    # unit: id sanitising keeps markers inside the dir; old markers are pruned
+    mod = load()
+    if mod._safe_id("../../etc/passwd") != "etcpasswd":
+        out.append(f"MONITOR: _safe_id nao sanitiza: {mod._safe_id('../../etc/passwd')!r}")
+    with tempfile.TemporaryDirectory() as d:
+        old = os.path.join(d, "velho")
+        open(old, "w").close()
+        os.utime(old, (time.time() - 7200, time.time() - 7200))
+        mod.prune_markers(d)
+        if os.path.exists(old):
+            out.append("MONITOR: marcador com mais de 1h devia ser podado")
+
+    # e. plugin.json registers the hook under both matchers
+    plugin = json.loads((REPO / "common" / ".claude-plugin" / "plugin.json").read_text())
+    for matcher in ("Bash", "Monitor"):
+        cmds = [h["command"] for e in plugin["hooks"]["PreToolUse"] if e["matcher"] == matcher
+                for h in e["hooks"]]
+        if not any("no-busy-wait.py" in c for c in cmds):
+            out.append(f"MONITOR e: no-busy-wait nao esta registrado no matcher {matcher}")
+    return out
+
+
 def main():
     mod = load()
-    failures = message_failures()
+    failures = message_failures() + monitor_failures()
 
     for label, cmd in BLOCKS:
         if mod.blocks(cmd) is None:
@@ -123,7 +235,8 @@ def main():
         return 1
 
     print(f"ok — {len(BLOCKS)} bloqueios e {len(RELEASES)} liberações conferidos, "
-          "e o texto do bloqueio manda o subagente esperar no mesmo turno")
+          "o texto do bloqueio manda o subagente esperar no mesmo turno, "
+          "e o Monitor passa")
     return 0
 
 

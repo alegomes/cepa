@@ -5565,7 +5565,7 @@ O `pending` confere se o pid gravado está vivo antes de confiar no `running`. T
 
 ## `no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa para esperar
 
-**Status:** pendente · **Lar provável:** common (`common/hooks/no-busy-wait.py`) · **Origem:** feedback `fb-20261122-3`, 2026-11-22
+**Status:** feito (2026-11-27, branch `until/2026-11-27-0901`) · **Lar provável:** common (`common/hooks/no-busy-wait.py`) · **Origem:** feedback `fb-20261122-3`, 2026-11-22
 
 ### Problema
 
@@ -5580,6 +5580,10 @@ Nos itens C1-54 e C1-55 da run `kairos-etapa-1/2026-11-21-1424` o hook barrou la
 ### Esboço
 
 O hook deixa passar o laço quando a chamada é do Monitor e continua barrando o `sleep` em primeiro plano no Bash. Teste que falta: payload do Monitor com `until` passa, Bash com `while ...; sleep` é barrado.
+
+### Feito
+
+Causa medida em 2026-11-27 (Claude Code 2.1.332): o hook só está registrado no matcher `Bash`, mas uma chamada de `Monitor` também dispara os hooks do matcher `Bash`, com payload `tool_name: "Bash"` idêntico ao de uma chamada real (só `command` e `description`). Os hooks do matcher `Monitor` recebem `tool_name: "Monitor"` e o MESMO `tool_use_id`; os dois rodam em paralelo (o do `Bash` começou ~30ms antes) e o transcript ainda não tem o `tool_use`. Por isso o `tool_name` não distingue os dois. Agora o `no-busy-wait` também está registrado no matcher `Monitor`, onde só grava um marcador por `tool_use_id` (diretório por usuário, `CEPA_MONITOR_MARK_DIR` sobrescreve, podado após 1h) e sai 0. No `Bash`, só quando o comando seria barrado, ele espera até 2s (`CEPA_MONITOR_GRACE`) o marcador do próprio `tool_use_id`: achou, libera (telemetria `busy_wait_monitor_pass`); não achou ou sem `tool_use_id`, barra como antes. A mensagem de bloqueio agora diz que o laço dentro do `Monitor` passa. `common` 3.6.4. Testes em `tests/test_no_busy_wait.py`: Monitor passa e grava marcador, corrida real (Bash primeiro, Monitor ~80ms depois) libera, Bash sem marcador sai 2, marcador de A não libera B, registro nos dois matchers.
 
 ## `cepa queue answer` diz que não fez nada e grava a dispensa sem commit
 
