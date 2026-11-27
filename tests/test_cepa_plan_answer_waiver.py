@@ -185,6 +185,55 @@ def test_gitignore_in_dot_claude_does_not_break_answer():
         check("...e o plan.yaml foi commitado", "owner's answer to a1" in git(root, "log", "-1", "--format=%s"))
 
 
+def test_done_item_in_host_repo_commits_the_waiver_and_a_second_answer_says_so():
+    """fb-20261122-4: in a host repo `.claude/` is ignored and the proposal is
+    already versioned. `git add` of that tracked, ignored file exits 1 and stages
+    it anyway, so the accepted waiver used to stay staged out of the commit, and
+    a second answer said "não há o que responder" as if nothing had happened."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = builds(tmp)
+        plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
+        data = yaml.safe_load(plan.read_text())
+        data["items"][0]["status"] = "done"
+        plan.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+        (root / ".gitignore").write_text(".claude/\n")
+        g = ["git", "-C", str(root), "-c", "user.email=t@t", "-c", "user.name=t"]
+        subprocess.run(g + ["add", "-f", ".gitignore", str(plan), str(path)], check=True)
+        subprocess.run(g + ["commit", "-qm", "proposta versionada"], check=True)
+        rc, out = answer(root, "a1", f"sim: {QUESTION}")
+        check("item done + rota + proposta: responde sai 0", rc == 0, out)
+        check("...a dispensa foi aceita", "status" not in yaml.safe_load(path.read_text()))
+        check("...a árvore termina limpa (nada staged nem modificado)",
+              git(root, "status", "--porcelain") == "", git(root, "status", "--porcelain"))
+        check("...o arquivo da dispensa entrou no commit da resposta",
+              f".claude/waivers/{path.name}" in git(root, "show", "--name-only", "--format=", "HEAD"),
+              git(root, "show", "--name-only", "--format=", "HEAD"))
+        check("...e a saída não diz que o commit levou só a fila",
+              "levou só a fila" not in out, out)
+        rc, out = answer(root, "a1", "sim: aceito de novo")
+        check("segunda resposta: recusada (sai 2)", rc == 2, out)
+        check("...diz que não gravou nada", "não gravou nada" in out, out)
+        check("...e diz que a dispensa já foi aceita, com o arquivo",
+              "já foi aceita pelo dono" in out and path.name in out, out)
+        check("...a árvore segue limpa", git(root, "status", "--porcelain") == "",
+              git(root, "status", "--porcelain"))
+
+
+def test_refusal_names_a_proposal_left_undecided():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = builds(tmp)
+        plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
+        data = yaml.safe_load(plan.read_text())
+        data["items"][0].update(status="done", human_pending=None)
+        plan.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+        rc, out = answer(root, "a1", "sim: aceito")
+        check("done sem rota com proposta: recusada (sai 2)", rc == 2, out)
+        check("...diz que a proposta segue sem decisão",
+              "segue proposta, sem decisão" in out and path.name in out, out)
+        check("...e a proposta não foi tocada",
+              yaml.safe_load(path.read_text()).get("status") == "proposta")
+
+
 def test_broken_yaml_alongside_does_not_crash_answer():
     with tempfile.TemporaryDirectory() as tmp:
         root, path = builds(tmp)

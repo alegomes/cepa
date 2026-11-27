@@ -3200,9 +3200,14 @@ def close_write(root, target, message, commit, inside_run=None, extras=()):
     """Called after `write_body`: commits only the queue, or says that one is missing.
 
     `extras`: other paths the same write touched (the waivers of `answer`).
-    They enter the commit only if `git add` accepts them; `.claude/` is
-    ignored in host repos and `add` refuses — then the file stays out,
-    without failing the write.
+    A tracked one goes into the commit without `git add`: the commit names it
+    in its paths and takes it by itself. `git add` of a tracked file under an
+    ignored `.claude/` exits 1 with git's "paths are ignored" hint AND stages
+    the file anyway, so asking `add` first left the accepted waiver staged and
+    out of the commit, and the next `cepa-until land` refused the dirty tree
+    (fb-20261122-4). The same rule as `commit_run_records` in cepa-run. An
+    untracked one enters only if `git add` accepts it; untracked under an
+    ignored `.claude/` it stays out, without failing the write.
 
     The queue itself is added with `-f`. Host repos ignore `.claude/` whole
     (WEGO's `.gitignore` line 79), so a plain `add` refused `plan.yaml` on
@@ -3219,16 +3224,24 @@ def close_write(root, target, message, commit, inside_run=None, extras=()):
         included = [rel]
         if rc == 0:
             for extra in extras:
-                if _git(root, "add", "--", _queue_rel(root, extra))[0] == 0:
-                    included.append(_queue_rel(root, extra))
+                extra_rel = _queue_rel(root, extra)
+                if Path(extra_rel).is_absolute():
+                    continue  # outside this clone (a worktree's own waivers)
+                tracked = _git(root, "ls-files", "--error-unmatch", "--",
+                               extra_rel)[0] == 0
+                if tracked or _git(root, "add", "--", extra_rel)[0] == 0:
+                    included.append(extra_rel)
             rc, _, err = _git(root, "commit", "-q", "-m", message, "--", *included)
         if rc == 0:
             _, sha, _ = _git(root, "rev-parse", "--short", "HEAD")
-            print(f"  commit {sha.strip()}: {message} ({rel})")
-            others = other_changes(root, rel)
+            print(f"  commit {sha.strip()}: {message} ({', '.join(included)})")
+            others = [l for l in (other_changes(root, rel) or [])
+                      if not any(x in l for x in included)]
             if others:
                 print(f"  aviso: o clone tem {len(others)} outra(s) mudança(s) "
-                      "sem commit; o commit levou só a fila")
+                      "sem commit; o commit levou só "
+                      + ("a fila" if len(included) == 1 else
+                         "a fila e o que esta resposta gravou"))
             return True
         reason = [l for l in (err or "").strip().splitlines() if l.strip()]
         print(f"  aviso: a fila foi gravada mas NÃO commitada "
@@ -4091,6 +4104,52 @@ def item_proposals(root, repo, name, ident):
     return found
 
 
+def item_waivers(root, repo, name, ident):
+    """[(path, dict)] of every waiver file tied to this queue item, whatever its
+    status: the refusal of `answer` reports them instead of saying nothing
+    happened (fb-20261122-4)."""
+    found = []
+    for folder in _waiver_dirs(root, repo):
+        for path in sorted(folder.glob("*.yaml")):
+            try:
+                d = yaml.safe_load(path.read_text(encoding="utf-8"))
+            except (yaml.YAMLError, OSError):
+                continue
+            if (isinstance(d, dict) and str(d.get("item")) == str(ident)
+                    and (not d.get("fila") or d.get("fila") == name)):
+                found.append((path, d))
+    return found
+
+
+def waiver_state_lines(root, waivers_found):
+    """One line per waiver of the item: what the file says now and whether
+    it is still out of a commit (with the command that commits it)."""
+    lines = []
+    for path, d in waivers_found:
+        what = f"dispensa {d.get('motivo')} em {d.get('escopo')}"
+        status = d.get("status")
+        if status == "proposta":
+            lines.append(f"  {what} segue proposta, sem decisão ({path}): esta "
+                         "resposta não a decidiu")
+        elif status == "recusada":
+            lines.append(f"  {what} já foi recusada pelo dono em "
+                         f"{d.get('recusada_em')} ({path})")
+        else:
+            lines.append(f"  {what} já foi aceita pelo dono em "
+                         f"{d.get('criado_em')} ({path})")
+        rel = _queue_rel(root, path)
+        if Path(rel).is_absolute():
+            continue
+        rc, out, _ = _git(root, "status", "--porcelain", "--", rel)
+        if rc == 0 and out.strip():
+            q, r = shlex.quote(str(root)), shlex.quote(rel)
+            add = f"git -C {q} add -f -- {r} && " if out.startswith("??") else ""
+            lines.append(f"    esse arquivo está sem commit; para commitar: {add}"
+                         f"git -C {q} commit -m {shlex.quote('waiver: ' + what)} "
+                         f"-- {r}")
+    return lines
+
+
 def owner_author(root, author=None):
     if author and author.strip():
         return author.strip()
@@ -4400,7 +4459,12 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
     # `pending`, and the next run would have picked it up again).
     if st != "blocked" and route is None and not (drop and st == "pending"):
         print(f"{ident} está `{st}` e sem rota humana aberta: não há o que "
-              "responder.", file=sys.stderr)
+              "responder; esta resposta não gravou nada.", file=sys.stderr)
+        # What an EARLIER answer recorded is still there: say it, or the owner
+        # reads "nothing to answer" as "nothing happened" (fb-20261122-4).
+        for line in waiver_state_lines(root, item_waivers(root, repo, name,
+                                                          ident)):
+            print(line, file=sys.stderr)
         return 2
     route_question = it.get("owner_question") or route
     if not force:
@@ -4519,7 +4583,9 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
               "pediu trabalho, ponha na fila (ajuste o título se quiser):")
         _tui.verbatim(f"    {no_work_cmd}")
     for line in waiver_lines:
-        print(line)
+        # Never wrapped: the waiver's path broken at the terminal width stopped
+        # being the file the owner opens (fb-20261122-4).
+        _tui.verbatim(line)
     close_write(root, target, f"queue {name}: owner's answer to {ident} "
                   f"({status_of(it)})", commit,
                   extras=[p for p, _ in proposals])
