@@ -1,0 +1,50 @@
+schema_version: 2
+card: no-busy-wait-libera-monitor
+verdict: proven
+reviewed_at: 2026-11-27T10:30:00+00:00
+base_commit: 896217bf
+head_commit: 6f6c6fb7
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/hooks/no-busy-wait.py (ramo Monitor, wait_for_marker, _safe_id, prune_markers)"
+      module: hooks
+      external_observable: true    # a superficie externa e o contrato do hook PreToolUse: JSON em stdin -> exit 0/2
+      substituted_by_double: null  # o teste roda o hook real por subprocess com payload JSON em stdin; so o diretorio de marcadores e o grace sao parametrizados por env
+    - class: "common/.claude-plugin/plugin.json (registro do hook no matcher Monitor)"
+      module: plugin
+      external_observable: true
+      substituted_by_double: null  # o teste le o plugin.json real
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "Repo Python (hooks), sem Maven/pitest. Fallback: perturbacao direta em worktree descartavel."
+    perturbation:
+      status: pass
+      results:
+        - "GREEN (worktree /tmp/proof-nbw, `git worktree add --detach 6f6c6fb7`): `python3 tests/test_no_busy_wait.py` -> 'ok - 8 bloqueios e 9 liberacoes conferidos ... e o Monitor passa'; `python3 tests/test_no_background_build.py` -> 'tudo verde'."
+        - "RED P1 (Bash: `if wait_for_marker(...)` -> `if False and ...`): 2 falha(s) de 17 casos: 'MONITOR b: corrida Bash-primeiro devia liberar (monitor=0, bash=2)', 'MONITOR b: o marcador devia ser consumido'. Reproduz a medicao do orquestrador."
+        - "RED P2 (Monitor: write_marker removido): 3 falha(s) de 17: 'MONITOR a: o Monitor nao gravou o marcador', 'MONITOR b: corrida Bash-primeiro devia liberar', 'MONITOR b: demorou demais para liberar'."
+        - "RED P3 (wait_for_marker nao consome o marcador, os.remove -> pass): 1 falha(s) de 17: 'MONITOR b: o marcador devia ser consumido'."
+        - "RED P4 (_safe_id sem sanitizar): 1 falha(s) de 17: \"MONITOR: _safe_id nao sanitiza: '../../etc/passwd'\"."
+        - "RED P5 (prune_markers nunca poda, `if False:`): 1 falha(s) de 17: 'MONITOR: marcador com mais de 1h devia ser podado'."
+        - "RED P6 (plugin.json: matcher Monitor -> MonitorX): 1 falha(s) de 17: 'MONITOR e: no-busy-wait nao esta registrado no matcher Monitor'."
+        - "Cada perturbacao restaurada com `git checkout -- <arquivo>`; worktree removido com `git worktree remove --force`; arvore primaria nunca tocada (git status limpo)."
+        - "Medicao viva REPORTADA PELO ORQUESTRADOR (nao reproduzida por este revisor): Claude Code 2.1.332, claude -p aninhado, plugin instalado desabilitado, hook desta arvore nos dois matchers: Monitor `until ...; do sleep 1; done` passou; Bash `while ...; do sleep 1; done` bloqueado. A corrida real entre os dois processos so se observa ao vivo; os testes a simulam por subprocessos sequenciais/paralelos."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "Sem coverage tool (Python). Cada hunk de comportamento (ramo Monitor, espera/consumo do marcador no ramo Bash, _safe_id, prune_markers, registro no plugin.json) foi quebrado de proposito e levou o teste-alvo a RED (P1-P6), provando que e executado. Nao perturbados, por serem acessorios: grace_seconds/mark_dir (exercitados via env nos testes), telemetria T.emit e o texto da mensagem (o teste confere que a mensagem cita o Monitor)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "O diff nao abre superficie de entrada nova: o hook ja lia o payload JSON do harness; o unico valor novo vindo dele, tool_use_id, e sanitizado para [A-Za-z0-9_-] (P4 prova o teste de path traversal '../../etc/passwd') e usado so como nome de arquivo dentro do diretorio de marcadores. Sem modulo api-rest neste repo."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: ""
+routing_reason: "Falso positivo de um gate (hook bloqueava laco until/sleep dentro do Monitor). Os 7 comportamentos mudados foram quebrados um a um em worktree descartavel e cada quebra deixou test_no_busy_wait.py RED; verde sem perturbacao (17 casos) e test_no_background_build.py verde. Hook real rodado por subprocess, sem double. Ressalva honesta: a corrida real Monitor-vs-Bash do Claude Code so foi medida ao vivo pelo orquestrador (registrada acima como relato dele); o teste a cobre por subprocessos. PROVEN."

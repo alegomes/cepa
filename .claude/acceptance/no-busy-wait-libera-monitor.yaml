@@ -1,0 +1,32 @@
+key: no-busy-wait-libera-monitor
+status: complete
+diff_range: 896217bf..6f6c6fb7
+criteria:
+  - id: AC1
+    text: "O hook deixa passar o laço quando a chamada é do Monitor"
+    altitude: cli
+    surface: >
+      Contrato do hook PreToolUse: common/hooks/no-busy-wait.py como
+      subprocesso, JSON em stdin (tool_name Monitor com until+sleep; e a
+      corrida real, payload Bash-shaped idêntico ao Bash chegando ~80ms antes
+      do payload Monitor com o mesmo tool_use_id) -> exit 0.
+    test: tests/test_no_busy_wait.py::monitor_failures casos a (Monitor sai 0 e grava marcador) e b (corrida Bash-primeiro libera, marcador consumido)
+    layer: subprocesso sobre stdin/exit code do hook (nível do contrato do hook)
+    evidence: verified
+    run: "python3 tests/test_no_busy_wait.py -> 'ok — 8 bloqueios e 9 liberações conferidos, o texto do bloqueio manda o subagente esperar no mesmo turno, e o Monitor passa' (exit 0; monitor_failures() vazio, cada caso verificado por assert explícito)"
+    note: >
+      A execução ao vivo (claude -p com o hook nos dois matchers) foi medida
+      pelo orquestrador, não reproduzida aqui; o teste cobre o mesmo contrato
+      com payloads no formato medido. Registro de plugin.json nos dois
+      matchers também é verificado (caso e).
+  - id: AC2
+    text: "continua barrando o sleep em primeiro plano no Bash"
+    altitude: cli
+    surface: >
+      Mesmo contrato: payload tool_name Bash com `while ...; sleep` sem
+      marcador do Monitor (com e sem tool_use_id; marcador de outro id não
+      libera) -> exit 2 com mensagem citando o laço e o Monitor.
+    test: tests/test_no_busy_wait.py::monitor_failures casos c e d, mais BLOCKS/RELEASES pré-existentes
+    layer: subprocesso sobre stdin/exit code do hook
+    evidence: verified
+    run: "python3 tests/test_no_busy_wait.py -> mesma linha 'ok — 8 bloqueios e 9 liberações ... e o Monitor passa' (exit 0). Regressão: python3 tests/test_no_background_build.py -> '✓ tudo verde'"
