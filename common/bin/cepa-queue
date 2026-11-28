@@ -1919,6 +1919,13 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
             return 2
         name = names[0]
     target = queue_path(root, name)
+    # CS-5: a read command that names an archived queue shows it (the active
+    # queue always wins; write commands do not come through here).
+    is_archived = False
+    if not target.is_file() and archived_queue_file(root, name).is_file():
+        target = archived_queue_file(root, name)
+        is_archived = True
+    archived_date = archived_on(root, name) if is_archived else None
     if not target.is_file():
         print(f"{target} não existe — quem escreve a fila é o /common:queue",
               file=sys.stderr)
@@ -1990,8 +1997,12 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
             print(f"dica: cepa queue show {name} {item_id} é o nome deste "
                   "comando; status <fila> <id> segue como atalho",
                   file=sys.stderr)
+        if is_archived and not as_json:
+            print(f"fila {qp.queue_name_of(plan, name)} · {target}")
+            print(archived_notice(archived_date))
         return item_detail(qp.queue_name_of(plan, name), target,
-                           found[0], as_json, plan=plan, root=root)
+                           found[0], as_json, plan=plan, root=root,
+                           archived=(is_archived, archived_date))
 
     if as_json:
         print(json.dumps({"program": qp.queue_name_of(plan, name),
@@ -2002,13 +2013,19 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
                           "sem_epic": [l["id"] for l in lines if l["sem_epic"]
                                        and l["status"] == "pending"],
                           "filtro": status_filter,
+                          "arquivada": is_archived,
+                          "arquivada_em": archived_date,
                           "items": visible}, ensure_ascii=False, indent=2))
         return 0
     if _tui.SCREEN.enabled:
+        if is_archived:
+            print(archived_notice(archived_date))
         return status_on_screen(qp.queue_name_of(plan, name), target, lines,
                               counts, visible)
 
     print(f"fila {qp.queue_name_of(plan, name)} · {target}")
+    if is_archived:
+        print(archived_notice(archived_date))
     print("  " + " · ".join(f"{counts[st]} {grp_label}" for st, grp_label in STATUS_GROUPS)
           + f" · {len(lines)} no total")
     for text in owner_lines(lines, qp.queue_name_of(plan, name)):
@@ -2481,13 +2498,16 @@ def evidence_parts(text):
     return [p.strip() for p in parts if p.strip()]
 
 
-def item_detail(program, target, l, as_json, plan=None, root=None):
+def item_detail(program, target, l, as_json, plan=None, root=None,
+                archived=(False, None)):
     """`cepa-queue show <fila> <id>`: one item, every field in full, the codes of
     the title resolved in the Epic named by the queue's `source`."""
     src = source_refs(root, plan or {}, l["title"]) if plan is not None else None
     if as_json:
         print(json.dumps({"program": program, "queue": program,
-                          "path": str(target), "item": l, "source": src},
+                          "path": str(target), "item": l, "source": src,
+                          "arquivada": archived[0],
+                          "arquivada_em": archived[1]},
                          ensure_ascii=False, indent=2))
         return 0
     label = dict(STATUS_GROUPS).get(l["status"], l["status"])
@@ -6025,6 +6045,29 @@ def cmd_migrate(root, name, all_queues, dry_run):
 
 ARCHIVE_AFTER_DAYS = 7  # a constant on purpose: the spec leaves it out of config
 ARCHIVE_DIR = "_archive"
+
+
+def archived_queue_file(root, name):
+    """CS-5: where the queue `name` sits once archived (read-only lookup; the
+    resolution write commands use, `qp.queue_file`, does not know it)."""
+    return Path(root) / qp.NEW_DIR / ARCHIVE_DIR / name / qp.NEW_FILE
+
+
+def archived_on(root, name):
+    """The date (%cs) of the commit that put the queue at its archive path, or
+    None when no commit has it yet (moved, not committed)."""
+    rel = f"{qp.NEW_DIR}/{ARCHIVE_DIR}/{name}/{qp.NEW_FILE}"
+    rc, out, _ = _git(root, "log", "-1", "--no-renames", "--diff-filter=A",
+                      "--format=%cs", "--", rel)
+    return (out.strip() or None) if rc == 0 else None
+
+
+def archived_notice(date_str):
+    if date_str:
+        return (f"  arquivada em {date_str}: só leitura; gravar nela traz "
+                "a fila de volta")
+    return ("  arquivada (movida para o arquivo, ainda sem commit): só "
+            "leitura; gravar nela traz a fila de volta")
 
 
 def _last_commit_date(root, rel):
