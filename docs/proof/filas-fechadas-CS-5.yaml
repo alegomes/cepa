@@ -1,0 +1,46 @@
+schema_version: 2
+card: filas-fechadas-CS-5
+verdict: proven
+reviewed_at: 2026-11-28T00:00:00+00:00
+base_commit: 9fea05e4
+head_commit: 4880c0ca
+issue_type: Story
+scope:
+  base_commit_resolved: true
+  changed_classes:
+    - class: "common/bin/cepa-queue (archived_queue_file, archived_on, read_target, archived_notice; fallback in cmd_status, cmd_show, item_detail)"
+      module: bin
+      external_observable: true
+      substituted_by_double: null
+      double_check: "tests/test_cepa_queue_status_archived.py runs the real common/bin/cepa-queue as a subprocess against a temp git repo (screen mode via CEPA_COLOR=always); no double stands in for the changed code."
+    - class: "tests/test_cepa_queue_status_archived.py (new; later commits add show <fila> <id> --json and test_screen_mode_keeps_the_notice)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
+      double_check: "test file, not production code"
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "Python CLI repo, no Maven, no PIT"
+    perturbation:
+      status: pass
+      results:
+        - "Round 3 at 4880c0ca: 18 perturbations in a throwaway detached worktree, each re-running tests/test_cepa_queue_status_archived.py: 18/18 RED, 0 survivors."
+        - "Perturbed: archived-wins-over-active, read_target never archived, date None, notice text/date/uncommitted variant, status json arquivada/arquivada_em, status text notice, show notice, show json arquivada/arquivada_em, show <id> text notice, show <id> json arquivada/arquivada_em, show uses queue_path, TUI branch notice removed (P16: print -> pass), TUI branch notice without date (P16b)."
+        - "Test green unperturbed at HEAD: 'all ok'. RED at base_commit 9fea05e4 (round 1): status exits 2 'queue.yaml não existe', json decode failure."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "python3 tests/test_cepa_queue_status_archived.py with each of 18 perturbations of common/bin/cepa-queue -> 18/18 RED (every changed behavior hunk, incl. the TUI branch, executed by the test and broken on purpose)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds a read-only lookup of a queue name already accepted by existing read commands; no new parsing of outside input, no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "Every changed behavior hunk, including the screen-mode (TUI) branch now reachable via CEPA_COLOR=always, was broken on purpose and turned the test RED (18/18); the real cepa-queue runs, no double. Test is RED at base and green at HEAD. Writes still refuse (covered by the add check)."
