@@ -139,6 +139,12 @@ def test_status_shows_archived():
         check("show <fila> <id> has the notice and the item",
               f"arquivada em {day}" in p.stdout and "velha-0" in p.stdout,
               p.stdout)
+        p = cli(root, "show", "velha", "velha-0", "--json")
+        check("show <fila> <id> --json exits 0", p.returncode == 0, p.stderr)
+        d = json.loads(p.stdout)
+        check("show <fila> <id> --json arquivada true + date",
+              d.get("arquivada") is True and d.get("arquivada_em") == day,
+              p.stdout)
         before = (archived(root, "velha") / "queue.yaml").read_text()
         p = cli(root, "add", "velha", "--id", "x", "--title", "t", "--why", "w")
         check("add on the archived name still refuses",
