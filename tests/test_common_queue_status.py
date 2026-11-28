@@ -139,10 +139,18 @@ def test_omitted_name(base):
     r, out = status_json(d)
     check("com uma fila só, usa ela", r.returncode == 0
           and out and out["program"] == "unica", r.stderr)
-    write_queue(d, ITEMS[:1], "outra")
+    # CS-4 (filas-fechadas): a closed queue is out of the count, so the only
+    # open one is still opened directly.
+    write_queue(d, ITEMS[:1], "fechada")
+    r, out = status_json(d)
+    check("fila fechada fora da conta: a única aberta ainda é usada",
+          r.returncode == 0 and out and out["program"] == "unica", r.stderr)
+    write_queue(d, ITEMS[1:2], "outra")
     r, _ = status_json(d)
-    check("com duas, recusa e nomeia as duas", r.returncode == 2
+    check("com duas abertas, recusa e nomeia as duas", r.returncode == 2
           and "outra" in r.stderr and "unica" in r.stderr, r.stderr)
+    check("e põe a fechada na linha de arquivo",
+          "fechadas, aguardando arquivo: fechada" in r.stderr, r.stderr)
     empty = git_repo(base, "vazio")
     r, _ = status_json(empty)
     check("sem fila, recusa apontando o /common:queue", r.returncode == 2
