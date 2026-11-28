@@ -154,9 +154,42 @@ items:
     a mesma linha única para `recente` e nenhum bloco "fila fechada: tudo concluído
     ou descartado". Hoje `status` lista os nomes misturados e `ready` imprime um
     bloco por fila fechada.'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
+  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
+    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
+    in the `.log` of run 2026-11-27-2015. The commits of every attempt are in `until/2026-11-27-2015-vermelho-filas-fechadas-CS-4-v2`
+    and the run branch went back to 9fea05e431. Marked `blocked`: the item already
+    came back with the note and went red again. The card in Jira may have moved
+    to Review before the build — check it.'
+  decisions:
+  - texto: Fila fechada que ainda espera o dono (tarefa sobrando, rota respondida
+      'não', ponto aberto) continua entre as abertas, com o bloco dela no ready;
+      só entra na linha 'fechadas, aguardando arquivo' quando nada nela espera o
+      dono
+    commit: 05b62779e5fdaef30e78b3cb3de49c182f8cb429
+  - texto: 'As listas não conferem run por pousar: uma fila fechada com run por
+      pousar aparece na linha ''fechadas, aguardando arquivo'', embora a varredura
+      se recuse a movê-la. Conferir chamaria o cepa-run pending, pesado e que grava,
+      a cada status e ready'
+    commit: 05b62779e5fdaef30e78b3cb3de49c182f8cb429
+  - texto: status sem nome, com várias filas abertas, continua pedindo o nome (código
+      2, na saída de erro) e acrescenta a linha das fechadas; sem nenhuma aberta,
+      cai na regra antiga sobre as fechadas
+    commit: 05b62779e5fdaef30e78b3cb3de49c182f8cb429
+  - texto: O cabeçalho do ready conta só as filas mostradas em bloco; num repo só
+      com filas fechadas ele diz '0 filas'
+    commit: 05b62779e5fdaef30e78b3cb3de49c182f8cb429
+  - texto: O --json de status e ready continua com todas as filas em 'filas' e ganha
+      os campos aguardando_arquivo e fechadas_aguardando_arquivo
+    commit: 05b62779e5fdaef30e78b3cb3de49c182f8cb429
+  - texto: sem nome, a listagem de filas abre direto a única fila com trabalho aberto;
+      as fechadas não contam
+    commit: 1af3a8d7fceca69959de1952d6404c9c820899c2
+  owner_summary:
+    impede: the agent delivered, but the project's full test suite failed after
+      it, and failed again when the item came back to be fixed.
 - id: CS-5
   title: nomear uma fila arquivada num comando de leitura mostra a fila
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -167,6 +200,27 @@ items:
   status: pending
   blocked_by: []
   human_pending: null
+  evidence: 'This is return 1 of 2: the item closed `done`, but the full build of
+    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
+    in the `.log` of run 2026-11-27-2015. The commits of every attempt are in `until/2026-11-27-2015-vermelho-filas-fechadas-CS-5`
+    and the run branch went back to 9fea05e431. The item went back to `pending`:
+    reuse the side branch (`git cherry-pick` or `git merge` inside the attempt)
+    or redo it; the supervisor''s build judges the result. Disabling or deleting
+    the failing test does not count as a fix.'
+  decisions:
+  - texto: Ler uma fila arquivada pelo nome só acontece quando não existe fila ativa
+      com o mesmo nome; se as duas existem, vale a ativa
+    commit: 6d3d84644deb72224f59ec78444a86435b74141f
+  - texto: A data mostrada em 'arquivada em' é a do último commit que pôs a fila
+      no arquivo; se a mudança ainda não foi commitada, o aviso diz 'ainda sem commit'
+      em vez de uma data
+    commit: 6d3d84644deb72224f59ec78444a86435b74141f
+  - texto: Além de 'status', o 'show' (com e sem item) também mostra a fila arquivada
+      com o mesmo aviso, e a saída em JSON ganha os campos arquivada e arquivada_em
+    commit: 6d3d84644deb72224f59ec78444a86435b74141f
+  - texto: O aviso diz só 'só leitura' e não promete que gravar traz a fila de volta,
+      porque isso ainda não existe
+    commit: 6d3d84644deb72224f59ec78444a86435b74141f
 - id: CS-6
   title: gravar numa fila arquivada restaura a fila e a especificação
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios

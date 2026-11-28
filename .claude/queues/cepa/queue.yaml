@@ -3796,54 +3796,56 @@ items:
   why: 'Origem: feedback fb-20261122-2 (2026-11-22); BACKLOG.md § Uma run que morre
     continua `running` no estado e `cepa run pending` não a lista (ainda não priorizado:
     entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-11-27: sim: Instalo o pytest nesta máquina
-    e devolvo o item à fila? Recomendo sim: sem ele nenhum item da noite passa na
-    verificação. Rota humana fechada pelo dono: Instalar o pytest no python3 da
-    máquina (python3 -m pip install --user pytest, ou o pacote python3-pytest) e
-    rodar tests/run-all.sh. O item voltou de `blocked` para `pending`. Pergunta
-    respondida: Instalo o pytest nesta máquina e devolvo o item à fila? Recomendo
-    sim: sem ele nenhum item da noite passa na verificação. O que cada opção prometia:
-    se sim, a correção guardada volta para a fila e entra assim que a verificação
-    final passar; se não, a correção fica guardada à parte, fora do trabalho da
-    noite. O dono escolheu o "sim". Evidência anterior: Tentativa 2 (run until/2026-11-27-0901).
-    O vermelho da tentativa 1 NÃO é do código: tests/run-all.sh sai 2 em 0s na linha
-    107 (''ERRO: arquivo(s) precisam do pytest e ele não está instalado em python3'')
-    porque /usr/bin/python3 (3.12, host island-madeleine) não tem pytest (python3
-    -c ''import pytest'' -> ModuleNotFoundError). A base 896217bf sai 2 do mesmo
-    jeito: todo item deste run vai ficar vermelho no verify do supervisor até o
-    pytest voltar. Código pronto no ramo lateral until/2026-11-27-0901-vermelho-cepa-run-morta-fica-running
-    (0fc10dc0 cepa-run pending lista run morta antes do 1º commit + close-dead;
-    ab7ecdf3 testes; 76229eda acceptance COMPLETE e proof PROVEN). Reconferido nesta
-    tentativa: cherry-pick --no-commit do ramo lateral + python3 tests/test_cepa_until_dead_supervisor.py
-    = tudo verde; árvore restaurada a 896217bf, nada commitado no branch noturno.
-    Próxima tentativa: git cherry-pick 896217bf..until/2026-11-27-0901-vermelho-cepa-run-morta-fica-running
-    e finish done; não reabrir o trabalho.'
+  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
+    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
+    in the `.log` of run 2026-11-27-2015. The commits of every attempt are in `until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2`
+    and the run branch went back to 9fea05e431. Marked `blocked`: the item already
+    came back with the note and went red again. The card in Jira may have moved
+    to Review before the build — check it.'
   sem_epic: true
   decisions:
   - texto: Um run morto sem nenhum commit é fechado por close-dead removendo a worktree
       e a branch vazias, sem build e sem nota do item em voo (a reserva órfã da
       fila recupera o item)
     commit: 0fc10dc0178f884782ad81e592ff9fe32789989c
+  pendencias:
+  - texto: 'Dois testes já estavam vermelhos antes deste item e vão deixar a verificação
+      completa vermelha: o que repete só os arquivos que falharam e o que confere
+      onde o PyYAML está instalado nesta máquina'
+    aberta_em: '2026-11-27'
+    resolvida_em: null
+  owner_summary:
+    impede: the agent delivered, but the project's full test suite failed after
+      it, and failed again when the item came back to be fixed.
 - id: no-busy-wait-libera-monitor
   title: '`no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa
     para esperar'
   why: 'Origem: feedback fb-20261122-3 (2026-11-22); BACKLOG.md § `no-busy-wait`
     barra o laço `until` do Monitor, que é a ferramenta certa para esperar (ainda
     não priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-11-27: sim: unblock the item. O item voltou
-    de `blocked` para `pending`. Evidência anterior: This is return 2 of 2: the
-    item closed `done`, but the full build of the run branch (`tests/run-all.sh`)
-    exited 2, and the 2nd build exited 2. Output in the `.log` of run 2026-11-27-0901.
-    The commits of every attempt are in `until/2026-11-27-0901-vermelho-cepa-no-busy-wait-libera-monitor-v2`
-    and the run branch went back to 896217bf9c. Marked `blocked`: the item already
-    came back with the note and went red again. The card in Jira may have moved
-    to Review before the build — check it.'
+  evidence: 'Tentativa 3 (run until/2026-11-27-2015). Nada reimplementado, nenhum
+    commit: o trabalho já está pronto em until/2026-11-27-0901-vermelho-cepa-no-busy-wait-libera-monitor-v2
+    (03e8444a hook + testes, 36eebf76 acceptance COMPLETE e proof PROVEN), base
+    896217bf. A causa das duas reversões em 0901 (pytest ausente) já foi resolvida:
+    pytest 7.4.4 instalado. Mas a base deste branch (9fea05e4) já está vermelha
+    sem este item. O verify do supervisor às 21:16 deste run listou 9 arquivos com
+    falha, e rodei 7 deles na base com python3 tests/<x>.py: todos saem 1. São test_cepa_intent_subcommands
+    (mensagem de ação inválida), test_cepa_plan_answer_waiver (é o item pendente
+    answer-relata-dispensa-gravada), test_cepa_run_repeat_failed (run-all.sh não
+    aceita lista de arquivos), test_cepa_runs_without_pyyaml (guarda CS-6 espera
+    site-packages, o PyYAML do Debian está em /usr/lib/python3/dist-packages), test_cepa_until_resume_on_answer
+    (texto ''a entrada fechou''), test_doctor_origin_repo (Traceback com repo_dir
+    > PATH_MAX) e test_gauntlet_workflow (node ausente). Não rodei de novo: test_cepa_until_decide
+    (256s) e test_run_all_ignores_terminal_size (TIMEOUT 900s). Um done agora seria
+    revertido pela 3ª vez. Para retomar: cherry-pick 896217bf..ramo-v2 no branch
+    noturno, rodar tests/test_no_busy_wait.py e finish done. Patch idêntico, então
+    os vereditos dos gates continuam valendo.'
   sem_epic: true
   decisions:
   - texto: Para distinguir o Monitor do Bash (o Claude Code manda o mesmo payload
@@ -3854,27 +3856,63 @@ items:
       e como espera do Monitor, o bloqueador espera até 2 segundos pelo sinal do
       Monitor antes de barrar; sem o sinal, barra como antes
     commit: 03e8444aedcc83ff6ec4f7799e1855dda8fa4b96
+  pendencias:
+  - texto: 'A verificação completa está vermelha antes deste item, por nove testes
+      alheios: enquanto ela não passar, nenhum item desta fila consegue entrar'
+    aberta_em: '2026-11-27'
+    resolvida_em: null
+  owner_question: 'A verificação completa já falha por nove testes alheios a este
+    item. Devolvo o item à fila mesmo assim? Recomendo não: seria desfeito de novo'
+  owner_summary:
+    pedido: deixar o laço de espera passar quando usa a ferramenta própria de espera,
+      e continuar barrando a espera que trava a sessão
+    pronto: a mudança está pronta e aprovada nas duas revisões independentes, guardada
+      à parte
+    impede: a verificação completa do projeto já falha antes desta mudança, por
+      nove testes sem relação com ela, então qualquer entrega é desfeita
+    se_sim: o item roda de novo agora e provavelmente é desfeito outra vez pela
+      verificação que já falha
+    se_nao: o item espera os nove testes voltarem a passar e depois entra sem retrabalho
 - id: answer-relata-dispensa-gravada
   title: '`cepa queue answer` diz que não fez nada e grava a dispensa sem commit'
   why: 'Origem: feedback fb-20261122-4 (2026-11-22); BACKLOG.md § `cepa queue answer`
     diz que não fez nada e grava a dispensa sem commit (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'This is return 1 of 2: the item closed `done`, but the full build of
-    the run branch (`tests/run-all.sh`) exited 2, and the 2nd build exited 2. Output
-    in the `.log` of run 2026-11-27-0901. The commits of every attempt are in `until/2026-11-27-0901-vermelho-cepa-answer-relata-dispensa-gravada`
-    and the run branch went back to 896217bf9c. The item went back to `pending`:
-    reuse the side branch (`git cherry-pick` or `git merge` inside the attempt)
-    or redo it; the supervisor''s build judges the result. Disabling or deleting
-    the failing test does not count as a fix.'
+  evidence: 'Tentativa 2 (run until/2026-11-27-2015). Cherry-pick de 896217bf..until/2026-11-27-0901-vermelho-cepa-answer-relata-dispensa-gravada
+    (e6a3c4b9 código, 08f0557d teste, f6bd543d acceptance COMPLETE + proof PROVEN,
+    base 896217bf) entrou limpo em 9fea05e4; nenhuma mudança em common/bin nem tests
+    entre 896217bf e 9fea05e4, então os vereditos valem para o patch. tests/test_cepa_plan_answer_waiver.py:
+    na base sai 1 (''a saída nomeia a dispensa aceita''); com o patch, all green.
+    Desfiz o cherry-pick (reset para 9fea05e4) porque a base já está vermelha sem
+    este item: o verify do supervisor às 21:16 deste run falhou em test_cepa_intent_subcommands,
+    test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml, test_cepa_until_resume_on_answer,
+    test_doctor_origin_repo, test_gauntlet_workflow (node ausente), test_cepa_until_decide
+    e TIMEOUT de test_run_all_ignores_terminal_size; um done seria revertido e esta
+    é a volta 1 de 2. Mesma situação de no-busy-wait-libera-monitor. Para retomar:
+    git cherry-pick 896217bf..until/2026-11-27-0901-vermelho-cepa-answer-relata-dispensa-gravada,
+    rodar tests/test_cepa_plan_answer_waiver.py e finish done.'
   sem_epic: true
   decisions:
   - texto: 'Item entregue sem rota aberta, mas com dispensa proposta: o answer continua
       recusando e agora diz que a dispensa segue proposta e que nada foi gravado,
       em vez de decidir a dispensa por conta própria'
     commit: e6a3c4b92e664ba4d5538694a78fc9f4db024074
+  owner_question: 'A verificação completa já falha por oito testes alheios a este
+    item. Devolvo o item à fila mesmo assim? Recomendo não: seria desfeito de novo'
+  owner_summary:
+    pedido: a resposta do dono passa a dizer que aceitou a dispensa e guarda esse
+      arquivo junto, sem deixar mudança solta
+    pronto: a mudança está pronta, aprovada nas duas revisões independentes e guardada
+      à parte; o teste dela passa
+    impede: a verificação completa do projeto já falha antes desta mudança, por
+      outros oito testes sem relação com ela, então qualquer entrega seria desfeita
+    se_sim: o item roda de novo agora e provavelmente é desfeito outra vez pela
+      verificação que já falha
+    se_nao: o item espera os outros testes voltarem a passar e depois entra sem
+      retrabalho
 - id: fim-da-run-legivel-sem-print
   title: O fim de uma run só fica legível depois que o dono manda print para o modelo
     traduzir
