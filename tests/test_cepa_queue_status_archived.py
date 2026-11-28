@@ -11,6 +11,7 @@ a name found nowhere, `show <fila> <id>`, and a write (`add`) still refusing.
 Run: python3 tests/test_cepa_queue_status_archived.py
 """
 import json
+import re
 import os
 import subprocess
 import sys
@@ -198,9 +199,28 @@ def test_unknown_name():
               p.returncode == 2 and "não existe" in p.stderr, p.stderr)
 
 
+def test_screen_mode_keeps_the_notice():
+    """The styled screen (CEPA_COLOR=always forces it with no terminal) draws
+    the status through its own renderer; the notice has to survive it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = archived_repo(tmp)
+        day = git(root, "log", "-1", "--format=%cs").strip()
+        env = {k: v for k, v in ENV.items() if k != "NO_COLOR"}
+        env["CEPA_COLOR"] = "always"
+        p = subprocess.run([sys.executable, str(CEPA_PLAN), "status", "velha",
+                            "--repo", str(root)], capture_output=True,
+                           text=True, cwd=root, env=env, timeout=60)
+        check("screen mode: exits 0", p.returncode == 0, p.stderr)
+        check("screen mode: really styled", "\033[" in p.stdout, p.stdout)
+        check("screen mode: notice with the date",
+              f"arquivada em {day}: só leitura"
+              in re.sub(r"\033\[[0-9;]*m", "", p.stdout), p.stdout)
+
+
 def main():
     for t in (test_status_shows_archived, test_active_has_no_notice_and_wins,
-              test_uncommitted_move, test_unknown_name):
+              test_uncommitted_move, test_unknown_name,
+              test_screen_mode_keeps_the_notice):
         print(t.__name__)
         t()
     if FAILURES:
