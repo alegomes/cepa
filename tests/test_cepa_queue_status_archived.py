@@ -117,8 +117,9 @@ def test_status_shows_archived():
         check("status exits 0", p.returncode == 0, p.stdout + p.stderr)
         check("lists item ids", "velha-0" in p.stdout and "velha-1" in p.stdout,
               p.stdout)
-        check("says arquivada em <date>", f"arquivada em {day}" in p.stdout,
-              p.stdout)
+        check("says arquivada em <date>: só leitura",
+              f"arquivada em {day}: só leitura" in p.stdout, p.stdout)
+        check("does not promise a restore", "traz a fila de volta" not in p.stdout)
         check("shows the archive path", "_archive/velha/queue.yaml" in p.stdout,
               p.stdout)
         p = cli(root, "status", "velha", "--json")
@@ -126,6 +127,13 @@ def test_status_shows_archived():
         d = json.loads(p.stdout)
         check("json arquivada true + date",
               d["arquivada"] is True and d["arquivada_em"] == day, p.stdout)
+        p = cli(root, "show", "velha")
+        check("show <fila> exits 0 with the notice",
+              p.returncode == 0 and f"arquivada em {day}" in p.stdout,
+              p.stdout + p.stderr)
+        d = json.loads(cli(root, "show", "velha", "--json").stdout)
+        check("show --json arquivada true + date",
+              d["arquivada"] is True and d["arquivada_em"] == day)
         p = cli(root, "show", "velha", "velha-0")
         check("show <fila> <id> exits 0", p.returncode == 0, p.stderr)
         check("show <fila> <id> has the notice and the item",

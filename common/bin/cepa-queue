@@ -1918,14 +1918,7 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
                 print(CLOSED_LINE + ", ".join(closed), file=sys.stderr)
             return 2
         name = names[0]
-    target = queue_path(root, name)
-    # CS-5: a read command that names an archived queue shows it (the active
-    # queue always wins; write commands do not come through here).
-    is_archived = False
-    if not target.is_file() and archived_queue_file(root, name).is_file():
-        target = archived_queue_file(root, name)
-        is_archived = True
-    archived_date = archived_on(root, name) if is_archived else None
+    target, is_archived, archived_date = read_target(root, name)
     if not target.is_file():
         print(f"{target} não existe — quem escreve a fila é o /common:queue",
               file=sys.stderr)
@@ -2689,7 +2682,7 @@ def cmd_show(root, name, as_json, item_id=None):
     """
     if item_id is not None:
         return cmd_status(root, name, None, as_json, item_id, via_show=True)
-    target = queue_path(root, name)
+    target, is_archived, archived_date = read_target(root, name)
     if not target.is_file():
         print(f"{target} não existe — quem escreve a fila é o /common:queue",
               file=sys.stderr)
@@ -2708,10 +2701,14 @@ def cmd_show(root, name, as_json, item_id=None):
         print(json.dumps({"program": qp.queue_name_of(plan, name),
                           "queue": qp.queue_name_of(plan, name),
                           "path": str(target), "source": plan.get("source"),
-                          "demonstrates": demonstrates, "total": len(items)},
+                          "demonstrates": demonstrates, "total": len(items),
+                          "arquivada": is_archived,
+                          "arquivada_em": archived_date},
                          ensure_ascii=False, indent=2))
         return 0
     print(f"fila {qp.queue_name_of(plan, name)} · {target}")
+    if is_archived:
+        print(archived_notice(archived_date))
     print(f"  fonte: {plan.get('source') or '(sem `source`)'}")
     print(f"  demonstrates: {demonstrates}" if demonstrates else
           "  sem `demonstrates:` — a fila não diz o que demonstra quando acaba")
@@ -6062,12 +6059,19 @@ def archived_on(root, name):
     return (out.strip() or None) if rc == 0 else None
 
 
+def read_target(root, name):
+    """(path, archived, date) for a READ command: the active queue always wins;
+    only when it is absent does an archived one with that name stand in."""
+    target = queue_path(root, name)
+    if not target.is_file() and archived_queue_file(root, name).is_file():
+        return archived_queue_file(root, name), True, archived_on(root, name)
+    return target, False, None
+
+
 def archived_notice(date_str):
     if date_str:
-        return (f"  arquivada em {date_str}: só leitura; gravar nela traz "
-                "a fila de volta")
-    return ("  arquivada (movida para o arquivo, ainda sem commit): só "
-            "leitura; gravar nela traz a fila de volta")
+        return f"  arquivada em {date_str}: só leitura"
+    return "  arquivada (movida para o arquivo, ainda sem commit): só leitura"
 
 
 def _last_commit_date(root, rel):
