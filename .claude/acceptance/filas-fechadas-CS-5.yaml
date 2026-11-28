@@ -1,0 +1,23 @@
+key: filas-fechadas-CS-5
+status: complete
+diff_range: 9fea05e4..HEAD
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-plan status velha` (shim common/bin/cepa-plan that execs
+      common/bin/cepa-queue) with `velha` in .claude/queues/_archive: exit 0,
+      lists the items, prints "arquivada em <date of the commit that moved it>".
+    test: tests/test_cepa_queue_status_archived.py (test_status_shows_archived,
+      plus active-wins, uncommitted move, unknown name)
+    layer: cli subprocess on a real temp git repo (archive command + real commit dates)
+    evidence: verified
+    run: "python3 tests/test_cepa_queue_status_archived.py -> 22 checks 'ok',
+      0 FAIL, 'all ok' (exit 0). Asserts exit 0, velha-0/velha-1 listed,
+      'arquivada em <git log -1 %cs>: só leitura', --json arquivada/arquivada_em,
+      show <fila> [<id>], add still refuses. Shim by hand: moved velha to
+      _archive in a temp repo, committed, `python3 common/bin/cepa-plan status
+      velha --repo .` -> rc=0, lists velha-0, 'arquivada em 2026-11-28: só leitura'."
+    note: the test invokes cepa-queue directly, not the cepa-plan shim; the shim
+      is a pure os.execv passthrough and was exercised manually as above.
+    gap: none
