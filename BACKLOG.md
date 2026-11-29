@@ -5565,7 +5565,7 @@ O `pending` confere se o pid gravado está vivo antes de confiar no `running`. T
 
 ## `no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa para esperar
 
-**Status:** feito (2026-11-27, branch `until/2026-11-27-0901`) · **Lar provável:** common (`common/hooks/no-busy-wait.py`) · **Origem:** feedback `fb-20261122-3`, 2026-11-22
+**Status:** feito (2026-11-27, reaplicado em `until/2026-11-29-1053`) · **Lar provável:** common (`common/hooks/no-busy-wait.py`) · **Origem:** feedback `fb-20261122-3`, 2026-11-22
 
 ### Problema
 
