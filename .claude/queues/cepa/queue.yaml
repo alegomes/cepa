@@ -3799,8 +3799,11 @@ items:
   status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Run until/2026-11-29-1053, base 9c97ce72: nada reaplicado, nenhum commit
-    nesta branch. O código do item segue pronto em until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2
+  evidence: 'Resposta do dono em 2026-11-29: não: Os testes que já falhavam antes
+    deste item foram corrigidos e posso reaplicar o trabalho pronto? Recomendo não:
+    seis seguem falhando hoje. O dono manteve o item como estava (`blocked`). Evidência
+    anterior: Run until/2026-11-29-1053, base 9c97ce72: nada reaplicado, nenhum
+    commit nesta branch. O código do item segue pronto em until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2
     (4a6a78e5, 2df91425, b5373103; acceptance COMPLETE e proof PROVEN gravados em
     b5373103; toca common/bin/cepa-run, common/bin/cepa-doctor, tests/test_cepa_until_dead_supervisor.py).
     Condição de fora inalterada: entre 9fea05e4 e 9c97ce72 só há commits de fila,
@@ -3850,7 +3853,10 @@ items:
   status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Run until/2026-11-29-1053, tentativa 2 (volta 1 de 2), base 9c97ce72:
+  evidence: 'Resposta do dono em 2026-11-29: não: Os testes que já falhavam antes
+    deste item foram corrigidos e posso reaplicar o trabalho pronto? Recomendo não:
+    nove seguem falhando hoje. O dono manteve o item como estava (`blocked`). Evidência
+    anterior: Run until/2026-11-29-1053, tentativa 2 (volta 1 de 2), base 9c97ce72:
     nada reaplicado, nenhum commit nesta branch. O código do item segue pronto em
     until/2026-11-29-1053-vermelho-no-busy-wait-libera-monitor (91d804c5 hook+teste,
     c7ec4379 acceptance COMPLETE e proof PROVEN, c7705191 backlog; toca common/hooks/no-busy-wait.py,
@@ -3910,7 +3916,10 @@ items:
   status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Run until/2026-11-29-1053, tentativa 2 (volta 1 de 2), base 9c97ce72:
+  evidence: 'Resposta do dono em 2026-11-29: não: Os testes que já falhavam antes
+    deste item foram corrigidos e posso reaplicar o trabalho pronto? Recomendo não:
+    oito seguem falhando hoje. O dono manteve o item como estava (`blocked`). Evidência
+    anterior: Run until/2026-11-29-1053, tentativa 2 (volta 1 de 2), base 9c97ce72:
     nada reaplicado, nenhum commit nesta branch. O código do item segue pronto em
     until/2026-11-29-1053-vermelho-answer-relata-dispensa-gravada (dc823978 cepa-queue
     answer, fb01a287 teste, 9608a1f7 acceptance COMPLETE e proof PROVEN; toca common/bin/cepa-queue,
