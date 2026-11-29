@@ -3796,12 +3796,14 @@ items:
   why: 'Origem: feedback fb-20261122-2 (2026-11-22); BACKLOG.md § Uma run que morre
     continua `running` no estado e `cepa run pending` não a lista (ainda não priorizado:
     entrou no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
-    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
-    in the `.log` of run 2026-11-27-2015. The commits of every attempt are in `until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2`
+  evidence: 'Resposta do dono em 2026-11-29: sim: unblock the item. O item voltou
+    de `blocked` para `pending`. Evidência anterior: This is return 2 of 2: the
+    item closed `done`, but the full build of the run branch (`tests/run-all.sh`)
+    exited 1, and the 2nd build exited 1. Output in the `.log` of run 2026-11-27-2015.
+    The commits of every attempt are in `until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2`
     and the run branch went back to 9fea05e431. Marked `blocked`: the item already
     came back with the note and went red again. The card in Jira may have moved
     to Review before the build — check it.'
@@ -3817,9 +3819,6 @@ items:
       onde o PyYAML está instalado nesta máquina'
     aberta_em: '2026-11-27'
     resolvida_em: null
-  owner_summary:
-    impede: the agent delivered, but the project's full test suite failed after
-      it, and failed again when the item came back to be fixed.
 - id: no-busy-wait-libera-monitor
   title: '`no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa
     para esperar'
