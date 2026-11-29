@@ -3873,10 +3873,19 @@ items:
   why: 'Origem: feedback fb-20261122-4 (2026-11-22); BACKLOG.md § `cepa queue answer`
     diz que não fez nada e grava a dispensa sem commit (ainda não priorizado: entrou
     no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'Tentativa 2 (run until/2026-11-27-2015). Cherry-pick de 896217bf..until/2026-11-27-0901-vermelho-cepa-answer-relata-dispensa-gravada
+  evidence: 'Resposta do dono em 2026-11-29: sim: A verificação completa já falha
+    por oito testes alheios a este item. Devolvo o item à fila mesmo assim? Recomendo
+    não: seria desfeito de novo. O item voltou de `blocked` para `pending`. Pergunta
+    respondida: A verificação completa já falha por oito testes alheios a este item.
+    Devolvo o item à fila mesmo assim? Recomendo não: seria desfeito de novo. O
+    que cada opção prometia: se sim, o item roda de novo agora e provavelmente é
+    desfeito outra vez pela verificação que já falha; se não, o item espera os outros
+    testes voltarem a passar e depois entra sem retrabalho. O dono escolheu o "sim".
+    Evidência anterior: Tentativa 2 (run until/2026-11-27-2015). Cherry-pick de
+    896217bf..until/2026-11-27-0901-vermelho-cepa-answer-relata-dispensa-gravada
     (e6a3c4b9 código, 08f0557d teste, f6bd543d acceptance COMPLETE + proof PROVEN,
     base 896217bf) entrou limpo em 9fea05e4; nenhuma mudança em common/bin nem tests
     entre 896217bf e 9fea05e4, então os vereditos valem para o patch. tests/test_cepa_plan_answer_waiver.py:
@@ -3895,19 +3904,6 @@ items:
       recusando e agora diz que a dispensa segue proposta e que nada foi gravado,
       em vez de decidir a dispensa por conta própria'
     commit: e6a3c4b92e664ba4d5538694a78fc9f4db024074
-  owner_question: 'A verificação completa já falha por oito testes alheios a este
-    item. Devolvo o item à fila mesmo assim? Recomendo não: seria desfeito de novo'
-  owner_summary:
-    pedido: a resposta do dono passa a dizer que aceitou a dispensa e guarda esse
-      arquivo junto, sem deixar mudança solta
-    pronto: a mudança está pronta, aprovada nas duas revisões independentes e guardada
-      à parte; o teste dela passa
-    impede: a verificação completa do projeto já falha antes desta mudança, por
-      outros oito testes sem relação com ela, então qualquer entrega seria desfeita
-    se_sim: o item roda de novo agora e provavelmente é desfeito outra vez pela
-      verificação que já falha
-    se_nao: o item espera os outros testes voltarem a passar e depois entra sem
-      retrabalho
 - id: fim-da-run-legivel-sem-print
   title: O fim de uma run só fica legível depois que o dono manda print para o modelo
     traduzir
