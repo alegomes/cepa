@@ -3796,17 +3796,25 @@ items:
   why: 'Origem: feedback fb-20261122-2 (2026-11-22); BACKLOG.md § Uma run que morre
     continua `running` no estado e `cepa run pending` não a lista (ainda não priorizado:
     entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-11-29: sim: unblock the item. O item voltou
-    de `blocked` para `pending`. Evidência anterior: This is return 2 of 2: the
-    item closed `done`, but the full build of the run branch (`tests/run-all.sh`)
-    exited 1, and the 2nd build exited 1. Output in the `.log` of run 2026-11-27-2015.
-    The commits of every attempt are in `until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2`
-    and the run branch went back to 9fea05e431. Marked `blocked`: the item already
-    came back with the note and went red again. The card in Jira may have moved
-    to Review before the build — check it.'
+  evidence: 'Run until/2026-11-29-1053, base 9c97ce72: nada reaplicado, nenhum commit
+    nesta branch. O código do item segue pronto em until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2
+    (4a6a78e5, 2df91425, b5373103; acceptance COMPLETE e proof PROVEN gravados em
+    b5373103; toca common/bin/cepa-run, common/bin/cepa-doctor, tests/test_cepa_until_dead_supervisor.py).
+    Condição de fora inalterada: entre 9fea05e4 e 9c97ce72 só há commits de fila,
+    nenhum de código. Rodei em 9c97ce72, antes de qualquer mudança, seis dos testes
+    que derrubaram os 8 builds da run 2026-11-27-2015 e os seis saíram exit 1: test_cepa_intent_subcommands,
+    test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml, test_doctor_origin_repo,
+    test_gauntlet_workflow (which node vazio), test_cepa_plan_answer_waiver (este
+    fica verde com o item answer-relata-dispensa-gravada). test_run_all_ignores_terminal_size
+    (timeout 900s) não foi re-rodado. O verify do supervisor é tests/run-all.sh
+    com auto_land: fechar done daria a terceira volta vermelha (as duas anteriores
+    custaram 3318s+4179s de build) sem defeito do item. Nenhum item da fila cepa
+    conserta esses testes. Pendência 1 segue aberta: os testes continuam vermelhos.
+    Quem resolve: o dono, pondo na frente da fila o conserto dos testes já vermelhos
+    (e instalando node na VM); depois é git cherry-pick dos 3 commits da lateral.'
   sem_epic: true
   decisions:
   - texto: Um run morto sem nenhum commit é fechado por close-dead removendo a worktree
@@ -3819,40 +3827,49 @@ items:
       onde o PyYAML está instalado nesta máquina'
     aberta_em: '2026-11-27'
     resolvida_em: null
+  owner_question: 'Os testes que já falhavam antes deste item foram corrigidos e
+    posso reaplicar o trabalho pronto? Recomendo não: seis seguem falhando hoje'
+  owner_summary:
+    pedido: fazer a lista de rodadas pendentes mostrar como morta a rodada cujo
+      processo sumiu, com o comando para fechá-la
+    pronto: a correção está escrita, testada e aprovada nas duas conferências, guardada
+      à parte desde 27/11
+    impede: 'a verificação completa do projeto já falha antes desta correção: seis
+      testes alheios seguem falhando hoje, e a rodada desfaz qualquer entrega enquanto
+      ela não passar'
+    se_sim: a correção pronta é reaplicada e entra, porque a verificação completa
+      já passa sem ela
+    se_nao: a correção fica guardada à parte, sem gastar mais uma hora de verificação
+      para ser desfeita de novo
 - id: no-busy-wait-libera-monitor
   title: '`no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa
     para esperar'
   why: 'Origem: feedback fb-20261122-3 (2026-11-22); BACKLOG.md § `no-busy-wait`
     barra o laço `until` do Monitor, que é a ferramenta certa para esperar (ainda
     não priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-11-29: sim: A verificação completa já falha
-    por nove testes alheios a este item. Devolvo o item à fila mesmo assim? Recomendo
-    não: seria desfeito de novo. O item voltou de `blocked` para `pending`. Pergunta
-    respondida: A verificação completa já falha por nove testes alheios a este item.
-    Devolvo o item à fila mesmo assim? Recomendo não: seria desfeito de novo. O
-    que cada opção prometia: se sim, o item roda de novo agora e provavelmente é
-    desfeito outra vez pela verificação que já falha; se não, o item espera os nove
-    testes voltarem a passar e depois entra sem retrabalho. O dono escolheu o "sim".
-    Evidência anterior: Tentativa 3 (run until/2026-11-27-2015). Nada reimplementado,
-    nenhum commit: o trabalho já está pronto em until/2026-11-27-0901-vermelho-cepa-no-busy-wait-libera-monitor-v2
-    (03e8444a hook + testes, 36eebf76 acceptance COMPLETE e proof PROVEN), base
-    896217bf. A causa das duas reversões em 0901 (pytest ausente) já foi resolvida:
-    pytest 7.4.4 instalado. Mas a base deste branch (9fea05e4) já está vermelha
-    sem este item. O verify do supervisor às 21:16 deste run listou 9 arquivos com
-    falha, e rodei 7 deles na base com python3 tests/<x>.py: todos saem 1. São test_cepa_intent_subcommands
-    (mensagem de ação inválida), test_cepa_plan_answer_waiver (é o item pendente
-    answer-relata-dispensa-gravada), test_cepa_run_repeat_failed (run-all.sh não
-    aceita lista de arquivos), test_cepa_runs_without_pyyaml (guarda CS-6 espera
-    site-packages, o PyYAML do Debian está em /usr/lib/python3/dist-packages), test_cepa_until_resume_on_answer
-    (texto ''a entrada fechou''), test_doctor_origin_repo (Traceback com repo_dir
-    > PATH_MAX) e test_gauntlet_workflow (node ausente). Não rodei de novo: test_cepa_until_decide
-    (256s) e test_run_all_ignores_terminal_size (TIMEOUT 900s). Um done agora seria
-    revertido pela 3ª vez. Para retomar: cherry-pick 896217bf..ramo-v2 no branch
-    noturno, rodar tests/test_no_busy_wait.py e finish done. Patch idêntico, então
-    os vereditos dos gates continuam valendo.'
+  evidence: 'Run until/2026-11-29-1053, tentativa 2 (volta 1 de 2), base 9c97ce72:
+    nada reaplicado, nenhum commit nesta branch. O código do item segue pronto em
+    until/2026-11-29-1053-vermelho-no-busy-wait-libera-monitor (91d804c5 hook+teste,
+    c7ec4379 acceptance COMPLETE e proof PROVEN, c7705191 backlog; toca common/hooks/no-busy-wait.py,
+    tests/test_no_busy_wait.py, docs/internals/hooks.md, common/.claude-plugin/plugin.json).
+    Nos dois builds do supervisor desta run (3588s e 3052s, exit 1) tests/test_no_busy_wait.py
+    saiu ok; os vermelhos foram alheios: test_cepa_intent_subcommands, test_cepa_plan_answer_waiver,
+    test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml, test_cepa_until_decide,
+    test_cepa_until_resume_on_answer, test_doctor_origin_repo, test_gauntlet_workflow
+    (node ausente na VM), test_run_all_ignores_terminal_size (TIMEOUT 900s), e test_cepa_until_decide_all
+    só no 1o build. Conferido nesta tentativa em 9c97ce72 com a árvore limpa, antes
+    de qualquer mudança: test_cepa_until_resume_on_answer, test_cepa_intent_subcommands,
+    test_doctor_origin_repo, test_gauntlet_workflow e test_cepa_runs_without_pyyaml
+    saem exit 1. O diff do item não toca nada que esses testes leem. Fechar done
+    daria a volta 2 de 2 vermelha (mais ~2h de build) sem defeito do item. Nenhum
+    item pendente da fila cepa conserta esses testes (answer-relata-dispensa-gravada
+    só deixa verde o test_cepa_plan_answer_waiver). Pendência 1 segue aberta: a
+    verificação completa continua vermelha. Quem resolve: o dono, pondo na frente
+    da fila o conserto dos testes já vermelhos e instalando node na VM; depois é
+    git cherry-pick dos 3 commits da lateral.'
   sem_epic: true
   decisions:
   - texto: Para distinguir o Monitor do Bash (o Claude Code manda o mesmo payload
@@ -3863,47 +3880,77 @@ items:
       e como espera do Monitor, o bloqueador espera até 2 segundos pelo sinal do
       Monitor antes de barrar; sem o sinal, barra como antes
     commit: 03e8444aedcc83ff6ec4f7799e1855dda8fa4b96
+  - texto: 'O aviso que barra laço de espera passou a ser registrado também para
+      a ferramenta de espera: ela deixa um marcador e a checagem do terminal espera
+      até 2 segundos por ele antes de barrar'
+    commit: 91d804c514b99f63d3712c9e0d1eabb70cb85236
   pendencias:
   - texto: 'A verificação completa está vermelha antes deste item, por nove testes
       alheios: enquanto ela não passar, nenhum item desta fila consegue entrar'
     aberta_em: '2026-11-27'
     resolvida_em: null
+  owner_question: 'Os testes que já falhavam antes deste item foram corrigidos e
+    posso reaplicar o trabalho pronto? Recomendo não: nove seguem falhando hoje'
+  owner_summary:
+    pedido: deixar o agente esperar com a ferramenta certa de espera, sem ser barrado
+      pela regra que proíbe ficar em laço
+    pronto: a correção está escrita, testada e aprovada nas duas conferências, guardada
+      à parte desde hoje
+    impede: a verificação completa do projeto já falha antes desta correção, por
+      nove testes alheios, e a rodada desfaz qualquer entrega enquanto ela não passar
+    se_sim: a correção pronta é reaplicada e entra, porque a verificação completa
+      já passa sem ela
+    se_nao: a correção fica guardada à parte, sem gastar mais duas horas de verificação
+      para ser desfeita de novo
 - id: answer-relata-dispensa-gravada
   title: '`cepa queue answer` diz que não fez nada e grava a dispensa sem commit'
   why: 'Origem: feedback fb-20261122-4 (2026-11-22); BACKLOG.md § `cepa queue answer`
     diz que não fez nada e grava a dispensa sem commit (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-11-29: sim: A verificação completa já falha
-    por oito testes alheios a este item. Devolvo o item à fila mesmo assim? Recomendo
-    não: seria desfeito de novo. O item voltou de `blocked` para `pending`. Pergunta
-    respondida: A verificação completa já falha por oito testes alheios a este item.
-    Devolvo o item à fila mesmo assim? Recomendo não: seria desfeito de novo. O
-    que cada opção prometia: se sim, o item roda de novo agora e provavelmente é
-    desfeito outra vez pela verificação que já falha; se não, o item espera os outros
-    testes voltarem a passar e depois entra sem retrabalho. O dono escolheu o "sim".
-    Evidência anterior: Tentativa 2 (run until/2026-11-27-2015). Cherry-pick de
-    896217bf..until/2026-11-27-0901-vermelho-cepa-answer-relata-dispensa-gravada
-    (e6a3c4b9 código, 08f0557d teste, f6bd543d acceptance COMPLETE + proof PROVEN,
-    base 896217bf) entrou limpo em 9fea05e4; nenhuma mudança em common/bin nem tests
-    entre 896217bf e 9fea05e4, então os vereditos valem para o patch. tests/test_cepa_plan_answer_waiver.py:
-    na base sai 1 (''a saída nomeia a dispensa aceita''); com o patch, all green.
-    Desfiz o cherry-pick (reset para 9fea05e4) porque a base já está vermelha sem
-    este item: o verify do supervisor às 21:16 deste run falhou em test_cepa_intent_subcommands,
-    test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml, test_cepa_until_resume_on_answer,
-    test_doctor_origin_repo, test_gauntlet_workflow (node ausente), test_cepa_until_decide
-    e TIMEOUT de test_run_all_ignores_terminal_size; um done seria revertido e esta
-    é a volta 1 de 2. Mesma situação de no-busy-wait-libera-monitor. Para retomar:
-    git cherry-pick 896217bf..until/2026-11-27-0901-vermelho-cepa-answer-relata-dispensa-gravada,
-    rodar tests/test_cepa_plan_answer_waiver.py e finish done.'
+  evidence: 'Run until/2026-11-29-1053, tentativa 2 (volta 1 de 2), base 9c97ce72:
+    nada reaplicado, nenhum commit nesta branch. O código do item segue pronto em
+    until/2026-11-29-1053-vermelho-answer-relata-dispensa-gravada (dc823978 cepa-queue
+    answer, fb01a287 teste, 9608a1f7 acceptance COMPLETE e proof PROVEN; toca common/bin/cepa-queue,
+    tests/test_cepa_plan_answer_waiver.py, .claude/acceptance/answer-relata-dispensa-gravada.yaml,
+    docs/proof/answer-relata-dispensa-gravada.yaml). Nos dois builds do supervisor
+    (3032s e 3078s, exit 1) tests/test_cepa_plan_answer_waiver.py saiu ok; os vermelhos
+    foram os mesmos alheios dos itens no-busy-wait-libera-monitor e run-morta-fica-running:
+    test_cepa_intent_subcommands, test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml,
+    test_cepa_until_decide, test_cepa_until_resume_on_answer, test_doctor_origin_repo,
+    test_gauntlet_workflow (node ausente na VM) e test_run_all_ignores_terminal_size
+    (TIMEOUT 900s). Esses mesmos testes já saíam exit 1 em 9c97ce72 com a árvore
+    limpa (conferido nesta run pelos outros dois itens). Fechar done daria a volta
+    2 de 2 vermelha (~1h40 de build) sem defeito do item. Nenhum item pendente da
+    fila cepa conserta esses testes. Quem resolve: o dono, pondo na frente da fila
+    o conserto dos testes já vermelhos e instalando node na VM; depois é git cherry-pick
+    dos 3 commits da lateral.'
   sem_epic: true
   decisions:
   - texto: 'Item entregue sem rota aberta, mas com dispensa proposta: o answer continua
       recusando e agora diz que a dispensa segue proposta e que nada foi gravado,
       em vez de decidir a dispensa por conta própria'
     commit: e6a3c4b92e664ba4d5538694a78fc9f4db024074
+  pendencias:
+  - texto: a verificação completa continua vermelha por testes alheios ao item;
+      reaplicar os 3 commits da lateral só depois que ela passar
+    aberta_em: '2026-11-29'
+    resolvida_em: null
+  owner_question: 'Os testes que já falhavam antes deste item foram corrigidos e
+    posso reaplicar o trabalho pronto? Recomendo não: oito seguem falhando hoje'
+  owner_summary:
+    pedido: fazer o comando de resposta dizer o que gravou e incluir a dispensa
+      aceita no mesmo registro de mudança
+    pronto: a correção está escrita, testada e aprovada nas duas conferências, guardada
+      à parte desde hoje
+    impede: a verificação completa do projeto já falha antes desta correção, por
+      oito testes alheios, e a rodada desfaz qualquer entrega enquanto ela não passar
+    se_sim: a correção pronta é reaplicada e entra, porque a verificação completa
+      já passa sem ela
+    se_nao: a correção fica guardada à parte, sem gastar mais uma hora e meia de
+      verificação para ser desfeita de novo
 - id: fim-da-run-legivel-sem-print
   title: O fim de uma run só fica legível depois que o dono manda print para o modelo
     traduzir
