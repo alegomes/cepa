@@ -3825,11 +3825,19 @@ items:
   why: 'Origem: feedback fb-20261122-3 (2026-11-22); BACKLOG.md § `no-busy-wait`
     barra o laço `until` do Monitor, que é a ferramenta certa para esperar (ainda
     não priorizado: entrou no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'Tentativa 3 (run until/2026-11-27-2015). Nada reimplementado, nenhum
-    commit: o trabalho já está pronto em until/2026-11-27-0901-vermelho-cepa-no-busy-wait-libera-monitor-v2
+  evidence: 'Resposta do dono em 2026-11-29: sim: A verificação completa já falha
+    por nove testes alheios a este item. Devolvo o item à fila mesmo assim? Recomendo
+    não: seria desfeito de novo. O item voltou de `blocked` para `pending`. Pergunta
+    respondida: A verificação completa já falha por nove testes alheios a este item.
+    Devolvo o item à fila mesmo assim? Recomendo não: seria desfeito de novo. O
+    que cada opção prometia: se sim, o item roda de novo agora e provavelmente é
+    desfeito outra vez pela verificação que já falha; se não, o item espera os nove
+    testes voltarem a passar e depois entra sem retrabalho. O dono escolheu o "sim".
+    Evidência anterior: Tentativa 3 (run until/2026-11-27-2015). Nada reimplementado,
+    nenhum commit: o trabalho já está pronto em until/2026-11-27-0901-vermelho-cepa-no-busy-wait-libera-monitor-v2
     (03e8444a hook + testes, 36eebf76 acceptance COMPLETE e proof PROVEN), base
     896217bf. A causa das duas reversões em 0901 (pytest ausente) já foi resolvida:
     pytest 7.4.4 instalado. Mas a base deste branch (9fea05e4) já está vermelha
@@ -3860,18 +3868,6 @@ items:
       alheios: enquanto ela não passar, nenhum item desta fila consegue entrar'
     aberta_em: '2026-11-27'
     resolvida_em: null
-  owner_question: 'A verificação completa já falha por nove testes alheios a este
-    item. Devolvo o item à fila mesmo assim? Recomendo não: seria desfeito de novo'
-  owner_summary:
-    pedido: deixar o laço de espera passar quando usa a ferramenta própria de espera,
-      e continuar barrando a espera que trava a sessão
-    pronto: a mudança está pronta e aprovada nas duas revisões independentes, guardada
-      à parte
-    impede: a verificação completa do projeto já falha antes desta mudança, por
-      nove testes sem relação com ela, então qualquer entrega é desfeita
-    se_sim: o item roda de novo agora e provavelmente é desfeito outra vez pela
-      verificação que já falha
-    se_nao: o item espera os nove testes voltarem a passar e depois entra sem retrabalho
 - id: answer-relata-dispensa-gravada
   title: '`cepa queue answer` diz que não fez nada e grava a dispensa sem commit'
   why: 'Origem: feedback fb-20261122-4 (2026-11-22); BACKLOG.md § `cepa queue answer`
