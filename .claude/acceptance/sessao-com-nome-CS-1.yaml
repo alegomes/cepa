@@ -1,0 +1,25 @@
+schema_version: 1
+card: sessao-com-nome-CS-1
+status: complete
+audited_at: 2026-11-29T00:00:00-03:00
+criteria:
+  - id: CS-1
+    text: "With a fake claude (CLAUDE_WT_CLAUDE_BIN / CEPA_WT_CLAUDE_BIN) recording its argv: `cepa -s foo` in a test repo yields args containing `--name foo`; `cepa -s foo --name bar` yields exactly one `--name`, valued `bar`; `cepa` on the main checkout (branch main) yields args without `--name`."
+    altitude: cli
+    surface: "common/bin/cepa run_claude: argv the launcher hands to the claude binary, observed by a fake claude"
+    demonstrated_by:
+      test: "tests/test_cepa_session_name.py: 'each session gets --name <its own slice>' and 'with the mode menu as opening prompt...' (case 1, argv == [--name, alpha, ...]); 'owner -n foo / --name foo / --name=foo forwarded, no second --name' (case 2); 'outside session/* no --name is injected' (case 3, branch main, argv == [do it])"
+      layer: "real launcher (common/bin/cepa) as subprocess in a throwaway git repo, fake claude via CEPA_WT_CLAUDE_BIN recording branch+argv"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_session_name.py -> 8 'ok' lines, 'all ok', exit 0 (8 checks executed, N>0), on current HEAD
+    verdict: complete
+    gap: null
+notes: |
+  Judgment on case 2: the test uses slice `alpha` with owner value `foo` (not `bar`). Since the
+  slice differs from the owner value, a kept `foo` and a count of exactly one name flag prove the
+  owner's value wins and the slice name is not injected; the literal value (foo vs bar) is immaterial.
+  Case 1 likewise uses slice alpha/beta instead of foo; same logic. Case 3 runs `cepa` (plus a
+  prompt) on branch main in the main checkout and asserts the branch is main and argv has no --name.
+  No new diff in this item; implementation from 464dbb7 re-verified by running on HEAD.
+  Full suite not run by me (supervisor's).
