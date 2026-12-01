@@ -44,10 +44,11 @@ def load():
     return m
 
 
-def night(root, *extra):
-    binv = fake_claude(root.parent, BODY)
+def night(root, *extra, body=BODY, env=None):
+    binv = fake_claude(root.parent, body)
     p, _ = run_until(root, binv, plan_of(root),
-                     ["--for", "2h", "--verify", VERIFY, "--com-analise", *extra])
+                     ["--for", "2h", "--verify", VERIFY, "--com-analise", *extra],
+                     **({"extra_env": env} if env else {}))
     start = [e for e in ledger_of(root) if e["evento"] == "run_start"][0]
     reviews = sorted(root.glob(".claude/**/until/*.review.md"))
     text = reviews[0].read_text(encoding="utf-8") if reviews else ""
@@ -93,6 +94,29 @@ def test_without_auto_land_the_review_is_untouched():
         check("sem a flag o .review.md fica como a análise o escreveu",
               review is not None and "--auto-land" not in text
               and "merged into" not in text, text or (p.stdout + p.stderr)[-800:])
+
+
+def test_auto_land_that_does_not_merge_leaves_the_review_untouched():
+    """`--auto-land` on, but the clone's branch moved during the run: no merge, so
+    the review must not claim one. The fake `claude` commits on the clone while it
+    works on the item (same simulation as test_cepa_until_auto_land)."""
+    moved = (BODY + "\nimport subprocess as _sp\n"
+             "_r = os.environ['FAKE_CLONE']\n"
+             "open(os.path.join(_r, 'andou.txt'), 'w').write('x')\n"
+             "_sp.run(['git', 'add', 'andou.txt'], cwd=_r)\n"
+             "_sp.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit',"
+             " '-qm', 'main andou'], cwd=_r)\n")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        with_origin(root)
+        p, start, review, text = night(root, "--auto-land", body=moved,
+                                       env={"FAKE_CLONE": str(root)})
+        out = p.stdout + p.stderr
+        check("a run não aterrissou", state(root).get("estado") == "esperando-dono",
+              out[-1500:])
+        check("...e a tela diz por quê", "not merged" in out, out[-1500:])
+        check("o .review.md fica igual ao que a análise escreveu",
+              review is not None and text.strip() == REVIEW.strip(), text)
 
 
 def test_note_unit_idempotent_missing_file_and_not_pushed():
