@@ -1,0 +1,19 @@
+key: CS-8-pouso-ja-feito-sai-da-lista
+queue: pouso-ja-feito-sai-da-lista
+status: complete
+criteria:
+  - id: AC1
+    text: "docs/spec/pouso-ja-feito-sai-da-lista.md CS-8 (cli): O run cuja worktree tem mudanca rastreada sem commit nao e fechado, e a linha dele diz por que. Teste vermelho: com o run `a/r1` do CS-1 e um arquivo rastreado modificado sem commit na worktree dele, `cepa-until pending` mantem o registro em `esperando-dono`, mantem branch e worktree, e imprime para `a/r1` uma linha que nomeia a worktree e diz que ha mudanca sem commit. Hoje a linha impressa e \"merged in `main` with a red build, not pushed\"."
+    altitude: cli
+    surface: "common/bin/cepa-until pending (e pending --json; wrapper de cepa-run), processo real via subprocess, repo git temporario com remoto bare; mais `cepa-queue waiting`"
+    test: "tests/test_cepa_until_pending_dirty_tree_line.py (red_test, never_landed, untracked_file)"
+    layer: cli-process
+    evidence: verified
+    run: "python3 tests/test_cepa_until_pending_dirty_tree_line.py -> 22 linhas 'ok', 0 FAIL, '✓ tudo passou' (N > 0). Checagens do criterio: a/r1 segue esperando-dono, branch e worktree seguem, a modificacao segue na worktree, a linha de a/r1 nomeia a worktree e diz `uncommitted`, sem 'with a red build' e sem linha `closed:`. Controles: a/r2 (so no main local) segue com a linha de build vermelho; revertida a mudanca, o run fecha como aterrissado e a worktree sai."
+    neighbors_run: "tests/test_cepa_until_pending_{closes_branchless,closes_landed,install,removes_branch_and_tree,says_what_closed}.py e tests/test_cepa_plan_waiting{,_answered_no,_json,_nothing,_runs}.py -> todos exit 0, 0 FAIL (25, 46, 87, 36, 18, 32, 14, 13, 32, 30 checagens ok)."
+    readings:
+      diff: "cfb592cc..deca0d07: waiting_runs (cepa-run) so marca `arvore_suja` quando remove_run_tree_and_branch recusou E tree_has_uncommitted confirma a causa; cmd_pending imprime a linha que nomeia a worktree e diz `uncommitted changes`, sem fechar; cepa-queue waiting_runs_of traz a mesma causa. Teste cobre tambem run sem `aterrissagem` e arquivo novo nao ignorado."
+      scope: "CS-9 e item posterior e nao conta como lacuna."
+      note: "O teste usa arquivo rastreado (o `git checkout -- r1.txt` que reverte a mudanca e o run fechar depois provam que e rastreado), como o criterio pede."
+      not_run: "suite completa (tests/run-all.sh) nao rodada por regra da rodada; fica com o supervisor."
+gap: null
