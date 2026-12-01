@@ -59,6 +59,11 @@ def line_of(out, run):
                  and not l.startswith("closed:")), "")
 
 
+def lines_of(out, run):
+    return [l for l in out.splitlines() if f"run {run}:" in l
+            and not l.startswith("closed:")]
+
+
 def dirty(tree, run):
     (tree / f"{run}.txt").write_text("edited, not committed\n")
 
@@ -85,6 +90,8 @@ def red_test():
               (tree / "r1.txt").read_text() == "edited, not committed\n")
         check("a linha de a/r1 nomeia a worktree", str(tree) in l1, p.stdout)
         check("...e diz que há mudança sem commit", "uncommitted" in l1, l1)
+        check("...e é a única linha de a/r1 (nenhuma linha antiga junto)",
+              len(lines_of(p.stdout, "r1")) == 1, p.stdout)
         check("...e manda rodar `pending` de novo",
               "cepa run pending" in l1, l1)
         check("...sem 'with a red build' nem `land --yes`",
@@ -122,6 +129,13 @@ def red_test():
         check("`cepa queue waiting` nomeia a worktree e diz mudança sem commit",
               str(tree) in qa and "sem commit" in qa, q.stdout + q.stderr)
         check("...e não diz build vermelho", "build vermelho" not in qa, qa)
+        check("...diz que o run já está em `main` e o que fazer",
+              "já está em `main`" in qa and "commite ou descarte" in qa, qa)
+        check("...e o comando é `cepa-run pending`, sem `land`",
+              qa.rstrip().endswith("cepa-run pending") and "land" not in qa, qa)
+        check("...numa linha só para a/r1",
+              len([l for l in q.stdout.splitlines() if "a/r1" in l]) == 1,
+              q.stdout)
 
         git(tree, "checkout", "--", "r1.txt")
         p = pending(root)
@@ -148,6 +162,8 @@ def never_landed():
         check("a linha nomeia a worktree e diz mudança sem commit",
               str(tree) in l1 and "uncommitted" in l1, p.stdout)
         check("...e não diz 'waits to land'", "waits to land" not in l1, l1)
+        check("...e é a única linha de a/r1",
+              len(lines_of(p.stdout, "r1")) == 1, p.stdout)
         check("o registro segue esperando-dono",
               read_state(root, "r1")["estado"] == "esperando-dono")
 
@@ -166,10 +182,39 @@ def untracked_file():
               str(tree) in l1 and "uncommitted" in l1, p.stdout)
 
 
+def locked_clean_tree():
+    print("CS-8: worktree travada e limpa não é dita 'suja'")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = make_repo(tmp)
+        add_run(root, "r1", Path(tmp) / "m1")
+        git(root, "push", "-q", "origin", "main")
+        tree = add_tree(root, tmp, "r1")
+        git(root, "worktree", "lock", str(tree))
+        p = pending(root)
+        l1 = line_of(p.stdout, "r1")
+        check("a run segue na lista", l1 != "", p.stdout)
+        check("a linha não fala em mudança sem commit",
+              "uncommitted" not in l1, l1)
+        data = json.loads(pending(root, "--json").stdout)
+        entry = next((r for r in data.get("runs", []) if r.get("run") == "r1"), {})
+        check("--json: sem `arvore_suja`", "arvore_suja" not in entry, entry)
+        git(root, "worktree", "unlock", str(tree))
+
+
+def help_says_it():
+    print("CS-8: a ajuda de `pending` cita a worktree com mudança sem commit")
+    p = pending(Path.cwd(), "--help")
+    check("`pending --help` fala em 'uncommitted'",
+          "uncommitted" in p.stdout and "names the worktree" in p.stdout,
+          p.stdout)
+
+
 if __name__ == "__main__":
     red_test()
     never_landed()
     untracked_file()
+    locked_clean_tree()
+    help_says_it()
     if FAILURES:
         print(f"\n✗ {len(FAILURES)} falha(s)")
         sys.exit(1)
