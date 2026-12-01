@@ -1,0 +1,48 @@
+schema_version: 2
+card: digest-run-all-le-cada-fila
+verdict: proven
+reviewed_at: 2026-12-01T18:30:00-03:00
+base_commit: 22189ef7
+head_commit: d0dd6747
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/_run_digest.py (queue_plan_path, build_digest: all_run/plan_of/touched/proposals/label/else-branch)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # tests run the real _run_digest.py as a subprocess over real queue.yaml files on disk
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "round 3, throwaway worktree /tmp/proof-digest-all-r3 @d0dd6747 (removed at the end). GREEN: python3 tests/test_cepa_until_digest.py -> 'tudo verde'"
+        - "d0dd6747 S1 re-add operand `and queue != \"all\"` at _run_digest.py:323: RED (1 FAIL: 'all: fila real `all` mostra all/R1 com o status') - round-2 survivor now killed"
+        - "d0dd6747 S2 else-branch (:500) reverted to old fallback `(lido agora de plan_path ...)`: RED (2 FAIL: 'all sem item_start: a seção não nomeia queue.yaml', 'diz que nenhum item foi tocado')"
+        - "d0dd6747 S3 else text -> '(nenhuma fila lida)': RED (1 FAIL: 'all sem item_start: diz que nenhum item foi tocado')"
+        - "d0dd6747 S4 `if plans:` (:495) -> `if False:`: RED (2 FAIL: 'all: nomeia os arquivos realmente lidos, não `all/queue.yaml`')"
+        - "d0dd6747 P1 queue_plan_path guard (:323) -> `if False:`: RED (8 FAIL)"
+        - "round 1/2 kills re-confirmed at HEAD: P2 key (None,id) :488 RED 24 FAIL; P3 all_run=False :355 RED 26 FAIL; P4 label id only :509 RED 12 FAIL; P7 folder=folder (:327) RED 8 FAIL"
+        - "P6 (not run in round 2; defined here as the proposals filter `not all_run or not d.get(\"fila\") or d.get(\"fila\") == queue` -> `True`, :525): RED (1 FAIL: 'all: dispensa de alfa/X1 NÃO aparece em beta/X1')"
+        - "E1 per-queue cache `if queue not in plans` -> `if True` (:359): green, EQUIVALENT (re-reads the same file, same dict, same output); same verdict as round 2 R1-S6"
+        - "E2 `proposed_waivers(next(iter(plans.values()))[0] if plans else plan_path, ...)` (:501-502): equivalent by inspection, not run at HEAD (round 2 ran the first operand: green, equivalent; the `else plan_path` arm is only reached when no queue was read, i.e. every touched item has no queue, so the loop hits `not it` and `continue`s before proposals are used)"
+        - "no remaining survivors on a changed line apart from the equivalents E1/E2"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; derived from perturbation: every changed behavior hunk in d0dd6747 (:323, :327, :355, :488, :495, :500, :509, :525) was broken and turned python3 tests/test_cepa_until_digest.py RED, so each was executed by the suite"
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff changes a CLI report reader (digest of a local jsonl record); it opens no network/HTTP input surface and touches no api-rest module. Not verified by a run, the human may overrule."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "git checkout 22189ef7 -- common/bin/_run_digest.py (tests from d0dd6747): python3 tests/test_cepa_until_digest.py -> '26 falha(s)' incl. 'all: fila real `all` mostra all/R1 com o status', 'all sem item_start: a seção não nomeia queue.yaml', 'diz que nenhum item foi tocado'; restored d0dd6747 -> 'tudo verde'"
+routing_reason: "The round-2 survivor (queue != \"all\") is gone from the source and its replacement behavior is pinned: re-adding the operand, reverting the else-branch, altering its text, and forcing the else-branch all go RED. Round 1/2 kills (P1-P4, P7) still die at HEAD, P6 is RED, the regression is RED at base (26 fails). Only equivalents remain (E1 cache, E2 proposals path)."

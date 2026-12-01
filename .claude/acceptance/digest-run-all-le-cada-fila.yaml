@@ -1,0 +1,28 @@
+key: digest-run-all-le-cada-fila
+status: complete
+diff_range: 22189ef7..28bd3f84
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-until-digest <ledger>` (common/bin/cepa-until-digest -> _run_digest.py)
+      over a ledger under queues/_all/until/ with run_start fila=all; each item is
+      read from the queue its item_start names.
+    test: tests/test_cepa_until_digest.py::test_all_queues_run_reads_each_item_from_its_own_queue
+    layer: cli/subprocess (git init'd tmp tree) and the same outside git
+    evidence: verified
+    run: "python3 tests/test_cepa_until_digest.py -> checks 'ok all: o mesmo id e lido da fila que o item_start nomeia', 'ok nomeia os arquivos realmente lidos', exit 0 ('tudo verde'). Also by hand on the real record /home/exedev/cepa/.claude/queues/_all/until/2026-11-27-2015.jsonl: digest reads cepa/ and filas-fechadas/ queue.yaml, items show real status/evidence, no 'nao esta mais na fila'."
+  - id: AC2
+    altitude: cli
+    surface: digest of a run over two queues (alfa, beta, same id X1 with different statuses) finds the items in both.
+    test: tests/test_cepa_until_digest.py::test_all_queues_run_outside_git_reads_the_neighbor_queues (and the in-git twin)
+    layer: cli/subprocess
+    evidence: verified
+    run: "python3 tests/test_cepa_until_digest.py -> both all-queues tests: 7-8 'ok' lines each (evidence of alfa and beta, '- alfa/X1: done', '- beta/X1: pending', no 'nao esta mais na fila'), exit 0"
+  - id: AC3
+    altitude: cli
+    surface: a waiver proposed (waivers/*.yaml status proposta, fila beta, item B2) appears under that item in the digest, only on the item of its own queue.
+    test: tests/test_cepa_until_digest.py::test_all_queues_run_reads_each_item_from_its_own_queue
+    layer: cli/subprocess
+    evidence: verified
+    run: "python3 tests/test_cepa_until_digest.py -> 'ok all: a dispensa proposta gruda no item B2' (ordering: beta/B2 line < dispensa proposta pelo agente < ## Dispensas propostas), exit 0"

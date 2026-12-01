@@ -5637,7 +5637,7 @@ O `.review.md` é escrito depois do merge automático, ou ganha uma linha que re
 
 ## `cepa run digest` lê `queues/all/queue.yaml` numa run de todas as filas e dá todo item como sumido
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `digest`) · **Origem:** feedback `fb-20261123-4`, 2026-11-23
+**Status:** feito em 2026-12-01 (commits `28bd3f84`, `3fe1462a`, `d0dd6747`, item `digest-run-all-le-cada-fila` da fila `cepa`): o resumo de uma run de todas as filas lê cada item na fila que o início do item nomeia, mostra a linha como `fila/id`, cita os arquivos que leu e cola a dispensa proposta só no item da fila dela. Teste: `tests/test_cepa_until_digest.py` · **Lar:** common (`common/bin/_run_digest.py`) · **Origem:** feedback `fb-20261123-4`, 2026-11-23
 
 ### Problema
 
