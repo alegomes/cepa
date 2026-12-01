@@ -1,0 +1,47 @@
+schema_version: 2
+card: CS-9
+queue: pouso-ja-feito-sai-da-lista
+verdict: proven
+reviewed_at: 2026-12-01T11:00:00-03:00
+base_commit: cfb592cc
+head_commit: 863f52f3
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/commands/next.md (prose of /common:next: step-2 bullet on `cepa-until pending` + Report labels + report template gained the \"Fechado agora\" block)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 863f52f3 (detached worktree /tmp/proof-cs9, removed at the end): `python3 tests/test_common_next_closed_lines.py` -> '✓ tudo passou' (11 checks); `python3 tests/test_common_next.py` -> 'all green'. The test reads the real common/commands/next.md; no double stands in for the changed file."
+        - "P1 revert next.md to base cfb592cc -> test_common_next_closed_lines.py RED, rc 1, '✗ 10 falha(s)' (every check of the new contract fails). test_common_next.py stays 'all green' at base, so it never guarded this change."
+        - "P2 `and never under` -> `and also under` -> RED, 1 failure ('fora de \"Pendente com você\"')."
+        - "P3 template blocks swapped (Pending with you above Closed just now) -> RED, 2 failures ('o modelo do relatório mostra o bloco antes de Pending with you', 'repete uma linha closed:')."
+        - "P4 old sentence restored next to the new text (`List each line verbatim under \"Pendente com você\"...`) -> RED, 1 failure ('a antiga ordem ... sumiu')."
+        - "P5 `verbatim` dropped from the closed: instruction -> RED, 1 failure ('repetindo cada linha como veio')."
+        - "P6 `List every other line` -> `List every line` (closed: lines would also go under Pendente) -> RED, 1 failure ('e só as outras linhas continuam sob')."
+        - "P7 \"Fechado agora\" removed from the pt-BR label list -> RED, 2 failures."
+        - "P8 `closed:` example line removed from the template -> RED, 1 failure."
+        - "P10 label order in the pt-BR list swapped (Pendente before Fechado) -> RED, 1 failure ('o rótulo vem logo antes de')."
+        - "Totals: 9 perturbations (P1-P8, P10), all KILLED, 0 survivors; each restored with `git checkout 863f52f3 -- common/commands/next.md` (worktree clean at the end). Only the two test files named above were run, never the full suite."
+        - "Limit, stated not hidden: the test proves the prose SAYS it (the test's own docstring says so); it cannot prove that the agent obeys the prose. That is the nature of the cli surface of this criterion (a test that reads next.md and requires the instruction)."
+    survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "No coverage tool is wired for this harness; coverage derived from the perturbations: every changed hunk of next.md was broken and turned the test red: step-2 bullet (P1 P2 P4 P5 P6), pt-BR label list (P7 P10), report template (P3 P8). Run: `python3 tests/test_common_next_closed_lines.py` per perturbation -> rc 1 each."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only changes the prose instructions of /common:next and adds a test that reads it; no input from outside is parsed and there is no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Task, not Bug. Red-at-base is covered by P1: tests/test_common_next_closed_lines.py against next.md of cfb592cc -> '✗ 10 falha(s)'."
+routing_reason: "PROVEN: 9 of 9 perturbations of next.md (including the base revert, 10 failures) turn the new test red; every changed hunk (bullet, label list, template) is asserted; the real next.md is read, no double. Limit: proves the prose says it, not that the agent obeys it."
