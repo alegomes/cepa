@@ -1,0 +1,46 @@
+schema_version: 2
+card: CS-8
+queue: pouso-ja-feito-sai-da-lista
+verdict: proven
+reviewed_at: 2026-12-01T13:00:00-03:00
+base_commit: cfb592cc
+head_commit: e8403bec
+issue_type: Task
+round: 2
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run::tree_has_uncommitted (new helper) and its use in remove_run_tree_and_branch", module: cli, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run::waiting_runs (key `arvore_suja`, set only when the tree holds the run)", module: cli, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run::cmd_pending (dedicated line before the red-build line; help sentence)", module: cli, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue::waiting_runs_of (own pt-BR sentence and command for `arvore_suja`)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Production code (deca0d07) is unchanged at head e8403bec (diff cfb592cc..b1d44da2 -- common tests; e8403bec only adds an acceptance yaml). GREEN at head in a detached worktree /tmp/proof-cs8-b (removed at the end): `python3 tests/test_cepa_until_pending_dirty_tree_line.py` -> '✓ tudo passou' (about 2 s; real CLI as subprocess in a temp git repo with a remote; no double stands in for the changed code). The 11 neighbor files (tests/test_cepa_until_pending_*.py and tests/test_cepa_plan_waiting*.py, the covering one included) each rc 0 at head, including test_cepa_until_pending_install.py (✓ tudo passou)."
+        - "Method: 26 one-string replacements, each pattern required to match exactly once, applied one at a time to common/bin/cepa-run or cepa-queue in the throwaway worktree, covering test re-run, source restored after each (no tracked change left). The set is the 21 of round 1 re-implemented independently (P1..P21, same numbering; P14 split in P14a/P14b, P20 in P20a/P20b) plus P22 (`-uno` in the helper's git status), P23 (`.strip()` dropped) and P24 (dirty_tree initial value None -> '')."
+        - "KILLED by the covering test (23 of 26): P1 helper exists() negated; P2 helper always False; P3 helper `or True` (3 fails); P5 `dirty_tree = tree` unconditionally (now killed by locked_clean_tree: 'a linha não fala em mudança sem commit' and '--json: sem arvore_suja'; in round 1 only a neighbor killed it); P6 dirty_tree never set; P7 key never set; P8 wrong path in the key; P9 dedicated branch in cmd_pending off; P10 `continue` after the arvore_suja print -> pass (now killed by the new one-line-per-run assertions in red_test and never_landed: 'e é a única linha de a/r1', 2 fails); P11 'uncommitted' removed from the line; P12 command in the line changed; P13 worktree path replaced by x in the line; P14a/P14b help sentence changed (killed by help_says_it); P15 queue dedicated branch off; P16 queue command `cepa-run pending` -> `cepa-run x` (now killed: '...e o comando é `cepa-run pending`'); P17 path in the queue sentence; P18 'sem commit' removed; P19 destination in the queue sentence -> x (now killed: '...diz que o run já está em `main`'); P20a/P20b 'descarte lá' / 'commite ou' (now killed); P21 tree not passed to remove_run_tree_and_branch; P22 `-uno` (killed by untracked_file)."
+        - "KILLED only by a neighbor (1): P4 (`if tree_has_uncommitted(repo, tree):` in remove_run_tree_and_branch -> `if False:`) stays green in the covering test (rc 0) and in test_cepa_until_pending_closes_landed.py, but goes red (rc 1) in tests/test_cepa_until_pending_removes_branch_and_tree.py ('`.claude/rescued/` sem nenhuma copia': without the guard the dirty tree is rescued-copied into .claude/rescued/ before git refuses to remove it). That neighbor is a real-CLI test of the same altitude and pre-dates the card; the line changed here is a refactor of the identical inline condition into the helper, so the neighbor is the right guard for it."
+        - "SURVIVED, EQUIVALENT (2): P23 `.strip()` dropped (`git status --porcelain` prints the empty string when clean, so bool() of it is unchanged); P24 `dirty_tree = None` initial -> `''` (only read through `if dirty_tree:`, both falsy). No behavior differs."
+        - "Previously real survivor P10 is DEAD: the `continue` removal now yields two lines for r1 and the new `len(lines_of(...)) == 1` assertions go red. P14, P16, P19, P20 (not pinned in round 1) are all dead too."
+        - "Totals: 26 perturbations; 23 killed by the covering test, 1 killed only by a neighbor (P4), 0 real survivors, 2 equivalent."
+    survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "No coverage tool is wired for this Python CLI; coverage derived from the perturbations (a line broken on purpose that turned a test red was executed by it): every changed behavior hunk (tree_has_uncommitted, its use in remove_run_tree_and_branch [P4, red in tests/test_cepa_until_pending_removes_branch_and_tree.py], waiting_runs dirty_tree/arvore_suja, cmd_pending line and help, cepa-queue waiting_runs_of sentence and command) was perturbed and went red: 23 of 26 in the covering test, P4 in a neighbor, 2 equivalent (P23, P24)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only changes what `cepa-run pending` and `cepa queue waiting` print and when a landed run is closed, from local run records and `git status`; no input parsed from outside and no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Task, not Bug. Ordering proof redone at head: tests/test_cepa_until_pending_dirty_tree_line.py against common/bin/cepa-run and common/bin/cepa-queue of cfb592cc (`git -C /tmp/proof-cs8-b checkout cfb592cc -- common/bin/cepa-run common/bin/cepa-queue`) -> '✗ 13 falha(s)' (round 1 had 10; the extra come from the new assertions). Restored to HEAD afterwards; worktree removed."
+routing_reason: "PROVEN: every changed hunk was broken and went red (23 of 26 perturbations in the covering test, P4 in the real-CLI neighbor test of removes_branch_and_tree, 2 equivalent); the round-1 real survivor P10 (`continue` after the dirty-tree line) and the unpinned P14/P16/P19/P20 are dead; the covering test is red against cfb592cc (13 failures) and green at head. Coverage was derived from the perturbations (no coverage tool for this CLI). Not run: the full suite (tests/run-all.sh, the supervisor's)."
