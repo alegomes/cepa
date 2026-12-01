@@ -383,9 +383,55 @@ items:
     e worktree, e imprime para `a/r1` uma linha que nomeia a worktree e diz que
     há mudança sem commit. Hoje a linha impressa é "merged in `main` with a red
     build, not pushed".'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
+  evidence: 'Tentativa 2 (volta 1 de 2). Nada novo commitado em until/2026-12-01-1012
+    (HEAD cfb592cc, árvore limpa). O trabalho do CS-8 está inteiro em until/2026-12-01-1012-vermelho-CS-8
+    (deca0d07 código, b1d44da2 teste, e8403bec acceptance COMPLETE, 9d0b8a0f proof
+    PROVEN) e o teste dele, tests/test_cepa_until_pending_dirty_tree_line.py, saiu
+    ok nos dois builds do supervisor (.log linhas 515 e 842). O build vermelho NÃO
+    vem do CS-8: rodei na base cfb592cc, sem os commits do item, os 8 arquivos que
+    falharam (python3 tests/<arquivo>.py, saídas em /tmp/cs8-base/) e os 8 falham
+    igual: test_cepa_intent_subcommands, test_cepa_plan_answer_waiver, test_cepa_run_repeat_failed,
+    test_cepa_runs_without_pyyaml, test_cepa_until_decide, test_cepa_until_resume_on_answer,
+    test_doctor_origin_repo, test_gauntlet_workflow. O 9º, test_run_all_ignores_terminal_size
+    [TIMEOUT 900s], chama run-all.sh com filtro, e o filtro quebra neste host: tests/run-all.sh
+    linha 82, ${#selecionados[@]:-0} dá ''bad substitution'' no bash 5.2.21 (Linux
+    x86_64), então a suíte inteira roda dentro do teste (não reexecutei esse arquivo;
+    é inferência pela mesma linha, que também explica test_cepa_run_repeat_failed).
+    Outras causas visíveis: node ausente, PyYAML instalado no python do sistema
+    (/usr/lib/python3/dist-packages/yaml), Traceback no doctor com caminho maior
+    que PATH_MAX, e asserções de texto de tela. Não reaproveitei a branch lateral
+    porque o build do supervisor ficaria vermelho pelos mesmos 9 arquivos e gastaria
+    a volta 2 de 2 (cada build ~52 min). Para retomar: deixar a base verde neste
+    host e então git cherry-pick cfb592cc..until/2026-12-01-1012-vermelho-CS-8.'
+  decisions:
+  - texto: 'A linha nova também aparece quando a pasta de trabalho do run tem arquivo
+      novo ainda não registrado, não só arquivo alterado: nos dois casos o run não
+      pode ser fechado sem perder trabalho.'
+    commit: deca0d0779630c72b89267c549e2e7b79d69211c
+  - texto: A lista de pendências de todas as filas passou a dizer o mesmo motivo,
+      em português, em vez de build quebrado, e manda rodar a lista de novo depois
+      de salvar ou descartar a mudança.
+    commit: deca0d0779630c72b89267c549e2e7b79d69211c
+  - texto: Na saída para programas, o caminho da pasta com mudança só aparece no
+      run que está preso por ela; os outros runs seguem com o formato de antes.
+    commit: deca0d0779630c72b89267c549e2e7b79d69211c
+  owner_question: 'Nove testes antigos já falham nesta máquina, sem esta mudança.
+    Conserto esses nove antes de retomar o item? Recomendo sim: sem isso nada fecha
+    aqui.'
+  owner_summary:
+    pedido: manter aberta a noite que ainda tem mudança não salva e dizer isso na
+      linha dela
+    pronto: a mudança está escrita, testada e conferida, guardada à parte; o teste
+      dela passou nas duas verificações completas
+    impede: nove testes antigos, sem relação com esta mudança, já falham nesta máquina
+      antes dela; a verificação completa reprova qualquer trabalho feito aqui
+    se_sim: a próxima rodada conserta primeiro os nove testes antigos nesta máquina
+      e depois reaplica a mudança já pronta
+    se_nao: a mudança fica guardada à parte até a verificação completa rodar numa
+      máquina onde os testes antigos passam
 - id: CS-9
   title: '`/common:next` mostra as linhas `closed:` fora de "Pendente com você"'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -394,6 +440,44 @@ items:
     pending` iniciada por `closed:` é relatada como fechamento, fora da seção "Pendente
     com você". Hoje o arquivo manda listar cada linha da saída sob "Pendente com
     você".'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
+  evidence: 'Tentativa 2 (volta 1 de 2). Segui a leitura prévia do dono: bloco "Fechado
+    agora" antes de "Pendente com você", repetindo cada linha closed: como veio
+    — é exatamente o que o commit 863f52f3 (common/commands/next.md) já faz. Nada
+    novo commitado em until/2026-12-01-1012 (HEAD cfb592cc, árvore limpa). O trabalho
+    do CS-9 está inteiro em until/2026-12-01-1012-vermelho-CS-9: 863f52f3 código+teste
+    (tests/test_common_next_closed_lines.py), 2e1d17fd acceptance COMPLETE, fd8a80d1
+    proof PROVEN (9/9 perturbações vermelhas). Nos dois builds do supervisor (.log
+    de 2026-12-01-1012, linhas 1472 e 1798) tests/test_common_next_closed_lines.py
+    e tests/test_common_next.py saíram ok. O vermelho é o mesmo conjunto pré-existente
+    já diagnosticado no CS-8 (base cfb592cc falha igual): test_cepa_intent_subcommands,
+    test_cepa_plan_answer_waiver, test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml,
+    test_cepa_until_decide, test_cepa_until_resume_on_answer, test_doctor_origin_repo,
+    test_gauntlet_workflow e TIMEOUT test_run_all_ignores_terminal_size (tests/run-all.sh:82
+    ''${#selecionados[@]:-0}'' bad substitution no bash 5.2). Linhas FAIL idênticas
+    nos 4 builds (log 425-641, 752-968, 1359-1574, 1684-1900). Não reaproveitei
+    a lateral: o build do supervisor ficaria vermelho pelos mesmos arquivos e gastaria
+    a volta 2 de 2 (~100 min). Para retomar: deixar a base verde neste host (mesma
+    condição do CS-8) e git cherry-pick cfb592cc..until/2026-12-01-1012-vermelho-CS-9.'
+  decisions:
+  - texto: As noites que a lista acabou de fechar aparecem num bloco curto próprio,
+      "Fechado agora", logo antes de "Pendente com você", repetindo cada linha como
+      veio; nunca dentro de "Pendente com você".
+    commit: 863f52f3900402dc6430cc1ef61bceaad87fbbe0
+  owner_question: 'Nove testes antigos já falham nesta máquina, sem esta mudança.
+    Conserto esses nove antes de retomar o item? Recomendo sim: sem isso nada fecha
+    aqui.'
+  owner_summary:
+    pedido: mostrar as noites que acabaram de ser fechadas num bloco próprio, "Fechado
+      agora", antes de "Pendente com você"
+    pronto: a mudança está escrita do jeito que você escolheu, testada e conferida,
+      guardada à parte; o teste dela passou nas duas verificações completas
+    impede: nove testes antigos, sem relação com esta mudança, já falham nesta máquina;
+      a verificação completa reprova qualquer trabalho feito aqui, como reprovou
+      o item anterior
+    se_sim: a próxima rodada conserta primeiro os nove testes antigos nesta máquina
+      e depois reaplica esta mudança já pronta
+    se_nao: a mudança fica guardada à parte até a verificação completa rodar numa
+      máquina onde os testes antigos passam
