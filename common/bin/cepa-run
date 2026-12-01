@@ -3419,6 +3419,40 @@ def note_refused_commit(review, reason, command, not_attempted=False):
         pass
 
 
+AUTO_LAND_NOTE_MARK = "Added by the harness after this analysis was written"
+
+
+def note_auto_landed(review, destination, sha, pushed):
+    """After a successful `--auto-land`, annotates the run's `.review.md`: the
+    analysis was written BEFORE the merge, so it may still ask the owner to land
+    a run that is already landed. The note goes right after the first `# `
+    heading (or at the top), where the owner reads first; the analysis is not
+    regenerated and its `**For you:**` line and `cepa-decisoes` block are not
+    touched. Idempotent; without a review file nothing is created; never raises."""
+    try:
+        review = Path(review)
+        if not review.is_file():
+            return
+        text = review.read_text(encoding="utf-8")
+        if AUTO_LAND_NOTE_MARK in text:
+            return
+        note = (f"> **Already landed.** {AUTO_LAND_NOTE_MARK}: `--auto-land` "
+                f"merged this run into `{destination}` (merge `{str(sha)[:7]}`), "
+                f"{'and pushed it' if pushed else 'not pushed'}. "
+                "Any request below to land or merge this run is already done; "
+                "there is nothing to do for it.\n")
+        lines = text.splitlines(keepends=True)
+        at = next((i + 1 for i, line in enumerate(lines) if line.startswith("# ")), 0)
+        before, after = "".join(lines[:at]), "".join(lines[at:])
+        if before and not before.endswith("\n"):
+            before += "\n"
+        new = (before + ("\n" if before else "") + note
+               + ("\n" + after.lstrip("\n") if after.strip() else ""))
+        review.write_text(new, encoding="utf-8")
+    except Exception:  # noqa: BLE001 - an error here must not cost the records' commit
+        pass
+
+
 def print_commit_made(sha, what="the queue marks and the run records"):
     """The screen line of a commit the harness made (the run's end and the
     `decide`, `close-dead` and `land` subcommands say it the same way)."""
@@ -10135,8 +10169,20 @@ def _main(argv=None):
             # Never at the cost of the records' commit below: an error here is a
             # landing that did not happen, not a run that lost its records.
             try:
-                auto_land(repo, a.queue, run_id, state_path, ledger,
-                          left=deadline - datetime.now())
+                landed_code = auto_land(repo, a.queue, run_id, state_path, ledger,
+                                        left=deadline - datetime.now())
+                if landed_code == 0 and review:
+                    # The analysis was written before the merge: record the
+                    # merge in it, before the records' commit takes the file.
+                    landed = json.loads(state_path.read_text(encoding="utf-8"))
+                    if landed.get("estado") == "aterrissado":
+                        info = landed.get("aterrissagem") or {}
+                        dest = info.get("destino") or next(
+                            (x.get("destino") for x in landed.get("acoes") or []
+                             if isinstance(x, dict) and x.get("id") == "aterrissar"),
+                            None) or "the clone's branch"
+                        note_auto_landed(review, dest, info.get("merge") or "?",
+                                         bool(info.get("push")))
             except Exception as e:  # noqa: BLE001
                 print(f"\n   not merged: the automatic merge failed ({e}). "
                       f"To merge by hand: cepa-run land {a.queue}/{run_id}")

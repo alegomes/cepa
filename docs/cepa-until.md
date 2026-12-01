@@ -178,6 +178,8 @@ says the run commits those files itself, so a sentence of the analysis that repo
 uncommitted describes the moment the analysis ran, and it gives `cepa feedback list` to check
 whether a defect the analysis asks to register is already recorded.
 
+After a successful `--auto-land` the run adds a note under the first heading of the `.review.md` (the analysis was written before the merge and may still ask for it): merged into `<branch>`, merge sha, pushed or not. The analysis is annotated, not regenerated, and the note goes in the records commit.
+
 The merge is named once, in Next. On a terminal the panels are cards with box-drawing borders
 in the usual palette; without one (or with `NO_COLOR`) they are `── title` and indented rows.
 

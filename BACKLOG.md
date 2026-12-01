@@ -5619,7 +5619,7 @@ Cada item que espera o dono sai com a pergunta inteira, o que fazer em um passo 
 
 ## O `.review.md` pede o merge que o `--auto-land` já fez
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, fim da run) · **Origem:** feedback `fb-20261123-3`, 2026-11-23
+**Status:** feito em 2026-12-01 (item `review-md-depois-do-auto-land` da fila `cepa`): depois de um `--auto-land` bem-sucedido, o `.review.md` ganha uma nota logo abaixo do primeiro título (destino, sha do merge, enviado ou não), antes do commit dos registros; a análise é anotada, não regerada. Teste: `tests/test_cepa_until_review_after_auto_land.py` · **Lar provável:** common (`common/bin/cepa-run`, fim da run) · **Origem:** feedback `fb-20261123-3`, 2026-11-23
 
 ### Problema
 
