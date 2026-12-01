@@ -3352,6 +3352,38 @@ def owner_commit_command(repo, paths, message):
             f"-m {shlex.quote(message)} --only -- {quoted}")
 
 
+AFTER_ANALYSIS = "## After this analysis"
+
+
+def note_records_commit(review):
+    """Appends to an existing `.review.md`, once, what the run does AFTER the
+    analysis was written: it commits the queue marks, its record and the review
+    itself. The analysis is a model reading the clone before that commit, and it
+    reported the queue file as uncommitted and asked the owner to commit it
+    (fb-20261123-1, `queue.yaml` already in 72b922b); the prompt tells it not to,
+    and this line is what holds when it does anyway. Written BEFORE the commit so
+    it is inside it; a refusal by git is reported in the section
+    `note_refused_commit` appends below. Like that one, it goes after the
+    `cepa-decisoes` block, which is found by search."""
+    try:
+        previous = review.read_text(encoding="utf-8")
+    except OSError:
+        return
+    if AFTER_ANALYSIS in previous:
+        return
+    note = (f"\n\n{AFTER_ANALYSIS}\n\n"
+            "The run commits the queue marks, its record (`.jsonl`) and this file "
+            "by itself, right after writing this line. A sentence above that "
+            "reports them as uncommitted, or asks you to commit them, describes "
+            "the moment the analysis ran: there is nothing for you to commit. If "
+            "git refuses that commit, a section below says so and gives the "
+            "command.\n")
+    try:
+        review.write_text(previous.rstrip("\n") + note, encoding="utf-8")
+    except OSError:
+        pass
+
+
 def note_refused_commit(review, reason, command, not_attempted=False):
     """Appends to the run's `.review.md` (creating it when the analysis did not
     run) the git refusal and the command for the owner (CS-5). The review is the
@@ -5550,6 +5582,10 @@ def wrap_row(segments, room):
     lead = len(plain) - len(plain.lstrip())
     prefix = sum(len(str(sg[1])) for sg in segments[:elastic]) if elastic is not None else lead
     hang = prefix if elastic is not None and prefix <= room // 2 else min(lead + 3, room // 2)
+    if prefix > room // 2:
+        # A label too wide to hang on wraps with the rest: kept whole on the
+        # first line it could pass the width by itself.
+        prefix = min(lead, room // 2)
     head = [(color, ch) for color, ch, _k in chars[:prefix]]
     # (characters, is a command): prose splits at blanks, a command keeps its own.
     tokens, cur, cur_cmd = [], [], None
@@ -5800,14 +5836,9 @@ def closing_block(queue, run_id, all_queues, start_branch, commits, delivered,
     return out
 
 
-# How many owner questions the "Next" panel spells out, one row each; the rest is
-# counted and left to `cepa-run decide`.
-NEXT_QUESTIONS_SHOWN = 5
-
-
 def owner_item_rows(ad, by_item, queue):
-    """The rows of one owner item in the "Next" panel: the whole question, then
-    one step with two outcomes. Each is `yes:` / `no:`, what the answer does when
+    """The rows of one owner item in the "Next" panel: the whole question (never
+    an abbreviated summary of the evidence), then one step with two outcomes. Each is `yes:` / `no:`, what the answer does when
     the item recorded it (`se_sim`/`se_nao`, whole), and the command in its
     installed form for THIS item (`cepa queue answer <queue> <id> --answer "sim"`;
     a bare "sim"/"não" is an answer to `cepa queue answer`). The "no" carries
@@ -5819,10 +5850,24 @@ def owner_item_rows(ad, by_item, queue):
     own = ad.get("fila") or queue
     if ident.startswith(f"{own}/"):
         ident = ident[len(own) + 1:]
-    summary = owner_summary_of(ad, (by_item or {}).get(str(ad.get("id"))) or {})
+    d = (by_item or {}).get(str(ad.get("id"))) or {}
+    summary = owner_summary_of(ad, d)
+    # The question as written (the agent's, the analysis', else the route's text),
+    # whole. An item with none of them gets the question `decide` asks for it and
+    # the command that shows the agent's whole account: `owner_question_of` would
+    # fall back to the evidence summary, which abbreviates a long one with `[...]`.
+    question = written_question_of(ad, d) or ad.get("human_pending")
     rows = [[(None, "   "), ("negrito", f"{ad.get('id')}: "),
-             ("cinza", owner_question_of(ad, by_item)[1], True)],
-            [(None, "       "), ("cinza", "one step, answer yes or no:")]]
+             ("cinza", question or "Unblock the item and send it back to the queue?",
+              True)]]
+    if not question:
+        if summary.get("impede"):
+            rows.append([(None, "       "), ("cinza", "what stops it: "),
+                         ("cinza", summary["impede"], True)])
+        rows.append([(None, "       "),
+                     ("cinza", "the agent recorded no question; its whole account: "),
+                     ("ciano", f"cepa queue show {own} {ident}", COMMAND)])
+    rows.append([(None, "       "), ("cinza", "one step, answer yes or no:")])
     for label, word, key in (("yes:", "sim", "se_sim"), ("no: ", "não", "se_nao")):
         command = (f'cepa queue answer {own} {ident} --answer "{word}"'
                    + (" --keep" if word == "não" else ""))
@@ -5881,11 +5926,10 @@ def next_rows(repo, queue, run_id, state, ledger, report, left=None, review=None
                       + (": " if owner else "")),
                      (None, ", ".join(str(ad.get("id")) for ad in owner), True)])
         by_item = ((report or {}).get("analysis") or {}).get("itens") or {}
-        for ad in owner[:NEXT_QUESTIONS_SHOWN]:
+        # Every one of them, not the first few: a question that is only counted
+        # is a question the owner has to go and fetch (fb-20261123-1).
+        for ad in owner:
             rows.extend(owner_item_rows(ad, by_item, queue))
-        if len(owner) > NEXT_QUESTIONS_SHOWN:
-            rows.append([(None, "   "), ("cinza", f"... and {len(owner) - NEXT_QUESTIONS_SHOWN}"
-                                        " more, all in `decide`")])
         rows.append([(None, "   "), ("ciano", f"cepa run decide {queue}/{run_id}", COMMAND),
                      ("cinza", " (one by one, in a terminal)")])
     asked = (report or {}).get("asked")
@@ -8564,6 +8608,7 @@ def _main(argv=None):
                 pass
         review_path = ledger.with_suffix(".review.md")
         message = f"until {a.queue}/{run_id}: queue marks and run records"
+        note_records_commit(review_path)
         try:
             sha, error = commit_run_records(
                 repo, [*run_queue_paths, ledger, review_path], message)

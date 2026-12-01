@@ -213,6 +213,131 @@ def test_wrapped_rows_never_pass_the_width_and_keep_every_word():
           == ("a1: " + text).replace(" ", ""), "\n".join(lines))
 
 
+def test_every_owner_item_is_spelled_out_not_only_the_first_five():
+    m = load_module()
+    from pathlib import Path as P
+    report = {"deferred": [{"id": f"q{n}", "reason": "human_pending",
+                            "question": f"Pergunta {n}?"} for n in range(1, 9)]}
+    rows = m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
+                       "/nao/existe", report)
+    lines = ["".join(sg[1] for sg in r) for r in rows]
+    check("as oito perguntas saem por extenso, cada uma com seu comando",
+          all(f"   q{n}: Pergunta {n}?" in lines
+              and any(f'cepa queue answer fila q{n} --answer "sim"' in l for l in lines)
+              for n in range(1, 9)), "\n".join(lines))
+    check("nenhuma fica só contada (`... and N more`)",
+          not any("more, all in" in l for l in lines), "\n".join(lines))
+
+
+def test_item_without_a_recorded_question_is_not_abbreviated():
+    """Without a question the panel used the evidence summary, which abbreviates
+    with `[...]` above 600 characters: a cut by another name."""
+    m = load_module()
+    from pathlib import Path as P
+    evidence = "the realm refuses the token and nobody answered the ticket " * 20
+    report = {"deferred": [{"id": "a3", "reason": "blocked-before",
+                            "evidence": evidence}]}
+    rows = m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
+                       "/nao/existe", report)
+    text = "\n".join("".join(t for _c, t in ln) for r in rows
+                     for ln in m.wrap_row(r, 77))
+    check("a evidência tem mais de 600 caracteres", len(evidence) > 600)
+    check("nada abreviado: nem `[...]` nem reticências",
+          "[...]" not in text and "…" not in text, text)
+    check("a pergunta é a que o `decide` faz para um item sem pergunta",
+          "Unblock the item and send it back to the queue?" in text, text)
+    check("diz que o agente não gravou pergunta e dá o comando que mostra o relato inteiro",
+          "recorded no question" in text
+          and pasteable(text, "cepa queue show fila a3"), text)
+    check("os comandos de sim e de não continuam lá",
+          pasteable(text, 'cepa queue answer fila a3 --answer "sim"')
+          and pasteable(text, 'cepa queue answer fila a3 --answer "não" --keep'), text)
+
+
+# ── a run with the analysis, end to end ─────────────────────────────────────
+
+ANALYSIS_QUESTION = ("Do I send the item back so the next run retries the login "
+                     "against the staging realm, now that the support ticket about "
+                     "the refused token was answered by the identity team?")
+STALE = "The queue file `.claude/programs/fila/plan.yaml` is uncommitted: commit it."
+REVIEW = ("# review\n\n**For you:** 1 decision and 0 tasks.\n\n" + STALE + "\n\n"
+          "```json cepa-decisoes\n"
+          + __import__("json").dumps({"itens": [{
+              "id": "a1", "contexto": "The login was refused.",
+              "pergunta": ANALYSIS_QUESTION,
+              "se_sim": "the login is tried again on staging",
+              "se_nao": "the item stays stuck", "item_se_nao": "nenhum",
+              "recomendo": "sim", "porque": "the ticket was answered"}]})
+          + "\n```\n")
+WITH_ANALYSIS = (
+    "if ARGS and ARGS[1].startswith('/common:run-review'):\n"
+    f"    sys.stdout.write({REVIEW!r})\n"
+    "    sys.exit(0)\n"
+    "marca(primeiro_pendente(), status='blocked', evidence='the realm refused')\n")
+
+
+def test_run_with_analysis_shows_its_question_whole_and_corrects_the_stale_claim():
+    import subprocess
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, WITH_ANALYSIS)
+        p, _ = run_until(root, binv, plan_of(root), ["--for", "2h", "--com-analise"],
+                         extra_env={"COLUMNS": "80"})
+        out = ANSI.sub("", p.stdout + p.stderr)
+        nxt = out[out.rfind("── Next"):].split("\nWhat happened:")[0]
+        check("a run com análise termina", p.returncode == 0, out[-1500:])
+        check("a pergunta da análise é mais larga que o terminal",
+              len(ANALYSIS_QUESTION) > 80)
+        check("o Next traz a pergunta da análise inteira",
+              squash(ANALYSIS_QUESTION) in squash(nxt), nxt)
+        check("e o comando do item", pasteable(
+            nxt, 'cepa queue answer fila a1 --answer "sim"'), nxt)
+        revs = list((root / ".claude" / "programs" / "fila" / "until")
+                    .glob("*.review.md"))
+        text = revs[0].read_text(encoding="utf-8") if revs else ""
+        flat = " ".join(text.split())
+        check("o .review.md existe e traz a afirmação vencida da análise",
+              len(revs) == 1 and STALE in text, str(revs))
+        check("depois dela, a run anota que ela mesma commita a fila, o registro "
+              "e o arquivo, e que não há nada para o dono commitar",
+              "## After this analysis" in text
+              and text.index("## After this analysis") > text.index(STALE)
+              and "nothing for you to commit" in flat, text)
+        check("a nota aparece uma vez só", text.count("## After this analysis") == 1, text)
+        committed = subprocess.run(
+            ["git", "-C", str(root), "show", f"HEAD:{revs[0].relative_to(root)}"],
+            capture_output=True, text=True) if revs else None
+        check("e a nota está no commit da run, junto com a fila",
+              committed is not None and committed.returncode == 0
+              and "## After this analysis" in committed.stdout,
+              (committed.stderr if committed else "sem review"))
+        dirty = subprocess.run(["git", "-C", str(root), "status", "--porcelain"],
+                               capture_output=True, text=True).stdout
+        loose = [l for l in dirty.splitlines()
+                 if l.endswith(("plan.yaml", ".jsonl", ".review.md"))]
+        check("a afirmação da nota é verdadeira: a fila, o registro e o arquivo "
+              "não ficaram sem commit no clone", not loose, dirty)
+        check("o bloco de decisões continua legível depois da nota",
+              load_module().analysis_decisions(text).get("itens"), text[-600:])
+
+
+def test_a_label_wider_than_half_the_line_wraps_with_the_rest():
+    """Found by tests/test_cepa_until_final_report.py at COLUMNS=60: the label
+    before a command was kept whole on the first line and passed the width."""
+    m = load_module()
+    row = [(None, "       "),
+           ("cinza", "the agent recorded no question; its whole account: "),
+           ("ciano", "cepa queue show fila a3", m.COMMAND)]
+    for room in (57, 37, 24):
+        lines = ["".join(t for _c, t in ln) for ln in m.wrap_row(row, room)]
+        text = "\n".join(lines)
+        check(f"{room} colunas: nenhuma linha passa da largura",
+              all(len(l) <= room for l in lines), text)
+        check(f"{room} colunas: o rótulo sai inteiro e o comando também",
+              "recorded no question; its whole account:" in squash(text)
+              and pasteable(text, "cepa queue show fila a3"), text)
+
+
 # ── the review.md cites installed commands ──────────────────────────────────
 
 def test_installed_form_replaces_the_script_path_and_touches_nothing_else():

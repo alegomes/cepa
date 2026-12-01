@@ -275,17 +275,21 @@ def test_next_is_numbered_merge_then_owner_questions_then_reinstall():
           lines == ["nothing left for you"], str(lines))
 
 
-def test_more_than_five_owner_questions_are_counted_not_spelled_out():
+def test_more_than_five_owner_questions_are_all_spelled_out():
+    """Was "counted, not spelled out" (five by extension, the rest `... and N
+    more`). Since fb-20261123-1 (item `fim-da-run-legivel-sem-print`) every item
+    that waits for the owner comes out with its question: a counted one is a
+    question the owner has to go and fetch."""
     m = load_module()
     report = {"deferred": [{"id": f"q{n}", "reason": "human_pending",
                             "question": f"Pergunta {n}?"} for n in range(1, 9)]}
     rows = m.next_rows(Path("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
                        "/nao/existe", report)
     lines = ["".join(sg[1] for sg in r) for r in rows]
-    check("as oito perguntas são contadas e só cinco aparecem por extenso",
+    check("as oito perguntas são contadas e as oito aparecem por extenso",
           lines[0].startswith("1. 8 owner question(s): q1, q2")
-          and "   q5: Pergunta 5?" in lines and "   q6: Pergunta 6?" not in lines
-          and "   ... and 3 more, all in `decide`" in lines, "\n".join(lines))
+          and "   q5: Pergunta 5?" in lines and "   q8: Pergunta 8?" in lines
+          and not any("more, all in" in l for l in lines), "\n".join(lines))
 
 
 def test_auto_landed_run_says_so_in_next_and_names_no_second_merge():
