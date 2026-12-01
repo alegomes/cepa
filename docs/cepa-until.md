@@ -160,8 +160,15 @@ The end of the run is a report of four panels and one line, in this order:
    "not recommended: <why>" when the run is not clean; or "merged ... by this run" after
    `--auto-land`), then the owner questions (ids, the first five questions, and the
    `cepa-until decide <queue>/<run>` command), then what the run state leaves with the owner
-   (the plugin reinstall).
+   (the plugin reinstall). Next is the panel the owner acts on, so it never cuts a row: the text
+   wraps to the terminal width, the continuation lines indented under it. Each question comes
+   whole, then one step: `yes:` and `no:`, each with what the answer does (when the item
+   recorded it) and the installed command for that item,
+   `cepa queue answer <queue> <id> --answer "sim"` / `--answer "não" --keep`.
 5. One dim line with the paths of the record, the log and the analysis.
+
+The `.review.md` cites installed commands: the run rewrites `python3 <path>/common/bin/cepa-<name>`
+in the analysis into `cepa <sub>` before writing the file.
 
 The merge is named once, in Next. On a terminal the panels are cards with box-drawing borders
 in the usual palette; without one (or with `NO_COLOR`) they are `── title` and indented rows.

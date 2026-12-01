@@ -5601,7 +5601,7 @@ A saída diz o que foi gravado (a dispensa aceita) e o comando faz o commit do a
 
 ## O fim de uma run só fica legível depois que o dono manda print para o modelo traduzir
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, relatório final e `.review.md`) · **Origem:** feedback `fb-20261123-1`, 2026-11-23
+**Status:** feito em 2026-12-01 (item `fim-da-run-legivel-sem-print` da fila `cepa`), menos a língua do texto, que o dono decidiu em 2026-11-06 ficar em inglês: o painel `Next` quebra a linha em vez de cortar e traz, por item, a pergunta inteira, o que cada resposta faz e o comando instalado (`cepa queue answer <fila> <id> --answer "sim"`); o `.review.md` sai com `cepa <sub>` no lugar de `python3 <caminho>/cepa-<nome>`; o `run-review.md` manda escrever pergunta inteira, não pedir commit do que a run commita e conferir defeito já registrado (`tests/test_cepa_run_end_readable.py`) · **Lar provável:** common (`common/bin/cepa-run`, relatório final e `.review.md`) · **Origem:** feedback `fb-20261123-1`, 2026-11-23
 
 ### Problema
 

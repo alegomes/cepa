@@ -46,6 +46,12 @@ merged" or "worktree Y still exists", run the cheap command that confirms it
 (`git branch --merged`, `git worktree list`, `git rev-list --count A..B`) and
 say the result.
 
+The run itself commits the queue marks, the run's `.jsonl` and the
+`.review.md` itself right after this analysis: never report them as
+uncommitted, nor ask the owner to commit them. Before asking the owner to register a
+defect or a feedback, check whether it is already registered (the feedback
+records, `BACKLOG.md`) and cite the existing entry instead of asking again.
+
 ## Workflow
 
 ### 1. Resolve the run and generate the digest
@@ -153,12 +159,18 @@ I have to do? Give me the step by step."). Keep these three labels verbatim:
   tell me.
 
 For every `human_pending` route, also write, ready to paste, the command the
-owner runs when the task is done (`cepa-queue answer` closes the route or
-returns the item to the queue; with `--keep` it only records the answer):
+owner runs when the task is done (`cepa queue answer` closes the route or
+returns the item to the queue; with `--keep` it only records the answer).
+Commands written FOR THE OWNER use the installed form, `cepa <sub> ...`, never
+`python3` and a path to the script (the owner does not have that path; the
+commands you run yourself in this session can stay as they are):
 
 ```
-python3 common/bin/cepa-queue answer <fila> <id> --answer "<what you saw>" --repo <raiz-principal>
+cepa queue answer <fila> <id> --answer "<what you saw>" --repo <raiz-principal>
 ```
+
+Every question and every task in the report is written whole, never cut with an
+ellipsis: the owner reads it as written, with no one to ask for the rest.
 
 The report never lists a category ("the human routes", "the pending items") in
 place of the tasks: one task per item, with `<fila>`, `<id>` and

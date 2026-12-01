@@ -2531,6 +2531,28 @@ def finish_item(name, repo, ident, status, evidence, impede=None, owner=None):
 
 # ── the end-of-run analysis ─────────────────────────────────────────────────
 
+# The analysis is a model: asked to write the command for the owner, it copies the
+# path of the script it ran itself (`python3 /Users/.../common/bin/cepa-plan`).
+# That path does not exist for the owner; the installed command does.
+SCRIPT_COMMAND = re.compile(
+    r"\bpython3\s+(?:[^\s`\"']*/)?cepa-([a-z]+(?:-[a-z]+)*)(?![\w/-])(?!\.\w)")
+INSTALLED_SUB = {"plan": "queue", "queue": "queue", "until": "run", "run": "run",
+                 "until-digest": "run digest"}
+
+
+def installed_commands(text):
+    """`text` with each `python3 <path>/common/bin/cepa-<name>` (path absolute,
+    relative, `...` or absent) written as the installed command `cepa <sub>`:
+    `cepa-queue` and its old name `cepa-plan` are `cepa queue`, `cepa-run` and
+    `cepa-until` are `cepa run`, the shim `cepa-until-digest` is `cepa run digest`
+    and any other `cepa-x` is `cepa x`. The script has to be the LAST component of
+    the path: `python3 /x/cepa-worktrees/cepa-until-<run>/tests/t.py` and
+    `cepa-run.log` only contain the name and stay as they are. A quoted path or
+    `python` without the 3 is left alone too. Nothing else in the text changes."""
+    return SCRIPT_COMMAND.sub(
+        lambda m: "cepa " + INSTALLED_SUB.get(m.group(1), m.group(1)), str(text))
+
+
 def analyze_run(repo, tree, ledger, permissions):
     """Runs `/common:run-review` over the run and writes `<run>.review.md`.
     Returns (path, error)."""
@@ -2549,7 +2571,7 @@ def analyze_run(repo, tree, ledger, permissions):
         return None, f"did not launch: {e}"
     if p.returncode != 0 or not p.stdout.strip():
         return None, (p.stderr or "").strip()[-300:] or f"exited {p.returncode}"
-    destination.write_text(p.stdout, encoding="utf-8")
+    destination.write_text(installed_commands(p.stdout), encoding="utf-8")
     return destination, None
 
 
@@ -5455,11 +5477,14 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
 # ── the final report (CS-6) ─────────────────────────────────────────────────
 #
 # The end of the run is a set of panels (header, Items, Decisions, Next) and one
-# dim line with the paths. Nothing wraps: a row is cut to the terminal width, and
-# what is cut stays whole in the run state and in the `.review.md`. On a terminal
-# a panel is a card with box-drawing borders; without one (or with NO_COLOR) it is
-# `── title` and rows indented by three spaces, the text the tests and a `nohup`'s
-# `.log` keep.
+# dim line with the paths. The header, Items, Decisions and build-failure panels
+# do not wrap: a row is cut to the terminal width (an ellipsis in the middle), and
+# what is cut stays whole in the run state and in the `.review.md`. The Next panel
+# is what the owner acts on, so it never cuts: its rows wrap to the width, the
+# continuation lines indented under the text (`wrap_row`), and a question, what
+# each answer does and the command come out whole. On a terminal a panel is a card
+# with box-drawing borders; without one (or with NO_COLOR) it is `── title` and
+# rows indented by three spaces, the text the tests and a `nohup`'s `.log` keep.
 
 def panel_room():
     """Columns left for a row's text: three are the indent (plain) or `│ `."""
@@ -5499,10 +5524,126 @@ def fit_row(segments, room):
     return row
 
 
-def report_panel(title, rows, out=print):
-    """One panel of the final report; `rows` is a list of rows (see `fit_row`)."""
+# The third field of a segment that is a command the owner copies: `wrap_row`
+# never breaks it at a blank the way it breaks prose (`fit_row` reads any third
+# field as "elastic", as before).
+COMMAND = "command"
+
+
+def wrap_row(segments, room):
+    """The rows (a list of them) a row takes when it wraps to `room` columns instead
+    of being cut: nothing is dropped. The text before the first elastic segment
+    (`   a1: `) stays on the first line, and the continuation lines are indented
+    by that width, under the text (by the row's own indent plus three when that
+    prefix is too wide to hang on, or when no segment is elastic). A word longer
+    than the line is broken, the only way not to pass the terminal's width.
+
+    A `COMMAND` segment is one piece: it goes whole on a line of its own when it
+    does not fit beside its label, and one wider than the terminal continues on
+    the next line with a trailing backslash, so what the owner pastes is the
+    whole command either way. Half of `... --answer "não" --keep` is another
+    command: without `--keep` it sends the item back to the queue."""
+    chars = [(sg[0], ch, i if len(sg) == 3 and sg[2] == COMMAND else None)
+             for i, sg in enumerate(segments) for ch in str(sg[1])]
+    elastic = next((i for i, sg in enumerate(segments) if len(sg) == 3), None)
+    plain = "".join(ch for _c, ch, _k in chars)
+    lead = len(plain) - len(plain.lstrip())
+    prefix = sum(len(str(sg[1])) for sg in segments[:elastic]) if elastic is not None else lead
+    hang = prefix if elastic is not None and prefix <= room // 2 else min(lead + 3, room // 2)
+    head = [(color, ch) for color, ch, _k in chars[:prefix]]
+    # (characters, is a command): prose splits at blanks, a command keeps its own.
+    tokens, cur, cur_cmd = [], [], None
+    for color, ch, cmd in chars[prefix:]:
+        if cmd != cur_cmd or (cmd is None and ch.isspace()):
+            if cur:
+                tokens.append((cur, cur_cmd is not None))
+            cur, cur_cmd = [], cmd
+            if cmd is None and ch.isspace():
+                continue
+        cur.append((color, ch))
+    if cur:
+        tokens.append((cur, cur_cmd is not None))
+    lines, line = [], list(head)
+    base = len(head)
+
+    def flush(next_indent):
+        nonlocal line, base
+        lines.append(line)
+        line = [(None, " ")] * next_indent
+        base = next_indent
+
+    def pieces(word):
+        """A command at its blanks: the only places a shell lets it continue."""
+        out, piece = [], []
+        for color, ch in word:
+            if ch.isspace():
+                if piece:
+                    out.append(piece)
+                piece = []
+            else:
+                piece.append((color, ch))
+        return out + ([piece] if piece else [])
+
+    for word, command in tokens:
+        if command:
+            word = [c for p_ in pieces(word) for c in [(p_[0][0], " ")] + p_][1:]
+            if not word:
+                continue
+        gap = 0 if len(line) == base else 1
+        if len(line) + gap + len(word) > room:
+            if command:
+                # Whole on its own line: under the text, else closer to the row's
+                # own indent, where it has more columns.
+                indent = next((n for n in (hang, min(lead + 3, hang), min(lead, hang))
+                               if n + len(word) <= room), None)
+                if indent is not None:
+                    if "".join(ch for _c, ch in line).strip():
+                        flush(indent)
+                    line += word
+                    continue
+                if len(line) > base:
+                    flush(hang)
+                for k, piece in enumerate(parts := pieces(word)):
+                    sep = 0 if len(line) == base else 1
+                    mark = 0 if k == len(parts) - 1 else 2
+                    if len(line) > base and len(line) + sep + len(piece) + mark > room:
+                        line += [(piece[0][0], " "), (piece[0][0], "\\")]
+                        flush(hang)
+                        sep = 0
+                    line += [(piece[0][0], " ")] * sep + piece
+                continue
+            if len(line) > base:
+                flush(hang)
+                gap = 0
+            while len(line) + len(word) > room:
+                take = max(room - len(line), 1)
+                line += word[:take]
+                word = word[take:]
+                flush(hang)
+        if gap:
+            line.append((word[0][0], " "))
+        line += word
+    lines.append(line)
+    rows = []
+    for ln in lines:
+        row = []
+        for color, ch in ln:
+            if row and row[-1][0] == color:
+                row[-1] = (color, row[-1][1] + ch)
+            else:
+                row.append((color, ch))
+        rows.append(row or [(None, "")])
+    return rows
+
+
+def report_panel(title, rows, out=print, wrap=False):
+    """One panel of the final report; `rows` is a list of rows (see `fit_row`).
+    `wrap` wraps each row to the width (`wrap_row`) instead of cutting it."""
     room = panel_room()
-    body = [fit_row(r, room) for r in rows]
+    if wrap:
+        body = [line for r in rows for line in wrap_row(r, room)]
+    else:
+        body = [fit_row(r, room) for r in rows]
     out("")
     if SCREEN.enabled:
         card = Panel(SCREEN, out)
@@ -5664,6 +5805,37 @@ def closing_block(queue, run_id, all_queues, start_branch, commits, delivered,
 NEXT_QUESTIONS_SHOWN = 5
 
 
+def owner_item_rows(ad, by_item, queue):
+    """The rows of one owner item in the "Next" panel: the whole question, then
+    one step with two outcomes. Each is `yes:` / `no:`, what the answer does when
+    the item recorded it (`se_sim`/`se_nao`, whole), and the command in its
+    installed form for THIS item (`cepa queue answer <queue> <id> --answer "sim"`;
+    a bare "sim"/"não" is an answer to `cepa queue answer`). The "no" carries
+    `--keep`, as the `decide` panel sends it: without it `answer` would return a
+    stuck item to the queue with "não" as the answer, the opposite of what the
+    `no:` line says. The item of an `all` run is named `<queue>/<id>` and
+    answered in its own queue."""
+    ident = str(ad.get("id"))
+    own = ad.get("fila") or queue
+    if ident.startswith(f"{own}/"):
+        ident = ident[len(own) + 1:]
+    summary = owner_summary_of(ad, (by_item or {}).get(str(ad.get("id"))) or {})
+    rows = [[(None, "   "), ("negrito", f"{ad.get('id')}: "),
+             ("cinza", owner_question_of(ad, by_item)[1], True)],
+            [(None, "       "), ("cinza", "one step, answer yes or no:")]]
+    for label, word, key in (("yes:", "sim", "se_sim"), ("no: ", "não", "se_nao")):
+        command = (f'cepa queue answer {own} {ident} --answer "{word}"'
+                   + (" --keep" if word == "não" else ""))
+        if summary.get(key):
+            rows.append([(None, "       "), ("negrito", f"{label} "),
+                         (None, summary[key], True)])
+            rows.append([(None, "            "), ("ciano", command, COMMAND)])
+        else:
+            rows.append([(None, "       "), ("negrito", f"{label} "),
+                         ("ciano", command, COMMAND)])
+    return rows
+
+
 def next_rows(repo, queue, run_id, state, ledger, report, left=None, review=None):
     """The rows of the "Next" panel: the merge (named here and nowhere else in the
     end of the run), the owner's questions, then what the run state leaves with the
@@ -5683,7 +5855,8 @@ def next_rows(repo, queue, run_id, state, ledger, report, left=None, review=None
         n += 1
         dest = action.get("destino")
         rows.append([("negrito", f"{n}. "), ("negrito", action_label(action)),
-                     (None, ": "), ("ciano", f"cepa run land {queue}/{run_id} --yes", True)])
+                     (None, ": "),
+                     ("ciano", f"cepa run land {queue}/{run_id} --yes", COMMAND)])
         rows.append([(None, "   "), ("cinza", f"build + push: takes the run branch to "
                                         f"`{dest}`, runs the full build, pushes", True)])
         why = not_clean_reason(repo, queue, state, ledger)
@@ -5709,12 +5882,11 @@ def next_rows(repo, queue, run_id, state, ledger, report, left=None, review=None
                      (None, ", ".join(str(ad.get("id")) for ad in owner), True)])
         by_item = ((report or {}).get("analysis") or {}).get("itens") or {}
         for ad in owner[:NEXT_QUESTIONS_SHOWN]:
-            rows.append([(None, "   "), ("negrito", f"{ad.get('id')}: "),
-                         ("cinza", owner_question_of(ad, by_item)[1], True)])
+            rows.extend(owner_item_rows(ad, by_item, queue))
         if len(owner) > NEXT_QUESTIONS_SHOWN:
             rows.append([(None, "   "), ("cinza", f"... and {len(owner) - NEXT_QUESTIONS_SHOWN}"
                                         " more, all in `decide`")])
-        rows.append([(None, "   "), ("ciano", f"cepa run decide {queue}/{run_id}"),
+        rows.append([(None, "   "), ("ciano", f"cepa run decide {queue}/{run_id}", COMMAND),
                      ("cinza", " (one by one, in a terminal)")])
     asked = (report or {}).get("asked")
     if asked and owner:
@@ -5724,7 +5896,7 @@ def next_rows(repo, queue, run_id, state, ledger, report, left=None, review=None
         n += 1
         rows.append([("negrito", f"{n}. already asked in this run, still open: "),
                      (None, ", ".join(asked), True)])
-        rows.append([(None, "   "), ("ciano", f"cepa run decide {queue}/{run_id}"),
+        rows.append([(None, "   "), ("ciano", f"cepa run decide {queue}/{run_id}", COMMAND),
                      ("cinza", " (to answer again)")])
     # Routes the owner already answered "no": counted, never asked here again
     # (decide-de-run-nao-repete-nao-respondido); the whole queue revisits them.
@@ -5732,7 +5904,7 @@ def next_rows(repo, queue, run_id, state, ledger, report, left=None, review=None
         latest = max(dates)
         rows.append([("cinza", f"{len(dates)} route(s) you already answered \"no\" "
                       f"(last on {latest[8:10]}/{latest[5:7]}), not asked again: "),
-                     ("ciano", f"cepa run decide {name}", True)])
+                     ("ciano", f"cepa run decide {name}", COMMAND)])
     for stay in state.get("fica_com_voce") or []:
         if stay.get("id") in shown:
             continue
@@ -9925,7 +10097,7 @@ def _main(argv=None):
         # into the queue through `cepa-queue answer`) and after the `.review.md`:
         # committing earlier would leave the queue dirty again.
         commit_run_end()
-        report_panel("Next", next_panel)
+        report_panel("Next", next_panel, wrap=True)
         entries = [("record", short_path(ledger, repo)), ("log", short_path(log, repo))]
         if review:
             entries.append(("analysis", short_path(review, repo)))
