@@ -1,0 +1,22 @@
+key: CS-9-pouso-ja-feito-sai-da-lista
+queue: pouso-ja-feito-sai-da-lista
+status: complete
+diff_range: cfb592cc..863f52f3
+criteria:
+  - id: AC1
+    text: "docs/spec/pouso-ja-feito-sai-da-lista.md CS-9 (cli): um teste le `common/commands/next.md` e exige a instrucao de que linha de `cepa-until pending` iniciada por `closed:` e relatada como fechamento, fora da secao 'Pendente com voce'. Hoje o arquivo manda listar cada linha da saida sob 'Pendente com voce'."
+    altitude: cli
+    surface: "common/commands/next.md (prosa do comando /common:next, passo 2, item de `cepa-until pending`, e o modelo do relatorio). O proprio criterio define o teste como leitura desse arquivo, entao o contrato e a prosa."
+    test: "tests/test_common_next_closed_lines.py (test_closed_lines_are_reported_as_closing_outside_pending, test_report_places_the_block_before_pending)"
+    layer: "leitura do arquivo de comando; sem agente, sem mock"
+    evidence: verified
+    run: "python3 tests/test_common_next_closed_lines.py -> 11 linhas 'ok' (7 + 4), 0 FAIL, '✓ tudo passou'. python3 tests/test_common_next.py -> 15 linhas 'ok', 0 FAIL, 'all green' (regressao do arquivo)."
+    readings:
+      diff: "next.md: o item de `cepa-until pending` agora diz que linha `closed:` e relatada verbatim em bloco proprio 'Fechado agora', logo antes de 'Pendente com voce', e nunca sob 'Pendente com voce'; as demais linhas seguem sob 'Pendente com voce'. Rotulos pt-BR e modelo do relatorio atualizados. Confere com a resposta do dono no lancamento (bloco 'Fechado agora' antes de 'Pendente com voce', linhas verbatim)."
+      red_before: "Conferi contra cfb592cc: o item existe, mas nao contem `closed:` nem 'Fechado agora' -> as checagens 2, 3 e 4 falhariam. Nao reexecutei o teste contra o arquivo antigo; so a leitura do texto."
+      assertions: "Nenhuma asserta o defeito; a checagem 7 exige que a ordem antiga tenha sumido."
+    verdict: complete
+    gap: null
+deferral: []
+observations_outside_the_literal_criterion:
+  prose_only: "O teste prova que a prosa diz, nao que o agente obedece; e o que o criterio pede."
