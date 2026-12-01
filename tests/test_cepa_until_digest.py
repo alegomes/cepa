@@ -397,6 +397,122 @@ def test_all_queues_run_outside_git_reads_the_neighbor_queues():
         _all_run_checks(tmp, out)
 
 
+def item_block(out, label):
+    """The lines of one item in "Estado ATUAL": from `- <label>:` up to the next
+    item or section."""
+    lines, block, inside = out.splitlines(), [], False
+    for line in lines:
+        if line.startswith(f"- {label}:"):
+            inside = True
+            block.append(line)
+        elif inside and (line.startswith("- ") or line.startswith("#")):
+            break
+        elif inside:
+            block.append(line)
+    return "\n".join(block)
+
+
+def all_run_with_waiver(tmp, waiver, extra_events=(), start_patch=None):
+    """An `--all` run in a git repo with one proposed waiver in the main clone."""
+    main_ = Path(tmp) / "principal"
+    main_.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=str(main_), check=True)
+    ledger = build_all_run(main_)
+    if extra_events or start_patch:
+        events = [json.loads(l) for l in ledger.read_text().splitlines()]
+        if start_patch:
+            events[0] = start_patch(events[0])
+        events[-1:-1] = list(extra_events)
+        ledger.write_text("\n".join(json.dumps(e) for e in events) + "\n")
+    w = main_ / ".claude" / "waivers"
+    w.mkdir(parents=True)
+    (w / "teste-cego--x.yaml").write_text(yaml.safe_dump(
+        {"status": "proposta", "motivo": "teste-cego", "escopo": "Adapter",
+         "autor": None, "pergunta": "Aceito?", **waiver},
+        allow_unicode=True), encoding="utf-8")
+    return ledger
+
+
+def test_all_run_waiver_with_fila_sticks_only_to_that_queue():
+    """The same id `X1` lives in alfa and beta: a proposal for alfa/X1 is not
+    beta's."""
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = all_run_with_waiver(tmp, {"fila": "alfa", "item": "X1"})
+        out = run_digest(ledger).stdout
+        marker = "dispensa proposta pelo agente: teste-cego em Adapter"
+        check("all: dispensa de alfa/X1 aparece em alfa/X1",
+              marker in item_block(out, "alfa/X1"), out[-1500:])
+        check("all: dispensa de alfa/X1 NÃO aparece em beta/X1",
+              marker not in item_block(out, "beta/X1")
+              and item_block(out, "beta/X1") != "", out[-1500:])
+
+
+def test_all_run_waiver_without_fila_sticks_to_every_item_with_that_id():
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = all_run_with_waiver(tmp, {"item": "X1"})
+        out = run_digest(ledger).stdout
+        marker = "dispensa proposta pelo agente: teste-cego em Adapter"
+        check("all: dispensa sem fila aparece em alfa/X1",
+              marker in item_block(out, "alfa/X1"), out[-1500:])
+        check("all: dispensa sem fila aparece em beta/X1",
+              marker in item_block(out, "beta/X1"), out[-1500:])
+        check("all: dispensa sem fila não gruda em outro id",
+              marker not in item_block(out, "alfa/A2"), out[-1500:])
+
+
+def test_touched_item_with_two_attempts_is_one_line():
+    """A second attempt is a second `item_start` of the same item: one line in
+    "Estado ATUAL", not two."""
+    with tempfile.TemporaryDirectory() as tmp:
+        main_ = Path(tmp) / "principal"
+        main_.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=str(main_), check=True)
+        ledger = build_all_run(main_)
+        events = [json.loads(l) for l in ledger.read_text().splitlines()]
+        events[-1:-1] = [{"evento": "item_start", "fila": "alfa", "id": "X1",
+                          "title": "segunda tentativa"}]
+        ledger.write_text("\n".join(json.dumps(e) for e in events) + "\n")
+        out = run_digest(ledger).stdout
+        check("all: (fila, id) com duas tentativas sai uma vez no estado atual",
+              out.count("- alfa/X1: `done`") == 1, out[-1500:])
+        check("all: o mesmo id em outra fila continua com a sua linha",
+              out.count("- beta/X1: `pending`") == 1, out[-1500:])
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = build_run(tmp)
+        events = [json.loads(l) for l in ledger.read_text().splitlines()]
+        events[-1:-1] = [{"evento": "item_start", "id": "A1",
+                          "title": "segunda tentativa"}]
+        ledger.write_text("\n".join(json.dumps(e) for e in events) + "\n")
+        out = run_digest(ledger).stdout
+        check("fila única: id com duas tentativas sai uma vez no estado atual",
+              out.count("- A1: `done`") == 1, out[-1500:])
+
+
+def test_all_run_item_start_without_fila_does_not_crash():
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = all_run_with_waiver(
+            tmp, {"item": "Z9"},
+            extra_events=[{"evento": "item_start", "id": "Z9", "title": "órfão"}])
+        p = run_digest(ledger)
+        check("all: item_start sem fila sai 0", p.returncode == 0, p.stderr[-800:])
+        check("all: item_start sem fila aparece como fora da fila",
+              "- Z9: não está mais na fila" in p.stdout, p.stdout[-1500:])
+        check("all: as outras filas seguem lidas", "- alfa/X1: `done`" in p.stdout)
+
+
+def test_all_run_run_start_without_fila_does_not_crash():
+    with tempfile.TemporaryDirectory() as tmp:
+        def no_fila(start):
+            start.pop("fila")
+            return start
+        ledger = all_run_with_waiver(tmp, {"item": "X1"}, start_patch=no_fila)
+        p = run_digest(ledger)
+        check("all: run_start sem fila sai 0", p.returncode == 0, p.stderr[-800:])
+        check("all: run_start sem fila ainda lê cada item da sua fila",
+              "- alfa/X1: `done`" in p.stdout
+              and "- beta/X1: `pending`" in p.stdout, p.stdout[-1500:])
+
+
 def test_signals_of_process_worktree_and_foreign_build():
     """In WEGO run 2026-09-27-1632 the qa-engineer opened a disposable worktree
     (2327, 2329) and in 2329 got around the red build gate by presenting the
