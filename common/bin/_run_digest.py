@@ -320,6 +320,10 @@ def queue_plan_path(ledger, queue):
     left.
     """
     folder = ledger.parent.parent
+    if folder.name == ALL_DIR and queue and queue != "all":
+        # `cepa run --all`: the record is in `_all/`, which is no queue; the
+        # neighbor of an item of queue X is `<queues>/X/`.
+        folder = folder.parent / queue
     neighbor = folder / qp.NEW_FILE
     if not neighbor.exists() and ((folder / qp.LEGACY_FILE).exists()
                                   or folder.parent.name == "programs"):
@@ -335,6 +339,9 @@ def queue_plan_path(ledger, queue):
     return qp.queue_file(root, queue or ledger.parent.parent.name)
 
 
+ALL_DIR = "_all"  # where `cepa run --all` keeps its records (same as cepa-run)
+
+
 def build_digest(ledger, result_max):
     ledger = Path(ledger).resolve()
     log = ledger.with_suffix(".log")
@@ -343,6 +350,15 @@ def build_digest(ledger, result_max):
     end = next((e for e in events if e.get("evento") == "run_end"), {})
     plan_path = queue_plan_path(ledger, start.get("fila"))
     plan = plan_items(plan_path)
+    # An all-queues run: `fila` is not a queue, each item_start names its own.
+    all_run = ledger.parent.parent.name == ALL_DIR
+    plans = {}  # queue -> (path, items), read once per queue
+
+    def plan_of(queue):
+        if queue not in plans:
+            path = queue_plan_path(ledger, queue)
+            plans[queue] = (path, plan_items(path))
+        return plans[queue]
 
     # `reinstall`/`rollback` are the supervisor's own `bin/install.sh` runs (DUR-3): not
     # a round and not a build.
@@ -468,17 +484,32 @@ def build_digest(ledger, result_max):
 
     touched = []
     for st in starts:
-        if st.get("id") not in touched:
-            touched.append(st.get("id"))
+        key = (st.get("fila") if all_run else None, st.get("id"))
+        if key not in touched:
+            touched.append(key)
     out.append("## Estado ATUAL na fila dos itens tocados")
-    out.append(f"(lido agora de `{plan_path}`, não do momento do run)")
-    proposals = proposed_waivers(plan_path, ledger)
-    for ident in touched:
-        it = plan.get(str(ident))
+    if all_run:
+        for q in dict.fromkeys(k[0] for k in touched if k[0]):
+            plan_of(q)
+        read = [str(p) for p, _ in plans.values()] or [str(plan_path)]
+        out.append("(lido agora de " + ", ".join(f"`{p}`" for p in read)
+                   + ", não do momento do run)")
+        proposals = proposed_waivers(next(iter(plans.values()))[0]
+                                     if plans else plan_path, ledger)
+    else:
+        out.append(f"(lido agora de `{plan_path}`, não do momento do run)")
+        proposals = proposed_waivers(plan_path, ledger)
+    for queue, ident in touched:
+        if all_run:
+            it = plan_of(queue)[1].get(str(ident)) if queue else None
+            label = f"{queue}/{ident}" if queue else f"{ident}"
+        else:
+            it = plan.get(str(ident))
+            label = ident
         if not it:
-            out.append(f"- {ident}: não está mais na fila")
+            out.append(f"- {label}: não está mais na fila")
             continue
-        out.append(f"- {ident}: `{it.get('status')}`"
+        out.append(f"- {label}: `{it.get('status')}`"
                    + (f" · blocked_by {it.get('blocked_by')}"
                       if it.get("blocked_by") else " · blocked_by vazio")
                    + (f" · rota humana: {it.get('human_pending')}"
@@ -486,7 +517,8 @@ def build_digest(ledger, result_max):
         if it.get("evidence"):
             out.append(f"  - evidence: {' '.join(str(it['evidence']).split())}")
         for d in proposals:
-            if str(d.get("item")) == str(ident):
+            if str(d.get("item")) == str(ident) and (
+                    not all_run or not d.get("fila") or d.get("fila") == queue):
                 out.append("  - dispensa proposta pelo agente: "
                            + _proposal_line(d))
     out.append("")

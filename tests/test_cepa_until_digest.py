@@ -317,6 +317,86 @@ def test_queue_state_comes_from_the_main_clone_not_the_worktree():
               or str(queue / "plan.yaml") in p.stdout, p.stdout[-900:])
 
 
+def build_all_run(tmp):
+    """The record of `cepa run --all`: it lives in `queues/_all/until/`,
+    `run_start.fila == "all"`, and each `item_start` names its real queue.
+    Both queues have an item `X1` with different statuses."""
+    q = Path(tmp) / ".claude" / "queues"
+    for name, items in (
+            ("alfa", [{"id": "X1", "status": "done", "blocked_by": [],
+                       "evidence": "EVIDENCIA ALFA"},
+                      {"id": "A2", "status": "blocked", "blocked_by": [],
+                       "evidence": "TRAVADO NA ALFA"}]),
+            ("beta", [{"id": "X1", "status": "pending", "blocked_by": ["B0"],
+                       "evidence": "EVIDENCIA BETA"},
+                      {"id": "B2", "status": "done", "blocked_by": [],
+                       "evidence": "FECHADO NA BETA"}])):
+        (q / name).mkdir(parents=True)
+        (q / name / "queue.yaml").write_text(
+            yaml.safe_dump({"items": items}), encoding="utf-8")
+    until = q / "_all" / "until"
+    until.mkdir(parents=True)
+    ev = [{"evento": "run_start", "fila": "all", "branch": "until/r",
+           "base": "deadbeef00", "verify": "true"},
+          {"evento": "item_start", "fila": "alfa", "id": "X1", "title": "um"},
+          {"evento": "item_start", "fila": "alfa", "id": "A2", "title": "dois"},
+          {"evento": "item_start", "fila": "beta", "id": "X1", "title": "tres"},
+          {"evento": "item_start", "fila": "beta", "id": "B2", "title": "quatro"},
+          {"evento": "run_end", "motivo": "end-of-queue", "detalhe": "acabou"}]
+    ledger = until / "r.jsonl"
+    ledger.write_text("\n".join(json.dumps(e) for e in ev) + "\n")
+    (until / "r.log").write_text(
+        "\n===== t · claude -p /common:queue-run alfa --max 1\n"
+        + build_round("RELATORIO"))
+    return ledger
+
+
+def _all_run_checks(tmp, out):
+    q = Path(tmp) / ".claude" / "queues"
+    check("all: nenhum item aparece como fora da fila",
+          "não está mais na fila" not in out, out[-1200:])
+    for needle in ("EVIDENCIA ALFA", "TRAVADO NA ALFA", "EVIDENCIA BETA",
+                   "FECHADO NA BETA"):
+        check(f"all: mostra a evidência `{needle}`", needle in out, out[-1200:])
+    check("all: o mesmo id é lido da fila que o item_start nomeia (alfa=done)",
+          "- alfa/X1: `done`" in out and "- beta/X1: `pending` · blocked_by ['B0']" in out,
+          out[-1200:])
+    check("all: nomeia os arquivos realmente lidos, não `all/queue.yaml`",
+          str(q / "alfa" / "queue.yaml") in out
+          and str(q / "beta" / "queue.yaml") in out
+          and "all/queue.yaml" not in out, out[-1200:])
+
+
+def test_all_queues_run_reads_each_item_from_its_own_queue():
+    """`cepa run --all` records under `_all/`; the digest read `all/queue.yaml`
+    as if it were a queue and said every item had left the queue
+    (fb-20261123-4)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        main_ = Path(tmp) / "principal"
+        main_.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=str(main_), check=True)
+        ledger = build_all_run(main_)
+        w = main_ / ".claude" / "waivers"
+        w.mkdir(parents=True)
+        (w / "teste-cego--b.yaml").write_text(yaml.safe_dump({
+            "status": "proposta", "motivo": "teste-cego", "escopo": "Adapter",
+            "autor": None, "fila": "beta", "item": "B2",
+            "pergunta": "Aceito?"}, allow_unicode=True), encoding="utf-8")
+        out = run_digest(ledger).stdout
+        _all_run_checks(main_, out)
+        check("all: a dispensa proposta gruda no item B2",
+              "- beta/B2: `done`" in out and out.index("- beta/B2: `done`")
+              < out.index("  - dispensa proposta pelo agente: teste-cego em Adapter")
+              < out.index("## Dispensas propostas"), out[-1200:])
+
+
+def test_all_queues_run_outside_git_reads_the_neighbor_queues():
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = build_all_run(tmp)
+        out = run_digest(ledger).stdout
+        _all_run_checks(tmp, out)
+
+
 def test_signals_of_process_worktree_and_foreign_build():
     """In WEGO run 2026-09-27-1632 the qa-engineer opened a disposable worktree
     (2327, 2329) and in 2329 got around the red build gate by presenting the
