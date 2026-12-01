@@ -1,0 +1,44 @@
+key: fim-da-run-legivel-sem-print
+status: complete
+diff_range: 22189ef7..c98740ee
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: "Saida do `cepa run` real (painel Next do fim da run), pergunta de cada item que espera o dono, mais larga que o terminal; para item sem pergunta gravada, o motivo."
+    test: "tests/test_cepa_run_end_readable.py: check_next_is_whole (3 variantes, run real --no-analysis), test_run_with_analysis_shows_its_question_whole_and_corrects_the_stale_claim (run real, pergunta de analise > 80 colunas), test_every_owner_item_is_spelled_out_not_only_the_first_five (8 itens), test_item_without_a_recorded_question_is_not_abbreviated (evidence > 600 inteira, evidence curta com rotulo, `what stops it` quando ha motivo leigo, comando `cepa queue show`), test_a_label_wider_than_half_the_line_wraps_with_the_rest; tests/test_cepa_until_final_report.py"
+    layer: "subprocess sobre o cepa-run real para pergunta gravada e de analise; next_rows+wrap_row direto (nao subprocess) para 6+ itens e item sem pergunta; a fiacao wrap=True no ponto de chamada e coberta pelos testes de run real"
+    evidence: verified
+    run: "python3 tests/test_cepa_run_end_readable.py -> rc=0, 108 checks ok; python3 tests/test_cepa_until_final_report.py -> ok (rodados por mim, em primeiro plano)"
+    status: complete
+    note: "Gap anterior (item sem pergunta nao mostrava motivo) FECHADO: owner_item_rows mostra `what stops it: <impede>` ou, na falta, `what the agent recorded: <evidencia inteira>`, quebrado por wrap_row, mais o comando. Escolha de omitir o relato tecnico quando existe o motivo leigo: aceitavel, porque o dono recebe o motivo leigo inteiro e `cepa queue show` continua na tela para o resto; nada e abreviado nem truncado. Nao e regressao do criterio."
+  - id: AC2
+    altitude: cli
+    surface: "Mesmo painel Next: por item, um passo (yes/no), o que cada resposta faz e o comando instalado `cepa queue answer <fila> <id> --answer ...`, colavel."
+    test: "check_next_is_whole, test_a_command_is_never_split_from_its_flags, test_all_run_item_is_answered_in_its_own_queue, test_next_without_recorded_effects_still_gives_both_commands, test_run_with_analysis_..., test_every_owner_item_is_spelled_out..., test_item_without_a_recorded_question... (pasteable cepa queue show)"
+    layer: subprocess real + next_rows/wrap_row
+    evidence: verified
+    run: "python3 tests/test_cepa_run_end_readable.py -> rc=0, 108 ok"
+    status: complete
+    note: "Limite conhecido: palavra unica de comando mais larga que o terminal (40 colunas) transborda; documentado no teste."
+  - id: AC3
+    altitude: persistence
+    surface: "Arquivo `<run>.review.md` escrito por analyze_run."
+    test: "test_analyze_run_writes_the_review_with_installed_commands + test_installed_form_replaces_the_script_path_and_touches_nothing_else; o .review.md da run real com analise e relido em test_run_with_analysis_..."
+    layer: "analyze_run real com claude stub, le o arquivo gravado; reescrita mecanica"
+    evidence: verified
+    run: "python3 tests/test_cepa_run_end_readable.py -> rc=0, 108 ok"
+    status: complete
+  - id: AC4
+    altitude: persistence
+    surface: "Texto do `<run>.review.md` que chega ao dono: afirmacoes vencidas (queue.yaml 'sem commit'; pedir para registrar defeito ja registrado)."
+    test: "test_run_with_analysis_shows_its_question_whole_and_corrects_the_stale_claim (run real; analise stub com a afirmacao vencida E pedido de registrar defeito; confere que a nota 'After this analysis' vem depois, com `cepa feedback list` depois dela, uma vez, no commit da run via git show HEAD:, arquivos limpos, bloco cepa-decisoes ainda parseia) + test_the_note_about_the_runs_own_commit_is_written_once (idempotente, conteudo 'already registered' + `cepa feedback list`, sem analise nao nasce arquivo)"
+    layer: "subprocess sobre o cepa-run real + git; chamada direta de note_records_commit para idempotencia"
+    evidence: verified
+    run: "python3 tests/test_cepa_run_end_readable.py -> rc=0, 108 ok; `python3 common/bin/cepa-feedback --help` confirma o subcomando `list`"
+    status: complete
+    note: "As duas metades agora tem contrapartida mecanica visivel ao dono no .review.md. A nota nao verifica a afirmacao do modelo (nenhuma checagem deterministica sobre texto livre e possivel), mas a contradiz/responde com o comando que lista o registrado; o registro de defeitos do Cepa e o ledger de feedback, que `cepa feedback list` lista. Observacao: a nota e incondicional (aparece mesmo se a analise nao pede registro); aceitavel, e simetrica a nota do commit."
+extras:
+  out_of_scope:
+    note: "Traducao da saida para portugues fica fora por decisao do dono de 2026-11-06 (run-review.md)."
+  not_run:
+    note: "tests/run-all.sh nao rodado, por regra da branch. Vermelhos preexistentes citados pelo coordenador nao tocados."

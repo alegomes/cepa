@@ -1,0 +1,87 @@
+schema_version: 2
+card: fim-da-run-legivel-sem-print
+verdict: proven
+reviewed_at: 2026-12-01T19:00:00-03:00
+base_commit: 22189ef7
+head_commit: c98740ee
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (wrap_row + report_panel(wrap=True): Next wraps instead of cutting)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (owner_item_rows: whole question, one step yes/no, installed answer commands, --keep on no, item's own queue)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (COMMAND segments: command never split from its flags)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (installed_commands / SCRIPT_COMMAND applied in analyze_run)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/commands/run-review.md (prose rules, text test)", module: "common-commands", external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (second pass: next_rows spells out every owner item, NEXT_QUESTIONS_SHOWN cap removed)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (second pass: owner_item_rows for an item with no written question: Unblock..., what stops it, cepa queue show COMMAND)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (second pass: wrap_row wide-label branch prefix > room // 2)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (second pass: note_records_commit + call in commit_run_end before commit_run_records)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (third pass: owner_item_rows no-question item: what stops it, else what the agent recorded (whole, whitespace-collapsed), then cepa queue show row with the new label)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (third pass: note_records_commit paragraph about a defect already registered + cepa feedback list fence)", module: "common-bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Repo Python (harness cepa), no Maven/PIT. The tests import the real
+    common/bin/cepa-run module and drive the real end-of-run report, the real
+    analyze_run and a real run with analysis in a temp git repo; only the far
+    boundary (the claude binary) is a fake. Technique: perturbation in a
+    detached throwaway worktree (/tmp), reset --hard between perturbations,
+    primary tree untouched. Second pass covers git diff 6056e487..2c2db478;
+    third pass covers git diff 2c2db478..c98740ee. Full suite (tests/run-all.sh)
+    deliberately not run by this gate; the supervisor runs it after the item closes.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN head 6056e487: python3 tests/test_cepa_run_end_readable.py -> exit 0, 78 ok lines, 0 FAIL. Neighbors tests/test_cepa_until_final_report.py and tests/test_cepa_run_closing_screen.py -> exit 0."
+        - "RED at base 22189ef7 with the new test copied in: exit 1, AttributeError: module 'cepa_until' has no attribute 'wrap_row'."
+        - "RED: report_panel(\"Next\", next_panel, wrap=True) -> wrap=False: FAIL 'o Next traz a pergunta inteira', 'e o que cada resposta faz, inteiro', 'nada do Next é cortado com reticências', 'o comando do item ... cada um inteiro numa linha' (60 cols text, 80 cols card)."
+        - "RED: drop --keep from the 'no' command: FAIL 'o comando do sim e o do não saem inteiros' at 117, 77 and 57 columns, and 'cabe, então é uma linha só'."
+        - "RED: COMMAND = True (plain elastic): FAIL 'o Next traz a pergunta inteira' / 'e o que cada resposta faz, inteiro' at 60 and 80 columns."
+        - "RED: own = queue instead of ad.get('fila') or queue: FAIL 'run de todas as filas: o comando usa a fila do item e o id sem prefixo'."
+        - "RED: analyze_run writes p.stdout raw: FAIL 'o .review.md traz o comando instalado', '...e nenhum python3 com caminho de script'."
+        - "RED: SCRIPT_COMMAND lookahead loosened to \\b(?!\\.): FAIL 'um caminho que só contém cepa-<nome> fica como está' (4 paths mangled, e.g. cepa-worktrees, cepa-run-state.json)."
+        - "RED: INSTALLED_SUB mapping dropped (cepa-plan -> cepa plan): FAIL 'caminho absoluto de cepa-plan vira cepa queue', 'cepa-until e cepa-run viram cepa run'."
+        - "RED: summary se_sim/se_nao text blanked: FAIL 'e o que cada resposta faz, inteiro'."
+        - "RED: 'one step, answer yes or no:' line changed: FAIL 'diz que é um passo, sim ou não'."
+        - "RED: wrap_row hang indent forced to 0: FAIL 'nenhuma linha do Next passa de 60 colunas' and 'a continuação fica alinhada sob o texto (recuo de 7)'."
+        - "RED: run-review.md paragraph 'The run itself commits...' deleted: FAIL 'a run commita as marcas...' and 'não pedir ao dono para commitar isso'."
+        - "RED: run-review.md 'already registered' sentence deleted: FAIL 'antes de pedir registro de defeito...'."
+        - "RED: run-review.md 'Every question and every task ... never cut with an ellipsis' deleted: FAIL 'pergunta e tarefa inteiras, sem reticências'."
+        - "RED: run-review.md 'Commands written FOR THE OWNER use the installed form' block deleted: FAIL 'manda escrever o comando do dono sem python3 nem caminho'."
+        - "SECOND PASS GREEN head 2c2db478 (detached worktree): python3 tests/test_cepa_run_end_readable.py -> exit 0, 0 FAIL (includes test_run_with_analysis_shows_its_question_whole_and_corrects_the_stale_claim)."
+        - "SECOND PASS RED (f): `for ad in owner:` -> `for ad in owner[:5]:`: tests/test_cepa_run_end_readable.py exit 1, FAIL 'as oito perguntas saem por extenso, cada uma com seu comando'; tests/test_cepa_until_final_report.py exit 1, FAIL 'as oito perguntas são contadas e as oito aparecem por extenso'."
+        - "SECOND PASS RED (g, question): question = owner_question_of(ad, by_item)[1] instead of written_question_of(...) or human_pending: test_cepa_run_end_readable.py exit 1, FAIL 'nada abreviado: nem [...] nem reticências', 'a pergunta é a que o decide faz para um item sem pergunta', 'diz que o agente não gravou pergunta e dá o comando que mostra o relato inteiro'."
+        - "SECOND PASS RED (g, show command): cepa queue show COMMAND text blanked: exit 1, FAIL 'diz que o agente não gravou pergunta e dá o comando que mostra o relato inteiro'."
+        - "SECOND PASS SURVIVED at 2c2db478 (g, what stops it): `if summary.get('impede'):` -> `if False:` stayed green; closed by c98740ee, see THIRD PASS RED (j)."
+        - "SECOND PASS RED (h): `if prefix > room // 2:` -> `if False:`: exit 1, FAIL '57 colunas: nenhuma linha passa da largura', '37 colunas ...', '24 colunas ...' (the cepa queue show row, with its wide label, overflows)."
+        - "SECOND PASS RED (i, call): note_records_commit(review_path) call replaced by pass: exit 1, FAIL 'depois dela, a run anota que ela mesma commita ...', 'a nota aparece uma vez só', 'e a nota está no commit da run, junto com a fila'."
+        - "SECOND PASS RED (i, order): call moved to AFTER commit_run_records: exit 1, FAIL 'e a nota está no commit da run, junto com a fila', 'a afirmação da nota é verdadeira: a fila, o registro e o arquivo não ficaram sem commit no clone' (review left modified)."
+        - "SECOND PASS SURVIVED at 2c2db478 (i, once guard): `if AFTER_ANALYSIS in previous:` -> `if False:` stayed green; closed by c98740ee, see THIRD PASS RED (k)."
+        - "THIRD PASS GREEN head c98740ee (detached worktree /tmp, removed at the end): python3 tests/test_cepa_run_end_readable.py -> exit 0, 0 FAIL; python3 tests/test_cepa_until_final_report.py -> exit 0, 0 FAIL."
+        - "THIRD PASS RED (j, former survivor): `if summary.get(\"impede\"):` -> `if False:`: test_cepa_run_end_readable.py exit 1, FAIL 'com o motivo leigo gravado, é ele que aparece (`what stops it`), e não o relato técnico'."
+        - "THIRD PASS RED (j, precedence swapped): `if summary.get(\"impede\") and not account:` (evidence shows even when impede exists): exit 1, same FAIL 'com o motivo leigo gravado, é ele que aparece (`what stops it`), e não o relato técnico'."
+        - "THIRD PASS RED (j, row dropped): `elif account:` -> `elif False:`: exit 1, FAIL 'o relato do agente sai inteiro na tela, sem o dono ir buscar' and 'um relato curto também aparece, com seu rótulo'."
+        - "THIRD PASS RED (j, summarized): account = summarize_reason(ad.get(\"evidence\") or \"\"): exit 1, FAIL 'o relato do agente sai inteiro na tela, sem o dono ir buscar' and 'nada abreviado: nem `[...]` nem reticências'."
+        - "THIRD PASS RED (k, once guard, former survivor): `if AFTER_ANALYSIS in previous:` -> `if False:`: exit 1, FAIL 'chamada duas vezes, a nota fica uma vez só'."
+        - "THIRD PASS RED (k, paragraph): the 'may be already registered ... See what is recorded before registering it again:' sentences deleted from the note: exit 1, FAIL 'a nota diz ao dono como conferir se um defeito já está registrado antes de registrá-lo de novo'."
+        - "THIRD PASS RED (k, fence + lead-in): the ```sh cepa feedback list``` fence removed: exit 1, FAIL 'e como conferir um defeito que a análise pede para registrar' and 'a nota diz ao dono como conferir se um defeito já está registrado antes de registrá-lo de novo'."
+        - "THIRD PASS RED (k, creates file): note_records_commit `except OSError: return` -> `previous = \"\"` (creates the review when absent): exit 1, FAIL 'sem análise não nasce um .review.md só com a nota'."
+        - "THIRD PASS note (own perturbation, not a test gap in practice): `account = ' '.join(str(evidence).split())` -> `str(evidence)` (whitespace collapse removed) stayed green (exit 0). The wrapper (wrap_row) tokenizes prose on any whitespace, so for any evidence with text the render is identical; the collapse only changes the case of whitespace-only evidence (a labeled empty row instead of no row). Judged equivalent for real input; reported to the owner, not waived."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "third pass: both former uncovered hunks (what stops it row; once-only guard) were broken again at c98740ee and went RED; every other changed behavior hunk of the three passes was broken in a throwaway worktree and turned a covering test RED (see the RED lines in l3)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff opens no input surface: it changes how the CLI renders its own report and rewrites text the model already produced; no module that parses external input (no api-rest) is touched"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "Third pass (c98740ee): the two survivors of 2c2db478 are closed (j: impede row, k: once-only guard), each now turning tests/test_cepa_run_end_readable.py RED when broken. The new behaviors were each broken and went RED: the elif-account row, summarize_reason instead of the whole account, swapped precedence, the already-registered paragraph, the cepa feedback list fence, and creating the review file when it does not exist. Head is GREEN on the covering test and on the neighbor test_cepa_until_final_report.py. One residual: removing the whitespace collapse of the agent's account stays green; it is equivalent for any evidence with text (the wrapper already splits on whitespace) and differs only for whitespace-only evidence; not individually perturbed: the first-pass minor items (lookahead halves, backslash continuation). Full suite left to the supervisor."
