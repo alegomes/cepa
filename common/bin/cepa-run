@@ -3361,7 +3361,10 @@ def note_records_commit(review):
     itself. The analysis is a model reading the clone before that commit, and it
     reported the queue file as uncommitted and asked the owner to commit it
     (fb-20261123-1, `queue.yaml` already in 72b922b); the prompt tells it not to,
-    and this line is what holds when it does anyway. Written BEFORE the commit so
+    and this line is what holds when it does anyway. The same feedback had the
+    analysis asking for a defect already registered: whether a registry has an
+    entry is the model's claim, so the note gives the owner the command that
+    lists what is recorded. Written BEFORE the commit so
     it is inside it; a refusal by git is reported in the section
     `note_refused_commit` appends below. Like that one, it goes after the
     `cepa-decisoes` block, which is found by search."""
@@ -3377,7 +3380,12 @@ def note_records_commit(review):
             "reports them as uncommitted, or asks you to commit them, describes "
             "the moment the analysis ran: there is nothing for you to commit. If "
             "git refuses that commit, a section below says so and gives the "
-            "command.\n")
+            "command.\n\n"
+            "If the analysis asks you to register a defect or a feedback, it may "
+            "be already registered: the analysis is told to check, and nothing "
+            "in the run verifies that it did. See what is recorded before "
+            "registering it again:\n\n"
+            "```sh\ncepa feedback list\n```\n")
     try:
         review.write_text(previous.rstrip("\n") + note, encoding="utf-8")
     except OSError:
@@ -5861,11 +5869,18 @@ def owner_item_rows(ad, by_item, queue):
              ("cinza", question or "Unblock the item and send it back to the queue?",
               True)]]
     if not question:
+        # The reason is on the screen, whole: the lay one when the item has it,
+        # else the agent's own account as recorded (wrapped, never summarized).
+        account = " ".join(str(ad.get("evidence") or "").split())
         if summary.get("impede"):
             rows.append([(None, "       "), ("cinza", "what stops it: "),
                          ("cinza", summary["impede"], True)])
+        elif account:
+            rows.append([(None, "       "), ("cinza", "what the agent recorded: "),
+                         ("cinza", account, True)])
         rows.append([(None, "       "),
-                     ("cinza", "the agent recorded no question; its whole account: "),
+                     ("cinza", "the agent recorded no question; the item as the queue "
+                               "keeps it: "),
                      ("ciano", f"cepa queue show {own} {ident}", COMMAND)])
     rows.append([(None, "       "), ("cinza", "one step, answer yes or no:")])
     for label, word, key in (("yes:", "sim", "se_sim"), ("no: ", "não", "se_nao")):

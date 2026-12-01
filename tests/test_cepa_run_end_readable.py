@@ -242,6 +242,30 @@ def test_item_without_a_recorded_question_is_not_abbreviated():
     text = "\n".join("".join(t for _c, t in ln) for r in rows
                      for ln in m.wrap_row(r, 77))
     check("a evidência tem mais de 600 caracteres", len(evidence) > 600)
+    check("o relato do agente sai inteiro na tela, sem o dono ir buscar",
+          squash(evidence) in squash(text), text)
+    short = {"deferred": [{"id": "a4", "reason": "blocked-before",
+                           "evidence": "the realm refuses the token"}]}
+    short_text = "\n".join(
+        "".join(t for _c, t in ln)
+        for r in m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
+                             "/nao/existe", short) for ln in m.wrap_row(r, 77))
+    check("um relato curto também aparece, com seu rótulo",
+          "what the agent recorded: the realm refuses the token" in squash(short_text),
+          short_text)
+    stops = {"deferred": [{"id": "a5", "reason": "blocked-before",
+                           "evidence": "technical account, with a branch name",
+                           "owner_summary": {
+                               "impede": "the identity team has not answered the ticket"}}]}
+    stops_text = "\n".join(
+        "".join(t for _c, t in ln)
+        for r in m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
+                             "/nao/existe", stops) for ln in m.wrap_row(r, 77))
+    check("com o motivo leigo gravado, é ele que aparece (`what stops it`), e não "
+          "o relato técnico",
+          "what stops it: the identity team has not answered the ticket"
+          in squash(stops_text) and "technical account" not in stops_text
+          and pasteable(stops_text, "cepa queue show fila a5"), stops_text)
     check("nada abreviado: nem `[...]` nem reticências",
           "[...]" not in text and "…" not in text, text)
     check("a pergunta é a que o `decide` faz para um item sem pergunta",
@@ -261,6 +285,7 @@ ANALYSIS_QUESTION = ("Do I send the item back so the next run retries the login 
                      "the refused token was answered by the identity team?")
 STALE = "The queue file `.claude/programs/fila/plan.yaml` is uncommitted: commit it."
 REVIEW = ("# review\n\n**For you:** 1 decision and 0 tasks.\n\n" + STALE + "\n\n"
+          "Register a defect: the digest counts the same round twice.\n\n"
           "```json cepa-decisoes\n"
           + __import__("json").dumps({"itens": [{
               "id": "a1", "contexto": "The login was refused.",
@@ -303,6 +328,10 @@ def test_run_with_analysis_shows_its_question_whole_and_corrects_the_stale_claim
               "## After this analysis" in text
               and text.index("## After this analysis") > text.index(STALE)
               and "nothing for you to commit" in flat, text)
+        check("e como conferir um defeito que a análise pede para registrar",
+              "cepa feedback list" in text
+              and text.index("cepa feedback list") > text.index("## After this analysis"),
+              text)
         check("a nota aparece uma vez só", text.count("## After this analysis") == 1, text)
         committed = subprocess.run(
             ["git", "-C", str(root), "show", f"HEAD:{revs[0].relative_to(root)}"],
@@ -326,7 +355,7 @@ def test_a_label_wider_than_half_the_line_wraps_with_the_rest():
     before a command was kept whole on the first line and passed the width."""
     m = load_module()
     row = [(None, "       "),
-           ("cinza", "the agent recorded no question; its whole account: "),
+           ("cinza", "the agent recorded no question; the item as the queue keeps it: "),
            ("ciano", "cepa queue show fila a3", m.COMMAND)]
     for room in (57, 37, 24):
         lines = ["".join(t for _c, t in ln) for ln in m.wrap_row(row, room)]
@@ -334,8 +363,28 @@ def test_a_label_wider_than_half_the_line_wraps_with_the_rest():
         check(f"{room} colunas: nenhuma linha passa da largura",
               all(len(l) <= room for l in lines), text)
         check(f"{room} colunas: o rótulo sai inteiro e o comando também",
-              "recorded no question; its whole account:" in squash(text)
+              "recorded no question; the item as the queue keeps it:" in squash(text)
               and pasteable(text, "cepa queue show fila a3"), text)
+
+
+def test_the_note_about_the_runs_own_commit_is_written_once():
+    """`commit_run_end` runs twice when a signal lands right after the normal end."""
+    m = load_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        review = Path(tmp) / "r.review.md"
+        review.write_text("# review\n\nThe queue file is uncommitted.\n")
+        m.note_records_commit(review)
+        m.note_records_commit(review)
+        text = review.read_text(encoding="utf-8")
+        check("chamada duas vezes, a nota fica uma vez só",
+              text.count("## After this analysis") == 1, text)
+        check("a nota diz ao dono como conferir se um defeito já está registrado "
+              "antes de registrá-lo de novo",
+              "already registered" in " ".join(text.split())
+              and "cepa feedback list" in text, text)
+        missing = Path(tmp) / "nao-existe.review.md"
+        m.note_records_commit(missing)
+        check("sem análise não nasce um .review.md só com a nota", not missing.exists())
 
 
 # ── the review.md cites installed commands ──────────────────────────────────

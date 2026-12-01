@@ -167,14 +167,16 @@ The end of the run is a report of four panels and one line, in this order:
    `cepa queue answer <queue> <id> --answer "sim"` / `--answer "não" --keep`. A command is
    never split from its flags: it goes whole on its own line, or continues with a trailing
    backslash when it is wider than the terminal. An item with no recorded question gets the
-   question `decide` asks and `cepa queue show <queue> <id>` for the agent's whole account.
+   question `decide` asks, the reason whole (`what stops it`, else `what the agent recorded`) and
+   `cepa queue show <queue> <id>`.
 5. One dim line with the paths of the record, the log and the analysis.
 
 The `.review.md` cites installed commands: the run rewrites `python3 <path>/common/bin/cepa-<name>`
 in the analysis into `cepa <sub>` before writing the file. Before its own commit of the queue
 marks, the record and the review, the run appends `## After this analysis` to the review: it
 says the run commits those files itself, so a sentence of the analysis that reports them as
-uncommitted describes the moment the analysis ran.
+uncommitted describes the moment the analysis ran, and it gives `cepa feedback list` to check
+whether a defect the analysis asks to register is already recorded.
 
 The merge is named once, in Next. On a terminal the panels are cards with box-drawing borders
 in the usual palette; without one (or with `NO_COLOR`) they are `── title` and indented rows.
