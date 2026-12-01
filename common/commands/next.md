@@ -161,9 +161,14 @@ Collect, in plan order:
   `python3 common/bin/cepa-until pending --repo .` (same main-clone root).
   Each line is a night whose branch `until/<run>` is waiting for the owner: the
   run never touches the main branch, and nothing else on disk says it waits.
-  List each line verbatim under "Pendente com você", with the
-  `cepa-until land <fila>/<run>` it prints as the route (without `--yes`
-  it only shows the plan). Empty output means no run waits;
+  A line that starts with `closed:` is the opposite: a night this same call
+  just closed (`landed` or `discarded`), printed only once. Report each
+  `closed:` line verbatim in a short block of its own, "Fechado agora" (closed
+  just now), right before "Pendente com você", and never under "Pendente com
+  você": nothing in it waits for the owner. List every other line verbatim
+  under "Pendente com você", with the `cepa-until land <fila>/<run>` it prints
+  as the route (without `--yes` it only shows the plan). No `closed:` line
+  means no "Fechado agora" block; empty output means no run waits;
 - **the candidate** — the first `pending` item whose `blocked_by` contains no
   unfinished item;
 - **blocked items ahead of the candidate** — each with what blocks it, so a
@@ -280,12 +285,15 @@ Plain language first, protocol second — apply `conversational-response`'s
 middle of a session, when attention is already spent.
 
 The rendered report is in Brazilian Portuguese (pt-BR), with the section labels
-"Próximo passo", "porque", "Pendente com você", "Fila depois dele" and
+"Próximo passo", "porque", "Fechado agora", "Pendente com você", "Fila depois dele" and
 "Bloqueado"; the template below is shown in English:
 
 ```
 Next step: WEGO-1240 — "Add the human validation route"
   because: depends on the hook stabilized in 1958, which closed yesterday
+
+Closed just now (only when `cepa-until pending` printed a `closed:` line):
+  closed: queue WEGO · run 2026-11-30-2210: landed
 
 Pending with you (2):
   • WEGO-1958 — open /admin/devolucoes and confirm that a comment without a
