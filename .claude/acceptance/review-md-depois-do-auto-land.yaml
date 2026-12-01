@@ -1,0 +1,50 @@
+key: review-md-depois-do-auto-land
+status: complete
+diff: 22189ef7..ff982c93
+audited_head: ff982c93
+head_commit: ff982c93
+note: >
+  Rodado em primeiro plano: python3 tests/test_cepa_until_review_after_auto_land.py -> rc=0, 25 "ok", 0 falhas
+  (4 testes, reauditado em ff982c93). Dono escolheu ANOTAR a revisao existente, nao regenerar: o pedido antigo continua no texto, mas
+  precedido de nota "Already landed" dizendo que ja foi feito. Nao rodei run-all.sh (do supervisor).
+criteria:
+  - id: AC1
+    text: >
+      Apos run limpo com --auto-land, o .review.md registra o merge ja feito (destino, commit do merge, enviado ou
+      nao); anotado, nao regenerado.
+    altitude: cli
+    surface: common/bin/cepa-run (processo real, --auto-land) e o arquivo .review.md que deixa
+    test: tests/test_cepa_until_review_after_auto_land.py test_auto_landed_review_carries_the_note
+    layer: subprocess (CLI real com claude falso e origin local)
+    evidence: verified
+    run: python3 tests/test_cepa_until_review_after_auto_land.py -> rc=0, checks de destino, sha curto, "pushed", nota antes do pedido velho, uma so linha **For you:**, cepa-decisoes parseia, todos ok
+    gap: null
+  - id: AC2
+    text: >
+      Teste nomeado: run limpo com --auto-land termina com .review.md que nao pede o merge sem resposta, de ponta a
+      ponta pelo CLI cepa-run, nao so unidade do helper.
+    altitude: cli
+    surface: cepa-run --auto-land --com-analise
+    test: tests/test_cepa_until_review_after_auto_land.py test_auto_landed_review_carries_the_note
+    layer: subprocess (CLI real)
+    evidence: verified
+    run: python3 tests/test_cepa_until_review_after_auto_land.py -> rc=0, "a run aterrissou" e "a nota vem antes do pedido velho" ok
+    gap: null
+  - id: AC3
+    text: Run que nao fez auto-land deixa a revisao como a analise escreveu.
+    altitude: cli
+    surface: cepa-run sem --auto-land, .review.md
+    test: tests/test_cepa_until_review_after_auto_land.py test_without_auto_land_the_review_is_untouched + test_auto_land_that_does_not_merge_leaves_the_review_untouched
+    layer: subprocess (CLI real; flag off, e flag on com branch do clone movida -> sem merge)
+    evidence: verified
+    run: python3 tests/test_cepa_until_review_after_auto_land.py -> rc=0, "sem a flag o .review.md fica como a analise o escreveu", "a run nao aterrissou" (estado esperando-dono), "not merged" na tela e "o .review.md fica igual ao que a analise escreveu" ok
+    gap: null
+  - id: AC4
+    text: A revisao anotada entra no commit de registros do run (nao fica suja no clone).
+    altitude: cli
+    surface: cepa-run, commit de registros e git status do clone
+    test: tests/test_cepa_until_review_after_auto_land.py test_auto_landed_review_carries_the_note
+    layer: subprocess (CLI real, git real)
+    evidence: verified
+    run: python3 tests/test_cepa_until_review_after_auto_land.py -> rc=0, "a revisao esta commitada e limpa" ok (git status --porcelain vazio para o arquivo; HEAD:arquivo contem a nota)
+    gap: null

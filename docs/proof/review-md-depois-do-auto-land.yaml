@@ -1,0 +1,44 @@
+schema_version: 2
+card: review-md-depois-do-auto-land
+verdict: proven
+reviewed_at: 2026-12-01T21:00:00-03:00
+base_commit: 22189ef7
+head_commit: ff982c93
+issue_type: Bug
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (note_auto_landed, commit_records call site in _main)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "python repo, PIT not applicable"
+    perturbation:
+      status: pass
+      results:
+        - "round 1 (head 4587bc0f): 9 perturbations RED, 2 SURVIVORS: 'landed_code == 0' guard dropped, and 'estado == aterrissado' forced True; they masked each other and no test ran --auto-land without a merge."
+        - "closed in ff982c93: the call site has ONE guard (estado == aterrissado), and the new test test_auto_land_that_does_not_merge_leaves_the_review_untouched covers the run that does not merge."
+        - "baseline (ff982c93, detached worktree /tmp/proof-review-md-r2): python3 tests/test_cepa_until_review_after_auto_land.py -> rc=0, 20 'ok', 0 FAIL"
+        - "RED  remaining state guard forced True (cepa-run:9946) -> rc=1, FAIL 'o .review.md fica igual ao que a análise escreveu' (the former survivor, now caught)"
+        - "RED  note_auto_landed call removed -> rc=1, FAIL 'a nota diz o destino', 'o sha curto do merge', 'diz que foi enviado', 'a nota vem antes do pedido velho'"
+        - "RED  placement at=0 (heading search disabled) -> rc=1, FAIL 'depois do título' (e2e and unit)"
+        - "RED  pushed always true -> rc=1, FAIL 'sem push não afirma push'"
+        - "RED  creates missing .review.md -> rc=1, FAIL 'sem .review.md nada é criado' (a first variant that only disabled the is_file guard was equivalent: read_text raises into the except; replaced by one that really creates the file)"
+        - "worktree restored after each perturbation; worktree removed at the end; primary tree's tracked files untouched"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool for python/shell; derived from perturbation: every changed behavior hunk (guard, call, placement, pushed flag, no-create) was broken and turned a test red, including the not-landed branch (guard forced True -> FAIL 'o .review.md fica igual ao que a análise escreveu')"
+  l4_adversarial_input:
+    status: n/a
+    reason: "diff adds a harness note to a run's own .review.md; no HTTP or externally parsed input surface, no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base 22189ef7 cepa-run + head test file: python3 tests/test_cepa_until_review_after_auto_land.py -> rc=1, FAIL 'a nota diz o destino', 'o sha curto do merge', 'diz que foi enviado', 'a nota vem antes do pedido velho', 'a revisão está commitada e limpa'; head ff982c93 -> rc=0"
+routing_reason: "Round 2. The two round-1 survivors are closed: a single guard at the call site plus a test of an --auto-land run that does not merge (review byte-equal), and forcing that guard true now turns the suite red. Removing the call, placement, pushed-always-true and creates-missing-file are all RED, the baseline is green with 20 checks, and the regression is red at base. No survivors, no assumed or skipped level."
