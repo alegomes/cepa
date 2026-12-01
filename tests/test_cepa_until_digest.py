@@ -513,6 +513,46 @@ def test_all_run_run_start_without_fila_does_not_crash():
               and "- beta/X1: `pending`" in p.stdout, p.stdout[-1500:])
 
 
+def test_all_run_with_a_real_queue_called_all_reads_its_own_file():
+    """`queue != "all"` sent a real queue named `all` to `_all/queue.yaml`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = build_all_run(tmp)
+        q = Path(tmp) / ".claude" / "queues"
+        (q / "all").mkdir()
+        (q / "all" / "queue.yaml").write_text(yaml.safe_dump({"items": [
+            {"id": "R1", "status": "done", "blocked_by": [],
+             "evidence": "EVIDENCIA FILA ALL"}]}), encoding="utf-8")
+        events = [json.loads(l) for l in ledger.read_text().splitlines()]
+        events[-1:-1] = [{"evento": "item_start", "fila": "all", "id": "R1",
+                          "title": "real"}]
+        ledger.write_text("\n".join(json.dumps(e) for e in events) + "\n")
+        p = run_digest(ledger)
+        check("all: fila real `all` sai 0", p.returncode == 0, p.stderr[-800:])
+        check("all: fila real `all` mostra all/R1 com o status",
+              "- all/R1: `done`" in p.stdout
+              and "all/R1: não está mais na fila" not in p.stdout,
+              p.stdout[-1500:])
+
+
+def test_all_run_without_item_start_names_no_queue_file():
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = all_run_with_waiver(tmp, {"item": "X1"}, start_patch=lambda s: s)
+        events = [json.loads(l) for l in ledger.read_text().splitlines()]
+        events = [e for e in events if e.get("evento") != "item_start"]
+        ledger.write_text("\n".join(json.dumps(e) for e in events) + "\n")
+        p = run_digest(ledger)
+        out = p.stdout
+        check("all sem item_start sai 0", p.returncode == 0, p.stderr[-800:])
+        sec = out[out.index("## Estado ATUAL na fila dos itens tocados"):]
+        sec = sec.split("\n## ")[0]
+        check("all sem item_start: a seção não nomeia queue.yaml",
+              "queue.yaml" not in sec and "plan.yaml" not in sec, sec)
+        check("all sem item_start: diz que nenhum item foi tocado",
+              "(nenhum item tocado: nenhuma fila lida)" in sec, sec)
+        check("all sem item_start: a seção de dispensas continua",
+              "## Dispensas propostas" in out, out[-1200:])
+
+
 def test_signals_of_process_worktree_and_foreign_build():
     """In WEGO run 2026-09-27-1632 the qa-engineer opened a disposable worktree
     (2327, 2329) and in 2329 got around the red build gate by presenting the

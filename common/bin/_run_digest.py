@@ -320,9 +320,10 @@ def queue_plan_path(ledger, queue):
     left.
     """
     folder = ledger.parent.parent
-    if folder.name == ALL_DIR and queue and queue != "all":
+    if folder.name == ALL_DIR and queue:
         # `cepa run --all`: the record is in `_all/`, which is no queue; the
-        # neighbor of an item of queue X is `<queues>/X/`.
+        # neighbor of an item of queue X is `<queues>/X/` (X may even be a
+        # real queue called `all`, which has its own folder).
         folder = folder.parent / queue
     neighbor = folder / qp.NEW_FILE
     if not neighbor.exists() and ((folder / qp.LEGACY_FILE).exists()
@@ -491,9 +492,12 @@ def build_digest(ledger, result_max):
     if all_run:
         for q in dict.fromkeys(k[0] for k in touched if k[0]):
             plan_of(q)
-        read = [str(p) for p, _ in plans.values()] or [str(plan_path)]
-        out.append("(lido agora de " + ", ".join(f"`{p}`" for p in read)
-                   + ", não do momento do run)")
+        if plans:
+            out.append("(lido agora de " + ", ".join(
+                f"`{p}`" for p, _ in plans.values())
+                + ", não do momento do run)")
+        else:
+            out.append("(nenhum item tocado: nenhuma fila lida)")
         proposals = proposed_waivers(next(iter(plans.values()))[0]
                                      if plans else plan_path, ledger)
     else:
