@@ -2905,6 +2905,14 @@ def _cmd_land(argv, wrote):
     return 0
 
 
+def tree_has_uncommitted(repo, tree):
+    """True when `tree` exists and `git status --porcelain` lists anything in
+    it (a tracked change or a file not ignored and not tracked): `git worktree
+    remove` refuses it, and so does `remove_run_tree_and_branch` for `pending`."""
+    return bool(tree and Path(tree).exists() and git(
+        ["-C", str(tree), "status", "--porcelain"], repo)[1].strip())
+
+
 def remove_run_tree_and_branch(repo, tree, branch, force_branch=False,
                                quiet_caller=False):
     """The one rule for taking a landed run off the disk, shared by `land` and
@@ -2921,8 +2929,7 @@ def remove_run_tree_and_branch(repo, tree, branch, force_branch=False,
     lines, removed = [], True
     if quiet_caller:
         git(["worktree", "prune"], repo)
-        if tree and Path(tree).exists() and git(
-                ["-C", str(tree), "status", "--porcelain"], repo)[1].strip():
+        if tree_has_uncommitted(repo, tree):
             return lines, False
     if tree and Path(tree).exists():
         r = subprocess.run([sys.executable, str(WTLIB), "rescue", tree,
@@ -7660,22 +7667,29 @@ def waiting_runs(repo, closed=None):
         in_upstream = landed_upstream(root, sha, destination)
         if code == 0 and not red and not in_upstream:
             continue
+        dirty_tree = None
         if in_upstream:
             # Tree and branch go first: if the worktree cannot be removed (a
             # tracked change not committed) the record stays open and listed.
             branch = str(item_states.get("branch"))
+            tree = run_worktree(root, branch)
             _, removed = remove_run_tree_and_branch(
-                root, run_worktree(root, branch), branch, force_branch=True,
-                quiet_caller=True)
+                root, tree, branch, force_branch=True, quiet_caller=True)
             if removed:
                 close_landed_run(path, item_states, destination, closed=closed)
                 continue
+            # CS-8: the cause is named, not inferred from `removed`: a locked
+            # worktree or a branch checked out in the clone also end here.
+            dirty_tree = tree if tree_has_uncommitted(root, tree) else None
         queue, run = item_states.get("fila"), item_states.get("run")
         found.append({"fila": queue, "run": run, "branch": item_states.get("branch"),
                         "destino": destination,
                         "fica_com_voce": len(item_states.get("fica_com_voce") or []),
                         "build_vermelho": red and code == 0,
                         "comando": f"cepa-run land {queue}/{run}"})
+        if dirty_tree:
+            # Only when it holds the run (the shape of the other lines stays).
+            found[-1]["arvore_suja"] = dirty_tree
     return found
 
 
@@ -7982,6 +7996,8 @@ def cmd_pending(argv):
             "is dead when its supervisor died before writing the end of the run.\n"
             "Each line says which command takes the run forward. A line starting with\n"
             "`closed:` says a run this call closed (landed or discarded); it shows once.\n"
+            "A run already in the destination's upstream whose worktree has uncommitted\n"
+            "changes is not closed: its line names the worktree.\n"
             "In the cepa repo, closing a landed run also reinstalls the plugins from the\n"
             "clone, with the rule and the guards of `land` (`instalado_no_pouso` or\n"
             "`instalacao_adiada` in the run's record); with --json that text goes to stderr.\n"
@@ -8042,6 +8058,13 @@ def cmd_pending(argv):
     for line in install_lines:
         print(line)
     for r in found:
+        if r.get("arvore_suja"):
+            print(f"queue {r['fila']} · run {r['run']}: `{r['branch']}` is already "
+                  f"in the upstream of `{r['destino']}`, but its worktree "
+                  f"{r['arvore_suja']} has uncommitted changes, so the run was "
+                  "not closed; commit or discard them there, then run "
+                  "`cepa run pending` again")
+            continue
         if r.get("build_vermelho"):
             print(f"queue {r['fila']} · run {r['run']}: `{r['branch']}` is "
                   f"merged in `{r['destino']}` with a red build, not pushed; "

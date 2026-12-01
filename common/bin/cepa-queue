@@ -2294,7 +2294,12 @@ def waiting_runs_of(root):
                      "como": "o supervisor morreu no meio do run",
                      "comando": m.get("fechar")})
     for r in data.get("runs") or []:
-        if r.get("build_vermelho"):
+        if r.get("arvore_suja"):
+            how = (f"a worktree `{r.get('arvore_suja')}` tem mudança sem commit "
+                   f"e o run já está em `{r.get('destino')}`: commite ou "
+                   "descarte lá")
+            command = "cepa-run pending"
+        elif r.get("build_vermelho"):
             how = (f"entrou em `{r.get('destino')}` com build vermelho, sem "
                    "push: commite o conserto e rode de novo")
             command = f"{r.get('comando')} --yes"
