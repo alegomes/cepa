@@ -366,7 +366,11 @@ def test_real_run_with_open_question_and_an_analysis_of_nothing():
         panel = nxt[:nxt.find("What happened:")]
         block = block_of(out)
         check("o painel diz a contagem da fila, não 'nothing'",
-              "1. 1 owner question(s)" in panel and "nothing" not in panel, panel)
+              # Only the numbered rows carry the count: the `no:` step of an item
+              # says "nothing is created", which is not the analysis' "nothing".
+              "1. 1 owner question(s)" in panel
+              and not any("nothing" in l for l in panel.splitlines()
+                          if l.strip()[:2] in ("1.", "2.", "3.")), panel)
         check("o bloco diz a mesma contagem",
               "Pending for you: 1 owner question(s)" in block, block)
         check("e o comando é o decide", "Run now: cepa run decide fila/" in block,
