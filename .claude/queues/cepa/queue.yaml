@@ -3844,39 +3844,14 @@ items:
   why: 'Origem: feedback fb-20261122-3 (2026-11-22); BACKLOG.md § `no-busy-wait`
     barra o laço `until` do Monitor, que é a ferramenta certa para esperar (ainda
     não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
-    de 2026-12-02 19:06:44 UTC («1. sim»), e gravada pelo agente. O item voltou
-    de `blocked` para `pending`. Pergunta respondida: Os testes que já falhavam
-    antes deste item foram corrigidos e posso reaplicar o trabalho pronto? Recomendo
-    não: nove seguem falhando hoje. O que cada opção prometia: se sim, a correção
-    pronta é reaplicada e entra, porque a verificação completa já passa sem ela;
-    se não, a correção fica guardada à parte, sem gastar mais duas horas de verificação
-    para ser desfeita de novo. O dono escolheu o "sim". Evidência anterior: Resposta
-    do dono em 2026-11-29: não: Os testes que já falhavam antes deste item foram
-    corrigidos e posso reaplicar o trabalho pronto? Recomendo não: nove seguem falhando
-    hoje. O dono manteve o item como estava (`blocked`). Evidência anterior: Run
-    until/2026-11-29-1053, tentativa 2 (volta 1 de 2), base 9c97ce72: nada reaplicado,
-    nenhum commit nesta branch. O código do item segue pronto em until/2026-11-29-1053-vermelho-no-busy-wait-libera-monitor
-    (91d804c5 hook+teste, c7ec4379 acceptance COMPLETE e proof PROVEN, c7705191
-    backlog; toca common/hooks/no-busy-wait.py, tests/test_no_busy_wait.py, docs/internals/hooks.md,
-    common/.claude-plugin/plugin.json). Nos dois builds do supervisor desta run
-    (3588s e 3052s, exit 1) tests/test_no_busy_wait.py saiu ok; os vermelhos foram
-    alheios: test_cepa_intent_subcommands, test_cepa_plan_answer_waiver, test_cepa_run_repeat_failed,
-    test_cepa_runs_without_pyyaml, test_cepa_until_decide, test_cepa_until_resume_on_answer,
-    test_doctor_origin_repo, test_gauntlet_workflow (node ausente na VM), test_run_all_ignores_terminal_size
-    (TIMEOUT 900s), e test_cepa_until_decide_all só no 1o build. Conferido nesta
-    tentativa em 9c97ce72 com a árvore limpa, antes de qualquer mudança: test_cepa_until_resume_on_answer,
-    test_cepa_intent_subcommands, test_doctor_origin_repo, test_gauntlet_workflow
-    e test_cepa_runs_without_pyyaml saem exit 1. O diff do item não toca nada que
-    esses testes leem. Fechar done daria a volta 2 de 2 vermelha (mais ~2h de build)
-    sem defeito do item. Nenhum item pendente da fila cepa conserta esses testes
-    (answer-relata-dispensa-gravada só deixa verde o test_cepa_plan_answer_waiver).
-    Pendência 1 segue aberta: a verificação completa continua vermelha. Quem resolve:
-    o dono, pondo na frente da fila o conserto dos testes já vermelhos e instalando
-    node na VM; depois é git cherry-pick dos 3 commits da lateral.'
+  evidence: O dono respondeu sim em 2026-12-02. Os 3 commits da lateral until/2026-11-29-1053-vermelho-no-busy-wait-libera-monitor
+    foram reaplicados no main (e94cb764 hook e teste, 75a354c5 aceite e prova, f2b6130d
+    backlog); common foi para 3.6.5 em e2cc0249. A verificação completa (tests/run-all.sh)
+    passou inteira em c2164470 em 2026-12-02, com os testes antes vermelhos já consertados
+    no main.
   sem_epic: true
   decisions:
   - texto: Para distinguir o Monitor do Bash (o Claude Code manda o mesmo payload
@@ -3895,7 +3870,13 @@ items:
   - texto: 'A verificação completa está vermelha antes deste item, por nove testes
       alheios: enquanto ela não passar, nenhum item desta fila consegue entrar'
     aberta_em: '2026-11-27'
-    resolvida_em: null
+    resolvida_em: '2026-12-02'
+    como: O dono respondeu sim em 2026-12-02. Os 3 commits da lateral until/2026-11-29-1053-vermelho-no-busy-wait-libera-monitor
+      foram reaplicados no main (e94cb764 hook e teste, 75a354c5 aceite e prova,
+      f2b6130d backlog); common foi para 3.6.5 em e2cc0249. A verificação completa
+      (tests/run-all.sh) passou inteira em c2164470 em 2026-12-02, com os testes
+      antes vermelhos já consertados no main.
+  head_commit: 55e46f00d55bddc0bdec46ee7fd74f036c7f6a2c
 - id: answer-relata-dispensa-gravada
   title: '`cepa queue answer` diz que não fez nada e grava a dispensa sem commit'
   why: 'Origem: feedback fb-20261122-4 (2026-11-22); BACKLOG.md § `cepa queue answer`
