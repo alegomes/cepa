@@ -193,16 +193,13 @@ items:
     em `_archive`, `cepa-plan status velha` sai com código 0, lista os itens dela
     e contém "arquivada em" seguido da data do commit que a moveu. Hoje a resposta
     é "`.claude/queues/velha/queue.yaml` não existe".'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'This is return 1 of 2: the item closed `done`, but the full build of
-    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
-    in the `.log` of run 2026-11-27-2015. The commits of every attempt are in `until/2026-11-27-2015-vermelho-filas-fechadas-CS-5`
-    and the run branch went back to 9fea05e431. The item went back to `pending`:
-    reuse the side branch (`git cherry-pick` or `git merge` inside the attempt)
-    or redo it; the supervisor''s build judges the result. Disabling or deleting
-    the failing test does not count as a fix.'
+  evidence: O dono respondeu sim em 2026-12-02 à reaplicação do trabalho guardado.
+    Os commits da lateral until/2026-11-27-2015-vermelho-filas-fechadas-CS-5 foram
+    reaplicados no main sem conflito; common foi para 3.6.6. A verificação completa
+    (tests/run-all.sh) passou inteira em 7925eec6 em 2026-12-02.
   decisions:
   - texto: Ler uma fila arquivada pelo nome só acontece quando não existe fila ativa
       com o mesmo nome; se as duas existem, vale a ativa
@@ -217,6 +214,7 @@ items:
   - texto: O aviso diz só 'só leitura' e não promete que gravar traz a fila de volta,
       porque isso ainda não existe
     commit: 6d3d84644deb72224f59ec78444a86435b74141f
+  head_commit: 7d4d953d8d1d47b0d62e5f1e8c685a4a9cff137a
 - id: CS-6
   title: gravar numa fila arquivada restaura a fila e a especificação
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
