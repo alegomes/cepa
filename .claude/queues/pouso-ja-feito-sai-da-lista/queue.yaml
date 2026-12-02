@@ -383,20 +383,29 @@ items:
     e worktree, e imprime para `a/r1` uma linha que nomeia a worktree e diz que
     há mudança sem commit. Hoje a linha impressa é "merged in `main` with a red
     build, not pushed".'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'Tentativa 2 (volta 1 de 2). Nada novo commitado em until/2026-12-01-1012
-    (HEAD cfb592cc, árvore limpa). O trabalho do CS-8 está inteiro em until/2026-12-01-1012-vermelho-CS-8
-    (deca0d07 código, b1d44da2 teste, e8403bec acceptance COMPLETE, 9d0b8a0f proof
-    PROVEN) e o teste dele, tests/test_cepa_until_pending_dirty_tree_line.py, saiu
-    ok nos dois builds do supervisor (.log linhas 515 e 842). O build vermelho NÃO
-    vem do CS-8: rodei na base cfb592cc, sem os commits do item, os 8 arquivos que
-    falharam (python3 tests/<arquivo>.py, saídas em /tmp/cs8-base/) e os 8 falham
-    igual: test_cepa_intent_subcommands, test_cepa_plan_answer_waiver, test_cepa_run_repeat_failed,
-    test_cepa_runs_without_pyyaml, test_cepa_until_decide, test_cepa_until_resume_on_answer,
-    test_doctor_origin_repo, test_gauntlet_workflow. O 9º, test_run_all_ignores_terminal_size
-    [TIMEOUT 900s], chama run-all.sh com filtro, e o filtro quebra neste host: tests/run-all.sh
+  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
+    de 2026-12-02 21:06:52 UTC («1. sim»), e gravada pelo agente. O item voltou
+    de `blocked` para `pending`. Pergunta respondida: Nove testes antigos já falham
+    nesta máquina, sem esta mudança. Conserto esses nove antes de retomar o item?
+    Recomendo sim: sem isso nada fecha aqui. O que cada opção prometia: se sim,
+    a próxima rodada conserta primeiro os nove testes antigos nesta máquina e depois
+    reaplica a mudança já pronta; se não, a mudança fica guardada à parte até a
+    verificação completa rodar numa máquina onde os testes antigos passam. O dono
+    escolheu o "sim". Evidência anterior: Tentativa 2 (volta 1 de 2). Nada novo
+    commitado em until/2026-12-01-1012 (HEAD cfb592cc, árvore limpa). O trabalho
+    do CS-8 está inteiro em until/2026-12-01-1012-vermelho-CS-8 (deca0d07 código,
+    b1d44da2 teste, e8403bec acceptance COMPLETE, 9d0b8a0f proof PROVEN) e o teste
+    dele, tests/test_cepa_until_pending_dirty_tree_line.py, saiu ok nos dois builds
+    do supervisor (.log linhas 515 e 842). O build vermelho NÃO vem do CS-8: rodei
+    na base cfb592cc, sem os commits do item, os 8 arquivos que falharam (python3
+    tests/<arquivo>.py, saídas em /tmp/cs8-base/) e os 8 falham igual: test_cepa_intent_subcommands,
+    test_cepa_plan_answer_waiver, test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml,
+    test_cepa_until_decide, test_cepa_until_resume_on_answer, test_doctor_origin_repo,
+    test_gauntlet_workflow. O 9º, test_run_all_ignores_terminal_size [TIMEOUT 900s],
+    chama run-all.sh com filtro, e o filtro quebra neste host: tests/run-all.sh
     linha 82, ${#selecionados[@]:-0} dá ''bad substitution'' no bash 5.2.21 (Linux
     x86_64), então a suíte inteira roda dentro do teste (não reexecutei esse arquivo;
     é inferência pela mesma linha, que também explica test_cepa_run_repeat_failed).
@@ -418,20 +427,6 @@ items:
   - texto: Na saída para programas, o caminho da pasta com mudança só aparece no
       run que está preso por ela; os outros runs seguem com o formato de antes.
     commit: deca0d0779630c72b89267c549e2e7b79d69211c
-  owner_question: 'Nove testes antigos já falham nesta máquina, sem esta mudança.
-    Conserto esses nove antes de retomar o item? Recomendo sim: sem isso nada fecha
-    aqui.'
-  owner_summary:
-    pedido: manter aberta a noite que ainda tem mudança não salva e dizer isso na
-      linha dela
-    pronto: a mudança está escrita, testada e conferida, guardada à parte; o teste
-      dela passou nas duas verificações completas
-    impede: nove testes antigos, sem relação com esta mudança, já falham nesta máquina
-      antes dela; a verificação completa reprova qualquer trabalho feito aqui
-    se_sim: a próxima rodada conserta primeiro os nove testes antigos nesta máquina
-      e depois reaplica a mudança já pronta
-    se_nao: a mudança fica guardada à parte até a verificação completa rodar numa
-      máquina onde os testes antigos passam
 - id: CS-9
   title: '`/common:next` mostra as linhas `closed:` fora de "Pendente com você"'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
