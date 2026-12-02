@@ -314,7 +314,10 @@ that opens a `human_pending`, also records the closed question that would unbloc
 `cepa-queue answer <queue> <id> --answer "..."`: a `blocked` item goes back to
 `pending` and an open route closes, with the answer prepended to the evidence the
 next run reads. With `--keep` the answer is recorded and the item stays as it
-was: still `blocked`, route still open. `responde` refuses without a terminal, so an unattended `claude -p`
+was: still `blocked`, route still open, and the same question comes back. With
+`--wait-for <id>` (or `--wait-for-title "<title>"`, which creates that item right
+before this one) the item goes back to `pending` behind the item that clears what
+stops it and runs by itself after it. `responde` refuses without a terminal, so an unattended `claude -p`
 cannot close a human route on the owner's behalf. `cepa-until` calls it for you when
 it asks its end-of-run questions. It also refuses (exit 6) a text that does not answer the
 route — a request for clarification ("não entendi", "como assim") or a question — printing

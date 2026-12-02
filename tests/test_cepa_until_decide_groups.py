@@ -1877,7 +1877,9 @@ def test_group_card_on_a_terminal_has_its_borders_and_closes_on_enter_and_on_q()
         "│",
         "│  y = yes to all 3: the item goes back to the queue with your answer; a proposed "
         "waiver is accepted",
-        "│  n = no to all 3: it stays as it is and I only record what you say",
+        "│  n = no to all 3: it stays as it is and I only record what you say: no run picks "
+        "it up, nothing is",
+        "│      created and this question comes back at the next decide",
         "│  a = answers each item with its own recommendation (3 yes, 0 no)",
         "│  o = asks the 3 one by one, as usual",
         "│  Enter = leaves all 3 for later",

@@ -164,7 +164,10 @@ The end of the run is a report of four panels and one line, in this order:
    wraps to the terminal width, the continuation lines indented under it. Each question comes
    whole, then one step: `yes:` and `no:`, each with what the answer does (when the item
    recorded it) and the installed command for that item,
-   `cepa queue answer <queue> <id> --answer "sim"` / `--answer "não" --keep`. A command is
+   `cepa queue answer <queue> <id> --answer "sim"` / `--answer "não" --keep`. Under the `no:`
+   of an item not yet delivered, one line says what the no does to the ITEM (it stays stuck, no
+   run picks it up, nothing is created and the question comes back), and a third outcome,
+   `not yet:`, gives `--answer "ainda não" --wait-for-title "<title>"`. A command is
    never split from its flags: it goes whole on its own line, or continues with a trailing
    backslash when it is wider than the terminal. An item with no recorded question gets the
    question `decide` asks, the reason whole (`what stops it`, else `what the agent recorded`) and
@@ -234,6 +237,19 @@ because it waits on the owner, plus the `done` items that still carry a task onl
 does (create a role, validate by hand). Each card has `[d]`: on a pending or blocked item it
 takes the item out of the queue (`dropped`); on a delivered one it closes the leftover task as
 no longer needed. `sim` always means "back to the queue", so it cannot stand for "discard".
+
+A "no" is a dead end and the card says so: the `n` line carries what the agent wrote for the
+work and then what happens to the item (it stays stuck, no run picks it up, nothing is created
+and the question comes back at the next `decide`); the line printed after the answer repeats
+it. Before, the owner read "Recomendo não" and could not tell what a no would do (2026-12-02:
+"suppose I answer no. And then what?"), and the same question was answered no four times in a
+row. The way out is `[i]`, "not yet, it waits for another item", on every card of an item not
+yet delivered: the owner types the id of an item of that queue, or a title, and a new item
+with that title is created right before this one (`<id>-antes`). The item goes back to
+`pending` behind it (`blocked_by`), its question closes, and it runs by itself once that item
+is `done`. On a group card `[i]` names one item for all the members (only when they are all in
+one queue: `blocked_by` does not cross queues). It is
+`cepa queue answer <queue> <id> --answer "..." --wait-for <id>` or `--wait-for-title "<title>"`.
 
 Items that ask the same question are asked once. Two items are "equal" when both carry a
 proposed waiver (`.claude/waivers/*.yaml`, `status: proposta`) with the same `motivo`, or,

@@ -3963,6 +3963,24 @@ ROUTE_KIND_LABEL = {"owner-task": "Task for you",
                     "open-question": "Open question"}
 
 
+# What a "no" does to the ITEM, said on the card. The agent's `se_nao` says what it
+# means for the work ("the fix stays aside"); the owner still asked "and then what?
+# Does the item stay pending?" (2026-12-02): it stays stuck, nothing is created and
+# the same question comes back, as it did four times for maestro-calibrar-porteiro.
+NO_COMES_BACK = "this question comes back at the next decide"
+NO_IS_A_DEAD_END = ("the item stays stuck, no run picks it up, nothing is created "
+                    f"and {NO_COMES_BACK}")
+# The way out of that dead end: `cepa-queue answer --wait-for`.
+WAIT_CHIP = ("i", "not yet, it waits for another item")
+WAIT_LEGEND = ("not yet: you name the queue item that clears what stops it, or a "
+               "title for a new one, created right before this one. This item goes "
+               "back to the queue behind it and runs by itself once it is done; "
+               "the question is not asked again")
+WAIT_PROMPT = ("It waits for which item? An id of this queue, or a title for a new "
+               "item [Enter cancels]: ")
+WAITED_LINE = re.compile(r"item novo criado para destravar: (\S+) — ")
+
+
 def legend_lines(chips, summary, delivered=False, queue=None, ident=None):
     """One line per key of the menu, in the menu's order: what each key does.
     The mechanics never change (`y` returns the item to the queue, `n` keeps it);
@@ -3980,13 +3998,18 @@ def legend_lines(chips, summary, delivered=False, queue=None, ident=None):
     no = summary.get("se_nao")
     if delivered:
         effect = {"y": "the task closes; the delivered work stays as it is",
-                  "n": "the task stays open and I only record what you say",
+                  "n": "the task stays open and I only record what you say; "
+                       + NO_COMES_BACK,
                   "d": "the task no longer applies and closes without being done"}
     else:
         effect = {"y": (f"{yes}. The item goes back to the queue with your answer"
                         if yes else "the item goes back to the queue with your answer"),
-                  "n": no or "it stays as it is and I only record what you say",
-                  "d": "the item leaves the queue"}
+                  "n": (f"{no.rstrip('. ')}. {NO_IS_A_DEAD_END[0].upper()}"
+                        f"{NO_IS_A_DEAD_END[1:]}" if no
+                        else "it stays as it is and I only record what you say: "
+                             + NO_IS_A_DEAD_END.split(", ", 1)[1]),
+                  "d": "the item leaves the queue",
+                  "i": WAIT_LEGEND}
     effect.update({"w": "you write the answer in one line; the next run reads it",
                    "v": "you write the answer in the editor; the next run reads it",
                    "e": "shows the technical detail, written for agents",
@@ -4608,6 +4631,26 @@ def _apply_answer(repo, ans_queue, ans_ident, text, keep=False, drop=False,
     return p.returncode, text_out
 
 
+def _apply_wait(repo, ans_queue, ans_ident, text, target):
+    """`cepa-queue answer <queue> <id> --wait-for`: (rc, output). `target` is what
+    the owner typed at the `i` key: the id of an item of that queue, or the title
+    of the item to create right before this one."""
+    target = " ".join(str(target).split())
+    is_id = " " not in target and bool(current_item(ans_queue, repo, target))
+    p = subprocess.run(
+        [sys.executable, str(CEPA_PLAN), "answer", ans_queue, ans_ident,
+         "--answer", text, "--repo", str(repo),
+         "--wait-for" if is_id else "--wait-for-title", target]
+        + ([] if _answer_commit else ["--no-commit"]),
+        capture_output=True, text=True, timeout=60)
+    text_out = (p.stdout or p.stderr).strip()
+    if not _answer_commit:
+        text_out = "\n".join(
+            l for l in text_out.splitlines()
+            if not l.lstrip().startswith("fila gravada sem commit")).strip()
+    return p.returncode, text_out
+
+
 def written_question_of(ad, d):
     """The question an item WRITES (the agent's `question`, else the analysis'
     `pergunta`), or None: a default card question is not a written one."""
@@ -4717,13 +4760,17 @@ def group_as_text(g, with_queue):
     return f"{len(g['members'])} items, same question ({ids}): {what}"
 
 
-def ask_group(screen, g, i, n, question, apply, progress, with_queue=False):
+def ask_group(screen, g, i, n, question, apply, progress, with_queue=False,
+              wait=None):
     """One card for a group of equal questions. Returns
     `(applied, for_later, ask_one_by_one, quit)`: `applied`/`for_later` have one entry
     per member (`label: ...`, as the one-by-one path writes them) and
     `ask_one_by_one` are the members that go on to their own cards (the owner chose
     `o`, or chose `a` and they carry no recommendation). `apply(member, text, keep)`
-    records an answer and returns `(rc, output)`."""
+    records an answer and returns `(rc, output)`. `wait(member, text, target)`
+    sends a member to wait for a queue item (the `i` key): offered only when it is
+    given, the group is not of delivered items and every member is in one queue
+    (`blocked_by` does not cross queues)."""
     members = g["members"]
     count = len(members)
     recs = [own_recommendation(m["ad"], m["d"]) for m in members]
@@ -4771,6 +4818,11 @@ def ask_group(screen, g, i, n, question, apply, progress, with_queue=False):
                       f"({yes_n} yes, {no_n} no)"
                       + (f"; the {lacking} with none are asked one by one" if lacking
                          else ""))
+    can_wait = (wait is not None and not g.get("delivered")
+                and len({m.get("queue") for m in members}) == 1)
+    if can_wait:
+        chips.append(("i", f"not yet, all {count} wait for another item"))
+        legend.append(f"i = all {count}: {WAIT_LEGEND}")
     chips += [("o", "ask them one by one"), ("Enter", "later"), ("q", "quit")]
     legend += [f"o = asks the {count} one by one, as usual",
                f"Enter = leaves all {count} for later",
@@ -4778,7 +4830,9 @@ def ask_group(screen, g, i, n, question, apply, progress, with_queue=False):
     screen.blank()
     screen.legend(legend)
     prompt = screen.menu(chips, recommended)
-    valid = {"y", "n", "o", "", "q"} | ({"a"} if with_rec else set())
+    valid = ({"y", "n", "o", "", "q"} | ({"a"} if with_rec else set())
+             | ({"i"} if can_wait else set()))
+    target = ""
     while True:
         raw = str(question(prompt))
         r = raw.strip().lower()
@@ -4789,6 +4843,11 @@ def ask_group(screen, g, i, n, question, apply, progress, with_queue=False):
         if r not in valid:
             screen.key_error(f"\"{raw.strip()}\" is not one of the options")
             continue
+        if r == "i":
+            target = str(question(screen.follow_up(WAIT_PROMPT))).strip()
+            if not target:
+                screen.key_error("no item named; nothing recorded")
+                continue
         break
     applied, for_later = [], []
     later_text = lambda m: f"{m['label']}: {OWNER_REASON[reason_alias(m['ad']['reason'])]}"
@@ -4800,6 +4859,29 @@ def ask_group(screen, g, i, n, question, apply, progress, with_queue=False):
         screen.note(f"asking the {count} one by one")
         screen.end()
         return applied, for_later, list(members), False
+    if r == "i":
+        # One item is named once: the first member creates it (when it is new) and
+        # the others wait for the id that answer printed.
+        failed = 0
+        for m in members:
+            base = m["ad"].get("question") or m["d"].get("pergunta") \
+                or m["ad"].get("human_pending") or "unblock the item"
+            rc, msg = wait(m, f"ainda não: {base} ({GROUP_NOTE} {count})", target)
+            if rc == 0:
+                applied.append(f"{m['label']}: {msg}")
+                progress["answered"] = progress.get("answered", 0) + 1
+                made = WAITED_LINE.search(msg)
+                if made:
+                    target = made.group(1)
+            else:
+                failed += 1
+                for_later.append(later_text(m))
+                screen.recorded(f"{member_line(m, with_queue)}: {msg}", ok=False)
+        screen.recorded(f"{len(applied)} of {count} now wait for {target}"
+                        + (f", {failed} failed and stay for later" if failed else ""),
+                        ok=not failed)
+        screen.end()
+        return applied, for_later, [], False
     extra = str(question(screen.follow_up(
         f"Anything to add to all {count} answers, in one line? "
         "[Enter skips, v opens the editor] "))).strip()
@@ -4849,7 +4931,7 @@ def accepts_force(fn):
 def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
            output=print, answer=None, land=None, wait=None, first=1, of=None,
            opened=False, note=None, close=True, progress=None, unclear=None,
-           rewrite=None, ask_land=True, group=True, counted=()):
+           rewrite=None, ask_land=True, group=True, counted=(), wait_item=None):
     """Goes through what only the owner unblocks and applies each answer. Returns
     (applied, for_later), as text, for the closing.
     CS-4 (fim-do-until-sem-espera): `ask_land=False` (the end of a run) never offers
@@ -4875,6 +4957,9 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
             return read_line(prompt, output, wait)
     analysis = analysis or {}
     by_item = analysis.get("itens") or {}
+    # A caller that injects its own `answer` records nothing through cepa-queue:
+    # the `i` key is offered to it only with its own `wait_item`.
+    injected_answer = answer is not None
     if answer is None:
         def answer(ident, text, keep=False, drop=False, force=False):
             ans_queue, ans_ident = split_label(repo, queue, ident)
@@ -4884,6 +4969,10 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                 return _apply_answer(repo, ans_queue, ans_ident, text, keep, drop,
                                      force=True)
             return _apply_answer(repo, ans_queue, ans_ident, text, keep, drop)
+    if wait_item is None and not injected_answer:
+        def wait_item(ident, text, target):
+            w_queue, w_ident = split_label(repo, queue, ident)
+            return _apply_wait(repo, w_queue, w_ident, text, target)
     if unclear is None:
         # CS-6 (perguntas-da-largada-legiveis): "I did not understand" goes to the
         # global feedback ledger `/common:feedback` triages, target `cepa-run`;
@@ -5006,7 +5095,9 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
         got, later, one_by_one, quit_ = ask_group(
             screen, g, first + k - dissolved, base_of + len(again) - dissolved, question,
             lambda m, text, keep: answer(m["label"], text, keep=True) if keep
-            else answer(m["label"], text), progress)
+            else answer(m["label"], text), progress,
+            wait=(None if wait_item is None else
+                  lambda m, text, target: wait_item(m["label"], text, target)))
         applied += got
         for_later += later
         again += [m["ad"] for m in one_by_one]
@@ -5113,6 +5204,9 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                      ("v", "write in the editor"),
                      ("d", "the task no longer applies" if delivered
                       else "discard the item")]
+            can_wait = wait_item is not None and not delivered
+            if can_wait:
+                chips.append(WAIT_CHIP)
             if show:
                 chips.append(E_CHIP)
             chips += [("?", "I don't understand"), ("Enter", "later"), ("q", "quit")]
@@ -5123,7 +5217,8 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
             screen.legend(legend_lines(chips, summary, delivered,
                                        queue=own_queue, ident=own_ident))
             prompt = screen.menu(chips, recommended_letter(d))
-            valid = {"y", "n", "w", "v", "d", "", "q", "?"} | ({"e"} if show else set())
+            valid = ({"y", "n", "w", "v", "d", "", "q", "?"}
+                     | ({"e"} if show else set()) | ({"i"} if can_wait else set()))
             doubt = ""
             not_a_doubt = False
             while True:
@@ -5177,8 +5272,14 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                         # answer` would refuse (it passes `--force`).
                         not_a_doubt = True
             if r != "?":
-                text, give_back, drop = "", False, False
-                if r == "d":
+                text, give_back, drop, waits_for = "", False, False, ""
+                if r == "i":
+                    waits_for = str(question(screen.follow_up(WAIT_PROMPT))).strip()
+                    if not waits_for:
+                        screen.key_error("no item named; nothing recorded")
+                        continue
+                    text = "ainda não: " + (question_text or route or "unblock the item")
+                elif r == "d":
                     drop = True
                     base = question_text or route or "the item"
                     extra = str(question(screen.follow_up(
@@ -5217,7 +5318,8 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                     # quotes ends in "?". An injected `answer` of the old signature
                     # (no `force`, no `**kwargs`) is called as before.
                     dk = {"force": True} if accepts_force(answer) else {}
-                    rc, msg = (answer(ident, text, drop=True, **dk) if drop
+                    rc, msg = (wait_item(ident, text, waits_for) if waits_for
+                               else answer(ident, text, drop=True, **dk) if drop
                                else answer(ident, text, **fk) if give_back
                                else answer(ident, text, keep=True, **fk))
                     if rc == ANSWER_REFUSED_RC:
@@ -5927,6 +6029,18 @@ def owner_item_rows(ad, by_item, queue):
         else:
             rows.append([(None, "       "), ("negrito", f"{label} "),
                          ("ciano", command, COMMAND)])
+    if ad.get("reason") != "pos-entrega":
+        # What the "no" does to the ITEM, and the way out when the answer is "not
+        # yet" (owner, 2026-12-02: "suppose I answer no. And then what?").
+        rows.append([(None, "            "),
+                     ("cinza", f"a no is a dead end: {NO_IS_A_DEAD_END}", True)])
+        rows.append([(None, "       "), ("negrito", "not yet: "),
+                     (None, "give what has to be done first as the title: that item is "
+                            "created right before this one, which then runs by itself "
+                            "after it, with no question again", True)])
+        rows.append([(None, "            "),
+                     ("ciano", f'cepa queue answer {own} {ident} --answer "ainda não" '
+                               '--wait-for-title "<title>"', COMMAND)])
     return rows
 
 
@@ -6884,7 +6998,9 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
                 got, later, one_by_one, quit_ = ask_group(
                     screen, g, k + 1 - dissolved, questions + len(again) - dissolved,
                     read, apply, tally,
-                    with_queue=True)
+                    with_queue=True,
+                    wait=lambda m, text, target: _apply_wait(
+                        repo, m["queue"], m["bare"], text, target))
             except NoAnswer:
                 cut = f"nobody answered in {(wait or 0) / 60:g} min; {goes_on}"
                 unanswered += left
@@ -6983,6 +7099,12 @@ def cmd_decide(argv):
             "also across queues, come first as ONE card: y or n answers them all,\n"
             "a accepts each item's own recommendation, o asks them one by one.\n"
             "Each item still records its own answer, noting it came from a group.\n"
+            "A no is a dead end, and the card says so: the item stays stuck, no run\n"
+            "picks it up, nothing is created and the question comes back. When the\n"
+            "answer is \"not yet\", i sends the item to wait for another item of its\n"
+            "queue (an id, or a title for a new one created right before it): it\n"
+            "goes back to the queue behind that item, runs by itself after it and\n"
+            "is not asked again.\n"
             "When it ends, whatever the way\n"
             "(Ctrl+C included), it commits what the answers wrote: the queue and, with\n"
             "<run>, the run records (only those paths, never --no-verify, not pushed).\n"

@@ -4269,6 +4269,62 @@ def answer_promises(it, answer):
     return " ".join(parts) or None
 
 
+def wait_for_target(name, ident, it, st, by_id, wait_for, wait_title, keep, drop,
+                    route_question):
+    """`answer --wait-for`: (waited id, new item or None, refusal or None).
+
+    The owner's "not yet" used to be a dead end: `--keep` left the item `blocked`,
+    created nothing and the same question came back at every `decide` (the owner
+    said no to maestro-calibrar-porteiro four times in November 2026, and six
+    items of the cepa queue waited on red tests no item fixed). Waiting for a
+    queue item is the way out: the item returns to `pending` behind it. With an id
+    the queue does not have, `--wait-for-title` creates that item right before
+    this one, so it runs first without jumping the rest of the queue; with the
+    title alone the new item is called `<id>-antes`."""
+    wid = " ".join(str(wait_for or "").split())
+    title = " ".join(str(wait_title or "").split())
+    if not wid and title:
+        wid, n = f"{ident}-antes", 2
+        while wid in by_id:
+            wid, n = f"{ident}-antes-{n}", n + 1
+    if not wid:
+        return None, None, ("`--wait-for` sem id e sem `--wait-for-title`: diga o "
+                            "item da fila que este espera, ou o título do item novo")
+    if keep or drop:
+        return None, None, ("`--wait-for` não combina com `--keep` nem `--drop`: "
+                            "esperar por outro item devolve este à fila atrás dele")
+    if st == "done":
+        return None, None, (f"{ident} já foi entregue (`done`): não há o que "
+                            "esperar por outro item")
+    if wid == str(ident):
+        return None, None, f"{ident} não pode esperar por ele mesmo"
+    other = by_id.get(wid)
+    if other is not None:
+        ost = status_of(other)
+        if ost in ("done", "dropped"):
+            return None, None, (f"{wid} já está `{ost}`: não há o que esperar; "
+                                "se a condição já se cumpriu, responda sim")
+        if title:
+            return None, None, (f"a fila {name} já tem o item '{wid}' "
+                                f"(`{ost}`): para esperar por ele, tire o "
+                                "`--wait-for-title`")
+        return wid, None, None
+    if not title:
+        return None, None, (f"a fila {name} não tem item '{wid}'; para criá-lo, "
+                            "junte `--wait-for-title \"<o que precisa ser feito>\"`")
+    today = datetime.now().strftime("%Y-%m-%d")
+    reason = " ".join(str((it.get("owner_summary") or {}).get("impede")
+                          or route_question or "").split())
+    new = normalize({
+        "id": wid, "title": title,
+        "why": (f"pedido pelo dono em {today} para destravar {ident}"
+                + (f": {reason}" if reason else "")
+                + f". Entra logo antes de {ident}, que só roda depois dele."),
+        "status": "pending", "blocked_by": [], "human_pending": None,
+        "evidence": None, "sem_epic": True})
+    return wid, new, None
+
+
 NO_WORK_WARNING = "esta resposta não cria trabalho"
 
 
@@ -4405,7 +4461,7 @@ def owner_said_in_chat(repo, quote, now=None):
 
 def cmd_answer(root, name, ident, answer, keep=False, force=False,
                  commit=True, repo=".", author=None, drop=False,
-                 multiline=False, from_chat=None):
+                 multiline=False, from_chat=None, wait_for=None, wait_title=None):
     chat_origin = None
     if from_chat is not None:
         unattended = [v for v in UNATTENDED_ENV if E.get(v)]
@@ -4467,7 +4523,16 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
             print(line, file=sys.stderr)
         return 2
     route_question = it.get("owner_question") or route
-    if not force:
+    waited = new_waited = None
+    if wait_for is not None or wait_title is not None:
+        waited, new_waited, refusal = wait_for_target(
+            name, ident, it, st, by_id, wait_for, wait_title, keep, drop,
+            route_question)
+        if refusal:
+            print(f"{refusal}; nada foi gravado.", file=sys.stderr)
+            return 2
+    # `--wait-for` is an explicit choice, like `--drop`: its text is not screened.
+    if not force and waited is None:
         reason = not_an_answer(answer)
         if reason:
             print(f"resposta recusada para {ident}: {reason}; nada foi gravado.",
@@ -4500,7 +4565,23 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         proposals, answer, keep, today,
         owner_author(root, author) if proposals else None)
     parts.extend(waiver_sentences)
-    if keep:
+    if waited is not None:
+        # Neither a yes nor a no: the condition is not met yet, and the owner
+        # named the queue item that meets it. The item stops asking and comes
+        # back by itself, behind that item (`blocked_by`).
+        if route is not None:
+            parts.append(f"Rota humana fechada pelo dono: {route}.")
+            it["human_pending"] = None
+            it.pop("route_kind", None)
+        it["status"] = "pending"
+        it["blocked_by"] = list(dict.fromkeys(
+            [str(b) for b in (it.get("blocked_by") or [])] + [waited]))
+        parts.append(f"O dono mandou o item esperar por {waited}"
+                     + (f" ({new_waited['title']}), criado agora logo antes dele"
+                        if new_waited else "")
+                     + f": o item voltou de `{st}` para `pending` e só roda "
+                       f"depois que {waited} fechar `done`.")
+    elif keep:
         parts.append(f"O dono manteve o item como estava (`{st}`"
                       + (", rota humana aberta" if route is not None else "")
                       + ").")
@@ -4565,9 +4646,31 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         # Valid by construction: non-empty title (`answer_creates`), an id the
         # queue does not have (`answer_item_id`), `pending`, explicit null route.
         items.append(created)
+    if new_waited is not None:
+        items.insert(next(i for i, x in enumerate(items) if x is it), new_waited)
+    if waited is not None:
+        # A wait may close a cycle (the waited item already waits on this one).
+        gaps = validate_plan({**plan, "items": items})
+        if gaps:
+            print(f"{ident} não pode esperar por {waited}: {len(gaps)} lacuna(s) "
+                  "no resultado; nada foi gravado.", file=sys.stderr)
+            for g in gaps:
+                print(f"  - {g}", file=sys.stderr)
+            return 2
     write_body(target, plan, items)
-    if keep:
-        print(f"{ident} continua `{st}` em {target} · resposta gravada")
+    if waited is not None:
+        print(f"{ident} → `pending` em {target} · espera {waited}: roda sozinho "
+              f"depois que {waited} fechar `done`, sem perguntar de novo")
+        if new_waited is not None:
+            _tui.verbatim(f"  item novo criado para destravar: {waited} — "
+                          f"{new_waited['title']} (logo antes de {ident}, `pending`)")
+    elif keep:
+        # The consequence, said where the owner reads the result: "no" used to
+        # print only "resposta gravada", and the owner asked "and then what?".
+        print(f"{ident} continua `{st}` em {target} · resposta gravada · "
+              + ("a tarefa segue aberta" if st == "done"
+                 else "nenhum run toca nele e nada foi criado")
+              + "; esta pergunta volta no próximo `cepa run decide`")
     else:
         print(f"{ident} → `{status_of(it)}` em {target}"
               + (" · rota humana fechada" if route is not None else ""))
@@ -6892,6 +6995,11 @@ def main(argv=None):
             "cria trabalho\" with a `cepa-queue add` line ready to copy.\n"
             "Before the owner section leaves the item, the evidence keeps the\n"
             "question, what the yes and the no promised and which one was chosen.\n"
+            "--keep is a dead end by itself: the item stays as it was, no run\n"
+            "touches it, nothing is created and the question is asked again.\n"
+            "When the answer is \"not yet\", --wait-for ID sends the item back to\n"
+            "`pending` behind the queue item that clears what stops it; with\n"
+            "--wait-for-title that item is created right before this one.\n"
             "By default commits only the queue in the same step."),
         examples=[('cepa queue answer wego WEGO-124 --answer "yes, close it"',
                    "unblock with the answer"),
@@ -6899,12 +7007,17 @@ def main(argv=None):
                    "record it, leave the item stuck"),
                   ('cepa queue answer wego WEGO-124 --answer "no longer needed" --drop',
                    "drop the item"),
+                  ('cepa queue answer wego WEGO-124 --answer "not yet" --wait-for '
+                   'fix-red-tests --wait-for-title "Fix the tests that already fail"',
+                   "not yet: create the item that clears it and wait behind it"),
                   ('cepa queue answer wego WEGO-124 --answer "sim: fecha" --from-chat "1. sim"',
                    "record, with no terminal, what the owner said in the chat")],
         exit_codes=[(0, "recorded"),
                     (2, f"invalid usage, not a terminal, empty answer, --keep with "
                         f"--drop, {not_git}, {no_queue}, unknown item id, item not "
-                        "deferred"),
+                        "deferred, --wait-for with --keep/--drop, on a `done` item, "
+                        "naming a closed item, an unknown id with no "
+                        "--wait-for-title, or closing a cycle"),
                     (3, waves),
                     (6, "the text does not look like an answer (repeat with --force)"),
                     (7, "--from-chat: the quote is not in a recent owner prompt")])
@@ -6919,6 +7032,16 @@ def main(argv=None):
     rs.add_argument("--drop", "--descarta", dest="drop", action="store_true",
                     help="drops the item (`dropped`) and closes the route; on a "
                          "`done` item, only closes the leftover task")
+    rs.add_argument("--wait-for", dest="wait_for", metavar="ID", default=None,
+                    help="the \"not yet\" that is not a dead end: the item goes "
+                         "back to `pending` behind ID (`blocked_by`), runs by "
+                         "itself once ID is `done`, and the question is not asked "
+                         "again")
+    rs.add_argument("--wait-for-title", dest="wait_title", metavar="TITLE",
+                    default=None,
+                    help="creates the item to wait for, with this title, right "
+                         "before the one that waits; its id is --wait-for's (an "
+                         "ID the queue does not have) or, without it, <id>-antes")
     rs.add_argument("--from-chat", "--do-chat", dest="from_chat", metavar="QUOTE",
                     default=None,
                     help="records with no terminal an answer the owner gave in "
@@ -7230,7 +7353,7 @@ def main(argv=None):
     if a.cmd == "answer":
         return cmd_answer(root, a.name, a.id, a.answer, a.keep,
                             a.force, not a.no_commit, a.repo, a.author, a.drop,
-                          a.multiline, a.from_chat)
+                          a.multiline, a.from_chat, a.wait_for, a.wait_title)
     return cmd_write(root, a)
 
 

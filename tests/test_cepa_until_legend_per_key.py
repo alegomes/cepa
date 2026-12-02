@@ -23,7 +23,7 @@ from test_cepa_until import CEPA_UNTIL, build_repo, item  # noqa: E402
 from test_cepa_until_decide import (  # noqa: E402
     ANSI, FAILURES, check, load_module, on_tty)
 
-LEGEND_LINE = re.compile(r"^(y|n|w|v|d|e|Enter|q) = \S")
+LEGEND_LINE = re.compile(r"^(y|n|w|v|d|i|e|Enter|q) = \S")
 
 
 def _legend_keys(block_lines):
