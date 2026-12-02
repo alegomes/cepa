@@ -115,8 +115,12 @@ def test_auto_land_that_does_not_merge_leaves_the_review_untouched():
         check("a run não aterrissou", state(root).get("estado") == "esperando-dono",
               out[-1500:])
         check("...e a tela diz por quê", "not merged" in out, out[-1500:])
+        # The analysis stays as written and gets no landing note. The run's own
+        # `## After this analysis` section (fim-da-run-legivel-sem-print) follows it.
         check("o .review.md fica igual ao que a análise escreveu",
-              review is not None and text.strip() == REVIEW.strip(), text)
+              review is not None and text.strip().startswith(REVIEW.strip())
+              and "Already landed" not in text and "merged this run into" not in text,
+              text)
 
 
 def test_note_unit_idempotent_missing_file_and_not_pushed():
