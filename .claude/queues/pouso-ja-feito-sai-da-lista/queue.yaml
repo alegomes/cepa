@@ -411,37 +411,16 @@ items:
     pending` iniciada por `closed:` é relatada como fechamento, fora da seção "Pendente
     com você". Hoje o arquivo manda listar cada linha da saída sob "Pendente com
     você".'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
-    de 2026-12-02 21:06:52 UTC («1. sim»), e gravada pelo agente. O item voltou
-    de `blocked` para `pending`. Pergunta respondida: Nove testes antigos já falham
-    nesta máquina, sem esta mudança. Conserto esses nove antes de retomar o item?
-    Recomendo sim: sem isso nada fecha aqui. O que cada opção prometia: se sim,
-    a próxima rodada conserta primeiro os nove testes antigos nesta máquina e depois
-    reaplica esta mudança já pronta; se não, a mudança fica guardada à parte até
-    a verificação completa rodar numa máquina onde os testes antigos passam. O dono
-    escolheu o "sim". Evidência anterior: Tentativa 2 (volta 1 de 2). Segui a leitura
-    prévia do dono: bloco "Fechado agora" antes de "Pendente com você", repetindo
-    cada linha closed: como veio — é exatamente o que o commit 863f52f3 (common/commands/next.md)
-    já faz. Nada novo commitado em until/2026-12-01-1012 (HEAD cfb592cc, árvore
-    limpa). O trabalho do CS-9 está inteiro em until/2026-12-01-1012-vermelho-CS-9:
-    863f52f3 código+teste (tests/test_common_next_closed_lines.py), 2e1d17fd acceptance
-    COMPLETE, fd8a80d1 proof PROVEN (9/9 perturbações vermelhas). Nos dois builds
-    do supervisor (.log de 2026-12-01-1012, linhas 1472 e 1798) tests/test_common_next_closed_lines.py
-    e tests/test_common_next.py saíram ok. O vermelho é o mesmo conjunto pré-existente
-    já diagnosticado no CS-8 (base cfb592cc falha igual): test_cepa_intent_subcommands,
-    test_cepa_plan_answer_waiver, test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml,
-    test_cepa_until_decide, test_cepa_until_resume_on_answer, test_doctor_origin_repo,
-    test_gauntlet_workflow e TIMEOUT test_run_all_ignores_terminal_size (tests/run-all.sh:82
-    ''${#selecionados[@]:-0}'' bad substitution no bash 5.2). Linhas FAIL idênticas
-    nos 4 builds (log 425-641, 752-968, 1359-1574, 1684-1900). Não reaproveitei
-    a lateral: o build do supervisor ficaria vermelho pelos mesmos arquivos e gastaria
-    a volta 2 de 2 (~100 min). Para retomar: deixar a base verde neste host (mesma
-    condição do CS-8) e git cherry-pick cfb592cc..until/2026-12-01-1012-vermelho-CS-9.'
+  evidence: O dono respondeu sim em 2026-12-02 à reaplicação do trabalho guardado.
+    Os commits da lateral until/2026-12-01-1012-vermelho-CS-9 foram reaplicados
+    no main sem conflito; common foi para 3.6.6. A verificação completa (tests/run-all.sh)
+    passou inteira em 7925eec6 em 2026-12-02.
   decisions:
   - texto: As noites que a lista acabou de fechar aparecem num bloco curto próprio,
       "Fechado agora", logo antes de "Pendente com você", repetindo cada linha como
       veio; nunca dentro de "Pendente com você".
     commit: 863f52f3900402dc6430cc1ef61bceaad87fbbe0
+  head_commit: 9f43bdb2430e9cc1703de1fa00fa0d4a71c63f75
