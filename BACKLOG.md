@@ -5547,7 +5547,7 @@ O cabeçalho passa a dizer também quantos itens esperam o dono, com as mesmas p
 
 ## Uma run que morre continua `running` no estado e `cepa run pending` não a lista
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `pending`) · **Origem:** feedback `fb-20261122-2`, 2026-11-22
+**Status:** feito (2026-11-27, entrou no `main` em 2026-12-02) · **Lar provável:** common (`common/bin/cepa-run`, `pending`) · **Origem:** feedback `fb-20261122-2`, 2026-11-22
 
 ### Problema
 
@@ -5562,6 +5562,10 @@ A run `kairos-etapa-1/2026-11-21-1407` morreu ao começar o C1-34. O processo n�
 ### Esboço
 
 O `pending` confere se o pid gravado está vivo antes de confiar no `running`. Teste que falta: estado `running` com pid inexistente aparece como morta, com o comando `cepa run close-dead`.
+
+### Feito
+
+O `cepa run pending` lista como morta a run cujo processo sumiu antes do primeiro commit, e o `cepa run close-dead` a fecha, removendo a worktree e a branch vazia; se a remoção falha, a run continua listada. O `cepa doctor` diz que a branch não tem commit sobre a base. Testes em `tests/test_cepa_until_dead_supervisor.py`.
 
 ## `no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa para esperar
 
