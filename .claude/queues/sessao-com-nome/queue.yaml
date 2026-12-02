@@ -26,33 +26,15 @@ items:
     em exatamente um `--name`, com valor `bar`, e `cepa` no checkout principal (branch
     `main`) resulta em argumentos sem `--name`. Hoje o primeiro caso falha: os argumentos
     não têm `--name`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
-    de 2026-12-02 22:33:38 UTC («1. sim»), e gravada pelo agente. O item voltou
-    de `blocked` para `pending`. Pergunta respondida: A mudança já funciona; o que
-    falha são testes de outras partes. Abro um item para consertá-los e devolvo
-    este depois? Recomendo sim. O que cada opção prometia: se sim, os testes quebrados
-    de outras partes viram um item próprio, e este volta para a fila para fechar
-    quando a bateria ficar verde; se não, este item fica parado até alguém consertar
-    a bateria por outro caminho. O dono escolheu o "sim". Evidência anterior: Behavior
-    already shipped in 464dbb7 (common/bin/cepa run_claude injects --name <slice>
-    on session/*, owner -n/--name wins, none outside session/*). tests/test_cepa_session_name.py:
-    8 ok, exit 0 on HEAD. Acceptance .claude/acceptance/sessao-com-nome-CS-1.yaml
-    COMPLETE, cherry-picked as 810585b4 on until/2026-11-29-2014. No code diff,
-    so proof-reviewer has nothing to perturb (proof for 464dbb7 is docs/proof/agents-do-herdr-mesmo-nome-por-sessao.yaml).
-    Not re-closed done: return 1 went red in tests/run-all.sh with failures unrelated
-    to this item, and they reproduce at 64ecf666 without any CS-1 change: test_cepa_intent_subcommands
-    (bogus ACTION message), test_cepa_plan_answer_waiver (output does not name accepted
-    waiver), test_cepa_runs_without_pyyaml (CS-6 guard: system has PyYAML at /usr/lib/python3/dist-packages),
-    test_gauntlet_workflow (node missing on VM), plus test_cepa_run_repeat_failed,
-    test_cepa_until_decide, test_cepa_until_resume_on_answer, test_doctor_origin_repo
-    (from run log .claude/queues/sessao-com-nome/until/2026-11-29-2014.log). A second
-    done would burn return 2 of 2 on the same red baseline. [supervisor] The item''s
-    commits, which did not go through the supervisor''s build (it only runs after
-    `done`), are in `until/2026-11-29-2014-travado-CS-1`; the run branch went back
-    to 64ecf666ee.'
+  evidence: O dono respondeu sim em 2026-12-02 à reaplicação. O registro de aceite
+    da lateral until/2026-11-29-2014-vermelho-CS-1 entrou no main; o comportamento
+    já estava no main desde 464dbb7 e tests/test_cepa_session_name.py passa. A verificação
+    completa (tests/run-all.sh) passou inteira em 7925eec6 em 2026-12-02; depois
+    dela só entrou esse arquivo de aceite, e os cinco testes que leem registros
+    de aceite passam.
   decisions:
   - texto: fechar o CS-1 sem código novo, reaproveitando a prova do card anterior
       que já entregou o mesmo comportamento
@@ -61,4 +43,11 @@ items:
   - texto: 'a bateria completa está vermelha antes deste item: oito arquivos de
       teste falham, dois por falta de programa na máquina'
     aberta_em: '2026-11-29'
-    resolvida_em: null
+    resolvida_em: '2026-12-02'
+    como: O dono respondeu sim em 2026-12-02 à reaplicação. O registro de aceite
+      da lateral until/2026-11-29-2014-vermelho-CS-1 entrou no main; o comportamento
+      já estava no main desde 464dbb7 e tests/test_cepa_session_name.py passa. A
+      verificação completa (tests/run-all.sh) passou inteira em 7925eec6 em 2026-12-02;
+      depois dela só entrou esse arquivo de aceite, e os cinco testes que leem registros
+      de aceite passam.
+  head_commit: fe19fa7a1278513f23f9743794d00ba9c4d67b47
