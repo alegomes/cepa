@@ -3901,36 +3901,13 @@ items:
   why: 'Origem: feedback fb-20261122-4 (2026-11-22); BACKLOG.md § `cepa queue answer`
     diz que não fez nada e grava a dispensa sem commit (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
-    de 2026-12-02 19:06:44 UTC («1. sim»), e gravada pelo agente. O item voltou
-    de `blocked` para `pending`. Pergunta respondida: Os testes que já falhavam
-    antes deste item foram corrigidos e posso reaplicar o trabalho pronto? Recomendo
-    não: oito seguem falhando hoje. O que cada opção prometia: se sim, a correção
-    pronta é reaplicada e entra, porque a verificação completa já passa sem ela;
-    se não, a correção fica guardada à parte, sem gastar mais uma hora e meia de
-    verificação para ser desfeita de novo. O dono escolheu o "sim". Evidência anterior:
-    Resposta do dono em 2026-11-29: não: Os testes que já falhavam antes deste item
-    foram corrigidos e posso reaplicar o trabalho pronto? Recomendo não: oito seguem
-    falhando hoje. O dono manteve o item como estava (`blocked`). Evidência anterior:
-    Run until/2026-11-29-1053, tentativa 2 (volta 1 de 2), base 9c97ce72: nada reaplicado,
-    nenhum commit nesta branch. O código do item segue pronto em until/2026-11-29-1053-vermelho-answer-relata-dispensa-gravada
-    (dc823978 cepa-queue answer, fb01a287 teste, 9608a1f7 acceptance COMPLETE e
-    proof PROVEN; toca common/bin/cepa-queue, tests/test_cepa_plan_answer_waiver.py,
-    .claude/acceptance/answer-relata-dispensa-gravada.yaml, docs/proof/answer-relata-dispensa-gravada.yaml).
-    Nos dois builds do supervisor (3032s e 3078s, exit 1) tests/test_cepa_plan_answer_waiver.py
-    saiu ok; os vermelhos foram os mesmos alheios dos itens no-busy-wait-libera-monitor
-    e run-morta-fica-running: test_cepa_intent_subcommands, test_cepa_run_repeat_failed,
-    test_cepa_runs_without_pyyaml, test_cepa_until_decide, test_cepa_until_resume_on_answer,
-    test_doctor_origin_repo, test_gauntlet_workflow (node ausente na VM) e test_run_all_ignores_terminal_size
-    (TIMEOUT 900s). Esses mesmos testes já saíam exit 1 em 9c97ce72 com a árvore
-    limpa (conferido nesta run pelos outros dois itens). Fechar done daria a volta
-    2 de 2 vermelha (~1h40 de build) sem defeito do item. Nenhum item pendente da
-    fila cepa conserta esses testes. Quem resolve: o dono, pondo na frente da fila
-    o conserto dos testes já vermelhos e instalando node na VM; depois é git cherry-pick
-    dos 3 commits da lateral.'
+  evidence: O dono respondeu sim em 2026-12-02. O código do item entrou no main
+    em 1bc1908f, reaplicado da lateral until/2026-11-29-1053-vermelho-answer-relata-dispensa-gravada.
+    A verificação completa (tests/run-all.sh) passou inteira em c2164470 em 2026-12-02,
+    com os testes antes vermelhos já consertados no main.
   sem_epic: true
   decisions:
   - texto: 'Item entregue sem rota aberta, mas com dispensa proposta: o answer continua
@@ -3941,7 +3918,12 @@ items:
   - texto: a verificação completa continua vermelha por testes alheios ao item;
       reaplicar os 3 commits da lateral só depois que ela passar
     aberta_em: '2026-11-29'
-    resolvida_em: null
+    resolvida_em: '2026-12-02'
+    como: O dono respondeu sim em 2026-12-02. O código do item entrou no main em
+      1bc1908f, reaplicado da lateral until/2026-11-29-1053-vermelho-answer-relata-dispensa-gravada.
+      A verificação completa (tests/run-all.sh) passou inteira em c2164470 em 2026-12-02,
+      com os testes antes vermelhos já consertados no main.
+  head_commit: ecbe0a5554e61434dc4eb65f965b09648d95cf60
 - id: fim-da-run-legivel-sem-print
   title: O fim de uma run só fica legível depois que o dono manda print para o modelo
     traduzir
