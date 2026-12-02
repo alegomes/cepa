@@ -79,7 +79,9 @@ if [ "$#" -gt 0 ]; then
       case "$t" in *"$termo"*) selecionados+=("$t"); break ;; esac
     done
   done
-  [ "${#selecionados[@]:-0}" -eq 0 ] && { echo "nenhum teste casa: $*"; exit 2; }
+  # `${#arr[@]:-0}` é "bad substitution" no bash 5 (Linux): a linha morria, o
+  # filtro não valia e a "repetição só dos que falharam" rodava a suíte inteira.
+  [ "${#selecionados[@]}" -eq 0 ] && { echo "nenhum teste casa: $*"; exit 2; }
   todos=("${selecionados[@]}")
   echo "filtro: $* → ${#todos[@]} arquivo(s)"
 fi

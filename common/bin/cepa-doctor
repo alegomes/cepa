@@ -251,8 +251,9 @@ def check_plugins(settings, rec=None):
         cand = (rec or {}).get(key)
         if not isinstance(cand, str) or not cand:
             continue
-        # Path.is_dir() already answers False for an over-long or NUL-bearing path.
-        if Path(cand).is_dir():
+        # os.path.isdir answers False for an over-long or NUL-bearing path;
+        # Path.is_dir() raises ENAMETOOLONG on Python 3.12 (Linux).
+        if os.path.isdir(cand):
             origin = Path(cand)
             break
     if origin is None and repo.resolve() != live.resolve():

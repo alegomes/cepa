@@ -44,7 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import (  # noqa: E402
     CEPA_UNTIL, FAILURES, check, fake_claude, item, ledger_of, build_repo)
 from test_cepa_until_decide import (  # noqa: E402
-    env_do_run, load_module, on_tty, plan_of)
+    AT_THE_PROMPT, env_do_run, load_module, on_tty, plan_of)
 
 # a1 blocks with a question on its first attempt; once the owner's answer is in
 # its evidence, it closes. a2 always closes.
@@ -204,7 +204,7 @@ def test_nobody_answers_closes_and_the_end_does_not_wait_again():
 def test_terminal_closing_the_input_closes_the_run():
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, [item("a1"), item("a2")])
-        rc, out, _seen = silent_run(tmp, root, inputs=[("[y] yes", b"\x04")])
+        rc, out, _seen = silent_run(tmp, root, inputs=[(AT_THE_PROMPT, b"\x04")])
         check("o run sai 0", rc == 0, out[-2000:])
         check("diz que a entrada fechou",
               "the terminal closed the input" in out, out[-2000:])

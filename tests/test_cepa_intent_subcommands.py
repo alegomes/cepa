@@ -254,8 +254,9 @@ check("texto posicional fora de `remind` é recusado com a mensagem certa",
       in p.stderr and intent_file(r) == before, p.stderr)
 p = cepa(r, "bogus")
 check("ação inválida lista todas as ações aceitas",
+      # argparse quotes each choice up to Python 3.12.7 and stopped after: both pass.
       p.returncode == 2 and "choose from write, show, continue, state, close, remind, "
-      "reminders, step, edit" in p.stderr, p.stderr)
+      "reminders, step, edit" in p.stderr.replace("'", ""), p.stderr)
 
 OK, USAGE = "ok", "invalid usage, not a git repo, or a writer rule refused (nothing written)"
 NONE = "no intent recorded in this worktree"

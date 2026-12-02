@@ -171,10 +171,30 @@ def answer_auto_land_prompt(fd, seen, text, inputs):
     default (Enter, no); one that lists the prompt in `inputs` answers it itself.
     Returns the new `seen`."""
     if (not seen and AUTO_LAND_PROMPT in text
-            and not any(AUTO_LAND_PROMPT in t for t, _ in inputs)):
+            and not any(isinstance(t, str) and AUTO_LAND_PROMPT in t
+                        for t, _ in inputs)):
         os.write(fd, b"\n")
         return True
     return seen
+
+
+# The prompt of a question card, already drawn under its menu. A byte that must be
+# read AT the prompt (Ctrl-D) waits for this, not for the menu text: on Linux a
+# Ctrl-D typed before the prompt lands in the canonical line buffer and is lost
+# when the prompt takes the terminal, so the question reads an empty line
+# ("later") instead of EOF. `▸` alone will not do: the run log draws it too.
+AT_THE_PROMPT = re.compile(r"\[q\] quit.*?▸ ", re.S)
+
+
+def _shown(trigger, text):
+    """A trigger is an excerpt or a compiled pattern."""
+    return bool(trigger.search(text)) if hasattr(trigger, "search") else trigger in text
+
+
+def _consume(trigger, text):
+    if hasattr(trigger, "search"):
+        return trigger.sub(lambda m: f"<{m.group(0)}>", text, count=1)
+    return text.replace(trigger, f"<{trigger}>", 1)
 
 
 def on_tty(cmd, cwd, inputs=(), env=None, timeout=120):
@@ -198,10 +218,10 @@ def on_tty(cmd, cwd, inputs=(), env=None, timeout=120):
                 break
             out_text += datum.decode(errors="replace")
         auto_seen = answer_auto_land_prompt(fd, auto_seen, out_text, inputs)
-        while queue and queue[0][0] in out_text:
+        while queue and _shown(queue[0][0], out_text):
             trigger, reply = queue.pop(0)
             # Consumes the trigger so the next equal question does not match on it.
-            out_text = out_text.replace(trigger, f"<{trigger}>", 1)
+            out_text = _consume(trigger, out_text)
             if reply is None:  # the trigger was seen; the test sends nothing
                 continue
             if isinstance(reply, str):
@@ -2249,7 +2269,7 @@ def test_launch_asks_every_owner_item_not_only_the_first():
 
 def test_launch_interrupt_at_the_question_prints_one_line_and_carries_on():
     for name, byte in (("Ctrl-C", "\x03"), ("EOF", "\x04")):
-        rc, out, events, items = _launch_on_tty([("[w] I write the answer", byte)])
+        rc, out, events, items = _launch_on_tty([(AT_THE_PROMPT, byte)])
         check(f"{name}: exits 0", rc == 0, out[-1500:])
         check(f"{name}: prints the interrupted line", "questions interrupted" in out,
               out[-1500:])

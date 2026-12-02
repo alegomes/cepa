@@ -611,7 +611,10 @@ def cs6(tmp, shim, real):
                    tmp, real)
     if r.returncode == 0:
         check("CS-6 guard: the real interpreter has PyYAML installed "
-              "(no PYTHONPATH)", "site-packages" in r.stdout, r.stdout + r.stderr)
+              "(no PYTHONPATH)",
+              # Debian/Ubuntu install it under dist-packages
+              "site-packages" in r.stdout or "dist-packages" in r.stdout,
+              r.stdout + r.stderr)
     else:
         # This file needs no PyYAML: on a machine without it the "installed
         # PyYAML loses" precedence is simply not exercised. The [real] cases
