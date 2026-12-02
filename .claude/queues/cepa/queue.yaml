@@ -3966,32 +3966,157 @@ items:
   why: 'Origem: feedback fb-20261123-1 (2026-11-23); BACKLOG.md § O fim de uma run
     só fica legível depois que o dono manda print para o modelo traduzir (ainda
     não priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Run until/2026-12-01-1625, tentativa 2 (volta 1 de 2), base 22189ef7:
+    nada reaplicado, nenhum commit nesta branch. O código do item segue pronto em
+    until/2026-12-01-1625-vermelho-fim-da-run-legivel-sem-print (6056e487, 2c2db478,
+    c98740ee código+teste; cd652f8f acceptance COMPLETE e proof PROVEN; toca common/bin/cepa-run,
+    common/commands/run-review.md, docs/cepa-until.md, tests/test_cepa_run_end_readable.py,
+    tests/test_cepa_until_final_report.py, BACKLOG.md). Os dois builds do supervisor
+    (tests/run-all.sh, 3544s e 3665s, exit 1) não acusaram nenhum teste do item:
+    os vermelhos foram test_cepa_intent_subcommands, test_cepa_plan_answer_waiver,
+    test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml, test_cepa_until_decide,
+    test_doctor_origin_repo, test_gauntlet_workflow (node ausente na VM), test_run_all_ignores_terminal_size
+    (TIMEOUT 900s) e, só no 2o build, test_cepa_until_resume_on_answer. Conferido
+    nesta tentativa em 22189ef7 com a árvore limpa, antes de qualquer mudança: os
+    oito primeiros da lista mais test_cepa_until_resume_on_answer (todos menos o
+    de TIMEOUT, não re-rodado) saem exit 1, com as mesmas mensagens de FAIL do build
+    (saídas em /tmp/fdr/base-*.txt). São os mesmos vermelhos alheios que travaram
+    run-morta-fica-running, no-busy-wait-libera-monitor e answer-relata-dispensa-gravada.
+    Fechar done daria a volta 2 de 2 vermelha (mais ~2h de build) sem defeito do
+    item. Nenhum item pendente da fila cepa conserta esses testes. Quem resolve:
+    o dono, pondo na frente da fila o conserto dos testes já vermelhos e instalando
+    node na VM; depois é git cherry-pick dos 4 commits da lateral.'
   sem_epic: true
+  decisions:
+  - texto: O painel final agora mostra a pergunta de todos os itens que esperam
+      o dono, e não só dos cinco primeiros; com muitos itens o painel fica mais
+      longo.
+    commit: 2c2db4784896c642fa6d9f53c86d9bdf70bd669c
+  pendencias:
+  - texto: a verificação completa do projeto continua vermelha por nove testes alheios
+      ao item; enquanto isso, o trabalho pronto não entra
+    aberta_em: '2026-12-01'
+    resolvida_em: null
+  owner_question: 'Os testes que já falhavam antes deste item foram corrigidos e
+    posso reaplicar o trabalho pronto? Recomendo não: nove seguem falhando hoje'
+  owner_summary:
+    pedido: fazer o fechamento de uma rodada mostrar cada pendência inteira, com
+      o que fazer e o comando, sem precisar de print
+    pronto: a mudança está escrita, testada e aprovada nas duas conferências, guardada
+      à parte desde hoje
+    impede: a verificação completa do projeto já falha antes desta mudança, por
+      nove testes alheios, e a rodada desfaz qualquer entrega enquanto ela não passar
+    se_sim: a mudança pronta é reaplicada e entra, porque a verificação completa
+      já passa sem ela
+    se_nao: a mudança fica guardada à parte, sem gastar mais duas horas de verificação
+      para ser desfeita de novo
 - id: review-md-depois-do-auto-land
   title: O `.review.md` pede o merge que o `--auto-land` já fez
   why: 'Origem: feedback fb-20261123-3 (2026-11-23); BACKLOG.md § O `.review.md`
     pede o merge que o `--auto-land` já fez (ainda não priorizado: entrou no fim
     da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Run until/2026-12-01-1625, tentativa 2 (volta 1 de 2), base 22189ef7:
+    nada reaplicado, nenhum commit nesta branch. O código do item segue pronto em
+    until/2026-12-01-1625-vermelho-review-md-depois-do-auto-land (4587bc0f e ff982c93
+    código+teste; 47658b9e acceptance COMPLETE e proof PROVEN com head_commit ff982c93;
+    toca common/bin/cepa-run, docs/cepa-until.md, tests/test_cepa_until_review_after_auto_land.py,
+    BACKLOG.md). Segue a escolha do dono na largada (pre-read): anotar o merge feito
+    no .review.md, sem gerar de novo (note_auto_landed põe a nota sob o primeiro
+    título, depois do auto_land e antes do commit dos registros). Nos dois builds
+    do supervisor (tests/run-all.sh, 3728s e 3636s, exit 1) tests/test_cepa_until_review_after_auto_land.py
+    saiu ok (5s); os 8 vermelhos foram alheios: test_cepa_intent_subcommands, test_cepa_plan_answer_waiver,
+    test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml, test_cepa_until_decide,
+    test_doctor_origin_repo, test_gauntlet_workflow (node ausente na VM), test_run_all_ignores_terminal_size
+    (TIMEOUT 900s). Conferido nesta tentativa em 22189ef7 com a árvore limpa, antes
+    de qualquer mudança: os sete primeiros saem exit 1 (saídas em /tmp/rmd/base-*.txt);
+    o de TIMEOUT não foi re-rodado. São os mesmos vermelhos que travaram run-morta-fica-running,
+    no-busy-wait-libera-monitor, answer-relata-dispensa-gravada e fim-da-run-legivel-sem-print.
+    Fechar done daria a volta 2 de 2 vermelha (mais ~2h de build) sem defeito do
+    item. Nenhum item pendente da fila cepa conserta esses testes. Quem resolve:
+    o dono, pondo na frente da fila o conserto dos testes já vermelhos e instalando
+    node na VM; depois é git cherry-pick dos 3 commits da lateral.'
   sem_epic: true
+  decisions:
+  - texto: A nota do merge entra logo abaixo do primeiro título do relatório, só
+      quando o relatório existe e a rodada consta como juntada; sem relatório, nada
+      é criado
+    commit: 47658b9e14b9024dfc27d71f349768e8b23c4005
+  pendencias:
+  - texto: a verificação completa segue vermelha por oito testes alheios ao item;
+      o trabalho pronto espera à parte
+    aberta_em: '2026-12-01'
+    resolvida_em: null
+  owner_question: 'Os testes que já falhavam antes deste item foram corrigidos e
+    posso reaplicar o trabalho pronto? Recomendo não: oito seguem falhando hoje'
+  owner_summary:
+    pedido: fazer o relatório de fechamento registrar o merge automático já feito,
+      em vez de pedir esse merge ao dono
+    pronto: a mudança está escrita, testada e aprovada nas duas conferências, guardada
+      à parte desde hoje; ela anota o merge no relatório, sem gerar de novo, como
+      você escolheu
+    impede: a verificação completa do projeto já falha antes desta mudança, por
+      oito testes alheios, e a rodada desfaz qualquer entrega enquanto ela não passar
+    se_sim: a mudança pronta é reaplicada e entra, porque a verificação completa
+      já passa sem ela
+    se_nao: a mudança fica guardada à parte, sem gastar mais duas horas de verificação
+      para ser desfeita de novo
 - id: digest-run-all-le-cada-fila
   title: '`cepa run digest` lê `queues/all/queue.yaml` numa run de todas as filas
     e dá todo item como sumido'
   why: 'Origem: feedback fb-20261123-4 (2026-11-23); BACKLOG.md § `cepa run digest`
     lê `queues/all/queue.yaml` numa run de todas as filas e dá todo item como sumido
     (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Run until/2026-12-01-1625, tentativa 2 (volta 1 de 2), base 22189ef7:
+    nada reaplicado, nenhum commit nesta branch. O código do item segue pronto em
+    until/2026-12-01-1625-vermelho-digest-run-all-le-cada-fila (28bd3f84 e d0dd6747
+    código, 3fe1462a testes, be7f0f83 backlog + acceptance e proof; toca common/bin/_run_digest.py,
+    tests/test_cepa_until_digest.py, BACKLOG.md, docs/proof e .claude/acceptance
+    do item). Nos dois builds do supervisor (tests/run-all.sh, 4723s e 3604s, exit
+    1) tests/test_cepa_until_digest.py saiu ok; os 9 vermelhos foram alheios: test_cepa_intent_subcommands,
+    test_cepa_plan_answer_waiver, test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml,
+    test_cepa_until_decide, test_cepa_until_resume_on_answer, test_doctor_origin_repo,
+    test_gauntlet_workflow (node ausente na VM), test_run_all_ignores_terminal_size
+    (TIMEOUT 900s). Conferido nesta tentativa em 22189ef7 com a árvore limpa, antes
+    de qualquer mudança: os oito primeiros saem exit 1 (saídas em /tmp/base-red/*.out);
+    o de TIMEOUT não foi re-rodado. São os mesmos vermelhos que travaram fim-da-run-legivel-sem-print
+    e review-md-depois-do-auto-land nesta mesma run. Fechar done daria a volta 2
+    de 2 vermelha (mais ~2h de build) sem defeito do item. Quem resolve: o dono,
+    pondo na frente da fila o conserto dos testes já vermelhos e instalando node
+    na VM; depois é git cherry-pick dos 4 commits da lateral.'
   sem_epic: true
+  decisions:
+  - texto: 'No resumo de uma run de todas as filas, cada item aparece como fila/id;
+      a dispensa proposta que não diz a fila aparece em todo item com aquele id;
+      e a run sem nenhum item iniciado diz ''nenhum item tocado: nenhuma fila lida''
+      em vez de citar um arquivo de fila.'
+    commit: d0dd6747fa40fe0bf7d458fd2a7f7e9716dc5f84
+  pendencias:
+  - texto: a verificação completa segue vermelha por nove testes alheios ao item;
+      o trabalho pronto espera à parte
+    aberta_em: '2026-12-02'
+    resolvida_em: null
+  owner_question: Os nove testes que já falhavam foram consertados e posso reaplicar
+    a mudança pronta? Recomendo sim só depois do conserto.
+  owner_summary:
+    pedido: fazer o resumo de uma rodada de todas as filas procurar cada item na
+      fila dele, em vez de dar todos como sumidos
+    pronto: a mudança está escrita, testada e aprovada nas duas conferências, guardada
+      à parte desde ontem
+    impede: a verificação completa do projeto já falha antes desta mudança, por
+      nove testes alheios, e a rodada desfaz qualquer entrega enquanto ela não passar
+    se_sim: a mudança pronta é reaplicada e entra, porque a verificação completa
+      já passa sem ela
+    se_nao: a mudança fica guardada à parte, sem gastar mais duas horas de verificação
+      para ser desfeita de novo
 - id: retorno-vermelho-fecha-rota
   title: Retorno vermelho deixa aberta a rota humana do item entregue e o item seguinte
     fica fora do lote
