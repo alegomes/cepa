@@ -3796,14 +3796,22 @@ items:
   why: 'Origem: feedback fb-20261122-2 (2026-11-22); BACKLOG.md § Uma run que morre
     continua `running` no estado e `cepa run pending` não a lista (ainda não priorizado:
     entrou no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-11-29: não: Os testes que já falhavam antes
-    deste item foram corrigidos e posso reaplicar o trabalho pronto? Recomendo não:
-    seis seguem falhando hoje. O dono manteve o item como estava (`blocked`). Evidência
-    anterior: Run until/2026-11-29-1053, base 9c97ce72: nada reaplicado, nenhum
-    commit nesta branch. O código do item segue pronto em until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2
+  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
+    de 2026-12-02 19:06:44 UTC («1. sim»), e gravada pelo agente. O item voltou
+    de `blocked` para `pending`. Pergunta respondida: Os testes que já falhavam
+    antes deste item foram corrigidos e posso reaplicar o trabalho pronto? Recomendo
+    não: seis seguem falhando hoje. O que cada opção prometia: se sim, a correção
+    pronta é reaplicada e entra, porque a verificação completa já passa sem ela;
+    se não, a correção fica guardada à parte, sem gastar mais uma hora de verificação
+    para ser desfeita de novo. O dono escolheu o "sim". Evidência anterior: Resposta
+    do dono em 2026-11-29: não: Os testes que já falhavam antes deste item foram
+    corrigidos e posso reaplicar o trabalho pronto? Recomendo não: seis seguem falhando
+    hoje. O dono manteve o item como estava (`blocked`). Evidência anterior: Run
+    until/2026-11-29-1053, base 9c97ce72: nada reaplicado, nenhum commit nesta branch.
+    O código do item segue pronto em until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2
     (4a6a78e5, 2df91425, b5373103; acceptance COMPLETE e proof PROVEN gravados em
     b5373103; toca common/bin/cepa-run, common/bin/cepa-doctor, tests/test_cepa_until_dead_supervisor.py).
     Condição de fora inalterada: entre 9fea05e4 e 9c97ce72 só há commits de fila,
@@ -3830,20 +3838,6 @@ items:
       onde o PyYAML está instalado nesta máquina'
     aberta_em: '2026-11-27'
     resolvida_em: null
-  owner_question: 'Os testes que já falhavam antes deste item foram corrigidos e
-    posso reaplicar o trabalho pronto? Recomendo não: seis seguem falhando hoje'
-  owner_summary:
-    pedido: fazer a lista de rodadas pendentes mostrar como morta a rodada cujo
-      processo sumiu, com o comando para fechá-la
-    pronto: a correção está escrita, testada e aprovada nas duas conferências, guardada
-      à parte desde 27/11
-    impede: 'a verificação completa do projeto já falha antes desta correção: seis
-      testes alheios seguem falhando hoje, e a rodada desfaz qualquer entrega enquanto
-      ela não passar'
-    se_sim: a correção pronta é reaplicada e entra, porque a verificação completa
-      já passa sem ela
-    se_nao: a correção fica guardada à parte, sem gastar mais uma hora de verificação
-      para ser desfeita de novo
 - id: no-busy-wait-libera-monitor
   title: '`no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa
     para esperar'
