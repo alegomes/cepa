@@ -26,12 +26,20 @@ items:
     em exatamente um `--name`, com valor `bar`, e `cepa` no checkout principal (branch
     `main`) resulta em argumentos sem `--name`. Hoje o primeiro caso falha: os argumentos
     não têm `--name`.'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'Behavior already shipped in 464dbb7 (common/bin/cepa run_claude injects
-    --name <slice> on session/*, owner -n/--name wins, none outside session/*).
-    tests/test_cepa_session_name.py: 8 ok, exit 0 on HEAD. Acceptance .claude/acceptance/sessao-com-nome-CS-1.yaml
+  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
+    de 2026-12-02 22:33:38 UTC («1. sim»), e gravada pelo agente. O item voltou
+    de `blocked` para `pending`. Pergunta respondida: A mudança já funciona; o que
+    falha são testes de outras partes. Abro um item para consertá-los e devolvo
+    este depois? Recomendo sim. O que cada opção prometia: se sim, os testes quebrados
+    de outras partes viram um item próprio, e este volta para a fila para fechar
+    quando a bateria ficar verde; se não, este item fica parado até alguém consertar
+    a bateria por outro caminho. O dono escolheu o "sim". Evidência anterior: Behavior
+    already shipped in 464dbb7 (common/bin/cepa run_claude injects --name <slice>
+    on session/*, owner -n/--name wins, none outside session/*). tests/test_cepa_session_name.py:
+    8 ok, exit 0 on HEAD. Acceptance .claude/acceptance/sessao-com-nome-CS-1.yaml
     COMPLETE, cherry-picked as 810585b4 on until/2026-11-29-2014. No code diff,
     so proof-reviewer has nothing to perturb (proof for 464dbb7 is docs/proof/agents-do-herdr-mesmo-nome-por-sessao.yaml).
     Not re-closed done: return 1 went red in tests/run-all.sh with failures unrelated
@@ -54,13 +62,3 @@ items:
       teste falham, dois por falta de programa na máquina'
     aberta_em: '2026-11-29'
     resolvida_em: null
-  owner_question: A mudança já funciona; o que falha são testes de outras partes.
-    Abro um item para consertá-los e devolvo este depois? Recomendo sim
-  owner_summary:
-    pedido: a sessão aberta numa fatia de trabalho já nasce com o nome dessa fatia
-    pronto: isso já funciona e o teste que prova os três casos passa
-    impede: a bateria completa de testes já falha em outras partes do sistema, sem
-      relação com este item, então o item não pode ser aceito como pronto
-    se_sim: os testes quebrados de outras partes viram um item próprio, e este volta
-      para a fila para fechar quando a bateria ficar verde
-    se_nao: este item fica parado até alguém consertar a bateria por outro caminho
