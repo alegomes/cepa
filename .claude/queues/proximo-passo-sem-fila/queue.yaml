@@ -25,9 +25,37 @@ items:
     1 de `cepa plan propose` tem como fonte o Epic, traz "(recomendado)" e o comando
     dela é `/common:queue <nome> --from-epic <arquivo> --cycle 2`; hoje o subcomando
     não existe e o `cepa-plan` sai com erro de uso.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-02-2315: e2f6eda1 (subcomando propose
+    em common/bin/cepa-queue + tests/test_cepa_queue_propose_epic_cycle.py), fac7ea31
+    (artefatos). pair-reviewer: OK-WITH-NOTES, notas de teste aplicadas antes do
+    commit. completion-auditor: COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-1.yaml).
+    proof-reviewer: PROVEN, 13/13 perturbações vermelhas, 1 sobrevivente equivalente
+    (docs/proof/proximo-passo-sem-fila-CS-1.yaml); vermelho em cd94e20a (propose
+    não existia). Saída de epics (texto, --brief, --json) comparada byte a byte
+    com a base: igual. Testes rodados: o novo, test_epic_where, test_cepa_plan_from_epic,
+    test_cepa_help_layout, test_cepa_queue_batch_rename, todos verdes. Suíte completa
+    NÃO rodada aqui: é do supervisor. Fora deste item (CS-2..CS-12): outras fontes,
+    rodapé 0) Outra coisa, --detail, whatnext.md.'
+  head_commit: fac7ea3117be41f2a602a129414663e510a57bcf
+  decisions:
+  - texto: 'O subcomando nasceu como cepa queue propose, não cepa plan propose:
+      o programa foi renomeado e a especificação manda usar o nome vigente'
+    commit: e2f6eda1dc2e6bd061e7dc7d1a87edd01d2b5fa0
+  - texto: 'Epic que ainda não está pronto (rascunho ou com pergunta em aberto)
+      não aparece no menu, sem aviso: o comando de montar a fila seria recusado'
+    commit: e2f6eda1dc2e6bd061e7dc7d1a87edd01d2b5fa0
+  - texto: Ciclos sem fila mais adiante no mesmo Epic também viram opção, depois
+      do primeiro; só a opção 1 leva (recomendado)
+    commit: e2f6eda1dc2e6bd061e7dc7d1a87edd01d2b5fa0
+  - texto: Sem nenhum candidato o comando sai com código 0 e uma linha provisória
+      (nenhum candidato a próximo passo encontrado); o texto final é do CS-7
+    commit: e2f6eda1dc2e6bd061e7dc7d1a87edd01d2b5fa0
+  - texto: 'Na ajuda, propose ficou no grupo dos subcomandos usados pelos comandos,
+      não no grupo do dono: o dono chega ao menu pelo /common:whatnext'
+    commit: e2f6eda1dc2e6bd061e7dc7d1a87edd01d2b5fa0
 - id: CS-2
   title: 'a ordem das opções segue as fontes: Epic, especificação pronta, meta gravada,
     descartados, cards soltos, BACKLOG'
