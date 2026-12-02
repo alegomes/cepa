@@ -3796,36 +3796,13 @@ items:
   why: 'Origem: feedback fb-20261122-2 (2026-11-22); BACKLOG.md § Uma run que morre
     continua `running` no estado e `cepa run pending` não a lista (ainda não priorizado:
     entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
-    de 2026-12-02 19:06:44 UTC («1. sim»), e gravada pelo agente. O item voltou
-    de `blocked` para `pending`. Pergunta respondida: Os testes que já falhavam
-    antes deste item foram corrigidos e posso reaplicar o trabalho pronto? Recomendo
-    não: seis seguem falhando hoje. O que cada opção prometia: se sim, a correção
-    pronta é reaplicada e entra, porque a verificação completa já passa sem ela;
-    se não, a correção fica guardada à parte, sem gastar mais uma hora de verificação
-    para ser desfeita de novo. O dono escolheu o "sim". Evidência anterior: Resposta
-    do dono em 2026-11-29: não: Os testes que já falhavam antes deste item foram
-    corrigidos e posso reaplicar o trabalho pronto? Recomendo não: seis seguem falhando
-    hoje. O dono manteve o item como estava (`blocked`). Evidência anterior: Run
-    until/2026-11-29-1053, base 9c97ce72: nada reaplicado, nenhum commit nesta branch.
-    O código do item segue pronto em until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2
-    (4a6a78e5, 2df91425, b5373103; acceptance COMPLETE e proof PROVEN gravados em
-    b5373103; toca common/bin/cepa-run, common/bin/cepa-doctor, tests/test_cepa_until_dead_supervisor.py).
-    Condição de fora inalterada: entre 9fea05e4 e 9c97ce72 só há commits de fila,
-    nenhum de código. Rodei em 9c97ce72, antes de qualquer mudança, seis dos testes
-    que derrubaram os 8 builds da run 2026-11-27-2015 e os seis saíram exit 1: test_cepa_intent_subcommands,
-    test_cepa_run_repeat_failed, test_cepa_runs_without_pyyaml, test_doctor_origin_repo,
-    test_gauntlet_workflow (which node vazio), test_cepa_plan_answer_waiver (este
-    fica verde com o item answer-relata-dispensa-gravada). test_run_all_ignores_terminal_size
-    (timeout 900s) não foi re-rodado. O verify do supervisor é tests/run-all.sh
-    com auto_land: fechar done daria a terceira volta vermelha (as duas anteriores
-    custaram 3318s+4179s de build) sem defeito do item. Nenhum item da fila cepa
-    conserta esses testes. Pendência 1 segue aberta: os testes continuam vermelhos.
-    Quem resolve: o dono, pondo na frente da fila o conserto dos testes já vermelhos
-    (e instalando node na VM); depois é git cherry-pick dos 3 commits da lateral.'
+  evidence: O dono respondeu sim em 2026-12-02. Os 3 commits da lateral until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2
+    foram reaplicados no main (bb1d567d código, 204ce633 testes, 4d719f7a aceite
+    e prova). A verificação completa (tests/run-all.sh) passou inteira em c2164470
+    em 2026-12-02, com os testes antes vermelhos já consertados no main.
   sem_epic: true
   decisions:
   - texto: Um run morto sem nenhum commit é fechado por close-dead removendo a worktree
@@ -3837,7 +3814,12 @@ items:
       completa vermelha: o que repete só os arquivos que falharam e o que confere
       onde o PyYAML está instalado nesta máquina'
     aberta_em: '2026-11-27'
-    resolvida_em: null
+    resolvida_em: '2026-12-02'
+    como: O dono respondeu sim em 2026-12-02. Os 3 commits da lateral until/2026-11-27-2015-vermelho-cepa-run-morta-fica-running-v2
+      foram reaplicados no main (bb1d567d código, 204ce633 testes, 4d719f7a aceite
+      e prova). A verificação completa (tests/run-all.sh) passou inteira em c2164470
+      em 2026-12-02, com os testes antes vermelhos já consertados no main.
+  head_commit: 3ac0d3291493b2389b65b44f4668645a3387f9ca
 - id: no-busy-wait-libera-monitor
   title: '`no-busy-wait` barra o laço `until` do Monitor, que é a ferramenta certa
     para esperar'
