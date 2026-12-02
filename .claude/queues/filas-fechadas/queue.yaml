@@ -154,18 +154,13 @@ items:
     a mesma linha única para `recente` e nenhum bloco "fila fechada: tudo concluído
     ou descartado". Hoje `status` lista os nomes misturados e `ready` imprime um
     bloco por fila fechada.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-02: sim. Dada no chat, na mensagem do dono
-    de 2026-12-02 21:06:52 UTC («1. sim»), e gravada pelo agente. O item voltou
-    de `blocked` para `pending`. Evidência anterior: This is return 2 of 2: the
-    item closed `done`, but the full build of the run branch (`tests/run-all.sh`)
-    exited 1, and the 2nd build exited 1. Output in the `.log` of run 2026-11-27-2015.
-    The commits of every attempt are in `until/2026-11-27-2015-vermelho-filas-fechadas-CS-4-v2`
-    and the run branch went back to 9fea05e431. Marked `blocked`: the item already
-    came back with the note and went red again. The card in Jira may have moved
-    to Review before the build — check it.'
+  evidence: O dono respondeu sim em 2026-12-02 à reaplicação do trabalho guardado.
+    Os commits da lateral until/2026-11-27-2015-vermelho-filas-fechadas-CS-4-v2
+    foram reaplicados no main sem conflito; common foi para 3.6.6. A verificação
+    completa (tests/run-all.sh) passou inteira em 7925eec6 em 2026-12-02.
   decisions:
   - texto: Fila fechada que ainda espera o dono (tarefa sobrando, rota respondida
       'não', ponto aberto) continua entre as abertas, com o bloco dela no ready;
@@ -190,6 +185,7 @@ items:
   - texto: sem nome, a listagem de filas abre direto a única fila com trabalho aberto;
       as fechadas não contam
     commit: 1af3a8d7fceca69959de1952d6404c9c820899c2
+  head_commit: 78a43f95b322ea11891af1bd0030a3fee926a014
 - id: CS-5
   title: nomear uma fila arquivada num comando de leitura mostra a fila
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
