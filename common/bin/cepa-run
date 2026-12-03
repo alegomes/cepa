@@ -925,9 +925,10 @@ def all_queues_launch(a, repo, now, deadline):
     total = sum(len(q["prontos"]) for q in with_ready)
     lbl = lambda r: SCREEN.c("cinza", r)  # noqa: E731
     print(SCREEN.c("negrito", "cepa-run") + " · " + SCREEN.c("ciano", "--all")
-          + f" · {repo.name} · until "
-          + SCREEN.c("negrito", deadline.strftime('%d/%m %H:%M'))
-          + f" ({human(deadline - now)})")
+          + f" · {repo.name} · "
+          + (SCREEN.c("negrito", "no deadline") if deadline is None else
+             "until " + SCREEN.c("negrito", deadline.strftime('%d/%m %H:%M'))
+             + f" ({human(deadline - now)})"))
     print(lbl("  plan   : ") + f"{total} ready item(s) in {len(with_ready)} of "
           f"{len(queues)} queue(s), queue by queue in `cepa queue ready` order")
     print(lbl("  item   : ") + "each one runs as `/common:queue-run <queue> --max 1` "
@@ -8130,8 +8131,8 @@ def _main(argv=None):
         return cmd_decide(argv[1:])
     ap = _clihelp.Parser(
         prog="cepa run",
-        usage="cepa run <queue> (--for DURATION | --until HH:MM) [options]\n"
-              "       cepa run --all (--for DURATION | --until HH:MM) --dry-run\n"
+        usage="cepa run <queue> (--for DURATION | --until HH:MM | --to-the-end) [options]\n"
+              "       cepa run --all (--for DURATION | --until HH:MM | --to-the-end) --dry-run\n"
               "       cepa run <subcommand> ...",
         description=(
             "One item per subprocess: each item starts a fresh `claude -p`\n"
@@ -8155,6 +8156,9 @@ def _main(argv=None):
         examples=[
             ("cepa run wego --for 12h", "run the wego queue for 12 hours"),
             ("cepa run wego --until 07:00 --dry-run", "the run plan, nothing executed"),
+            ("cepa run wego --to-the-end --dry-run",
+             "the plan of a run with no deadline (ends when the queue has no "
+             "executable item)"),
             ("cepa run --all --for 8h --dry-run",
              "the ready items of every queue, in `cepa queue ready` order"),
             ("cepa run wego --for 8h --no-verify", "a repo without a build"),
@@ -8187,6 +8191,10 @@ def _main(argv=None):
                         help="how long to run (e.g. 12h, 90m)")
     window.add_argument("--until", dest="until_at", metavar="HH:MM",
                         help="what time to stop (the next HH:MM)")
+    window.add_argument("--to-the-end", action="store_true", dest="to_the_end",
+                        help="runs with no deadline, until the queue has no "
+                             "executable item. For now only with --dry-run "
+                             "(spec run-ate-esgotar-a-fila)")
     ap.add_argument("--repo", default=".", metavar="DIR",
                     help="repository root (default: the current directory)")
     ap.add_argument("--max-failures", "--max-falhas", type=int, default=DEFAULT_MAX_FAILURES,
@@ -8277,13 +8285,20 @@ def _main(argv=None):
               file=sys.stderr)
         return 2
 
+    if a.to_the_end and not a.dry:
+        print("cepa-run: --to-the-end runs only with --dry-run for now: the run "
+              "with no deadline itself is not built yet (spec "
+              "run-ate-esgotar-a-fila, CS-2)", file=sys.stderr)
+        return 2
+
     repo = Path(a.repo).resolve()
     now = datetime.now()
     launch_clock = time.monotonic()  # CS-13: the launch's seconds, up to `run_start`
 
     try:
-        deadline = (now + parse_duration(a.duration)) if a.duration \
-            else parse_until(a.until_at, now)
+        deadline = None if a.to_the_end else (
+            (now + parse_duration(a.duration)) if a.duration
+            else parse_until(a.until_at, now))
         reserve = parse_duration(a.min_reserve, "--min-reserve")
         slack = parse_duration(a.slack, "--slack")
     except ValueError as e:
@@ -8479,10 +8494,11 @@ def _main(argv=None):
     lbl = lambda r: SCREEN.c("cinza", r)  # noqa: E731
     print(SCREEN.c("negrito", "cepa-run") + " · queue "
           + SCREEN.c("ciano", "--all" if a.all_queues else str(qp.queue_name_of(data)))
-          + f" · {repo.name} · until "
-          + SCREEN.c("negrito", deadline.strftime('%d/%m %H:%M'))
-          + f" ({human(deadline - now)})")
-    if SCREEN.enabled:
+          + f" · {repo.name} · "
+          + (SCREEN.c("negrito", "no deadline") if deadline is None else
+             "until " + SCREEN.c("negrito", deadline.strftime('%d/%m %H:%M'))
+             + f" ({human(deadline - now)})"))
+    if SCREEN.enabled and deadline is not None:
         print(lbl("  window : ") + f"{now.strftime('%H:%M')} → "
               f"{deadline.strftime('%H:%M')}  " + SCREEN.bar(0.0, 24))
     print(lbl("  run    : ") + "works on " + SCREEN.c("ciano", f"`until/{run_id}`")
@@ -8491,11 +8507,17 @@ def _main(argv=None):
     print(lbl("  build  : ") + (SCREEN.c("ciano", verify) + " after each done "
                                 f"item ({verify_origin})" if verify else
                                 f"skipped ({verify_origin})"))
-    print(lbl("  stops  : ") + f"{a.max_failures} consecutive items with no progress (circuit breaker) · "
-          f"{a.max_blocked} consecutive `blocked` items (stuck queue) · "
-          f"{a.attempts_per_item} attempt(s) per item")
-    print(lbl("  time   : ") + f"no item starts with less than {human(reserve)} left; kills "
-          f"an item that runs {human(slack)} past the deadline")
+    if deadline is None:
+        # No deadline: the circuit breakers are off (spec run-ate-esgotar-a-fila).
+        print(lbl("  stops  : ") + f"{a.attempts_per_item} attempt(s) per item")
+        print(lbl("  time   : ") + "no deadline: the run ends when the queue "
+              "has no executable item")
+    else:
+        print(lbl("  stops  : ") + f"{a.max_failures} consecutive items with no progress (circuit breaker) · "
+              f"{a.max_blocked} consecutive `blocked` items (stuck queue) · "
+              f"{a.attempts_per_item} attempt(s) per item")
+        print(lbl("  time   : ") + f"no item starts with less than {human(reserve)} left; kills "
+              f"an item that runs {human(slack)} past the deadline")
     print(lbl("  permissions: ")
           + SCREEN.c("amarelo", "ASKS (will hang with nobody watching)" if a.with_permissions
                    else "--dangerously-skip-permissions ON"))
