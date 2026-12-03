@@ -93,6 +93,13 @@ of window went unused, and the item in flight lost its work. Two rules came out 
 If the wait does not fit in the window, the run stops (`limite-de-uso` or `cota-no-fim`)
 instead of starting an item that would be cut halfway.
 
+A run started with `--to-the-end` has no window, so it always waits for the 5h reset. On the
+account's **weekly** cap it does not wait (the reset is days away): it ends at once with the
+reason `limite-semanal`, the item stays `pending` and no blame is recorded. The cap counts as
+weekly when `claude` names the weekly window, announces a reset with a date before the hour
+("resets Nov 30, 4pm"), or the reset is more than 5h away. Runs with `--for` or `--until`
+keep `limite-de-uso` for this case.
+
 ## When it stops
 
 At the first of: deadline reached, no runnable item in the queue (`end-of-queue`, `blocked`,

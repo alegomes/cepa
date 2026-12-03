@@ -121,7 +121,9 @@ went unused, and the in-flight item lost what it had already done. Two rules:
     will probably be cut, records `cota_apertada` and carries on.
 
 If the ceiling was hit in the middle of an item and the wait for the reset doesn't fit in the window,
-the run stops (reason `limite-de-uso`): the item stays where it was.
+the run stops (reason `limite-de-uso`): the item stays where it was. A run with
+`--to-the-end` always waits for a 5h reset, but ends at once on the WEEKLY cap (reason
+`limite-semanal`): the weekly reset is days away and the run does not wait for it.
 
 ## Network drop
 
@@ -1156,6 +1158,38 @@ def usage_limit(output):
     m = LIMIT_RESET.search(text)
     reset = m.group(1).strip().rstrip(".") if m else None
     return True, reset, reset_time(text, datetime.now())
+
+
+WEEKLY_WORDS = re.compile(r"\bweekly\b|\bseven[- ]day\b|\b7[- ]day\b", re.I)
+# A reset with a date in front of the hour ("Nov 30, 4pm", "Mon 4pm", "30/11"): the 5h
+# window never announces one.
+DATED_RESET = re.compile(
+    r"^\W*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)"
+    r"[a-z]*\b|\d{1,2}\s+[a-z]{3}|\d{1,2}[/.-]\d{1,2}\b)", re.I)
+# The 5h window cannot reset later than this ahead of now.
+FIVE_HOUR_SPAN = timedelta(hours=5)
+
+
+def weekly_limit(output, reset, reset_at):
+    """True when the cap that cut this attempt (already read by `usage_limit` as
+    `reset`, `reset_at`) is the account's WEEKLY one. Any of: the structured
+    rejected `rate_limit_event` names a seven-day window in `rateLimitType`; the
+    limit phrase says "weekly"/"seven-day"; the reset text carries a date before the
+    hour; the parsed reset is more than 5h ahead (the 5h window never resets later)."""
+    for e in _json_objects(output or "", "rate_limit_event"):
+        info = e.get("rate_limit_info") or {}
+        if isinstance(info, dict) and info.get("status") == "rejected" \
+                and str(info.get("rateLimitType") or "").startswith("seven_day"):
+            return True
+    results = [e.get("result") for e in _json_objects(output or "", "result")
+               if isinstance(e.get("result"), str)]
+    text = results[-1] if results else (output or "")[-OUTPUT_TAIL:]
+    m = USAGE_LIMIT.search(text or "")
+    if m and WEEKLY_WORDS.search(m.group(0)):
+        return True
+    if reset and DATED_RESET.search(reset):
+        return True
+    return bool(reset_at and reset_at - datetime.now() > FIVE_HOUR_SPAN)
 
 
 def model_limit(output):
@@ -10020,12 +10054,18 @@ def _main(argv=None):
                 consecutive_waits += 1
                 wake_at = (reset_at + timedelta(seconds=RESET_MARGIN)
                           if reset_at else None)
-                fits = (wake_at is not None and wake_at > datetime.now()
+                # The weekly cap resets days away: the run with no deadline does not
+                # wait for it, it ends with its own reason. Runs with a deadline keep
+                # the old path (and the reason `limite-de-uso`).
+                weekly = (deadline is None and not capped
+                          and weekly_limit(output, reset, reset_at))
+                fits = (not weekly and wake_at is not None and wake_at > datetime.now()
                         and (deadline is None or deadline - wake_at >= reserve)
                         and consecutive_waits < MAX_CONSECUTIVE_WAITS)
                 log_event({"evento": "limite_de_uso", "id": ident, "reset": reset,
                           "reset_em": reset_at.isoformat() if reset_at else None,
-                          "espera": fits})
+                          "espera": fits,
+                          **({"semanal": True} if weekly else {})})
                 step((f"{capped.upper()} USAGE CAP" if capped else "ACCOUNT USAGE CAP")
                       + (f" · resets {reset}" if reset else "")
                       + " — not the item's fault")
@@ -10038,6 +10078,14 @@ def _main(argv=None):
                     wait_until(wake_at, on_tick=tick_wait)
                     last_reading, fresh_reading = None, False
                     continue
+                if weekly:
+                    end_reason = "limite-semanal"
+                    end_detail = (
+                        f"the account hit the weekly usage cap during {ident}; the run "
+                        "does not wait for a weekly reset"
+                        + (f" (`claude` said it resets {reset})" if reset else "")
+                        + ". The item stays where it was, with no blame recorded")
+                    break
                 end_reason = "limite-de-uso"
                 if consecutive_waits >= MAX_CONSECUTIVE_WAITS:
                     because = (f"this is time {consecutive_waits} in a row with no progress "
@@ -10488,7 +10536,7 @@ def _main(argv=None):
     # same ceiling. In those cases, and with nothing executed, it is left for by hand.
     if a.no_analysis or items == 0:
         return commit_records(ask_owner())
-    if end_reason == "limite-de-uso":
+    if end_reason in ("limite-de-uso", "limite-semanal"):
         print("   analysis: not run (the run stopped on the quota) — run "
               f"`/common:run-review {short_path(ledger, repo)}` once the quota "
               "is back")
