@@ -862,14 +862,14 @@ def _drops_then_done(drops):
             + allt.DONE_IN_ITS_QUEUE)
 
 
-def _network_run(args, drops=4, opens_in=3):
-    """Probe at a local port that starts listening `opens_in`s after launch.
-    Returns (timed_out, calls, status, events)."""
+def _network_run(args, drops=4, opens_in=3, interval="0.5"):
+    """Probe at a local port that starts listening `opens_in`s after launch,
+    probed every `interval` seconds. Returns (timed_out, calls, status, events)."""
     import test_cepa_until_network as net
     port = net.free_port()
     saved = {k: os.environ.get(k) for k in
              ("CEPA_RUN_NETWORK_PROBE", "CEPA_RUN_PROBE_INTERVAL")}
-    os.environ.update(net.environment(port, "0.5"))
+    os.environ.update(net.environment(port, interval))
     try:
         with tempfile.TemporaryDirectory() as tmp:
             root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
@@ -915,6 +915,23 @@ def test_no_deadline_four_network_drops_in_a_row_resume_the_same_item():
           and all(d.get("pausa_seg") for d in drops[2:]), str(drops))
     check("...run_end.quedas_de_rede e 4",
           len(end) == 1 and end[0].get("quedas_de_rede") == 4, str(end))
+
+
+def test_no_deadline_pause_from_the_third_drop_is_really_slept():
+    """CS-7: from the third drop in a row the run sleeps one probe interval
+    before probing; with the port already open, drops 1 and 2 return at once."""
+    timed_out, calls, status, ev = _network_run(
+        ["--to-the-end"], opens_in=0, interval="2")
+    drops = [e for e in ev if e["evento"] == "queda_de_rede"]
+    back = [e["segundos"] for e in ev if e["evento"] == "rede_voltou"]
+    check("sem prazo, sonda aberta: as quedas 1 e 2 voltam na hora, a 3 e a 4 "
+          "esperam o intervalo da sonda",
+          not timed_out and status == {"a1": "done"} and len(back) == 4
+          and back[0] < 2 and back[1] < 2 and back[2] >= 2 and back[3] >= 2,
+          f"{timed_out} {status} {back}")
+    check("...pausa_seg traz o intervalo da sonda",
+          [d.get("pausa_seg") for d in drops] == [None, None, 2.0, 2.0],
+          str(drops))
 
 
 def test_for_window_third_network_drop_in_a_row_still_ends_sem_rede():
