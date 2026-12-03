@@ -1,0 +1,38 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-4
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-4
+    text: "Na run sem prazo, o corte pelo teto de 5h sempre espera o reset e retoma o mesmo item: o `claude` falso imprime \"limit reached · resets <hora daqui a 1 minuto>\" na primeira tentativa e fecha o item como `done` na segunda; com `CEPA_UNTIL_MARGEM_RESET=0`, `cepa run a --to-the-end` grava o evento `limite_de_uso` com `espera` verdadeiro e termina com o item `done`."
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com fila `a` (1 item) e `claude` falso que corta na 1a chamada e fecha done na 2a; leitura do queue.yaml, dos eventos limite_de_uso/run_end no registro e do arquivo de chamadas do claude"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item (+ controle test_for_window_keeps_waiting_for_the_5h_reset)"
+      layer: "CLI de ponta a ponta via subprocess, com CEPA_UNTIL_MARGEM_RESET=0 e reset 1 minuto adiante. Sem prazo: rc 0, exatamente um limite_de_uso com espera true, claude chamado 2 vezes (mesmo item), a1 done, run_end end-of-queue. Controle --for 2h: mesmo comportamento."
+      evidence: verified
+      run: |
+        cd tests && python3 -c "import test_cepa_run_to_the_end as t; t.test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item(); t.test_for_window_keeps_waiting_for_the_5h_reset(); print('FAILURES', t.FAILURES)"
+          ok  sem prazo, corte de 5h: sai com 0
+          ok  o registro tem um limite_de_uso com espera verdadeira
+          ok  ...o claude foi chamado duas vezes, o mesmo item
+          ok  ...e o item termina done
+          ok  ...a run termina em end-of-queue
+          ok  controle --for 2h: espera o reset e o item termina done
+          FAILURES []
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 499b642..HEAD (de04e44, 4ce2dfa), somente testes. O
+  comportamento já existia após CS-1..CS-3: em common/bin/cepa-run (~10021),
+  `fits` usa `deadline is None or ...`, então sem prazo a espera só depende de
+  reset conhecido, no futuro e de consecutive_waits < MAX_CONSECUTIVE_WAITS.
+  O teste passa no base (verde de saída), como o implementador declarou; o
+  critério declarado é demonstrado no altitude cli, com o teste exato do spec.
+  "Sempre" do título: os limites que ainda restam (3 esperas seguidas sem
+  avanço, e reset desconhecido) pertencem a CS-6 e não ao red test de CS-4;
+  não são lacuna de CS-4. Ressalva para o humano: o limite de 3 esperas seguidas
+  segue ativo no código sem prazo até CS-6 e o reset desconhecido não espera;
+  nenhum dos dois é testado aqui.
+  CS-5..CS-11 não auditados. Build completo não rodado por instrução.
