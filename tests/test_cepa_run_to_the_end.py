@@ -947,6 +947,103 @@ def test_for_window_third_network_drop_in_a_row_still_ends_sem_rede():
           not any(d.get("pausa_seg") for d in drops), str(drops))
 
 
+# CS-8: the attempt that passes `--item-ceiling` is killed, counts as a failure
+# of the item, and the run goes on.
+HANG_FIRST_THEN_DONE = allt.ATTEMPT_COUNTER + (
+    "if ident == 'a1':\n"
+    "    kid = subprocess.Popen(['sleep', '60'])\n"
+    "    open(os.path.join(os.path.dirname(os.environ['FAKE_CHAMADAS']),"
+    " 'filho-' + str(n)), 'w').write(str(kid.pid))\n"
+    "    time.sleep(60)\n"
+    "    sys.exit(0)\n"
+    "subprocess.run(cp + ['start', queue, ident] + repo, check=True,"
+    " capture_output=True)\n"
+    "commit('1')\n"
+    "subprocess.run(cp + ['finish', queue, ident, '--status', 'done',"
+    " '--evidence', 'ok'] + repo, check=True)\n")
+
+
+def _pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _ceiling_run(extra, attempts="1"):
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(tmp, {"a": [base.item("a1"), base.item("a2")]})
+        t0 = time.monotonic()
+        p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--item-ceiling",
+                                         "0.05m", "--attempts-per-item", attempts,
+                                         "--no-verify", "--no-analysis"] + extra,
+                             claude_body=HANG_FIRST_THEN_DONE)
+        took = time.monotonic() - t0
+        kids = [int(f.read_text()) for f in sorted(Path(tmp).glob("filho-*"))]
+        time.sleep(0.5)
+        alive = [k for k in kids if _pid_alive(k)]
+        return p, calls, allt._statuses(paths["a"]), _events(root), took, kids, alive
+
+
+def test_item_ceiling_kills_the_attempt_and_the_run_goes_on():
+    p, calls, st, ev, took, kids, alive = _ceiling_run([])
+    out = p.stdout + p.stderr
+    ends = [e for e in ev if e["evento"] == "item_end"]
+    first = next((e for e in ends if e.get("id") == "a1"), {})
+    check("teto do item: sai com 0", p.returncode == 0, f"rc={p.returncode} {out[-1200:]}")
+    check("...item_end do a1 com motivo_fim teto-do-item",
+          first.get("motivo_fim") == "teto-do-item", str(first))
+    check("...a1 blocked e a2 done", st == {"a1": "blocked", "a2": "done"}, str(st))
+    check("...o claude foi chamado 2 vezes", len(calls) == 2, str(calls))
+    check("...a run nao esperou os 60s do claude", took < 40, f"{took:.1f}s")
+    check("...o grupo de processos morreu (sem sleep orfao)",
+          len(kids) == 1 and not alive, f"{kids} {alive}")
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("...run_end end-of-queue",
+          len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+
+
+def test_item_ceiling_kill_consumes_an_attempt():
+    p, calls, st, ev, took, kids, alive = _ceiling_run([], attempts="2")
+    a1 = [e for e in ev if e["evento"] == "item_end" and e.get("id") == "a1"]
+    check("2 tentativas: a1 tentado duas vezes, ambas teto-do-item",
+          len(a1) == 2 and all(e.get("motivo_fim") == "teto-do-item" for e in a1),
+          str(a1))
+    check("...a1 blocked e a2 done", st == {"a1": "blocked", "a2": "done"}, str(st))
+    check("...nenhum sleep orfao", len(kids) == 2 and not alive, f"{kids} {alive}")
+
+
+def test_item_ceiling_default_is_3h_in_the_plan_and_the_flag_is_listed():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        p, _ = allt._run(tmp, root, ["a", "--to-the-end", "--dry-run", "--no-verify"])
+        check("plano sem prazo mostra o teto de 3h por tentativa",
+              "3h" in p.stdout and "item ceiling" in p.stdout, p.stdout[-800:])
+        p, _ = allt._run(tmp, root, ["a", "--to-the-end", "--item-ceiling", "90m",
+                                     "--dry-run", "--no-verify"])
+        check("...e --item-ceiling 90m aparece como 1h30", "1h30" in p.stdout,
+              p.stdout[-800:])
+    h = subprocess.run([str(allt.CEPA), "run", "--help"], capture_output=True,
+                       text=True, timeout=60, stdin=subprocess.DEVNULL)
+    check("`cepa run --help` lista --item-ceiling",
+          "--item-ceiling" in h.stdout + h.stderr, (h.stdout + h.stderr)[-400:])
+
+
+def test_for_window_ignores_item_ceiling():
+    """CS-8 scope: a run with a deadline is not changed by the flag (the refusal is CS-10)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
+        p, _ = allt._run(tmp, root, ["a", "--for", "1h", "--item-ceiling", "0.01m",
+                                     "--no-verify", "--no-analysis"],
+                         claude_body=allt.DONE_IN_ITS_QUEUE)
+        check("--for com --item-ceiling: o teto e ignorado, a1 fecha done",
+              allt._statuses(paths["a"]) == {"a1": "done"},
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-600:]}")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
