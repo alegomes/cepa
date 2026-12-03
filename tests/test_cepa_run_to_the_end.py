@@ -18,6 +18,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
+import datetime as dt
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -516,6 +518,9 @@ def _cut_run(args):
     before = os.environ.get("CEPA_UNTIL_MARGEM_RESET")
     os.environ["CEPA_UNTIL_MARGEM_RESET"] = "0"
     try:
+        # Late in a minute the truncated reset is already past when read.
+        if dt.datetime.now().second >= 30:
+            time.sleep(61 - dt.datetime.now().second)
         with tempfile.TemporaryDirectory() as tmp:
             root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
             p, calls = allt._run(tmp, root, ["a"] + args + ["--no-verify",
