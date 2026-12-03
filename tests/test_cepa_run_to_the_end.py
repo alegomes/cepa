@@ -109,6 +109,65 @@ def test_for_window_unchanged():
               p.stdout[-600:])
 
 
+def test_plan_lines_of_a_run_with_no_deadline():
+    """The `stops` and `time` lines of the plan: a run with no deadline has no
+    circuit breaker and no reserve/slack measured against a deadline; a run with
+    `--for` keeps both lines as they were."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        p, _ = allt._run(tmp, root, ["a", "--to-the-end", "--dry-run", "--no-verify"])
+        check("plano sem prazo: a linha time diz quando a run termina",
+              "the run ends when the queue has no executable item" in p.stdout,
+              p.stdout[-800:])
+        check("...não anuncia o disjuntor", "circuit breaker" not in p.stdout
+              and "stuck queue" not in p.stdout, p.stdout[-800:])
+        check("...não fala de reserva nem de folga",
+              "no item starts with less than" not in p.stdout
+              and "past the deadline" not in p.stdout, p.stdout[-800:])
+        check("...mantém as tentativas por item", "attempt(s) per item" in p.stdout,
+              p.stdout[-800:])
+        p, _ = allt._run(tmp, root, ["a", "--for", "1h", "--dry-run", "--no-verify"])
+        check("plano com --for: segue anunciando o disjuntor",
+              "circuit breaker" in p.stdout, p.stdout[-800:])
+        check("...e a reserva", "no item starts with less than" in p.stdout,
+              p.stdout[-800:])
+
+
+def test_plan_on_a_terminal_has_no_window_bar():
+    """With the screen on (`CEPA_RUN_COLOR=always`, what a terminal gives), the
+    `window` line with the bar is drawn for `--for` and left out with no deadline
+    (there is no window to draw, and the bar would read a deadline that is None)."""
+    before = os.environ.get("CEPA_RUN_COLOR")
+    os.environ["CEPA_RUN_COLOR"] = "always"
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _setup(tmp)
+            p, _ = allt._run(tmp, root, ["a", "--to-the-end", "--dry-run", "--no-verify"])
+            check("tela ligada, sem prazo: sai com 0", p.returncode == 0,
+                  f"rc={p.returncode} err={p.stderr[-400:]}")
+            check("...sem a linha window", "window :" not in p.stdout, p.stdout[-800:])
+            check("...diz 'no deadline'", "no deadline" in p.stdout, p.stdout[-800:])
+            p, _ = allt._run(tmp, root, ["a", "--for", "1h", "--dry-run", "--no-verify"])
+            check("tela ligada, com --for: a linha window continua",
+                  "window :" in p.stdout, p.stdout[-800:])
+    finally:
+        if before is None:
+            os.environ.pop("CEPA_RUN_COLOR", None)
+        else:
+            os.environ["CEPA_RUN_COLOR"] = before
+
+
+def test_help_usage_and_example_name_the_flag():
+    p = subprocess.run([str(allt.CEPA), "run", "--help"], capture_output=True,
+                       text=True, timeout=60, stdin=subprocess.DEVNULL)
+    out = p.stdout + p.stderr
+    usage = [l for l in out.splitlines() if "--until HH:MM |" in l]
+    check("a linha de uso de uma fila e a do --all citam --to-the-end",
+          len(usage) >= 2 and all("| --to-the-end)" in l for l in usage), out[:600])
+    check("a ajuda traz o exemplo com --to-the-end --dry-run",
+          "cepa run wego --to-the-end --dry-run" in out, out[-900:])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
