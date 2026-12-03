@@ -679,6 +679,18 @@ def test_weekly_limit_signals():
           m.weekly_limit("Weekly\r\n  limit reached \u00b7 resets 4pm", "4pm", soon) is True)
     check("7-day sozinho na linha antes da frase de limite: semanal",
           m.weekly_limit("7-day\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("seven-day sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("seven-day\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly: com dois-pontos e quebra de linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly:\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly \u2014 com travess\u00e3o e quebra de linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly \u2014\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly \u2013 com meia-risca e quebra de linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly \u2013\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly - com h\u00edfen e quebra de linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly -\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("Seven day (com espa\u00e7o) sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("Seven day\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
     check("weekly na linha anterior mas n\u00e3o adjacente: n\u00e3o \u00e9 semanal",
           m.weekly_limit("weekly report\nlimit reached \u00b7 resets 4pm", "4pm",
                          soon) is False)
