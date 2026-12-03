@@ -431,6 +431,68 @@ def test_no_deadline_blocked_in_a_row_does_not_end_the_run_as_stuck_queue():
     check("...e o a4 nao rodou", st.get("a4") == "pending", str(st))
 
 
+# CS-3, red-build return path: the items close `done`, the supervisor's build
+# (`test ! -f quebra.txt`) goes red for a1..a4 and green for a5. Each red item
+# comes back once (`pending`, counts as a failure) and, on the second red, is
+# marked `blocked` (counts as a failure and as a `blocked` in a row).
+BREAKS_BUILD_UNTIL_A5 = allt.DONE_IN_ITS_QUEUE.replace(
+    "open(queue + '-' + ident + '.txt', 'w').write('feito')\n",
+    "open(queue + '-' + ident + '.txt', 'w').write('feito')\n"
+    "if ident != 'a5':\n"
+    "    open('quebra.txt', 'w').write('x')\n", 1)
+
+
+def _red_five(args):
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(tmp, {"a": [base.item(f"a{n}") for n in range(1, 6)]})
+        p, calls = allt._run(tmp, root, ["a"] + args + ["--verify",
+                             "test ! -f quebra.txt", "--no-analysis"],
+                             claude_body=BREAKS_BUILD_UNTIL_A5)
+        return p, allt._statuses(paths["a"]), _events(root), _raw(root)
+
+
+def _raw(root):
+    ledger = next((root / ".claude" / "queues" / "a" / "until").glob("*.jsonl"))
+    return ledger.read_text()
+
+
+def test_no_deadline_red_returns_do_not_end_the_run_with_the_build_on():
+    """CS-3: a1..a4 close `done` and the build goes red (two red returns each,
+    the second marks them `blocked`): 8 failures and 4 `blocked` in a row with no
+    deadline end neither `disjuntor` nor `fila-travada`; a5 runs and is `done`.
+    With `--for 1h` the red-return path still ends `disjuntor` (default flags)
+    and `fila-travada` (`--max-failures 99`), before a5."""
+    p, st, ev, raw = _red_five(["--to-the-end"])
+    check("red sem prazo: sai com 0", p.returncode == 0,
+          f"rc={p.returncode} {(p.stdout + p.stderr)[-1200:]}")
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("...run_end end-of-queue",
+          len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+    check("...nem disjuntor nem fila-travada no registro",
+          "disjuntor" not in raw and "fila-travada" not in raw, raw[-1500:])
+    check("...a1..a4 blocked pela volta vermelha, a5 done",
+          st == {"a1": "blocked", "a2": "blocked", "a3": "blocked",
+                 "a4": "blocked", "a5": "done"}, str(st))
+    voltas = [(e["id"], e["volta"], e["status"]) for e in ev
+              if e["evento"] == "volta_vermelha"]
+    check("...duas voltas vermelhas por item, a segunda blocked",
+          voltas == [(f"a{n}", v, s) for n in range(1, 5)
+                     for v, s in ((1, "pending"), (2, "blocked"))], str(voltas))
+
+    p, st, ev, raw = _red_five(["--for", "1h"])
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("controle --for 1h: a volta vermelha termina em disjuntor",
+          len(end) == 1 and end[0].get("motivo") == "disjuntor", str(end))
+    check("...e o a5 nao rodou", st.get("a5") == "pending", str(st))
+
+    p, st, ev, raw = _red_five(["--for", "1h", "--max-failures", "99"])
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("controle --for 1h --max-failures 99: termina em fila-travada",
+          len(end) == 1 and end[0].get("motivo") == "fila-travada", str(end))
+    check("...com a1..a3 blocked e a5 sem rodar",
+          st.get("a3") == "blocked" and st.get("a5") == "pending", str(st))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
