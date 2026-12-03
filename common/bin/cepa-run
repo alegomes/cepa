@@ -10015,7 +10015,7 @@ def _main(argv=None):
             if fits:
                 if pause is not None:
                     step(f"drop {consecutive_drops} in a row: pausing {pause:g}s before "
-                          "probing, because the probe saw the network and `claude` did not")
+                          "probing, because `claude` keeps failing while the probe reaches the network")
                     tick_wait()
                     time.sleep(max(pause, 0.05))
                 step(f"probing {NETWORK_PROBE} until the network is back (at "
