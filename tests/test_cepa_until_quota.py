@@ -673,6 +673,17 @@ def test_weekly_limit_signals():
     check("weekly summary antes de 'session limit': não é semanal",
           m.weekly_limit("Your weekly summary is ready, you've hit your session limit "
                          "\u00b7 resets 4pm", "4pm", soon) is False)
+    check("weekly sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("Weekly com \\r\\n e indenta\u00e7\u00e3o antes da frase de limite: semanal",
+          m.weekly_limit("Weekly\r\n  limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("7-day sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("7-day\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly na linha anterior mas n\u00e3o adjacente: n\u00e3o \u00e9 semanal",
+          m.weekly_limit("weekly report\nlimit reached \u00b7 resets 4pm", "4pm",
+                         soon) is False)
+    check("weekly. com fim de frase entre a palavra e a frase de limite: n\u00e3o \u00e9 semanal",
+          m.weekly_limit("weekly.\nlimit reached \u00b7 resets 4pm", "4pm", soon) is False)
 
 
 def main():
