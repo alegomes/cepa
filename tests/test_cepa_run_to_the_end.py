@@ -13,6 +13,7 @@ may happen).
 Run with `python3 tests/test_cepa_run_to_the_end.py`.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -77,16 +78,66 @@ def test_mutually_exclusive_with_for():
               f"rc={p.returncode}")
 
 
-def test_to_the_end_without_dry_run_is_refused():
+def test_all_to_the_end_without_dry_run_is_still_refused():
+    """`--all --to-the-end` as a real run is CS-9, not CS-2: refused, naming both."""
     with tempfile.TemporaryDirectory() as tmp:
         root = _setup(tmp)
-        p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--no-verify"])
-        check("--to-the-end sem --dry-run sai com 2", p.returncode == 2,
+        p, calls = allt._run(tmp, root, ["--all", "--to-the-end", "--no-verify"])
+        check("--all --to-the-end sem --dry-run sai com 2", p.returncode == 2,
               f"rc={p.returncode}")
-        check("...stderr cita --to-the-end", "--to-the-end" in p.stderr,
-              p.stderr[-400:])
+        check("...stderr cita --to-the-end e CS-9",
+              "--to-the-end" in p.stderr and "CS-9" in p.stderr, p.stderr[-400:])
         check("...não chama o claude", not calls, str(calls))
         check("...não cria branch until/*", not allt._branches(root))
+
+
+def _events(root, queue="a"):
+    ledger = next((root / ".claude" / "queues" / queue / "until").glob("*.jsonl"))
+    return [json.loads(l) for l in ledger.read_text().splitlines() if l.strip()]
+
+
+def test_to_the_end_runs_every_ready_item_and_ends_at_end_of_queue():
+    """CS-2: two ready items, a fake `claude` that commits and closes each one
+    `done`; the run ends `end-of-queue`, with `prazo` null and `sem_prazo` true."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(tmp, {"a": [base.item("a1"), base.item("a2")]})
+        p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--no-verify",
+                                         "--no-analysis"],
+                             claude_body=allt.DONE_IN_ITS_QUEUE)
+        out = p.stdout + p.stderr
+        check("--to-the-end sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {out[-1200:]}")
+        check("os dois itens ficam done",
+              allt._statuses(paths["a"]) == {"a1": "done", "a2": "done"},
+              str(allt._statuses(paths["a"])))
+        check("o claude foi chamado duas vezes", len(calls) == 2, str(calls))
+        ev = _events(root)
+        start = next(e for e in ev if e["evento"] == "run_start")
+        end = [e for e in ev if e["evento"] == "run_end"]
+        check("run_start: prazo nulo", "prazo" in start and start["prazo"] is None,
+              str(start))
+        check("run_start: sem_prazo verdadeiro", start.get("sem_prazo") is True,
+              str(start))
+        check("um run_end, motivo end-of-queue",
+              len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+        states = list((root / ".claude" / "queues" / "a" / "until").glob("*.estado.json"))
+        st = json.loads(states[0].read_text()) if states else {}
+        check("estado.json: prazo nulo e sem_prazo verdadeiro",
+              len(states) == 1 and "prazo" in st and st["prazo"] is None
+              and st.get("sem_prazo") is True, str(st))
+
+
+def test_for_window_run_start_keeps_its_deadline():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
+        p, _ = allt._run(tmp, root, ["a", "--for", "1h", "--no-verify",
+                                     "--no-analysis"],
+                         claude_body=allt.DONE_IN_ITS_QUEUE)
+        check("--for 1h sai com 0", p.returncode == 0, (p.stdout + p.stderr)[-800:])
+        start = next(e for e in _events(root) if e["evento"] == "run_start")
+        check("run_start com --for: prazo não nulo", bool(start.get("prazo")),
+              str(start))
+        check("...e sem a chave sem_prazo", "sem_prazo" not in start, str(start))
 
 
 def test_all_dry_run_with_no_deadline():

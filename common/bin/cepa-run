@@ -747,7 +747,8 @@ def wait_for_child(proc, limit_sec, label, on_tick=None):
     time: without it the supervisor goes mute for up to an hour inside the item.
     `on_tick` runs every HEARTBEAT_INTERVAL seconds (the run's heartbeat)."""
     start = time.monotonic()
-    limit = max(limit_sec, 1)
+    # `limit_sec` None: no limit (a run with no deadline; the child ends on its own).
+    limit = None if limit_sec is None else max(limit_sec, 1)
     last_item = -LIVE_LINE_INTERVAL
     last_tick = start
     while True:
@@ -764,15 +765,16 @@ def wait_for_child(proc, limit_sec, label, on_tick=None):
                 "\r\033[2K       " + SCREEN.c("amarelo", f"▶ {label} rodando")
                 + SCREEN.c("cinza", f"  {int(spent)}s  " if spent < 60 else
                          f"  {human(timedelta(seconds=spent))}  ")
-                + SCREEN.bar(spent / limit, color="amarelo")
-                + SCREEN.c("cinza", f"  teto {human(timedelta(seconds=limit))}"))
+                + ("" if limit is None else
+                   SCREEN.bar(spent / limit, color="amarelo")
+                   + SCREEN.c("cinza", f"  teto {human(timedelta(seconds=limit))}")))
             sys.stdout.flush()
-        missing = limit - spent
-        if missing <= 0:
+        missing = None if limit is None else limit - spent
+        if missing is not None and missing <= 0:
             SCREEN.clear_line()
             return False
         try:
-            proc.wait(timeout=min(missing, 1))
+            proc.wait(timeout=1 if missing is None else min(missing, 1))
             SCREEN.clear_line()
             return True
         except subprocess.TimeoutExpired:
@@ -1291,6 +1293,9 @@ def wait_for_network(until_at, probe=network_reachable, interval=None, on_tick=N
             on_tick()
         if probe():
             return True
+        if until_at is None:  # no deadline: waits as long as it takes
+            time.sleep(max(step, 0.05))
+            continue
         missing = (until_at - datetime.now()).total_seconds()
         if missing <= 0:
             return False
@@ -5525,7 +5530,7 @@ def ask_mid_run(stop_reason, remaining, reserve, interactive, disabled, question
     still holding the minimum reserve and at least one owner question left."""
     return (not disabled and interactive
             and reason_alias(stop_reason) == "end-of-queue"
-            and remaining >= reserve and bool(questions))
+            and (remaining is None or remaining >= reserve) and bool(questions))
 
 
 def owner_deferred(repo, queue, run_id, quiet=False):
@@ -8193,8 +8198,8 @@ def _main(argv=None):
                         help="what time to stop (the next HH:MM)")
     window.add_argument("--to-the-end", action="store_true", dest="to_the_end",
                         help="runs with no deadline, until the queue has no "
-                             "executable item. For now only with --dry-run "
-                             "(spec run-ate-esgotar-a-fila)")
+                             "executable item. With --all, for now only "
+                             "with --dry-run (spec run-ate-esgotar-a-fila)")
     ap.add_argument("--repo", default=".", metavar="DIR",
                     help="repository root (default: the current directory)")
     ap.add_argument("--max-failures", "--max-falhas", type=int, default=DEFAULT_MAX_FAILURES,
@@ -8285,10 +8290,10 @@ def _main(argv=None):
               file=sys.stderr)
         return 2
 
-    if a.to_the_end and not a.dry:
-        print("cepa-run: --to-the-end runs only with --dry-run for now: the run "
-              "with no deadline itself is not built yet (spec "
-              "run-ate-esgotar-a-fila, CS-2)", file=sys.stderr)
+    if a.to_the_end and a.all_queues and not a.dry:
+        print("cepa-run: `--all --to-the-end` runs only with --dry-run for now: "
+              "the real run of every queue with no deadline is not built yet "
+              "(spec run-ate-esgotar-a-fila, CS-9)", file=sys.stderr)
         return 2
 
     repo = Path(a.repo).resolve()
@@ -8768,7 +8773,9 @@ def _main(argv=None):
     # With inheritance, the base is HEAD AFTER the merge: what the night counts as
     # "commits over the launch" is what it did, not what it inherited.
     run_base = head_of(tree)
-    log_event({"evento": "run_start", "fila": a.queue, "prazo": deadline.isoformat(),
+    log_event({"evento": "run_start", "fila": a.queue,
+              "prazo": None if deadline is None else deadline.isoformat(),
+              **({"sem_prazo": True} if deadline is None else {}),
               "max_falhas": a.max_failures, "max_travados": a.max_blocked,
               "branch": start_branch,
               "arvore": str(tree), "base": run_base,
@@ -8807,7 +8814,9 @@ def _main(argv=None):
         body = {"run": run_id, "fila": a.queue, "estado": run_state,
                  "branch": start_branch, "registro": ledger.name,
                  "verify": verify, "pid": pid, "host": host,
-                 "arvore": str(tree), "prazo": deadline.isoformat(),
+                 "arvore": str(tree),
+                 "prazo": None if deadline is None else deadline.isoformat(),
+                 **({"sem_prazo": True} if deadline is None else {}),
                  "auto_land": bool(a.auto_land),
                  "atualizado": datetime.now().isoformat(timespec="seconds")}
         # Liveness proof for readers on other hosts (pid can't be probed there).
@@ -8824,6 +8833,17 @@ def _main(argv=None):
                   f"{e}")
 
     save_state("rodando")
+
+    def window_left():
+        """Time left until the deadline (a timedelta); None in a run with no
+        deadline (the callers read None as "there is always time")."""
+        return None if deadline is None else deadline - datetime.now()
+
+    def item_limit_sec():
+        """Seconds an item or a build may still run (deadline + slack); None in a
+        run with no deadline: no limit."""
+        return None if deadline is None else (
+            (deadline + slack - datetime.now()).total_seconds())
 
     def tick():
         """Re-saves the state as `rodando` with the in-flight item and a fresh heartbeat."""
@@ -9164,7 +9184,7 @@ def _main(argv=None):
         pair, deferred = deferred, None
         step(f"full build of {pair['ident']}, deferred ({why}), on its "
              f"commit {pair['mid'][:10]}")
-        left = (deadline + slack - datetime.now()).total_seconds()
+        left = item_limit_sec()
         offset = log_size(log)
         green, sec, reason = verify_at(repo, pair["mid"], verify, left, log,
                                        on_launch=launched, on_tick=tick)
@@ -9175,7 +9195,7 @@ def _main(argv=None):
         reason2 = None
         if not green:
             failed = failed_tests(verify, log, offset)
-            left = (deadline + slack - datetime.now()).total_seconds()
+            left = item_limit_sec()
             green, sec2, reason2 = verify_at(repo, pair["mid"],
                                              suite_repeat(failed), left, log,
                                              on_launch=launched, on_tick=tick)
@@ -9186,7 +9206,7 @@ def _main(argv=None):
                        **({"arquivos": failed} if failed else {})})
             if green and failed and stops_early:
                 step(COVER)
-                left = (deadline + slack - datetime.now()).total_seconds()
+                left = item_limit_sec()
                 green, sec3, reason2 = verify_at(repo, pair["mid"], verify, left,
                                                  log, on_launch=launched,
                                                  on_tick=tick)
@@ -9250,8 +9270,8 @@ def _main(argv=None):
     while True:
         in_flight.clear()
         notify_hooks(ident if items else "the inheritance at the start")
-        remaining = deadline - datetime.now()
-        if remaining < reserve:
+        remaining = window_left()
+        if remaining is not None and remaining < reserve:
             end_reason = "prazo"
             end_detail = (f"{human(remaining)} left, less than the minimum "
                            f"reserve of {human(reserve)} — starting an item "
@@ -9315,14 +9335,16 @@ def _main(argv=None):
             # put the item back into THIS run instead of a new one.
             questions = owner_questions(data.get("deferred"), asked_mid_run)
             if ask_mid_run(
-                    stop_now, deadline - datetime.now(), reserve, interactive_run,
+                    stop_now, remaining, reserve, interactive_run,
                     a.no_resume_on_answer, questions):
                 asked_mid_run.update(str(ad.get("id")) for ad in questions)
                 save_state("rodando", fase="aguardando-dono")
                 log_event({"evento": "painel_antes_de_fechar",
                           "itens": [ad.get("id") for ad in questions]})
                 step(f"the queue ran dry with {len(questions)} item(s) waiting on "
-                     f"you and {human(deadline - datetime.now())} of window left: "
+                     f"you" + ("" if deadline is None else
+                                f" and {human(deadline - datetime.now())} of window left")
+                     + ": "
                      "a yes puts the item back into this same run")
                 applied = []
                 try:
@@ -9340,7 +9362,7 @@ def _main(argv=None):
                     nxt = after["batch"][0].get("id")
                     log_event({"evento": "retomada_pelo_dono", "respondidos": applied,
                               "proximo": nxt,
-                              "janela_restante_min": round(
+                              "janela_restante_min": None if deadline is None else round(
                                   (deadline - datetime.now()).total_seconds() / 60)})
                     step(f"answered: the run goes on with {nxt}")
                     continue
@@ -9365,7 +9387,7 @@ def _main(argv=None):
         if reset:
             wake_at = reset + timedelta(seconds=RESET_MARGIN)
             usage = last_reading[0]
-            if deadline - wake_at < reserve:
+            if deadline is not None and deadline - wake_at < reserve:
                 # The reset doesn't fit in the window. Waiting would mean stopping for good; the
                 # cut in the middle is recoverable (worktree + orphan reservation). Starts
                 # and warns — half an item is worth more than a stalled window.
@@ -9404,17 +9426,23 @@ def _main(argv=None):
             # is gone, and the title cut to the width (whole in the `.jsonl`).
             if items > 1:
                 print()
-            window_total = max((deadline - now).total_seconds(), 1)
+            # No deadline: no window to draw, the elapsed time takes its place.
+            if remaining is None:
+                window_part = SCREEN.c("cinza", f"{human(datetime.now() - now)} elapsed")
+            else:
+                window_total = max((deadline - now).total_seconds(), 1)
+                window_part = (
+                    SCREEN.bar(1 - remaining.total_seconds() / window_total)
+                    + SCREEN.c("cinza", f" {human(remaining)} left"))
             print(SCREEN.stamp() + " " + SCREEN.c("negrito", label(key))
                   + (SCREEN.c("amarelo", f" attempt {round_n}/{a.attempts_per_item}")
                      if round_n > 1 else "")
                   + SCREEN.c("cinza", f"   item {items}   ")
-                  + SCREEN.bar(1 - remaining.total_seconds() / window_total)
-                  + SCREEN.c("cinza", f" {human(remaining)} left"))
+                  + window_part)
             print(SCREEN.c("cinza", "       " + SCREEN.truncate(str(item.get('title')), slack=8)))
         else:
             print(f"[{datetime.now().strftime('%H:%M')}] {label(key)} — {item.get('title')} "
-                  f"({human(remaining)} left"
+                  f"({human(datetime.now() - now) + ' elapsed' if remaining is None else human(remaining) + ' left'}"
                   + (f", attempt {round_n}/{a.attempts_per_item}" if round_n > 1 else "") + ")")
         before = head_of(tree)
         first.setdefault(key, (before, len(delivered)))
@@ -9429,7 +9457,8 @@ def _main(argv=None):
         note = preference_note(ident, pref)
         start_event = {"evento": "item_start", "id": ident, "title": item.get("title"),
                        **({"fila": cur} if a.all_queues else {}),
-                       "restante_seg": int(remaining.total_seconds()),
+                       "restante_seg": (None if remaining is None
+                                        else int(remaining.total_seconds())),
                        "tentativa": round_n, "twg_version": installed_twg_version(),
                        "head": before, "session_id": session_id,
                        "hooks_sha": installed_hooks_sha()}
@@ -9449,7 +9478,7 @@ def _main(argv=None):
         in_flight.update(id=ident, fase="item", tentativa=round_n,
                          session_id=session_id)
         tick()
-        limit = (remaining + slack).total_seconds()
+        limit = item_limit_sec()
         code, killed, spent, output = run_item(
             cur, tree, start_branch, a.with_permissions, limit, log,
             on_launch=launched, session_id=session_id, on_tick=tick, note=note,
@@ -9527,8 +9556,8 @@ def _main(argv=None):
               and deferred is None and last_suite_sec
               and key in first
               and not changed_hooks(tree, first[key][0])
-              and (deadline + slack - datetime.now()).total_seconds()
-                  >= 2 * last_suite_sec + reserve.total_seconds()):
+              and (item_limit_sec() is None or item_limit_sec()
+                   >= 2 * last_suite_sec + reserve.total_seconds())):
             deferred = {"key": key, "ident": ident, "cur": cur,
                         "plan_path": plan_path, "mid": head_of(tree)}
             log_event({"evento": "verify_adiado", "id": ident,
@@ -9542,7 +9571,7 @@ def _main(argv=None):
                 step(f"full build: {verify} (checks {pair['ident']} and {ident})")
             else:
                 step(f"full build: {verify}")
-            left = (deadline + slack - datetime.now()).total_seconds()
+            left = item_limit_sec()
             in_flight["fase"] = "verify"
             log_offset = log_size(log)
             green, verify_sec, verify_reason = run_verify(
@@ -9560,12 +9589,12 @@ def _main(argv=None):
                 # taken to rule 4 of green-or-revert, requested by the owner on
                 # 09/26). With no time for it, it is a red return: the next
                 # attempt does the rest.
-                left = (deadline + slack - datetime.now()).total_seconds()
+                left = item_limit_sec()
                 failed = failed_tests(verify, log, log_offset)
                 again = suite_repeat(failed) if failed else verify
                 what = (f"only the {len(failed)} failed test file(s) or class(es)" if failed
                         else "the full build")
-                if (failed and left > 0) or left >= verify_sec:
+                if left is None or (failed and left > 0) or left >= verify_sec:
                     step(f"red ({verify_reason}); running {what} "
                          "again, on the same code")
                     green, sec2, reason2 = run_verify(again, tree, left,
@@ -9578,7 +9607,7 @@ def _main(argv=None):
                               **({"arquivos": failed} if failed else {})})
                     if green and failed and stops_early:
                         step(COVER)
-                        left = (deadline + slack - datetime.now()).total_seconds()
+                        left = item_limit_sec()
                         offset3 = log_size(log)
                         green, sec3, reason2 = run_verify(
                             verify, tree, left, log, on_launch=launched,
@@ -9611,7 +9640,7 @@ def _main(argv=None):
             elif pair:
                 # Red on the pair: the failed files on the commit between the two
                 # items say which one broke the suite.
-                left = (deadline + slack - datetime.now()).total_seconds()
+                left = item_limit_sec()
                 step(f"red on the pair; running {what} on {pair['mid'][:10]}, "
                      f"the commit {pair['ident']} ended on")
                 mid_green, mid_sec, mid_reason = verify_at(
@@ -9625,7 +9654,7 @@ def _main(argv=None):
                            **({"arquivos": failed} if failed else {})})
                 if mid_green and failed and stops_early:
                     step(COVER + f" on {pair['mid'][:10]}")
-                    left = (deadline + slack - datetime.now()).total_seconds()
+                    left = item_limit_sec()
                     mid_green, mid_sec, mid_reason = verify_at(
                         repo, pair["mid"], verify, left, log,
                         on_launch=launched, on_tick=tick)
@@ -9683,8 +9712,8 @@ def _main(argv=None):
                 step(f"green ({human(timedelta(seconds=verify_sec))})")
                 hook_files = (changed_hooks(tree, first[key][0])
                               if cepa_repo(tree) and key in first else [])
-                left = (deadline + slack - datetime.now()).total_seconds()
-                if hook_files and left < REINSTALL_MIN_SEC:
+                left = item_limit_sec()
+                if hook_files and left is not None and left < REINSTALL_MIN_SEC:
                     why = (f"{int(left)}s left, under the floor of "
                            f"{REINSTALL_MIN_SEC}s")
                     log_event({"evento": "reinstalacao_adiada", "id": ident,
@@ -9718,10 +9747,10 @@ def _main(argv=None):
                         why = inst_reason or "the cache was left without hooks/bin"
                         step(f"the reinstall failed ({why}); running "
                              "bin/install.sh --rollback")
-                        left = (deadline + slack - datetime.now()).total_seconds()
+                        left = item_limit_sec()
                         rb_ok, _rb_sec, rb_reason = run_verify(
                             "sh bin/install.sh --rollback", tree,
-                            max(left, REINSTALL_MIN_SEC), log,
+                            None if left is None else max(left, REINSTALL_MIN_SEC), log,
                             on_launch=launched, on_tick=tick, label="rollback")
                         in_flight.pop("pid_filho", None)
                         restored = installed_hooks_sha()
@@ -9905,10 +9934,13 @@ def _main(argv=None):
             attempts[key] -= 1
             consecutive_drops += 1
             dropped_at = datetime.now()
-            until_at = deadline - reserve
-            fits = consecutive_drops < MAX_CONSECUTIVE_DROPS and until_at > dropped_at
+            # No deadline: no last moment (`until_at` None); the cap of drops in
+            # a row is kept until CS-7 lifts it.
+            until_at = None if deadline is None else deadline - reserve
+            fits = consecutive_drops < MAX_CONSECUTIVE_DROPS and (
+                until_at is None or until_at > dropped_at)
             log_event({"evento": "queda_de_rede", "id": ident, "espera": fits,
-                      "ate": until_at.isoformat(), "seguidas": consecutive_drops})
+                      "ate": None if until_at is None else until_at.isoformat(), "seguidas": consecutive_drops})
             # Counts at the moment it dropped, not when it returns: the drop that STOPS the
             # run is precisely the one that doesn't return, and counted only on return it
             # vanished from `run_end` (the 2026-09-26-2203 run ended `sem-rede`
@@ -9921,7 +9953,9 @@ def _main(argv=None):
                   "the item's fault")
             if fits:
                 step(f"probing {NETWORK_PROBE} until the network is back (at "
-                      f"most until {until_at.strftime('%H:%M')}), then resuming {ident}")
+                      + ("most until " + until_at.strftime('%H:%M')
+                         if until_at else "any length of time")
+                      + f"), then resuming {ident}")
                 if wait_for_network(until_at, on_tick=tick_wait):
                     returned = datetime.now()
                     drop[2] = returned
@@ -9933,7 +9967,7 @@ def _main(argv=None):
                 end_reason = "sem-rede"
                 end_detail = (
                     f"the network dropped during {ident} at {dropped_at.strftime('%H:%M')} "
-                    f"and was not back by {until_at.strftime('%H:%M')}, the last "
+                    f"and was not back by {until_at.strftime('%H:%M') if until_at else 'the end'}, the last "
                     "moment an item could still start within the window. The "
                     "item stays where it was, with no blame recorded")
                 break
@@ -9984,7 +10018,7 @@ def _main(argv=None):
                 wake_at = (reset_at + timedelta(seconds=RESET_MARGIN)
                           if reset_at else None)
                 fits = (wake_at is not None and wake_at > datetime.now()
-                        and deadline - wake_at >= reserve
+                        and (deadline is None or deadline - wake_at >= reserve)
                         and consecutive_waits < MAX_CONSECUTIVE_WAITS)
                 log_event({"evento": "limite_de_uso", "id": ident, "reset": reset,
                           "reset_em": reset_at.isoformat() if reset_at else None,
@@ -10011,7 +10045,7 @@ def _main(argv=None):
                 else:
                     because = (f"the reset ({reset_at.strftime('%H:%M')}) does not leave "
                               f"the minimum reserve before the end of the window "
-                              f"({deadline.strftime('%H:%M')})")
+                              f"({'none' if deadline is None else deadline.strftime('%H:%M')})")
                 end_detail = (
                     f"the account hit the Claude usage cap during {ident} and "
                     f"waiting is not possible: {because}. The item stays where "
@@ -10223,13 +10257,18 @@ def _main(argv=None):
     room = panel_room()
     head_rows = [[(None, line)] for line in textwrap.wrap(str(end_detail), room)
                  or [""]]
-    window_total = max((deadline - now).total_seconds(), 1)
-    window_spent = (datetime.now() - now).total_seconds() / window_total
-    spent_cells = round(max(0.0, min(1.0, window_spent)) * 24)
-    head_rows.append([("cinza", "window "),
-                      (None, f"{now.strftime('%H:%M')} → {deadline.strftime('%H:%M')}  "),
-                      ("ciano", "▰" * spent_cells), ("cinza", "▱" * (24 - spent_cells)),
-                      ("cinza", f"  {min(window_spent, 1):.0%}")])
+    if deadline is None:
+        head_rows.append([("cinza", "elapsed "),
+                          (None, f"{human(datetime.now() - now)} "
+                                 f"(from {now.strftime('%H:%M')}, no deadline)")])
+    else:
+        window_total = max((deadline - now).total_seconds(), 1)
+        window_spent = (datetime.now() - now).total_seconds() / window_total
+        spent_cells = round(max(0.0, min(1.0, window_spent)) * 24)
+        head_rows.append([("cinza", "window "),
+                          (None, f"{now.strftime('%H:%M')} → {deadline.strftime('%H:%M')}  "),
+                          ("ciano", "▰" * spent_cells), ("cinza", "▱" * (24 - spent_cells)),
+                          ("cinza", f"  {min(window_spent, 1):.0%}")])
     for_you = len([s_ for s_ in stays if s_["id"] in shown])
     colored = lambda n_, color: (color if n_ else None)  # noqa: E731
     head_rows.append([
@@ -10381,7 +10420,7 @@ def _main(argv=None):
             # landing that did not happen, not a run that lost its records.
             try:
                 auto_land(repo, a.queue, run_id, state_path, ledger,
-                          left=deadline - datetime.now())
+                          left=window_left())
                 # The analysis was written before the merge: record the merge in
                 # it, before the records' commit takes the file. The state is
                 # the one witness that the run landed.
@@ -10408,7 +10447,7 @@ def _main(argv=None):
         except (OSError, ValueError):
             left_over = {}
         next_panel = next_rows(repo, a.queue, run_id, left_over, ledger,
-                               owner_report, left=deadline - datetime.now(),
+                               owner_report, left=window_left(),
                                review=review)
         # The run's last step (CS-1), after the end questions (which write answers
         # into the queue through `cepa-queue answer`) and after the `.review.md`:
