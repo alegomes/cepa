@@ -1161,6 +1161,10 @@ def usage_limit(output):
 
 
 WEEKLY_WORDS = re.compile(r"\bweekly\b|\bseven[- ]day\b|\b7[- ]day\b", re.I)
+# The weekly word as the last token before the limit phrase, even across a line break
+# ("weekly\nlimit reached"): only whitespace, a colon or a dash may separate them.
+WEEKLY_ADJACENT = re.compile(
+    r"(?:\bweekly|\bseven[- ]day|\b7[- ]day)[\s:\u2013\u2014-]*$", re.I)
 # A reset with a date in front of the hour ("Nov 30, 4pm", "Mon 4pm", "30/11"): the 5h
 # window never announces one.
 DATED_RESET = re.compile(
@@ -1189,8 +1193,9 @@ def weekly_limit(output, reset, reset_at):
         # The word may sit just before the matched phrase ("Weekly limit reached"),
         # on the same sentence.
         before = (text or "")[max(0, m.start() - 24):m.start()]
+        adjacent = WEEKLY_ADJACENT.search(before)
         before = re.split(r"[\n.!?]", before)[-1]
-        if WEEKLY_WORDS.search(before + m.group(0)):
+        if adjacent or WEEKLY_WORDS.search(before + m.group(0)):
             return True
     if reset and DATED_RESET.search(reset):
         return True
