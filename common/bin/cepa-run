@@ -1185,8 +1185,13 @@ def weekly_limit(output, reset, reset_at):
                if isinstance(e.get("result"), str)]
     text = results[-1] if results else (output or "")[-OUTPUT_TAIL:]
     m = USAGE_LIMIT.search(text or "")
-    if m and WEEKLY_WORDS.search(m.group(0)):
-        return True
+    if m:
+        # The word may sit just before the matched phrase ("Weekly limit reached"),
+        # on the same sentence.
+        before = (text or "")[max(0, m.start() - 24):m.start()]
+        before = re.split(r"[\n.!?]", before)[-1]
+        if WEEKLY_WORDS.search(before + m.group(0)):
+            return True
     if reset and DATED_RESET.search(reset):
         return True
     return bool(reset_at and reset_at - datetime.now() > FIVE_HOUR_SPAN)
