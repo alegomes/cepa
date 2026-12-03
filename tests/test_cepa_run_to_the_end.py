@@ -560,6 +560,120 @@ def test_for_window_keeps_waiting_for_the_5h_reset():
           f"{cut} {st} {(p.stdout + p.stderr)[-500:]}")
 
 
+def _cap_body(text, exit_code=1):
+    """A fake `claude` that prints the cap `text` on every call and closes nothing."""
+    return f"print({text!r})\nsys.exit({exit_code})\n"
+
+
+def _weekly_run(args, text, extra_env=None):
+    before = {k: os.environ.get(k) for k in (extra_env or {})}
+    os.environ.update(extra_env or {})
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
+            t0 = time.time()
+            p, calls = allt._run(tmp, root, ["a"] + args + ["--no-verify"],
+                                 claude_body=_cap_body(text))
+            took = time.time() - t0
+            return p, calls, allt._statuses(paths["a"]), _events(root), took
+    finally:
+        for k, v in before.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+WEEKLY_TEXT = "You've hit your weekly limit \u00b7 resets Nov 30, 4pm"
+
+
+def test_no_deadline_weekly_cap_ends_the_run_with_limite_semanal():
+    """CS-5: no sleep, no retry; the item stays pending; the ledger tells the weekly
+    cap apart; the final analysis is not run."""
+    p, calls, st, ev, took = _weekly_run(["--to-the-end"], WEEKLY_TEXT)
+    out = p.stdout + p.stderr
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo, teto semanal: o run_end traz limite-semanal",
+          len(end) == 1 and end[0].get("motivo") == "limite-semanal",
+          f"{end} {out[-600:]}")
+    check("...o item continua pending", st == {"a1": "pending"}, str(st))
+    check("...o claude foi chamado uma vez so", len(calls) == 1, str(calls))
+    check("...o detalhe cita o texto do reset",
+          len(end) == 1 and "Nov 30, 4pm" in (end[0].get("detalhe") or "")
+          and "weekly" in (end[0].get("detalhe") or ""), str(end))
+    cut = [e for e in ev if e["evento"] == "limite_de_uso"]
+    check("...o limite_de_uso marca semanal e nao espera",
+          len(cut) == 1 and cut[0].get("semanal") is True
+          and cut[0].get("espera") is False, str(cut))
+    check("...a analise final nao roda",
+          not any(e["evento"] == "analise" and e.get("feita") for e in ev)
+          and "analysis: running" not in out, out[-600:])
+    check("...termina rapido", took < 60, f"{took:.1f}s")
+
+
+def test_for_window_weekly_cap_keeps_limite_de_uso():
+    p, calls, st, ev, _ = _weekly_run(["--for", "1h"], WEEKLY_TEXT)
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("--for 1h, teto semanal: o motivo continua limite-de-uso",
+          len(end) == 1 and end[0].get("motivo") == "limite-de-uso",
+          f"{end} {(p.stdout + p.stderr)[-500:]}")
+    check("...o item continua pending", st == {"a1": "pending"}, str(st))
+
+
+def test_no_deadline_dated_reset_without_the_word_weekly_is_weekly():
+    p, calls, st, ev, _ = _weekly_run(
+        ["--to-the-end"], "limit reached \u00b7 resets Nov 30, 4pm")
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo, reset com data: limite-semanal",
+          len(end) == 1 and end[0].get("motivo") == "limite-semanal"
+          and len(calls) == 1, f"{end} {calls} {(p.stdout + p.stderr)[-500:]}")
+
+
+def test_no_deadline_unrecognized_cap_without_reset_hour_still_ends_unslept():
+    p, calls, st, ev, took = _weekly_run(["--to-the-end"],
+                                         "You've hit your usage limit")
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo, teto sem hora de reset: termina com limite-de-uso",
+          len(end) == 1 and end[0].get("motivo") == "limite-de-uso"
+          and len(calls) == 1 and took < 60,
+          f"{end} {calls} {took:.1f}s {(p.stdout + p.stderr)[-500:]}")
+    cut = [e for e in ev if e["evento"] == "limite_de_uso"]
+    check("...e o evento nao diz semanal",
+          len(cut) == 1 and not cut[0].get("semanal"), str(cut))
+
+
+STRUCTURED_WEEKLY = (
+    "import json, time\n"
+    "r = int(time.time()) + 20\n"
+    "print(json.dumps({'type': 'rate_limit_event', 'rate_limit_info': {\n"
+    "    'status': 'rejected', 'resetsAt': r, 'rateLimitType': 'seven_day',\n"
+    "    'isUsingOverage': False}}), flush=True)\n"
+    "sys.exit(1)\n")
+
+
+def test_no_deadline_structured_seven_day_rejection_is_weekly():
+    """The `rateLimitType` of the rejected event names the seven-day window; the
+    reset is 20s away, so without the weekly stop the run would sleep and retry."""
+    before = os.environ.get("CEPA_UNTIL_MARGEM_RESET")
+    os.environ["CEPA_UNTIL_MARGEM_RESET"] = "0"
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
+            p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--no-verify",
+                                             "--no-analysis"],
+                                 claude_body=STRUCTURED_WEEKLY)
+            ev = _events(root)
+    finally:
+        if before is None:
+            os.environ.pop("CEPA_UNTIL_MARGEM_RESET", None)
+        else:
+            os.environ["CEPA_UNTIL_MARGEM_RESET"] = before
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("evento estruturado seven_day: limite-semanal sem retentar",
+          len(end) == 1 and end[0].get("motivo") == "limite-semanal"
+          and len(calls) == 1, f"{end} {calls} {(p.stdout + p.stderr)[-500:]}")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
