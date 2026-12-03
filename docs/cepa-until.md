@@ -132,7 +132,7 @@ O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato a
   conversa (transcrição) que a executou.
 - **`motivo_fim`** em `item_end`, de um conjunto fechado, derivado só do que o supervisor já
   observa. O primeiro que casar vence, nesta ordem: `folga` (o supervisor matou no limite da
-  folga), `sinal` (o processo morreu por sinal externo), `cota` (teto de uso da conta),
+  folga; numa run sem prazo, `teto-do-item`: o supervisor matou a tentativa que passou de `--item-ceiling`, padrão 3h), `sinal` (o processo morreu por sinal externo), `cota` (teto de uso da conta),
   `rede` (o `claude` não alcançou a API), `contexto` (o `result` final fala de contexto
   estourado), `hook` (o `result` final é erro e cita um hook que bloqueou), `ok` (saída 0),
   `desconhecido` (o resto).

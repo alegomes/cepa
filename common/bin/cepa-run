@@ -125,6 +125,11 @@ the run stops (reason `limite-de-uso`): the item stays where it was. A run with
 `--to-the-end` always waits for a 5h reset, but ends at once on the WEEKLY cap (reason
 `limite-semanal`): the weekly reset is days away and the run does not wait for it.
 
+In a run with no deadline an ATTEMPT that runs past `--item-ceiling` (default 3h) is killed
+(its whole process group) and ends with `motivo_fim` `teto-do-item`: it counts as a failure
+of the item, consumes one of its attempts, and the run goes on. The flag is read only
+there; a run with a deadline keeps the slack as its limit. Builds are not cut by it.
+
 ## Network drop
 
 On 2026-09-18 the internet went down at 11:32 in the middle of WEGO-2293: `claude` retried
@@ -379,6 +384,7 @@ ANALYSIS_LIMIT_SEC = int(E.get("CEPA_RUN_ANALYSIS_LIMIT", "1200"))
 # 35min to spare, ran 95min and went 1h past the deadline before being killed by the slack.
 DEFAULT_MIN_RESERVE = "45m"
 DEFAULT_SLACK = "60m"
+DEFAULT_ITEM_CEILING = "3h"
 DEFAULT_MAX_FAILURES = 3
 
 # How long to wait between SIGTERM and SIGKILL when killing an item that blew
@@ -1277,12 +1283,14 @@ def network_drop(output):
     return bool(NO_NETWORK.search(text))
 
 
-def end_reason_of(code, killed, output):
+def end_reason_of(code, killed, output, ceiling=False):
     """Why ONE attempt ended, from what the supervisor already observes. One of the
-    closed set `ok`, `contexto`, `cota`, `rede`, `folga`, `sinal`, `hook`,
-    `desconhecido`. First match wins, in this order:
+    closed set `ok`, `contexto`, `cota`, `rede`, `folga`, `teto-do-item`, `sinal`,
+    `hook`, `desconhecido`. First match wins, in this order:
 
       1. `folga`   — `killed`: the supervisor killed it at the slack limit.
+         `teto-do-item` — the same kill in a run with no deadline (`ceiling`), where
+         the limit is `--item-ceiling` instead of the slack.
       2. `sinal`   — the process died by an external signal (negative return code other
                      than the -2 of a failed spawn, or 128 < code < 160 without `killed`).
       3. `cota`    — `usage_limit(output)` hit (rejected `rate_limit_event` first).
@@ -1293,7 +1301,7 @@ def end_reason_of(code, killed, output):
       8. `desconhecido` — anything else.
     """
     if killed:
-        return "folga"
+        return "teto-do-item" if ceiling else "folga"
     if isinstance(code, int) and (
             (code < 0 and code != -2) or 128 < code < 160):
         return "sinal"
@@ -8267,6 +8275,11 @@ def _main(argv=None):
                     help=f"how many subprocesses one window spends on the same "
                          f"item before marking it `blocked` and moving to the "
                          f"next (default {DEFAULT_ATTEMPTS_PER_ITEM})")
+    ap.add_argument("--item-ceiling", dest="item_ceiling", metavar="DURATION",
+                    default=DEFAULT_ITEM_CEILING,
+                    help=f"only with --to-the-end: how long ONE attempt may run "
+                         f"before it is killed and counted as a failure of the "
+                         f"item (default {DEFAULT_ITEM_CEILING})")
     ap.add_argument("--min-reserve", "--reserva-minima", default=DEFAULT_MIN_RESERVE,
                     dest="min_reserve", metavar="DURATION",
                     help=f"does not start an item if less than this is left "
@@ -8355,6 +8368,7 @@ def _main(argv=None):
             else parse_until(a.until_at, now))
         reserve = parse_duration(a.min_reserve, "--min-reserve")
         slack = parse_duration(a.slack, "--slack")
+        item_ceiling = parse_duration(a.item_ceiling, "--item-ceiling")
     except ValueError as e:
         print(f"cepa-run: {e}", file=sys.stderr)
         return 2
@@ -8563,7 +8577,8 @@ def _main(argv=None):
                                 f"skipped ({verify_origin})"))
     if deadline is None:
         # No deadline: the circuit breakers are off (spec run-ate-esgotar-a-fila).
-        print(lbl("  stops  : ") + f"{a.attempts_per_item} attempt(s) per item")
+        print(lbl("  stops  : ") + f"{a.attempts_per_item} attempt(s) per item · "
+              f"an attempt is killed after {human(item_ceiling)} (item ceiling)")
         print(lbl("  time   : ") + "no deadline: the run ends when the queue "
               "has no executable item")
     else:
@@ -9530,7 +9545,10 @@ def _main(argv=None):
         in_flight.update(id=ident, fase="item", tentativa=round_n,
                          session_id=session_id)
         tick()
-        limit = item_limit_sec()
+        # The attempt's limit: deadline + slack, or `--item-ceiling` with no deadline
+        # (builds keep `item_limit_sec()`: no limit with no deadline).
+        limit = (item_ceiling.total_seconds() if deadline is None
+                 else item_limit_sec())
         code, killed, spent, output = run_item(
             cur, tree, start_branch, a.with_permissions, limit, log,
             on_launch=launched, session_id=session_id, on_tick=tick, note=note,
@@ -9576,7 +9594,8 @@ def _main(argv=None):
             fresh_reading = readings[-1][0] > readings[0][0]
 
         try:
-            end_motive = end_reason_of(code, killed, output)
+            end_motive = end_reason_of(code, killed, output,
+                                      ceiling=deadline is None)
         except Exception:  # noqa: BLE001  (a classifier bug must not lose the record)
             end_motive = "desconhecido"
         for dec in item_decisions(after):
@@ -10163,7 +10182,8 @@ def _main(argv=None):
         else:
             consecutive_failures += 1
             failed.append((key, run_state, code, killed))
-            reason_text = ("killed by timeout" if killed else
+            reason_text = (("killed at the item ceiling" if deadline is None
+                            else "killed by timeout") if killed else
                      "could not even launch `claude`" if code == -2 else
                      f"claude exited {code}" if code else
                      "the item did not move")
