@@ -8984,6 +8984,9 @@ def _main(argv=None):
     red_output = [None]
 
     consecutive_failures = 0
+    # The two breakers (`--max-failures` in a row, `--max-blocked` in a row) only
+    # exist in a run with a deadline; a run with no deadline ends by the queue.
+    breakers_on = deadline is not None
     # The `blocked` of the current sequence. Only an outcome that is not `blocked`
     # (done, dropped, human route) resets it; an attempt with no progress belongs to the breaker
     # and doesn't touch this.
@@ -9908,14 +9911,14 @@ def _main(argv=None):
             streak = blocked_streak(key[0])
             if run_state == "blocked":
                 streak.append(key)
-            if consecutive_failures >= a.max_failures:
+            if breakers_on and consecutive_failures >= a.max_failures:
                 end_reason = "disjuntor"
                 end_detail = (f"{consecutive_failures} items in a row failed to close "
                                "green (the last one, a red return of "
                                f"{ident}) — this is systemic, not bad luck; "
                                "going on would burn the window on the same problem")
                 break
-            if len(streak) >= a.max_blocked:
+            if breakers_on and len(streak) >= a.max_blocked:
                 if a.all_queues:
                     queue_left_the_run(key[0], streak)
                     continue
@@ -10069,9 +10072,9 @@ def _main(argv=None):
                 streak.append(key)
             else:
                 streak.clear()
-            if len(streak) >= a.max_blocked and a.all_queues:
+            if breakers_on and len(streak) >= a.max_blocked and a.all_queues:
                 queue_left_the_run(key[0], streak)
-            elif len(streak) >= a.max_blocked:
+            elif breakers_on and len(streak) >= a.max_blocked:
                 end_reason = "fila-travada"
                 end_detail = (
                     f"{len(streak)} items in a row came out `blocked` "
@@ -10089,8 +10092,8 @@ def _main(argv=None):
                      "the item did not move")
             outcome(ident, "sem-progresso",
                      f"no progress ({reason_text}), status `{run_state}`")
-            step(f"NO PROGRESS: {reason_text} "
-                  f"(status still `{run_state}`) · {consecutive_failures}/{a.max_failures}")
+            step(f"NO PROGRESS: {reason_text} (status still `{run_state}`)"
+                  + (f" · {consecutive_failures}/{a.max_failures}" if breakers_on else ""))
 
             if round_n >= a.attempts_per_item:
                 # An earlier attempt may have committed without closing: those
@@ -10137,7 +10140,7 @@ def _main(argv=None):
                 step(f"{round_n} attempt(s) with no progress: marked "
                       "`blocked` and the queue moves on to the next item")
 
-            if consecutive_failures >= a.max_failures:
+            if breakers_on and consecutive_failures >= a.max_failures:
                 end_reason = "disjuntor"
                 end_detail = (f"{consecutive_failures} items in a row with no progress — "
                                "this is systemic, not bad luck; going on would burn the "
