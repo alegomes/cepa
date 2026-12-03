@@ -80,17 +80,84 @@ def test_mutually_exclusive_with_for():
               f"rc={p.returncode}")
 
 
-def test_all_to_the_end_without_dry_run_is_still_refused():
-    """`--all --to-the-end` as a real run is CS-9, not CS-2: refused, naming both."""
+def _all_events(root):
+    return allt._run_events(root)
+
+
+def test_all_to_the_end_runs_every_queue_with_no_deadline():
+    """CS-9: queues `a` and `b`, one ready item each, a fake `claude` that closes
+    `done`: `--all --to-the-end` ends 0 with both items `done` and both commits on
+    the same `until/<run>` branch; the record has no deadline."""
     with tempfile.TemporaryDirectory() as tmp:
-        root = _setup(tmp)
-        p, calls = allt._run(tmp, root, ["--all", "--to-the-end", "--no-verify"])
-        check("--all --to-the-end sem --dry-run sai com 2", p.returncode == 2,
-              f"rc={p.returncode}")
-        check("...stderr cita --to-the-end e CS-9",
-              "--to-the-end" in p.stderr and "CS-9" in p.stderr, p.stderr[-400:])
-        check("...não chama o claude", not calls, str(calls))
-        check("...não cria branch until/*", not allt._branches(root))
+        root, paths = allt._repo(tmp, {"a": [base.item("a1")],
+                                       "b": [base.item("b1")]})
+        p, calls = allt._run(tmp, root, ["--all", "--to-the-end", "--no-verify",
+                                         "--no-analysis"],
+                             claude_body=allt.DONE_IN_ITS_QUEUE)
+        out = p.stdout + p.stderr
+        check("--all --to-the-end sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {out[-1200:]}")
+        check("a1 done", allt._statuses(paths["a"]) == {"a1": "done"},
+              str(allt._statuses(paths["a"])))
+        check("b1 done", allt._statuses(paths["b"]) == {"b1": "done"},
+              str(allt._statuses(paths["b"])))
+        check("dois subprocessos do claude", len(calls) == 2, str(calls))
+        branches = allt._branches(root)
+        check("uma so branch until/<run>", len(branches) == 1, str(branches))
+        if len(branches) == 1:
+            subj = subprocess.run(["git", "log", "--format=%s", f"HEAD..{branches[0]}"],
+                                  cwd=root, capture_output=True, text=True
+                                  ).stdout.split()
+            check("...com os dois commits", "a:a1" in subj and "b:b1" in subj,
+                  str(subj))
+        ev = _all_events(root)
+        start = next((e for e in ev if e["evento"] == "run_start"), {})
+        end = [e for e in ev if e["evento"] == "run_end"]
+        check("run_start: prazo nulo e sem_prazo verdadeiro",
+              "prazo" in start and start["prazo"] is None
+              and start.get("sem_prazo") is True, str(start))
+        check("um run_end, motivo end-of-queue",
+              len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+        check("o painel final diz 'no deadline'", "no deadline" in p.stdout,
+              p.stdout[-1500:])
+
+
+def test_all_to_the_end_does_not_drop_a_queue_for_max_blocked():
+    """CS-9 + CS-3: queue `a` blocks every item (3 items, `--max-blocked 2`): with
+    no deadline the queue is not left for `--max-blocked`, all three are tried, and
+    `b1` still closes `done`. (`--for 1h` drops `a` after the second, see
+    test_cepa_until_all.)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(
+            tmp, {"a": [base.item(f"a{n}") for n in range(1, 4)],
+                  "b": [base.item("b1")]})
+        p, calls = allt._run(tmp, root, ["--all", "--to-the-end", "--max-blocked", "2",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=allt.BLOCKED_IN_A)
+        out = p.stdout + p.stderr
+        check("sai com 0", p.returncode == 0, f"rc={p.returncode} {out[-1200:]}")
+        check("a1..a3 blocked (nenhum ficou pending)",
+              set(allt._statuses(paths["a"]).values()) == {"blocked"},
+              str(allt._statuses(paths["a"])))
+        check("b1 done", allt._statuses(paths["b"]) == {"b1": "done"},
+              str(allt._statuses(paths["b"])))
+        end = [e for e in _all_events(root) if e["evento"] == "run_end"]
+        check("run_end end-of-queue",
+              len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+
+
+def test_all_for_window_still_runs_with_a_deadline():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(tmp, {"a": [base.item("a1")],
+                                       "b": [base.item("b1")]})
+        p, _ = allt._run(tmp, root, ["--all", "--for", "1h", "--no-verify",
+                                     "--no-analysis"],
+                         claude_body=allt.DONE_IN_ITS_QUEUE)
+        check("--all --for 1h sai com 0", p.returncode == 0,
+              (p.stdout + p.stderr)[-800:])
+        start = next((e for e in _all_events(root) if e["evento"] == "run_start"), {})
+        check("...prazo nao nulo e sem a chave sem_prazo",
+              bool(start.get("prazo")) and "sem_prazo" not in start, str(start))
 
 
 def _events(root, queue="a"):
