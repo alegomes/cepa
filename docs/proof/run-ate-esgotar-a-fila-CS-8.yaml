@@ -1,0 +1,44 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-8
+verdict: proven
+reviewed_at: 2026-12-03T20:30:00-03:00
+base_commit: 6e194db
+head_commit: e9016cc
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (--item-ceiling flag + DEFAULT_ITEM_CEILING; end_reason_of(..., ceiling=False) returning teto-do-item; call site `ceiling=deadline is None`; attempt `limit` from item_ceiling when deadline is None; dry-run plan line `stops :`; reason_text 'killed at the item ceiling')", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end.py (section CS-8, five new tests; test-only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Diff 6e194db..e9016cc. Production code (common/bin/cepa-run) is byte-identical between c70c7dd and e9016cc (`git diff c70c7dd..e9016cc --stat` lists only tests/test_cepa_run_to_the_end.py, +25 lines), so the first pass's kills at c70c7dd still describe the production code. The tests run the real `cepa-run` as a subprocess with `claude` faked at the far boundary; the changed code is not substituted. Second pass: perturbations ran in the throwaway detached worktree /tmp/proof-cs8b (removed at the end, `git worktree list` no longer shows it); the primary tree was only read, and the only file written there is this yaml. Runner scripts live inside the throwaway worktree (_proof/runner.py calls exactly the five CS-8 test functions and prints FAILURES; perturb.py swaps one source string, runs the runner, restores the file; base.py runs the head tests against cepa-run at 6e194db). The full suite, the whole e2e file tests/test_cepa_run_to_the_end.py and any full build were NOT run: delegated to the supervisor of the run. tests/test_cepa_until_session.py was read in the first pass, not run."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "SECOND PASS at e9016cc. GREEN: `python3 -I _proof/runner.py` (five CS-8 tests) -> 18 ok lines (N > 0), `FAILURES 0 []`, exit 0, 38s."
+        - "SECOND PASS KILLED R1c (end_reason_of always `teto-do-item`) -> exit 1, 17 ok, FAIL `...item_end do a1 com motivo_fim folga (nao teto-do-item)` (motivo_fim teto-do-item), killed by the new test_for_run_killed_at_the_slack_still_records_folga. Was SURVIVED at c70c7dd."
+        - "SECOND PASS KILLED C2 (call site `ceiling=True`) -> exit 1, 17 ok, same FAIL of the new test (motivo_fim teto-do-item). Was SURVIVED at c70c7dd."
+        - "SECOND PASS re-run sample, all still RED: L1 limit ignores the ceiling -> exit 1, 13 ok, FAIL (motivo_fim ok after 62.9s) + TimeoutExpired; R1 `teto-do-item` swapped for `folga` -> exit 1, 16 ok, 2 FAIL; L2 ceiling also with a deadline -> exit 1, 14 ok, FAILs in test_for_window_ignores_item_ceiling and in the new test (motivo_fim ok); C1 call site `ceiling=False` -> exit 1, 16 ok, 2 FAIL. After every perturbation the file was restored (`restored: True`; `git diff --quiet HEAD -- common tests` clean)."
+        - "RED AT BASE (second pass): cepa-run at 6e194db with the five head tests (base.py) -> rc 1, `FAILURES 3` (plan line has no 3h, no 1h30, `--help` does not list --item-ceiling) plus 3 EXC StopIteration (the flag is rejected, no item_end written). The fifth test (--for killed at the slack records folga) is green at base, as expected: it guards behavior the card must not change, it is not a red-at-base test."
+        - "OBSERVED AT c70c7dd (first pass, production code unchanged since): RED AT BASE FAILURES 3 + 3 EXC; KILLED L1 limit ignores the ceiling; L2 ceiling also with a deadline; L2b condition inverted (`deadline is not None`); L3 limit uses the slack value; R1 `teto-do-item` -> `folga`; R1b branches swapped; C1 call site `ceiling=False`; C3 call site flipped; C4 `ceiling=` argument dropped; D1 default 3h -> 2h and D1b 3h -> 4h; F1 flag not parsed (hardcoded 3h); P1 plan line without the ceiling; P2 plan line showing the slack."
+        - "OBSERVED AT c70c7dd, not killed and judged not a gap: A1 flag name `--item-ceilingX` (argparse accepts the abbreviation, the help test checks the substring; an equivalent/weak mutant); T1 log text `killed at the item ceiling` vs `killed by timeout` (no test reads the log text; text only). Docstring and comment edits carry no executable line."
+        - "Survivors that remain: none on executable behavior. A1 and T1 above are the only unkilled mutants, both with no observable behavior."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken and turned a test red: limit (L1, L2, L2b, L3), flag default and parsing (D1, D1b, F1), plan line (P1, P2), label (R1, R1b, R1c), call site (C1, C2, C3, C4). First pass `python3 -I perturb.py` at c70c7dd killed all but R1c/C2; second pass `python3 -I _proof/perturb.py` at e9016cc -> R1c exit 1, C2 exit 1. No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds only a duration flag already validated by the existing `parse_duration` (a bad value returns exit 2 through the same except branch as --slack) and changes when a supervisor kills its own child; no new input is parsed from outside, and no input-bearing module (api-rest) exists in this Python CLI."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3 (cepa-run at 6e194db + head tests -> FAILURES 3 + 3 EXC)"
+routing_reason: "PROVEN at e9016cc. The two survivors of the first pass (R1c, C2: the label and call site for the slack kill in a `--for` run) now turn the new test test_for_run_killed_at_the_slack_still_records_folga red, and the other perturbations sampled still go red, so the commit broke nothing. The head tests are red at base. The ceiling is load-bearing at the surface it claims (the real `cepa-run` subprocess, claude faked only at the far boundary). Not run by this gate and delegated to the supervisor of the run: the full suite, the whole tests/test_cepa_run_to_the_end.py (over 10 minutes) and any full build."
