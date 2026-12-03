@@ -219,6 +219,103 @@ def test_help_usage_and_example_name_the_flag():
           "cepa run wego --to-the-end --dry-run" in out, out[-900:])
 
 
+SLOW_DONE = "time.sleep(3)\n" + allt.DONE_IN_ITS_QUEUE
+
+
+def _real_run(args, color, claude_body=SLOW_DONE):
+    """A real run of queue `a` (one item) with the screen forced on (`always`) or
+    off (`never`); returns (process, root, ledger events)."""
+    before = os.environ.get("CEPA_RUN_COLOR")
+    os.environ["CEPA_RUN_COLOR"] = color
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = allt._repo(tmp, {"a": [base.item("a1")]})
+            p, _ = allt._run(tmp, root, ["a"] + args + ["--no-verify", "--no-analysis"],
+                             claude_body=claude_body)
+            return p, _events(root)
+    finally:
+        if before is None:
+            os.environ.pop("CEPA_RUN_COLOR", None)
+        else:
+            os.environ["CEPA_RUN_COLOR"] = before
+
+
+def _item_line(out):
+    # Screen on: "[HH:MM] a1   item 1   <window part>"; off: "[HH:MM] a1 \u2014 <title> (...)".
+    return next((l for l in out.splitlines()
+                 if "   item 1   " in l or (l.startswith("[") and "] a1 \u2014" in l)), "")
+
+
+def test_no_deadline_item_runs_past_one_second_and_is_not_killed():
+    """The per-item limit of a run with no deadline is no limit: a `claude` that
+    takes ~3s must end `done`, with no timeout/kill in `item_end`. (An item limit
+    of 1s would kill it.)"""
+    p, ev = _real_run(["--to-the-end"], "never")
+    end = next((e for e in ev if e["evento"] == "item_end"), {})
+    check("sem prazo, claude de 3s: sai com 0", p.returncode == 0,
+          (p.stdout + p.stderr)[-800:])
+    check("...o item_end é done", end.get("status") == "done", str(end))
+    check("...sem timeout no item_end", end.get("timeout") is False, str(end))
+    check("...motivo_fim ok, não kill/timeout", end.get("motivo_fim") == "ok", str(end))
+    check("...e a execução durou o que o claude levou",
+          (end.get("segundos") or 0) >= 3, str(end))
+
+
+def test_item_start_restante_seg_null_without_deadline_number_with_for():
+    _, ev = _real_run(["--to-the-end"], "never", claude_body=allt.DONE_IN_ITS_QUEUE)
+    start = next((e for e in ev if e["evento"] == "item_start"), {})
+    check("sem prazo: item_start tem restante_seg nulo",
+          "restante_seg" in start and start["restante_seg"] is None, str(start))
+    _, ev = _real_run(["--for", "1h"], "never", claude_body=allt.DONE_IN_ITS_QUEUE)
+    start = next((e for e in ev if e["evento"] == "item_start"), {})
+    rest = start.get("restante_seg")
+    check("com --for 1h: restante_seg é um número perto de 3600",
+          isinstance(rest, int) and 3000 < rest <= 3600, str(start))
+
+
+def test_item_line_and_end_panel_with_the_screen_on_and_off():
+    """No deadline: the item line and the end panel say "elapsed" and draw no window
+    bar and no "left"; with `--for 1h` they keep the bar / "left" and the
+    `window` row, and never say "elapsed"."""
+    nd = {}
+    for color in ("always", "never"):
+        p, _ = _real_run(["--to-the-end"], color, claude_body=allt.DONE_IN_ITS_QUEUE)
+        nd[color] = p.stdout
+        check(f"sem prazo, tela {color}: sai com 0", p.returncode == 0,
+              (p.stdout + p.stderr)[-600:])
+    for color, out in nd.items():
+        line = _item_line(out)
+        tag = f"sem prazo, tela {color}"
+        check(f"{tag}: a linha do item diz 'elapsed'", "elapsed" in line, repr(line))
+        check(f"...sem 'left' nem barra na linha do item",
+              " left" not in line and "\u25b1" not in line and "\u25b0" not in line,
+              repr(line))
+        panel = [l for l in out.splitlines() if "elapsed" in l and "no deadline" in l]
+        check(f"{tag}: o painel final diz 'elapsed ... no deadline'", len(panel) == 1,
+              out[-1800:])
+        check("...e não tem a linha 'window'",
+              not any("window " in l and "\u2192" in l for l in out.splitlines()),
+              out[-1800:])
+    check("tela desligada: texto exato '(0min elapsed)' na linha do item",
+          "min elapsed)" in _item_line(nd["never"]), repr(_item_line(nd["never"])))
+    check("tela ligada: a linha do item traz 'min elapsed'",
+          "min elapsed" in _item_line(nd["always"]), repr(_item_line(nd["always"])))
+
+    for color in ("always", "never"):
+        p, _ = _real_run(["--for", "1h"], color, claude_body=allt.DONE_IN_ITS_QUEUE)
+        out = p.stdout
+        line = _item_line(out)
+        tag = f"--for 1h, tela {color}"
+        check(f"{tag}: a linha do item diz 'left' e não 'elapsed'",
+              "min left" in line and "elapsed" not in line, repr(line))
+        check("...o painel final tem a linha 'window' e nenhum 'elapsed'",
+              any("window " in l and "\u2192" in l for l in out.splitlines())
+              and "elapsed" not in out, out[-1800:])
+        if color == "always":
+            check("...com a barra na linha do item", "\u25b1" in line or "\u25b0" in line,
+                  repr(line))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
