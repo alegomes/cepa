@@ -622,6 +622,49 @@ def test_model_limit_reads_the_model_name():
     check("sem limite", mod.model_limit(res("all good")) is None)
 
 
+# ── weekly_limit: one case per signal ──────────────────────────────────────
+
+def test_weekly_limit_signals():
+    import json
+    from datetime import timedelta
+    m = load_module()
+    now = datetime.now()
+    plain = "limit reached \u00b7 resets 9pm"
+
+    def event(status, kind):
+        return json.dumps({"type": "rate_limit_event", "rate_limit_info": {
+            "status": status, "rateLimitType": kind, "resetsAt": 1}})
+
+    def result(text):
+        return json.dumps({"type": "result", "subtype": "success",
+                           "is_error": False, "result": text})
+
+    check("reset 6h adiante, sem palavra nem data: semanal",
+          m.weekly_limit(plain, "9pm", now + timedelta(hours=6)) is True)
+    check("reset 1h adiante: não é semanal",
+          m.weekly_limit(plain, "9pm", now + timedelta(hours=1)) is False)
+    check("reset 4h59 adiante (fronteira): não é semanal",
+          m.weekly_limit(plain, "9pm", now + timedelta(hours=4, minutes=59)) is False)
+    check("palavra weekly sozinha: semanal",
+          m.weekly_limit("You've hit your weekly limit \u00b7 resets 4pm", "4pm",
+                         now + timedelta(hours=1)) is True)
+    check("reset com data sozinho: semanal",
+          m.weekly_limit("limit reached \u00b7 resets Nov 30, 4pm", "Nov 30, 4pm",
+                         None) is True)
+    check("limite sem reset nem palavra: não é semanal",
+          m.weekly_limit("You've hit your usage limit", None, None) is False)
+    soon = now + timedelta(hours=1)
+    check("rate_limit_event rejected seven_day: semanal",
+          m.weekly_limit(event("rejected", "seven_day"), None, soon) is True)
+    check("rate_limit_event rejected five_hour: não é semanal",
+          m.weekly_limit(event("rejected", "five_hour"), None, soon) is False)
+    check("rate_limit_event allowed seven_day: não é semanal",
+          m.weekly_limit(event("allowed", "seven_day"), None, soon) is False)
+    check("prosa com 'weekly' longe da frase de limite: não é semanal",
+          m.weekly_limit(result("the weekly report is done. limit reached \u00b7 resets 3pm"),
+                         "3pm", soon) is False)
+
+
 def main():
     print("cepa-until — cota de 5h da conta\n")
     for given_name, fn in sorted(globals().items()):
