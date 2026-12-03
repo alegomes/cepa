@@ -699,6 +699,10 @@ def test_weekly_limit_signals():
           m.weekly_limit("seven day limit reached \u00b7 resets 4pm", "4pm", soon) is True)
     check("seven-day na mesma linha da frase de limite: semanal",
           m.weekly_limit("seven-day limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    for form in ("seven day", "seven-day", "7 day", "7-day"):
+        check(f"'{form}' dentro da frase \"You've hit your ... limit\": semanal",
+              m.weekly_limit(f"You've hit your {form} limit \u00b7 resets 4pm", "4pm",
+                             soon) is True)
     check("weekly na linha anterior mas n\u00e3o adjacente: n\u00e3o \u00e9 semanal",
           m.weekly_limit("weekly report\nlimit reached \u00b7 resets 4pm", "4pm",
                          soon) is False)
