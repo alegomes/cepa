@@ -674,6 +674,92 @@ def test_no_deadline_structured_seven_day_rejection_is_weekly():
           and len(calls) == 1, f"{end} {calls} {(p.stdout + p.stderr)[-500:]}")
 
 
+def test_no_deadline_model_only_cap_is_not_weekly():
+    """CS-5, the `not capped` guard: the cap of ONE model with a dated reset would
+    read weekly if the guard were gone. With the default fallback (`opus`) the run
+    would switch model instead of reaching this branch, so the fallback is off."""
+    p, calls, st, ev, _ = _weekly_run(
+        ["--to-the-end", "--fallback-model", "off"],
+        "You've hit your Fable limit \u00b7 resets Nov 30, 4pm")
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo, teto so do modelo: o motivo e limite-de-uso, nao limite-semanal",
+          len(end) == 1 and end[0].get("motivo") == "limite-de-uso",
+          f"{end} {(p.stdout + p.stderr)[-500:]}")
+    cut = [e for e in ev if e["evento"] == "limite_de_uso"]
+    check("...o limite_de_uso nao marca semanal",
+          len(cut) == 1 and not cut[0].get("semanal"), str(cut))
+    check("...o item continua pending", st == {"a1": "pending"}, str(st))
+
+
+def _bounded_run(args, text, timeout=60):
+    """Like `_weekly_run`, but the child process group is killed after `timeout`s
+    (a run that wrongly sleeps for hours must fail, not hang). Returns
+    (timed_out, calls, events)."""
+    import signal
+    before = os.environ.get("CEPA_UNTIL_MARGEM_RESET")
+    os.environ["CEPA_UNTIL_MARGEM_RESET"] = "0"
+    try:
+        # Late in a minute the truncated reset is already past when read.
+        if dt.datetime.now().second >= 30:
+            time.sleep(61 - dt.datetime.now().second)
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = allt._repo(tmp, {"a": [base.item("a1")]})
+            binv = base.fake_claude(tmp, _cap_body(text))
+            env = dict(os.environ)
+            env["PATH"] = f"{binv}:{env['PATH']}"
+            env["FAKE_PLANO"] = str(Path(tmp) / "nenhum.yaml")
+            env["FAKE_CHAMADAS"] = str(Path(tmp) / "chamadas.jsonl")
+            env["CEPA_RUN_READER"] = "off"
+            env["CEPA_WORKTREE_HOME"] = str(Path(tmp) / "worktrees")
+            env["FAKE_CEPA_PLAN"] = str(allt.REPO / "common" / "bin" / "cepa-queue")
+            proc = subprocess.Popen(
+                [str(allt.CEPA), "run", "a"] + args
+                + ["--no-verify", "--no-analysis", "--repo", str(root)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                env=env, stdin=subprocess.DEVNULL, start_new_session=True)
+            timed_out = False
+            try:
+                proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.communicate()
+            return timed_out, _calls(tmp), _events(root)
+    finally:
+        if before is None:
+            os.environ.pop("CEPA_UNTIL_MARGEM_RESET", None)
+        else:
+            os.environ["CEPA_UNTIL_MARGEM_RESET"] = before
+
+
+def test_no_deadline_weekly_word_alone_ends_the_run_end_to_end():
+    """CS-5: `weekly` in the phrase, reset about 1 min ahead, no date. Without the
+    word signal the run waits that minute and calls `claude` again (the 60s bound
+    turns that into a failure)."""
+    timed_out, calls, ev = _bounded_run(
+        ["--to-the-end"],
+        f"You've hit your weekly limit \u00b7 resets {_clock_in(1)}")
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo, palavra weekly sozinha: limite-semanal com uma chamada",
+          not timed_out and len(end) == 1 and end[0].get("motivo") == "limite-semanal"
+          and len(calls) == 1, f"timeout={timed_out} {end} {calls}")
+
+
+def test_no_deadline_reset_more_than_5h_ahead_ends_the_run_end_to_end():
+    """CS-5: a plain-hour reset 6h ahead, no date, no weekly word. Without the
+    signal the run would sleep 6h (the 60s bound turns that into a failure)."""
+    timed_out, calls, ev = _bounded_run(
+        ["--to-the-end"],
+        f"limit reached \u00b7 resets {_clock_in(360)}")
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo, reset 6h adiante: limite-semanal com uma chamada",
+          not timed_out and len(end) == 1 and end[0].get("motivo") == "limite-semanal"
+          and len(calls) == 1, f"timeout={timed_out} {end} {calls}")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

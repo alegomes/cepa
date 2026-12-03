@@ -663,6 +663,10 @@ def test_weekly_limit_signals():
     check("prosa com 'weekly' longe da frase de limite: não é semanal",
           m.weekly_limit(result("the weekly report is done. limit reached \u00b7 resets 3pm"),
                          "3pm", soon) is False)
+    check("palavra weekly ANTES da frase de limite: semanal",
+          m.weekly_limit("Weekly limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("7-day ANTES da frase de limite: semanal",
+          m.weekly_limit("7-day limit reached \u00b7 resets 4pm", "4pm", soon) is True)
 
 
 def main():
