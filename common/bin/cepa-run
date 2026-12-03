@@ -141,9 +141,14 @@ over a drop that was neither the item's nor the account's. The rule:
     seconds (default 60) until the network is back, and resumes the SAME item — its
     reservation becomes orphan and `start` claims it. The wait goes at most
     up to the deadline minus the minimum reserve; past that, the run stops with reason
-    `sem-rede`. Three drops in a row with no progress between them also stop the
-    run: the probe says the network is back, but `claude` still can't reach the
-    API, and insisting repeats the night.
+    `sem-rede`. In a run with a deadline (`--for`, `--until`), three drops in a row
+    with no progress between them also stop the run: the probe says the network is
+    back, but `claude` still can't reach the API, and insisting repeats the night.
+    A run with no deadline (`--to-the-end`) has no such cap: every drop waits and
+    resumes the same item, however many in a row. From the third drop in a row it
+    pauses one probe interval before probing (so a `claude` that cannot reach the
+    API while the probe can does not spin), and the `queda_de_rede` event carries
+    that pause in `pausa_seg` (absent on drops 1 and 2 and in runs with a deadline).
 
 ## When it stops
 
@@ -9981,13 +9986,22 @@ def _main(argv=None):
             attempts[key] -= 1
             consecutive_drops += 1
             dropped_at = datetime.now()
-            # No deadline: no last moment (`until_at` None); the cap of drops in
-            # a row is kept until CS-7 lifts it.
+            # No deadline: no last moment (`until_at` None) and no cap of drops in a
+            # row (CS-7): every drop waits and resumes the same item. The cap applies
+            # only to a run with a deadline. To keep a `claude` that never reaches
+            # the API (while the probe does) from spinning, from the third drop in
+            # a row the no-deadline run pauses one probe interval before probing.
             until_at = None if deadline is None else deadline - reserve
-            fits = consecutive_drops < MAX_CONSECUTIVE_DROPS and (
+            pause = (PROBE_INTERVAL if deadline is None
+                     and consecutive_drops >= MAX_CONSECUTIVE_DROPS else None)
+            fits = (deadline is None or consecutive_drops < MAX_CONSECUTIVE_DROPS) and (
                 until_at is None or until_at > dropped_at)
-            log_event({"evento": "queda_de_rede", "id": ident, "espera": fits,
-                      "ate": None if until_at is None else until_at.isoformat(), "seguidas": consecutive_drops})
+            drop_event = {"evento": "queda_de_rede", "id": ident, "espera": fits,
+                          "ate": None if until_at is None else until_at.isoformat(),
+                          "seguidas": consecutive_drops}
+            if pause is not None:
+                drop_event["pausa_seg"] = pause
+            log_event(drop_event)
             # Counts at the moment it dropped, not when it returns: the drop that STOPS the
             # run is precisely the one that doesn't return, and counted only on return it
             # vanished from `run_end` (the 2026-09-26-2203 run ended `sem-rede`
@@ -9999,6 +10013,11 @@ def _main(argv=None):
             step(f"NO NETWORK: `claude` could not reach the API — not "
                   "the item's fault")
             if fits:
+                if pause is not None:
+                    step(f"drop {consecutive_drops} in a row: pausing {pause:g}s before "
+                          "probing, because the probe saw the network and `claude` did not")
+                    tick_wait()
+                    time.sleep(max(pause, 0.05))
                 step(f"probing {NETWORK_PROBE} until the network is back (at "
                       + ("most until " + until_at.strftime('%H:%M')
                          if until_at else "any length of time")
