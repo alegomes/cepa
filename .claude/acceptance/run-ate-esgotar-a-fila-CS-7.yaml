@@ -1,0 +1,48 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-7
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-7
+    text: "Na run sem prazo, a queda de rede é esperada sem limite de quedas: com a sonda de rede apontando para uma porta local fechada e o `claude` falso saindo com erro de rede 4 vezes seguidas, abrir a porta faz `cepa run a --to-the-end` retomar o mesmo item e fechá-lo como `done`, sem o motivo `sem-rede` no registro; com `--for 1h` a run termina em `sem-rede` na terceira queda. (Resposta do dono Q5: espera sem limite. `CEPA_UNTIL_SONDA_REDE` do spec é o nome antigo de `CEPA_RUN_NETWORK_PROBE`.)"
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com fila `a`, `claude` falso que sai com erro de rede nas N primeiras chamadas e depois fecha o item `done`, sonda apontando para porta TCP local que passa a escutar depois de alguns segundos; leitura do queue.yaml, dos eventos queda_de_rede/rede_voltou/run_end no registro e do arquivo de chamadas"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_no_deadline_four_network_drops_in_a_row_resume_the_same_item (+ test_no_deadline_pause_from_the_third_drop_is_really_slept, que prova que a pausa de um intervalo de sonda é de fato dormida da terceira queda em diante; + controle test_for_window_third_network_drop_in_a_row_still_ends_sem_rede)"
+      layer: "CLI de ponta a ponta via subprocess. Sem prazo, porta fechada e aberta depois de 3s: 4 eventos queda_de_rede todos com espera true e o mesmo id a1, seguidas [1,2,3,4], 5 chamadas ao claude, a1 done, run_end sem motivo sem-rede e com quedas_de_rede 4. Pausa: com a porta já aberta e intervalo 2s, rede_voltou das quedas 1 e 2 em menos de 2s e das quedas 3 e 4 em 2s ou mais; pausa_seg [None, None, 2.0, 2.0]. Controle com --for 1h: run_end sem-rede na terceira queda, 3 chamadas, a1 não fica done, nenhum pausa_seg."
+      evidence: verified
+      run: |
+        cd tests && python3 -c "import test_cepa_run_to_the_end as t; t.test_no_deadline_four_network_drops_in_a_row_resume_the_same_item(); t.test_no_deadline_pause_from_the_third_drop_is_really_slept(); t.test_for_window_third_network_drop_in_a_row_still_ends_sem_rede(); print('FAILURES', t.FAILURES)"
+          ok  sem prazo, 4 quedas seguidas: a1 fecha done
+          ok  ...e o run_end nao e sem-rede
+          ok  ...nenhum evento traz sem-rede como motivo de fim
+          ok  ...4 quedas, todas com espera true e o mesmo id
+          ok  ...seguidas chega a 4
+          ok  ...claude foi chamado 5 vezes
+          ok  ...pausa_seg so nas quedas 3 e 4
+          ok  ...run_end.quedas_de_rede e 4
+          ok  sem prazo, sonda aberta: as quedas 1 e 2 voltam na hora, a 3 e a 4 esperam o intervalo da sonda
+          ok  ...pausa_seg traz o intervalo da sonda
+          ok  com --for 1h, run_end sem-rede na terceira queda
+          ok  ...a1 nao fica done
+          ok  ...nenhum pausa_seg no registro
+          FAILURES []
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: b02270d..b05c3bd (df824d6 testes vermelhos, 6bae41e
+  implementação, 1450c19 teste da pausa, b05c3bd texto da tela). Mudou
+  common/bin/cepa-run (a regra `fits` só aplica o corte de 3 quedas quando há
+  prazo; sem prazo, a partir da terceira queda seguida pausa um intervalo de
+  sonda antes de sondar e grava pausa_seg) e tests/test_cepa_run_to_the_end.py.
+  O comando é o launcher real e os testes o chamam por subprocess, então o
+  altitude cli é o exercitado; a camada que o usuário toca (o binário) mudou no
+  diff e é exercitada.
+  Observação sem efeito no veredito: a pausa de um intervalo de sonda a partir
+  da terceira queda é um acréscimo do implementador (não está no critério do
+  spec); está documentada no cabeçalho do cepa-run e coberta por teste próprio,
+  e não contradiz "esperada sem limite de quedas".
+  Os testes usam check() que não levanta, então rodei via python -c e li as
+  linhas ok/FAIL; FAILURES vazio. Execução em primeiro plano, só os três testes.
+  Build completo não rodado por instrução. CS-8..CS-11 não auditados.
