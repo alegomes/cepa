@@ -1057,6 +1057,31 @@ def test_for_window_ignores_item_ceiling():
               str(ends))
 
 
+def test_for_run_killed_at_the_slack_still_records_folga():
+    """CS-8 scope: with a deadline the attempt's limit is deadline + slack, so the kill
+    is `folga`, never `teto-do-item` (that reason belongs to the run with no deadline).
+
+    Window 0.2m (12s), reserve 0.05m, slack 0.05m (3s): the 60s claude is killed at ~15s.
+    No `--item-ceiling` is passed (the default 3h is not what ends the attempt).
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _paths = allt._repo(tmp, {"a": [base.item("a1")]})
+        t0 = time.monotonic()
+        p, calls = allt._run(tmp, root, ["a", "--for", "0.2m", "--min-reserve", "0.05m",
+                                         "--slack", "0.05m", "--no-verify",
+                                         "--no-analysis"],
+                             claude_body="time.sleep(60)\n")
+        took = time.monotonic() - t0
+        ends = [e for e in _events(root)
+                if e["evento"] == "item_end" and e.get("id") == "a1"]
+        check("--for: o claude foi chamado uma vez", len(calls) == 1, str(calls))
+        check("...item_end do a1 com motivo_fim folga (nao teto-do-item)",
+              len(ends) == 1 and ends[0].get("motivo_fim") == "folga",
+              f"{ends} {(p.stdout + p.stderr)[-600:]}")
+        check("...o kill foi pela folga, nao pelos 60s do claude", took < 45,
+              f"{took:.1f}s")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
