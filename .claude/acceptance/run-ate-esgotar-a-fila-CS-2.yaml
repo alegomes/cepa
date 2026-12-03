@@ -1,0 +1,39 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-2
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-2
+    text: "Uma run sem prazo (`cepa run a --to-the-end`) executa todos os itens prontos e termina com o motivo `end-of-queue`; `run_start` traz `prazo` nulo e `sem_prazo` verdadeiro."
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com fila `a` (2 itens prontos) e `claude` falso que commita e fecha cada item como `done`; leitura do ledger .jsonl e do .estado.json da run"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_to_the_end_runs_every_ready_item_and_ends_at_end_of_queue (+ test_for_window_run_start_keeps_its_deadline, test_all_to_the_end_without_dry_run_is_still_refused)"
+      layer: "CLI de ponta a ponta via subprocess: returncode, status dos dois itens no queue.yaml do repo de teste, contagem de chamadas ao claude, eventos run_start/run_end do ledger, estado.json"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_run_to_the_end.py
+          ok  --to-the-end sai com 0
+          ok  os dois itens ficam done
+          ok  o claude foi chamado duas vezes
+          ok  run_start: prazo nulo
+          ok  run_start: sem_prazo verdadeiro
+          ok  um run_end, motivo end-of-queue
+          ok  estado.json: prazo nulo e sem_prazo verdadeiro
+          ... 40 linhas 'ok' (N > 0), 'all ok', nenhuma falha
+    verdict: complete
+    gap: null
+
+notes: |
+  Seção "Estado e migração": run_start e estado.json gravam prazo null e
+  sem_prazo true (ambos asseverados no teste); com --for 1h o run_start mantém
+  o prazo e não traz a chave sem_prazo (teste de regressão no mesmo arquivo).
+  Leitores de prazo em common/bin/cepa-run (detecção de supervisor morto sem
+  pid, linha ~7769; recusa de run viva, linhas ~8367 e ~8383) fazem
+  fromisoformat(str(prazo)); com null vira "None", ValueError, já capturado
+  (caminho tratado, mas sem teste próprio neste item; não é o critério CS-2).
+  common/bin/cepa-until-digest não referencia `prazo` hoje (grep vazio).
+  O teste do CS-1 que recusava --to-the-end sem --dry-run foi trocado por
+  --all --to-the-end (recusado, cita CS-9), coerente com CS-9 ser item futuro.
+  CS-3..CS-11 não auditados, por instrução. Build completo (tests/run-all.sh)
+  não foi rodado por instrução; é do supervisor.

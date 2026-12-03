@@ -1,0 +1,61 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-2
+verdict: proven
+reviewed_at: 2026-12-03T00:00:00-03:00
+base_commit: e24bbd1
+head_commit: b2c201b
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (_main, wait_for_child, wait_for_network, ask_mid_run)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end.py (test-only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Consolidated record of three passes. Pass 1 (07ce417) and pass 2 (b48158f) found survivors that the tests then closed. Pass 3 (b2c201b) was run in a throwaway worktree. Checked first: `git diff b48158f b2c201b --stat` touches only tests/test_cepa_run_to_the_end.py, 39 insertions, 0 deletions; `git diff --quiet b48158f b2c201b -- common/bin/cepa-run` -> identical. So every perturbation killed in pass 2 stays killed by construction (same code, a superset of assertions); four were redone anyway (A, C, I, P). The covering test runs the real `cepa run` as a subprocess; only the `claude` binary (far boundary) is a fake."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at b2c201b: python3 tests/test_cepa_run_to_the_end.py -> rc=0, 'all ok', 73 ok lines, 0 FAIL"
+        - "KILLED X (pass 3, was the only survivor on CS-2's own behavior in pass 2) first full-build call common/bin/cepa-run:9574 `left = item_limit_sec()` -> `left = 1` -> rc=1, 2 FAIL ('verify verde' and 'verify levou >= 3s': verify killed after 1s, 'did not finish within the window'), RED. Closed by test_no_deadline_run_with_the_build_on_does_not_cut_a_slow_green_build"
+        - "KILLED A (redone in pass 3) single-queue refusal of --to-the-end without --dry-run restored (line 8293 condition `a.to_the_end and not a.dry`) -> rc=1, StopIteration (the run is refused, no ledger), RED"
+        - "KILLED C (redone in pass 3) run_start prazo not null (line 8777) -> rc=1, 1 FAIL, RED"
+        - "KILLED I (redone in pass 3) item_limit_sec() returns 1 instead of None with no deadline (line 8845) -> rc=1, 8 FAIL, RED"
+        - "KILLED P (redone in pass 3) end panel label 'elapsed ' changed (line 10261) -> rc=1, 2 FAIL, RED"
+        - "KILLED (pass 2, carried by construction) B refusal of --all --to-the-end removed -> 3 FAIL"
+        - "KILLED (pass 2, carried) D run_start loses sem_prazo -> 1 FAIL; E state file prazo not null -> 1 FAIL; F state file loses sem_prazo -> 1 FAIL"
+        - "KILLED (pass 2, carried) G reserve check at loop top applied with no deadline -> 18 FAIL"
+        - "KILLED (pass 2, carried) J wait_for_child limit = max(limit_sec or 1, 1) -> 4 FAIL; H window_left() returns 1 day with no deadline -> 8 FAIL"
+        - "KILLED (pass 2, carried) L screen branch 'elapsed' disabled -> 4 FAIL; M item line text 'elapsed' changed, screen off -> 2 FAIL; M2 same, screen on -> 2 FAIL"
+        - "KILLED (pass 2, carried) N item_start restante_seg 0 instead of null -> 1 FAIL; P2 end panel '(..., no deadline)' text changed -> 2 FAIL; P3 end panel keeps the window branch with deadline None -> 6 FAIL"
+        - "KILLED (pass 2, carried) WC wait_for_child live line draws the bar with limit None -> 2 FAIL; W2 next_rows(left=window_left()) replaced by deadline - now -> 4 FAIL (crash with no deadline)"
+        - "EQUIVALENT WC2 wait_for_child missing=1 instead of None when no limit (only feeds min(missing,1) and missing<=0) -> all ok, no observable difference"
+        - "EQUIVALENT WC3 wait_for_child poll timeout 0.0001 instead of 1 when no limit -> all ok, only a faster polling loop, same outcome"
+        - "SURVIVED (b) R2, new in pass 3: reinstall guard common/bin/cepa-run:9715 (after a green build) `left = item_limit_sec()` -> `left = 1` -> rc=0, 'all ok', 73 ok. Class (b), see classification below. Not owned by any numbered CS criterion; covered only by the spec line 'Decided without asking: as checagens cabe na janela passam sempre quando nao ha prazo'."
+        - "SURVIVED (b) K ask_mid_run `remaining is None or` removed (interactive owner panel before closing; spec 'Decided without asking') -> all ok"
+        - "SURVIVED (b) Y `janela_restante_min` null with no deadline in the owner-resume event (same owner panel) -> all ok"
+        - "SURVIVED (b) Q `left is None or` in the red-build retry; R `item_limit_sec() is None or` in the build-deferral decision (red-build retry/deferral, spec 'Decided without asking') -> all ok"
+        - "SURVIVED (b) V reinstall guard `left is not None and left < REINSTALL_MIN_SEC` None-check removed; V2 rollback `None if left is None else max(...)` (same family as R2) -> all ok"
+        - "SURVIVED (b) W auto_land `left=window_left()` replaced by `deadline - datetime.now()` (spec 'cabe na janela passam sempre') -> all ok"
+        - "SURVIVED (b) S `until_at is None or` in the network-drop fits, S2 wait_for_network no-deadline branch removed, Z1 queda_de_rede `ate` null (network drop, CS-7) -> all ok"
+        - "SURVIVED (b) T `deadline is not None and` on the usage-limit reset check, U `deadline is None or` in the limite_de_uso fits (usage-limit cut, CS-4/5/6) -> all ok"
+        - "RED AT BASE: common/bin/cepa-run restored to e24bbd1, same test -> rc=1, 1 FAIL ('stderr cita --to-the-end e CS-9': 'runs only with --dry-run for now: the run with no deadline itself is not built yet') then Traceback (the run is refused); restored to b2c201b -> clean (git diff HEAD empty)"
+        - "CLASSIFICATION of R2 (reinstall guard `left = 1`): class (b), not (a). Reason: with a build on and green, an item that changes hook/bin files of a cepa repo reaches this guard; under `left = 1` the reinstall of the plugins is postponed (1 < REINSTALL_MIN_SEC=120, line 414) and the usual warning stays. The item still ends done and the run still ends end-of-queue, so what CS-2 states (every ready item runs, no per-item cut, reason end-of-queue, prazo null, sem_prazo true) is untouched. X is different and was class (a): there the same mistaken 1s killed the item's own build, so the item did not finish. R2 only defers an optional maintenance step after the item is already done, and the None-guard (`left is not None`) makes the real code run the reinstall with no limit. It is the same decision as V and V2 (reinstall/rollback), already class (b) in pass 2. The test cannot see it without a fixture that builds a cepa repo whose item changes hook/bin files."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed CS-2 behavior hunk of common/bin/cepa-run was broken and turned python3 tests/test_cepa_run_to_the_end.py red (see L3; X first full-build limit at 9574, last open hunk of pass 2, now RED with 2 FAIL). Hunks owned by later criteria or by the spec's 'Decided without asking' (K, Y, Q, R, V, V2, W, S, S2, Z1, T, U, R2) stay green and are listed in L3 as (b), not counted here. No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds no parser of outside input: it lifts a refusal on an existing flag (--to-the-end without --dry-run) and keeps the refusal of --all --to-the-end, both pinned by perturbations A and B. No api-rest module in this CLI repo."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3: e24bbd1 cepa-run -> 1 FAIL + Traceback, rc=1"
+routing_reason: "Third pass at b2c201b. The only open survivor on CS-2's own behavior, X (the 1-second limit on the first full build of a no-deadline run), is now RED: the new test with the build on and a 3s verify fails with 2 FAIL when the limit is broken. The test is green at HEAD (73 ok, 0 FAIL), red at base (1 FAIL + Traceback), and the perturbations redone (A, C, I, P) stay red. Every other survivor is class (b), a None-guard on a path the CS-2 run does not take, owned by CS-4/5/6, CS-7, CS-9 and the spec's 'Decided without asking'. The new R2 (reinstall guard) is also (b): it only postpones an optional reinstall after the item is already done. Reported by name so the owner can decide to close it with a test on a cepa-repo fixture."
