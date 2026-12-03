@@ -718,6 +718,7 @@ test('rotuloDoFim traduz o que conhece e repete o resto', async () => {
   expect(endLabel('fim-da-fila')).toBe('fila acabou')
   expect(endLabel('end-of-queue')).toBe(endLabel('fim-da-fila'))
   expect(endLabel('limite-de-uso')).toBe('parou pela cota')
+  expect(endLabel('limite-semanal')).toBe('parou pela cota semanal')
   expect(endLabel('prazo')).toBe('prazo chegou')
   expect(endLabel('xpto')).toBe('xpto')
 })
