@@ -1,0 +1,36 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-6
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-6
+    text: "Três cortes seguidos pelo teto de 5h, sem item avançar entre eles, encerram a run sem prazo: o `claude` falso imprime o corte de 5h com reset daqui a 1 minuto em toda tentativa; com `CEPA_UNTIL_MARGEM_RESET=0`, `cepa run a --to-the-end` termina com o motivo `limite-de-uso` depois do terceiro evento `limite_de_uso`."
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com fila `a` e `claude` falso que corta pelo teto de 5h (reset 1 minuto adiante) em toda chamada; leitura do queue.yaml, dos eventos limite_de_uso/run_end no registro e do arquivo de chamadas"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_no_deadline_three_5h_cuts_in_a_row_end_the_run_with_limite_de_uso (+ controle de reinício da contagem test_no_deadline_an_item_closing_between_cuts_resets_the_count)"
+      layer: "CLI de ponta a ponta via subprocess, CEPA_UNTIL_MARGEM_RESET=0. Três limite_de_uso com espera [true, true, false], um run_end limite-de-uso com detalhe 'is not lifting', três chamadas, item a1 segue pending. Controle: corta, corta, a1 fecha, corta, corta, a2 fecha: end-of-queue, seis chamadas, ambos done (o item que avança zera a contagem)."
+      evidence: verified
+      run: |
+        cd tests && python3 -c "import test_cepa_run_to_the_end as t; t.test_no_deadline_three_5h_cuts_in_a_row_end_the_run_with_limite_de_uso(); print('FAILURES', t.FAILURES)"
+          ok  sem prazo, tres cortes de 5h seguidos: tres limite_de_uso
+          ok  ...as duas primeiras esperaram, a terceira nao
+          ok  ...o run_end traz limite-de-uso
+          ok  ...tres chamadas e o item segue pending
+          FAILURES []
+        cd tests && python3 -c "import test_cepa_run_to_the_end as t; t.test_no_deadline_an_item_closing_between_cuts_resets_the_count(); print('FAILURES', t.FAILURES)"
+          ok  sem prazo, cortes interrompidos por um item fechado: end-of-queue
+          ok  ...seis chamadas e os dois itens done
+          FAILURES []
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 5d028e8..96e4297 (96e4297), somente testes. O comportamento já
+  existia em common/bin/cepa-run: MAX_CONSECUTIVE_WAITS = 3 (linha 458),
+  consecutive_waits incrementado (~10064), usado no `fits` (~10074), encerra em
+  >= 3 (~10100) e zera com progresso (~10118). Teste passa no base, como o
+  implementador declarou; o critério declarado (Q8) é demonstrado no altitude cli.
+  Os testes usam check() que não levanta, então rodei via python -c e li as linhas
+  ok/FAIL; FAILURES vazio nas duas execuções. Cada execução em primeiro plano.
+  CS-7..CS-11 não auditados. Build completo não rodado por instrução.
