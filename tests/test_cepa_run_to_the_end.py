@@ -552,6 +552,86 @@ def test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item():
           len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
 
 
+_CUT_NOW_PLUS_1MIN = (
+    "import datetime as _dt\n"
+    "def _cut():\n"
+    "    t = _dt.datetime.now() + _dt.timedelta(minutes=1)\n"
+    "    print('limit reached \\u00b7 resets %d:%02d%s' % (t.hour % 12 or 12, "
+    "t.minute, 'am' if t.hour < 12 else 'pm'))\n"
+    "    sys.exit(1)\n"
+    "import pathlib\n"
+    "n = len(pathlib.Path(os.environ['FAKE_CHAMADAS']).read_text().splitlines())\n")
+
+
+def _cut_always_run(args, body, items=("a1",)):
+    """Runs with a fake `claude` whose cut announces a reset 1 minute after EACH
+    call (margin 0), starting early in a minute so the truncated reset is never
+    already past. The subprocess timeout of `allt._run` (120s) is too short for
+    two real waits, so it is lifted here."""
+    before = os.environ.get("CEPA_UNTIL_MARGEM_RESET")
+    os.environ["CEPA_UNTIL_MARGEM_RESET"] = "0"
+    real = allt.subprocess.run
+    allt.subprocess.run = lambda *a, **k: real(*a, **{**k, "timeout": 500})
+    try:
+        if dt.datetime.now().second >= 30:
+            time.sleep(61 - dt.datetime.now().second)
+        with tempfile.TemporaryDirectory() as tmp:
+            root, paths = allt._repo(tmp, {"a": [base.item(i) for i in items]})
+            p, calls = allt._run(tmp, root, ["a"] + args + ["--no-verify",
+                                                           "--no-analysis"],
+                                 claude_body=_CUT_NOW_PLUS_1MIN + body)
+            return p, calls, allt._statuses(paths["a"]), _events(root)
+    finally:
+        allt.subprocess.run = real
+        if before is None:
+            os.environ.pop("CEPA_UNTIL_MARGEM_RESET", None)
+        else:
+            os.environ["CEPA_UNTIL_MARGEM_RESET"] = before
+
+
+_ALWAYS_CUT = "_cut()\n"
+
+
+def test_no_deadline_three_5h_cuts_in_a_row_end_the_run_with_limite_de_uso():
+    """CS-6: the reset never lifts the cap; the third cut with no item advancing
+    between them ends the run (the first two waited)."""
+    p, calls, st, ev = _cut_always_run(["--to-the-end"], _ALWAYS_CUT)
+    out = p.stdout + p.stderr
+    cut = [e for e in ev if e["evento"] == "limite_de_uso"]
+    check("sem prazo, tres cortes de 5h seguidos: tres limite_de_uso",
+          len(cut) == 3, f"{len(cut)} {out[-600:]}")
+    check("...as duas primeiras esperaram, a terceira nao",
+          [c.get("espera") for c in cut] == [True, True, False],
+          str([c.get("espera") for c in cut]))
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("...o run_end traz limite-de-uso",
+          len(end) == 1 and end[0].get("motivo") == "limite-de-uso"
+          and "is not lifting" in (end[0].get("detalhe") or ""), str(end))
+    check("...tres chamadas e o item segue pending",
+          len(calls) == 3 and st == {"a1": "pending"}, f"{len(calls)} {st}")
+
+
+# Calls 1, 2, 4, 5 are cut by the 5h cap; call 3 closes the first pending item;
+# any later call closes the next one.
+_CUT_CUT_DONE_CUT_CUT = ("if n in (1, 2, 4, 5):\n    _cut()\n"
+                         + allt.DONE_IN_ITS_QUEUE)
+
+
+def test_no_deadline_an_item_closing_between_cuts_resets_the_count():
+    """CS-6: cut, cut, a1 closes, cut, cut does not end the run (the 4th cut
+    overall is only the 1st in a row); a2 then closes on the 6th call."""
+    p, calls, st, ev = _cut_always_run(["--to-the-end"], _CUT_CUT_DONE_CUT_CUT,
+                                       items=("a1", "a2"))
+    out = p.stdout + p.stderr
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo, cortes interrompidos por um item fechado: end-of-queue",
+          len(end) == 1 and end[0].get("motivo") == "end-of-queue",
+          f"{end} {out[-600:]}")
+    check("...seis chamadas e os dois itens done",
+          len(calls) == 6 and st == {"a1": "done", "a2": "done"},
+          f"{len(calls)} {st}")
+
+
 def test_for_window_keeps_waiting_for_the_5h_reset():
     p, calls, st, ev = _cut_run(["--for", "2h"])
     cut = [e for e in ev if e["evento"] == "limite_de_uso"]
