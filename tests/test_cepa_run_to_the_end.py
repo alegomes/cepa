@@ -355,6 +355,82 @@ def test_no_deadline_run_with_the_build_on_does_not_cut_a_slow_green_build():
         check("...o commit do item fica na branch da run", "a:a1" in subj, str(subj))
 
 
+# CS-3: the breakers (3 failures in a row, 3 `blocked` in a row) are off in a run
+# with no deadline and stay on with `--for`.
+FAIL_THREE_THEN_DONE = allt.ATTEMPT_COUNTER + (
+    "if ident in ('a1', 'a2', 'a3'):\n"
+    "    sys.exit(0)\n"
+    "subprocess.run(cp + ['start', queue, ident] + repo, check=True,"
+    " capture_output=True)\n"
+    "commit('1')\n"
+    "subprocess.run(cp + ['finish', queue, ident, '--status', 'done',"
+    " '--evidence', 'ok'] + repo, check=True)\n")
+
+BLOCKED_THREE_THEN_DONE = allt._blocked_when("ident in ('a1', 'a2', 'a3')")
+
+
+def _four(args, body):
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(tmp, {"a": [base.item(f"a{n}") for n in range(1, 5)]})
+        p, calls = allt._run(tmp, root, ["a"] + args + ["--no-verify", "--no-analysis"],
+                             claude_body=body)
+        ledger = next((root / ".claude" / "queues" / "a" / "until").glob("*.jsonl"))
+        return p, calls, allt._statuses(paths["a"]), _events(root), ledger.read_text()
+
+
+def test_no_deadline_failures_in_a_row_do_not_end_the_run():
+    """CS-3: three items burn every attempt, the fourth closes `done`: with no
+    deadline the run goes on (no `disjuntor`); with `--for 1h` it still ends in
+    `disjuntor` before the fourth item."""
+    p, calls, st, ev, raw = _four(["--to-the-end"], FAIL_THREE_THEN_DONE)
+    check("sem prazo: sai com 0", p.returncode == 0,
+          f"rc={p.returncode} {(p.stdout + p.stderr)[-1200:]}")
+    check("...a1..a3 blocked, a4 done",
+          st == {"a1": "blocked", "a2": "blocked", "a3": "blocked", "a4": "done"},
+          str(st))
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("...run_end end-of-queue",
+          len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+    check("...nem disjuntor nem fila-travada no registro",
+          "disjuntor" not in raw and "fila-travada" not in raw, raw[-1500:])
+    check("...o claude foi chamado para o a4", len(calls) == 7, str(len(calls)))
+    check("...a tela nao mostra a fracao N/max_failures",
+          "NO PROGRESS" in p.stdout and "/3" not in
+          "".join(l for l in p.stdout.splitlines() if "NO PROGRESS" in l),
+          p.stdout[-1500:])
+
+    p, calls, st, ev, raw = _four(["--for", "1h"], FAIL_THREE_THEN_DONE)
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("controle --for 1h: termina em disjuntor",
+          len(end) == 1 and end[0].get("motivo") == "disjuntor", str(end))
+    check("...e o a4 nao rodou", st.get("a4") == "pending", str(st))
+    check("...a tela com --for mostra a fracao 1/3",
+          any("NO PROGRESS" in l and "/3" in l for l in p.stdout.splitlines()),
+          p.stdout[-1500:])
+
+
+def test_no_deadline_blocked_in_a_row_does_not_end_the_run_as_stuck_queue():
+    """CS-3: three items close `blocked` through progress, the fourth `done`:
+    no deadline ends `end-of-queue`; `--for 1h` ends `fila-travada`."""
+    p, calls, st, ev, raw = _four(["--to-the-end"], BLOCKED_THREE_THEN_DONE)
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo: sai com 0", p.returncode == 0,
+          f"rc={p.returncode} {(p.stdout + p.stderr)[-1200:]}")
+    check("...a1..a3 blocked, a4 done",
+          st == {"a1": "blocked", "a2": "blocked", "a3": "blocked", "a4": "done"},
+          str(st))
+    check("...run_end end-of-queue",
+          len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+    check("...sem fila-travada nem disjuntor no registro",
+          "fila-travada" not in raw and "disjuntor" not in raw, raw[-1500:])
+
+    p, calls, st, ev, raw = _four(["--for", "1h"], BLOCKED_THREE_THEN_DONE)
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("controle --for 1h: termina em fila-travada",
+          len(end) == 1 and end[0].get("motivo") == "fila-travada", str(end))
+    check("...e o a4 nao rodou", st.get("a4") == "pending", str(st))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
