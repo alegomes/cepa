@@ -840,6 +840,96 @@ def test_no_deadline_reset_more_than_5h_ahead_ends_the_run_end_to_end():
           and len(calls) == 1, f"timeout={timed_out} {end} {calls}")
 
 
+# ── CS-7: no deadline, the network drop is expected with no cap ─────────────
+
+_NETWORK_RESULT = {
+    "type": "result", "subtype": "success", "is_error": True,
+    "terminal_reason": "api_error", "api_error_status": None,
+    "stop_reason": "stop_sequence", "num_turns": 1,
+    "result": "API Error: Can't reach the API server \u2014 check your internet "
+              "or DNS (ENOTFOUND)"}
+
+
+def _drops_then_done(drops):
+    """A fake `claude` that exits with the network error on its first `drops`
+    calls and closes the item `done` on the next."""
+    return ("import pathlib\n"
+            "n = len(pathlib.Path(os.environ['FAKE_CHAMADAS']).read_text()"
+            ".splitlines())\n"
+            f"if n <= {drops}:\n"
+            f"    print(json.dumps({_NETWORK_RESULT!r}), flush=True)\n"
+            "    sys.exit(1)\n"
+            + allt.DONE_IN_ITS_QUEUE)
+
+
+def _network_run(args, drops=4, opens_in=3):
+    """Probe at a local port that starts listening `opens_in`s after launch.
+    Returns (timed_out, calls, status, events)."""
+    import test_cepa_until_network as net
+    port = net.free_port()
+    saved = {k: os.environ.get(k) for k in
+             ("CEPA_RUN_NETWORK_PROBE", "CEPA_RUN_PROBE_INTERVAL")}
+    os.environ.update(net.environment(port, "0.5"))
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
+            net.listens_after(port, opens_in)
+            try:
+                p, calls = allt._run(
+                    tmp, root, ["a"] + args + ["--no-verify", "--no-analysis"],
+                    claude_body=_drops_then_done(drops))
+                timed_out = False
+            except subprocess.TimeoutExpired:
+                calls, timed_out = _calls(tmp), True
+            return timed_out, calls, allt._statuses(paths["a"]), _events(root)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def test_no_deadline_four_network_drops_in_a_row_resume_the_same_item():
+    """CS-7: with no deadline the cap of three drops does not apply: the fourth
+    drop also waits for the probe and the same item closes `done`."""
+    timed_out, calls, status, ev = _network_run(["--to-the-end"])
+    drops = [e for e in ev if e["evento"] == "queda_de_rede"]
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("sem prazo, 4 quedas seguidas: a1 fecha done",
+          not timed_out and status == {"a1": "done"}, f"{timed_out} {status}")
+    check("...e o run_end nao e sem-rede",
+          len(end) == 1 and end[0].get("motivo") != "sem-rede", str(end))
+    check("...nenhum evento traz sem-rede como motivo de fim",
+          not any(e.get("motivo") == "sem-rede" for e in ev
+                  if e["evento"] == "run_end"), str(ev))
+    check("...4 quedas, todas com espera true e o mesmo id",
+          len(drops) == 4 and all(d["espera"] is True for d in drops)
+          and {d["id"] for d in drops} == {"a1"}, str(drops))
+    check("...seguidas chega a 4",
+          [d["seguidas"] for d in drops] == [1, 2, 3, 4], str(drops))
+    check("...claude foi chamado 5 vezes", len(calls) == 5, str(len(calls)))
+    check("...pausa_seg so nas quedas 3 e 4",
+          len(drops) == 4 and not drops[0].get("pausa_seg")
+          and not drops[1].get("pausa_seg")
+          and all(d.get("pausa_seg") for d in drops[2:]), str(drops))
+    check("...run_end.quedas_de_rede e 4",
+          len(end) == 1 and end[0].get("quedas_de_rede") == 4, str(end))
+
+
+def test_for_window_third_network_drop_in_a_row_still_ends_sem_rede():
+    """CS-7 control: with `--for 1h` the third drop in a row ends the run."""
+    timed_out, calls, status, ev = _network_run(["--for", "1h"], opens_in=0)
+    drops = [e for e in ev if e["evento"] == "queda_de_rede"]
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("com --for 1h, run_end sem-rede na terceira queda",
+          not timed_out and len(end) == 1 and end[0].get("motivo") == "sem-rede"
+          and len(drops) == 3 and len(calls) == 3, f"{timed_out} {end} {len(calls)}")
+    check("...a1 nao fica done", status.get("a1") != "done", str(status))
+    check("...nenhum pausa_seg no registro",
+          not any(d.get("pausa_seg") for d in drops), str(drops))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
