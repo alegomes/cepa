@@ -316,6 +316,45 @@ def test_item_line_and_end_panel_with_the_screen_on_and_off():
                   repr(line))
 
 
+def test_no_deadline_run_with_the_build_on_does_not_cut_a_slow_green_build():
+    """The build is on (no `--no-verify`) and takes >= 3s: with no deadline there
+    is no per-item limit on the build either, so the item stays `done` (its commit
+    stays on the run branch), the ledger's `verify` event is green with no timeout
+    reason and `segundos` >= 3, and the run ends `end-of-queue`. (A build limit of
+    1s would kill it and send the item back.)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
+        p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--verify",
+                                         "sleep 3; test ! -f quebra.txt",
+                                         "--no-analysis"],
+                             claude_body=allt.DONE_IN_ITS_QUEUE)
+        out = p.stdout + p.stderr
+        check("com build lento e sem prazo: sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {out[-1200:]}")
+        check("...o item continua done",
+              allt._statuses(paths["a"]) == {"a1": "done"},
+              str(allt._statuses(paths["a"])))
+        check("...o claude foi chamado uma vez so", len(calls) == 1, str(calls))
+        ev = _events(root)
+        built = [e for e in ev if e["evento"] == "verify"]
+        check("...um evento verify no ledger", len(built) >= 1, str(ev))
+        v = built[0] if built else {}
+        check("...verify verde", v.get("verde") is True, str(v))
+        check("...verify levou >= 3s", (v.get("segundos") or 0) >= 3, str(v))
+        check("...sem motivo de timeout no verify",
+              not v.get("timeout") and "timeout" not in str(v.get("motivo", "")).lower()
+              and "timeout" not in str(v.get("motivo_fim", "")).lower(), str(v))
+        end = [e for e in ev if e["evento"] == "run_end"]
+        check("...run_end com motivo end-of-queue",
+              len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+        branches = allt._branches(root)
+        subj = []
+        for b in branches:
+            subj += subprocess.run(["git", "log", "--format=%s", b], cwd=root,
+                                   capture_output=True, text=True).stdout.splitlines()
+        check("...o commit do item fica na branch da run", "a:a1" in subj, str(subj))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
