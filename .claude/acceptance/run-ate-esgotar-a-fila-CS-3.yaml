@@ -1,0 +1,39 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-3
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-3
+    text: "Na run sem prazo, falhas seguidas não encerram a run: fila `a` com 4 itens independentes; o `claude` falso falha todas as tentativas dos 3 primeiros e fecha o quarto como `done`; `cepa run a --to-the-end` termina com os 3 primeiros `blocked`, o quarto `done` e o motivo `end-of-queue`, sem `disjuntor` nem `fila-travada` no registro. Com `--for 1h` a run termina em `disjuntor` antes do quarto item. (Meta linha 19: os dois disjuntores desligados sem prazo. Não-meta: runs com --for/--until mantêm os disjuntores.)"
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com fila `a` (4 itens independentes) e `claude` falso; leitura do queue.yaml, dos eventos run_start/run_end, do ledger .jsonl bruto e da saída da tela"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_no_deadline_failures_in_a_row_do_not_end_the_run (+ test_no_deadline_blocked_in_a_row_does_not_end_the_run_as_stuck_queue)"
+      layer: "CLI de ponta a ponta via subprocess. Primeiro teste: a1..a3 sem progresso, a4 done; sem prazo termina rc 0, a1..a3 blocked, a4 done, um run_end end-of-queue, ledger sem 'disjuntor' nem 'fila-travada', 7 chamadas ao claude, tela sem a fração N/3; controle --for 1h termina em disjuntor com a4 pending e tela com 1/3. Segundo teste (disjuntor de 3 blocked seguidos, via progresso): sem prazo end-of-queue; --for 1h fila-travada com a4 pending."
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_run_to_the_end.py   (rc=0, 88 linhas 'ok', 'all ok', nenhuma falha)
+          ok  sem prazo: sai com 0
+          ok  ...a1..a3 blocked, a4 done
+          ok  ...run_end end-of-queue
+          ok  ...nem disjuntor nem fila-travada no registro
+          ok  ...o claude foi chamado para o a4
+          ok  ...a tela nao mostra a fracao N/max_failures
+          ok  controle --for 1h: termina em disjuntor
+          ok  ...e o a4 nao rodou
+          ok  ...a tela com --for mostra a fracao 1/3
+          ok  controle --for 1h: termina em fila-travada
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 9fb848f..HEAD (teste 8185327, mudança 2c59155). Em
+  common/bin/cepa-run, `breakers_on = deadline is not None` protege os quatro
+  pontos de disjuntor (falhas seguidas em dois lugares, 3 blocked seguidos em
+  dois lugares) e o contador N/max some da tela sem prazo. Com --for os
+  controles do mesmo arquivo provam que os disjuntores continuam (não-meta).
+  O critério pede "--for 1h"; --until não tem teste próprio de controle (usa o
+  mesmo `deadline is not None`, mas sem asserção direta); não é exigido pelo
+  critério declarado.
+  CS-4..CS-11 não auditados, por instrução. Build completo (tests/run-all.sh)
+  não foi rodado por instrução; é do supervisor.
