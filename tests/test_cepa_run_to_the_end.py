@@ -493,6 +493,68 @@ def test_no_deadline_red_returns_do_not_end_the_run_with_the_build_on():
           st.get("a3") == "blocked" and st.get("a5") == "pending", str(st))
 
 
+def _clock_in(minutes):
+    """The reset text as `claude` prints it ("3:20am"), `minutes` from now."""
+    import datetime as dt
+    t = dt.datetime.now() + dt.timedelta(minutes=minutes)
+    return f"{t.hour % 12 or 12}:{t.minute:02d}{'am' if t.hour < 12 else 'pm'}"
+
+
+def _cut_once_then_done(reset):
+    """A fake `claude` that prints the 5h cut on its first call and closes the
+    item `done` on the second."""
+    return ("import pathlib\n"
+            "n = len(pathlib.Path(os.environ['FAKE_CHAMADAS']).read_text()"
+            ".splitlines())\n"
+            "if n == 1:\n"
+            f"    print({('limit reached \u00b7 resets ' + reset)!r})\n"
+            "    sys.exit(1)\n"
+            + allt.DONE_IN_ITS_QUEUE)
+
+
+def _cut_run(args):
+    before = os.environ.get("CEPA_UNTIL_MARGEM_RESET")
+    os.environ["CEPA_UNTIL_MARGEM_RESET"] = "0"
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
+            p, calls = allt._run(tmp, root, ["a"] + args + ["--no-verify",
+                                                           "--no-analysis"],
+                                 claude_body=_cut_once_then_done(_clock_in(1)))
+            return p, calls, allt._statuses(paths["a"]), _events(root)
+    finally:
+        if before is None:
+            os.environ.pop("CEPA_UNTIL_MARGEM_RESET", None)
+        else:
+            os.environ["CEPA_UNTIL_MARGEM_RESET"] = before
+
+
+def test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item():
+    """CS-4: the 5h cut waits for the reset (margin 0) and resumes the same item,
+    which closes `done` on the second attempt; the cut is not counted against it."""
+    p, calls, st, ev = _cut_run(["--to-the-end"])
+    out = p.stdout + p.stderr
+    check("sem prazo, corte de 5h: sai com 0", p.returncode == 0,
+          f"rc={p.returncode} {out[-800:]}")
+    cut = [e for e in ev if e["evento"] == "limite_de_uso"]
+    check("o registro tem um limite_de_uso com espera verdadeira",
+          len(cut) == 1 and cut[0].get("espera") is True, str(cut))
+    check("...o claude foi chamado duas vezes, o mesmo item", len(calls) == 2,
+          str(calls))
+    check("...e o item termina done", st == {"a1": "done"}, str(st))
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("...a run termina em end-of-queue",
+          len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+
+
+def test_for_window_keeps_waiting_for_the_5h_reset():
+    p, calls, st, ev = _cut_run(["--for", "2h"])
+    cut = [e for e in ev if e["evento"] == "limite_de_uso"]
+    check("controle --for 2h: espera o reset e o item termina done",
+          len(cut) == 1 and cut[0].get("espera") is True and st == {"a1": "done"},
+          f"{cut} {st} {(p.stdout + p.stderr)[-500:]}")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
