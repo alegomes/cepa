@@ -983,8 +983,12 @@ def _ceiling_run(extra, attempts="1"):
                              claude_body=HANG_FIRST_THEN_DONE)
         took = time.monotonic() - t0
         kids = [int(f.read_text()) for f in sorted(Path(tmp).glob("filho-*"))]
-        time.sleep(0.5)
-        alive = [k for k in kids if _pid_alive(k)]
+        alive = list(kids)
+        for _ in range(30):  # up to ~3s for the killed group to be gone and reaped
+            alive = [k for k in kids if _pid_alive(k)]
+            if not alive:
+                break
+            time.sleep(0.1)
         return p, calls, allt._statuses(paths["a"]), _events(root), took, kids, alive
 
 
@@ -1033,15 +1037,24 @@ def test_item_ceiling_default_is_3h_in_the_plan_and_the_flag_is_listed():
 
 
 def test_for_window_ignores_item_ceiling():
-    """CS-8 scope: a run with a deadline is not changed by the flag (the refusal is CS-10)."""
+    """CS-8 scope: a run with a deadline is not changed by the flag (the refusal is CS-10).
+
+    The fake claude outlives the ceiling (~1.2s; the limit floors at 1s) and then
+    closes a1 done: if the ceiling were applied, a1 would be killed first.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
-        p, _ = allt._run(tmp, root, ["a", "--for", "1h", "--item-ceiling", "0.01m",
+        p, _ = allt._run(tmp, root, ["a", "--for", "1h", "--item-ceiling", "0.02m",
                                      "--no-verify", "--no-analysis"],
-                         claude_body=allt.DONE_IN_ITS_QUEUE)
-        check("--for com --item-ceiling: o teto e ignorado, a1 fecha done",
+                         claude_body="time.sleep(4)\n" + allt.DONE_IN_ITS_QUEUE)
+        ends = [e for e in _events(root)
+                if e["evento"] == "item_end" and e.get("id") == "a1"]
+        check("--for com --item-ceiling: a1 vive alem do teto e fecha done",
               allt._statuses(paths["a"]) == {"a1": "done"},
               f"rc={p.returncode} {(p.stdout + p.stderr)[-600:]}")
+        check("...item_end do a1 sem motivo_fim teto-do-item nem folga",
+              len(ends) == 1 and ends[0].get("motivo_fim") not in ("teto-do-item", "folga"),
+              str(ends))
 
 
 if __name__ == "__main__":
