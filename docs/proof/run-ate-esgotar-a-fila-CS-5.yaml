@@ -1,0 +1,54 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-5
+verdict: proven
+reviewed_at: 2026-12-03T20:00:00-03:00
+base_commit: 423d7de
+head_commit: d13646f
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (WEEKLY_WORDS, WEEKLY_ADJACENT, DATED_RESET, FIVE_HOUR_SPAN, weekly_limit incl. the 24-character look-behind and the adjacency check; _main: weekly flag, fits, `semanal` key of limite_de_uso, `if weekly:` block, analysis-skip tuple)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "compass/hooks/until.ts (one label line 'limite-semanal': 'parou pela cota semanal')", module: compass, external_observable: false, substituted_by_double: null }
+    - { class: "docs/cepa-until.md (7 inserted lines, documentation only, no behavior)", module: docs, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end.py, tests/test_cepa_until_quota.py, compass/hooks/compass.test.tsx (test-only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Consolidated record of eight passes over 423d7de..d13646f (6 files, 359 insertions, 4 deletions). Which pass killed each changed hunk: (1) pass 1 (6db96cb): the `semanal` key of limite_de_uso (P8) and P10-P12; (2) pass 2 (1ac2cb7): the weekly word, dated reset and more-than-5h signals at e2e altitude, `deadline is None and` (P5), red-at-base; (3) pass 3 (05e2f48): the 24-character window (W7) and the `not capped and` guard (P6, e2e model_only); (4) pass 4 (1868fc2): the compass label line, `not weekly and` in fits (P7), the `if weekly:` block (P9); (5) pass 5 (73e80dd): the WEEKLY_ADJACENT existence, `$` anchor, separator class, `weekly` and `7[- ]day` alternatives, look-behind (W5), sentence cut (W6), structured seven_day (W1), word block (W2a/b), dated reset (W3), more-than-5h (W4); (6) pass 6 (2118ea3): WEEKLY_ADJACENT `seven[- ]day` alternative (d2) and separator punctuation (e2, e2a-e2d), f4; (7) pass 7 (4a5dded): the `[- ]` classes of WEEKLY_ADJACENT (f1, f2, f3, f3b); (8) pass 8 (d13646f, this one): the `[- ]` classes of `seven[- ]day` and `7[- ]day` in WEEKLY_WORDS (W-a..W-d), the only survivors of pass 7. Pass 8 diff check: `git diff 4a5dded..HEAD --stat` -> exactly one file, tests/test_cepa_until_quota.py, 4 insertions(+), 0 deletions; the commit only adds a loop of four check() calls in test_weekly_limit_signals. `git diff --quiet 4a5dded HEAD -- common/bin/cepa-run` holds, so every perturbation of passes 1 to 7 STANDS and every cepa-run line number is the same (WEEKLY_WORDS at cepa-run:1163). Pass 8 ran in a throwaway detached worktree /tmp/proof-cs5-p8, removed at the end; primary tree and branch untouched, nothing committed. The full suite, the whole Python e2e file (tests/test_cepa_run_to_the_end.py), the full build and the full compass build were NOT run: delegated to the supervisor (hard rule of the round)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at head d13646f (pass 8): runner in /tmp/proof-cs5-p8 calling test_weekly_limit_signals (`python3 -I`, PYTHONDONTWRITEBYTECODE=1, __pycache__ cleared before each run) -> RUNNER_FAILS 0 [], exit 0, 33 ok lines (N > 0)."
+        - "KILLED (pass 8, W-a) `seven[- ]day` -> `seven[-]day` in WEEKLY_WORDS (cepa-run:1163) -> exit 1, 1 FAIL (`'seven day' dentro da frase \"You've hit your ... limit\": semanal`)."
+        - "KILLED (pass 8, W-b) `seven[- ]day` -> `seven[ ]day` -> exit 1, 1 FAIL (`'seven-day' dentro da frase ...`)."
+        - "KILLED (pass 8, W-c) `7[- ]day` -> `7[-]day` -> exit 1, 1 FAIL (`'7 day' dentro da frase ...`)."
+        - "KILLED (pass 8, W-d) `7[- ]day` -> `7[ ]day` -> exit 1, 1 FAIL (`'7-day' dentro da frase ...`). After each perturbation `git checkout -- common/bin/cepa-run`; restored run RUNNER_FAILS 0, exit 0, 33 ok; `git diff --quiet HEAD -- common/bin/cepa-run` true (CLEAN)."
+        - "STAND from pass 7 (cepa-run unchanged): KILLED f3 `7[- ]day` -> `7[-]day` in WEEKLY_ADJACENT (cepa-run:1167) -> 1 FAIL; f3b `7[ ]day` -> 1 FAIL; f1 `seven[-]day` -> 1 FAIL; f2 `seven[ ]day` -> 1 FAIL."
+        - "RED AT BASE (pass 2, still valid): cepa-run restored to 423d7de, head tests -> e2e 7 FAIL in the 6+2 selected; unit -> AttributeError no attribute weekly_limit."
+        - "STAND from pass 6: KILLED d2 alternative `seven[- ]day` removed from WEEKLY_ADJACENT -> 2 FAIL; e2 separator class -> `[\\s]*$` -> 4 FAIL; e2a colon removed -> 1 FAIL; e2b hyphen removed -> 1 FAIL; e2c en dash removed -> 1 FAIL; e2d em dash removed -> 1 FAIL; f4 `7[ ]day` -> 1 FAIL."
+        - "STAND from pass 5: GREEN e2e at 73e80dd of `test_no_deadline_weekly_cap_ends_the_run_with_limite_semanal` and `test_for_window_weekly_cap_keeps_limite_de_uso` -> 9 ok, E2E_FAILS 0. KILLED at unit altitude: a adjacency check removed -> 3 FAIL; b `$` anchor dropped -> 3 FAIL; c separator class -> `.*$` -> 4 FAIL; d1 alternative `weekly` removed -> 2 FAIL; d3 alternative `7[- ]day` removed -> 1 FAIL; e1 whitespace dropped from separator class -> 1 FAIL; W1 structured seven_day off -> 1 FAIL; W2a whole word block off -> 6 FAIL; W2b word signal only off -> 1 FAIL; W3 dated reset off -> 1 FAIL; W4 more-than-5h off -> 1 FAIL; W5 look-behind removed -> 5 FAIL; W6 sentence cut removed -> 3 FAIL; W7 window 24 -> 2000 -> 2 FAIL."
+        - "STAND from passes 2-4: P5 `deadline is None and` dropped -> e2e 1 FAIL; P6 `not capped and` dropped -> e2e model_only 2 FAIL; P7 `not weekly and` dropped from fits -> e2e seven_day 1 FAIL; P9 `if weekly:` block off -> e2e weekly_cap 2 FAIL; P8 (`semanal` key) and P10-P12 killed in pass 1; compass label line deleted / reworded -> `claude plugin test .` 101 pass / 1 fail (pass 4)."
+        - "SURVIVORS at head d13646f: none. The only survivors of the whole record (W-a..W-d at 4a5dded) are killed above."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of cepa-run and of until.ts was broken by perturbation and turned a test red (P1-P12, P-LB1..3, a, b, c, d1-d3, e1, e2, e2a-e2d, f1-f4, f3b, W1-W7, W-a..W-d; compass label line deleted and reworded); pass 8: `python3 -I runner_p8.py` W-a..W-d -> exit 1, 1 FAIL each. docs/cepa-until.md is prose with no executable line. No coverage tool wired."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    notes:
+      - "CLOSED (pass 5) the pass-4 residual: on weekly_limit loaded as a module, reset 1h ahead: `weekly\\nlimit reached · resets 4pm` True, `Weekly\\r\\n  limit reached · resets 4pm` True, `7-day\\nlimit reached · resets 4pm` True. Pass 8 is test-only over an unchanged cepa-run and opens no new input. Pass 7 probes at head, all True: `7 day cap: limit reached · resets 4pm`, `7 day usage limit reached · resets 4pm`, `seven day plan limit reached · resets 4pm`, `Your 7 day limit reached · resets 4pm`, `You've hit your seven day|seven-day|7 day|7-day limit · resets 4pm` (as weekly_limit alone). False (correct, sentence cut): `seven-day cap hit. limit reached · resets 4pm`."
+      - "Stay False (correct): `weekly report\\nlimit reached · resets 4pm`, `weekly.\\nlimit reached · resets 4pm`, `Daily\\nlimit reached · resets 4pm`, `Your weekly summary is ready. You've hit your session limit · resets 4pm`, `biweekly\\nlimit reached · resets 4pm`, empty input, 5 MB of `x` (0.008 s). Also True (information, none is a defect): `seven-day\\nlimit`, `Seven day\\nlimit`, `weekly:\\nlimit`, `weekly -\\nlimit`, `weekly —\\nlimit`, `weekly\\n\\nlimit`; and `not weekly\\nlimit reached · resets 4pm` (negation not read; negligible, the CLI prints the cap line machine-generated)."
+      - "OBSERVATION, not perturbed, not a defect of this diff (pass 8): at the main loop `weekly` is guarded by `not capped` (cepa-run:10070), and `model_limit` (cepa-run:1205) reads `You've hit your seven day limit` as the cap of a model called \"seven day\": MODEL_LIMIT (cepa-run:435) captures it, and ACCOUNT_WINDOWS (cepa-run:436) has `weekly` but not `seven`. So that exact wording (only the space form; `seven-day` does not match MODEL_LIMIT because `[\\w.]` stops at the hyphen, and `7 day` does not match because the name must start with a letter) takes the one-model path instead of `limite-semanal`, although `weekly_limit` alone answers True for it. Neither MODEL_LIMIT, ACCOUNT_WINDOWS nor model_limit appear in `git diff 423d7de HEAD` (grep over the cepa-run diff: no match), so the behavior pre-exists the card. The wording `claude` is known to print is `weekly` (spec line 61), covered end to end. Changing ACCOUNT_WINDOWS would also change runs with a deadline, which the spec excludes from this item. Recorded at L4 as a carried-over observation; it does not change any level status."
+      - "Carried over: a plain-hour reset more than 5h ahead reads weekly by design (clock-dependent); dated text on a 5h-style phrase reads weekly by design; `tomorrow 3am`, `2026-12-08 4pm`, `midnight`, `in 3 hours` are not recognized as dated and end through the no-reset-hour path without sleeping."
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3 (pass 1 at 6db96cb: e2e 5 FAIL + unit AttributeError; pass 2: e2e 7 FAIL + unit AttributeError)"
+routing_reason: "PROVEN at d13646f. Over the diff 423d7de..HEAD every changed hunk of cepa-run and of the compass label line was broken by perturbation and turned a test red (the pass that killed each is in scope.notes); the last four survivors, the `[- ]` classes of `seven[- ]day` and `7[- ]day` in WEEKLY_WORDS (cepa-run:1163), are now killed by the loop of four cases added in d13646f (each alone, 1 FAIL; green 33 ok before and after). L4 clean. The `seven day` observation (model_limit takes it as a model cap) pre-exists the card, sits outside its scope and is recorded at L4 without effect on the verdict. The full build and the full compass build are delegated to the supervisor and were not run by this gate."

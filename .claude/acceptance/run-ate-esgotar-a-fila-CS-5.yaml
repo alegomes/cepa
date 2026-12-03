@@ -1,0 +1,90 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-5
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+head: 73e80dd
+criteria:
+  - id: CS-5
+    text: "o teto semanal encerra a run com o motivo `limite-semanal`: o `claude` falso imprime \"You've hit your weekly limit · resets Nov 30, 4pm\"; `cepa run a --to-the-end` termina com o motivo `limite-semanal` no `run_end` e o item continua `pending`. Com `--for 1h` o motivo gravado é `limite-de-uso` (o motivo novo vale só para a run sem prazo)."
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess via allt._run) em repo git temporário com fila `a` (1 item) e `claude` falso que imprime o teto e sai com 1; leitura do queue.yaml, dos eventos limite_de_uso/run_end/analise no registro e do arquivo de chamadas do claude"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_no_deadline_weekly_cap_ends_the_run_with_limite_semanal (+ test_for_window_weekly_cap_keeps_limite_de_uso, test_no_deadline_dated_reset_without_the_word_weekly_is_weekly, test_no_deadline_unrecognized_cap_without_reset_hour_still_ends_unslept, test_no_deadline_structured_seven_day_rejection_is_weekly, test_no_deadline_model_only_cap_is_not_weekly, test_no_deadline_weekly_word_alone_ends_the_run_end_to_end, test_no_deadline_reset_more_than_5h_ahead_ends_the_run_end_to_end; unitário tests/test_cepa_until_quota.py::test_weekly_limit_signals)"
+      layer: "CLI de ponta a ponta via subprocess. Sem prazo com o texto exato do spec: um run_end com motivo limite-semanal, a1 pending, claude chamado 1 vez, detalhe cita 'Nov 30, 4pm' e 'weekly', limite_de_uso com semanal true e espera false, análise final não roda, termina em menos de 60s. Controle --for 1h com o mesmo texto: run_end limite-de-uso e a1 pending. Extras: reset com data sem a palavra weekly vira semanal; corte sem hora de reset segue limite-de-uso sem semanal; evento estruturado rate_limit_event seven_day rejected vira semanal sem retentar. Depois de 6db96cb: teto só do modelo (sem fallback) segue limite-de-uso; palavra weekly sozinha e reset 6h adiante terminam em limite-semanal com 1 chamada, sob limite de 60s. Unitário: 12 sinais de weekly_limit, incluindo a fronteira de 4h59 e a palavra weekly/7-day antes da frase."
+      evidence: verified
+      run: |
+        cd tests && python3 -c "import test_cepa_run_to_the_end as t; [getattr(t,n)() for n in [<5 testes CS-5>]]; print('FAILURES', t.FAILURES)"
+          ok  sem prazo, teto semanal: o run_end traz limite-semanal
+          ok  ...o item continua pending
+          ok  ...o claude foi chamado uma vez so
+          ok  ...o detalhe cita o texto do reset
+          ok  ...o limite_de_uso marca semanal e nao espera
+          ok  ...a analise final nao roda
+          ok  ...termina rapido
+          ok  --for 1h, teto semanal: o motivo continua limite-de-uso
+          ok  ...o item continua pending
+          ok  sem prazo, reset com data: limite-semanal
+          ok  sem prazo, teto sem hora de reset: termina com limite-de-uso
+          ok  ...e o evento nao diz semanal
+          ok  evento estruturado seven_day: limite-semanal sem retentar
+          FAILURES []
+        (re-rodado em 1ac2cb7 e de novo em 73e80dd, só as 2 funções do critério via sys.path.insert(0,'tests'): 9 ok, FAILURES [], sem exceção)
+        cd tests && python3 -c "import test_cepa_until_quota as q; q.test_weekly_limit_signals(); print('FAILURES', q.FAILURES)"
+          12 casos ok em 1ac2cb7 (inclui 'Weekly limit reached' e '7-day limit reached' antes da frase)
+          FAILURES []
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 423d7de..HEAD (388153a testes vermelhos, 22f1d5d implementação,
+  6db96cb unitários). A mudança está na camada que o usuário toca: o fluxo do
+  corte de uso em common/bin/cepa-run (weekly = deadline is None and not capped
+  and weekly_limit(...); fits exige not weekly; end_reason limite-semanal), e o
+  motivo novo foi adicionado ao mapa de motivos de compass/hooks/until.ts e a
+  docs/cepa-until.md; a análise final também é pulada em limite-semanal.
+  A frase "o motivo novo vale só para a run sem prazo" (linha 105 do spec) é
+  coberta pelo controle --for 1h.
+  Ressalvas para o humano, fora do critério declarado: (1) o teste vermelho
+  declarado do spec dizia que o red era "comando recusado"; como CS-1 já liberou
+  o comando, o vermelho real foi a asserção do motivo (commit 388153a), não
+  verificado de novo aqui. (2) O reconhecimento de "semanal" por reset a mais de
+  5h à frente e por data antes da hora é heurística do implementador, não está
+  no spec literal; está coberta por testes unitários e um e2e. (3) O hook
+  compass/hooks/until.ts mudou (um rótulo) e não tinha teste próprio neste item
+  (resolvido em 1868fc2, ver a re-auditoria final abaixo).
+  Rodei somente as 5 funções CS-5 e o teste unitário, por instrução; o build
+  completo fica com o supervisor. Nada deixado em background.
+
+  Re-auditoria em 1ac2cb7 (git diff 6db96cb..HEAD): a8754ce só acrescentou 3 testes
+  e2e e 2 casos unitários; 1ac2cb7 alterou weekly_limit (a palavra weekly também
+  vale até 24 caracteres antes da frase, cortada no fim da frase anterior). Única
+  linha removida no diff é a condição antiga de weekly_limit; nenhuma asserção foi
+  removida ou enfraquecida. Rodei só as 2 funções do critério e o unitário
+  test_weekly_limit_signals: verdes. Os 3 e2e novos e os 3 extras anteriores não
+  foram re-executados por instrução (suíte longa); evidência deles é a leitura.
+
+  Re-auditoria final em 1868fc2 (git diff 1ac2cb7..HEAD --stat): só 2 arquivos de
+  teste mudaram, 7 inserções e 0 remoções. 05e2f48 acrescentou 2 casos a
+  test_weekly_limit_signals em tests/test_cepa_until_quota.py (weekly a mais de 24
+  caracteres da frase não é semanal; "weekly summary" antes de "session limit" não é
+  semanal). 1868fc2 acrescentou uma asserção em compass/hooks/compass.test.tsx:
+  endLabel('limite-semanal') == 'parou pela cota semanal'. Assim o rótulo do compass
+  agora tem teste, e a ressalva (3) acima deixa de valer. common/bin/cepa-run é
+  idêntico a 1ac2cb7 (git diff --quiet retornou 0), então o código sob teste não
+  mudou e os e2e do critério ficam intocados e não foram re-executados. Rodei só
+  `cd compass && claude plugin test .`: 102 pass, 0 fail. Os 2 casos unitários novos
+  foram lidos no diff, não executados nesta passada. Nenhuma asserção removida ou
+  enfraquecida. Nada em background.
+
+  Re-auditoria final em 73e80dd (git diff 1868fc2..HEAD, 2 arquivos, 17 inserções,
+  1 remoção). 1d5eee3 acrescentou 5 casos a test_weekly_limit_signals (weekly,
+  Weekly com CRLF e indentação e 7-day sozinhos na linha anterior são semanais;
+  "weekly report" e "weekly." antes da frase não são). 73e80dd mudou
+  common/bin/cepa-run: nova regex WEEKLY_ADJACENT faz weekly_limit contar a palavra
+  weekly como último token antes da frase de limite, mesmo atravessando quebra de
+  linha. A única linha removida é a condição antiga de weekly_limit, que passou a
+  `adjacent or WEEKLY_WORDS.search(...)` (só alarga o reconhecimento). Nenhuma
+  asserção removida ou enfraquecida. Como o código sob teste mudou, re-executei só
+  as 2 funções do critério: 9 ok, FAILURES [], sem exceção. Os 5 casos unitários
+  novos foram lidos no diff, não executados (instrução: só as 2 funções). Os demais
+  e2e extras não foram re-executados. Nada em background.
