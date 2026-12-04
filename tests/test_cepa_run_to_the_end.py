@@ -1346,6 +1346,36 @@ def test_all_refusal_names_a_live_all_run_with_no_deadline():
             alive.wait()
 
 
+def _refusal(queue, deadline):
+    """stderr and exit code of `cepa run a --for 1h` next to a live run of `queue`
+    recorded with `deadline`, plus the live pid."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        alive = base._cepa_until_process()
+        try:
+            _live_record(root, queue, alive.pid, deadline)
+            p, calls = _cepa(tmp, root, ["a", "--for", "1h"])
+            return p, calls, alive.pid
+        finally:
+            alive.kill()
+            alive.wait()
+
+
+def test_refusals_name_the_deadline_exactly_once():
+    iso = "2026-12-03T23:45:00"
+    # (queue of the live run, recorded deadline, the exact words after the pid)
+    cases = [("a", None, "no deadline). "), ("a", iso, "deadline 03/12 23:45). "),
+             ("a", "not-a-date", "deadline ?). "),
+             ("_all", None, "no deadline); "), ("_all", iso, "deadline 03/12 23:45); "),
+             ("_all", "not-a-date", "deadline ?); ")]
+    for queue, deadline, words in cases:
+        p, calls, pid = _refusal(queue, deadline)
+        check(f"recusa com run viva de `{queue}` e prazo {deadline!r}: sai 2 com "
+              f"'pid N, {words.strip()}'",
+              p.returncode == 2 and not calls and f"pid {pid}, {words}" in p.stderr
+              and "Traceback" not in p.stderr, f"{p.returncode} {p.stderr[:300]}")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
