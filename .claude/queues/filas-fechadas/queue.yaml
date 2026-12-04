@@ -225,9 +225,35 @@ items:
     `.claude/queues/velha/until/r1.jsonl` e `docs/spec/velha.md`; não existe `.claude/queues/_archive/velha/`;
     a saída contém "restaurada do arquivo". Hoje o `add` responde que a fila não
     existe.'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
+  evidence: 'Commit f2e228f (WIP, not approved; the supervisor moves it to a side
+    branch: reuse it with git cherry-pick, do not redo). build-solo stops at the
+    second pair-reviewer NEEDS-FIX. Round 1 findings (printed commit command rc
+    128, user edits swept into the commit, code outside rollback) fixed and re-verified
+    by the reviewer. ONE must-fix left, in cmd_archive: with the new .gitignore
+    lines _archive/*/until/*.log and *.estado.json, ''git add -A'' skips an already
+    TRACKED until/*.log at the new path, so archive commits its deletion (file stays
+    on disk, ignored). Suggested fix: force-stage (git add -f) at the new path only
+    the files git tracked at the live path before the move. Missing test: test_tracked_log_follows_the_move
+    with the _archive patterns in .gitignore. Green per agents: new test and neighbours
+    (archive*, status_archived, write_commits). Not run: full suite, completion-auditor,
+    proof-reviewer. [supervisor] The item''s commits, which did not go through the
+    supervisor''s build (it only runs after `done`), are in `until/2026-12-04-0651-travado-CS-6`;
+    the run branch went back to c21a14d9a6.'
+  owner_question: 'Devolvo o item para a fila para corrigir esse defeito? Recomendo
+    sim: a correção é pequena e já está descrita'
+  owner_summary:
+    pedido: fazer uma fila arquivada voltar sozinha, com a especificação, quando
+      alguém grava um item nela
+    pronto: a fila e a especificação já voltam do arquivo, e o item novo é gravado
+    impede: 'a segunda revisão achou um defeito: ao arquivar uma fila, um registro
+      de execução já guardado no histórico sai dele. O processo manda parar na segunda
+      reprovação'
+    se_sim: a próxima execução corrige o defeito, reaproveita o que está pronto
+      e faz as conferências finais
+    se_nao: gravar numa fila arquivada continua respondendo que ela não existe
 - id: CS-7
   title: o pouso de um run arquiva e commita o que a varredura moveu
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -236,9 +262,49 @@ items:
     há 8 dias, `cepa-until land aberta/<run> --yes` termina com `velha` em `_archive`,
     `git status --porcelain` vazio, a movimentação presente num commit do branch
     de destino, e a saída contém "archived: velha". Hoje `velha` continua em `.claude/queues/velha/`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Second attempt (return 1 of 2). Reused the side branch until/2026-12-04-0651-vermelho-CS-7
+    by cherry-pick onto c21a14d: 74ee75f (feat), a87158c and cab9de0 (tests), 7d5bd43
+    (gates), plus 77f4cff (proof head_commit 909858a -> cab9de0, same tree: git
+    diff 909858a cab9de0 is empty; git diff HEAD~1 against the side branch is empty).
+    No code change in this attempt. Cause of the red build, as measured: the two
+    FAIL in tests/test_cepa_until_decide_all.py (Ctrl-C panel test) and the one
+    in tests/test_run_all_timeout.py are in files CS-7 does not touch, the decide
+    path is not in the diff (only cmd_land, archive_on_landing, .gitignore), and
+    during the supervisor build the machine was overloaded by a process outside
+    this repo: uptime at 10:31 showed load averages 9.50 / 160.88 / 265.93, the
+    build took 6234 s, decide_all took 250 s against 34-37 s in every earlier run
+    log, and test_cepa_until_decide.py hit the 900 s timeout; the pty helper of
+    decide_all kills the child at 90 s. Re-run here with load ~9: test_cepa_until_decide_all
+    rc 0 in 34 s (26 tests, twice), test_run_all_timeout rc 0 in 6 s, test_cepa_until_land_archive
+    rc 0 in 35 s; neighbours rc 0 with 0 FAIL: test_cepa_plan_archive, _archive_spec,
+    _archive_waiting, test_cepa_queue_status_archived, test_cepa_until_land, _land_install,
+    _land_refusals, _land_steps, _auto_land, _review_after_auto_land. Gates: acceptance
+    COMPLETE (.claude/acceptance/filas-fechadas-CS-7.yaml) and proof PROVEN third
+    pass (docs/proof/filas-fechadas-CS-7.yaml) were given by completion-auditor
+    and proof-reviewer in attempt 1 on this exact tree and were NOT re-run. Not
+    run: tests/run-all.sh (supervisor''s). No test was disabled, deleted or edited.
+    Not fixed, out of scope: the 90 s pty timeout of test_cepa_until_decide_all.py
+    is fragile under machine overload.'
+  decisions:
+  - texto: A varredura de filas fechadas roda só quando o pouso termina com sucesso,
+      depois do commit das marcas do run, num commit próprio que não é enviado ao
+      remoto; se a varredura falhar, o pouso continua valendo e sai uma linha de
+      aviso
+    commit: da36b3cac6e9b402c74787d4176a12e155f27deb
+  - texto: 'Os registros brutos de execução e a cópia de segurança de uma fila arquivada
+      continuam fora do histórico: o .gitignore ganhou as regras para a pasta de
+      arquivo'
+    commit: da36b3cac6e9b402c74787d4176a12e155f27deb
+  pendencias:
+  - texto: O teste do painel de perguntas (decide de todas as filas) falha quando
+      a máquina está sobrecarregada, porque desiste em 90 segundos; isso derrubou
+      o build deste item uma vez sem defeito no código
+    aberta_em: '2026-12-04'
+    resolvida_em: null
+  head_commit: 77f4cffbca3f7df17812e2f700da0dde88f864c8
 - id: CS-8
   title: o wrap-up chama a varredura antes do commit da sessão
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -247,9 +313,48 @@ items:
     acha, antes do passo que commita a worktree da sessão, um passo que roda `cepa-plan
     archive` e manda incluir o que foi movido no commit e listar no relatório final.
     Hoje o arquivo não cita `cepa-plan archive`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-04-0651: a7dd682 (feat: common/commands/wrap-up.md
+    gains step L1b before L2, step-0 dry-run bullet, plan line, L2 bullet, L8 clause;
+    new tests/test_wrapup_archive.py), 4cbf7ed and e56aa43 (test only: text checks
+    pin whole clauses; md byte-identical since a7dd682), a35e38e (gates). Flow build-solo:
+    pair-dev built; pair-reviewer OK-WITH-NOTES, one must-fix (path list of the
+    main-clone commit missed the rewritten source: of earlier-archived queues) and
+    two notes, all three fixed by pair-dev in a7dd682 (paths = staged set after
+    minus before, --no-renames; decision by root vs git rev-parse --show-toplevel;
+    branch named in L8 when not base). Gates: acceptance COMPLETE (.claude/acceptance/filas-fechadas-CS-8.yaml,
+    audited at a7dd682; later commits only tighten the test) and proof PROVEN on
+    the third pass (docs/proof/filas-fechadas-CS-8.yaml, base 77f4cff, head e56aa43):
+    pass 1 UNPROVEN with 27 survivors (single-word checks), pass 2 UNPROVEN with
+    2 survivors, pass 3 all killed; red at base md (42 FAIL), behaviour fixtures
+    react to perturbation. Tests run here, rc 0: tests/test_wrapup_archive.py (60
+    ok), test_wrapup_next_step.py (71 ok); by pair-dev rc 0: test_commands_english,
+    test_commands_catalog, test_report_style_lint, test_cepa_plan_archive, test_safe_exit_gate,
+    test_intent_telemetry, test_green_without_test, test_slash_command_rename. Not
+    run: tests/run-all.sh (supervisor''s). Not demonstrated, by the altitude the
+    spec declared: no test makes an agent execute /common:wrap-up end to end; the
+    text contract plus a fixture running the real cepa-queue archive from a real
+    linked worktree and the exact git commands the md orders is what holds it. Reviewer
+    notes left as they are: the push count in the plan is taken before the extra
+    main-clone commit; a session that edited a queue archived in the same wrap-up
+    gets a modify/delete merge conflict, which L5 already stops on.'
+  head_commit: a35e38e1321e208155a136c9ef42b83fee578718
+  decisions:
+  - texto: 'O encerramento da sessão chama a varredura pelo nome atual do comando
+      de filas, e não pelo nome antigo que a especificação cita: o nome antigo é
+      só um atalho de transição que vai ser removido'
+    commit: a7dd6827418f9daa43a6e911c1cc97a174bc3c33
+  - texto: 'Quando o encerramento roda numa cópia de trabalho separada, as filas
+      arquivadas entram num commit próprio no clone principal, e não no commit da
+      sessão: a varredura sempre mexe no clone principal, então o commit da sessão
+      não tem como levar a mudança'
+    commit: a7dd6827418f9daa43a6e911c1cc97a174bc3c33
+  - texto: Esse commit próprio cai no ramo que o clone principal tiver aberto, mesmo
+      que não seja o ramo de destino da sessão, não é enviado ao remoto, e o relatório
+      final diz em que ramo ficou
+    commit: a7dd6827418f9daa43a6e911c1cc97a174bc3c33
 - id: CS-9
   title: o Epic continua vendo o ciclo fechado depois que a fila do ciclo é arquivada
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -257,6 +362,28 @@ items:
     de dois ciclos e a fila `x-c1` fechada dentro de `_archive`, `cepa-plan epics`
     mostra o ciclo 1 como fechado com a contagem de itens. Hoje, sem `.claude/queues/x-c1/`,
     o ciclo 1 aparece como sem fila.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-04-0651: bb133be (feat: cmd_epics also reads
+    .claude/queues/_archive/<name>/queue.yaml; queue_summary gains ''arquivada'';
+    closed line reads ''fechado — fila x-c1 (arquivada), N/M done''), ec3d035 (test:
+    live closed queue has no mark; junk in _archive ignored), plus the gates commit
+    (HEAD). pair-reviewer: OK-WITH-NOTES, no must-fix. completion-auditor: COMPLETE
+    (.claude/acceptance/filas-fechadas-CS-9.yaml). proof-reviewer: UNPROVEN on first
+    pass (4 survivors), PROVEN on second pass at ec3d035 (docs/proof/filas-fechadas-CS-9.yaml):
+    red at base a35e38e for the declared reason (''sem fila''), 12 mutants killed,
+    1 equivalent (d.is_dir() redundant next to the is_file() check, verified with
+    6 kinds of junk). Tests run: tests/test_epic_where_archived.py, test_epic_where.py,
+    test_cepa_plan_archive.py, test_common_queue_status.py, all rc 0. Full suite
+    NOT run: it belongs to the supervisor. Code is on the run branch, not merged,
+    not pushed. Left out on purpose (reviewer''s optional notes, outside CS-9):
+    no ''(arquivada)'' mark on an ''em andamento'' line when a cycle has a live
+    open queue plus an archived one; a permission error reading _archive is not
+    caught.'
+  head_commit: f59445c8c6d45db395c502fc6e53d6337a8c753a
+  decisions:
+  - texto: 'No relatório dos Epics, a fila arquivada aparece como ''fila x-c1 (arquivada)'',
+      sem a data em que foi arquivada: buscar a data custa uma consulta ao git por
+      fila, e esse relatório roda a cada início de sessão'
+    commit: bb133be6972e60981435966c68cbefad0ed237dd
