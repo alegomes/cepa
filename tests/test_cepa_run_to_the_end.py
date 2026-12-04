@@ -1330,6 +1330,22 @@ def test_readers_still_show_the_deadline_of_a_run_with_one():
             alive.wait()
 
 
+def test_all_refusal_names_a_live_all_run_with_no_deadline():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        alive = base._cepa_until_process()
+        try:
+            _live_record(root, "_all", alive.pid, None)
+            p, calls = _cepa(tmp, root, ["a", "--for", "1h"])
+            check("run --all viva sem prazo: recusa 2 dizendo 'no deadline'",
+                  p.returncode == 2 and not calls and "`--all` run is in progress" in p.stderr
+                  and "no deadline" in p.stderr and "deadline ?" not in p.stderr,
+                  f"{p.returncode} {p.stderr[:300]}")
+        finally:
+            alive.kill()
+            alive.wait()
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

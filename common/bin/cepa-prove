@@ -456,8 +456,8 @@ def _main(argv=None):
     alive = live_run(repo)
     if alive:
         print(f"cepa-prove: já há um run em andamento neste repo (run "
-              f"{alive.get('run')}, pid {alive.get('pid')}, prazo "
-              f"{alive.get('prazo')}). Espere ele terminar, ou encerre-o "
+              f"{alive.get('run')}, pid {alive.get('pid')}, "
+              f"{'sem prazo' if alive.get('prazo') is None else 'prazo ' + str(alive.get('prazo'))}). Espere ele terminar, ou encerre-o "
               "(kill do pid) antes de largar outro.", file=sys.stderr)
         return 2
 

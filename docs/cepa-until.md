@@ -135,6 +135,12 @@ ceiling). The refusal is about the combination, so passing a flag with its defau
 refused too; the Portuguese aliases (`--folga`, `--reserva-minima`, `--max-falhas`,
 `--max-travados`) are refused the same way.
 
+The readers of the run record accept a run with no deadline (`prazo` null in `run_start` and in
+`<run>.estado.json`): starting a second run next to a live one is refused saying `no deadline`
+instead of a date, `cepa run digest` prints `prazo: sem prazo`, and a dead-run check on a run
+with no recorded pid never calls a no-deadline run overdue (it has no deadline to have passed).
+Runs with a deadline read as before.
+
 ## O que o registro grava por tentativa (`versao_registro: 2`)
 
 O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato antigo e o

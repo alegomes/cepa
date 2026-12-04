@@ -7822,6 +7822,10 @@ def dead_runs(repo, now=None):
                 continue
             how = f"the supervisor (pid {pid}) no longer exists on {host}"
         else:
+            # A run with no deadline (`--to-the-end`, CS-11) has none to have
+            # passed: without a pid there is no way to call it dead.
+            if start.get("prazo") is None:
+                continue
             try:
                 deadline = datetime.fromisoformat(str(start.get("prazo")))
             except ValueError:
@@ -7918,6 +7922,17 @@ def _live_run_in_state(path, host):
             "estado_json": str(path),
             "iniciados": {str(e.get("id")) for e in events
                           if e.get("evento") == "item_start"}}
+
+
+def _deadline_phrase(prazo):
+    """How a refusal names the deadline of a live run: `deadline dd/mm HH:MM`, or
+    `no deadline` for a `--to-the-end` run (`prazo` null, CS-11)."""
+    if prazo is None:
+        return "no deadline"
+    try:
+        return "deadline " + datetime.fromisoformat(str(prazo)).strftime("%d/%m %H:%M")
+    except ValueError:
+        return "deadline ?"
 
 
 def live_run_of_queue(repo, queue):
@@ -8455,13 +8470,9 @@ def _main(argv=None):
     # suggested the wrong escape (fb-20261015-4).
     alive = None if a.all_queues else live_run_of_queue(repo, a.queue)
     if alive:
-        try:
-            end = datetime.fromisoformat(str(alive["prazo"])) \
-                .strftime("%d/%m %H:%M")
-        except ValueError:
-            end = "?"
+        end = _deadline_phrase(alive["prazo"])
         print(f"cepa-run: a run of this queue is already in progress "
-              f"(run {alive['run']}, pid {alive['pid']}, deadline {end}). "
+              f"(run {alive['run']}, pid {alive['pid']}, {end}). "
               "Wait for it to finish, or kill it (kill the pid) before "
               "starting another.", file=sys.stderr)
         return 2
@@ -8471,14 +8482,10 @@ def _main(argv=None):
     # with the name the owner reads in the `--all` report (`all/<run>`).
     alive_all = live_all_run(repo)
     if alive_all:
-        try:
-            end = datetime.fromisoformat(str(alive_all["prazo"])) \
-                .strftime("%d/%m %H:%M")
-        except ValueError:
-            end = "?"
+        end = _deadline_phrase(alive_all["prazo"])
         print(f"cepa-run: a `--all` run is in progress "
               f"({ALL_QUEUE}/{alive_all['run']}, pid {alive_all['pid']}, "
-              f"deadline {end}); it may reach any queue, so no other run starts "
+              f"{end}); it may reach any queue, so no other run starts "
               "while it is up. Wait for it to finish, or kill it (kill the pid) "
               "before starting another.", file=sys.stderr)
         return 2
