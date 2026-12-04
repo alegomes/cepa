@@ -25,9 +25,38 @@ items:
     sai com 0 e a saída contém "no deadline"; `cepa run a --dry-run` sai com 2;
     `cepa run --help` lista `--to-the-end`. Hoje o primeiro comando sai com 2 porque
     o argumento não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Second attempt (return 1 of 2). Reused until/2026-12-03-0802-vermelho-CS-1
+    by cherry-pick: ca2e7f1 (red test), 331a079 (cepa-run: --to-the-end in the window
+    group, --dry-run prints the no-deadline plan), fa35b28 (extra asserts). Cause
+    of the red build: tests/test_cepa_until_pending_dirty_tree_line.py, unrelated
+    to CS-1 and red at b78df2a too on this machine (tempfile gives /var/..., git
+    lists the worktree as /private/var/...); fixed in 2499a1c by resolving the path
+    in the test helper add_tree, no assertion removed. Gates re-run at the new HEAD:
+    completion-auditor COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-1.yaml),
+    proof-reviewer PROVEN (docs/proof/run-ate-esgotar-a-fila-CS-1.yaml: 13 perturbations
+    red, 13 FAIL against base cepa-run; the flag''s help sentence is prose, not
+    asserted). Ran: test_cepa_run_to_the_end, test_cepa_until_pending_dirty_tree_line,
+    test_cepa_help_layout, test_help_frozen_block, test_cepa_run_rename_cli, test_cepa_until_pending_closes_landed,
+    all green. Full build (tests/run-all.sh) not run: it belongs to the supervisor;
+    in the previous attempt it had 1 failing file of 273, the one fixed here. Code
+    is on the run branch until/2026-12-03-0802, no merge, no push. Left out on purpose:
+    --to-the-end without --dry-run exits 2 (the real run with no deadline is CS-2).'
+  decisions:
+  - texto: Até a run sem prazo existir (CS-2), cepa run --to-the-end sem --dry-run
+      é recusado com saída 2 e uma mensagem que diz isso; só o plano (--dry-run)
+      funciona
+    commit: 488537999215837f0a26990f7defab103f4b6032
+  - texto: O teste da linha de worktree suja passou a comparar o caminho real da
+      pasta, porque no Mac a pasta temporária fica atrás de um atalho e o teste
+      falhava sem relação com este item
+    commit: 331a079efbf13196ebf2bcabf623635caef9dd1c
+  - texto: Por enquanto --to-the-end só é aceito junto com --dry-run; sem ele o
+      comando recusa, porque a run sem prazo de verdade é o próximo item da fila
+    commit: 331a079efbf13196ebf2bcabf623635caef9dd1c
+  head_commit: e24bbd10c356d53a65d4276299a77598daf8c268
 - id: CS-2
   title: a run sem prazo executa todos os itens prontos e termina com o motivo `end-of-queue`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -36,9 +65,46 @@ items:
     `done`; `cepa run a --to-the-end` termina com os dois itens `done`, o `run_end`
     do registro traz o motivo `end-of-queue` e o `run_start` traz `prazo` nulo e
     `sem_prazo` verdadeiro. Hoje o comando é recusado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-03-0802: 07ce417 (cepa-run: --to-the-end runs
+    with deadline None), b48158f and b2c201b (tests closing the proof survivors),
+    plus the gates commit at HEAD. pair-reviewer: OK-WITH-NOTES, no fix needed.
+    completion-auditor: COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-2.yaml).
+    proof-reviewer: UNPROVEN twice (7 survivors, then 1: the item''s full build
+    limit), PROVEN on the third pass at b2c201b, red at base e24bbd1 (docs/proof/run-ate-esgotar-a-fila-CS-2.yaml).
+    Tests run here: python3 tests/test_cepa_run_to_the_end.py (all ok, 73 checks),
+    tests/test_cepa_until.py and tests/test_cepa_until_all.py green at 07ce417;
+    full build delegated to the supervisor. Left out on purpose, later items: circuit
+    breakers still on (CS-3), usage-limit and network caps unchanged (CS-4..CS-7),
+    no --item-ceiling so a hung item has no time cap (CS-8), --all --to-the-end
+    refused outside --dry-run (CS-9), --slack/--min-reserve/--max-failures/--max-blocked
+    accepted and ignored (CS-10), ledger readers show ''deadline ?'' for a live
+    no-deadline run (CS-11). Surviving perturbations of class None-guard, off the
+    CS-2 path: owner panel (K, Y), red-build retry and deferral (Q, R), reinstall
+    and rollback (V, V2, R2), auto-land window (W), network (S, S2, Z1 -> CS-7),
+    usage limit (T, U -> CS-4/5/6).'
+  pendencias:
+  - texto: 'Na run sem prazo, quatro caminhos não têm teste nem critério dono na
+      especificação: repetição do build vermelho, reinstalação dos plugins depois
+      do build, checagem de janela do pouso automático e painel do dono antes de
+      fechar. Hoje só se sabe que não quebram por leitura do código'
+    aberta_em: '2026-12-03'
+    resolvida_em: null
+  head_commit: 9fb848fe8feb377bc2e7700714c417264cb30883
+  decisions:
+  - texto: cepa run --all --to-the-end fora do --dry-run continua recusado, com
+      a mensagem citando o CS-9, até o item CS-9 construir a run de todas as filas
+      sem prazo
+    commit: 07ce4177ad551d1f0cd99f2d5bc57d2870899cec
+  - texto: a chave sem_prazo só é gravada na run sem prazo; o registro de uma run
+      com --for ou --until fica igual ao de antes
+    commit: 07ce4177ad551d1f0cd99f2d5bc57d2870899cec
+  - texto: até os itens CS-3 a CS-8 entrarem, a run sem prazo mantém os disjuntores,
+      o corte de 3 quedas de rede e o de 3 esperas de cota, e não tem teto de tempo
+      por item
+    commit: 07ce4177ad551d1f0cd99f2d5bc57d2870899cec
 - id: CS-3
   title: na run sem prazo, falhas seguidas não encerram a run
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -48,9 +114,30 @@ items:
     com os 3 primeiros `blocked`, o quarto `done` e o motivo `end-of-queue`, sem
     `disjuntor` nem `fila-travada` no registro. Hoje o comando é recusado, e com
     `--for 1h` a run termina em `disjuntor` antes do quarto item.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-03-0802: 8185327 (test, red), 2c59155 (cepa-run:
+    breakers_on = deadline is not None gates the 2 disjuntor and 2 fila-travada/queue_left_the_run
+    sites and the N/max suffix of the NO PROGRESS line), 40031f6 (test of the red-build
+    return path with the build on), plus the gates commit at HEAD. pair-reviewer:
+    approve with notes. completion-auditor: COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-3.yaml).
+    proof-reviewer: PROVEN on the second pass (docs/proof/run-ate-esgotar-a-fila-CS-3.yaml):
+    9 perturbations red, red at base 9fb848f with 12 FAIL; pass 1 was UNPROVEN because
+    lines 9914 and 9921 survived, closed by 40031f6. One survivor, class (b): cepa-run:10075
+    (queue_left_the_run under --all) is unreachable while --all --to-the-end is
+    refused outside --dry-run; its test belongs to CS-9, which lifts that refusal.
+    Left out on purpose: run_start still records max_falhas/max_travados in a no-deadline
+    run; help text of --max-failures/--max-blocked untouched (CS-10); no --until
+    control test (same predicate as --for). Only python3 tests/test_cepa_run_to_the_end.py
+    and the cepa_until neighbors were run; the full build is the supervisor''s.'
+  head_commit: 499b64236215ea2cae71d3554a063e04f35def02
+  decisions:
+  - texto: Na run sem prazo os contadores de falhas seguidas e de travados seguidos
+      continuam contando e o inicio da run ainda registra os limites 3 e 3; so a
+      comparacao que encerrava a run foi desligada, e a tela deixou de mostrar a
+      fracao N/3
+    commit: 2c591556de7b6ab7cabc9ff75e87539647ca67c8
 - id: CS-4
   title: na run sem prazo, o corte pelo teto de 5h sempre espera o reset e retoma
     o mesmo item
@@ -60,9 +147,30 @@ items:
     e fecha o item como `done` na segunda; com `CEPA_UNTIL_MARGEM_RESET=0`, `cepa
     run a --to-the-end` grava o evento `limite_de_uso` com `espera` verdadeiro e
     termina com o item `done`. Hoje o comando é recusado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Item só de teste: o comportamento já existia depois de CS-1..CS-3 (common/bin/cepa-run
+    ~10021-10026, fits com ''deadline is None or''). Commits na branch until/2026-12-03-0802:
+    de04e44 (dois testes em tests/test_cepa_run_to_the_end.py: test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item
+    e o controle test_for_window_keeps_waiting_for_the_5h_reset), 4ce2dfa (correção
+    de flakiness pedida pelo pair-reviewer: o teste espera o minuto virar quando
+    começa depois do segundo 30), 423d7de (portões). pair-reviewer: OK-WITH-NOTES,
+    a nota obrigatória foi corrigida. completion-auditor: COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-4.yaml).
+    proof-reviewer: PROVEN (docs/proof/run-ate-esgotar-a-fila-CS-4.yaml): vermelho
+    em 3 perturbações (fits falso sem prazo; continue removido; espera False) e
+    vermelho no primeiro commit da fila 2e8046f; 1 sobrevivente equivalente neste
+    cenário (remover attempts[key] -= 1). Só os dois testes novos foram rodados
+    (6 checks ok); o build completo fica com o supervisor. Ficou de fora, sem dono
+    na spec: com reset desconhecido (claude não diz a hora) a run sem prazo ainda
+    encerra com limite-de-uso; o limite de 3 esperas seguidas é do CS-6. O texto
+    ''Hoje o comando é recusado'' dos critérios da spec está desatualizado depois
+    do CS-1.'
+  head_commit: 423d7dedbc9d513435e193e20e96b8ef5612e1d3
+  decisions:
+  - texto: 'O CS-4 fechou só com testes, sem mudar o cepa-run: a run sem prazo já
+      esperava o reset do teto de 5h e retomava o mesmo item desde o CS-1 ao CS-3'
+    commit: de04e44f556fadb48cab07dd5cd204d85182145a
 - id: CS-5
   title: o teto semanal encerra a run com o motivo `limite-semanal`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -71,9 +179,40 @@ items:
     a --to-the-end` termina com o motivo `limite-semanal` no `run_end` e o item
     continua `pending`. Hoje o comando é recusado, e com `--for 1h` o motivo gravado
     é `limite-de-uso`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'CS-5 on branch until/2026-12-03-0802 (no merge, no push; the supervisor
+    runs the full build). Commits 388153a (tests red) .. d13646f, gates in 5d028e8.
+    Code: common/bin/cepa-run (weekly_limit + WEEKLY_WORDS/DATED_RESET/WEEKLY_ADJACENT;
+    main loop ends a no-deadline run with end_reason limite-semanal, event limite_de_uso
+    gains semanal:true, final analysis skipped), compass/hooks/until.ts (label),
+    docs/cepa-until.md. Tests: 8 end-to-end in tests/test_cepa_run_to_the_end.py
+    (real cepa run, fake claude), test_weekly_limit_signals in tests/test_cepa_until_quota.py
+    (33 checks), 1 assertion in compass/hooks/compass.test.tsx (102 pass). pair-reviewer
+    APPROVE (3 nits). completion-auditor COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-5.yaml,
+    last audited at 73e80dd; later commits are test-only). proof-reviewer PROVEN
+    at d13646f after eight passes (docs/proof/run-ate-esgotar-a-fila-CS-5.yaml),
+    red at base 423d7de. Not run here: the full suite and the whole tests/test_cepa_run_to_the_end.py
+    (only the CS-5 functions and the two CS-4 controls). Left out on purpose: no
+    slack on the 5h boundary (a 5h cap announced exactly more than 5h ahead reads
+    as weekly); the wording ''hit your seven day limit'' (with a space) is read
+    by model_limit as a one-model cap, pre-existing, changing ACCOUNT_WINDOWS would
+    change runs with a deadline.'
+  head_commit: 5d028e837d175d920245450a7f6e37b6a99cae45
+  decisions:
+  - texto: 'Na run sem prazo, o teto conta como semanal quando o claude diz weekly,
+      seven-day ou 7-day junto da frase de limite, quando o reset vem com data antes
+      da hora, quando o evento estruturado diz seven_day, ou quando o reset lido
+      está a mais de 5 horas: nesses casos a run termina na hora com limite-semanal,
+      sem esperar'
+    commit: 73e80dd6caf967d2d5eee5e6cdd9937233c1f32c
+  - texto: 'O teto de um modelo só (por exemplo o do Fable) com reset em outra data
+      não vira limite-semanal: segue o caminho antigo de troca de modelo ou limite-de-uso'
+    commit: 73e80dd6caf967d2d5eee5e6cdd9937233c1f32c
+  - texto: O resultado gravado no item continua limite-de-uso; só o motivo de fim
+      da run muda, e o evento limite_de_uso ganha o campo semanal
+    commit: 73e80dd6caf967d2d5eee5e6cdd9937233c1f32c
 - id: CS-6
   title: três cortes seguidos pelo teto de 5h, sem item avançar entre eles, encerram
     a run sem prazo
@@ -83,9 +222,23 @@ items:
     `CEPA_UNTIL_MARGEM_RESET=0`, `cepa run a --to-the-end` termina com o motivo
     `limite-de-uso` depois do terceiro evento `limite_de_uso`. Hoje o comando é
     recusado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Comportamento ja existia em common/bin/cepa-run (consecutive_waits
+    / MAX_CONSECUTIVE_WAITS=3 nao dependem de deadline; zera em progresso): nenhum
+    codigo de producao mudou. Commits na branch until/2026-12-03-0802: 96e4297 (dois
+    testes em tests/test_cepa_run_to_the_end.py: test_no_deadline_three_5h_cuts_in_a_row_end_the_run_with_limite_de_uso
+    e test_no_deadline_an_item_closing_between_cuts_resets_the_count, ja verdes
+    na base) e b02270d (portoes). pair-reviewer: OK-WITH-NOTES, sem correcoes. completion-auditor:
+    COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-6.yaml). proof-reviewer:
+    PROVEN (docs/proof/run-ate-esgotar-a-fila-CS-6.yaml; 3 perturbacoes mortas,
+    vermelho em 2e8046f). Caminho --for ja coberto em tests/test_cepa_until_quota.py.
+    Build completo nao rodado aqui: e do supervisor. Atencao: os dois testes novos
+    levam 2 a 4 min cada (esperas reais de 1 min) e check() nao levanta excecao,
+    entao o resumo do pytest nao prova nada; vale o exit code de python3 tests/test_cepa_run_to_the_end.py.
+    Sem merge, sem push.'
+  head_commit: b02270d6115ffa87a0d69f9617942919d8aeb400
 - id: CS-7
   title: na run sem prazo, a queda de rede é esperada sem limite de quedas
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -95,9 +248,27 @@ items:
     mesmo item e fechá-lo como `done`, sem o motivo `sem-rede` no registro. Hoje
     o comando é recusado, e com `--for 1h` a run termina em `sem-rede` na terceira
     queda.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-03-0802: df824d6 (tests, red: no-deadline
+    run ended sem-rede at drop 3), 6bae41e (cepa-run: fits ignores MAX_CONSECUTIVE_DROPS
+    when deadline is None; pause of one PROBE_INTERVAL from drop 3, field pausa_seg
+    in queda_de_rede), 1450c19 (test: the pause is really slept), b05c3bd (screen
+    wording). pair-reviewer APPROVE (3 nits, 1 applied). completion-auditor COMPLETE
+    (.claude/acceptance/run-ate-esgotar-a-fila-CS-7.yaml). proof-reviewer PROVEN,
+    base b02270d head b05c3bd, 11 perturbations killed, red at base 10 FAIL (docs/proof/run-ate-esgotar-a-fila-CS-7.yaml).
+    Ran only the 3 CS-7 functions of tests/test_cepa_run_to_the_end.py (13 ok) and
+    tests/test_cepa_until_network.py (all passed, at 6bae41e); full suite not run:
+    belongs to the supervisor. Code is on the run branch, not merged, not pushed.
+    docs/cepa-until.md untouched: it does not state the three-drops rule.'
+  head_commit: 6e194dbf2a819fb2fdb4a624a3aedf07a941ac7c
+  decisions:
+  - texto: Na run sem prazo, a partir da terceira queda de rede seguida a run espera
+      um intervalo da sonda (60 segundos por padrão) antes de testar a rede de novo,
+      para não ficar girando quando a sonda enxerga a rede e o claude não; o evento
+      da queda registra essa pausa
+    commit: 6bae41e2c565d0e4fa9de23ad80d6ff9009ec3ea
 - id: CS-8
   title: a tentativa que passa de `--item-ceiling` é morta, conta como falha do
     item e a run segue
@@ -107,9 +278,31 @@ items:
     o segundo como `done`; `cepa run a --to-the-end --item-ceiling 0.05m --attempts-per-item
     1` grava `item_end` do primeiro com `motivo_fim` igual a `teto-do-item`, deixa
     o primeiro `blocked` e o segundo `done`. Hoje o comando é recusado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na until/2026-12-03-0802: ab88bca (teste vermelho declarado),
+    5624fe0 (cepa-run: --item-ceiling padrao 3h, motivo_fim teto-do-item, limite
+    da tentativa = teto na run sem prazo), c70c7dd (teste do --for endurecido, checagem
+    de sleep orfao por laco), e9016cc (teste: run --for morta na folga ainda grava
+    folga), daf910f (gates). pair-reviewer: OK-WITH-NOTES, as duas notas de teste
+    foram corrigidas em c70c7dd. completion-auditor: COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-8.yaml,
+    auditado em c70c7dd; e9016cc so acrescenta teste). proof-reviewer: 1a passada
+    UNPROVEN em c70c7dd (sobreviventes R1c e C2), 2a passada PROVEN em e9016cc (docs/proof/run-ate-esgotar-a-fila-CS-8.yaml,
+    vermelho na base 6e194db). Testes rodados: os 38 casos de tests/test_cepa_run_to_the_end.py
+    em 3 partes paralelas antes de e9016cc (todos verdes), os 5 casos CS-8 em e9016cc
+    (verdes, pelo proof-reviewer), e run-all.sh filtrado em cepa_until_session cepa_until_digest
+    cepa_run_end_readable cepa_run_closing cepa_help_layout (5 de 5 verdes). Suite
+    completa NAO rodada: fica com o supervisor. Fora do item: recusa de --item-ceiling
+    sem --to-the-end (CS-10); texto de log ''killed at the item ceiling'' sem teste.'
+  head_commit: daf910f9f9fb676411c4466806dd430d329412f9
+  decisions:
+  - texto: O teto por tentativa corta so a tentativa do claude; os builds de verificacao
+      da run sem prazo continuam sem limite de tempo
+    commit: 5624fe0c0f74587f751eb1e4b75b873121dbae40
+  - texto: Numa run com prazo a flag --item-ceiling e aceita e ignorada; a recusa
+      dessa combinacao fica para o item CS-10
+    commit: 5624fe0c0f74587f751eb1e4b75b873121dbae40
 - id: CS-9
   title: '`cepa run --all --to-the-end` roda todas as filas sem prazo'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -117,9 +310,29 @@ items:
     `a` e `b`, cada uma com 1 item pronto, e o `claude` falso que fecha como `done`;
     `cepa run --all --to-the-end` termina com os dois itens `done` e os dois commits
     na mesma branch `until/<run>`. Hoje o comando é recusado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-03-0802: 59b33f3 (tests, red: rc=2 with the
+    old refusal), 2c9c065 (cepa-run: refusal of --all --to-the-end without --dry-run
+    removed; usage/help and docs/cepa-until.md updated), 6453a98 (gates). pair-reviewer
+    APPROVE (walked every deadline/breakers_on/left_queues use on the --all path;
+    two cosmetic nits left: a second launch against a live no-deadline --all run
+    prints ''deadline ?'' at cepa-run:8424/8440; _all_events alias in the test).
+    Acceptance COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-9.yaml). Proof
+    PROVEN (docs/proof/run-ate-esgotar-a-fila-CS-9.yaml): red at base daf910f (12
+    failures, first is the refusal), 10 perturbations killed by the 3 CS-9 tests,
+    B2/B5/B6 killed by the CS-3 tests, E1 equivalent, H1 header text only. Tests
+    run: only the 3 new functions plus neighbors by name (0 FAIL); the whole tests/test_cepa_run_to_the_end.py
+    (over 10 min) and tests/run-all.sh were NOT run: full build delegated to the
+    supervisor. Not covered by a CS-9 test: red return with verify on in a --all
+    no-deadline run (same breakers_on guard, covered single-queue by CS-3).'
+  head_commit: 6453a98bfe671ca637f5c98d0057d873b773ac36
+  decisions:
+  - texto: 'Numa run de todas as filas sem prazo, nenhuma fila sai da run por acumular
+      itens travados: o limite de travados fica desligado, igual à run sem prazo
+      de uma fila só'
+    commit: 2c9c065d8d76425f83e076f883e18e3ca5552b0e
 - id: CS-10
   title: flags que só fazem sentido com prazo ou que religam disjuntor são recusadas
     junto de `--to-the-end`, e `--item-ceiling` é recusada sem ela
@@ -129,9 +342,32 @@ items:
     10m`, `--max-failures 3` e `--max-blocked 3` sai com 2 e a mensagem cita a flag
     recusada; `cepa run a --for 1h --item-ceiling 1h` sai com 2 citando `--item-ceiling`.
     Hoje todas saem com 2 por argumento desconhecido, sem citar a combinação.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-03-0802 (codigo na branch da rodada,
+    sem merge nem push): 7a9087e (testes, vermelho), 9cde1d4 (implementacao em common/bin/cepa-run
+    + testes adaptados + docs/cepa-until.md), 4bf5fbf (gates). pair-reviewer: APPROVE.
+    completion-auditor: COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-10.yaml;
+    as 6 combinacoes do teste vermelho declarado tem teste na CLI com saida 2 e
+    a flag na mensagem). proof-reviewer: PROVEN na segunda passada (docs/proof/run-ate-esgotar-a-fila-CS-10.yaml;
+    vermelho no base 6453a98 com 94 falhas; 43 mutantes, 37 mortos na primeira passada;
+    o sobrevivente bloqueante, default de max_failures restaurado com 5, e morto
+    pelo teste pre-existente test_no_deadline_failures_in_a_row_do_not_end_the_run,
+    pela assercao da fracao 1/3 na tela; restam 4 mutantes de sufixo no nome da
+    flag e 1 equivalente, nao bloqueantes). tests/test_cepa_run_to_the_end.py inteiro
+    rodado uma vez no head 9cde1d4: 294 ok, all ok, exit 0 (passou de 10 min, colhido
+    no mesmo turno). Suite completa (tests/run-all.sh) nao rodada: fica com o supervisor.
+    Testes existentes alterados: test_all_to_the_end_does_not_drop_a_queue_for_max_blocked
+    (sem --max-blocked 2, agora 5 itens travados contra o default 3) e test_for_window_ignores_item_ceiling
+    virou test_for_window_refuses_item_ceiling.'
+  head_commit: 4bf5fbf4738c37d6318b7a21d29007075b5fec72
+  decisions:
+  - texto: Quando mais de uma flag recusada vem junto de --to-the-end, a mensagem
+      cita só a primeira, na ordem --slack, --min-reserve, --max-failures, --max-blocked.
+      Passar a flag com o valor igual ao padrão também é recusado, e os apelidos
+      em português são recusados citando o nome em inglês.
+    commit: 9cde1d43abf9e2a0fd28f4a3aae4de0410345392
 - id: CS-11
   title: os leitores do registro aceitam uma run sem prazo
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -140,6 +376,27 @@ items:
     na fila `a`: `cepa run a --for 1h` sai com 2 citando a run viva; `cepa run pending`
     sai com 0; `cepa run digest <run>.jsonl` imprime "prazo: sem prazo". Hoje o
     primeiro comando falha em `datetime.fromisoformat` ao ler o prazo nulo.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-03-0802 (code is on the overnight branch,
+    no merge/push): f3d6810 red test, b201060 fix (cepa-run _deadline_phrase used
+    by the two second-start refusals; _run_digest prints ''prazo: sem prazo''),
+    068a48d trim (dropped a cepa-prove line and a dead_runs guard no reader reaches),
+    fac4ff3 test pinning the exact refusal words for 6 cases, plus the gates commit
+    (HEAD). pair-reviewer: APPROVE. completion-auditor: COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-11.yaml).
+    proof-reviewer: PROVEN on second pass at fac4ff3 (docs/proof/run-ate-esgotar-a-fila-CS-11.yaml);
+    first pass UNPROVEN with 3 real survivors, all killed by test_refusals_name_the_deadline_exactly_once;
+    4th survivor (digest truthiness) equivalent. Spec inaccuracy found: at base
+    the first command did NOT crash in datetime.fromisoformat (ValueError was caught)
+    — it exited 2 printing ''deadline ?''; ''cepa run pending'' already exited 0;
+    digest printed ''prazo: None''. Ran only the 4 CS-11 test functions and neighbors
+    in script mode (check() only appends to FAILURES, pytest reports passed regardless);
+    the whole tests/test_cepa_run_to_the_end.py takes over 10 min and was not run,
+    full build delegated to the supervisor.'
+  head_commit: 82ae917f34907c272715d71068801bb73b71e1a6
+  decisions:
+  - texto: A recusa de segunda largada diz 'no deadline' no lugar da data quando
+      a run viva não tem prazo, e o digest escreve 'sem prazo' também quando o registro
+      não traz o campo de prazo
+    commit: b2010609e4a6fb278fd838aae16ecb928c279337
