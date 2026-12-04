@@ -2694,6 +2694,10 @@ def land_parser():
             "records the clone holds for the run (only those paths, never\n"
             "--no-verify, not pushed). If git refuses, it says why and prints the\n"
             "command to run by hand; the exit code does not change.\n"
+            "A landing that finishes then runs the closed-queue sweep (`cepa queue\n"
+            "archive`), prints `archived: <queue>` for each queue it moved and\n"
+            "commits the move in a commit of its own; a sweep that fails never\n"
+            "changes the exit code or undoes the landing.\n"
             "Without --yes, it only shows the plan."),
         examples=[
             ("cepa run land wego/2026-11-03-2210", "show the landing plan"),
@@ -2726,13 +2730,80 @@ def cmd_land(argv):
     merge, on every way out once the landing really started. Not when it only showed
     the plan or refused."""
     wrote = {}
+    rc = None
     try:
-        return _cmd_land(argv, wrote)
+        rc = _cmd_land(argv, wrote)
+        return rc
     finally:
         if wrote:
             commit_subcommand_records(
                 wrote["repo"], wrote["queue"], wrote["run"], "land",
                 "queue marks and run records left in the clone")
+            # CS-7 of filas-fechadas-saem-da-vista: only a landing that finished
+            # (exit 0) sweeps; one that stopped (conflict, red build, push) will on
+            # the run that finishes it. After the marks commit, so a queue this very
+            # landing closed has a fresh commit and is not "still for 7 days".
+            if rc == 0:
+                archive_on_landing(wrote["repo"], wrote["queue"], wrote["run"])
+
+
+def _archived_names(root):
+    d = Path(root) / ".claude" / "queues" / "_archive"
+    try:
+        return {p.name for p in d.iterdir() if p.is_dir()}
+    except OSError:
+        return set()
+
+
+def _staged_paths(root):
+    code, out = git(["diff", "--cached", "--name-only", "--no-renames", "-z"], root)
+    return {x for x in out.split("\0") if x} if code == 0 else set()
+
+
+def archive_on_landing(repo, queue, run_id):
+    """CS-7 of filas-fechadas-saem-da-vista: after a finished landing, runs the
+    closed-queue sweep (`cepa-queue archive --no-commit`) and commits what it moved
+    with the same `commit_subcommand_records` as the landing's own commit. Prints
+    `archived: <queue>` per queue moved and says nothing when nothing moved.
+
+    The landing already merged, and its exit code is already decided: a sweep that
+    crashes, times out or that git refuses to commit is reported in one line and
+    never changes the exit code, never undoes the merge. What the sweep moved
+    stays on disk for the next landing (or `cepa queue archive`) to commit."""
+    try:
+        root = main_root(repo)
+        before, staged_before = _archived_names(root), _staged_paths(root)
+        try:
+            r = subprocess.run(
+                [sys.executable, str(CEPA_PLAN), "archive", "--no-commit",
+                 "--repo", str(root)],
+                capture_output=True, text=True, timeout=300)
+            swept_out, swept_err = r.stdout, (r.stderr or "").strip()
+        except (OSError, subprocess.SubprocessError) as e:
+            swept_out, swept_err = "", f"{e.__class__.__name__}: {e}"
+            r = None
+        moved = sorted(_archived_names(root) - before)
+        if not moved:
+            if r is None or r.returncode != 0:
+                print(f"   archive sweep: failed ({refusal_reason(swept_err) or 'no message'});"
+                      " the landing stands")
+            return
+        for name in moved:
+            print(f"   archived: {name}")
+        for line in swept_out.splitlines():
+            if line.startswith(("especificação movida", "source reescrito")) or \
+                    "decisão sem veredito" in line or "decisões sem veredito" in line:
+                print(f"   {line}")
+        # the sweep staged its moves (`git add -A`); unstage them so the commit
+        # sees plain changes, as the landing's own commit does
+        paths = sorted(_staged_paths(root) - staged_before)
+        if paths:
+            git(["reset", "-q", "--", *paths], root)
+        commit_subcommand_records(
+            repo, queue, run_id, "land", "archived closed queues: " + ", ".join(moved),
+            what="the archived queues", paths=[root / p for p in paths])
+    except Exception as e:  # noqa: BLE001 - the landing is done; never fail it here
+        print(f"   archive sweep: failed ({e.__class__.__name__}: {e}); the landing stands")
 
 
 def _cmd_land(argv, wrote):

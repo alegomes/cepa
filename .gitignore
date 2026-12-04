@@ -44,14 +44,17 @@ tests/eval/results/
 # Tipos que o Claude Code gera ao carregar o mod (versão do engine, não código nosso).
 compass/.claude-plugin/types/
 
-# Saída bruta dos subprocessos de cada run do cepa-until (passa de 10 MB por run); o .jsonl e o .review.md ficam.
+# Saída bruta dos subprocessos de cada run do cepa-until (passa de 10 MB por run); o .jsonl e o .review.md ficam. As linhas `_archive` valem para a fila arquivada: `*/until/` não casa com `_archive/<fila>/until/`.
 .claude/queues/*/until/*.log
+.claude/queues/_archive/*/until/*.log
 # Estado vivo de cada run do cepa-until (pid, heartbeat, item corrente); nunca foi versionado.
 .claude/queues/*/until/*.estado.json
+.claude/queues/_archive/*/until/*.estado.json
 
 # Cópia que o `cepa-queue write` faz da fila anterior antes de regravá-la (comentários
 # escritos à mão sobrevivem ali). Rede de segurança local, não registro: versionada
 # ou solta, sujava a main a cada regravação (until-arvore-limpa CS-9). O layout antigo
 # (.claude/programs/<fila>/plan.yaml) gera o mesmo backup com o nome velho.
 .claude/queues/*/queue.yaml.bak
+.claude/queues/_archive/*/queue.yaml.bak
 .claude/programs/*/plan.yaml.bak
