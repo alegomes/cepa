@@ -1,0 +1,87 @@
+schema_version: 2
+card: filas-fechadas-CS-8
+verdict: proven
+reviewed_at: 2026-12-04T12:00:00-03:00
+base_commit: 77f4cff
+head_commit: e56aa43
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/commands/wrap-up.md (new `### L1b. Sweep the closed queues`; step-0 dry-run bullet; step-0 degraded-path sentence; plan line `0. archive closed queues`; Land-path summary bullet; L2 bullet; L8 `archived:` clause)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_wrapup_archive.py (whole-clause text checks; e56aa43 adds two more; behaviour fixtures unchanged; test-only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Third, narrow pass. `git diff 4cbf7ed e56aa43 --stat` = tests/test_wrapup_archive.py only, 5 insertions, 0 deletions (two `rule(...)` calls, purely additive, no assertion removed); `git diff 4cbf7ed e56aa43 --stat -- common` is empty, so the md is byte-identical to 4cbf7ed. Throwaway detached worktree /tmp/proof-cs8c (removed; `git worktree list` no longer lists it). Mutants ran through the test's seam `CEPA_WRAPUP_MD` (line 35 of the test: unset or empty -> the real wrap-up.md), pointing at mutated copies in /tmp, never at the primary tree. Full suite NOT run (supervisor's). Only file written in the primary tree: this yaml."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at head e56aa43: `cd /tmp/proof-cs8c && python3 tests/test_wrapup_archive.py` -> rc 0, 60 `ok` check lines (N > 0; was 58, +2 = the two new rules), 0 FAIL, ends `todos ok`."
+        - "RED at base md: `CEPA_WRAPUP_MD=<git show 77f4cff:common/commands/wrap-up.md> python3 tests/test_wrapup_archive.py` -> rc 1, 18 ok (behaviour fixtures, which run cepa-queue and not the md), 42 FAIL check lines (43 greps of FAIL include the `N FAIL` summary line; was 41, +2 = the two new rules also red at base): red for the declared reason (the md has no sweep step)."
+        - "N1 mutants (L1b 'Keep the names ... for the L8 report.'), each run captured as a plain `$?`, not through a pipe: (a) whole sentence removed -> rc 1; (b) 'for the L8 report.' -> 'for nothing.' -> rc 1; (c) parenthesis '(and any line about the spec moved or decisions without a verdict)' removed -> rc 1. Each: exactly 1 FAIL, `L1b keeps the sweep's names (and spec/verdict lines) for the L8 report missing: ...`."
+        - "N2 mutants (L8 'This is information, not a question: the shape below does not change.'): (a) sentence removed -> rc 1; (b) replaced by 'This is a question: ask for confirmation.' -> rc 1. Each: exactly 1 FAIL, `L8 is information, not a question: the shape does not change missing: ...`."
+        - "Spot-check of earlier kills (second-pass results stand for the unchanged md): S14 '7 days' -> '1 day' rc 1 (FAIL `the sweep moves closed queues still for 7 days`); S6 'Commit there anyway' -> 'Do not commit there' rc 1 (FAIL `branch of <root> may not be <base>: commit there anyway`); S26 'nothing when nothing was archived.' -> 'always, even when nothing was archived.' rc 1 (FAIL `L8: nothing when nothing was archived`). Each diff against the real md was exactly the one intended line."
+        - "Carried from the second pass (md byte-identical, test only grew): 27/27 first-pass survivors killed; 21 re-checked instructions killed; sweep over 40 added clauses: 34 killed, 4 splitter artifacts, 2 real (N1, N2, now killed above); behaviour fixtures still react (staged_set without `--no-renames` -> 3 FAIL; commit without `-- <paths>` -> 1 FAIL; no double, cepa-queue is run by subprocess against real git repos)."
+        - "Not a survivor, noted (rationale, not an instruction; unchanged since the second pass): the clause 'the queue lives in the main clone and every queue write already lands on the branch `<root>` has; it is what `cepa queue archive` by hand does.' is not pinned; the instruction it justifies, 'Commit there anyway', is (S6 above). The L1b heading title is also not pinned beyond its sweep|archive regex."
+    order_analysis: |
+      Both sentences left open by the second pass are now pinned by a whole-clause `rule(...)` and go red when
+      removed, weakened or inverted. The md did not change, so every earlier kill stands.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool wired; derived from perturbation: every changed behaviour hunk of the md (and the N1/N2 sentences) went red when broken or removed (second pass 48/54 + 34/40, the two remaining being N1/N2, killed in this pass: `CEPA_WRAPUP_MD=/tmp/m_n1a.md python3 tests/test_wrapup_archive.py` rc 1; `.../m_n2b.md` rc 1)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds a markdown instruction step and a test; it parses no new input from outside and no input-bearing module (api-rest) exists in this Python/markdown harness."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done under L3 (`CEPA_WRAPUP_MD=<base md>` -> rc 1, 42 FAIL, for the declared reason)"
+routing_reason: "PROVEN. e56aa43 is test-only and purely additive (+5 lines, 0 removed, md byte-identical). Green at head (60 ok, 0 FAIL), red at base (rc 1), the two survivors of the second pass (N1, N2) are each killed by all their mutants (5/5 rc 1), and three earlier kills spot-checked still hold. The full suite was not run by this gate."
+# HISTORY
+# second pass (head_commit 4cbf7ed, verdict unproven; written 2026-12-04T11:00-03:00):
+#   green 58 ok / 0 FAIL; red at base 41 FAIL; 54 own mutants, 48 killed; sweep of 40 added clauses, 34 killed, 4 splitter artifacts,
+#   2 real survivors: N1 (L1b: 'Keep the names from its `arquivada · <name>` lines ... for the L8 report.' removable, also with
+#   'for nothing.' and with the parenthesis removed) and N2 (L8: 'This is information, not a question: the shape below does not
+#   change.' replaced by 'This is a question: ask for confirmation.'). Routing: UNPROVEN, narrowly; closed by two `rule(...)` lines,
+#   which e56aa43 adds. Second-pass l2_coverage was `assumed` (uncovered: N1, N2).
+# first pass (head_commit a7dd682, verdict unproven):
+#   GREEN at head a7dd682: 35 ok, 0 FAIL. RED at base: 18 ok, 17 FAIL (no sweep step in the md).
+#   27 survivors, instruction removed or inverted with the 35-check suite green (rc 0):
+#    S1  `archive --no-commit --repo .` -> `archive --repo .` (word kept in prose)
+#    S2  `**Before** the sweep, record the staged set` -> `Then the sweep, record`
+#    S3  `--no-renames` removed from only the before-command
+#    S4  `<root> equals this worktree's top level` -> `differs from`
+#    S5  `-- <paths>` removed from the `git -C <root> commit` line
+#    S6  'Commit there anyway' -> 'Do not commit there'
+#    S7  'The wrap-up does not push it.' removed
+#    S8  'Name the branch in the L8 line when it is not <base>' removed from L1b
+#    S9  'Not run on the --discard path' inverted to 'Also run on'
+#    S10 `nada a arquivar` -> 'stop the wrap-up'
+#    S11 'stays out of <paths>' -> 'goes into <paths>'
+#    S12 'leaves whatever else was staged there staged' -> 'unstages'
+#    S13 'do not list the paths by hand' inverted
+#    S14 '7 days' -> '1 day'
+#    S15 'stages in <root>'s index' -> 'this worktree's index'
+#    S16 step 0 'Nothing is moved here; the move is L1b.' -> 'The move happens here.'
+#    S17 step 0 'A failure is ignored' -> 'A failure aborts the wrap-up'
+#    S18 step 0 'Skip it on the --discard path' removed
+#    S19 degraded path 'still runs there' -> 'is skipped there'
+#    S20 degraded path 'when <root> is this worktree' -> 'is not this worktree'
+#    S21 Land-path summary bullet reverted to `commit`
+#    S22 L2 bullet 'are part of this commit' -> 'are not part of'
+#    S23 L2 bullet condition `(only when <root> equals git rev-parse --show-toplevel)` dropped
+#    S24 L8 clause `; and, when L1b moved something, archived: <a>, <b>` replaced by `X`
+#    S25 label `archived:` -> `done:`
+#    S26 'nothing when nothing was archived' -> 'always, even when nothing was archived'
+#    S27 'or one line saying the sweep failed' removed
+#   behaviour fixtures real (killed): staged_set without --no-renames (3 FAIL); commit without `-- <paths>` (1 FAIL);
+#     commit limited to new-side paths (2 FAIL); first sweep without --no-commit (1 FAIL).
+#   verdict: unproven, because about half of the text greps were single words (`--discard`, `--show-toplevel`, ` -- `,
+#     `staged`, `archived`) that stayed green when the sentence around the word was inverted or deleted.
