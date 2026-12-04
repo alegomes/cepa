@@ -225,20 +225,21 @@ def test_all_to_the_end_runs_every_queue_with_no_deadline():
 
 
 def test_all_to_the_end_does_not_drop_a_queue_for_max_blocked():
-    """CS-9 + CS-3: queue `a` blocks every item (3 items, `--max-blocked 2`): with
-    no deadline the queue is not left for `--max-blocked`, all three are tried, and
-    `b1` still closes `done`. (`--for 1h` drops `a` after the second, see
-    test_cepa_until_all.)"""
+    """CS-9 + CS-3: queue `a` blocks every item (more consecutive blocked
+    items than the default `--max-blocked`): with no deadline the queue is not left
+    for `--max-blocked`, all are tried, and `b1` still closes `done`. (`--for 1h`
+    drops `a` after the third, see test_cepa_until_all.) The flag itself is refused
+    with `--to-the-end` (CS-10)."""
     with tempfile.TemporaryDirectory() as tmp:
         root, paths = allt._repo(
-            tmp, {"a": [base.item(f"a{n}") for n in range(1, 4)],
+            tmp, {"a": [base.item(f"a{n}") for n in range(1, 6)],
                   "b": [base.item("b1")]})
-        p, calls = allt._run(tmp, root, ["--all", "--to-the-end", "--max-blocked", "2",
+        p, calls = allt._run(tmp, root, ["--all", "--to-the-end",
                                          "--no-verify", "--no-analysis"],
                              claude_body=allt.BLOCKED_IN_A)
         out = p.stdout + p.stderr
         check("sai com 0", p.returncode == 0, f"rc={p.returncode} {out[-1200:]}")
-        check("a1..a3 blocked (nenhum ficou pending)",
+        check("a1..a5 blocked (nenhum ficou pending)",
               set(allt._statuses(paths["a"]).values()) == {"blocked"},
               str(allt._statuses(paths["a"])))
         check("b1 done", allt._statuses(paths["b"]) == {"b1": "done"},
@@ -1205,25 +1206,20 @@ def test_item_ceiling_default_is_3h_in_the_plan_and_the_flag_is_listed():
           "--item-ceiling" in h.stdout + h.stderr, (h.stdout + h.stderr)[-400:])
 
 
-def test_for_window_ignores_item_ceiling():
-    """CS-8 scope: a run with a deadline is not changed by the flag (the refusal is CS-10).
-
-    The fake claude outlives the ceiling (~1.2s; the limit floors at 1s) and then
-    closes a1 done: if the ceiling were applied, a1 would be killed first.
-    """
+def test_for_window_refuses_item_ceiling():
+    """CS-10: `--item-ceiling` is only for `--to-the-end`; with a deadline the slack is
+    the attempt's ceiling (see the control right below). Covered in depth by
+    test_item_ceiling_is_refused_with_a_deadline; here the original scenario."""
     with tempfile.TemporaryDirectory() as tmp:
         root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
-        p, _ = allt._run(tmp, root, ["a", "--for", "1h", "--item-ceiling", "0.02m",
-                                     "--no-verify", "--no-analysis"],
-                         claude_body="time.sleep(4)\n" + allt.DONE_IN_ITS_QUEUE)
-        ends = [e for e in _events(root)
-                if e["evento"] == "item_end" and e.get("id") == "a1"]
-        check("--for com --item-ceiling: a1 vive alem do teto e fecha done",
-              allt._statuses(paths["a"]) == {"a1": "done"},
-              f"rc={p.returncode} {(p.stdout + p.stderr)[-600:]}")
-        check("...item_end do a1 sem motivo_fim teto-do-item nem folga",
-              len(ends) == 1 and ends[0].get("motivo_fim") not in ("teto-do-item", "folga"),
-              str(ends))
+        p, calls = allt._run(tmp, root, ["a", "--for", "1h", "--item-ceiling", "0.02m",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body="time.sleep(4)\n" + allt.DONE_IN_ITS_QUEUE)
+        check("--for com --item-ceiling sai com 2 citando a flag",
+              p.returncode == 2 and "--item-ceiling" in p.stderr, p.stderr[-400:])
+        check("...a1 segue pending e o claude nao foi chamado",
+              allt._statuses(paths["a"]) == {"a1": "pending"} and not calls,
+              f"{allt._statuses(paths['a'])} {calls}")
 
 
 def test_for_run_killed_at_the_slack_still_records_folga():

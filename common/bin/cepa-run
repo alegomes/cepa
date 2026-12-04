@@ -8231,7 +8231,9 @@ def _main(argv=None):
         exit_codes=[
             (0, "the run ended (deadline, empty queue, circuit breaker or quota), "
                 "or --dry-run / nothing to do"),
-            (2, "invalid usage (also with no arguments), or a refused start: "
+            (2, "invalid usage (also with no arguments, or --to-the-end with "
+                "--slack/--min-reserve/--max-failures/--max-blocked, or "
+                "--item-ceiling without --to-the-end), or a refused start: "
                 "`claude` missing, queue not executable, another live run of the "
                 "queue, dirty tree, unknown build, run branch not created"),
             (130, "interrupted (Ctrl-C); the item in flight returns as an orphan "
@@ -8259,34 +8261,39 @@ def _main(argv=None):
                              "queue, no deadline (spec run-ate-esgotar-a-fila)")
     ap.add_argument("--repo", default=".", metavar="DIR",
                     help="repository root (default: the current directory)")
-    ap.add_argument("--max-failures", "--max-falhas", type=int, default=DEFAULT_MAX_FAILURES,
+    ap.add_argument("--max-failures", "--max-falhas", type=int, default=None,
                     dest="max_failures", metavar="N",
                     help=f"circuit breaker: CONSECUTIVE failures that end the run "
-                         f"(default {DEFAULT_MAX_FAILURES})")
-    ap.add_argument("--max-blocked", "--max-travados", type=int, default=DEFAULT_MAX_BLOCKED,
+                         f"(default {DEFAULT_MAX_FAILURES}; refused "
+                         f"with --to-the-end, where the breakers are off)")
+    ap.add_argument("--max-blocked", "--max-travados", type=int, default=None,
                     dest="max_blocked", metavar="N",
                     help=f"CONSECUTIVE `blocked` items that end the run: the queue "
                          f"is stuck on an outside cause, and going on only "
                          f"rediscovers that cause. In a `--all` run the count is "
                          f"per queue and the queue leaves the run instead of "
-                         f"ending it (default {DEFAULT_MAX_BLOCKED})")
+                         f"ending it (default {DEFAULT_MAX_BLOCKED}; refused with "
+                         f"--to-the-end, where the breakers are off)")
     ap.add_argument("--attempts-per-item", "--tentativas-por-item", type=int,
                     default=DEFAULT_ATTEMPTS_PER_ITEM, dest="attempts_per_item", metavar="N",
                     help=f"how many subprocesses one window spends on the same "
                          f"item before marking it `blocked` and moving to the "
                          f"next (default {DEFAULT_ATTEMPTS_PER_ITEM})")
     ap.add_argument("--item-ceiling", dest="item_ceiling", metavar="DURATION",
-                    default=DEFAULT_ITEM_CEILING,
-                    help=f"only with --to-the-end: how long ONE attempt may run "
-                         f"before it is killed and counted as a failure of the "
-                         f"item (default {DEFAULT_ITEM_CEILING})")
-    ap.add_argument("--min-reserve", "--reserva-minima", default=DEFAULT_MIN_RESERVE,
-                    dest="min_reserve", metavar="DURATION",
+                    default=None,
+                    help=f"only with --to-the-end (refused with --for/--until, "
+                         f"where the slack is the attempt's ceiling): how long "
+                         f"ONE attempt may run before it is killed and counted "
+                         f"as a failure of the item (default {DEFAULT_ITEM_CEILING})")
+    ap.add_argument("--min-reserve", "--reserva-minima",
+                    dest="min_reserve", metavar="DURATION", default=None,
                     help=f"does not start an item if less than this is left "
-                         f"(default {DEFAULT_MIN_RESERVE})")
-    ap.add_argument("--slack", "--folga", dest="slack", metavar="DURATION", default=DEFAULT_SLACK,
+                         f"(default {DEFAULT_MIN_RESERVE}; refused with "
+                         f"--to-the-end, which has no deadline)")
+    ap.add_argument("--slack", "--folga", dest="slack", metavar="DURATION", default=None,
                     help=f"how far a running item may go past the deadline before "
-                         f"it is killed (default {DEFAULT_SLACK})")
+                         f"it is killed (default {DEFAULT_SLACK}; refused with "
+                         f"--to-the-end, which has no deadline)")
     ap.add_argument("--with-permissions", "--com-permissoes", action="store_true", dest="with_permissions",
                     help="does NOT pass --dangerously-skip-permissions. The "
                          "subprocess will hang on the first permission "
@@ -8351,6 +8358,34 @@ def _main(argv=None):
               "`cepa queue ready` lists the queues with ready items",
               file=sys.stderr)
         return 2
+
+    # CS-10: the flags below have no meaning in the other kind of run. Their
+    # defaults are None so that "the flag was passed" is detectable, even with a
+    # value equal to the default; the real default is applied after the check.
+    if a.to_the_end:
+        why = {
+            "slack": ("--slack", "it measures distance to a deadline, and this run has none"),
+            "min_reserve": ("--min-reserve", "it measures what is left before a deadline, and this run has none"),
+            "max_failures": ("--max-failures", "a run with no deadline has the circuit breakers off, and the flag would re-arm one"),
+            "max_blocked": ("--max-blocked", "a run with no deadline has the circuit breakers off, and the flag would re-arm one"),
+        }
+        for dest, (flag, reason) in why.items():
+            if getattr(a, dest) is not None:
+                print(f"cepa-run: {flag} does not go with --to-the-end: {reason}",
+                      file=sys.stderr)
+                return 2
+    elif a.item_ceiling is not None:
+        win = "--for" if a.duration else "--until"
+        print(f"cepa-run: --item-ceiling does not go with {win}: in a run with a "
+              f"deadline the slack is already the attempt's ceiling "
+              f"(--item-ceiling is only for --to-the-end)", file=sys.stderr)
+        return 2
+    for dest, default in (("slack", DEFAULT_SLACK), ("min_reserve", DEFAULT_MIN_RESERVE),
+                          ("max_failures", DEFAULT_MAX_FAILURES),
+                          ("max_blocked", DEFAULT_MAX_BLOCKED),
+                          ("item_ceiling", DEFAULT_ITEM_CEILING)):
+        if getattr(a, dest) is None:
+            setattr(a, dest, default)
 
     repo = Path(a.repo).resolve()
     now = datetime.now()

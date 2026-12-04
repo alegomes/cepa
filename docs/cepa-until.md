@@ -126,6 +126,15 @@ the next one picks it up again. `--max-failures` still ends the whole run.
 the run ends when no queue has an executable item (`end-of-queue`). With no deadline the
 circuit breakers are off, so no queue leaves the run for `--max-blocked` either.
 
+Flags that only make sense in the other kind of run are **refused** (exit 2, on stderr, before
+anything is created, also under `--dry-run` and with `--all`): `--to-the-end` does not go with
+`--slack` or `--min-reserve` (they measure distance to a deadline the run does not have) nor with
+`--max-failures` or `--max-blocked` (they would re-arm a breaker the run keeps off), and
+`--item-ceiling` does not go with `--for` or `--until` (there the slack is already the attempt's
+ceiling). The refusal is about the combination, so passing a flag with its default value is
+refused too; the Portuguese aliases (`--folga`, `--reserva-minima`, `--max-falhas`,
+`--max-travados`) are refused the same way.
+
 ## O que o registro grava por tentativa (`versao_registro: 2`)
 
 O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato antigo e o
