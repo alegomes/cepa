@@ -1247,6 +1247,89 @@ def test_for_run_killed_at_the_slack_still_records_folga():
               f"{took:.1f}s")
 
 
+# ---- CS-11: the readers of the run record accept a run with no deadline ----
+
+import socket  # noqa: E402
+
+
+def _live_record(root, queue, pid, deadline):
+    """A `rodando` run of `queue` as the supervisor leaves it, with `deadline`
+    (None = a `--to-the-end` run: `prazo` null and `sem_prazo` true)."""
+    d = Path(root) / ".claude" / "queues" / queue / "until"
+    d.mkdir(parents=True, exist_ok=True)
+    run = "2026-12-03-0900"
+    extra = {"sem_prazo": True} if deadline is None else {}
+    state = {"run": run, "fila": queue, "estado": "rodando", "branch": "until/x",
+             "registro": f"{run}.jsonl", "pid": pid, "host": socket.gethostname(),
+             "prazo": deadline, **extra}
+    (d / f"{run}.estado.json").write_text(json.dumps(state), encoding="utf-8")
+    evs = [{"evento": "run_start", "fila": queue, "prazo": deadline, "pid": pid,
+            "quando": "2026-12-03T09:00:00", "branch": "until/x", **extra},
+           {"evento": "run_end", "quando": "2026-12-03T10:00:00", "motivo": "fila-esgotada"}]
+    (d / f"{run}.jsonl").write_text("\n".join(json.dumps(e) for e in evs) + "\n",
+                                    encoding="utf-8")
+    return d / f"{run}.jsonl"
+
+
+def _cepa(tmp, root, args):
+    p, calls = allt._run(tmp, root, args, via_launcher=True)
+    return p, calls
+
+
+def test_readers_accept_a_run_with_no_deadline():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        alive = base._cepa_until_process()
+        try:
+            ledger = _live_record(root, "a", alive.pid, None)
+            p, calls = _cepa(tmp, root, ["a", "--for", "1h"])
+            check("sem prazo: `cepa run a --for 1h` sai com 2 e cita a run viva",
+                  p.returncode == 2 and not calls
+                  and "already in progress" in p.stderr
+                  and f"pid {alive.pid}" in p.stderr, f"{p.returncode} {p.stderr[:300]}")
+            check("...e diz em palavras que a run nao tem prazo",
+                  "no deadline" in p.stderr and "deadline ?" not in p.stderr,
+                  p.stderr[:300])
+            env = dict(os.environ, CEPA_RUN_READER="off")
+            q = subprocess.run([str(allt.CEPA), "run", "pending", "--repo", str(root)],
+                               capture_output=True, text=True, env=env, timeout=60)
+            check("sem prazo: `cepa run pending` sai com 0", q.returncode == 0,
+                  f"{q.returncode} {(q.stdout + q.stderr)[-300:]}")
+            check("...sem traceback nem 'None'",
+                  "Traceback" not in q.stderr and "None" not in q.stdout, q.stderr[-300:])
+            g = subprocess.run([str(allt.CEPA), "run", "digest", str(ledger)],
+                               capture_output=True, text=True, env=env, timeout=60)
+            check("sem prazo: `cepa run digest` imprime 'prazo: sem prazo'",
+                  g.returncode == 0 and "prazo: sem prazo" in g.stdout
+                  and "prazo: None" not in g.stdout,
+                  f"{g.returncode} {g.stdout[:600]} {g.stderr[-300:]}")
+        finally:
+            alive.kill()
+            alive.wait()
+
+
+def test_readers_still_show_the_deadline_of_a_run_with_one():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        alive = base._cepa_until_process()
+        try:
+            iso = "2026-12-03T23:45:00"
+            ledger = _live_record(root, "a", alive.pid, iso)
+            p, calls = _cepa(tmp, root, ["a", "--for", "1h"])
+            check("com prazo: recusa 2 com a data no formato de sempre",
+                  p.returncode == 2 and "deadline 03/12 23:45" in p.stderr
+                  and "no deadline" not in p.stderr, f"{p.returncode} {p.stderr[:300]}")
+            env = dict(os.environ, CEPA_RUN_READER="off")
+            g = subprocess.run([str(allt.CEPA), "run", "digest", str(ledger)],
+                               capture_output=True, text=True, env=env, timeout=60)
+            check("com prazo: o digest imprime a data ISO",
+                  f"prazo: {iso}" in g.stdout and "sem prazo" not in g.stdout,
+                  g.stdout[:600])
+        finally:
+            alive.kill()
+            alive.wait()
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
