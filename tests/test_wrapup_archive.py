@@ -31,7 +31,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-WRAPUP = REPO / "common" / "commands" / "wrap-up.md"
+# CEPA_WRAPUP_MD lets a proof run point the text checks at a mutated copy
+WRAPUP = Path(os.environ.get("CEPA_WRAPUP_MD") or REPO / "common" / "commands" / "wrap-up.md")
 QUEUE = REPO / "common" / "bin" / "cepa-queue"
 
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
@@ -59,6 +60,16 @@ def section(text, start_pat, end_pat="\n### "):
 
 wu = WRAPUP.read_text(encoding="utf-8")
 
+def norm(t):
+    """Collapse all whitespace so a rule is held as one sentence, wrapped or not."""
+    return " ".join(t.split())
+
+
+def rule(name, text, phrase):
+    """One instruction = one check: the whole clause, verbatim (polarity included)."""
+    check(name, phrase in text, f"missing: {phrase!r}")
+
+
 print("text: the sweep step sits between the plan and L2")
 sweep_m = re.search(r"^### L1b?\.?[^\n]*(sweep|archive)[^\n]*$", wu, re.M | re.I)
 l2_at = wu.find("### L2. Commit")
@@ -67,49 +78,112 @@ check("a heading for the sweep step exists", sweep_m is not None)
 check("it comes after step 1 and before `### L2. Commit`",
       bool(sweep_m) and 0 < plan_at < sweep_m.start() < l2_at,
       f"plan={plan_at} sweep={sweep_m and sweep_m.start()} l2={l2_at}")
-step = section(wu, re.escape(sweep_m.group(0))) if sweep_m else ""
-low = step.lower()
+step = norm(section(wu, re.escape(sweep_m.group(0)))) if sweep_m else ""
+l2 = norm(section(wu, r"^### L2\. Commit"))
+l8 = norm(section(wu, r"^### L8\. Report", r"\n---\n|\n## "))
+step0 = norm(section(wu, r"^### 0\."))
+plan = norm(section(wu, r"^### 1\. "))
+purpose = norm(section(wu, r"^## Purpose", r"\n## "))
+# the step-0 sweep bullet alone (the intent bullet next to it repeats one sentence)
+b0 = step0.find("- **Closed-queue sweep, read-only here (never blocks):**")
+b0_end = step0.find("- **Decide the path.**", b0)
+sweep0 = step0[b0:b0_end] if b0 >= 0 and b0_end > b0 else ""
 
 print("text: the step's invocation")
-check("calls the real tool: bin/cepa-queue\" archive",
-      'bin/cepa-queue" archive' in step)
-check("with --no-commit", "--no-commit" in step)
+rule("calls the real tool, with --no-commit on the invocation line itself", step,
+     'Run `python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue" archive --no-commit --repo .`.')
+rule("--no-commit leaves the commit to the wrap-up", step,
+     "`--no-commit` leaves the commit to the wrap-up.")
+rule("the sweep moves closed queues still for 7 days", step,
+     "moves every closed queue that has been still for 7 days to `.claude/queues/_archive/`, with its spec;")
+rule("`nada a arquivar` means nothing moved, nothing more to do", step,
+     "`nada a arquivar` \u2192 nothing moved, nothing more to do.")
 check("the file never invokes the cepa-plan shim", "bin/cepa-plan" not in wu)
 
-print("text: where the moved paths get committed")
-check("worktree == root: the moves go into the L2 commit",
-      "L2" in step and "staged" in low)
-check("session worktree: a `git -C <root> commit` limited to the paths",
-      "git -C <root> commit" in step and " -- " in step)
-l2 = section(wu, r"^### L2\. Commit")
-check("L2 itself says the paths L1b staged are part of its commit",
-      "L1b" in l2 and "staged" in l2)
-check("a failed sweep never stops the wrap-up",
-      "fail" in low and ("never stop" in low or "never blocks" in low
-                         or "does not stop" in low))
-check("the step is not run on the discard path", "--discard" in step)
-check("finding 1: orders the staged set of <root> before and after the sweep",
-      "diff --cached" in step and "--no-renames" in step
-      and "before" in low and "after" in low and "minus" in low)
-check("finding 2: decides by <root> against `git rev-parse --show-toplevel`",
-      "--show-toplevel" in step)
+print("text: which paths the sweep staged")
+rule("the sweep acts on the main clone whatever --repo says", step,
+     "The sweep always acts on the main clone (`<root>`), whatever `--repo` says,")
+rule("it stages what it moves in <root>'s index", step,
+     "and stages what it moves in `<root>`'s index.")
+rule("do not list the paths by hand: take them from the index", step,
+     "so do not list the paths by hand: take them from the index.")
+rule("BEFORE the sweep: record the staged set, with --no-renames", step,
+     "**Before** the sweep, record the staged set of `<root>`: "
+     "`git -C <root> diff --cached --name-only --no-renames`.")
+rule("AFTER it: take the same list again; <paths> = second minus first", step,
+     "**After** it, take the same list again. `<paths>` is what the sweep added: "
+     "the second list minus the first.")
+rule("why --no-renames: both the old and the new path", step,
+     "`--no-renames` matters: without it git shows a move as one rename and lists only "
+     "the new path, and `git commit -- <paths>` needs both the old (deleted) and the new path.")
+rule("what was already staged in <root> stays out of <paths>", step,
+     "Anything already staged in `<root>` before the sweep is not the sweep's "
+     "and stays out of `<paths>`.")
 
-print("text: report, step 0 and the plan")
-l8 = section(wu, r"^### L8\. Report", r"\n---\n|\n## ")
-check("L8 orders listing the archived queues",
-      "archived" in l8.lower() and "queue" in l8.lower())
-check("finding 3: names the branch case (not <base>) in L1b and L8",
-      "<base>" in step and "checked out" in low and "branch" in l8.lower()
-      and "<base>" in l8 and "<branch>" in l8)
-step0 = section(wu, r"^### 0\.")
-check("step 0 reads the sweep with --dry-run",
-      "cepa-queue" in step0 and "--dry-run" in step0)
-plan = section(wu, r"^### 1\. ")
-check("the plan shows the sweep line", "archive closed queues" in plan.lower())
-check("step 0's degraded path conditions on <root>, not on the branch name alone",
-      "(L1b)" in step0 and "otherwise" in step0.split("(L1b)")[1][:250])
-check("step 0's degraded path says the sweep still runs",
-      "sweep" in step0.lower() and "degrade" in step0.lower())
+print("text: where the moved paths get committed")
+rule("decided by <root> against --show-toplevel, not by the branch name", step,
+     "`<root>` against `git rev-parse --show-toplevel` (this worktree).")
+rule("the branch name does not decide it", step, "so the branch name does not decide it.")
+rule("<root> == this worktree: the moves go into the L2 commit", step,
+     "**`<root>` equals this worktree's top level:** the moves are staged here and go "
+     "into the L2 commit.")
+rule("... and are not unstaged", step,
+     "Do not unstage them; they are not runtime noise.")
+rule("anything else: the session commit cannot carry them", step,
+     "**Anything else** (a session worktree, or any other linked worktree): the moves "
+     "are staged in `<root>`, another worktree, so the session commit cannot carry them.")
+rule("anything else: a commit of their own in <root>, limited to <paths>", step,
+     "Commit them there right away, in one commit of their own limited to `<paths>`: "
+     '`git -C <root> commit -m "wrap-up: archived closed queues: <a>, <b>" -- <paths>`')
+rule("that leaves <root> clean for L4 and leaves what else was staged, staged", step,
+     "That leaves `<root>` clean for the `safe-exit-gate.py --check` of L4, and "
+     "leaves whatever else was staged there staged.")
+rule("branch of <root> may not be <base>: commit there anyway", step,
+     "which may not be `<base>`. Commit there anyway:")
+rule("the wrap-up does not push that commit", step, "The wrap-up does not push it.")
+rule("the branch is named in the L8 line when it is not <base>", step,
+     "Name the branch in the L8 line when it is not `<base>`.")
+
+print("text: failure, discard path")
+rule("a failed sweep or refused commit is one L8 line and never stops the wrap-up", step,
+     "A sweep that fails (non-zero exit, exception) or a commit git refuses is one line "
+     "in the L8 report and never stops the wrap-up; the moves stay staged for the next "
+     "`cepa queue archive`.")
+check("L1b ends with: not run on the --discard path",
+      step.endswith("- Not run on the `--discard` path."), step[-80:])
+
+print("text: L2, L8, summary line")
+rule("L2: the paths L1b staged here are part of its commit, only when <root> == toplevel", l2,
+     "The paths L1b staged in this worktree (only when `<root>` equals "
+     "`git rev-parse --show-toplevel`) are part of this commit; `git add -u` keeps them staged.")
+rule("L8: when L1b moved something, `archived: <a>, <b>`", l8,
+     "when L1b moved something, `archived: <a>, <b>` (plus the spec moved along")
+rule("L8: branch form when the commit landed off <base>", l8,
+     "when the commit in `<root>` landed on a branch other than `<base>`, name it: "
+     "`archived: <a>, <b> (committed on <branch> in <root>, not pushed by this wrap-up)`")
+rule("L8: or one line saying the sweep failed", l8, "or one line saying the sweep failed")
+rule("L8: nothing when nothing was archived", l8, "nothing when nothing was archived.")
+rule("the Land summary line starts with the sweep", purpose,
+     "**Land** (default) \u2014 sweep closed queues \u2192 commit \u2192 handoff "
+     "\u2192 merge into integration")
+
+print("text: step 0 and the plan")
+check("step 0 has its own sweep bullet", bool(sweep0))
+rule("step 0 reads the sweep with --dry-run", sweep0,
+     'run `python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue" archive --dry-run --repo .`')
+rule("step 0 keeps the `(dry-run) arquivaria` names for the plan", sweep0,
+     "(its `(dry-run) arquivaria \u00b7 <name>` lines), shown in the plan of step 1.")
+rule("step 0: nada a arquivar reads as nothing to archive", sweep0,
+     '`nada a arquivar` \u2192 "nothing to archive".')
+rule("step 0: nothing is moved here", sweep0, "Nothing is moved here; the move is L1b.")
+rule("step 0: a failure is ignored", sweep0,
+     'A failure is ignored (the plan says "sweep not available").')
+rule("step 0: skipped on the --discard path", sweep0, "Skip it on the `--discard` path.")
+rule("the plan shows the sweep line", plan,
+     "0. archive closed queues <a>, <b> (or: nothing to archive | sweep not available)")
+rule("step 0's degraded path: the sweep still runs, moves follow <root>", step0,
+     "The closed-queue sweep (L1b) still runs there; its moves go into the commit when "
+     "`<root>` is this worktree, otherwise into a commit in `<root>`.")
 
 print("behaviour: the sweep from a linked worktree (facts the md relies on)")
 
