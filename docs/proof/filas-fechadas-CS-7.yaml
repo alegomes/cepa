@@ -1,0 +1,53 @@
+schema_version: 2
+card: filas-fechadas-CS-7
+verdict: proven
+reviewed_at: 2026-12-04T08:50:00-03:00
+base_commit: c21a14d
+head_commit: 909858a
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (archive_on_landing, _archived_names, _staged_paths; the `rc == 0` hook in cmd_land; help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: ".gitignore (three `_archive` lines: *.log, *.estado.json, queue.yaml.bak)", module: repo-config, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_until_land_archive.py (new; second pass added six tests; third pass added test_marks_commit_comes_before_the_archive_commit; test-only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Third pass. Diff c21a14d..909858a. `git diff 53607ec 909858a --stat -- common/bin/cepa-run .gitignore` is empty (both byte-identical to the second pass); `git diff 53607ec 909858a` on the test file is 42 insertions, 0 deletions (purely additive: one new test, no assertion removed), so the second pass's kills stand and were spot-checked again below. The test runs the real `cepa-run land` as a subprocess on a fixture git repo with a real `cepa-queue archive` sweep; no double replaces any changed class. Throwaway detached worktree /tmp/proof-cs7c (removed; `git worktree list` no longer lists it). Mutants were applied as patches inside the worktree and reverted with `git checkout 909858a --`. The full suite was NOT run (supervisor's). The only file written in the primary tree is this yaml. Earlier passes are kept below."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "THIRD PASS, GREEN at 909858a, unperturbed: `cd /tmp/proof-cs7c && timeout 300 python3 tests/test_cepa_until_land_archive.py` -> rc 0, 85 `  ok` lines (N > 0; second pass had 77, the new test adds 8), 0 FAIL, ends `ok`."
+        - "THIRD PASS, KILLED (the second pass's only survivor, ORDER): `git apply --recount` of a patch that moves `commit_subcommand_records(...)` below the `if rc == 0: archive_on_landing(...)` block in cmd_land (`git diff --numstat` 3 3, the rc == 0 guard kept) -> rc 1, 83 ok, 2 FAIL: (1) 'na saida: commit das marcas < archived: velha < commit do arquivo' and (2) 'no git log: o commit do arquivo e o mais novo, o das marcas e seu ancestral' (git log top = `land: queue marks and run records left in the clone`). Both failures come from the new test_marks_commit_comes_before_the_archive_commit; red for the declared reason."
+        - "THIRD PASS, SPOT-CHECK, still killed: `if rc == 0:` -> `if True:` (cepa-run:2746) -> rc 1, 1 FAIL 'velha nao foi arquivada' (a stopped landing swept). Removal of the `archived: {name}` print (loop body -> `pass`, cepa-run:2792) -> rc 1, 6 FAIL."
+        - "THIRD PASS, RED AT BASE: `git checkout c21a14d -- common/bin/cepa-run .gitignore` with the head test -> rc 1, 15 FAIL then a FileNotFoundError traceback at test line 404 (test_queue_yaml_bak_of_the_archived_queue_stays_out_of_git: `_archive/velha/queue.yaml.bak` does not exist because no sweep ran). Red for the declared reason (the feature is absent at base)."
+        - "THIRD PASS, other behaviour-bearing lines: none found unheld. The diff's behaviour hunks (rc == 0 guard, order, archived print, sweep-failed line and branch, outer except, reset of the staged moves, commit subject, echo of the sweep lines, three .gitignore lines, help text) were each broken in the first, second or third pass and each turned the suite red; the help text is documentation, not behaviour."
+        - "SECOND PASS (kept) GREEN at 53607ec: 77 `ok` lines, 0 FAIL. RED AT BASE: 12 FAIL."
+        - "SECOND PASS (kept) KILLED: failure line text and branch (1 FAIL each); outer `except Exception` -> `except ZeroDivisionError` (2 FAIL); `.gitignore` `queue.yaml.bak` line removed (2 FAIL); commit subject changed (4 FAIL); echoed sweep lines: `especificacao movida` prefix (3 FAIL), `source reescrito` prefix (1 FAIL), singular `decisao sem veredito` (1 FAIL), plural (2 FAIL), whole echo -> `pass` (7 FAIL)."
+        - "SECOND PASS (kept) SURVIVED, now closed by the third pass: ORDER of sweep vs marks commit, 77 ok / 0 FAIL at 53607ec. It was judged not equivalent (reproducible with pending marks on the landing's own queue plus another closed queue 8 days old: stdout lines and git log order reverse). The new test builds exactly that scenario and now turns the swap red (above)."
+        - "FIRST PASS (kept): survivors 2 (failure line), 3 (containment), 4 (.gitignore .bak), 5 (commit subject) and the unmutated echo were the ones the second pass killed."
+    order_analysis: |
+      Kept from the second pass: for the queue the landing itself closed the swap is equivalent (the sweep
+      refuses a dirty or a fresh folder, cepa-queue:6139-6172), but with pending marks on the landing's own
+      queue AND another stale closed queue the printed lines and the commit order reverse. The third pass
+      verified the new test pins exactly that: marks `commit:` line < `archived: velha` < archive `commit:`
+      line in stdout, and in `git log --format=%s` the archive commit is index 0 with the marks commit
+      older. The swapped code fails both checks.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk, including the order of the two calls in cmd_land (cepa-run:2738-2747), was broken and turned a test red: third-pass order swap -> `python3 tests/test_cepa_until_land_archive.py` rc 1, 83 ok, 2 FAIL; rc == 0 -> True -> 1 FAIL; archived print removed -> 6 FAIL; earlier passes cover the rest. No coverage tool wired; coverage derived from the perturbations."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds a sweep step after a landing, three ignore lines and tests; it parses no new input from outside, and no input-bearing module (api-rest) exists in this Python CLI."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done under L3 (c21a14d code + .gitignore with the head test -> 15 FAIL then FileNotFoundError, for the declared reason)"
+routing_reason: "PROVEN. The one survivor of the second pass (order of the sweep versus the marks commit) is now killed: swapping the two calls turns test_marks_commit_comes_before_the_archive_commit red (2 FAIL) while the unperturbed suite is green (85 ok, 0 FAIL). The test diff since the second pass is additive (42 insertions, 0 deletions) and cepa-run and .gitignore are untouched, so the earlier kills stand; two were re-checked (rc == 0 -> True: 1 FAIL; archived print removed: 6 FAIL) and red-at-base still holds (15 FAIL plus a traceback). No behaviour-bearing line found unheld. Not run by this gate: the full suite."
