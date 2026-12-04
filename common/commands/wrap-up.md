@@ -22,7 +22,7 @@ It does **not** silently barrel through danger. The single confirmation is an
 
 Two terminal paths, auto-detected:
 
-- **Land** (default) — commit → handoff → merge into integration → push integration → prune.
+- **Land** (default) — sweep closed queues → commit → handoff → merge into integration → push integration → prune.
 - **Discard** (`--discard`, or when there's nothing to land) — commit-or-skip →
   optional handoff → drop the worktree + branch, after showing what's lost.
 
@@ -61,7 +61,9 @@ git constraints follow, and the whole command is built around them:
   run. Degrade gracefully: this becomes a plain *commit + handoff (+ push if a
   remote exists)*. Skip the merge/prune steps (but still record the next step,
   the second bullet of L7), tell the user that's what you're
-  doing, and otherwise follow the same confirm-once shape. The clean-clone rule
+  doing, and otherwise follow the same confirm-once shape. The closed-queue sweep
+  (L1b) still runs there; its moves go into the commit when `<root>` is this
+  worktree, otherwise into a commit in `<root>`. The clean-clone rule
   of L4 still applies, to the current worktree: it IS the clone `cepa-until`
   would run in.
 - Find this worktree's registry entry and its **integration branch**: read
@@ -89,6 +91,12 @@ git constraints follow, and the whole command is built around them:
   `opening:` line (no intent, or another session's) → no intent line in the
   plan. The cursor itself moves only in L6b, after the push; ignore a failure.
   Skip it on the `--discard` path.
+- **Closed-queue sweep, read-only here (never blocks):** run
+  `python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue" archive --dry-run --repo .`
+  and keep the queue names it would archive (its `(dry-run) arquivaria · <name>`
+  lines), shown in the plan of step 1. `nada a arquivar` → "nothing to archive".
+  Nothing is moved here; the move is L1b. A failure is ignored (the plan says
+  "sweep not available"). Skip it on the `--discard` path.
 - **Decide the path.** Default **land**. Switch to **discard** if `--discard`
   was passed, OR if there are 0 commits ahead of base AND nothing worth
   committing (an empty branch — landing it would be a no-op merge). If you flip
@@ -101,6 +109,7 @@ the whole chain. Land example:
 
 ```
 wrap-up plan — landing session/<slice> → <base>
+  0. archive closed queues        <a>, <b>   (or: nothing to archive | sweep not available)
   1. commit <N> file(s)           <path-a>, <path-b>, …   msg: "<subject>"
                                   (skipping runtime noise: .claude/sessions/, …)
   2. handoff                      → .claude/handoffs/<slug>.md
@@ -135,6 +144,48 @@ re-show the plan.
 
 ## Land path (on confirmation)
 
+### L1b. Sweep the closed queues
+
+- Run `python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue" archive --no-commit --repo .`.
+  The sweep moves every closed queue that has been still for 7 days to
+  `.claude/queues/_archive/`, with its spec; `--no-commit` leaves the commit to
+  the wrap-up. Keep the names from its `arquivada · <name>` lines (and any line
+  about the spec moved or decisions without a verdict) for the L8 report.
+  `nada a arquivar` → nothing moved, nothing more to do.
+- The sweep always acts on the main clone (`<root>`), whatever `--repo` says, and
+  stages what it moves in `<root>`'s index. Besides the queue and its spec it may
+  also rewrite the `source:` of queues archived earlier that cite the moved spec
+  (it prints `source reescrito também em: <names>`), so do not list the paths by
+  hand: take them from the index. **Before** the sweep, record the staged set of
+  `<root>`: `git -C <root> diff --cached --name-only --no-renames`. **After** it,
+  take the same list again. `<paths>` is what the sweep added: the second list
+  minus the first. `--no-renames` matters: without it git shows a move as one
+  rename and lists only the new path, and `git commit -- <paths>` needs both the
+  old (deleted) and the new path. Anything already staged in `<root>` before the
+  sweep is not the sweep's and stays out of `<paths>`.
+- Where the moves go depends on one comparison: `<root>` against
+  `git rev-parse --show-toplevel` (this worktree). A non-`session/*` branch can
+  also be checked out in a linked worktree that is not `<root>`, so the branch
+  name does not decide it.
+  - **`<root>` equals this worktree's top level:** the moves are staged here and go
+    into the L2 commit. Do not unstage them; they are not runtime noise.
+  - **Anything else** (a session worktree, or any other linked worktree): the moves
+    are staged in `<root>`, another worktree, so the session commit cannot carry
+    them. Commit them there right away, in one commit of their own limited to
+    `<paths>`:
+    `git -C <root> commit -m "wrap-up: archived closed queues: <a>, <b>" -- <paths>`
+    That leaves `<root>` clean for the `safe-exit-gate.py --check` of L4, and
+    leaves whatever else was staged there staged.
+  - That commit lands on whatever branch `<root>` has checked out, which may not
+    be `<base>`. Commit there anyway: the queue lives in the main clone and every
+    queue write already lands on the branch `<root>` has; it is what
+    `cepa queue archive` by hand does. The wrap-up does not push it. Name the
+    branch in the L8 line when it is not `<base>`.
+- A sweep that fails (non-zero exit, exception) or a commit git refuses is one
+  line in the L8 report and never stops the wrap-up; the moves stay staged for
+  the next `cepa queue archive`.
+- Not run on the `--discard` path.
+
 ### L2. Commit
 
 - **Stage deliberately — never blind `git add -A`.** A blanket add sweeps in
@@ -152,6 +203,8 @@ re-show the plan.
      deliberately-tracked marker (e.g. `.claude/no-build`), build output, caches.
      If an untracked file's nature is ambiguous (work vs noise), **surface it and
      ask** rather than guess — don't silently commit OR silently drop it.
+- The paths L1b staged in this worktree (only when `<root>` equals `git rev-parse --show-toplevel`) are
+  part of this commit; `git add -u` keeps them staged.
 - The plan (step 1) already listed the exact paths to be committed, so the single
   confirmation covers this staging — what gets committed should match that list.
 - If the tree was already clean (nothing to commit), say so and continue — the
@@ -301,7 +354,11 @@ One block: landed `session/<slice>` → `<base>`; pushed (or local-only); handof
 at `<path>`; **the worktree + branch will be removed automatically when you
 `exit`** (or run `/common:worktree-discard <slice>` from the base window to drop
 it now); and the **Próximo passo** line — the first line `session-next.py`
-printed in L7, verbatim (`gravado` — recorded, or `não gravado` — not recorded, and why). Close with: **"Safe to `exit`."** ONLY with the base worktree clean by
+printed in L7, verbatim (`gravado` — recorded, or `não gravado` — not recorded, and why); and, when L1b moved
+something, `archived: <a>, <b>` (plus the spec moved along or the decisions-without-a-verdict
+line the sweep printed; when the commit in `<root>` landed on a branch other than `<base>`,
+name it: `archived: <a>, <b> (committed on <branch> in <root>, not pushed by this wrap-up)`), or one line saying the sweep failed — nothing when nothing was archived.
+This is information, not a question: the shape below does not change. Close with: **"Safe to `exit`."** ONLY with the base worktree clean by
 `cepa-until`'s definition (`safe-exit-gate.py --check <base-worktree>` exits 0;
 the `until/` run records and `queue.yaml.bak` do not count, `cepa-until` ignores
 them). `safe-exit-gate.py` (Stop hook) blocks the phrase otherwise and names the
