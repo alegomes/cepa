@@ -43,7 +43,10 @@ Subcommands:
       too when another queue still cites it, when it does not exist, when the
       destination is taken or when it has uncommitted changes (the output says
       which).
-      Spec: docs/spec/filas-fechadas-saem-da-vista.md (CS-1, CS-2, CS-3).
+      The way back is not a command: `add` and `write` naming an archived
+      queue restore the folder and its spec to their original places before
+      writing and say "restaurada do arquivo" (CS-6; see `add` and `write`).
+      Spec: docs/spec/filas-fechadas-saem-da-vista.md (CS-1, CS-2, CS-3, CS-6).
 
   cepa-queue check-name <nome> [--repo DIR]
       Is the program name free for a QUEUE? Mirror of
@@ -188,6 +191,11 @@ Subcommands:
       that is not in this queue, or the result does not pass
       `validate_plan`; 3 = waves plan; 4 = id already exists (the message
       states its status, so a caller that calls twice can tell).
+      A queue that exists only in `.claude/queues/_archive/<nome>/` is restored
+      first (folder and, when `source:` names docs/spec/_archive/<slug>.md, the
+      spec; other archived queues citing it are rewritten too) and the output
+      says "restaurada do arquivo". Only after every refusal: a refused `add`
+      restores nothing. The commit holds the whole move.
 
   cepa-queue order <nome> --keys K1,K2,... [--json] [--repo DIR]
       A2: gives `/board-flow:drain` the queue order for a list of Jira keys.
@@ -236,6 +244,13 @@ Subcommands:
       preserved (as a block, at the start), the triage items enter in its order
       and the absent open ones go after (warned); `--on-missing drop` marks
       only those open ones as `dropped`.
+      A queue that exists only in `_archive/` is restored first (folder and
+      spec, as `add` does) and merged with its archived items as if it were
+      active; "restaurada do arquivo" says so. Refusals and `--dry-run`
+      restore nothing. `write` does not commit: the whole move is left staged
+      and the output prints the command that commits it. `--from-spec` of the
+      queue's own archived spec works with either path and `source:` ends up
+      naming docs/spec/<slug>.md.
 
 Item checks — each one exists because the corresponding failure already cost
 someone something:
@@ -3272,6 +3287,15 @@ def _queue_rel(root, target):
         return str(target)
 
 
+def _known_to_git(root, rel):
+    """True when HEAD or the index has `rel` (a file or a folder): the only
+    paths `git commit -- <path>` accepts."""
+    if _git(root, "ls-files", "--", rel)[1].strip():
+        return True
+    return bool(_git(root, "ls-tree", "-r", "--name-only", "HEAD", "--",
+                     rel)[1].strip())
+
+
 def other_changes(root, rel):
     """The `git status` lines that are NOT the queue (None if git failed)."""
     rc, out, _ = _git(root, "status", "--porcelain", "--untracked-files=no")
@@ -3280,7 +3304,18 @@ def other_changes(root, rel):
     return [l for l in out.splitlines() if l.strip() and rel not in l]
 
 
-def close_write(root, target, message, commit, inside_run=None, extras=()):
+def commit_command(root, rel, message, moved=()):
+    """The command that commits the queue file `rel` and, after a restore, the
+    staged move. `add` takes only the queue: the moved paths are already staged
+    (and the old ones no longer exist, so `add` would not match them)."""
+    q = shlex.quote(str(root))
+    every = " ".join([rel, *moved])
+    return (f"git -C {q} add -f -- {rel} && "
+            f"git -C {q} commit -m {shlex.quote(message)} -- {every}")
+
+
+def close_write(root, target, message, commit, inside_run=None, extras=(),
+                moved=()):
     """Called after `write_body`: commits only the queue, or says that one is missing.
 
     `extras`: other paths the same write touched (the waivers of `answer`).
@@ -3298,14 +3333,18 @@ def close_write(root, target, message, commit, inside_run=None, extras=()):
     every write, the warning came back on every answer, and the command it
     suggested failed the same way: the queue of WEGO had no version at all
     (fb-20261103-1). The queue is Cepa's own file and the owner decided it is
-    versioned, ignored directory or not."""
+    versioned, ignored directory or not.
+
+    `moved`: the repo paths of a restore from the archive (`stage_restore`
+    already staged them). The commit names them next to the queue, so it holds
+    the whole move and still nothing else (not the `.bak` of a `write`)."""
     rel = _queue_rel(root, target)
     q = shlex.quote(str(root))
-    command = (f"git -C {q} add -f -- {rel} && "
-               f"git -C {q} commit -m {shlex.quote(message)} -- {rel}")
+    moved = [m for m in moved if _known_to_git(root, m)]
+    command = commit_command(root, rel, message, moved)
     if commit:
         rc, _, err = _git(root, "add", "-f", "--", rel)
-        included = [rel]
+        included = [rel, *moved]
         if rc == 0:
             for extra in extras:
                 extra_rel = _queue_rel(root, extra)
@@ -3344,9 +3383,12 @@ def close_write(root, target, message, commit, inside_run=None, extras=()):
     return False
 
 
-def open_plan_for_marking(root, name):
-    """(target, plan, item_by_id, exit_error) — the common read of start/finish."""
-    target = queue_path(root, name)
+def open_plan_for_marking(root, name, read_from=None):
+    """(target, plan, item_by_id, exit_error) — the common read of start/finish.
+    `read_from`: where to read the plan when it is not at `target` (`add` on an
+    archived queue reads the archive; the restore happens only after every
+    refusal)."""
+    target = read_from or queue_path(root, name)
     if not target.is_file():
         print(f"{target} não existe — não há fila para marcar", file=sys.stderr)
         return None, None, None, 2
@@ -4793,7 +4835,12 @@ NOT_PRIORITIZED_PHRASE = "ainda não priorizado: entrou no fim da fila"
 
 
 def cmd_add(root, name, ident, a):
-    target, plan, by_id, rc = open_plan_for_marking(root, name)
+    rs, error = plan_restore(root, name)
+    if error:
+        print(error, file=sys.stderr)
+        return 2
+    target, plan, by_id, rc = open_plan_for_marking(
+        root, name, rs.qfile if rs else None)
     if rc == 2:
         print(f"  crie a fila primeiro: /common:queue {name}", file=sys.stderr)
         return rc
@@ -4852,10 +4899,32 @@ def cmd_add(root, name, ident, a):
             print(f"  - {f}", file=sys.stderr)
         return 2
 
-    write_body(target, plan, new_items)
+    moved = []
+    if rs:
+        # every refusal is behind us: only now does the queue leave the archive
+        try:
+            apply_restore(root, rs)
+        except OSError as e:
+            rs.undo()
+            print(f"não consegui restaurar a fila {name} do arquivo "
+                  f"({e.__class__.__name__}: {e}); nada foi gravado",
+                  file=sys.stderr)
+            return 3
+    try:
+        if rs:
+            target = queue_path(root, name)  # open_plan_for_marking gave the archive's
+            plan, _ = read_plan(target)  # the `source:` may have moved with the spec
+        write_body(target, plan, new_items)
+    except Exception:
+        if rs:
+            rs.undo()
+        raise
     print(f"{ident} inserido na posição {pos + 1} de {len(new_items)} em {target}")
-    close_write(root, target, f"queue {name}: add {ident}",
-                  not getattr(a, "no_commit", False))
+    if rs:
+        moved = stage_restore(root, rs)
+    close_write(root, target,
+                f"queue {name}: add {ident}" + (" (restored from archive)" if rs else ""),
+                not getattr(a, "no_commit", False), moved=moved)
     return 0
 
 
@@ -5741,6 +5810,11 @@ def items_from_dropped(root, old_name, target_name, when):
 
 
 def cmd_write(root, a):
+    spec_of_queue = False  # --from-spec names the very spec of the archived queue
+    rs, error = plan_restore(root, a.name)
+    if error:
+        print(error, file=sys.stderr)
+        return 3
     dropped_source = None
     if a.from_dropped:
         items, dropped_source, error = items_from_dropped(
@@ -5763,6 +5837,10 @@ def cmd_write(root, a):
         error = None
     elif a.from_spec:
         sp = Path(a.from_spec)
+        if rs and rs.slug and _queue_rel(root, sp) in (rs.spec_live, rs.spec_arch):
+            spec_of_queue = True
+            if not sp.is_file() and (Path(root) / rs.spec_arch).is_file():
+                sp = Path(root) / rs.spec_arch  # the archived spec, typed by its live path
         if not sp.is_file():
             print(f"{sp} não existe", file=sys.stderr)
             return 2
@@ -5811,8 +5889,10 @@ def cmd_write(root, a):
 
     target = queue_path(root, a.name)
     old_items, old_source, old_demonstrates, old_key = [], None, None, None
-    if target.is_file():
-        plan, err = read_plan(target)
+    if target.is_file() or rs:
+        # an archived queue is read from the archive, exactly as if active;
+        # it only leaves there after the last refusal
+        plan, err = (read_plan(target) if target.is_file() else (rs.plan, None))
         if err:
             print(f"{err} — não dá para dizer o que seria sobrescrito",
                   file=sys.stderr)
@@ -5912,30 +5992,56 @@ def cmd_write(root, a):
               f"não estão na triagem e ficaram depois da ordem dela: "
               f"{', '.join(pushed_back)}", file=sys.stderr)
 
-    source = a.source or dropped_source or (
-        f"{a.from_spec} ({len(items)} critérios de sucesso; ordem herdada do texto)"
-        if a.from_spec else None) or (
-        triage_source(handoff) if a.from_triage else None
-        ) or (epic_source if a.from_epic else None
-        ) or old_source or "ditada à mão em /common:queue"
-    # With --from-epic the `demonstrates:` is the cycle's script and comes from the Epic, which is
-    # where it is decided; in the other sources it comes from disk, untouched.
-    text = serialize(a.name, source, merged, a.when or "(data não informada)",
-                      epic_demonstrates if a.from_epic else old_demonstrates,
-                      key=old_key or "queue")
-
-    if a.dry_run:
-        print(text)
-        return 0
-
+    if rs and not a.dry_run:
+        # every refusal is behind us: only now does the queue leave the archive
+        try:
+            apply_restore(root, rs)
+        except OSError as e:
+            rs.undo()
+            print(f"não consegui restaurar a fila {a.name} do arquivo "
+                  f"({e.__class__.__name__}: {e}); nada foi gravado",
+                  file=sys.stderr)
+            return 3
     backup = None
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_file():
-        backup = target.with_name(target.name + ".bak")
-        backup.write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
-    tmp = target.with_suffix(".yaml.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(target)
+    try:  # from here a failure puts the queue back in the archive
+        spec_label = a.from_spec
+        if spec_of_queue:  # the spec of an archived queue: name where it lives now
+            spec_label = rs.spec_live if rs.moves_spec else (
+                rs.spec_arch if _queue_rel(root, sp) == rs.spec_arch else a.from_spec)
+        if rs:
+            old_source = rs.live_source(old_source)
+        source = a.source or dropped_source or (
+            f"{spec_label} ({len(items)} critérios de sucesso; ordem herdada do texto)"
+            if a.from_spec else None) or (
+            triage_source(handoff) if a.from_triage else None
+            ) or (epic_source if a.from_epic else None
+            ) or old_source or "ditada à mão em /common:queue"
+        # With --from-epic the `demonstrates:` is the cycle's script and comes from the Epic, which is
+        # where it is decided; in the other sources it comes from disk, untouched.
+        text = serialize(a.name, source, merged, a.when or "(data não informada)",
+                          epic_demonstrates if a.from_epic else old_demonstrates,
+                          key=old_key or "queue")
+
+        if a.dry_run:
+            if rs:
+                print(f"(dry-run) a fila {a.name} está no arquivo e seria restaurada "
+                      "antes de gravar; nada foi movido", file=sys.stderr)
+            print(text)
+            return 0
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_file():
+            backup = target.with_name(target.name + ".bak")
+            backup.write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
+        tmp = target.with_suffix(".yaml.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(target)
+    except Exception:
+        if rs and rs.applied:
+            if backup:
+                backup.unlink(missing_ok=True)  # the folder goes back as it was
+            rs.undo()
+        raise
 
     print(f"gravado: {target}")
     print(f"  {len(merged)} itens · fonte: {source}")
@@ -5953,6 +6059,13 @@ def cmd_write(root, a):
     if backup:
         print(f"  cópia do anterior em {backup} — comentários escritos à mão "
               f"não sobrevivem à reescrita, estão lá")
+    if rs:
+        # `write` never commits; the move must still not be lost or half-staged
+        moved = stage_restore(root, rs)
+        print("  a restauração do arquivo ficou em stage, sem commit. Falta "
+              "commitar: " + commit_command(
+                  root, _queue_rel(root, target),
+                  f"queue {a.name}: restored from archive", moved))
     return 0
 
 
@@ -6346,12 +6459,15 @@ def _went_along_line(count, rel):
     return f"{count} decisões sem veredito foram junto em {rel}"
 
 
-def _rewrite_source(qyaml, slug):
-    """Points the queue's own top-level `source:` at the archived spec, keeping
-    what follows the path and the rest of the file byte for byte. False (file
-    untouched) when that line is not a plain one-line `source:`."""
+def _rewrite_source(qyaml, slug, back=False):
+    """Points the queue's own top-level `source:` at the archived spec (`back`:
+    at the live one again), keeping what follows the path and the rest of the
+    file byte for byte. False (file untouched) when that line is not a plain
+    one-line `source:`."""
     old = f"docs/spec/{slug}.md"
     new = f"{SPEC_DIR}/{ARCHIVE_DIR}/{slug}.md"
+    if back:
+        old, new = new, old
     text = qyaml.read_text(encoding="utf-8")
     pat = re.compile(r"^(source:[ \t]*[\"']?)(?:\./)?" + re.escape(old)
                      + r"(?![\w/-]|\.\w)", re.M)
@@ -6449,6 +6565,34 @@ def _archive_specs(root, moved, dry_run):
     return paths
 
 
+def _ignored_back_home(root, name, paths):
+    """The `paths` (repo-relative, inside `.claude/queues/_archive/<name>/`) that
+    the .gitignore would ignore at the queue's live place. A raw run log is
+    ignored only at `.claude/queues/*/until/`; the pattern does not reach the
+    archive, so there the same file shows up as untracked, and the sweep would
+    commit it (or the restore refuse the folder as dirty)."""
+    arch = f"{qp.NEW_DIR}/{ARCHIVE_DIR}/{name}/"
+    live = {f"{qp.NEW_DIR}/{name}/{p[len(arch):]}": p
+            for p in paths if p.startswith(arch)}
+    if not live:
+        return []
+    live_of = {p: l for l, p in live.items()}
+    found = []
+    keys = sorted(live)
+    for i in range(0, len(keys), 200):  # exit 1 = none ignored: the output is empty
+        out = _git(root, "check-ignore", "--no-index", "--", *keys[i:i + 200])[1]
+        found += [live[l] for l in out.splitlines() if l in live]
+    # a file git versions at the live place (it was tracked before the move) is
+    # not "ignored back home": it follows the move
+    return [p for p in found if not _known_to_git(root, live_of[p])]
+
+
+def _untracked_here(root, *paths):
+    """Untracked, not ignored files under `paths` (repo-relative lines)."""
+    return _git(root, "ls-files", "--others", "--exclude-standard", "--",
+                *paths)[1].splitlines()
+
+
 def cmd_archive(root, dry_run, no_commit):
     from datetime import date
     today = date.today()
@@ -6488,7 +6632,13 @@ def cmd_archive(root, dry_run, no_commit):
     paths = list(spec_paths)
     for n in moved:
         paths += [f"{qp.NEW_DIR}/{n}", f"{qp.NEW_DIR}/{ARCHIVE_DIR}/{n}"]
-    _git(root, "add", "-A", "--", *paths)
+    # what the .gitignore ignored at the old place stays untracked at the new one
+    leave = []
+    for n in moved:
+        leave += _ignored_back_home(
+            root, n, _untracked_here(root, f"{qp.NEW_DIR}/{ARCHIVE_DIR}/{n}"))
+    _git(root, "add", "-A", "--", *paths,
+         *[f":(exclude,literal){p}" for p in leave])
     if no_commit:
         print("movido e em stage, sem commit (--no-commit): o commit é de quem chamou")
         return 0
@@ -6500,6 +6650,192 @@ def cmd_archive(root, dry_run, no_commit):
         return 3
     print(f"commit feito com {len(moved)} fila(s)")
     return 0
+
+
+# ── the way back: a write command naming an archived queue (CS-6) ────────────
+#
+# `add` and `write` restore the folder and its spec to their original places
+# BEFORE writing and say so. The order is the point: every refusal (duplicate
+# id, bad --before, ghost --blocked-by, --on-missing, validation gaps) and
+# `write --dry-run` happen with the queue still in the archive, read from
+# there, so a refused write restores nothing. The move is the mirror of
+# `_archive_one` + `_archive_specs`: the folder, then the spec with the
+# `source:` of this queue and of every other archived queue that cites it, so
+# none is left pointing at a missing file. An active queue with the name always
+# wins (`queue_path` finds it, no restore is planned).
+
+_ARCHIVED_SPEC_SOURCE_RE = re.compile(
+    r"^\s*[\"']?(?:\./)?docs/spec/_archive/([^/\s,;()\"']+?)\.md(?![\w/-]|\.\w)")
+
+
+def _archived_spec_slug(source):
+    """The <slug> when `source:` starts with `docs/spec/_archive/<slug>.md`."""
+    if not isinstance(source, str):
+        return None
+    m = _ARCHIVED_SPEC_SOURCE_RE.match(source)
+    return m.group(1) if m else None
+
+
+class Restore:
+    """What bringing the archived queue `name` back will do (`plan_restore`
+    decides, `apply_restore` does). `moves_spec` is a prediction until applied."""
+
+    def __init__(self, root, name, plan):
+        self.root, self.name, self.plan = Path(root), name, plan
+        self.src = self.root / qp.NEW_DIR / ARCHIVE_DIR / name
+        self.dst = self.root / qp.NEW_DIR / name
+        self.qfile = self.src / qp.NEW_FILE
+        self.slug = _archived_spec_slug(plan.get("source")) if isinstance(plan, dict) else None
+        self.spec_arch = f"{SPEC_DIR}/{ARCHIVE_DIR}/{self.slug}.md" if self.slug else None
+        self.spec_live = f"{SPEC_DIR}/{self.slug}.md" if self.slug else None
+        self.moves_spec = False
+        self.spec_note = None        # why the spec does not come back
+        self.others = []             # other archived queue.yaml citing the spec
+        self.files = []              # relative files of the folder, for staging
+        self._undo = []
+        self.applied = False
+        if self.slug:
+            if not (self.root / self.spec_arch).is_file():
+                self.spec_note = (f"a especificação {self.spec_arch} não existe no "
+                                  "arquivo; o source da fila fica como está")
+            elif (self.root / self.spec_live).exists():
+                self.spec_note = (f"a especificação fica em {self.spec_arch}: já "
+                                  f"existe {self.spec_live}; nada foi sobrescrito")
+            else:
+                self.moves_spec = True
+                for q in sorted((self.root / qp.NEW_DIR / ARCHIVE_DIR).glob("*/" + qp.NEW_FILE)):
+                    if q.parent.name == name:
+                        continue
+                    other, err = read_plan(q)
+                    if not err and isinstance(other, dict) \
+                            and _archived_spec_slug(other.get("source")) == self.slug:
+                        self.others.append(q)
+
+    def live_source(self, source):
+        """`source` as it reads once the spec is back (unchanged when it stays)."""
+        if self.moves_spec and _archived_spec_slug(source) == self.slug:
+            return source.replace(self.spec_arch, self.spec_live, 1)
+        return source
+
+    def rels(self):
+        """Folder and spec paths, old and new (what the commit must name)."""
+        paths = [f"{qp.NEW_DIR}/{ARCHIVE_DIR}/{self.name}", f"{qp.NEW_DIR}/{self.name}"]
+        if self.moves_spec:
+            paths += [self.spec_arch, self.spec_live]
+            paths += [_queue_rel(self.root, q) for q in self.others]
+        return paths
+
+    def undo(self):
+        for step in reversed(self._undo):
+            try:
+                step()
+            except OSError:
+                pass
+        self._undo = []
+        self.applied = False
+
+
+def plan_restore(root, name):
+    """(Restore or None, error): the restore a write on `name` needs, or None
+    when the queue is active (it wins) or is nowhere in the archive. Moves nothing."""
+    if queue_path(root, name).is_file():
+        return None, None
+    archived = archived_queue_file(root, name)
+    if not archived.is_file():
+        return None, None
+    dst = Path(root) / qp.NEW_DIR / name
+    if dst.exists():
+        return None, (f"{dst} já existe sem queue.yaml e a fila {name} está no "
+                      "arquivo: não restaurei nada, resolva à mão qual dos dois vale")
+    plan, error = read_plan(archived)
+    if error:
+        return None, error
+    rs = Restore(root, name, plan)
+    # like `archive`: what the owner has not committed must not ride in the
+    # restore commit. The tree is compared with the INDEX (a queue moved by
+    # `archive --no-commit` is all staged and must stay restorable); ignored
+    # files are not counted, they travel with the folder.
+    paths = rs.rels()
+    untracked = _untracked_here(root, *paths)
+    # a client repo whose patterns do not reach `_archive/` (the run logs): the
+    # file is ignored at the live place, where it is going, so it is not dirt
+    untracked = [u for u in untracked
+                 if u not in _ignored_back_home(root, name, untracked)]
+    dirty = sorted(set(_git(root, "diff", "--name-only", "--", *paths)[1].splitlines()
+                       + untracked))
+    if dirty:
+        shown = ", ".join(dirty[:5]) + (f" e mais {len(dirty) - 5}" if len(dirty) > 5 else "")
+        return None, (f"a fila {name} está no arquivo e {shown} tem alterações "
+                      "não commitadas; commite antes de restaurar: nada foi movido")
+    return rs, None
+
+
+def apply_restore(root, rs):
+    """Moves the folder back, then the spec (with every `source:` that cites
+    it). A failure of the folder move raises; one of the spec move rolls back
+    only the spec and leaves the queue restored, with the reason in
+    `spec_note`. Prints what it did."""
+    # read BEFORE the move: only what git already versions at the archive path
+    # may be force-staged at the new one; the rest (ignored logs) just travels
+    old = f"{qp.NEW_DIR}/{ARCHIVE_DIR}/{rs.name}"
+    known = set(_git(root, "ls-files", "--", old)[1].splitlines()
+                + _git(root, "ls-tree", "-r", "--name-only", "HEAD", "--", old)[1].splitlines())
+    rs.files = sorted(k[len(old) + 1:] for k in known)
+    os.rename(rs.src, rs.dst)
+    rs._undo.append(lambda: os.rename(rs.dst, rs.src))
+    rs.applied = True
+    print(f"  fila {rs.name} restaurada do arquivo: {qp.NEW_DIR}/{ARCHIVE_DIR}/"
+          f"{rs.name} → {qp.NEW_DIR}/{rs.name}")
+    if not rs.moves_spec:
+        if rs.spec_note:
+            print(f"  especificação não restaurada · {rs.spec_note}")
+        return
+    own = rs.dst / qp.NEW_FILE
+    targets = [own] + rs.others
+    snapshots = {q: q.read_text(encoding="utf-8") for q in targets}
+    spec_old, spec_new = Path(rs.root) / rs.spec_arch, Path(rs.root) / rs.spec_live
+    try:
+        os.rename(spec_old, spec_new)
+        try:
+            for q in targets:
+                if not _rewrite_source(q, rs.slug, back=True):
+                    raise OSError(f"o source de {q.parent.name} não é uma linha simples")
+        except Exception:
+            for q, text in snapshots.items():
+                q.write_text(text, encoding="utf-8")
+            os.rename(spec_new, spec_old)
+            raise
+    except Exception as e:  # noqa: BLE001 - the queue is back; only the spec stays
+        rs.moves_spec = False
+        rs.spec_note = f"{e.__class__.__name__}: {e}; a especificação ficou em {rs.spec_arch}"
+        print(f"  especificação não restaurada · {rs.spec_note}")
+        return
+
+    def undo_spec():
+        for q, text in snapshots.items():
+            q.write_text(text, encoding="utf-8")
+        os.rename(spec_new, spec_old)
+    rs._undo.append(undo_spec)
+    print(f"  especificação restaurada · {rs.spec_arch} → {rs.spec_live}")
+    if rs.others:
+        print("  source reescrito também em: "
+              + ", ".join(q.parent.name for q in rs.others))
+
+
+def stage_restore(root, rs):
+    """Stages the whole move (`-f` and `-A`: sees the deletions, and works under
+    an ignored `.claude/`) so it is never half-staged. Only what git versioned at
+    the archive path (`rs.files`) is staged at the new one: an ignored run log
+    travels on disk and stays ignored. Returns the repo paths it staged, to be
+    named in the commit."""
+    old, new = rs.rels()[0], f"{qp.NEW_DIR}/{rs.name}"
+    if rs.files:  # the old folder: only deletions are left there
+        _git(root, "add", "-f", "-A", "--", old)
+    paths = [f"{new}/{f}" for f in rs.files] + rs.rels()[2:]
+    for path in paths:
+        if Path(root, path).exists() or _known_to_git(root, path):
+            _git(root, "add", "-f", "-A", "--", path)
+    return [p for p in rs.rels() if _known_to_git(root, p)]
 
 
 def _item_help(answer, cmd):
@@ -7283,7 +7619,10 @@ def main(argv=None):
             "source (Epic, BACKLOG.md, strategy doc) stays where it is. The spec\n"
             "also stays, and the output says why, when another queue still cites\n"
             "it, when it does not exist, when the destination is taken or when it\n"
-            "has uncommitted changes."),
+            "has uncommitted changes.\n"
+            "\n"
+            "The way back is not a command: `add` and `write` naming an archived\n"
+            "queue restore the folder and its spec (CS-6)."),
         examples=[("cepa queue archive --dry-run", "what would move, without moving"),
                   ("cepa queue archive", "move and commit"),
                   ("cepa queue archive --no-commit", "move and stage; the caller commits")],
@@ -7822,7 +8161,10 @@ def main(argv=None):
             "\"ainda não priorizado\" (every entry door creates the item, even\n"
             "without knowing the position). With --before, --why is MANDATORY: a\n"
             "position chosen without its reason is what the queue exists to prevent.\n"
-            "By default commits only the queue in the same step."),
+            "By default commits only the queue in the same step.\n"
+            "A queue that exists only in .claude/queues/_archive/ is restored\n"
+            "first, with its spec (the output says \"restaurada do arquivo\"),\n"
+            "and the commit holds the whole move; a refused add restores nothing."),
         examples=[('cepa queue add wego WEGO-130 --title "Export the signed PDF"',
                    "at the end, not prioritized yet"),
                   ('cepa queue add wego WEGO-130 --title "Export the signed PDF" '
@@ -7916,7 +8258,12 @@ def main(argv=None):
             "--on-missing decides the on-disk items the new list does not mention;\n"
             "`keep` puts them at the end. With --from-triage there is no refusal:\n"
             "absent `done`/`dropped` are kept at the start, the triage enters in its\n"
-            "order and absent open items go after (`drop` marks only those)."),
+            "order and absent open items go after (`drop` marks only those).\n"
+            "A queue that exists only in .claude/queues/_archive/ is restored\n"
+            "first, with its spec, and merged with its archived items as if it\n"
+            "were active (\"restaurada do arquivo\"). A refusal or --dry-run\n"
+            "restores nothing. `write` does not commit: the move is left staged\n"
+            "and the output prints the command that commits it."),
         examples=[("cepa queue write wego --from-spec docs/spec/assinatura.md",
                    "one item per success criterion"),
                   ("cepa queue write wego --from-epic docs/epics/wego.md --cycle 2",
