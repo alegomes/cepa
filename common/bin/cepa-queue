@@ -2788,7 +2788,7 @@ def queue_belongs(slug, epic_rel, header, prefixes, number, qname, plan):
     return any(qname == f"{pre}-c{number}" for pre in prefixes)
 
 
-def queue_summary(qname, plan):
+def queue_summary(qname, plan, archived=False):
     items = [i for i in (plan.get("items") or []) if isinstance(i, dict)]
     counts = {st: 0 for st in STATUSES}
     for it in items:
@@ -2802,7 +2802,7 @@ def queue_summary(qname, plan):
             opened.append({"id": it.get("id"), "status": st,
                            "human_pending": it.get("human_pending") or None,
                            "question": it.get("owner_question") or None})
-    return {"queue": qname, "counts": counts,
+    return {"queue": qname, "arquivada": bool(archived), "counts": counts,
             "in_progress": [it.get("id") for it in items
                             if status_of(it) == "in_progress"],
             "open": opened}
@@ -2817,8 +2817,9 @@ def queue_closed(summary):
         c.get("done", 0) + c.get("dropped", 0) == sum(c.values()))
 
 
-def epic_report(root, path, queues):
-    """One Epic's report. `queues` is {name: plan} of the single-track queues."""
+def epic_report(root, path, queues, archived=()):
+    """One Epic's report. `queues` is {name: plan} of the single-track queues;
+    `archived` holds the names among them read from `_archive/` (CS-9)."""
     text = path.read_text(encoding="utf-8")
     slug = path.stem
     rel = f"docs/epics/{path.name}"
@@ -2829,7 +2830,7 @@ def epic_report(root, path, queues):
     prefixes = sorted(set(RE_EPIC_QUEUE_PREFIX.findall(header)))
     cycles, missing = [], []
     for number, label in epic_cycles(text):
-        linked = [queue_summary(n, pl) for n, pl in sorted(queues.items())
+        linked = [queue_summary(n, pl, n in archived) for n, pl in sorted(queues.items())
                   if queue_belongs(slug, rel, header, prefixes, number, n, pl)]
         if not linked:
             state = "sem-fila"
@@ -2882,6 +2883,8 @@ def epic_text(e):
         if c["state"] == "sem-fila":
             lines.append(head + "sem fila")
         elif c["state"] == "fechado":
+            names = ", ".join(x["queue"] + (" (arquivada)" if x["arquivada"]
+                                            else "") for x in c["queues"])
             lines.append(head + f"fechado — fila {names}, {done}/{total} done")
         else:
             sums = {st: sum(x["counts"].get(st, 0) for x in c["queues"])
@@ -2953,12 +2956,24 @@ def epic_brief(e, limit=200):
 def cmd_epics(root, as_json, brief):
     """Read-only. The "where are we" of each `docs/epics/*.md`, derived from its
     ladder plus the single-track queues linked to each cycle (rules in
-    `queue_belongs`). Nothing is written; no Epic -> prints nothing, rc 0."""
+    `queue_belongs`). Queues already moved to `.claude/queues/_archive/<name>/`
+    count too, so a closed cycle stays closed after its queue is archived (a
+    live queue of the same name wins). Nothing is written; no Epic -> prints
+    nothing, rc 0."""
     files = sorted((root / "docs" / "epics").glob("*.md")) \
         if (root / "docs" / "epics").is_dir() else []
-    queues = {}
+    queues, archived = {}, set()
     if files:
-        for name, qfile in qp.queue_files(root):
+        live = list(qp.queue_files(root))
+        live_names = {n for n, _ in live}
+        arch_dir = Path(root) / qp.NEW_DIR / ARCHIVE_DIR
+        gone = sorted(d.name for d in arch_dir.iterdir()
+                      if d.is_dir() and d.name not in live_names
+                      and archived_queue_file(root, d.name).is_file()) \
+            if arch_dir.is_dir() else []
+        for name, qfile, is_arch in (
+                [(n, f, False) for n, f in live]
+                + [(n, archived_queue_file(root, n), True) for n in gone]):
             plan, error = read_plan(qfile)
             if error:
                 print(f"{error}; o ciclo dessa fila pode aparecer como "
@@ -2966,10 +2981,12 @@ def cmd_epics(root, as_json, brief):
                 continue
             if isinstance(plan, dict) and mode_of(plan) == MODE:
                 queues[name] = plan
+                if is_arch:
+                    archived.add(name)
     reports = []
     for f in files:
         try:
-            reports.append(epic_report(root, f, queues))
+            reports.append(epic_report(root, f, queues, archived))
         except (OSError, UnicodeDecodeError) as e:
             print(f"{f}: ilegível ({e.__class__.__name__})", file=sys.stderr)
     if as_json:
@@ -6754,7 +6771,9 @@ def main(argv=None):
         description=(
             "Read only. Derived from each Epic's value ladder and the queues of its\n"
             "cycles: cycles closed, in progress, without a queue, and open owner\n"
-            "questions. An unreadable queue is warned and skipped."),
+            "questions. Queues already in _archive/ still count (a closed cycle\n"
+            "stays closed, marked \"arquivada\"; a live queue of the same name\n"
+            "wins). An unreadable queue is warned and skipped."),
         examples=[("cepa queue epics", "every Epic, for a human"),
                   ("cepa queue epics --brief", "one line per Epic (session hook)"),
                   ("cepa queue epics --json", "for code")],
