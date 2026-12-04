@@ -3,7 +3,7 @@ card: filas-fechadas-CS-7
 verdict: proven
 reviewed_at: 2026-12-04T08:50:00-03:00
 base_commit: c21a14d
-head_commit: 909858a
+head_commit: cab9de0  # same tree as 909858a (side branch until/2026-12-04-0651-vermelho-CS-7), re-applied by cherry-pick after the red build of an overloaded machine
 issue_type: Task
 scope:
   changed_classes:
