@@ -1,0 +1,64 @@
+key: filas-fechadas-CS-8
+status: complete
+diff_range: a7dd682~1..a7dd682
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      /common:wrap-up (common/commands/wrap-up.md), a slash command executed by
+      an agent that reads the markdown. Declared red test: a test over the md
+      (like tests/test_wrapup_next_step.py) finds, before the step that commits
+      the session worktree (L2), a step that runs the archive sweep, orders
+      that what was moved goes into the commit, and orders listing it in the
+      final report.
+    test: tests/test_wrapup_archive.py (text contracts over wrap-up.md plus a
+      behaviour fixture)
+    layer: >
+      (a) text contract over wrap-up.md: heading `### L1b` sits after the plan
+      (step 1) and before `### L2. Commit`; it invokes `bin/cepa-queue" archive
+      --no-commit`; the file never cites the `cepa-plan` shim; L2 says the
+      paths L1b staged are part of its commit; L8 orders `archived: <a>, <b>`;
+      step 0 reads the sweep with `--dry-run`; the plan shows the sweep line;
+      discard path skips it; a failed sweep never stops the wrap-up.
+      (b) behaviour fixture: runs the real `cepa-queue archive` from a real
+      linked git worktree and the exact git commands the md orders (before and
+      after `git diff --cached --name-only --no-renames` on the main clone,
+      `git -C <root> commit -m ... -- <paths>`). It proves the sweep acts on
+      the main clone, stages both sides of a spec move and the rewritten
+      source of an earlier archived queue, leaves an unrelated staged file
+      out of <paths> and still staged, and leaves the main clone clean after
+      the path-limited commit.
+    evidence: verified
+    run: "python3 tests/test_wrapup_archive.py -> 36 checks 'ok', no FAIL, final
+      line 'todos ok', ran in foreground, git status clean afterwards. Sibling
+      python3 tests/test_wrapup_next_step.py -> final line 'todos ok' (the
+      md edit did not break it)."
+    judgment_on_deviations:
+      rename_cepa_plan_to_cepa_queue: >
+        Accepted. common/bin/cepa-plan is a 14-line shim (os.execv to
+        cepa-queue) slated for removal at the end of the reform; the same
+        sweep is `cepa-queue archive`. Citing the shim in the md would be the
+        wrong fix. The test forbids it. The spec predates the rename, so the
+        spec's literal "cepa-plan archive" is a name-only difference.
+      commit_in_main_clone_when_session_worktree: >
+        Accepted as meeting the criterion, with a caveat for the human. The
+        spec (line 89) says the sweep called from land/wrap-up "leaves the
+        commit to them"; the md gives the wrap-up that commit. Case
+        <root> == this worktree: the moves go into the L2 session commit,
+        literally as the spec says. Case session worktree (the usual one): the
+        sweep stages in the main clone's index (fixture demonstrates it), so
+        they cannot enter the session worktree's commit; the md orders a
+        separate path-limited commit in <root> instead, not pushed, possibly
+        on a branch other than <base> (L8 names that branch). So "entra no
+        commit dele" holds for the wrap-up's own commit, not for the
+        session-branch commit that is merged into <base>.
+    not_demonstrated: >
+      No test makes an agent execute /common:wrap-up end to end; the md is
+      instructions, and the text tests only prove the instructions are there,
+      in order, and unambiguous on the points above. The fixture reproduces
+      the md's git commands but by hand, not by an agent following the md.
+      This is the altitude of the declared red test (a text contract over the
+      md), which is met; it is the best this surface allows, not a full
+      end-to-end run of the slash command.
+    gap: none for the declared red test; see judgment_on_deviations and
+      not_demonstrated for what the human should look at on review.

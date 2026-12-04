@@ -1,0 +1,35 @@
+key: filas-fechadas-CS-7
+status: complete
+diff_range: c21a14d..da36b3c
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-until land <queue>/<run> --yes` (shim common/bin/cepa-until, a pure
+      os.execv passthrough to common/bin/cepa-run, read and confirmed) on a
+      fixture repo with a run ready to land on an open queue and queue `velha`
+      closed 8 days ago: `velha` ends in .claude/queues/_archive/, `git status
+      --porcelain` is empty, the move is in a commit of the destination branch,
+      and the output contains "archived: velha".
+    test: tests/test_cepa_until_land_archive.py::test_declared_red_test (plus
+      nothing-to-archive, sweep-refuses, git-refuses-commit, stopped-landing
+      cases)
+    layer: cli subprocess (cepa-run, subcommand `aterrissar`, the pt alias of
+      `land`) on a real temp git repo with a real night run, real merge and real
+      commit dates; asserts exit 0, velha in _archive and gone from the old
+      path, porcelain empty, `git log --name-status` shows
+      _archive/velha/queue.yaml, "archived: velha" in stdout, state
+      aterrissado, ignored run files (.log, .estado.json) not committed but kept
+      on disk. The fixture takes its ignore rules from the real .gitignore, so
+      the .gitignore change is exercised.
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_archive.py -> every check 'ok'
+      (28 checks, 0 FAIL), final line 'ok', exit 0 (~77 s wall). Checks for the
+      declared test: aterrissa com saída 0, velha está em _archive, saiu do lugar
+      antigo, git status --porcelain vazio, a movimentação está num commit do
+      branch de destino, a saída diz 'archived: velha'."
+    note: the test calls cepa-run directly with `aterrissar`, not the cepa-until
+      shim with `land`; the shim is a 3-line execv passthrough (read), so the
+      same code path runs. Worktree stayed clean (git status --porcelain empty)
+      after the run.
+    gap: none
