@@ -122,6 +122,10 @@ ending it: a line names the queue and its blocked items, the run record gets a
 starts, and the run carries on with the other queues. The queue is out only for this run;
 the next one picks it up again. `--max-failures` still ends the whole run.
 
+`cepa run --all --to-the-end` runs every queue with no deadline, on one `until/<run>` branch:
+the run ends when no queue has an executable item (`end-of-queue`). With no deadline the
+circuit breakers are off, so no queue leaves the run for `--max-blocked` either.
+
 ## O que o registro grava por tentativa (`versao_registro: 2`)
 
 O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato antigo e o

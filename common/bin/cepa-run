@@ -8194,7 +8194,7 @@ def _main(argv=None):
     ap = _clihelp.Parser(
         prog="cepa run",
         usage="cepa run <queue> (--for DURATION | --until HH:MM | --to-the-end) [options]\n"
-              "       cepa run --all (--for DURATION | --until HH:MM | --to-the-end) --dry-run\n"
+              "       cepa run --all (--for DURATION | --until HH:MM | --to-the-end) [options]\n"
               "       cepa run <subcommand> ...",
         description=(
             "One item per subprocess: each item starts a fresh `claude -p`\n"
@@ -8246,8 +8246,8 @@ def _main(argv=None):
                          "(or --all, in its place)")
     ap.add_argument("--all", action="store_true", dest="all_queues",
                     help="every single-track queue instead of one, queue by "
-                         "queue in the order of `cepa queue ready`. For now "
-                         "only with --dry-run (spec until-todas-as-filas)")
+                         "queue in the order of `cepa queue ready`, all in one "
+                         "run on one branch (spec until-todas-as-filas)")
     window = ap.add_mutually_exclusive_group(required=True)
     window.add_argument("--for", dest="duration", metavar="DURATION",
                         help="how long to run (e.g. 12h, 90m)")
@@ -8255,8 +8255,8 @@ def _main(argv=None):
                         help="what time to stop (the next HH:MM)")
     window.add_argument("--to-the-end", action="store_true", dest="to_the_end",
                         help="runs with no deadline, until the queue has no "
-                             "executable item. With --all, for now only "
-                             "with --dry-run (spec run-ate-esgotar-a-fila)")
+                             "executable item. Works with --all too: every "
+                             "queue, no deadline (spec run-ate-esgotar-a-fila)")
     ap.add_argument("--repo", default=".", metavar="DIR",
                     help="repository root (default: the current directory)")
     ap.add_argument("--max-failures", "--max-falhas", type=int, default=DEFAULT_MAX_FAILURES,
@@ -8350,12 +8350,6 @@ def _main(argv=None):
         print("cepa-run: missing the queue name (or --all, for every queue). "
               "`cepa queue ready` lists the queues with ready items",
               file=sys.stderr)
-        return 2
-
-    if a.to_the_end and a.all_queues and not a.dry:
-        print("cepa-run: `--all --to-the-end` runs only with --dry-run for now: "
-              "the real run of every queue with no deadline is not built yet "
-              "(spec run-ate-esgotar-a-fila, CS-9)", file=sys.stderr)
         return 2
 
     repo = Path(a.repo).resolve()
