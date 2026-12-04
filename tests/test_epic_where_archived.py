@@ -146,8 +146,45 @@ def test_unreadable_archived_warns():
               p.stdout)
 
 
+def test_live_closed_has_no_archived_mark():
+    with TmpRepo() as r:
+        r.epic("x", EPIC_X)
+        put(r, "x-c1", closed_items(), archived=True)
+        put(r, "x-c2", closed_items(), archived=False)
+        p = epics(r.path)
+        check("viva fechada: rc 0", p.returncode == 0, p.stderr)
+        check("viva fechada: ciclo 2 sem a marca de arquivada",
+              "ciclo 2 B: fechado — fila x-c2, 2/3 done\n" in p.stdout, p.stdout)
+        check("viva fechada: ciclo 1 arquivado segue com a marca",
+              "ciclo 1 A: fechado — fila x-c1 (arquivada), 2/3 done" in p.stdout,
+              p.stdout)
+        j = json.loads(epics(r.path, "--json").stdout)["epics"][0]
+        cy = {c["number"]: c for c in j["cycles"]}
+        check("viva fechada: json arquivada false no ciclo 2, true no 1",
+              cy[2]["queues"][0]["arquivada"] is False
+              and cy[1]["queues"][0]["arquivada"] is True, str(cy))
+
+
+def test_archive_junk_is_ignored():
+    with TmpRepo() as r:
+        r.epic("x", EPIC_X)
+        put(r, "x-c1", closed_items(), archived=True)
+        clean = epics(r.path)
+        clean_json = epics(r.path, "--json").stdout
+        arch = r.path / ".claude" / "queues" / "_archive"
+        (arch / "lixo").mkdir()
+        (arch / "solto.txt").write_text("nada", encoding="utf-8")
+        p = epics(r.path)
+        check("lixo no _archive: rc 0 e stderr vazio",
+              p.returncode == 0 and p.stderr == "", p.stderr)
+        check("lixo no _archive: mesma saída de texto e json",
+              p.stdout == clean.stdout and p.stdout != ""
+              and epics(r.path, "--json").stdout == clean_json, p.stdout)
+
+
 for fn in (test_archived_cycle_is_closed, test_live_wins_over_archived,
-           test_unreadable_archived_warns):
+           test_unreadable_archived_warns, test_live_closed_has_no_archived_mark,
+           test_archive_junk_is_ignored):
     print(fn.__name__)
     fn()
 
