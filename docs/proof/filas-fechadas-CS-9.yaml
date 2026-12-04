@@ -1,0 +1,46 @@
+schema_version: 2
+card: filas-fechadas-CS-9
+verdict: proven
+reviewed_at: 2026-12-04T14:00:00-03:00
+base_commit: a35e38e
+head_commit: ec3d035
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (cmd_epics reads _archive/<name>/queue.yaml; queue_summary gains `arquivada`; epic_report passes `archived`; epic_text marks '(arquivada)'; --help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_epic_where_archived.py (ec3d035 adds test_live_closed_has_no_archived_mark and test_archive_junk_is_ignored; test-only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Second, narrow pass. `git diff bb133be ec3d035 --stat` = tests/test_epic_where_archived.py only (+38/-1); `git diff bb133be ec3d035 --stat -- common` is empty, so cepa-queue is byte-identical to the first pass and its 9 kills stand. Python CLI, no PIT. The test runs `cepa-queue epics` as a subprocess against a fixture git repo, no double. Throwaway detached worktree /tmp/proof-cs9b (removed; `git worktree list` no longer lists it). Full suite NOT run (supervisor's). Only file written in the primary tree: this yaml."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at head ec3d035: `python3 tests/test_epic_where_archived.py` -> rc 0, 18 `ok` lines (N > 0; first pass had 12), 0 FAIL, ends `tudo certo`. Neighbours: tests/test_epic_where.py rc 0 (`tudo certo`), tests/test_cepa_plan_archive.py rc 0 (`all ok`)."
+        - "RED at base a35e38e (head test against base cepa-queue): rc 1; FAIL `text: ciclo 1 fechado com contagem e marca de arquivada`, FAIL `dica de próximo ciclo cita o 2, não o 1`, FAIL `json: ciclo 1 fechado` with state `sem-fila` (the declared reason)."
+        - "Former survivors now KILLED (each diff was exactly the one intended line, confirmed by `git diff --stat`): M12 `if x['arquivada']` -> `if True` in epic_text -> rc 1, 1 FAIL; M6 `.is_file()` condition removed -> rc 1, 1 FAIL; M13 both `.is_dir()` and `.is_file()` removed -> rc 1, 1 FAIL."
+        - "Spot-check of first-pass kills still red: M2 (drop `d.name not in live_names`) rc 1, 1 FAIL; M4 (marker text removed) rc 1, 2 FAIL; M3 (`archived.add(name)` -> `pass`) rc 1, 4 FAIL."
+        - "M8 (remove only `d.is_dir() and`, cepa-queue:2971): suite stays green (rc 0, 0 FAIL) and it is an EQUIVALENT mutant, not a gap. Evidence: fixture repo /tmp/eq/repo (standalone git repo, Epic x with cycle 1 queue archived at `_archive/x-c1`) with, in `_archive/`: empty dir `lixo`, loose file `solto.txt`, symlink to a file `linkfile`, symlink to a dir holding a valid queue.yaml `linkdir`, broken symlink `broken`, symlink to the archived dir `selfdir`. `cepa-queue epics` text and `--json`, head vs M8: rc 0 both, stdout byte-identical (`cmp`), stderr byte-identical and empty. Same fixture under M6 (is_file removed) prints the `lixo/queue.yaml está ilegível` warning, so the fixture is sensitive. Reason: `d.is_dir()` is False only when d is not a directory, and then `d/queue.yaml` cannot be a file, so `.is_file()` (which returns False, not an error, for a non-directory parent or a dangling link) already discards it; symlinks to directories are True for both. No input distinguishes the two."
+    survivors: []
+    equivalent_mutants:
+      - "common/bin/cepa-queue:2971 `d.is_dir() and` (M8): redundant with the `.is_file()` check on the next line; shown output-identical on loose file, symlink to file, symlink to dir, broken symlink, empty dir."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool wired; derived from perturbation: every changed behaviour hunk went red when broken (first pass 9 kills; this pass M12, M6, M13 plus spot-checks M2, M4, M3 -> rc 1); the only unbroken line, `d.is_dir() and`, is redundant (equivalent mutant M8, identical output on 6 junk shapes)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the changed read path takes no input from outside the repo's own queue files; the junk-in-_archive shapes (loose file, empty dir, symlinks, dangling link) were exercised directly in the M8 equivalence check and by the new test, with rc 0 and empty stderr. No input-bearing module (api-rest) exists in this Python harness."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done under L3 (rc 1, FAIL 'ciclo 1 A: sem fila' state)."
+routing_reason: "PROVEN. ec3d035 is test-only (cepa-queue byte-identical to the first pass). Green at head (18 ok, 0 FAIL), red at base for the declared reason, the three former survivors (M12, M6, M13) are now killed, and M8 is an equivalent mutant demonstrated by identical output on six junk shapes. The full suite was not run by this gate."
+# HISTORY
+# first pass (head_commit bb133be, verdict unproven): green 12 ok; red at base; 9 of 13 mutants killed; survivors M6, M8, M12, M13 (live closed queue had no 'arquivada'-absence assertion; junk in _archive untested). Closed by ec3d035, except M8 which is equivalent.

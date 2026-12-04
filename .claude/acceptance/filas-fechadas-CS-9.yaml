@@ -1,0 +1,28 @@
+key: filas-fechadas-CS-9
+status: complete
+diff_range: a35e38e..bb133be
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-queue epics` (shim `cepa-plan epics`), run as a subprocess with
+      --repo against a fixture repo. Declared red test: docs/epics/x.md with
+      two cycles and the closed queue x-c1 inside .claude/queues/_archive/;
+      the command shows cycle 1 as closed with the item count (it used to say
+      "sem fila").
+    test: tests/test_epic_where_archived.py (test_archived_cycle_is_closed, plus
+      test_live_wins_over_archived and test_unreadable_archived_warns)
+    layer: >
+      cli subprocess (sys.executable cepa-queue epics --repo <tmp git repo>),
+      text, --json and --brief. Asserts "ciclo 1 A: fechado — fila x-c1
+      (arquivada), 2/3 done", cycle 2 still "sem fila", next-cycle hint naming
+      cycle 2, json state fechado with counts and arquivada true, a live queue
+      of the same name wins, unreadable archived file warns on stderr.
+    evidence: verified
+    run: "python3 tests/test_epic_where_archived.py -> all checks 'ok', no FAIL,
+      final line 'tudo certo'. Neighbours python3 tests/test_epic_where.py ->
+      'tudo certo'; python3 tests/test_cepa_plan_archive.py -> 'all ok'. All in
+      foreground. Own fixture in /tmp/cs9 (x-c1 archived, 2 done) via
+      common/bin/cepa-plan epics -> 'ciclo 1 A: fechado — fila x-c1
+      (arquivada), 2/2 done', 'ciclo 2 B: sem fila', rc 0."
+    gap: none
