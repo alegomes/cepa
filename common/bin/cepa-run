@@ -7822,10 +7822,6 @@ def dead_runs(repo, now=None):
                 continue
             how = f"the supervisor (pid {pid}) no longer exists on {host}"
         else:
-            # A run with no deadline (`--to-the-end`, CS-11) has none to have
-            # passed: without a pid there is no way to call it dead.
-            if start.get("prazo") is None:
-                continue
             try:
                 deadline = datetime.fromisoformat(str(start.get("prazo")))
             except ValueError:
