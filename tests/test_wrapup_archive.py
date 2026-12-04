@@ -163,6 +163,11 @@ rule("L8: branch form when the commit landed off <base>", l8,
      "`archived: <a>, <b> (committed on <branch> in <root>, not pushed by this wrap-up)`")
 rule("L8: or one line saying the sweep failed", l8, "or one line saying the sweep failed")
 rule("L8: nothing when nothing was archived", l8, "nothing when nothing was archived.")
+rule("L1b keeps the sweep's names (and spec/verdict lines) for the L8 report", step,
+     "Keep the names from its `arquivada · <name>` lines (and any line about the "
+     "spec moved or decisions without a verdict) for the L8 report.")
+rule("L8 is information, not a question: the shape does not change", l8,
+     "This is information, not a question: the shape below does not change.")
 rule("the Land summary line starts with the sweep", purpose,
      "**Land** (default) \u2014 sweep closed queues \u2192 commit \u2192 handoff "
      "\u2192 merge into integration")
