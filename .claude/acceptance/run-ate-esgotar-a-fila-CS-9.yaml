@@ -1,0 +1,37 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-9
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-9
+    text: "`cepa run --all --to-the-end` roda todas as filas sem prazo: filas `a` e `b`, cada uma com 1 item pronto, e o `claude` falso que fecha como `done`; `cepa run --all --to-the-end` termina com os dois itens `done` e os dois commits na mesma branch `until/<run>`. Hoje o comando é recusado."
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com filas `a` e `b` de 1 item cada, `claude` falso só na fronteira (PATH); leitura dos queue.yaml, das branches until/*, do git log e do registro (run_start/run_end)"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_all_to_the_end_runs_every_queue_with_no_deadline (+ test_all_to_the_end_does_not_drop_a_queue_for_max_blocked, e o controle test_all_for_window_still_runs_with_a_deadline)"
+      layer: "CLI de ponta a ponta via subprocess (allt._run chama o launcher `cepa run ... --repo <tmp>`). Principal: rc 0, a1 e b1 done, claude chamado 2 vezes, uma única branch until/<run> contendo os commits a:a1 e b:b1, run_start com prazo nulo e sem_prazo verdadeiro, um run_end end-of-queue, painel final 'no deadline'. Extra: sem prazo a fila `a` com 3 itens bloqueados e --max-blocked 2 não é largada, os 3 são tentados e b1 fecha done. Controle: --all --for 1h segue com prazo (prazo não nulo, sem sem_prazo). Vermelho comprovado antes (59b33f3 commitado antes da implementação 2c9c065, que remove a recusa)."
+      evidence: verified
+      run: |
+        python3 /tmp/acc-cs9-runner.py   (runner fora do repo: importa test_cepa_run_to_the_end e chama as 3 funções, imprime FAILURES)
+          ok  --all --to-the-end sai com 0
+          ok  a1 done / b1 done
+          ok  dois subprocessos do claude
+          ok  uma so branch until/<run>
+          ok  ...com os dois commits
+          ok  run_start: prazo nulo e sem_prazo verdadeiro
+          ok  um run_end, motivo end-of-queue
+          ok  o painel final diz 'no deadline'
+          ok  (max-blocked) sai com 0; a1..a3 blocked; b1 done; run_end end-of-queue
+          ok  (controle) --all --for 1h sai com 0; prazo nao nulo e sem a chave sem_prazo
+          FAILURES []   (18.3s total)
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: daf910f..HEAD (59b33f3 testes vermelhos, 2c9c065 implementação).
+  Mudou common/bin/cepa-run (remove a recusa de `--all --to-the-end` sem --dry-run;
+  usage e help atualizados) e docs/cepa-until.md. O binário que o usuário toca
+  mudou e é exercitado pelo subprocesso real. Testes usam check() que não levanta,
+  então li as linhas ok/FAIL e o FAILURES vazio. Execução em primeiro plano, só as
+  3 funções do CS-9; suíte completa e o arquivo inteiro não rodados por instrução.
+  Não auditados: CS-10 e CS-11.
