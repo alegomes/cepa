@@ -80,6 +80,108 @@ def test_mutually_exclusive_with_for():
               f"rc={p.returncode}")
 
 
+# CS-10: flags that need a deadline, or that re-arm a breaker, are refused with
+# --to-the-end; --item-ceiling is refused without it.
+REFUSED_WITH_TO_THE_END = [
+    ("--slack", ["--slack", "30m"]),
+    ("--slack", ["--folga", "30m"]),
+    ("--min-reserve", ["--min-reserve", "10m"]),
+    ("--min-reserve", ["--reserva-minima", "10m"]),
+    ("--max-failures", ["--max-failures", "3"]),
+    ("--max-failures", ["--max-falhas", "3"]),
+    ("--max-blocked", ["--max-blocked", "3"]),
+    ("--max-blocked", ["--max-travados", "3"]),
+]
+
+
+def _assert_refused_clean(label, p, calls, root, flag, other):
+    err = p.stderr
+    check(f"{label}: sai com 2", p.returncode == 2, f"rc={p.returncode} {err[-400:]}")
+    check(f"{label}: a mensagem cita {flag}", flag in err, err[-400:])
+    check(f"{label}: a mensagem cita {other}", other in err, err[-400:])
+    check(f"{label}: e a mensagem especifica, nao a do argparse",
+          "unrecognized arguments" not in err and "does not go with" in err,
+          err[-400:])
+    check(f"{label}: nao chama o claude", not calls, str(calls))
+    check(f"{label}: nao cria branch until/*", not allt._branches(root),
+          str(allt._branches(root)))
+    ledgers = list(root.glob(".claude/queues/*/until/*.jsonl"))
+    check(f"{label}: nao cria ledger", not ledgers, str(ledgers))
+
+
+def test_to_the_end_refuses_deadline_and_breaker_flags():
+    for flag, args in REFUSED_WITH_TO_THE_END:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _setup(tmp)
+            p, calls = allt._run(tmp, root, ["a", "--to-the-end", *args, "--no-verify"])
+            _assert_refused_clean(f"--to-the-end {args[0]}", p, calls, root,
+                                  flag, "--to-the-end")
+
+
+def test_to_the_end_refuses_a_flag_with_its_default_value():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--max-failures",
+                                         "3", "--dry-run", "--no-verify"])
+        _assert_refused_clean("--max-failures 3 (o default)", p, calls, root,
+                              "--max-failures", "--to-the-end")
+
+
+def test_to_the_end_refusal_holds_with_dry_run_and_all():
+    for extra in (["a", "--dry-run"], ["--all", "--dry-run"], ["--all"]):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _setup(tmp)
+            p, calls = allt._run(tmp, root, [*extra, "--to-the-end", "--slack",
+                                             "30m", "--no-verify"])
+            _assert_refused_clean(f"{' '.join(extra)} --to-the-end --slack", p,
+                                  calls, root, "--slack", "--to-the-end")
+
+
+def test_to_the_end_with_for_names_both_flags():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--for", "1h",
+                                         "--no-verify"])
+        check("--to-the-end --for: sai com 2", p.returncode == 2, f"rc={p.returncode}")
+        check("...a mensagem cita --for e --to-the-end",
+              "--for" in p.stderr and "--to-the-end" in p.stderr, p.stderr[-400:])
+        check("...nao chama o claude e nao cria branch",
+              not calls and not allt._branches(root), str(calls))
+
+
+def test_item_ceiling_is_refused_with_a_deadline():
+    for window in (["--for", "1h"], ["--until", "23:59"]):
+        for dry in ([], ["--dry-run"]):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = _setup(tmp)
+                p, calls = allt._run(tmp, root, ["a", *window, "--item-ceiling",
+                                                 "1h", *dry, "--no-verify"])
+                _assert_refused_clean(f"{window[0]} --item-ceiling {dry}", p, calls,
+                                      root, "--item-ceiling", window[0])
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        p, calls = allt._run(tmp, root, ["--all", "--for", "1h", "--item-ceiling",
+                                         "1h", "--no-verify"])
+        _assert_refused_clean("--all --for --item-ceiling", p, calls, root,
+                              "--item-ceiling", "--for")
+
+
+def test_the_permitted_combinations_still_work():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _setup(tmp)
+        p, calls = allt._run(tmp, root, ["a", "--for", "1h", "--slack", "30m",
+                                         "--min-reserve", "10m", "--max-failures",
+                                         "3", "--max-blocked", "3", "--dry-run",
+                                         "--no-verify"])
+        check("--for com slack/min-reserve/max-failures/max-blocked sai com 0",
+              p.returncode == 0, f"rc={p.returncode} {p.stderr[-400:]}")
+        p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--item-ceiling",
+                                         "1h", "--dry-run", "--no-verify"])
+        check("--to-the-end --item-ceiling 1h sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {p.stderr[-400:]}")
+        check("...nenhuma das duas chama o claude", not calls, str(calls))
+
+
 def _all_events(root):
     return allt._run_events(root)
 
