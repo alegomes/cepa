@@ -310,6 +310,48 @@ def test_queue_closed_by_this_landing_is_not_archived_by_it():
               git(root, "status", "--porcelain"))
 
 
+def test_marks_commit_comes_before_the_archive_commit():
+    """The landing has pending marks in its own open queue `fila` and a second queue
+    `velha` closed 8 days ago. The marks commit comes first, then the sweep: in the
+    output (marks `commit:` line, `archived: velha`, archive `commit:` line) and in
+    `git log` (the archive commit on top, the marks commit its ancestor). Swapping the
+    two calls in `cmd_land` reverses both."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        qdir = open_queue_in_new_layout(root, 10)
+        closed_queue(root, "velha", 8)
+        run_id = night_in_new_layout(root, qdir)
+        check("pré-condição: as marcas da fila estão soltas no clone",
+              ".claude/queues/fila/queue.yaml" in git(root, "status", "--porcelain"),
+              git(root, "status", "--porcelain"))
+        p = land_with(root, run_id)
+        out = p.stdout
+        lines = out.splitlines()
+        check("aterrissa com saída 0", p.returncode == 0, p.stderr + out)
+        check("velha está em _archive", (archived(root, "velha") / "queue.yaml").is_file(),
+              out)
+        check("git status --porcelain vazio", git(root, "status", "--porcelain").strip() == "",
+              git(root, "status", "--porcelain"))
+        marks_at = [i for i, l in enumerate(lines)
+                    if l.startswith("   commit:") and "with the queue marks" in l]
+        arch_at = [i for i, l in enumerate(lines)
+                   if l.startswith("   commit:") and "with the archived queues" in l]
+        sweep_at = [i for i, l in enumerate(lines) if "archived: velha" in l]
+        check("a saída tem as três linhas (commit das marcas, 'archived: velha', commit do arquivo)",
+              len(marks_at) == 1 and len(sweep_at) == 1 and len(arch_at) == 1, out)
+        if len(marks_at) == 1 and len(sweep_at) == 1 and len(arch_at) == 1:
+            check("na saída: commit das marcas < 'archived: velha' < commit do arquivo",
+                  marks_at[0] < sweep_at[0] < arch_at[0], out)
+        subjects = git(root, "log", "--format=%s", "-12").splitlines()
+        marks_i = [i for i, s in enumerate(subjects) if "queue marks and run records" in s]
+        arch_i = [i for i, s in enumerate(subjects) if "archived closed queues: velha" in s]
+        check("no git log existe um commit das marcas e um do arquivo",
+              len(marks_i) >= 1 and len(arch_i) == 1, "\n".join(subjects))
+        if marks_i and arch_i:
+            check("no git log: o commit do arquivo é o mais novo, o das marcas é seu ancestral",
+                  arch_i[0] == 0 and arch_i[0] < marks_i[0], "\n".join(subjects))
+
+
 def test_sweep_that_exits_nonzero_prints_the_failure_line():
     """`cepa-queue archive` itself exits 7 (made so by a `sitecustomize` on PYTHONPATH):
     the landing says so in one line, with the sweep's own last stderr line, and stands."""
