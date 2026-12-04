@@ -1,0 +1,42 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-6
+verdict: proven
+reviewed_at: 2026-12-03T17:25:00-03:00
+base_commit: 5d028e8
+head_commit: 96e4297
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "tests/test_cepa_run_to_the_end.py (test-only: test_no_deadline_three_5h_cuts_in_a_row_end_the_run_with_limite_de_uso [T1] and test_no_deadline_an_item_closing_between_cuts_resets_the_count [T2])", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (usage-cap block, lines 10064-10120; NOT changed by this diff, behaviour from earlier CS items, perturbed here because the new tests claim it)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "The diff 5d028e8..96e4297 touches only tests/test_cepa_run_to_the_end.py. The tests run the real `cepa run` as a subprocess; only the `claude` binary (far boundary) is a fake. Perturbations ran in a throwaway detached worktree /tmp/proof-cs6 (removed at the end; primary tree untouched, nothing committed), one at a time, restoring common/bin/cepa-run from HEAD between runs. Line numbers are those of 96e4297. Only the two new tests were run, one per command, never the whole file or the suite. Run form: cd /tmp/proof-cs6/tests && python3 -c 'import test_cepa_run_to_the_end as t; t.<test>(); print(FAILURES, t.FAILURES)' (check() only appends to FAILURES, so pytest passed would prove nothing)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 96e4297, T1: 'FAILURES []', 4 assertions ok (about 2m12s)"
+        - "GREEN first at 96e4297, T2: 'FAILURES []', end-of-queue and six calls with both items done"
+        - "KILLED (a) line 10074 removed `and consecutive_waits < MAX_CONSECUTIVE_WAITS` from `fits` -> T1 never ended: the run kept waiting and the test's own 500s subprocess timeout fired, raising subprocess.TimeoutExpired (command `cepa run a --to-the-end ...` timed out after 500 seconds); no FAILURES line printed because the test aborted by exception. RED (the 500s cap was not lowered)"
+        - "KILLED (b) line 10118 removed `consecutive_waits = 0` under `if progress:` -> T2 FAILURES ['sem prazo, cortes interrompidos por um item fechado: end-of-queue', '...seis chamadas e os dois itens done']; a1 done, a2 pending after 4 calls (count carried over and the run ended early)"
+        - "KILLED (c) line 10099 `end_reason = \"limite-de-uso\"` -> `\"limite-x\"` -> T1 FAILURES ['...o run_end traz limite-de-uso'] (run_end motivo 'limite-x', detalhe says 'time 3 in a row ... not lifting the cap'); the other T1 assertions stayed green, so the reason has its own assertion"
+        - "RED AT BASE (d): common/bin/cepa-run restored to 2e8046f (queue's first commit, before --to-the-end existed), head test T1 -> raises StopIteration at tests/test_cepa_run_to_the_end.py:97 (_events: no ledger .jsonl, the command was refused and the run never started). RED"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "the three behaviour hunks the tests claim (10074 cap of consecutive waits inside fits, 10118 reset of the count on progress, 10099 end reason limite-de-uso) were each broken and turned the owning test red; both tests were executed green first. No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff is test-only (tests/test_cepa_run_to_the_end.py) and parses no input from outside. No api-rest module in this CLI repo."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3: 2e8046f cepa-run with the head test T1 -> StopIteration (command refused, no ledger)"
+routing_reason: "Test-only diff over behaviour already in cepa-run. T1 and T2 are green at head and go red when the behaviour they claim is broken: no cap of three waits (a, timeout), no reset of the count when an item closes (b), wrong end reason (c); T1 is red at the queue's first commit (d). No survivors."

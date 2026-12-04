@@ -93,6 +93,13 @@ of window went unused, and the item in flight lost its work. Two rules came out 
 If the wait does not fit in the window, the run stops (`limite-de-uso` or `cota-no-fim`)
 instead of starting an item that would be cut halfway.
 
+A run started with `--to-the-end` has no window, so it always waits for the 5h reset. On the
+account's **weekly** cap it does not wait (the reset is days away): it ends at once with the
+reason `limite-semanal`, the item stays `pending` and no blame is recorded. The cap counts as
+weekly when `claude` names the weekly window, announces a reset with a date before the hour
+("resets Nov 30, 4pm"), or the reset is more than 5h away. Runs with `--for` or `--until`
+keep `limite-de-uso` for this case.
+
 ## When it stops
 
 At the first of: deadline reached, no runnable item in the queue (`end-of-queue`, `blocked`,
@@ -115,6 +122,24 @@ ending it: a line names the queue and its blocked items, the run record gets a
 starts, and the run carries on with the other queues. The queue is out only for this run;
 the next one picks it up again. `--max-failures` still ends the whole run.
 
+`cepa run --all --to-the-end` runs every queue with no deadline, on one `until/<run>` branch:
+the run ends when no queue has an executable item (`end-of-queue`). With no deadline the
+circuit breakers are off, so no queue leaves the run for `--max-blocked` either.
+
+Flags that only make sense in the other kind of run are **refused** (exit 2, on stderr, before
+anything is created, also under `--dry-run` and with `--all`): `--to-the-end` does not go with
+`--slack` or `--min-reserve` (they measure distance to a deadline the run does not have) nor with
+`--max-failures` or `--max-blocked` (they would re-arm a breaker the run keeps off), and
+`--item-ceiling` does not go with `--for` or `--until` (there the slack is already the attempt's
+ceiling). The refusal is about the combination, so passing a flag with its default value is
+refused too; the Portuguese aliases (`--folga`, `--reserva-minima`, `--max-falhas`,
+`--max-travados`) are refused the same way.
+
+The readers of the run record accept a run with no deadline (`prazo` null in `run_start` and in
+`<run>.estado.json`): starting a second run next to a live one is refused saying `no deadline`
+instead of a date, and `cepa run digest` prints `prazo: sem prazo`. Runs with a deadline read as
+before.
+
 ## O que o registro grava por tentativa (`versao_registro: 2`)
 
 O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato antigo e o
@@ -125,7 +150,7 @@ O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato a
   conversa (transcrição) que a executou.
 - **`motivo_fim`** em `item_end`, de um conjunto fechado, derivado só do que o supervisor já
   observa. O primeiro que casar vence, nesta ordem: `folga` (o supervisor matou no limite da
-  folga), `sinal` (o processo morreu por sinal externo), `cota` (teto de uso da conta),
+  folga; numa run sem prazo, `teto-do-item`: o supervisor matou a tentativa que passou de `--item-ceiling`, padrão 3h), `sinal` (o processo morreu por sinal externo), `cota` (teto de uso da conta),
   `rede` (o `claude` não alcançou a API), `contexto` (o `result` final fala de contexto
   estourado), `hook` (o `result` final é erro e cita um hook que bloqueou), `ok` (saída 0),
   `desconhecido` (o resto).

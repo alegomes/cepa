@@ -1,0 +1,42 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-4
+verdict: proven
+reviewed_at: 2026-12-03T14:05:00-03:00
+base_commit: 499b642
+head_commit: 4ce2dfa
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "tests/test_cepa_run_to_the_end.py (test-only: test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item and control test_for_window_keeps_waiting_for_the_5h_reset)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (usage-cap block, lines 10016-10050; NOT changed by this diff, behaviour from CS-1..CS-3, perturbed here because the new test claims it)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "The diff 499b642..4ce2dfa touches only tests/test_cepa_run_to_the_end.py (67 insertions, git diff --stat). The covering test runs the real `cepa run` as a subprocess; only the `claude` binary (far boundary) is a fake. Perturbations ran in a throwaway detached worktree /tmp/proof-cs4 (removed at the end; primary tree and branch untouched, nothing committed), one at a time, restoring common/bin/cepa-run from HEAD (git checkout HEAD --) between runs. Line numbers are those of 4ce2dfa. Only the new no-deadline test was run, never the whole file or the suite."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 4ce2dfa: test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item -> 'FAILURES []', all assertions ok (about 68s)"
+        - "KILLED (a) line 10025 `(deadline is None or deadline - wake_at >= reserve)` -> `(deadline is not None and ...)` (fits false without a deadline) -> FAILURES with 4 entries: espera verdadeira, claude called twice, item done, run ends end-of-queue. Run ended in `limite-de-uso` ('does not leave the minimum reserve ... (none)'), a1 stayed pending"
+        - "KILLED (b) line 10040 `continue` after wait_until -> `pass` (run falls through to the end-of-run path instead of resuming) -> FAILURES with 3 entries: claude called twice, item done, run ends end-of-queue (run_end motivo limite-de-uso, a1 pending)"
+        - "KILLED (d) line 10028 log `\"espera\": fits` -> `\"espera\": False` -> FAILURES with 1 entry ('o registro tem um limite_de_uso com espera verdadeira'). The run itself still waited and resumed, so the other assertions stayed green; the log claim is covered by its own assertion"
+        - "SURVIVED (c) line 10019 `attempts[key] -= 1` -> `pass` (the cut attempt is no longer given back) -> FAILURES [] (all green). Class (b), equivalent for this scenario: one item, the cut attempt counts 1 and the resumed attempt is attempt 2; the item then finishes done, so the attempts ceiling (`round_n >= a.attempts_per_item`, line 10098) is never evaluated against it. The give-back is only observable when the resumed attempt ends without progress. It is not part of what this test claims (wait for the reset and resume the same item), and the same give-back statement exists at lines 9937 and 10005 for other cuts. Reported by name, no new test required for CS-4."
+        - "RED AT BASE: common/bin/cepa-run restored to 2e8046f (queue's first commit, before CS-1 introduced --to-the-end) inside the throwaway worktree, head tests, the new test run alone -> raises StopIteration at tests/test_cepa_run_to_the_end.py:97 (_events: no ledger .jsonl exists because the command was refused and the run never started). RED."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "the three behaviour hunks the test claims (10025 fits for deadline None, 10040 resume via continue, 10028 logged espera) were broken and turned the new test red; the wait itself was executed by the test (two claude calls, same item). Line 10019 (give-back of the attempt) is class (b), listed in L3. No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff is test-only (tests/test_cepa_run_to_the_end.py) and parses no input from outside. No api-rest module in this CLI repo."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3: 2e8046f cepa-run with the head test -> StopIteration (command refused, no ledger)"
+routing_reason: "Test-only diff over behaviour already in cepa-run. The new no-deadline test is green at head and goes red when the behaviour it claims is broken: fits false without deadline (a), no resume after the wait (b), and a false `espera` in the log (d); it is red at the queue's first commit (2e8046f). The only survivor is (c), the attempt give-back at line 10019: equivalent in this scenario (the resumed attempt succeeds, so the attempts ceiling is never reached) and outside the test's claim; named so the owner can see it. Control test_for_window_keeps_waiting_for_the_5h_reset was not perturbed (it is the --for control, not the claim)."

@@ -1,0 +1,54 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-1
+verdict: proven
+reviewed_at: 2026-12-03T00:00:00-03:00
+base_commit: b78df2a
+head_commit: 2499a1c
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (_main, all_queues_launch)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_until_pending_dirty_tree_line.py (test-only, Path.resolve)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "The covering test runs the real `cepa run` as a subprocess; only the `claude` binary (far boundary) is a fake that records calls."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first: python3 tests/test_cepa_run_to_the_end.py at HEAD -> 'all ok'"
+        - "P1b flag renamed (--until-end) -> 9 FAIL, RED"
+        - "P2 flag moved out of the window group (ap.add_argument) -> 10 FAIL, RED"
+        - "P3 refusal without --dry-run removed -> 3 FAIL, RED"
+        - "P4 deadline no longer None with --to-the-end -> 7 FAIL, RED"
+        - "P5 window bar line printed even with no deadline -> 1 FAIL, RED"
+        - "P6 stops/time branch for no-deadline disabled -> 3 FAIL, RED"
+        - "P7b time-line text changed -> 1 FAIL, RED"
+        - "P8 header text 'no deadline' changed (both headers) -> 1 FAIL, RED"
+        - "P14 header text changed only in all_queues_launch (--all path) -> 1 FAIL, RED"
+        - "P9 stops-line text for no-deadline changed -> 1 FAIL, RED"
+        - "P10/P11 usage lines lose --to-the-end -> 1 FAIL each, RED"
+        - "P12 help example removed -> 1 FAIL, RED"
+        - "P1 (suffix 'x' on flag name) -> all ok: equivalent mutant, argparse prefix-matches --to-the-end; replaced by P1b"
+        - "P7 (prefix 'X:' on time text) -> all ok: equivalent mutant, the asserted substring is still present; replaced by P7b"
+        - "P13 argparse help DESCRIPTION wording of the flag changed -> all ok (SURVIVED): prose only, flag name and usage are asserted; not a behavior hunk, reported to the owner"
+        - "red at base: cepa-run restored to b78df2a, same test -> 13 FAIL, RED"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of common/bin/cepa-run was broken and turned python3 tests/test_cepa_run_to_the_end.py red (see L3); the help-description prose (P13) is not a behavior hunk"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "python3 common/bin/cepa-run a --to-the-end --for 1h --dry-run | --until 07:00 | --to-the-end=x | (no window flag) -> rc=2 each, refused by the window group"
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; base-version red check done anyway under L3 (13 FAIL)"
+routing_reason: "All 13 effective perturbations of the changed hunks of cepa-run go RED against the real-subprocess test; the test is RED against the base cepa-run (13 FAIL). Two equivalent mutants discarded and redone. One cosmetic survivor (P13: the help description wording of the flag) is surfaced to the owner, judged non-behavioral because the flag name, usage and example are asserted. The dirty-tree test fix is a test-only Path.resolve(), re-run: passes."

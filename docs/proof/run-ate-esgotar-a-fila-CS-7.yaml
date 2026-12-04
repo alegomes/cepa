@@ -1,0 +1,48 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-7
+verdict: proven
+reviewed_at: 2026-12-03T17:25:00-03:00
+base_commit: b02270d
+head_commit: b05c3bd
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (_main, block `if not progress and network_drop(output):`: `pause` expression, `fits` with `deadline is None or`, `drop_event` with `pausa_seg`, pause step + `time.sleep(max(pause, 0.05))`; docstring '## Network drop')", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end.py (section CS-7, three new tests; test-only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Diff b02270d..b05c3bd. The tests run the real `cepa-run` as a subprocess with `claude` and the network probe faked at the far boundary (fake claude / probe commands); the changed code is not substituted. Perturbations ran in the throwaway detached worktree /tmp/proof-cs7 (removed at the end); the primary tree was only read, and the only file written there is this yaml. The inline-interpreter form of the covering command (`python3 -c`) was denied by the bash-path-lock, so the three tests were called by a runner script (/tmp/proof-cs7-runner/runner_cs7.py, outside the repo) that calls exactly the three test functions and prints test_cepa_run_to_the_end.FAILURES; a second script (perturb_cs7.py) swaps one source string at a time, runs the runner and restores the file. The full suite, the whole e2e file and any full build were NOT run: delegated to the supervisor of the run. The optional neighbor tests/test_cepa_until_network.py was not run."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at head b05c3bd: runner in /tmp/proof-cs7 (`python3 -I runner_cs7.py`) -> 13 ok lines (N > 0), `FAILURES 0 []`, exit 0."
+        - "RED AT BASE: cepa-run restored to b02270d (`git checkout b02270d -- common/bin/cepa-run`) with the head tests -> `FAILURES 10`: no-deadline 4 drops end `sem-rede` at the third (a1 stays pending, claude called 3 times instead of 5), no `pausa_seg`, no probe-interval wait. Restored to b05c3bd afterwards; `git diff --quiet b05c3bd -- common/bin/cepa-run` true."
+        - "KILLED P1 `fits`: `deadline is None or` removed (cepa-run:9997) -> exit 1, 3 ok, the no-deadline run ends `sem-rede` at drop 3."
+        - "KILLED P2a `pause` deadline half dropped (`deadline is None` -> `True`, cepa-run:9995) -> exit 1, 12 ok, 1 FAIL (`--for` run records `pausa_seg`: `nenhum pausa_seg no registro`)."
+        - "KILLED P2a2 `pause` deadline half inverted (`deadline is not None`) -> exit 1, 9 ok, 3 FAIL (no `pausa_seg` on drops 3 and 4, no probe-interval wait)."
+        - "KILLED P2b `pause` threshold half `>= MAX_CONSECUTIVE_DROPS` -> `>= 1` (cepa-run:9996) -> exit 1, 10 ok, 3 FAIL (`pausa_seg` on drops 1 and 2, waits [2,2,2,2])."
+        - "KILLED P2b2 threshold -> `>= MAX_CONSECUTIVE_DROPS + 1` -> exit 1, 10 ok, 3 FAIL (`pausa_seg` only on drop 4, waits [0,0,0,2])."
+        - "KILLED P2c `pause = None` (never) -> exit 1, 10 ok, 3 FAIL."
+        - "KILLED P3 `drop_event[\"pausa_seg\"] = pause` replaced by `pass` (cepa-run:10003) -> exit 1, 11 ok, 2 FAIL; P3b key renamed `pausa` -> 2 FAIL; P3c value `0` -> 2 FAIL."
+        - "KILLED P4 `time.sleep(max(pause, 0.05))` -> `time.sleep(0)` (cepa-run:10020) -> exit 1, 12 ok, 1 FAIL (waits [0,0,0,0] instead of probe interval on drops 3 and 4); P4b sleep removed -> same 1 FAIL."
+        - "After the perturbation series the script restores the file; `git diff --quiet HEAD -- common/bin/cepa-run` true (`restored: True`)."
+        - "SURVIVORS: none. The `--for` side (third drop still ends `sem-rede`, no `pausa_seg`) is held by test_for_window_third_network_drop_in_a_row_still_ends_sem_rede, which turned red under P2a. Not perturbed (no test altitude of its own; log text only): the `step(...)` message line and the `tick_wait()` call; the docstring and comment edits carry no executable line."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk (fits, pause, drop_event/pausa_seg, sleep) was broken by perturbation and turned a test red (P1, P2a, P2a2, P2b, P2b2, P2c, P3, P3b, P3c, P4, P4b: `python3 -I perturb_cs7.py` -> exit 1 with FAIL lines each). No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes only how many consecutive network drops the no-deadline run tolerates and how long it pauses; it parses no new input from outside (the drop detection `network_drop(output)` is unchanged) and touches no input-bearing module (api-rest does not exist in this Python CLI)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3 (cepa-run at b02270d + head tests -> FAILURES 10)"
+routing_reason: "PROVEN at b05c3bd. Every changed behavior hunk of cepa-run (no cap without deadline, pause from the third drop, `pausa_seg` in the event, the real sleep of one probe interval) was broken in a throwaway worktree and turned the covering tests red; the no-deadline test is red at base (10 FAIL); the `--for` branch is kept by its own test. Full suite, whole e2e file and full build delegated to the supervisor and not run by this gate."

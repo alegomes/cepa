@@ -387,7 +387,7 @@ def build_digest(ledger, result_max):
     out.append(f"- fila: `{start.get('fila')}` · branch: `{start.get('branch')}`"
                f" · base: `{(start.get('base') or '')[:10]}`"
                f" · build: `{start.get('verify')}`")
-    out.append(f"- largada: {start.get('quando')} · prazo: {start.get('prazo')}"
+    out.append(f"- largada: {start.get('quando')} · prazo: {start.get('prazo') if start.get('prazo') is not None else 'sem prazo'}"
                f" · fim: {end.get('quando')} · motivo: `{end.get('motivo')}`")
     out.append(f"- detalhe do fim: {end.get('detalhe')}")
     counts = {k: v for k, v in end.items()

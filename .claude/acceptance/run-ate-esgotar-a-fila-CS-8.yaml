@@ -1,0 +1,48 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-8
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-8
+    text: "A tentativa que passa de `--item-ceiling` é morta, conta como falha do item e a run segue: fila `a` com 2 itens independentes; o `claude` falso dorme 60s no primeiro e fecha o segundo como `done`; `cepa run a --to-the-end --item-ceiling 0.05m --attempts-per-item 1` grava `item_end` do primeiro com `motivo_fim` igual a `teto-do-item`, deixa o primeiro `blocked` e o segundo `done`. (Decisões do spec: flag `--item-ceiling DURATION`, padrão 3h, válida só com `--to-the-end`; motivo de fim de tentativa novo `teto-do-item`.)"
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com fila `a` de 2 itens, `claude` falso que dorme 60s (num filho próprio, para provar a morte do grupo de processos) no primeiro e fecha o segundo `done`; leitura do queue.yaml, dos eventos item_end/run_end no registro, do arquivo de chamadas e da saída do `--dry-run` e do `--help`"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_item_ceiling_kills_the_attempt_and_the_run_goes_on (+ test_item_ceiling_kill_consumes_an_attempt, test_item_ceiling_default_is_3h_in_the_plan_and_the_flag_is_listed, e o controle test_for_window_ignores_item_ceiling)"
+      layer: "CLI de ponta a ponta via subprocess, com os argumentos exatos do teste vermelho do spec (0.05m, --attempts-per-item 1). Principal: rc 0, item_end do a1 com motivo_fim teto-do-item, a1 blocked e a2 done, claude chamado 2 vezes, run em menos de 40s (não esperou os 60s), nenhum sleep órfão (filho morto, pid conferido), run_end end-of-queue. Com 2 tentativas: a1 tentado duas vezes, ambas teto-do-item (a morte consome tentativa). Plano: padrão 3h no --dry-run sem prazo, 90m aparece como 1h30, `--help` lista a flag. Controle: com --for 1h e --item-ceiling 0.02m, o claude que passa do teto fecha a1 done e o item_end não traz teto-do-item nem folga (a flag é ignorada com prazo; a recusa é do CS-10)."
+      evidence: verified
+      run: |
+        python3 /tmp/acc-cs8/runner.py   (runner fora do repo: sys.path com tests, importa test_cepa_run_to_the_end, chama as 4 funções, imprime FAILURES)
+          ok  teto do item: sai com 0
+          ok  ...item_end do a1 com motivo_fim teto-do-item
+          ok  ...a1 blocked e a2 done
+          ok  ...o claude foi chamado 2 vezes
+          ok  ...a run nao esperou os 60s do claude
+          ok  ...o grupo de processos morreu (sem sleep orfao)
+          ok  ...run_end end-of-queue
+          ok  2 tentativas: a1 tentado duas vezes, ambas teto-do-item
+          ok  ...a1 blocked e a2 done
+          ok  ...nenhum sleep orfao
+          ok  plano sem prazo mostra o teto de 3h por tentativa
+          ok  ...e --item-ceiling 90m aparece como 1h30
+          ok  `cepa run --help` lista --item-ceiling
+          ok  --for com --item-ceiling: a1 vive alem do teto e fecha done
+          ok  ...item_end do a1 sem motivo_fim teto-do-item nem folga
+          FAILURES []   (23.8s total)
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 6e194db..c70c7dd (ab88bca teste vermelho, 5624fe0 implementação,
+  c70c7dd endurecimento dos testes). Mudou common/bin/cepa-run (flag
+  --item-ceiling com padrão 3h; sem prazo o limite da tentativa passa a ser o
+  teto, com prazo continua a folga; end_reason_of devolve teto-do-item; linha do
+  plano e texto de falha), docs/cepa-until.md e tests/test_cepa_run_to_the_end.py.
+  O comando é o launcher real chamado por subprocess, então o altitude cli é o
+  exercitado; a camada que o usuário toca (o binário) mudou no diff e é exercitada.
+  Fora do escopo por divisão do próprio spec: a recusa de --item-ceiling sem
+  --to-the-end é do CS-10 (aqui a run com prazo aceita e ignora a flag, coberto
+  pelo controle); --all --to-the-end é do CS-9. Não auditados: CS-9..CS-11.
+  Os testes usam check() que não levanta, então li as linhas ok/FAIL e o
+  FAILURES vazio. Execução em primeiro plano, só os 4 testes do CS-8; build
+  completo não rodado por instrução.

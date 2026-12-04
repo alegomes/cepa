@@ -49,7 +49,9 @@ def pending(root, *extra):
 
 
 def add_tree(root, tmp, run):
-    tree = Path(tmp) / f"wt-{run}"
+    # Resolved: git lists the worktree by its real path, and the temp dir may
+    # sit behind a symlink (macOS: /var -> /private/var).
+    tree = (Path(tmp) / f"wt-{run}").resolve()
     git(root, "worktree", "add", "-q", str(tree), f"until/{run}")
     return tree
 

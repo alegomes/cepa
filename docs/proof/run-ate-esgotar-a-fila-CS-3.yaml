@@ -1,0 +1,49 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-3
+verdict: proven
+reviewed_at: 2026-12-03T12:55:00-03:00
+base_commit: 9fb848f
+head_commit: 40031f6
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (_main: breakers_on + five gated sites + N/max suffix of the NO PROGRESS line)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end.py (test-only, three new tests)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Consolidated record of two passes. Pass 1 (2c59155) found two survivors on CS-3's own behavior (S1, S2: the red-build return path) and the tests then closed them. Pass 2 (40031f6) ran in a throwaway worktree (/tmp/proof-cs3-p2, removed at the end; primary tree untouched, branch untouched, nothing committed). Checked first: `git diff --quiet 2c59155 40031f6 -- common/bin/cepa-run` -> identical code; `git diff 2c59155 40031f6 --stat` -> only tests/test_cepa_run_to_the_end.py, 62 insertions, 0 deletions, so no assertion was removed or weakened (the diff is one new fixture BREAKS_BUILD_UNTIL_A5, two helpers and one new test). The covering test runs the real `cepa run` as a subprocess; only the `claude` binary (far boundary) is a fake. Every perturbation ran alone and sequentially, restoring common/bin/cepa-run from 40031f6 between runs. Line numbers are those of 40031f6 (same as 2c59155). All seven hunks CS-3 changed in common/bin/cepa-run (8989, 9914, 9921, 10075, 10077, 10096, 10143) were perturbed."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 40031f6: python3 tests/test_cepa_run_to_the_end.py -> rc=0, 'all ok', 0 FAIL (about 76s)"
+        - "KILLED S1 (pass 2, was a survivor in pass 1) line 9914 red-build return `disjuntor`, `breakers_on and` dropped -> rc=1, 5 FAIL (no-deadline run ends in `disjuntor` after 3 red returns, a2..a5 pending). Closed by test_no_deadline_red_returns_do_not_end_the_run_with_the_build_on"
+        - "KILLED S2 (pass 2, was a survivor in pass 1) line 9921 red-build return `fila-travada`, `breakers_on and` dropped -> rc=1, 5 FAIL (run ends in `fila-travada` with a1..a3 blocked, a4 and a5 pending). Closed by the same test"
+        - "KILLED S4 (redone) line 10077 single-queue `fila-travada` after the attempt, `breakers_on and` dropped -> rc=1, 3 FAIL"
+        - "KILLED S5 (redone) line 10143 `disjuntor` after no-progress attempts, `breakers_on and` dropped -> rc=1, 5 FAIL"
+        - "KILLED S6 (redone) line 8989 `breakers_on = True` forced -> rc=1, 13 FAIL"
+        - "KILLED S7 (redone) line 8989 `breakers_on = False` forced (the --for controls, including the new red-build ones) -> rc=1, 9 FAIL: 'controle --for 1h: termina em fila-travada', '... em disjuntor', 'controle --for 1h: a volta vermelha termina em disjuntor' and 'controle --for 1h --max-failures 99: termina em fila-travada' all end in end-of-queue, plus the 1/3 screen fraction with --for"
+        - "KILLED S8 (redone) line 10096 N/max suffix made unconditional (`if True`) -> rc=1, 1 FAIL ('a tela nao mostra a fracao N/max_failures')"
+        - "KILLED S9 (new, red-build path) line 9910 `consecutive_failures += 1` -> `+= 0` (the red return stops counting as a failure) -> rc=1, 1 FAIL ('controle --for 1h: a volta vermelha termina em disjuntor': ends in fila-travada instead)"
+        - "KILLED S10 (new, red-build path) line 9913 `streak.append(key)` -> `pass` (the last red return stops feeding the blocked streak) -> rc=1, 2 FAIL ('controle --for 1h --max-failures 99: termina em fila-travada': ends in end-of-queue, a4 blocked)"
+        - "SURVIVED (b) S3 line 10075 (`queue_left_the_run` after the attempt, `--all`) `breakers_on and` dropped -> rc=0, 'all ok', 0 FAIL. Class (b), classification kept from pass 1 and re-checked: `deadline` is None only when `a.to_the_end` (line 8304); `--all --to-the-end` outside --dry-run is refused at line 8293 (CS-9, 'the real run of every queue with no deadline is not built yet'); with --dry-run `--all` returns at line 8329 before the loop. So with `--all` the loop always has a deadline, `breakers_on` is always True there, and dropping it changes nothing observable. It becomes class (a) when CS-9 lifts the refusal; the test for it belongs to CS-9."
+        - "RED AT BASE (pass 1, 2c59155 tests; redone in pass 2 with the head tests): common/bin/cepa-run restored to 9fb848f inside the throwaway worktree, head tests -> rc=1, 12 FAIL (no-deadline runs end in fila-travada and disjuntor, a4 never runs; N/max shown; the red-build test fails: a1 blocked, a2..a5 pending)"
+        - "CLASSIFICATION of S1/S2 (pass 1): class (a), now closed. S10 and S9 were tried as further perturbations of CS-3's own red-build path; both go red through the --for controls. No other change CS-3 made to common/bin/cepa-run is left without a perturbation."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed CS-3 behavior hunk of common/bin/cepa-run (8989, 9914, 9921, 10077, 10096, 10143) was broken and turned python3 tests/test_cepa_run_to_the_end.py red (S1, S2, S4, S5, S6, S7, S8 at 40031f6). Line 10075 (S3) is class (b), listed in L3, not counted here. No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds no parser of outside input: it gates two existing breakers on whether a deadline exists and changes one screen line. No api-rest module in this CLI repo."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3: 9fb848f cepa-run with the head tests -> rc=1, 12 FAIL"
+routing_reason: "Second pass at 40031f6. The commit changes only the tests (62 insertions, cepa-run identical to 2c59155). The new red-build test closes S1 and S2: with `breakers_on and` dropped at 9914 or 9921 the suite is now RED (5 FAIL each). Green at head, S4..S8 stay red, two extra perturbations of the red-build path (S9 failure counter, S10 blocked streak) go red through the --for controls, and the head tests are red at base (12 FAIL). The only survivor is S3 (line 10075, `--all`), class (b): unreachable while `--all --to-the-end` is refused outside --dry-run (CS-9); reported by name so CS-9 owns its test."

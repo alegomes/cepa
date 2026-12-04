@@ -622,6 +622,94 @@ def test_model_limit_reads_the_model_name():
     check("sem limite", mod.model_limit(res("all good")) is None)
 
 
+# ── weekly_limit: one case per signal ──────────────────────────────────────
+
+def test_weekly_limit_signals():
+    import json
+    from datetime import timedelta
+    m = load_module()
+    now = datetime.now()
+    plain = "limit reached \u00b7 resets 9pm"
+
+    def event(status, kind):
+        return json.dumps({"type": "rate_limit_event", "rate_limit_info": {
+            "status": status, "rateLimitType": kind, "resetsAt": 1}})
+
+    def result(text):
+        return json.dumps({"type": "result", "subtype": "success",
+                           "is_error": False, "result": text})
+
+    check("reset 6h adiante, sem palavra nem data: semanal",
+          m.weekly_limit(plain, "9pm", now + timedelta(hours=6)) is True)
+    check("reset 1h adiante: não é semanal",
+          m.weekly_limit(plain, "9pm", now + timedelta(hours=1)) is False)
+    check("reset 4h59 adiante (fronteira): não é semanal",
+          m.weekly_limit(plain, "9pm", now + timedelta(hours=4, minutes=59)) is False)
+    check("palavra weekly sozinha: semanal",
+          m.weekly_limit("You've hit your weekly limit \u00b7 resets 4pm", "4pm",
+                         now + timedelta(hours=1)) is True)
+    check("reset com data sozinho: semanal",
+          m.weekly_limit("limit reached \u00b7 resets Nov 30, 4pm", "Nov 30, 4pm",
+                         None) is True)
+    check("limite sem reset nem palavra: não é semanal",
+          m.weekly_limit("You've hit your usage limit", None, None) is False)
+    soon = now + timedelta(hours=1)
+    check("rate_limit_event rejected seven_day: semanal",
+          m.weekly_limit(event("rejected", "seven_day"), None, soon) is True)
+    check("rate_limit_event rejected five_hour: não é semanal",
+          m.weekly_limit(event("rejected", "five_hour"), None, soon) is False)
+    check("rate_limit_event allowed seven_day: não é semanal",
+          m.weekly_limit(event("allowed", "seven_day"), None, soon) is False)
+    check("prosa com 'weekly' longe da frase de limite: não é semanal",
+          m.weekly_limit(result("the weekly report is done. limit reached \u00b7 resets 3pm"),
+                         "3pm", soon) is False)
+    check("palavra weekly ANTES da frase de limite: semanal",
+          m.weekly_limit("Weekly limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("7-day ANTES da frase de limite: semanal",
+          m.weekly_limit("7-day limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly na mesma linha, mas a mais de 24 caracteres da frase: não é semanal",
+          m.weekly_limit("weekly report saved to disk and then more words here "
+                         "limit reached \u00b7 resets 4pm", "4pm", soon) is False)
+    check("weekly summary antes de 'session limit': não é semanal",
+          m.weekly_limit("Your weekly summary is ready, you've hit your session limit "
+                         "\u00b7 resets 4pm", "4pm", soon) is False)
+    check("weekly sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("Weekly com \\r\\n e indenta\u00e7\u00e3o antes da frase de limite: semanal",
+          m.weekly_limit("Weekly\r\n  limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("7-day sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("7-day\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("seven-day sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("seven-day\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly: com dois-pontos e quebra de linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly:\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly \u2014 com travess\u00e3o e quebra de linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly \u2014\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly \u2013 com meia-risca e quebra de linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly \u2013\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("weekly - com h\u00edfen e quebra de linha antes da frase de limite: semanal",
+          m.weekly_limit("weekly -\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("Seven day (com espa\u00e7o) sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("Seven day\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("7 day (com espa\u00e7o) sozinho na linha antes da frase de limite: semanal",
+          m.weekly_limit("7 day\nlimit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("7 day (com espa\u00e7o) na mesma linha da frase de limite: semanal",
+          m.weekly_limit("7 day limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("seven day (com espa\u00e7o) na mesma linha da frase de limite: semanal",
+          m.weekly_limit("seven day limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    check("seven-day na mesma linha da frase de limite: semanal",
+          m.weekly_limit("seven-day limit reached \u00b7 resets 4pm", "4pm", soon) is True)
+    for form in ("seven day", "seven-day", "7 day", "7-day"):
+        check(f"'{form}' dentro da frase \"You've hit your ... limit\": semanal",
+              m.weekly_limit(f"You've hit your {form} limit \u00b7 resets 4pm", "4pm",
+                             soon) is True)
+    check("weekly na linha anterior mas n\u00e3o adjacente: n\u00e3o \u00e9 semanal",
+          m.weekly_limit("weekly report\nlimit reached \u00b7 resets 4pm", "4pm",
+                         soon) is False)
+    check("weekly. com fim de frase entre a palavra e a frase de limite: n\u00e3o \u00e9 semanal",
+          m.weekly_limit("weekly.\nlimit reached \u00b7 resets 4pm", "4pm", soon) is False)
+
+
 def main():
     print("cepa-until — cota de 5h da conta\n")
     for given_name, fn in sorted(globals().items()):

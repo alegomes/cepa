@@ -1,0 +1,48 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-11
+verdict: proven
+reviewed_at: 2026-12-04T09:00:00-03:00
+base_commit: 4bf5fbf
+head_commit: fac4ff3
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (new _deadline_phrase; its two call sites in _main: refusal for a live run of the same queue and refusal for a live --all run)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/_run_digest.py (build_digest line ~390: prints `sem prazo` when `prazo` is None)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end.py (three CS-11 functions plus, in the second pass, test_refusals_name_the_deadline_exactly_once; test-only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "docs/cepa-until.md (prose, no executable line)", module: docs, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Diff 4bf5fbf..fac4ff3 (f3d6810 red tests, b201060 fix, 068a48d dropped two changes no reader reaches, fac4ff3 test pinning the exact words after the pid). The tests run the real `cepa run` launcher and `cepa run digest` as subprocesses against a hand-written live run record with a real live pid; nothing changed is substituted (the only fake is the claude boundary, which a refusal never reaches). First pass used /tmp/proof-cs11-1 and /tmp/proof-cs11-2 (head 068a48d); second pass used the detached worktree /tmp/proof-cs11b-0 at fac4ff3, removed (`git worktree list` lists none of them). Each run called the four CS-11 functions by name in script mode, because check() only appends to FAILURES. The primary tree was only read; the only file written there is this yaml. The full suite, the whole tests/test_cepa_run_to_the_end.py (over 10 minutes) and any full build were NOT run: delegated to the supervisor."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "FIRST PASS GREEN at 068a48d: the three CS-11 functions by name -> 8 `ok` lines (N > 0), `FAILURES 0 []`."
+        - "FIRST PASS RED AT BASE, code only: `git checkout 4bf5fbf -- common/bin/cepa-run common/bin/_run_digest.py` with head tests -> `FAILURES 3` (no-deadline wording with stderr `deadline ?`; digest shows `prazo: None`; --all live run without deadline says `deadline ?`), each for the right reason. Four assertions stay ok at base, as they should (refusal exit 2, `pending` exit 0, the two with-a-deadline checks guard behavior the card must not change)."
+        - "FIRST PASS KILLED: _deadline_phrase (None guard removed, None -> 'deadline ?', wording changed, guard inverted, 'deadline ' prefix dropped, date format swapped); the same-queue call site (ignoring prazo, passing None, reverted to the fixed `deadline ?`); the --all site reverted to the fixed `deadline ?`; digest (reverted to `start.get('prazo')`, condition inverted, always `sem prazo`, wording changed)."
+        - "SECOND PASS GREEN at fac4ff3, unperturbed: the four functions (test_readers_accept_a_run_with_no_deadline, test_readers_still_show_the_deadline_of_a_run_with_one, test_all_refusal_names_a_live_all_run_with_no_deadline, test_refusals_name_the_deadline_exactly_once) -> 14 `ok` lines (N > 0), `FAILURES []`. The new test contributes six: same-queue and `_all` live run x prazo None / '2026-12-03T23:45:00' / 'not-a-date', each asserting the exact fragment after the pid (`pid N, no deadline).` / `pid N, deadline 03/12 23:45).` / `pid N, deadline ?).`, and `);` for the --all wording)."
+        - "SECOND PASS KILLED, survivor 1 (live --all run WITH a deadline loses its date), call site `end = _deadline_phrase(alive_all[\"prazo\"])` replaced by `end = \"no deadline\"` -> `FAILURES 2`: FAIL `recusa com run viva de `_all` e prazo '2026-12-03T23:45:00': sai 2 com 'pid N, deadline 03/12 23:45);'` (stderr `pid 87887, no deadline)`) and the `not-a-date` case. Replaced by `end = _deadline_phrase(None)` -> `FAILURES 2`, same two checks."
+        - "SECOND PASS KILLED, survivor 2 (unreadable-date branch): `return \"deadline ?\"` -> `return \"?\"` -> FAILURES 2 (`prazo 'not-a-date'` for the same-queue and the `_all` refusal); `-> return \"no deadline\"` -> FAILURES 2 (same two); `except ValueError` -> `except TypeError` (line-scoped to 7920-7935) -> FAILURES 2, the launcher dies with a Traceback in both `not-a-date` cases."
+        - "SECOND PASS KILLED, survivor 3 (doubled word at a call site): same-queue site printing `deadline {end}` (`pid N, deadline deadline 03/12 23:45` and `deadline no deadline`) -> FAILURES 3 (None, ISO date and `not-a-date` cases of `a`); --all site printing `deadline {end}` before `);` -> FAILURES 3 (the three `_all` cases)."
+        - "SECOND PASS, survivor 4 JUDGED EQUIVALENT, not a gap, by reading the writers. The only writers of `prazo` are common/bin/cepa-run:8873 (run_start event, read by the digest at _run_digest.py:390) and :8914 (save_state), both `None if deadline is None else deadline.isoformat()`: the value is either None or a non-empty ISO string. `if start.get('prazo')` (truthy) instead of `is not None` differs only for '' or 0, which no writer produces; the reader at cepa-run:7916 (`item_states.get(\"prazo\") or start.get(\"prazo\")`) already treats falsy as absent and is unchanged. Not mutated again: no reachable record tells the two apart."
+        - "Each mutant was one line (diff confirmed with `git diff --numstat` / `-U0`), applied with sed in the throwaway worktree, and reverted with `git checkout` before the next; the worktree was clean before removal."
+    # not run by this gate, delegated to the supervisor: tests/run-all.sh, the whole tests/test_cepa_run_to_the_end.py, any full build.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken by perturbation and turned a CS-11 test red, including the three first-pass survivors: --all site with a deadline (FAILURES 2), `deadline ?` branch and `except ValueError` (FAILURES 2 each), doubled word at either site (FAILURES 3 each). The one remaining mutant (digest truthiness) is equivalent, see L3. No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only changes how an already-parsed run record is printed (a null deadline is shown as words); it opens no new input and no input-bearing module (api-rest) exists in this Python CLI."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3 (code of 4bf5fbf + head tests -> FAILURES 3, each for the right reason)"
+routing_reason: "PROVEN at fac4ff3 after a second pass. The first pass left three real gaps (a live --all run with a deadline losing its date, the unreadable-date fallback, a doubled word at the call sites); the new test test_refusals_name_the_deadline_exactly_once pins the exact words after the pid in six cases and turns red for every variant of all three (each killed, FAILURES 2 or 3). The fourth survivor (digest truthiness instead of `is not None`) is equivalent: the only two writers of `prazo` store null or an ISO string. Red at base from the first pass still stands. Not run by this gate and delegated to the supervisor: the full suite, the whole tests/test_cepa_run_to_the_end.py and any full build."

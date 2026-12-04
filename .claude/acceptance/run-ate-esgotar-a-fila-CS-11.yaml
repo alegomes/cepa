@@ -1,0 +1,48 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-11
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-11
+    text: "os leitores do registro aceitam uma run sem prazo. Teste vermelho declarado: com um `*.estado.json` de run sem prazo (`prazo` nulo) em estado `rodando` e pid vivo na fila `a`: `cepa run a --for 1h` sai com 2 citando a run viva; `cepa run pending` sai com 0; `cepa run digest <run>.jsonl` imprime \"prazo: sem prazo\"."
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) nos três comandos do escopo: recusa de segunda largada (`a --for 1h`), `pending` e `digest <run>.jsonl`, sobre um registro `.estado.json` + `.jsonl` gravado em repo git temporário, com processo vivo real (pid) e `claude` falso só na fronteira"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_readers_accept_a_run_with_no_deadline (os três comandos) + test_readers_still_show_the_deadline_of_a_run_with_one (controle: com prazo segue igual) + test_all_refusal_names_a_live_all_run_with_no_deadline (recusa por run --all viva sem prazo)"
+      layer: "CLI de ponta a ponta via subprocess. (1) `cepa run a --for 1h` com run viva sem prazo: rc 2, claude não chamado, stderr 'already in progress', cita o pid e diz 'no deadline' (não 'deadline ?'); (2) `cepa run pending --repo`: rc 0, sem Traceback e sem 'None' no stdout; (3) `cepa run digest <ledger>`: rc 0, imprime 'prazo: sem prazo' e não 'prazo: None'. Controle com prazo: recusa mostra 'deadline 03/12 23:45' e o digest imprime a data ISO. Run --all viva sem prazo: recusa 2 com 'no deadline'. Vermelho comprovado em commit separado (f3d6810) antes da correção (b201060, aparada em 068a48d)."
+      evidence: verified
+      run: |
+        python3 -c "import sys; sys.path.insert(0,'tests'); import test_cepa_run_to_the_end as t; [getattr(t,n)() for n in (<as 3 funções CS-11>)]; print(t.FAILURES)"   (primeiro plano, 1.5s)
+          ok  sem prazo: `cepa run a --for 1h` sai com 2 e cita a run viva
+          ok  ...e diz em palavras que a run nao tem prazo
+          ok  sem prazo: `cepa run pending` sai com 0
+          ok  ...sem traceback nem 'None'
+          ok  sem prazo: `cepa run digest` imprime 'prazo: sem prazo'
+          ok  com prazo: recusa 2 com a data no formato de sempre
+          ok  com prazo: o digest imprime a data ISO
+          ok  run --all viva sem prazo: recusa 2 dizendo 'no deadline'
+          FAILURES []
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 4bf5fbf..HEAD (f3d6810 teste vermelho, b201060 correção, 068a48d aparo).
+  Mudou o que o usuário toca: common/bin/cepa-run (nova _deadline_phrase usada nas duas
+  recusas de largada) e common/bin/_run_digest.py (linha de largada do digest), mais
+  docs/cepa-until.md. Os três comandos são exercitados pelo launcher real.
+
+  Fato conhecido pesado, não aceito de fé: o spec diz que a recusa "falha em
+  datetime.fromisoformat" hoje. Conferi no código: o ValueError já era capturado, então
+  na base a recusa saía com 2 imprimindo "deadline ?" (e str(None) não vira data), `pending`
+  já saía com 0 e o digest imprimia "prazo: None". Ou seja, o vermelho de verdade na base é
+  o texto ("no deadline" / "sem prazo"), não um crash. O critério literal (recusa cita a run
+  viva com rc 2; pending rc 0; digest imprime "prazo: sem prazo") está demonstrado nos três
+  comandos na altitude CLI, e os asserts de texto (`no deadline`, `sem prazo`, sem 'None' e
+  sem 'deadline ?') é que travam a regressão. Observação: a parte `pending rc 0` do teste
+  passa também na base (não há leitura de prazo nesse caminho com pid vivo); ela
+  demonstra o critério mas não é a que distingue antes/depois. Não é lacuna, só registro.
+  O leitor em cepa-run ~7826 (fromisoformat de start.prazo, ramo sem pid) captura
+  ValueError e foi deixado de fora pelo aparo 068a48d por ser inalcançável para uma run
+  sem prazo; não é um dos três leitores do escopo (spec linha 25).
+  Testes usam check() que não levanta; li as linhas ok e FAILURES vazio. Só as 3 funções
+  CS-11 rodadas; suíte completa e arquivo inteiro não rodados por instrução.

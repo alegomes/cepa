@@ -1,0 +1,38 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-1
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-1
+    text: "`cepa run <fila> --to-the-end --dry-run` imprime o plano de uma run sem prazo e sai com 0; lançar sem nenhuma das três flags de janela continua recusado."
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com fila `a` (1 item pronto) e `claude` falso que registra qualquer chamada"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py (test_to_the_end_dry_run_prints_plan_with_no_deadline, test_none_of_the_three_is_refused, test_help_lists_the_flag)"
+      layer: "CLI de ponta a ponta via subprocess: returncode, stdout/stderr, ausência de chamada ao claude, de branch until/* e de ledger"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_run_to_the_end.py
+          ok  --to-the-end --dry-run sai com 0
+          ok  ...diz 'no deadline'
+          ok  ...não chama o claude / não cria branch until/* / não cria ledger
+          ok  sem nenhuma das três flags sai com 2
+          ok  `cepa run --help` lista --to-the-end
+          ... 30 checagens 'ok', 'all ok' (nenhuma falha)
+        python3 tests/test_cepa_until_pending_dirty_tree_line.py
+          ✓ tudo passou
+    verdict: complete
+    gap: null
+
+notes: |
+  Cobertura além do declarado: --to-the-end com --for sai 2; --to-the-end sem
+  --dry-run sai 2 (a run sem prazo em si ainda não existe, é CS-2); --all
+  --to-the-end --dry-run sai 0; --for 1h segue idêntico (sem 'no deadline',
+  com disjuntor e reserva); plano sem prazo omite disjuntor/reserva/linha window.
+  Contagem: 30 linhas 'ok' (N > 0), contadas na execução.
+  Observação: "lançar sem nenhuma das três flags" é demonstrado com
+  `cepa run a --dry-run` (o teste declarado); o lançamento real sem flags não
+  tem teste próprio nesta suíte, mas passa pelo mesmo grupo exclusivo de argparse.
+  Terceiro arquivo do diff (tests/test_cepa_until_pending_dirty_tree_line.py,
+  correção /var vs /private/var) foi executado e passa; não é critério do CS-1.
+  Build completo (tests/run-all.sh) não foi rodado por instrução; é do supervisor.

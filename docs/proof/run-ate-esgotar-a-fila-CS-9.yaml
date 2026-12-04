@@ -1,0 +1,54 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-9
+verdict: proven
+reviewed_at: 2026-12-03T21:10:00-03:00
+base_commit: daf910f
+head_commit: 2c9c065
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (_main: refusal `if a.to_the_end and a.all_queues and not a.dry: ... return 2` deleted; usage, --all and --to-the-end help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end.py (three new tests replace the 'still refused' test; test-only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "docs/cepa-until.md (one paragraph; no executable line)", module: docs, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Diff daf910f..2c9c065 (59b33f3 red tests, 2c9c065 implementation). The tests run the real `cepa-run` as a subprocess with `claude` faked at the far boundary (a shell fake); the changed code is not substituted. The production diff is a deletion, so load-bearing was proven two ways: re-inserting the deleted refusal, and perturbing the existing --all + no-deadline behavior the new tests claim to pin. All perturbations ran in the throwaway detached worktree /tmp/proof-cs9 (removed at the end; `git worktree list` no longer lists it). Runner scripts lived inside that worktree (_proof/runner.py calls the three CS-9 test functions by name, or the ones named in argv, and prints FAILURES; perturb_all.py / perturb_528.py / perturb_x.py swap one source string, run the runner and restore; base.py runs the head tests against cepa-run at daf910f). The primary tree was only read; the only file written there is this yaml. The full suite (tests/run-all.sh), the whole tests/test_cepa_run_to_the_end.py (over 10 minutes) and any full build were NOT run: delegated to the supervisor of the unattended run. The live `cepa-run lotes-de-faturamento-c2` process was not touched."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at head: `python3 -I _proof/runner.py` (the three CS-9 tests) -> 15 `ok` lines (N > 0), `FAILURES 0 []`, exit 0, 15s."
+        - "RED AT BASE: cepa-run at daf910f with the head tests (base.py) -> rc 1, `FAILURES 12`; first FAIL `--all --to-the-end sai com 0  rc=2 cepa-run: `--all --to-the-end` runs only with --dry-run for now ... (spec run-ate-esgotar-a-fila, CS-9)` (the refusal, the right reason), then a1/b1 stay pending, zero claude calls, no run_start/run_end. The third test (--all --for 1h keeps a deadline) is green at base as expected: it guards behavior the card must not change."
+        - "KILLED R0 (refusal re-inserted before `repo = Path(a.repo).resolve()`) -> exit 1, 2 ok, 13 FAIL (rc=2 refused, a1/b1 pending, ...)."
+        - "KILLED B1 (`breakers_on = True`, always) -> exit 1, FAIL `a1..a3 blocked (nenhum ficou pending)` {a1: blocked, a2: blocked, a3: pending}: queue `a` left the run at --max-blocked 2."
+        - "KILLED B3 (guard `breakers_on and` dropped on the per-queue --max-blocked exit, normal path `len(streak) >= a.max_blocked and a.all_queues`) -> exit 1, same FAIL (a3 pending)."
+        - "KILLED B4 (guard dropped on the single-queue `fila-travada` elif) -> exit 1, 4 FAIL: a3 pending, b1 pending, run_end motivo fila-travada instead of end-of-queue."
+        - "KILLED D1 (`deadline = now + 1h` when --to-the-end) -> exit 1, FAIL run_start prazo not null, FAIL 'no deadline' panel, FAIL a1..a3 blocked."
+        - "KILLED D2 (run_start loses `sem_prazo: true`) -> exit 1, FAIL `run_start: prazo nulo e sem_prazo verdadeiro`."
+        - "KILLED D3 (run_start `prazo` always an ISO time) -> exit 1, same FAIL."
+        - "KILLED D4 (`sem_prazo: true` also with a deadline) -> exit 1, FAIL in test_all_for_window_still_runs_with_a_deadline (`...prazo nao nulo e sem a chave sem_prazo`). The third test is load-bearing for the --for side."
+        - "KILLED E2 (`end_reason` replaced by `disjuntor`) -> exit 1, FAIL `um run_end, motivo end-of-queue` and `run_end end-of-queue`."
+        - "KILLED S1 (a second stray `until/<run>-extra` branch created at run start) -> exit 1, FAIL `uma so branch until/<run>` ['until/..-2105', 'until/..-2105-extra']. Note: this proves the single-branch assertion can fail; the `both commits on that branch` assertion (`a:a1`, `b:b1` in `git log HEAD..branch`) was not separately perturbed."
+        - "KILLED B2 (guard dropped on the red-return `fila-travada` exit, back_now path, line ~9983) and B5 (guard dropped on the red-return `disjuntor`, line ~9976): SURVIVED the three CS-9 tests (exit 0, 15 ok; those tests use --no-verify, so no red return happens), but both are KILLED by the pre-existing CS-3 test test_no_deadline_red_returns_do_not_end_the_run_with_the_build_on (green unperturbed, `FAILURES 0`; B2 exit 1 with 5 FAIL, motivo fila-travada; B5 exit 1 with 5 FAIL, motivo disjuntor). B6 (guard dropped on the no-progress `disjuntor`, line ~10234) KILLED by the pre-existing test_no_deadline_failures_in_a_row_do_not_end_the_run (exit 1, 5 ok, FAIL run_end disjuntor)."
+        - "SURVIVED, judged not an executable-behavior gap: E1 (`or \"end-of-queue\"` fallback changed to `fila-travada`) -> exit 0. In an --all run the stop object always carries `reason: end-of-queue` (line ~924), so the fallback is unreachable on this path: equivalent mutant here. H1 (the run header text `no deadline` -> `no limit` in the real-run header, line ~8560) -> exit 0: another printed line (the final panel) still holds 'no deadline', so the test's substring check cannot tell; display text only, no behavior."
+        - "Residual, not a survivor: in an `--all` + no-deadline run the red-return path (a build that goes red, `--verify` on) is not pinned by a CS-9 test; the guard there is the same boolean `breakers_on` whose value on this run is pinned (B1, D1) and whose red-return use is pinned single-queue by the CS-3 test above."
+        - "After every perturbation the file was restored (`restored True` printed by each script)."
+    # not run by this gate, delegated to the supervisor: tests/run-all.sh, the whole tests/test_cepa_run_to_the_end.py, any full build.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "the only production hunk is a deletion plus help text; the deletion was re-inserted (R0 -> exit 1) and the executable behavior it unblocks was broken at the breaker guards (B1, B3, B4), the deadline (D1, D2, D3, D4), the end reason (E2) and the single branch (S1), each turning a CS-9 test red. B2/B5/B6 sit on paths the CS-9 tests do not drive (red return, no-progress failures) and are killed by their pre-existing tests (run by name, not the whole file). No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only removes a refusal for a flag combination that already parses (`--all` and `--to-the-end` were both accepted with --dry-run); it adds no parsed input and no input-bearing module (api-rest) exists in this Python CLI."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done anyway under L3 (cepa-run at daf910f + head tests -> FAILURES 12, first FAIL the CS-9 refusal, rc=2)"
+routing_reason: "PROVEN at 2c9c065. The head tests are red at base for the right reason (the deleted refusal, rc=2), and re-inserting it turns them red again. The behavior the card claims (every queue, no deadline, one until/<run> branch, end-of-queue) is load-bearing: breaking the per-queue --max-blocked guard, the deadline, the run_start fields, the end reason or the single branch each turns a CS-9 test red. Two guards on the red-return path survive the CS-9 tests but are killed by the pre-existing CS-3 test, and two mutants (E1 equivalent, H1 header text) have no observable behavior. Not run by this gate and delegated to the supervisor of the run: the full suite, the whole tests/test_cepa_run_to_the_end.py (over 10 minutes) and any full build."

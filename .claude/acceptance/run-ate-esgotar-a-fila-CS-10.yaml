@@ -1,0 +1,33 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-10
+status: complete
+audited_at: 2026-12-03T00:00:00-03:00
+criteria:
+  - id: CS-10
+    text: "flags que só fazem sentido com prazo ou que religam disjuntor são recusadas junto de `--to-the-end`, e `--item-ceiling` é recusada sem ela. Teste vermelho declarado: `cepa run a --to-the-end` combinado com cada uma de `--for 1h`, `--slack 30m`, `--min-reserve 10m`, `--max-failures 3` e `--max-blocked 3` sai com 2 e a mensagem cita a flag recusada; `cepa run a --for 1h --item-ceiling 1h` sai com 2 citando `--item-ceiling`."
+    altitude: cli
+    surface: "binário `cepa run` (launcher real, subprocess) em repo git temporário com fila `a` de 1 item e `claude` falso só na fronteira; leitura de returncode, stderr, chamadas do claude, branches until/* e ledgers"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_to_the_end_refuses_deadline_and_breaker_flags (--slack, --min-reserve, --max-failures, --max-blocked, e os apelidos pt-BR) + test_to_the_end_with_for_names_both_flags (--for) + test_item_ceiling_is_refused_with_a_deadline e test_for_window_refuses_item_ceiling (--for 1h --item-ceiling)"
+      layer: "CLI de ponta a ponta via subprocess (allt._run chama o launcher). As seis combinações declaradas: (1) --to-the-end --for 1h: rc 2, stderr cita --for e --to-the-end; (2) --slack 30m; (3) --min-reserve 10m; (4) --max-failures 3; (5) --max-blocked 3: cada uma rc 2, stderr cita a flag recusada e --to-the-end, mensagem 'does not go with' (não a do argparse), sem chamar o claude, sem branch until/*, sem ledger; (6) --for 1h --item-ceiling 1h: rc 2 citando --item-ceiling e --for. Extras: apelidos pt-BR, --until, --dry-run, --all, flag com valor igual ao default (--max-failures 3), e o controle de que --for com slack/min-reserve/max-failures/max-blocked e --to-the-end --item-ceiling 1h seguem saindo com 0. Vermelho comprovado: 7a9087e commitado antes da implementação 9cde1d4."
+      evidence: verified
+      run: |
+        python3 /tmp/acc-cs10-runner.py   (runner fora do repo: importa test_cepa_run_to_the_end e chama 7 funções; primeiro plano)
+          ok  linhas 'sai com 2' + 'a mensagem cita <flag>' + 'cita --to-the-end' para --slack/--folga, --min-reserve/--reserva-minima, --max-failures/--max-falhas, --max-blocked/--max-travados
+          ok  --to-the-end --for: sai com 2; a mensagem cita --for e --to-the-end
+          ok  --for/--until --item-ceiling (com e sem --dry-run, e com --all): sai com 2 citando --item-ceiling
+          ok  --for com --item-ceiling sai com 2 citando a flag; a1 segue pending e claude não chamado
+          ok  controles: --for com as quatro flags sai 0; --to-the-end --item-ceiling 1h sai 0
+          FAILURES []   (4.7s total)
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 6453a98..9cde1d4 (7a9087e testes vermelhos, 9cde1d4 implementação).
+  Mudou common/bin/cepa-run: defaults das cinco flags viraram None para detectar
+  "flag passada" mesmo com valor igual ao default, checagem de recusa antes de
+  aplicar os defaults reais; help e exit codes atualizados; docs/cepa-until.md.
+  O binário que o usuário toca mudou e é exercitado pelo subprocesso real.
+  Testes usam check() que não levanta; li as linhas ok e o FAILURES vazio (nenhuma
+  linha FAIL). Só as 7 funções do CS-10 rodadas; suíte completa e o arquivo inteiro
+  não rodados por instrução. Não auditado: CS-11.
