@@ -33,6 +33,11 @@ What these tests charge:
     command changes; `--detail` with no number lists by name the things that
     wait on the owner and did not become an option; `--detail 11` on a 3-option
     menu exits with an error saying how many options there are;
+  - CS-9: the dropped-items option prints
+    `cepa queue write <queue>-retomada --from-dropped <queue>`; running that
+    printed command (live or archived source queue) writes the new queue, and
+    `show` gives each item the why "proposta do agente, aceita pelo dono em
+    <today>";
   - nothing in the repo changes after the call.
 """
 
@@ -268,9 +273,9 @@ def test_commands_and_filters(base):
           by.get("meta", {}).get("command") == '/common:spec "PoC web da '
           'leitura de guias, começando pela tela de upload"',
           repr(by.get("meta")))
-    check("comando dos descartados é /common:queue <fila>-retomada",
-          by.get("descartados", {}).get("command") == "/common:queue "
-                                                      "kairos-retomada",
+    check("CS-9: comando dos descartados é o write --from-dropped pronto",
+          by.get("descartados", {}).get("command") == "cepa queue write "
+          "kairos-retomada --from-dropped kairos",
           repr(by.get("descartados")))
     check("BACKLOG.md com 2 entradas é a última opção, com a contagem",
           opts[-1]["source"] == "backlog" and "2 entrada" in opts[-1]["why"]
@@ -298,6 +303,54 @@ def test_commands_and_filters(base):
     opts, r = options(quiet)
     check("última fila sem descartados e BACKLOG sem entradas não viram opção",
           opts == [], repr(opts) + r.stderr)
+
+
+def run_printed(d, command):
+    """Runs a menu command the way the owner would type it: `cepa queue X`
+    is `common/bin/cepa-queue X` (the `cepa` wrapper only routes)."""
+    words = command.split()
+    if words[:2] != ["cepa", "queue"]:
+        return subprocess.CompletedProcess(words, 99, "",
+                                           f"não é um comando cepa queue: {command}")
+    return run(d, *words[2:], "--repo", ".")
+
+
+def test_cs9_dropped_option_runs(base):
+    from datetime import date
+    today = date.today().isoformat()
+    for label, archived in (("viva", False), ("arquivada", True)):
+        d = git_repo(base, f"cs9-{label}")
+        drop = dict(item("K-2", "dropped"), title="Peça descartada",
+                    why="porque sim", evidence="saiu do escopo")
+        plan = {"schema_version": 2, "mode": "single-track", "queue": "kairos",
+                "source": "manual",
+                "items": [item("K-1", "done"), drop, item("K-3", "dropped")]}
+        rel = (".claude/queues/_archive/kairos/queue.yaml" if archived
+               else ".claude/queues/kairos/queue.yaml")
+        write(d, rel, yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
+        opts, r = options(d)
+        opt = next((o for o in opts or [] if o["source"] == "descartados"), None)
+        check(f"CS-9 ({label}): a opção dos descartados existe", opt is not None,
+              repr(opts) + r.stderr)
+        if opt is None:
+            continue
+        check(f"CS-9 ({label}): o comando impresso é o write --from-dropped",
+              opt["command"] == "cepa queue write kairos-retomada "
+                                "--from-dropped kairos", opt["command"])
+        before = (d / rel).read_bytes()
+        w = run_printed(d, opt["command"])
+        check(f"CS-9 ({label}): rodar o comando impresso sai 0",
+              w.returncode == 0, w.stdout + w.stderr)
+        check(f"CS-9 ({label}): a fila de origem não mudou",
+              (d / rel).read_bytes() == before)
+        for ident in ("K-2", "K-3"):
+            s = run(d, "show", "kairos-retomada", ident, "--repo", ".")
+            check(f"CS-9 ({label}): show {ident} diz que é proposta aceita hoje",
+                  s.returncode == 0 and "proposta do agente, aceita pelo dono "
+                  f"em {today}" in s.stdout, s.stdout + s.stderr)
+        k1 = run(d, "show", "kairos-retomada", "K-1", "--repo", ".")
+        check(f"CS-9 ({label}): o item done não veio", k1.returncode != 0,
+              k1.stdout)
 
 
 QUESTION = "O que você quer ver funcionando aqui?"
@@ -836,6 +889,7 @@ def main():
         test_cs6_many_ready_queues(base)
         test_cs7_no_source(base)
         test_cs8_detail(base)
+        test_cs9_dropped_option_runs(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
         return 1

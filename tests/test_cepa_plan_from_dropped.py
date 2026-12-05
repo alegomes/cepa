@@ -202,6 +202,11 @@ def test_refusals(base):
     check("fila de origem ilegível: recusa, sai 2, nada gravado",
           r.returncode == 2 and not qfile(d, "kairos-retomada").exists(),
           f"{r.returncode} {r.stderr}")
+    check("fila de origem ilegível: o erro diz que está ilegível, nomeia o "
+          "arquivo e diz que nada foi gravado",
+          "está ilegível" in r.stderr
+          and str(Path(".claude") / "queues" / "kairos" / "queue.yaml") in r.stderr
+          and "nada foi gravado" in r.stderr, r.stderr)
 
     nodrop = OLD.replace("status: dropped", "status: pending")
     d = repo_with_queue(base, "r4", text=nodrop)
