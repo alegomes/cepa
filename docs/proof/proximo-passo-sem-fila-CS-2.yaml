@@ -1,0 +1,40 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-2
+verdict: proven
+reviewed_at: 2026-12-05T14:10:00-03:00
+base_commit: 4738f75f
+head_commit: 919365d06244b3b2de5de217a726871314a183bb
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (_all_single_track, _propose_epic, _propose_spec, _propose_meta, _propose_dropped, _propose_backlog, propose_options, cmd_propose, parser/dispatch)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Re-proof at head 919365d0 (production code unchanged since 740f1408; only the test gained a case). Detached worktree /tmp/proof-cs2c; unperturbed: python3 tests/test_cepa_queue_propose.py -> 'todos ok' rc=0."
+        - "FORMER SURVIVOR NOW KILLED: removing 'd.name not in names' in _all_single_track -> rc=1, '1 falha(s)', FAIL 'fila ativa esconde a arquivada de mesmo nome' (the archived kairos queue reappeared as a 'descartados' option)."
+        - "Re-sampled earlier killed mutants, one at a time, each rc=1 '1 falha(s)': mode filter in _all_single_track (line 6473) removed; '(recomendado)' mark removed (cmd_propose); 'comando:' text line renamed to 'cmd:'."
+        - "Earlier round (16f12828, 29 perturbations) kept: KILLED epic unready skip, state filter, cycle in command; spec status check, cited skip, command, underscore skip; meta date and command; dropped empty guard, -retomada command, last-queue choice, status filter; _propose_backlog whole, '## ' regex, empty-count guard, command, source order; 'nenhum candidato' message; recommended flag and numbering; json key; archived queues not read at all."
+        - "SURVIVED (equivalent, no gap): archived_queue_file(...).is_file() check in _all_single_track; read_plan on a missing file returns an error and the entry is skipped anyway."
+        - "SURVIVED (equivalent, no gap): --json renamed to --jsonx; argparse accepts the --json prefix."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was perturbed and turned python3 tests/test_cepa_queue_propose.py red (rc=1), including the former survivor 'd.name not in names'; two survivors are equivalent mutants"
+  l4_adversarial_input:
+    status: n/a
+    reason: "propose is read only and takes only --repo and --json; the diff opens no parsing of outside input beyond files already read by existing readers; no changed class is in api-rest."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug; red-at-base checked anyway: 4738f75f common/bin/cepa-queue with the head test -> python3 tests/test_cepa_queue_propose.py -> '5 falha(s)' rc=1 (subcommand propose absent); at 919365d0 -> 'todos ok' rc=0"
+routing_reason: "The one real survivor from the previous pass (a live queue hides an archived queue of the same name) is now killed by the case added in 919365d0. Sampled earlier kills still die, the test is RED at base and GREEN at head. Remaining survivors are equivalent mutants. No double substitutes the changed code (subprocess runs the real CLI)."
