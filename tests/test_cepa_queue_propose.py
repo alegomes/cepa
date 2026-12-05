@@ -766,6 +766,55 @@ def test_cs8_detail(base):
     check("CS-8: nenhum arquivo do repositório mudou depois das chamadas",
           snapshot(d) == before)
 
+    r = run(d, "propose", "--repo", ".", "--detail", "2")
+    check("CS-8: o detalhe abre com o número e o rótulo da opção",
+          r.stdout.startswith(f"opção 2: {two['label']}"), r.stdout)
+    r = run(d, "propose", "--repo", ".", "--detail", "11")
+    check("CS-8: o erro diz o intervalo válido (1 a 3)",
+          "(1 a 3)" in r.stderr, r.stderr)
+    jl = run(d, "propose", "--repo", ".", "--detail", "--json", "--board",
+             str(board))
+    named = json.loads(jl.stdout) if jl.returncode == 0 else {}
+    check("CS-8: --detail --json devolve as pendências e os cards pelo nome",
+          [(x.get("queue"), x.get("id")) for x in named.get("routes", [])]
+          == [("obra", "OBRA-1")] and named.get("loose_cards") == ["SOLTO-7"],
+          jl.stdout + jl.stderr)
+    bad = run(d, "propose", "--repo", ".", "--detail", "--board",
+              ".scratch/nao-existe.json")
+    check("CS-8: --detail com --board ilegível sai 2 e diz o arquivo",
+          bad.returncode == 2 and "nao-existe.json" in bad.stderr,
+          f"{bad.returncode} {bad.stderr}")
+
+    # the other four sources: run-all, owner route, Epic cycle, BACKLOG.md
+    o4 = git_repo(base, "cs8-other-sources")
+    queue(o4, "obra", [item("O-1", "pending")])
+    queue(o4, "contratos", [item("C-1", "pending")])
+    stuck = item("E-1", "pending")
+    stuck["human_pending"] = "validar à mão a tela E"
+    queue(o4, "espera", [stuck])
+    write(o4, "docs/epics/contratos.md", EPIC.format(status="pronta"))
+    queue(o4, "contratos-c1", [item("C1-1", "done")],
+          source="docs/epics/contratos.md, ciclo 1")
+    write(o4, "BACKLOG.md", "# Backlog\n\n## ideia\n\ntexto\n")
+    before4 = snapshot(o4)
+    opts4, r = options(o4)
+    srcs = [o["source"] for o in (opts4 or [])]
+    check("CS-8: o segundo menu tem rodar, pendência, Epic e BACKLOG",
+          srcs == ["rodar", "pendencia", "epic", "backlog"],
+          repr(srcs) + r.stderr)
+    want = {"rodar": ("obra", "contratos", "until/", "sem merge"),
+            "pendencia": (".claude/queues/espera/queue.yaml", "commita"),
+            "epic": (".claude/queues/contratos-c2/queue.yaml",),
+            "backlog": (".claude/queues/", "BACKLOG.md")}
+    for n, src in enumerate(srcs, 1):
+        jj = run(o4, "propose", "--repo", ".", "--detail", str(n), "--json")
+        ch = json.loads(jj.stdout).get("changes", "") if jj.returncode == 0 \
+            else ""
+        check(f"CS-8: o que altera a opção {src} nomeia o que ela toca",
+              all(w in ch for w in want.get(src, ("?",))), repr(ch))
+    check("CS-8: nenhum arquivo mudou no segundo repositório",
+          snapshot(o4) == before4)
+
     empty = git_repo(base, "cs8-empty")
     r = run(empty, "propose", "--repo", ".", "--detail", "1")
     check("CS-8: sem opção nenhuma, --detail 1 sai 2 e diz 0 opções",
