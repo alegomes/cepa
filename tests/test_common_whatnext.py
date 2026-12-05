@@ -89,12 +89,25 @@ def test_owner_answers():
           "rodar um comando redigido pelo agente contorna o menu")
     check("`<n>r` roda na própria sessão",
           has("`<n>r`", "this same session"))
+    check("um `cepa run` escolhido com `<n>r` começa em segundo plano",
+          has("`cepa run`", "start it in the background"),
+          "o run leva horas; em primeiro plano a sessão fica presa")
+    check("o detalhe diz o comando exato e o que ele altera",
+          has("`<n>d`", "exact command", "what that command changes"),
+          "CS-8: o dono decide o `<n>r` sabendo o que muda")
+    check("`d` sem número lista o que espera o dono e não virou opção",
+          has("`d` without a number", "`cepa queue propose --detail`",
+              "waits for the owner", "did not become an option"),
+          "CS-8: `--detail` sem número é a lista do que ficou fora do menu")
     check("`<n>d` mostra o detalhe",
           has("`<n>d`", "shows the detail", "cepa queue propose --detail <n>"))
     check("`<n>` sozinho também mostra o detalhe, não roda",
           has("`<n>`", "alone", "detail", "does not run")
           or has("`<n>`", "alone", "detail", "never runs"),
           "um número digitado por engano não pode iniciar um cepa run de horas")
+    check("número sozinho nunca inicia um run de horas",
+          has("`<n>` alone", "never starts a run"),
+          "o porquê da regra precisa ficar escrito ao lado dela")
     check("`0` faz a pergunta e a resposta abre /common:spec",
           has('"O que você quer ver funcionando aqui?"', "`0`", "/common:spec"),
           "a pergunta é o contrato do CS-7 e da opção Outra coisa")
@@ -106,6 +119,17 @@ def test_nothing_runs_before_the_owner():
     check("nada é executado antes de um `<n>r` do dono",
           has("nothing is executed before", "`<n>r`", "owner"),
           "só o `<n>r` do dono executa")
+    check("o comando nunca grava fila, intenção nem arquivo",
+          has("never writes the queue", "session intent", "any file"),
+          "Q13: quem grava é o comando que o `<n>r` roda")
+    check("a fila que nasce de um run é gravada pelo comando rodado",
+          has("written by the command that `<n>r` runs"))
+    check("nunca edita a saída do propose",
+          has("never edits the output of `cepa queue propose`"),
+          "o menu é do código")
+    check("nunca escolhe a opção pelo dono",
+          has("never picks an option for the owner"),
+          "o dono vetou a escolha do agente")
 
 
 def main():

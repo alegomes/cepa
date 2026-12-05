@@ -47,9 +47,6 @@ indicates the next step.
 - `d` without a number shows `cepa queue propose --detail`, the list of what
   waits for the owner and did not become an option.
 
-An answer that is none of these is not an order: ask again, do not guess an
-option.
-
 ## Constraints
 
 - Nothing is executed before an `<n>r` from the owner: not the menu, not the
