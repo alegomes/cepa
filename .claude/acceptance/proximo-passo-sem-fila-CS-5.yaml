@@ -1,0 +1,29 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-5
+status: complete
+audited_at: 2026-12-05T00:00:00-03:00
+scope_note: "CS-5 de docs/spec/proximo-passo-sem-fila.md, commits fff1a9ce (teste vermelho) e df22b014 (_stuck_routes em common/bin/cepa-queue; fixture do CS-3 moveu suas 3 pendências para itens concluídos). `cepa plan` é shim que faz exec em common/bin/cepa-queue; o subcomando é `cepa queue propose` (decisão registrada no CS-1). Depois da auditoria, 9de6b7bc e 897ad323 só acrescentaram casos de teste (tarefa em item concluído dentro de fila travada; ciclo em blocked_by) e dois ajustes sem mudança de critério."
+criteria:
+  - id: CS-5
+    text: "fila em que tudo o que sobra espera o dono põe na opção 1 a pendência que destrava mais itens. Red test: numa fila com 4 itens `pending`, em que a pendência do item A bloqueia 2 itens e a do item B bloqueia 1, a opção 1 de `cepa plan propose` é a pergunta fechada da pendência de A e a opção 2 é a de B; empate se resolve pela ordem da fila."
+    altitude: cli
+    surface: "subprocess de common/bin/cepa-queue propose --repo . (texto e --json) em repo git descartável com fila de itens pending/blocked"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs5_stuck_queue"
+      layer: "subprocess da CLI real"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py
+          ok  CS-5: a opção 1 é a pergunta fechada da pendência de A
+          ok  CS-5: a opção 2 é a pergunta fechada da pendência de B
+          ok  CS-5: o JSON diz quantos itens cada pendência destrava, e quais
+          ok  CS-5: empate se resolve pela ordem da fila (C antes de E), e item travado também é pendência
+          ok  CS-5: fila com item pronto não está travada no dono: a pendência fica só na contagem
+          ok  CS-5: tarefa que sobrou em item concluído não destrava nada e fica só na contagem
+          (12 verificações CS-5 ok) todos ok
+    verdict: complete
+    gap: null
+notes:
+  - "Interpretação da contagem: o teste conta o próprio item mais os dependentes diretos e indiretos (A destrava A,A1,A2 = 3; B destrava só B = 1). A redação do critério diz 'A bloqueia 2, B bloqueia 1'; a ordem resultante (A antes de B) é a mesma sob qualquer das leituras (3 vs 1, ou 2 vs 0), e B vem antes de A na fila, então a ordem de fila sozinha daria o resultado oposto. A fixture tem 4 itens pending (B, A, A1, A2) mais um done."
+  - "Empate coberto em fila separada (C pending e E blocked, ambos 1): vence C, a ordem da fila. Fila com item pronto e fila só com item concluído não entram na regra (ficam só na contagem)."
+  - "Fase vermelha: fff1a9ce adicionou o teste antes do código; não reexecutei o vermelho, apenas o verde atual."
