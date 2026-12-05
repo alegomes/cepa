@@ -261,6 +261,19 @@ def test_commands_and_filters(base):
     check("no texto, cada opção traz a linha do comando",
           text.count("\n   comando: ") == len(opts), text)
 
+    shadow = git_repo(base, "shadow")
+    queue(shadow, "kairos", [item("K-1", "done")])
+    time.sleep(0.05)
+    # an archived queue of the same name, written AFTER the live one: the live
+    # one hides it, so its dropped items are not "the last queue"
+    write(shadow, ".claude/queues/_archive/kairos/queue.yaml", yaml.safe_dump(
+        {"schema_version": 2, "mode": "single-track", "queue": "kairos",
+         "source": "manual", "items": [item("K-9", "dropped")]},
+        allow_unicode=True))
+    opts, r = options(shadow)
+    check("fila ativa esconde a arquivada de mesmo nome",
+          opts == [], repr(opts) + r.stderr)
+
     quiet = git_repo(base, "quiet")
     queue(quiet, "limpa", [item("L-1", "done")])
     write(quiet, "BACKLOG.md", "# Backlog\n\nsem entradas\n")
