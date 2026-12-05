@@ -109,6 +109,16 @@ with tempfile.TemporaryDirectory() as tmp:
     check("clone bare temporário apagado", list(own_tmp.iterdir()) == [],
           str(list(own_tmp.iterdir())))
 
+# 1b2. origin points to a path that does not exist: clone fails, object stays missing
+with tempfile.TemporaryDirectory() as tmp:
+    root = build(tmp)
+    sha = delete_blob(root)
+    git(root, "remote", "set-url", "origin", str(Path(tmp) / "nao-existe.git"))
+    out = doctor(root, extra=("--fix",))
+    check("origin inexistente → 'não consegui clonar o origin' e objeto segue ausente",
+          "não consegui clonar o origin" in out and CC.missing_objects(str(root))[0] == [sha],
+          out[-500:])
+
 # 1c. no origin: reports without repairing, error
 with tempfile.TemporaryDirectory() as tmp:
     root = build(tmp, with_origin=False)
