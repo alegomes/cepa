@@ -6718,6 +6718,22 @@ def propose_options(root):
 
 
 PROPOSE_MENU_MAX = 10  # the owner asked for 10 options (Q15); `0` is extra
+PROPOSE_QUESTION = "O que você quer ver funcionando aqui?"  # opens /common:spec
+
+
+def _propose_has_source(root):
+    """CS-7: whether ANY of the menu's sources exists as a file, candidate or
+    not: an Epic, a spec, the owner's reminders, a queue (live or archived)
+    or BACKLOG.md. With none, the menu says "nenhuma fonte"; with some but no
+    candidate, it does not claim there is no source."""
+    epics, specs = root / "docs" / "epics", root / SPEC_DIR
+    return bool(
+        (epics.is_dir() and any(epics.glob("*.md")))
+        or (specs.is_dir() and any(not f.name.startswith("_")
+                                   for f in specs.glob("*.md")))
+        or (root / ".claude" / "reminders").is_file()
+        or _all_single_track(root)
+        or (root / "BACKLOG.md").is_file())
 
 
 def _propose_waiting(root, board_file):
@@ -6759,15 +6775,29 @@ def cmd_propose(root, as_json, board_file=None):
     if error:
         print(error, file=sys.stderr)
         return 2
+    no_source = not every and not _propose_has_source(root)
     if as_json:
         print(json.dumps({"options": opts, "total": len(every),
                           "left_out": left_out,
                           "waiting": {"routes": routes, "loose_cards": cards,
-                                      "total": routes + cards}},
+                                      "total": routes + cards},
+                          "no_source": no_source,
+                          "question": None if opts else PROPOSE_QUESTION},
                          ensure_ascii=False, indent=2))
         return 0
     if not opts:
-        print("nenhum candidato a próximo passo encontrado")
+        # CS-7: only option 0 and the question; no `<n>r` line, since there
+        # is no numbered option to run. The suggestions read from the code are
+        # written by the agent (/common:whatnext), not by this program.
+        print("nenhuma fonte de próximo passo neste repositório (sem Epic, "
+              "especificação, lembrete, fila nem BACKLOG.md)" if no_source else
+              "nenhum candidato a próximo passo nas fontes deste repositório")
+        print("0) Outra coisa")
+        if routes or cards:
+            print(f"mais {routes + cards} "
+                  f"{'coisa espera' if routes + cards == 1 else 'coisas esperam'}"
+                  " por você")
+        print(PROPOSE_QUESTION)
         return 0
     for o in opts:
         mark = " (recomendado)" if o["recommended"] else ""
