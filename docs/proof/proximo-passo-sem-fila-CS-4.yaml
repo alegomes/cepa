@@ -1,0 +1,38 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-4
+verdict: proven
+reviewed_at: 2026-12-05T16:10:00-03:00
+base_commit: 5c3e9a79
+head_commit: 530fa8d5
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "tests/test_cepa_queue_propose.py::test_cs4_no_queue (test only; production behavior in common/bin/cepa-queue propose_options, _propose_spec, _all_single_track, cmd_propose came with CS-1/CS-2)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Detached worktree /tmp/proof-cs4 at 530fa8d5, removed afterwards; unperturbed: python3 tests/test_cepa_queue_propose.py -> 'todos ok'. The test runs the real CLI as a subprocess in a repo with no .claude directory; no double."
+        - "KILLED (test file red, one mutation at a time, 18 of 18): spec glob emptied (14 falha(s)); status filter inverted (14); '--from-spec' renamed to '--from-epic' (2); command uses f.name instead of f.stem (2); rel path without docs/spec (8); label reworded (1); source 'spec' renamed (4); recommended n==1 -> n==2 (4); spec dropped from propose_options (14); _cites filter inverted (14); empty-menu branch always taken (13); '0) Outra coisa' removed (5); propose creates .claude/queues in cmd_propose (1); json options emptied (IndexError); ' (recomendado)' mark removed (3); 'comando:' prefix renamed (3); archive dir iterated without the is_dir guard in _all_single_track (IndexError); _all_single_track creates .claude/queues (1 falha)."
+        - "Caveat on attribution: most mutations also turn older tests in the same file red; the ones only test_cs4_no_queue can see are the no-.claude ones (creation of .claude/queues in cmd_propose and in _all_single_track, 1 falha each) and the exact option-1 line and command line. Two first-pass mutations hit an earlier function with the same text (line 2967/2973) and were redone against _all_single_track (lines 6461/6467); both killed."
+    # only unperturbed-vs-perturbed runs of the one test file were used, per the supervisor's instruction; full suite not run
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every behavior hunk of the no-queue path (spec discovery, status filter, command text, recommendation, option 0, read-only guarantee, missing archive dir) was broken and turned python3 tests/test_cepa_queue_propose.py red (18 of 18 killed)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff is a test only; propose is read only and reads no new input; no changed class is in api-rest."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug; the diff adds a test for behavior that CS-1/CS-2 already delivered, so there is no red-at-base to show"
+routing_reason: "The new test is load-bearing: 18 deliberate breaks of the no-queue path in common/bin/cepa-queue all turned the test file red, including the ones specific to a repo without .claude (nothing created, option 1 text and command exact). No double substitutes the code under test."
