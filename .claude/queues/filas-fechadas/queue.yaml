@@ -225,35 +225,31 @@ items:
     `.claude/queues/velha/until/r1.jsonl` e `docs/spec/velha.md`; não existe `.claude/queues/_archive/velha/`;
     a saída contém "restaurada do arquivo". Hoje o `add` responde que a fila não
     existe.'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'Commit f2e228f (WIP, not approved; the supervisor moves it to a side
-    branch: reuse it with git cherry-pick, do not redo). build-solo stops at the
-    second pair-reviewer NEEDS-FIX. Round 1 findings (printed commit command rc
-    128, user edits swept into the commit, code outside rollback) fixed and re-verified
-    by the reviewer. ONE must-fix left, in cmd_archive: with the new .gitignore
-    lines _archive/*/until/*.log and *.estado.json, ''git add -A'' skips an already
-    TRACKED until/*.log at the new path, so archive commits its deletion (file stays
-    on disk, ignored). Suggested fix: force-stage (git add -f) at the new path only
-    the files git tracked at the live path before the move. Missing test: test_tracked_log_follows_the_move
-    with the _archive patterns in .gitignore. Green per agents: new test and neighbours
-    (archive*, status_archived, write_commits). Not run: full suite, completion-auditor,
-    proof-reviewer. [supervisor] The item''s commits, which did not go through the
-    supervisor''s build (it only runs after `done`), are in `until/2026-12-04-0651-travado-CS-6`;
-    the run branch went back to c21a14d9a6.'
-  owner_question: 'Devolvo o item para a fila para corrigir esse defeito? Recomendo
-    sim: a correção é pequena e já está descrita'
-  owner_summary:
-    pedido: fazer uma fila arquivada voltar sozinha, com a especificação, quando
-      alguém grava um item nela
-    pronto: a fila e a especificação já voltam do arquivo, e o item novo é gravado
-    impede: 'a segunda revisão achou um defeito: ao arquivar uma fila, um registro
-      de execução já guardado no histórico sai dele. O processo manda parar na segunda
-      reprovação'
-    se_sim: a próxima execução corrige o defeito, reaproveita o que está pronto
-      e faz as conferências finais
-    se_nao: gravar numa fila arquivada continua respondendo que ela não existe
+  evidence: 'Resposta do dono em 2026-12-04: sim: Devolvo o item para a fila para
+    corrigir esse defeito? Recomendo sim: a correção é pequena e já está descrita.
+    O item voltou de `blocked` para `pending`. Pergunta respondida: Devolvo o item
+    para a fila para corrigir esse defeito? Recomendo sim: a correção é pequena
+    e já está descrita. O que cada opção prometia: se sim, a próxima execução corrige
+    o defeito, reaproveita o que está pronto e faz as conferências finais; se não,
+    gravar numa fila arquivada continua respondendo que ela não existe. O dono escolheu
+    o "sim". Evidência anterior: Commit f2e228f (WIP, not approved; the supervisor
+    moves it to a side branch: reuse it with git cherry-pick, do not redo). build-solo
+    stops at the second pair-reviewer NEEDS-FIX. Round 1 findings (printed commit
+    command rc 128, user edits swept into the commit, code outside rollback) fixed
+    and re-verified by the reviewer. ONE must-fix left, in cmd_archive: with the
+    new .gitignore lines _archive/*/until/*.log and *.estado.json, ''git add -A''
+    skips an already TRACKED until/*.log at the new path, so archive commits its
+    deletion (file stays on disk, ignored). Suggested fix: force-stage (git add
+    -f) at the new path only the files git tracked at the live path before the move.
+    Missing test: test_tracked_log_follows_the_move with the _archive patterns in
+    .gitignore. Green per agents: new test and neighbours (archive*, status_archived,
+    write_commits). Not run: full suite, completion-auditor, proof-reviewer. [supervisor]
+    The item''s commits, which did not go through the supervisor''s build (it only
+    runs after `done`), are in `until/2026-12-04-0651-travado-CS-6`; the run branch
+    went back to c21a14d9a6.'
 - id: CS-7
   title: o pouso de um run arquiva e commita o que a varredura moveu
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
