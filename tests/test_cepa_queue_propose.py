@@ -306,9 +306,16 @@ def test_cs3_menu(base):
         it["human_pending"] = f"validar à mão a tela {n}"
         routed.append(it)
     queue(d, "obra", routed + [item("OBRA-5", "done")])
+    write(d, ".claude/queues/_archive/velha/queue.yaml", yaml.safe_dump(
+        {"schema_version": 2, "mode": "single-track", "queue": "velha",
+         "source": "manual", "items": [item("VELHO-1", "done")]},
+        allow_unicode=True))
     board = write(d, ".scratch/board.json", json.dumps({"cards": [
+        # 3 cards that ARE in a queue (one only in an archived queue) and 2
+        # that are not: the counts differ, so inverting the filter shows
         {"key": "OBRA-1", "status": "To Do"},
         {"key": "OBRA-5", "status": "Done"},
+        {"key": "VELHO-1", "status": "Done"},
         {"key": "SOLTO-1", "status": "To Do"},
         {"key": "SOLTO-2", "status": "To Do"}]}))
     before = snapshot(d)
@@ -356,6 +363,20 @@ def test_cs3_menu(base):
     nb = run(d, "propose", "--repo", ".").stdout
     check("CS-3: sem --board, a contagem fica só nas pendências",
           "mais 3 coisas esperam por você (3 pendências)" in nb, nb)
+
+    bad = run(d, "propose", "--repo", ".", "--board", ".scratch/nao-existe.json")
+    check("CS-3: --board ilegível sai 2 e diz o arquivo",
+          bad.returncode == 2 and "nao-existe.json" in bad.stderr,
+          f"{bad.returncode} {bad.stderr}")
+
+    one = git_repo(base, "cs3-one")
+    write(one, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    solo = item("UM-1", "pending")
+    solo["human_pending"] = "validar à mão"
+    queue(one, "um", [solo])
+    text = run(one, "propose", "--repo", ".").stdout
+    check("CS-3: com uma só coisa esperando, a contagem fala no singular",
+          "mais 1 coisa espera por você (1 pendência)" in text, text)
 
     small = git_repo(base, "cs3-small")
     write(small, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
