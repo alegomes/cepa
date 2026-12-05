@@ -304,7 +304,10 @@ def test_cs3_menu(base):
     for n in range(1, 13):
         write(d, f"docs/spec/s{n:02d}.md", SPEC.format(status="ready-to-build"))
     routed = []
-    for n, st in ((1, "pending"), (2, "pending"), (3, "done")):
+    # the 3 routes "do not stop any candidate" (CS-3): they are left on done
+    # items, so the queue is not stuck on the owner and they stay counted
+    # (a queue where everything left waits on the owner is CS-5's case)
+    for n, st in ((1, "done"), (2, "done"), (3, "done")):
         it = item(f"OBRA-{n}", st)
         it["human_pending"] = f"validar à mão a tela {n}"
         routed.append(it)
@@ -374,7 +377,7 @@ def test_cs3_menu(base):
 
     one = git_repo(base, "cs3-one")
     write(one, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
-    solo = item("UM-1", "pending")
+    solo = item("UM-1", "done")
     solo["human_pending"] = "validar à mão"
     queue(one, "um", [solo])
     text = run(one, "propose", "--repo", ".").stdout

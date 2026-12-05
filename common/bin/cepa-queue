@@ -6452,7 +6452,9 @@ def _cli_items(a):
 # of the last queue, loose cards, BACKLOG.md. Inside one source the file order
 # rules (cycles by number, specs by name, reminders oldest first). Loose cards
 # need the board, which this script does not read: that source is not here yet.
-PROPOSE_SOURCES = ("epic", "spec", "meta", "descartados", "backlog")
+# Before all of them (CS-5): a live queue where everything left waits on the
+# owner is the goal already in course, and its routes are what stops it.
+PROPOSE_SOURCES = ("pendencia", "epic", "spec", "meta", "descartados", "backlog")
 
 
 def _all_single_track(root):
@@ -6603,9 +6605,83 @@ def _propose_backlog(root):
              "command": "/common:queue"}]
 
 
+def _stuck_routes(root):
+    """CS-5: the owner routes of the live queues where EVERYTHING left waits on
+    the owner, as menu options, the one that unblocks the most items first.
+
+    An open item waits on the owner when `waiting_of_item` says so (an open
+    route or `blocked`) or when one of its `blocked_by` is an open item that
+    does, directly or not. A queue with any other open item (ready, reserved,
+    or depending on something outside) is not stuck: the route only enters
+    the count line. A route unblocks its own item plus every open item that
+    depends on it; a tie keeps the queue order. A route the owner answered
+    "não" is not an option (the same reader `waiting` uses); a route left on
+    a `done` item unblocks nothing and stays in the count."""
+    out = []
+    for name, qfile in qp.queue_files(root):
+        summary, error = waiting_of_queue(root, name, qfile)
+        plan, perr = read_plan(qfile)
+        if summary is None or error or perr:
+            continue
+        items = [i for i in (plan.get("items") or []) if isinstance(i, dict)]
+        open_ = {str(i.get("id")): i for i in items
+                 if status_of(i) in OPEN_STATUSES}
+        if not open_:
+            continue
+        memo = {}
+
+        def waits(ident, seen=()):
+            if ident in memo:
+                return memo[ident]
+            it = open_.get(ident)
+            if it is None or ident in seen:
+                return False
+            ok = bool(waiting_of_item(it)) or any(
+                waits(str(b), seen + (ident,)) for b in (it.get("blocked_by") or []))
+            memo[ident] = ok
+            return ok
+
+        if not all(waits(i) for i in open_):
+            continue
+        order = list(open_)
+
+        def dependents(root_id):
+            found, frontier = [], [root_id]
+            while frontier:
+                cur = frontier.pop()
+                for i in order:
+                    if i not in found and i != root_id and cur in [
+                            str(b) for b in (open_[i].get("blocked_by") or [])]:
+                        found.append(i)
+                        frontier.append(i)
+            return [i for i in order if i in found]
+
+        queue = summary["queue"]
+        for row in summary["itens"]:
+            ident = row["id"]
+            if ident not in open_:
+                continue  # a route left on a `done` item unblocks nothing
+            unblocks = [ident] + dependents(ident)
+            out.append({
+                "source": "pendencia", "path": str(Path(qfile).relative_to(
+                    root_of(qfile))), "date": None,
+                "queue": queue, "id": ident, "unblocks": unblocks,
+                "position": row["posicao"],
+                "label": row["pergunta"],
+                "why": f"destrava {_plural(len(unblocks), 'item', 'itens')} da "
+                       f"fila {queue} ({', '.join(unblocks)}), que só anda "
+                       "com você",
+                "command": f'cepa queue answer {queue} {ident} --answer "sim"'})
+    out.sort(key=lambda o: -len(o["unblocks"]))  # stable: queue order on a tie
+    for o in out:
+        del o["position"]
+    return out
+
+
 def propose_options(root):
     queues = _all_single_track(root)
-    opts = (_propose_epic(root, queues) + _propose_spec(root, queues)
+    opts = (_stuck_routes(root)
+            + _propose_epic(root, queues) + _propose_spec(root, queues)
             + _propose_meta(root) + _propose_dropped(queues)
             + _propose_backlog(root))
     for n, o in enumerate(opts, 1):
@@ -6624,10 +6700,12 @@ def _propose_waiting(root, board_file):
     board cards (from `--board`, read by atlassian-expert) whose key is in no
     queue, live or archived; without `--board` there are none to count."""
     routes = 0
+    as_option = {(o["queue"], o["id"]) for o in _stuck_routes(root)}
     for name, qfile in qp.queue_files(root):
         summary, error = waiting_of_queue(root, name, qfile)
         if summary is not None and not error:
-            routes += len(summary["itens"])
+            routes += sum(1 for r in summary["itens"]
+                          if (summary["queue"], r["id"]) not in as_option)
     if not board_file:
         return routes, 0, None
     board, _missing, error = read_board(board_file)
