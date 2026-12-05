@@ -91,6 +91,21 @@ items:
   status: pending
   blocked_by: []
   human_pending: null
+  evidence: 'Resposta do dono em 2026-12-04: sim: Você traz para esta cópia a branch
+    da rodada de 2026-12-02 feita na outra máquina, com o menu já construído, antes
+    de este item rodar?. Rota humana fechada pelo dono: O menu de próximo passo,
+    que a fila marca como construído no primeiro item, não está nesta cópia do repositório:
+    o trabalho foi feito em 2026-12-02 em outra máquina, numa rodada interrompida,
+    e a branch dele não chegou aqui, então este item teria de refazer do zero o
+    que já existe lá.. Pergunta respondida: Você traz para esta cópia a branch da
+    rodada de 2026-12-02 feita na outra máquina, com o menu já construído, antes
+    de este item rodar? O que cada opção prometia: se sim, o item volta para a fila
+    e o próximo run tenta de novo; se não, o item continua esperando essa condição.
+    O dono escolheu o "sim". Evidência anterior: Pre-read at launch found a missing
+    pre-condition: O menu de próximo passo, que a fila marca como construído no
+    primeiro item, não está nesta cópia do repositório: o trabalho foi feito em
+    2026-12-02 em outra máquina, numa rodada interrompida, e a branch dele não chegou
+    aqui, então este item teria de refazer do zero o que já existe lá.'
 - id: CS-5
   title: fila em que tudo o que sobra espera o dono põe na opção 1 a pendência que
     destrava mais itens
