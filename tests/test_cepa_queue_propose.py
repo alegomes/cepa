@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CS-1 to CS-4 of docs/spec/proximo-passo-sem-fila.md: `cepa queue propose`.
+"""CS-1 to CS-6 of docs/spec/proximo-passo-sem-fila.md: `cepa queue propose`.
 
 Run with `python3 tests/test_cepa_queue_propose.py`. Surface: the CLI
 `common/bin/cepa-queue`, called as a subprocess in a throwaway git repo.
@@ -23,6 +23,8 @@ What these tests charge:
   - CS-4: a repo with no `.claude/queues` gets the same menu as one whose
     queue is finished: option 1 is the ready spec with
     `/common:queue <name> --from-spec <file>`, and `.claude` is not created;
+  - CS-6: with two queues that have a ready item, option 1 is
+    `cepa run --all --until 06:00` and no "qual fila?" shows up;
   - nothing in the repo changes after the call.
 """
 
@@ -548,6 +550,52 @@ def test_cs5_stuck_queue(base):
           and "mais 1 coisa espera por você (1 pendência)" in text, text)
 
 
+def test_cs6_many_ready_queues(base):
+    """CS-6: with two queues that have a ready item, option 1 runs all of them
+    with the supervisor (`cepa run --all --until 06:00`, the name `cepa until`
+    has today) and no "qual fila?" question shows up. One queue with a ready
+    item, or a second queue whose only open item waits on the owner, is not
+    "várias filas": no `--all` option."""
+    d = git_repo(base, "cs6")
+    queue(d, "obra", [item("O-1", "done"), item("O-2", "pending")])
+    waits = item("C-1", "pending")
+    waits["human_pending"] = "validar à mão a tela C"
+    queue(d, "contratos", [waits, item("C-2", "pending"), item("C-3", "pending")])
+    write(d, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    before = snapshot(d)
+    r = run(d, "propose", "--repo", ".")
+    check("CS-6: propose sai 0", r.returncode == 0, r.stderr)
+    heads = [l for l in r.stdout.splitlines() if not l.startswith(" ")]
+    check("CS-6: a opção 1 roda as filas com item pronto e é a recomendada",
+          bool(heads) and heads[0].startswith("1) rodar ")
+          and heads[0].endswith("(recomendado)"), repr(heads))
+    opts, rj = options(d)
+    check("CS-6: o comando da opção 1 é cepa run --all --until 06:00",
+          bool(opts) and opts[0]["command"] == "cepa run --all --until 06:00",
+          repr(opts and opts[0]) + rj.stderr)
+    check("CS-6: o porquê da opção 1 nomeia as duas filas",
+          bool(opts) and "obra" in opts[0]["why"]
+          and "contratos" in opts[0]["why"], repr(opts and opts[0]))
+    check("CS-6: a especificação continua no menu, depois",
+          bool(opts) and len(opts) == 2 and opts[1]["source"] == "spec",
+          repr(opts))
+    check("CS-6: nenhuma pergunta 'qual fila?' aparece",
+          "qual fila" not in r.stdout.lower()
+          and "qual fila" not in rj.stdout.lower(), r.stdout)
+    check("CS-6: nenhum arquivo do repositório mudou", snapshot(d) == before)
+
+    one = git_repo(base, "cs6-one")
+    queue(one, "obra", [item("O-1", "pending")])
+    only = item("X-1", "pending")
+    only["human_pending"] = "validar à mão"
+    queue(one, "espera", [only])
+    opts, rj = options(one)
+    check("CS-6: com uma fila só de item pronto (a outra espera o dono), não "
+          "há opção --all",
+          opts is not None and not any("--all" in o["command"] for o in opts),
+          repr(opts) + rj.stderr)
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_cs1_epic_cycle(base)
@@ -556,6 +604,7 @@ def main():
         test_cs3_menu(base)
         test_cs4_no_queue(base)
         test_cs5_stuck_queue(base)
+        test_cs6_many_ready_queues(base)
         test_empty(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
