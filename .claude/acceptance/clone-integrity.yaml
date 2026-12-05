@@ -1,0 +1,38 @@
+key: clone-integrity
+status: complete
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: "cepa doctor / cepa doctor --fix (saída) sobre repos git reais"
+    test: "tests/test_doctor_clone_integrity.py (blocos 1a-1e)"
+    layer: cli
+    evidence: verified
+    run: "python3 tests/test_doctor_clone_integrity.py -> 27 checks ok, 'tudo ok'"
+    result: complete
+    note: "Nao ha assert do codigo de saida do doctor; criterio fala so de saida/erro reportado."
+  - id: AC2
+    altitude: cli
+    surface: "cepa run (largada): reparo automatico, exit 2 se segue ausente OU se o fsck falha"
+    test: "tests/test_doctor_clone_integrity.py (blocos 4 e 5)"
+    layer: cli
+    evidence: verified
+    run: "python3 tests/test_doctor_clone_integrity.py -> blocos 4 e 5 ok"
+    result: complete
+    note: "Bloco 4b (054341db): git falso falha so em fsck (rc 129) na largada do cepa run; exit 2 e 'could not check'."
+  - id: AC3
+    altitude: cli
+    surface: "cepa doctor avisa .git sob ~/Insync, ~/Library/CloudStorage, ~/Dropbox, ~/Library/Mobile Documents; via symlink e worktree"
+    test: "tests/test_doctor_clone_integrity.py (bloco 2 e 2b)"
+    layer: cli
+    evidence: verified
+    run: "python3 tests/test_doctor_clone_integrity.py -> blocos 2/2b ok"
+    result: complete
+    note: "Bloco 2c (054341db): quatro pastas, symlink para dentro e worktree com common-dir dentro de ~/Insync."
+  - id: AC4
+    altitude: cli
+    surface: "cepa doctor: main local a frente do origin; sem origin pula com aviso curto"
+    test: "tests/test_doctor_clone_integrity.py (bloco 3 e 1c)"
+    layer: cli
+    evidence: verified
+    run: "python3 tests/test_doctor_clone_integrity.py -> 'main a frente do origin' e 'checagem pulada' ok"
+    result: complete
