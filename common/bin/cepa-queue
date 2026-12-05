@@ -6446,6 +6446,192 @@ def _cli_items(a):
             for key, *_ in _ownertext.ITEM_KEYS}
 
 
+# ── propose: the next-step menu (docs/spec/proximo-passo-sem-fila.md) ────────
+# Source order, decided by the owner (Q5 of the spec): Epic cycle without a
+# queue, ready spec without a queue, goal recorded in a reminder, dropped items
+# of the last queue, loose cards, BACKLOG.md. Inside one source the file order
+# rules (cycles by number, specs by name, reminders oldest first). Loose cards
+# need the board, which this script does not read: that source is not here yet.
+PROPOSE_SOURCES = ("epic", "spec", "meta", "descartados", "backlog")
+
+
+def _all_single_track(root):
+    """[(name, path, plan, archived)] of live and archived single-track queues
+    (a live queue hides an archived one of the same name). Unreadable: skipped."""
+    live = list(qp.queue_files(root))
+    names = {n for n, _ in live}
+    arch_dir = Path(root) / qp.NEW_DIR / ARCHIVE_DIR
+    gone = sorted(d.name for d in arch_dir.iterdir()
+                  if d.is_dir() and d.name not in names
+                  and archived_queue_file(root, d.name).is_file()) \
+        if arch_dir.is_dir() else []
+    out = []
+    for name, qfile, is_arch in ([(n, f, False) for n, f in live]
+                                 + [(n, archived_queue_file(root, n), True)
+                                    for n in gone]):
+        plan, error = read_plan(qfile)
+        if error or not isinstance(plan, dict) or mode_of(plan) != MODE:
+            continue
+        out.append((name, qfile, plan, is_arch))
+    return out
+
+
+def _propose_epic(root, queues):
+    out = []
+    files = sorted((root / "docs" / "epics").glob("*.md")) \
+        if (root / "docs" / "epics").is_dir() else []
+    plans = {n: pl for n, _, pl, _ in queues}
+    archived = {n for n, _, _, a in queues if a}
+    for f in files:
+        try:
+            text = f.read_text(encoding="utf-8")
+            rep = epic_report(root, f, plans, archived)
+        except (OSError, UnicodeDecodeError):
+            continue
+        status, open_q = epic_unready(text)
+        if status is not None or open_q:
+            continue  # the queue writer would refuse it (CS-1 decision)
+        prefix = rep.get("queue_prefix") or rep["name"]
+        for c in rep["cycles"]:
+            if c["state"] != "sem-fila":
+                continue
+            name = f"{prefix}-c{c['number']}"
+            out.append({
+                "source": "epic", "path": rep["path"], "date": None,
+                "label": f"montar a fila do ciclo {c['number']} ({c['label']}) "
+                         f"do Epic {rep.get('title') or rep['name']}",
+                "why": f"o ciclo {c['number']} do Epic {rep['path']} ainda não "
+                       "tem fila",
+                "command": f"/common:queue {name} --from-epic {rep['path']} "
+                           f"--cycle {c['number']}"})
+    return out
+
+
+def _propose_spec(root, queues):
+    out = []
+    d = root / SPEC_DIR
+    for f in sorted(d.glob("*.md")) if d.is_dir() else []:
+        if f.name.startswith("_"):
+            continue
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        m = re.search(r"^\*\*Status:\*\*\s*(\S+)", text, re.M)
+        if not m or m.group(1) not in ("ready-to-build", "pronta-para-construir"):
+            continue
+        rel = f"{SPEC_DIR}/{f.name}"
+        if any(_cites(pl.get("source") or "", rel) for _, _, pl, _ in queues):
+            continue
+        t = re.search(r"^#\s+(?:Especificação|Specification):\s*(.+?)\s*$",
+                      text, re.M)
+        out.append({
+            "source": "spec", "path": rel, "date": None,
+            "label": f"montar a fila da especificação {f.stem}",
+            "why": (f"a especificação \"{t.group(1)}\" está pronta para "
+                    "construir e ainda não tem fila") if t else
+                   "a especificação está pronta para construir e ainda não tem fila",
+            "command": f"/common:queue {f.stem} --from-spec {rel}"})
+    return out
+
+
+def _propose_meta(root):
+    try:
+        import _modes
+        entries = _modes.read_reminders(root)
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for e in entries:
+        text = " ".join(str(e.get("text") or "").split())
+        when = str(e.get("at") or "").strip() or None
+        out.append({
+            "source": "meta", "path": ".claude/reminders", "date": when,
+            "label": f"meta do lembrete de {when or 'data desconhecida'}: "
+                     f"{first_sentence(text, 120)}",
+            "why": f"você gravou essa meta em lembrete em {when or '?'}",
+            "command": f'/common:spec "{text}"'})
+    return out
+
+
+def _propose_dropped(queues):
+    """The dropped items of the LAST queue: the most recently written file."""
+    def mtime(q):
+        try:
+            return q[1].stat().st_mtime
+        except OSError:
+            return 0
+    if not queues:
+        return []
+    name, qfile, plan, is_arch = max(queues, key=mtime)
+    dropped = [i for i in (plan.get("items") or [])
+               if isinstance(i, dict) and status_of(i) == "dropped"]
+    if not dropped:
+        return []
+    ids = ", ".join(str(i.get("id")) for i in dropped)
+    return [{
+        "source": "descartados", "path": str(Path(qfile).relative_to(root_of(qfile))),
+        "date": None,
+        "label": f"rever os {len(dropped)} itens descartados da fila {name}",
+        "why": f"a última fila ({name}) terminou com {len(dropped)} item(ns) "
+               f"descartado(s): {ids}",
+        "command": f"/common:queue {name}-retomada"}]
+
+
+def root_of(qfile):
+    """The repo root above `.claude/queues/...` (for a relative path)."""
+    p = Path(qfile)
+    for parent in p.parents:
+        if parent.name == ".claude":
+            return parent.parent
+    return p.parent
+
+
+def _propose_backlog(root):
+    f = root / "BACKLOG.md"
+    if not f.is_file():
+        return []
+    try:
+        n = len(re.findall(r"^##\s+\S", f.read_text(encoding="utf-8"), re.M))
+    except (OSError, UnicodeDecodeError):
+        return []
+    if not n:
+        return []
+    return [{"source": "backlog", "path": "BACKLOG.md", "date": None,
+             "label": "escolher um item do BACKLOG.md para virar fila",
+             "why": f"o BACKLOG.md tem {n} entrada(s) sem fila",
+             "command": "/common:queue"}]
+
+
+def propose_options(root):
+    queues = _all_single_track(root)
+    opts = (_propose_epic(root, queues) + _propose_spec(root, queues)
+            + _propose_meta(root) + _propose_dropped(queues)
+            + _propose_backlog(root))
+    for n, o in enumerate(opts, 1):
+        o["n"] = n
+        o["recommended"] = n == 1
+    return opts
+
+
+def cmd_propose(root, as_json):
+    """Read-only. The numbered menu of next-step candidates, in source order.
+    Writes nothing, runs nothing."""
+    opts = propose_options(root)
+    if as_json:
+        print(json.dumps({"options": opts}, ensure_ascii=False, indent=2))
+        return 0
+    if not opts:
+        print("nenhum candidato a próximo passo encontrado")
+        return 0
+    for o in opts:
+        mark = " (recomendado)" if o["recommended"] else ""
+        print(f"{o['n']}) {o['label']}{mark}")
+        print(f"   {o['why']}")
+        print(f"   comando: {o['command']}")
+    return 0
+
+
 def main(argv=None):
     repo_help = "repository root (default: the current directory)"
     json_help = "JSON output, for code"
@@ -6474,7 +6660,7 @@ def main(argv=None):
             ("for you", ["status", "show", "ready", "waiting", "epics", "answer", "add"]),
             ("used by the commands", [
                 "batch", "start", "finish", "write", "from-spec", "from-epic",
-                "from-triage", "verdict", "decisions", "reword-route", "annotate",
+                "from-triage", "propose", "verdict", "decisions", "reword-route", "annotate",
                 "promote", "order", "reconcile", "landed", "divergence", "migrate",
                 "archive", "check-name", "validate"]),
         ],
@@ -6783,6 +6969,21 @@ def main(argv=None):
     ep.add_argument("--json", action="store_true", dest="as_json", help=json_help)
     ep.add_argument("--brief", action="store_true",
                     help="one line per Epic (for the session hook)")
+
+    pp = sub.add_parser(
+        "propose", help="the numbered menu of next steps, in source order",
+        description=(
+            "Read only. Lists the candidates for the next step in the order of the\n"
+            "sources: Epic cycle without a queue, ready spec without a queue, goal\n"
+            "recorded in an owner reminder (with its date), dropped items of the\n"
+            "last queue, BACKLOG.md. Option 1 is marked \"(recomendado)\". Writes\n"
+            "nothing and runs nothing."),
+        examples=[("cepa queue propose", "the menu, for a human"),
+                  ("cepa queue propose --json", "for code")],
+        exit_codes=[(0, "shown (even with no candidate)"),
+                    (2, f"invalid usage, {not_git}")])
+    pp.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+    pp.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
     dc = sub.add_parser(
         "decisions",
@@ -7432,6 +7633,8 @@ def main(argv=None):
         return cmd_ready(root, a.as_json)
     if a.cmd == "waiting":
         return cmd_waiting(root, a.as_json)
+    if a.cmd == "propose":
+        return cmd_propose(root, a.as_json)
     if a.cmd == "epics":
         return cmd_epics(root, a.as_json, a.brief)
     if a.cmd in ("batch", "queue"):
