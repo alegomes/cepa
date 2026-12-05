@@ -506,6 +506,21 @@ def test_cs5_stuck_queue(base):
           "G está certo?" not in text
           and "mais 1 coisa espera por você (1 pendência)" in text, text)
 
+    mixed = git_repo(base, "cs5-stuck-with-done-route")
+    m0 = item("M0", "done")
+    m0["human_pending"] = "validar à mão a tela antiga"
+    m0["owner_question"] = "A tela antiga ficou certa?"
+    m1 = item("M1", "pending")
+    m1["human_pending"] = "conferir M1"
+    m1["owner_question"] = "M1 está certo?"
+    queue(mixed, "mista", [m0, m1])
+    text = run(mixed, "propose", "--repo", ".").stdout
+    check("CS-5: numa fila travada, a tarefa que sobrou em item concluído não "
+          "vira opção e fica na contagem",
+          text.splitlines()[0] == "1) M1 está certo? (recomendado)"
+          and "A tela antiga ficou certa?" not in text
+          and "mais 1 coisa espera por você (1 pendência)" in text, text)
+
     late = git_repo(base, "cs5-done-route")
     k = item("K", "done")
     k["human_pending"] = "validar à mão"

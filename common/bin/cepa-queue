@@ -6638,7 +6638,8 @@ def _stuck_routes(root):
                 return False
             ok = bool(waiting_of_item(it)) or any(
                 waits(str(b), seen + (ident,)) for b in (it.get("blocked_by") or []))
-            memo[ident] = ok
+            if not seen:  # inside a cycle the answer is partial: do not keep it
+                memo[ident] = ok
             return ok
 
         if not all(waits(i) for i in open_):
@@ -6666,15 +6667,12 @@ def _stuck_routes(root):
                 "source": "pendencia", "path": str(Path(qfile).relative_to(
                     root_of(qfile))), "date": None,
                 "queue": queue, "id": ident, "unblocks": unblocks,
-                "position": row["posicao"],
                 "label": row["pergunta"],
                 "why": f"destrava {_plural(len(unblocks), 'item', 'itens')} da "
                        f"fila {queue} ({', '.join(unblocks)}), que só anda "
                        "com você",
                 "command": f'cepa queue answer {queue} {ident} --answer "sim"'})
     out.sort(key=lambda o: -len(o["unblocks"]))  # stable: queue order on a tie
-    for o in out:
-        del o["position"]
     return out
 
 
