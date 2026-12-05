@@ -176,6 +176,37 @@ with tempfile.TemporaryDirectory() as tmp:
     out = doctor(root, home=home)
     check("~/Insync symlink → aviso de pasta sincronizada", "pasta sincronizada" in out, out[-600:])
 
+# 2c. every synced root, a symlinked access, and a worktree outside whose common dir is inside
+for rel in ("Insync", "Library/CloudStorage", "Dropbox", "Library/Mobile Documents"):
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp).resolve() / "home"
+        (home / rel / "conta").mkdir(parents=True)
+        root = build(home / rel / "conta")
+        out = doctor(root, home=home)
+        check(f"clone em ~/{rel} → aviso e saída",
+              "pasta sincronizada" in out and "ignorar `.git`" in out, out[-500:])
+
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp).resolve() / "home"
+    (home / "Insync" / "conta").mkdir(parents=True)
+    root = build(home / "Insync" / "conta")
+    link = Path(tmp).resolve() / "atalho"
+    link.symlink_to(root)
+    out = doctor(link, home=home)
+    check("clone acessado por symlink para dentro da pasta sincronizada → aviso e saída",
+          "pasta sincronizada" in out and "ignorar `.git`" in out, out[-500:])
+
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp).resolve() / "home"
+    (home / "Insync" / "conta").mkdir(parents=True)
+    root = build(home / "Insync" / "conta")
+    wt = Path(tmp).resolve() / "fora" / "wt"
+    wt.parent.mkdir()
+    git(root, "worktree", "add", "-q", "-b", "wtbranch", str(wt))
+    out = doctor(wt, home=home)
+    check("worktree fora da pasta, common dir dentro → aviso e saída",
+          "pasta sincronizada" in out and "ignorar `.git`" in out, out[-500:])
+
 # 3. main ahead of origin
 with tempfile.TemporaryDirectory() as tmp:
     root = build(tmp)
@@ -205,6 +236,26 @@ with tempfile.TemporaryDirectory() as tmp:
     p, _calls = base.run_until(root, binv, plan, ["--for", "2h"])
     check("largada recusa com objeto ausente e sem origin",
           p.returncode == 2 and sha in p.stderr, f"{p.returncode} {p.stderr[-400:]}")
+
+# 4b. fsck failing during the launch, through the CLI (a fake `git` that fails only fsck)
+import shutil  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = base.build_repo(tmp, [base.item("a1")])
+    binv = base.fake_claude(tmp, "marca(primeiro_pendente(), status='done')")
+    plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
+    fakegit = Path(tmp) / "fakegit"
+    fakegit.mkdir()
+    g = fakegit / "git"
+    g.write_text('#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = fsck ]; then\n'
+                 '    echo "fsck simulado falhou" >&2; exit 129; fi\ndone\n'
+                 f'exec {shutil.which("git")} "$@"\n', encoding="utf-8")
+    g.chmod(0o755)
+    p, _calls = base.run_until(root, binv, plan, ["--for", "2h"],
+                               extra_env={"PATH": f"{fakegit}:{os.environ['PATH']}"})
+    check("largada com fsck falhando → código 2 e 'could not check'",
+          p.returncode == 2 and "could not check" in p.stderr,
+          f"{p.returncode} {p.stderr[-400:]}")
 
 # 5. launch with origin that has the object: repairs and does not refuse for it
 with tempfile.TemporaryDirectory() as tmp:
