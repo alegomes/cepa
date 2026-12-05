@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CS-1 and CS-2 of docs/spec/proximo-passo-sem-fila.md: `cepa queue propose`.
+"""CS-1 to CS-4 of docs/spec/proximo-passo-sem-fila.md: `cepa queue propose`.
 
 Run with `python3 tests/test_cepa_queue_propose.py`. Surface: the CLI
 `common/bin/cepa-queue`, called as a subprocess in a throwaway git repo.
@@ -20,6 +20,9 @@ What these tests charge:
     "(recomendado)"), then `0) Outra coisa`, then ONE line counting the 2 left
     out (12 - 10) and the 5 that wait on the owner (3 + 2) without naming any,
     and the last line teaches `<n>r` and `<n>d`;
+  - CS-4: a repo with no `.claude/queues` gets the same menu as one whose
+    queue is finished: option 1 is the ready spec with
+    `/common:queue <name> --from-spec <file>`, and `.claude` is not created;
   - nothing in the repo changes after the call.
 """
 
@@ -387,12 +390,51 @@ def test_cs3_menu(base):
           repr(lines))
 
 
+def test_cs4_no_queue(base):
+    """CS-4: a repo with no `.claude/queues` at all gets the same menu a repo
+    with a finished queue gets: option 1 is the ready spec, with
+    `/common:queue <name> --from-spec <file>`, and nothing is created."""
+    bare = git_repo(base, "cs4-bare")
+    write(bare, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    check("CS-4: o repositório de teste não tem `.claude`",
+          not (bare / ".claude").exists())
+    before = snapshot(bare)
+    r = run(bare, "propose", "--repo", ".")
+    check("CS-4: sem fila nenhuma, propose sai 0", r.returncode == 0, r.stderr)
+    lines = r.stdout.splitlines()
+    check("CS-4: a opção 1 é a especificação, recomendada",
+          bool(lines) and lines[0]
+          == "1) montar a fila da especificação upload (recomendado)",
+          r.stdout)
+    check("CS-4: o comando da opção 1 é /common:queue <nome> --from-spec",
+          "   comando: /common:queue upload --from-spec docs/spec/upload.md"
+          in lines, r.stdout)
+    check("CS-4: o menu traz a opção 0 e a linha que ensina a responder",
+          "0) Outra coisa" in lines and "<n>r" in lines[-1]
+          and "<n>d" in lines[-1], r.stdout)
+    opts, rj = options(bare)
+    check("CS-4: no JSON a opção 1 vem da fonte spec",
+          bool(opts) and opts[0]["source"] == "spec"
+          and opts[0]["path"] == "docs/spec/upload.md" and len(opts) == 1,
+          repr(opts) + rj.stderr)
+    check("CS-4: chamar propose não cria `.claude` nem muda nada",
+          snapshot(bare) == before and not (bare / ".claude").exists())
+
+    done = git_repo(base, "cs4-done")
+    write(done, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    queue(done, "antiga", [item("A-1", "done")])
+    check("CS-4: o menu é o mesmo de um repositório com a fila terminada",
+          run(done, "propose", "--repo", ".").stdout == r.stdout,
+          run(done, "propose", "--repo", ".").stdout)
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_cs1_epic_cycle(base)
         test_cs2_order(base)
         test_commands_and_filters(base)
         test_cs3_menu(base)
+        test_cs4_no_queue(base)
         test_empty(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
