@@ -66,10 +66,12 @@ items:
   why: fecha o ciclo
   status: dropped
   blocked_by: [K-2, K-3]
-  human_pending: null
+  human_pending: falta o acesso ao servidor
 """
 
 REASON = "proposta do agente, aceita pelo dono em"
+# A date that can never be today, so ignoring --when cannot pass by luck.
+WHEN = "2031-01-17"
 
 
 def check(name, cond, detail=""):
@@ -101,11 +103,17 @@ def qfile(d, name):
     return d / ".claude" / "queues" / name / "queue.yaml"
 
 
+def why_bullets(text):
+    """The bullets of "por que nesta posição:" in `show <queue> <id>`."""
+    block = text.split("por que nesta posição:", 1)[-1].split("\n\n", 1)[0]
+    return [l.strip()[2:] for l in block.splitlines() if l.strip().startswith("- ")]
+
+
 def test_writes_new_queue(base):
     d = repo_with_queue(base, "w")
     before = qfile(d, "kairos").read_bytes()
     r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos",
-            "--when", "2026-12-04", "--repo", ".")
+            "--when", WHEN, "--source", "outra origem", "--repo", ".")
     check("write --from-dropped sai 0", r.returncode == 0, r.stderr)
     new = qfile(d, "kairos-retomada")
     check("a fila nova foi gravada", new.is_file(), r.stdout + r.stderr)
@@ -122,12 +130,18 @@ def test_writes_new_queue(base):
           repr(items))
     check("blocked_by para item que veio fica; para item que ficou, sai",
           [i["blocked_by"] for i in items] == [[], ["K-2"]], repr(items))
+    check("cada why gravado COMEÇA pela proposta do agente com a data de --when",
+          all(str(i["why"]).startswith(f"{REASON} {WHEN} · descartado na fila kairos")
+              for i in items), repr([i["why"] for i in items]))
+    check("human_pending da fila velha não viaja (K-4 tinha uma rota aberta)",
+          all(i.get("human_pending") is None for i in items), repr(items))
     check("evidência da fila velha não é carregada como evidência",
           all("evidence" not in i for i in items), repr(items))
     for i in items:
         s = run(d, "show", "kairos-retomada", i["id"], "--repo", ".")
-        check(f"{i['id']}: show diz \"{REASON} 2026-12-04\"",
-              s.returncode == 0 and f"{REASON} 2026-12-04" in s.stdout,
+        check(f"{i['id']}: show diz \"{REASON} {WHEN}\" (com --source diferente)",
+              s.returncode == 0 and f"{REASON} {WHEN}" in s.stdout
+              and why_bullets(s.stdout)[:1] == [f"{REASON} {WHEN}"],
               s.stdout + s.stderr)
         check(f"{i['id']}: show mostra que foi descartado na fila kairos",
               "descartado na fila kairos" in s.stdout, s.stdout)
@@ -137,9 +151,8 @@ def test_writes_new_queue(base):
     check("K-2: o motivo do descarte gravado continua visível",
           "o dono disse que não vale o custo" in s2.stdout, s2.stdout)
     s3 = run(d, "show", "kairos-retomada", "--repo", ".")
-    check("show da fila diz de onde ela veio",
-          "itens descartados da fila kairos" in s3.stdout
-          and "2 itens" in s3.stdout, s3.stdout)
+    check("--source dado pelo dono vence o texto padrão",
+          "outra origem" in s3.stdout, s3.stdout)
     check("a fila velha ficou byte a byte igual",
           qfile(d, "kairos").read_bytes() == before)
     check("os itens da fila velha seguem dropped",
@@ -153,14 +166,19 @@ def test_default_date_is_today(base):
     s = run(d, "show", "kairos-retomada", "K-2", "--repo", ".")
     check("sem --when a data é a de hoje",
           f"{REASON} {date.today().isoformat()}" in s.stdout, s.stdout)
+    s3 = run(d, "show", "kairos-retomada", "--repo", ".")
+    check("show da fila diz de onde ela veio",
+          "itens descartados da fila kairos" in s3.stdout
+          and "2 itens" in s3.stdout
+          and f"{REASON} {date.today().isoformat()}" in s3.stdout, s3.stdout)
 
 
 def test_dry_run(base):
     d = repo_with_queue(base, "dry")
     r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos",
-            "--when", "2026-12-04", "--dry-run", "--repo", ".")
+            "--when", WHEN, "--dry-run", "--repo", ".")
     check("--dry-run sai 0 e imprime a fila", r.returncode == 0
-          and f"{REASON} 2026-12-04" in r.stdout, r.stdout + r.stderr)
+          and f"{REASON} {WHEN}" in r.stdout, r.stdout + r.stderr)
     check("--dry-run não grava nada", not qfile(d, "kairos-retomada").exists())
 
 
@@ -190,6 +208,16 @@ def test_refusals(base):
     r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos", "--repo", ".")
     check("fila sem item descartado: recusa, sai 2, nada gravado",
           r.returncode == 2 and "nenhum item descartado" in r.stderr and not qfile(d, "kairos-retomada").exists(),
+          f"{r.returncode} {r.stderr}")
+
+    waves = ("schema_version: 1\nmode: parallel-waves\nprogram: kairos\n"
+             "source: ondas\nitems:\n- id: K-2\n  title: t\n  why: w\n"
+             "  status: dropped\n")
+    d = repo_with_queue(base, "r5", text=waves)
+    r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos", "--repo", ".")
+    check("origem que não é fila (plano de ondas): recusa, sai 2, nada gravado",
+          r.returncode == 2 and "não é uma fila" in r.stderr
+          and not qfile(d, "kairos-retomada").exists(),
           f"{r.returncode} {r.stderr}")
 
     r = run(d, "write", "x", "--repo", ".")
