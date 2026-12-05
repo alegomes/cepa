@@ -6614,12 +6614,52 @@ def propose_options(root):
     return opts
 
 
-def cmd_propose(root, as_json):
-    """Read-only. The numbered menu of next-step candidates, in source order.
-    Writes nothing, runs nothing."""
-    opts = propose_options(root)
+PROPOSE_MENU_MAX = 10  # the owner asked for 10 options (Q15); `0` is extra
+
+
+def _propose_waiting(root, board_file):
+    """(routes, loose_cards, error): how many things wait on the owner without
+    becoming an option. Routes are the lines `cepa queue waiting` shows for
+    the live queues (a route answered "não" is not one). Loose cards are the
+    board cards (from `--board`, read by atlassian-expert) whose key is in no
+    queue, live or archived; without `--board` there are none to count."""
+    routes = 0
+    for name, qfile in qp.queue_files(root):
+        summary, error = waiting_of_queue(root, name, qfile)
+        if summary is not None and not error:
+            routes += len(summary["itens"])
+    if not board_file:
+        return routes, 0, None
+    board, _missing, error = read_board(board_file)
+    if error:
+        return routes, 0, error
+    known = {str(i.get("id")) for _, _, pl, _ in _all_single_track(root)
+             for i in (pl.get("items") or []) if isinstance(i, dict)}
+    return routes, sum(1 for k in board if k not in known), None
+
+
+def _plural(n, one, many):
+    return f"{n} {one if n == 1 else many}"
+
+
+def cmd_propose(root, as_json, board_file=None):
+    """Read-only. The numbered menu of next-step candidates, in source order:
+    up to PROPOSE_MENU_MAX options, then `0) Outra coisa`, one line counting
+    what was left out and what waits on the owner (no names), and the line
+    that teaches the answer. Writes nothing, runs nothing."""
+    every = propose_options(root)
+    opts = every[:PROPOSE_MENU_MAX]
+    left_out = len(every) - len(opts)
+    routes, cards, error = _propose_waiting(root, board_file)
+    if error:
+        print(error, file=sys.stderr)
+        return 2
     if as_json:
-        print(json.dumps({"options": opts}, ensure_ascii=False, indent=2))
+        print(json.dumps({"options": opts, "total": len(every),
+                          "left_out": left_out,
+                          "waiting": {"routes": routes, "loose_cards": cards,
+                                      "total": routes + cards}},
+                         ensure_ascii=False, indent=2))
         return 0
     if not opts:
         print("nenhum candidato a próximo passo encontrado")
@@ -6629,6 +6669,20 @@ def cmd_propose(root, as_json):
         print(f"{o['n']}) {o['label']}{mark}")
         print(f"   {o['why']}")
         print(f"   comando: {o['command']}")
+    print("0) Outra coisa")
+    parts = []
+    if left_out:
+        parts.append(f"{_plural(left_out, 'candidato ficou', 'candidatos ficaram')}"
+                     f" de fora ({len(every)} - {len(opts)})")
+    if routes or cards:
+        what = [_plural(routes, "pendência", "pendências")] if routes else []
+        if cards:
+            what.append(_plural(cards, "card fora de fila", "cards fora de fila"))
+        verb = "coisa espera" if routes + cards == 1 else "coisas esperam"
+        parts.append(f"mais {routes + cards} {verb} por você ({' + '.join(what)})")
+    if parts:
+        print(" · ".join(parts))
+    print("responda <n>r para rodar a opção n ou <n>d para ver o detalhe dela")
     return 0
 
 
@@ -6976,7 +7030,10 @@ def main(argv=None):
             "Read only. Lists the candidates for the next step in the order of the\n"
             "sources: Epic cycle without a queue, ready spec without a queue, goal\n"
             "recorded in an owner reminder (with its date), dropped items of the\n"
-            "last queue, BACKLOG.md. Option 1 is marked \"(recomendado)\". Writes\n"
+            "last queue, BACKLOG.md. Option 1 is marked \"(recomendado)\". At most\n"
+            "10 options, then `0) Outra coisa`, one line counting the candidates\n"
+            "left out and what waits on you (owner routes, plus the --board cards\n"
+            "in no queue), and the line teaching `<n>r` and `<n>d`. Writes\n"
             "nothing and runs nothing."),
         examples=[("cepa queue propose", "the menu, for a human"),
                   ("cepa queue propose --json", "for code")],
@@ -6984,6 +7041,10 @@ def main(argv=None):
                     (2, f"invalid usage, {not_git}")])
     pp.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
     pp.add_argument("--json", action="store_true", dest="as_json", help=json_help)
+    pp.add_argument("--board", metavar="FILE",
+                    help="cards read by atlassian-expert ({\"cards\": [{\"key\", "
+                         "\"status\"}]}); the ones in no queue are counted as "
+                         "waiting on you, never listed")
 
     dc = sub.add_parser(
         "decisions",
@@ -7634,7 +7695,7 @@ def main(argv=None):
     if a.cmd == "waiting":
         return cmd_waiting(root, a.as_json)
     if a.cmd == "propose":
-        return cmd_propose(root, a.as_json)
+        return cmd_propose(root, a.as_json, a.board)
     if a.cmd == "epics":
         return cmd_epics(root, a.as_json, a.brief)
     if a.cmd in ("batch", "queue"):

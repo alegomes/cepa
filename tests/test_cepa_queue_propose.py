@@ -15,6 +15,11 @@ What these tests charge:
     queue, the four options come in that order, the reminder one with its date;
     without the Epic, the spec becomes option 1; a spec a queue already cites
     is not an option;
+  - CS-3: with 12 candidates, 3 owner routes and 2 cards outside any queue,
+    the text menu shows options 1 to 10 (one "why" line each, only option 1
+    "(recomendado)"), then `0) Outra coisa`, then ONE line counting the 2 left
+    out (12 - 10) and the 5 that wait on the owner (3 + 2) without naming any,
+    and the last line teaches `<n>r` and `<n>d`;
   - nothing in the repo changes after the call.
 """
 
@@ -291,11 +296,82 @@ def test_empty(base):
           r.stdout)
 
 
+def test_cs3_menu(base):
+    d = git_repo(base, "cs3")
+    for n in range(1, 13):
+        write(d, f"docs/spec/s{n:02d}.md", SPEC.format(status="ready-to-build"))
+    routed = []
+    for n, st in ((1, "pending"), (2, "pending"), (3, "done")):
+        it = item(f"OBRA-{n}", st)
+        it["human_pending"] = f"validar à mão a tela {n}"
+        routed.append(it)
+    queue(d, "obra", routed + [item("OBRA-5", "done")])
+    board = write(d, ".scratch/board.json", json.dumps({"cards": [
+        {"key": "OBRA-1", "status": "To Do"},
+        {"key": "OBRA-5", "status": "Done"},
+        {"key": "SOLTO-1", "status": "To Do"},
+        {"key": "SOLTO-2", "status": "To Do"}]}))
+    before = snapshot(d)
+    r = run(d, "propose", "--repo", ".", "--board", str(board))
+    check("CS-3: propose com --board sai 0", r.returncode == 0, r.stderr)
+    lines = r.stdout.splitlines()
+    heads = [l for l in lines if not l.startswith(" ")]
+    check("CS-3: as opções 1 a 10, depois `0) Outra coisa`",
+          [h.split(")")[0] for h in heads[:11]]
+          == [str(n) for n in range(1, 11)] + ["0"]
+          and heads[10] == "0) Outra coisa", repr(heads))
+    check("CS-3: só a opção 1 traz (recomendado)",
+          bool(heads) and heads[0].endswith("(recomendado)")
+          and sum("(recomendado)" in l for l in lines) == 1, repr(heads))
+    block = lines[:lines.index("0) Outra coisa")] if "0) Outra coisa" in lines \
+        else []
+    whys = [l for l in block if l.startswith("   ")
+            and not l.startswith("   comando: ")]
+    check("CS-3: cada uma das 10 opções tem uma linha de porquê",
+          len(whys) == 10, repr(block))
+    check("CS-3: a s11 e a s12 ficam fora do menu",
+          "s11" not in r.stdout and "s12" not in r.stdout, r.stdout)
+    after = heads[11:]
+    check("CS-3: depois da opção 0 vêm só duas linhas", len(after) == 2,
+          repr(after))
+    if len(after) == 2:
+        count, teach = after
+        check("CS-3: a linha de contagem diz 2 de fora (12 - 10)",
+              "2 candidatos ficaram de fora (12 - 10)" in count, count)
+        check("CS-3: a linha de contagem diz 5 esperando o dono (3 + 2)",
+              "mais 5 coisas esperam por você (3 pendências + 2 cards "
+              "fora de fila)" in count, count)
+        check("CS-3: a contagem não nomeia nenhuma delas",
+              not any(k in count for k in ("OBRA", "SOLTO", "tela")), count)
+        check("CS-3: a última linha ensina <n>r e <n>d",
+              "<n>r" in teach and "<n>d" in teach, teach)
+    j = json.loads(run(d, "propose", "--repo", ".", "--board", str(board),
+                       "--json").stdout)
+    check("CS-3: o JSON traz as 10 opções e as contagens",
+          len(j["options"]) == 10 and j["total"] == 12 and j["left_out"] == 2
+          and j["waiting"] == {"routes": 3, "loose_cards": 2, "total": 5},
+          repr({k: v for k, v in j.items() if k != "options"}))
+    check("CS-3: nenhum arquivo do repositório mudou", snapshot(d) == before)
+
+    nb = run(d, "propose", "--repo", ".").stdout
+    check("CS-3: sem --board, a contagem fica só nas pendências",
+          "mais 3 coisas esperam por você (3 pendências)" in nb, nb)
+
+    small = git_repo(base, "cs3-small")
+    write(small, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    lines = run(small, "propose", "--repo", ".").stdout.splitlines()
+    check("CS-3: sem nada de fora nem esperando, a opção 0 vem antes do "
+          "ensino e não há linha de contagem",
+          lines[-2:] == ["0) Outra coisa", lines[-1]] and "<n>r" in lines[-1],
+          repr(lines))
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_cs1_epic_cycle(base)
         test_cs2_order(base)
         test_commands_and_filters(base)
+        test_cs3_menu(base)
         test_empty(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
