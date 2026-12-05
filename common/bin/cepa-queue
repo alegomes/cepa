@@ -6454,7 +6454,11 @@ def _cli_items(a):
 # need the board, which this script does not read: that source is not here yet.
 # Before all of them (CS-5): a live queue where everything left waits on the
 # owner is the goal already in course, and its routes are what stops it.
-PROPOSE_SOURCES = ("pendencia", "epic", "spec", "meta", "descartados", "backlog")
+# Before everything (CS-6): two or more live queues with a ready item are
+# work already decided; option 1 runs them all, with no "which queue?".
+PROPOSE_SOURCES = ("rodar", "pendencia", "epic", "spec", "meta", "descartados",
+                   "backlog")
+PROPOSE_RUN_UNTIL = "06:00"  # the deadline the owner named in the spec
 
 
 def _all_single_track(root):
@@ -6676,9 +6680,34 @@ def _stuck_routes(root):
     return out
 
 
+def _propose_run_all(root):
+    """CS-6: with two or more live queues that have a ready item (the same
+    `prontos` `cepa queue ready` lists, which is the order `cepa run --all`
+    follows), ONE option that runs all of them. The command uses the name the
+    supervisor has today (`cepa run`; `cepa until` is refused by the
+    launcher). One queue alone is CS-11's case, not this one."""
+    ready = []
+    for name, qfile in qp.queue_files(root):
+        summary, _warnings, error = ready_of_queue(root, name, qfile)
+        if summary is not None and not error and summary["prontos"]:
+            ready.append((summary["queue"], len(summary["prontos"])))
+    if len(ready) < 2:
+        return []
+    total = sum(n for _, n in ready)
+    names = ", ".join(f"{q} ({n})" for q, n in ready)
+    return [{
+        "source": "rodar", "path": qp.NEW_DIR, "date": None,
+        "queues": [q for q, _ in ready],
+        "label": f"rodar as {len(ready)} filas com item pronto até as "
+                 f"{PROPOSE_RUN_UNTIL}",
+        "why": f"{_plural(total, 'item está pronto', 'itens estão prontos')} "
+               f"para construir em {len(ready)} filas: {names}",
+        "command": f"cepa run --all --until {PROPOSE_RUN_UNTIL}"}]
+
+
 def propose_options(root):
     queues = _all_single_track(root)
-    opts = (_stuck_routes(root)
+    opts = (_propose_run_all(root) + _stuck_routes(root)
             + _propose_epic(root, queues) + _propose_spec(root, queues)
             + _propose_meta(root) + _propose_dropped(queues)
             + _propose_backlog(root))
