@@ -86,6 +86,11 @@ except Exception:  # noqa: BLE001
     _dirt = None
 
 try:
+    import _clonecheck as CC  # clone integrity, shared with the launch of `cepa run`
+except Exception:  # noqa: BLE001
+    CC = None
+
+try:
     import _wtlib as WT
 except Exception:  # noqa: BLE001
     WT = None
@@ -606,6 +611,7 @@ def check_project(cwd: Path):
     if hdir.is_dir() and not stale:
         ok("handoffs", "sem handoffs vencidos")
 
+    check_clone_integrity(root)
     check_dirty_tree(root)
     check_tracked_runtime(root)
     check_env_manifest(root)
@@ -825,6 +831,51 @@ def check_tracked_runtime(root: Path):
          f"{len(tracked)} arquivo(s) versionado(s) que os hooks escrevem: "
          f"{tracked[:5]} — todo wrap-up vai encontrar o clone sujo; tire do "
          f"índice (git rm --cached) e ignore-os")
+
+
+def check_clone_integrity(root: Path):
+    """Missing git objects, `.git` in a synced folder, main ahead of origin
+    (fb-20261205-5). Missing objects with an origin get a --fix (copying them back
+    only adds objects); without a way to repair, it is an error."""
+    if CC is None:
+        return
+    status, miss, note = CC.check_objects(str(root), repair=False)
+    if status == "ok":
+        ok("clone", "objetos do git íntegros (fsck sem objeto ausente)")
+    elif status == "error":
+        warn("clone", f"não consegui checar os objetos do git: {note}")
+    else:
+        lista = ", ".join(m[:12] for m in miss[:6])
+        if CC.origin_url(str(root)):
+            warn("clone", f"{len(miss)} objeto(s) do git ausente(s) em .git/objects ({lista}) "
+                          f"— o origin provavelmente tem cópia; `--fix` copia de volta",
+                 fix={"kind": "repair_objects", "root": str(root)})
+        else:
+            fail("clone", f"{len(miss)} objeto(s) do git ausente(s) em .git/objects ({lista}) "
+                          f"e o clone não tem origin para restaurar")
+    sync = CC.synced_folder(str(root))
+    if sync:
+        warn("clone", f"o .git deste clone mora em pasta sincronizada ({sync}) — o sincronizador "
+                      f"já perdeu objetos assim; mova o clone para fora dela ou adicione uma "
+                      f"regra para ignorar `.git` no sincronizador")
+    br, ahead = CC.unpushed_main(str(root))
+    if br is None:
+        ok("clone", f"commits não enviados: checagem pulada ({ahead})")
+    elif ahead > 0:
+        warn("clone", f"`{br}` local está {ahead} commit(s) à frente do origin — commit não "
+                      f"enviado não tem de onde ser restaurado; `git push origin {br}`")
+    else:
+        ok("clone", f"`{br}` local não está à frente do origin")
+
+
+def fix_repair_objects(fx):
+    if CC is None:
+        return False, "módulo _clonecheck indisponível"
+    status, left, note = CC.check_objects(fx["root"], repair=True)
+    if status in ("ok", "repaired"):
+        return True, "objetos ausentes copiados de volta do origin"
+    return False, (f"{len(left)} objeto(s) seguem ausentes ({', '.join(m[:12] for m in left[:6])}); "
+                   f"o origin também não tem: {note}")
 
 
 def check_env_manifest(root: Path):
@@ -1226,6 +1277,7 @@ FIXERS = {
     "archive_handoff": fix_archive_handoff,
     "worktree_prune": fix_worktree_prune,
     "internal_worktree": fix_internal_worktree,
+    "repair_objects": fix_repair_objects,
 }
 
 # Plain-language label per fix kind — the report speaks of the effect, not the command.
@@ -1234,6 +1286,7 @@ FIX_LABEL = {
     "archive_handoff": "arquivar handoff vencido (move para archive/, não apaga)",
     "worktree_prune": "limpar registro de worktree cujo diretório já não existe",
     "internal_worktree": "remover worktree de agente esquecida dentro do repo (só a que não guarda trabalho)",
+    "repair_objects": "copiar de volta, do origin, objetos do git que sumiram de .git/objects",
 }
 
 
