@@ -369,7 +369,10 @@ returned, `--from-spec <file>` / `--from-triage <file>` /
 `--items`. Another source needs no earlier step: `--from-dropped <queue>`
 writes the `dropped` items of an existing queue as `pending` items of a new one
 (by convention `<queue>-retomada`), each `why` starting with "proposta do
-agente, aceita pelo dono em <date>"; the old queue is left untouched.
+agente, aceita pelo dono em <date>"; the old queue is left untouched. It is
+the command `cepa queue propose` prints for its "rever os itens descartados"
+option, and it also reads the source queue from `_archive/` when it is no
+longer live.
 
 Write the items into a temporary JSON file (or send them via stdin with `-`).
 The script:

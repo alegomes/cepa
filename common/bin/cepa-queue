@@ -5684,6 +5684,9 @@ def items_from_dropped(root, old_name, target_name, when):
     `status`, `evidence`, `human_pending` and the claim do not travel; a
     `blocked_by` survives only when it points to an item that travels too."""
     old_path = queue_path(root, old_name)
+    if not old_path.is_file() and archived_queue_file(root, old_name).is_file():
+        # the menu offers the dropped items of the last queue, archived or not
+        old_path = archived_queue_file(root, old_name)
     if not old_path.is_file():
         return None, None, (f"a fila {old_name} não existe ({old_path}) — "
                             "nada foi gravado")
@@ -6653,9 +6656,13 @@ def _propose_dropped(queues):
         "label": f"rever os {len(dropped)} itens descartados da fila {name}",
         "why": f"a última fila ({name}) terminou com {len(dropped)} item(ns) "
                f"descartado(s): {ids}",
-        "command": f"/common:queue {name}-retomada",
+        # CS-9: the option runs the writer that already exists, so the queue
+        # it creates says where each item came from and when you accepted it.
+        "command": f"cepa queue write {name}-retomada --from-dropped {name}",
         "changes": f"cria .claude/queues/{name}-retomada/queue.yaml com os "
-                   "itens descartados que você escolher trazer de volta"}]
+                   f"{len(dropped)} itens descartados de volta como pendentes, "
+                   "cada porquê começando por \"proposta do agente, aceita "
+                   f"pelo dono em <hoje>\"; a fila {name} não muda"}]
 
 
 def root_of(qfile):
