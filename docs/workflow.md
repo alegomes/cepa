@@ -101,6 +101,7 @@ To end the session at any point, use `/common:wrap-up`, which commits, writes th
 | Question | Command |
 |---|---|
 | What do I do now? | `/common:next` |
+| I have no idea what to do (finished queues, no queue) | `/common:whatnext` |
 | Where are we, in this session and in the Epic? | `/common:whereami` |
 | What was asked and delivered so far? | `/common:recap` |
 | What is in the whole queue? | `/common:queue-status` |
