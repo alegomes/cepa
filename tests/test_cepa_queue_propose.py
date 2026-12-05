@@ -428,6 +428,93 @@ def test_cs4_no_queue(base):
           run(done, "propose", "--repo", ".").stdout)
 
 
+def test_cs5_stuck_queue(base):
+    """CS-5: in a queue where everything left waits on the owner, option 1 is
+    the closed question of the route that unblocks the most items (the item
+    itself plus every open item that depends on it, directly or not), option
+    2 the next one; a tie keeps the queue order. The routes that became
+    options leave the count line, the others stay in it."""
+    d = git_repo(base, "cs5")
+    b = item("B", "pending")
+    b["human_pending"] = "validar à mão a tela B"
+    b["owner_question"] = "A tela B ficou certa?"
+    a = item("A", "pending")
+    a["human_pending"] = "rotacionar a senha do portal"
+    a["owner_question"] = "Rotaciono a senha do portal?"
+    a1 = item("A1", "pending")
+    a1["blocked_by"] = ["A"]
+    a2 = item("A2", "pending")
+    a2["blocked_by"] = ["A1"]
+    # B comes BEFORE A in the queue: sorting only by queue order would put B
+    # first, so the count is what decides
+    queue(d, "obra", [item("F-1", "done"), b, a, a1, a2])
+    write(d, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    before = snapshot(d)
+    r = run(d, "propose", "--repo", ".")
+    check("CS-5: propose sai 0", r.returncode == 0, r.stderr)
+    heads = [l for l in r.stdout.splitlines() if not l.startswith(" ")]
+    check("CS-5: a opção 1 é a pergunta fechada da pendência de A",
+          bool(heads) and heads[0]
+          == "1) Rotaciono a senha do portal? (recomendado)", repr(heads))
+    check("CS-5: a opção 2 é a pergunta fechada da pendência de B",
+          len(heads) > 1 and heads[1] == "2) A tela B ficou certa?", repr(heads))
+    check("CS-5: a especificação vem depois das pendências",
+          len(heads) > 2 and heads[2].startswith("3) montar a fila da "
+                                                 "especificação upload"),
+          repr(heads))
+    opts, rj = options(d)
+    check("CS-5: o JSON diz quantos itens cada pendência destrava, e quais",
+          bool(opts) and opts[0]["source"] == "pendencia"
+          and opts[0]["unblocks"] == ["A", "A1", "A2"]
+          and opts[1]["unblocks"] == ["B"], repr(opts) + rj.stderr)
+    check("CS-5: o porquê da opção 1 diz quantos itens ela destrava",
+          "destrava 3 itens da fila obra" in r.stdout, r.stdout)
+    check("CS-5: o comando da opção 1 grava a resposta do dono no item A",
+          '   comando: cepa queue answer obra A --answer "sim"'
+          in r.stdout.splitlines(), r.stdout)
+    check("CS-5: pendência que virou opção sai da contagem do rodapé",
+          "esperam por você" not in r.stdout
+          and "espera por você" not in r.stdout, r.stdout)
+    check("CS-5: nenhum arquivo do repositório mudou", snapshot(d) == before)
+
+    tie = git_repo(base, "cs5-tie")
+    c = item("C", "pending")
+    c["human_pending"] = "conferir C"
+    c["owner_question"] = "C está certo?"
+    e = item("E", "blocked")
+    e["owner_question"] = "Libero E?"
+    queue(tie, "empate", [c, e])
+    heads = [l for l in run(tie, "propose", "--repo", ".").stdout.splitlines()
+             if not l.startswith(" ")]
+    check("CS-5: empate se resolve pela ordem da fila (C antes de E), e "
+          "item travado também é pendência",
+          heads[:2] == ["1) C está certo? (recomendado)", "2) Libero E?"],
+          repr(heads))
+
+    live = git_repo(base, "cs5-live")
+    g = item("G", "pending")
+    g["human_pending"] = "conferir G"
+    g["owner_question"] = "G está certo?"
+    queue(live, "viva", [g, item("H", "pending")])
+    write(live, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    text = run(live, "propose", "--repo", ".").stdout
+    check("CS-5: fila com item pronto não está travada no dono: a pendência "
+          "fica só na contagem",
+          "G está certo?" not in text
+          and "mais 1 coisa espera por você (1 pendência)" in text, text)
+
+    late = git_repo(base, "cs5-done-route")
+    k = item("K", "done")
+    k["human_pending"] = "validar à mão"
+    queue(late, "fim", [k])
+    write(late, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    text = run(late, "propose", "--repo", ".").stdout
+    check("CS-5: tarefa que sobrou em item concluído não destrava nada e "
+          "fica só na contagem",
+          text.splitlines()[0].startswith("1) montar a fila da especificação")
+          and "mais 1 coisa espera por você (1 pendência)" in text, text)
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_cs1_epic_cycle(base)
@@ -435,6 +522,7 @@ def main():
         test_commands_and_filters(base)
         test_cs3_menu(base)
         test_cs4_no_queue(base)
+        test_cs5_stuck_queue(base)
         test_empty(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
