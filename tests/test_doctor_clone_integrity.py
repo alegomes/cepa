@@ -18,6 +18,8 @@ sys.path.insert(0, str(REPO / "common" / "hooks"))
 import _clonecheck as CC  # noqa: E402
 
 FAILURES = []
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_cepa_until as base  # noqa: E402
 
 
 def check(name, cond, detail=""):
@@ -126,6 +128,109 @@ with tempfile.TemporaryDirectory() as tmp:
     out = doctor(root)
     check("...e o doctor diz íntegro", "objetos do git íntegros" in out, out[-600:])
 
+def doctor_rc(root, home=None, extra=(), env_extra=None):
+    env = dict(os.environ, CEPA_DOCTOR_INSTALL="off")
+    env.update(env_extra or {})
+    if home:
+        env["HOME"] = str(home)
+    p = sh([sys.executable, str(DOCTOR), "--projeto", *extra], root, env=env, timeout=180)
+    return p.returncode, p.stdout + p.stderr
+
+
+def fake_git_dir(tmp):
+    """A `git` that fails only `fsck` (exit 129) and forwards everything else."""
+    import shutil
+    d = Path(tmp) / "fakegit-doctor"
+    d.mkdir()
+    g = d / "git"
+    g.write_text('#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = fsck ]; then\n'
+                 '    echo "fsck simulado falhou" >&2; exit 129; fi\ndone\n'
+                 f'exec {shutil.which("git")} "$@"\n', encoding="utf-8")
+    g.chmod(0o755)
+    return d
+
+
+# 2. doctor, fsck failing: "não consegui checar", never "íntegros"
+with tempfile.TemporaryDirectory() as tmp:
+    root = build(tmp)
+    fk = fake_git_dir(tmp)
+    rc, out = doctor_rc(root, env_extra={"PATH": f"{fk}:{os.environ['PATH']}"})
+    check("doctor com fsck falhando → 'não consegui checar'", "não consegui checar" in out, out[-500:])
+    check("...e não diz íntegro", "objetos do git íntegros" not in out, out[-500:])
+
+# 3, 7, 8. without --fix nothing is written; severity is warning; module repair=False
+with tempfile.TemporaryDirectory() as tmp:
+    root = build(tmp)
+    sha = delete_blob(root)
+    rc, out = doctor_rc(root)
+    check("doctor sem --fix não grava objetos", CC.missing_objects(str(root))[0] == [sha],
+          str(CC.missing_objects(str(root))))
+    check("origin com os objetos → aviso (⚠), não erro (✗), e saída != 2",
+          "⚠ [clone] 1 objeto(s) do git ausente(s)" in out and "✗ [clone]" not in out
+          and rc != 2, f"rc={rc} {out[-500:]}")
+    st, miss, _n = CC.check_objects(str(root), repair=False)
+    check("check_objects(repair=False) não repara",
+          st == "missing" and CC.missing_objects(str(root))[0] == [sha], f"{st}")
+
+# 6. --fix: total repair vs partial repair
+with tempfile.TemporaryDirectory() as tmp:
+    root = build(tmp)
+    delete_blob(root)
+    rc, out = doctor_rc(root, extra=("--fix",))
+    check("--fix com reparo total → 'Corrigido automaticamente' e nada em 'não deu'",
+          "## Corrigido automaticamente" in out and "copiados de volta" in out
+          and "Tentei corrigir e não deu" not in out
+          and CC.missing_objects(str(root)) == ([], None), f"rc={rc} {out[-600:]}")
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = build(tmp)
+    (root / "b.txt").write_text("so existe local\n", encoding="utf-8")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "local only")
+    shas = [git(root, "rev-parse", "HEAD:a.txt"), git(root, "rev-parse", "HEAD:b.txt")]
+    for sh_ in shas:
+        q = root / ".git" / "objects" / sh_[:2] / sh_[2:]
+        q.chmod(0o644)
+        q.unlink()
+    rc, out = doctor_rc(root, extra=("--fix",))
+    left = CC.missing_objects(str(root))[0]
+    check("--fix com reparo parcial → 'Tentei corrigir e não deu', só o ausente no origin segue",
+          "Tentei corrigir e não deu" in out and "seguem ausentes" in out
+          and left == [shas[1]], f"rc={rc} left={left} {out[-600:]}")
+
+# 4. cepa run --dry-run does not repair, and still refuses
+with tempfile.TemporaryDirectory() as tmp:
+    root = base.build_repo(tmp, [base.item("a1")])
+    bare = Path(tmp).resolve() / "origin.git"
+    sh(["git", "clone", "--bare", "-q", str(root), str(bare)], tmp)
+    git(root, "remote", "add", "origin", str(bare))
+    git(root, "fetch", "-q", "origin")
+    binv = base.fake_claude(tmp, "marca(primeiro_pendente(), status='done')")
+    plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
+    sha = git(root, "rev-parse", "HEAD^{tree}")
+    objp = root / ".git" / "objects" / sha[:2] / sha[2:]
+    objp.chmod(0o644)
+    objp.unlink()
+    p, _calls = base.run_until(root, binv, plan, ["--for", "2h", "--dry-run"])
+    check("--dry-run não repara e sai 2 nomeando o objeto",
+          p.returncode == 2 and sha in p.stderr
+          and CC.missing_objects(str(root))[0] == [sha], f"{p.returncode} {p.stderr[-400:]}")
+
+# 9/10. HOME itself reached through a symlink; clone path through a symlink
+with tempfile.TemporaryDirectory() as tmp:
+    real_home = Path(tmp).resolve() / "homereal"
+    (real_home / "Insync" / "conta").mkdir(parents=True)
+    home_link = Path(tmp).resolve() / "homelink"
+    home_link.symlink_to(real_home)
+    root = build(real_home / "Insync" / "conta")
+    out = doctor(root, home=home_link)
+    check("HOME é symlink para a pasta real → aviso", "pasta sincronizada" in out, out[-500:])
+    gd = Path(tmp).resolve() / "gdlink"
+    gd.symlink_to(root / ".git")
+    out = doctor(root, home=real_home) if False else None
+    rc, out = doctor_rc(root, home=real_home, env_extra={"GIT_DIR": str(gd)})
+    check("GIT_DIR passando por symlink → aviso", "pasta sincronizada" in out, out[-500:])
+
 # 1e. fsck that does not run is never "íntegro"
 with tempfile.TemporaryDirectory() as tmp:
     root = build(tmp)
@@ -220,8 +325,6 @@ with tempfile.TemporaryDirectory() as tmp:
           "1 commit(s) à frente do origin" in out, out[-600:])
 
 # 4. launch of `cepa run`: refuses naming the missing object, launches once repaired
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_cepa_until as base  # noqa: E402
 
 with tempfile.TemporaryDirectory() as tmp:
     root = base.build_repo(tmp, [base.item("a1")])
