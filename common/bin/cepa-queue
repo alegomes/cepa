@@ -218,6 +218,7 @@ Subcommands:
       Exit 0 = valid; 2 = invalid, with the gaps named.
 
   cepa-queue write <nome> --items ARQUIVO|- | --from-spec F | --from-triage F
+                  | --from-dropped FILA [--when YYYY-MM-DD]
                   [--source TEXTO] [--repo DIR]
                   [--on-missing refuse|keep|drop] [--dry-run]
       Writes the queue. Items come in as a JSON or YAML file (a list of
@@ -227,6 +228,10 @@ Subcommands:
       `--on-missing keep` puts those items at the end; with `--from-triage` it
       is the partial triage, and it is the opposite: the queue on disk keeps its
       order and the new cards enter after.
+      `--from-dropped FILA` writes the `dropped` items of queue FILA as `pending`
+      items of <nome> (convention: FILA-retomada), each `why` starting with
+      "proposta do agente, aceita pelo dono em <date>"; FILA stays untouched.
+      Exit 2 if FILA is missing, has no `dropped` item, or is <nome> itself.
       With `--from-triage` there is no exit 4: the absent `done`/`dropped` are
       preserved (as a block, at the start), the triage items enter in its order
       and the absent open ones go after (warned); `--on-missing drop` marks
@@ -277,7 +282,7 @@ import re
 import shlex
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 _PLUGIN = Path(__file__).resolve().parent.parent
@@ -5672,8 +5677,69 @@ def cmd_verdict(repo, file, ordinal, verdict, reason, text, today=None):
     return 0
 
 
+def items_from_dropped(root, old_name, target_name, when):
+    """(items, source, error): the `dropped` items of queue `old_name`, ready to
+    become the open items of another queue (CS-9: the queue born from a menu
+    option says where it came from). Pure read: the old queue is not touched.
+    `status`, `evidence`, `human_pending` and the claim do not travel; a
+    `blocked_by` survives only when it points to an item that travels too."""
+    old_path = queue_path(root, old_name)
+    if not old_path.is_file():
+        return None, None, (f"a fila {old_name} não existe ({old_path}) — "
+                            "nada foi gravado")
+    target_path = queue_path(root, target_name)
+    # Same queue under another spelling: a name that differs only by case (the
+    # default macOS volume is case-insensitive) or a link to the source file.
+    if (old_path == target_path or old_name.casefold() == target_name.casefold()
+            or (target_path.exists() and os.path.samefile(old_path, target_path))):
+        return None, None, (f"o destino é a própria fila {old_name}: gravar "
+                            "aqui apagaria a fila de onde os itens saíram. "
+                            "Use outro nome (por convenção "
+                            f"{old_name}-retomada) — nada foi gravado")
+    plan, err = read_plan(old_path)
+    if err:
+        return None, None, f"{err} — nada foi gravado"
+    if not isinstance(plan, dict) or mode_of(plan) != MODE:
+        return None, None, (f"{old_path} não é uma fila — nada foi gravado")
+    dropped = [x for x in (plan.get("items") or [])
+               if isinstance(x, dict) and x.get("status") == "dropped"]
+    if not dropped:
+        return None, None, (f"a fila {old_name} não tem nenhum item "
+                            "descartado (`dropped`) — nada foi gravado")
+    day = when or date.today().isoformat()
+    carried = {str(x.get("id")) for x in dropped}
+    items = []
+    for x in dropped:
+        parts = [f"proposta do agente, aceita pelo dono em {day}"]
+        origin = f"descartado na fila {old_name}"
+        reason = " ".join(str(x.get("evidence") or "").split())
+        if reason:
+            origin += f" ({reason[:160]}{'…' if len(reason) > 160 else ''})"
+        parts.append(origin)
+        original = " ".join(str(x.get("why") or "").split())
+        if original:
+            parts.append(original)
+        items.append({
+            "id": x.get("id"), "title": x.get("title"),
+            "why": " · ".join(parts), "status": "pending",
+            "human_pending": None,
+            "blocked_by": [str(b) for b in (x.get("blocked_by") or [])
+                           if str(b) in carried],
+        })
+    source = (f"itens descartados da fila {old_name} ({len(items)} itens; "
+              f"proposta do agente, aceita pelo dono em {day})")
+    return items, source, None
+
+
 def cmd_write(root, a):
-    if a.from_triage:
+    dropped_source = None
+    if a.from_dropped:
+        items, dropped_source, error = items_from_dropped(
+            root, a.from_dropped, a.name, a.when)
+        if error:
+            print(error, file=sys.stderr)
+            return 2
+    elif a.from_triage:
         handoff, error = read_handoff(a.from_triage)
         if error:
             print(error, file=sys.stderr)
@@ -5837,7 +5903,7 @@ def cmd_write(root, a):
               f"não estão na triagem e ficaram depois da ordem dela: "
               f"{', '.join(pushed_back)}", file=sys.stderr)
 
-    source = a.source or (
+    source = a.source or dropped_source or (
         f"{a.from_spec} ({len(items)} critérios de sucesso; ordem herdada do texto)"
         if a.from_spec else None) or (
         triage_source(handoff) if a.from_triage else None
@@ -7806,7 +7872,7 @@ def main(argv=None):
     dv.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
     w = sub.add_parser(
-        "write", help="writes the queue from a list of items, a spec, an Epic cycle or a triage",
+        "write", help="writes the queue from a list of items, a spec, an Epic cycle, a triage or dropped items",
         description=(
             "Refuses an empty `why`, a duplicate id, a dangling `blocked_by` and a\n"
             "cycle. On a rewrite the new list rules order, `title` and `why`; the\n"
@@ -7824,7 +7890,9 @@ def main(argv=None):
                   ("cepa queue write wego --items /tmp/items.json --on-missing keep --dry-run",
                    "preview a hand-made list"),
                   ("cepa queue write wego --from-triage /tmp/triage.json --source \"triage 2026-11-05\"",
-                   "the order of a triage")],
+                   "the order of a triage"),
+                  ("cepa queue write wego-retomada --from-dropped wego --when 2026-12-04",
+                   "a new queue from the dropped items of `wego`")],
         exit_codes=[(0, "written (or printed, with --dry-run)"),
                     (2, f"invalid usage (no item source, --from-epic without --cycle), "
                         f"{not_git}, invalid items, --from-epic of an Epic that is "
@@ -7841,6 +7909,13 @@ def main(argv=None):
     w.add_argument("--from-triage", metavar="FILE",
                    help="reads the items from the handoff of a "
                         "/board-flow:triage run, in the order it classified")
+    w.add_argument("--from-dropped", metavar="QUEUE",
+                   help="reads the `dropped` items of an existing queue and writes "
+                        "them as `pending` items of <name> (by convention "
+                        "<QUEUE>-retomada), each `why` starting with \"proposta "
+                        "do agente, aceita pelo dono em <date>\" (--when, else "
+                        "today). The source queue is not touched; refused if "
+                        "<name> is QUEUE or QUEUE has no `dropped` item")
     w.add_argument("--from-epic", metavar="FILE",
                    help="reads the items of one cycle of a /common:epic Epic, "
                         "one per sentence of \"What it crosses\"; needs --cycle")
@@ -7882,9 +7957,22 @@ def main(argv=None):
     if a.cmd == "from-epic":
         return cmd_from_epic(a.epic, a.cycle)
     if a.cmd == "write" and not (a.items or a.from_spec or a.from_triage
-                                 or a.from_epic):
-        ap.error("write precisa de --items, --from-spec, --from-triage ou "
-                 "--from-epic")
+                                 or a.from_epic or a.from_dropped):
+        ap.error("write precisa de --items, --from-spec, --from-triage, "
+                 "--from-epic ou --from-dropped")
+    if a.cmd == "write" and a.from_dropped:
+        others = [f for f, v in (("--items", a.items), ("--from-spec", a.from_spec),
+                                 ("--from-triage", a.from_triage),
+                                 ("--from-epic", a.from_epic)) if v]
+        if others:
+            ap.error(f"--from-dropped não combina com {', '.join(others)}: "
+                     "escolha uma só fonte de itens — nada foi gravado")
+        if a.when:
+            try:
+                date.fromisoformat(a.when)
+            except ValueError:
+                ap.error(f"--when {a.when!r} com --from-dropped precisa ser "
+                         "uma data YYYY-MM-DD — nada foi gravado")
     if a.cmd == "write" and bool(a.from_epic) != (a.cycle is not None):
         ap.error("--from-epic e --cycle andam juntos: o Epic tem vários ciclos "
                  "e a fila é de um só")
