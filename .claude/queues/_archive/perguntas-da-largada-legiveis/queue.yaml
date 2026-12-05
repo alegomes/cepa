@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: perguntas-da-largada-legiveis
-source: docs/spec/perguntas-da-largada-legiveis.md (12 critérios de sucesso; ordem
+source: docs/spec/_archive/perguntas-da-largada-legiveis.md (12 critérios de sucesso; ordem
   herdada do texto, exceto CS-12 movido para depois do CS-1 pelo dono em 2026-11-13)
 items:
 - id: CS-1

@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: teclas-em-ingles
-source: docs/spec/teclas-em-ingles.md (4 critérios de sucesso; ordem herdada do
+source: docs/spec/_archive/teclas-em-ingles.md (4 critérios de sucesso; ordem herdada do
   texto)
 items:
 - id: CS-1

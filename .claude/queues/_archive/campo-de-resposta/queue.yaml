@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: campo-de-resposta
-source: docs/spec/campo-de-resposta-until.md (6 critérios de sucesso; ordem herdada
+source: docs/spec/_archive/campo-de-resposta-until.md (6 critérios de sucesso; ordem herdada
   do texto)
 items:
 - id: CS-1

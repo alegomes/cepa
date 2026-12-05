@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: fim-do-until
-source: docs/spec/fim-do-until-sem-espera.md (7 critérios de sucesso; ordem herdada
+source: docs/spec/_archive/fim-do-until-sem-espera.md (7 critérios de sucesso; ordem herdada
   do texto)
 items:
 - id: CS-1

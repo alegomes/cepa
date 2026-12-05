@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: resposta-do-decide
-source: docs/spec/resposta-do-decide-vira-trabalho.md (7 critérios de sucesso; ordem
+source: docs/spec/_archive/resposta-do-decide-vira-trabalho.md (7 critérios de sucesso; ordem
   herdada do texto; CS-2 depende de CS-1 por decisão do dono em 2026-11-18)
 items:
 - id: CS-1

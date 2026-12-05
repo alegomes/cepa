@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: tres-portas-c1
-source: docs/spec/tres-portas-spec-epic.md (10 critérios, itens 1 a 7 de O2')
+source: docs/spec/_archive/tres-portas-spec-epic.md (10 critérios, itens 1 a 7 de O2')
 items:
 - id: CS-1
   title: ao liberar uma spec em `ready-to-build` ou um Epic em `ready`/`closed`,

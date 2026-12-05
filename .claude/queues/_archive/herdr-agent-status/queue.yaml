@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: herdr-agent-status
-source: docs/spec/herdr-agent-status.md (6 critérios de sucesso)
+source: docs/spec/_archive/herdr-agent-status.md (6 critérios de sucesso)
 items:
 - id: CS-1
   title: while the `cepa-until` window runs inside herdr, the pane reports `working`

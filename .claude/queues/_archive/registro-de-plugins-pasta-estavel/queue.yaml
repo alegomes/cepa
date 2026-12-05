@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: registro-de-plugins-pasta-estavel
-source: docs/spec/registro-de-plugins-pasta-estavel.md (11 critérios de sucesso;
+source: docs/spec/_archive/registro-de-plugins-pasta-estavel.md (11 critérios de sucesso;
   ordem herdada do texto)
 items:
 - id: CS-1
