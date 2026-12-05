@@ -216,16 +216,73 @@ def test_cs2_order(base):
           repr(opts) + r.stderr)
 
 
+def test_commands_and_filters(base):
+    d = git_repo(base, "filters")
+    build_cs2(d, with_epic=False)
+    # a spec whose name starts with `_` is never an option
+    write(d, "docs/spec/_interna.md", SPEC.format(status="ready-to-build"))
+    # a spec cited only by an ARCHIVED queue already has its queue
+    write(d, "docs/spec/arquivada.md", SPEC.format(status="ready-to-build"))
+    write(d, ".claude/queues/_archive/velha/queue.yaml", yaml.safe_dump(
+        {"schema_version": 2, "mode": "single-track", "queue": "velha",
+         "source": "docs/spec/arquivada.md (1 critério)",
+         "items": [item("V-1", "done")]}, allow_unicode=True))
+    # a WAVES plan citing a spec does not count as its queue
+    write(d, "docs/spec/ondas.md", SPEC.format(status="ready-to-build"))
+    write(d, ".claude/queues/ondas/queue.yaml", yaml.safe_dump(
+        {"schema_version": 2, "mode": "parallel-waves", "program": "ondas",
+         "source": "docs/spec/ondas.md", "waves": []}, allow_unicode=True))
+    write(d, "BACKLOG.md", "# Backlog\n\n## primeira ideia\n\ntexto\n\n"
+                           "## segunda ideia\n\ntexto\n")
+    time.sleep(0.05)
+    queue(d, "kairos", [item("K-1", "done"), item("K-2", "dropped"),
+                        item("K-3", "dropped")])
+    opts, r = options(d)
+    check("filtros: propose sai 0", opts is not None, r.stderr)
+    if opts is None:
+        return
+    specs = [o["path"] for o in opts if o["source"] == "spec"]
+    check("filtros: especificação com `_` e a citada por fila arquivada ficam "
+          "de fora; a citada só por plano de ondas entra",
+          specs == ["docs/spec/ondas.md", "docs/spec/upload.md"], repr(specs))
+    by = {o["source"]: o for o in opts}
+    check("comando da meta é /common:spec com o texto do lembrete",
+          by.get("meta", {}).get("command") == '/common:spec "PoC web da '
+          'leitura de guias, começando pela tela de upload"',
+          repr(by.get("meta")))
+    check("comando dos descartados é /common:queue <fila>-retomada",
+          by.get("descartados", {}).get("command") == "/common:queue "
+                                                      "kairos-retomada",
+          repr(by.get("descartados")))
+    check("BACKLOG.md com 2 entradas é a última opção, com a contagem",
+          opts[-1]["source"] == "backlog" and "2 entrada" in opts[-1]["why"]
+          and opts[-1]["command"] == "/common:queue", repr(opts[-1]))
+    text = run(d, "propose", "--repo", ".").stdout
+    check("no texto, cada opção traz a linha do comando",
+          text.count("\n   comando: ") == len(opts), text)
+
+    quiet = git_repo(base, "quiet")
+    queue(quiet, "limpa", [item("L-1", "done")])
+    write(quiet, "BACKLOG.md", "# Backlog\n\nsem entradas\n")
+    opts, r = options(quiet)
+    check("última fila sem descartados e BACKLOG sem entradas não viram opção",
+          opts == [], repr(opts) + r.stderr)
+
+
 def test_empty(base):
     d = git_repo(base, "empty")
     r = run(d, "propose", "--repo", ".")
     check("sem nenhuma fonte, sai 0", r.returncode == 0, r.stderr)
+    check("sem nenhuma fonte, diz que não há candidato",
+          r.stdout.strip() == "nenhum candidato a próximo passo encontrado",
+          r.stdout)
 
 
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_cs1_epic_cycle(base)
         test_cs2_order(base)
+        test_commands_and_filters(base)
         test_empty(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
