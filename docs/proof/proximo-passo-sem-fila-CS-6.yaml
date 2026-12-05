@@ -1,0 +1,39 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-6
+verdict: proven
+reviewed_at: 2026-12-05T19:00:00-03:00
+base_commit: ab23d84e
+head_commit: bfbd8942
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue::_propose_run_all, propose_options, PROPOSE_RUN_UNTIL, PROPOSE_SOURCES (exercised by tests/test_cepa_queue_propose.py CS-6 checks, which run the real CLI as a subprocess)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "RED before implementation: detached worktree at 9b139b85, python3 tests/test_cepa_queue_propose.py -> '4 falha(s)' (CS-6 checks: option 1 is the run, command, why names queues, spec stays after). GREEN at bfbd8942: 'todos ok', all 8 CS-6 checks ok. Real CLI run as subprocess, no double."
+        - "KILLED at bfbd8942 (throwaway worktree /tmp/proof-cs6, removed afterwards; one mutation at a time, file restored with git checkout between runs): 'len(ready) < 2' -> '< 1' (1 falha(s)); '< 2' -> '< 3' (4); drop the summary['prontos'] filter (7); remove _propose_run_all from propose_options (4); move the call after _propose_backlog (4); command 'cepa run --all --until' -> 'cepa run --until' (1); why's queue names emptied (1); PROPOSE_RUN_UNTIL '06:00' -> '07:00' (1)."
+        - "Equivalent, not counted: removing 'rodar' from PROPOSE_SOURCES -> 'todos ok'. grep shows the constant is declared and never read (only line 6459 of common/bin/cepa-queue), so it has no behavior; the menu order comes from the concatenation in propose_options, which M4 broke and the test caught."
+        - "Discarded run: an earlier batch of mutations accumulated because a restore step failed (shell quoting); those counts were thrown away and every mutation above was re-run in isolation."
+    # only the one test file was run, per the supervisor's instruction; full suite not run
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of _propose_run_all (threshold, prontos filter, names, command, deadline) and of propose_options (call present, call first) was broken and turned python3 tests/test_cepa_queue_propose.py red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "propose is read only and reads no new input beyond the queue yaml files ready_of_queue already reads; no changed class is in api-rest."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug; the red-before-implementation evidence is in l3 (9b139b85 -> 4 falha(s); bfbd8942 -> todos ok)"
+routing_reason: "The two-queue threshold, the ready-item filter, the queue names in the why, the exact command and deadline, and the position as option 1 each turned the test red when broken; the test was red at 9b139b85 before the implementation and green at bfbd8942, and no double replaces the code under test. The unused PROPOSE_SOURCES edit is an equivalent mutant."

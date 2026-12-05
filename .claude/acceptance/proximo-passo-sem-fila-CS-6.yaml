@@ -1,0 +1,31 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-6
+status: complete
+audited_at: 2026-12-05T00:00:00-03:00
+scope_note: "CS-6 de docs/spec/proximo-passo-sem-fila.md, commits 9b139b85 (teste vermelho) e bfbd8942 (_propose_run_all e propose_options em common/bin/cepa-queue). O nome do comando segue a decisão refinada da spec ('a saída usa o nome que o programa tiver no dia da construção'): cepa until virou cepa run e o launcher common/bin/cepa recusa until, então o comando emitido é `cepa run --all --until 06:00`; cepa plan virou cepa queue. Fila única é o CS-11, fora de escopo."
+criteria:
+  - id: CS-6
+    text: "com várias filas abertas e itens prontos, a opção 1 é rodar todas com o `cepa until`. Red test: com duas filas que têm item pronto, o comando da opção 1 de `cepa plan propose` é `cepa until --all --until 06:00` e nenhuma pergunta 'qual fila?' aparece."
+    altitude: cli
+    surface: "subprocess de common/bin/cepa-queue propose --repo . (texto e --json) em repo git descartável com duas filas com item pronto (e uma variante com uma fila pronta e outra esperando o dono)"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs6_many_ready_queues"
+      layer: "subprocess da CLI real"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py
+          ok  CS-6: propose sai 0
+          ok  CS-6: a opção 1 roda as filas com item pronto e é a recomendada
+          ok  CS-6: o comando da opção 1 é cepa run --all --until 06:00
+          ok  CS-6: o porquê da opção 1 nomeia as duas filas
+          ok  CS-6: a especificação continua no menu, depois
+          ok  CS-6: nenhuma pergunta 'qual fila?' aparece
+          ok  CS-6: nenhum arquivo do repositório mudou
+          ok  CS-6: com uma fila só de item pronto (a outra espera o dono), não há opção --all
+          todos ok
+    verdict: complete
+    gap: null
+notes:
+  - "Divergência de nome aceita pela spec: o critério diz `cepa until`/`cepa plan`; o teste assere `cepa run --all --until 06:00` por causa do renome e da recusa de `until` no launcher common/bin/cepa (linhas 205-226). A spec (decisão refinada em 2026-11-24) autoriza usar o nome do dia da construção. Confirmei que common/bin/cepa-run documenta --all."
+  - "Não executei o comando emitido (rodaria o supervisor por horas); o critério pede o texto do comando, não a execução."
+  - "Fase vermelha: 9b139b85 adicionou o teste antes do código; não reexecutei o vermelho, só o verde atual. Rodei apenas test_cepa_queue_propose.py (suíte inteira ficou com o supervisor)."
