@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CS-1 to CS-6 of docs/spec/proximo-passo-sem-fila.md: `cepa queue propose`.
+"""CS-1 to CS-7 of docs/spec/proximo-passo-sem-fila.md: `cepa queue propose`.
 
 Run with `python3 tests/test_cepa_queue_propose.py`. Surface: the CLI
 `common/bin/cepa-queue`, called as a subprocess in a throwaway git repo.
@@ -25,6 +25,9 @@ What these tests charge:
     `/common:queue <name> --from-spec <file>`, and `.claude` is not created;
   - CS-6: with two queues that have a ready item, option 1 is
     `cepa run --all --until 06:00` and no "qual fila?" shows up;
+  - CS-7: with no source at all the menu is only `0) Outra coisa`, it says
+    "nenhuma fonte" and ends in the question "O que você quer ver funcionando
+    aqui?";
   - nothing in the repo changes after the call.
 """
 
@@ -292,13 +295,49 @@ def test_commands_and_filters(base):
           opts == [], repr(opts) + r.stderr)
 
 
-def test_empty(base):
-    d = git_repo(base, "empty")
+QUESTION = "O que você quer ver funcionando aqui?"
+
+
+def test_cs7_no_source(base):
+    """CS-7: a repo with no Epic, no spec, no reminder, no queue and no
+    BACKLOG.md exits 0, says "nenhuma fonte", prints only `0) Outra coisa` (no
+    numbered option, no `<n>r` line, which has no option to point at) and the
+    question that opens /common:spec. A repo whose sources exist but yield no
+    candidate gets the same menu, without claiming there is no source."""
+    d = git_repo(base, "cs7")
+    before = snapshot(d)
     r = run(d, "propose", "--repo", ".")
-    check("sem nenhuma fonte, sai 0", r.returncode == 0, r.stderr)
-    check("sem nenhuma fonte, diz que não há candidato",
-          r.stdout.strip() == "nenhum candidato a próximo passo encontrado",
+    lines = r.stdout.splitlines()
+    check("CS-7: sem nenhuma fonte, sai 0", r.returncode == 0, r.stderr)
+    check("CS-7: diz \"nenhuma fonte\"", bool(lines) and "nenhuma fonte" in lines[0],
+          repr(lines))
+    check("CS-7: imprime só a opção 0, sem opção numerada",
+          [l for l in lines if l[:1].isdigit()] == ["0) Outra coisa"], repr(lines))
+    check("CS-7: a última linha é a pergunta", bool(lines) and lines[-1] == QUESTION,
+          repr(lines))
+    check("CS-7: não ensina <n>r sem opção para rodar", "<n>r" not in r.stdout,
           r.stdout)
+    check("CS-7: nada no repositório mudou e .claude não nasce",
+          snapshot(d) == before and not (d / ".claude").exists())
+    rj = run(d, "propose", "--repo", ".", "--json")
+    data = json.loads(rj.stdout) if rj.returncode == 0 else {}
+    check("CS-7: o JSON diz que não há fonte e traz a pergunta",
+          data.get("options") == [] and data.get("no_source") is True
+          and data.get("question") == QUESTION, rj.stdout + rj.stderr)
+
+    done = git_repo(base, "cs7-done")
+    queue(done, "obra", [item("O-1", "done")])
+    r = run(done, "propose", "--repo", ".")
+    lines = r.stdout.splitlines()
+    check("CS-7: com fonte sem candidato, sai 0 e mostra o mesmo menu",
+          r.returncode == 0 and [l for l in lines if l[:1].isdigit()]
+          == ["0) Outra coisa"] and lines[-1] == QUESTION, r.stdout + r.stderr)
+    check("CS-7: com fonte sem candidato, não diz \"nenhuma fonte\"",
+          "nenhuma fonte" not in r.stdout, r.stdout)
+    rj = run(done, "propose", "--repo", ".", "--json")
+    check("CS-7: com fonte sem candidato, o JSON diz no_source false",
+          rj.returncode == 0 and json.loads(rj.stdout).get("no_source") is False,
+          rj.stdout + rj.stderr)
 
 
 def test_cs3_menu(base):
@@ -605,7 +644,7 @@ def main():
         test_cs4_no_queue(base)
         test_cs5_stuck_queue(base)
         test_cs6_many_ready_queues(base)
-        test_empty(base)
+        test_cs7_no_source(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
         return 1
