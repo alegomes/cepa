@@ -96,7 +96,7 @@ def test_owner_answers():
           has("`<n>d`", "exact command", "what that command changes"),
           "CS-8: o dono decide o `<n>r` sabendo o que muda")
     check("`d` sem número lista o que espera o dono e não virou opção",
-          has("`d` without a number", "`cepa queue propose --detail`",
+          has("`d` without a number shows `cepa queue propose --detail`",
               "waits for the owner", "did not become an option"),
           "CS-8: `--detail` sem número é a lista do que ficou fora do menu")
     check("`<n>d` mostra o detalhe",
