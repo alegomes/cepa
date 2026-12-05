@@ -92,7 +92,7 @@ def main():
         check("empty: sai 0", out.returncode == 0, out.stderr)
         check("empty: 1ª linha é o estado", out.stdout.splitlines()[0] == "state: empty", out.stdout)
         check("empty: a frase do desenho",
-              "Esta sessão não tem intenção gravada. Diga o propósito e eu proponho o plano."
+              "Esta sessão não tem intenção gravada. Diga o propósito e eu proponho o plano, ou rode /common:whatnext."
               in out.stdout, out.stdout)
         check("empty: não delega fora do cepa-until", "delegate" not in out.stdout)
         check("empty: não cria o arquivo", not (r / ".claude" / "session-intent").exists())

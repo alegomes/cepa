@@ -122,18 +122,9 @@ when a plan was found above: a plan answers first.
 
 **No plan file anywhere, including those two places, and the intent is `empty`.** Don't manufacture an
 order — an order nobody chose is worse than an admitted absence, because it reads as a decision. Say there is no
-execution plan, then name the cheapest way to get one **for this repo**:
-
-- tracker wired (`board-flow.yaml` present) → `/common:queue <project_key>
-  --from-jira`, which runs `/board-flow:triage` (it grooms the column, hunts
-  code evidence and proposes the order) and writes the queue from what it
-  classified. `/board-flow:triage` on its own grooms and hands the order over,
-  but no longer writes the file;
-- no tracker → `/common:queue <nome>` is the writer: it builds the queue from a
-  closed `/common:spec` specification (`--from-spec`, one item per success
-  criterion) or from the repo's own source of demands dictated by hand
-  (`BACKLOG.md` or whatever the user names), asking for the order and the `why`
-  per item. Offer it; write nothing here.
+execution plan, then say "rode /common:whatnext" (in pt-BR to the owner) — in one
+short sentence, that it is the command that lists the possible next steps,
+without running any.
 
 Then, as a courtesy, list whatever candidates you can see (the `to_do` cards, or
 the source's open items) **as an unordered set**, labelled as such.
@@ -273,9 +264,7 @@ Default precedence, to be overridden with a stated reason:
    with it.
 
 If everything is `done` and no human debt is open, say the plan is finished and
-name how a next round gets planned (`/common:queue <key> --from-jira` with a
-tracker, which grooms the column through `/board-flow:triage` first; otherwise
-offer to write the next plan from the repo's source of demands). Do
+close with the sentence "rode /common:whatnext" (to the owner, in pt-BR). Do
 not manufacture a next step from an empty plan.
 
 ## Report
