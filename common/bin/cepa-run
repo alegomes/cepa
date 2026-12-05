@@ -291,6 +291,7 @@ import _queuepath as qp  # noqa: E402  (the queue lives in two layouts during th
 import _ownertext  # noqa: E402  (the human section of a blocked item)
 import _clihelp  # noqa: E402
 import _dirt  # noqa: E402  (single definition of "dirty clone")
+import _clonecheck  # noqa: E402  (missing git objects: doctor and launch share it)
 import _cepaenv as E  # noqa: E402  (the CEPA_ environment names; the old ones still read)
 
 CEPA_PLAN = HERE / "cepa-queue"
@@ -8555,6 +8556,26 @@ def _main(argv=None):
               f"{end}); it may reach any queue, so no other run starts "
               "while it is up. Wait for it to finish, or kill it (kill the pid) "
               "before starting another.", file=sys.stderr)
+        return 2
+
+    # fb-20261205-5: a clone with missing git objects fails in the middle of the
+    # run (commit, merge, checkout), months after the loss. Check and repair from
+    # origin now; refuse naming the object when origin cannot supply it. With
+    # `--dry-run` it only reports.
+    status, missing, note = _clonecheck.check_objects(str(repo), repair=not a.dry)
+    if status == "repaired":
+        print(SCREEN.c("cinza", f"cepa-run: {len(missing)} missing git object(s) copied "
+                                f"back from origin ({', '.join(m[:12] for m in missing[:4])})"))
+    elif status == "error":
+        print(f"cepa-run: could not check the clone's git objects ({note}). "
+              "Not launching: a clone that cannot be checked may be missing objects.",
+              file=sys.stderr)
+        return 2
+    elif status == "missing":
+        print(f"cepa-run: the clone is missing {len(missing)} git object(s): "
+              f"{', '.join(missing[:8])}. " + (f"({note}) " if note else "") +
+              "Not launching: the run would fail midway. Restore them from a clone "
+              "that has them (`cepa doctor --fix` tries origin).", file=sys.stderr)
         return 2
 
     # CS-4 (spec `until-arvore-limpa`): before the dirt guard, the records a dead

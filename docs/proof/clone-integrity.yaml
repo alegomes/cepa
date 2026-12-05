@@ -1,0 +1,43 @@
+schema_version: 2
+card: clone-integrity
+verdict: proven
+reviewed_at: 2026-12-05T13:40:00-03:00
+base_commit: 35b2a1b~1
+head_commit: 71895fcf
+issue_type: Feature
+scope:
+  changed_classes:
+    - { class: "common/hooks/_clonecheck.py", module: harness-python, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-doctor (check_clone_integrity, fix_repair_objects)", module: harness-python, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (launch check)", module: harness-python, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "rodada 1 (HEAD 35b2a1b): 44 perturbacoes, 31 RED, 13 GREEN"
+        - "rodada 2 (HEAD b1b7fef3): das 13, 8 viraram RED (repair=False, doctor error->ok, warn->fail, repair=True, fix so-ok, fix sempre True, run error exit 2, run --dry-run)"
+        - "rodada 3 (HEAD 71895fcf, producao identica a 35b2a1b; baseline 'tudo ok'): repair_from_origin ignora falha do 'git clone --bare' -> RED em 'origin inexistente -> nao consegui clonar o origin e objeto segue ausente'"
+        - "EQUIVALENTE (analise, nao dispensa): --git-common-dir -> --absolute-git-dir; gitdir de worktree mora dentro do common dir (verificado: .../r/.git e .../r/.git/worktrees/wt)"
+        - "EQUIVALENTE: .resolve() em git_dir_real; 'rev-parse --path-format=absolute --git-common-dir' ja devolve caminho real com cwd e GIT_DIR em symlink (verificado, /var -> /private/var)"
+        - "EQUIVALENTE: home.resolve() em synced_folder; a base resolvida depois resolve tambem o trecho do HOME"
+        - "EQUIVALENTE: HOME do ambiente ignorado; expanduser('~') em POSIX ja le $HOME (documentado, nao rodado)"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "python3 tests/test_doctor_clone_integrity.py em worktree descartavel de 71895fcf: toda linha de comportamento mudada quebrada derrubou teste (RED), exceto as 4 equivalentes acima"
+  l4_adversarial_input:
+    status: n/a
+    reason: "o diff nao abre superficie de entrada externa: so checa o proprio clone git local e le HOME/origin ja configurados"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: ""
+routing_reason: "Ultima quebra pendente (falha do clone do origin ignorada) agora fica vermelha. Todas as linhas de comportamento mudadas em _clonecheck.py, cepa-doctor e cepa-run derrubam teste quando quebradas; 4 quebras equivalentes classificadas por analise. Nao ha superficie externa nem dublê do que mudou."
