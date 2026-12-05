@@ -6687,8 +6687,9 @@ def _stuck_routes(root):
                        "com você",
                 "command": f'cepa queue answer {queue} {ident} --answer "sim"',
                 "changes": "grava o seu \"sim\" na evidência do item em "
-                           f"{Path(qfile).relative_to(root_of(qfile))} e "
-                           "devolve o item para a fila"})
+                           f"{Path(qfile).relative_to(root_of(qfile))}, fecha "
+                           "a rota que espera você (um item travado volta "
+                           "para pending) e commita só esse arquivo"})
     out.sort(key=lambda o: -len(o["unblocks"]))  # stable: queue order on a tie
     return out
 
