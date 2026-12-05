@@ -521,6 +521,21 @@ def test_cs5_stuck_queue(base):
           and "A tela antiga ficou certa?" not in text
           and "mais 1 coisa espera por você (1 pendência)" in text, text)
 
+    cyc = git_repo(base, "cs5-cycle")
+    ca = item("CA", "pending")
+    ca["blocked_by"] = ["CB", "CC"]
+    cb = item("CB", "pending")
+    cb["blocked_by"] = ["CA"]
+    cc = item("CC", "pending")
+    cc["human_pending"] = "conferir CC"
+    cc["owner_question"] = "CC está certo?"
+    # CA is read first: inside the cycle CB looks not-waiting for a moment,
+    # and keeping that partial answer would call the queue not stuck
+    queue(cyc, "ciclo", [ca, cb, cc])
+    text = run(cyc, "propose", "--repo", ".").stdout
+    check("CS-5: um ciclo em blocked_by não esconde a fila travada no dono",
+          text.splitlines()[0] == "1) CC está certo? (recomendado)", text)
+
     late = git_repo(base, "cs5-done-route")
     k = item("K", "done")
     k["human_pending"] = "validar à mão"
