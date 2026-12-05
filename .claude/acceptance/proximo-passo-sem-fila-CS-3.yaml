@@ -1,0 +1,33 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-3
+status: complete
+audited_at: 2026-12-05T00:00:00-03:00
+scope_note: "CS-3 de docs/spec/proximo-passo-sem-fila.md, commit f0463552. O script não lê Jira: 'cards fora de fila' vêm de --board ARQUIVO (JSON de cards do atlassian-expert), contados quando a chave não está em nenhuma fila. Pendências = rotas abertas do dono, como `cepa queue waiting` conta. `cepa plan` é shim que faz exec em cepa-queue."
+criteria:
+  - id: CS-3
+    text: "com 12 candidatos, 3 pendências do dono que não impedem nenhum deles e 2 cards fora de fila, `cepa plan propose` imprime as opções 1 a 10 (cada uma com uma linha de porquê, só a 1 com '(recomendado)'), depois `0) Outra coisa`, depois uma linha que diz que 2 candidatos ficaram de fora (12 - 10) e que mais 5 coisas esperam o dono (3 + 2), sem nomear nenhuma, e a última linha ensina `<n>r` e `<n>d`."
+    altitude: cli
+    surface: "subprocess de common/bin/cepa-queue propose --repo . --board FILE (texto e --json), em repo git descartável com 12 specs ready-to-build, fila com 3 rotas do dono e board com 2 cards em nenhuma fila"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs3_menu"
+      layer: "subprocess da CLI real"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py
+          ok  CS-3: as opções 1 a 10, depois `0) Outra coisa`
+          ok  CS-3: só a opção 1 traz (recomendado)
+          ok  CS-3: cada uma das 10 opções tem uma linha de porquê
+          ok  CS-3: a s11 e a s12 ficam fora do menu
+          ok  CS-3: depois da opção 0 vêm só duas linhas
+          ok  CS-3: a linha de contagem diz 2 de fora (12 - 10)
+          ok  CS-3: a linha de contagem diz 5 esperando o dono (3 + 2)
+          ok  CS-3: a contagem não nomeia nenhuma delas
+          ok  CS-3: a última linha ensina <n>r e <n>d
+          ok  CS-3: o JSON traz as 10 opções e as contagens
+          ok  CS-3: nenhum arquivo do repositório mudou
+        todos ok  EXIT:0  (38 checagens ok, 0 falhas)
+    verdict: complete
+    gap: null
+notes:
+  - "'Pendências que não impedem nenhum deles': o teste usa rotas em itens de uma fila sem relação com as specs candidatas; não há asserção explícita de não-bloqueio, apenas que as 12 continuam candidatas."
+  - "Os 'cards fora de fila' dependem de --board; sem ele a linha conta só as pendências (testado). Quem chama `cepa plan propose` no fluxo real precisa passar --board."

@@ -1,0 +1,37 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-3
+verdict: proven
+reviewed_at: 2026-12-05T15:30:00-03:00
+base_commit: 3911a4bf
+head_commit: dc1f4d1cf2435837e6fa8499c5ac889e1ce901b5
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (PROPOSE_MENU_MAX, _propose_waiting, _plural, cmd_propose, --board flag, dispatch)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Re-proof at head dc1f4d1c (production code identical to f0463552; only tests/test_cepa_queue_propose.py gained 21 lines). Detached worktree /tmp/proof-cs3b, removed afterwards; unperturbed: python3 tests/test_cepa_queue_propose.py -> 'todos ok'. The subprocess runs the real CLI, no double."
+        - "KILLED (test red, one mutation at a time): menu cap 10 -> 11 (5 falha(s)); left_out = len(every) (2); routes += 0 (4); FORMER SURVIVOR 'k not in known' -> 'k in known' (2 falha(s)); '0) Outra coisa' renamed (3); teaching <n>r (2) and <n>d (1) renamed; FORMER SURVIVOR singular 'routes + cards == 1' -> '== 2' (1); json total = len(opts) (1); no --board returns 0 routes (2); '(12 - 10)' text removed (1); 'if routes or cards' -> 'and' (2); FORMER SURVIVOR 'return 2' on unreadable --board -> 'return 0' (1); json loose_cards = 0 (1); 'mais {routes + cards}' -> '{routes}' (1); known set emptied (archived/live queues ignored) (2)."
+        - "SURVIVED (equivalent, no gap): 'and not error' dropped in _propose_waiting; waiting_of_queue returns (None, error) on error and (dict, None) otherwise (cepa-queue lines 2246-2270), so the condition is redundant."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was perturbed and turned python3 tests/test_cepa_queue_propose.py red (16 of 17 mutations killed; the 17th is an equivalent mutant)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "propose is read only; the only new input is --board FILE, a JSON file the owner hands over, read by the existing read_board reader (an unreadable file now exits 2 and is tested); no changed class is in api-rest."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug; test_cs3_menu exercises the 10-option menu, option 0 and the count lines that 3911a4bf does not produce"
+routing_reason: "The three gaps from the previous pass (inverted loose-card filter, singular wording, unreadable --board exit code) are now killed by the reinforced test in dc1f4d1c. All other changed hunks die when broken. The only survivor is an equivalent mutant. No double substitutes the changed code."
