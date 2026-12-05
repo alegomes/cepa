@@ -65,41 +65,36 @@ items:
     do dono que nomeia uma meta e itens `dropped` na última fila, `cepa plan propose`
     lista as quatro opções nessa ordem, a do lembrete com a data dele; tirando o
     Epic, a especificação passa a ser a opção 1; hoje o subcomando não existe.'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'Nada construído e nenhum commit nesta rodada. CS-2 estende o subcomando
-    propose que o CS-1 (done na fila) criou em common/bin/cepa-queue, mas esse código
-    não existe em until/2026-12-04-2123 (base 075526f): grep de ''propose'' em common/bin/cepa-queue
-    e common/bin/cepa-plan não acha o subcomando, tests/test_cepa_queue_propose_epic_cycle.py
-    não existe, e .claude/acceptance/proximo-passo-sem-fila-CS-1.yaml e docs/proof/proximo-passo-sem-fila-CS-1.yaml
-    também não. Os commits do CS-1 (e2f6eda1dc2e6bd061e7dc7d1a87edd01d2b5fa0 e head_commit
-    fac7ea3117be41f2a602a129414663e510a57bcf) não são objetos deste repositório
-    (git cat-file: Not a valid object name). O registro until/2026-12-02-2315.jsonl
-    mostra que o run rodou no host island-madeleine, árvore /home/exedev/cepa-worktrees/cepa-until-2026-12-02-2315,
-    e foi interrompido por SIGINT na fase verify do CS-1 (build completo do supervisor
-    não terminou). A branch until/2026-12-02-2315 não existe neste clone nem em
-    origin (git ls-remote origin devolve 2 refs, nenhuma until/). Quem resolve:
-    o dono, trazendo a branch da outra máquina (git push de lá, fetch aqui, e merge
-    em main antes do próximo run), ou respondendo sim para refazer o propose aqui.
-    Pré-leitura da largada sobre o CS-2 (todo lembrete vira opção, do mais antigo
-    ao mais novo, com a data) foi lida e seria seguida; não chegou a ser aplicada
-    porque nada foi construído. Achado à parte: git fsck neste clone acusa ''broken
-    link'' em árvores e git log --all -S falha com ''unable to read c332384055f442da9fc46bada562699244908052''.'
-  owner_question: 'O código do menu ficou só na outra máquina. Refaço aqui do zero?
-    Recomendo sim: levou dez minutos e não depende da outra máquina.'
-  owner_summary:
-    pedido: 'fazer o menu de próximos passos listar as opções na ordem das fontes:
-      Epic, especificação pronta, lembrete do dono, itens descartados'
-    pronto: nada deste item; a pesquisa mostrou que o comando do menu, feito no
-      item anterior, não está neste computador
-    impede: o item anterior foi construído em outra máquina, numa rodada interrompida
-      antes do teste final, e o código dele nunca chegou aqui nem ao GitHub. Este
-      item parte desse código
-    se_sim: o comando do menu é refeito aqui do zero junto com a ordem das fontes;
-      o que ficou na outra máquina passa a ser descartável
-    se_nao: o item espera você trazer o código da outra máquina para o repositório
-      principal
+  evidence: 'Resposta do dono em 2026-12-05: sim: O código do menu ficou só na outra
+    máquina. Refaço aqui do zero? Recomendo sim: levou dez minutos e não depende
+    da outra máquina.. O item voltou de `blocked` para `pending`. Pergunta respondida:
+    O código do menu ficou só na outra máquina. Refaço aqui do zero? Recomendo sim:
+    levou dez minutos e não depende da outra máquina. O que cada opção prometia:
+    se sim, o comando do menu é refeito aqui do zero junto com a ordem das fontes;
+    o que ficou na outra máquina passa a ser descartável; se não, o item espera
+    você trazer o código da outra máquina para o repositório principal. O dono escolheu
+    o "sim". Evidência anterior: Nada construído e nenhum commit nesta rodada. CS-2
+    estende o subcomando propose que o CS-1 (done na fila) criou em common/bin/cepa-queue,
+    mas esse código não existe em until/2026-12-04-2123 (base 075526f): grep de
+    ''propose'' em common/bin/cepa-queue e common/bin/cepa-plan não acha o subcomando,
+    tests/test_cepa_queue_propose_epic_cycle.py não existe, e .claude/acceptance/proximo-passo-sem-fila-CS-1.yaml
+    e docs/proof/proximo-passo-sem-fila-CS-1.yaml também não. Os commits do CS-1
+    (e2f6eda1dc2e6bd061e7dc7d1a87edd01d2b5fa0 e head_commit fac7ea3117be41f2a602a129414663e510a57bcf)
+    não são objetos deste repositório (git cat-file: Not a valid object name). O
+    registro until/2026-12-02-2315.jsonl mostra que o run rodou no host island-madeleine,
+    árvore /home/exedev/cepa-worktrees/cepa-until-2026-12-02-2315, e foi interrompido
+    por SIGINT na fase verify do CS-1 (build completo do supervisor não terminou).
+    A branch until/2026-12-02-2315 não existe neste clone nem em origin (git ls-remote
+    origin devolve 2 refs, nenhuma until/). Quem resolve: o dono, trazendo a branch
+    da outra máquina (git push de lá, fetch aqui, e merge em main antes do próximo
+    run), ou respondendo sim para refazer o propose aqui. Pré-leitura da largada
+    sobre o CS-2 (todo lembrete vira opção, do mais antigo ao mais novo, com a data)
+    foi lida e seria seguida; não chegou a ser aplicada porque nada foi construído.
+    Achado à parte: git fsck neste clone acusa ''broken link'' em árvores e git
+    log --all -S falha com ''unable to read c332384055f442da9fc46bada562699244908052''.'
 - id: CS-3
   title: a saída é um menu de até 10 opções, com a opção 0 e a contagem do resto
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
