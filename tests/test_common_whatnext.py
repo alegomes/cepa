@@ -90,7 +90,7 @@ def test_owner_answers():
     check("`<n>r` roda na própria sessão",
           has("`<n>r`", "this same session"))
     check("um `cepa run` escolhido com `<n>r` começa em segundo plano",
-          has("`cepa run`", "start it in the background"),
+          has("is a `cepa run` run, start it in the background"),
           "o run leva horas; em primeiro plano a sessão fica presa")
     check("o detalhe diz o comando exato e o que ele altera",
           has("`<n>d`", "exact command", "what that command changes"),
@@ -123,7 +123,7 @@ def test_nothing_runs_before_the_owner():
           has("never writes the queue", "session intent", "any file"),
           "Q13: quem grava é o comando que o `<n>r` roda")
     check("a fila que nasce de um run é gravada pelo comando rodado",
-          has("written by the command that `<n>r` runs"))
+          has("the queue born from a run is written by the command that `<n>r` runs"))
     check("nunca edita a saída do propose",
           has("never edits the output of `cepa queue propose`"),
           "o menu é do código")
