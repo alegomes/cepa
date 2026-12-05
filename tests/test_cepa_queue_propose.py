@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CS-1 to CS-7 of docs/spec/proximo-passo-sem-fila.md: `cepa queue propose`.
+"""CS-1 to CS-8 of docs/spec/proximo-passo-sem-fila.md: `cepa queue propose`.
 
 Run with `python3 tests/test_cepa_queue_propose.py`. Surface: the CLI
 `common/bin/cepa-queue`, called as a subprocess in a throwaway git repo.
@@ -28,6 +28,11 @@ What these tests charge:
   - CS-7: with no source at all the menu is only `0) Outra coisa`, it says
     "nenhuma fonte" and ends in the question "O que você quer ver funcionando
     aqui?";
+  - CS-8: `propose --detail 2` prints, for option 2 of the menu, the path of
+    the file it came from, the full why, the command `R` runs and what that
+    command changes; `--detail` with no number lists by name the things that
+    wait on the owner and did not become an option; `--detail 11` on a 3-option
+    menu exits with an error saying how many options there are;
   - nothing in the repo changes after the call.
 """
 
@@ -666,6 +671,111 @@ def test_cs6_many_ready_queues(base):
           repr(opts) + rj.stderr)
 
 
+def test_cs8_detail(base):
+    """CS-8: the detail of one option shows its source (with the file path),
+    the full why, the exact command `R` runs and what that command changes;
+    `--detail` alone names what waits on the owner outside the menu; an option
+    past the end is an error that says how many there are. Nothing is written."""
+    d = git_repo(base, "cs8")
+    write(d, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    write(d, ".claude/reminders", REMINDERS)
+    # a route on a done item: waits on the owner, but is not an option
+    routed = item("OBRA-1", "done")
+    routed["human_pending"] = "validar à mão a tela de upload"
+    queue(d, "obra", [routed])
+    time.sleep(0.05)
+    queue(d, "kairos", [item("K-1", "done"), item("K-2", "dropped")])
+    board = write(d, ".scratch/board.json", json.dumps({"cards": [
+        {"key": "OBRA-1", "status": "Done"},
+        {"key": "SOLTO-7", "status": "To Do"}]}))
+    before = snapshot(d)
+
+    opts, r = options(d)
+    check("CS-8: o menu de teste tem 3 opções (especificação, meta, "
+          "descartados)", opts is not None
+          and [o["source"] for o in opts] == ["spec", "meta", "descartados"],
+          repr(opts) + r.stderr)
+    if not opts or len(opts) != 3:
+        return
+    two = opts[1]
+
+    r = run(d, "propose", "--repo", ".", "--detail", "2")
+    check("CS-8: --detail 2 sai 0", r.returncode == 0, r.stderr)
+    out = r.stdout
+    check("CS-8: o detalhe traz o caminho do arquivo de onde a opção veio",
+          ".claude/reminders" in out, out)
+    check("CS-8: o detalhe traz o porquê completo", two["why"] in out, out)
+    check("CS-8: o detalhe traz o comando exato que o R roda",
+          two["command"] in out, out)
+    check("CS-8: o detalhe diz o que o comando altera",
+          "altera" in out.lower(), out)
+    check("CS-8: o detalhe é só da opção 2, não do menu inteiro",
+          opts[0]["command"] not in out and "0) Outra coisa" not in out, out)
+
+    j = run(d, "propose", "--repo", ".", "--detail", "2", "--json")
+    det = json.loads(j.stdout) if j.returncode == 0 else {}
+    check("CS-8: --detail 2 --json devolve a opção 2 com fonte, caminho, "
+          "porquê, comando e o que altera",
+          det.get("n") == 2 and det.get("source") == "meta"
+          and det.get("path") == ".claude/reminders"
+          and det.get("why") == two["why"]
+          and det.get("command") == two["command"]
+          and bool(det.get("changes")) and det.get("changes") != two["why"],
+          j.stdout + j.stderr)
+    for n, o in enumerate(opts, 1):
+        jj = run(d, "propose", "--repo", ".", "--detail", str(n), "--json")
+        ch = json.loads(jj.stdout).get("changes") if jj.returncode == 0 else ""
+        check(f"CS-8: a opção {n} ({o['source']}) diz o que o comando altera",
+              bool(ch), jj.stdout + jj.stderr)
+    one = json.loads(run(d, "propose", "--repo", ".", "--detail", "1",
+                         "--json").stdout or "{}")
+    check("CS-8: montar a fila da especificação altera o queue.yaml dela",
+          ".claude/queues/upload/queue.yaml" in str(one.get("changes")),
+          repr(one))
+    three = json.loads(run(d, "propose", "--repo", ".", "--detail", "3",
+                           "--json").stdout or "{}")
+    check("CS-8: rever os descartados cria a fila de retomada",
+          ".claude/queues/kairos-retomada/queue.yaml"
+          in str(three.get("changes")), repr(three))
+
+    r = run(d, "propose", "--repo", ".", "--detail", "--board", str(board))
+    check("CS-8: --detail sem número sai 0", r.returncode == 0, r.stderr)
+    out = r.stdout
+    check("CS-8: --detail sem número nomeia a pendência que não virou opção",
+          "OBRA-1" in out and "validar à mão a tela de upload" in out, out)
+    check("CS-8: --detail sem número nomeia o card fora de fila",
+          "SOLTO-7" in out, out)
+    check("CS-8: --detail sem número não lista as opções do menu",
+          not any(o["command"] in out for o in opts), out)
+    nb = run(d, "propose", "--repo", ".", "--detail").stdout
+    check("CS-8: sem --board, a lista fica só nas pendências",
+          "OBRA-1" in nb and "SOLTO-7" not in nb, nb)
+
+    r = run(d, "propose", "--repo", ".", "--detail", "11")
+    check("CS-8: --detail 11 num menu de 3 opções sai com erro",
+          r.returncode == 2, f"{r.returncode} {r.stdout}")
+    check("CS-8: o erro diz quantas opções existem",
+          "3 opções" in r.stderr, r.stderr)
+    r = run(d, "propose", "--repo", ".", "--detail", "0")
+    check("CS-8: --detail 0 (Outra coisa) não é opção numerada: erro",
+          r.returncode == 2 and "3 opções" in r.stderr,
+          f"{r.returncode} {r.stderr}")
+    r = run(d, "propose", "--repo", ".", "--detail", "dois")
+    check("CS-8: --detail com texto que não é número sai 2",
+          r.returncode == 2, f"{r.returncode} {r.stderr}")
+    check("CS-8: nenhum arquivo do repositório mudou depois das chamadas",
+          snapshot(d) == before)
+
+    empty = git_repo(base, "cs8-empty")
+    r = run(empty, "propose", "--repo", ".", "--detail", "1")
+    check("CS-8: sem opção nenhuma, --detail 1 sai 2 e diz 0 opções",
+          r.returncode == 2 and "0 opções" in r.stderr,
+          f"{r.returncode} {r.stderr}")
+    r = run(empty, "propose", "--repo", ".", "--detail")
+    check("CS-8: sem nada esperando, --detail sem número diz que nada espera",
+          r.returncode == 0 and "nada" in r.stdout.lower(), r.stdout + r.stderr)
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_cs1_epic_cycle(base)
@@ -676,6 +786,7 @@ def main():
         test_cs5_stuck_queue(base)
         test_cs6_many_ready_queues(base)
         test_cs7_no_source(base)
+        test_cs8_detail(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
         return 1
