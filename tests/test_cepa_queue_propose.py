@@ -339,6 +339,37 @@ def test_cs7_no_source(base):
           rj.returncode == 0 and json.loads(rj.stdout).get("no_source") is False,
           rj.stdout + rj.stderr)
 
+    # Each source counts on its own: a file that yields no candidate is still
+    # a source, and the menu must not claim "nenhuma fonte".
+    only = {
+        "Epic em rascunho": ("docs/epics/contratos.md",
+                             EPIC.format(status="draft")),
+        "especificação em rascunho": ("docs/spec/upload.md",
+                                      SPEC.format(status="draft")),
+        "lembretes vazios": (".claude/reminders", "reminders: []\n"),
+        "BACKLOG.md sem entradas": ("BACKLOG.md", "# Backlog\n"),
+    }
+    for n, (label, (rel, text)) in enumerate(only.items()):
+        repo = git_repo(base, f"cs7-src-{n}")
+        write(repo, rel, text)
+        r = run(repo, "propose", "--repo", ".")
+        check(f"CS-7: só {label}: menu só com a opção 0, sem \"nenhuma fonte\"",
+              r.returncode == 0 and "nenhuma fonte" not in r.stdout
+              and [l for l in r.stdout.splitlines() if l[:1].isdigit()]
+              == ["0) Outra coisa"], r.stdout + r.stderr)
+
+    # A route left on a `done` item is not an option (CS-5) but still waits on
+    # the owner: the empty menu counts it, before the question.
+    left = item("O-1", "done")
+    left["human_pending"] = "validar à mão a tela O"
+    wait = git_repo(base, "cs7-wait")
+    queue(wait, "obra", [left])
+    r = run(wait, "propose", "--repo", ".")
+    lines = r.stdout.splitlines()
+    check("CS-7: menu vazio conta o que espera o dono, antes da pergunta",
+          r.returncode == 0 and len(lines) >= 2 and lines[-1] == QUESTION
+          and lines[-2] == "mais 1 coisa espera por você", r.stdout + r.stderr)
+
 
 def test_cs3_menu(base):
     d = git_repo(base, "cs3")
