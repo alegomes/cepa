@@ -1,0 +1,17 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-11
+status: complete
+audited_at: 2026-12-05T22:30:00-03:00
+criteria:
+  - id: AC1
+    text: "numa fila com o item B1 pronto, o comando da opção 1 de `cepa queue propose` é `cepa run <fila> --until 06:00`, o porquê é o do item B1 e, depois da chamada, o `queue.yaml` está byte a byte igual e B1 continua `pending` sem reserva"
+    altitude: cli
+    surface: "launcher real `cepa queue propose` (texto, --json de options e --detail 1) em repo git descartável"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs11_one_ready_queue"
+      layer: "subprocesso do CLI real; compara bytes do queue.yaml e snapshot do repo antes/depois"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py -> 11 linhas 'ok  CS-11: ...' (comando == 'cepa run obra --until 06:00', why == why de B1, queue.yaml byte a byte igual, snapshot do repo igual, B1 pending sem claimed_by), 0 FAIL, 'todos ok'
+    verdict: complete
+    gap: null

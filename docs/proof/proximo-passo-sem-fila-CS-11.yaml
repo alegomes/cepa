@@ -1,0 +1,46 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-11
+verdict: proven
+reviewed_at: 2026-12-05T22:40:00-03:00
+base_commit: 85727efd
+head_commit: 933bc841
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue::_propose_run_all"
+      module: cli
+      external_observable: true
+      substituted_by_double: null   # the test runs the real cepa-queue as a subprocess
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at head 933bc841: python3 tests/test_cepa_queue_propose.py -> 'todos ok'"
+        - "RED at base 85727efd (cepa-queue reverted, test from head): 7 falha(s), all CS-11 (option 1 is 'montar a fila da especificação')"
+        - "KILLED P1 command 'cepa run --all --until' -> 4 falhas (CS-6, CS-11 command, not --all, detail)"
+        - "KILLED P2 why forced to the fallback -> 1 falha (CS-11 why is B1's)"
+        - "KILLED P3 single-queue branch disabled (len(ready) == 99) -> 8 falhas"
+        - "KILLED P4 prontos[0] -> prontos[-1] -> 2 falhas (CS-11 why, detail starts at B1)"
+        - "KILLED P6 drop summary[prontos] filter -> Traceback, CS-1/CS-2/CS-3/filtros FAIL"
+        - "KILLED P7 fallback why replaced by 'x' -> 1 falha (CS-11 item sem porquê)"
+        - "KILLED P8 changes 'começando por {id}' replaced by 'XX' -> 1 falha (CS-11 detalhe começa por B1)"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk (command, why, fallback why, changes text, single-queue condition, prontos[0], filter) was broken in /tmp/cs11-proof2 and turned python3 tests/test_cepa_queue_propose.py red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds no parsing of outside input; it only chooses a menu option from queue.yaml already read by ready_of_queue (no api-rest module)"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: ""
+routing_reason: "P7 and P8, the two survivors of the previous proof at a38c6cc5, now go RED with the assertions added in 933bc841. The full perturbation set is killed, CS-11 is RED at base and GREEN at head, and the test asserts queue.yaml byte-for-byte equality and B1 pending without reservation. PROVEN."
