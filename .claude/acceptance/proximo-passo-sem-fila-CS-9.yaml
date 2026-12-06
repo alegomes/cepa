@@ -1,0 +1,19 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-9
+status: complete
+audited_at: 2026-12-05T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-9: depois de rodar o comando de uma opção de itens descartados, `cepa queue show <fila>` mostra em cada item o porquê 'proposta do agente, aceita pelo dono em <data>'"
+    altitude: cli
+    surface: "`cepa queue propose` (opção 'descartados') -> comando impresso `cepa queue write <fila>-retomada --from-dropped <fila>` rodado literalmente -> `cepa queue show <fila>-retomada <id>` (cepa-queue via subprocess)"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs9_dropped_option_runs (fila viva e arquivada: opção existe, comando impresso exato, rodá-lo sai 0, origem intacta, show K-2/K-3 diz 'proposta do agente, aceita pelo dono em <hoje>', item done não veio); apoio: tests/test_cepa_plan_from_dropped.py"
+      layer: "subprocess da CLI real (common/bin/cepa-queue); run_printed executa o comando impresso palavra por palavra"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py -> rc=0, 132 linhas '  ok', 0 falhas, 'todos ok' (inclui 16 linhas CS-9)
+        python3 tests/test_cepa_plan_from_dropped.py -> rc=0, 41 linhas '  ok', 0 falhas, 'tudo ok'
+    verdict: complete
+    gap: ""
+    note: "Pontos abertos: (1) fechado: test_cs9_dropped_option_runs mostra a opção do menu imprimindo o comando retomada. (3) fechado: test_refusals em test_cepa_plan_from_dropped.py checa o texto do erro com fila de origem ilegível ('está ilegível', caminho do arquivo, 'nada foi gravado', exit 2). Decisão registrada: nova fila <old>-retomada, velha intacta. Árvore limpa antes do yaml; só rodei os dois arquivos de teste do item."

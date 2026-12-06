@@ -1,0 +1,46 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-9
+verdict: proven
+reviewed_at: 2026-12-05T22:10:00-03:00
+base_commit: 42a9b4be
+head_commit: 5d260abf
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue :: items_from_dropped + cmd_write(--from-dropped) + _propose_dropped + argparse + read_plan"
+      module: common/bin (Python CLI, called as subprocess)
+      external_observable: true
+      substituted_by_double: null   # tests run the real CLI as a subprocess; no double
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "first pass, base 42a9b4be: tests/test_cepa_plan_from_dropped.py -> 17 falha(s); tests/test_cepa_queue_propose.py -> 9 falha(s) (RED at base)"
+        - "third pass, HEAD 5d260abf (detached worktree): python3 tests/test_cepa_plan_from_dropped.py -> 'tudo ok'; python3 tests/test_cepa_queue_propose.py -> 'todos ok' (GREEN before perturbing)"
+        - "perturb cepa-queue:5726 reason[:160] -> reason[:100000]: from_dropped test RED (1 falha(s)) -- the pass-2 survivor is now killed"
+        - "perturb cepa-queue:5726 reason[:160] -> reason[:10]: RED (2 falha(s))"
+        - "perturb cepa-queue:5726 ellipsis removed: RED (1 falha(s))"
+        - "pass 2 (HEAD 72975173), still valid: archive fallback, blocked_by filter, human_pending, status pending, propose command, samefile guard, read_plan UnicodeDecodeError, non-list blocked_by guard, main() exclusivity, main() --when validation: each RED"
+        - "casefold comparison alone removed stays green on this case-insensitive macOS volume because os.path.samefile catches the same case; equivalent on this host, would matter on Linux; the samefile+casefold pair together is RED (2). Not a gap on the changed surface."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk, including the 160-char truncation at cepa-queue:5726, was broken on purpose and turned a test red (see l3)"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings:
+      - "Pass 2 re-run against 72975173 (CLI as subprocess): non-list blocked_by and non-UTF-8 source queue -> exit 2, no traceback, nothing written. Commit 5d260abf only adds a test, no production change."
+      - "Target queue name path traversal (.., absolute, symlink) is PRE-EXISTING at base 42a9b4be for every write source; classified out of CS-9 scope, routed by the owner as a separate item."
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type is Feature; red-at-base shown under l3 perturbation (17 + 9 failures at 42a9b4be)"
+routing_reason: "The only pass-2 survivor (truncation of the dropped reason to 160 characters with ellipsis) is now charged by a test: [:100000], [:10] and no-ellipsis each turn it RED; both suites are green at HEAD. Target-name traversal remains out of scope (pre-existing)."
