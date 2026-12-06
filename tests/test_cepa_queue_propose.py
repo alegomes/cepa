@@ -760,6 +760,8 @@ def test_cs11_one_ready_queue(base):
     check("CS-11: --detail 1 sai 0 e traz o comando",
           r.returncode == 0 and "cepa run obra --until 06:00" in r.stdout,
           r.stdout + r.stderr)
+    check("CS-11: o detalhe diz que a rodada começa por B1 e conta os 2 prontos",
+          "começando por B1 (2 itens prontos)" in r.stdout, r.stdout)
     check("CS-11: o queue.yaml está byte a byte igual", qfile.read_bytes() == raw)
     check("CS-11: nenhum arquivo do repositório mudou", snapshot(d) == before)
     plan = yaml.safe_load(raw)
@@ -767,6 +769,15 @@ def test_cs11_one_ready_queue(base):
     check("CS-11: B1 continua pending, sem reserva",
           after["status"] == "pending" and not after.get("claimed_by"),
           repr(after))
+
+    blank = git_repo(base, "cs11-blank-why")
+    nowhy = item("N1", "pending")
+    nowhy["why"] = ""
+    queue(blank, "obra", [nowhy])
+    opts, rj = options(blank)
+    check("CS-11: item pronto sem porquê ganha um porquê que nomeia o item e a fila",
+          bool(opts) and opts[0]["why"] == "N1 é o próximo item pronto da fila obra",
+          repr(opts and opts[0]) + rj.stderr)
 
     late = git_repo(base, "cs11-none")
     queue(late, "obra", [item("B0", "done")])
