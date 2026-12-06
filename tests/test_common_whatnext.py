@@ -28,6 +28,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 CMD = REPO / "common" / "commands" / "whatnext.md"
+SPEC = REPO / "docs" / "spec" / "proximo-passo-sem-fila.md"
+WORKFLOW = REPO / "docs" / "workflow.md"
+OLD_NAMES = re.compile(r"cepa[ -](?:plan|until)\b")
 BIN = REPO / "common" / "bin"
 CEPA = BIN / "cepa"
 
@@ -246,10 +249,37 @@ def test_the_cited_menu_runs():
               alone.returncode == 0, alone.stderr)
 
 
+def test_spec_uses_current_names():
+    """The spec of this command names `cepa queue` and `cepa run`, the names
+    the programs answer to today. Only three places keep the old names on
+    purpose: the owner's own words (inside double quotes), the line listing the
+    sources read when the spec was written, and the one note saying the rename
+    happened."""
+    stale = []
+    for n, line in enumerate(SPEC.read_text(encoding="utf-8").splitlines(), 1):
+        if line.startswith("**Fontes lidas:**") or line.startswith("- O renome de"):
+            continue
+        outside_quotes = re.sub(r'"[^"]*"', "", line)
+        if OLD_NAMES.search(outside_quotes):
+            stale.append(n)
+    check("a especificação usa `cepa queue` e `cepa run` fora das falas do dono",
+          not stale, f"linhas com o nome antigo: {stale}")
+
+
+def test_workflow_routes_the_lost_owner_here():
+    rows = [l for l in WORKFLOW.read_text(encoding="utf-8").splitlines()
+            if l.startswith("|") and "no idea what to do" in l]
+    check("o docs/workflow.md manda quem não sabe o que fazer para /common:whatnext",
+          len(rows) == 1 and rows[0].rstrip().endswith("| `/common:whatnext` |"),
+          repr(rows))
+
+
 def main():
     for fn in (test_file_exists, test_shows_the_menu_untouched,
                test_showing_the_menu_is_inert, test_owner_answers,
-               test_nothing_runs_before_the_owner, test_the_cited_menu_runs):
+               test_nothing_runs_before_the_owner, test_the_cited_menu_runs,
+               test_spec_uses_current_names,
+               test_workflow_routes_the_lost_owner_here):
         print(f"\n{fn.__name__}")
         fn()
     print()
