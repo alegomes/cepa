@@ -65,36 +65,54 @@ items:
     do dono que nomeia uma meta e itens `dropped` na última fila, `cepa plan propose`
     lista as quatro opções nessa ordem, a do lembrete com a data dele; tirando o
     Epic, a especificação passa a ser a opção 1; hoje o subcomando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: O código do menu ficou só na outra
-    máquina. Refaço aqui do zero? Recomendo sim: levou dez minutos e não depende
-    da outra máquina.. O item voltou de `blocked` para `pending`. Pergunta respondida:
-    O código do menu ficou só na outra máquina. Refaço aqui do zero? Recomendo sim:
-    levou dez minutos e não depende da outra máquina. O que cada opção prometia:
-    se sim, o comando do menu é refeito aqui do zero junto com a ordem das fontes;
-    o que ficou na outra máquina passa a ser descartável; se não, o item espera
-    você trazer o código da outra máquina para o repositório principal. O dono escolheu
-    o "sim". Evidência anterior: Nada construído e nenhum commit nesta rodada. CS-2
-    estende o subcomando propose que o CS-1 (done na fila) criou em common/bin/cepa-queue,
-    mas esse código não existe em until/2026-12-04-2123 (base 075526f): grep de
-    ''propose'' em common/bin/cepa-queue e common/bin/cepa-plan não acha o subcomando,
-    tests/test_cepa_queue_propose_epic_cycle.py não existe, e .claude/acceptance/proximo-passo-sem-fila-CS-1.yaml
-    e docs/proof/proximo-passo-sem-fila-CS-1.yaml também não. Os commits do CS-1
-    (e2f6eda1dc2e6bd061e7dc7d1a87edd01d2b5fa0 e head_commit fac7ea3117be41f2a602a129414663e510a57bcf)
-    não são objetos deste repositório (git cat-file: Not a valid object name). O
-    registro until/2026-12-02-2315.jsonl mostra que o run rodou no host island-madeleine,
-    árvore /home/exedev/cepa-worktrees/cepa-until-2026-12-02-2315, e foi interrompido
-    por SIGINT na fase verify do CS-1 (build completo do supervisor não terminou).
-    A branch until/2026-12-02-2315 não existe neste clone nem em origin (git ls-remote
-    origin devolve 2 refs, nenhuma until/). Quem resolve: o dono, trazendo a branch
-    da outra máquina (git push de lá, fetch aqui, e merge em main antes do próximo
-    run), ou respondendo sim para refazer o propose aqui. Pré-leitura da largada
-    sobre o CS-2 (todo lembrete vira opção, do mais antigo ao mais novo, com a data)
-    foi lida e seria seguida; não chegou a ser aplicada porque nada foi construído.
-    Achado à parte: git fsck neste clone acusa ''broken link'' em árvores e git
-    log --all -S falha com ''unable to read c332384055f442da9fc46bada562699244908052''.'
+  evidence: 'Retorno 1 de 2: reaproveitei o ramo until/2026-12-05-1222-vermelho-CS-2
+    por cherry-pick limpo (5647a635 feat propose, d401fada e 1cc7d4f7 testes, 58785b54
+    proof PROVEN + acceptance COMPLETE; conteúdo idêntico ao das SHAs 740f1408..e9ce414a
+    citadas no proof). Causa do vermelho NÃO era o CS-2: tests/test_decisions_reader.py
+    falhava já no base 4738f75f, porque o wrap-up moveu docs/spec/cepa-espiral-c1.md
+    para docs/spec/_archive/; corrigido o caminho em 3911a4bf (teste não desativado,
+    só aponta para o arquivo arquivado; passa all green). tests/test_cepa_queue_propose.py
+    todos ok, incluindo ''as quatro opções saem na ordem Epic, especificação, meta,
+    descartados'' e ''sem o Epic, a especificação passa a ser a opção 1''. Segui
+    o pre-read de lançamento sobre CS-2: mantive a ordem da especificação (default
+    reversível do agente, dono não respondeu). Build completo fica com o supervisor.
+    Pendência 1 (cards soltos do quadro) segue aberta: o programa não lê o quadro
+    e isso é trabalho separado, fora deste critério.'
+  pendencias:
+  - texto: 'Os cards soltos do quadro (quinta fonte da especificação) ainda não
+      entram no menu: o programa não lê o quadro e nenhum outro critério cobre isso'
+    aberta_em: '2026-12-05'
+    resolvida_em: null
+  decisions:
+  - texto: 'A ordem das opções segue a da especificação: ciclo de Epic, especificação
+      pronta, meta de lembrete, descartados da última fila, BACKLOG; ninguém priorizou
+      de outro jeito'
+    commit: 740f14080eb347ccfa4db265a4632156aaea3d84
+  - texto: O subcomando se chama cepa queue propose (o nome vigente); o cepa-plan
+      antigo repassa para ele
+    commit: 740f14080eb347ccfa4db265a4632156aaea3d84
+  - texto: Todo lembrete do dono vira uma opção, do mais antigo ao mais novo, com
+      a data, e o comando sugerido abre /common:spec com o texto do lembrete
+    commit: 740f14080eb347ccfa4db265a4632156aaea3d84
+  - texto: A última fila é a que teve o arquivo gravado por último, entre ativas
+      e arquivadas; uma fila ativa esconde a arquivada de mesmo nome
+    commit: 740f14080eb347ccfa4db265a4632156aaea3d84
+  - texto: Os descartados da última fila viram uma única opção, com o comando /common:queue
+      <fila>-retomada; o formato final da fila que nasce dela é do CS-9
+    commit: 740f14080eb347ccfa4db265a4632156aaea3d84
+  - texto: O BACKLOG.md vira uma única opção, a última, com a contagem de entradas
+    commit: 740f14080eb347ccfa4db265a4632156aaea3d84
+  - texto: Epic em rascunho ou com pergunta aberta não vira opção, e especificação
+      citada por qualquer fila, ativa ou arquivada, também não
+    commit: 740f14080eb347ccfa4db265a4632156aaea3d84
+  - texto: 'As opções de próximo passo aparecem na ordem em que a especificação
+      as escreveu: Epic, especificação pronta, meta gravada, descartados (cards
+      soltos e BACKLOG depois)'
+    commit: 5647a63568d7bd4a5fbc454bad8696027fc15491
+  head_commit: 3911a4bf4c2b48e85670f2e6bac505635a86202b
 - id: CS-3
   title: a saída é um menu de até 10 opções, com a opção 0 e a contagem do resto
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -105,36 +123,29 @@ items:
     linha que diz que 2 candidatos ficaram de fora (12 - 10) e que mais 5 coisas
     esperam o dono (3 + 2), sem nomear nenhuma, e a última linha ensina `<n>r` e
     `<n>d`; hoje o subcomando não existe.'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: rodar depois que o CS-2 refizer
-    cepa queue propose neste clone; não esperar a branch until/2026-12-02-2315 do
-    host island-madeleine. Dada no chat, na mensagem do dono de 2026-12-05 09:35:00
-    UTC («2. sim»), e gravada pelo agente. O dono mandou o item esperar por CS-2:
-    o item voltou de `blocked` para `pending` e só roda depois que CS-2 fechar `done`.
-    Pergunta respondida: O código do menu feito na outra máquina já está no repositório
-    principal? Recomendo responder sim só depois de trazer. O que cada opção prometia:
-    se sim, o item volta para a fila e a próxima rodada formata o menu em cima do
-    código trazido; se não, o item continua esperando o código da outra máquina
-    chegar. O dono escolheu o "sim". Evidência anterior: Nada construído e nenhum
-    commit nesta rodada (HEAD 075526f, árvore limpa). CS-3 formata a saída do subcomando
-    propose (menu de até 10 opções, 0) Outra coisa, contagem do resto), que o CS-1
-    (done na fila) criou em common/bin/cepa-queue; esse código não existe em until/2026-12-04-2123:
-    grep de ''propose'' em common/bin/cepa-queue, cepa-plan e cepa não acha o subcomando,
-    não há tests/*propose*, e git cat-file de e2f6eda1 e fac7ea31 (commits do CS-1)
-    responde ''Not a valid object name''. git fetch origin + git ls-remote origin:
-    só HEAD e refs/heads/main em 8711d37, nenhuma branch until/2026-12-02-2315.
-    Na largada deste run (2026-12-04-2123.jsonl, evento leitura_previa/largada,
-    perguntas_respondidas=1) o dono respondeu SIM à pré-condição do CS-4: ele traz
-    a branch da rodada de 2026-12-02 (host island-madeleine) para esta cópia. Por
-    isso não refiz o propose do zero: seria duplicar o que o dono disse que traz,
-    com conflito certo em common/bin/cepa-queue quando a branch chegar. Mesmo travamento
-    do CS-2 nesta rodada. Quem resolve: o dono, com git push na outra máquina, fetch
-    aqui e merge em main antes do próximo run; ou respondendo sim à pergunta do
-    CS-2 (refazer aqui do zero), caso em que CS-3 roda depois dele. Sem pré-leitura
-    registrada para o CS-3 na largada.'
+  evidence: 'Commits f0463552 (cmd_propose: menu de no máximo 10 opções, ''0) Outra
+    coisa'', linha de contagem ''N candidatos ficaram de fora (total - 10) · mais
+    M coisas esperam por você (P pendências + C cards fora de fila)'', última linha
+    ensina <n>r/<n>d; flag nova --board FILE; JSON ganha total, left_out, waiting),
+    dc1f4d1c (teste reforçado após UNPROVEN: quadro assimétrico, singular, --board
+    ilegível sai 2), 5c3e9a79 (artefatos). Gates: completion-auditor COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-3.yaml),
+    proof-reviewer PROVEN em dc1f4d1c (docs/proof/proximo-passo-sem-fila-CS-3.yaml,
+    16/17 perturbações vermelhas, a sobrevivente é equivalente). Testes: tests/test_cepa_queue_propose.py
+    todos ok; vizinhos screen_english, slash_flags_in_english, batch_rename, plan_waiting_nothing,
+    plan_waiting_answered_no, board_flow_cepa_plan_shim verdes. Build completo fica
+    com o supervisor. Código na branch until/2026-12-05-1222. Fora: caso sem fonte
+    nenhuma (CS-7) continua ''nenhum candidato''; pendências que impedem candidato
+    (CS-5) ainda só contam.'
+  head_commit: 5c3e9a798e2471e049606efe3ae4ddf4498743a4
+  decisions:
+  - texto: Os cards fora de fila entram só na contagem do rodapé, nunca como opção
+      do menu, e o programa só os conhece quando recebe o arquivo do quadro com
+      --board; sem ele, a contagem fica só nas pendências
+    commit: f0463552e0b1fd7c64503829f7b4e9361d8dbf1d
 - id: CS-4
   title: repositório sem fila nenhuma recebe o mesmo menu
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -142,42 +153,28 @@ items:
     sem `.claude/queues` e com uma especificação `ready-to-build`, a opção 1 de
     `cepa plan propose` é a especificação, com o comando `/common:queue <nome> --from-spec`;
     hoje o subcomando não existe e o `/common:next` manda dizer "não há plano".'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: mesma resposta do CS-2, o menu
-    (cepa queue propose) é refeito aqui pelo CS-2; não esperar a branch until/2026-12-02-2315
-    da outra máquina. Dada no chat, na mensagem do dono de 2026-12-05 09:35:00 UTC
-    («1. sim»), e gravada pelo agente. O dono mandou o item esperar por CS-2: o
-    item voltou de `blocked` para `pending` e só roda depois que CS-2 fechar `done`.
-    Pergunta respondida: O código do menu não chegou da outra máquina. Refaço o
-    menu aqui do zero? Recomendo sim: três itens já travaram esperando por ele.
-    O que cada opção prometia: se sim, o comando do menu é refeito aqui do zero
-    na próxima rodada, e o que ficou na outra máquina passa a ser descartável; se
-    não, o item continua esperando você trazer o código da outra máquina para o
-    repositório principal. O dono escolheu o "sim". Evidência anterior: Nada construído
-    e nenhum commit nesta rodada (HEAD 075526f, árvore limpa). A evidência anterior
-    do CS-4 traz a resposta do dono de 2026-12-04: sim, ele traz para esta cópia
-    a branch da rodada de 2026-12-02 (host island-madeleine) com o propose do CS-1
-    antes de o item rodar. Conferido de novo nesta rodada e a branch não chegou:
-    git fetch origin + git ls-remote origin devolvem só HEAD e refs/heads/main em
-    8711d37; git cat-file de e2f6eda1 e fac7ea31 (commits do CS-1) responde ''Not
-    a valid object name''; git grep de cmd_propose/''propose'' em common/bin nas
-    branches main, session/cs-1, session/cs-1-2 e origin/main não acha o subcomando;
-    não existe tests/*propose* além de test_proof_waiver_proposed.py; os worktrees
-    cepa-cs-1 e cepa-cs-1-2 também não têm o subcomando (cs-1-2 tem mudanças sem
-    commit, mas são remoções em .claude/acceptance). Não refiz o propose do zero
-    porque a resposta do dono diz que o código vem da outra máquina e a pergunta
-    ''refaço aqui?'' do CS-2 ainda está aberta com ele: refazer agora seria responder
-    por ele e criar conflito certo em common/bin/cepa-queue quando a branch chegar.
-    Terceiro item do run 2026-12-04-2123 travado pelo mesmo motivo (CS-2, CS-3,
-    CS-4); CS-5 em diante parte do mesmo propose e deve travar igual. Quem resolve:
-    o dono, com git push da branch until/2026-12-02-2315 na outra máquina, fetch
-    aqui e merge em main antes do próximo run; ou respondendo sim à pergunta deste
-    item, caso em que o próximo run constrói o propose aqui (o teste vermelho do
-    CS-4: repositório sem .claude/queues e com especificação ready-to-build, opção
-    1 de cepa plan propose é a especificação com /common:queue <nome> --from-spec).'
+  evidence: 'Comportamento já vinha do CS-1/CS-2 (propose lê docs/spec mesmo sem
+    .claude/queues); nenhum código de produção mudou. 530fa8d5: tests/test_cepa_queue_propose.py::test_cs4_no_queue
+    fixa: repo sem .claude + spec ready-to-build -> opção 1 ''1) montar a fila da
+    especificação upload (recomendado)'' com ''comando: /common:queue upload --from-spec
+    docs/spec/upload.md'', opção 0 e linha <n>r/<n>d, JSON source=spec única opção,
+    nada criado (sem .claude), menu idêntico ao de repo com fila terminada. Perturbação
+    local (propose_options devolvendo [] sem .claude/queues): 6 falhas. Gates: completion-auditor
+    COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-4.yaml), proof-reviewer
+    PROVEN 18/18 mutações mortas (docs/proof/proximo-passo-sem-fila-CS-4.yaml),
+    commit 92ce2474. Ressalva do auditor: teste nasceu verde (comportamento pré-existente),
+    sem fase vermelha neste commit; a frase ''não há plano'' do /common:next é o
+    CS-12. Código no branch noturno until/2026-12-05-1222; só rodei o arquivo de
+    teste do propose, suíte completa é do supervisor.'
+  head_commit: 92ce24741c63f1edbe512ecc5e48764747d9228b
+  decisions:
+  - texto: 'O CS-4 não ganhou código novo: o menu já tratava repositório sem fila,
+      então só acrescentei um teste que trava esse comportamento'
+    commit: 530fa8d556418260159c9b9770c2a654eb05207b
 - id: CS-5
   title: fila em que tudo o que sobra espera o dono põe na opção 1 a pendência que
     destrava mais itens
@@ -187,45 +184,45 @@ items:
     a do item B bloqueia 1, a opção 1 de `cepa plan propose` é a pergunta fechada
     da pendência de A e a opção 2 é a de B; empate se resolve pela ordem da fila;
     hoje o subcomando não existe.'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: mesma resposta do CS-2, o menu
-    (cepa queue propose) é refeito aqui pelo CS-2; não esperar a branch until/2026-12-02-2315
-    da outra máquina. Dada no chat, na mensagem do dono de 2026-12-05 09:35:00 UTC
-    («1. sim»), e gravada pelo agente. O dono mandou o item esperar por CS-2: o
-    item voltou de `blocked` para `pending` e só roda depois que CS-2 fechar `done`.
-    Pergunta respondida: O código do menu ainda não chegou da outra máquina. Refaço
-    o menu aqui do zero? Recomendo sim: quatro itens já travaram esperando por ele.
-    O que cada opção prometia: se sim, o comando do menu é refeito aqui do zero
-    na próxima rodada, com esta ordenação em cima; o que ficou na outra máquina
-    passa a ser descartável; se não, o item continua esperando você trazer o código
-    da outra máquina para o repositório principal. O dono escolheu o "sim". Evidência
-    anterior: Nada construído e nenhum commit nesta rodada (HEAD 075526f em until/2026-12-04-2123,
-    árvore limpa). CS-5 ordena as opções de ''cepa plan propose'' pela pendência
-    do dono que destrava mais itens; o subcomando propose, criado pelo CS-1 (done
-    na fila, commits e2f6eda1 e fac7ea31 na branch until/2026-12-02-2315 do host
-    island-madeleine), não existe aqui. Conferido nesta rodada: grep de ''propose''
-    em common/bin/cepa-queue, cepa-plan e cepa só acha 3 comentários sem relação;
-    tests/ só tem test_proof_waiver_proposed.py; git grep de cmd_propose em main,
-    session/cs-1, session/cs-1-2 e origin/main não acha nada; git fetch origin +
-    git ls-remote origin devolvem só HEAD e refs/heads/main em 8711d37; nenhuma
-    branch local until/2026-12-02-2315. Mesmo travamento de CS-2, CS-3 e CS-4 neste
-    run (quarto item). Não refiz o propose do zero: a resposta do dono registrada
-    no CS-4 em 2026-12-04 diz que ele traz a branch da outra máquina, e a pergunta
-    ''refaço aqui?'' (CS-2 e CS-4) segue aberta com ele; refazer seria responder
-    por ele e criar conflito em common/bin/cepa-queue quando a branch chegar. Pré-leitura
-    da largada sobre o CS-5 lida e seria seguida (contar o próprio item que carrega
-    a pendência mais todos os dependentes, diretos e indiretos; default reversível
-    do agente, o dono não respondeu); não chegou a ser aplicada porque nada foi
-    construído. Quem resolve: o dono, com git push da branch until/2026-12-02-2315
-    na outra máquina, fetch aqui e merge em main antes do próximo run; ou respondendo
-    sim à pergunta, caso em que o próximo run constrói o propose aqui e o CS-5 em
-    cima dele (teste vermelho: fila com 4 itens pending, pendência de A bloqueia
-    2 e a de B bloqueia 1, opção 1 é a pergunta fechada de A e a opção 2 a de B,
-    empate pela ordem da fila). CS-6 em diante parte do mesmo propose e deve travar
-    igual.'
+  evidence: 'Commits na branch until/2026-12-05-1222: fff1a9ce (teste vermelho,
+    8 falhas antes do código), df22b014 (_stuck_routes em common/bin/cepa-queue,
+    antes de todas as fontes em propose_options; _propose_waiting tira da contagem
+    as rotas que viraram opção; fixture do CS-3 passou suas 3 rotas para itens done),
+    9de6b7bc (caso de rota em item done dentro de fila travada; memo só fora de
+    ciclo; campo position morto removido), 897ad323 (caso de ciclo em blocked_by),
+    ab23d84e (artefatos). pair-reviewer: OK-WITH-NOTES (notas de memo e código morto
+    aplicadas; superestimativa de unblocks quando um item depende de duas rotas
+    ficou como está, fora do critério). completion-auditor: COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-5.yaml).
+    proof-reviewer: PROVEN na 3a rodada em 897ad323 (docs/proof/proximo-passo-sem-fila-CS-5.yaml);
+    as duas primeiras deram UNPROVEN com um sobrevivente cada, ambos fechados com
+    teste. Testes rodados: tests/test_cepa_queue_propose.py e os 7 tests/test_cepa_plan_*waiting*.py,
+    test_epic_where, test_cepa_help_layout, test_cepa_queue_batch_rename, test_cepa_plan_from_epic,
+    todos verdes. Suíte completa NÃO rodada aqui: é do supervisor. Código na branch
+    do run, sem merge.'
+  head_commit: ab23d84e840894a68e024e2566113800d79b5b53
+  decisions:
+  - texto: Uma pendência destrava o próprio item mais todos os itens abertos que
+      dependem dele, direta ou indiretamente; a ordem é a mesma da leitura literal
+      do critério (A antes de B)
+    commit: df22b014a70e7afbe881a3d944bcfb9d7e57c99e
+  - texto: As pendências de uma fila travada no dono vêm antes de todas as outras
+      fontes do menu (Epic, especificação, lembrete, descartados, BACKLOG), e as
+      que viram opção saem da contagem do rodapé
+    commit: df22b014a70e7afbe881a3d944bcfb9d7e57c99e
+  - texto: 'O teste do CS-3 passou suas 3 pendências para itens já concluídos: com
+      elas em itens abertos a fila ficava travada no dono, que é o caso do CS-5,
+      e o critério do CS-3 fala de pendências que não impedem nada'
+    commit: df22b014a70e7afbe881a3d944bcfb9d7e57c99e
+  - texto: Tarefa que sobrou em item concluído e pendência que o dono já respondeu
+      com não ficam fora do menu, só na contagem
+    commit: df22b014a70e7afbe881a3d944bcfb9d7e57c99e
+  - texto: O comando de cada opção de pendência é cepa queue answer <fila> <item>
+      --answer sim
+    commit: df22b014a70e7afbe881a3d944bcfb9d7e57c99e
 - id: CS-6
   title: com várias filas abertas e itens prontos, a opção 1 é rodar todas com o
     `cepa until`
@@ -234,45 +231,30 @@ items:
     filas que têm item pronto, o comando da opção 1 de `cepa plan propose` é `cepa
     until --all --until 06:00` e nenhuma pergunta "qual fila?" aparece; hoje o subcomando
     não existe.'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: mesma resposta do CS-2, o menu
-    (cepa queue propose) é refeito aqui pelo CS-2; não esperar a branch until/2026-12-02-2315
-    da outra máquina. Dada no chat, na mensagem do dono de 2026-12-05 09:35:00 UTC
-    («1. sim»), e gravada pelo agente. O dono mandou o item esperar por CS-2: o
-    item voltou de `blocked` para `pending` e só roda depois que CS-2 fechar `done`.
-    Pergunta respondida: O código do menu ainda não chegou da outra máquina. Refaço
-    o menu aqui do zero? Recomendo sim: cinco itens já travaram esperando por ele.
-    O que cada opção prometia: se sim, o comando do menu é refeito aqui do zero
-    na próxima rodada, com esta primeira opção em cima; o que ficou na outra máquina
-    passa a ser descartável; se não, o item continua esperando você trazer o código
-    da outra máquina para o repositório principal. O dono escolheu o "sim". Evidência
-    anterior: Nada construído e nenhum commit nesta rodada (HEAD 075526f em until/2026-12-04-2123,
-    árvore limpa). CS-6 define a opção 1 do menu do subcomando propose quando várias
-    filas têm item pronto; o propose, criado pelo CS-1 (done na fila, commits e2f6eda1
-    e fac7ea31 na branch until/2026-12-02-2315 do host island-madeleine), não existe
-    aqui. Conferido nesta rodada: grep de ''propose'' em common/bin/cepa-queue,
-    cepa-plan e cepa só acha 3 comentários sem relação (linhas 1290, 4151, 5805
-    de cepa-queue); tests/ só tem test_proof_waiver_proposed.py; git fetch origin
-    + git ls-remote origin devolvem só HEAD e refs/heads/main em 8711d37; git branch
-    -a não lista until/2026-12-02-2315; git cat-file -t de e2f6eda1 e fac7ea31 responde
-    ''could not get object info''. Quinto item do run 2026-12-04-2123 travado pelo
-    mesmo motivo (CS-2, CS-3, CS-4, CS-5, CS-6); CS-7 em diante parte do mesmo propose
-    e deve travar igual. Não refiz o propose do zero: a resposta do dono registrada
-    no CS-4 em 2026-12-04 diz que ele traz a branch da outra máquina, e a pergunta
-    ''refaço aqui?'' (CS-2, CS-4, CS-5) segue aberta com ele; refazer seria responder
-    por ele e criar conflito em common/bin/cepa-queue quando a branch chegar. Pré-leitura
-    da largada sobre o CS-6 lida e seria seguida (a opção 1 mostra os nomes novos,
-    cepa run --all --until 06:00 a partir de cepa queue propose, em vez de cepa
-    until e cepa plan, que o lançador hoje recusa; default reversível do agente,
-    o dono não respondeu); não chegou a ser aplicada porque nada foi construído.
-    Quem resolve: o dono, com git push da branch until/2026-12-02-2315 na outra
-    máquina, fetch aqui e merge em main antes do próximo run; ou respondendo sim
-    à pergunta, caso em que o próximo run constrói o propose aqui e o CS-6 em cima
-    dele (teste vermelho: duas filas com item pronto, o comando da opção 1 é cepa
-    run --all --until 06:00 e nenhuma pergunta ''qual fila?'' aparece).'
+  evidence: 'Construído em until/2026-12-05-1222: 9b139b85 (teste vermelho, 4 falhas),
+    bfbd8942 (impl: _propose_run_all em common/bin/cepa-queue; com 2+ filas vivas
+    com item pronto pelo mesmo ready_of_queue do ''cepa queue ready'', a opção 1
+    é ''cepa run --all --until 06:00'', o porquê nomeia as filas e quantos itens
+    cada uma tem; com menos de 2 filas não há opção --all), e o commit de prova/aceite
+    com docs/proof/proximo-passo-sem-fila-CS-6.yaml e .claude/acceptance/proximo-passo-sem-fila-CS-6.yaml.
+    completion-auditor COMPLETE; proof-reviewer PROVEN (red em 9b139b85, verde em
+    bfbd8942, 8 de 9 mutações mortas; a 9a, tirar ''rodar'' de PROPOSE_SOURCES,
+    é equivalente porque a tupla não é lida). Testes rodados: tests/test_cepa_queue_propose.py,
+    test_cepa_queue_ready_and_decide_queue.py, test_help_frozen_block.py, test_cepa_help_layout.py,
+    test_cepa_plan_answer_waiver.py, test_waivers.py, test_cepa_until_screen_english.py,
+    todos verdes; suíte completa fica com o supervisor. Fora do escopo: o caso de
+    uma fila só (CS-11). Código na branch noturna, sem merge.'
+  head_commit: 594d4f09e2fec821474bf253a35fae4805182db5
+  decisions:
+  - texto: 'O comando sugerido é ''cepa run --all --until 06:00'', não ''cepa until
+      --all'' como diz o teste da especificação: o ''cepa until'' foi renomeado
+      e hoje o lançador o recusa, e a especificação manda usar o nome do dia da
+      construção'
+    commit: bfbd89423cf6ed12cc75dd6d773acac243075a42
 - id: CS-7
   title: sem nenhuma fonte, o menu só tem a opção 0 e a pergunta
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -281,41 +263,30 @@ items:
     plan propose` sai com código 0, diz "nenhuma fonte", imprime só `0) Outra coisa`
     e a pergunta "O que você quer ver funcionando aqui?"; hoje o subcomando não
     existe.'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: mesma resposta do CS-2, o menu
-    (cepa queue propose) é refeito aqui pelo CS-2; não esperar a branch until/2026-12-02-2315
-    da outra máquina. Dada no chat, na mensagem do dono de 2026-12-05 09:35:00 UTC
-    («1. sim»), e gravada pelo agente. O dono mandou o item esperar por CS-2: o
-    item voltou de `blocked` para `pending` e só roda depois que CS-2 fechar `done`.
-    Pergunta respondida: O código do menu ainda não chegou da outra máquina. Refaço
-    o menu aqui do zero? Recomendo sim: seis itens já travaram esperando por ele.
-    O que cada opção prometia: se sim, o comando do menu é refeito aqui do zero
-    na próxima rodada, com este caso vazio em cima; o que ficou na outra máquina
-    passa a ser descartável; se não, o item continua esperando você trazer o código
-    da outra máquina para o repositório principal. O dono escolheu o "sim". Evidência
-    anterior: Nada construído e nenhum commit nesta rodada (HEAD 075526f em until/2026-12-04-2123,
-    árvore limpa). CS-7 é o caso ''nenhuma fonte'' do subcomando propose (sai 0,
-    diz ''nenhuma fonte'', imprime só ''0) Outra coisa'' e a pergunta ''O que você
-    quer ver funcionando aqui?''); o propose, criado pelo CS-1 (done na fila, commits
-    e2f6eda1 e fac7ea31 na branch until/2026-12-02-2315 do host island-madeleine),
-    não existe aqui. Conferido nesta rodada: grep de ''propose'' em common/bin/cepa-queue,
-    cepa-plan e cepa só acha 3 comentários sem relação (linhas 1290, 4151, 5805
-    de cepa-queue); tests/ só tem test_proof_waiver_proposed.py; git fetch origin
-    + git ls-remote origin devolvem só HEAD e refs/heads/main em 8711d37; git branch
-    -a não lista until/2026-12-02-2315; git cat-file -t de e2f6eda1 e de fac7ea31
-    responde ''Not a valid object name''. Sexto item do run 2026-12-04-2123 travado
-    pelo mesmo motivo (CS-2 a CS-7); CS-8 em diante parte do mesmo propose e deve
-    travar igual. Não refiz o propose do zero: a resposta do dono registrada no
-    CS-4 em 2026-12-04 diz que ele traz a branch da outra máquina, e a pergunta
-    ''refaço aqui?'' (CS-2, CS-4, CS-5, CS-6) segue aberta com ele; refazer seria
-    responder por ele e criar conflito em common/bin/cepa-queue quando a branch
-    chegar. Quem resolve: o dono, com git push da branch until/2026-12-02-2315 na
-    outra máquina, fetch aqui e merge em main antes do próximo run; ou respondendo
-    sim à pergunta, caso em que o próximo run constrói o propose aqui e o CS-7 em
-    cima dele.'
+  evidence: 'Commits on until/2026-12-05-1222: acb61685 (red test test_cs7_no_source,
+    6 failures before the fix), 3c6ce1da (common/bin/cepa-queue: PROPOSE_QUESTION,
+    _propose_has_source, empty-menu branch of cmd_propose, JSON keys no_source/question),
+    5ea9bddb (test strengthened: one repo per source alone + waiting-count line,
+    after first proof run found 5 surviving perturbations), d7f52d44 (gates). completion-auditor
+    COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-7.yaml); proof-reviewer
+    PROVEN (docs/proof/proximo-passo-sem-fila-CS-7.yaml, head 5ea9bddb, 14 perturbations
+    red, 1 equivalent). Tests run: tests/test_cepa_queue_*.py and test_whereami_intent.py
+    green. Subcommand is cepa queue propose (since CS-1), not cepa plan propose.
+    Code suggestions from reading the repo (spec decision) stay with the agent in
+    /common:whatnext (CS-10), not in the program. Code is on the overnight branch;
+    full build is the supervisor''s.'
+  head_commit: d7f52d4422ea51c8f0a8184ae7ed967309f21546
+  decisions:
+  - texto: Sem nenhuma fonte, o menu diz 'nenhuma fonte', mostra só '0) Outra coisa'
+      e termina na pergunta 'O que você quer ver funcionando aqui?', sem a linha
+      que ensina a responder com número e letra (não há opção para rodar). Quando
+      há fontes mas nenhuma vira opção (por exemplo, uma fila já terminada), o menu
+      é o mesmo, sem dizer 'nenhuma fonte'.
+    commit: 3c6ce1daf3a51ec23dd815fc083d38728e607ba2
 - id: CS-8
   title: o detalhe de uma opção mostra a fonte, o porquê, o comando exato e o que
     ele altera, e não grava nada
@@ -327,40 +298,25 @@ items:
     não viraram opção; `--detail 11` num menu de 3 opções sai com erro que diz quantas
     opções existem; depois de qualquer dessas chamadas nenhum arquivo do repositório
     mudou; hoje o subcomando não existe.'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: mesma resposta do CS-2, o menu
-    (cepa queue propose) é refeito aqui pelo CS-2; não esperar a branch until/2026-12-02-2315
-    da outra máquina. Dada no chat, na mensagem do dono de 2026-12-05 09:35:00 UTC
-    («1. sim»), e gravada pelo agente. O dono mandou o item esperar por CS-2: o
-    item voltou de `blocked` para `pending` e só roda depois que CS-2 fechar `done`.
-    Pergunta respondida: O código do menu ainda não chegou da outra máquina. Refaço
-    o menu aqui do zero? Recomendo sim: sete itens já travaram esperando por ele.
-    O que cada opção prometia: se sim, o comando do menu é refeito aqui do zero
-    na próxima rodada, com o detalhe de cada opção em cima; o que ficou na outra
-    máquina passa a ser descartável; se não, o item continua esperando você trazer
-    o código da outra máquina para o repositório principal. O dono escolheu o "sim".
-    Evidência anterior: Nada construído e nenhum commit nesta rodada (HEAD 075526f
-    em until/2026-12-04-2123, árvore limpa). CS-8 acrescenta --detail ao subcomando
-    propose; o propose, criado pelo CS-1 (done na fila, commits e2f6eda1 e fac7ea31
-    na branch until/2026-12-02-2315 do host island-madeleine), não existe aqui.
-    Conferido nesta rodada: grep de ''propose'' em common/bin/cepa-queue, cepa-plan
-    e cepa só acha 3 comentários sem relação (linhas 1290, 4151, 5805 de cepa-queue);
-    tests/ só tem test_proof_waiver_proposed.py; git fetch origin + git ls-remote
-    origin devolvem só HEAD e refs/heads/main em 8711d37; git branch -a não lista
-    until/2026-12-02-2315; git cat-file -t de e2f6eda1 e de fac7ea31 responde ''Not
-    a valid object name''. Sétimo item do run 2026-12-04-2123 travado pelo mesmo
-    motivo (CS-2 a CS-8); CS-9 em diante parte do mesmo propose e deve travar igual.
-    Não refiz o propose do zero: a resposta do dono registrada no CS-4 em 2026-12-04
-    diz que ele traz a branch da outra máquina, e a pergunta ''refaço aqui?'' (CS-2,
-    CS-4 a CS-7) segue aberta com ele; refazer seria responder por ele e criar conflito
-    em common/bin/cepa-queue quando a branch chegar. Sem pré-leitura registrada
-    para o CS-8 na largada. Quem resolve: o dono, com git push da branch until/2026-12-02-2315
-    na outra máquina, fetch aqui e merge em main antes do próximo run; ou respondendo
-    sim à pergunta, caso em que o próximo run constrói o propose aqui e o CS-8 em
-    cima dele.'
+  evidence: 'Na branch until/2026-12-05-1222 (sem merge nem push): 3a6f47e7 teste
+    vermelho (19 falhas), 968c7f06 implementação de ''cepa queue propose --detail
+    [N]'' (campo changes em cada fonte, _propose_waiting_named, _propose_detail),
+    36b34f85 texto do changes da pendência (fecha a rota e commita o queue.yaml),
+    f16d1cda teste reforçado nas 7 fontes, 42a9b4be prova+aceite. pair-reviewer
+    APPROVE; completion-auditor COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-8.yaml);
+    proof-reviewer PROVEN em f16d1cda (docs/proof/proximo-passo-sem-fila-CS-8.yaml),
+    27 perturbações vermelhas, nenhuma equivalente. Testes: só tests/test_cepa_queue_propose.py
+    (todos ok); suíte completa fica com o supervisor. Subcomando segue como ''cepa
+    queue propose'' (renome do CS-1).'
+  head_commit: 42a9b4be5beae7bd7fb5d7ceed8b14b2a4aee48b
+  decisions:
+  - texto: '--detail 0 é erro: a opção 0 (Outra coisa) não tem detalhe, e o erro
+      diz quantas opções numeradas existem'
+    commit: 968c7f06e2a273a62173052a02e28ff52125ef97
 - id: CS-9
   title: a fila que nasce de uma opção rodada diz de onde veio
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -368,68 +324,118 @@ items:
     de rodar o comando de uma opção de itens descartados, `cepa plan show <fila>`
     mostra em cada item o porquê "proposta do agente, aceita pelo dono em <data>";
     hoje não há como gravar uma fila a partir de uma opção do menu.'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: mesma resposta do CS-2, o menu
-    (cepa queue propose) é refeito aqui pelo CS-2; não esperar a branch until/2026-12-02-2315
-    da outra máquina. Dada no chat, na mensagem do dono de 2026-12-05 09:35:00 UTC
-    («1. sim»), e gravada pelo agente. O dono mandou o item esperar por CS-2: o
-    item voltou de `blocked` para `pending` e só roda depois que CS-2 fechar `done`.
-    Pergunta respondida: Refaço aqui o menu de próximos passos do zero, sem esperar
-    o código da outra máquina? Recomendo sim: oito itens esperam por ele. O que
-    cada opção prometia: se sim, o menu é refeito aqui na próxima rodada, este item
-    liga a opção de descartados ao comando pronto e o que ficou na outra máquina
-    vira descartável; se não, o comando pronto fica guardado e o item espera você
-    trazer o código da outra máquina. O dono escolheu o "sim". Evidência anterior:
-    Construído e commitado em until/2026-12-04-2123: 7a278e2 (cepa-queue write <fila>-retomada
-    --from-dropped <fila> [--when YYYY-MM-DD]: função items_from_dropped + ramo
-    em cmd_write em common/bin/cepa-queue, parágrafo em common/commands/queue.md,
-    tests/test_cepa_plan_from_dropped.py), 1e5d660 (só teste: fecha 4 sobreviventes
-    da prova), fc5bc67 (artefatos dos gates). Segui a pré-leitura do lançamento
-    para o CS-9: fila nova com o nome da antiga mais ''retomada'', fila antiga intacta
-    (default reversível do agente; o dono não respondeu). pair-reviewer: NEEDS-FIX
-    na 1a passada (destino K vs origem k sobrescrevia a origem no APFS; --from-dropped
-    com outra fonte vencia em silêncio; --when sem validação), os três corrigidos
-    com teste vermelho antes; não houve 2a passada do pair-reviewer, conferi as
-    três correções no diff e nos testes. completion-auditor: INCOMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-9.yaml):
-    o comando está demonstrado na CLI, mas o critério fala do ''comando de uma opção''
-    do menu e cepa plan propose (CS-1, commits e2f6eda1/fac7ea31 da branch until/2026-12-02-2315
-    do host island-madeleine) não existe nesta branch: grep de ''propose'' em common/bin/cepa-queue
-    não acha o subcomando. Teste que fecha: com propose presente, fila com itens
-    dropped gera uma opção cujo comando impresso é ''cepa queue write <fila>-retomada
-    --from-dropped <fila>'', rodar esse comando e conferir o porquê no show. proof-reviewer:
-    1a passada UNPROVEN (7 sobreviventes em 26 perturbações, 4 reais), 2a passada
-    em 1e5d660 NEEDS-HUMAN (docs/proof/proximo-passo-sem-fila-CS-9.yaml): os 4 reais
-    e as 19 anteriores ficam vermelhas, 3 sobreviventes equivalentes ou fracos não
-    bloqueiam, vermelho na base 075526f (unrecognized arguments: --from-dropped);
-    nível de entradas hostis (L4) skipped porque o hook de escrita bloqueou os arquivos
-    de ataque. Testes rodados: test_cepa_plan_from_dropped (40 ok), test_cepa_plan_from_epic,
-    test_cepa_help_layout, test_cepa_plan_single_track, test_cepa_plan_demonstrates,
-    todos verdes. Suíte completa NÃO rodada: é do supervisor. Nesta branch o comando
-    se chama cepa queue, não cepa plan. Quem resolve: o dono trazendo a branch until/2026-12-02-2315
-    da outra máquina, ou respondendo sim para o propose ser refeito aqui; depois
-    falta só o teste do elo e nova passada dos dois gates. [supervisor] The item''s
-    commits, which did not go through the supervisor''s build (it only runs after
-    `done`), are in `until/2026-12-04-2123-travado-CS-9`; the run branch went back
-    to 075526f552.'
+  evidence: 'Código no branch until/2026-12-05-1222 (sem merge, sem push). Cherry-pick
+    da rodada anterior (branch until/2026-12-04-2123-travado-CS-9): 7a278e2c→cepa-queue
+    write <fila>-retomada --from-dropped <fila> [--when], 1e5d6603→testes. Nesta
+    rodada: d1a06b94 (teste vermelho: opção descartados imprime e roda o comando,
+    fila viva e arquivada), 9ac59d8f (_propose_dropped imprime ''cepa queue write
+    <n>-retomada --from-dropped <n>''; items_from_dropped lê _archive/ quando a
+    fila não está viva; parágrafo em common/commands/queue.md), 72975173 (read_plan
+    trata UnicodeDecodeError como ilegível; --from-dropped recusa blocked_by que
+    não é lista; testes vermelhos antes em commit próprio), 5d260abf (teste do corte
+    de 160 caracteres, sobrevivente da prova). Gates: pair-reviewer APPROVE; completion-auditor
+    COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-9.yaml, pendências 1
+    e 3 fechadas por test_cs9_dropped_option_runs e test_refusals); proof-reviewer
+    3 passadas: NEEDS-HUMAN (L4 achou 2 tracebacks do CS-9 + 1 pré-existente) →
+    UNPROVEN (sobrevivente reason[:160]) → PROVEN em 5d260abf (docs/proof/proximo-passo-sem-fila-CS-9.yaml),
+    L4 rodado desta vez (pendência 2 fechada). Testes rodados: test_cepa_plan_from_dropped,
+    test_cepa_queue_propose, test_cepa_plan_single_track, test_cepa_plan_from_epic,
+    test_cepa_help_layout, test_cepa_plan_demonstrates, test_cepa_plan_validate_root,
+    todos verdes; suíte completa é do supervisor. Fora do escopo, pré-existente
+    na base para toda fonte do write: nome de fila de destino com ''..'', caminho
+    absoluto, vazio ou symlink grava fora de .claude/queues/<destino>/ (o menu só
+    imprime nomes de diretórios de fila existentes); vai para o dono como sugestão
+    de item novo.'
   pendencias:
   - texto: falta o teste que mostra uma opção do menu imprimindo o comando da fila
       retomada; depende de o menu existir aqui
     aberta_em: '2026-12-04'
-    resolvida_em: null
+    resolvida_em: '2026-12-05'
+    como: 'Código no branch until/2026-12-05-1222 (sem merge, sem push). Cherry-pick
+      da rodada anterior (branch until/2026-12-04-2123-travado-CS-9): 7a278e2c→cepa-queue
+      write <fila>-retomada --from-dropped <fila> [--when], 1e5d6603→testes. Nesta
+      rodada: d1a06b94 (teste vermelho: opção descartados imprime e roda o comando,
+      fila viva e arquivada), 9ac59d8f (_propose_dropped imprime ''cepa queue write
+      <n>-retomada --from-dropped <n>''; items_from_dropped lê _archive/ quando
+      a fila não está viva; parágrafo em common/commands/queue.md), 72975173 (read_plan
+      trata UnicodeDecodeError como ilegível; --from-dropped recusa blocked_by que
+      não é lista; testes vermelhos antes em commit próprio), 5d260abf (teste do
+      corte de 160 caracteres, sobrevivente da prova). Gates: pair-reviewer APPROVE;
+      completion-auditor COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-9.yaml,
+      pendências 1 e 3 fechadas por test_cs9_dropped_option_runs e test_refusals);
+      proof-reviewer 3 passadas: NEEDS-HUMAN (L4 achou 2 tracebacks do CS-9 + 1
+      pré-existente) → UNPROVEN (sobrevivente reason[:160]) → PROVEN em 5d260abf
+      (docs/proof/proximo-passo-sem-fila-CS-9.yaml), L4 rodado desta vez (pendência
+      2 fechada). Testes rodados: test_cepa_plan_from_dropped, test_cepa_queue_propose,
+      test_cepa_plan_single_track, test_cepa_plan_from_epic, test_cepa_help_layout,
+      test_cepa_plan_demonstrates, test_cepa_plan_validate_root, todos verdes; suíte
+      completa é do supervisor. Fora do escopo, pré-existente na base para toda
+      fonte do write: nome de fila de destino com ''..'', caminho absoluto, vazio
+      ou symlink grava fora de .claude/queues/<destino>/ (o menu só imprime nomes
+      de diretórios de fila existentes); vai para o dono como sugestão de item novo.'
   - texto: a prova não rodou a rodada de entradas hostis no comando novo; refazer
       a prova depois de ligar o menu
     aberta_em: '2026-12-04'
-    resolvida_em: null
+    resolvida_em: '2026-12-05'
+    como: 'Código no branch until/2026-12-05-1222 (sem merge, sem push). Cherry-pick
+      da rodada anterior (branch until/2026-12-04-2123-travado-CS-9): 7a278e2c→cepa-queue
+      write <fila>-retomada --from-dropped <fila> [--when], 1e5d6603→testes. Nesta
+      rodada: d1a06b94 (teste vermelho: opção descartados imprime e roda o comando,
+      fila viva e arquivada), 9ac59d8f (_propose_dropped imprime ''cepa queue write
+      <n>-retomada --from-dropped <n>''; items_from_dropped lê _archive/ quando
+      a fila não está viva; parágrafo em common/commands/queue.md), 72975173 (read_plan
+      trata UnicodeDecodeError como ilegível; --from-dropped recusa blocked_by que
+      não é lista; testes vermelhos antes em commit próprio), 5d260abf (teste do
+      corte de 160 caracteres, sobrevivente da prova). Gates: pair-reviewer APPROVE;
+      completion-auditor COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-9.yaml,
+      pendências 1 e 3 fechadas por test_cs9_dropped_option_runs e test_refusals);
+      proof-reviewer 3 passadas: NEEDS-HUMAN (L4 achou 2 tracebacks do CS-9 + 1
+      pré-existente) → UNPROVEN (sobrevivente reason[:160]) → PROVEN em 5d260abf
+      (docs/proof/proximo-passo-sem-fila-CS-9.yaml), L4 rodado desta vez (pendência
+      2 fechada). Testes rodados: test_cepa_plan_from_dropped, test_cepa_queue_propose,
+      test_cepa_plan_single_track, test_cepa_plan_from_epic, test_cepa_help_layout,
+      test_cepa_plan_demonstrates, test_cepa_plan_validate_root, todos verdes; suíte
+      completa é do supervisor. Fora do escopo, pré-existente na base para toda
+      fonte do write: nome de fila de destino com ''..'', caminho absoluto, vazio
+      ou symlink grava fora de .claude/queues/<destino>/ (o menu só imprime nomes
+      de diretórios de fila existentes); vai para o dono como sugestão de item novo.'
   - texto: nenhum teste confere o texto do erro quando a fila de origem está ilegível
     aberta_em: '2026-12-04'
-    resolvida_em: null
+    resolvida_em: '2026-12-05'
+    como: 'Código no branch until/2026-12-05-1222 (sem merge, sem push). Cherry-pick
+      da rodada anterior (branch until/2026-12-04-2123-travado-CS-9): 7a278e2c→cepa-queue
+      write <fila>-retomada --from-dropped <fila> [--when], 1e5d6603→testes. Nesta
+      rodada: d1a06b94 (teste vermelho: opção descartados imprime e roda o comando,
+      fila viva e arquivada), 9ac59d8f (_propose_dropped imprime ''cepa queue write
+      <n>-retomada --from-dropped <n>''; items_from_dropped lê _archive/ quando
+      a fila não está viva; parágrafo em common/commands/queue.md), 72975173 (read_plan
+      trata UnicodeDecodeError como ilegível; --from-dropped recusa blocked_by que
+      não é lista; testes vermelhos antes em commit próprio), 5d260abf (teste do
+      corte de 160 caracteres, sobrevivente da prova). Gates: pair-reviewer APPROVE;
+      completion-auditor COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-9.yaml,
+      pendências 1 e 3 fechadas por test_cs9_dropped_option_runs e test_refusals);
+      proof-reviewer 3 passadas: NEEDS-HUMAN (L4 achou 2 tracebacks do CS-9 + 1
+      pré-existente) → UNPROVEN (sobrevivente reason[:160]) → PROVEN em 5d260abf
+      (docs/proof/proximo-passo-sem-fila-CS-9.yaml), L4 rodado desta vez (pendência
+      2 fechada). Testes rodados: test_cepa_plan_from_dropped, test_cepa_queue_propose,
+      test_cepa_plan_single_track, test_cepa_plan_from_epic, test_cepa_help_layout,
+      test_cepa_plan_demonstrates, test_cepa_plan_validate_root, todos verdes; suíte
+      completa é do supervisor. Fora do escopo, pré-existente na base para toda
+      fonte do write: nome de fila de destino com ''..'', caminho absoluto, vazio
+      ou symlink grava fora de .claude/queues/<destino>/ (o menu só imprime nomes
+      de diretórios de fila existentes); vai para o dono como sugestão de item novo.'
   decisions:
   - texto: os itens descartados que você aceita de volta entram numa fila nova,
       com o nome da antiga mais 'retomada'; a fila antiga fica como está
     commit: 7a278e2c91695a4c43c320da0b2f624af6b1c083
+  - texto: a opção do menu que traz de volta os itens descartados cria uma fila
+      nova com o nome da antiga mais 'retomada' e deixa a fila antiga como está
+    commit: 9ac59d8f1116b7c994f2891e70f8c9d566fb6d81
+  head_commit: a9711d299bf212adb09329dd5e7e0920ee457b3b
 - id: CS-10
   title: existe o comando `/common:whatnext`, com as respostas `<n>r` e `<n>d`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -440,36 +446,80 @@ items:
     outro, que `<n>d` e `<n>` sozinho mostram o detalhe, que `0` faz a pergunta
     "O que você quer ver funcionando aqui?" e que nada é executado antes de um `<n>r`
     do dono; hoje o arquivo não existe.'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: retomar de until/2026-12-04-2123-vermelho-CS-10-v2
-    (6 commits, último 2153d61). Os 4 arquivos vermelhos (tests/test_doctor_install_guard.py,
-    test_doctor_origin_repo.py, test_doctor_registry_missing_path.py, test_doctor_registry_outside_live.py)
-    falharam só no worktree do verify_at sob tempfile.mkdtemp, onde a trava de pasta
-    temporária do cepa-doctor bloqueia fix_install (feedback fb-20261205-4); passaram
-    na árvore do run às 22:14 e 00:26. Não mudar esses testes nem a trava. Rodar
-    depois do CS-2 e fechar a pendência do teste que roda o menu de verdade.. Dada
-    no chat, na mensagem do dono de 2026-12-05 09:35:00 UTC («3. sim»), e gravada
-    pelo agente. O dono mandou o item esperar por CS-2: o item voltou de `blocked`
-    para `pending` e só roda depois que CS-2 fechar `done`. Evidência anterior:
-    This is return 2 of 2: the item closed `done`, but the full build of the run
-    branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output in
-    the `.log` of run 2026-12-04-2123. The commits of every attempt are in `until/2026-12-04-2123-vermelho-CS-10-v2`
-    and the run branch went back to 075526f552. Marked `blocked`: the item already
-    came back with the note and went red again. The card in Jira may have moved
-    to Review before the build — check it.'
+  evidence: 'Retomado de until/2026-12-04-2123-vermelho-CS-10-v2 por cherry-pick
+    dos 5 commits de código (5e09ff68 0bc50bc9 64b23151 13826974 2153d61d -> no
+    branch do run até 1afe676a); o commit antigo dos portões (150f0e09) não foi
+    trazido, os portões rodaram de novo. Pendência 1 fechada em 860eb78d: test_the_cited_menu_runs
+    roda cepa queue propose de verdade pelo lançador common/bin/cepa num repo git
+    descartável (duas filas prontas + spec pronta), confere que --detail n imprime
+    o mesmo comando do menu e que cada comando citado/oferecido existe (cepa-<sub>
+    <verbo> --help sai 0; /common:<x> tem arquivo). Pendência 2 fechada em 860eb78d+66d864d0:
+    docs/spec/proximo-passo-sem-fila.md usa cepa queue/cepa run, salvo falas do
+    dono, linha Fontes lidas e nota do renome; test_spec_uses_current_names trava
+    isso; test_workflow_routes_the_lost_owner_here trava a linha do docs/workflow.md.
+    completion-auditor COMPLETE (2ª passada), proof-reviewer PROVEN (2ª passada,
+    head 66d864d0); artefatos em 85727efd. Testes rodados: test_common_whatnext,
+    test_cepa_queue_propose, test_commands_catalog, test_marketplace_common_description,
+    test_spec_readiness_gate, test_spec_readiness_decision_count, test_spec_reads_sources,
+    test_docs_skills_header, test_common_plan, test_env_names_in_english, test_help_frozen_block,
+    test_guiding_thread, test_queue_rename: todos verdes. Build completo fica com
+    o supervisor. Os 4 testes do doctor que ficaram vermelhos no run anterior (trava
+    de pasta temporária, fb-20261205-4) não foram tocados. Código no branch do run
+    until/2026-12-05-1222.'
   pendencias:
   - texto: o comando novo aponta para o menu de próximos passos, que ainda não existe
       nesta cópia; falta um teste que rode o menu de verdade e confira que o comando
       citado existe
     aberta_em: '2026-12-04'
-    resolvida_em: null
+    resolvida_em: '2026-12-05'
+    como: 'Retomado de until/2026-12-04-2123-vermelho-CS-10-v2 por cherry-pick dos
+      5 commits de código (5e09ff68 0bc50bc9 64b23151 13826974 2153d61d -> no branch
+      do run até 1afe676a); o commit antigo dos portões (150f0e09) não foi trazido,
+      os portões rodaram de novo. Pendência 1 fechada em 860eb78d: test_the_cited_menu_runs
+      roda cepa queue propose de verdade pelo lançador common/bin/cepa num repo
+      git descartável (duas filas prontas + spec pronta), confere que --detail n
+      imprime o mesmo comando do menu e que cada comando citado/oferecido existe
+      (cepa-<sub> <verbo> --help sai 0; /common:<x> tem arquivo). Pendência 2 fechada
+      em 860eb78d+66d864d0: docs/spec/proximo-passo-sem-fila.md usa cepa queue/cepa
+      run, salvo falas do dono, linha Fontes lidas e nota do renome; test_spec_uses_current_names
+      trava isso; test_workflow_routes_the_lost_owner_here trava a linha do docs/workflow.md.
+      completion-auditor COMPLETE (2ª passada), proof-reviewer PROVEN (2ª passada,
+      head 66d864d0); artefatos em 85727efd. Testes rodados: test_common_whatnext,
+      test_cepa_queue_propose, test_commands_catalog, test_marketplace_common_description,
+      test_spec_readiness_gate, test_spec_readiness_decision_count, test_spec_reads_sources,
+      test_docs_skills_header, test_common_plan, test_env_names_in_english, test_help_frozen_block,
+      test_guiding_thread, test_queue_rename: todos verdes. Build completo fica
+      com o supervisor. Os 4 testes do doctor que ficaram vermelhos no run anterior
+      (trava de pasta temporária, fb-20261205-4) não foram tocados. Código no branch
+      do run until/2026-12-05-1222.'
   - texto: o texto da especificação ainda usa os nomes antigos dos comandos (plan
       e until); atualizar para queue e run
     aberta_em: '2026-12-04'
-    resolvida_em: null
+    resolvida_em: '2026-12-05'
+    como: 'Retomado de until/2026-12-04-2123-vermelho-CS-10-v2 por cherry-pick dos
+      5 commits de código (5e09ff68 0bc50bc9 64b23151 13826974 2153d61d -> no branch
+      do run até 1afe676a); o commit antigo dos portões (150f0e09) não foi trazido,
+      os portões rodaram de novo. Pendência 1 fechada em 860eb78d: test_the_cited_menu_runs
+      roda cepa queue propose de verdade pelo lançador common/bin/cepa num repo
+      git descartável (duas filas prontas + spec pronta), confere que --detail n
+      imprime o mesmo comando do menu e que cada comando citado/oferecido existe
+      (cepa-<sub> <verbo> --help sai 0; /common:<x> tem arquivo). Pendência 2 fechada
+      em 860eb78d+66d864d0: docs/spec/proximo-passo-sem-fila.md usa cepa queue/cepa
+      run, salvo falas do dono, linha Fontes lidas e nota do renome; test_spec_uses_current_names
+      trava isso; test_workflow_routes_the_lost_owner_here trava a linha do docs/workflow.md.
+      completion-auditor COMPLETE (2ª passada), proof-reviewer PROVEN (2ª passada,
+      head 66d864d0); artefatos em 85727efd. Testes rodados: test_common_whatnext,
+      test_cepa_queue_propose, test_commands_catalog, test_marketplace_common_description,
+      test_spec_readiness_gate, test_spec_readiness_decision_count, test_spec_reads_sources,
+      test_docs_skills_header, test_common_plan, test_env_names_in_english, test_help_frozen_block,
+      test_guiding_thread, test_queue_rename: todos verdes. Build completo fica
+      com o supervisor. Os 4 testes do doctor que ficaram vermelhos no run anterior
+      (trava de pasta temporária, fb-20261205-4) não foram tocados. Código no branch
+      do run until/2026-12-05-1222.'
   decisions:
   - texto: 'O comando novo manda rodar ''cepa queue propose'' e ''cepa run'', e
       não ''cepa plan propose'' e ''cepa until'' como a especificação escreve: o
@@ -479,6 +529,11 @@ items:
       e cepa run), não os nomes antigos que o texto da especificação ainda traz
       (cepa plan propose e cepa until)
     commit: 5e09ff680677bbde50ace0f46f3faa760b57c1e6
+  - texto: O teste que roda o menu de verdade usa duas filas prontas, que oferecem
+      rodar todas as filas, porque a opção de rodar uma fila só ainda não existe
+      (é o próximo item, CS-11)
+    commit: 860eb78da41725669c5803f7126570c59785242f
+  head_commit: 85727efd5ec201bc923ead00bb894c586d6f0323
 - id: CS-11
   title: com uma fila só e item pronto, a opção 1 é rodar a fila, e mostrar o menu
     não mexe nela
@@ -488,42 +543,31 @@ items:
     until <fila> --until 06:00`, o porquê é o do item B1 e, depois da chamada, o
     `queue.yaml` está byte a byte igual e B1 continua `pending` sem reserva; hoje
     o subcomando não existe.'
-  status: pending
+  status: done
   blocked_by:
   - CS-2
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: mesma resposta do CS-2, o menu
-    (cepa queue propose) é refeito aqui pelo CS-2; não esperar a branch until/2026-12-02-2315
-    da outra máquina. Dada no chat, na mensagem do dono de 2026-12-05 09:35:00 UTC
-    («1. sim»), e gravada pelo agente. O dono mandou o item esperar por CS-2: o
-    item voltou de `blocked` para `pending` e só roda depois que CS-2 fechar `done`.
-    Pergunta respondida: Refaço aqui o comando do menu de próximos passos, sem esperar
-    o código da outra máquina? Recomendo sim: nove itens já pararam por isso. O
-    que cada opção prometia: se sim, o comando do menu é refeito aqui do zero na
-    próxima rodada, e o que ficou na outra máquina passa a ser descartável; se não,
-    o item continua esperando você trazer o código da outra máquina para o repositório
-    principal. O dono escolheu o "sim". Evidência anterior: Nada construído e nenhum
-    commit nesta rodada (HEAD 2153d61 em until/2026-12-04-2123, árvore limpa). CS-11
-    define a opção 1 de ''cepa plan propose'' com uma fila só e item pronto e exige
-    que mostrar o menu não altere o queue.yaml; o subcomando propose, criado pelo
-    CS-1 (done na fila, commits e2f6eda1 e fac7ea31 na branch until/2026-12-02-2315
-    do host island-madeleine), continua fora deste clone. Conferido de novo nesta
-    rodada: git fetch origin + git ls-remote origin devolvem só HEAD e refs/heads/main
-    em 8711d37; git cat-file de e2f6eda1 e fac7ea31 responde ''Not a valid object
-    name''; grep de ''propose'' em common/bin não acha cmd_propose nem subcomando
-    (só comentários e proposed_waivers); git grep de ''cmd_propose|def propose''
-    em todas as refs locais e remotas não acha nada. Não refiz o propose do zero:
-    a resposta do dono no CS-4 (2026-12-04) diz que o código vem da outra máquina,
-    e a pergunta ''refaço aqui?'' do CS-2 segue aberta com ele (CS-2 ainda blocked).
-    Nono item da fila travado pelo mesmo motivo (CS-2 a CS-9, e agora CS-11); CS-12
-    parte do mesmo propose. Achado à parte: ''python3 common/bin/cepa queue propose''
-    falha com SyntaxError porque common/bin/cepa é script de shell, não Python;
-    não é defeito, foi chamada errada minha. Quem resolve: o dono, com git push
-    da branch until/2026-12-02-2315 na outra máquina, fetch aqui e merge em main;
-    ou respondendo sim à pergunta deste item, caso em que o próximo run constrói
-    o propose aqui a partir do teste vermelho do CS-11 (fila com B1 pronto: opção
-    1 é ''cepa until <fila> --until 06:00'' no nome vigente do comando, porquê do
-    B1, queue.yaml byte a byte igual e B1 pending sem reserva).'
+  evidence: 'Commits na branch until/2026-12-05-1222: a38c6cc5 (_propose_run_all
+    em common/bin/cepa-queue: com UMA fila viva com item pronto, opção 1 = ''cepa
+    run <fila> --until 06:00'', porquê = why do primeiro item pronto; + test_cs11_one_ready_queue),
+    933bc841 (asserções do porquê de reserva e do ''começando por B1'' no --detail,
+    lacunas achadas pela prova), ab43cc27 (artefatos). pair-reviewer: OK-WITH-NOTES
+    (notas cosméticas: nome _propose_run_all ficou impreciso, não renomeado). completion-auditor:
+    COMPLETE (.claude/acceptance/proximo-passo-sem-fila-CS-11.yaml). proof-reviewer:
+    PROVEN em 933bc841, 7/7 perturbações vermelhas, vermelho na base 85727efd (docs/proof/proximo-passo-sem-fila-CS-11.yaml).
+    Testes rodados: test_cepa_queue_propose, test_common_whatnext, test_cepa_help_layout,
+    test_cepa_queue_ready_and_decide_queue, todos verdes. Suíte completa NÃO rodada
+    aqui: é do supervisor. Fora deste item: CS-12 (comandos antigos apontam /common:whatnext).'
+  head_commit: ab43cc27fbbf079e7eaa67120e1ad2880eacf191
+  decisions:
+  - texto: Com uma fila só pronta, a opção 1 roda essa fila com o porquê do primeiro
+      item pronto; se esse item não tiver porquê, a opção diz que ele é o próximo
+      pronto da fila
+    commit: a38c6cc59e312ea21984508190b3ab510938818f
+  - texto: A opção de rodar uma fila só aparece antes das tarefas travadas no dono
+      e antes do Epic, da especificação e das demais fontes, no mesmo lugar da opção
+      de rodar várias filas
+    commit: a38c6cc59e312ea21984508190b3ab510938818f
 - id: CS-12
   title: os comandos antigos apontam o novo no beco sem saída
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -532,45 +576,48 @@ items:
     e uma frase que contém `/common:whatnext`; e um teste que lê `common/commands/next.md`
     exige `/common:whatnext` no trecho da fila terminada; hoje nenhum dos dois cita
     o comando.'
-  status: pending
+  status: done
   blocked_by:
   - CS-10
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-05: sim: só depois do CS-10 verde no branch
-    do run (common/commands/whatnext.md precisa existir), git cherry-pick 2217949
-    cadbe18 995b350 de until/2026-12-04-2123-vermelho-CS-12. Sem o CS-10 no branch,
-    travar de novo sem reconstruir.. Dada no chat, na mensagem do dono de 2026-12-05
-    09:35:00 UTC («4. sim»), e gravada pelo agente. O dono mandou o item esperar
-    por CS-10: o item voltou de `blocked` para `pending` e só roda depois que CS-10
-    fechar `done`. Pergunta respondida: O comando de próximos passos já entrou nesta
-    cópia, e posso reaplicar os avisos prontos? Recomendo não até ele entrar: a
-    verificação recusa de novo. O que cada opção prometia: se sim, os avisos prontos
-    são reaplicados em cima do comando novo e seguem para a verificação geral; se
-    não, os avisos ficam guardados e os comandos antigos continuam sem indicar o
-    comando novo. O dono escolheu o "sim". Evidência anterior: Nada construído e
-    nenhum commit nesta rodada (HEAD 075526f em until/2026-12-04-2123, árvore limpa).
-    Causa do vermelho da volta 1, lida no log do run 2026-12-04-2123 (verify de
-    2026-12-05T00:26:51 e repetição de 01:25:01): tests/test_component_headers.py
-    falha em ''referência common:whatnext existe'' (common/commands/next.md:125
-    e :267, common/commands/whereami.md:56) e ''toda citação plugin:nome resolve''
-    ([''common:whatnext'']). O trabalho do CS-12 em si está pronto e com gates (acceptance
-    COMPLETE, proof PROVEN) em until/2026-12-04-2123-vermelho-CS-12: 2217949 (teste),
-    cadbe18 (feat), 995b350 (gates). Ele cita /common:whatnext, e common/commands/whatnext.md
-    não existe aqui: quem cria é o CS-10, blocked após 2 voltas vermelhas (laterais
-    until/2026-12-04-2123-vermelho-CS-10 e -v2), que por sua vez depende do ''cepa
-    queue propose'' do CS-1 (ausente nesta branch; ver resposta do dono no CS-4).
-    Dependência real CS-12 -> CS-10 não está em blocked_by na fila. Reaplicar o
-    lateral daria o mesmo vermelho; contornar o teste de referência pendurada não
-    é conserto. Para retomar: com o CS-10 verde na branch, git cherry-pick 2217949
-    cadbe18 995b350. Pendência 1 segue aberta: é exatamente esta.'
+  evidence: 'Retomado conforme resposta do dono de 2026-12-05 (''sim: só depois
+    do CS-10 verde''): CS-10 está done neste branch e common/commands/whatnext.md
+    existe. Cherry-pick limpo de until/2026-12-04-2123-vermelho-CS-12 para until/2026-12-05-1222:
+    2217949->c06dc8b2 (teste), cadbe18->94ae818a (feat), 995b350->84c4c5cd (gates);
+    git patch-id --stable idêntico nos três, então os gates da lateral valem: .claude/acceptance/proximo-passo-sem-fila-CS-12.yaml
+    status complete, docs/proof/proximo-passo-sem-fila-CS-12.yaml verdict proven
+    (head_commit cadbe18 = 94ae818a aqui). Topologia build-solo, sem validation-lead.
+    Testes tocados e vizinhos verdes rodados direto: test_old_commands_point_whatnext,
+    test_whereami_intent, test_component_headers (o que derrubou a volta 1 por referência
+    pendurada a common:whatnext, agora resolve), test_common_whatnext, test_common_next,
+    test_common_next_closed_lines, test_cepa_intent, test_cepa_intent_subcommands,
+    test_session_intent, test_session_intent_contract, test_wrapup_next_step. Build
+    completo fica com o supervisor. Pendência 1 resolvida: o comando citado pelos
+    avisos agora existe nesta cópia. Código no branch do run, sem merge nem push.'
   pendencias:
   - texto: os avisos mandam rodar o comando de próximos passos, que ainda não existe
       nesta cópia; integrar só junto com o item que cria esse comando, senão o dono
       digita um comando inexistente
     aberta_em: '2026-12-05'
-    resolvida_em: null
+    resolvida_em: '2026-12-05'
+    como: 'Retomado conforme resposta do dono de 2026-12-05 (''sim: só depois do
+      CS-10 verde''): CS-10 está done neste branch e common/commands/whatnext.md
+      existe. Cherry-pick limpo de until/2026-12-04-2123-vermelho-CS-12 para until/2026-12-05-1222:
+      2217949->c06dc8b2 (teste), cadbe18->94ae818a (feat), 995b350->84c4c5cd (gates);
+      git patch-id --stable idêntico nos três, então os gates da lateral valem:
+      .claude/acceptance/proximo-passo-sem-fila-CS-12.yaml status complete, docs/proof/proximo-passo-sem-fila-CS-12.yaml
+      verdict proven (head_commit cadbe18 = 94ae818a aqui). Topologia build-solo,
+      sem validation-lead. Testes tocados e vizinhos verdes rodados direto: test_old_commands_point_whatnext,
+      test_whereami_intent, test_component_headers (o que derrubou a volta 1 por
+      referência pendurada a common:whatnext, agora resolve), test_common_whatnext,
+      test_common_next, test_common_next_closed_lines, test_cepa_intent, test_cepa_intent_subcommands,
+      test_session_intent, test_session_intent_contract, test_wrapup_next_step.
+      Build completo fica com o supervisor. Pendência 1 resolvida: o comando citado
+      pelos avisos agora existe nesta cópia. Código no branch do run, sem merge
+      nem push.'
   decisions:
   - texto: Os avisos de beco sem saída já citam o comando novo de próximos passos
       mesmo antes de ele existir nesta cópia; o item que cria o comando está fora
       da branch e a fila não declara dependência entre os dois.
     commit: cadbe182ce0a7eb652c3dab93e705c7d58a82ec4
+  head_commit: 84c4c5cd129a12a3914052064843b49f4be25e88
