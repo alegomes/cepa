@@ -1,0 +1,34 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-7
+status: complete
+audited_at: 2026-12-05T00:00:00-03:00
+scope_note: "CS-7 de docs/spec/proximo-passo-sem-fila.md, commits acb61685 (teste vermelho) , 3c6ce1da e 5ea9bddb (teste reforçado por fonte) (_propose_has_source, PROPOSE_QUESTION e o ramo sem opções de cmd_propose em common/bin/cepa-queue). Desde o CS-1 o subcomando é `cepa queue propose` (antes `cepa plan propose`); CS-2..CS-6 foram aceitos assim."
+criteria:
+  - id: CS-7
+    text: "num repositório sem Epic, sem especificação, sem lembrete, sem fila e sem BACKLOG.md, `cepa plan propose` sai com código 0, diz \"nenhuma fonte\", imprime só `0) Outra coisa` e a pergunta \"O que você quer ver funcionando aqui?\""
+    altitude: cli
+    surface: "subprocess de common/bin/cepa-queue propose --repo . (texto e --json) em repo git vazio (git init, nada mais); variante com uma fila só de item done (fonte existe, sem candidato)"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs7_no_source"
+      layer: "subprocess da CLI real"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py
+          ok  CS-7: sem nenhuma fonte, sai 0
+          ok  CS-7: diz "nenhuma fonte"
+          ok  CS-7: imprime só a opção 0, sem opção numerada
+          ok  CS-7: a última linha é a pergunta
+          ok  CS-7: não ensina <n>r sem opção para rodar
+          ok  CS-7: nada no repositório mudou e .claude não nasce
+          ok  CS-7: o JSON diz que não há fonte e traz a pergunta
+          ok  CS-7: com fonte sem candidato, sai 0 e mostra o mesmo menu
+          ok  CS-7: com fonte sem candidato, não diz "nenhuma fonte"
+          ok  CS-7: com fonte sem candidato, o JSON diz no_source false
+          todos ok
+    verdict: complete
+    gap: null
+notes:
+  - "Divergência de nome aceita: o critério diz `cepa plan propose`; o teste roda `cepa-queue propose` (renome do CS-1)."
+  - "A primeira linha é 'nenhuma fonte de próximo passo neste repositório (sem Epic, ...)', contém a frase literal 'nenhuma fonte'. A última linha é exatamente a pergunta; a única linha começando com dígito é '0) Outra coisa'."
+  - "O repositório do teste é git init puro: não há Epic, spec, lembrete, fila nem BACKLOG.md, e _propose_has_source cobre exatamente essas cinco fontes (Epic, spec, lembrete, fila viva ou arquivada, BACKLOG.md)."
+  - "Fase vermelha: acb61685 adicionou o teste antes do código; não reexecutei o vermelho, só o verde atual. Rodei apenas test_cepa_queue_propose.py (sem a suíte inteira)."

@@ -56,7 +56,7 @@ def section_words(path):
 
 
 REAL = (
-    ("docs/spec/cepa-espiral-c1.md", 3),
+    ("docs/spec/_archive/cepa-espiral-c1.md", 3),
     ("docs/spec/planejador-de-lotes-paralelos.md", 2),
     ("docs/epics/cepa-em-espiral.md", 2),
 )
@@ -106,7 +106,7 @@ def test_real_texts_are_whole(D):
           any(t.startswith("**CS-5 entra nesta especificação**")
               and t.endswith("vire uma demanda separada no BACKLOG.md.")
               for t in texts), f"texts={texts!r}")
-    r = D.read_file(REPO / "docs/spec/cepa-espiral-c1.md")
+    r = D.read_file(REPO / "docs/spec/_archive/cepa-espiral-c1.md")
     check("primeira linha de cepa-espiral-c1 nas palavras do arquivo",
           r is not None and r.pending[0].text.startswith(
               "`/common:epic` reusa a skill `guided-interrogation`"),

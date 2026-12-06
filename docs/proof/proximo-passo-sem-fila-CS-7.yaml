@@ -1,0 +1,39 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-7
+verdict: proven
+reviewed_at: 2026-12-05T18:30:00-03:00
+base_commit: 594d4f09
+head_commit: 5ea9bddb0840194be18feff2c545def9e9407e69
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue::PROPOSE_QUESTION, _propose_has_source, empty-menu branch of cmd_propose, JSON keys no_source/question (exercised by tests/test_cepa_queue_propose.py test_cs7_no_source, which runs the real CLI as a subprocess)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 5ea9bddb (detached worktree): python3 tests/test_cepa_queue_propose.py -> 'todos ok'. RED with the CS-7 test and base implementation, detached worktree at acb61685: '6 falha(s)'."
+        - "KILLED at 5ea9bddb (throwaway detached worktree /tmp/proof-cs7-a, removed afterwards; one mutation at a time, file restored with git checkout between runs). The five that survived the previous round now die: _propose_has_source docs/epics check -> False (1 falha(s)); docs/spec check -> False (1); .claude/reminders check -> False (1); BACKLOG.md check -> False (1); empty-branch guard 'if routes or cards:' -> 'if False:' (1)."
+        - "KILLED, other perturbations: queue check (_all_single_track) -> False (2 falha(s)); drop '_propose_has_source' from the no_source line (6); no_source = False (2); no_source = True (6); JSON 'question' always None (1); PROPOSE_QUESTION text changed (4); question print removed (3); empty branch 'if not opts:' -> 'if False:' (5); '0) Outra coisa' removed from the empty branch (6)."
+        - "Equivalent, not counted: removing 'not every and' from the no_source line -> 'todos ok'. A candidate (every non-empty) implies a source exists, so _propose_has_source is already true and the term changes nothing."
+    # only tests/test_cepa_queue_propose.py was run, per the supervisor's instruction; full suite not run
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk (each of the five source checks, the no_source line, the JSON keys, the empty-branch guard, option 0, the question) was broken and turned python3 tests/test_cepa_queue_propose.py red, except the equivalent 'not every and' term"
+  l4_adversarial_input:
+    status: n/a
+    reason: "propose is read only; it only checks whether source files exist and reads no new input beyond what it already read; no changed class is in api-rest."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug; the red-before-implementation evidence is in l3 (acb61685 -> 6 falha(s); 5ea9bddb -> todos ok)"
+routing_reason: "All five perturbations that survived the previous round (the epics, spec, reminders and BACKLOG.md source checks, and the empty-branch guard) now turn the test red, along with nine other perturbations. The CS-7 test was red before the implementation and is green at 5ea9bddb, and no double replaces the code under test. The only unkilled edit, removing 'not every and', is an equivalent mutant."

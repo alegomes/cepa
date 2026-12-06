@@ -218,6 +218,7 @@ Subcommands:
       Exit 0 = valid; 2 = invalid, with the gaps named.
 
   cepa-queue write <nome> --items ARQUIVO|- | --from-spec F | --from-triage F
+                  | --from-dropped FILA [--when YYYY-MM-DD]
                   [--source TEXTO] [--repo DIR]
                   [--on-missing refuse|keep|drop] [--dry-run]
       Writes the queue. Items come in as a JSON or YAML file (a list of
@@ -227,6 +228,10 @@ Subcommands:
       `--on-missing keep` puts those items at the end; with `--from-triage` it
       is the partial triage, and it is the opposite: the queue on disk keeps its
       order and the new cards enter after.
+      `--from-dropped FILA` writes the `dropped` items of queue FILA as `pending`
+      items of <nome> (convention: FILA-retomada), each `why` starting with
+      "proposta do agente, aceita pelo dono em <date>"; FILA stays untouched.
+      Exit 2 if FILA is missing, has no `dropped` item, or is <nome> itself.
       With `--from-triage` there is no exit 4: the absent `done`/`dropped` are
       preserved (as a block, at the start), the triage items enter in its order
       and the absent open ones go after (warned); `--on-missing drop` marks
@@ -277,7 +282,7 @@ import re
 import shlex
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 _PLUGIN = Path(__file__).resolve().parent.parent
@@ -488,7 +493,7 @@ def read_plan(path):
     """Returns (plan, error). An unreadable file does not blow up: it becomes a named error."""
     try:
         return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}), None
-    except (yaml.YAMLError, OSError) as e:
+    except (yaml.YAMLError, OSError, UnicodeDecodeError) as e:
         return None, f"{path} está ilegível ({e.__class__.__name__}: {e})"
 
 
@@ -5672,8 +5677,78 @@ def cmd_verdict(repo, file, ordinal, verdict, reason, text, today=None):
     return 0
 
 
+def items_from_dropped(root, old_name, target_name, when):
+    """(items, source, error): the `dropped` items of queue `old_name`, ready to
+    become the open items of another queue (CS-9: the queue born from a menu
+    option says where it came from). Pure read: the old queue is not touched.
+    `status`, `evidence`, `human_pending` and the claim do not travel; a
+    `blocked_by` survives only when it points to an item that travels too."""
+    old_path = queue_path(root, old_name)
+    if not old_path.is_file() and archived_queue_file(root, old_name).is_file():
+        # the menu offers the dropped items of the last queue, archived or not
+        old_path = archived_queue_file(root, old_name)
+    if not old_path.is_file():
+        return None, None, (f"a fila {old_name} não existe ({old_path}) — "
+                            "nada foi gravado")
+    target_path = queue_path(root, target_name)
+    # Same queue under another spelling: a name that differs only by case (the
+    # default macOS volume is case-insensitive) or a link to the source file.
+    if (old_path == target_path or old_name.casefold() == target_name.casefold()
+            or (target_path.exists() and os.path.samefile(old_path, target_path))):
+        return None, None, (f"o destino é a própria fila {old_name}: gravar "
+                            "aqui apagaria a fila de onde os itens saíram. "
+                            "Use outro nome (por convenção "
+                            f"{old_name}-retomada) — nada foi gravado")
+    plan, err = read_plan(old_path)
+    if err:
+        return None, None, f"{err} — nada foi gravado"
+    if not isinstance(plan, dict) or mode_of(plan) != MODE:
+        return None, None, (f"{old_path} não é uma fila — nada foi gravado")
+    dropped = [x for x in (plan.get("items") or [])
+               if isinstance(x, dict) and x.get("status") == "dropped"]
+    if not dropped:
+        return None, None, (f"a fila {old_name} não tem nenhum item "
+                            "descartado (`dropped`) — nada foi gravado")
+    for x in dropped:
+        blk = x.get("blocked_by")
+        if blk is not None and not isinstance(blk, list):
+            return None, None, (f"o item {x.get('id')} da fila {old_name} tem "
+                                "`blocked_by` que não é uma lista "
+                                f"({type(blk).__name__}) — nada foi gravado")
+    day = when or date.today().isoformat()
+    carried = {str(x.get("id")) for x in dropped}
+    items = []
+    for x in dropped:
+        parts = [f"proposta do agente, aceita pelo dono em {day}"]
+        origin = f"descartado na fila {old_name}"
+        reason = " ".join(str(x.get("evidence") or "").split())
+        if reason:
+            origin += f" ({reason[:160]}{'…' if len(reason) > 160 else ''})"
+        parts.append(origin)
+        original = " ".join(str(x.get("why") or "").split())
+        if original:
+            parts.append(original)
+        items.append({
+            "id": x.get("id"), "title": x.get("title"),
+            "why": " · ".join(parts), "status": "pending",
+            "human_pending": None,
+            "blocked_by": [str(b) for b in (x.get("blocked_by") or [])
+                           if str(b) in carried],
+        })
+    source = (f"itens descartados da fila {old_name} ({len(items)} itens; "
+              f"proposta do agente, aceita pelo dono em {day})")
+    return items, source, None
+
+
 def cmd_write(root, a):
-    if a.from_triage:
+    dropped_source = None
+    if a.from_dropped:
+        items, dropped_source, error = items_from_dropped(
+            root, a.from_dropped, a.name, a.when)
+        if error:
+            print(error, file=sys.stderr)
+            return 2
+    elif a.from_triage:
         handoff, error = read_handoff(a.from_triage)
         if error:
             print(error, file=sys.stderr)
@@ -5837,7 +5912,7 @@ def cmd_write(root, a):
               f"não estão na triagem e ficaram depois da ordem dela: "
               f"{', '.join(pushed_back)}", file=sys.stderr)
 
-    source = a.source or (
+    source = a.source or dropped_source or (
         f"{a.from_spec} ({len(items)} critérios de sucesso; ordem herdada do texto)"
         if a.from_spec else None) or (
         triage_source(handoff) if a.from_triage else None
@@ -6446,6 +6521,484 @@ def _cli_items(a):
             for key, *_ in _ownertext.ITEM_KEYS}
 
 
+# ── propose: the next-step menu (docs/spec/proximo-passo-sem-fila.md) ────────
+# Source order, decided by the owner (Q5 of the spec): Epic cycle without a
+# queue, ready spec without a queue, goal recorded in a reminder, dropped items
+# of the last queue, loose cards, BACKLOG.md. Inside one source the file order
+# rules (cycles by number, specs by name, reminders oldest first). Loose cards
+# need the board, which this script does not read: that source is not here yet.
+# Before all of them (CS-5): a live queue where everything left waits on the
+# owner is the goal already in course, and its routes are what stops it.
+# Before everything (CS-6): two or more live queues with a ready item are
+# work already decided; option 1 runs them all, with no "which queue?".
+PROPOSE_SOURCES = ("rodar", "pendencia", "epic", "spec", "meta", "descartados",
+                   "backlog")
+PROPOSE_RUN_UNTIL = "06:00"  # the deadline the owner named in the spec
+
+
+def _all_single_track(root):
+    """[(name, path, plan, archived)] of live and archived single-track queues
+    (a live queue hides an archived one of the same name). Unreadable: skipped."""
+    live = list(qp.queue_files(root))
+    names = {n for n, _ in live}
+    arch_dir = Path(root) / qp.NEW_DIR / ARCHIVE_DIR
+    gone = sorted(d.name for d in arch_dir.iterdir()
+                  if d.is_dir() and d.name not in names
+                  and archived_queue_file(root, d.name).is_file()) \
+        if arch_dir.is_dir() else []
+    out = []
+    for name, qfile, is_arch in ([(n, f, False) for n, f in live]
+                                 + [(n, archived_queue_file(root, n), True)
+                                    for n in gone]):
+        plan, error = read_plan(qfile)
+        if error or not isinstance(plan, dict) or mode_of(plan) != MODE:
+            continue
+        out.append((name, qfile, plan, is_arch))
+    return out
+
+
+def _propose_epic(root, queues):
+    out = []
+    files = sorted((root / "docs" / "epics").glob("*.md")) \
+        if (root / "docs" / "epics").is_dir() else []
+    plans = {n: pl for n, _, pl, _ in queues}
+    archived = {n for n, _, _, a in queues if a}
+    for f in files:
+        try:
+            text = f.read_text(encoding="utf-8")
+            rep = epic_report(root, f, plans, archived)
+        except (OSError, UnicodeDecodeError):
+            continue
+        status, open_q = epic_unready(text)
+        if status is not None or open_q:
+            continue  # the queue writer would refuse it (CS-1 decision)
+        prefix = rep.get("queue_prefix") or rep["name"]
+        for c in rep["cycles"]:
+            if c["state"] != "sem-fila":
+                continue
+            name = f"{prefix}-c{c['number']}"
+            out.append({
+                "source": "epic", "path": rep["path"], "date": None,
+                "label": f"montar a fila do ciclo {c['number']} ({c['label']}) "
+                         f"do Epic {rep.get('title') or rep['name']}",
+                "why": f"o ciclo {c['number']} do Epic {rep['path']} ainda não "
+                       "tem fila",
+                "command": f"/common:queue {name} --from-epic {rep['path']} "
+                           f"--cycle {c['number']}",
+                "changes": f"cria .claude/queues/{name}/queue.yaml com um item "
+                           f"por frase do ciclo {c['number']}; não roda nada"})
+    return out
+
+
+def _propose_spec(root, queues):
+    out = []
+    d = root / SPEC_DIR
+    for f in sorted(d.glob("*.md")) if d.is_dir() else []:
+        if f.name.startswith("_"):
+            continue
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        m = re.search(r"^\*\*Status:\*\*\s*(\S+)", text, re.M)
+        if not m or m.group(1) not in ("ready-to-build", "pronta-para-construir"):
+            continue
+        rel = f"{SPEC_DIR}/{f.name}"
+        if any(_cites(pl.get("source") or "", rel) for _, _, pl, _ in queues):
+            continue
+        t = re.search(r"^#\s+(?:Especificação|Specification):\s*(.+?)\s*$",
+                      text, re.M)
+        out.append({
+            "source": "spec", "path": rel, "date": None,
+            "label": f"montar a fila da especificação {f.stem}",
+            "why": (f"a especificação \"{t.group(1)}\" está pronta para "
+                    "construir e ainda não tem fila") if t else
+                   "a especificação está pronta para construir e ainda não tem fila",
+            "command": f"/common:queue {f.stem} --from-spec {rel}",
+            "changes": f"cria .claude/queues/{f.stem}/queue.yaml com um item "
+                       "por critério de sucesso; não roda nada"})
+    return out
+
+
+def _propose_meta(root):
+    try:
+        import _modes
+        entries = _modes.read_reminders(root)
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for e in entries:
+        text = " ".join(str(e.get("text") or "").split())
+        when = str(e.get("at") or "").strip() or None
+        out.append({
+            "source": "meta", "path": ".claude/reminders", "date": when,
+            "label": f"meta do lembrete de {when or 'data desconhecida'}: "
+                     f"{first_sentence(text, 120)}",
+            "why": f"você gravou essa meta em lembrete em {when or '?'}",
+            "command": f'/common:spec "{text}"',
+            "changes": "abre uma especificação nova em docs/spec/ pela "
+                       "entrevista do /common:spec; não cria fila nem roda nada"})
+    return out
+
+
+def _propose_dropped(queues):
+    """The dropped items of the LAST queue: the most recently written file."""
+    def mtime(q):
+        try:
+            return q[1].stat().st_mtime
+        except OSError:
+            return 0
+    if not queues:
+        return []
+    name, qfile, plan, is_arch = max(queues, key=mtime)
+    dropped = [i for i in (plan.get("items") or [])
+               if isinstance(i, dict) and status_of(i) == "dropped"]
+    if not dropped:
+        return []
+    ids = ", ".join(str(i.get("id")) for i in dropped)
+    return [{
+        "source": "descartados", "path": str(Path(qfile).relative_to(root_of(qfile))),
+        "date": None,
+        "label": f"rever os {len(dropped)} itens descartados da fila {name}",
+        "why": f"a última fila ({name}) terminou com {len(dropped)} item(ns) "
+               f"descartado(s): {ids}",
+        # CS-9: the option runs the writer that already exists, so the queue
+        # it creates says where each item came from and when you accepted it.
+        "command": f"cepa queue write {name}-retomada --from-dropped {name}",
+        "changes": f"cria .claude/queues/{name}-retomada/queue.yaml com os "
+                   f"{len(dropped)} itens descartados de volta como pendentes, "
+                   "cada porquê começando por \"proposta do agente, aceita "
+                   f"pelo dono em <hoje>\"; a fila {name} não muda"}]
+
+
+def root_of(qfile):
+    """The repo root above `.claude/queues/...` (for a relative path)."""
+    p = Path(qfile)
+    for parent in p.parents:
+        if parent.name == ".claude":
+            return parent.parent
+    return p.parent
+
+
+def _propose_backlog(root):
+    f = root / "BACKLOG.md"
+    if not f.is_file():
+        return []
+    try:
+        n = len(re.findall(r"^##\s+\S", f.read_text(encoding="utf-8"), re.M))
+    except (OSError, UnicodeDecodeError):
+        return []
+    if not n:
+        return []
+    return [{"source": "backlog", "path": "BACKLOG.md", "date": None,
+             "label": "escolher um item do BACKLOG.md para virar fila",
+             "why": f"o BACKLOG.md tem {n} entrada(s) sem fila",
+             "command": "/common:queue",
+             "changes": "cria uma fila nova em .claude/queues/<nome>/queue.yaml "
+                        "a partir da entrada do BACKLOG.md que você escolher"}]
+
+
+def _stuck_routes(root):
+    """CS-5: the owner routes of the live queues where EVERYTHING left waits on
+    the owner, as menu options, the one that unblocks the most items first.
+
+    An open item waits on the owner when `waiting_of_item` says so (an open
+    route or `blocked`) or when one of its `blocked_by` is an open item that
+    does, directly or not. A queue with any other open item (ready, reserved,
+    or depending on something outside) is not stuck: the route only enters
+    the count line. A route unblocks its own item plus every open item that
+    depends on it; a tie keeps the queue order. A route the owner answered
+    "não" is not an option (the same reader `waiting` uses); a route left on
+    a `done` item unblocks nothing and stays in the count."""
+    out = []
+    for name, qfile in qp.queue_files(root):
+        summary, error = waiting_of_queue(root, name, qfile)
+        plan, perr = read_plan(qfile)
+        if summary is None or error or perr:
+            continue
+        items = [i for i in (plan.get("items") or []) if isinstance(i, dict)]
+        open_ = {str(i.get("id")): i for i in items
+                 if status_of(i) in OPEN_STATUSES}
+        if not open_:
+            continue
+        memo = {}
+
+        def waits(ident, seen=()):
+            if ident in memo:
+                return memo[ident]
+            it = open_.get(ident)
+            if it is None or ident in seen:
+                return False
+            ok = bool(waiting_of_item(it)) or any(
+                waits(str(b), seen + (ident,)) for b in (it.get("blocked_by") or []))
+            if not seen:  # inside a cycle the answer is partial: do not keep it
+                memo[ident] = ok
+            return ok
+
+        if not all(waits(i) for i in open_):
+            continue
+        order = list(open_)
+
+        def dependents(root_id):
+            found, frontier = [], [root_id]
+            while frontier:
+                cur = frontier.pop()
+                for i in order:
+                    if i not in found and i != root_id and cur in [
+                            str(b) for b in (open_[i].get("blocked_by") or [])]:
+                        found.append(i)
+                        frontier.append(i)
+            return [i for i in order if i in found]
+
+        queue = summary["queue"]
+        for row in summary["itens"]:
+            ident = row["id"]
+            if ident not in open_:
+                continue  # a route left on a `done` item unblocks nothing
+            unblocks = [ident] + dependents(ident)
+            out.append({
+                "source": "pendencia", "path": str(Path(qfile).relative_to(
+                    root_of(qfile))), "date": None,
+                "queue": queue, "id": ident, "unblocks": unblocks,
+                "label": row["pergunta"],
+                "why": f"destrava {_plural(len(unblocks), 'item', 'itens')} da "
+                       f"fila {queue} ({', '.join(unblocks)}), que só anda "
+                       "com você",
+                "command": f'cepa queue answer {queue} {ident} --answer "sim"',
+                "changes": "grava o seu \"sim\" na evidência do item em "
+                           f"{Path(qfile).relative_to(root_of(qfile))}, fecha "
+                           "a rota que espera você (um item travado volta "
+                           "para pending) e commita só esse arquivo"})
+    out.sort(key=lambda o: -len(o["unblocks"]))  # stable: queue order on a tie
+    return out
+
+
+def _propose_run_all(root):
+    """CS-6: with two or more live queues that have a ready item (the same
+    `prontos` `cepa queue ready` lists, which is the order `cepa run --all`
+    follows), ONE option that runs all of them. The command uses the name the
+    supervisor has today (`cepa run`; `cepa until` is refused by the
+    launcher).
+
+    CS-11: with ONE such queue, the option runs that queue alone
+    (`cepa run <fila> --until 06:00`) and its why is the why of the first
+    ready item, the one the run takes first. Reading the queue goes through
+    `ready_of_queue`, which only reads: no reservation, no write."""
+    ready = []
+    for name, qfile in qp.queue_files(root):
+        summary, _warnings, error = ready_of_queue(root, name, qfile)
+        if summary is not None and not error and summary["prontos"]:
+            ready.append((summary["queue"], len(summary["prontos"]),
+                          summary["prontos"][0], name))
+    if not ready:
+        return []
+    if len(ready) == 1:
+        q, n, first, dirname = ready[0]
+        return [{
+            "source": "rodar", "path": f"{qp.NEW_DIR}/{dirname}/queue.yaml",
+            "date": None, "queues": [q],
+            "label": f"rodar a fila {q} até as {PROPOSE_RUN_UNTIL}",
+            "why": str(first.get("why") or "").strip()
+                   or f"{first['id']} é o próximo item pronto da fila {q}",
+            "command": f"cepa run {q} --until {PROPOSE_RUN_UNTIL}",
+            "changes": f"roda a fila {q} sem você até as {PROPOSE_RUN_UNTIL}, "
+                       f"começando por {first['id']} "
+                       f"({_plural(n, 'item pronto', 'itens prontos')}): "
+                       "reserva e fecha os itens no queue.yaml e commita numa "
+                       "branch de rodada (until/<data>), sem merge e sem push"}]
+    ready = [(q, n) for q, n, _, _ in ready]
+    total = sum(n for _, n in ready)
+    names = ", ".join(f"{q} ({n})" for q, n in ready)
+    return [{
+        "source": "rodar", "path": qp.NEW_DIR, "date": None,
+        "queues": [q for q, _ in ready],
+        "label": f"rodar as {len(ready)} filas com item pronto até as "
+                 f"{PROPOSE_RUN_UNTIL}",
+        "why": f"{_plural(total, 'item está pronto', 'itens estão prontos')} "
+               f"para construir em {len(ready)} filas: {names}",
+        "command": f"cepa run --all --until {PROPOSE_RUN_UNTIL}",
+        "changes": f"roda as filas {', '.join(q for q, _ in ready)} sem você "
+                   f"até as {PROPOSE_RUN_UNTIL}: reserva e fecha os itens no "
+                   "queue.yaml de cada uma e commita numa branch de rodada "
+                   "(until/<data>), sem merge e sem push"}]
+
+
+def propose_options(root):
+    queues = _all_single_track(root)
+    opts = (_propose_run_all(root) + _stuck_routes(root)
+            + _propose_epic(root, queues) + _propose_spec(root, queues)
+            + _propose_meta(root) + _propose_dropped(queues)
+            + _propose_backlog(root))
+    for n, o in enumerate(opts, 1):
+        o["n"] = n
+        o["recommended"] = n == 1
+    return opts
+
+
+PROPOSE_MENU_MAX = 10  # the owner asked for 10 options (Q15); `0` is extra
+PROPOSE_QUESTION = "O que você quer ver funcionando aqui?"  # opens /common:spec
+
+
+def _propose_has_source(root):
+    """CS-7: whether ANY of the menu's sources exists as a file, candidate or
+    not: an Epic, a spec, the owner's reminders, a queue (live or archived)
+    or BACKLOG.md. With none, the menu says "nenhuma fonte"; with some but no
+    candidate, it does not claim there is no source."""
+    epics, specs = root / "docs" / "epics", root / SPEC_DIR
+    return bool(
+        (epics.is_dir() and any(epics.glob("*.md")))
+        or (specs.is_dir() and any(not f.name.startswith("_")
+                                   for f in specs.glob("*.md")))
+        or (root / ".claude" / "reminders").is_file()
+        or _all_single_track(root)
+        or (root / "BACKLOG.md").is_file())
+
+
+def _propose_waiting_named(root, board_file):
+    """(routes, loose_cards, error): the things that wait on the owner without
+    becoming an option, BY NAME. Routes are the lines `cepa queue waiting`
+    shows for the live queues (a route answered "não" is not one), as
+    {queue, id, pergunta}. Loose cards are the board cards (from `--board`,
+    read by atlassian-expert) whose key is in no queue, live or archived, as
+    keys; without `--board` there are none."""
+    routes = []
+    as_option = {(o["queue"], o["id"]) for o in _stuck_routes(root)}
+    for name, qfile in qp.queue_files(root):
+        summary, error = waiting_of_queue(root, name, qfile)
+        if summary is not None and not error:
+            routes += [{"queue": summary["queue"], "id": r["id"],
+                        "pergunta": r["pergunta"]}
+                       for r in summary["itens"]
+                       if (summary["queue"], r["id"]) not in as_option]
+    if not board_file:
+        return routes, [], None
+    board, _missing, error = read_board(board_file)
+    if error:
+        return routes, [], error
+    known = {str(i.get("id")) for _, _, pl, _ in _all_single_track(root)
+             for i in (pl.get("items") or []) if isinstance(i, dict)}
+    return routes, [k for k in board if k not in known], None
+
+
+def _propose_waiting(root, board_file):
+    """(routes, loose_cards, error) as COUNTS, derived from the named lists so
+    the count and the `--detail` list cannot drift."""
+    routes, cards, error = _propose_waiting_named(root, board_file)
+    return len(routes), len(cards), error
+
+
+def _plural(n, one, many):
+    return f"{n} {one if n == 1 else many}"
+
+
+def _propose_detail_one(o):
+    print(f"opção {o['n']}: {o['label']}")
+    print(f"fonte: {o['source']} ({o['path']})")
+    print(f"porquê: {o['why']}")
+    print(f"comando (o que o {o['n']}r roda): {o['command']}")
+    print(f"o que altera: {o.get('changes', '')}")
+
+
+def _propose_detail(root, as_json, board_file, detail, opts):
+    """`--detail N`: only option N. `--detail` alone: what waits on the owner
+    outside the menu, by name. Read only."""
+    if detail == "":
+        routes, cards, error = _propose_waiting_named(root, board_file)
+        if error:
+            print(error, file=sys.stderr)
+            return 2
+        if as_json:
+            print(json.dumps({"routes": routes, "loose_cards": cards},
+                             ensure_ascii=False, indent=2))
+            return 0
+        if not routes and not cards:
+            print("nada espera por você fora do menu")
+            return 0
+        for r in routes:
+            print(f"pendência: fila {r['queue']}, item {r['id']}: "
+                  f"{r['pergunta']}")
+        for k in cards:
+            print(f"card fora de fila: {k}")
+        return 0
+    try:
+        n = int(str(detail).strip())
+    except ValueError:
+        print(f"--detail espera um número da opção (ex.: --detail 2); "
+              f"recebi \"{detail}\"", file=sys.stderr)
+        return 2
+    if not 1 <= n <= len(opts):
+        have = (f"o menu tem {_plural(len(opts), 'opção', 'opções')}"
+                + (f" (1 a {len(opts)})" if opts else ""))
+        print(f"a opção {n} não existe: {have}", file=sys.stderr)
+        return 2
+    o = opts[n - 1]
+    if as_json:
+        print(json.dumps(o, ensure_ascii=False, indent=2))
+    else:
+        _propose_detail_one(o)
+    return 0
+
+
+def cmd_propose(root, as_json, board_file=None, detail=None):
+    """Read-only. The numbered menu of next-step candidates, in source order:
+    up to PROPOSE_MENU_MAX options, then `0) Outra coisa`, one line counting
+    what was left out and what waits on the owner (no names), and the line
+    that teaches the answer. Writes nothing, runs nothing."""
+    every = propose_options(root)
+    opts = every[:PROPOSE_MENU_MAX]
+    if detail is not None:
+        return _propose_detail(root, as_json, board_file, detail, opts)
+    left_out = len(every) - len(opts)
+    routes, cards, error = _propose_waiting(root, board_file)
+    if error:
+        print(error, file=sys.stderr)
+        return 2
+    no_source = not every and not _propose_has_source(root)
+    if as_json:
+        print(json.dumps({"options": opts, "total": len(every),
+                          "left_out": left_out,
+                          "waiting": {"routes": routes, "loose_cards": cards,
+                                      "total": routes + cards},
+                          "no_source": no_source,
+                          "question": None if opts else PROPOSE_QUESTION},
+                         ensure_ascii=False, indent=2))
+        return 0
+    if not opts:
+        # CS-7: only option 0 and the question; no `<n>r` line, since there
+        # is no numbered option to run. The suggestions read from the code are
+        # written by the agent (/common:whatnext), not by this program.
+        print("nenhuma fonte de próximo passo neste repositório (sem Epic, "
+              "especificação, lembrete, fila nem BACKLOG.md)" if no_source else
+              "nenhum candidato a próximo passo nas fontes deste repositório")
+        print("0) Outra coisa")
+        if routes or cards:
+            print(f"mais {routes + cards} "
+                  f"{'coisa espera' if routes + cards == 1 else 'coisas esperam'}"
+                  " por você")
+        print(PROPOSE_QUESTION)
+        return 0
+    for o in opts:
+        mark = " (recomendado)" if o["recommended"] else ""
+        print(f"{o['n']}) {o['label']}{mark}")
+        print(f"   {o['why']}")
+        print(f"   comando: {o['command']}")
+    print("0) Outra coisa")
+    parts = []
+    if left_out:
+        parts.append(f"{_plural(left_out, 'candidato ficou', 'candidatos ficaram')}"
+                     f" de fora ({len(every)} - {len(opts)})")
+    if routes or cards:
+        what = [_plural(routes, "pendência", "pendências")] if routes else []
+        if cards:
+            what.append(_plural(cards, "card fora de fila", "cards fora de fila"))
+        verb = "coisa espera" if routes + cards == 1 else "coisas esperam"
+        parts.append(f"mais {routes + cards} {verb} por você ({' + '.join(what)})")
+    if parts:
+        print(" · ".join(parts))
+    print("responda <n>r para rodar a opção n ou <n>d para ver o detalhe dela")
+    return 0
+
+
 def main(argv=None):
     repo_help = "repository root (default: the current directory)"
     json_help = "JSON output, for code"
@@ -6474,7 +7027,7 @@ def main(argv=None):
             ("for you", ["status", "show", "ready", "waiting", "epics", "answer", "add"]),
             ("used by the commands", [
                 "batch", "start", "finish", "write", "from-spec", "from-epic",
-                "from-triage", "verdict", "decisions", "reword-route", "annotate",
+                "from-triage", "propose", "verdict", "decisions", "reword-route", "annotate",
                 "promote", "order", "reconcile", "landed", "divergence", "migrate",
                 "archive", "check-name", "validate"]),
         ],
@@ -6783,6 +7336,36 @@ def main(argv=None):
     ep.add_argument("--json", action="store_true", dest="as_json", help=json_help)
     ep.add_argument("--brief", action="store_true",
                     help="one line per Epic (for the session hook)")
+
+    pp = sub.add_parser(
+        "propose", help="the numbered menu of next steps, in source order",
+        description=(
+            "Read only. Lists the candidates for the next step in the order of the\n"
+            "sources: Epic cycle without a queue, ready spec without a queue, goal\n"
+            "recorded in an owner reminder (with its date), dropped items of the\n"
+            "last queue, BACKLOG.md. Option 1 is marked \"(recomendado)\". At most\n"
+            "10 options, then `0) Outra coisa`, one line counting the candidates\n"
+            "left out and what waits on you (owner routes, plus the --board cards\n"
+            "in no queue), and the line teaching `<n>r` and `<n>d`. --detail N\n"
+            "shows only option N (source and file, full why, exact command, what\n"
+            "it changes); --detail alone names what waits on you outside the\n"
+            "menu. Writes nothing and runs nothing."),
+        examples=[("cepa queue propose", "the menu, for a human"),
+                  ("cepa queue propose --detail 2", "one option in full"),
+                  ("cepa queue propose --detail",
+                   "what waits on you outside the menu, by name"),
+                  ("cepa queue propose --json", "for code")],
+        exit_codes=[(0, "shown (even with no candidate)"),
+                    (2, f"invalid usage, {not_git}")])
+    pp.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+    pp.add_argument("--json", action="store_true", dest="as_json", help=json_help)
+    pp.add_argument("--detail", nargs="?", const="", default=None, metavar="N",
+                    help="option N in full; without N, what waits on you "
+                         "outside the menu, by name")
+    pp.add_argument("--board", metavar="FILE",
+                    help="cards read by atlassian-expert ({\"cards\": [{\"key\", "
+                         "\"status\"}]}); the ones in no queue are counted as "
+                         "waiting on you (named by --detail)")
 
     dc = sub.add_parser(
         "decisions",
@@ -7323,7 +7906,7 @@ def main(argv=None):
     dv.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
     w = sub.add_parser(
-        "write", help="writes the queue from a list of items, a spec, an Epic cycle or a triage",
+        "write", help="writes the queue from a list of items, a spec, an Epic cycle, a triage or dropped items",
         description=(
             "Refuses an empty `why`, a duplicate id, a dangling `blocked_by` and a\n"
             "cycle. On a rewrite the new list rules order, `title` and `why`; the\n"
@@ -7341,7 +7924,9 @@ def main(argv=None):
                   ("cepa queue write wego --items /tmp/items.json --on-missing keep --dry-run",
                    "preview a hand-made list"),
                   ("cepa queue write wego --from-triage /tmp/triage.json --source \"triage 2026-11-05\"",
-                   "the order of a triage")],
+                   "the order of a triage"),
+                  ("cepa queue write wego-retomada --from-dropped wego --when 2026-12-04",
+                   "a new queue from the dropped items of `wego`")],
         exit_codes=[(0, "written (or printed, with --dry-run)"),
                     (2, f"invalid usage (no item source, --from-epic without --cycle), "
                         f"{not_git}, invalid items, --from-epic of an Epic that is "
@@ -7358,6 +7943,13 @@ def main(argv=None):
     w.add_argument("--from-triage", metavar="FILE",
                    help="reads the items from the handoff of a "
                         "/board-flow:triage run, in the order it classified")
+    w.add_argument("--from-dropped", metavar="QUEUE",
+                   help="reads the `dropped` items of an existing queue and writes "
+                        "them as `pending` items of <name> (by convention "
+                        "<QUEUE>-retomada), each `why` starting with \"proposta "
+                        "do agente, aceita pelo dono em <date>\" (--when, else "
+                        "today). The source queue is not touched; refused if "
+                        "<name> is QUEUE or QUEUE has no `dropped` item")
     w.add_argument("--from-epic", metavar="FILE",
                    help="reads the items of one cycle of a /common:epic Epic, "
                         "one per sentence of \"What it crosses\"; needs --cycle")
@@ -7399,9 +7991,22 @@ def main(argv=None):
     if a.cmd == "from-epic":
         return cmd_from_epic(a.epic, a.cycle)
     if a.cmd == "write" and not (a.items or a.from_spec or a.from_triage
-                                 or a.from_epic):
-        ap.error("write precisa de --items, --from-spec, --from-triage ou "
-                 "--from-epic")
+                                 or a.from_epic or a.from_dropped):
+        ap.error("write precisa de --items, --from-spec, --from-triage, "
+                 "--from-epic ou --from-dropped")
+    if a.cmd == "write" and a.from_dropped:
+        others = [f for f, v in (("--items", a.items), ("--from-spec", a.from_spec),
+                                 ("--from-triage", a.from_triage),
+                                 ("--from-epic", a.from_epic)) if v]
+        if others:
+            ap.error(f"--from-dropped não combina com {', '.join(others)}: "
+                     "escolha uma só fonte de itens — nada foi gravado")
+        if a.when:
+            try:
+                date.fromisoformat(a.when)
+            except ValueError:
+                ap.error(f"--when {a.when!r} com --from-dropped precisa ser "
+                         "uma data YYYY-MM-DD — nada foi gravado")
     if a.cmd == "write" and bool(a.from_epic) != (a.cycle is not None):
         ap.error("--from-epic e --cycle andam juntos: o Epic tem vários ciclos "
                  "e a fila é de um só")
@@ -7432,6 +8037,8 @@ def main(argv=None):
         return cmd_ready(root, a.as_json)
     if a.cmd == "waiting":
         return cmd_waiting(root, a.as_json)
+    if a.cmd == "propose":
+        return cmd_propose(root, a.as_json, a.board, a.detail)
     if a.cmd == "epics":
         return cmd_epics(root, a.as_json, a.brief)
     if a.cmd in ("batch", "queue"):

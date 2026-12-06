@@ -314,7 +314,7 @@ def _show_state(root, current):
     if not (current and current.get("purpose") and isinstance(plan, list) and plan):
         print("state: empty")
         print("Esta sessão não tem intenção gravada. Diga o propósito e eu "
-              "proponho o plano.")
+              "proponho o plano, ou rode /common:whatnext.")
         return
     purpose_text = " ".join(current["purpose"].split())
     if not M.same_session(current.get("session_id"), current_session()):

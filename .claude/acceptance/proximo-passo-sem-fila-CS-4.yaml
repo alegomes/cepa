@@ -1,0 +1,29 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-4
+status: complete
+audited_at: 2026-12-05T00:00:00-03:00
+scope_note: "CS-4 de docs/spec/proximo-passo-sem-fila.md, commit 530fa8d5 (só teste novo; nenhum código de produção mudou porque o comportamento já existia desde CS-1..CS-3). `cepa plan` é shim que faz exec em common/bin/cepa-queue. A redação de /common:next ('não há plano') é o CS-12, fora deste item."
+criteria:
+  - id: CS-4
+    text: "num repositório sem `.claude/queues` e com uma especificação `ready-to-build`, a opção 1 de `cepa plan propose` é a especificação, com o comando `/common:queue <nome> --from-spec`"
+    altitude: cli
+    surface: "subprocess de common/bin/cepa-queue propose --repo . (texto e --json), em repo git descartável sem `.claude` e com docs/spec/upload.md ready-to-build; comparado com repo de fila terminada"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs4_no_queue"
+      layer: "subprocess da CLI real"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py
+          ok  CS-4: o repositório de teste não tem `.claude`
+          ok  CS-4: sem fila nenhuma, propose sai 0
+          ok  CS-4: a opção 1 é a especificação, recomendada
+          ok  CS-4: o comando da opção 1 é /common:queue <nome> --from-spec
+          ok  CS-4: o menu traz a opção 0 e a linha que ensina a responder
+          ok  CS-4: no JSON a opção 1 vem da fonte spec
+          ok  CS-4: chamar propose não cria `.claude` nem muda nada
+          ok  CS-4: o menu é o mesmo de um repositório com a fila terminada
+        todos ok
+    verdict: complete
+    gap: null
+notes:
+  - "Sem mudança de produção no diff: o teste nasce verde, então não houve fase vermelha observada neste commit. A asserção de comando (`/common:queue upload --from-spec docs/spec/upload.md`) é igualdade exata de linha, não substring solta."

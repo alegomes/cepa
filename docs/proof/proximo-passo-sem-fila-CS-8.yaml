@@ -1,0 +1,39 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-8
+verdict: proven
+reviewed_at: 2026-12-05T19:40:00-03:00
+base_commit: d7f52d44
+head_commit: f16d1cda
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue::_propose_detail, _propose_detail_one, _propose_waiting_named, _propose_waiting (counts derived), cmd_propose detail guard, argparse --detail, and the `changes` field of the option builders _propose_epic, _propose_spec, _propose_meta, _propose_dropped, _propose_backlog, _stuck_routes, _propose_run_all (exercised by tests/test_cepa_queue_propose.py test_cs8_detail, which runs the real CLI as a subprocess)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "RED at 3a6f47e7 (detached worktree, test with base implementation): python3 tests/test_cepa_queue_propose.py -> '19 falha(s)'. GREEN at 36b34f85: 'todos ok'. GREEN at f16d1cda (implementation unchanged since 36b34f85; f16d1cda only adds 49 lines of assertions to the test): 'todos ok'."
+        - "Round 1, KILLED at 36b34f85 (one mutation at a time): path dropped from 'fonte' line (1 falha); 'porquê' print removed (1); 'comando' print removed (1); 'o que altera' print removed (1); '--detail' alone branch off (5); empty-list message off (1); 'pergunta' dropped from the named route line (1); loose-card line removed (1); ValueError -> KeyError (1); range lower bound 1 -> 0 (1); range upper bound +1 (1); 'detail is not None' -> False (19); as_option filter removed (2); argparse const '' -> '1' (5); main dispatch passes None (19); `changes` removed from spec (2), meta (2), descartados (2); `--detail N --json` branch off (JSONDecodeError crash, red)."
+        - "Round 2, the eight survivors of round 1 re-applied at f16d1cda (throwaway detached worktree /tmp/proof-cs8b, removed afterwards; one mutation at a time, file restored with git checkout between runs; only tests/test_cepa_queue_propose.py run). All now RED: epic `changes` (:6513) -> 1 falha(s); backlog `changes` (:6618) -> 1; owner-route `changes` (:6689) -> 1; run-all `changes` (:6720) -> 1; 'opção N: <label>' line (:6795) removed -> 1; named-list 'if error:' (:6807) off -> 1; named-list `--detail --json` (:6810) off -> test crashes with JSONDecodeError on empty stdout (red); ' (1 a N)' hint (:6831) removed -> 1."
+        - "Equivalent, not counted: none found."
+    # only tests/test_cepa_queue_propose.py was run, per the supervisor's instruction; full suite not run
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk (all seven `changes` texts, each line of the detail, the named list and its json, the board-error exit, the range error, the argparse option and the dispatch) was broken and turned python3 tests/test_cepa_queue_propose.py red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "propose --detail is read only and takes one integer or nothing; the only new input is the --detail value, which is parsed with int() and rejected with exit 2 when it is not a number or out of range (both asserted); no changed class is in api-rest."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug; the red-before-implementation evidence is in l3 (3a6f47e7 -> 19 falha(s); f16d1cda -> todos ok)"
+routing_reason: "The eight gaps flagged in the previous round are closed: erasing the `changes` text of the epic, backlog, owner-route and run-all options, the label line, the board-error exit, the named-list json and the range hint now each turn the test red. Together with the 19 perturbations killed earlier, every changed behavior hunk is load-bearing at the CLI surface. The test was red before the implementation and is green at f16d1cda, and no double replaces the code under test."

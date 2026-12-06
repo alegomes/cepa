@@ -1,0 +1,39 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-5
+verdict: proven
+reviewed_at: 2026-12-05T18:00:00-03:00
+base_commit: 92ce2474
+head_commit: 897ad323
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue::_stuck_routes, propose_options, _propose_waiting, PROPOSE_SOURCES (exercised by tests/test_cepa_queue_propose.py::test_cs5_stuck_queue, which runs the real CLI as a subprocess)", module: cli, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "RED before implementation: detached worktree at fff1a9ce, python3 tests/test_cepa_queue_propose.py -> '8 falha(s)' (CS-5 checks). GREEN at 897ad323: 'todos ok'. Real CLI run as subprocess, no double."
+        - "KILLED at 897ad323 (fresh worktree /tmp/proof-cs5c, removed afterwards; one mutation at a time): memo guard 'if not seen:' -> 'if True:' (1 falha(s): 'um ciclo em blocked_by não esconde a fila travada no dono'); done-item guard 'if ident not in open_:' -> 'if False:' (1); sort by unblock count removed (3); dependents dropped (4); _stuck_routes out of propose_options (9); 'all' -> 'any' (1)."
+        - "KILLED earlier (df22b014 / 9de6b7bc, same code for these hunks): sort ascending (3); dependents not transitive (2); footer count not subtracting (1); waits ignoring blocked_by chain (7); dependents condition inverted (4)."
+        - "Equivalent, not counted: 'if not seen:' -> 'if False:' (never memoize) only costs speed; the dead `position` field removal has no behavior."
+    # only the one test file was run, per the supervisor's instruction; full suite not run
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of _stuck_routes, propose_options and _propose_waiting was broken and turned python3 tests/test_cepa_queue_propose.py red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "propose is read only and reads no new input beyond queue yaml files already read by `waiting`; no changed class is in api-rest."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug; the red-before-implementation evidence is in l3 (fff1a9ce -> 8 falha(s); 897ad323 -> todos ok)"
+routing_reason: "Option 1 and 2 ordering by items unblocked, transitive dependents, tie by queue order, the stuck-queue condition, the done-item guard, the cycle memo guard and the footer count each turned the test red when broken; the test was red at fff1a9ce before the implementation, and no double replaces the code under test."

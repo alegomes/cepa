@@ -1,0 +1,35 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-8
+status: complete
+audited_at: 2026-12-05T00:00:00-03:00
+scope_note: "CS-8 de docs/spec/proximo-passo-sem-fila.md, commits 3a6f47e7 (teste vermelho), 968c7f06 (implementação de --detail em cmd_propose, common/bin/cepa-queue) e 36b34f85 (texto do `changes` da rota do dono). Desde o CS-1 o subcomando é `cepa queue propose` (antes `cepa plan propose`); CS-2..CS-7 foram aceitos assim."
+criteria:
+  - id: CS-8
+    text: "`cepa plan propose --detail 2` imprime, para a opção 2 do menu, o caminho do arquivo de onde ela veio, o porquê completo, o comando que o `R` roda e o que esse comando altera; `--detail` sem número lista pelo nome as coisas que esperam o dono e não viraram opção; `--detail 11` num menu de 3 opções sai com erro que diz quantas opções existem; depois de qualquer dessas chamadas nenhum arquivo do repositório mudou; hoje o subcomando não existe."
+    altitude: cli
+    surface: "subprocess de common/bin/cepa-queue propose --repo . --detail [N] [--json] [--board F] em repo git temporário (spec pronta, lembrete, fila com pendência humana em item done, fila de descartados)"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs8_detail"
+      layer: "subprocess da CLI real"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py
+          ok  CS-8: --detail 2 sai 0
+          ok  CS-8: o detalhe traz o caminho do arquivo de onde a opção veio
+          ok  CS-8: o detalhe traz o porquê completo
+          ok  CS-8: o detalhe traz o comando exato que o R roda
+          ok  CS-8: o detalhe diz o que o comando altera
+          ok  CS-8: --detail sem número nomeia a pendência que não virou opção (OBRA-1, texto da pendência)
+          ok  CS-8: --detail sem número nomeia o card fora de fila (SOLTO-7)
+          ok  CS-8: --detail 11 num menu de 3 opções sai com erro
+          ok  CS-8: o erro diz quantas opções existem ("3 opções")
+          ok  CS-8: nenhum arquivo do repositório mudou depois das chamadas
+          (24 checagens CS-8, todas ok)
+          todos ok
+    verdict: complete
+    gap: null
+notes:
+  - "Divergência de nome aceita: o critério diz `cepa plan propose`; o teste roda `cepa-queue propose` (renome do CS-1)."
+  - "As quatro cláusulas têm checagem própria: caminho/porquê/comando/altera da opção 2 (texto e --json); --detail sem número lista a pendência humana e o card fora de fila pelo nome e não lista opções; --detail 11 sai 2 com '3 opções' em stderr (também 0, texto, e menu vazio com '0 opções'); snapshot() lê o conteúdo de todos os arquivos fora de .git antes e depois e compara igual (cobre criação de arquivos novos)."
+  - "As opções 1 e 3 também têm `changes` não vazio, com o queue.yaml que seria criado; sem afirmação fraca por existência apenas."
+  - "Fase vermelha: 3a6f47e7 adicionou o teste antes do código; não reexecutei o vermelho, só o verde atual. Rodei apenas test_cepa_queue_propose.py (sem a suíte inteira). git status limpo antes de escrever este artefato."

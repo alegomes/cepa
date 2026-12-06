@@ -1,0 +1,48 @@
+schema_version: 2
+card: proximo-passo-sem-fila-CS-12
+verdict: proven
+reviewed_at: 2026-12-05T10:00:00-03:00
+base_commit: 075526f
+head_commit: cadbe18
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-intent (_show_state, non-run empty branch: sentence gains ', ou rode /common:whatnext.')", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/commands/next.md (finished-queue paragraph and absent-queue block say 'rode /common:whatnext')", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/commands/whereami.md (quoted empty sentence)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_old_commands_point_whatnext.py (new) and tests/test_whereami_intent.py (assertion follows the new sentence); test-only", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Python CLI plus markdown commands, no PIT. The new test runs `cepa-intent state` as a subprocess (CEPA_RUN stripped for the child) in a fresh git repo, and reads the .md files from disk; no double. Throwaway detached worktree /tmp/proof-pps-cs12 (removed; `git worktree list` no longer lists it). Full suite NOT run (supervisor's). Only file written in the primary tree: this yaml (the untracked .claude/acceptance/proximo-passo-sem-fila-CS-12.yaml was not created by this gate)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at head cadbe18: tests/test_old_commands_point_whatnext.py rc 0, 13 `ok`, 0 FAIL, ends `all ok`. Neighbours: tests/test_whereami_intent.py rc 0 (66 ok, ends OK), tests/test_common_next.py rc 0 (15 ok, ends `all green`), tests/test_cepa_intent.py rc 0 (90 ok, ends `tudo ok`), 0 FAIL in each. No neighbour was red in /tmp, so the temp-dir trap did not fire."
+        - "RED at base: head's test against base's common/bin/cepa-intent + next.md + whereami.md (git checkout 075526f -- those three) -> rc 1, 5 FAIL: `empty: a frase cita /common:whatnext`, `next.md: fila terminada cita /common:whatnext`, `next.md: fila terminada não indica /common:queue`, `next.md: fila ausente cita /common:whatnext`, `whereami.md: a frase do empty cita /common:whatnext`."
+        - "P1 revert only common/bin/cepa-intent to base -> test_old_commands_point_whatnext rc 1 (FAIL `empty: a frase cita /common:whatnext`); tests/test_whereami_intent.py FAIL `empty: a frase do desenho`; tests/test_cepa_intent.py stays `tudo ok` (it does not pin the sentence, covered by the other two). KILLED."
+        - "P2 finished-queue paragraph (next.md:267 'rode /common:whatnext' -> 'rode outro comando', one line): FAIL `next.md: fila terminada cita /common:whatnext`, 1 failure; tests/test_common_next.py stays green. KILLED."
+        - "P3 absent-queue block (next.md:125 same substitution, one line): FAIL `next.md: fila ausente cita /common:whatnext`, 1 failure. KILLED."
+        - "P4 whereami.md quote (', ou rode /common:whatnext' removed, one line): FAIL `whereami.md: a frase do empty cita /common:whatnext`, 1 failure; tests/test_whereami_intent.py stays OK (it reads the program, not the md). KILLED."
+        - "P5 leak into the CEPA_RUN branch (cepa-intent:312 'rode /common:next.' -> 'rode /common:next, ou /common:whatnext.'): FAIL `rodada: não menciona /common:whatnext`, 1 failure; test_cepa_intent and test_whereami_intent stay green. KILLED."
+        - "Every perturbation diff confirmed to be the single intended hunk via `git diff --stat`/`-U0`; worktree restored with `git checkout cadbe18 -- common` (clean status) before removal."
+    survivors: []
+    equivalent_mutants: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool wired; derived from perturbation: all four changed behaviour hunks (cepa-intent sentence, next.md finished-queue, next.md absent-queue, whereami.md quote) plus the CEPA_RUN-branch leak went red when broken (P1-P5 -> rc 1 in the guarding test)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes one fixed output sentence and two markdown instruction files; nothing parses input from outside. No input-bearing module (api-rest) exists in this Python harness."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red at base done under L3 (rc 1, 5 FAIL)."
+routing_reason: "PROVEN. Green at head (13 ok in the new test, three neighbours green, 0 FAIL), red at base for the declared reason (5 FAIL), and each of the four changed hunks plus the CEPA_RUN leak was perturbed alone and turned a test red; no survivors. The full suite was not run by this gate."

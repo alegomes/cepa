@@ -1,0 +1,45 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-10
+status: complete
+audited_at: 2026-12-05T12:00:00-03:00
+criteria:
+  - id: AC1
+    text: "Teste le common/commands/whatnext.md e exige: arquivo existe; manda mostrar o menu de `cepa queue propose` sem reordenar nem renumerar; `<n>r` roda o comando que `cepa queue propose --detail <n>` imprime e nenhum outro; `<n>d` e `<n>` sozinho mostram o detalhe; `0` pergunta 'O que voce quer ver funcionando aqui?'; nada executa antes de um `<n>r` do dono."
+    altitude: cli
+    surface: "common/commands/whatnext.md (prosa do comando) + launcher common/bin/cepa queue propose"
+    demonstrated_by:
+      test: "tests/test_common_whatnext.py (test_file_exists, test_shows_the_menu_untouched, test_owner_answers, test_nothing_runs_before_the_owner; checagem por sentenca)"
+      layer: "leitura do arquivo de prosa + launcher real"
+      evidence: verified
+      run: "python3 tests/test_common_whatnext.py -> 33 linhas 'ok', 0 FAIL, 'all green'"
+    verdict: complete
+    gap: null
+
+  - id: AC2
+    text: "Ponto aberto 1: teste que roda o menu de verdade e confere que o comando citado existe."
+    altitude: cli
+    surface: "`cepa queue propose` e `--detail <n>` via common/bin/cepa em repo git descartavel"
+    demonstrated_by:
+      test: "tests/test_common_whatnext.py::test_the_cited_menu_runs (menu sai 0, opcoes numeradas, 0) Outra coisa, cada comando oferecido existe em common/bin ou common/commands, --detail n imprime o mesmo comando do nr)"
+      layer: "launcher real em repo git descartavel"
+      evidence: verified
+      run: |
+        python3 tests/test_common_whatnext.py -> 'all green' (11 linhas ok em test_the_cited_menu_runs)
+        python3 tests/test_cepa_queue_propose.py -> 'todos ok'
+    verdict: complete
+    gap: null
+
+  - id: AC3
+    text: "Ponto aberto 2: o texto da spec usa os nomes atuais (`cepa queue`, `cepa run`) em vez de `cepa plan`/`cepa until`, salvo falas citadas do dono e a linha 'Fontes lidas'."
+    altitude: domain
+    surface: "docs/spec/proximo-passo-sem-fila.md (texto)"
+    demonstrated_by:
+      test: "tests/test_common_whatnext.py::test_spec_uses_current_names (commit 66d864d0): le a spec, ignora texto entre aspas duplas, a linha '**Fontes lidas:**' e a nota '- O renome de'; falha em cepa plan/until e cepa-plan/until (regex cepa[ -](plan|until))"
+      layer: "leitura do arquivo da spec"
+      evidence: verified
+      run: |
+        python3 tests/test_common_whatnext.py -> 35 linhas 'ok', 0 FAIL, 'all green' (inclui 'a especificacao usa cepa queue e cepa run fora das falas do dono')
+        grep -n 'cepa plan|cepa until|cepa-plan|cepa-until' na spec -> so restam linha 5 (Fontes lidas), 101/104/108 (dentro de aspas do dono) e 142 (nota do renome); as linhas 26, 111 e 127 foram limpas e a pergunta Q9 agora diz `cepa run`
+        python3 tests/test_cepa_queue_propose.py -> 'todos ok'
+    verdict: complete
+    gap: null

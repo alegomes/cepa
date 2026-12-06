@@ -53,7 +53,8 @@ Show the owner the rest of the output, in Brazilian Portuguese (pt-BR), without
 rewriting the facts, according to the state:
 
 - **`empty`** (empty): the output says "Esta sessão não tem intenção gravada.
-  Diga o propósito e eu proponho o plano." Say that and stop; when the owner
+  Diga o propósito e eu proponho o plano, ou rode /common:whatnext." Say that
+  and stop; when the owner
   states the purpose, propose it in three lines (purpose, by when, numbered plan)
   and record it with `cepa-intent write`. If the output carries
   `delegate: /common:next` (a `cepa-until` run, where the intent is the

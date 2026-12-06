@@ -1,0 +1,46 @@
+schema_version: 1
+card: proximo-passo-sem-fila-CS-2
+status: complete
+audited_at: 2026-12-05T00:00:00-03:00
+scope_note: "CS-2 e, porque o código do CS-1 foi refeito no mesmo commit 740f1408, também CS-1 de docs/spec/proximo-passo-sem-fila.md. Fonte 5 (cards soltos) fica fora: precisa do quadro, o script não lê; BACKLOG.md é a fonte 6 e o red test do CS-2 nomeia só quatro fontes."
+criteria:
+  - id: CS-1
+    text: "com todas as filas terminadas e um ciclo de Epic sem fila, a opção 1 é montar a fila desse ciclo (fonte Epic, '(recomendado)', comando /common:queue <nome> --from-epic <arquivo> --cycle 2)"
+    altitude: cli
+    surface: "subprocess de common/bin/cepa-queue propose (cepa-plan é shim que faz exec nele), em repo git descartável"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs1_epic_cycle"
+      layer: "subprocess da CLI real, texto e --json"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py
+          ok  CS-1: a opção 1 vem do Epic
+          ok  CS-1: o comando da opção 1 monta a fila do ciclo 2
+          ok  CS-1: no texto, a opção 1 traz (recomendado) e só ela
+          ok  CS-1: Epic em rascunho não vira opção
+        todos ok  EXIT:0  (15 checagens ok, 0 falhas)
+    verdict: complete
+    gap: null
+  - id: CS-2
+    text: "a ordem das opções segue as fontes: Epic, especificação pronta, meta gravada, descartados (cards soltos, BACKLOG)"
+    altitude: cli
+    surface: "subprocess de common/bin/cepa-queue propose, texto e --json"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_propose.py::test_cs2_order"
+      layer: "subprocess da CLI real num repo com Epic, spec ready-to-build, lembrete e itens dropped"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_queue_propose.py
+          ok  CS-2: as quatro opções saem na ordem Epic, especificação, meta, descartados
+          ok  CS-2: a opção do lembrete traz a data dele
+          ok  CS-2: no texto, a data do lembrete aparece na opção 3
+          ok  CS-2: sem o Epic, a especificação passa a ser a opção 1
+          ok  CS-2: nenhum arquivo do repositório mudou depois das chamadas
+        todos ok  EXIT:0
+        vizinhos: test_cepa_queue_rename_cli 8 passed; test_cepa_queue_status_archived all ok
+        shim: cepa-plan propose --repo . num repo vazio sai 0
+    verdict: complete
+    gap: null
+notes:
+  - "BACKLOG.md (fonte 6) existe no código mas não tem teste; fora do red test do CS-2 e da instrução do coordenador."
+  - "Cards soltos (fonte 5) não implementados neste script, por decisão declarada do coordenador."

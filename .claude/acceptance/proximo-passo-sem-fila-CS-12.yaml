@@ -1,0 +1,47 @@
+key: proximo-passo-sem-fila-CS-12
+status: complete
+diff_range: 075526f..cadbe18
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-intent state` run as a subprocess in a temporary git repo with no
+      .claude/session-intent and no CEPA_RUN (state: empty), plus the text of
+      common/commands/next.md in the finished-queue passage.
+    test: tests/test_old_commands_point_whatnext.py
+    layer: >
+      cli subprocess (python3 common/bin/cepa-intent state, cwd = tmp git repo,
+      CEPA_RUN removed from env). Asserts exit 0, first line "state: empty", a
+      line containing both "Diga o propósito e eu proponho o plano" and
+      "/common:whatnext", and that the session-intent file is not created.
+      Also reads next.md: the passage starting "If everything is `done` and no
+      human debt is open" must contain /common:whatnext (and no /common:queue);
+      the absent-queue block also must. The run branch (CEPA_RUN set) is
+      asserted unchanged (delegates to /common:next, no whatnext). whereami.md
+      quotes the new sentence. tests/test_whereami_intent.py was updated to the
+      new sentence.
+    evidence: verified
+    run: >
+      python3 tests/test_old_commands_point_whatnext.py -> 13 checks 'ok', no
+      FAIL, final line 'all ok'. Neighbours: python3 tests/test_whereami_intent.py
+      -> final line 'OK'; python3 tests/test_common_next.py -> 'all green'. All
+      foreground, full suite not run (supervisor's). Manual observation: temp git
+      repo, env -u CEPA_RUN -u CEPA_UNTIL_RUN python3 common/bin/cepa-intent
+      state -> "state: empty" / "Esta sessão não tem intenção gravada. Diga o
+      propósito e eu proponho o plano, ou rode /common:whatnext."
+    gap: none
+caveats:
+  - >
+    Dangling reference: common/commands/whatnext.md does NOT exist on this
+    branch (ls: No such file). It is item CS-10 of the same queue, whose commits
+    were taken off the branch after the full build went red. The queue declares
+    no dependency of CS-12 on CS-10, and the criterion as written only asks that
+    the old commands cite the command, so AC1 is judged complete. But as the
+    branch stands, `cepa-intent state` and next.md tell the owner to run a
+    command that does not exist. No test in CS-12 checks that the target file
+    exists (and the criterion does not ask for it). Human decision at review:
+    do not merge CS-12 without CS-10, or declare the dependency in the queue.
+  - >
+    The test also covers things beyond the literal criterion (absent-queue
+    block, whereami.md, run branch unchanged); these passed and are not needed
+    for the verdict.
