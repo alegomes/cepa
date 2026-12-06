@@ -10,16 +10,50 @@ of the contract is checked on its own, by SENTENCE: a check passes only when
 the words it needs sit in the same sentence, so an unrelated mention elsewhere
 in the file cannot satisfy it, and deleting that one sentence turns it red.
 
-What these tests do NOT prove: the menu itself (CS-1..CS-8, CS-11 test the
-subcommand) nor that the agent obeys the prose.
+The last check runs the menu for real: in a throwaway git repo, the command
+the prose names (`cepa queue propose`, through the `cepa` launcher) prints a
+menu, `--detail <n>` prints for option n the same command the menu shows, and
+every command the menu offers names a program or a command file that exists in
+this repo. Without it the prose could point at a menu that does not exist.
+
+What these tests do NOT prove: the ordering of the menu (CS-1..CS-8, CS-11
+test the subcommand) nor that the agent obeys the prose.
 """
 
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 CMD = REPO / "common" / "commands" / "whatnext.md"
+BIN = REPO / "common" / "bin"
+CEPA = BIN / "cepa"
+
+READY_SPEC = """# Especificação: tela de upload
+
+**Status:** ready-to-build
+
+## Critérios de sucesso
+
+### CS-1: a tela aceita PDF
+**Surface:** ui
+**Red test:** carregar um PDF mostra a lista.
+"""
+
+READY_QUEUE = """schema_version: 2
+mode: single-track
+queue: leitura
+source: manual
+items:
+- id: L-1
+  title: item L-1
+  why: teste
+  status: pending
+  blocked_by: []
+  human_pending: null
+"""
 
 FAILURES = []
 
@@ -132,10 +166,90 @@ def test_nothing_runs_before_the_owner():
           "o dono vetou a escolha do agente")
 
 
+def names_something_that_exists(command):
+    """`cepa <sub> ...` needs common/bin/cepa-<sub>; `/common:<x> ...` needs
+    common/commands/<x>.md. Anything else is not a command this repo ships."""
+    words = command.split()
+    if len(words) >= 2 and words[0] == "cepa":
+        return (BIN / f"cepa-{words[1]}").is_file()
+    m = re.match(r"/common:([a-z0-9-]+)$", words[0]) if words else None
+    if m:
+        return (REPO / "common" / "commands" / f"{m.group(1)}.md").is_file()
+    return False
+
+
+def test_the_cited_menu_runs():
+    cited = sorted(set(re.findall(r"`(cepa [a-z-]+ [a-z-]+)",
+                                  CMD.read_text(encoding="utf-8"))
+                       if CMD.is_file() else []))
+    check("a prosa cita o `cepa queue propose`",
+          "cepa queue propose" in cited, repr(cited))
+    for c in cited:
+        sub, verb = c.split()[1:3]
+        helped = subprocess.run([sys.executable, str(BIN / f"cepa-{sub}"), verb,
+                                 "--help"], capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL, timeout=60) \
+            if names_something_that_exists(c) else None
+        check(f"`{c}` existe neste repositório (o `--help` dele sai 0)",
+              helped is not None and helped.returncode == 0,
+              c if helped is None else helped.stderr)
+
+    with tempfile.TemporaryDirectory() as base:
+        d = Path(base) / "repo"
+        d.mkdir()
+        subprocess.run(["git", "-C", str(d), "init", "-q"], check=True)
+        (d / "docs" / "spec").mkdir(parents=True)
+        (d / "docs" / "spec" / "upload.md").write_text(READY_SPEC, encoding="utf-8")
+        # two queues with a ready item: the menu offers `cepa run --all` (CS-6),
+        # so the `cepa run` the prose starts in the background is exercised too
+        for name in ("leitura", "escrita"):
+            (d / ".claude" / "queues" / name).mkdir(parents=True)
+            (d / ".claude" / "queues" / name / "queue.yaml").write_text(
+                READY_QUEUE.replace("queue: leitura", f"queue: {name}"),
+                encoding="utf-8")
+
+        def cepa(*args):
+            return subprocess.run(["sh", str(CEPA), "queue", "propose",
+                                   "--repo", "."] + list(args),
+                                  capture_output=True, text=True, cwd=str(d),
+                                  stdin=subprocess.DEVNULL, timeout=60)
+
+        menu = cepa()
+        check("`cepa queue propose` roda de verdade e sai 0",
+              menu.returncode == 0, menu.stderr)
+        lines = menu.stdout.splitlines()
+        offered = [l.split("comando: ", 1)[1] for l in lines
+                   if l.startswith("   comando: ")]
+        check("o menu de verdade tem opções numeradas, a 0 e a linha do <n>r/<n>d",
+              len(offered) >= 2 and "0) Outra coisa" in lines
+              and bool(lines) and "<n>r" in lines[-1] and "<n>d" in lines[-1],
+              menu.stdout)
+        check("o menu oferece rodar as filas prontas e montar a fila da especificação",
+              any(c.startswith("/common:queue upload --from-spec") for c in offered)
+              and any(c.startswith("cepa run --all") for c in offered),
+              repr(offered))
+        for c in offered:
+            check(f"o comando oferecido `{' '.join(c.split()[:2]) if c.startswith('cepa ') else c.split()[0]}`"
+                  " existe neste repositório",
+                  names_something_that_exists(c), c)
+
+        for n, expected in enumerate(offered, start=1):
+            det = cepa("--detail", str(n))
+            got = [l.split(": ", 1)[1] for l in det.stdout.splitlines()
+                   if l.startswith(f"comando (o que o {n}r roda): ")]
+            check(f"`--detail {n}` imprime o mesmo comando que o `{n}r` roda",
+                  det.returncode == 0 and got == [expected],
+                  det.stdout + det.stderr)
+
+        alone = cepa("--detail")
+        check("`--detail` sem número sai 0 (o que o `d` sozinho mostra)",
+              alone.returncode == 0, alone.stderr)
+
+
 def main():
     for fn in (test_file_exists, test_shows_the_menu_untouched,
                test_showing_the_menu_is_inert, test_owner_answers,
-               test_nothing_runs_before_the_owner):
+               test_nothing_runs_before_the_owner, test_the_cited_menu_runs):
         print(f"\n{fn.__name__}")
         fn()
     print()
