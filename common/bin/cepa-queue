@@ -493,7 +493,7 @@ def read_plan(path):
     """Returns (plan, error). An unreadable file does not blow up: it becomes a named error."""
     try:
         return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}), None
-    except (yaml.YAMLError, OSError) as e:
+    except (yaml.YAMLError, OSError, UnicodeDecodeError) as e:
         return None, f"{path} está ilegível ({e.__class__.__name__}: {e})"
 
 
@@ -5709,6 +5709,12 @@ def items_from_dropped(root, old_name, target_name, when):
     if not dropped:
         return None, None, (f"a fila {old_name} não tem nenhum item "
                             "descartado (`dropped`) — nada foi gravado")
+    for x in dropped:
+        blk = x.get("blocked_by")
+        if blk is not None and not isinstance(blk, list):
+            return None, None, (f"o item {x.get('id')} da fila {old_name} tem "
+                                "`blocked_by` que não é uma lista "
+                                f"({type(blk).__name__}) — nada foi gravado")
     day = when or date.today().isoformat()
     carried = {str(x.get("id")) for x in dropped}
     items = []
