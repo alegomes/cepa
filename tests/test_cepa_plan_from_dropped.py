@@ -233,6 +233,21 @@ def test_refusals(base):
           and not qfile(d, "kairos-retomada").exists(),
           f"{r.returncode} {r.stderr}")
 
+    long_reason = "x" * 159 + "Y" + "Z" * 400
+    longev = ("schema_version: 2\nmode: single-track\nqueue: kairos\n"
+              "source: manual\nitems:\n- id: K-2\n  title: t\n  why: w\n"
+              f"  status: dropped\n  evidence: {long_reason}\n")
+    d = repo_with_queue(base, "r3d", text=longev)
+    r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos",
+            "--when", WHEN, "--repo", ".")
+    why = ""
+    if r.returncode == 0:
+        why = str(((yaml.safe_load(qfile(d, "kairos-retomada").read_text(
+            encoding="utf-8")) or {}).get("items") or [{}])[0].get("why"))
+    check("motivo do descarte longo: o porquê leva só os 160 primeiros "
+          "caracteres, seguidos de …",
+          ("x" * 159 + "Y…)") in why and "Z" not in why, why or r.stderr)
+
     nodrop = OLD.replace("status: dropped", "status: pending")
     d = repo_with_queue(base, "r4", text=nodrop)
     r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos", "--repo", ".")
