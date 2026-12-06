@@ -6778,14 +6778,35 @@ def _propose_run_all(root):
     `prontos` `cepa queue ready` lists, which is the order `cepa run --all`
     follows), ONE option that runs all of them. The command uses the name the
     supervisor has today (`cepa run`; `cepa until` is refused by the
-    launcher). One queue alone is CS-11's case, not this one."""
+    launcher).
+
+    CS-11: with ONE such queue, the option runs that queue alone
+    (`cepa run <fila> --until 06:00`) and its why is the why of the first
+    ready item, the one the run takes first. Reading the queue goes through
+    `ready_of_queue`, which only reads: no reservation, no write."""
     ready = []
     for name, qfile in qp.queue_files(root):
         summary, _warnings, error = ready_of_queue(root, name, qfile)
         if summary is not None and not error and summary["prontos"]:
-            ready.append((summary["queue"], len(summary["prontos"])))
-    if len(ready) < 2:
+            ready.append((summary["queue"], len(summary["prontos"]),
+                          summary["prontos"][0], name))
+    if not ready:
         return []
+    if len(ready) == 1:
+        q, n, first, dirname = ready[0]
+        return [{
+            "source": "rodar", "path": f"{qp.NEW_DIR}/{dirname}/queue.yaml",
+            "date": None, "queues": [q],
+            "label": f"rodar a fila {q} até as {PROPOSE_RUN_UNTIL}",
+            "why": str(first.get("why") or "").strip()
+                   or f"{first['id']} é o próximo item pronto da fila {q}",
+            "command": f"cepa run {q} --until {PROPOSE_RUN_UNTIL}",
+            "changes": f"roda a fila {q} sem você até as {PROPOSE_RUN_UNTIL}, "
+                       f"começando por {first['id']} "
+                       f"({_plural(n, 'item pronto', 'itens prontos')}): "
+                       "reserva e fecha os itens no queue.yaml e commita numa "
+                       "branch de rodada (until/<data>), sem merge e sem push"}]
+    ready = [(q, n) for q, n, _, _ in ready]
     total = sum(n for _, n in ready)
     names = ", ".join(f"{q} ({n})" for q, n in ready)
     return [{

@@ -25,6 +25,9 @@ What these tests charge:
     `/common:queue <name> --from-spec <file>`, and `.claude` is not created;
   - CS-6: with two queues that have a ready item, option 1 is
     `cepa run --all --until 06:00` and no "qual fila?" shows up;
+  - CS-11: with ONE queue and a ready item B1, option 1 is
+    `cepa run <queue> --until 06:00` with B1's why, and the call leaves
+    `queue.yaml` byte for byte equal (B1 `pending`, no reservation);
   - CS-7: with no source at all the menu is only `0) Outra coisa`, it says
     "nenhuma fonte" and ends in the question "O que você quer ver funcionando
     aqui?";
@@ -724,6 +727,55 @@ def test_cs6_many_ready_queues(base):
           repr(opts) + rj.stderr)
 
 
+def test_cs11_one_ready_queue(base):
+    """CS-11: with ONE live queue and a ready item B1, option 1 runs that
+    queue with the supervisor (`cepa run <fila> --until 06:00`), its why is
+    B1's why, and showing the menu (text or json) leaves `queue.yaml` byte for
+    byte as it was, with B1 still `pending` and no reservation."""
+    d = git_repo(base, "cs11")
+    b1 = item("B1", "pending")
+    b1["why"] = "o upload é o que o operador usa primeiro"
+    qfile = queue(d, "obra", [item("B0", "done"), b1, item("B2", "pending")])
+    write(d, "docs/spec/upload.md", SPEC.format(status="ready-to-build"))
+    before = snapshot(d)
+    raw = qfile.read_bytes()
+    r = run(d, "propose", "--repo", ".")
+    check("CS-11: propose sai 0", r.returncode == 0, r.stderr)
+    heads = [l for l in r.stdout.splitlines() if not l.startswith(" ")]
+    check("CS-11: a opção 1 roda a fila e é a recomendada",
+          bool(heads) and heads[0].startswith("1) rodar a fila obra")
+          and heads[0].endswith("(recomendado)"), repr(heads))
+    opts, rj = options(d)
+    check("CS-11: o comando da opção 1 é cepa run obra --until 06:00",
+          bool(opts) and opts[0]["command"] == "cepa run obra --until 06:00",
+          repr(opts and opts[0]) + rj.stderr)
+    check("CS-11: o porquê da opção 1 é o do item B1",
+          bool(opts) and opts[0]["why"] == b1["why"], repr(opts and opts[0]))
+    check("CS-11: a opção 1 não é --all",
+          bool(opts) and "--all" not in opts[0]["command"], repr(opts))
+    check("CS-11: a especificação continua no menu, depois",
+          bool(opts) and len(opts) == 2 and opts[1]["source"] == "spec",
+          repr(opts))
+    r = run(d, "propose", "--repo", ".", "--detail", "1")
+    check("CS-11: --detail 1 sai 0 e traz o comando",
+          r.returncode == 0 and "cepa run obra --until 06:00" in r.stdout,
+          r.stdout + r.stderr)
+    check("CS-11: o queue.yaml está byte a byte igual", qfile.read_bytes() == raw)
+    check("CS-11: nenhum arquivo do repositório mudou", snapshot(d) == before)
+    plan = yaml.safe_load(raw)
+    after = {i["id"]: i for i in plan["items"]}["B1"]
+    check("CS-11: B1 continua pending, sem reserva",
+          after["status"] == "pending" and not after.get("claimed_by"),
+          repr(after))
+
+    late = git_repo(base, "cs11-none")
+    queue(late, "obra", [item("B0", "done")])
+    opts, rj = options(late)
+    check("CS-11: fila sem item pronto não vira opção de rodar",
+          opts is not None and not any(o["source"] == "rodar" for o in opts),
+          repr(opts) + rj.stderr)
+
+
 def test_cs8_detail(base):
     """CS-8: the detail of one option shows its source (with the file path),
     the full why, the exact command `R` runs and what that command changes;
@@ -887,6 +939,7 @@ def main():
         test_cs4_no_queue(base)
         test_cs5_stuck_queue(base)
         test_cs6_many_ready_queues(base)
+        test_cs11_one_ready_queue(base)
         test_cs7_no_source(base)
         test_cs8_detail(base)
         test_cs9_dropped_option_runs(base)
