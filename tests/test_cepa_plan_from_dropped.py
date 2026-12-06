@@ -208,6 +208,31 @@ def test_refusals(base):
           and str(Path(".claude") / "queues" / "kairos" / "queue.yaml") in r.stderr
           and "nada foi gravado" in r.stderr, r.stderr)
 
+    d = repo_with_queue(base, "r3b", text=None)
+    qfile(d, "kairos").parent.mkdir(parents=True)
+    qfile(d, "kairos").write_bytes(b"queue: kairos\nmode: single-track\n"
+                                   b"items:\n- id: K-1\n  title: \xff\xfe\n")
+    r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos", "--repo", ".")
+    check("fila de origem com bytes fora do UTF-8: recusa limpa (sai 2, sem "
+          "traceback, diz ilegível), nada gravado",
+          r.returncode == 2 and "Traceback" not in r.stderr
+          and "está ilegível" in r.stderr
+          and not qfile(d, "kairos-retomada").exists(),
+          f"{r.returncode} {r.stderr}")
+
+    badblk = ("schema_version: 2\nmode: single-track\nqueue: kairos\n"
+              "source: manual\nitems:\n- id: K-2\n  title: t\n  why: w\n"
+              "  status: dropped\n  blocked_by: 5\n")
+    d = repo_with_queue(base, "r3c", text=badblk)
+    r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos", "--repo", ".")
+    check("descartado com blocked_by que não é lista: recusa limpa (sai 2, sem "
+          "traceback, nomeia o item), nada gravado",
+          r.returncode == 2 and "Traceback" not in r.stderr
+          and "K-2" in r.stderr and "blocked_by" in r.stderr
+          and "nada foi gravado" in r.stderr
+          and not qfile(d, "kairos-retomada").exists(),
+          f"{r.returncode} {r.stderr}")
+
     nodrop = OLD.replace("status: dropped", "status: pending")
     d = repo_with_queue(base, "r4", text=nodrop)
     r = run(d, "write", "kairos-retomada", "--from-dropped", "kairos", "--repo", ".")
