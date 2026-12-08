@@ -1,6 +1,6 @@
 key: filas-fechadas-CS-10
 status: complete
-diff_range: 4f49157c..5c903d5c
+diff_range: 4f49157c..bb0488f8
 criteria:
   - id: AC1
     altitude: cli
@@ -30,8 +30,9 @@ criteria:
       previous match, so a repeated excerpt only matches the new screen.
     evidence: verified
     run: >
-      python3 tests/test_cepa_until_decide_all.py (foreground, ~37 s) -> all
-      checks 'ok', no FAIL, final line '✓ 27 testes'; the cs10 test prints
+      Re-verified at bb0488f8: python3 tests/test_cepa_until_decide_all.py
+      (foreground) -> no FAIL, final line '✓ 28 testes' (27 at the first audit;
+      +1 is the CS-9 test from another item). First audit: all checks 'ok', '✓ 27 testes'; the cs10 test prints
       'ok  Ctrl-C só depois da segunda pergunta: a primeira resposta já gravada'.
       Red-check on the old helper: copy of the file in /tmp (/tmp/mut_cs10.py,
       helper reverted to `steps[0][0] in out` + out.replace(...,1), no repo file
@@ -43,3 +44,36 @@ criteria:
       and a 90 s helper timeout; under load 265 a whole-panel run could in
       principle still exceed 90 s, but the log does not show that happening and
       the item's evidence points to the repeated-excerpt race.
+  - id: AC2
+    altitude: cli
+    surface: >
+      The supervisor's deferred full build: `verify_at` in common/bin/cepa-run,
+      run through the real `cepa-run` subprocess. Criterion (from the task):
+      the deferred full build runs its throwaway tree inside CEPA_WORKTREE_HOME
+      (default ~/cepa-worktrees), not the system temp dir, and removes it
+      afterwards.
+    test: >
+      tests/test_cepa_run_pair_verify.py
+      test_deferred_check_runs_in_the_worktree_home_not_in_the_temp_dir
+      (the fake suite records os.getcwd(); two checks: cwd is under the home,
+      and no cepa-pair-* is left in the home afterwards)
+    layer: >
+      cepa-run subprocess with a fake suite as the build; asserts on the cwd the
+      deferred (second) suite call actually saw, not on the code's intent.
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_run_pair_verify.py (foreground) -> 'ok  a conferência
+      adiada roda dentro de CEPA_WORKTREE_HOME', 'ok  a árvore descartável da
+      conferência adiada some depois', final line '✓ tudo verde'. Red-check on a
+      copy (git archive HEAD into /tmp/mutcs10, `dir=home` removed from the
+      mkdtemp call; repo untouched) -> 'FAIL  a conferência adiada roda dentro de
+      CEPA_WORKTREE_HOME' with cwd /private/var/folders/.../T/cepa-pair-*/tree.
+      So the test discriminates the defect.
+    gap: >
+      none for the criterion. Not run by this audit (rules: touched files only,
+      full build is the supervisor's): the four doctor tests the card says were
+      red from /var/folders (test_doctor_install_guard, test_doctor_origin_repo,
+      test_doctor_registry_missing_path, test_doctor_registry_outside_live). That
+      they pass from the home is the card's reproduction, not re-verified here;
+      the supervisor's deferred build is the end-to-end proof. The cleanup check
+      only globs cepa-pair-* in the test's home.
