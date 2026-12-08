@@ -6,7 +6,8 @@ Red test declared in the spec: with queue `velha` in
 `.claude/queues/_archive/velha/`, `cepa-queue status velha` exits 0, lists its
 items and contains "arquivada em" followed by the date of the commit that moved
 it. Also covered: `--json`, the active queue winning, a move with no commit yet,
-a name found nowhere, `show <fila> <id>`, and a write (`add`) still refusing.
+a name found nowhere, `show <fila> <id>`, and a write (`add`) restoring the
+queue (CS-6).
 
 Run: python3 tests/test_cepa_queue_status_archived.py
 """
@@ -146,11 +147,13 @@ def test_status_shows_archived():
         check("show <fila> <id> --json arquivada true + date",
               d.get("arquivada") is True and d.get("arquivada_em") == day,
               p.stdout)
-        before = (archived(root, "velha") / "queue.yaml").read_text()
-        p = cli(root, "add", "velha", "--id", "x", "--title", "t", "--why", "w")
-        check("add on the archived name still refuses",
-              p.returncode != 0 and not queue_dir(root, "velha").exists()
-              and (archived(root, "velha") / "queue.yaml").read_text() == before,
+        # CS-6 changed this: a write on the archived name no longer refuses, it
+        # restores the queue (details in test_cepa_queue_restore_archived.py)
+        p = cli(root, "add", "velha", "x", "--title", "t", "--why", "w")
+        check("add on the archived name restores the queue (CS-6)",
+              p.returncode == 0 and "restaurada do arquivo" in p.stdout
+              and (queue_dir(root, "velha") / "queue.yaml").is_file()
+              and not archived(root, "velha").exists(),
               p.stdout + p.stderr)
 
 
