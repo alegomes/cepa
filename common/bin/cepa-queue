@@ -6576,15 +6576,14 @@ def _ignored_back_home(root, name, paths):
             for p in paths if p.startswith(arch)}
     if not live:
         return []
-    live_of = {p: l for l, p in live.items()}
     found = []
     keys = sorted(live)
     for i in range(0, len(keys), 200):  # exit 1 = none ignored: the output is empty
         out = _git(root, "check-ignore", "--no-index", "--", *keys[i:i + 200])[1]
         found += [live[l] for l in out.splitlines() if l in live]
-    # a file git versions at the live place (it was tracked before the move) is
-    # not "ignored back home": it follows the move
-    return [p for p in found if not _known_to_git(root, live_of[p])]
+    # a file git versioned at the live place is in this list too when the
+    # pattern reaches it there; `cmd_archive` force-stages it anyway (`follow`)
+    return found
 
 
 def _untracked_here(root, *paths):

@@ -267,6 +267,9 @@ def test_write_merges_like_active():
         check("dry-run restores nothing", untouched(root)
               and not (root / "docs/spec/velha.md").exists()
               and RESTORED not in p.stdout, p.stdout)
+        check("dry-run says on stderr the queue would be restored and nothing moved",
+              "a fila velha está no arquivo e seria restaurada antes de gravar; "
+              "nada foi movido" in p.stderr, p.stderr)
         p = cli(root, "write", "velha", "--items", str(items), "--on-missing", "keep")
         check("write exits 0", p.returncode == 0, p.stdout + p.stderr)
         check("write says restaurada do arquivo", RESTORED in p.stdout, p.stdout)
@@ -473,6 +476,34 @@ def test_conflicts_and_nothing_to_move():
               and "especificação não restaurada" in p.stdout, p.stdout + p.stderr)
 
 
+def test_live_folder_without_queue_refuses():
+    # `.claude/queues/velha/` exists with no queue.yaml while `velha` is in the
+    # archive: restoring over it would mix two folders; both commands refuse
+    for cmd in (["add", "velha", "N-1", "--title", "novo"],
+                ["write", "velha", "--items", "ITEMS", "--on-missing", "keep"]):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = archived_repo(tmp)
+            stray = qdir(root, "velha") / "until"
+            stray.mkdir(parents=True)
+            (stray / "r9.jsonl").write_text('{"ev": "x"}\n')
+            items = root / "items.json"
+            items.write_text(json.dumps([{"id": "N-9", "title": "n", "why": "w",
+                                          "human_pending": None}]))
+            before = porcelain(root)
+            p = cli(root, *[str(items) if a == "ITEMS" else a for a in cmd])
+            tag = f"live folder without queue.yaml ({cmd[0]})"
+            check(f"{tag}: exits non-zero", p.returncode != 0, p.stdout + p.stderr)
+            check(f"{tag}: names the folder that is in the way",
+                  "já existe sem queue.yaml" in p.stderr, p.stderr)
+            check(f"{tag}: archive untouched",
+                  (adir(root, "velha") / "queue.yaml").is_file()
+                  and (root / "docs/spec/_archive/velha.md").is_file()
+                  and not (qdir(root, "velha") / "queue.yaml").exists()
+                  and not (root / "docs/spec/velha.md").exists(), p.stdout)
+            check(f"{tag}: nothing staged or committed", porcelain(root) == before,
+                  porcelain(root))
+
+
 def test_active_queue_wins():
     with tempfile.TemporaryDirectory() as tmp:
         root = archived_repo(tmp)
@@ -618,7 +649,8 @@ def main():
               test_other_archived_queue_follows_the_spec,
               test_ignored_log_travels_but_is_never_versioned,
               test_tracked_log_follows_the_move,
-              test_conflicts_and_nothing_to_move, test_active_queue_wins,
+              test_conflicts_and_nothing_to_move, test_live_folder_without_queue_refuses,
+              test_active_queue_wins,
               test_name_unknown_still_refuses, test_printed_command_runs,
               test_dirty_archive_refuses_and_staged_archive_restores,
               test_failed_write_rolls_back_the_restore):
