@@ -4203,3 +4203,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: fechamento-diz-o-que-fazer-com-branch-lateral
+  title: O fechamento da run diz que commits ficaram num branch lateral e não diz
+    o que fazer com ele
+  why: 'Origem: feedback fb-20261204-1 (2026-12-04); BACKLOG.md § O fechamento da
+    run diz que commits ficaram num branch lateral e não diz o que fazer com ele
+    (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
