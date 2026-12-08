@@ -4225,3 +4225,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: nao-cria-item-se-nao
+  title: O "não" do dono num item bloqueado não cria o item declarado em `item_se_nao`
+  why: 'Origem: feedback fb-20261205-6 (2026-12-05); BACKLOG.md § O "não" do dono
+    num item bloqueado não cria o item declarado em `item_se_nao` (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
