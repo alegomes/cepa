@@ -257,8 +257,9 @@ rec = Path(sys.argv[1])
 try:
     print("1. Liberei a? [w] I write the answer", flush=True)
     sys.stdin.readline()
-    print("Anything to add?", flush=True)
-    sys.stdin.readline()
+    if sys.argv[2:] != ["direct"]:
+        print("Anything to add?", flush=True)
+        sys.stdin.readline()
     time.sleep(2)  # an overloaded machine: recording the answer takes a while
     rec.write_text("a1")
     print("2. Liberei b? [w] I write the answer", flush=True)
@@ -283,6 +284,22 @@ def test_cs10_pty_session_waits_for_the_repeated_excerpt_on_a_slow_machine():
             [("[w] I write the answer", "y", 0), ("Anything to add", "", 0),
              ("[w] I write the answer", "\x03", 0)], timeout=30)
         check("Ctrl-C só depois da segunda pergunta: a primeira resposta já gravada",
+              "interrupted; recorded=yes" in out, out[-600:])
+
+
+def test_cs10_pty_session_waits_for_an_excerpt_repeated_in_back_to_back_steps():
+    """Two steps in a row with the same excerpt: the second one waits for the
+    second question, not for the mark left on the first."""
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "slow_panel.py"
+        script.write_text(_SLOW_PANEL)
+        rec = Path(tmp) / "recorded"
+        rc, out, _ = _pty_session(
+            [sys.executable, str(script), str(rec), "direct"], tmp,
+            dict(os.environ),
+            [("[w] I write the answer", "y", 0),
+             ("[w] I write the answer", "\x03", 0)], timeout=30)
+        check("passos seguidos: Ctrl-C só na segunda pergunta",
               "interrupted; recorded=yes" in out, out[-600:])
 
 
