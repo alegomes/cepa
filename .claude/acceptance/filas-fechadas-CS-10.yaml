@@ -1,0 +1,45 @@
+key: filas-fechadas-CS-10
+status: complete
+diff_range: 4f49157c..5c903d5c
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      The pty helper `_pty_session` in tests/test_cepa_until_decide_all.py, which
+      drives `cepa-until decide --all` on a pseudo-terminal. Criterion derived
+      from the title: the decide --all question-panel tests do not fail on a
+      slow/overloaded machine when the code is correct.
+    test: >
+      tests/test_cepa_until_decide_all.py
+      test_cs10_pty_session_waits_for_the_repeated_excerpt_on_a_slow_machine
+      (guards test_cs7_ctrl_c_keeps_what_was_answered_and_says_where_to_answer_the_rest)
+    layer: >
+      pty subprocess. The new test runs the helper against a fake panel that
+      takes 2 s to record the first answer and sends Ctrl-C at the second
+      "[w] I write the answer"; asserts the panel reports recorded=yes.
+    root_cause_check: >
+      Consistent with the log (2026-12-04-0651.log ~line 1676). Old helper marked
+      the seen excerpt as "<excerpt>", which still contains the excerpt, so the
+      third step (same excerpt) matched the first question's text at once and
+      sent Ctrl-C 0.3 s after the previous reply. Log shows exactly that
+      signature: "Ctrl-C: sai com 0" and "questions interrupted" PASS (Ctrl-C
+      arrived and was handled), while a1 still human_pending 'liberar a' and the
+      queue.yaml of a/b not committed (answer not yet recorded) and the "To answer
+      later: ... decide b" line missing. The 90 s ceiling is not implicated (the
+      helper timeout is not what failed). New code searches from a cursor past the
+      previous match, so a repeated excerpt only matches the new screen.
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_until_decide_all.py (foreground, ~37 s) -> all
+      checks 'ok', no FAIL, final line '✓ 27 testes'; the cs10 test prints
+      'ok  Ctrl-C só depois da segunda pergunta: a primeira resposta já gravada'.
+      Red-check on the old helper: copy of the file in /tmp (/tmp/mut_cs10.py,
+      helper reverted to `steps[0][0] in out` + out.replace(...,1), no repo file
+      touched) -> 'FAIL  Ctrl-C só depois da segunda pergunta: a primeira resposta
+      já gravada', so the new test discriminates the defect. Machine load was 15
+      during the run, not an extreme overload.
+    gap: >
+      none within this item. Note, out of scope: other steps use fixed 0.3 s pump
+      and a 90 s helper timeout; under load 265 a whole-panel run could in
+      principle still exceed 90 s, but the log does not show that happening and
+      the item's evidence points to the repeated-excerpt race.
