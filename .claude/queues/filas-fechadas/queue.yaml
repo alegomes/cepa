@@ -225,31 +225,37 @@ items:
     `.claude/queues/velha/until/r1.jsonl` e `docs/spec/velha.md`; não existe `.claude/queues/_archive/velha/`;
     a saída contém "restaurada do arquivo". Hoje o `add` responde que a fila não
     existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-04: sim: Devolvo o item para a fila para
-    corrigir esse defeito? Recomendo sim: a correção é pequena e já está descrita.
-    O item voltou de `blocked` para `pending`. Pergunta respondida: Devolvo o item
-    para a fila para corrigir esse defeito? Recomendo sim: a correção é pequena
-    e já está descrita. O que cada opção prometia: se sim, a próxima execução corrige
-    o defeito, reaproveita o que está pronto e faz as conferências finais; se não,
-    gravar numa fila arquivada continua respondendo que ela não existe. O dono escolheu
-    o "sim". Evidência anterior: Commit f2e228f (WIP, not approved; the supervisor
-    moves it to a side branch: reuse it with git cherry-pick, do not redo). build-solo
-    stops at the second pair-reviewer NEEDS-FIX. Round 1 findings (printed commit
-    command rc 128, user edits swept into the commit, code outside rollback) fixed
-    and re-verified by the reviewer. ONE must-fix left, in cmd_archive: with the
-    new .gitignore lines _archive/*/until/*.log and *.estado.json, ''git add -A''
-    skips an already TRACKED until/*.log at the new path, so archive commits its
-    deletion (file stays on disk, ignored). Suggested fix: force-stage (git add
-    -f) at the new path only the files git tracked at the live path before the move.
-    Missing test: test_tracked_log_follows_the_move with the _archive patterns in
-    .gitignore. Green per agents: new test and neighbours (archive*, status_archived,
-    write_commits). Not run: full suite, completion-auditor, proof-reviewer. [supervisor]
-    The item''s commits, which did not go through the supervisor''s build (it only
-    runs after `done`), are in `until/2026-12-04-0651-travado-CS-6`; the run branch
-    went back to c21a14d9a6.'
+  evidence: 'Na branch until/2026-12-08-1024 (sem merge, sem push; build completo
+    fica com o supervisor). Commits: b41eb00e (cherry-pick de f2e228f do branch
+    lateral until/2026-12-04-0651-travado-CS-6; conflito em cmd_write com --from-dropped
+    resolvido mantendo os dois: plan_restore primeiro, source = a.source or dropped_source
+    or ...), 74a525c1 (fix do must-fix da rodada 2: cmd_archive lê o índice antes
+    do git add -A e faz add -f no caminho do arquivo do que o git versionava no
+    caminho vivo; teste test_tracked_log_follows_the_move cobre .gitignore só vivo
+    e vivo+_archive, vermelho antes do fix), d63e30ae (testes dos sobreviventes
+    da prova: test_live_folder_without_queue_refuses, aviso do dry-run; filtro _known_to_git
+    de _ignored_back_home removido por redundante), 4f49157c (artefatos). Testes:
+    tests/test_cepa_queue_restore_archived.py all ok; vizinhos test_cepa_queue_status_archived,
+    test_cepa_plan_archive, test_cepa_plan_archive_spec, test_cepa_plan_archive_waiting,
+    test_cepa_plan_from_dropped, test_cepa_plan_write_commits, test_cepa_until_land_archive,
+    test_epic_where_archived, test_wrapup_archive, test_cepa_help_layout verdes.
+    pair-reviewer: APPROVE (sem must-fix). completion-auditor: COMPLETE (.claude/acceptance/filas-fechadas-CS-6.yaml).
+    proof-reviewer: UNPROVEN na rodada 1 (S1, S2, S3), PROVEN na rodada 2 em d63e30ae
+    (docs/proof/filas-fechadas-CS-6.yaml), L4 rodado e limpo. Suíte completa NÃO
+    rodada. Ficou de fora: CS-10 e seguintes.'
+  head_commit: 4f49157c2ddfe7cbb8c34ca19dc09ef145f8d9ae
+  decisions:
+  - texto: 'Gravar numa fila arquivada é recusado, sem mover nada, quando já existe
+      uma pasta com o nome da fila no lugar vivo sem o arquivo da fila: o comando
+      diz que as duas pastas existem e pede para resolver à mão.'
+    commit: 74a525c1e472b28e1291209dfb084b092d359c40
+  - texto: Um log de execução que o git já versionava continua versionado quando
+      a fila vai para o arquivo ou volta dele, mesmo que a regra de ignorar do repositório
+      o pegue no lugar novo.
+    commit: 74a525c1e472b28e1291209dfb084b092d359c40
 - id: CS-7
   title: o pouso de um run arquiva e commita o que a varredura moveu
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -391,5 +397,21 @@ items:
   status: pending
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'This is return 1 of 2: the item closed `done`, but the full build of
+    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
+    in the `.log` of run 2026-12-08-1024. The commits of every attempt are in `until/2026-12-08-1024-vermelho-CS-10`
+    and the run branch went back to 4f49157c2d. The item went back to `pending`:
+    reuse the side branch (`git cherry-pick` or `git merge` inside the attempt)
+    or redo it; the supervisor''s build judges the result. Disabling or deleting
+    the failing test does not count as a fix.'
   sem_epic: true
+  pendencias:
+  - texto: O mesmo defeito do ajudante de teste existe no arquivo vizinho de testes
+      do decide; hoje não causa falha porque lá nenhuma resposta repetida é um Ctrl-C
+    aberta_em: '2026-12-08'
+    resolvida_em: null
+  decisions:
+  - texto: 'O limite de 90 segundos do teste ficou como estava: a falha da máquina
+      sobrecarregada vinha do teste mandar o Ctrl-C cedo demais, e isso foi o que
+      mudou'
+    commit: 5c903d5ca73c05201310d8f5d7b4539b297d2ba7
