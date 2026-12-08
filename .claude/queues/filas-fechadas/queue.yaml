@@ -394,16 +394,25 @@ items:
     tests/test_cepa_until_decide_all.py)
   why: 'cost 2 h 02 min and US$ 1.96 of run 2026-12-04-0651 with no defect in the
     code (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'This is return 1 of 2: the item closed `done`, but the full build of
-    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
-    in the `.log` of run 2026-12-08-1024. The commits of every attempt are in `until/2026-12-08-1024-vermelho-CS-10`
-    and the run branch went back to 4f49157c2d. The item went back to `pending`:
-    reuse the side branch (`git cherry-pick` or `git merge` inside the attempt)
-    or redo it; the supervisor''s build judges the result. Disabling or deleting
-    the failing test does not count as a fix.'
+  evidence: 'Attempt 2 (return 1 of 2). Cherry-picked the side branch until/2026-12-08-1024-vermelho-CS-10
+    (ca5b47db, 52fedada, 41173b88: pty helper of tests/test_cepa_until_decide_all.py
+    waits for a repeated excerpt). Root cause of the previous red: the supervisor''s
+    DEFERRED full build ran in tempfile.mkdtemp() under /var/folders, where cepa-doctor''s
+    auto_install_allowed refuses, so test_doctor_install_guard/origin_repo/registry_missing_path/registry_outside_live
+    fail on every deferred build regardless of the item (reproduced at HEAD 251313c2
+    without CS-10 from a mkdtemp worktree: 4x exit 1; same 4 green from ~/cepa-worktrees).
+    Fix bb0488f8: common/bin/cepa-run verify_at opens the throwaway tree in CEPA_WORKTREE_HOME
+    (default ~/cepa-worktrees); test tests/test_cepa_run_pair_verify.py::test_deferred_check_runs_in_the_worktree_home_not_in_the_temp_dir
+    (RED before fix, cwd /var/folders/.../cepa-pair-*/tree). Gates: acceptance COMPLETE
+    (45fabbdc, .claude/acceptance/filas-fechadas-CS-10.yaml), proof PROVEN third
+    pass (6c1da9b6, docs/proof/filas-fechadas-CS-10.yaml; P5/P6/P7 killed, P8 mkdir
+    judged equivalent). Neighbor tests run here: test_cepa_run_pair_verify green,
+    test_cepa_until_run_branch green, test_cepa_until_decide_all 28 green (auditor).
+    Full build left to the supervisor. Open point 1 stays open: out of this item''s
+    scope (neighbor decide test file, no current failure).'
   sem_epic: true
   pendencias:
   - texto: O mesmo defeito do ajudante de teste existe no arquivo vizinho de testes
@@ -415,3 +424,8 @@ items:
       sobrecarregada vinha do teste mandar o Ctrl-C cedo demais, e isso foi o que
       mudou'
     commit: 5c903d5ca73c05201310d8f5d7b4539b297d2ba7
+  - texto: O build completo adiado do supervisor passa a rodar numa cópia dentro
+      da pasta de worktrees da rodada, e não mais na pasta temporária do sistema,
+      onde quatro testes do doctor falham sempre
+    commit: bb0488f832c70860046c30748a06707122f31686
+  head_commit: 6c1da9b6eb93f7fc587f6ec9eeacab954748ff48
