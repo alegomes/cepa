@@ -4266,3 +4266,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: queue-add-recusa-id-de-outra-fila
+  title: '`cepa queue add` aceita id que já existe em outra fila, e os arquivos
+    por id colidem'
+  why: 'Origem: feedback fb-20261206-1 (2026-12-06); BACKLOG.md § `cepa queue add`
+    aceita id que já existe em outra fila, e os arquivos por id colidem (ainda não
+    priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
