@@ -1,0 +1,395 @@
+From 8df251754af797f4c9f3db457b0f9b783c1695a4 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 10:19:18 -0300
+Subject: [PATCH 1/2] cepa-until: commit the run's queue marks and records at
+ the normal end (until-arvore-limpa CS-1)
+
+At the normal end of a run, after the end questions and the .review.md,
+cepa-until commits on the main clone's branch only the queue.yaml, the
+until/<run>.jsonl and the until/<run>.review.md, with git add + git commit
+--only on those paths (never --no-verify, no push). Old tests that put an
+item back with 'git checkout -- plan' now restore from before the run's commit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/bin/cepa-until               |  69 ++++++++++++++-
+ tests/test_cepa_until.py            |  37 +++++---
+ tests/test_cepa_until_clean_tree.py | 125 ++++++++++++++++++++++++++++
+ 3 files changed, 217 insertions(+), 14 deletions(-)
+ create mode 100644 tests/test_cepa_until_clean_tree.py
+
+diff --git a/common/bin/cepa-until b/common/bin/cepa-until
+index 178a370..c1f5a91 100755
+--- a/common/bin/cepa-until
++++ b/common/bin/cepa-until
+@@ -2334,6 +2334,49 @@ def cmd_land(argv):
+     return 0
+ 
+ 
++def commit_run_records(repo, paths, message):
++    """Commits, on the main clone's branch, the run's own paths that git sees as
++    changed or new (spec `until-arvore-limpa`, CS-1): the queue marks, the
++    `.jsonl` record and the `.review.md`. Before it, every run left those three
++    loose in the clone and the owner cleaned up by hand, mixed with their own
++    changes and the next run's.
++
++    Only the listed paths go in: `git add` of those paths and `git commit --only`
++    on them, so whatever else the owner has staged or modified stays as it was.
++    Never `--no-verify`. Returns (sha, None) on a commit, (None, None) when there
++    was nothing to commit, (None, reason) when git refused."""
++    root = main_root(repo)
++    rel = []
++    for path in paths:
++        if not path:
++            continue
++        try:
++            rel.append(str(Path(path).resolve().relative_to(root.resolve())))
++        except ValueError:
++            continue  # outside the clone: not this commit's business
++    if not rel:
++        return None, None
++    try:
++        st = subprocess.run(["git", "status", "--porcelain", "-z",
++                             "--untracked-files=all", "--", *rel],
++                            cwd=str(root), capture_output=True, text=True,
++                            timeout=120)
++    except (OSError, subprocess.SubprocessError) as e:
++        return None, str(e)
++    if st.returncode != 0:
++        return None, (st.stderr or "").strip() or f"git status exited {st.returncode}"
++    dirty = [entry[3:] for entry in st.stdout.split("\0") if len(entry) > 3]
++    if not dirty:
++        return None, None
++    code, output = git(["add", "--", *dirty], root)
++    if code != 0:
++        return None, output
++    code, output = git(["commit", "-q", "-m", message, "--only", "--", *dirty], root)
++    if code != 0:
++        return None, output
++    return head_of(root), None
++
++
+ def land_action(repo, tree, queue, run_id, n):
+     """The `aterrissar` action of the run's state: the run's normal end and
+     `fecha-morto` propose the same one."""
+@@ -4330,6 +4373,9 @@ def _main(argv=None):
+     run_id = now.strftime("%Y-%m-%d-%H%M")
+     ledger = ledger_dir / f"{run_id}.jsonl"
+     log = ledger_dir / f"{run_id}.log"
++    # Taken now: `data` is re-read on every round and is None when the queue turns
++    # unreadable mid-run, and the end-of-run commit still needs the path.
++    run_queue_path = data.get("path")
+ 
+     # Short header (A6): the 09/26 run opened with 15 configuration lines
+     # and absolute paths through the Insync folder taking up half a screen.
+@@ -5664,16 +5710,33 @@ def _main(argv=None):
+                                wait=ANSWER_WAIT_SEC, already_asked=asked_mid_run,
+                                interactive=False if mid_run_silent else None)
+ 
++    def commit_records(result):
++        # The run's last step (CS-1), after the end questions (which write answers
++        # into the queue through `cepa-plan answer`) and after the `.review.md`:
++        # committing earlier would leave the queue dirty again.
++        sha, error = commit_run_records(
++            repo, [run_queue_path, ledger, ledger.with_suffix(".review.md")],
++            f"until {a.queue}/{run_id}: queue marks and run records")
++        if sha:
++            print(SCREEN.c("cinza", f"   commit: {sha[:7]} on the clone's branch, "
++                                    "with the queue marks and the run records "
++                                    "(not pushed)"))
++        elif error:
++            print(f"   commit: git refused the commit of the run records "
++                  f"({error.splitlines()[-1] if error.splitlines() else error}); "
++                  "they stay in the clone without a commit")
++        return result
++
+     # The analysis spends quota: stopping on the quota and then analyzing hits the
+     # same ceiling. In those cases, and with nothing executed, it is left for by hand.
+     if a.no_analysis or items == 0:
+-        return ask_owner()
++        return commit_records(ask_owner())
+     if end_reason == "limite-de-uso":
+         print("   analysis: not run (the run stopped on the quota) — run "
+               f"`/common:until-review {short_path(ledger, repo)}` once the quota "
+               "is back")
+         log_event({"evento": "analise", "feita": False, "motivo": "cota"})
+-        return ask_owner()
++        return commit_records(ask_owner())
+     print("   analysis: running /common:until-review…")
+     review, review_error = analyze_run(repo, tree if tree.exists() else None,
+                                       ledger, a.with_permissions)
+@@ -5684,7 +5747,7 @@ def _main(argv=None):
+     else:
+         print(f"   analysis: failed ({review_error}) — run `/common:until-review "
+               f"{short_path(ledger, repo)}` by hand")
+-    return ask_owner(review)
++    return commit_records(ask_owner(review))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/tests/test_cepa_until.py b/tests/test_cepa_until.py
+index a5305cb..94278c8 100644
+--- a/tests/test_cepa_until.py
++++ b/tests/test_cepa_until.py
+@@ -157,6 +157,23 @@ def run_until(root, binv, plan, args, timeout=120, extra_env=None, repo_arg=None
+     return p, lines
+ 
+ 
++def requeue(root, *paths):
++    """Puts the queue back as it was before the runs, the way the owner returns an
++    item to the queue: restores the paths from the newest commit that is not a run's
++    own `until <queue>/<run>: ...` commit, and commits the restore. Before
++    `until-arvore-limpa` (CS-1) the run left the marks uncommitted and a plain
++    `git checkout -- <plan>` did this; now the marks are in the run's commit."""
++    log = subprocess.run(["git", "log", "--format=%H %s"], cwd=root,
++                         capture_output=True, text=True, check=True).stdout
++    before = next(line.split(" ", 1)[0] for line in log.splitlines()
++                  if not line.split(" ", 1)[1].startswith("until "))
++    subprocess.run(["git", "checkout", "-q", before, "--", *map(str, paths)],
++                   cwd=root, check=True)
++    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
++                    "commit", "-qm", "requeue", "--allow-empty", "--",
++                    *map(str, paths)], cwd=root, check=True)
++
++
+ def ledger_of(root):
+     d = Path(root) / ".claude" / "programs" / "fila" / "until"
+     events = []
+@@ -522,13 +539,14 @@ def test_previous_run_record_is_not_dirt():
+         p1, _ = run_until(root, binv, plan, ["--for", "2h"])
+         check("o primeiro run anda", p1.returncode == 0, p1.stderr[-300:])
+         # the morning: the owner lands what the run did and the queue has a pending
+-        # item again; only the run's record is left behind, as in the real clone
+-        subprocess.run(["git", "checkout", "-q", "--", str(plan)], cwd=root,
+-                       check=True)
++        # item again. Since `until-arvore-limpa` (CS-1) the `.jsonl` is in the run's
++        # commit; what is left untracked in this repo (no `.gitignore`) is the
++        # run's live state, `.estado.json`, which the next launch must not take as dirt
++        requeue(root, plan)
+         st = subprocess.run(["git", "status", "--porcelain"], cwd=root,
+                             capture_output=True, text=True).stdout
+-        check("...e deixa o registro não rastreado na árvore",
+-              "?? .claude/programs/fila/until/" in st, st)
++        check("...e deixa só o estado do run não rastreado na árvore",
++              "?? .claude/programs/fila/until/" in st and ".jsonl" not in st, st)
+         (Path(tmp) / "chamadas.jsonl").unlink(missing_ok=True)
+         p2, calls2 = run_until(root, binv, plan, ["--for", "2h"])
+         check("o run seguinte larga mesmo com o registro do anterior",
+@@ -537,8 +555,7 @@ def test_previous_run_record_is_not_dirt():
+               f"{p2.stderr[:300]}")
+ 
+         # the filter is only for the record: real dirt beside it still refuses
+-        subprocess.run(["git", "checkout", "-q", "--", str(plan)], cwd=root,
+-                       check=True)
++        requeue(root, plan)
+         (root / "lixo.txt").write_text("pendura", encoding="utf-8")
+         (Path(tmp) / "chamadas.jsonl").unlink(missing_ok=True)
+         p3, calls3 = run_until(root, binv, plan, ["--for", "2h"])
+@@ -1284,8 +1301,7 @@ def test_live_run_of_the_same_queue_refuses_the_launch():
+             alive.wait()
+         # a state that is not `rodando` does not block either
+         (Path(tmp) / "chamadas.jsonl").unlink(missing_ok=True)
+-        subprocess.run(["git", "checkout", "-q", "--", str(plan)], cwd=root,
+-                       check=True)
++        requeue(root, plan)
+         alive = _cepa_until_process()
+         try:
+             _fake_supervisor(root, "fila", alive.pid, state="esperando-dono")
+@@ -1326,8 +1342,7 @@ def test_plan_of_another_queue_dirtied_by_the_live_run_is_not_dirt():
+                   "evidence": "feito"}
+ 
+         def tries(live_pid, **changed):
+-            subprocess.run(["git", "checkout", "-q", "--", str(plan),
+-                            str(other)], cwd=root, check=True)
++            requeue(root, plan, other)
+             (Path(tmp) / "chamadas.jsonl").unlink(missing_ok=True)
+             _fake_supervisor(root, "outra", live_pid, item_list=["o1"])
+             changes(other, **changed)
+diff --git a/tests/test_cepa_until_clean_tree.py b/tests/test_cepa_until_clean_tree.py
+new file mode 100644
+index 0000000..1bd9a5b
+--- /dev/null
++++ b/tests/test_cepa_until_clean_tree.py
+@@ -0,0 +1,125 @@
++#!/usr/bin/env python3
++"""Tests of the clean-tree rule of `cepa-until` (spec `until-arvore-limpa`).
++
++Run with `python3 tests/test_cepa_until_clean_tree.py`.
++
++The spec's red test says `--for 5m`; here it is `--for 2h`, because the
++minimum reserve (45min) refuses to start an item in a 5-minute window.
++
++CS-1: a run that ends normally leaves the main clone with nothing of its own
++outside git. The queue marks, the `until/<run>.jsonl` record and the
++`until/<run>.review.md` analysis go into ONE new commit on the clone's branch,
++and that commit holds exactly those paths.
++
++The helpers (fake `claude`, scenario repo, run launcher) are the ones of
++`tests/test_cepa_until.py`, imported instead of copied.
++"""
++
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import test_cepa_until as base  # noqa: E402
++
++check = base.check
++FAILURES = base.FAILURES
++
++
++def _scenario(tmp):
++    """The scenario repo with the `.gitignore` lines the real repo has for the run's
++    raw output and live state (`.log`, `.estado.json`): the spec keeps those ignored,
++    so a test repo without them would measure files the real clone never shows."""
++    root = base.build_repo(tmp, [base.item("a1")])
++    (root / ".gitignore").write_text(
++        ".claude/programs/*/until/*.log\n"
++        ".claude/programs/*/until/*.estado.json\n"
++        ".claude/queues/*/until/*.log\n"
++        ".claude/queues/*/until/*.estado.json\n", encoding="utf-8")
++    subprocess.run(["git", "add", ".gitignore"], cwd=root, check=True)
++    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
++                    "commit", "-qm", "gitignore"], cwd=root, check=True)
++    return root
++
++
++def _git(root, *args):
++    return subprocess.run(["git", *args], cwd=root, capture_output=True,
++                          text=True).stdout
++
++
++def test_normal_end_commits_queue_record_and_review():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = _scenario(tmp)
++        # The fake marks the item done and, when called as the end analysis
++        # (`/common:until-review <ledger>`), prints a review like the real one.
++        binv = base.fake_claude(tmp, (
++            "if any('until-review' in a for a in ARGS):\n"
++            "    print('# revisão do run\\n\\nnada pendente')\n"
++            "else:\n"
++            "    marca(primeiro_pendente(), status='done')"))
++        plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
++        before = _git(root, "rev-parse", "HEAD").strip()
++        p, _calls = base.run_until(root, binv, plan,
++                                   ["--for", "2h", "--com-analise"])
++        check("CS-1: o run termina", p.returncode == 0,
++              f"saiu {p.returncode}: {p.stderr[-400:]}")
++        records = sorted((root / ".claude" / "programs" / "fila" / "until")
++                         .glob("*.jsonl"))
++        check("CS-1: o run escreveu o registro e a revisão",
++              len(records) == 1 and records[0].with_suffix(".review.md").exists(),
++              str(records))
++        st = _git(root, "status", "--porcelain", "--untracked-files=all")
++        check("CS-1: git status do clone vazio no fim do run", st == "", st)
++        head = _git(root, "rev-parse", "HEAD").strip()
++        check("CS-1: há um commit novo no topo", head != before)
++        parent = _git(root, "rev-parse", "HEAD~1").strip()
++        check("CS-1: ...um só, em cima da base", parent == before,
++              f"HEAD~1={parent} base={before}")
++        files = sorted(_git(root, "show", "--name-only", "--format=",
++                            "HEAD").split())
++        rel = ".claude/programs/fila/"
++        run_id = records[0].stem if records else "?"
++        expected = sorted([f"{rel}plan.yaml", f"{rel}until/{run_id}.jsonl",
++                           f"{rel}until/{run_id}.review.md"])
++        check("CS-1: o commit contém exatamente fila, registro e revisão",
++              files == expected, f"{files} != {expected}")
++        msg = _git(root, "log", "-1", "--format=%s")
++        check("CS-1: a mensagem segue o formato decidido",
++              msg.strip() == f"until fila/{run_id}: queue marks and run records",
++              msg)
++
++
++def test_normal_end_without_analysis_commits_what_exists():
++    """No `.review.md` (analysis off): the commit takes the queue and the record,
++    and does not fail over the missing file."""
++    with tempfile.TemporaryDirectory() as tmp:
++        root = _scenario(tmp)
++        binv = base.fake_claude(tmp, "marca(primeiro_pendente(), status='done')")
++        plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
++        p, _calls = base.run_until(root, binv, plan, ["--for", "2h"])
++        check("sem análise: o run termina", p.returncode == 0, p.stderr[-400:])
++        st = _git(root, "status", "--porcelain", "--untracked-files=all")
++        check("sem análise: git status vazio", st == "", st)
++        files = _git(root, "show", "--name-only", "--format=", "HEAD").split()
++        check("sem análise: commit com fila e registro, sem revisão",
++              len(files) == 2 and any(f.endswith("plan.yaml") for f in files)
++              and any(f.endswith(".jsonl") for f in files), str(files))
++
++
++def main():
++    print("cepa-until — árvore limpa no fim do run\n")
++    for given_name, fn in sorted(globals().items()):
++        if given_name.startswith("test_") and callable(fn):
++            print(f"{given_name}:")
++            fn()
++    print()
++    if FAILURES:
++        print(f"✗ {len(FAILURES)} falha(s): {', '.join(FAILURES)}")
++        return 1
++    print("✓ tudo verde")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+-- 
+2.56.0
+
+
+From 04c943712515fed19587ab626d680cc4e8a46eb6 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 10:21:25 -0300
+Subject: [PATCH 2/2] test cepa-until: the quota end also commits the run
+ record (until-arvore-limpa CS-1)
+
+The proof gate removed commit_records on the limite-de-uso return path and the
+CS-1 tests stayed green; this scenario goes red without it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_cepa_until_clean_tree.py | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/tests/test_cepa_until_clean_tree.py b/tests/test_cepa_until_clean_tree.py
+index 1bd9a5b..872100f 100644
+--- a/tests/test_cepa_until_clean_tree.py
++++ b/tests/test_cepa_until_clean_tree.py
+@@ -107,6 +107,31 @@ def test_normal_end_without_analysis_commits_what_exists():
+               and any(f.endswith(".jsonl") for f in files), str(files))
+ 
+ 
++def test_quota_end_also_commits_the_record():
++    """The run that stops on the account's usage ceiling (`limite-de-uso`) skips
++    the analysis and ends through its own return path: that path commits too.
++    The proof of 2026-11-14 removed the commit on this path and every other
++    test stayed green. `--com-analise` is what reaches the path: with analysis
++    off, the run returns before the quota branch."""
++    with tempfile.TemporaryDirectory() as tmp:
++        root = _scenario(tmp)
++        binv = base.fake_claude(tmp, f"print({base.FAR_LIMIT!r})\nsys.exit(1)")
++        plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
++        before = _git(root, "rev-parse", "HEAD").strip()
++        p, _calls = base.run_until(root, binv, plan,
++                                   ["--for", "2h", "--com-analise"])
++        end = [e for e in base.ledger_of(root) if e.get("evento") == "run_end"]
++        check("cota: o run termina por limite-de-uso",
++              end and end[0].get("motivo") == "limite-de-uso", str(end))
++        st = _git(root, "status", "--porcelain", "--untracked-files=all")
++        check("cota: git status do clone vazio", st == "", st)
++        check("cota: um commit novo sobre a base",
++              _git(root, "rev-parse", "HEAD~1").strip() == before)
++        files = _git(root, "show", "--name-only", "--format=", "HEAD").split()
++        check("cota: o commit leva o registro do run",
++              any(f.endswith(".jsonl") for f in files), str(files))
++
++
+ def main():
+     print("cepa-until — árvore limpa no fim do run\n")
+     for given_name, fn in sorted(globals().items()):
+-- 
+2.56.0
+

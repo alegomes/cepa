@@ -1,0 +1,368 @@
+From a5efa6476e665b2a9323d109000f257ea5d31290 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 14:24:50 -0300
+Subject: [PATCH 1/3] test cepa-until: a refused run commit warns with the
+ reason and the exact command, on screen and in the .review.md
+ (until-arvore-limpa CS-5)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_cepa_until_clean_tree.py | 106 ++++++++++++++++++++++++++++
+ 1 file changed, 106 insertions(+)
+
+diff --git a/tests/test_cepa_until_clean_tree.py b/tests/test_cepa_until_clean_tree.py
+index 6a6a3b1..1d12e57 100644
+--- a/tests/test_cepa_until_clean_tree.py
++++ b/tests/test_cepa_until_clean_tree.py
+@@ -225,6 +225,112 @@ def test_failing_pre_commit_hook_is_respected():
+               (p.stdout + p.stderr)[-600:])
+ 
+ 
++# ── CS-5: git refuses the commit: the run warns with the reason and the command ─
++
++def _git_spy(tmp):
++    """A `git` first on PATH that logs each call's argv and runs the real git, so
++    the test sees every flag the run handed to git (`--no-verify` included)."""
++    import shutil
++    real = shutil.which("git")
++    spy_dir = Path(tmp) / "espiao-git"
++    spy_dir.mkdir()
++    log = Path(tmp) / "git-chamadas.txt"
++    spy = spy_dir / "git"
++    spy.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\nexec {real} \"$@\"\n",
++                   encoding="utf-8")
++    spy.chmod(0o755)
++    return spy_dir, log
++
++
++def _cs5_run(tmp, hook_body):
++    """One run with analysis on (so a `.review.md` exists) and, when `hook_body`
++    is set, a pre-commit hook with that body. Returns (root, process, git log,
++    HEAD before the run)."""
++    import os
++    root = _scenario(tmp)
++    if hook_body is not None:
++        hook = root / ".git" / "hooks" / "pre-commit"
++        hook.write_text(hook_body, encoding="utf-8")
++        hook.chmod(0o755)
++    binv = base.fake_claude(tmp, (
++        "if any('until-review' in a for a in ARGS):\n"
++        "    print('# revisão do run\\n\\nnada pendente')\n"
++        "else:\n"
++        "    marca(primeiro_pendente(), status='done')"))
++    spy_dir, log = _git_spy(tmp)
++    plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
++    before = _git(root, "rev-parse", "HEAD").strip()
++    p, _calls = base.run_until(root, binv, plan, ["--for", "2h", "--com-analise"],
++                               extra_env={"PATH": f"{spy_dir}:{os.environ['PATH']}"})
++    return root, p, log, before
++
++
++def _cs5_checks(label, tmp, hook_body, reason):
++    with tempfile.TemporaryDirectory() as tmp_ok:
++        _r, p_ok, _l, _b = _cs5_run(tmp_ok, None)
++    root, p, log, before = _cs5_run(tmp, hook_body)
++    out = p.stdout + p.stderr
++    check(f"CS-5 {label}: o código de saída é o mesmo do run sem o hook",
++          p.returncode == p_ok.returncode, f"{p.returncode} != {p_ok.returncode}")
++    check(f"CS-5 {label}: nenhum commit novo",
++          _git(root, "rev-parse", "HEAD").strip() == before)
++    calls = log.read_text(encoding="utf-8") if log.exists() else ""
++    check(f"CS-5 {label}: o run chamou git commit pelo espião", "commit" in calls,
++          calls[-400:])
++    check(f"CS-5 {label}: nenhuma chamada a git traz --no-verify",
++          "--no-verify" not in calls,
++          [l for l in calls.splitlines() if "--no-verify" in l])
++    reason_lines = [l for l in out.splitlines() if "git refused" in l]
++    check(f"CS-5 {label}: a tela final traz a linha do motivo",
++          any(reason in l for l in reason_lines), out[-800:])
++    marker = "to commit by hand: "
++    cmds = [l.split(marker, 1)[1].strip() for l in out.splitlines() if marker in l]
++    check(f"CS-5 {label}: a tela final traz o comando para o dono",
++          len(cmds) == 1 and "git" in cmds[0] and " commit " in cmds[0], out[-800:])
++    reviews = sorted((root / ".claude" / "programs" / "fila" / "until")
++                     .glob("*.review.md"))
++    text = reviews[0].read_text(encoding="utf-8") if reviews else ""
++    check(f"CS-5 {label}: o .review.md mantém a análise",
++          "nada pendente" in text, text[:300])
++    check(f"CS-5 {label}: o .review.md traz o motivo", reason in text, text[-600:])
++    check(f"CS-5 {label}: o .review.md traz o mesmo comando",
++          bool(cmds) and cmds[0] in text, text[-600:])
++    check(f"CS-5 {label}: o comando não traz --no-verify",
++          bool(cmds) and "--no-verify" not in cmds[0], cmds)
++    if not cmds:
++        return
++    # The command is exact: once the owner deals with the hook, running it as
++    # printed, from anywhere, leaves the clone clean with one commit of the run.
++    (root / ".git" / "hooks" / "pre-commit").unlink()
++    r = subprocess.run(["sh", "-c", cmds[0]], cwd=tmp, capture_output=True,
++                       text=True)
++    check(f"CS-5 {label}: o comando roda como impresso", r.returncode == 0,
++          r.stdout + r.stderr)
++    st = _git(root, "status", "--porcelain", "--untracked-files=all")
++    check(f"CS-5 {label}: depois do comando, git status vazio", st == "", st)
++    check(f"CS-5 {label}: ...com um commit só, sobre a base",
++          _git(root, "rev-parse", "HEAD~1").strip() == before)
++    files = sorted(_git(root, "show", "--name-only", "--format=", "HEAD").split())
++    check(f"CS-5 {label}: ...que leva fila, registro e revisão",
++          len(files) == 3 and any(f.endswith("plan.yaml") for f in files)
++          and any(f.endswith(".jsonl") for f in files)
++          and any(f.endswith(".review.md") for f in files), files)
++
++
++def test_cs5_refusing_hook_with_a_message():
++    with tempfile.TemporaryDirectory() as tmp:
++        _cs5_checks("hook com mensagem", tmp,
++                    "#!/bin/sh\necho 'lint: 3 erros em fila' >&2\nexit 1\n",
++                    "lint: 3 erros em fila")
++
++
++def test_cs5_silent_refusing_hook_still_warns():
++    """A hook that exits 1 without printing: git says nothing, and before CS-5 the
++    run said nothing either (`elif error` on an empty string)."""
++    with tempfile.TemporaryDirectory() as tmp:
++        _cs5_checks("hook mudo", tmp, "#!/bin/sh\nexit 1\n", "exited 1")
++
++
+ # ── CS-3: Ctrl+C and SIGTERM also end with the commit ───────────────────────
+ 
+ # The fake `claude` for CS-3: a1 is worked and closed like in a normal run; a2
+-- 
+2.56.0
+
+
+From bd96753f76fd96dd5cc1808b28a515e1b5f34f81 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 14:35:24 -0300
+Subject: [PATCH 2/3] cepa-until: a refused run commit prints the reason and
+ the exact owner command, and writes both into the .review.md, without forcing
+ (until-arvore-limpa CS-5)
+
+A hook that exits 1 silently used to leave the run silent too: git's output was
+empty and the caller's `elif error` skipped the warning.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/bin/cepa-until | 77 ++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 69 insertions(+), 8 deletions(-)
+
+diff --git a/common/bin/cepa-until b/common/bin/cepa-until
+index bfb8c43..7ed2860 100755
+--- a/common/bin/cepa-until
++++ b/common/bin/cepa-until
+@@ -2370,13 +2370,63 @@ def commit_run_records(repo, paths, message):
+         return None, None
+     code, output = git(["add", "--", *dirty], root)
+     if code != 0:
+-        return None, output
++        return None, output or f"`git add` exited {code} with no message"
+     code, output = git(["commit", "-q", "-m", message, "--only", "--", *dirty], root)
+     if code != 0:
+-        return None, output
++        # A hook that exits 1 without printing leaves git silent too: without
++        # this text the caller's `elif error` saw "" and the run said nothing.
++        return None, output or (f"`git commit` exited {code} with no message "
++                                "(a pre-commit or commit-msg hook refused?)")
+     return head_of(root), None
+ 
+ 
++def refusal_reason(error):
++    """The line of git's refusal that names the cause: the last non-empty one
++    (a hook prints its own lines before git's)."""
++    lines = [l.strip() for l in str(error).splitlines() if l.strip()]
++    return lines[-1] if lines else str(error)
++
++
++def owner_commit_command(repo, paths, message):
++    """The exact command the owner runs to make, by hand, the commit git refused
++    (spec `until-arvore-limpa`, CS-5): the same `git add` + `git commit --only`
++    over the same paths and with the same message as `commit_run_records`, with
++    `-C <clone>` so it works from any directory. Never `--no-verify`: the hook
++    that refused is the owner's to deal with, not the harness's to skip."""
++    root = main_root(repo)
++    rel = []
++    for path in paths:
++        if not path:
++            continue
++        try:
++            rel.append(str(Path(path).resolve().relative_to(root.resolve())))
++        except ValueError:
++            continue
++    quoted = " ".join(shlex.quote(r) for r in rel)
++    clone = shlex.quote(str(root))
++    return (f"git -C {clone} add -- {quoted} && git -C {clone} commit "
++            f"-m {shlex.quote(message)} --only -- {quoted}")
++
++
++def note_refused_commit(review, reason, command):
++    """Appends to the run's `.review.md` (creating it when the analysis did not
++    run) the git refusal and the command for the owner (CS-5). The review is the
++    file the owner opens after the run; the screen may already be gone. The
++    note goes at the end, after the `cepa-decisoes` block, which is found by
++    search and not by position."""
++    note = ("\n\n## The run's commit was refused by git\n\n"
++            f"Reason: {reason}\n\n"
++            "The queue marks and the run records stay in the clone without a "
++            "commit. Once the cause is dealt with, commit them with:\n\n"
++            f"```sh\n{command}\n```\n")
++    try:
++        previous = review.read_text(encoding="utf-8") if review.exists() else ""
++        review.write_text(previous.rstrip("\n") + note if previous else note.lstrip("\n"),
++                          encoding="utf-8")
++    except OSError:
++        pass
++
++
+ # A run's own paths in the main clone, in both layouts: the queue file and the
+ # `until/<run>.jsonl` / `until/<run>.review.md` records. Group 1 or 3 is the queue
+ # name; group 2 or 4 is set when the path is a run record (not the queue file).
+@@ -4442,9 +4492,12 @@ def _main(argv=None):
+                              "caminhos": all_paths}
+             elif error:
+                 print(f"cepa-until: git refused the commit that collects the loose "
+-                      f"records of dead runs ({names}): "
+-                      f"{error.splitlines()[-1] if error.splitlines() else error}",
++                      f"records of dead runs ({names}): {refusal_reason(error)}",
+                       file=sys.stderr)
++                print("cepa-until: to commit by hand: " + owner_commit_command(
++                    repo, [root / p for p in all_paths],
++                    f"until: collect records of dead runs ({names})"),
++                    file=sys.stderr)
+ 
+     dirt = dirty_tree(repo, live_run_ok=True)
+     if a.dry and collected:
+@@ -4786,10 +4839,11 @@ def _main(argv=None):
+                 saved[sig] = signal.signal(sig, signal.SIG_IGN)
+             except Exception:  # noqa: BLE001
+                 pass
++        review_path = ledger.with_suffix(".review.md")
++        message = f"until {a.queue}/{run_id}: queue marks and run records"
+         try:
+             sha, error = commit_run_records(
+-                repo, [run_queue_path, ledger, ledger.with_suffix(".review.md")],
+-                f"until {a.queue}/{run_id}: queue marks and run records")
++                repo, [run_queue_path, ledger, review_path], message)
+         finally:
+             for sig, handler in saved.items():
+                 signal.signal(sig, handler)
+@@ -4798,9 +4852,16 @@ def _main(argv=None):
+                                     "with the queue marks and the run records "
+                                     "(not pushed)"))
+         elif error:
++            # CS-5: no forcing (never `--no-verify`) and no change to the run's
++            # exit code; the reason and the exact command go on screen and into
++            # the `.review.md`, which joins the command's paths once written.
++            reason = refusal_reason(error)
++            command = owner_commit_command(
++                repo, [run_queue_path, ledger, review_path], message)
++            note_refused_commit(review_path, reason, command)
+             print(f"   commit: git refused the commit of the run records "
+-                  f"({error.splitlines()[-1] if error.splitlines() else error}); "
+-                  "they stay in the clone without a commit")
++                  f"({reason}); they stay in the clone without a commit")
++            print(f"   to commit by hand: {command}")
+ 
+     def interrupt(signum, _frame):
+         name = signal.Signals(signum).name
+-- 
+2.56.0
+
+
+From fb7a1de65b97c04fc18ada0d5d9e203cdbc0296f Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 14:40:41 -0300
+Subject: [PATCH 3/3] proof/acceptance until-arvore-limpa CS-5: PROVEN at
+ bd96753, COMPLETE
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../acceptance/until-arvore-limpa-CS-5.yaml   | 19 +++++++
+ docs/proof/until-arvore-limpa-CS-5.yaml       | 50 +++++++++++++++++++
+ 2 files changed, 69 insertions(+)
+ create mode 100644 .claude/acceptance/until-arvore-limpa-CS-5.yaml
+ create mode 100644 docs/proof/until-arvore-limpa-CS-5.yaml
+
+diff --git a/.claude/acceptance/until-arvore-limpa-CS-5.yaml b/.claude/acceptance/until-arvore-limpa-CS-5.yaml
+new file mode 100644
+index 0000000..0ac9b62
+--- /dev/null
++++ b/.claude/acceptance/until-arvore-limpa-CS-5.yaml
+@@ -0,0 +1,19 @@
++key: until-arvore-limpa-CS-5
++status: complete
++diff_range: 901136c..bd96753
++criteria:
++  - id: CS-5
++    text: "Se o git recusar o commit, o run avisa com o motivo e o comando, sem forcar. Red test: com um hook pre-commit que sai com 1 no repo de teste, o run termina com o codigo de saida que teria sem o hook, a tela final e o .review.md trazem a linha do motivo e o comando git commit exato para o dono, nenhum commit novo e criado e nenhuma chamada a git traz --no-verify."
++    altitude: cli
++    surface: "processo real de common/bin/cepa-until <fila> --com-analise em repo git de teste com .git/hooks/pre-commit recusando (exit 1); asserts em returncode (comparado a run sem hook), stdout/stderr, .review.md, HEAD, log de um git espiao no PATH"
++    test: "tests/test_cepa_until_clean_tree.py::test_cs5_refusing_hook_with_a_message e ::test_cs5_silent_refusing_hook_still_warns"
++    layer: "subprocess real de cepa-until, claude falso, git espiao (registra argv e delega ao git real), repo temporario"
++    evidence: verified
++    run: "python3 tests/test_cepa_until_clean_tree.py -> '✓ tudo verde'; 28 linhas 'ok' de CS-5 (14 por cenario: hook com mensagem e hook mudo), nenhuma falha. Primeiro plano."
++    status: complete
++    notes:
++      - "Cobre cada clausula: exit code igual ao do run sem hook; HEAD inalterado; espiao prova que git commit foi chamado e que nenhuma chamada traz --no-verify; tela traz a linha 'git refused ... <motivo>' e 'to commit by hand: <cmd>'; .review.md mantem a analise e traz motivo e o mesmo comando; o comando impresso, executado depois de remover o hook, deixa git status vazio com um commit so."
++      - "P6 (spec): 'nao forca e avisa: motivo e comando exato na tela final e no .review.md, nunca --no-verify, o resultado do run continua valendo' coberto pelos mesmos testes. Ressalva: o '--no-verify' que o harness de teste passa e flag do proprio cepa-until, nao do git; o espiao so ve chamadas a git."
++      - "Fora do alcance dos testes: o aviso de recusa na recolha da largada (CS-4, print em stderr com owner_commit_command) nao tem teste de hook recusando; o criterio CS-5 literal trata do commit do fim do run, e o ramo da recolha so reutiliza as mesmas funcoes."
++      - "Nao rodei a suite inteira (tests/run-all.sh), por instrucao; so o script do arquivo."
++gap: []
+diff --git a/docs/proof/until-arvore-limpa-CS-5.yaml b/docs/proof/until-arvore-limpa-CS-5.yaml
+new file mode 100644
+index 0000000..e2b86eb
+--- /dev/null
++++ b/docs/proof/until-arvore-limpa-CS-5.yaml
+@@ -0,0 +1,50 @@
++schema_version: 2
++card: until-arvore-limpa-CS-5
++verdict: proven               # proven | unproven | needs-human
++reviewed_at: 2026-11-14T14:50:00-03:00
++base_commit: 901136c
++head_commit: bd96753
++issue_type: Task
++scope:
++  base_commit_resolved: true
++  changed_classes:
++    - class: "common/bin/cepa-until :: commit_run_records, refusal_reason, owner_commit_command, note_refused_commit, commit_run_end refusal branch"
++      module: common
++      external_observable: true     # screen, .review.md, exit code and git history of the clone after the cli run (surface: cli)
++      substituted_by_double: null   # tests run the real cepa-until as a subprocess against a real temp git repo with a real pre-commit hook; only `claude` is faked (far boundary); git is wrapped by a pass-through spy that logs argv and execs the real git
++    - class: "common/bin/cepa-until :: CS-4 collect refusal branch (prints the owner command)"
++      module: common
++      external_observable: true
++      substituted_by_double: null
++    - class: "tests/test_cepa_until_clean_tree.py (a5efa64: test_cs5_*)"
++      module: tests
++      external_observable: false
++      substituted_by_double: null
++levels:
++  l3_load_bearing:
++    technique: perturbation
++    pit:
++      status: n/a               # Python repo, no PIT
++      results: []
++    perturbation:
++      status: pass
++      run: "throwaway worktree /tmp/proof-cs5-x at bd96753 (removed at the end). Green first: 28 `ok` lines from the two test_cs5_* functions, FAILURES: [] (full `python3 tests/test_cepa_until_clean_tree.py` -> 'tudo verde'). Each perturbation applied by sed to common/bin/cepa-until, test_cs5_* run, file restored with `git checkout`."
++      results:
++        - "P1 note_refused_commit call removed (.review.md gets no reason/command) -> RED: 4 failures ('.review.md traz o motivo' and 'traz o mesmo comando', both hooks)"
++        - "P2 screen line 'to commit by hand: <cmd>' removed -> RED: 6 failures (screen command, .review.md same command, command free of --no-verify, both hooks)"
++        - "P3 `--no-verify` added to the `git commit` argv in commit_run_records -> RED: both hooks fail 'nenhum commit novo', 'nenhuma chamada a git traz --no-verify', reason line, screen command, .review.md checks. (The whole-file run aborts earlier in CS-3 with ProcessLookupError, so this was measured on the test_cs5_* functions alone.)"
++        - "P4 silent-hook fallback text removed (commit_run_records returns '' when git is silent) -> RED: 5 failures, all 'hook mudo' (screen reason, screen command, .review.md reason/command, no --no-verify in command). The 'hook com mensagem' test stays green, as it should: it does not reach the fallback."
++        - "P5 run exits 9 after printing the owner command (exit code differs from the no-hook run) -> RED: 'o código de saída é o mesmo do run sem o hook' 9 != 0, plus dependent checks"
++        - "Two earlier attempts at P4 produced a SyntaxError in the perturbed file (bad sed); discarded as invalid perturbations, redone cleanly. Not counted as evidence."
++        - "Not perturbed: owner_commit_command path/quoting (covered by the test that runs the printed command via sh -c from another cwd, then asserts empty git status, one commit over base, three files) and the `git add` fallback message (no test refuses `git add`; message text is not part of the CS-5 criterion)."
++  l2_coverage:
++    status: pass
++    uncovered_lines: []
++    run: "no coverage tool wired; each changed CS-5 line that the criterion names (reason on screen, command on screen, both in .review.md, no --no-verify, silent-hook fallback, exit code unchanged) was perturbed and turned test_cs5_* RED (P1-P5). Uncovered and outside the criterion: the CS-4 collect-refusal print (see routing_reason)."
++  l4_adversarial_input:
++    status: n/a
++    reason: "the diff only formats and prints a refusal message and appends it to the run's own .review.md; it parses no input from outside and no changed class is in an input-bearing module"
++    findings: []
++  bugfix_regression_red_at_base:
++    status: n/a
++routing_reason: "CS-5 criterion (hook exits 1: same exit code as without the hook, reason and exact `git commit` command on the final screen and in the .review.md, no new commit, no --no-verify in any git call) is load-bearing at the cli surface: each element turned test_cs5_* RED when broken, and the printed command is executed by the test as printed and leaves a clean tree with one commit. Non-vacuity: the hook-with-message and silent-hook scenarios really refuse the commit (HEAD unchanged, spy log shows `commit` was called). Gap noted, does not block: the CS-4 collect-refusal line (`cepa-until: to commit by hand: ...` on stderr in the launch path, bd96753 hunk near l.4492) has no test. CS-5 is about the run's own commit, so it is outside this criterion; the same helper (owner_commit_command) is exercised by the CS-5 tests, so the risk is only that the print itself is dropped or mis-formatted in that branch. The supervisor still runs the full build."
+-- 
+2.56.0
+

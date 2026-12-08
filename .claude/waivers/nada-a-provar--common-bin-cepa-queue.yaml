@@ -1,4 +1,3 @@
-status: proposta
 motivo: nada-a-provar
 escopo: common/bin/cepa-queue
 razao: 'L2 (cobertura) e L4 (entradas hostis) no item CS-1 da fila reforma-de-nomes:
@@ -9,10 +8,12 @@ razao: 'L2 (cobertura) e L4 (entradas hostis) no item CS-1 da fila reforma-de-no
   2026-11-10 para o caminho antigo.'
 revisit_trigger: quando o repo ganhar ferramenta de cobertura para Python ou o cepa-queue
   passar a rodar fora do terminal do dono
-autor: null
+autor: alegomes
 proposto_por: drain-plan (orquestrador), a pedido do proof-reviewer
 proposto_em: '2026-11-24'
 pergunta: Aceito a dispensa de cobertura e entradas hostis para common/bin/cepa-queue,
   que é o cepa-plan renomeado e já tinha essa dispensa no nome antigo?
 fila: reforma-de-nomes
 item: CS-1
+criado_em: '2026-12-08'
+resposta_do_dono: 'sim: o arquivo é o cepa-plan renomeado, que já tinha a mesma dispensa'

@@ -1,0 +1,597 @@
+From f816e707ff22df831c6f0c0e20863bc8aa9a454b Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Wed, 25 Nov 2026 05:24:26 -0300
+Subject: [PATCH 1/2] The old CLI aliases cepa intencao and cepa modos are
+ gone; the refusal names the new command (CS-4)
+
+The two alias scripts are deleted, the launcher refuses both (exit 2, also
+through cepa help <old>), and the dead alias listing in the help is removed.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ README.md                               |   2 +-
+ common/bin/cepa                         |  17 ++--
+ common/bin/cepa-intencao                |   4 -
+ common/bin/cepa-modos                   |   4 -
+ common/hooks/_clihelp.py                |   9 +-
+ docs/cepa-cli.md                        |   4 +-
+ tests/test_cepa_chaining.py             |   2 +-
+ tests/test_cepa_cli_old_aliases_gone.py | 116 ++++++++++++++++++++++++
+ tests/test_cepa_intent.py               |  15 +--
+ tests/test_intent_telemetry.py          |   6 +-
+ tests/test_modes_single_source.py       |  13 +--
+ tests/test_session_intent_contract.py   |  12 +--
+ tests/test_whereami_intent.py           |   6 +-
+ 13 files changed, 149 insertions(+), 61 deletions(-)
+ delete mode 100755 common/bin/cepa-intencao
+ delete mode 100755 common/bin/cepa-modos
+ create mode 100644 tests/test_cepa_cli_old_aliases_gone.py
+
+diff --git a/README.md b/README.md
+index b3825e4..b72a071 100644
+--- a/README.md
++++ b/README.md
+@@ -71,7 +71,7 @@ Demands wait in **inboxes** before they get an order: `BACKLOG.md`, the feedback
+ Nothing runs from an inbox. `/common:queue` turns what is there into items.
+ 
+ The old slash-command names are gone (the commands are now `/common:queue`, `/common:queue-status`,
+-`/common:modes`); the CLI aliases `cepa-intencao` and `cepa-modos` still run `cepa-intent` and `cepa-modes` until they go. The
++`/common:modes`); the CLI aliases `cepa intencao` and `cepa modos` are gone too: they are refused with a line naming `cepa intent` and `cepa modes`. The
+ `parallel-waves` queues of `maestro` are frozen since 2026-10-08 and archived in
+ `.claude/programs/archive/`.
+ 
+diff --git a/common/bin/cepa b/common/bin/cepa
+index 4183b36..a5d8d5a 100755
+--- a/common/bin/cepa
++++ b/common/bin/cepa
+@@ -125,12 +125,6 @@ show_help() {
+     # Line 2 of a python script is `"""cepa-x — summary`; shell scripts
+     # carry `# cepa-x — summary`. Anything else prints just the name.
+     _desc=$(sed -n 2p "$_s" | sed -e 's/^"""//' -e 's/^# *//' -e "s/^cepa-$_name *[—-]* *//")
+-    case "$_desc" in
+-      *"Deprecated alias: renamed to cepa-"*)
+-        _target=$(printf '%s' "$_desc" | sed -e 's/.*renamed to cepa-//' -e 's/[^a-z0-9-].*//')
+-        _desc="(old alias of $_target)" ;;
+-      *"Deprecated alias"*|*"alias"*) _desc="(old alias) $_desc" ;;
+-    esac
+     printf '  %-14s %s\n' "$_name" "$_desc"
+   done
+   echo ""
+@@ -168,8 +162,9 @@ nearest_subcommand() {
+ }
+ 
+ # `cepa plan` became `cepa queue`, `cepa until` became `cepa run` and
+-# `cepa until-digest` became `cepa run digest` (2026-11-24). Refused with the new
+-# name before any dispatch, so nothing runs. (`common/bin/cepa-plan`, `cepa-until`
++# `cepa until-digest` became `cepa run digest`, and the aliases `cepa intencao` and
++# `cepa modos` went away in favour of `cepa intent` and `cepa modes` (2026-11-24).
++# Refused with the new name before any dispatch, so nothing runs. (`common/bin/cepa-plan`, `cepa-until`
+ # and `cepa-until-digest` still exist as transition shims for runs in flight; they
+ # are not commands and are skipped everywhere above and below.)
+ if [ $# -ge 1 ]; then
+@@ -189,6 +184,12 @@ if [ $# -ge 1 ]; then
+     until-digest)
+       printf '✗ cepa: until-digest is now run digest (run: cepa run digest ...)\n' >&2
+       exit 2 ;;
++    intencao)
++      printf '✗ cepa: intencao is now intent (run: cepa intent ...)\n' >&2
++      exit 2 ;;
++    modos)
++      printf '✗ cepa: modos is now modes (run: cepa modes ...)\n' >&2
++      exit 2 ;;
+   esac
+ fi
+ 
+diff --git a/common/bin/cepa-intencao b/common/bin/cepa-intencao
+deleted file mode 100755
+index 7d8deb8..0000000
+--- a/common/bin/cepa-intencao
++++ /dev/null
+@@ -1,4 +0,0 @@
+-#!/usr/bin/env python3
+-# Deprecated alias: renamed to cepa-intent. Python (not sh) so both `cepa-intencao ...` and `python3 cepa-intencao ...` keep working.
+-import os, sys; d = os.path.dirname(os.path.realpath(__file__))
+-os.execv(sys.executable, [sys.executable, os.path.join(d, "cepa-intent"), *sys.argv[1:]])
+diff --git a/common/bin/cepa-modos b/common/bin/cepa-modos
+deleted file mode 100755
+index 6329f09..0000000
+--- a/common/bin/cepa-modos
++++ /dev/null
+@@ -1,4 +0,0 @@
+-#!/usr/bin/env python3
+-# Deprecated alias: renamed to cepa-modes. Python (not sh) so both `cepa-modos ...` and `python3 cepa-modos ...` keep working.
+-import os, sys; d = os.path.dirname(os.path.realpath(__file__))
+-os.execv(sys.executable, [sys.executable, os.path.join(d, "cepa-modes"), *sys.argv[1:]])
+diff --git a/common/hooks/_clihelp.py b/common/hooks/_clihelp.py
+index 2020ebc..07b7ea2 100644
+--- a/common/hooks/_clihelp.py
++++ b/common/hooks/_clihelp.py
+@@ -339,7 +339,7 @@ def launcher_help(bin_dir):
+     """`cepa help`: the launcher's own help, in the same layout. The list of
+     subcommands is the `cepa-*` scripts next to the launcher, each described
+     by its first docstring line."""
+-    commands, old = [], []
++    commands = []
+     for name in sorted(os.listdir(bin_dir)):
+         path = os.path.join(bin_dir, name)
+         if not name.startswith("cepa-") or not os.access(path, os.X_OK):
+@@ -355,10 +355,6 @@ def launcher_help(bin_dir):
+             line = ""
+         desc = re.sub(r'^("""|#)\s*', "", line.strip())
+         desc = re.sub(rf"^cepa-{re.escape(sub)}\s*[—-]+\s*", "", desc)
+-        m = re.search(r"renamed to cepa-([\w-]+)", desc)
+-        if m:
+-            old.append(f"{sub} (= {m.group(1)})")
+-            continue
+         commands.append((sub, desc.rstrip(".")))
+ 
+     ap = Parser(
+@@ -415,9 +411,6 @@ def launcher_help(bin_dir):
+                     help="REPLACES the whole system prompt (use only with a prompt "
+                          "that stands on its own)")
+     text = ap.render(_screen(sys.stdout))
+-    if old:
+-        text += _screen(sys.stdout).c(
+-            "cinza", "Old subcommand names still work: " + ", ".join(old) + ".") + "\n"
+     sys.stdout.write(text)
+ 
+ 
+diff --git a/docs/cepa-cli.md b/docs/cepa-cli.md
+index c6bf6ed..d239ad4 100644
+--- a/docs/cepa-cli.md
++++ b/docs/cepa-cli.md
+@@ -53,8 +53,8 @@ silent preflight: nothing is printed unless something needs you.
+ | Find a repo's registry files before planning waves | `cepa hotspots <repo>` |
+ | Measure test coverage of a conversational command | `cepa promptcov <cmd.md> <test.py>` |
+ 
+-`cepa intencao` and `cepa modos` are the old names of `intent` and `modes`;
+-they still work and are listed as aliases.
++`cepa intencao` and `cepa modos` (the old names of `intent` and `modes`) are
++refused with exit 2 and a line that names the new command.
+ 
+ ## Conventions shared by every script
+ 
+diff --git a/tests/test_cepa_chaining.py b/tests/test_cepa_chaining.py
+index f87fbaa..a86af02 100644
+--- a/tests/test_cepa_chaining.py
++++ b/tests/test_cepa_chaining.py
+@@ -22,7 +22,7 @@ Contracts guarded here:
+   - CEPA_ENCADEAR=off: only once, the file stays;
+   - invalid file (missing repo): only once, the file stays, and cepa says so;
+   - with `intencao` in the file, the next session is born with it (purpose,
+-    goal and plan written for it, step 1, via cepa-intencao); without `intencao`,
++    goal and plan written for it, step 1, via cepa-intent); without `intencao`,
+     it is born without intent, because the brief talks about the session that left; invalid
+     `intencao` warns and the session opens without it; previous intent goes to the
+     history; failure to write warns and the session opens; without `--proposito`, nothing;
+diff --git a/tests/test_cepa_cli_old_aliases_gone.py b/tests/test_cepa_cli_old_aliases_gone.py
+new file mode 100644
+index 0000000..8c6f2ac
+--- /dev/null
++++ b/tests/test_cepa_cli_old_aliases_gone.py
+@@ -0,0 +1,116 @@
++#!/usr/bin/env python3
++"""CS-4 of docs/spec/reforma-de-nomes-dos-comandos.md: the CLI aliases `cepa
++intencao` and `cepa modos` are gone. Each is refused with exit 2 and a line that
++names the new command, and the files `common/bin/cepa-intencao` and
++`common/bin/cepa-modos` no longer exist. `cepa help` no longer has an "Old
++subcommand names" line and does not list the two names.
++
++Everything goes through the real `cepa` launcher as a subprocess.
++
++Run with `python3 -m pytest tests/test_cepa_cli_old_aliases_gone.py -q` or
++`python3 tests/test_cepa_cli_old_aliases_gone.py`.
++"""
++import os
++import shutil
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++REPO = Path(__file__).resolve().parent.parent
++BIN = REPO / "common" / "bin"
++CEPA = BIN / "cepa"
++
++OLD = {"intencao": "intent", "modos": "modes"}
++
++
++def _run(argv, cwd):
++    env = dict(os.environ)
++    env["CEPA_PREFLIGHT"] = "off"
++    env["NO_COLOR"] = "1"
++    return subprocess.run([str(a) for a in argv], capture_output=True, text=True,
++                          cwd=str(cwd), env=env, timeout=120)
++
++
++def _refused(argv, old, new):
++    with tempfile.TemporaryDirectory() as base:
++        subprocess.run(["git", "-C", base, "init", "-q"], check=True)
++        r = _run(argv, base)
++        assert r.returncode == 2, (argv, r.returncode, r.stdout, r.stderr)
++        assert f"{old} is now {new}" in r.stderr, r.stderr
++        assert f"cepa {new}" in r.stderr, r.stderr
++        assert "did you mean" not in r.stderr, r.stderr
++        assert r.stdout == "", r.stdout  # the new command did not run
++        assert not (Path(base) / ".claude").exists()  # and wrote nothing
++
++
++def test_intencao_is_refused_with_the_new_name():
++    _refused([CEPA, "intencao", "estado"], "intencao", "intent")
++
++
++def test_modos_is_refused_with_the_new_name():
++    _refused([CEPA, "modos", "--purposes"], "modos", "modes")
++
++
++def test_refusal_without_arguments_and_with_flags():
++    _refused([CEPA, "intencao"], "intencao", "intent")
++    _refused([CEPA, "modos", "--menu", "discovery"], "modos", "modes")
++
++
++def test_refusal_through_help_and_upper_case():
++    for old, new in OLD.items():
++        _refused([CEPA, "help", old], old, new)
++        _refused([CEPA, "--help", old], old, new)
++        _refused([CEPA, old.upper(), "x"], old, new)
++        _refused([CEPA, "help", old.upper()], old, new)
++
++
++def test_the_new_names_still_work():
++    with tempfile.TemporaryDirectory() as base:
++        subprocess.run(["git", "-C", base, "init", "-q"], check=True)
++        for new in OLD.values():
++            r = _run([CEPA, new, "--help"], base)
++            assert r.returncode == 0, (new, r.stdout, r.stderr)
++            assert "is now" not in r.stderr, r.stderr
++
++
++def test_the_alias_files_do_not_exist():
++    for old in OLD:
++        assert not (BIN / f"cepa-{old}").exists(), old
++
++
++def _words(out):
++    return [ln.split()[0] for ln in out.splitlines() if ln.startswith("  ") and ln.split()]
++
++
++def test_help_has_no_old_names_line_and_does_not_list_them():
++    with tempfile.TemporaryDirectory() as base:
++        r = _run([CEPA, "help"], base)
++        assert r.returncode == 0, r.stderr
++        assert "Old subcommand names" not in r.stdout, r.stdout
++        words = _words(r.stdout)
++        assert "intent" in words and "modes" in words, r.stdout
++        for old in OLD:
++            assert old not in words, r.stdout
++            assert f"= {OLD[old]}" not in r.stdout, r.stdout
++
++
++def test_help_fallback_in_plain_sh_does_not_list_them():
++    # A copy of common/bin with no ../hooks/_clihelp.py beside it, so `cepa help`
++    # takes the plain-sh list (the path for a machine without python3).
++    with tempfile.TemporaryDirectory() as base:
++        bindir = Path(base) / "bin"
++        shutil.copytree(BIN, bindir, ignore=shutil.ignore_patterns("__pycache__"))
++        assert not (Path(base) / "hooks" / "_clihelp.py").exists()
++        r = _run(["/bin/sh", bindir / "cepa", "help"], base)
++        assert r.returncode == 0, (r.stdout, r.stderr)
++        assert "subcommands:" in r.stdout, r.stdout
++        assert "alias" not in r.stdout.lower(), r.stdout
++        words = _words(r.stdout)
++        assert "intent" in words and "modes" in words, r.stdout
++        for old in OLD:
++            assert old not in words, r.stdout
++
++
++if __name__ == "__main__":
++    sys.exit(subprocess.call([sys.executable, "-m", "pytest", "-q", __file__]))
+diff --git a/tests/test_cepa_intent.py b/tests/test_cepa_intent.py
+index 529d3cf..811c8c5 100644
+--- a/tests/test_cepa_intent.py
++++ b/tests/test_cepa_intent.py
+@@ -27,7 +27,7 @@ isolate()
+ 
+ REPO = Path(__file__).resolve().parent.parent
+ BIN = REPO / "common" / "bin" / "cepa-intent"
+-OLD_BIN = REPO / "common" / "bin" / "cepa-intencao"  # shortcut: old name
++OLD_BIN = REPO / "common" / "bin" / "cepa-intencao"  # removed in CS-4: must not exist
+ sys.path.insert(0, str(REPO / "common" / "hooks"))
+ import _modes as M  # noqa: E402
+ 
+@@ -334,7 +334,7 @@ outside.mkdir()
+ p = cepa(outside, "--step", "1")
+ check("fora de repo git recusa", p.returncode == 2 and "git" in p.stderr, p.stderr)
+ 
+-# --- old names: actions, options, keys and the `cepa-intencao` shortcut ---------
++# --- old names: actions, options, keys (the `cepa-intencao` shortcut is gone) ---------
+ def legacy(repo, *args, bin=BIN, env=None):
+     return subprocess.run([sys.executable, str(bin), *args], cwd=repo, env=env or ENV,
+                           capture_output=True, text=True)
+@@ -396,15 +396,8 @@ check("arquivo antigo: uma escrita o converte para as chaves novas",
+       p.returncode == 0 and "proposito" not in txt and "historico" not in txt
+       and "motivo_da_troca" not in txt and "step: 3" in txt and "history:" in txt, txt)
+ 
+-# the `cepa-intencao` shortcut is the same command (even the direct executable)
+-rc_ = new_repo("rc")
+-p = legacy(rc_, "write", "--purpose", "pelo atalho", "--by-when", "q", "--plan", "a", "b", bin=OLD_BIN)
+-check("atalho cepa-intencao: write grava", p.returncode == 0
+-      and M.read_intent(rc_)["purpose"] == "pelo atalho", p.stderr)
+-p = subprocess.run([str(OLD_BIN), "show"], cwd=rc_, env=ENV, capture_output=True, text=True)
+-q = subprocess.run([str(BIN), "show"], cwd=rc_, env=ENV, capture_output=True, text=True)
+-check("atalho cepa-intencao roda como executável e imprime o mesmo que cepa-intent",
+-      p.returncode == 0 and p.stdout == q.stdout and "pelo atalho" in p.stdout, (p.stderr, p.stdout))
++# the `cepa-intencao` shortcut is gone (CS-4); `cepa-intent` is the only script
++check("atalho cepa-intencao não existe mais", not OLD_BIN.exists(), str(OLD_BIN))
+ 
+ if FAILURES:
+     print(f"\n{len(FAILURES)} falha(s): {FAILURES}")
+diff --git a/tests/test_intent_telemetry.py b/tests/test_intent_telemetry.py
+index 28c317d..7b42c79 100644
+--- a/tests/test_intent_telemetry.py
++++ b/tests/test_intent_telemetry.py
+@@ -142,10 +142,10 @@ check("intenção de outra sessão: não emite", len(finals()) == 2 and r.return
+ r = cli(repo, "close", "--step", "1")
+ check("close recusa opções de escrita", r.returncode == 2, str(r.returncode))
+ 
+-# old names: `encerrar`, `gravar --proposito ...`, `--passo` and the `cepa-intencao` shortcut
++# old names: `encerrar`, `gravar --proposito ...`, and `--passo`
+ # emit the same events
+ repo_a = new_repo("r-antigo")
+-BIN_OLD = REPO / "common" / "bin" / "cepa-intencao"
++BIN_OLD = REPO / "common" / "bin" / "cepa-intent"
+ env_a = {**os.environ, "CEPA_TELEMETRY_DIR": str(tel3), "CLAUDE_CODE_SESSION_ID": "sess-1234-abcd"}
+ env_a.pop("CEPA_UNTIL_RUN", None)
+ def cli_old(repo, *args):
+@@ -153,7 +153,7 @@ def cli_old(repo, *args):
+                           capture_output=True, text=True)
+ before_n = len(finals())
+ r = cli_old(repo_a, "gravar", "--proposito", "p", "--para-quando", "q", "--plano", "a", "b")
+-check("antigo: `cepa-intencao gravar --proposito ...` grava", r.returncode == 0, r.stderr)
++check("antigo: `cepa-intent gravar --proposito ...` grava", r.returncode == 0, r.stderr)
+ cli_old(repo_a, "--passo", "2")
+ r = cli_old(repo_a, "encerrar")
+ check("antigo: `encerrar` emite intent.finished_at_last_step no último passo",
+diff --git a/tests/test_modes_single_source.py b/tests/test_modes_single_source.py
+index 45eb5fc..855fde7 100644
+--- a/tests/test_modes_single_source.py
++++ b/tests/test_modes_single_source.py
+@@ -214,23 +214,16 @@ def main():
+             failures.append(f"o nome antigo `{old}` deveria virar `{new}`")
+         if normalize_mode(new) != new:
+             failures.append(f"o nome novo `{new}` deveria ficar como está")
+-    # alias: the old script `cepa-modos` prints the same as `cepa-modes`
++    # the old script `cepa-modos` is gone (CS-4); `cepa-modes` keeps the old flags
+     bindir = REPO / "common" / "bin"
++    if (bindir / "cepa-modos").exists():
++        failures.append("o atalho cepa-modos deveria ter saído")
+     for args in (["--json"], ["--purposes", "--no-color"], ["refactor", "--no-color"],
+                  ["reforma", "--no-color"], ["--propositos", "--sem-cor"]):
+         new = subprocess.run([sys.executable, str(bindir / "cepa-modes"), *args],
+                               capture_output=True, text=True, timeout=30)
+-        old = subprocess.run([sys.executable, str(bindir / "cepa-modos"), *args],
+-                               capture_output=True, text=True, timeout=30)
+         if new.returncode != 0 or not new.stdout.strip():
+             failures.append(f"cepa-modes {' '.join(args)} falhou: {new.stderr[:200]}")
+-        if (new.returncode, new.stdout) != (old.returncode, old.stdout):
+-            failures.append(f"o atalho cepa-modos {' '.join(args)} não imprime o mesmo que cepa-modes")
+-    # the shortcut also runs as a direct executable (not only via `python3`)
+-    direct = subprocess.run([str(bindir / "cepa-modos"), "--purposes", "--no-color"],
+-                            capture_output=True, text=True, timeout=30)
+-    if direct.returncode != 0 or "construction" not in direct.stdout:
+-        failures.append("o atalho cepa-modos não roda como executável direto")
+ 
+     failures.extend(menu_failures(MODES))
+     failures.extend(doc_failures(DOC.read_text(encoding="utf-8")))
+diff --git a/tests/test_session_intent_contract.py b/tests/test_session_intent_contract.py
+index f50d32d..baa00e3 100644
+--- a/tests/test_session_intent_contract.py
++++ b/tests/test_session_intent_contract.py
+@@ -1,12 +1,12 @@
+ #!/usr/bin/env python3
+ """C1-4 (intencao-c1): the contract of step 3b of /common:session.
+ 
+-The routine records the session intent through `cepa-intencao` right after the
++The routine records the session intent through `cepa-intent` right after the
+ start, without a second ritual. Here it is guaranteed that the documented command
+ exists between steps 3 and 4, handles exit 4 (`--motivo`), advances the cursor,
+ does not run on `--help`, and that no item of `--plano` has ':' (the writer
+ would refuse). And, stronger than the text: the documented command is EXECUTED
+-against the real `cepa-intencao` in a temporary repo, with exit 4 and the
++against the real `cepa-intent` in a temporary repo, with exit 4 and the
+ `--motivo` of the second recording, and the two `--passo`.
+ 
+ No third-party deps — run with `python3 tests/test_session_intent_contract.py`.
+@@ -85,9 +85,9 @@ def run_documented(cmd, cwd, env):
+ 
+ 
+ def old_alias(sec, line):
+-    """The documented command, written with the old names, still runs (shortcut + flags)."""
++    """The documented command, written with the old names, still runs (old action + flags)."""
+     print("os nomes antigos do mesmo comando ainda funcionam")
+-    old = (line.strip().replace("cepa-intent\" write", "cepa-intencao\" gravar")
++    old = (line.strip().replace("cepa-intent\" write", "cepa-intent\" gravar")
+              .replace("--purpose", "--proposito").replace("--by-when", "--para-quando")
+              .replace("--plan", "--plano"))
+     old = re.sub(r'--proposito "<[^>]*>"', '--proposito "rodar via nomes antigos"', old)
+@@ -97,7 +97,7 @@ def old_alias(sec, line):
+                "CEPA_TELEMETRY_DIR": os.path.join(t, ".tel"),
+                "CLAUDE_CODE_SESSION_ID": "sess-contrato"}
+         r = run_documented(old, t, env)
+-        check("antigo: `cepa-intencao gravar --proposito ...` sai 0", r.returncode == 0,
++        check("antigo: `cepa-intent gravar --proposito ...` sai 0", r.returncode == 0,
+               f"rc={r.returncode} {r.stderr!r}")
+         d = M.read_intent(t) or {}
+         check("antigo: gravou o propósito e o plano de 3 passos",
+@@ -106,7 +106,7 @@ def old_alias(sec, line):
+         check("antigo: regravar sem --motivo sai 4", r.returncode == 4, f"rc={r.returncode}")
+         r = run_documented(f'{old} --motivo "m"', t, env)
+         check("antigo: com --motivo sai 0", r.returncode == 0, r.stderr)
+-        r = run_documented('python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-intencao" --passo 2', t, env)
++        r = run_documented('python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-intent" --passo 2', t, env)
+         check("antigo: `--passo 2` sai 0 e move o cursor",
+               r.returncode == 0 and (M.read_intent(t) or {}).get("step") == 2, r.stderr)
+ 
+diff --git a/tests/test_whereami_intent.py b/tests/test_whereami_intent.py
+index 0216979..ec3a723 100644
+--- a/tests/test_whereami_intent.py
++++ b/tests/test_whereami_intent.py
+@@ -284,7 +284,7 @@ def main():
+           and "plano cumprido 3/3" in rn and "passo 2 de 3" in rn)
+ 
+     # --- old names ----------------------------------------------------------
+-    # `cepa-intencao estado` (shortcut + old action) prints the same as
++    # `cepa-intent estado` (old action) prints the same as
+     # `cepa-intent state`, and a session-intent in the OLD format is classified
+     with tempfile.TemporaryDirectory() as t:
+         r = repo(t, "antigo")
+@@ -293,11 +293,11 @@ def main():
+             'proposito: "criar o comando whereami"\npara_quando: "q"\nplano:\n  - "a"\n  - "b"\n'
+             'passo: 2\npasso_desde: "2020-01-01T00:00:00Z"\nsession_id: "sess-A"\nbranch: "main"\n')
+         new = sh(cmd, r)
+-        old = sh('python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-intencao" estado', r)
++        old = sh('python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-intent" estado', r)
+         check("antigo: arquivo com chaves pt-BR é classificado como normal",
+               new.stdout.splitlines()[0] == "state: normal"
+               and "opening: criar o comando whereami / passo 2 de 2" in new.stdout, new.stdout)
+-        check("antigo: `cepa-intencao estado` imprime o mesmo que `cepa-intent state`",
++        check("antigo: `cepa-intent estado` imprime o mesmo que `cepa-intent state`",
+               old.returncode == 0 and old.stdout == new.stdout, (old.stdout, new.stdout))
+ 
+     if FAILURES:
+-- 
+2.56.0
+
+
+From ede554b525d91b56d7649085235c242d704f1734 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Wed, 25 Nov 2026 05:28:06 -0300
+Subject: [PATCH 2/2] CS-4 (reforma-de-nomes): acceptance and proof records for
+ the removed CLI aliases
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ .claude/acceptance/CS-4-reforma-de-nomes.yaml | 29 ++++++++
+ docs/proof/reforma-de-nomes-CS-4.yaml         | 74 +++++++++++++++++++
+ 2 files changed, 103 insertions(+)
+ create mode 100644 .claude/acceptance/CS-4-reforma-de-nomes.yaml
+ create mode 100644 docs/proof/reforma-de-nomes-CS-4.yaml
+
+diff --git a/.claude/acceptance/CS-4-reforma-de-nomes.yaml b/.claude/acceptance/CS-4-reforma-de-nomes.yaml
+new file mode 100644
+index 0000000..bd87d0a
+--- /dev/null
++++ b/.claude/acceptance/CS-4-reforma-de-nomes.yaml
+@@ -0,0 +1,29 @@
++key: CS-4-reforma-de-nomes
++queue: reforma-de-nomes
++item: CS-4
++status: complete
++head_commit: f816e70
++diff_range: d0c02ab..f816e70
++criteria:
++  - id: AC1
++    text: "CS-4: os apelidos antigos da CLI saem e a recusa diz o nome novo (docs/spec/reforma-de-nomes-dos-comandos.md, secao CS-4, P2 e Q-P2; Red test: `cepa intencao` sai com 2 com 'intencao is now intent' e `cepa modos` sai com 2 com 'modos is now modes'; common/bin/cepa-intencao e common/bin/cepa-modos nao existem; a saida de `cepa help` nao contem 'Old subcommand names')"
++    altitude: cli
++    surface: "o launcher real common/bin/cepa rodado como subprocesso (codigo de saida, stderr, stdout, arquivos no disco e saida de `cepa help`)"
++    clauses:
++      intencao_exit_2_with_new_name: "complete. Teste: test_intencao_is_refused_with_the_new_name (exit 2, 'intencao is now intent' no stderr, stdout vazio, nada gravado em .claude/). Conferido a mao: `cepa intencao` -> '✗ cepa: intencao is now intent (run: cepa intent ...)', exit=2."
++      modos_exit_2_with_new_name: "complete. Teste: test_modos_is_refused_with_the_new_name. Conferido a mao: `cepa modos` -> '✗ cepa: modos is now modes (run: cepa modes ...)', exit=2."
++      refusal_variants: "complete. test_refusal_without_arguments_and_with_flags e test_refusal_through_help_and_upper_case cobrem sem argumento, com flags, `cepa help <velho>`, `cepa --help <velho>` e caixa alta."
++      alias_files_absent: "complete. test_the_alias_files_do_not_exist e `ls` em HEAD: No such file or directory para os dois arquivos (git mostra os dois removidos no diff)."
++      help_has_no_old_names_line: "complete. test_help_has_no_old_names_line_and_does_not_list_them (python) e test_help_fallback_in_plain_sh_does_not_list_them (caminho sh sem python). Conferido a mao: `cepa help | grep -c 'Old subcommand names'` -> 0. O codigo que montava a linha em _clihelp.py e o ramo de alias do show_help em cepa foram removidos."
++      new_names_still_work: "complete. test_the_new_names_still_work: `cepa intent --help` e `cepa modes --help` saem com 0."
++    test: "tests/test_cepa_cli_old_aliases_gone.py (8 testes, todos pelo launcher real)"
++    layer: cli (subprocesso do launcher real, sem mock)
++    evidence: verified
++    run: "python3 -m pytest tests/test_cepa_cli_old_aliases_gone.py -q -> '8 passed in 0.69s' (N=8 > 0). Em primeiro plano. Testes vizinhos alterados no commit (test_cepa_intent, test_modes_single_source etc.) e a suite completa ficam com o supervisor da rodada, nao rodados aqui."
++    independent_checks:
++      diff_read: "Lido o diff de common/bin/cepa e common/hooks/_clihelp.py: dois casos novos na recusa antes do despacho (intencao, modos, exit 2, mensagem no stderr) e remocao do codigo da linha de nomes antigos na ajuda. Os shims cepa-plan, cepa-until e cepa-until-digest continuam, fora do escopo do CS-4."
++      working_tree_clean: "git status sem alteracoes no inicio da auditoria; auditado o HEAD f816e70."
++gap: null
++suggested_followup: null
++observations_outside_the_literal_criterion:
++  neighbour_tests: "O commit alterou 6 testes vizinhos (test_cepa_chaining, test_cepa_intent, test_intent_telemetry, test_modes_single_source, test_session_intent_contract, test_whereami_intent) para os nomes novos. A leitura linha a linha deles e a execucao ficam com o supervisor; nao fazem parte do criterio literal."
+diff --git a/docs/proof/reforma-de-nomes-CS-4.yaml b/docs/proof/reforma-de-nomes-CS-4.yaml
+new file mode 100644
+index 0000000..083468c
+--- /dev/null
++++ b/docs/proof/reforma-de-nomes-CS-4.yaml
+@@ -0,0 +1,74 @@
++schema_version: 2
++card: reforma-de-nomes-CS-4
++verdict: proven
++reviewed_at: 2026-11-25T05:30:00-03:00
++base_commit: d0c02ab
++head_commit: f816e70
++issue_type: Feature
++repo_kind: harness            # repo Python + sh (cepa), nao Quarkus. Superficie = launcher `cepa` + scripts
++review: 1
++scope:
++  changed_classes:
++    - class: "common/bin/cepa:187-192 (bloco de recusa: `intencao` e `modos` saem 2 com 'X is now Y')"
++      module: cli
++      external_observable: true
++      substituted_by_double: null   # o teste roda o launcher real como subprocesso
++    - class: "common/bin/cepa:~125 (fallback sh do help sem o caso 'Deprecated alias')"
++      module: cli
++      external_observable: true
++      substituted_by_double: null
++    - class: "common/hooks/_clihelp.py:339-415 (launcher_help sem a lista 'Old subcommand names')"
++      module: hooks
++      external_observable: true
++      substituted_by_double: null
++    - class: "common/bin/cepa-intencao, common/bin/cepa-modos (removidos)"
++      module: cli
++      external_observable: true
++      substituted_by_double: null
++  base_commit_resolved: true
++levels:
++  l3_load_bearing:
++    technique: perturbation
++    pit:
++      status: n/a
++      results:
++        - "repo Python/sh, sem pitest; perturbacao manual em worktree detached descartavel (/tmp/proof-cs4-a em f816e70, /tmp/proof-cs4-base em d0c02ab), ambos removidos ao fim."
++    perturbation:
++      status: pass
++      results:
++        - "Baseline f816e70: `python3 -m pytest -q tests/test_cepa_cli_old_aliases_gone.py` -> 8 passed."
++        - "P1 cepa:188 mensagem de intencao trocada para 'intencao is now modes (run: cepa modes': RED, 3 failed (intencao_is_refused, refusal_without_arguments_and_with_flags, refusal_through_help_and_upper_case)."
++        - "P2 cepa:191 mensagem de modos trocada para 'modos is now intent': RED, 3 failed."
++        - "P3 cepa:189 exit 2 -> exit 1 (intencao): RED, 3 failed."
++        - "P4 cepa:192 exit 2 -> exit 1 (modos): RED, 3 failed."
++        - "P5 cepa:190-192 (caso `modos`) apagado: RED, 3 failed (modos_is_refused, refusal_without_arguments_and_with_flags, refusal_through_help_and_upper_case)."
++        - "P6 restaurados de d0c02ab common/bin/cepa-intencao e cepa-modos: RED, 3 failed (alias_files_do_not_exist, help_has_no_old_names_line..., help_fallback_in_plain_sh...); com so cepa-intencao restaurado o help volta a mostrar 'alias'/'Old subcommand' (15 linhas casadas na saida de falha)."
++        - "Vizinhos em f816e70 (sem perturbacao), todos verdes: test_cepa_intent.py 'tudo ok'; test_intent_telemetry.py 'all intent telemetria tests passed'; test_modes_single_source.py 'ok — 7 modos'; test_session_intent_contract.py OK; test_whereami_intent.py OK; test_cepa_chaining.py OK."
++        - "Sobreviventes (nenhum em comportamento): (a) P7 `intencao is now intents` (sufixo extra) passa porque o teste usa `in` e nao igualdade na frase; isso e uma folga de asserção, nao falta de cobertura do comportamento (o destino errado, P1/P2, fica vermelho). (b) P8 restaurar so common/hooks/_clihelp.py de d0c02ab (bloco 'Old subcommand names') com os arquivos-alias ausentes: 8 passed. O bloco so dispara quando existe um script com 'renamed to cepa-', logo e codigo morto sem os arquivos; quem o guarda e a ausencia dos arquivos (P6, e help com o arquivo presente fica vermelho). O mesmo vale para o caso 'Deprecated alias' removido do fallback sh de cepa:~125."
++      run: >-
++        `git worktree add --detach /tmp/proof-cs4-a f816e70` e `/tmp/proof-cs4-base d0c02ab`.
++        Cada perturbacao: `sed -i '' '<linha>s/.../.../' /tmp/proof-cs4-a/common/bin/cepa` (ou `git checkout d0c02ab -- <arquivo>`), `python3 -m pytest -q tests/test_cepa_cli_old_aliases_gone.py`, depois `git -C /tmp/proof-cs4-a checkout -- common/bin/cepa` (ou `git rm -qf`); worktree limpo entre cada uma.
++        `git worktree remove --force` dos dois; `git worktree list | grep -c proof` -> 0. Suite completa (tests/run-all.sh) nao rodada: e do supervisor.
++  l2_coverage:
++    status: pass
++    technique: perturbation
++    uncovered_lines: []
++    waivers: []
++    run: "sem ferramenta de cobertura. Cada trecho de comportamento (dois casos de recusa: mensagem, destino e codigo de saida; existencia dos dois arquivos; help sem as duas palavras) foi quebrado e ficou RED (P1 a P6). Trechos removidos de _clihelp.py e do fallback sh sao codigo morto sem os arquivos-alias (P8), cobertos de forma indireta por P6."
++  l4_adversarial_input:
++    status: n/a
++    reason: "o diff remove dois apelidos e acrescenta duas recusas por palavra exata; nenhuma entrada nova de fora e interpretada (a recusa roda antes de qualquer despacho e o teste confere que nada e escrito em .claude)."
++    findings: []
++  bugfix_regression_red_at_base:
++    status: n/a
++    run: "Feature. Vermelho no base: /tmp/proof-cs4-base em d0c02ab + tests/test_cepa_cli_old_aliases_gone.py copiado de f816e70: `python3 -m pytest -q` -> 7 failed, 1 passed (o passado e test_the_new_names_still_work, que deve passar nos dois)."
++    red_at_base: "7 failed, 1 passed"
++waiver_proposto_nao_escrito: "Nao escrevi waiver. L2, L3 e L4 passam sem dispensa."
++build_completo: "delegado ao supervisor do run (tests/run-all.sh); nao rodado por mim, por instrucao."
++legacy_coverage_check:
++  - "tests/test_cepa_intent.py: os testes das acoes/flags antigas (gravar, encerrar, --proposito, --passo, chaves pt-BR) usam `legacy(..., bin=BIN)` com BIN=cepa-intent, intactos; so saiu o teste do atalho e entrou 'atalho nao existe'. Verde."
++  - "tests/test_modes_single_source.py: as cinco chamadas com flags antigas (--propositos, --sem-cor, reforma) continuam rodando contra cepa-modes; saiu so a comparacao com o atalho. Verde."
++  - "tests/test_intent_telemetry.py, test_session_intent_contract.py, test_whereami_intent.py: so o binario trocou de cepa-intencao para cepa-intent; as asserções sobre `gravar`, `encerrar`, `estado`, --proposito, --passo ficaram. Verdes. Nenhuma perdeu cobertura das acoes/flags em portugues."
++  - "tests/test_cepa_chaining.py: so comentario."
++routing_reason: >-
++  O teste do item fica vermelho em d0c02ab (7 de 8) e verde em f816e70 (8 de 8). Cada comportamento (mensagem, destino, codigo 2 nas duas recusas, arquivos ausentes, help sem os nomes) quebrado ficou RED e voltou ao verde ao restaurar. Os cinco testes vizinhos repontados seguem verdes e mantem as acoes e flags antigas. Dois pontos fracos sem risco registrados (asserção por substring; bloco morto de help). Nada assumed/skipped. PROVEN.
+-- 
+2.56.0
+

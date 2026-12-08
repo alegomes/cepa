@@ -383,3 +383,13 @@ items:
       sem a data em que foi arquivada: buscar a data custa uma consulta ao git por
       fila, e esse relatório roda a cada início de sessão'
     commit: bb133be6972e60981435966c68cbefad0ed237dd
+- id: CS-10
+  title: the question-panel test survives an overloaded machine (90 s timeout in
+    tests/test_cepa_until_decide_all.py)
+  why: 'cost 2 h 02 min and US$ 1.96 of run 2026-12-04-0651 with no defect in the
+    code (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true

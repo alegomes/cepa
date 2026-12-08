@@ -1,0 +1,419 @@
+From 587708a94574df63b88d99fcdc4044d60eb96ee5 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 16:06:26 -0300
+Subject: [PATCH 1/5] cepa-until decide: editor saved empty or closed with
+ error writes nothing and returns to the menu (campo-de-resposta CS-6)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/bin/cepa-until           | 22 ++++++++++---
+ tests/test_cepa_until_decide.py | 58 +++++++++++++++++++++++++++++++++
+ 2 files changed, 76 insertions(+), 4 deletions(-)
+
+diff --git a/common/bin/cepa-until b/common/bin/cepa-until
+index e817a6b..41c2868 100755
+--- a/common/bin/cepa-until
++++ b/common/bin/cepa-until
+@@ -3038,6 +3038,17 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
+                 screen.key_error(f"\"{raw.strip()}\" is not one of the options; "
+                                    "to write an answer, type t first")
+                 continue
++            if r == "v":
++                # CS-6: an editor that fails or saves nothing writes nothing;
++                # the same item's menu comes back, no answer, no "[y/N]".
++                edit_status = {}
++                typed = edit_in_editor(ident, question_text or route,
++                                       ad.get("title"), status=edit_status)
++                if not typed:
++                    code = edit_status.get("rc")
++                    screen.key_error((f"the editor exited with code {code}; "
++                                      if code else "") + "nothing written in the editor")
++                    continue
+             break
+         if r == "q":
+             stopped = True
+@@ -3052,8 +3063,7 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
+             text = (("tarefa encerrada" if delivered else "descartado")
+                     + f": {base}" + (f". {extra}" if extra else ""))
+         elif r in ("t", "v"):
+-            text = (edit_in_editor(ident, question_text or route, ad.get("title"))
+-                    if r == "v" else
++            text = (typed if r == "v" else
+                     str(question(screen.follow_up("Your answer, in one line (the "
+                                                   "next run reads this): "))).strip())
+             if text:
+@@ -3094,14 +3104,16 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
+     return applied, for_later
+ 
+ 
+-def edit_in_editor(ident, question_text, title=None):
++def edit_in_editor(ident, question_text, title=None, status=None):
+     """CS-3 (docs/spec/campo-de-resposta-until.md): the `[v]` key. Opens the
+     system editor (`$VISUAL`, then `$EDITOR`, then `vi`, git's order) on a temp
+     file that starts with the item's id, title and question in `#` lines, and
+     returns the saved text with the `#` lines dropped (like a git commit
+     message) and the leading/trailing blank space stripped; line breaks inside
+     are kept. Run through the shell so `code --wait` works. Returns "" when
+-    the editor exits nonzero or nothing was written (CS-6 refines the message)."""
++    the editor exits nonzero or nothing was written; `status`, when given, gets
++    the editor's exit code under "rc" so the caller (CS-6, the menu `[v]`)
++    can say why nothing was written."""
+     editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vi"
+     head = [f"# {ident}" + (f" - {title}" if title else "")]
+     head += [f"# {l}" for l in str(question_text or "").splitlines()]
+@@ -3111,6 +3123,8 @@ def edit_in_editor(ident, question_text, title=None):
+         with os.fdopen(fd, "w", encoding="utf-8") as f:
+             f.write("\n".join(head))
+         rc = subprocess.run(["sh", "-c", editor + ' "$@"', editor, path]).returncode
++        if status is not None:
++            status["rc"] = rc
+         if rc != 0:
+             return ""
+         with open(path, encoding="utf-8", errors="replace") as f:
+diff --git a/tests/test_cepa_until_decide.py b/tests/test_cepa_until_decide.py
+index 26cbc1c..3960269 100644
+--- a/tests/test_cepa_until_decide.py
++++ b/tests/test_cepa_until_decide.py
+@@ -1302,6 +1302,64 @@ def test_cs3_v_key_opens_the_editor_and_the_saved_text_becomes_the_answer():
+               repr(a1.get("evidence", ""))[-300:])
+ 
+ 
++def _cs6_run(editor_body):
++    """CS-6 helper: `v` at the menu with a fake editor whose body is
++    `editor_body`; then `q` at the next menu prompt that shows. Returns
++    (rc, out, queue bytes before, queue bytes after)."""
++    with tempfile.TemporaryDirectory() as tmp:
++        editor = Path(tmp) / "fake-editor.sh"
++        editor.write_text(editor_body)
++        editor.chmod(0o755)
++        env = {k: v for k, v in os.environ.items()
++               if k not in ("VISUAL", "EDITOR")}
++        env["EDITOR"] = str(editor)
++        root = build_repo(tmp, [item("a1"), item("a2")])
++        binv = fake_claude(tmp, BLOCKS_WITH_QUESTION)
++        run_until(root, binv, plan_of(root), ["--for", "2h"])
++        run_id = sorted((root / ".claude" / "programs" / "fila" / "until")
++                        .glob("*.estado.json"))[-1].name.split(".")[0]
++        before = Path(plan_of(root)).read_bytes()
++        rc, out = on_tty(
++            [sys.executable, str(CEPA_UNTIL), "decide", f"fila/{run_id}",
++             "--repo", str(root)], str(root), env=env, inputs=[
++                ("[v] write in the editor", "v"),
++                ("nothing written in the editor", "q")], timeout=60)
++        return rc, out, before, Path(plan_of(root)).read_bytes()
++
++
++def _cs6_check(out, before, after):
++    # Asking again prints only the input line (`▸`) under the same card, like
++    # the "is not one of the options" path; the card and chips stay above.
++    warn = out.find("nothing written in the editor")
++    tail = out[warn:] if warn >= 0 else ""
++    check("cs6: sem traceback", "Traceback" not in out, out[-800:])
++    check("cs6: o menu mostra [v] write in the editor",
++          "<[v] write in the editor>" in out, out[-800:])
++    check("cs6: o aviso 'nothing written in the editor' aparece",
++          warn >= 0, out[-800:])
++    check("cs6: o prompt do menu volta depois do aviso, e e o mesmo item "
++          "(nenhum cartao novo)",
++          "<nothing written in the editor>" in out and "▸" in tail
++          and "┌─" not in tail, tail[:500])
++    check("cs6: nenhum '[y/N]' foi perguntado", "[y/N]" not in out, out[-800:])
++    check("cs6: a sessao fecha com 0 respondidas e 1 para depois",
++          "answered now 0" in out and "for later 1" in out, tail[-400:])
++    check("cs6: queue.yaml fica byte a byte igual", before == after,
++          (len(before), len(after)))
++
++
++def test_cs6_editor_exiting_with_error_writes_nothing_and_returns_to_the_menu():
++    """CS-6 (docs/spec/campo-de-resposta-until.md): the editor exits with
++    code 1; the screen warns "nothing written in the editor", the menu of the
++    same item comes back and queue.yaml does not change."""
++    _cs6_check(*_cs6_run("#!/bin/sh\nexit 1\n")[1:])
++
++
++def test_cs6_editor_saved_empty_writes_nothing_and_returns_to_the_menu():
++    """CS-6: the editor saves the file empty; same outcome as the error."""
++    _cs6_check(*_cs6_run('#!/bin/sh\n: > "$1"\n')[1:])
++
++
+ def _cs4_run(menu_key, follow_up_trigger, typed="v"):
+     """CS-4 helper: the CS-3 fake editor, `menu_key` in the menu, then `typed` at
+     the follow-up prompt that contains `follow_up_trigger`. Returns (rc, out,
+-- 
+2.56.0
+
+
+From 8a5328b2ccc0450a3297773f3e8158a3ad43aa88 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 16:07:57 -0300
+Subject: [PATCH 2/5] test: the menu that comes back after an empty editor
+ still answers the same item (campo-de-resposta CS-6)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_cepa_until_decide.py | 32 ++++++++++++++++++++++++++------
+ 1 file changed, 26 insertions(+), 6 deletions(-)
+
+diff --git a/tests/test_cepa_until_decide.py b/tests/test_cepa_until_decide.py
+index 3960269..f36fa74 100644
+--- a/tests/test_cepa_until_decide.py
++++ b/tests/test_cepa_until_decide.py
+@@ -1302,10 +1302,12 @@ def test_cs3_v_key_opens_the_editor_and_the_saved_text_becomes_the_answer():
+               repr(a1.get("evidence", ""))[-300:])
+ 
+ 
+-def _cs6_run(editor_body):
++def _cs6_run(editor_body, after_warning=(("nothing written in the editor", "q"),),
++             with_a1=False):
+     """CS-6 helper: `v` at the menu with a fake editor whose body is
+-    `editor_body`; then `q` at the next menu prompt that shows. Returns
+-    (rc, out, queue bytes before, queue bytes after)."""
++    `editor_body`; then `after_warning` (default: `q` at the next menu prompt
++    that shows). Returns (rc, out, queue bytes before, queue bytes after), plus
++    the item a1 when `with_a1`."""
+     with tempfile.TemporaryDirectory() as tmp:
+         editor = Path(tmp) / "fake-editor.sh"
+         editor.write_text(editor_body)
+@@ -1322,9 +1324,9 @@ def _cs6_run(editor_body):
+         rc, out = on_tty(
+             [sys.executable, str(CEPA_UNTIL), "decide", f"fila/{run_id}",
+              "--repo", str(root)], str(root), env=env, inputs=[
+-                ("[v] write in the editor", "v"),
+-                ("nothing written in the editor", "q")], timeout=60)
+-        return rc, out, before, Path(plan_of(root)).read_bytes()
++                ("[v] write in the editor", "v"), *after_warning], timeout=60)
++        result = (rc, out, before, Path(plan_of(root)).read_bytes())
++        return result + (items_of(root)["a1"],) if with_a1 else result
+ 
+ 
+ def _cs6_check(out, before, after):
+@@ -1360,6 +1362,24 @@ def test_cs6_editor_saved_empty_writes_nothing_and_returns_to_the_menu():
+     _cs6_check(*_cs6_run('#!/bin/sh\n: > "$1"\n')[1:])
+ 
+ 
++def test_cs6_the_menu_that_comes_back_still_answers_the_same_item():
++    """CS-6: the prompt that comes back after the warning is the live menu of
++    the same item. After the failed editor, `t`, a typed answer and `s` land
++    the answer in a1 and send it back to `pending`."""
++    rc, out, _, _, a1 = _cs6_run("#!/bin/sh\nexit 1\n", after_warning=(
++        ("nothing written in the editor", "t"),
++        ("Your answer", "depois do editor"),
++        ("Send the item back to the queue", "s")), with_a1=True)
++    check("cs6 mesmo item: sem traceback", "Traceback" not in out, out[-800:])
++    check("cs6 mesmo item: o aviso veio antes da resposta",
++          0 <= out.find("nothing written in the editor") < out.find("Your answer"),
++          out[-800:])
++    check("cs6 mesmo item: a resposta escrita depois do aviso chega ao a1",
++          rc == 0 and a1["status"] == "pending"
++          and "depois do editor" in str(a1.get("evidence", "")),
++          (rc, a1.get("status"), repr(a1.get("evidence", ""))[-300:]))
++
++
+ def _cs4_run(menu_key, follow_up_trigger, typed="v"):
+     """CS-4 helper: the CS-3 fake editor, `menu_key` in the menu, then `typed` at
+     the follow-up prompt that contains `follow_up_trigger`. Returns (rc, out,
+-- 
+2.56.0
+
+
+From cee3b12e499276901e1463ad9ad9d49b11b118b4 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 16:13:23 -0300
+Subject: [PATCH 3/5] test: the warning names the editor's exit code only when
+ it failed (campo-de-resposta CS-6)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_cepa_until_decide.py | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/tests/test_cepa_until_decide.py b/tests/test_cepa_until_decide.py
+index f36fa74..3a890e3 100644
+--- a/tests/test_cepa_until_decide.py
++++ b/tests/test_cepa_until_decide.py
+@@ -1354,12 +1354,19 @@ def test_cs6_editor_exiting_with_error_writes_nothing_and_returns_to_the_menu():
+     """CS-6 (docs/spec/campo-de-resposta-until.md): the editor exits with
+     code 1; the screen warns "nothing written in the editor", the menu of the
+     same item comes back and queue.yaml does not change."""
+-    _cs6_check(*_cs6_run("#!/bin/sh\nexit 1\n")[1:])
++    rc, out, before, after = _cs6_run("#!/bin/sh\nexit 1\n")
++    _cs6_check(out, before, after)
++    check("cs6: o aviso diz o codigo de saida do editor",
++          "the editor exited with code 1; nothing written in the editor" in out,
++          out[-800:])
+ 
+ 
+ def test_cs6_editor_saved_empty_writes_nothing_and_returns_to_the_menu():
+     """CS-6: the editor saves the file empty; same outcome as the error."""
+-    _cs6_check(*_cs6_run('#!/bin/sh\n: > "$1"\n')[1:])
++    rc, out, before, after = _cs6_run('#!/bin/sh\n: > "$1"\n')
++    _cs6_check(out, before, after)
++    check("cs6: editor que sai com 0 nao fala de codigo de saida",
++          "exited with code" not in out, out[-800:])
+ 
+ 
+ def test_cs6_the_menu_that_comes_back_still_answers_the_same_item():
+-- 
+2.56.0
+
+
+From 91355b391e1a08dff4eb7e91457f0f2a52ec9de5 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 16:13:43 -0300
+Subject: [PATCH 4/5] test: match the exit-code warning as on_tty leaves it
+ (campo-de-resposta CS-6)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_cepa_until_decide.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/tests/test_cepa_until_decide.py b/tests/test_cepa_until_decide.py
+index 3a890e3..a6e991b 100644
+--- a/tests/test_cepa_until_decide.py
++++ b/tests/test_cepa_until_decide.py
+@@ -1357,7 +1357,8 @@ def test_cs6_editor_exiting_with_error_writes_nothing_and_returns_to_the_menu():
+     rc, out, before, after = _cs6_run("#!/bin/sh\nexit 1\n")
+     _cs6_check(out, before, after)
+     check("cs6: o aviso diz o codigo de saida do editor",
+-          "the editor exited with code 1; nothing written in the editor" in out,
++          # on_tty wraps the consumed trigger in <...>
++          "the editor exited with code 1; <nothing written in the editor>" in out,
+           out[-800:])
+ 
+ 
+-- 
+2.56.0
+
+
+From 14f3473dd67a70e46e3d9b9eb5171108d9ff42cf Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 14 Nov 2026 16:20:05 -0300
+Subject: [PATCH 5/5] gates campo-de-resposta CS-6: acceptance COMPLETE at
+ 587708a, proof round 2 PROVEN at 91355b3
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../acceptance/campo-de-resposta-CS-6.yaml    | 43 ++++++++++++++
+ docs/proof/campo-de-resposta-CS-6.yaml        | 59 +++++++++++++++++++
+ 2 files changed, 102 insertions(+)
+ create mode 100644 .claude/acceptance/campo-de-resposta-CS-6.yaml
+ create mode 100644 docs/proof/campo-de-resposta-CS-6.yaml
+
+diff --git a/.claude/acceptance/campo-de-resposta-CS-6.yaml b/.claude/acceptance/campo-de-resposta-CS-6.yaml
+new file mode 100644
+index 0000000..abcac4c
+--- /dev/null
++++ b/.claude/acceptance/campo-de-resposta-CS-6.yaml
+@@ -0,0 +1,43 @@
++schema_version: 1
++card: campo-de-resposta-CS-6
++status: complete
++audited_at: 2026-11-14T00:00:00-03:00
++covers: 65520c1..587708a
++criteria:
++  - id: AC1
++    text: "CS-6: editor fechado com erro não grava nada. Com EDITOR apontando para um editor falso que sai com código 1, num pty o dono aperta `v`. A tela avisa 'nothing written in the editor', volta ao menu do mesmo item, e o queue.yaml não muda (docs/spec/campo-de-resposta-until.md)"
++    altitude: cli
++    surface: "`cepa-until decide` real num pty: tecla `v` no menu, aviso na tela, prompt do menu de volta sem cartão novo, queue.yaml byte a byte"
++    demonstrated_by:
++      test: "tests/test_cepa_until_decide.py::test_cs6_editor_exiting_with_error_writes_nothing_and_returns_to_the_menu"
++      layer: "subprocess real de cepa-until decide num pty (on_tty), lendo a tela e comparando os bytes do queue.yaml antes e depois"
++      evidence: verified
++      run: |
++        python3 -c "import importlib.util,sys; ... m.test_cs6_editor_exiting_with_error_writes_nothing_and_returns_to_the_menu(); print(m.FAILURES)"
++          ok  cs6: sem traceback
++          ok  cs6: o menu mostra [v] write in the editor
++          ok  cs6: o aviso 'nothing written in the editor' aparece
++          ok  cs6: o prompt do menu volta depois do aviso, e e o mesmo item (nenhum cartao novo)
++          ok  cs6: nenhum '[y/N]' foi perguntado
++          ok  cs6: a sessao fecha com 0 respondidas e 1 para depois
++          ok  cs6: queue.yaml fica byte a byte igual
++        FAILURES [] (HEAD 587708a; 7 checagens, N>0; rodado via importlib porque check() só acumula em FAILURES)
++    verdict: complete
++    gap: null
++  - id: AC2
++    text: "CS-6: editor salvo vazio não grava nada (mesmo resultado)"
++    altitude: cli
++    surface: "`cepa-until decide` real num pty: tecla `v`, editor falso que esvazia o arquivo, tela e queue.yaml"
++    demonstrated_by:
++      test: "tests/test_cepa_until_decide.py::test_cs6_editor_saved_empty_writes_nothing_and_returns_to_the_menu"
++      layer: "subprocess real de cepa-until decide num pty, mesmo helper _cs6_run/_cs6_check"
++      evidence: verified
++      run: |
++        mesmo comando, com test_cs6_editor_saved_empty_writes_nothing_and_returns_to_the_menu
++          as mesmas 7 checagens ok
++        FAILURES [] (HEAD 587708a; 7 checagens, N>0)
++    verdict: complete
++    gap: null
++notes:
++  - "Teste vermelho (antes de 587708a) não rodado por mim; suíte inteira não rodada, por instrução do supervisor."
++  - "Implementação: common/bin/cepa-until, ramo `r == 'v'` do menu do decide; se edit_in_editor devolve vazio, mostra 'nothing written in the editor' (com 'the editor exited with code N; ' quando rc != 0) e faz continue no mesmo item."
+diff --git a/docs/proof/campo-de-resposta-CS-6.yaml b/docs/proof/campo-de-resposta-CS-6.yaml
+new file mode 100644
+index 0000000..75a8b4b
+--- /dev/null
++++ b/docs/proof/campo-de-resposta-CS-6.yaml
+@@ -0,0 +1,59 @@
++schema_version: 2
++card: campo-de-resposta-CS-6
++verdict: proven
++reviewed_at: 2026-11-14T17:30:00-03:00
++base_commit: 65520c1
++head_commit: 91355b3
++issue_type: Feature
++repo_kind: harness            # repo Python (cepa), não Quarkus. Superfície = `cepa-until decide` num pseudo-terminal
++round: 2
++scope:
++  changed_classes:
++    - class: "common/bin/cepa-until::decide (ramo `if r == \"v\":` linha 3041, chamada de edit_in_editor com status, aviso via screen.key_error linhas 3049-3050 com prefixo `the editor exited with code N; `, `continue` linha 3051, reuso de `typed` no ramo `elif r in (\"t\",\"v\")`) e edit_in_editor (parâmetro status)"
++      module: cli
++      external_observable: true
++      substituted_by_double: null   # cepa-until real em pty; só o editor é falso (EDITOR apontando para script), que é a fronteira externa do critério
++  base_commit_resolved: true
++levels:
++  l3_load_bearing:
++    technique: perturbation
++    pit:
++      status: n/a
++      results:
++        - "sem pitest: repo Python; perturbação manual em worktree descartável detached em 91355b3 (/tmp/proof-cs6r2), removido ao fim."
++    perturbation:
++      status: pass
++      results:
++        - "GREEN de partida em 91355b3: os 3 testes cs6 (exit 1, arquivo vazio, menu do mesmo item), FAILURES=[], incluindo os checks novos 'o aviso diz o codigo de saida do editor' e 'editor que sai com 0 nao fala de codigo de saida'."
++        - "(P1) `continue` -> `pass` (3051) -> RED: 'prompt do menu volta' (2x), 'aviso veio antes da resposta', 'resposta chega ao a1'."
++        - "(P2) `screen.key_error(` -> `(` (3049, aviso removido) -> RED: 6 checks (menu volta, sessão fecha com 0 respondidas, aviso diz o código, resposta chega ao a1)."
++        - "(P3) prefixo `the editor exited with code N; ` removido (`if code else` -> `if False else`, 3050) -> RED: 'cs6: o aviso diz o codigo de saida do editor'. Era o sobrevivente da rodada 1; agora é pego."
++        - "(P4) `if r == \"v\":` -> `if False:` (3041) -> RED (sem traceback, aviso aparece, menu volta, sessão fecha, código de saída: 8+ checks)."
++        - "(P5) `continue` -> `break` (3051) -> RED: menu do mesmo item não volta (2x), aviso antes da resposta, resposta chega ao a1."
++      run: >-
++        `git worktree add --detach /tmp/proof-cs6r2 91355b3`; runner.py dentro do worktree carrega tests/test_cepa_until_decide.py por importlib e chama só os 3 testes cs6 (check() só acumula em FAILURES); baseline `python3 runner.py <3 testes>` -> FAILURES [] (exit 0).
++        Cada perturbação por `sed -i ''` em /tmp/proof-cs6r2/common/bin/cepa-until via perturb.sh (dentro do worktree), restaurada por `git checkout -- common/bin/cepa-until`. P1, P2, P3, P4, P5: FAILURES > 0 (P3: exatamente 1 item). Suíte completa não rodada (conforme pedido).
++  l2_coverage:
++    status: pass
++    uncovered_lines: []
++    run: "sem coverage ligado; linhas 3041, 3049, 3050 (prefixo) e 3051 ficam vermelhas quando quebradas (P1 a P5), logo são alcançadas e afirmadas."
++  l4_adversarial_input:
++    status: clean
++    reason: ""
++    findings: []
++    run: >-
++      `python3 /tmp/proof-cs6r2/l4_driver.py` (arquivo, não `-c`; importa o módulo de testes por importlib e chama _cs6_run) -> exit 0, BAD []. 5 editores hostis em pty real; para cada um: sem Traceback, aviso 'nothing written in the editor' mostrado, queue.yaml byte a byte igual, nenhum '[y/N]':
++      (a) só espaços/tabs/linhas em branco -> aviso sem prefixo de código (editor saiu 0);
++      (b) só linhas `#` -> aviso sem prefixo (editor saiu 0);
++      (c) `kill -9 $$` -> `the editor exited with code -9; nothing written in the editor`;
++      (d) comando inexistente via exec -> `exited with code 126; ...`;
++      (e) `exit 130` -> `exited with code 130; ...`.
++  bugfix_regression_red_at_base:
++    status: n/a
++    run: "Feature (CS-6 de docs/spec/campo-de-resposta-until.md); a prova é a perturbação."
++routing_reason: >-
++  Rodada 2: o sobrevivente da rodada 1 (P3, o prefixo `the editor exited with
++  code N;`) agora fica vermelho com o check novo de cee3b12/91355b3; P1, P2, P4
++  e P5 continuam vermelhas, todas na superfície real (pty, cepa-until real, só o
++  editor é falso). L4 rodou com 5 editores hostis: nenhum Traceback, aviso
++  sempre visível, fila intacta. PROVEN.
+-- 
+2.56.0
+

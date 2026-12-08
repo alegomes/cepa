@@ -400,3 +400,21 @@ items:
       a run viva não tem prazo, e o digest escreve 'sem prazo' também quando o registro
       não traz o campo de prazo
     commit: b2010609e4a6fb278fd838aae16ecb928c279337
+- id: CS-12
+  title: Na run sem prazo, a repetição do build vermelho, a reinstalação dos plugins,
+    a janela do pouso automático e o painel do dono têm teste
+  why: 'ainda não priorizado: entrou no fim da fila'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+- id: CS-13
+  title: Na run sem prazo, o corte pelo teto de 5h sem hora de reset também espera
+    e retoma o mesmo item
+  why: 'ainda não priorizado: entrou no fim da fila'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
