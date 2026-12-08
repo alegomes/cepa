@@ -4235,3 +4235,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: gate-advance-falha-de-teste-nao-e-compilacao
+  title: O `gate-advance` recusa o commit do teste vermelho que a regra test-first
+    manda fazer antes da corre
+  why: 'Origem: feedback fb-20261207-1 (2026-12-07); BACKLOG.md § O `gate-advance`
+    recusa o commit do teste vermelho que a regra test-first manda fazer antes da
+    correção (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
