@@ -15,16 +15,20 @@ in a pty, and reads the bytes the command wrote to that terminal.
 """
 
 import base64
+import json
 import os
+import pty
 import re
+import select
+import subprocess
 import sys
+import time
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import (  # noqa: E402
     CEPA_UNTIL, FAILURES, check, item, build_repo)
-from test_cepa_until_decide import on_tty  # noqa: E402
 from test_cepa_until_land import night, with_origin  # noqa: E402
 from test_cepa_until_land_install import (  # noqa: E402
     as_cepa_repo, night as cepa_night)
@@ -33,19 +37,22 @@ from test_cepa_until_land_install import (  # noqa: E402
 # terminal received them. The step is not anchored to the line start: the title
 # and the status of a step are written on the line its `[n/3]` then prints on.
 EVENT = re.compile(r"\x1b\]7501;([^\x1b]*)\x1b\\|\x1b\]2;([^\x1b]*)\x1b\\"
-                   r"|\[(\d)/3\] ")
+                   r"|\[(\d)/3\] |MARK:(merge|build|push|install)")
 
 
 def events(out):
-    """The output as a list of ('status', payload), ('title', text), ('step', n)."""
+    """The output as a list of ('status', payload), ('title', text), ('step', n)
+    and ('work', step): the mark the step's own work wrote (see `mark_the_work`)."""
     got = []
     for m in EVENT.finditer(out):
         if m.group(1) is not None:
             got.append(("status", m.group(1)))
         elif m.group(2) is not None:
             got.append(("title", m.group(2)))
-        else:
+        elif m.group(3) is not None:
             got.append(("step", m.group(3)))
+        else:
+            got.append(("work", m.group(4)))
     return got
 
 
@@ -54,12 +61,68 @@ def working(message):
             + base64.b64encode(message.encode()).decode())
 
 
+MARK = '[ -n "$MARK_TTY" ] && printf "%%s:%%s\\n" MARK %s > "$MARK_TTY"; true'
+
+
+def mark_the_work(root, run_id, install=False):
+    """Each step's own work writes `MARK:<step>` straight to the terminal the
+    landing runs in (`$MARK_TTY`, the pty's path: git captures the hooks' output
+    and the build runs in a session of its own, with no controlling terminal):
+    the merge by a `pre-merge-commit` hook, the push by a `pre-push` hook, the
+    full build by the run's recorded `verify` and, with `install`, the fake
+    installer. The title of a step must reach the terminal before the work
+    starts, not just before the `[n/3]` line that follows it."""
+    hooks = root / ".git" / "hooks"
+    for hook, step in (("pre-merge-commit", "merge"), ("pre-push", "push")):
+        (hooks / hook).write_text("#!/bin/sh\n" + MARK % step + "\n")
+        (hooks / hook).chmod(0o755)
+    path = next((root / ".claude/programs/fila/until").glob(f"{run_id}.estado.json"))
+    st = json.loads(path.read_text())
+    st["verify"] = (MARK % "build") + "; " + st["verify"]
+    path.write_text(json.dumps(st))
+    if install:
+        installer = root / "bin" / "install.sh"
+        installer.write_text(installer.read_text().replace(
+            "#!/bin/sh\n", "#!/bin/sh\n" + MARK % "install" + "\n", 1))
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit",
+                        "-qm", "instalador marca", "bin/install.sh"], cwd=root,
+                       check=True)
+
+
+def on_pty(cmd, cwd, env, timeout=120):
+    """Runs `cmd` on a fresh pty that is its controlling terminal, with the pty's
+    path in `MARK_TTY`, and returns (exit code, everything the terminal received).
+    The pty must already belong to the landing's session: the full build runs in
+    a session of its own, and on macOS a session with no terminal that opens a
+    free pty takes it as its own and the build never returns."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(cwd)
+        os.execve(cmd[0], cmd, dict(env, MARK_TTY=os.ttyname(0)))
+    out, end = b"", time.time() + timeout
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.5)
+        if r:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+    if time.time() >= end:
+        os.kill(pid, 9)
+    _, st = os.waitpid(pid, 0)
+    os.close(fd)
+    return os.waitstatus_to_exitcode(st), out.decode(errors="replace")
+
+
 def land_on_hc_terminal(root, run_id):
     env = dict(os.environ)
     env.setdefault("CEPA_WORKTREE_HOME", str(root.parent / "worktrees"))
     env["HC_TERMINAL_ID"] = "t7"
-    return on_tty([sys.executable, str(CEPA_UNTIL), "land", f"fila/{run_id}",
-                   "--repo", str(root), "--yes"], str(root), env=env)
+    return on_pty([sys.executable, str(CEPA_UNTIL), "land", f"fila/{run_id}",
+                   "--repo", str(root), "--yes"], str(root), env)
 
 
 def before(seq, first, second):
@@ -71,6 +134,7 @@ def test_cs1_green_landing_names_each_step_before_its_line():
         root = build_repo(tmp, [item("a1")])
         with_origin(root)
         run_id, _, _ = night(root)
+        mark_the_work(root, run_id)
         code, out = land_on_hc_terminal(root, run_id)
         check("CS-1: o pouso sai 0", code == 0, out)
         ev = events(out)
@@ -80,8 +144,15 @@ def test_cs1_green_landing_names_each_step_before_its_line():
                              "fila: landing, push"], str(titles))
         check("CS-1: fora do repo do cepa, sem título de install",
               "fila: landing, install" not in titles, str(titles))
-        for step, n in (("merge", "1"), ("full build", "2"), ("push", "3")):
+        for step, n, work in (("merge", "1", "merge"), ("full build", "2", "build"),
+                              ("push", "3", "push")):
             message = f"fila: landing, {step}"
+            check(f"CS-1: o trabalho de {step} marcou o terminal",
+                  ("work", work) in ev, str(ev))
+            check(f"CS-1: título `{message}` antes do trabalho da etapa",
+                  before(ev, ("title", message), ("work", work)), str(ev))
+            check(f"CS-1: status working de `{message}` antes do trabalho da etapa",
+                  before(ev, working(message), ("work", work)), str(ev))
             check(f"CS-1: título `{message}` antes da linha [{n}/3]",
                   before(ev, ("title", message), ("step", n)), str(ev))
             check(f"CS-1: status working de `{message}` antes da linha [{n}/3]",
@@ -97,6 +168,7 @@ def test_cs1_cepa_repo_also_names_the_install():
         root = as_cepa_repo(build_repo(tmp, [item("a1")]))
         with_origin(root)
         run_id, _, _ = cepa_night(root)
+        mark_the_work(root, run_id, install=True)
         code, out = land_on_hc_terminal(root, run_id)
         check("CS-1: o pouso no repo do cepa sai 0", code == 0, out)
         ev = events(out)
@@ -105,6 +177,12 @@ def test_cs1_cepa_repo_also_names_the_install():
               before(ev, ("step", "3"), ("title", message)), str(ev))
         check("CS-1: com status working",
               before(ev, ("step", "3"), working(message)), str(ev))
+        check("CS-1: o instalador marcou o terminal", ("work", "install") in ev,
+              str(ev))
+        check("CS-1: título de install antes do instalador rodar",
+              before(ev, ("title", message), ("work", "install")), str(ev))
+        check("CS-1: status working de install antes do instalador rodar",
+              before(ev, working(message), ("work", "install")), str(ev))
         titles = [x for k, x in ev if k == "title"]
         check("CS-1: install é o quarto título",
               titles[:4] == ["fila: landing, merge", "fila: landing, full build",
@@ -121,12 +199,36 @@ def test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting():
     mod.land_step_report("fila", "merge")
     check("fora da run e do decide, escreve título e status", len(written) == 2,
           str(written))
-    for flag in ("_herdr_armed", "_hc_asking"):
+    for flag in ("_herdr_armed", "_hc_asking", "_decide_landing"):
         written.clear()
         setattr(mod, flag, True)
         mod.land_step_report("fila", "merge")
         setattr(mod, flag, False)
         check(f"com {flag}, não escreve nada", written == [], str(written))
+
+
+def test_cs1_decide_lands_without_step_reports_even_without_its_questions():
+    """The landing `decide` runs is silent on its own, also when `decide` does not
+    report (`_hc_asking` is only set with stdin and stdout a terminal): the flag is
+    up while `_cmd_land` runs and down after it, whatever the landing returned."""
+    from test_cepa_until_land_steps import cepa_until_module
+    mod = cepa_until_module()
+    seen = []
+
+    def fake_land(argv, wrote):
+        seen.append((list(argv), mod._decide_landing, mod._hc_asking))
+        return 0
+    mod._cmd_land = fake_land
+    state = {"estado": "esperando-dono",
+             "acoes": [{"id": "aterrissar", "frase": "funde", "destino": "main"}]}
+    mod.decide(Path("/nao/existe"), "fila", "run1", state, [], {},
+               question=lambda prompt: "y", output=lambda *a, **k: None)
+    check("decide chamou o pouso uma vez", len(seen) == 1, str(seen))
+    argv, flag, asking = seen[0] if seen else ([], None, None)
+    check("o pouso do decide roda com --yes", "--yes" in argv, str(argv))
+    check("...com _decide_landing ligado, sem depender de _hc_asking",
+          flag is True and asking is False, str(seen))
+    check("...e desligado depois", mod._decide_landing is False)
 
 
 def main():

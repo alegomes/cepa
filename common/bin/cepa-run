@@ -1477,8 +1477,8 @@ def _hc_write(seq):
 
 def herdr_report(message, agent="cepa-until"):
     """Tell herdr (the terminal multiplexer) this pane is a `cepa-run` agent that is
-    `working`, with `message` as its status line. Only the main run calls it; the
-    steps of `land --yes` go through `land_step_report`. Does nothing outside herdr (`HERDR_ENV=1`, `HERDR_PANE_ID` and
+    `working`, with `message` as its status line. Only the main run calls it;
+    the steps of `land --yes` go through `land_step_report`. Does nothing outside herdr (`HERDR_ENV=1`, `HERDR_PANE_ID` and
     `HERDR_BIN_PATH` must all be set). The call is a subprocess with a 1 s timeout
     and every failure is ignored: a missing or slow herdr never changes the run.
     `--seq` is `time.time_ns()`, forced strictly increasing within the process."""
@@ -1507,6 +1507,11 @@ _answer_commit = True
 # True once `decide` itself landed a run (CS-7): its final commit then takes the run's
 # paths even when no answer changed them, like `cepa-run land --yes` does.
 _decide_landed = False
+
+# True while `cepa-run decide` runs a landing itself: the landing writes no step
+# report of its own (`land_step_report`), with or without decide's questions at a
+# terminal (`_hc_asking` is only set when they are).
+_decide_landing = False
 
 # True once a question of the armed run waited past its time with no answer: the
 # run then ends with work for the owner, and the exit reports "Needs you".
@@ -3117,7 +3122,7 @@ def land_step_report(label, step):
     (`all` for an `--all` run). Same writing rules as `herdr_report` (`HC_TERMINAL_ID`
     set and stdout that terminal), and nothing from a landing the armed main run
     (`--auto-land`) or `cepa-run decide` started: those keep their own reporting."""
-    if _herdr_armed or _hc_asking:
+    if _herdr_armed or _hc_asking or _decide_landing:
         return
     message = f"{label}: landing, {step}"
     _hc_title(message)
@@ -5195,12 +5200,14 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
         def land():
             # `_cmd_land`: the commit of the records is the caller's, once, at the
             # end of the whole `decide` (or of the run's end), not one per landing.
-            global _decide_landed
+            global _decide_landed, _decide_landing
             wrote = {}
+            _decide_landing = True
             try:
                 return _cmd_land([f"{queue}/{run_id}", "--repo", str(repo),
                                   "--yes"], wrote)
             finally:
+                _decide_landing = False
                 if wrote:
                     _decide_landed = True
     back = f"cepa-run decide {queue}" + (f"/{run_id}" if run_id else "")
