@@ -1,13 +1,14 @@
 schema_version: 2
 card: filas-fechadas-CS-10
 verdict: proven
-reviewed_at: 2026-12-08T11:30:00-03:00
+reviewed_at: 2026-12-08T15:30:00-03:00
 base_commit: 4f49157c
-head_commit: a6fe0d00
+head_commit: 45fabbdc
 issue_type: Task
 scope:
   changed_classes:
     - { class: "tests/test_cepa_until_decide_all.py (_pty_session: cursor into the output; new tests test_cs10_pty_session_waits_for_the_repeated_excerpt_on_a_slow_machine and test_cs10_pty_session_waits_for_an_excerpt_repeated_in_back_to_back_steps, fake panel _SLOW_PANEL; test-only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-run: verify_at (commit bb0488f8: the throwaway worktree of the deferred full build is created with tempfile.mkdtemp(prefix=\"cepa-pair-\", dir=home), home = CEPA_WORKTREE_HOME or ~/cepa-worktrees, mkdir-ed, instead of the system temp dir)", module: common/bin, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   notes: "Test-only diff of a Python repo (no PIT, no Quarkus). The code under proof is the test helper _pty_session; the guarding tests drive it against a real child process on a real pty (no double of the changed class). Second pass at a6fe0d00 (5c903d5c..a6fe0d00 touches only tests/test_cepa_until_decide_all.py, +19/-2). Perturbations ran in the throwaway detached worktree /tmp/cs10-proof2 (removed; absent from `git worktree list`). Only that test file was run, never run-all.sh. Only file written in the primary tree: this yaml."
 levels:
@@ -24,15 +25,21 @@ levels:
         - "P2 KILLED: drop `cursor = at + len(trigger) + 2`: same 2 FAIL."
         - "P4 KILLED (was a survivor at 5c903d5c): `cursor = at`: 1 FAIL, `passos seguidos: Ctrl-C só na segunda pergunta` (the new back-to-back test)."
         - "P3 SURVIVES: `cursor = at + len(trigger) + 0`: `✓ 28 testes`, 0 FAIL. Judged an EQUIVALENT mutant, see equivalent_mutants."
+        - "bb0488f8 GREEN at 45fabbdc: `python3 tests/test_cepa_run_pair_verify.py` -> `✓ tudo verde` (all checks ok, N>0). Run in throwaway detached worktree /tmp/cs10-proof3 (removed; absent from `git worktree list`)."
+        - "P5 KILLED: drop `dir=home` from mkdtemp: 1 FAIL `a conferência adiada roda dentro de CEPA_WORKTREE_HOME` (cwd was /private/var/folders/.../T/cepa-pair-*/tree); `✗ 1 falha(s)`."
+        - "P6 KILLED: `dir=home.parent`: same 1 FAIL."
+        - "P7 KILLED: remove the cleanup `shutil.rmtree(base)` (both call sites): 1 FAIL `a árvore descartável da conferência adiada some depois`; `✗ 1 falha(s)`."
+        - "P8 SURVIVES: remove `home.mkdir(parents=True, exist_ok=True)` in verify_at (line 2193): `✓ tudo verde`. Judged equivalent for every reachable flow, see equivalent_mutants."
     survivors: []
     equivalent_mutants:
       - "tests/test_cepa_until_decide_all.py:227 `+ 2` -> `+ 0` (P3). The marked copy is `<E>`: `<` at `at`, E at at+1..at+len, `>` at at+len+1, so the end of the mark is at+len+2 and the search from at+len starts on E's own last character. A later step can match there only if its excerpt X starts with that last character and its remainder equals what follows in the mark, i.e. `>`. So X[1] must be `>` (and X[0] = E[-1]). Checked every step excerpt in the file (`grep` of all `_pty_session(` step lists, lines 284-285, 300-301, 324, 343-344, 372): only `[w] I write the answer`, `Anything to add`; none contains `>`, so no input of this file distinguishes +0 from +2. The claim holds for this file's excerpts; it would stop holding if a future step used an excerpt with `>` as its second character."
+      - "common/bin/cepa-run:2193 home.mkdir(parents=True, exist_ok=True) in verify_at (P8). verify_at runs only inside a run whose tree was opened by open_run_branch (line 1954), which does the same mkdir on the same CEPA_WORKTREE_HOME / ~/cepa-worktrees, so home always exists when verify_at is reached (callers: lines 9389-9410, 9850-9862). The line is defensive; no input of a real run distinguishes it. A direct test calling verify_at with a non-existent home would kill it (recommended, not required)."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool wired; derived from perturbation: both changed behaviour hunks (`out.find(..., cursor)` and the cursor update) were broken (P1, P2, P4) and tests went red (rc 1, 2/2/1 FAIL); the mark-by-slicing replacement runs in every pty test of the file (28 ok). The one unbroken variant, +0, is an equivalent mutant."
+    run: "no coverage tool wired; derived from perturbation (bb0488f8 hunks: dir=home P5/P6 and cleanup P7 red; mkdir P8 equivalent): both changed behaviour hunks (`out.find(..., cursor)` and the cursor update) were broken (P1, P2, P4) and tests went red (rc 1, 2/2/1 FAIL); the mark-by-slicing replacement runs in every pty test of the file (28 ok). The one unbroken variant, +0, is an equivalent mutant."
   l4_adversarial_input:
     status: n/a
     reason: "test-only diff in tests/; nothing in it parses input from outside the repo, and no input-bearing module (api-rest) is touched."
@@ -40,6 +47,7 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Task; the equivalent of red-at-base is P1 (the old whole-output search) turning both new tests red."
-routing_reason: "PROVEN. At a6fe0d00 the file is green (28 tests, 0 FAIL); returning to a whole-output search (P1) or dropping the cursor update (P2) turns both new tests red, and the former survivor `cursor = at` (P4) is now killed by the back-to-back test. The only remaining survivor, `+ 0` (P3), is an equivalent mutant for every excerpt used in the file (none contains `>`). The full suite was not run by this gate."
+routing_reason: "PROVEN (third pass, head 45fabbdc, adds commit bb0488f8 in common/bin/cepa-run verify_at). At 45fabbdc test_cepa_run_pair_verify.py is green; dropping dir=home (P5), using home.parent (P6) and skipping the cleanup (P7) each turn the covering test red; removing the mkdir (P8) survives and is judged equivalent (open_run_branch already creates the same home). Earlier pass: At a6fe0d00 the file is green (28 tests, 0 FAIL); returning to a whole-output search (P1) or dropping the cursor update (P2) turns both new tests red, and the former survivor `cursor = at` (P4) is now killed by the back-to-back test. The only remaining survivor, `+ 0` (P3), is an equivalent mutant for every excerpt used in the file (none contains `>`). The full suite was not run by this gate."
 # HISTORY
 # first pass (head_commit 5c903d5c, verdict unproven): P3 (+0) and P4 (cursor = at) survived. Closed by a6fe0d00 for P4; P3 judged equivalent.
+# third pass (head_commit 45fabbdc, verdict proven): adds bb0488f8 (verify_at in the worktree home); P5/P6/P7 killed by test_deferred_check_runs_in_the_worktree_home_not_in_the_temp_dir, P8 (mkdir) equivalent.
