@@ -4277,3 +4277,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: run-confere-partida-verde
+  title: '`cepa until` começa a run sem conferir se o ponto de partida está verde'
+  why: 'Origem: feedback fb-20261208-1 (2026-12-08); BACKLOG.md § `cepa until` começa
+    a run sem conferir se o ponto de partida está verde (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
