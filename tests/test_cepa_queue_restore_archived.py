@@ -394,16 +394,25 @@ def test_ignored_log_travels_but_is_never_versioned():
 
 
 def test_tracked_log_follows_the_move():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = archived_repo(tmp, gitignore=LIVE_LOG_IGNORE, tracked_log=True)
-        rel = ".claude/queues/velha/until/r2.log"
-        check("fixture: tracked log went to the archive",
-              bool(git(root, "ls-files", ".claude/queues/_archive/velha/until/r2.log").strip()))
-        p = cli(root, "add", "velha", "N-1", "--title", "novo")
-        check("tracked log: add exits 0", p.returncode == 0, p.stdout + p.stderr)
-        check("tracked log: versioned at the new path although ignored there",
-              bool(git(root, "ls-files", rel).strip()))
-        check("tracked log: tree clean", porcelain(root) == "", porcelain(root))
+    # live pattern only (a client repo) and live + `_archive` (this repo): a log
+    # git already versioned must follow both moves, even where the pattern
+    # would ignore it, and never have its deletion committed by `archive`
+    for tag, ign in (("live pattern only", LIVE_LOG_IGNORE),
+                     ("live + archive pattern", LIVE_LOG_IGNORE + ARCHIVE_LOG_IGNORE)):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = archived_repo(tmp, gitignore=ign, tracked_log=True)
+            rel = ".claude/queues/velha/until/r2.log"
+            arch = ".claude/queues/_archive/velha/until/r2.log"
+            check(f"{tag}: archive versions the tracked log at the archive path",
+                  bool(git(root, "ls-tree", "-r", "--name-only", "HEAD", arch).strip()),
+                  git(root, "show", "--stat", "HEAD"))
+            check(f"{tag}: archive left the tree clean", porcelain(root) == "",
+                  porcelain(root))
+            p = cli(root, "add", "velha", "N-1", "--title", "novo")
+            check(f"{tag}: add exits 0", p.returncode == 0, p.stdout + p.stderr)
+            check(f"{tag}: versioned at the restored path although ignored there",
+                  bool(git(root, "ls-tree", "-r", "--name-only", "HEAD", rel).strip()))
+            check(f"{tag}: tree clean after add", porcelain(root) == "", porcelain(root))
 
 
 def test_other_archived_queue_follows_the_spec():

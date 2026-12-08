@@ -6637,8 +6637,22 @@ def cmd_archive(root, dry_run, no_commit):
     for n in moved:
         leave += _ignored_back_home(
             root, n, _untracked_here(root, f"{qp.NEW_DIR}/{ARCHIVE_DIR}/{n}"))
+    # a file git versioned at the live place follows the move even when the
+    # .gitignore ignores it at the archive path (`_archive/*/until/*.log`):
+    # without `-f` the `add -A` below stages only its deletion. Read the index
+    # before that `add`, which drops the live entries
+    follow = []
+    for n in moved:
+        live = f"{qp.NEW_DIR}/{n}/"
+        for p in _git(root, "ls-files", "-z", "--", live)[1].split("\0"):
+            if p.startswith(live):
+                new = f"{qp.NEW_DIR}/{ARCHIVE_DIR}/{n}/{p[len(live):]}"
+                if (Path(root) / new).is_file():
+                    follow.append(new)
     _git(root, "add", "-A", "--", *paths,
          *[f":(exclude,literal){p}" for p in leave])
+    for i in range(0, len(follow), 200):
+        _git(root, "add", "-f", "--", *follow[i:i + 200])
     if no_commit:
         print("movido e em stage, sem commit (--no-commit): o commit é de quem chamou")
         return 0
