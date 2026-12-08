@@ -2181,8 +2181,17 @@ def verify_at(repo, commit, command, limit_sec, log, on_launch=None,
               on_tick=None, label="verify"):
     """`run_verify` on `commit` in a throwaway detached worktree, so the run
     worktree (and the item on top of `commit`) is left as it is. Used by the
-    pair check (O1) to test the commit between two items."""
-    base = Path(tempfile.mkdtemp(prefix="cepa-pair-"))
+    pair check (O1) to test the commit between two items.
+
+    The throwaway tree lives next to the run tree (`CEPA_WORKTREE_HOME`, default
+    ~/cepa-worktrees), never in the system temp dir: the suite must see the same
+    kind of place the normal build sees. `cepa-doctor` refuses to reinstall when
+    called from a temporary directory, so from /var/folders the four doctor
+    tests that expect the reinstall went red on every deferred build (run
+    filas-fechadas/2026-12-08-1024, CS-10 taken off for a red not its own)."""
+    home = Path(E.get(ENV_WORKTREE_HOME) or Path.home() / "cepa-worktrees")
+    home.mkdir(parents=True, exist_ok=True)
+    base = Path(tempfile.mkdtemp(prefix="cepa-pair-", dir=home))
     where = base / "tree"
     code, output = git(["worktree", "add", "-q", "--detach", str(where), commit],
                        repo)
