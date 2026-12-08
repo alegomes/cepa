@@ -187,12 +187,20 @@ def test_cs7_queue_and_all_together_are_refused():
 def _pty_session(cmd, cwd, env, steps, timeout=90):
     """Like `on_tty`, but each step is (excerpt, reply, pause): after the excerpt
     shows, wait `pause` seconds and record the screen at that instant, then send
-    the reply. Returns (rc, plain output, screens seen right before each reply)."""
+    the reply. Returns (rc, plain output, screens seen right before each reply).
+
+    A step's excerpt is searched only in what the child printed AFTER the
+    previous step's excerpt. Marking the seen excerpt as `<excerpt>` did not hide
+    it (the mark still contains the excerpt), so a step repeating an earlier
+    excerpt fired on the old screen 0.3 s after the previous reply, before the
+    child had read it. With Ctrl-C as that step, a slow machine interrupted the
+    child before it recorded the previous answer (run 2026-12-04-0651)."""
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(cwd)
         os.execve(cmd[0], cmd, env)
     out, steps, seen, end = "", list(steps), [], time.time() + timeout
+    cursor = 0  # where the search for the next excerpt starts
 
     def pump(limit):
         nonlocal out
@@ -213,9 +221,11 @@ def _pty_session(cmd, cwd, env, steps, timeout=90):
     alive = True
     while alive and time.time() < end:
         alive = pump(0.3)
-        if steps and steps[0][0] in out:
+        at = out.find(steps[0][0], cursor) if steps else -1
+        if at >= 0:
             trigger, reply, pause = steps.pop(0)
-            out = out.replace(trigger, f"<{trigger}>", 1)
+            out = out[:at] + f"<{trigger}>" + out[at + len(trigger):]
+            cursor = at + len(trigger) + 2
             if pause:
                 alive = pump(pause)
             seen.append(dec.ANSI.sub("", out))
@@ -238,6 +248,42 @@ def _pty_session(cmd, cwd, env, steps, timeout=90):
             break
     _, st = os.waitpid(pid, 0)
     return os.waitstatus_to_exitcode(st), dec.ANSI.sub("", out), seen
+
+
+_SLOW_PANEL = r"""
+import sys, time
+from pathlib import Path
+rec = Path(sys.argv[1])
+try:
+    print("1. Liberei a? [w] I write the answer", flush=True)
+    sys.stdin.readline()
+    print("Anything to add?", flush=True)
+    sys.stdin.readline()
+    time.sleep(2)  # an overloaded machine: recording the answer takes a while
+    rec.write_text("a1")
+    print("2. Liberei b? [w] I write the answer", flush=True)
+    sys.stdin.readline()
+except KeyboardInterrupt:
+    print("interrupted; recorded=" + ("yes" if rec.exists() else "no"), flush=True)
+"""
+
+
+def test_cs10_pty_session_waits_for_the_repeated_excerpt_on_a_slow_machine():
+    """The Ctrl-C test sends Ctrl-C at the SECOND "[w] I write the answer". A
+    panel that takes 2 s to record the first answer must still get its Ctrl-C
+    only after the second question shows, that is, after the first answer is
+    recorded. Before, the helper found the excerpt on the first question's text
+    and sent Ctrl-C 0.3 s after the previous reply."""
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "slow_panel.py"
+        script.write_text(_SLOW_PANEL)
+        rec = Path(tmp) / "recorded"
+        rc, out, _ = _pty_session(
+            [sys.executable, str(script), str(rec)], tmp, dict(os.environ),
+            [("[w] I write the answer", "y", 0), ("Anything to add", "", 0),
+             ("[w] I write the answer", "\x03", 0)], timeout=30)
+        check("Ctrl-C só depois da segunda pergunta: a primeira resposta já gravada",
+              "interrupted; recorded=yes" in out, out[-600:])
 
 
 def _decide_all_env(tmp, wait="1"):
