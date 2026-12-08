@@ -4161,3 +4161,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: land-main-andou-falso
+  title: O fim da run recomenda não pousar porque a `main` andou, quando quem andou
+    foi o commit de registros
+  why: 'Origem: feedback fb-20261208-4 (2026-12-08); BACKLOG.md § O fim da run recomenda
+    não pousar porque a `main` andou, quando quem andou foi o commit de registros
+    da própria run (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
