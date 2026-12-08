@@ -14,3 +14,4 @@
 {"evento": "volta_vermelha", "id": "CS-10", "volta": 1, "lateral": "until/2026-12-08-1024-vermelho-CS-10", "motivo": "exited 1", "motivo_2": "exited 1", "status": "pending", "quando": "2026-12-08T13:19:26"}
 {"evento": "run_end", "motivo": "end-of-queue", "detalhe": "the queue is finished: no pending item is left", "itens": 2, "com_progresso": 2, "sem_progresso": 0, "esgotados": 0, "limite_de_uso": 0, "esperas_de_cota": 0, "quedas_de_rede": 0, "cota_apertada": 0, "entregues": 1, "travados": 0, "verify_vermelho": 1, "done_sem_commit": 0, "filas_fora": [], "quando": "2026-12-08T13:19:26"}
 {"evento": "analise", "feita": true, "arquivo": "/Users/alegomes/coding/cepa/.claude/queues/filas-fechadas/until/2026-12-08-1024.review.md", "erro": null, "quando": "2026-12-08T13:21:07"}
+{"evento": "instalado_no_pouso", "repo": "/Users/alegomes/coding/cepa", "ok": true, "segundos": 11, "motivo": null, "quando": "2026-12-08T14:27:34"}
