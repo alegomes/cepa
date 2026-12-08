@@ -5205,6 +5205,20 @@ O fluxo de bug manda commitar o teste de regressão vermelho antes da correção
 
 Um commit cujo diff só adiciona ou altera arquivos de teste (nenhum arquivo de produção) passa pelo gate com o `last-build.json` em FAILURE, desde que a falha registrada seja de teste, não de compilação, e o commit seja local. O `capture-build-result` já distingue os dois casos no `kind`. Push e PR continuam exigindo verde. Teste que falta: commit só de `src/test/**` com baseline FAILURE de teste é aceito com aviso; o mesmo commit tocando `src/main/**` continua recusado.
 
+### Episódios anexados (triagem 2026-12-08): o gate chama falha de teste de erro de compilação
+
+A isenção do esboço depende do `kind` do `last-build.json`, e os dois episódios mostram que ele sai errado: falha de asserção vira "erro de compilação", então a isenção de commit só de teste recusa justamente o commit vermelho da regra test-first, e o agente relata a causa errada.
+
+> gate-advance said 'compilation/collection error' for 8 assertion failures in TransicoesAuditadasDoLoteTest (run 2026-12-05-0658, C2-12), so the tests-only exemption refused the test-first red commit
+>
+> `fb-20261205-7`, 2026-12-05 · wego-faturamento-backend · main · construction
+
+> O hook gate-advance recusa commit com a mensagem "erro de compilação" quando o último build está vermelho por teste falhando, não por compilação. Na WEGO-2559 (2026-12-07) isso fez o engineering-lead relatar a recusa com a causa errada; a falha real eram 2 linhas da regra R13 no ContratoIgualAoGeradoE2ETest.
+>
+> `fb-20261207-1`, 2026-12-07 · wego-faturamento-backend · session/wego-2559 · construction · `gate-advance`
+
+Teste que falta, além do do esboço: saída Maven com `Tests run: N, Failures: 8` e `BUILD FAILURE` grava `kind` de falha de teste, e a recusa do gate diz "teste falhando", com o nome da classe.
+
 ---
 
 ## A triagem de feedback termina no `BACKLOG.md` e não cria item de fila
@@ -5887,3 +5901,279 @@ lê (uma lista em `.claude/`, ou os ignorados fora das pastas de saída como `bu
 também falhou no par, não culpar o 1º item e conferir o par de outro jeito.
 **Lar:** `common/bin/cepa-run` (`verify_at`, `check_deferred`, o trecho "Red on the pair"),
 `tests/test_cepa_run_pair_verify.py`.
+
+---
+
+## O fim da run recomenda não pousar porque a `main` andou, quando quem andou foi o commit de registros da própria run
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, a função que decide se o pouso automático é recomendado, perto de "moved since the run started") · **Origem:** feedback `fb-20261208-4`, 2026-12-08
+
+### Problema
+
+O dono vê "`main` moved since the run started (no fast-forward)" no fim de todas as runs, inclusive quando ninguém mexeu na `main`. Causa provável, a confirmar com teste: a checagem que recomenda ou não o pouso usa `git merge-base --is-ancestor HEAD <sha>`, e no fim de toda run o próprio `cepa run` faz na `main` o commit de registros (`until <fila>/<run>: queue marks and run records`). A `land_commits_line`, que monta a linha de commits do pouso, já ignora esse commit pelo mesmo motivo ("without this every landing would read 'not a fast-forward'"). A checagem da recomendação não ignora.
+
+### Palavras do dono
+
+> A mensagem "`main` moved since the run started (no fast-forward)" está aparecendo ao final de todos os runs mesmo que absolutamente ninguém tenha mexido na main durante o run. Certamente, é algum bug do Cepa. Registre o feedback.
+>
+> `fb-20261208-4`, 2026-12-08 · wego-digitacao-backend · main · construction · `cepa-until (sugestão 'cepa run land' no bloco Next)`
+
+### Esboço
+
+A checagem da recomendação desconta o commit de registros da própria run do mesmo jeito que a `land_commits_line`. Teste que falta: run em que a `main` só recebeu o commit de registros termina recomendando o pouso; run em que outro commit entrou na `main` continua não recomendando.
+
+---
+
+## O fim da run diz para não pousar, não dá caminho, e o `decide` pousa em seguida
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, bloco final e painel `Next`; subcomando `decide`) · **Origem:** feedbacks `fb-20261204-2`, `fb-20261204-3`, `fb-20261204-4`, 2026-12-04
+
+### Problema
+
+Na run `dados-para-faturamento/2026-12-04-0815` a tela final deu duas instruções juntas: "not recommended: `main` moved since the run started" e "Run now: cepa run decide ...". O dono não soube se eram conflitantes. A primeira não diz o que fazer em vez do pouso. E a primeira coisa que o `decide` faz é pousar, ou seja, o comando recomendado faz o que a linha de cima desaconselha. Parte disso some com a seção anterior (o aviso falso), mas quando a `main` andou de verdade a tela continua sem caminho.
+
+### Palavras do dono
+
+> Há 2 instruções que eu não sei se são conflitantes ou complementares. Primeiro, não recomenda o land ("not recommended: `main` moved since the run started (no fast-forward)"). Depois, diz para eu rodar agora o `cepa run decide`:  "Run now: cepa run decide dados-para-faturamento/2026-12-04-0815"
+>
+> `fb-20261204-2`, 2026-12-04 · wego-digitacao-backend · main · construction · `cepa-until`
+
+> A primeira instrução não recomenda o land, mas também não sugere um caminho alternativo. O que devo fazer?
+>
+> `fb-20261204-3`, 2026-12-04 · wego-digitacao-backend · main · construction · `cepa-until`
+
+> A instrução não recomenda eu fazer o land mas a primeira coisa que o decide faz é fazer o land. Que confuso!
+>
+> `fb-20261204-4`, 2026-12-04 · wego-digitacao-backend · main · construction · `cepa-until`
+
+### Esboço
+
+Quando o pouso automático não é recomendado, a tela diz o porquê e o que fazer em seguida, num comando só, e esse comando é coerente com o aviso: ou o `decide` explica antes de pousar que vai fazer um merge sem fast-forward (e pede confirmação), ou o `Run now` aponta outro passo. Teste que falta: com a `main` à frente de verdade, a tela não contém ao mesmo tempo "not recommended" e um `Run now` que pousa sem avisar.
+
+---
+
+## As perguntas do painel do `cepa run decide` saem mal escritas
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, pergunta de pré-condição com a reserva fixa "Does this exist now?"; `cepa-queue finish`, validação da pergunta) · **Origem:** feedbacks `fb-20261126-5`, `fb-20261203-1`, `fb-20261205-1`, `fb-20261205-2`, `fb-20261205-3`, `fb-20261205-8`, `fb-20261208-3`
+
+### Problema
+
+O painel tem a opção "pergunta mal escrita", e o dono usou ela sete vezes em 12 dias. Os casos caem em três tipos:
+
+1. **Pergunta reserva sem conteúdo.** Quando o `finish` recusa a pergunta da pré-leitura, o `cepa run` grava a fixa "Does this exist now?", em inglês e sem dizer o que é "this" (`fb-20261205-8`, `fb-20261208-3`).
+2. **A mesma pergunta repetida em itens diferentes.** CS-3, CS-4 e CS-5 da fila `proximo-passo-sem-fila` perguntavam de novo o que CS-2 já perguntava, cada uma com outra contagem de itens travados (`fb-20261205-1`, `-2`, `-3`).
+3. **Pergunta que pressupõe o que o dono não sabe.** "O caminho ... já está na configuração local?" sem dizer onde gravar (`fb-20261203-1`), "A variante O já foi escolhida?" quando o dono pensava na variante B (`fb-20261126-5`).
+
+### Palavras do dono
+
+> pergunta mal escrita no painel do cepa-run (fila fila, item b1): A variante O já foi escolhida? | dúvida do dono: variante B
+>
+> `fb-20261126-5`, 2026-11-26 · existe · `cepa-until`
+
+> pergunta mal escrita no painel do cepa-run (fila lotes-de-faturamento-c2, item C2-R): O caminho do PDF real e o endereço com a credencial de serviço da leitura já estão na configuração local desta máquina? | dúvida do dono: Não está. Onde devo gravá-los?
+>
+> `fb-20261203-1`, 2026-12-03 · wego-faturamento-backend · main · construction · `cepa-until`
+
+> pergunta mal escrita no painel do cepa-run (fila proximo-passo-sem-fila, item CS-3): O código do menu feito na outra máquina já está no repositório principal? Recomendo responder sim só depois de trazer. | dúvida do dono: A pergunta CS-2 não era sobre refazê-lo?
+>
+> `fb-20261205-1`, 2026-12-05 · cepa · main · construction · `cepa-until`
+
+> pergunta mal escrita no painel do cepa-run (fila proximo-passo-sem-fila, item CS-4): O código do menu não chegou da outra máquina. Refaço o menu aqui do zero? Recomendo sim: três itens já travaram esperando por ele. | dúvida do dono: Mesma pergunta que CS-2?
+>
+> `fb-20261205-2`, 2026-12-05 · cepa · main · construction · `cepa-until`
+
+> pergunta mal escrita no painel do cepa-run (fila proximo-passo-sem-fila, item CS-5): O código do menu ainda não chegou da outra máquina. Refaço o menu aqui do zero? Recomendo sim: quatro itens já travaram esperando por ele. | dúvida do dono: Mesma pergunta que CS-2?
+>
+> `fb-20261205-3`, 2026-12-05 · cepa · main · construction · `cepa-until`
+
+> pergunta mal escrita no painel do cepa-run (fila dados-para-faturamento, item DF-9): Does this exist now? | dúvida do dono: y
+>
+> `fb-20261205-8`, 2026-12-05 · wego-digitacao-backend · main · construction · `cepa-until`
+
+> pergunta mal escrita no painel do cepa-run (fila lotes-de-faturamento-c3, item C3-R): Does this exist now? | dúvida do dono: Você não fez esse test ao final do Ciclo 2?
+>
+> `fb-20261208-3`, 2026-12-08 · wego-faturamento-backend · main · construction · `cepa-until`
+
+### Esboço
+
+(1) Trocar a reserva fixa por uma pergunta montada com o texto da pré-condição, em pt-BR. (2) Quando vários itens travam pela mesma causa, o painel faz a pergunta uma vez e aplica a resposta aos itens que dependem dela. (3) Pergunta sobre configuração local diz onde gravar. Teste que falta: pré-condição recusada pelo `finish` gera pergunta que contém o texto da pré-condição; dois itens bloqueados pelo mesmo motivo aparecem como uma pergunta só no painel.
+
+---
+
+## O cartão da pergunta do `cepa run decide` mostra o contexto por último
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, cartão da pergunta no `decide`) · **Origem:** feedback `fb-20261126-3`, 2026-11-26
+
+### Problema
+
+No cartão de cada pergunta o bloco "Context" é a última coisa impressa, depois da pergunta e das consequências. O dono lê a pergunta antes de saber de que item ela trata.
+
+### Palavras do dono
+
+> [Image #1] A ordem dessas informações está correta? O Context deveria ser mesmo a última informação a ser apresentada? / 1. O contexto não deveria vir antes de tudo para definir.... o contexto do item?
+>
+> `fb-20261126-3`, 2026-11-26 · cepa · session/question · discovery · `cepa run decide (cartão da pergunta)`
+
+### Esboço
+
+O contexto vem primeiro, depois a pergunta, depois o que acontece com sim e com não. Teste que falta: no texto do cartão, a posição de "Context" é menor que a da pergunta.
+
+---
+
+## O fechamento da run diz que commits ficaram num branch lateral e não diz o que fazer com ele
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, bloco final) · **Origem:** feedback `fb-20261204-1`, 2026-12-04
+
+### Problema
+
+O bloco final ganhou em 2026-11-27 (commit `4ed9e96`, seção "A tela de fechamento do `cepa run` não diz o que aconteceu...") a contagem que separa o branch da run do branch lateral. O episódio de 2026-12-04 mostra que falta o passo seguinte: o dono sabe que há commits no branch lateral e não sabe se deve juntar, descartar ou esperar a próxima run.
+
+### Palavras do dono
+
+> O report final do cepa run diz que alguns commits ficaram num side branch, mas não me diz o que tenho que fazer com ele.
+>
+> `fb-20261204-1`, 2026-12-04 · cepa · session/side_branch · construction · `cepa run`
+
+### Esboço
+
+Toda menção a branch lateral no fechamento vem com o destino dele e um comando: "a próxima run retoma daqui, nada a fazer", ou o comando que junta, ou o que descarta. Teste que falta: run com item vermelho e branch lateral termina com uma linha que nomeia o branch e um comando ou "nada a fazer".
+
+---
+
+## `cepa queue finish` aceita bloquear item pedindo dispensa de prova sem proposta gravada
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `finish` com rota de dispensa; `answer`) · **Origem:** feedback `fb-20261204-5`, 2026-12-04
+
+### Problema
+
+Na run `dados-para-faturamento/2026-12-04-0815` o item DF-4 foi bloqueado pedindo dispensa de prova sem nenhuma proposta em `docs/waivers` ou `.claude/waivers`. O "sim" do dono no painel devolveu o item para `pending` sem converter nada, e a rodada seguinte gastou US$ 2,50 só para gravar as propostas e perguntar de novo.
+
+### Palavras do dono
+
+> cepa-queue finish aceitou bloquear DF-4 pedindo dispensa de prova sem nenhuma proposta gravada em docs/waivers; o sim do dono no painel devolveu o item para pending sem converter nada e a rodada seguinte gastou US$ 2.50 so para gravar as propostas e perguntar de novo (run dados-para-faturamento/2026-12-04-0815)
+>
+> `fb-20261204-5`, 2026-12-04 · wego-digitacao-backend · main · construction · `cepa-queue`
+
+### Esboço
+
+O `finish` recusa uma rota humana que pede dispensa de prova quando não há proposta de dispensa ligada ao item (`fila` e `item` no arquivo). Teste que falta: `finish --status blocked` com pergunta de dispensa e nenhuma proposta sai com erro que manda gravar a proposta antes.
+
+---
+
+## O "não" do dono num item bloqueado não cria o item declarado em `item_se_nao`
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `answer_creates`) · **Origem:** feedback `fb-20261205-6`, 2026-12-05
+
+### Problema
+
+A especificação `docs/spec/resposta-do-decide-vira-trabalho.md` diz que o "não" cria o item declarado. O `answer_creates` só trata o "sim" de item `done`. No C2-R da fila `lotes-de-faturamento-c2` o dono respondeu "não" e nenhum item nasceu.
+
+### Palavras do dono
+
+> cepa queue answer: the owner's 'não' on a blocked item never creates the item declared in item_se_nao (C2-R, 2026-12-05, lotes-de-faturamento-c2), although docs/spec/resposta-do-decide-vira-trabalho.md says the 'não' creates it; answer_creates only handles 'sim' on done items
+>
+> `fb-20261205-6`, 2026-12-05 · wego-faturamento-backend · main · construction
+
+### Esboço
+
+Decidir qual dos dois está errado, a especificação ou o código, e alinhar o outro. A docstring do `answer_creates` explica por que o "não" ficou de fora (o `decide` manda o "não" como `--keep`, e criar o item a cada nova pergunta o duplicaria). Teste que falta: "não" em item bloqueado com `item_se_nao` declarado cria o item uma vez só, mesmo com a pergunta feita de novo.
+
+---
+
+## `cepa doctor` acusa `.claude/cards/` como entrada desconhecida
+
+**Status:** pendente · **Lar provável:** common (`common/hooks/_state.py`, catálogo de entradas de estado) · **Origem:** feedback `fb-20261205-9`, 2026-12-05
+
+### Problema
+
+`board-flow:prove` e `board-flow:fix` gravam e leem `.claude/cards/<KEY>.yaml` com o `base_commit`, mas o catálogo do `_state.py` não declara `cards`. Todo `cepa doctor` num repo com board-flow mostra um aviso falso.
+
+### Palavras do dono
+
+> cepa-doctor acusa .claude/cards/ como entrada desconhecida (area [estado]), mas board-flow:prove e board-flow:fix gravam e leem .claude/cards/<KEY>.yaml com base_commit; falta declarar 'cards' no catálogo de common/hooks/_state.py. Aviso falso em todo doctor neste repo (wego-digitacao-backend, 2026-12-05).
+>
+> `fb-20261205-9`, 2026-12-05 · wego-digitacao-backend · main · construction
+
+### Esboço
+
+Declarar `cards` no catálogo. Teste que falta: doctor num repo com `.claude/cards/X.yaml` não lista entrada desconhecida.
+
+---
+
+## `cepa queue status` aponta commit órfão como código fora do main
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, cálculo de "código fora do main") · **Origem:** feedback `fb-20261205-10`, 2026-12-05
+
+### Problema
+
+O DF-8 da fila `dados-para-faturamento` mostra "código fora do main: 31784c9". Esse commit veio de um stash apagado de propósito e nenhuma branch nem stash aponta para ele. A versão final do item (`0fc63f0`) já está na `main`. O aviso aparece em toda consulta e manda o dono checar algo que não existe.
+
+### Palavras do dono
+
+> cepa queue status mostra 'código fora do main: 31784c9' no DF-8 da fila dados-para-faturamento, mas 31784c9 era de um stash apagado de propósito em 2026-12-05: hoje é um commit solto, sem nenhuma branch nem stash apontando para ele, e a versão final do DF-8 (0fc63f0) já está na main. O aviso devia ignorar commit que nenhuma ref alcança (ou dizer que é órfão), senão aparece em toda consulta e manda o dono checar um problema que não existe.
+>
+> `fb-20261205-10`, 2026-12-05 · wego-digitacao-backend · main · construction · `cepa queue status`
+
+### Esboço
+
+Commit citado na evidência que nenhuma ref alcança (`git branch -a --contains` e stash vazios) não conta como fora do main. Se mostrar, diz "órfão, sem branch". Teste que falta: item com SHA de stash apagado na evidência não gera a linha "código fora do main".
+
+---
+
+## `cepa queue add` aceita id que já existe em outra fila, e os arquivos por id colidem
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `add` e `finish`; caminhos `docs/validation`, `docs/proof`, `.claude/acceptance`) · **Origem:** feedback `fb-20261206-1`, 2026-12-06
+
+### Problema
+
+O id `C1-10-sim` entrou em `kairos-etapa-1` embora já existisse em `lotes-de-faturamento-c1`. Os arquivos de validação, prova e aceite são nomeados só pelo id, então o `completion-auditor` sobrescreveu o aceite do outro item, e o `finish --status done` aceitaria a validação do outro item como desta entrega. Não há subcomando para renomear item.
+
+### Palavras do dono
+
+> cepa queue add aceitou o id C1-10-sim em kairos-etapa-1 embora C1-10-sim ja exista em lotes-de-faturamento-c1; os arquivos por id (docs/validation, docs/proof, .claude/acceptance) colidem entre filas, o completion-auditor sobrescreveu o aceite do outro item e o finish --status done aceitaria docs/validation/C1-10-sim.yaml do outro item como validacao desta entrega. Nao ha subcomando para renomear item.
+>
+> `fb-20261206-1`, 2026-12-06 · wego-faturamento-backend · main · construction · `cepa queue add/finish`
+
+### Esboço
+
+O `add` recusa id que existe em qualquer fila do repo (inclusive arquivadas), ou os arquivos por id passam a levar a fila no caminho. O `finish` confere que a validação cita a fila do item. Teste que falta: `add` de id presente em outra fila sai com erro que nomeia a fila.
+
+---
+
+## `cepa until` começa a run sem conferir se o ponto de partida está verde
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, largada da run) · **Origem:** feedback `fb-20261208-1`, 2026-12-08
+
+### Problema
+
+A run `2026-12-05-1222` começou vermelha: o commit de encerramento `4738f75f` arquivou `docs/spec/cepa-espiral-c1.md` enquanto `tests/test_decisions_reader.py` ainda lia o caminho antigo. A run só descobriu no build completo, depois de cerca de 67 minutos e de uma rodada de US$ 0,95.
+
+### Palavras do dono
+
+> run 2026-12-05-1222 started red: the wrap-up commit 4738f75f archived docs/spec/cepa-espiral-c1.md while tests/test_decisions_reader.py still read the old path; cepa until does not check that the starting point passes, and that cost one full build (~67 min) plus one round (US$ 0.95)
+>
+> `fb-20261208-1`, 2026-12-08 · cepa · main · construction
+
+### Esboço
+
+Na largada, se o `last-build.json` não é verde para o HEAD atual, a run roda o build (ou o subconjunto rápido) antes do primeiro item e para com a causa se der vermelho. Teste que falta: run iniciada sobre HEAD vermelho para antes do primeiro item e diz qual teste falhou.
+
+---
+
+## O pouso para em conflito no `queue.yaml` e manda resolver à mão
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `land`) · **Origem:** feedback `fb-20261208-2`, 2026-12-08
+
+### Problema
+
+No `cepa run decide kairos-etapa-1/2026-12-08-1144` o pouso parou com CONFLICT em `.claude/queues/kairos-etapa-1/queue.yaml`, e a saída mandou resolver, `git add`, `git commit` e rodar `cepa-run land --yes` de novo à mão. O `queue.yaml` é escrito só pelo `cepa-queue`, então o conflito nele tem resolução mecânica (juntar as marcas dos dois lados por item).
+
+### Palavras do dono
+
+> Toda vez que ocorrer uma situação como esta [Image #1], proponha uma resolução automática. (Imagem: cepa run decide kairos-etapa-1/2026-12-08-1144 → land parou com CONFLICT em .claude/queues/kairos-etapa-1/queue.yaml; saída manda resolver, git add, git commit e rodar cepa-run land --yes de novo à mão)
+>
+> `fb-20261208-2`, 2026-12-08 · wego-faturamento-backend · main · construction · `cepa-run land`
+
+### Esboço
+
+Conflito só em `queue.yaml` é resolvido pelo `land`: junta por id de item, o estado mais avançado vence, e mostra o que juntou. Conflito em outro arquivo continua parando, mas a saída propõe um comando que retoma o pouso. Teste que falta: pouso com conflito só no `queue.yaml` termina sem intervenção e com as marcas dos dois lados.
