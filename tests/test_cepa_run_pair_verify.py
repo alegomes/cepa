@@ -41,7 +41,7 @@ FAKE_SUITE = (
     "files = sorted(p.name for p in Path('.').glob('a*.txt'))\n"
     "with calls.open('a') as f:\n"
     "    f.write(json.dumps({{'argv': sys.argv[1:], 'files': files,\n"
-    "                        'red': broken}}) + '\\n')\n"
+    "                        'red': broken, 'cwd': os.getcwd()}}) + '\\n')\n"
     "if broken:\n"
     "    print('com falha: 1')\n"
     "    print('  - tests/test_q.py')\n"
@@ -142,6 +142,26 @@ def test_item_waiting_for_its_pair_is_checked_before_the_run_closes():
                   if e.get("evento") == "verify" and e.get("adiado")]
         check("a conferência vem antes do run_end",
               ends and checks and checks[-1] < ends[0], str(led))
+
+
+def test_deferred_check_runs_in_the_worktree_home_not_in_the_temp_dir():
+    """The deferred build used to open its throwaway tree with a bare
+    `tempfile.mkdtemp()`, i.e. under /var/folders on macOS. `cepa-doctor`
+    refuses to reinstall when called from a temporary directory, so the four
+    doctor tests that expect the reinstall went red on EVERY deferred build and
+    green on every normal one (run filas-fechadas/2026-12-08-1024: CS-10 was
+    taken off the branch for a red that was not its own)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run(tmp, ["a1", "a2"])
+        home = (Path(root).parent / "worktrees").resolve()
+        deferred = seen[1:2]
+        check("a conferência adiada roda dentro de CEPA_WORKTREE_HOME",
+              len(deferred) == 1
+              and Path(deferred[0]["cwd"]).resolve().is_relative_to(home),
+              f"{seen} home={home}")
+        check("a árvore descartável da conferência adiada some depois",
+              not list(home.glob("cepa-pair-*")),
+              str(list(home.glob("*"))))
 
 
 def test_deferred_red_at_the_end_takes_the_item_off():
