@@ -1,0 +1,34 @@
+key: filas-fechadas-CS-6
+status: complete
+diff_range: 2f2cf2f8..HEAD
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-queue add velha N-1 --title "novo"` (alias common/bin/cepa-plan)
+      with `velha` in .claude/queues/_archive/velha/ and its spec in
+      docs/spec/_archive/velha.md: exit 0; afterwards
+      .claude/queues/velha/queue.yaml has the old items, N-1 and a `source:`
+      starting with docs/spec/velha.md; until/r1.jsonl and docs/spec/velha.md
+      exist; _archive/velha/ is gone; stdout contains "restaurada do arquivo".
+      The spec section also asks that `write` restore the same way (line 22).
+    test: tests/test_cepa_queue_restore_archived.py (test_declared_red for the
+      literal criterion; test_write_merges_like_active for `write`; plus
+      refusals, conflicts, rollback, dirty/staged archive, active-wins, unknown name)
+    layer: cli subprocess on a real temp git repo, fixture archived by the real `archive` command
+    evidence: verified
+    run: "python3 tests/test_cepa_queue_restore_archived.py -> rc=0, 156 checks
+      'ok', 0 FAIL, 14 test_* sections, final line 'all ok'.
+      python3 tests/test_cepa_queue_status_archived.py (touched in the diff) ->
+      'all ok'. By hand in /tmp fixture (archive command, then `python3 -I
+      common/bin/cepa-plan add velha N-1 --title novo --repo .`): rc=0; output
+      'fila velha restaurada do arquivo' and 'especificação restaurada';
+      queue.yaml has v-1, v-2, N-1 and source 'docs/spec/velha.md (2 criterios)';
+      until/r1.jsonl and docs/spec/velha.md exist; _archive/velha and
+      docs/spec/_archive/velha.md gone; commit made. The shim path was exercised."
+    note: >
+      Restoring validates the merged plan, so an archived queue whose old items
+      lack `why`/`human_pending` makes `add` exit 2 and roll back (observed with a
+      malformed hand-made fixture; test_failed_write_rolls_back_the_restore
+      covers it). That is the existing add validation, not a CS-6 defect.
+    gap: none

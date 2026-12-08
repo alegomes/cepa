@@ -1,0 +1,48 @@
+schema_version: 2
+card: filas-fechadas-CS-6
+verdict: proven
+reviewed_at: 2026-12-08T00:00:00+00:00
+base_commit: 2f2cf2f8
+head_commit: d63e30ae
+issue_type: Story
+scope:
+  base_commit_resolved: true
+  changed_classes:
+    - class: "common/bin/cepa-queue (Restore, plan_restore, apply_restore, stage_restore, _archived_spec_slug, _ignored_back_home, _untracked_here, commit_command, close_write(moved), open_plan_for_marking(read_from), cmd_add/cmd_write restore flow, _rewrite_source(back), archive follow/leave staging)"
+      module: bin
+      external_observable: true
+      substituted_by_double: null
+      double_check: "tests/test_cepa_queue_restore_archived.py runs the real common/bin/cepa-queue as a subprocess against temp git repos; no double stands in for the changed code."
+    - class: "tests/test_cepa_queue_restore_archived.py (new), tests/test_cepa_queue_status_archived.py (add check flipped from refusal to restore)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
+      double_check: "test files, not production code"
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "Python CLI repo, no Maven, no PIT"
+    perturbation:
+      status: pass
+      results:
+        - "Round 1 at 74a525c1 (throwaway detached worktree): 28 perturbations of common/bin/cepa-queue against tests/test_cepa_queue_restore_archived.py, 23 RED, 5 survived: S1 (dst.exists guard), S2 (_known_to_git filter in _ignored_back_home), S3 (dry-run notice text), 2 equivalent (rs.undo() after a failed apply_restore at the old lines 6000 and 4908: os.rename of the folder raising leaves nothing in _undo, spec failures are caught inside apply_restore)."
+        - "Round 2 at d63e30ae: test_cepa_queue_restore_archived 'all ok' unperturbed. S1: `if dst.exists():` -> `if False:` now 2 failed ('live folder without queue.yaml (add/write): names the folder that is in the way'). S3: 'seria restaurada' -> 'seria movida' now 1 failed ('dry-run says on stderr the queue would be restored and nothing moved'); dropping only the '(dry-run) ' prefix still passes (cosmetic, accepted). S2: the filter was removed from production (cmd_archive force-stages tracked files via `follow`, the filter was redundant), nothing left to perturb."
+        - "The other 23 RED perturbations of round 1 hit hunks that round 2 did not touch (diff 74a525c1..d63e30ae changes only the _ignored_back_home return and tests); not re-run, carried over."
+        - "Neighbours green at 74a525c1 (code identical except the removed filter): test_cepa_queue_status_archived 'all ok', test_cepa_plan_from_dropped 'tudo ok', test_cepa_plan_write_commits 'all green', test_cepa_plan_archive / _spec / _waiting 'all ok'."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "python3 tests/test_cepa_queue_restore_archived.py with perturbations of common/bin/cepa-queue: every changed behavior hunk broken on purpose went RED except the two equivalent rs.undo() sites documented above"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "temp repo with an archived queue 'velha'; cepa-queue add/write with names '../x', '_archive', 'a b', '_archive/velha', '../_archive/velha', '..': all refuse before any move (queue.yaml não existe / é um plano 'None' / write precisa de --items); git status clean, nothing created outside .claude/queues. Restore is reached only when no active queue.yaml resolves for the name and _archive/<name>/queue.yaml is a file."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "Round 2: the two real survivors (unguarded dst.exists refusal, dry-run notice text) now turn the real-CLI test RED, the third (redundant filter) was removed from production. 23 other perturbations were RED in round 1 on unchanged hunks. Two remaining survivors are equivalent mutants. No double; L4 names tried, none escapes .claude/queues."
