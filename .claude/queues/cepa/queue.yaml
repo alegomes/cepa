@@ -4172,3 +4172,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: fim-da-run-sem-caminho-no-pouso
+  title: O fim da run diz para não pousar, não dá caminho, e o `decide` pousa em
+    seguida
+  why: 'Origem: feedback fb-20261204-2 (2026-12-04); BACKLOG.md § O fim da run diz
+    para não pousar, não dá caminho, e o `decide` pousa em seguida (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
