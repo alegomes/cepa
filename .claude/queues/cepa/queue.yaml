@@ -4183,3 +4183,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: perguntas-do-painel-mal-escritas
+  title: As perguntas do painel do `cepa run decide` saem mal escritas
+  why: 'Origem: feedback fb-20261205-8 (2026-12-05); BACKLOG.md § As perguntas do
+    painel do `cepa run decide` saem mal escritas (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
