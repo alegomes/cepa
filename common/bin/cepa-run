@@ -1477,8 +1477,8 @@ def _hc_write(seq):
 
 def herdr_report(message, agent="cepa-until"):
     """Tell herdr (the terminal multiplexer) this pane is a `cepa-run` agent that is
-    `working`, with `message` as its status line. Only the main run calls it, never
-    the subcommands. Does nothing outside herdr (`HERDR_ENV=1`, `HERDR_PANE_ID` and
+    `working`, with `message` as its status line. Only the main run calls it; the
+    steps of `land --yes` go through `land_step_report`. Does nothing outside herdr (`HERDR_ENV=1`, `HERDR_PANE_ID` and
     `HERDR_BIN_PATH` must all be set). The call is a subprocess with a 1 s timeout
     and every failure is ignored: a missing or slow herdr never changes the run.
     `--seq` is `time.time_ns()`, forced strictly increasing within the process."""
@@ -1521,7 +1521,7 @@ def herdr_blocked():
     `herdr_report` puts it back to `working`, and from `cepa-run decide`
     (`_hc_asking`), where `hc_answered` does: the owner may have left the question
     waiting in another tab, and the row read `<queue>: finished` under Idle
-    (2026-11-11). The other subcommands never report."""
+    (2026-11-11). `land --yes` reports its own steps (`land_step_report`)."""
     if not (_herdr_armed or _hc_asking):
         return
     message = f"{_hc_label}: waiting for your answer" if _hc_label else "waiting for your answer"
@@ -2953,6 +2953,7 @@ def _cmd_land(argv, wrote):
     # queue marks and the records the clone holds for the run.
     wrote.update(repo=repo, queue=queue, run=run_id)
     print()
+    land_step_report(queue, "merge")
     if not already_merged:
         return_value = head_of(repo)
         landing_info.update({"retorno": return_value, "destino": destination})
@@ -2985,6 +2986,7 @@ def _cmd_land(argv, wrote):
     record(aterrissagem=landing_info)
 
     verify = item_states.get("verify")
+    land_step_report(queue, "full build")
     if not verify:
         print(land_step(2, "full build", "skipped: the run waived the build"))
     if verify:
@@ -3017,6 +3019,7 @@ def _cmd_land(argv, wrote):
     tag_landing(repo, queue, run_id, landing_info)
     record(aterrissagem=landing_info)
 
+    land_step_report(queue, "push")
     if has_upstream(repo):
         started = time.monotonic()
         code, output = git(["push"], repo, timeout=300)
@@ -3037,6 +3040,7 @@ def _cmd_land(argv, wrote):
         # Before the run worktree goes away: a run that reinstalled left the fixed
         # folder with the content of that worktree, and an interrupted install is
         # redone by running the landing again (the merge is done, it resumes here).
+        land_step_report(queue, "install")
         install_on_landing(repo, path.parent, run_id)
 
     for line in remove_run_tree_and_branch(repo, tree, branch)[0]:
@@ -3103,6 +3107,21 @@ def run_worktree(root, branch):
             if Path(here).resolve() != Path(root).resolve():
                 return here
     return None
+
+
+def land_step_report(label, step):
+    """CS-1 of land-reporta-ao-herdr: while `cepa-run land --yes` runs, the terminal of
+    the Herdr desktop app is a `working` agent whose title names the step about to
+    start (`<label>: landing, <step>`: merge, full build, push, install), written
+    before that step's `[n/3]` line. `label` is the queue part of the target as typed
+    (`all` for an `--all` run). Same writing rules as `herdr_report` (`HC_TERMINAL_ID`
+    set and stdout that terminal), and nothing from a landing the armed main run
+    (`--auto-land`) or `cepa-run decide` started: those keep their own reporting."""
+    if _herdr_armed or _hc_asking:
+        return
+    message = f"{label}: landing, {step}"
+    _hc_title(message)
+    _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
 
 
 def land_step(n, name, result):
