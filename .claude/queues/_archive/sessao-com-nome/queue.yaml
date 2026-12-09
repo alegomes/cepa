@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: sessao-com-nome
-source: docs/spec/sessao-com-nome.md (1 critério de sucesso)
+source: docs/spec/_archive/sessao-com-nome.md (1 critério de sucesso)
 items:
 - id: CS-1
   title: sessão aberta num worktree `session/<slice>` chega ao claude com `--name
