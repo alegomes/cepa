@@ -275,6 +275,21 @@ def test_cs3_a_merge_conflict_needs_you():
                         "fila: landing stopped, merge conflict")
 
 
+def test_cs3_a_merge_that_fails_without_conflict_needs_you():
+    """A merge git refuses with no conflicted file (here a `pre-merge-commit` hook
+    that says no) stops the landing like a conflict does, exit 3 as today."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        with_origin(root)
+        run_id, _, _ = night(root)
+        hook = root / ".git" / "hooks" / "pre-merge-commit"
+        hook.write_text("#!/bin/sh\necho recusado >&2\nexit 1\n")
+        hook.chmod(0o755)
+        code, out = land_on_hc_terminal(root, run_id)
+        check_needs_you("(a) merge falhou sem conflito", code, out, 3,
+                        "fila: landing stopped, merge failed")
+
+
 def test_cs3_b_red_build_needs_you():
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, [item("a1")])
@@ -393,6 +408,9 @@ def test_cs3_sigterm_handler_only_where_the_landing_reports():
             setattr(mod, flag, False)
             check(f"com {flag}, não instala",
                   signal.getsignal(signal.SIGTERM) is signal.SIG_DFL)
+        mod.cmd_land(["sem-barra"])
+        check("cmd_land devolve o handler padrão ao sair",
+              signal.getsignal(signal.SIGTERM) is signal.SIG_DFL)
     finally:
         signal.signal(signal.SIGTERM, prev)
 
