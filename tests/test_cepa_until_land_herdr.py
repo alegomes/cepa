@@ -213,6 +213,12 @@ def test_cs2_green_landing_ends_in_done():
         check("CS-2: o Done vem depois da linha [3/3]",
               before(ev, ("step", "3"), done)
               and before(ev, ("step", "3"), ("title", "fila: landed")), str(ev))
+        # `landed at HH:MM` prints right after the run is recorded `aterrissado`:
+        # a Done written before that record would claim a landing not yet saved.
+        landed_line = out.find("landed at ")
+        check("CS-2: o Done vem depois do pouso gravado (linha `landed at`)",
+              0 <= landed_line < out.find("\x1b]7501;state=done")
+              and landed_line < out.find("\x1b]2;fila: landed"), out)
 
 
 def test_cs2_red_landing_never_says_landed():
