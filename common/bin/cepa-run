@@ -3055,6 +3055,7 @@ def _cmd_land(argv, wrote):
     record(estado="aterrissado", aterrissagem=landing_info)
     print(f"landed at {ended:%H:%M}: `{branch}` is in `{destination}`; "
           "run worktree and branch removed")
+    land_done_report(queue)
     return 0
 
 
@@ -3127,6 +3128,18 @@ def land_step_report(label, step):
     message = f"{label}: landing, {step}"
     _hc_title(message)
     _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
+
+
+def land_done_report(label):
+    """CS-2 of land-reporta-ao-herdr: the landing that went through moves the row of
+    the Herdr desktop app to Done, status `state=done` and title `<label>: landed`,
+    the last ones it writes. Same gate as `land_step_report`; the row stays until
+    the next program in that terminal writes a status or a title."""
+    if _herdr_armed or _hc_asking or _decide_landing:
+        return
+    message = f"{label}: landed"
+    _hc_status(f"state=done:app=cepa-until:msg={_hc_b64(message)}")
+    _hc_title(message)
 
 
 def land_step(n, name, result):

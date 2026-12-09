@@ -189,6 +189,48 @@ def test_cs1_cepa_repo_also_names_the_install():
                              "fila: landing, push", message], str(titles))
 
 
+def last(ev, kind):
+    seen = [x for k, x in ev if k == kind]
+    return seen[-1] if seen else None
+
+
+def test_cs2_green_landing_ends_in_done():
+    """CS-2: the landing that went through leaves the row in Done: the last status
+    is `state=done` and the last title `<queue>: landed`, after the push."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        with_origin(root)
+        run_id, _, _ = night(root)
+        code, out = land_on_hc_terminal(root, run_id)
+        check("CS-2: o pouso sai 0", code == 0, out)
+        ev = events(out)
+        done = ("status", "state=done:app=cepa-until:msg="
+                + base64.b64encode(b"fila: landed").decode())
+        check("CS-2: o último status é done com `fila: landed`",
+              last(ev, "status") == done[1], str(ev))
+        check("CS-2: o último título é `fila: landed`",
+              last(ev, "title") == "fila: landed", str(ev))
+        check("CS-2: o Done vem depois da linha [3/3]",
+              before(ev, ("step", "3"), done)
+              and before(ev, ("step", "3"), ("title", "fila: landed")), str(ev))
+
+
+def test_cs2_red_landing_never_says_landed():
+    """A landing that stopped (red build) does not write the Done row."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        with_origin(root)
+        run_id, _, _ = night(root)
+        path = next((root / ".claude/programs/fila/until").glob(f"{run_id}.estado.json"))
+        st = json.loads(path.read_text())
+        st["verify"] = "false"
+        path.write_text(json.dumps(st))
+        code, out = land_on_hc_terminal(root, run_id)
+        check("CS-2: build vermelho sai 5", code == 5, out)
+        check("CS-2: sem state=done nem `fila: landed`",
+              "state=done" not in out and "fila: landed" not in out, out)
+
+
 def test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting():
     """A landing the armed main run (`--auto-land`) or `cepa-run decide` started
     writes none of the landing's titles: those two report on their own."""
@@ -203,6 +245,7 @@ def test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting():
         written.clear()
         setattr(mod, flag, True)
         mod.land_step_report("fila", "merge")
+        mod.land_done_report("fila")
         setattr(mod, flag, False)
         check(f"com {flag}, não escreve nada", written == [], str(written))
 
