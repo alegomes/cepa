@@ -112,6 +112,38 @@ def test_batch_block_lists_only_block_items_and_ends_of_block():
               bool(data) and data["batch"][0]["id"] == "a1", str(data))
 
 
+def test_block_with_all_is_refused_before_anything_runs():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["--all", "--block", "A", "--to-the-end",
+                                         "--dry-run", "--no-verify"])
+        check("--all --block sai com 2", p.returncode == 2,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-400:]}")
+        check("...stderr diz que bloco e de uma fila so",
+              "belongs to one queue" in p.stderr, p.stderr[-400:])
+        check("...nenhuma chamada ao claude", not calls, str(calls))
+        check("...sem branch until/*", not allt._branches(root),
+              str(allt._branches(root)))
+        ledgers = list(root.glob(".claude/queues/*/until/*.jsonl"))
+        check("...sem ledger", not ledgers, str(ledgers))
+        check("...fila intocada", allt._statuses(path)
+              == {"a1": "pending", "b1": "pending"}, str(allt._statuses(path)))
+
+
+def test_block_combines_with_for_window():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("a2", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "A", "--for", "1h",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        st = allt._statuses(path)
+        check("--block A --for 1h sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("a1 e a2 done, b1 intocado", st == {"a1": "done", "a2": "done",
+                                                  "b1": "pending"}, str(st))
+        check("2 chamadas ao claude", len(calls) == 2, str(calls))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
