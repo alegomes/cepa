@@ -1,0 +1,63 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-12
+status: complete
+audited_at: 2026-12-09T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "Na run sem prazo, a repeticao do build vermelho tem teste (e a decisao de adiar o build para o par)."
+    altitude: cli
+    surface: "`cepa-run fila --repo <repo> --to-the-end --verify <cmd>` (launcher real, subprocess), claude falso so na fronteira"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end_paths.py::test_red_build_is_run_again_with_no_deadline (Q) + test_build_is_deferred_to_the_next_item_with_no_deadline (R)"
+      layer: "CLI de ponta a ponta. Q: build vermelho na 1a vez e verde na 2a; assert de evento verify repeticao 2 verde, tela 'again, on the same code', a1 done sem volta_vermelha. R: 3 itens com tests/run-all.sh; assert de verify_adiado do a2, suite roda 2 vezes para 3 itens, verify do a2 verde com par a3."
+      evidence: verified
+      run: "python3 tests/test_cepa_run_to_the_end_paths.py -> 36 linhas 'ok', nenhuma falha, 'all ok' (primeiro plano, ~16s)"
+    verdict: complete
+    gap: null
+
+  - id: AC2
+    text: "Na run sem prazo, a reinstalacao dos plugins depois do build verde roda (nao e adiada) e o rollback de instalacao falha funciona."
+    altitude: cli
+    surface: "`cepa-run fila --to-the-end --verify` num repo com plugin (install.sh falso), launcher real"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end_paths.py::test_plugin_reinstall_runs_after_a_green_build_with_no_deadline (V, R2) + test_failed_plugin_reinstall_is_rolled_back_with_no_deadline (V2)"
+      layer: "CLI de ponta a ponta. V/R2: sem reinstalacao_adiada, install.sh chamado uma vez com --clean, hooks_reinstalados ok com sha antes != depois, a2 inicia com o sha novo. V2: FAKE_INSTALL_FALHA=1 -> chamadas ['--clean','--rollback'], reinstalacao_desfeita ok com sha de antes, a2 ainda roda."
+      evidence: verified
+      run: "python3 tests/test_cepa_run_to_the_end_paths.py -> 'all ok', 36 ok, 0 falhas"
+    verdict: complete
+    gap: null
+
+  - id: AC3
+    text: "Na run sem prazo, o pouso automatico roda."
+    altitude: cli
+    surface: "`cepa-run fila --to-the-end --auto-land --no-analysis`, com origin real (bare repo) e launcher real"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end_paths.py::test_auto_land_reaches_the_landing_with_no_deadline (W)"
+      layer: "CLI de ponta a ponta. rc 0, sem 'the automatic merge failed' nem Traceback, tela 'the run is clean and --auto-land is on', commit do a1 na main do clone e no origin, estado 'aterrissado' com retorno = HEAD de antes."
+      evidence: verified
+      run: "python3 tests/test_cepa_run_to_the_end_paths.py -> 'all ok', 36 ok, 0 falhas"
+    verdict: complete
+    gap: null
+
+  - id: AC4
+    text: "Na run sem prazo, o painel do dono antes de fechar abre e o evento de retomada grava janela_restante_min nulo."
+    altitude: cli
+    surface: "`cepa-run fila --to-the-end` em TTY (pty), respondendo o painel; ledger .jsonl"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end_paths.py::test_owner_panel_before_closing_runs_with_no_deadline_and_records_null (K, Y)"
+      layer: "CLI de ponta a ponta via pty. painel_antes_de_fechar com itens ['a1'], pergunta aparece uma vez, retomada_pelo_dono com proximo a1 e a chave janela_restante_min presente e None (nao ausente), a1 fecha done no mesmo run, um run_start e um run_end."
+      evidence: verified
+      run: "python3 tests/test_cepa_run_to_the_end_paths.py -> 'all ok', 36 ok, 0 falhas"
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 902c1842..5bf475fb. Um arquivo novo, tests/test_cepa_run_to_the_end_paths.py
+  (267 linhas); common/bin/cepa-run inalterado (so teste, como o card pede).
+  Os testes cobrem as perturbacoes K, Y, Q, R, V, V2, R2, W do proof CS-2. Cada um roda o
+  launcher real em subprocess/pty; claude falso so na fronteira.
+  Nao rodei as mutacoes de CS-2 de novo: li os asserts e conferi que cada um mira o
+  efeito observavel da guarda (evento, chamada de install.sh, commit no origin, chave null).
+  check() so registra; li as linhas ok (36) e o 'all ok' final, sem linhas de FAIL.
+  Sob pytest um fixture autouse converte falha registrada em falha de teste.
+  Suite completa nao rodada, por instrucao.
