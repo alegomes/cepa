@@ -1540,8 +1540,15 @@ def reason_pt(value):
     return REASON_PT.get(reason_alias(value), value)
 
 
-def build_batch(items, max_items, reservation_state=reservation_of):
+def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     """(batch, stop, warnings, deferred) — what runs now, IN QUEUE ORDER.
+
+    `block` (a block id, or None) restricts the candidates to the items whose
+    `block:` is that id (docs/spec/blocos-de-fila.md, CS-2): items of other
+    blocks, or with no block, are not candidates and are not deferred either, they
+    are just outside the cut. When the walk ends with nothing left in the block the
+    stop is `end-of-block` instead of `end-of-queue`. A `blocked_by` that points
+    outside the block still counts as open, as in the whole queue.
 
     `stop["reason"]` and each `deferred[]["reason"]` carry the ENGLISH value
     (end-of-queue, cap, blocked / reserved, depends-on-deferred, blocked-before,
@@ -1623,6 +1630,8 @@ def build_batch(items, max_items, reservation_state=reservation_of):
         ident, st = str(it.get("id")), status_of(it)
         if st in ("done", "dropped"):
             continue
+        if block is not None and str(it.get("block")) != str(block):
+            continue
         if st == "in_progress":
             state, detail = reservation_state(it)
             if state == "orfa":
@@ -1685,6 +1694,12 @@ def build_batch(items, max_items, reservation_state=reservation_of):
         stop["detail"] = (
             f"the queue is finished: no runnable item is left, and {len(deferred)} "
             "were deferred (each with its reason in the report)")
+    if block is not None and stop["reason"] == "end-of-queue":
+        stop = {"reason": "end-of-block", "reason_pt": "fim-do-bloco",
+                "item": None, "detail":
+                f"block {block} has no runnable item left"
+                + (f" ({len(deferred)} deferred, each with its reason)"
+                   if deferred else "")}
     return batch, stop, warnings, deferred
 
 
@@ -1699,7 +1714,7 @@ def batch_summary(items, batch, stop, deferred=()):
             "pendentes_fora_do_lote": max(remaining, 0)}
 
 
-def cmd_queue(root, name, max_items, as_json):
+def cmd_queue(root, name, max_items, as_json, block=None):
     target = queue_path(root, name)
     if not target.is_file():
         print(f"{target} não existe — não há fila para executar. Quem escreve é "
@@ -1725,11 +1740,11 @@ def cmd_queue(root, name, max_items, as_json):
     items = plan.get("items") or []
     batch, stop, warnings, deferred = build_batch(
         items, max_items,
-        reservation_state=lambda it: reservation_of(it, root))
+        reservation_state=lambda it: reservation_of(it, root), block=block)
     output = {"program": qp.queue_name_of(plan), "queue": qp.queue_name_of(plan),
              "path": str(target), "max": max_items,
              "batch": batch, "stop": stop, "deferred": deferred,
-             "warnings": warnings,
+             "warnings": warnings, **({"block": block} if block else {}),
              "totals": batch_summary(items, batch, stop, deferred)}
     if as_json:
         print(json.dumps(output, ensure_ascii=False, indent=2))
@@ -7605,6 +7620,9 @@ def main(argv=None):
     q.add_argument("--max", type=int, default=DEFAULT_MAX, dest="max_items", metavar="N",
                    help=f"cap on items in the batch (default {DEFAULT_MAX}: each "
                         "item is a whole build with acceptance and proof gates)")
+    q.add_argument("--block", default=None, metavar="ID",
+                   help="only the items of this block (`blocks:` of the queue); "
+                        "the batch ends with `end-of-block` when none is left")
     q.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
     q.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
@@ -8474,7 +8492,7 @@ def main(argv=None):
         if a.cmd == "queue":
             print("cepa-queue: queue is now batch (run: cepa queue batch ...)",
                   file=sys.stderr)
-        return cmd_queue(root, a.name, a.max_items, a.as_json)
+        return cmd_queue(root, a.name, a.max_items, a.as_json, a.block)
     if a.cmd == "promote":
         return cmd_promote(root, a.name, a.as_json, a.when)
     if a.cmd in ("landed", "aterrissados"):

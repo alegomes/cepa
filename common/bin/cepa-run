@@ -810,12 +810,22 @@ LIVE_LINE_INTERVAL = float(E.get("CEPA_RUN_LIVE_LINE", "30"))
 
 # ── reading the queue ───────────────────────────────────────────────────────
 
+# Block of the run in progress (`cepa run <queue> --block <id>`, spec
+# blocos-de-fila CS-2), or None. Set once in `main` after the arguments are read;
+# `query_queue` adds `--block` while it is set, so every place the run reads its
+# next item (or its deferred list) sees the same cut, and the run ends with
+# `end-of-block` when the block is spent.
+RUN_BLOCK = None
+
+
 def query_queue(name, repo, max_items=1):
-    """`cepa-queue batch --max <max_items> --json` (1 by default). Returns (data, error)."""
+    """`cepa-queue batch --max <max_items> --json` (1 by default). Returns (data, error).
+    With `RUN_BLOCK` set, only the items of that block are candidates."""
     try:
         p = subprocess.run(
             [sys.executable, str(CEPA_PLAN), "batch", name,
-             "--max", str(max_items), "--repo", str(repo), "--json"],
+             "--max", str(max_items), "--repo", str(repo), "--json"]
+            + (["--block", RUN_BLOCK] if RUN_BLOCK else []),
             capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
         return None, "`cepa-queue batch` did not answer within 60s"
@@ -8554,6 +8564,12 @@ def _main(argv=None):
                     help="every single-track queue instead of one, queue by "
                          "queue in the order of `cepa queue ready`, all in one "
                          "run on one branch (spec until-todas-as-filas)")
+    ap.add_argument("--block", dest="block", metavar="ID", default=None,
+                    help="run only the items of this block of the queue "
+                         "(`blocks:` in queue.yaml), in queue order; the run "
+                         "ends when the block has no runnable item. Combines "
+                         "with --for/--until/--to-the-end: whichever comes "
+                         "first ends the run")
     window = ap.add_mutually_exclusive_group(required=True)
     window.add_argument("--for", dest="duration", metavar="DURATION",
                         help="how long to run (e.g. 12h, 90m)")
@@ -8662,6 +8678,15 @@ def _main(argv=None):
               "`cepa queue ready` lists the queues with ready items",
               file=sys.stderr)
         return 2
+    if a.block:
+        if a.all_queues:
+            # Minimal guard; the full refusal with the declared blocks is CS-5.
+            print("cepa-run: --block belongs to one queue; --all crosses "
+                  "several. Pass the queue name instead of --all",
+                  file=sys.stderr)
+            return 2
+        global RUN_BLOCK
+        RUN_BLOCK = a.block
 
     # CS-10: the flags below have no meaning in the other kind of run. Their
     # defaults are None so that "the flag was passed" is detectable, even with a
