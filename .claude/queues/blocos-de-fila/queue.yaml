@@ -1,0 +1,156 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/blocos-de-fila.md (12 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-09
+
+schema_version: 2
+mode: single-track
+queue: blocos-de-fila
+source: docs/spec/blocos-de-fila.md (12 critérios de sucesso; ordem herdada do texto)
+items:
+- id: CS-1
+  title: '`cepa queue validate` aceita uma fila com `blocks:` e `block:`, e recusa
+    item com bloco não declarado e bloco intercalado com outro'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com blocos A e B, `cepa queue validate` sai 0 quando os itens do A vêm
+    todos antes dos do B, e sai diferente de 0 citando o item quando um item do
+    A está entre dois do B ou quando um item aponta para o bloco Z não declarado;
+    hoje o validador ignora os dois campos e sai 0 nos três casos.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-2
+  title: '`cepa run <fila> --block A` executa só os itens do bloco A, na ordem da
+    fila, e para quando o A não tem item executável'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com A (2 itens prontos) e B (1 item pronto), `cepa run fila --block A --to-the-end`
+    com o executor de teste dispara exatamente os 2 itens do A e termina sem tocar
+    o do B; hoje `--block` é argumento desconhecido e o comando sai 2.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-3
+  title: quando o run para com itens do bloco ainda abertos, o relatório final nomeia
+    cada um e o que o trava
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila em que o bloco A tem 1 item pronto e 1 item com `blocked_by` aberto, o
+    relatório final de `cepa run fila --block A` contém o id do item travado e o
+    motivo (a dependência); hoje o relatório não tem seção de bloco.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-4
+  title: '`--block A,B` roda os dois blocos na ordem da fila e para quando os dois
+    acabam'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com A, B e C, cada um com 1 item pronto, `cepa run fila --block A,B --to-the-end`
+    dispara os itens do A e do B, nessa ordem, e não o do C; hoje sai 2 por argumento
+    desconhecido.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-5
+  title: '`--block` com id não declarado ou junto com `--all` é recusado antes de
+    qualquer item rodar'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    run fila --block Z` sai diferente de 0 listando os blocos declarados, e `cepa
+    run --all --block A` sai diferente de 0 dizendo que blocos são de uma fila só,
+    os dois sem reservar item nenhum; hoje os dois saem por argumento desconhecido,
+    sem a lista de blocos.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-6
+  title: '`cepa queue status` agrupa os itens por bloco, com progresso, e mostra
+    os sem bloco num grupo próprio'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com A (1 done de 2) e um item sem bloco, `cepa queue status fila` mostra
+    uma linha "A · <nome> · 1/2" com os dois itens embaixo e um grupo "sem bloco"
+    com o terceiro; hoje a saída é a lista plana.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-7
+  title: '`cepa queue add --block C` põe o item no fim do bloco C, e `--before`
+    fora do C é recusado'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com B e C (2 itens cada), `cepa queue add fila novo --title t --block C`
+    grava o item logo depois do último do C, e `cepa queue add fila outro --title
+    t --block C --before <item do B>` sai diferente de 0; hoje `--block` é argumento
+    desconhecido.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-8
+  title: trocar o bloco de um item existente move o item para o fim do bloco novo
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila com B e C, `cepa queue move fila <item do B> --block C` deixa o item com
+    `block: C` e logo depois do último item do C, e o validador continua saindo
+    0; hoje o subcomando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-9
+  title: numa fila com blocos, `cepa queue add` sem `--block` lista os blocos com
+    objetivo, e o agente que adiciona aloca o item e diz no relatório e no `why`
+    em qual bloco pôs
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    numa fila com blocos, `cepa queue add fila novo --title t` sai 0 e imprime os
+    blocos com `id` e `objective` e a dica de usar `--block`; e uma sessão que captura
+    um item fora do modo numa fila com blocos termina com o item com `block:` preenchido
+    e uma linha "pus <id> no bloco <X>" no relatório; hoje o add não imprime blocos
+    e o item fica sem bloco.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-10
+  title: '`/common:queue` grava blocos ao escrever uma fila com 10 ou mais itens
+    abertos, e mostra a divisão no relatório'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    `/common:queue` escrevendo uma fila de 12 itens abertos a partir de uma spec
+    produz um `queue.yaml` com `blocks:` não vazio, todo item aberto com `block:`,
+    `cepa queue validate` saindo 0, e um relatório que lista nome, objetivo e itens
+    de cada bloco; com 9 itens, a fila sai sem `blocks:`; hoje a fila sai sem `blocks:`
+    nos dois casos.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-11
+  title: '`cepa queue batch --json` traz o bloco do próximo item e o progresso desse
+    bloco, e o `/common:next` mostra os dois'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    fila em que o próximo item é do bloco C (1 done de 5), `cepa queue batch fila
+    --max 1 --json` tem `block: C` e o progresso 1/5 no item; hoje o JSON não tem
+    campo de bloco.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-12
+  title: a fila `cepa` migrada declara os blocos A-F, os 26 itens priorizados têm
+    `block:`, e o prefixo "Bloco X (...)" sai do `why`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    queue validate cepa` sai 0, `cepa queue status cepa` mostra os grupos A a F
+    com 5, 3, 5, 4, 2 e 7 itens, e nenhum `why` começa com "Bloco "; hoje o status
+    é plano e 26 `why` começam com "Bloco ".'
+  status: pending
+  blocked_by: []
+  human_pending: null
