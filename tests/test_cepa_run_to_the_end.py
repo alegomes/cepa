@@ -776,7 +776,9 @@ def test_no_deadline_three_5h_cuts_in_a_row_end_the_run_with_limite_de_uso():
     end = [e for e in ev if e["evento"] == "run_end"]
     check("...o run_end traz limite-de-uso",
           len(end) == 1 and end[0].get("motivo") == "limite-de-uso"
-          and "is not lifting" in (end[0].get("detalhe") or ""), str(end))
+          and "is not lifting" in (end[0].get("detalhe") or "")
+          and "never said when it resets" not in (end[0].get("detalhe") or ""),
+          str(end))
     check("...tres chamadas e o item segue pending",
           len(calls) == 3 and st == {"a1": "pending"}, f"{len(calls)} {st}")
 
@@ -908,6 +910,24 @@ def test_no_deadline_cap_without_reset_hour_waits_and_ends_on_the_third_cut():
           str(end))
     check("...a espera anunciada e a fixa", "did not say when it resets: waiting"
           in out, out[-600:])
+
+
+def test_cap_without_reset_hour_waits_30_minutes_by_default():
+    """CS-13: the fixed wait the spec promises is 30 min when the env is unset."""
+    import importlib.machinery
+    import importlib.util
+    before = os.environ.pop("CEPA_RUN_UNKNOWN_RESET_WAIT", None)
+    try:
+        path = Path(__file__).resolve().parents[1] / "common" / "bin" / "cepa-run"
+        loader = importlib.machinery.SourceFileLoader("cepa_run_cs13", str(path))
+        mod = importlib.util.module_from_spec(
+            importlib.util.spec_from_loader("cepa_run_cs13", loader))
+        loader.exec_module(mod)
+    finally:
+        if before is not None:
+            os.environ["CEPA_RUN_UNKNOWN_RESET_WAIT"] = before
+    check("sem a variavel, a espera sem hora de reset e 1800s (30 min)",
+          mod.UNKNOWN_RESET_WAIT == 1800, str(mod.UNKNOWN_RESET_WAIT))
 
 
 def test_no_deadline_cap_without_reset_hour_resumes_the_same_item():
