@@ -6177,3 +6177,23 @@ No `cepa run decide kairos-etapa-1/2026-12-08-1144` o pouso parou com CONFLICT e
 ### Esboço
 
 Conflito só em `queue.yaml` é resolvido pelo `land`: junta por id de item, o estado mais avançado vence, e mostra o que juntou. Conflito em outro arquivo continua parando, mas a saída propõe um comando que retoma o pouso. Teste que falta: pouso com conflito só no `queue.yaml` termina sem intervenção e com as marcas dos dois lados.
+
+## Blocos de fila: rodar só uma parte de uma fila grande
+
+**Status:** pendente (especificar com `/common:spec` antes de código) · **Lar provável:** common (`common/plan-schema.yaml`, `common/bin/cepa-queue`, `common/bin/cepa-run`, `/common:queue`) · **Origem:** sessão de 2026-12-09, decisão do dono
+
+### Problema
+
+A fila `cepa` tem 26 itens abertos. O `cepa run` só escolhe a fila e um limite de tempo; o corte mais próximo é `cepa queue batch --max N`, que corta por quantidade e não por assunto. Em 2026-12-09 a fila foi priorizada em seis blocos (A a F), mas os blocos vivem só como texto no `why` de cada item: nenhum run sabe parar no fim de um bloco. As `waves` do Maestro são outra coisa (paralelo, em worktrees).
+
+### Palavras do dono
+
+> gostei do conceito de "Blocos" que você criou. Que tal institucionalizarmos isso na estrutura do harness para permitir a execução de partes de uma fila muito grande?
+>
+> 2026-12-09 · cepa · main · construction
+
+### Esboço
+
+Lista `blocks:` no topo do `queue.yaml` (id, nome, objetivo) e campo `block:` em cada item; a ordem da lista continua sendo a de execução, o bloco só agrupa. `cepa run <fila> --block A` para quando o bloco não tem item executável. `cepa queue status` agrupa por bloco com progresso. `/common:queue` propõe blocos ao escrever fila grande. Alternativa descartada: uma fila por bloco (multiplica arquivos, registros e pousos e perde a ordem única).
+
+---
