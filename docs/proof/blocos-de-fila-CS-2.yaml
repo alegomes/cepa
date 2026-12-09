@@ -1,0 +1,49 @@
+schema_version: 2
+card: blocos-de-fila-CS-2
+verdict: unproven
+reviewed_at: 2026-12-09T00:00:00-03:00
+base_commit: 4eeb5212
+head_commit: 2193b9c6
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (build_batch, cmd_queue, main --block)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (query_queue, RUN_BLOCK, _main --block / --all guard)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "The covering test runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake that records calls."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "GREEN first: python3 tests/test_cepa_run_block.py at 2193b9c6 -> 'all ok'; python3 tests/test_queue_blocks_validate.py -> 'all green'"
+        - "P1 block filter in build_batch dropped -> 5 FAIL, RED"
+        - "P2 stop reason end-of-block replaced by end-of-queue -> 2 FAIL, RED"
+        - "P2b end-of-block conversion disabled -> 2 FAIL, RED"
+        - "P3 `--block` append in query_queue dropped -> 5 FAIL, RED"
+        - "P4 RUN_BLOCK never set in _main -> 5 FAIL, RED"
+        - "P5 cmd_queue called without block (main) -> 7 FAIL, RED"
+        - "P6 build_batch called without block (cmd_queue) -> 7 FAIL, RED"
+        - "P7 `--block` with `--all` guard (exit 2) disabled -> 'all ok' (SURVIVED): with the guard removed, `cepa run --all --block A --to-the-end --dry-run` no longer exits 2; no test asserts the refusal"
+        - "P8 `block` key dropped from batch --json output -> 'all ok' (SURVIVED): cosmetic output field, not asserted"
+        - "red at base: common/bin restored to 4eeb5212, same test -> 8 FAIL, RED (flag did not exist)"
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-run:8681-8688 (if a.block / if a.all_queues -> return 2)"
+    waivers: []
+    run: "P7 broke the --all guard and python3 tests/test_cepa_run_block.py stayed 'all ok'; at head the real CLI does exit 2 with the pt message, so the behavior exists but no test guards it"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "python3 common/bin/cepa-run --all --block A --to-the-end --dry-run -> rc=2 'cepa-run: --block belongs to one queue; --all crosses several'"
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; base-version red check done anyway under L3 (8 FAIL)"
+routing_reason: "Seven of the nine perturbations of the changed hunks go RED against the real-CLI test and the test is RED at base. But the `--block` + `--all` refusal (exit 2), part of the stated behavior, can be removed with the covering test staying green (P7): that hunk is not load-bearing at its surface. UNPROVEN until a test asserts `cepa run --all --block A ...` exits 2. P8 (cosmetic `block` field in the JSON) also survives and is reported, not gating."
