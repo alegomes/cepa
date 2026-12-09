@@ -32,7 +32,8 @@ from test_cepa_until import (  # noqa: E402
     CEPA_UNTIL, FAILURES, check, item, build_repo)
 from test_cepa_until_land import night, with_origin  # noqa: E402
 from test_cepa_until_land_install import (  # noqa: E402
-    as_cepa_repo, night as cepa_night)
+    as_cepa_repo, night as cepa_night, other_run, last_install_in,
+    alive_supervisor, calls)
 
 # One escape sequence of either kind, or one `[n/3]` step line, in the order the
 # terminal received them. The step is not anchored to the line start: the title
@@ -118,10 +119,11 @@ def on_pty(cmd, cwd, env, timeout=120):
     return os.waitstatus_to_exitcode(st), out.decode(errors="replace")
 
 
-def land_on_hc_terminal(root, run_id):
+def land_on_hc_terminal(root, run_id, **extra):
     env = dict(os.environ)
     env.setdefault("CEPA_WORKTREE_HOME", str(root.parent / "worktrees"))
     env["HC_TERMINAL_ID"] = "t7"
+    env.update(extra)
     return on_pty([sys.executable, str(CEPA_UNTIL), "land", f"fila/{run_id}",
                    "--repo", str(root), "--yes"], str(root), env)
 
@@ -458,6 +460,89 @@ def test_cs1_decide_lands_without_step_reports_even_without_its_questions():
     check("...com _decide_landing ligado, sem depender de _hc_asking",
           flag is True and asking is False, str(seen))
     check("...e desligado depois", mod._decide_landing is False)
+
+
+WAITS = "fila: landed, install waits for you"
+
+
+def check_install_waits(label, code, out):
+    """CS-4: merge, build and push green, the install left for the owner: exit 0,
+    last status `state=blocked` and last title `<queue>: landed, install waits for
+    you`, written after the landing is recorded; never the plain Done."""
+    check(f"CS-4 {label}: o pouso sai 0", code == 0, f"{code}\n{out}")
+    ev = events(out)
+    check(f"CS-4 {label}: o último status é blocked com `{WAITS}`",
+          last(ev, "status") == blocked(WAITS)[1], str(ev))
+    check(f"CS-4 {label}: o último título é `{WAITS}`",
+          last(ev, "title") == WAITS, str(ev))
+    check(f"CS-4 {label}: nunca escreve state=done",
+          "state=done" not in out, out)
+    landed_line = out.find("landed at ")
+    check(f"CS-4 {label}: o aviso vem depois do pouso gravado (linha `landed at`)",
+          0 <= landed_line < out.find("\x1b]2;" + WAITS), out)
+
+
+def cepa_landing(tmp):
+    root = as_cepa_repo(build_repo(tmp, [item("a1")]))
+    with_origin(root)
+    run_id, _, _ = cepa_night(root)
+    home = Path(tmp) / "home"
+    home.mkdir()
+    return root, run_id, home
+
+
+def test_cs4_install_rolled_back_waits_for_you():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, run_id, home = cepa_landing(tmp)
+        code, out = land_on_hc_terminal(root, run_id, HOME=str(home),
+                                        FAKE_INSTALL_EXIT="1")
+        check("CS-4 (desfeita): o instalador rodou e o --rollback também",
+              [c.get("args") for c in calls(root)] == [[], ["--rollback"]],
+              str(calls(root)))
+        check_install_waits("(desfeita)", code, out)
+
+
+def test_cs4_rollback_that_also_failed_waits_for_you():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, run_id, home = cepa_landing(tmp)
+        code, out = land_on_hc_terminal(root, run_id, HOME=str(home),
+                                        FAKE_INSTALL_EXIT="1",
+                                        FAKE_ROLLBACK_EXIT="3")
+        check_install_waits("(rollback também falhou)", code, out)
+
+
+def test_cs4_install_skipped_for_a_live_run_waits_for_you():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, run_id, home = cepa_landing(tmp)
+        other_tree = Path(tmp) / "worktrees" / "outra-rodada"
+        alive = alive_supervisor()
+        try:
+            other_run(root, other_tree, alive.pid)
+            last_install_in(home, other_tree)
+            code, out = land_on_hc_terminal(root, run_id, HOME=str(home))
+        finally:
+            alive.kill()
+            alive.wait()
+        check("CS-4 (adiada): o instalador não foi chamado", calls(root) == [],
+              str(calls(root)))
+        check_install_waits("(adiada)", code, out)
+
+
+def test_cs4_green_install_still_ends_in_done():
+    """The control: in the cepa repo an install that went through ends in the plain
+    Done of CS-2, never in "Needs you"."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, run_id, home = cepa_landing(tmp)
+        code, out = land_on_hc_terminal(root, run_id, HOME=str(home))
+        check("CS-4 (instalada): o pouso sai 0", code == 0, out)
+        ev = events(out)
+        check("CS-4 (instalada): o instalador rodou uma vez, sem --rollback",
+              [c.get("args") for c in calls(root)] == [[]], str(calls(root)))
+        check("CS-4 (instalada): o último título é `fila: landed`",
+              last(ev, "title") == "fila: landed", str(ev))
+        check("CS-4 (instalada): o último status é done",
+              (last(ev, "status") or "").startswith("state=done"), str(ev))
+        check("CS-4 (instalada): sem `install waits for you`", WAITS not in out, out)
 
 
 def main():

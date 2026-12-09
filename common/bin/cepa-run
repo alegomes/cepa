@@ -3054,12 +3054,15 @@ def _cmd_land(argv, wrote):
     else:
         print(land_step(3, "push", f"skipped: `{destination}` has no upstream"))
 
+    installed = True
     if install_here:
         # Before the run worktree goes away: a run that reinstalled left the fixed
         # folder with the content of that worktree, and an interrupted install is
         # redone by running the landing again (the merge is done, it resumes here).
         land_step_report(queue, "install")
-        install_on_landing(repo, path.parent, run_id)
+        # None (skipped for a live run) and False (failed, rolled back or not)
+        # both leave `sh bin/install.sh` for the owner (CS-4).
+        installed = install_on_landing(repo, path.parent, run_id) is True
 
     for line in remove_run_tree_and_branch(repo, tree, branch)[0]:
         print(line)
@@ -3068,7 +3071,10 @@ def _cmd_land(argv, wrote):
     record(estado="aterrissado", aterrissagem=landing_info)
     print(f"landed at {ended:%H:%M}: `{branch}` is in `{destination}`; "
           "run worktree and branch removed")
-    land_done_report(queue)
+    if installed:
+        land_done_report(queue)
+    else:
+        land_install_waits_report(queue)
     return 0
 
 
@@ -3152,6 +3158,20 @@ def land_done_report(label):
         return
     message = f"{label}: landed"
     _hc_status(f"state=done:app=cepa-until:msg={_hc_b64(message)}")
+    _hc_title(message)
+
+
+def land_install_waits_report(label):
+    """CS-4 of land-reporta-ao-herdr: merge, build and push went through but the
+    plugin install was skipped (`instalacao_adiada`) or rolled back
+    (`reinstalacao_desfeita`), and the screen asks for `sh bin/install.sh` by hand:
+    the row goes to "Needs you", status `state=blocked` and title `<label>: landed,
+    install waits for you`, in place of the Done of CS-2. Exit code unchanged (0).
+    Same gate as `land_step_report`."""
+    if not _land_reports():
+        return
+    message = f"{label}: landed, install waits for you"
+    _hc_status(f"state=blocked:app=cepa-until:msg={_hc_b64(message)}")
     _hc_title(message)
 
 
