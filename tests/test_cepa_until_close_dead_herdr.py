@@ -193,6 +193,9 @@ def test_cs5_silent_without_yes_piped_or_outside_herdr():
         check("sem --yes: sai 0 e não escreve nada",
               code == 0 and "\x1b]7501;" not in out and "\x1b]2;" not in out,
               repr(out))
+        check("sem --yes: mostrou o plano e não fechou o run",
+              "nothing was done" in out and "--yes" in out
+              and state(root).get("estado") != "esperando-dono", repr(out))
     with tempfile.TemporaryDirectory() as tmp:
         root, start = night_that_died(tmp)
         p = subprocess.run(cmd(root, run_of(start), "--yes"), cwd=str(root),
@@ -200,6 +203,9 @@ def test_cs5_silent_without_yes_piped_or_outside_herdr():
                            timeout=120)
         check("stdout em pipe: fecha e não escreve nada",
               p.returncode == 0 and "\x1b]" not in p.stdout, repr(p.stdout))
+        check("stdout em pipe: o run foi fechado de verdade",
+              "esperando-dono" in p.stdout
+              and state(root).get("estado") == "esperando-dono", repr(p.stdout))
     with tempfile.TemporaryDirectory() as tmp:
         root, start = night_that_died(tmp)
         code, out = close_on_hc_terminal(root, run_of(start), "--yes",
@@ -207,6 +213,9 @@ def test_cs5_silent_without_yes_piped_or_outside_herdr():
         check("pty sem HC_TERMINAL_ID: fecha e não escreve nada",
               code == 0 and "\x1b]7501;" not in out and "\x1b]2;" not in out,
               repr(out))
+        check("pty sem HC_TERMINAL_ID: o run foi fechado de verdade",
+              "esperando-dono" in out
+              and state(root).get("estado") == "esperando-dono", repr(out))
 
 
 def main():
