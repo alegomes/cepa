@@ -1,16 +1,17 @@
 schema_version: 2
 card: run-ate-esgotar-a-fila-CS-12
-verdict: unproven
-reviewed_at: 2026-12-09T07:30:00-03:00
+verdict: proven
+reviewed_at: 2026-12-09T08:10:00-03:00
 base_commit: 902c18428e38b038312002e73ba93e71d46d37ee
-head_commit: 5bf475fb
+head_commit: 900f2411
 issue_type: Task
 scope:
   changed_classes:
-    - { class: "tests/test_cepa_run_to_the_end_paths.py (new, test-only, 267 lines, six functions)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end_paths.py (new, test-only, seven functions)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_until_hook_reinstall.py (test-only, one line: FAKE_ROLLBACK_SLEEP in the shared fake install.sh)", module: tests, external_observable: false, substituted_by_double: null }
     - { class: "common/bin/cepa-run (unchanged; the code the new tests must pin: ask_mid_run 5821, janela_restante_min 9767, red-build retry 10003, deferral 9965, reinstall guard 10121-10122, rollback 10159, auto_land call 10858)", module: common, external_observable: true, substituted_by_double: null }
   base_commit_resolved: true
-  notes: "`git diff --stat 902c1842 5bf475fb` touches only tests/test_cepa_run_to_the_end_paths.py (267 insertions); common/bin/cepa-run is identical. The tests run the real `cepa run <fila> --to-the-end` as a subprocess; only the `claude` binary (far boundary) and bin/install.sh of a fixture plugin are fakes, neither is the code CS-12 pins. Every mutant was one line applied with sed in the detached throwaway worktree /tmp/proof-cs12 (at 5bf475fb), reverted with `git checkout` before the next, and the worktree was removed at the end. Only the new file was run (about 17s each); the full suite was not run (supervisor's)."
+  notes: "Two passes. Pass 1 at 5bf475fb found one survivor (V2b) and returned UNPROVEN; pass 2 at 900f2411 (this record) re-ran everything. `git diff --quiet 5bf475fb 900f2411 -- common/bin/cepa-run` -> identical, so line numbers are unchanged. The tests run the real `cepa run <fila> --to-the-end` as a subprocess; only the `claude` binary (far boundary) and the fixture plugin's bin/install.sh are fakes, neither is the code CS-12 pins. Each mutant is one line applied with sed in a detached throwaway worktree (/tmp/proof-cs12 for pass 1, /tmp/proof-cs12b for pass 2, both removed), reverted with `git checkout` before the next. Only tests/test_cepa_run_to_the_end_paths.py and the neighbor tests/test_cepa_until_hook_reinstall.py were run; the full suite is the supervisor's."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -18,33 +19,33 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "GREEN first at 5bf475fb: python3 tests/test_cepa_run_to_the_end_paths.py -> rc=0, 'all ok', 36 ok lines, 0 FAIL (about 17s)"
-        - "KILLED K cepa-run:5821 `(remaining is None or remaining >= reserve)` -> `(remaining >= reserve)` -> rc=1, 28 ok, 8 FAIL (run died with TypeError, 'sem Traceback' FAIL), RED"
-        - "KILLED Y cepa-run:9767 `None if deadline is None else round(` -> `round(` -> rc=1, 30 ok, 6 FAIL ('janela_restante_min existe e é nulo', 'a resposta devolve o a1 ao mesmo run'), RED"
-        - "KILLED Q cepa-run:10003 `left is None or` removed in the red-build retry -> rc=1, 33 ok, 3 FAIL ('o build roda de novo (repeticao 2) e fica verde', 'a tela diz que roda de novo, no mesmo código'), RED"
-        - "KILLED R cepa-run:9965 `item_limit_sec() is None or` removed in the deferral -> rc=1, 31 ok, 5 FAIL ('a2 é adiado (verify_adiado)', 'a suíte roda 2 vezes para 3 itens'), RED"
-        - "KILLED V cepa-run:10122 `left is not None and` removed from the reinstall guard -> rc=1, 26 ok, 10 FAIL, RED"
-        - "KILLED R2 cepa-run:10121 `left = item_limit_sec()` -> `left = 1` -> rc=1, 27 ok, 9 FAIL ('hooks_reinstalados com ok falso', 'install.sh rodou --clean e depois --rollback', ...), RED"
-        - "KILLED V2 cepa-run:10159 None-check removed, `max(left, REINSTALL_MIN_SEC)` -> rc=1, 32 ok, 4 FAIL ('install.sh rodou --clean e depois --rollback' sees only ['--clean'] after the run died with TypeError, 'reinstalacao_desfeita ok'), RED"
-        - "KILLED W cepa-run:10858 `left=window_left()` -> `left=(deadline - datetime.now())` -> rc=1, 31 ok, 5 FAIL ('a aterrissagem automática não falha', 'o commit do item está na main do clone', ...), RED"
-        - "SURVIVED V2b (stronger variant flagged by a reviewer) cepa-run:10159 `None if left is None else max(left, REINSTALL_MIN_SEC)` -> `max(left or 0, REINSTALL_MIN_SEC)` -> rc=0, 'all ok', 36 ok, 0 FAIL. The rollback of a no-deadline run gets a finite limit (120s, REINSTALL_MIN_SEC) and the new tests stay green."
-        - "CLASSIFICATION of V2b: NOT equivalent, observable at the CLI surface, and a gap in the new file, not in cepa-run. Evidence: in the throwaway, with CEPA_REINSTALL_MIN_SEC=2 (the env knob at cepa-run:428, no test sets it) and the fixture bin/install.sh --rollback made to `sleep 4`, plus one extra assertion on the `reinstalacao_desfeita` event (`'did not finish' not in motivo`): real code -> rc=0, 37 ok, 0 FAIL (rollback runs to the end, no limit); V2b -> rc=1, 36 ok, 1 FAIL, event motivo = 'did not finish within the window' (rollback killed by the limit). Without a slow rollback the two cannot be told apart, because the fixture's failing install leaves the cache intact (the test's `ok: true` is the cache sha, not the rollback exit), so the existing assertions pass either way. With a fixture whose failed install moves the cache away (FAKE_INSTALL_VAZIO), a killed rollback would also leave the cache missing and set reinstall_broken, an end-state difference. The test's own docstring (line 207) says 'no time limit on it', but nothing asserts it."
-        - "RED AT BASE: n/a by construction. The card adds a test file and changes no code; at 902c1842 the file does not exist."
+        - "PASS 2 GREEN first at 900f2411: python3 tests/test_cepa_run_to_the_end_paths.py -> rc=0, 'all ok', 38 ok lines, 0 FAIL (36 at 5bf475fb plus the two of the new test)"
+        - "KILLED V2b (the pass-1 survivor) cepa-run:10159 `None if left is None else max(left, REINSTALL_MIN_SEC)` -> `max(left or 0, REINSTALL_MIN_SEC)` -> rc=1, 37 ok, 1 FAIL ('o rollback lento não é cortado pelo piso de 2s', event motivo 'did not finish within the window'), RED. Closed by test_slow_rollback_is_not_cut_with_no_deadline (FAKE_ROLLBACK_SLEEP=4, CEPA_REINSTALL_MIN_SEC=2). Pass 1 at 5bf475fb: same mutant -> rc=0, 36 ok, 0 FAIL, survived."
+        - "KILLED V2 cepa-run:10159 None-check removed, `max(left, REINSTALL_MIN_SEC)` -> rc=1, 32 ok, 6 FAIL ('sem prazo: o run sai 0 e sem Traceback', 'install.sh rodou --clean e depois --rollback' sees ['--clean']), RED"
+        - "KILLED K cepa-run:5821 `(remaining is None or remaining >= reserve)` -> `(remaining >= reserve)` -> rc=1, 30 ok, 8 FAIL, RED"
+        - "KILLED Y cepa-run:9767 `None if deadline is None else round(` -> `round(` -> rc=1, 32 ok, 6 FAIL, RED"
+        - "KILLED Q cepa-run:10003 `left is None or` removed in the red-build retry -> rc=1, 35 ok, 3 FAIL, RED"
+        - "KILLED R cepa-run:9965 `item_limit_sec() is None or` removed in the deferral -> rc=1, 33 ok, 5 FAIL, RED"
+        - "KILLED V cepa-run:10122 `left is not None and` removed from the reinstall guard -> rc=1, 26 ok, 12 FAIL, RED"
+        - "KILLED R2 cepa-run:10121 `left = item_limit_sec()` -> `left = 1` -> rc=1, 28 ok, 10 FAIL, RED"
+        - "KILLED W cepa-run:10858 `left=window_left()` -> `left=(deadline - datetime.now())` -> rc=1, 33 ok, 5 FAIL, RED"
+        - "NEIGHBOR at 900f2411 (the shared fake install.sh got one line): python3 tests/test_cepa_until_hook_reinstall.py -> rc=0, 68 ok, 0 FAIL, 'tudo verde' (about 53s)"
+        - "RED AT BASE: n/a by construction. The card adds tests and changes no code; at 902c1842 the new file does not exist."
+        - "Each mutant's diff was confirmed as one line with `git diff --numstat` before the run; the worktree was clean after the last revert."
     # not run by this gate, delegated to the supervisor: tests/run-all.sh and the full tests/test_cepa_run_to_the_end.py.
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "common/bin/cepa-run:10159 (the no-limit property of the rollback; only the None-check is pinned, a finite limit is not)"
+    uncovered_lines: []
     waivers: []
-    run: "every other CS-2 survivor hunk (K 5821, Y 9767, Q 10003, R 9965, V 10122, R2 10121, V2 None-check 10159, W 10858) was broken and turned the new file red (see L3). The finite-limit variant V2b of line 10159 stayed green: python3 tests/test_cepa_run_to_the_end_paths.py -> all ok, 36 ok, 0 FAIL. No coverage tool wired."
+    run: "every CS-2 survivor hunk of common/bin/cepa-run (K 5821, Y 9767, Q 10003, R 9965, V 10122, R2 10121, V2 and V2b 10159, W 10858) was broken and turned python3 tests/test_cepa_run_to_the_end_paths.py red (see L3). No coverage tool wired."
   l4_adversarial_input:
     status: n/a
-    reason: "test-only diff: it adds a test file and changes no code, so it opens no input surface; no api-rest module exists in this Python CLI."
+    reason: "test-only diff: it adds tests and one fixture line and changes no code, so it opens no input surface; no api-rest module exists in this Python CLI."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "issue type Task; the file does not exist at base, so there is no regression to run red"
-routing_reason: "Eight of nine perturbations go RED under the new file: K, Y, Q, R, V, V2 (None-check removed), R2 and W, each with a different assertion naming the broken path. The ninth, V2b (rollback with a finite limit, `max(left or 0, REINSTALL_MIN_SEC)`), stays green and is not equivalent: with a rollback slower than REINSTALL_MIN_SEC (the CEPA_REINSTALL_MIN_SEC knob makes it cheap, 2s and a 4s fake rollback) the real code finishes the rollback while V2b kills it and records motivo 'did not finish within the window'. The new test claims 'no time limit on it' (line 207) but only asserts that the rollback ran and the sha returned. UNPROVEN until test_failed_plugin_reinstall_is_rolled_back_with_no_deadline gets a slow fake rollback plus CEPA_REINSTALL_MIN_SEC=2 and asserts the reinstalacao_desfeita motivo is not 'did not finish within the window'. Suggested default for the owner: close it with that test (about 5 lines)."
+    run: "issue type Task; the new file does not exist at base, so there is no regression to run red"
+routing_reason: "PROVEN at 900f2411 after a second pass. Pass 1 (5bf475fb) returned UNPROVEN because the stronger rollback variant V2b (`max(left or 0, REINSTALL_MIN_SEC)`, a finite 120s limit on the rollback of a no-deadline run) stayed green. The new test test_slow_rollback_is_not_cut_with_no_deadline closes it: with the floor at 2s and a 4s rollback the real code finishes the rollback, V2b kills it and the event motivo reads 'did not finish within the window', so V2b is now RED (1 FAIL). The eight original perturbations (K, Y, Q, R, V, V2, R2, W) all stay RED (3 to 12 FAIL each), the file is green unperturbed (38 ok, 0 FAIL) and the neighbor reinstall suite is green (68 ok, 0 FAIL). Not run by this gate: the full suite."
