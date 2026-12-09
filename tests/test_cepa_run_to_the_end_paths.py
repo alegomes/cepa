@@ -225,6 +225,26 @@ def test_failed_plugin_reinstall_is_rolled_back_with_no_deadline():
         check("o a2 ainda rodou", any(e["id"] == "a2" for e in of_kind(root, "item_start")))
 
 
+def test_slow_rollback_is_not_cut_with_no_deadline():
+    """V2, stronger form (`max(left or 0, floor)`): with no deadline the rollback
+    has no time limit at all, not the reinstall floor. With the floor at 2s and a
+    rollback that takes 4s, the rollback still finishes and restores the cache."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, env = cepa_to_the_end(tmp, [item("a1"), item("a2")],
+                                       "a1=meuplug/hooks/trava.py",
+                                       extra={"FAKE_INSTALL_FALHA": "1",
+                                              "FAKE_ROLLBACK_SLEEP": "4",
+                                              "CEPA_REINSTALL_MIN_SEC": "2"})
+        out = p.stdout + p.stderr
+        check("sem prazo, rollback lento: o run sai 0 e sem Traceback",
+              p.returncode == 0 and "Traceback" not in out, out[-1500:])
+        undone = of_kind(root, "reinstalacao_desfeita")
+        check("o rollback lento não é cortado pelo piso de 2s",
+              len(undone) == 1 and undone[0]["ok"] is True
+              and "did not finish" not in str(undone[0].get("motivo") or ""),
+              str(undone))
+
+
 # ── W: the automatic landing, with no deadline ──────────────────────────────
 
 def test_auto_land_reaches_the_landing_with_no_deadline():

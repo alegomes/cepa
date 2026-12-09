@@ -279,6 +279,7 @@ case "$1" in
     cp -R meuplug/hooks meuplug/bin "$CEPA_PLUGIN_CACHE_DIR/meuplug/1.0.0/"
     ;;
   --rollback)
+    [ -n "$FAKE_ROLLBACK_SLEEP" ] && sleep "$FAKE_ROLLBACK_SLEEP"
     [ -n "$FAKE_ROLLBACK_FALHA" ] && exit 1
     if [ -d "$CEPA_PLUGIN_CACHE_DIR.prev" ]; then
       rm -rf "$CEPA_PLUGIN_CACHE_DIR"
