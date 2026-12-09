@@ -79,6 +79,17 @@ def test_run_block_a_runs_only_a_items():
         check("b1 fica intocado (pending)", st["b1"] == "pending", str(st))
         check("exatamente 2 chamadas ao claude", len(calls) == 2, str(calls))
         check("o run diz que o bloco acabou", "end-of-block" in out, out[-800:])
+        check("o painel diz 'block A is complete'", "block A is complete" in out,
+              out[-800:])
+        events = []
+        for led in root.glob(".claude/queues/*/until/*.jsonl"):
+            events += [json.loads(l) for l in led.read_text().splitlines()
+                       if l.strip()]
+        fim = [e for e in events if e.get("evento") == "bloco_no_fim"]
+        check("o ledger guarda bloco_no_fim com fechados/total",
+              len(fim) == 1 and fim[0].get("bloco") == "A"
+              and fim[0].get("fechados") == 2 and fim[0].get("total") == 2
+              and fim[0].get("abertos") == [], str(fim))
 
 
 def test_run_block_in_second_position_skips_items_before_it():
@@ -206,6 +217,73 @@ def test_batch_block_report_dependency_inside_the_batch_still_counts_as_open():
                .get("open", [])}
         check("a2 diz 'depends on a1' mesmo com a1 no lote",
               "depends on a1" in str((opn.get("a2") or {}).get("holds")), str(opn))
+
+
+def _edit_plan(root, path, fn):
+    plan = yaml.safe_load(path.read_text())
+    fn({str(i["id"]): i for i in plan["items"]})
+    path.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                    "commit", "-qm", "edit"], cwd=root, check=True)
+
+
+def _report(root):
+    p, data = _batch(root, "--block", "A")
+    check("batch --block A sai 0", p.returncode == 0, p.stderr[-400:])
+    rep = (data or {}).get("block_report") or {}
+    return rep, {o["id"]: o for o in rep.get("open", [])}
+
+
+def test_block_report_total_excludes_dropped_items():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("a2", "A"), ("a3", "A")])
+        _edit_plan(root, path, lambda it: it["a3"].update(status="dropped"))
+        rep, opn = _report(root)
+        check("total = 2 (o dropped nao conta)", rep.get("total") == 2, str(rep))
+        check("o dropped nao esta em open", "a3" not in opn, str(opn))
+
+
+def test_block_report_resolved_dependency_is_not_shown_as_pending():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("a2", "A"), ("b1", "B")])
+
+        def edit(it):
+            it["b1"]["status"] = "done"
+            it["a2"]["blocked_by"] = ["b1"]
+        _edit_plan(root, path, edit)
+        rep, opn = _report(root)
+        check("a2 aberto, sem dizer que depende de b1 (ja done)",
+              "a2" in opn and "depends" not in str(opn["a2"]["holds"]), str(opn))
+        check("done conta 0 no bloco A", rep.get("done") == 0, str(rep))
+
+
+def test_block_report_deferred_item_holds_is_the_deferral_detail():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("a2", "A"), ("a3", "A")])
+
+        def edit(it):
+            it["a2"]["human_pending"] = "escolher o fornecedor"
+            it["a3"]["status"] = "blocked"
+            it["a3"]["evidence"] = "API fora do ar"
+        _edit_plan(root, path, edit)
+        rep, opn = _report(root)
+        check("a2 holds traz a rota do human_pending",
+              "escolher o fornecedor" in str((opn.get("a2") or {}).get("holds")),
+              str(opn))
+        check("a3 holds traz o motivo do blocked anterior",
+              "API fora do ar" in str((opn.get("a3") or {}).get("holds")), str(opn))
+
+
+def test_block_report_item_after_the_stuck_one_says_it_comes_after():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("a2", "A"), ("b1", "B")])
+        _edit_plan(root, path, lambda it: it["a1"].update(blocked_by=["b1"]))
+        rep, opn = _report(root)
+        check("a1 depende de b1", "depends on b1" in str((opn.get("a1") or {})
+                                                         .get("holds")), str(opn))
+        check("a2 diz 'comes after a1'",
+              "comes after a1" in str((opn.get("a2") or {}).get("holds")), str(opn))
 
 
 if __name__ == "__main__":
