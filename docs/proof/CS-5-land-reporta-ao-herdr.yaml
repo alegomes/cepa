@@ -1,0 +1,53 @@
+schema_version: 2
+card: CS-5-land-reporta-ao-herdr
+verdict: proven
+reviewed_at: 2026-12-09T01:00:00-03:00
+base_commit: b11bf4e3
+head_commit: c7000511
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (close_dead_report; cmd_close_dead/_cmd_close_dead reporting hooks; land_sigterm_report `what` parameter)"
+      module: cli
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_until_close_dead_herdr.py runs the real `cepa-run close-dead` CLI in a pty and reads the pty bytes back; the full build command is the card's own marker script, nothing stands in for the changed code
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Throwaway detached worktree /tmp/proof-cs5 at c7000511 (removed after). Baseline: `python3 tests/test_cepa_until_close_dead_herdr.py` -> 'ok: 6 testes'; `python3 tests/test_cepa_until_land_herdr.py` -> 'ok: 18 testes'"
+        - "P1 cepa-run:7779 working report dropped -> '3 falha(s)' (RED)"
+        - "P2 cepa-run:7779 message `closing, full build` -> `closing` -> '3 falha(s)' (RED)"
+        - "P3 cepa-run:7790 blocked report on red dropped -> '2 falha(s)' (RED)"
+        - "P4 cepa-run:7790 state `blocked` -> `done` -> '1 falha(s)' (RED)"
+        - "P5 cepa-run:7790 message `build RED` -> `build failed` -> '2 falha(s)' (RED)"
+        - "P6 cepa-run:7831 done report dropped -> '3 falha(s)' (RED)"
+        - "P7 cepa-run:7831 message `waiting to land` -> `closed` -> '2 falha(s)' (RED)"
+        - "P8 cepa-run:7830 `if built:` -> `if True:` (done also for a run without build) -> '1 falha(s)' (RED)"
+        - "P9 cepa-run:7778 `if built:` -> `if True:` (working report also without build) -> '2 falha(s)' (RED)"
+        - "P10 cepa-run:7781 `reported[\"queue\"] = queue` dropped (SIGTERM/Ctrl+C see nothing to end) -> '4 falha(s)' (RED)"
+        - "P11 cepa-run:7611 Ctrl+C clear `if reported:` -> `if False:` -> '2 falha(s)' (RED)"
+        - "P12 cepa-run:7607 `what=\"closing\"` -> `what=\"landing\"` (SIGTERM title) -> '2 falha(s)' (RED)"
+        - "P13 cepa-run:7607 SIGTERM handler not installed (restore = lambda: None) -> '2 falha(s)' (RED)"
+        - "P14 CS-3 guard: land_sigterm_report default `what=\"landing\"` -> `what=\"closing\"` -> `python3 tests/test_cepa_until_land_herdr.py` '2 falha(s)' (RED); so the landing SIGTERM staying unchanged is pinned"
+        - "The silent cases (no build, no --yes, piped, no HC_TERMINAL_ID) are covered by test_cs5_close_dead_without_a_build_writes_nothing and test_cs5_silent_without_yes_piped_or_outside_herdr; the shared `_land_reports()` gate is not changed by this diff, and its removal was already proven RED in CS-4 (P8)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behavior hunk (working, red, done reports, `built` flag, reported fill, Ctrl+C clear, SIGTERM handler and `what`) was broken and turned a test red (P1-P14 above)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only decides which terminal escape sequence to write around a close-dead build; it parses no new input from outside, and no api-rest module changed."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug. Regression view anyway: cepa-run restored to base b11bf4e3 with HEAD tests -> `python3 tests/test_cepa_until_close_dead_herdr.py` '12 falha(s)' (RED at base)."
+routing_reason: "Every changed behavior hunk was broken in a throwaway worktree and turned the real-pty close-dead tests RED (P1-P13: 1 to 4 failures each); the new test is RED at base (12 failures) and green at head (6 ok). The landing SIGTERM default is pinned by the land test (P14 RED), and the land suite is 18 ok at head. The real CLI runs; no double stands in for the changed code. PROVEN."
