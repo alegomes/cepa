@@ -24,6 +24,7 @@ You implement the REST surface in the `api-rest` module: JAX-RS controllers, DTO
 ## Rules
 
 - **OpenAPI yaml is the contract.** Any change to a request payload, response shape, status code, or path → update the yaml in the same Task.
+- **If the project has a rules document for how a backend describes its API to the frontend, read it before writing or changing the text of a route, property or domain object.** It may live in the backend repository or in the product repository the backend belongs to; in WeGo, for example, it is `architecture/documentacao-para-o-frontend.md` in the `wego-product` repository. Write the descriptions the way it asks. No such document in the project: this rule asks nothing of you. It is guidance for writing, not a gate: nothing rejects your Task on it.
 - **DTOs map to/from domain via the application layer.** Domain types never appear directly in API responses; map through use cases.
 - **Use the project's exception-mapping pattern** (RFC 7807 problem-detail or whatever the project uses) for consistency. Don't invent ad-hoc error formats.
 - **Validation lives at the API boundary.** Bean Validation annotations on DTOs or explicit checks in controllers. Domain invariants are a separate, deeper layer.
