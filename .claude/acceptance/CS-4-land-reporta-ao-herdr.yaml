@@ -1,0 +1,28 @@
+key: CS-4-land-reporta-ao-herdr
+status: complete
+diff_range: 13f3320d..0285a109
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-run land fila/<run> --yes` em pty real com HC_TERMINAL_ID, no repo cepa,
+      merge/build/push verdes e instalacao desfeita (`reinstalacao_desfeita`, tambem
+      com o rollback falhando) ou adiada (`instalacao_adiada`, run viva): ultimo status
+      state=blocked, ultimo titulo `fila: landed, install waits for you`, exit 0,
+      aviso depois da linha `landed at`, nunca state=done.
+    test: tests/test_cepa_until_land_herdr.py (test_cs4_install_rolled_back_waits_for_you, test_cs4_rollback_that_also_failed_waits_for_you, test_cs4_install_skipped_for_a_live_run_waits_for_you; controle test_cs4_green_install_still_ends_in_done)
+    layer: cli em pty real, cepa-run real contra repo falso com origin
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> 'ok  CS-4 (desfeita)/(adiada)/(rollback tambem falhou): sai 0, blocked, titulo, nunca done, depois do pouso'; 'ok  CS-4 (instalada)' (controle Done) -> 'ok: 17 testes' (17 > 0)"
+    gap: ""
+  - id: AC2
+    altitude: cli
+    surface: >
+      Regra decidida do spec: nada escrito por um pouso que a run armada
+      (--auto-land) ou o `decide` iniciou, e nada fora de terminal Herdr desktop,
+      aplicada ao `land_install_waits_report`.
+    test: tests/test_cepa_until_land_herdr.py (test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting, agora chamando land_install_waits_report com cada flag e com controle positivo de 2 sequencias; test_cs4_outside_a_herdr_terminal_writes_nothing em pty real sem HC_TERMINAL_ID, instalacao desfeita)
+    layer: unit para as tres flags; cli em pty real para o terminal sem Herdr
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> 'ok  com _herdr_armed/_hc_asking/_decide_landing, nao escreve nada'; CS-4 (sem Herdr) sai 0, rollback rodou, sem OSC 7501 nem OSC 2 -> 'ok: 18 testes' (18 > 0)"
+    gap: ""
