@@ -1,0 +1,54 @@
+key: CS-3-land-reporta-ao-herdr
+status: complete
+diff_range: 2cd6c2af..279ed36a
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-run land fila/<run> --yes` em pty real com HC_TERMINAL_ID, com
+      conflito de merge: ultimo status state=blocked e ultimo titulo
+      `fila: landing stopped, merge conflict`; exit 4 (o de hoje).
+    test: tests/test_cepa_until_land_herdr.py (test_cs3_a_merge_conflict_needs_you)
+    layer: cli em pty real, cepa-run real contra repo falso com origin
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> 'ok  CS-3 (a) conflito: sai 4', 'ultimo status e blocked', 'ultimo titulo e ...merge conflict' -> 'ok: 12 testes' (12 > 0)"
+    gap: ""
+  - id: AC2
+    altitude: cli
+    surface: >
+      Mesmo pty, build vermelho: blocked e `fila: landing stopped, build RED`; exit 5.
+    test: tests/test_cepa_until_land_herdr.py (test_cs3_b_red_build_needs_you)
+    layer: cli em pty real
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> 'ok  CS-3 (b) build vermelho: sai 5', status blocked, titulo `build RED`, nunca landed -> 'ok: 12 testes'"
+    gap: ""
+  - id: AC3
+    altitude: cli
+    surface: >
+      Mesmo pty, push recusado (hook pre-push): blocked e `fila: landing stopped, push failed`; exit 6.
+    test: tests/test_cepa_until_land_herdr.py (test_cs3_c_refused_push_needs_you)
+    layer: cli em pty real
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> 'ok  CS-3 (c) push recusado: sai 6', status blocked, titulo `push failed` -> 'ok: 12 testes'"
+    gap: ""
+  - id: AC4
+    altitude: cli
+    surface: >
+      SIGTERM enviado ao pouso depois da marca do build chegar ao terminal:
+      ultimo status blocked, ultimo titulo `fila: landing stopped by SIGTERM`;
+      o processo ainda morre de SIGTERM (como hoje).
+    test: tests/test_cepa_until_land_herdr.py (test_cs3_d_sigterm_during_the_build_needs_you; guarda test_cs3_sigterm_handler_only_where_the_landing_reports)
+    layer: cli em pty real, sinal real durante o build
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> 'ok  CS-3 (d): o pouso morre do SIGTERM, como hoje', status blocked, titulo `stopped by SIGTERM` -> 'ok: 12 testes'"
+    gap: ""
+  - id: AC5
+    altitude: cli
+    surface: >
+      SIGINT (Ctrl+C) durante o build: ultimo status state=clear, ultimo
+      titulo vazio, sem blocked; exit 130 (o de hoje).
+    test: tests/test_cepa_until_land_herdr.py (test_cs3_e_ctrl_c_during_the_build_drops_the_row)
+    layer: cli em pty real, sinal real durante o build
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> 'ok  CS-3 (e): Ctrl+C sai 130', status state=clear, titulo vazio, sem blocked -> 'ok: 12 testes'"
+    gap: ""
