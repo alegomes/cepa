@@ -26,18 +26,60 @@ items:
     merge`, `q: landing, full build` and `q: landing, push`, in that order, each
     before the `[n/3]` line of its step; in the cepa repo it also writes `q: landing,
     install` before the install. Today the output has no OSC 7501 and no OSC 2.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits f59cdf74 (land_step_report + 4 chamadas em _cmd_land de common/bin/cepa-run;
+    tests/test_cepa_until_land_herdr.py), 93ed60d2 (flag _decide_landing no closure
+    land() do decide, achado do pair-reviewer; teste passa a exigir título e status
+    antes do trabalho de cada etapa via hooks pre-merge-commit/pre-push, verify
+    gravado e instalador falso escrevendo MARK no pty, achado do proof-reviewer
+    P10), 399b5506 (acceptance + proof). Gates: pair-reviewer APPROVE (2a rodada,
+    após REJECT da 1a); completion-auditor COMPLETE (.claude/acceptance/CS-1-land-reporta-ao-herdr.yaml,
+    diff_range da 1a versão; a 2a só reforça teste e silencia o pouso do decide);
+    proof-reviewer PROVEN (docs/proof/CS-1-land-reporta-ao-herdr.yaml, head 93ed60d2,
+    12 perturbações RED, RED no base). Testes vizinhos verdes: land, land_steps,
+    land_install, land_refusals, land_archive, decide (subconjunto hc/herdr/land).
+    test_cepa_until_auto_land: caso ''Ctrl-C'' da pré-autorização falha sob carga
+    paralela também no base (f59cdf74~1), intermitente pré-existente, não relacionado.
+    Fora deste item (CS-2..CS-4): depois do pouso o título fica no último passo
+    e o status working até os itens seguintes gravarem o fim. Código no branch noturno
+    until/2026-12-08-1926; build completo é do supervisor.'
+  head_commit: 399b550699449b8f79c99f45bfa0a76a446d09eb
+  decisions:
+  - texto: 'Um pouso que a própria run (--auto-land) ou o decide dispara não escreve
+      as etapas do pouso no terminal: o que aparece é o aviso deles, como a especificação
+      pede para o decide'
+    commit: 93ed60d2c4cbea5e8239fe2131d8efddfe98d35c
 - id: CS-2
   title: A landing that went through ends in Done
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
     entre si · superfície onde se observa: cli · teste vermelho declarado: the CS-1
     landing ends with status `state=done` and title `q: landed` as the last status
     and title written, and exit code 0. Today nothing is written.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 39395111 (land_done_report em common/bin/cepa-run, chamada
+    no fim de _cmd_land depois de record(estado=aterrissado); testes test_cs2_*
+    em tests/test_cepa_until_land_herdr.py, RED no base 399b5506), f11e2853 (teste
+    exige o Done depois da linha ''landed at'', achado do proof-reviewer), 2cd6c2af
+    (acceptance + proof). Gates: pair-reviewer APPROVE; completion-auditor COMPLETE
+    (.claude/acceptance/CS-2-land-reporta-ao-herdr.yaml); proof-reviewer PROVEN
+    (docs/proof/CS-2-land-reporta-ao-herdr.yaml, head f11e2853, 1a rodada UNPROVEN
+    por 1 perturbação sobrevivente, fechada). Implementado direto pelo orquestrador
+    (mudança de 13 linhas), sem pair-dev. Vizinhos verdes: land, land_steps, land_install,
+    land_refusals, land_archive, review_after_auto_land, decide (sozinho). auto_land
+    e decide: caso ''Ctrl-C'' falha só sob carga paralela, intermitente pré-existente
+    já registrado no CS-1. Fora deste item: install adiado/desfeito ainda escreve
+    Done (CS-4 troca para blocked). Código no branch noturno until/2026-12-08-1926;
+    build completo é do supervisor.'
+  head_commit: 2cd6c2af592c4e47308fdd766d0b05f897103a8d
+  decisions:
+  - texto: O Done só é escrito depois que o pouso fica gravado como concluído, como
+      último status e título do comando; um pouso disparado pela própria run ou
+      pelo decide continua sem escrever nada
+    commit: 393951114c10e7dd9ce8b1824d5e47215e9272bc
 - id: CS-3
   title: A landing that stopped ends in "Needs you" naming the step
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -49,9 +91,31 @@ items:
     by SIGTERM`; (e) with Ctrl+C (SIGINT) during the build, the last status is `state=clear`
     and the last title is empty. The exit codes are the ones of today. Today nothing
     is written in any of the five.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 279ed36a (feat: land_stopped_report/land_clear_report/land_sigterm_report
+    em common/bin/cepa-run, chamados no conflito, merge falho, build RED, push falho,
+    SIGTERM e Ctrl+C), c961f764 (testes do merge falho sem conflito e do restore
+    do handler, achados do proof-reviewer), 13f3320d (docs). Gates: completion-auditor
+    COMPLETE (.claude/acceptance/CS-3-land-reporta-ao-herdr.yaml), proof-reviewer
+    PROVEN em c961f764 (docs/proof/CS-3-land-reporta-ao-herdr.yaml), 2a rodada depois
+    de UNPROVEN com 2 sobreviventes. RED na base: 10 falhas dos test_cs3_* com o
+    cepa-run de 2cd6c2af; códigos de saída (3,4,5,6,130, morte por SIGTERM) iguais
+    aos de hoje. Vizinhos verdes: test_cepa_until_land_herdr (13), test_cepa_until_land,
+    _land_steps, _land_install, _land_refusals. Build completo fica com o supervisor.
+    Código está na branch until/2026-12-08-1926. Fora do escopo e inalterado: SIGTERM
+    no land deixa o build (sessão própria) rodando órfão, como já acontecia antes.'
+  head_commit: 13f3320dd807cb9b7e3f3e165ea0fe1f1d1824ff
+  decisions:
+  - texto: Um merge que o git recusa sem conflito também vira 'Precisa de você',
+      com o título 'landing stopped, merge failed' (a especificação só nomeava o
+      conflito)
+    commit: 279ed36acb7dc90d1084a5734a93052a97a2487f
+  - texto: Ao receber SIGTERM o pouso escreve o aviso e morre do mesmo sinal, para
+      o código de saída continuar o de hoje; o tratador só entra quando o pouso
+      reporta sozinho (nunca dentro da run armada nem do decide)
+    commit: 279ed36acb7dc90d1084a5734a93052a97a2487f
 - id: CS-4
   title: A landing whose plugin install was left for the owner ends in "Needs you"
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -60,9 +124,27 @@ items:
     (`instalacao_adiada`) or rolled back (`reinstalacao_desfeita`) ends with status
     `state=blocked` and title `q: landed, install waits for you`, exit code 0. Today
     nothing is written.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 47b7d037 (land_install_waits_report em common/bin/cepa-run;
+    _cmd_land guarda se install_on_landing devolveu True e, se não, escreve blocked
+    com ''<fila>: landed, install waits for you'' no lugar do Done do CS-2; testes
+    test_cs4_* em tests/test_cepa_until_land_herdr.py, RED no base 13f3320d), 0285a109
+    (guarda _land_reports coberta: laço do teste de run/decide e pouso sem HC_TERMINAL_ID,
+    achado do completion-auditor), b11bf4e3 (acceptance + proof). Gates: pair-reviewer
+    APPROVE; completion-auditor COMPLETE (.claude/acceptance/CS-4-land-reporta-ao-herdr.yaml,
+    1a rodada INCOMPLETE pela guarda sem teste, fechada); proof-reviewer PROVEN
+    (docs/proof/CS-4-land-reporta-ao-herdr.yaml, head 0285a109, 8 perturbações RED).
+    Vizinhos verdes: land_herdr (18), land, land_install, land_steps, land_refusals.
+    Fora deste item: pending (CS-6) e close-dead (CS-5) seguem sem relato. Código
+    no branch noturno until/2026-12-08-1926; build completo é do supervisor.'
+  head_commit: b11bf4e3364aea3c70bc84a33e630bf628a542b9
+  decisions:
+  - texto: 'Instalação adiada, desfeita com sucesso ou desfeita com falha do rollback
+      contam igual: em todas o pouso termina em ''Precisa de você'' com o aviso
+      de que a instalação espera o dono; só a instalação verde termina em Concluído'
+    commit: 47b7d037602c9b782cef9c392fd9447caba57fad
 - id: CS-5
   title: '`close-dead --yes` reports like a landing'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -72,9 +154,28 @@ items:
     last status is `state=done` and the title `q: run closed, waiting to land`;
     with a red build, `state=blocked` and `q: closing stopped, build RED`. Today
     nothing is written.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits c7000511 (close_dead_report em common/bin/cepa-run; land_sigterm_report
+    ganhou o parâmetro what, padrão ''landing''; cmd_close_dead instala o tratador
+    de SIGTERM e limpa a linha no Ctrl+C só depois do working; testes em tests/test_cepa_until_close_dead_herdr.py,
+    12 falhas no base b11bf4e3), fda54d15 (acceptance + proof). Gates: pair-reviewer
+    APPROVE; completion-auditor COMPLETE (.claude/acceptance/CS-5-land-reporta-ao-herdr.yaml);
+    proof-reviewer PROVEN (docs/proof/CS-5-land-reporta-ao-herdr.yaml, head c7000511,
+    13 perturbações RED, mais 1 no padrão de what que deixou o CS-3 vermelho). Vizinhos
+    verdes: close_dead_herdr (6), land_herdr (18), dead_supervisor. Fora deste item:
+    pending (CS-6) segue sem relato; CS-7 completo fica para o item dele. Código
+    no branch noturno until/2026-12-08-1926; build completo é do supervisor.'
+  head_commit: fda54d154c75b16b8cb56c24d4d29bee7d693259
+  decisions:
+  - texto: 'Um close-dead que não tem build para rodar (run que morreu antes do
+      primeiro commit, ou sem comando de build) não escreve nada no painel: o aviso
+      só aparece em volta do build'
+    commit: c700051121d2b7c98c65b9d6d338a3ed27faee42
+  - texto: SIGTERM durante o build do close-dead termina em 'Precisa de você' com
+      'closing stopped by SIGTERM', e Ctrl+C tira a linha do painel, igual ao pouso
+    commit: c700051121d2b7c98c65b9d6d338a3ed27faee42
 - id: CS-6
   title: '`pending` is `working` only while it closes a landed run, and drops the
     row at the exit'
@@ -85,9 +186,23 @@ items:
     run <run>, install` before the install and ends with `state=clear` and an empty
     title; (b) with nothing to close it writes no status and no title at all. Today
     (a) writes nothing.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Code on the overnight branch until/2026-12-08-1926 (no merge, no push).
+    Commits: f6423e7f feat (cmd_pending announce + try/finally land_clear_report,
+    pending_closing_report, install_for_closed before_install hook; test tests/test_cepa_until_pending_herdr.py,
+    5 tests), d1639481 refactor (drops the _land_reports() check in announce that
+    could not bite in pending, proof-reviewer P9 survivor), docs commit with .claude/acceptance/CS-6-land-reporta-ao-herdr.yaml
+    COMPLETE (3/3 AC) and docs/proof/CS-6-land-reporta-ao-herdr.yaml PROVEN (12/12
+    perturbations RED, base fda54d15 red: 7 failures). Neighbors green: pending_*
+    (7 files), land_herdr (18), close_dead_herdr (6). Full build left to the supervisor.
+    Topology build-solo: no validation-lead.'
+  head_commit: f7ca3433cf4278c0109c1dfe700e45f5ef6c8fe4
+  decisions:
+  - texto: o pending só avisa o app do Herdr quando de fato vai reinstalar os plugins;
+      fechar um run fora do repo do cepa, sem reinstalar, não acende nada no painel
+    commit: f6423e7fe571e3fed593ab386a2bcce08a675de1
 - id: CS-7
   title: Where nothing ran, or nobody is looking at a Herdr terminal, not one byte
     is written
@@ -100,6 +215,26 @@ items:
     without `HC_TERMINAL_ID`; `pending --json`. This test passes today and must
     keep passing after CS-1 to CS-6: it is the guard, and it goes red if the reporting
     is wired before the `--yes` check, before the refusals or around the tty rule.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 64f29d69 (tests/test_cepa_until_herdr_guard.py novo: land sem
+    --yes, land --yes recusado antes do merge nos 3 casos, em pipe e em pty sem
+    HC_TERMINAL_ID; importa os guardas de close-dead e pending; asserções de caminho
+    em tests/test_cepa_until_close_dead_herdr.py, notas do pair-reviewer), c6b67996
+    (main() do guarda soma o FAILURES do modulo do pending, achado do proof-reviewer:
+    quebrar pending --json imprimia FAIL e saia 0), 69e8996d (acceptance + proof).
+    Gates: pair-reviewer OK-WITH-NOTES (notas aplicadas); completion-auditor COMPLETE
+    (.claude/acceptance/CS-7-land-reporta-ao-herdr.yaml); proof-reviewer PROVEN
+    (docs/proof/CS-7-land-reporta-ao-herdr.yaml, head c6b67996; 1a rodada UNPROVEN
+    em 64f29d69 por P7) com 8 perturbacoes de common/bin/cepa-run todas exit 1 (yes
+    check do land e do close-dead, recusas de estado/ja aterrissado/clone sujo,
+    regra do tty, HC_TERMINAL_ID, pending --json). Testes rodados: tests/test_cepa_until_herdr_guard.py
+    ok 5, tests/test_cepa_until_close_dead_herdr.py ok 6, tests/test_cepa_until_pending_herdr.py
+    ok 5. Sem mudanca em common/bin/cepa-run. Codigo na branch until/2026-12-08-1926;
+    build completo fica com o supervisor.'
+  head_commit: 69e8996dc7b8a30254ab9ec765b25510c254c918
+  decisions:
+  - texto: O guarda do CS-7 vive num arquivo próprio e reaproveita os guardas de
+      close-dead e pending já existentes, em vez de copiar os casos
+    commit: 64f29d69f26ccb735393efb567add7bab65c4e24
