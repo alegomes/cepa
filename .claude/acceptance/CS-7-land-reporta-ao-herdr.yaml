@@ -1,0 +1,58 @@
+key: CS-7-land-reporta-ao-herdr
+status: complete
+diff_range: f7ca3433..64f29d69   # test-only: tests/test_cepa_until_herdr_guard.py (novo) + asserts em tests/test_cepa_until_close_dead_herdr.py
+note: CS-7 e uma guarda, verde por desenho antes de CS-1..CS-6 e depois deles; a prova de que morde (quebrar o check de --yes ou a regra de tty e ver vermelho) e etapa do proof-reviewer, nao desta auditoria.
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `land` sem --yes em pty com HC_TERMINAL_ID: sai 0, mostra o plano e a branch, nao
+      mexe na main, e nao escreve OSC 7501 nem OSC 2.
+    test: tests/test_cepa_until_herdr_guard.py (test_land_without_yes_is_silent_on_a_herdr_terminal)
+    layer: cli real em pty, repo git temporario com origin
+    evidence: verified
+    run: "python3 tests/test_cepa_until_herdr_guard.py -> 'ok  land sem --yes: sai 0 e mostra o plano', 'ok  land sem --yes: não escreve status nem título' -> 'ok: 5 testes' (5 > 0)"
+    gap: ""
+  - id: AC2
+    altitude: cli
+    surface: >
+      `land --yes` recusado antes do merge, em pty com HC_TERMINAL_ID: run que nao espera
+      o dono (sai 3, diz o estado), clone sujo (sai 3, `uncommitted changes`), run ja
+      aterrissada (sai 0, `already landed`). Em cada um: nem OSC 7501 nem OSC 2 e a main
+      intacta.
+    test: tests/test_cepa_until_herdr_guard.py (test_land_yes_refused_before_the_merge_is_silent)
+    layer: cli real em pty
+    evidence: verified
+    run: "python3 tests/test_cepa_until_herdr_guard.py -> 'ok  run que não espera o dono: silêncio', 'ok  clone sujo: silêncio', 'ok  já aterrissada: silêncio' -> 'ok: 5 testes'"
+    gap: ""
+  - id: AC3
+    altitude: cli
+    surface: >
+      `land --yes` com stdout em pipe (HC_TERMINAL_ID setado) e em pty sem HC_TERMINAL_ID:
+      aterrissa de verdade (sai 0, 3 passos) sem nenhum escape.
+    test: tests/test_cepa_until_herdr_guard.py (test_land_yes_piped_or_outside_herdr_lands_without_a_byte)
+    layer: cli real em subprocess com pipe e em pty
+    evidence: verified
+    run: "python3 tests/test_cepa_until_herdr_guard.py -> 'ok  stdout em pipe: nenhum escape no stdout', 'ok  pty sem HC_TERMINAL_ID: silêncio' -> 'ok: 5 testes'"
+    gap: ""
+  - id: AC4
+    altitude: cli
+    surface: >
+      `close-dead` sem --yes (pty com HC_TERMINAL_ID: plano, run nao fechado), e
+      `close-dead --yes` com stdout em pipe e em pty sem HC_TERMINAL_ID: fecha o run de
+      verdade (estado esperando-dono) sem OSC 7501 nem OSC 2.
+    test: tests/test_cepa_until_close_dead_herdr.py (test_cs5_silent_without_yes_piped_or_outside_herdr), importado por tests/test_cepa_until_herdr_guard.py (test_close_dead_guard)
+    layer: cli real em pty e subprocess com pipe
+    evidence: verified
+    run: "python3 tests/test_cepa_until_herdr_guard.py e python3 tests/test_cepa_until_close_dead_herdr.py -> 'ok  sem --yes: mostrou o plano e não fechou o run', 'ok  stdout em pipe: o run foi fechado de verdade', 'ok  pty sem HC_TERMINAL_ID: o run foi fechado de verdade' -> 'ok: 5 testes' / 'ok: 6 testes'"
+    gap: ""
+  - id: AC5
+    altitude: cli
+    surface: >
+      `pending` com stdout em pipe e em pty sem HC_TERMINAL_ID, e `pending --json` no
+      terminal do Herdr: fecham o run e instalam sem OSC 7501 nem OSC 2.
+    test: tests/test_cepa_until_pending_herdr.py (test_cs6_guard_json_piped_and_outside_herdr_write_nothing), importado por tests/test_cepa_until_herdr_guard.py (test_pending_guard)
+    layer: cli real em pty e subprocess com pipe
+    evidence: verified
+    run: "python3 tests/test_cepa_until_herdr_guard.py e python3 tests/test_cepa_until_pending_herdr.py -> 'ok  --json no terminal do Herdr: instala e não escreve nada', 'ok  stdout em pipe: fecha e não escreve nada', 'ok  pty sem HC_TERMINAL_ID: instala e não escreve nada' -> 'ok: 5 testes'"
+    gap: ""

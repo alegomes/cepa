@@ -1,0 +1,47 @@
+schema_version: 2
+card: CS-7-land-reporta-ao-herdr
+verdict: proven
+reviewed_at: 2026-12-09T08:30:00-03:00
+base_commit: f7ca3433
+head_commit: c6b67996
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "tests/test_cepa_until_herdr_guard.py (new) and tests/test_cepa_until_close_dead_herdr.py (3 extra checks); no production code changed"
+      module: cli
+      external_observable: true
+      substituted_by_double: null        # the guard runs the real `cepa-until land` / `cepa-run close-dead` / `pending` CLIs in a pty or a pipe; nothing stands in for common/bin/cepa-run
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Throwaway detached worktree /tmp/proof-cs7b at c6b67996 (removed after; primary tree untouched). Baseline: `python3 tests/test_cepa_until_herdr_guard.py` -> 'ok: 5 testes', exit 0"
+        - "P1 cepa-run:2929 land_step_report(queue, \"merge\") before `if not a.yes:` -> exit 1, '2 falha(s)' (RED)"
+        - "P2 cepa-run:2871 report before the already-landed return -> exit 1, '4 falha(s)' (RED)"
+        - "P2b cepa-run:2875 report before the `estado != esperando-dono` refusal -> exit 1, '3 falha(s)' (RED)"
+        - "P3 cepa-run:2959 report before the dirty-clone refusal -> exit 1, '1 falha(s)' (RED)"
+        - "P4 _hc_write cepa-run:1471 `if sys.stdout.isatty():` -> `if True:` -> exit 1, '3 falha(s)' (RED; previous run showed 2, still RED)"
+        - "P5 _hc_write cepa-run:1468 `if not os.environ.get(\"HC_TERMINAL_ID\"):` -> `if False:` -> exit 1, '3 falha(s)' (RED)"
+        - "P6 cepa-run:7741 close_dead_report(queue, \"working\", \"closing\") before close-dead's `if not a.yes:` -> exit 1, '1 falha(s)' (RED)"
+        - "P7 cepa-run:8354 pending `if a.json:` -> `if False:` -> exit 1, '1 falha(s)' with 'FAIL  --json no terminal do Herdr: instala e não escreve nada' (RED by EXIT CODE; was exit 0 at 64f29d69, closed by c6b67996 summing both FAILURES lists)"
+        - "Each perturbation applied with sed in the worktree, run to completion with exit code captured, then restored with git checkout; worktree clean after the last one. All 8 runs executed 5 tests (N > 0)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behavior hunk guarded (P1-P7 incl. P2b) turned the guard red with exit 1 at c6b67996"
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff is test-only; it parses no input from outside and no api-rest module changed."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug. The guard passes at base by design (test-only card)."
+routing_reason: "Re-run at c6b67996. The previous survivor (pending --json guard dropped, P7) now exits 1, because main() of tests/test_cepa_until_herdr_guard.py also counts the pending guard's FAILURES list. P1-P6 (incl. P2b) re-run too: all exit 1. Baseline exits 0 with 5 tests. PROVEN."
