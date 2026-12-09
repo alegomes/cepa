@@ -1,0 +1,47 @@
+schema_version: 2
+card: CS-4-land-reporta-ao-herdr
+verdict: proven
+reviewed_at: 2026-12-09T00:10:00-03:00
+base_commit: 13f3320d
+head_commit: 0285a109
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (land_install_waits_report; the `installed` flag and the if/else around land_done_report in _cmd_land)"
+      module: cli
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_until_land_herdr.py test_cs4_* run a real landing in a pty with HC_TERMINAL_ID and read the pty bytes back; only the plugin installer (the far boundary) is a fake
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Throwaway detached worktree /tmp/proof-cs4 at 0285a109 (removed after). Baseline: `python3 tests/test_cepa_until_land_herdr.py` -> 'ok: 18 testes' (includes the 5 test_cs4_* and the CS-4 checks in the gate loop)"
+        - "P1 cepa-run:3074 `if installed:` -> `if True:` (always Done) -> '12 falha(s)' (RED)"
+        - "P2 cepa-run:3065 `is True` -> `is not False` (skipped, None, counted as installed) -> '4 falha(s)' (RED, the skipped-for-a-live-run case)"
+        - "P3 cepa-run:3065 `is True` -> `is True or True` (nothing ever waits) -> '12 falha(s)' (RED)"
+        - "P4 message `install waits for you` -> `install waits` -> '9 falha(s)' (RED)"
+        - "P5 cepa-run:3174 `state=blocked` -> `state=error` -> '3 falha(s)' (RED)"
+        - "P6 cepa-run:3175 title write `_hc_title(message)` -> pass -> '7 falha(s)' (RED)"
+        - "P7 cepa-run:3174 status write dropped -> '4 falha(s)' (RED)"
+        - "P8 `if not _land_reports(): return` gate removed -> '3 falha(s)' (RED; the silent-inside-the-run/decide/outside-Herdr checks)"
+        - "Note: the bash-path-lock denies `python3 -c`, so each perturbation ran the whole test file by path (18 tests) and read the 'N falha(s)' line."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behavior hunk (the installed flag, the None/False distinction, the if/else, the message, the state, the title, the gate) was broken and turned a test red (P1-P8 above)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only decides which terminal escape sequence to write at the end of a landing; it parses no input from outside, and no api-rest module changed."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug. Regression view anyway: cepa-run restored to base 13f3320d with HEAD tests -> `python3 tests/test_cepa_until_land_herdr.py` exit=1 (AttributeError: module has no attribute 'land_install_waits_report', raised in the gate-loop test before the test_cs4_* functions run)."
+routing_reason: "Every changed hunk was broken in a throwaway worktree and turned the real-pty landing tests RED (P1-P8: 3 to 12 failures each); the baseline is 18 ok, and the same tests are RED against base 13f3320d. The landing runs for real, only the plugin installer is a fake at the far boundary. PROVEN."

@@ -1,0 +1,51 @@
+schema_version: 2
+card: CS-6-land-reporta-ao-herdr
+verdict: proven
+reviewed_at: 2026-12-09T03:00:00-03:00
+base_commit: fda54d15
+head_commit: d1639481
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (cmd_pending announce + try/finally land_clear_report; pending_closing_report; _cmd_pending; install_for_closed before_install hook)"
+      module: cli
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_until_pending_herdr.py runs the real `cepa-run pending` CLI in a pty and reads the pty bytes back; nothing stands in for the changed code
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Throwaway detached worktree /tmp/proof-cs6b at d1639481 (removed after). Baseline: `python3 tests/test_cepa_until_pending_herdr.py` -> 'ok: 5 testes'; `python3 tests/test_cepa_until_pending_install.py` -> 'tudo passou'"
+        - "P1 cepa-run:8356 pending_closing_report(run_id) dropped (no working report) -> '3 falha(s)' (RED)"
+        - "P2 cepa-run:8371 message `closing landed run` -> `closed run` -> '2 falha(s)' (RED)"
+        - "P3 cepa-run:8372 _hc_title(message) dropped (no OSC 2 title) -> '1 falha(s)' (RED)"
+        - "P4 cepa-run:8373 _hc_status(working) dropped (no OSC 7501) -> '2 falha(s)' (RED)"
+        - "P5 cepa-run:8373 state=working -> state=done -> '3 falha(s)' (RED)"
+        - "P6 cepa-run:8362 land_clear_report() dropped (row never cleared) -> '4 falha(s)' (RED)"
+        - "P7 cepa-run:8361 `if reported:` -> `if True:` (clear also when nothing was announced) -> '4 falha(s)' (RED)"
+        - "P8 cepa-run:8354 `if a.json:` -> `if False:` (--json guard dropped) -> '1 falha(s)' (RED)"
+        - "P10 cepa-run:8357 reported[\"run\"] = run_id dropped (finally sees nothing to clear) -> '4 falha(s)' (RED)"
+        - "P11 cepa-run:8294 `before_install is not None` -> `is None` (hook never called) -> '7 falha(s)' (RED)"
+        - "P12 cepa-run:8294 before_install call moved inside `redirect_stdout(out)` (its bytes captured, not written to the terminal) -> '3 falha(s)' (RED)"
+        - "P13 cepa-run:8382 before_install=announce -> before_install=None (cmd_pending does not pass the hook) -> '7 falha(s)' (RED)"
+        - "The former P9 (the `_land_reports()` check in announce) no longer exists: d1639481 removed it, since `pending` is only dispatched on its own (never from the armed run nor `decide`) and the check could not bite. The diff f6423e7f..d1639481 is that removal plus a docstring/comment edit, nothing else."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behavior hunk (working report, title, status, message, clear, reported fill, --json guard, before_install hook and its position outside the redirect) was broken and turned a test red (P1-P8, P10-P13 above)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only decides which terminal escape sequence to write around the plugin install of `pending`; it parses no new input from outside, and no api-rest module changed."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug. Regression view anyway: cepa-run restored to base fda54d15 with HEAD tests -> `python3 tests/test_cepa_until_pending_herdr.py` '7 falha(s)' (RED at base); at head 'ok: 5 testes'."
+routing_reason: "Every changed behavior hunk was broken in a throwaway worktree at d1639481 and turned the real-pty `pending` tests RED (12 of 12 perturbations, 1 to 7 failures each); the new test is RED at base (7 failures) and green at head (5 ok); the neighbor pending_install test is green. The earlier survivor (the `_land_reports()` check) was removed from the code in d1639481, so nothing survives. The real CLI runs; no double stands in for the changed code. PROVEN."

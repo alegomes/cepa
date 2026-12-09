@@ -1477,8 +1477,8 @@ def _hc_write(seq):
 
 def herdr_report(message, agent="cepa-until"):
     """Tell herdr (the terminal multiplexer) this pane is a `cepa-run` agent that is
-    `working`, with `message` as its status line. Only the main run calls it, never
-    the subcommands. Does nothing outside herdr (`HERDR_ENV=1`, `HERDR_PANE_ID` and
+    `working`, with `message` as its status line. Only the main run calls it;
+    the steps of `land --yes` go through `land_step_report`. Does nothing outside herdr (`HERDR_ENV=1`, `HERDR_PANE_ID` and
     `HERDR_BIN_PATH` must all be set). The call is a subprocess with a 1 s timeout
     and every failure is ignored: a missing or slow herdr never changes the run.
     `--seq` is `time.time_ns()`, forced strictly increasing within the process."""
@@ -1508,6 +1508,11 @@ _answer_commit = True
 # paths even when no answer changed them, like `cepa-run land --yes` does.
 _decide_landed = False
 
+# True while `cepa-run decide` runs a landing itself: the landing writes no step
+# report of its own (`land_step_report`), with or without decide's questions at a
+# terminal (`_hc_asking` is only set when they are).
+_decide_landing = False
+
 # True once a question of the armed run waited past its time with no answer: the
 # run then ends with work for the owner, and the exit reports "Needs you".
 _hc_unanswered = False
@@ -1521,7 +1526,7 @@ def herdr_blocked():
     `herdr_report` puts it back to `working`, and from `cepa-run decide`
     (`_hc_asking`), where `hc_answered` does: the owner may have left the question
     waiting in another tab, and the row read `<queue>: finished` under Idle
-    (2026-11-11). The other subcommands never report."""
+    (2026-11-11). `land --yes` reports its own steps (`land_step_report`)."""
     if not (_herdr_armed or _hc_asking):
         return
     message = f"{_hc_label}: waiting for your answer" if _hc_label else "waiting for your answer"
@@ -2741,10 +2746,18 @@ def cmd_land(argv):
     the plan or refused."""
     wrote = {}
     rc = None
+    restore = land_sigterm_report(wrote)
     try:
         rc = _cmd_land(argv, wrote)
         return rc
+    except KeyboardInterrupt:
+        # CS-3 (e) of land-reporta-ao-herdr: the owner's Ctrl+C drops the row, like
+        # the main run's. Only once the landing really started (`wrote`).
+        if wrote:
+            land_clear_report()
+        raise
     finally:
+        restore()
         if wrote:
             commit_subcommand_records(
                 wrote["repo"], wrote["queue"], wrote["run"], "land",
@@ -2953,6 +2966,7 @@ def _cmd_land(argv, wrote):
     # queue marks and the records the clone holds for the run.
     wrote.update(repo=repo, queue=queue, run=run_id)
     print()
+    land_step_report(queue, "merge")
     if not already_merged:
         return_value = head_of(repo)
         landing_info.update({"retorno": return_value, "destino": destination})
@@ -2972,10 +2986,13 @@ def _cmd_land(argv, wrote):
                 print("resolve, `git add`, `git commit` to conclude the merge, "
                       f"and run `cepa-run land {a.target} --yes` again: "
                       "it resumes from the build")
+                land_stopped_report(queue, ", merge conflict")
                 return 4
             git(["merge", "--abort"], repo)
             print(land_step(1, "merge", f"failed ({took})"))
-            return refuse(f"the merge failed: {output}")
+            rc = refuse(f"the merge failed: {output}")
+            land_stopped_report(queue, ", merge failed")
+            return rc
         print(land_step(1, "merge", f"done: {head_of(repo)[:10]} ({took})"))
     else:
         print(land_step(1, "merge", f"already done: {head_of(repo)[:10]}; "
@@ -2985,6 +3002,7 @@ def _cmd_land(argv, wrote):
     record(aterrissagem=landing_info)
 
     verify = item_states.get("verify")
+    land_step_report(queue, "full build")
     if not verify:
         print(land_step(2, "full build", "skipped: the run waived the build"))
     if verify:
@@ -3011,12 +3029,14 @@ def _cmd_land(argv, wrote):
             if return_value:
                 print(f"to give up the landing instead: git reset --keep "
                       f"{return_value[:10]} (the return point)")
+            land_stopped_report(queue, ", build RED")
             return 5
         print(land_step(2, "full build", f"green ({step_duration(sec)}): {verify}"))
 
     tag_landing(repo, queue, run_id, landing_info)
     record(aterrissagem=landing_info)
 
+    land_step_report(queue, "push")
     if has_upstream(repo):
         started = time.monotonic()
         code, output = git(["push"], repo, timeout=300)
@@ -3027,17 +3047,22 @@ def _cmd_land(argv, wrote):
             print(land_step(3, "push", f"FAILED ({took})"))
             print(f"push failed ({output}); the merge and the green build stay. "
                   f"Run `cepa-run land {a.target} --yes` again")
+            land_stopped_report(queue, ", push failed")
             return 6
         landing_info["push"] = True
         print(land_step(3, "push", f"done: `{destination}` sent to its upstream ({took})"))
     else:
         print(land_step(3, "push", f"skipped: `{destination}` has no upstream"))
 
+    installed = True
     if install_here:
         # Before the run worktree goes away: a run that reinstalled left the fixed
         # folder with the content of that worktree, and an interrupted install is
         # redone by running the landing again (the merge is done, it resumes here).
-        install_on_landing(repo, path.parent, run_id)
+        land_step_report(queue, "install")
+        # None (skipped for a live run) and False (failed, rolled back or not)
+        # both leave `sh bin/install.sh` for the owner (CS-4).
+        installed = install_on_landing(repo, path.parent, run_id) is True
 
     for line in remove_run_tree_and_branch(repo, tree, branch)[0]:
         print(line)
@@ -3046,6 +3071,10 @@ def _cmd_land(argv, wrote):
     record(estado="aterrissado", aterrissagem=landing_info)
     print(f"landed at {ended:%H:%M}: `{branch}` is in `{destination}`; "
           "run worktree and branch removed")
+    if installed:
+        land_done_report(queue)
+    else:
+        land_install_waits_report(queue)
     return 0
 
 
@@ -3103,6 +3132,125 @@ def run_worktree(root, branch):
             if Path(here).resolve() != Path(root).resolve():
                 return here
     return None
+
+
+def land_step_report(label, step):
+    """CS-1 of land-reporta-ao-herdr: while `cepa-run land --yes` runs, the terminal of
+    the Herdr desktop app is a `working` agent whose title names the step about to
+    start (`<label>: landing, <step>`: merge, full build, push, install), written
+    before that step's `[n/3]` line. `label` is the queue part of the target as typed
+    (`all` for an `--all` run). Same writing rules as `herdr_report` (`HC_TERMINAL_ID`
+    set and stdout that terminal), and nothing from a landing the armed main run
+    (`--auto-land`) or `cepa-run decide` started: those keep their own reporting."""
+    if _herdr_armed or _hc_asking or _decide_landing:
+        return
+    message = f"{label}: landing, {step}"
+    _hc_title(message)
+    _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
+
+
+def land_done_report(label):
+    """CS-2 of land-reporta-ao-herdr: the landing that went through moves the row of
+    the Herdr desktop app to Done, status `state=done` and title `<label>: landed`,
+    the last ones it writes. Same gate as `land_step_report`; the row stays until
+    the next program in that terminal writes a status or a title."""
+    if _herdr_armed or _hc_asking or _decide_landing:
+        return
+    message = f"{label}: landed"
+    _hc_status(f"state=done:app=cepa-until:msg={_hc_b64(message)}")
+    _hc_title(message)
+
+
+def land_install_waits_report(label):
+    """CS-4 of land-reporta-ao-herdr: merge, build and push went through but the
+    plugin install was skipped (`instalacao_adiada`) or rolled back
+    (`reinstalacao_desfeita`), and the screen asks for `sh bin/install.sh` by hand:
+    the row goes to "Needs you", status `state=blocked` and title `<label>: landed,
+    install waits for you`, in place of the Done of CS-2. Exit code unchanged (0).
+    Same gate as `land_step_report`."""
+    if not _land_reports():
+        return
+    message = f"{label}: landed, install waits for you"
+    _hc_status(f"state=blocked:app=cepa-until:msg={_hc_b64(message)}")
+    _hc_title(message)
+
+
+def _land_reports():
+    """The landing writes its own reports only when neither the armed main run
+    (`--auto-land`) nor `cepa-run decide` started it: those report on their own."""
+    return not (_herdr_armed or _hc_asking or _decide_landing)
+
+
+def land_stopped_report(label, why):
+    """CS-3 of land-reporta-ao-herdr: a landing that stopped moves the row of the
+    Herdr desktop app to "Needs you", status `state=blocked` and title
+    `<label>: landing stopped<why>` (`, merge conflict`, `, build RED`,
+    `, push failed`, ` by SIGTERM`), the last ones it writes. Not `state=error`:
+    the panel draws `error` among the idle rows (see `herdr_release`). Same gate
+    as `land_step_report`."""
+    if not _land_reports():
+        return
+    message = f"{label}: landing stopped{why}"
+    _hc_status(f"state=blocked:app=cepa-until:msg={_hc_b64(message)}")
+    _hc_title(message)
+
+
+def land_clear_report():
+    """CS-3 (e): the owner's Ctrl+C during a landing drops the row (`state=clear`,
+    empty title), like the main run. Same gate as `land_step_report`."""
+    if not _land_reports():
+        return
+    _hc_status("state=clear")
+    _hc_title("")
+
+
+def land_sigterm_report(wrote, what="landing"):
+    """CS-3 (d): a SIGTERM during the landing (`wrote` filled, the work started)
+    writes "Needs you" with `<queue>: landing stopped by SIGTERM`, then dies of the
+    same SIGTERM, with the default handler: the exit is the one of today, and so is
+    what the landing leaves behind (nothing more is committed). Installed only where
+    the landing reports on its own and the SIGTERM had the default handler (the
+    armed run and `decide` keep theirs). `what` names the work in the title
+    (`closing` for `close-dead`, CS-5). Returns the function that puts the
+    previous handler back."""
+    try:
+        if not _land_reports() or \
+                signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
+            return lambda: None
+
+        def on_sigterm(signum, frame):
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+            if wrote:
+                message = f"{wrote['queue']}: {what} stopped by SIGTERM"
+                _hc_status(f"state=blocked:app=cepa-until:msg={_hc_b64(message)}")
+                _hc_title(message)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        signal.signal(signal.SIGTERM, on_sigterm)
+    except ValueError:  # not the main thread: no handler can be installed
+        return lambda: None
+
+    def restore():
+        if signal.getsignal(signal.SIGTERM) is on_sigterm:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    return restore
+
+
+def close_dead_report(label, state, message):
+    """CS-5 of land-reporta-ao-herdr: `cepa-run close-dead --yes` reports around its
+    full build the way a landing does: `working` with `<label>: closing, full build`
+    before the build, then Done with `<label>: run closed, waiting to land` on green
+    or "Needs you" with `<label>: closing stopped, build RED` on red. Same writing
+    rules and gate as the landing reports."""
+    if not _land_reports():
+        return
+    message = f"{label}: {message}"
+    if state == "working":
+        _hc_title(message)
+        _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
+    else:
+        _hc_status(f"state={state}:app=cepa-until:msg={_hc_b64(message)}")
+        _hc_title(message)
 
 
 def land_step(n, name, result):
@@ -5176,12 +5324,14 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
         def land():
             # `_cmd_land`: the commit of the records is the caller's, once, at the
             # end of the whole `decide` (or of the run's end), not one per landing.
-            global _decide_landed
+            global _decide_landed, _decide_landing
             wrote = {}
+            _decide_landing = True
             try:
                 return _cmd_land([f"{queue}/{run_id}", "--repo", str(repo),
                                   "--yes"], wrote)
             finally:
+                _decide_landing = False
                 if wrote:
                     _decide_landed = True
     back = f"cepa-run decide {queue}" + (f"/{run_id}" if run_id else "")
@@ -7451,16 +7601,25 @@ def cmd_close_dead(argv):
     it wrote: the run's `.jsonl` (the build, `run_end`) and the queue marks the dead
     run left, on every way out once it started to write, a red build included."""
     wrote = {}
+    # CS-5 of land-reporta-ao-herdr: filled when the build's `working` was written,
+    # so a SIGTERM or a Ctrl+C after it ends the row like a landing's.
+    reported = {}
+    restore = land_sigterm_report(reported, what="closing")
     try:
-        return _cmd_close_dead(argv, wrote)
+        return _cmd_close_dead(argv, wrote, reported)
+    except KeyboardInterrupt:
+        if reported:
+            land_clear_report()
+        raise
     finally:
+        restore()
         if wrote:
             commit_subcommand_records(
                 wrote["repo"], wrote["queue"], wrote["run"], "close-dead",
                 "run closed, queue marks and run records")
 
 
-def _cmd_close_dead(argv, wrote):
+def _cmd_close_dead(argv, wrote, reported=None):
     """`cepa-run close-dead <queue>/<run> [--yes]` — closes the run whose
     supervisor died (or was interrupted) before the end.
 
@@ -7615,7 +7774,11 @@ def _cmd_close_dead(argv, wrote):
         with record_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")
 
-    if verify and not empty:
+    built = bool(verify and not empty)
+    if built:
+        close_dead_report(queue, "working", "closing, full build")
+        if reported is not None:
+            reported["queue"] = queue
         print(f"\nfull build: {verify}")
         green, sec, reason = run_verify(verify, tree, 4 * 3600,
                                          record_path.with_suffix(".log"))
@@ -7624,6 +7787,7 @@ def _cmd_close_dead(argv, wrote):
         if not green:
             print(f"red ({reason}). The state did not change; the output is at "
                   f"{short_path(record_path.with_suffix('.log'), repo)}")
+            close_dead_report(queue, "blocked", "closing stopped, build RED")
             return 1
         print(f"green in {human(timedelta(seconds=int(sec)))}")
 
@@ -7663,6 +7827,8 @@ def _cmd_close_dead(argv, wrote):
     else:
         print(f"the run is `{item_states['estado']}` (the run branch has no "
               "commit over the start)")
+    if built:
+        close_dead_report(queue, "done", "run closed, waiting to land")
     return 0
 
 
@@ -8083,7 +8249,7 @@ def dead_run_phrase(m):
             f"land: {m['fechar']} (without --yes only shows the plan)")
 
 
-def install_for_closed(repo, closed, written=None):
+def install_for_closed(repo, closed, written=None, before_install=None):
     """CS-6 of `pouso-ja-feito-sai-da-lista`: closing a landed run in the cepa repo
     reinstalls the plugins, with the rule and the guards of `land` (the same
     `install_on_landing`: skipped and recorded as `instalacao_adiada` when the plugins
@@ -8094,7 +8260,9 @@ def install_for_closed(repo, closed, written=None):
     Returns what the install printed, as lines, for the caller to place (stdout
     in text mode, stderr in `--json`). The close is already done by now.
     `written`, when given, gets `(queue, run, path)` for every `.jsonl` it appended
-    to, so the caller commits exactly those (CS-7)."""
+    to, so the caller commits exactly those (CS-7). `before_install`, when given, is
+    called with the first closed run's id right before the install, outside the
+    capture of its output (CS-6 of land-reporta-ao-herdr writes to the terminal)."""
     landed = {(c.get("fila"), c.get("run")) for c in closed
               if c.get("resultado") == "landed"}
     root = main_root(repo)
@@ -8123,6 +8291,8 @@ def install_for_closed(repo, closed, written=None):
     # file, and the caller must commit it (`commit_run_records` skips a clean path).
     if written is not None:
         written.append((first_queue, first_run, record))
+    if before_install is not None:
+        before_install(first_run)
     try:
         with contextlib.redirect_stdout(out):
             install_on_landing(root, first_dir, first_run)
@@ -8174,11 +8344,42 @@ def cmd_pending(argv):
                     help="repository root (default: the current directory)")
     ap.add_argument("--json", action="store_true", help="prints JSON, for code")
     a = ap.parse_args(argv)
+    # CS-6 of land-reporta-ao-herdr: `working` only while a landed run is closed and
+    # the plugins reinstalled; the row is dropped on every way out after that.
+    reported = {}
+
+    def announce(run_id):
+        # No `_land_reports()` check: `pending` is only ever dispatched on its own,
+        # never from the armed run nor from `decide`, so the check could not bite.
+        if a.json:
+            return
+        pending_closing_report(run_id)
+        reported["run"] = run_id
+    try:
+        return _cmd_pending(a, announce)
+    finally:
+        if reported:
+            land_clear_report()
+
+
+def pending_closing_report(run_id):
+    """CS-6 of land-reporta-ao-herdr: `cepa-run pending` is a `working` agent of the
+    Herdr desktop app while it closes a landed run and reinstalls the plugins, title
+    `closing landed run <run>, install`, written before the install. `cmd_pending`
+    drops the row (`state=clear`, empty title) when it exits. Not with `--json`, and
+    under the same writing rules as the landing reports (`_hc_write`)."""
+    message = f"closing landed run {run_id}, install"
+    _hc_title(message)
+    _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
+
+
+def _cmd_pending(a, announce):
     closed = []
     found = waiting_runs(Path(a.repo).resolve(), closed)
     dead = dead_runs(Path(a.repo).resolve())
     written = []
-    install_lines = install_for_closed(Path(a.repo).resolve(), closed, written)
+    install_lines = install_for_closed(Path(a.repo).resolve(), closed, written,
+                                       before_install=announce)
     # CS-7: what the closing wrote to the versioned records (the `.jsonl` of each
     # run the install touched) goes into one commit per run, with the function
     # `decide`, `close-dead` and `land` use; no push. `.estado.json` is ignored by
@@ -8242,7 +8443,8 @@ def main(argv=None):
     """Runs the command; once the main run is armed (past preflight, signal handlers
     installed) every way out, return or exception, releases the herdr pane. The
     subcommands never arm it, so they never call herdr; `decide` writes its own
-    status for the Herdr desktop app (`_decide_reporting`)."""
+    status for the Herdr desktop app (`_decide_reporting`), and so do `land --yes`,
+    `close-dead --yes` and `pending` (land-reporta-ao-herdr)."""
     returned, failure = False, None
     try:
         code = _main(argv)

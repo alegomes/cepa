@@ -1,0 +1,52 @@
+schema_version: 2
+card: CS-3-land-reporta-ao-herdr
+verdict: proven
+reviewed_at: 2026-12-08T23:10:00-03:00
+base_commit: 2cd6c2af
+head_commit: c961f764
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (land_stopped_report, land_clear_report, land_sigterm_report, _land_reports; their calls in _cmd_land and cmd_land)"
+      module: cli
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_until_land_herdr.py test_cs3_* run a real landing in a pty with HC_TERMINAL_ID and read the pty bytes back
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Run 1 (279ed36a), throwaway worktree /tmp/proof-cs3. Baseline: the 6 test_cs3_* functions GREEN (FAILS 0)"
+        - "P1 conflict call dropped -> test_cs3_a 'FAILS 2' (RED)"
+        - "P2 build RED call dropped -> test_cs3_b 'FAILS 2' (RED)"
+        - "P3 push failed call dropped -> test_cs3_c 'FAILS 2' (RED)"
+        - "P5 state=blocked -> state=error -> test_cs3_b 'FAILS 1' (RED)"
+        - "P6 title write dropped in land_stopped_report -> test_cs3_b 'FAILS 1' (RED)"
+        - "P6b state write dropped in land_stopped_report -> test_cs3_b 'FAILS 1' (RED)"
+        - "P7 text 'landing stopped' -> 'stopped' -> test_cs3_b 'FAILS 2' (RED)"
+        - "Gate without _herdr_armed -> test_cs3_sigterm_handler_only... 'FAILS 3' (RED); without _hc_asking -> 'FAILS 2' (RED); without _decide_landing -> 'FAILS 1' (RED)"
+        - "Ctrl+C: land_clear_report() call replaced by pass -> test_cs3_e 'FAILS 2' (RED); title '' write dropped -> 'FAILS 1' (RED); state=clear -> state=working -> 'FAILS 1' (RED)"
+        - "SIGTERM: report call inside on_sigterm replaced by pass -> test_cs3_d 'FAILS 2' (RED)"
+        - "Run 2 (c961f764), throwaway detached worktree /tmp/proof-CS3b (removed after). Baseline: `python3 tests/test_cepa_until_land_herdr.py` -> 'ok: 13 testes', includes test_cs3_a_merge_that_fails_without_conflict_needs_you and the 'cmd_land devolve o handler padrão ao sair' check, all ok"
+        - "P4 (previously survived): cepa-run:2994 `land_stopped_report(queue, \", merge failed\")` replaced by pass -> '2 falha(s)': CS-3 (a) merge falhou sem conflito, último status blocked and último título 'fila: landing stopped, merge failed' (RED)"
+        - "P8 (previously survived): cepa-run:2760 `restore()` in cmd_land's finally replaced by pass -> '1 falha(s)': 'cmd_land devolve o handler padrão ao sair' (RED)"
+        - "Note: the bash-path-lock denies `python3 -c`, so run 2 used the whole test file by path (13 tests, all cs3 included) instead of single functions; RED/GREEN reading is the same."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behavior hunk was broken and turned a test red, including the two previous survivors (P4 '2 falha(s)', P8 '1 falha(s)' at c961f764)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only writes terminal escape sequences and installs a signal handler; it parses no input from outside, and no api-rest module changed."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug."
+routing_reason: "Both survivors of the earlier run are now closed by c961f764: dropping the 'merge failed' report turns the new non-conflict merge test RED, and dropping restore() turns the handler-put-back check RED. Every other changed hunk was already RED when broken. Real landing runs in a pty, no double on the changed code. PROVEN."

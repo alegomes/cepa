@@ -1,0 +1,29 @@
+key: CS-1-land-reporta-ao-herdr
+status: complete
+diff_range: f59cdf74~1..f59cdf74
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-run land fila/<run> --yes` (cepa-until e wrapper que faz exec em
+      cepa-run) num pseudo-terminal com HC_TERMINAL_ID=t7, run esperando o
+      dono, build verde, com upstream: bytes escritos no terminal contem
+      OSC 7501 state=working e OSC 2 `fila: landing, merge`, `full build`,
+      `push`, nesta ordem, cada um antes da linha [n/3]; no repo do cepa
+      tambem `fila: landing, install` depois de [3/3] e antes do install.
+    test: tests/test_cepa_until_land_herdr.py
+      (test_cs1_green_landing_names_each_step_before_its_line,
+      test_cs1_cepa_repo_also_names_the_install,
+      test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting)
+    layer: cli em pty real, noite real de cepa-run contra repo falso com origin
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> todos 'ok' (merge,
+      full build e push: titulo e status working antes de [1/3], [2/3], [3/3];
+      4o titulo install; sem install fora do repo do cepa; sem escrita com
+      _herdr_armed/_hc_asking) -> 'ok: 3 testes' (exit 0, 3 > 0)"
+    guard_cs7: >
+      As 4 chamadas land_step_report ficam depois do `if not a.yes` e de
+      todos os refuse(...) em _cmd_land, e o helper reusa _hc_title/_hc_status
+      (regra de tty/HC_TERMINAL_ID existente). Verificado por leitura do
+      diff; a suite do CS-7 nao foi rodada por mim (o supervisor roda).
+    gap: ""

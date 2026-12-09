@@ -1,0 +1,19 @@
+key: CS-2-land-reporta-ao-herdr
+status: complete
+diff_range: 399b5506..39395111
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-run land fila/<run> --yes` num pseudo-terminal com HC_TERMINAL_ID,
+      pouso verde com origin: o ultimo status escrito e `state=done` (msg
+      `fila: landed`), o ultimo titulo OSC 2 e `fila: landed`, ambos depois da
+      linha [3/3], e exit code 0.
+    test: tests/test_cepa_until_land_herdr.py
+      (test_cs2_green_landing_ends_in_done; contraprova
+      test_cs2_red_landing_never_says_landed; guarda em
+      test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting)
+    layer: cli em pty real, cepa-run real contra repo falso com origin
+    evidence: verified
+    run: "python3 tests/test_cepa_until_land_herdr.py -> 'ok  CS-2: o pouso sai 0', 'o ultimo status e done com fila: landed', 'o ultimo titulo e fila: landed', 'o Done vem depois da linha [3/3]', build vermelho sai 5 sem done -> 'ok: 6 testes' (6 > 0)"
+    gap: ""

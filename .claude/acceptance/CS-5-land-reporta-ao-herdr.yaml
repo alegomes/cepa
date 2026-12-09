@@ -1,0 +1,39 @@
+key: CS-5-land-reporta-ao-herdr
+status: complete
+diff_range: b11bf4e3..c7000511
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-until close-dead fila/<run> --yes` em pty real com HC_TERMINAL_ID, run morta
+      com build: escreve state=working e titulo `fila: closing, full build` antes do
+      build; build verde: ultimo status state=done e titulo `fila: run closed, waiting
+      to land` (depois do estado gravado, esperando-dono); build vermelho: state=blocked
+      e `fila: closing stopped, build RED`, exit 1, estado inalterado.
+    test: tests/test_cepa_until_close_dead_herdr.py (test_cs5_green_close_dead_reports_working_then_done, test_cs5_red_close_dead_needs_you)
+    layer: cli em pty real, cepa-until real contra a noite real com supervisor morto
+    evidence: verified
+    run: "python3 tests/test_cepa_until_close_dead_herdr.py -> todos 'ok  CS-5 verde: ...' e 'ok  CS-5 vermelho: ...' -> 'ok: 6 testes' (6 > 0)"
+    gap: ""
+  - id: AC2
+    altitude: cli
+    surface: >
+      Regras decididas do spec para close-dead: SIGTERM durante o build termina em
+      blocked (`fila: closing stopped by SIGTERM`) e o processo morre do SIGTERM; Ctrl+C
+      limpa a linha (state=clear, titulo vazio, exit 130, sem blocked).
+    test: tests/test_cepa_until_close_dead_herdr.py (test_cs5_sigterm_during_the_build_needs_you, test_cs5_ctrl_c_during_the_build_drops_the_row)
+    layer: cli em pty real, sinal enviado ao processo apos a marca do build
+    evidence: verified
+    run: "python3 tests/test_cepa_until_close_dead_herdr.py -> 'ok  CS-5 SIGTERM: ...' (3) e 'ok  CS-5 Ctrl+C: ...' (5) -> 'ok: 6 testes'"
+    gap: ""
+  - id: AC3
+    altitude: cli
+    surface: >
+      Guarda CS-7 no que toca close-dead: nenhum byte OSC 7501/OSC 2 sem --yes, com
+      stdout em pipe, em pty sem HC_TERMINAL_ID, e quando nao ha build (run morta antes
+      do primeiro commit).
+    test: tests/test_cepa_until_close_dead_herdr.py (test_cs5_silent_without_yes_piped_or_outside_herdr, test_cs5_close_dead_without_a_build_writes_nothing)
+    layer: cli em pty real e subprocess com pipe
+    evidence: verified
+    run: "python3 tests/test_cepa_until_close_dead_herdr.py -> 'ok  sem --yes...', 'ok  stdout em pipe...', 'ok  pty sem HC_TERMINAL_ID...', 'ok  CS-5 sem build...' -> 'ok: 6 testes'; vizinho: python3 tests/test_cepa_until_dead_supervisor.py -> 'tudo verde'"
+    gap: ""

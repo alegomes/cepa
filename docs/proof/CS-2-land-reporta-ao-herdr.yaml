@@ -1,0 +1,47 @@
+schema_version: 2
+card: CS-2-land-reporta-ao-herdr
+verdict: proven
+reviewed_at: 2026-12-08T21:50:00-03:00
+base_commit: 399b5506
+head_commit: f11e2853
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (land_done_report; its call at the end of _cmd_land)"
+      module: cli
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_until_land_herdr.py runs a real landing in a pty with HC_TERMINAL_ID and reads the pty bytes back
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "First pass at 39395111 (throwaway worktree /tmp/proof-cs2-herdr): GREEN 'ok: 6 testes'; D-call 3 falhas, S-working 2, T-text 3, T-title-drop 2, S-status-drop 2, G-armed 1, G-asking 1, G-decide 1, O-before-push 2 (all RED); O-before-record survived (GREEN when broken)"
+        - "Fix f11e2853 (test only, +6 lines): the Done must come after the 'landed at ' line, printed right after record(estado='aterrissado')"
+        - "Re-proof at f11e2853 (throwaway worktree /tmp/proof-cs2-herdr-b): GREEN python3 tests/test_cepa_until_land_herdr.py -> 'ok: 6 testes'"
+        - "O-before-record (call moved to just before record(estado='aterrissado'), the former survivor) -> '1 falha(s)' (RED)"
+        - "D-call (call dropped) -> '4 falha(s)' (RED)"
+        - "S-working (state=done -> state=working) -> '3 falha(s)' (RED)"
+        - "T-text (title 'landed' -> 'finished') -> '4 falha(s)' (RED)"
+        - "G-decide (gate without _decide_landing) -> '1 falha(s)' (RED)"
+        - "O-before-push (call moved after the push step report) -> '3 falha(s)' (RED)"
+        - "every run executed the 6-test file (N > 0); each perturbation restored with git checkout; runs one at a time; the re-proof is a sanity subset, the other earlier perturbations (title drop, status drop, gate without _herdr_armed or _hc_asking) were RED at 39395111 and the fix only added assertions to the test"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behavior hunk (the call, the state, the title text, the two writes, the three gate flags, the call's position relative to the push and to record) was broken and turned python3 tests/test_cepa_until_land_herdr.py red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only writes terminal escape sequences; it parses no input from outside, and no api-rest module changed."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug. Informational: base cepa-run (399b5506) with the HEAD test -> AttributeError: module 'cepa_until_mod' has no attribute 'land_done_report' (RED, as an error); f11e2853 restored -> 'ok: 6 testes'"
+routing_reason: "The earlier survivor (moving land_done_report before record(estado='aterrissado')) is closed by f11e2853: the test now requires the Done after the 'landed at ' line, and the perturbation turns it red. The call, the state, the title, the gate flags and the order against the push all turn the covering test red, and the test is red at base. The test runs the real landing (no double on the changed code)."

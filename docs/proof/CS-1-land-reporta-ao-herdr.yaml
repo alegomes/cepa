@@ -1,0 +1,51 @@
+schema_version: 2
+card: CS-1-land-reporta-ao-herdr
+verdict: proven
+reviewed_at: 2026-12-08T20:40:00-03:00
+base_commit: f59cdf74~1
+head_commit: 93ed60d2
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (land_step_report; call sites in _cmd_land: merge, full build, push, install; _decide_landing flag raised by decide's land() closure; docstring edits in herdr_report and herdr_blocked)"
+      module: cli
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_until_land_herdr.py runs a real landing in a pty with HC_TERMINAL_ID; the pty bytes are read back, and each step's own work writes a MARK:<step> to the pty
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 93ed60d2 (throwaway worktree /tmp/proof-cs1-herdr2): python3 tests/test_cepa_until_land_herdr.py -> 'ok: 4 testes'"
+        - "O-merge (report moved after the merge work, before landing_info['merge']) -> '4 falha(s)' (RED)"
+        - "O-build (report moved after the build, before tag_landing) -> '4 falha(s)' (RED)"
+        - "O-push (report moved after git push, the former survivor P10) -> '4 falha(s)' (RED): titulo e status 'antes do trabalho da etapa' e 'antes da linha [3/3]'"
+        - "O-install (report moved after install_on_landing) -> '2 falha(s)' (RED): 'antes do instalador rodar'"
+        - "D-merge (call dropped, cepa-run:2961) -> '6 falha(s)' (RED)"
+        - "D-build (call dropped, cepa-run:2994) -> '7 falha(s)' (RED)"
+        - "D-push (call dropped, cepa-run:3027) -> '7 falha(s)' (RED)"
+        - "D-install (call dropped, cepa-run:3048) -> '5 falha(s)' (RED)"
+        - "G-armed (guard without _herdr_armed) -> '1 falha(s)' (RED)"
+        - "G-asking (guard without _hc_asking) -> '1 falha(s)' (RED)"
+        - "G-decide (guard without _decide_landing) -> '1 falha(s)' (RED)"
+        - "C-closure (drop '_decide_landing = True' in decide's land() closure) -> '1 falha(s)' (RED)"
+        - "every run executed the 4-test file (N > 0); each perturbation restored with git checkout; a first pair of O-push/O-install runs overlapped in time and was redone sequentially (same RED results)"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behavior hunk (4 call sites, 3 guard flags, the closure flag, the report order of each step) was broken and turned python3 tests/test_cepa_until_land_herdr.py red (12 perturbations, all RED)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only writes terminal escape sequences and a module flag; it parses no input from outside, and no api-rest module changed."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug. Informational: base cepa-run (f59cdf74~1) with the HEAD test -> AttributeError: module 'cepa_until_mod' has no attribute '_decide_landing' (RED, as an error); 93ed60d2 restored -> 'ok: 4 testes'"
+routing_reason: "The earlier survivor (moving the push report after git push) is closed: each step's own work now marks the pty and the test requires the title and the working status before it. All four order perturbations, the four dropped call sites, the three guard flags and the decide closure flag turn the covering test red, and the test is red at base. The test runs the real landing (no double on the changed code)."
