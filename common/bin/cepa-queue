@@ -619,6 +619,71 @@ def find_cycles(graph):
     return cycles
 
 
+def validate_blocks(plan):
+    """Gaps of `blocks:` (header) and `block:` (item). Empty = valid.
+
+    Optional on both sides: a queue without `blocks:` and without `block:` has
+    nothing to check. The block groups, it does not reorder, so contiguity only
+    counts among items that HAVE a block; an item without one sits anywhere.
+    """
+    gaps = []
+    blocks = plan.get("blocks")
+    declared = []
+    if blocks is not None:
+        if not isinstance(blocks, list):
+            gaps.append("`blocks` tem que ser lista de blocos com `id`, `name` "
+                        f"e `objective` (veio {type(blocks).__name__})")
+        else:
+            for i, b in enumerate(blocks, 1):
+                if not isinstance(b, dict):
+                    gaps.append(f"bloco {i}: não é um objeto com campos, e sim "
+                                f"{type(b).__name__}")
+                    continue
+                bid = b.get("id")
+                where = f"bloco {i} ({bid})" if bid else f"bloco {i}"
+                for key in ("id", "name", "objective"):
+                    v = b.get(key)
+                    if not isinstance(v, str) or not v.strip():
+                        gaps.append(f"{where}: sem `{key}` (texto não vazio) — "
+                                    "o bloco precisa de id para o item apontar, "
+                                    "e de nome e objetivo para quem lê a fila "
+                                    "saber por que aquele grupo existe")
+                if isinstance(bid, str) and bid.strip():
+                    if bid in declared:
+                        gaps.append(f"{where}: `id` de bloco repetido — o "
+                                    "`block:` dos itens passa a apontar para "
+                                    "dois blocos")
+                    else:
+                        declared.append(bid)
+
+    items = plan.get("items")
+    if not isinstance(items, list):
+        return gaps
+    current, closed_by, run_first = None, {}, None
+    for it in items:
+        if not isinstance(it, dict) or it.get("block") is None:
+            continue
+        ident = str(it.get("id") or "?")
+        blk = it.get("block")
+        if not isinstance(blk, str) or blk not in declared:
+            lista = ", ".join(declared) if declared else "nenhum (a fila não tem `blocks:`)"
+            gaps.append(f"item {ident}: `block` aponta para '{blk}', que não "
+                        f"está declarado em `blocks:` — blocos declarados: "
+                        f"{lista}")
+            continue
+        if blk != current:
+            if current is not None:
+                closed_by.setdefault(current, ident)
+            if blk in closed_by:
+                gaps.append(f"item {ident}: o bloco '{blk}' está intercalado — "
+                            f"o item {closed_by[blk]} (outro bloco) fica entre "
+                            f"itens do '{blk}'. Os itens de um bloco têm que "
+                            "ser vizinhos na lista; o bloco agrupa e não "
+                            "reordena")
+            current = blk
+    return gaps
+
+
 def validate_plan(plan):
     """Gaps of a whole plan (header + items)."""
     gaps = []
@@ -649,6 +714,7 @@ def validate_plan(plan):
                           "estiver no cabeçalho tem que ser uma frase dizendo "
                           "o que a fila demonstra quando acaba")
     gaps.extend(validate_items(plan.get("items")))
+    gaps.extend(validate_blocks(plan))
     return gaps
 
 
@@ -7449,7 +7515,10 @@ def main(argv=None):
             "Runs the item checks of `write` on a file: unique `id`, `title`, a\n"
             "non-empty `why`, `status` in the closed vocabulary, `blocked_by` only\n"
             "to ids of this queue and with no cycle, the `human_pending` key\n"
-            "present, at least one item. The gaps come out named."),
+            "present, at least one item. Also the optional blocks: `blocks:` (each\n"
+            "with `id`, `name`, `objective`; ids unique) and `block:` on items\n"
+            "(must be declared; the items of a block must be contiguous, items\n"
+            "without `block:` do not count). The gaps come out named."),
         examples=[("cepa queue validate wego",
                    "the queue by name, resolved at the main clone even from a worktree"),
                   ("cepa queue validate .claude/queues/wego/queue.yaml", "check one file"),
