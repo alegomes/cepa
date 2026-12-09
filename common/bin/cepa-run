@@ -2746,10 +2746,18 @@ def cmd_land(argv):
     the plan or refused."""
     wrote = {}
     rc = None
+    restore = land_sigterm_report(wrote)
     try:
         rc = _cmd_land(argv, wrote)
         return rc
+    except KeyboardInterrupt:
+        # CS-3 (e) of land-reporta-ao-herdr: the owner's Ctrl+C drops the row, like
+        # the main run's. Only once the landing really started (`wrote`).
+        if wrote:
+            land_clear_report()
+        raise
     finally:
+        restore()
         if wrote:
             commit_subcommand_records(
                 wrote["repo"], wrote["queue"], wrote["run"], "land",
@@ -2978,10 +2986,13 @@ def _cmd_land(argv, wrote):
                 print("resolve, `git add`, `git commit` to conclude the merge, "
                       f"and run `cepa-run land {a.target} --yes` again: "
                       "it resumes from the build")
+                land_stopped_report(queue, ", merge conflict")
                 return 4
             git(["merge", "--abort"], repo)
             print(land_step(1, "merge", f"failed ({took})"))
-            return refuse(f"the merge failed: {output}")
+            rc = refuse(f"the merge failed: {output}")
+            land_stopped_report(queue, ", merge failed")
+            return rc
         print(land_step(1, "merge", f"done: {head_of(repo)[:10]} ({took})"))
     else:
         print(land_step(1, "merge", f"already done: {head_of(repo)[:10]}; "
@@ -3018,6 +3029,7 @@ def _cmd_land(argv, wrote):
             if return_value:
                 print(f"to give up the landing instead: git reset --keep "
                       f"{return_value[:10]} (the return point)")
+            land_stopped_report(queue, ", build RED")
             return 5
         print(land_step(2, "full build", f"green ({step_duration(sec)}): {verify}"))
 
@@ -3035,6 +3047,7 @@ def _cmd_land(argv, wrote):
             print(land_step(3, "push", f"FAILED ({took})"))
             print(f"push failed ({output}); the merge and the green build stay. "
                   f"Run `cepa-run land {a.target} --yes` again")
+            land_stopped_report(queue, ", push failed")
             return 6
         landing_info["push"] = True
         print(land_step(3, "push", f"done: `{destination}` sent to its upstream ({took})"))
@@ -3140,6 +3153,64 @@ def land_done_report(label):
     message = f"{label}: landed"
     _hc_status(f"state=done:app=cepa-until:msg={_hc_b64(message)}")
     _hc_title(message)
+
+
+def _land_reports():
+    """The landing writes its own reports only when neither the armed main run
+    (`--auto-land`) nor `cepa-run decide` started it: those report on their own."""
+    return not (_herdr_armed or _hc_asking or _decide_landing)
+
+
+def land_stopped_report(label, why):
+    """CS-3 of land-reporta-ao-herdr: a landing that stopped moves the row of the
+    Herdr desktop app to "Needs you", status `state=blocked` and title
+    `<label>: landing stopped<why>` (`, merge conflict`, `, build RED`,
+    `, push failed`, ` by SIGTERM`), the last ones it writes. Not `state=error`:
+    the panel draws `error` among the idle rows (see `herdr_release`). Same gate
+    as `land_step_report`."""
+    if not _land_reports():
+        return
+    message = f"{label}: landing stopped{why}"
+    _hc_status(f"state=blocked:app=cepa-until:msg={_hc_b64(message)}")
+    _hc_title(message)
+
+
+def land_clear_report():
+    """CS-3 (e): the owner's Ctrl+C during a landing drops the row (`state=clear`,
+    empty title), like the main run. Same gate as `land_step_report`."""
+    if not _land_reports():
+        return
+    _hc_status("state=clear")
+    _hc_title("")
+
+
+def land_sigterm_report(wrote):
+    """CS-3 (d): a SIGTERM during the landing (`wrote` filled, the work started)
+    writes "Needs you" with `<queue>: landing stopped by SIGTERM`, then dies of the
+    same SIGTERM, with the default handler: the exit is the one of today, and so is
+    what the landing leaves behind (nothing more is committed). Installed only where
+    the landing reports on its own and the SIGTERM had the default handler (the
+    armed run and `decide` keep theirs). Returns the function that puts the
+    previous handler back."""
+    try:
+        if not _land_reports() or \
+                signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
+            return lambda: None
+
+        def on_sigterm(signum, frame):
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+            if wrote:
+                land_stopped_report(wrote["queue"], " by SIGTERM")
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        signal.signal(signal.SIGTERM, on_sigterm)
+    except ValueError:  # not the main thread: no handler can be installed
+        return lambda: None
+
+    def restore():
+        if signal.getsignal(signal.SIGTERM) is on_sigterm:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    return restore
 
 
 def land_step(n, name, result):

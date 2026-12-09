@@ -20,6 +20,7 @@ import os
 import pty
 import re
 import select
+import signal
 import subprocess
 import sys
 import time
@@ -237,6 +238,165 @@ def test_cs2_red_landing_never_says_landed():
               "state=done" not in out and "fila: landed" not in out, out)
 
 
+def blocked(message):
+    return ("status", "state=blocked:app=cepa-until:msg="
+            + base64.b64encode(message.encode()).decode())
+
+
+def set_verify(root, run_id, verify):
+    path = next((root / ".claude/programs/fila/until").glob(f"{run_id}.estado.json"))
+    st = json.loads(path.read_text())
+    st["verify"] = verify
+    path.write_text(json.dumps(st))
+
+
+def check_needs_you(label, code, out, want_code, message):
+    """The landing stopped with today's exit code, and its last status is
+    `state=blocked` with `message`, its last title `message`."""
+    check(f"CS-3 {label}: sai {want_code}, o código de hoje", code == want_code,
+          f"{code}\n{out}")
+    ev = events(out)
+    check(f"CS-3 {label}: o último status é blocked com `{message}`",
+          last(ev, "status") == blocked(message)[1], str(ev))
+    check(f"CS-3 {label}: o último título é `{message}`",
+          last(ev, "title") == message, str(ev))
+    check(f"CS-3 {label}: nunca diz landed", "fila: landed" not in out, out)
+
+
+def test_cs3_a_merge_conflict_needs_you():
+    from test_cepa_until_land import commit
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        with_origin(root)
+        run_id, _, _ = night(root)
+        commit(root, "a1.txt", "outro conteudo", "main mexeu no a1.txt")
+        code, out = land_on_hc_terminal(root, run_id)
+        check_needs_you("(a) conflito", code, out, 4,
+                        "fila: landing stopped, merge conflict")
+
+
+def test_cs3_b_red_build_needs_you():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        with_origin(root)
+        run_id, _, _ = night(root)
+        set_verify(root, run_id, "false")
+        code, out = land_on_hc_terminal(root, run_id)
+        check_needs_you("(b) build vermelho", code, out, 5,
+                        "fila: landing stopped, build RED")
+
+
+def test_cs3_c_refused_push_needs_you():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        with_origin(root)
+        run_id, _, _ = night(root)
+        hook = root / ".git" / "hooks" / "pre-push"
+        hook.write_text("#!/bin/sh\necho recusado >&2\nexit 1\n")
+        hook.chmod(0o755)
+        code, out = land_on_hc_terminal(root, run_id)
+        check_needs_you("(c) push recusado", code, out, 6,
+                        "fila: landing stopped, push failed")
+
+
+def signal_during_the_build(sig):
+    """A landing whose full build hangs (it records its pid and sleeps); once the
+    build's mark reaches the terminal, the landing gets `sig`. Returns (the
+    landing's wait status, everything the terminal received). The build, in a
+    session of its own, is killed by the test afterwards."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        with_origin(root)
+        run_id, _, _ = night(root)
+        pidfile = Path(tmp) / "build.pid"
+        set_verify(root, run_id, f"echo $$ > {pidfile}; " + (MARK % "build")
+                   + "; sleep 60")
+        env = dict(os.environ)
+        env.setdefault("CEPA_WORKTREE_HOME", str(root.parent / "worktrees"))
+        env["HC_TERMINAL_ID"] = "t7"
+        cmd = [sys.executable, str(CEPA_UNTIL), "land", f"fila/{run_id}",
+               "--repo", str(root), "--yes"]
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(str(root))
+            os.execve(cmd[0], cmd, dict(env, MARK_TTY=os.ttyname(0)))
+        out, sent, end = b"", False, time.time() + 120
+        try:
+            while time.time() < end:
+                r, _, _ = select.select([fd], [], [], 0.5)
+                if r:
+                    try:
+                        chunk = os.read(fd, 4096)
+                    except OSError:
+                        break
+                    if not chunk:
+                        break
+                    out += chunk
+                if not sent and b"MARK:build" in out:
+                    os.kill(pid, sig)
+                    sent = True
+            if time.time() >= end:
+                os.kill(pid, 9)
+            _, st = os.waitpid(pid, 0)
+            os.close(fd)
+        finally:
+            try:
+                os.killpg(int(pidfile.read_text().strip()), 9)
+            except (OSError, ValueError):
+                pass
+        check("CS-3: o sinal chegou durante o build", sent, out.decode(errors="replace"))
+        return st, out.decode(errors="replace")
+
+
+def test_cs3_d_sigterm_during_the_build_needs_you():
+    st, out = signal_during_the_build(signal.SIGTERM)
+    check("CS-3 (d): o pouso morre do SIGTERM, como hoje",
+          os.WIFSIGNALED(st) and os.WTERMSIG(st) == signal.SIGTERM, f"{st}\n{out}")
+    ev = events(out)
+    message = "fila: landing stopped by SIGTERM"
+    check("CS-3 (d): o último status é blocked com `fila: landing stopped by SIGTERM`",
+          last(ev, "status") == blocked(message)[1], str(ev))
+    check("CS-3 (d): o último título é `fila: landing stopped by SIGTERM`",
+          last(ev, "title") == message, str(ev))
+
+
+def test_cs3_e_ctrl_c_during_the_build_drops_the_row():
+    st, out = signal_during_the_build(signal.SIGINT)
+    check("CS-3 (e): Ctrl+C sai 130, como hoje",
+          os.WIFEXITED(st) and os.WEXITSTATUS(st) == 130, f"{st}\n{out}")
+    ev = events(out)
+    check("CS-3 (e): passou pelo título do build antes",
+          ("title", "fila: landing, full build") in ev, str(ev))
+    check("CS-3 (e): o último status é state=clear",
+          last(ev, "status") == "state=clear", str(ev))
+    check("CS-3 (e): o último título é vazio", last(ev, "title") == "", str(ev))
+    check("CS-3 (e): sem blocked", "state=blocked" not in out, out)
+
+
+def test_cs3_sigterm_handler_only_where_the_landing_reports():
+    """The SIGTERM handler is installed only for a landing that reports on its own
+    and only over the default handler; it is put back after."""
+    from test_cepa_until_land_steps import cepa_until_module
+    mod = cepa_until_module()
+    prev = signal.getsignal(signal.SIGTERM)
+    try:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        restore = mod.land_sigterm_report({})
+        check("instala o handler no pouso solto",
+              signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL)
+        restore()
+        check("...e devolve o padrão depois",
+              signal.getsignal(signal.SIGTERM) is signal.SIG_DFL)
+        for flag in ("_herdr_armed", "_hc_asking", "_decide_landing"):
+            setattr(mod, flag, True)
+            mod.land_sigterm_report({})
+            setattr(mod, flag, False)
+            check(f"com {flag}, não instala",
+                  signal.getsignal(signal.SIGTERM) is signal.SIG_DFL)
+    finally:
+        signal.signal(signal.SIGTERM, prev)
+
+
 def test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting():
     """A landing the armed main run (`--auto-land`) or `cepa-run decide` started
     writes none of the landing's titles: those two report on their own."""
@@ -252,6 +412,8 @@ def test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting():
         setattr(mod, flag, True)
         mod.land_step_report("fila", "merge")
         mod.land_done_report("fila")
+        mod.land_stopped_report("fila", ", build RED")
+        mod.land_clear_report()
         setattr(mod, flag, False)
         check(f"com {flag}, não escreve nada", written == [], str(written))
 
