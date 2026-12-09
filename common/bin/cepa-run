@@ -8249,7 +8249,7 @@ def dead_run_phrase(m):
             f"land: {m['fechar']} (without --yes only shows the plan)")
 
 
-def install_for_closed(repo, closed, written=None):
+def install_for_closed(repo, closed, written=None, before_install=None):
     """CS-6 of `pouso-ja-feito-sai-da-lista`: closing a landed run in the cepa repo
     reinstalls the plugins, with the rule and the guards of `land` (the same
     `install_on_landing`: skipped and recorded as `instalacao_adiada` when the plugins
@@ -8260,7 +8260,9 @@ def install_for_closed(repo, closed, written=None):
     Returns what the install printed, as lines, for the caller to place (stdout
     in text mode, stderr in `--json`). The close is already done by now.
     `written`, when given, gets `(queue, run, path)` for every `.jsonl` it appended
-    to, so the caller commits exactly those (CS-7)."""
+    to, so the caller commits exactly those (CS-7). `before_install`, when given, is
+    called with the first closed run's id right before the install, outside the
+    capture of its output (CS-6 of land-reporta-ao-herdr writes to the terminal)."""
     landed = {(c.get("fila"), c.get("run")) for c in closed
               if c.get("resultado") == "landed"}
     root = main_root(repo)
@@ -8289,6 +8291,8 @@ def install_for_closed(repo, closed, written=None):
     # file, and the caller must commit it (`commit_run_records` skips a clean path).
     if written is not None:
         written.append((first_queue, first_run, record))
+    if before_install is not None:
+        before_install(first_run)
     try:
         with contextlib.redirect_stdout(out):
             install_on_landing(root, first_dir, first_run)
@@ -8340,11 +8344,40 @@ def cmd_pending(argv):
                     help="repository root (default: the current directory)")
     ap.add_argument("--json", action="store_true", help="prints JSON, for code")
     a = ap.parse_args(argv)
+    # CS-6 of land-reporta-ao-herdr: `working` only while a landed run is closed and
+    # the plugins reinstalled; the row is dropped on every way out after that.
+    reported = {}
+
+    def announce(run_id):
+        if a.json or not _land_reports():
+            return
+        pending_closing_report(run_id)
+        reported["run"] = run_id
+    try:
+        return _cmd_pending(a, announce)
+    finally:
+        if reported:
+            land_clear_report()
+
+
+def pending_closing_report(run_id):
+    """CS-6 of land-reporta-ao-herdr: `cepa-run pending` is a `working` agent of the
+    Herdr desktop app while it closes a landed run and reinstalls the plugins, title
+    `closing landed run <run>, install`, written before the install. `cmd_pending`
+    drops the row (`state=clear`, empty title) when it exits. Not with `--json` and
+    under the same writing rules and gate as the landing reports."""
+    message = f"closing landed run {run_id}, install"
+    _hc_title(message)
+    _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
+
+
+def _cmd_pending(a, announce):
     closed = []
     found = waiting_runs(Path(a.repo).resolve(), closed)
     dead = dead_runs(Path(a.repo).resolve())
     written = []
-    install_lines = install_for_closed(Path(a.repo).resolve(), closed, written)
+    install_lines = install_for_closed(Path(a.repo).resolve(), closed, written,
+                                       before_install=announce)
     # CS-7: what the closing wrote to the versioned records (the `.jsonl` of each
     # run the install touched) goes into one commit per run, with the function
     # `decide`, `close-dead` and `land` use; no push. `.estado.json` is ignored by
@@ -8408,7 +8441,8 @@ def main(argv=None):
     """Runs the command; once the main run is armed (past preflight, signal handlers
     installed) every way out, return or exception, releases the herdr pane. The
     subcommands never arm it, so they never call herdr; `decide` writes its own
-    status for the Herdr desktop app (`_decide_reporting`)."""
+    status for the Herdr desktop app (`_decide_reporting`), and so do `land --yes`,
+    `close-dead --yes` and `pending` (land-reporta-ao-herdr)."""
     returned, failure = False, None
     try:
         code = _main(argv)
