@@ -8349,7 +8349,9 @@ def cmd_pending(argv):
     reported = {}
 
     def announce(run_id):
-        if a.json or not _land_reports():
+        # No `_land_reports()` check: `pending` is only ever dispatched on its own,
+        # never from the armed run nor from `decide`, so the check could not bite.
+        if a.json:
             return
         pending_closing_report(run_id)
         reported["run"] = run_id
@@ -8364,8 +8366,8 @@ def pending_closing_report(run_id):
     """CS-6 of land-reporta-ao-herdr: `cepa-run pending` is a `working` agent of the
     Herdr desktop app while it closes a landed run and reinstalls the plugins, title
     `closing landed run <run>, install`, written before the install. `cmd_pending`
-    drops the row (`state=clear`, empty title) when it exits. Not with `--json` and
-    under the same writing rules and gate as the landing reports."""
+    drops the row (`state=clear`, empty title) when it exits. Not with `--json`, and
+    under the same writing rules as the landing reports (`_hc_write`)."""
     message = f"closing landed run {run_id}, install"
     _hc_title(message)
     _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
