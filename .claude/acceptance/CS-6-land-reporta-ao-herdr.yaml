@@ -1,0 +1,39 @@
+key: CS-6-land-reporta-ao-herdr
+status: complete
+diff_range: fda54d15..d1639481   # d1639481 only drops a guard that cannot bite in `pending`; tests re-run green after it
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa-until pending` em pty real com HC_TERMINAL_ID, no repo do cepa, com um run ja
+      pousado no upstream e ainda nao fechado: escreve state=working e titulo
+      `closing landed run <run>, install` antes do install (o install.sh do teste marca o
+      terminal, entao a ordem e lida dos bytes) e termina com state=clear e titulo vazio,
+      sem done nem blocked; com dois runs pousados, um unico working e termina em clear.
+    test: tests/test_cepa_until_pending_herdr.py (test_cs6_a_closing_a_landed_run_is_working_then_drops_the_row, test_cs6_two_landed_runs_one_install_one_row)
+    layer: cli em pty real, cepa-until real contra repo git temporario com remote e HOME falso
+    evidence: verified
+    run: "python3 tests/test_cepa_until_pending_herdr.py -> 'ok  CS-6 (a): status working com `closing landed run r1, install` antes do install', 'ok  CS-6 (a): o ultimo status e state=clear', 'ok  CS-6 (a): o clear vem depois do install' -> 'ok: 5 testes' (5 > 0)"
+    gap: ""
+  - id: AC2
+    altitude: cli
+    surface: >
+      (b) com nada a fechar (repo sem run pousado; run esperando e nao pousado) `pending`
+      no terminal nao escreve status nem titulo; fora do repo do cepa (sem install) fecha
+      o run e nao escreve nada.
+    test: tests/test_cepa_until_pending_herdr.py (test_cs6_b_nothing_to_close_writes_nothing, test_cs6_outside_the_cepa_repo_no_install_writes_nothing)
+    layer: cli em pty real
+    evidence: verified
+    run: "python3 tests/test_cepa_until_pending_herdr.py -> 'ok  CS-6 (b) nada a fechar: nem OSC 7501 nem OSC 2', 'ok  CS-6 (b) run esperando, nao pousado...', 'ok  CS-6 fora do repo do cepa: sem install, nada escrito' -> 'ok: 5 testes'"
+    gap: ""
+  - id: AC3
+    altitude: cli
+    surface: >
+      Guarda CS-7 no que toca pending: `pending --json` no terminal do Herdr, stdout em
+      pipe e pty sem HC_TERMINAL_ID fecham o run e instalam sem escrever um byte de
+      OSC 7501 ou OSC 2.
+    test: tests/test_cepa_until_pending_herdr.py (test_cs6_guard_json_piped_and_outside_herdr_write_nothing)
+    layer: cli em pty real e subprocess com pipe
+    evidence: verified
+    run: "python3 tests/test_cepa_until_pending_herdr.py -> 'ok  --json no terminal do Herdr...', 'ok  stdout em pipe...', 'ok  pty sem HC_TERMINAL_ID...' -> 'ok: 5 testes'; vizinhos: tests/test_cepa_until_pending_install.py -> 'tudo passou'; tests/test_cepa_until_land_herdr.py -> 'ok: 18 testes'"
+    gap: ""
