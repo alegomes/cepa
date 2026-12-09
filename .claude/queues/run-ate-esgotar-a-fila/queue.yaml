@@ -404,17 +404,52 @@ items:
   title: Na run sem prazo, a repetição do build vermelho, a reinstalação dos plugins,
     a janela do pouso automático e o painel do dono têm teste
   why: 'ainda não priorizado: entrou no fim da fila'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits on until/2026-12-09-0636 (code is on the overnight branch,
+    no merge/push): 5bf475fb new tests/test_cepa_run_to_the_end_paths.py (6 tests,
+    ~16s, fails with rc=1 in script mode and under pytest via autouse fixture);
+    b9445956 acceptance; 900f2411 slow-rollback test (V2b) + FAKE_ROLLBACK_SLEEP
+    knob in the shared fake install.sh of tests/test_cepa_until_hook_reinstall.py;
+    13e6d937 proof. common/bin/cepa-run unchanged (test-only item). pair-reviewer:
+    APPROVE-WITH-NOTES (V2b survivor, closed in 900f2411; two cosmetic notes left).
+    completion-auditor: COMPLETE (.claude/acceptance/run-ate-esgotar-a-fila-CS-12.yaml,
+    at 5bf475fb). proof-reviewer: UNPROVEN at 5bf475fb (V2b max(left or 0, floor)
+    green), PROVEN at 900f2411 (docs/proof/run-ate-esgotar-a-fila-CS-12.yaml): K,
+    Y, Q, R, V, V2, V2b, R2, W all RED; no red-at-base (test-only). Ran only the
+    new file (38 ok) and neighbor tests/test_cepa_until_hook_reinstall.py (68 ok,
+    ~53s); full build delegated to the supervisor. This item closes the open point
+    recorded on CS-2 (four no-deadline paths without tests); that point lives on
+    CS-2 and was not resolved from here.'
   sem_epic: true
+  head_commit: 13e6d937083234e14f7a68ba3483c3a76337a2b8
 - id: CS-13
   title: Na run sem prazo, o corte pelo teto de 5h sem hora de reset também espera
     e retoma o mesmo item
   why: 'ainda não priorizado: entrou no fim da fila'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Seguido o pre-read de largada do CS-13: esperar 30 minutos e encerrar
+    apos 3 esperas seguidas (padrao reversivel do agente; o dono nao respondeu).
+    Codigo na branch until/2026-12-09-0636: 1072eb40 (common/bin/cepa-run: na run
+    sem prazo, corte sem reset nenhum na mensagem espera CEPA_RUN_UNKNOWN_RESET_WAIT=1800s
+    e retoma o mesmo item; o terceiro corte seguido sem progresso encerra com limite-de-uso,
+    mesmo contador do CS-6; evento limite_de_uso ganha sem_hora_de_reset; runs com
+    prazo e resets com data nao mudam; spec docs/spec/run-ate-esgotar-a-fila.md
+    ganhou CS-13, linha em Decided without asking e a linha de risco do semanal
+    nao reconhecido reescrita), 217f3ead (testes de M4 e M9). Testes novos em tests/test_cepa_run_to_the_end.py,
+    vermelhos com cepa-run em 13e6d937 (9 checks) e verdes depois. Gates: completion-auditor
+    COMPLETE (cca38685, .claude/acceptance/run-ate-esgotar-a-fila-CS-13.yaml); proof-reviewer
+    UNPROVEN em 1072eb40 (M4, M9 sobreviveram, 5296915d) e PROVEN em 217f3ead (363c1092,
+    docs/proof/run-ate-esgotar-a-fila-CS-13.yaml). Topologia build-solo, sem validation-lead.
+    Suite completa fica com o supervisor. Fora do escopo: reset com texto que nao
+    vira hora (data, ''in 2 hours'') continua encerrando a run.'
   sem_epic: true
+  head_commit: 363c10927feafa3404f1404970ac59726c579c02
+  decisions:
+  - texto: Na run sem prazo, quando o limite de 5 horas aparece sem dizer a que
+      horas libera, a run dorme 30 minutos e tenta o mesmo item de novo; no terceiro
+      corte seguido sem avanço ela encerra
+    commit: 1072eb40a1412c633fcc51dd6ef74cba8907f2bb
