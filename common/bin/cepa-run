@@ -124,6 +124,10 @@ If the ceiling was hit in the middle of an item and the wait for the reset doesn
 the run stops (reason `limite-de-uso`): the item stays where it was. A run with
 `--to-the-end` always waits for a 5h reset, but ends at once on the WEEKLY cap (reason
 `limite-semanal`): the weekly reset is days away and the run does not wait for it.
+When the 5h cut comes with no reset time, the run with no deadline waits
+`CEPA_RUN_UNKNOWN_RESET_WAIT` seconds (30 min) and retries the same item; the
+third such cut in a row, with no progress between them, ends it (`limite-de-uso`),
+which also stops a weekly cap whose text was not recognized.
 
 In a run with no deadline an ATTEMPT that runs past `--item-ceiling` (default 3h) is killed
 (its whole process group) and ends with `motivo_fim` `teto-do-item`: it counts as a failure
@@ -468,6 +472,12 @@ RESET_MARGIN = float(E.get("CEPA_RUN_RESET_MARGIN", "120"))
 # Consecutive cuts by the ceiling, with no progress between them, that end the run. The
 # announced reset is not lifting the ceiling — waiting again repeats the night.
 MAX_CONSECUTIVE_WAITS = 3
+
+# A run with no deadline whose 5h cut came with no reset time has no time to wait
+# for: it sleeps this long and tries the same item again. The weekly cap whose text
+# is not recognized falls here too; MAX_CONSECUTIVE_WAITS is what ends it (spec
+# `run-ate-esgotar-a-fila`, CS-13). Adjustable only so the test does not sleep 30 min.
+UNKNOWN_RESET_WAIT = float(E.get("CEPA_RUN_UNKNOWN_RESET_WAIT", "1800"))
 
 # With no item cost measured yet, the reading from which the supervisor won't
 # risk starting a new item in the same 5h window.
@@ -10437,6 +10447,13 @@ def _main(argv=None):
                 consecutive_waits += 1
                 wake_at = (reset_at + timedelta(seconds=RESET_MARGIN)
                           if reset_at else None)
+                # No reset at all in the message and no deadline: nothing to wait for,
+                # so wait a fixed time (CS-13). A reset text the parser can't read as an
+                # hour (a date: the weekly or one model's cap) keeps ending the run, and
+                # so does a run with a deadline.
+                blind = reset is None and reset_at is None and deadline is None
+                if blind:
+                    wake_at = datetime.now() + timedelta(seconds=UNKNOWN_RESET_WAIT)
                 # The weekly cap resets days away: the run with no deadline does not
                 # wait for it, it ends with its own reason. Runs with a deadline keep
                 # the old path (and the reason `limite-de-uso`).
@@ -10448,14 +10465,19 @@ def _main(argv=None):
                 log_event({"evento": "limite_de_uso", "id": ident, "reset": reset,
                           "reset_em": reset_at.isoformat() if reset_at else None,
                           "espera": fits,
+                          **({"sem_hora_de_reset": True} if blind and not weekly
+                             else {}),
                           **({"semanal": True} if weekly else {})})
                 step((f"{capped.upper()} USAGE CAP" if capped else "ACCOUNT USAGE CAP")
                       + (f" · resets {reset}" if reset else "")
                       + " — not the item's fault")
                 if fits:
-                    step(f"waiting for the reset, resuming {ident} at "
-                          f"{wake_at.strftime('%H:%M')}")
-                    waits.append(("item cut off", ident, reset_at))
+                    step((f"`claude` did not say when it resets: waiting "
+                          f"{human(timedelta(seconds=UNKNOWN_RESET_WAIT))}, "
+                          if blind else "waiting for the reset, ")
+                         + f"resuming {ident} at {wake_at.strftime('%H:%M')}")
+                    waits.append(("item cut off, no reset time" if blind
+                                  else "item cut off", ident, reset_at or wake_at))
                     herdr_report(f"{cur}: paused for 5h quota until "
                                  f"{wake_at.strftime('%H:%M')}")
                     wait_until(wake_at, on_tick=tick_wait)
@@ -10470,7 +10492,12 @@ def _main(argv=None):
                         + ". The item stays where it was, with no blame recorded")
                     break
                 end_reason = "limite-de-uso"
-                if consecutive_waits >= MAX_CONSECUTIVE_WAITS:
+                if consecutive_waits >= MAX_CONSECUTIVE_WAITS and blind:
+                    because = (f"this is time {consecutive_waits} in a row with no progress "
+                              "between them, and `claude` never said when it resets — "
+                              "waiting a fixed time is not lifting the cap (it may be "
+                              "the weekly one)")
+                elif consecutive_waits >= MAX_CONSECUTIVE_WAITS:
                     because = (f"this is time {consecutive_waits} in a row with no progress "
                               "between them — the announced reset is not lifting "
                               "the cap")

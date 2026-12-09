@@ -17,7 +17,7 @@ O prazo também é o limite de três esperas: a espera pelo reset da cota de 5h,
 - Flag `--to-the-end` no `cepa run`, no mesmo grupo obrigatório de `--for` e `--until`: exatamente uma das três por largada.
 - Na run sem prazo, o fim é a fila sem item executável. Itens que esperam o dono ficam listados no fim, como hoje.
 - Na run sem prazo, os disjuntores de 3 falhas seguidas e de 3 itens travados seguidos ficam desligados. O item que esgota as tentativas sai `blocked` e a run segue para o próximo item que não depende dele.
-- Teto de 5h da conta: a run sem prazo sempre espera o reset anunciado. Três cortes seguidos sem item avançar entre eles continuam encerrando a run com `limite-de-uso`.
+- Teto de 5h da conta: a run sem prazo sempre espera o reset anunciado. Quando o `claude` não diz quando libera, ela espera 30 minutos e tenta o mesmo item de novo (CS-13). Três cortes seguidos sem item avançar entre eles continuam encerrando a run com `limite-de-uso`.
 - Teto semanal da conta: a run termina com o motivo novo `limite-semanal`.
 - Queda de rede: a run sem prazo espera a rede voltar sem limite de quedas.
 - Flag `--item-ceiling DURATION` (padrão 3h), válida só com `--to-the-end`: a tentativa que passa do teto é morta e conta como falha do item.
@@ -84,6 +84,10 @@ O prazo também é o limite de três esperas: a espera pelo reset da cota de 5h,
 **Surface:** cli
 **Red test:** com um `*.estado.json` de run sem prazo (`prazo` nulo) em estado `rodando` e pid vivo na fila `a`: `cepa run a --for 1h` sai com 2 citando a run viva; `cepa run pending` sai com 0; `cepa run digest <run>.jsonl` imprime "prazo: sem prazo". Hoje o primeiro comando falha em `datetime.fromisoformat` ao ler o prazo nulo.
 
+### CS-13: na run sem prazo, o corte pelo teto de 5h sem hora de reset também espera e retoma o mesmo item
+**Surface:** cli
+**Red test:** o `claude` falso imprime "You've hit your usage limit", sem hora de reset; com `CEPA_RUN_UNKNOWN_RESET_WAIT=1`, `cepa run a --to-the-end` grava três eventos `limite_de_uso` com `sem_hora_de_reset`, os dois primeiros com `espera` verdadeiro, e termina com `limite-de-uso`; se o `claude` fecha o item na segunda chamada, a run termina em `end-of-queue` com o item `done`. Com `--for 1h` a run continua terminando na hora, sem esperar. Antes, a run sem prazo terminava na primeira chamada.
+
 ## Perguntas em aberto
 - [x] Q1. O que é "esgotamento": a run termina quando não sobra item executável (os que esperam o dono ficam listados no fim), ou ela dorme esperando as respostas do dono até todo item estar fechado? — Termina quando não sobra item executável; os que esperam o dono ficam listados no fim (dono, 2026-11-25).
 - [x] Q2. Forma do comando: flag explícita no lugar de `--for`/`--until`, ou a ausência das duas já significa "sem prazo"? — Flag explícita, no mesmo grupo de `--for`/`--until`; largar sem nenhuma das três continua sendo erro (dono, 2026-11-25).
@@ -104,9 +108,10 @@ O prazo também é o limite de três esperas: a espera pelo reset da cota de 5h,
 - O fim da run sem prazo não muda: pouso automático, análise final e o painel que espera 600s por resposta do dono rodam como hoje — as checagens "cabe na janela" passam sempre quando não há prazo. Vete aqui se discordar. · mantida em 2026-11-25
 - O motivo novo `limite-semanal` vale só para a run sem prazo; runs com prazo continuam gravando `limite-de-uso` — o escopo exclui mudar runs com prazo. Vete aqui se discordar. · mantida em 2026-11-25
 - A tela da run sem prazo mostra tempo decorrido no lugar da barra de janela — não há fração de janela para desenhar. Vete aqui se discordar. · mantida em 2026-11-25
+- Corte de 5h sem hora de reset, na run sem prazo: espera 30 minutos (`CEPA_RUN_UNKNOWN_RESET_WAIT`) e encerra no terceiro corte seguido sem progresso, o mesmo contador de CS-6 — padrão reversível do agente, o dono não respondeu (CS-13, 2026-12-09). Vale só quando a mensagem não traz reset nenhum; um reset com data que não é reconhecido como semanal continua encerrando a run. Vete aqui se discordar.
 
 ## Riscos e o que ficou de fora desta especificação
 - Com os disjuntores desligados, um defeito sistêmico (build quebrado, hook recusando tudo) faz a run tentar cada item da fila até esgotar as tentativas de todos. O gasto máximo é itens × tentativas por item × 3h de teto. Quem limita é a cota de 5h e o corte de 3 esperas seguidas (CS-6).
 - O teto de 3h por tentativa vem de um único caso registrado no código (item de 95 min, comentário em common/bin/cepa-until perto da linha 371). 3h ÷ 95 min = 1,9 vez de folga. Se itens legítimos passarem disso, o padrão sobe.
-- Reconhecer o teto semanal depende do texto que o `claude` imprime (data antes da hora no reset, ou a palavra "weekly"). Se o texto mudar, a run cai no ramo "sem hora de reset" e precisa terminar do mesmo jeito, sem dormir.
+- Reconhecer o teto semanal depende do texto que o `claude` imprime (data antes da hora no reset, ou a palavra "weekly"). Se o texto mudar e não trouxer reset nenhum, a run cai no ramo "sem hora de reset" (CS-13): dorme 30 minutos duas vezes e termina no terceiro corte com `limite-de-uso`. O custo de confundir o semanal com o de 5h é 1h de espera, não a noite.
 - A medição de 2026-11-10 mostra que 44 de 98 runs terminaram por fila vazia antes do prazo. Esta especificação não melhora essas runs; ela mira as 32 que terminaram por prazo.
