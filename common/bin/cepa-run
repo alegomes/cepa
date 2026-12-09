@@ -3204,13 +3204,14 @@ def land_clear_report():
     _hc_title("")
 
 
-def land_sigterm_report(wrote):
+def land_sigterm_report(wrote, what="landing"):
     """CS-3 (d): a SIGTERM during the landing (`wrote` filled, the work started)
     writes "Needs you" with `<queue>: landing stopped by SIGTERM`, then dies of the
     same SIGTERM, with the default handler: the exit is the one of today, and so is
     what the landing leaves behind (nothing more is committed). Installed only where
     the landing reports on its own and the SIGTERM had the default handler (the
-    armed run and `decide` keep theirs). Returns the function that puts the
+    armed run and `decide` keep theirs). `what` names the work in the title
+    (`closing` for `close-dead`, CS-5). Returns the function that puts the
     previous handler back."""
     try:
         if not _land_reports() or \
@@ -3220,7 +3221,9 @@ def land_sigterm_report(wrote):
         def on_sigterm(signum, frame):
             signal.signal(signal.SIGTERM, signal.SIG_DFL)
             if wrote:
-                land_stopped_report(wrote["queue"], " by SIGTERM")
+                message = f"{wrote['queue']}: {what} stopped by SIGTERM"
+                _hc_status(f"state=blocked:app=cepa-until:msg={_hc_b64(message)}")
+                _hc_title(message)
             os.kill(os.getpid(), signal.SIGTERM)
 
         signal.signal(signal.SIGTERM, on_sigterm)
@@ -3231,6 +3234,23 @@ def land_sigterm_report(wrote):
         if signal.getsignal(signal.SIGTERM) is on_sigterm:
             signal.signal(signal.SIGTERM, signal.SIG_DFL)
     return restore
+
+
+def close_dead_report(label, state, message):
+    """CS-5 of land-reporta-ao-herdr: `cepa-run close-dead --yes` reports around its
+    full build the way a landing does: `working` with `<label>: closing, full build`
+    before the build, then Done with `<label>: run closed, waiting to land` on green
+    or "Needs you" with `<label>: closing stopped, build RED` on red. Same writing
+    rules and gate as the landing reports."""
+    if not _land_reports():
+        return
+    message = f"{label}: {message}"
+    if state == "working":
+        _hc_title(message)
+        _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
+    else:
+        _hc_status(f"state={state}:app=cepa-until:msg={_hc_b64(message)}")
+        _hc_title(message)
 
 
 def land_step(n, name, result):
@@ -7581,16 +7601,25 @@ def cmd_close_dead(argv):
     it wrote: the run's `.jsonl` (the build, `run_end`) and the queue marks the dead
     run left, on every way out once it started to write, a red build included."""
     wrote = {}
+    # CS-5 of land-reporta-ao-herdr: filled when the build's `working` was written,
+    # so a SIGTERM or a Ctrl+C after it ends the row like a landing's.
+    reported = {}
+    restore = land_sigterm_report(reported, what="closing")
     try:
-        return _cmd_close_dead(argv, wrote)
+        return _cmd_close_dead(argv, wrote, reported)
+    except KeyboardInterrupt:
+        if reported:
+            land_clear_report()
+        raise
     finally:
+        restore()
         if wrote:
             commit_subcommand_records(
                 wrote["repo"], wrote["queue"], wrote["run"], "close-dead",
                 "run closed, queue marks and run records")
 
 
-def _cmd_close_dead(argv, wrote):
+def _cmd_close_dead(argv, wrote, reported=None):
     """`cepa-run close-dead <queue>/<run> [--yes]` — closes the run whose
     supervisor died (or was interrupted) before the end.
 
@@ -7745,7 +7774,11 @@ def _cmd_close_dead(argv, wrote):
         with record_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")
 
-    if verify and not empty:
+    built = bool(verify and not empty)
+    if built:
+        close_dead_report(queue, "working", "closing, full build")
+        if reported is not None:
+            reported["queue"] = queue
         print(f"\nfull build: {verify}")
         green, sec, reason = run_verify(verify, tree, 4 * 3600,
                                          record_path.with_suffix(".log"))
@@ -7754,6 +7787,7 @@ def _cmd_close_dead(argv, wrote):
         if not green:
             print(f"red ({reason}). The state did not change; the output is at "
                   f"{short_path(record_path.with_suffix('.log'), repo)}")
+            close_dead_report(queue, "blocked", "closing stopped, build RED")
             return 1
         print(f"green in {human(timedelta(seconds=int(sec)))}")
 
@@ -7793,6 +7827,8 @@ def _cmd_close_dead(argv, wrote):
     else:
         print(f"the run is `{item_states['estado']}` (the run branch has no "
               "commit over the start)")
+    if built:
+        close_dead_report(queue, "done", "run closed, waiting to land")
     return 0
 
 
