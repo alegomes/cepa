@@ -721,8 +721,13 @@ items:
     longo · BACKLOG.md § Blocos de fila: rodar só uma parte de uma fila grande'
   status: pending
   blocked_by: []
-  human_pending: 'Especificar com /common:spec antes de qualquer código (decisão do dono em 2026-12-09). Fecha quando docs/spec/ tiver a especificação com status ready.'
-  evidence: null
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-12-09: sim: spec pronta em docs/spec/blocos-de-fila.md
+    (ready-to-build, 12 critérios); a construção segue pela fila blocos-de-fila
+    gerada com /common:queue --from-spec. Dada no chat, na mensagem do dono de 2026-12-09
+    21:09:44 UTC («1. sim 2. sim»), e gravada pelo agente. Rota humana fechada pelo
+    dono: Especificar com /common:spec antes de qualquer código (decisão do dono
+    em 2026-12-09). Fecha quando docs/spec/ tiver a especificação com status ready..'
   sem_epic: true
 - id: run-confere-partida-verde
   title: '`cepa until` começa a run sem conferir se o ponto de partida está verde'
