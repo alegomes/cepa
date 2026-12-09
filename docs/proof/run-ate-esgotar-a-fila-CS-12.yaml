@@ -1,0 +1,51 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-12
+verdict: proven
+reviewed_at: 2026-12-09T08:10:00-03:00
+base_commit: 902c18428e38b038312002e73ba93e71d46d37ee
+head_commit: 900f2411
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "tests/test_cepa_run_to_the_end_paths.py (new, test-only, seven functions)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_until_hook_reinstall.py (test-only, one line: FAKE_ROLLBACK_SLEEP in the shared fake install.sh)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (unchanged; the code the new tests must pin: ask_mid_run 5821, janela_restante_min 9767, red-build retry 10003, deferral 9965, reinstall guard 10121-10122, rollback 10159, auto_land call 10858)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Two passes. Pass 1 at 5bf475fb found one survivor (V2b) and returned UNPROVEN; pass 2 at 900f2411 (this record) re-ran everything. `git diff --quiet 5bf475fb 900f2411 -- common/bin/cepa-run` -> identical, so line numbers are unchanged. The tests run the real `cepa run <fila> --to-the-end` as a subprocess; only the `claude` binary (far boundary) and the fixture plugin's bin/install.sh are fakes, neither is the code CS-12 pins. Each mutant is one line applied with sed in a detached throwaway worktree (/tmp/proof-cs12 for pass 1, /tmp/proof-cs12b for pass 2, both removed), reverted with `git checkout` before the next. Only tests/test_cepa_run_to_the_end_paths.py and the neighbor tests/test_cepa_until_hook_reinstall.py were run; the full suite is the supervisor's."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "PASS 2 GREEN first at 900f2411: python3 tests/test_cepa_run_to_the_end_paths.py -> rc=0, 'all ok', 38 ok lines, 0 FAIL (36 at 5bf475fb plus the two of the new test)"
+        - "KILLED V2b (the pass-1 survivor) cepa-run:10159 `None if left is None else max(left, REINSTALL_MIN_SEC)` -> `max(left or 0, REINSTALL_MIN_SEC)` -> rc=1, 37 ok, 1 FAIL ('o rollback lento não é cortado pelo piso de 2s', event motivo 'did not finish within the window'), RED. Closed by test_slow_rollback_is_not_cut_with_no_deadline (FAKE_ROLLBACK_SLEEP=4, CEPA_REINSTALL_MIN_SEC=2). Pass 1 at 5bf475fb: same mutant -> rc=0, 36 ok, 0 FAIL, survived."
+        - "KILLED V2 cepa-run:10159 None-check removed, `max(left, REINSTALL_MIN_SEC)` -> rc=1, 32 ok, 6 FAIL ('sem prazo: o run sai 0 e sem Traceback', 'install.sh rodou --clean e depois --rollback' sees ['--clean']), RED"
+        - "KILLED K cepa-run:5821 `(remaining is None or remaining >= reserve)` -> `(remaining >= reserve)` -> rc=1, 30 ok, 8 FAIL, RED"
+        - "KILLED Y cepa-run:9767 `None if deadline is None else round(` -> `round(` -> rc=1, 32 ok, 6 FAIL, RED"
+        - "KILLED Q cepa-run:10003 `left is None or` removed in the red-build retry -> rc=1, 35 ok, 3 FAIL, RED"
+        - "KILLED R cepa-run:9965 `item_limit_sec() is None or` removed in the deferral -> rc=1, 33 ok, 5 FAIL, RED"
+        - "KILLED V cepa-run:10122 `left is not None and` removed from the reinstall guard -> rc=1, 26 ok, 12 FAIL, RED"
+        - "KILLED R2 cepa-run:10121 `left = item_limit_sec()` -> `left = 1` -> rc=1, 28 ok, 10 FAIL, RED"
+        - "KILLED W cepa-run:10858 `left=window_left()` -> `left=(deadline - datetime.now())` -> rc=1, 33 ok, 5 FAIL, RED"
+        - "NEIGHBOR at 900f2411 (the shared fake install.sh got one line): python3 tests/test_cepa_until_hook_reinstall.py -> rc=0, 68 ok, 0 FAIL, 'tudo verde' (about 53s)"
+        - "RED AT BASE: n/a by construction. The card adds tests and changes no code; at 902c1842 the new file does not exist."
+        - "Each mutant's diff was confirmed as one line with `git diff --numstat` before the run; the worktree was clean after the last revert."
+    # not run by this gate, delegated to the supervisor: tests/run-all.sh and the full tests/test_cepa_run_to_the_end.py.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every CS-2 survivor hunk of common/bin/cepa-run (K 5821, Y 9767, Q 10003, R 9965, V 10122, R2 10121, V2 and V2b 10159, W 10858) was broken and turned python3 tests/test_cepa_run_to_the_end_paths.py red (see L3). No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "test-only diff: it adds tests and one fixture line and changes no code, so it opens no input surface; no api-rest module exists in this Python CLI."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; the new file does not exist at base, so there is no regression to run red"
+routing_reason: "PROVEN at 900f2411 after a second pass. Pass 1 (5bf475fb) returned UNPROVEN because the stronger rollback variant V2b (`max(left or 0, REINSTALL_MIN_SEC)`, a finite 120s limit on the rollback of a no-deadline run) stayed green. The new test test_slow_rollback_is_not_cut_with_no_deadline closes it: with the floor at 2s and a 4s rollback the real code finishes the rollback, V2b kills it and the event motivo reads 'did not finish within the window', so V2b is now RED (1 FAIL). The eight original perturbations (K, Y, Q, R, V, V2, R2, W) all stay RED (3 to 12 FAIL each), the file is green unperturbed (38 ok, 0 FAIL) and the neighbor reinstall suite is green (68 ok, 0 FAIL). Not run by this gate: the full suite."

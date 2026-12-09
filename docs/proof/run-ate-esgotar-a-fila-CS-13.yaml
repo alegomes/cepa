@@ -1,0 +1,48 @@
+schema_version: 2
+card: run-ate-esgotar-a-fila-CS-13
+verdict: proven
+reviewed_at: 2026-12-09T09:10:00-03:00
+base_commit: 13e6d937
+head_commit: 217f3ead
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (`if hit:` block 10447-10510: `blind`, wake_at, sem_hora_de_reset, third-cut detail; constant UNKNOWN_RESET_WAIT 480)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_to_the_end.py (CS-13 tests plus the two pass-1 gap closers)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Two passes. Pass 1 at 1072eb40 returned UNPROVEN (survivors M4 and M9). Pass 2 at 217f3ead (this record): `git diff --quiet 1072eb40 217f3ead -- common/bin/cepa-run` -> identical, so line numbers are unchanged; the commit only adds tests (M4: the CS-6 test now asserts 'never said when it resets' is NOT in the detail; M9: new test_cap_without_reset_hour_waits_30_minutes_by_default asserts UNKNOWN_RESET_WAIT == 1800 with the env unset). The tests run the real `cepa run --to-the-end` as a subprocess; only the `claude` binary (far boundary) is a fake. Each mutant is one line (`git diff --numstat` = 1+1) applied with sed in a detached throwaway worktree (/tmp/proof-cs13 for pass 1, /tmp/proof-cs13b for pass 2, both removed), reverted with `git checkout` before the next. Only the eight tests below were run (about 2.5 min per run, the CS-6 test sleeps for real resets), not the full suite."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "PASS 2 GREEN first at 217f3ead: the eight tests (test_no_deadline_cap_without_reset_hour_waits_and_ends_on_the_third_cut, ..._resumes_the_same_item, test_for_window_cap_without_reset_hour_still_ends_unslept, test_cap_without_reset_hour_waits_30_minutes_by_default, test_no_deadline_model_only_cap_is_not_weekly, test_no_deadline_dated_reset_without_the_word_weekly_is_weekly, test_no_deadline_weekly_cap_ends_the_run_with_limite_semanal, test_no_deadline_three_5h_cuts_in_a_row_end_the_run_with_limite_de_uso) -> rc=0, 27 ok lines, 0 FAIL"
+        - "KILLED M4 (pass-1 survivor) cepa-run:10495 `... MAX_CONSECUTIVE_WAITS and blind:` -> `... MAX_CONSECUTIVE_WAITS:` -> rc=1, 26 ok, 1 FAIL ('...o run_end traz limite-de-uso', the dated third cut now carries the blind wording), RED. Pass 1: same mutant rc=0, 26 ok, 0 FAIL, survived."
+        - "KILLED M9 (pass-1 survivor) cepa-run:480 default `\"1800\"` -> `\"60\"` -> rc=1, 26 ok, 1 FAIL ('sem a variavel, a espera sem hora de reset e 1800s (30 min)', got 60.0), RED. Pass 1: rc=0, survived."
+        - "KILLED M1 cepa-run:10454 ` and deadline is None` removed -> rc=1, 25 ok, 2 FAIL, RED"
+        - "KILLED M2 cepa-run:10454 `reset is None and ` removed -> rc=1, 12 ok, 1 FAIL (run aborted inside the model-only cap test), RED"
+        - "KILLED M5 cepa-run:10468 `if blind and not weekly` -> `if False` -> rc=1, 25 ok, 2 FAIL, RED"
+        - "KILLED M6 cepa-run:10456 `seconds=UNKNOWN_RESET_WAIT` -> `seconds=0` -> rc=1, 19 ok, 8 FAIL, RED"
+        - "KILLED M8 cepa-run:10454 `blind = ...` -> `blind = False` -> rc=1, 18 ok, 9 FAIL, RED"
+        - "NOT A GAP M3 cepa-run:10454 ` and reset_at is None` removed: equivalent, reset_at is derived from reset by usage_limit (10422), so reset None implies reset_at None (pass 1: rc=0)."
+        - "NOT A GAP M7 cepa-run:10468 `blind and not weekly` -> `blind`: equivalent in practice, a weekly cut carries a reset text so blind is already false (pass 1: rc=0)."
+        - "RED AT BASE (reported by the supervisor, not re-run): at 13e6d937 the first two CS-13 tests fail (9 checks) and the third passes."
+    # not run by this gate, delegated to the supervisor: tests/run-all.sh and the rest of tests/test_cepa_run_to_the_end.py.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of common/bin/cepa-run (10454, 10456, 10468, 10495, 480) was broken and turned the eight-test run red (see L3); M3 and M7 are equivalent. No coverage tool wired."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes how a Python CLI reacts to the text of a usage-cap message coming from the `claude` subprocess, not an input surface; no api-rest module exists in this repository."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; red-at-base reported by the supervisor (first two tests fail with 9 checks at 13e6d937)"
+routing_reason: "PROVEN at 217f3ead after a second pass. Pass 1 (1072eb40) returned UNPROVEN on M4 (wrong 'never said when it resets' wording on a dated third cut) and M9 (30 min default unpinned). The commit adds only tests; both mutants are now RED (1 FAIL each), the other five (M1, M2, M5, M6, M8) stay RED, the unmutated run is green (27 ok, 0 FAIL), and M3 and M7 are equivalent. Not run by this gate: the full suite."

@@ -1,0 +1,57 @@
+schema_version: 1
+card: run-ate-esgotar-a-fila-CS-13
+status: complete
+audited_at: 2026-12-09T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "Na run sem prazo, o corte de 5h sem hora de reset espera um tempo fixo (CEPA_RUN_UNKNOWN_RESET_WAIT, padrao 1800s) e tenta o MESMO item; se o item fecha, a run termina end-of-queue com o item done."
+    altitude: cli
+    surface: "`cepa run a --to-the-end --no-verify` (launcher real em subprocess), claude falso so na fronteira, ledger .jsonl"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_no_deadline_cap_without_reset_hour_resumes_the_same_item"
+      layer: "CLI de ponta a ponta. 1a chamada imprime o corte sem hora e sai 1; 2a fecha o item. Assert: um limite_de_uso com espera true e sem_hora_de_reset true, duas chamadas, item a1 done, run_end motivo end-of-queue."
+      evidence: verified
+      run: "python3 -c '... test_no_deadline_cap_without_reset_hour_resumes_the_same_item' -> 3 linhas 'ok' (sem prazo, um corte sem hora: espera e retoma / duas chamadas e o item termina done / a run termina em end-of-queue), FAILURES []"
+    verdict: complete
+    gap: null
+
+  - id: AC2
+    text: "Tres cortes seguidos sem progresso encerram a run com limite-de-uso (eventos 1 e 2 espera=true, o 3o false; todos marcados sem_hora_de_reset)."
+    altitude: cli
+    surface: "`cepa run a --to-the-end --no-verify`, launcher real, claude falso sempre cortado sem hora"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_no_deadline_cap_without_reset_hour_waits_and_ends_on_the_third_cut"
+      layer: "CLI de ponta a ponta. Assert: 3 limite_de_uso, espera [True, True, False], todos sem_hora_de_reset e nenhum semanal, 3 chamadas, item pending, um run_end limite-de-uso com detalhe 'never said when it resets', tela 'did not say when it resets: waiting'."
+      evidence: verified
+      run: "mesmo comando python3 -c com os 3 testes CS-13 -> 6 'ok' neste teste, FAILURES []"
+    verdict: complete
+    gap: null
+
+  - id: AC3
+    text: "Runs com prazo (--for 1h) continuam terminando na hora, sem esperar."
+    altitude: cli
+    surface: "`cepa run a --for 1h --no-verify`, launcher real"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_for_window_cap_without_reset_hour_still_ends_unslept"
+      layer: "CLI de ponta a ponta. Assert: um run_end limite-de-uso, uma chamada so, menos de 60s, limite_de_uso com espera false e sem a chave sem_hora_de_reset."
+      evidence: verified
+      run: "mesmo comando python3 -c -> 'ok' em --for 1h ... sem esperar e ...o evento nao espera nem marca sem_hora_de_reset, FAILURES []"
+    verdict: complete
+    gap: null
+
+  - id: AC4
+    text: "Resets semanais/datados mantem o comportamento (limite-semanal; teto datado so do modelo termina com limite-de-uso)."
+    altitude: cli
+    surface: "`cepa run a --to-the-end` / `--for 1h`, launcher real, texto de corte semanal, datado e so do modelo"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py::test_no_deadline_weekly_cap_ends_the_run_with_limite_semanal + test_for_window_weekly_cap_keeps_limite_de_uso + test_no_deadline_dated_reset_without_the_word_weekly_is_weekly + test_no_deadline_model_only_cap_is_not_weekly + test_no_deadline_weekly_word_alone_ends_the_run_end_to_end"
+      layer: "CLI de ponta a ponta, testes preexistentes inalterados pelo commit 1072eb40. Semanal e datado: limite-semanal com uma chamada, sem espera; --for: limite-de-uso; so do modelo: limite-de-uso sem marca semanal e item pending."
+      evidence: verified
+      run: "python3 -c '...' com os 5 testes -> 14 'ok', FAILURES []"
+    verdict: complete
+    gap: null
+
+notes: |
+  Diff auditado: 13e6d937..1072eb40 (common/bin/cepa-run, tests/test_cepa_run_to_the_end.py, docs/spec/run-ate-esgotar-a-fila.md).
+  A espera real de 1800s nao foi exercida (os testes usam CEPA_RUN_UNKNOWN_RESET_WAIT=1); o padrao 1800 foi lido no codigo (UNKNOWN_RESET_WAIT) e na spec. A suite inteira nao foi rodada (e do supervisor).
+  Spec: secao CS-13, linha "Decided without asking" e linha de risco atualizadas no mesmo commit.

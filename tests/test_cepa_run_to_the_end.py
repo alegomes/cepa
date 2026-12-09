@@ -776,7 +776,9 @@ def test_no_deadline_three_5h_cuts_in_a_row_end_the_run_with_limite_de_uso():
     end = [e for e in ev if e["evento"] == "run_end"]
     check("...o run_end traz limite-de-uso",
           len(end) == 1 and end[0].get("motivo") == "limite-de-uso"
-          and "is not lifting" in (end[0].get("detalhe") or ""), str(end))
+          and "is not lifting" in (end[0].get("detalhe") or "")
+          and "never said when it resets" not in (end[0].get("detalhe") or ""),
+          str(end))
     check("...tres chamadas e o item segue pending",
           len(calls) == 3 and st == {"a1": "pending"}, f"{len(calls)} {st}")
 
@@ -879,17 +881,102 @@ def test_no_deadline_dated_reset_without_the_word_weekly_is_weekly():
           and len(calls) == 1, f"{end} {calls} {(p.stdout + p.stderr)[-500:]}")
 
 
-def test_no_deadline_unrecognized_cap_without_reset_hour_still_ends_unslept():
-    p, calls, st, ev, took = _weekly_run(["--to-the-end"],
-                                         "You've hit your usage limit")
+NO_HOUR_TEXT = "You've hit your usage limit"
+_BLIND_ENV = {"CEPA_RUN_UNKNOWN_RESET_WAIT": "1"}
+
+
+def test_no_deadline_cap_without_reset_hour_waits_and_ends_on_the_third_cut():
+    """CS-13: with no reset time there is nothing to wait for, so the run with no
+    deadline waits a fixed time (30 min; 1s here) and retries the same item. The
+    third cut in a row ends it with `limite-de-uso`, which is also what stops a
+    weekly cap whose text was not recognized."""
+    p, calls, st, ev, took = _weekly_run(["--to-the-end"], NO_HOUR_TEXT, _BLIND_ENV)
+    out = p.stdout + p.stderr
+    cut = [e for e in ev if e["evento"] == "limite_de_uso"]
+    check("sem prazo, teto sem hora de reset: tres limite_de_uso",
+          len(cut) == 3, f"{len(cut)} {out[-600:]}")
+    check("...as duas primeiras esperaram, a terceira nao",
+          [c.get("espera") for c in cut] == [True, True, False],
+          str([c.get("espera") for c in cut]))
+    check("...cada evento diz sem_hora_de_reset e nenhum diz semanal",
+          all(c.get("sem_hora_de_reset") is True and not c.get("semanal")
+              for c in cut), str(cut))
+    check("...tres chamadas e o item segue pending",
+          len(calls) == 3 and st == {"a1": "pending"}, f"{len(calls)} {st}")
     end = [e for e in ev if e["evento"] == "run_end"]
-    check("sem prazo, teto sem hora de reset: termina com limite-de-uso",
+    check("...o run_end traz limite-de-uso dizendo que nunca houve hora",
           len(end) == 1 and end[0].get("motivo") == "limite-de-uso"
+          and "never said when it resets" in (end[0].get("detalhe") or ""),
+          str(end))
+    check("...a espera anunciada e a fixa", "did not say when it resets: waiting"
+          in out, out[-600:])
+
+
+def test_cap_without_reset_hour_waits_30_minutes_by_default():
+    """CS-13: the fixed wait the spec promises is 30 min when the env is unset."""
+    import importlib.machinery
+    import importlib.util
+    before = os.environ.pop("CEPA_RUN_UNKNOWN_RESET_WAIT", None)
+    try:
+        path = Path(__file__).resolve().parents[1] / "common" / "bin" / "cepa-run"
+        loader = importlib.machinery.SourceFileLoader("cepa_run_cs13", str(path))
+        mod = importlib.util.module_from_spec(
+            importlib.util.spec_from_loader("cepa_run_cs13", loader))
+        loader.exec_module(mod)
+    finally:
+        if before is not None:
+            os.environ["CEPA_RUN_UNKNOWN_RESET_WAIT"] = before
+    check("sem a variavel, a espera sem hora de reset e 1800s (30 min)",
+          mod.UNKNOWN_RESET_WAIT == 1800, str(mod.UNKNOWN_RESET_WAIT))
+
+
+def test_no_deadline_cap_without_reset_hour_resumes_the_same_item():
+    """CS-13: one cut with no reset time, then the same item closes `done`."""
+    before = {k: os.environ.get(k) for k in _BLIND_ENV}
+    os.environ.update(_BLIND_ENV)
+    body = ("import pathlib\n"
+            "n = len(pathlib.Path(os.environ['FAKE_CHAMADAS']).read_text()"
+            ".splitlines())\n"
+            "if n == 1:\n"
+            f"    print({NO_HOUR_TEXT!r})\n"
+            "    sys.exit(1)\n" + allt.DONE_IN_ITS_QUEUE)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
+            p, calls = allt._run(tmp, root, ["a", "--to-the-end", "--no-verify",
+                                             "--no-analysis"], claude_body=body)
+            st, ev = allt._statuses(paths["a"]), _events(root)
+    finally:
+        for k, v in before.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    cut = [e for e in ev if e["evento"] == "limite_de_uso"]
+    check("sem prazo, um corte sem hora: espera e retoma",
+          len(cut) == 1 and cut[0].get("espera") is True
+          and cut[0].get("sem_hora_de_reset") is True,
+          f"{cut} {(p.stdout + p.stderr)[-500:]}")
+    check("...duas chamadas e o item termina done",
+          len(calls) == 2 and st == {"a1": "done"}, f"{len(calls)} {st}")
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("...a run termina em end-of-queue",
+          len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
+
+
+def test_for_window_cap_without_reset_hour_still_ends_unslept():
+    """CS-13 control: a run with a deadline keeps ending at once, unslept."""
+    p, calls, st, ev, took = _weekly_run(["--for", "1h"], NO_HOUR_TEXT, _BLIND_ENV)
+    end = [e for e in ev if e["evento"] == "run_end"]
+    check("--for 1h, teto sem hora de reset: termina com limite-de-uso sem esperar",
+          len(end) == 1 and end[0].get("motivo") == "limite-de-uso"
+          and "did not say when it resets" in (end[0].get("detalhe") or "")
           and len(calls) == 1 and took < 60,
           f"{end} {calls} {took:.1f}s {(p.stdout + p.stderr)[-500:]}")
     cut = [e for e in ev if e["evento"] == "limite_de_uso"]
-    check("...e o evento nao diz semanal",
-          len(cut) == 1 and not cut[0].get("semanal"), str(cut))
+    check("...o evento nao espera nem marca sem_hora_de_reset",
+          len(cut) == 1 and cut[0].get("espera") is False
+          and "sem_hora_de_reset" not in cut[0], str(cut))
 
 
 STRUCTURED_WEEKLY = (
