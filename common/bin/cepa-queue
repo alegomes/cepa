@@ -1703,6 +1703,49 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     return batch, stop, warnings, deferred
 
 
+def block_report(items, block, batch, stop, deferred):
+    """What is left of block `block` once the batch is cut (CS-3 of
+    docs/spec/blocos-de-fila.md): `{"id", "done", "total", "open": [...]}`.
+
+    `total` counts the block's items except the dropped ones; `open` lists, in
+    queue order, every item of the block that is neither done nor dropped, each
+    with `holds`, in plain words, what keeps it from closing: its deferral, an
+    open `blocked_by`, a stuck item ahead of it in queue order, or (none of
+    those) just that the run ended before reaching it."""
+    in_block = [it for it in items if isinstance(it, dict)
+                and str(it.get("block")) == str(block)]
+    resolved = {str(it.get("id")) for it in items if isinstance(it, dict)
+                and status_of(it) in ("done", "dropped")}
+    deferred_by_id = {d["id"]: d for d in deferred}
+    stuck_seen = False
+    done, total, opened = 0, 0, []
+    for it in in_block:
+        ident, st = str(it.get("id")), status_of(it)
+        if st == "dropped":
+            continue
+        total += 1
+        if st == "done":
+            done += 1
+            continue
+        deps = [str(b) for b in (it.get("blocked_by") or [])
+                if str(b) not in resolved]
+        if ident in deferred_by_id:
+            holds = deferred_by_id[ident].get("detail") or "deferred in this batch"
+        elif deps:
+            holds = (f"depends on {', '.join(deps)}, which "
+                     f"{'is' if len(deps) == 1 else 'are'} not done")
+        elif stuck_seen and stop.get("reason") == "blocked":
+            holds = (f"comes after {stop.get('item')}, which is stuck, in queue "
+                     "order")
+        else:
+            holds = "ready: the run ended before reaching it"
+        if ident == stop.get("item") and stop.get("reason") == "blocked":
+            stuck_seen = True
+        opened.append({"id": ident, "title": it.get("title"), "status": st,
+                       "holds": holds})
+    return {"id": str(block), "done": done, "total": total, "open": opened}
+
+
 def batch_summary(items, batch, stop, deferred=()):
     count = {"pending": 0, "in_progress": 0, "done": 0, "blocked": 0, "dropped": 0}
     for it in items:
@@ -1746,6 +1789,8 @@ def cmd_queue(root, name, max_items, as_json, block=None):
              "batch": batch, "stop": stop, "deferred": deferred,
              "warnings": warnings, **({"block": block} if block else {}),
              "totals": batch_summary(items, batch, stop, deferred)}
+    if block:
+        output["block_report"] = block_report(items, block, batch, stop, deferred)
     if as_json:
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0

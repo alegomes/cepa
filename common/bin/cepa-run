@@ -10822,6 +10822,31 @@ def _main(argv=None):
             rows.append(lead + [("cinza" if SCREEN.enabled else None, text, True)])
         report_panel(f"Items ({len(outcomes)})", rows)
 
+    # ── panel 2a: what is left of the block (--block) ────────────────────
+    if RUN_BLOCK:
+        berr = None
+        try:
+            bdata, berr = query_queue(a.queue, repo)
+            brep = (bdata or {}).get("block_report")
+            if berr is None and not brep:
+                berr = "`cepa-queue batch` returned no block report"
+            if brep:
+                opened = brep.get("open") or []
+                log_event({"evento": "bloco_no_fim", "bloco": brep.get("id"),
+                           "fechados": brep.get("done"),
+                           "total": brep.get("total"), "abertos": opened})
+                brows = [[(None, f"- {o['id']}: {o['holds']}", True)]
+                         for o in opened]
+                if not opened:
+                    brows = [[("verde", f"block {brep.get('id')} is complete: "
+                               "every item is closed", True)]]
+                report_panel(f"Block {brep.get('id')} · {brep.get('done')}/"
+                             f"{brep.get('total')} closed", brows, wrap=True)
+        except Exception as e:  # the closing never crashes on this panel
+            brep, berr = None, str(e)
+        if not brep:
+            print(f"\nBlock {RUN_BLOCK}: its state could not be read ({berr}).")
+
     # ── panel 2b: why the supervisor's full build rejected an item ───────
     if red_causes:
         rows = []

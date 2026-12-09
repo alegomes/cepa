@@ -144,6 +144,70 @@ def test_block_combines_with_for_window():
         check("2 chamadas ao claude", len(calls) == 2, str(calls))
 
 
+def _stuck_repo(tmp):
+    """A: a1 ready, a2 blocked_by b1 (an open item of block B, which A does not run)."""
+    root, path = _repo(tmp, [("a1", "A"), ("a2", "A"), ("b1", "B")])
+    plan = yaml.safe_load(path.read_text())
+    for it in plan["items"]:
+        if it["id"] == "a2":
+            it["blocked_by"] = ["b1"]
+    path.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                    "commit", "-qm", "a2 waits b1"], cwd=root, check=True)
+    return root, path
+
+
+def test_batch_block_report_names_the_stuck_item_and_its_dependency():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = _stuck_repo(tmp)
+        p, data = _batch(root, "--block", "A")
+        check("batch --block A sai 0", p.returncode == 0, p.stderr[-400:])
+        rep = (data or {}).get("block_report") or {}
+        check("block_report traz id, done e total",
+              rep.get("id") == "A" and rep.get("done") == 0 and rep.get("total") == 2,
+              str(rep))
+        opn = {o["id"]: o for o in rep.get("open", [])}
+        check("a2 esta aberto e a razao cita b1",
+              "a2" in opn and "b1" in str(opn["a2"].get("holds")), str(rep))
+        p, data = _batch(root)
+        check("sem --block nao ha block_report", "block_report" not in (data or {}),
+              str(data))
+
+
+def test_run_block_ends_naming_the_stuck_item_and_its_dependency():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _stuck_repo(tmp)
+        p, calls = allt._run(tmp, root, ["fila", "--block", "A", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        out = p.stdout + p.stderr
+        st = allt._statuses(path)
+        check("run sai com 0", p.returncode == 0, f"rc={p.returncode} {out[-800:]}")
+        check("a1 done, a2 e b1 pending", st == {"a1": "done", "a2": "pending",
+                                                 "b1": "pending"}, str(st))
+        i = out.find("Block A")
+        panel = out[i:] if i >= 0 else ""
+        check("o relatorio tem o painel 'Block A' com 1/2", "Block A" in out
+              and "1/2" in panel.split("\n")[0], out[-800:])
+        check("o painel nomeia a2 e a dependencia b1",
+              "a2" in panel and "b1" in panel, panel[:600])
+
+
+def test_batch_block_report_dependency_inside_the_batch_still_counts_as_open():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("a2", "A")])
+        plan = yaml.safe_load(path.read_text())
+        plan["items"][1]["blocked_by"] = ["a1"]
+        path.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
+        p, data = _batch(root, "--block", "A")
+        check("batch --block A sai 0", p.returncode == 0, p.stderr[-400:])
+        opn = {o["id"]: o for o in ((data or {}).get("block_report") or {})
+               .get("open", [])}
+        check("a2 diz 'depends on a1' mesmo com a1 no lote",
+              "depends on a1" in str((opn.get("a2") or {}).get("holds")), str(opn))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
