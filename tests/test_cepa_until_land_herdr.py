@@ -124,6 +124,8 @@ def land_on_hc_terminal(root, run_id, **extra):
     env.setdefault("CEPA_WORKTREE_HOME", str(root.parent / "worktrees"))
     env["HC_TERMINAL_ID"] = "t7"
     env.update(extra)
+    for k in [k for k, v in env.items() if v is None]:  # None drops the variable
+        del env[k]
     return on_pty([sys.executable, str(CEPA_UNTIL), "land", f"fila/{run_id}",
                    "--repo", str(root), "--yes"], str(root), env)
 
@@ -427,6 +429,10 @@ def test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting():
     mod.land_step_report("fila", "merge")
     check("fora da run e do decide, escreve título e status", len(written) == 2,
           str(written))
+    written.clear()
+    mod.land_install_waits_report("fila")
+    check("CS-4: fora da run e do decide, o aviso da instalação escreve título "
+          "e status", len(written) == 2, str(written))
     for flag in ("_herdr_armed", "_hc_asking", "_decide_landing"):
         written.clear()
         setattr(mod, flag, True)
@@ -434,6 +440,7 @@ def test_cs1_landing_inside_the_run_or_decide_keeps_their_reporting():
         mod.land_done_report("fila")
         mod.land_stopped_report("fila", ", build RED")
         mod.land_clear_report()
+        mod.land_install_waits_report("fila")
         setattr(mod, flag, False)
         check(f"com {flag}, não escreve nada", written == [], str(written))
 
@@ -526,6 +533,22 @@ def test_cs4_install_skipped_for_a_live_run_waits_for_you():
         check("CS-4 (adiada): o instalador não foi chamado", calls(root) == [],
               str(calls(root)))
         check_install_waits("(adiada)", code, out)
+
+
+def test_cs4_outside_a_herdr_terminal_writes_nothing():
+    """The same rolled-back install in a pseudo-terminal without `HC_TERMINAL_ID`:
+    not one byte of status or title."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, run_id, home = cepa_landing(tmp)
+        code, out = land_on_hc_terminal(root, run_id, HOME=str(home),
+                                        FAKE_INSTALL_EXIT="1",
+                                        HC_TERMINAL_ID=None)
+        check("CS-4 (sem Herdr): o pouso sai 0", code == 0, out)
+        check("CS-4 (sem Herdr): o rollback rodou",
+              [c.get("args") for c in calls(root)] == [[], ["--rollback"]],
+              str(calls(root)))
+        check("CS-4 (sem Herdr): nenhum OSC 7501 nem OSC 2",
+              "\x1b]7501;" not in out and "\x1b]2;" not in out, out)
 
 
 def test_cs4_green_install_still_ends_in_done():
