@@ -26,6 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import CEPA_UNTIL, FAILURES, check, item, build_repo  # noqa: E402
+from test_cepa_until_pending_says_what_closed import (  # noqa: E402
+    FAILURES as PENDING_FAILURES)
 from test_cepa_until_land import night, with_origin, land  # noqa: E402
 from test_cepa_until_land_herdr import on_pty, land_on_hc_terminal  # noqa: E402
 from test_cepa_until_run_branch import git  # noqa: E402
@@ -152,8 +154,10 @@ def main():
              and v.__module__ == __name__]
     for t in tests:
         t()
-    if FAILURES:
-        print(f"\n{len(FAILURES)} falha(s)")
+    # The pending guard records in its own module's list, not in test_cepa_until's.
+    failures = FAILURES + PENDING_FAILURES
+    if failures:
+        print(f"\n{len(failures)} falha(s)")
         sys.exit(1)
     print(f"\nok: {len(tests)} testes")
 
