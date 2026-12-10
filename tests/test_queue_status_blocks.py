@@ -71,6 +71,8 @@ def write_queue(d, layout, blocks=None):
               "status": status, "blocked_by": [], "human_pending": None}
         if status == "done":
             it["evidence"] = "commit abc"
+        if status == "blocked":
+            it["evidence"] = "Condicao de fora: o dono precisa decidir X"
         if block is not None:
             it["block"] = block
         items.append(it)
@@ -216,10 +218,72 @@ def test_no_blocks(base):
           r.stdout)
 
 
+def test_screen_status_marker(base):
+    d = git_repo(base, "marker")
+    write_queue(d, BASIC, BLOCKS[:1])
+    r = run(d, "status", "fila", "--repo", ".", env={"CEPA_COLOR": "always"})
+    lines = ANSI.sub("", r.stdout).splitlines()
+    a2 = next((l for l in lines if l.strip().startswith("2") and "a2" in l), "")
+    a1 = next((l for l in lines if "a1" in l), "")
+    check("tela: item aberto mostra o glifo e o rótulo do status",
+          "○ pendentes" in a2, a2)
+    check("tela: item concluído termina com o glifo ✓",
+          a1.rstrip().endswith("✓"), a1)
+
+
+def test_undeclared_block(base):
+    d = git_repo(base, "undeclared")
+    write_queue(d, [("a1", "A", "pending"), ("z1", "Z", "pending")], BLOCKS[:1])
+    for label, env in (("plain", {"NO_COLOR": "1"}),
+                       ("tela", {"CEPA_COLOR": "always"})):
+        r = run(d, "status", "fila", "--repo", ".", env=env)
+        out = ANSI.sub("", r.stdout)
+        lines = out.splitlines()
+        hs = first(lines, "sem bloco")
+        check(f"bloco não declarado {label}: item sob 'sem bloco'",
+              r.returncode == 0 and hs is not None
+              and first(lines[hs:], "z1") is not None, out + r.stderr)
+
+
+def test_malformed_blocks(base):
+    d = git_repo(base, "malformed")
+    write_queue(d, BASIC, ["solto", {"name": "sem id"}, BLOCKS[0]])
+    for label, env in (("plain", {"NO_COLOR": "1"}),
+                       ("tela", {"CEPA_COLOR": "always"})):
+        r = run(d, "status", "fila", "--repo", ".", env=env)
+        out = ANSI.sub("", r.stdout)
+        check(f"blocks malformado {label}: não quebra e o A segue 1/2",
+              r.returncode == 0 and "A · primeiro · 1/2" in out,
+              out + r.stderr)
+    r = run(d, "status", "fila", "--json", "--repo", ".")
+    try:
+        ids = [b["id"] for b in json.loads(r.stdout).get("blocos", [])]
+    except ValueError:
+        ids = None
+    check("blocks malformado json: só o bloco válido", ids == ["A"],
+          r.stdout + r.stderr)
+
+
+def test_screen_blocked_reason(base):
+    d = git_repo(base, "reason")
+    write_queue(d, [("a1", "A", "blocked"), ("x1", None, "pending")],
+                BLOCKS[:1])
+    r = run(d, "status", "fila", "--repo", ".", env={"CEPA_COLOR": "always"})
+    check("tela, com blocos: item bloqueado mostra '↳ motivo:'",
+          "↳ motivo:" in ANSI.sub("", r.stdout), ANSI.sub("", r.stdout))
+    d = git_repo(base, "reason2")
+    write_queue(d, [("a1", None, "blocked")])
+    r = run(d, "status", "fila", "--repo", ".", env={"CEPA_COLOR": "always"})
+    check("tela, sem blocos: item bloqueado mostra '↳ motivo:'",
+          "↳ motivo:" in ANSI.sub("", r.stdout), ANSI.sub("", r.stdout))
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         for t in (test_plain, test_order, test_dropped, test_screen,
-                  test_filter, test_json, test_no_blocks):
+                  test_filter, test_json, test_no_blocks,
+                  test_screen_status_marker, test_undeclared_block,
+                  test_malformed_blocks, test_screen_blocked_reason):
             t(base)
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
