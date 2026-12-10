@@ -1,0 +1,58 @@
+schema_version: 2
+card: blocos-de-fila-CS-6
+verdict: unproven
+reviewed_at: 2026-12-10T10:00:00-03:00
+base_commit: ee3ccb75
+head_commit: e472c2a5
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (block_header, block_progress, group_by_block, cmd_status block branch, --json block/blocos)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (print_status_item, screen_item, status_on_screen block branch)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_queue_status_blocks.py runs the real `cepa-queue status` as a subprocess (sys.executable + common/bin/cepa-queue), plain and with CEPA_COLOR=always; nothing is substituted. fd6f83a1 only adds the acceptance file and was not perturbed. 20 perturbations ran in throwaway detached worktrees under /tmp at e472c2a5, all removed afterwards. Mutation tool n/a (Python CLI), perturbation only. The old-output refactor (print_status_item, screen_item) is covered by the three regression files; see the P19/P20 notes."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "GREEN first at fd6f83a1: python3 tests/test_queue_status_blocks.py -> 33 ok, 'tudo verde', rc 0; test_common_queue_status 'all green'; test_cepa_queue_status_archived 'all ok'; test_cepa_plan_status_code_and_epic 'tudo verde'"
+        - "RED: total counts dropped items (block_progress 'status != dropped' -> '!= xx') -> blocks test FAIL (>=1)"
+        - "RED: done count broken ('== done' -> '== zz') -> 6 FAIL lines"
+        - "RED: declared-empty blocks never appended (group_by_block 'order += [...]' -> 'order += []') -> 1 FAIL"
+        - "RED: empty declared block kept under --status filter ('and not filtered' removed) -> 2 FAIL"
+        - "RED: 'sem bloco' label changed -> 3 FAIL"
+        - "RED: header done/total swapped -> 6 FAIL"
+        - "RED: --json 'blocos' removed -> 1 FAIL"
+        - "RED: --json item 'block' forced None -> 9 FAIL"
+        - "RED: plain block header line not printed -> 5 FAIL"
+        - "RED: plain status tag per item dropped -> 1 FAIL"
+        - "RED: screen block header text changed -> 3 FAIL"
+        - "RED: status_on_screen not given block_groups -> 3 FAIL"
+        - "RED: filter flag ignored (bool(status_filter) -> False) -> 2 FAIL"
+        - "RED: order of first item disabled (group_by_block 'if key is not None and key in by_id ...' -> 'if False') -> 1 FAIL"
+        - "RED (moved code): 'pronto: o próximo cepa-until pega' line removed from print_status_item -> test_cepa_plan_status_code_and_epic 1 FAIL"
+        - "SURVIVED: screen block view loses the status marker (screen_item 'with_glyph=True' -> 'False', and separately the closed-item glyph '+ (t.c(color, f\"  {glyph}\") if with_glyph else \"\"))' -> '+ \"\"') -> test_queue_status_blocks.py still 0 FAIL (33 ok). The only place the decorated block view tells the reader an item's status is not asserted."
+        - "SURVIVED: an item pointing at an undeclared block is no longer listed under 'sem bloco' (group_by_block 'or str(l[\"block\"]) not in by_id' removed) -> 0 FAIL. The comment in the code promises it is listed rather than dropped; no test builds that queue."
+        - "SURVIVED (defensive, minor): block_progress skip of a malformed 'blocks:' entry ('if not isinstance(b, dict) or b.get(\"id\") is None' -> 'if False') -> 0 FAIL"
+        - "SURVIVED (moved code, pre-existing line): screen detail label 'motivo' of a blocked item ('motivo' -> 'mot' in screen_item) -> 0 FAIL in all four files run (test_queue_status_blocks, test_common_queue_status, test_cepa_plan_status_code_and_epic, test_cepa_queue_status_archived)"
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-queue:screen_item with_glyph branches (closed item `{glyph}` suffix and open item `{glyph} {label}` suffix), reached only from the block view"
+      - "common/bin/cepa-queue:group_by_block loose-item fallback for an undeclared block id (`or str(l[\"block\"]) not in by_id`)"
+    waivers: []
+    run: "perturbations P12, P16 and P17 above (python3 tests/test_queue_status_blocks.py stays 33 ok with each applied at e472c2a5)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only changes how `cepa-queue status` renders a queue file the owner already wrote; it parses no new input and adds no flag. The `--status` filter is the only argument it touches and it is exercised by the tests."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "Most of the change is load-bearing: 16 of the perturbations of the grouping, the progress count, the order, the filter, the JSON and both renderers turn the real-CLI test RED. But two new behaviors can be broken with the suite staying green: (1) the decorated (terminal) block view no longer shows each item's status and nothing notices; (2) an item that points at an undeclared block is no longer listed anywhere and nothing notices. Both are changed lines reachable at the CLI, so UNPROVEN. The fix is two assertions in tests/test_queue_status_blocks.py, no production change."
