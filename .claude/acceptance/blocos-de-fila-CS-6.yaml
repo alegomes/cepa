@@ -1,0 +1,36 @@
+key: blocos-de-fila-CS-6
+status: complete
+diff: ee3ccb75..e472c2a5
+criteria:
+  - id: AC1
+    text: >
+      `cepa queue status` agrupa os itens por bloco, com progresso, e mostra
+      os sem bloco num grupo próprio. Red test: fila com A (1 done de 2) e um
+      item sem bloco; `cepa queue status fila` mostra "A · <nome> · 1/2" com
+      os dois itens embaixo e um grupo "sem bloco" com o terceiro.
+    altitude: cli
+    surface: >
+      `cepa queue status fila` (stdout, exit code), launcher common/bin/cepa
+      -> exec common/bin/cepa-queue status
+    test: tests/test_queue_status_blocks.py
+    layer: cli (real cepa-queue as a subprocess in a temp git repo)
+    evidence: verified
+    run: >
+      python3 tests/test_queue_status_blocks.py -> 32 checks "ok", 0 FAIL,
+      "tudo verde" (N=32 > 0). Covers the exact red scenario (header
+      "A · primeiro · 1/2", a1 and a2 under it, "sem bloco" with x1, no
+      status grouping), plain and CEPA_COLOR=always renderers, block order,
+      dropped items out of the denominator, --status filter, --json (block
+      per item + blocos list), and a queue without blocks unchanged.
+      Launcher check by me: NO_COLOR=1 common/bin/cepa queue status fila
+      --repo . in a temp repo with A(a1 done, a2 pending) + x1 -> exit 0,
+      "A · primeiro · 1/2" with a1, a2, then "sem bloco" with x1.
+    gap: >
+      Minor, not blocking: the test invokes common/bin/cepa-queue by path, not
+      the `cepa` launcher; the dispatch (`exec cepa-$1`) is generic and my
+      manual launcher run confirmed it, but no test pins it.
+report:
+  summary: >
+    The criterion is demonstrated at the cli altitude by a green run of 32
+    checks on the real cepa-queue, including the exact red scenario, and the
+    `cepa queue status` launcher path was confirmed by a manual run.
