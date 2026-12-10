@@ -286,6 +286,31 @@ def test_block_report_item_after_the_stuck_one_says_it_comes_after():
               "comes after a1" in str((opn.get("a2") or {}).get("holds")), str(opn))
 
 
+# Closes its item, then leaves the REAL repo's queue unreadable for `cepa-queue`
+# (an item whose `block:` is not declared in `blocks:`): the run works in a
+# worktree, but its own queries (and the block panel's) read the main checkout.
+DONE_THEN_BREAK_QUEUE = DONE_IN_BLOCK_A + (
+    "main = os.path.dirname(os.path.abspath(subprocess.run(\n"
+    "    ['git', 'rev-parse', '--git-common-dir'], capture_output=True,\n"
+    "    text=True).stdout.strip()))\n"
+    "qp = os.path.join(main, '.claude', 'queues', queue, 'queue.yaml')\n"
+    "open(qp, 'a').write('- {id: zz, title: zz, why: zz, status: pending, "
+    "block: Z, blocked_by: [], human_pending: null, evidence: null}\\n')\n")
+
+
+def test_run_block_panel_says_when_the_block_state_cannot_be_read():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("a2", "A")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "A", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_THEN_BREAK_QUEUE)
+        out = p.stdout + p.stderr
+        check("o run nao quebra no fechamento (sem traceback)",
+              "Traceback" not in out, out[-800:])
+        check("o relatorio diz que o estado do bloco nao pode ser lido",
+              "its state could not be read" in out, out[-1200:])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
