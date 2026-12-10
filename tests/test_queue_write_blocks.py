@@ -157,7 +157,8 @@ def test_nine(base):
     r2 = write(d2, "--blocks", str(bf))
     check("9 com blocks: exit 2", r2.returncode == 2, r2.stdout)
     check("9 com blocks: mensagem diz 10 e 9",
-          "10" in r2.stderr and "9" in r2.stderr, r2.stderr)
+          "blocos só a partir de 10 itens abertos; esta fila tem 9" in r2.stderr,
+          r2.stderr)
     check("9 com blocks: nada gravado", not qpath(d2).exists())
 
 
@@ -225,6 +226,27 @@ def test_rewrite(base):
           and not any("block" in it for it in load(d)["items"]))
 
 
+def test_new_open_item_warns(base):
+    d = git_repo(base, "aviso")
+    items = [{"id": f"i{n}", "title": f"t{n}", "why": f"w{n}",
+              "human_pending": None} for n in range(1, 13)]
+    (d / "items.json").write_text(json.dumps(items), encoding="utf-8")
+    bf = blocks_file(d, [("A", [f"i{n}" for n in range(1, 7)]),
+                         ("B", [f"i{n}" for n in range(7, 13)])])
+    r = run(d, "write", "fila", "--items", "items.json", "--blocks", str(bf),
+            "--repo", ".")
+    check("aviso: 1ª escrita exit 0", r.returncode == 0, r.stderr)
+    items.append({"id": "i13", "title": "t13", "why": "w13",
+                  "human_pending": None})
+    (d / "items.json").write_text(json.dumps(items), encoding="utf-8")
+    r = run(d, "write", "fila", "--items", "items.json", "--repo", ".")
+    check("aviso: exit 0", r.returncode == 0, r.stderr)
+    check("aviso: stderr nomeia i13 e como alocar",
+          "aviso" in r.stderr and "i13" in r.stderr
+          and "--blocks" in r.stderr and "--block <X>" in r.stderr, r.stderr)
+    check("aviso: blocks mantidos", len(load(d).get("blocks", [])) == 2)
+
+
 def test_items_source(base):
     d = git_repo(base, "items")
     items = [{"id": f"i{n}", "title": f"t{n}", "why": f"w{n}", "human_pending": None}
@@ -245,7 +267,8 @@ def test_items_source(base):
 def main():
     with tempfile.TemporaryDirectory() as base:
         for t in (test_twelve_with_blocks, test_twelve_without_blocks,
-                  test_nine, test_refusals, test_rewrite, test_items_source):
+                  test_nine, test_refusals, test_rewrite, test_new_open_item_warns,
+                  test_items_source):
             print(t.__name__)
             t(base)
     if FAILURES:

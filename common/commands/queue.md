@@ -1,6 +1,6 @@
 ---
 description: The single writer of the repo's `single-track` queue, `.claude/queues/<name>/queue.yaml`: the document that keeps the ORDER of the items and the WHY of each position, which is what a tracker loses. Four sources: `--from-spec` turns each success criterion of a /common:spec specification into an item, inheriting the order of the text (and saying so); `--from-epic` with `--cycle N` turns each sentence of a cycle's "What it crosses" in a /common:epic Epic into an item and the cycle's demonstration script into the queue's `demonstrates:`; `--from-jira` takes the classification of /board-flow:triage (which reads the cards and hunts evidence in the code) and records the order it proposed; or a queue dictated by hand, for a repo with no tracker and no spec. Needs no Jira. Refuses to overwrite a `parallel-waves` file of /maestro:program-plan. /common:next reads the queue afterwards.
-argument-hint: <name> [--from-spec docs/spec/<slug>.md | --from-epic docs/epics/<name>.md --cycle N | --from-jira [column|handoff.json]] [--dry-run] [--on-missing refuse|keep|drop]
+argument-hint: <name> [--blocks <file> | --no-blocks] [--from-spec docs/spec/<slug>.md | --from-epic docs/epics/<name>.md --cycle N | --from-jira [column|handoff.json]] [--dry-run] [--on-missing refuse|keep|drop]
 interaction: conversational
 ---
 
@@ -397,7 +397,7 @@ the header and `block:` on each listed item. This is not prose-only: the writer
 division, an open item outside every block, an item in two blocks, an unknown
 id, a block that is not a contiguous slice of the order, and `--blocks` on a
 queue with fewer than 10 open items. Pass `--no-blocks` only when the owner
-said not to divide. A rewrite without `--blocks` keeps the `blocks:` already on
+said not to divide; it also removes the blocks already on disk. A rewrite without `--blocks` keeps the `blocks:` already on
 disk, with each item's `block:`.
 
 Write the items into a temporary JSON file (or send them via stdin with `-`).

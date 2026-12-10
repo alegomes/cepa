@@ -6303,6 +6303,13 @@ def resolve_blocks(merged, old_blocks, blocks_file, no_blocks):
         if gaps:
             return None, None, ("os blocos do disco não combinam com a fila "
                                 "reescrita:\n  - " + "\n  - ".join(gaps))
+        loose = [str(it["id"]) for it in merged
+                 if it.get("status") not in CLOSED and it.get("block") is None]
+        if loose:
+            print(f"aviso: {len(loose)} item(ns) aberto(s) sem bloco numa fila "
+                  f"que tem blocos: {', '.join(loose)}. Para alocar: "
+                  "--blocks <arquivo> nesta escrita, ou `cepa queue move "
+                  "<fila> <id> --block <X>`", file=sys.stderr)
         return old_blocks, merged, None
     if n_open >= BLOCKS_MIN_OPEN:
         return None, None, (
