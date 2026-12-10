@@ -1,15 +1,15 @@
 schema_version: 2
 card: blocos-de-fila-CS-10
-verdict: unproven
-reviewed_at: 2026-12-10T07:00:00-03:00
+verdict: proven
+reviewed_at: 2026-12-10T08:00:00-03:00
 base_commit: 7bd42e0b
-head_commit: 3588e4f5
+head_commit: ea495b22
 issue_type: Task
 scope:
   changed_classes:
     - { class: "common/bin/cepa-queue (cmd_write --blocks/--no-blocks; new load_blocks_file, resolve_blocks, print_block_division; serialize(blocks=); old_blocks read from disk; --no-blocks source note with de-duplication; main() argparse and mutual exclusion)", module: common, external_observable: true, substituted_by_double: null }
   base_commit_resolved: true
-  notes: "tests/test_queue_write_blocks.py runs the real common/bin/cepa-queue as a subprocess; nothing is substituted. Perturbations applied in throwaway detached worktrees under /tmp (removed afterwards). Round 1 at 72eb5d28: 33 perturbations. Round 2 at 3588e4f5: 6 round-1 survivors re-run plus 10 new perturbations. Mutation tool n/a (Python CLI)."
+  notes: "tests/test_queue_write_blocks.py runs the real common/bin/cepa-queue as a subprocess; nothing is substituted. Perturbations applied in throwaway detached worktrees under /tmp (removed afterwards). Round 1 at 72eb5d28: 33 perturbations, 7 survivors. Round 2 at 3588e4f5 (code: empty-block refusal and source note): round-1 survivors closed, 5 new survivors on the source note. Round 3 at ea495b22 (tests only; git diff 3588e4f5 ea495b22 -- common/bin is empty): those 5 re-run plus a 10-perturbation sanity of the earlier RED set. Mutation tool n/a (Python CLI), perturbation only."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -17,23 +17,20 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "GREEN first at 3588e4f5: python3 tests/test_queue_write_blocks.py -> 'tudo ok'"
-        - "Round 1 (72eb5d28): new test RED at base 7bd42e0b (exit 1, 4 FAIL then ValueError, no 'blocks' key written); 26 of 33 perturbations RED (thresholds, every --blocks refusal, disk-block preservation, warning, division print, --no-blocks stripping/branch/message, serialize blocks/objective, exit 2, bypass, mutual exclusion)"
-        - "RED round-1 survivors re-run at 3588e4f5: P12 disk-blocks validate gate (3 FAIL), P14 CLOSED filter in warning (1), P22 stale block pop (1), P28 empty-block refusal (3), P29 {blocks:} unwrap (2), P32 loose line in print (1); whole empty-block check removed (3)"
-        - "RED new code: source note never appended (2 FAIL), note threshold >=10 -> >=9 (1), note text altered (2)"
-        - "SURVIVED P37: source note threshold >= -> > (exactly 10 open with --no-blocks) -> green"
-        - "SURVIVED P39: note appended without the `a.no_blocks` condition -> green"
-        - "SURVIVED P40: de-duplication re.sub removed (note stacks on rewrite) -> green"
-        - "SURVIVED P41: de-dup regex digits fixed to '12' -> green"
-        - "SURVIVED P42/P43: note count uses all items (closed included) instead of open items -> green"
+        - "GREEN first at ea495b22: python3 tests/test_queue_write_blocks.py -> 'tudo ok'"
+        - "Round 1 (72eb5d28): new test RED at base 7bd42e0b (exit 1, 4 FAIL then ValueError, no 'blocks' key written); 26 of 33 perturbations RED"
+        - "Round 2 (3588e4f5): round-1 survivors P12, P14, P22, P28, P29, P32 and whole empty-block check RED; source note never appended, threshold >=9, text altered RED"
+        - "Round 3 (ea495b22) RED, former survivors: P37 note threshold >= -> > (1 FAIL), P39 note without --no-blocks condition (1), P40 de-dup removed (3), P41 de-dup regex digits fixed (1), P42 note count of all items (2), P43 n_open_final counts closed (2); also P38 threshold >=9 (1), P36 note never appended (6), de-dup block replaced by pass (3)"
+        - "Round 3 sanity RED: 10+ refusal removed (4), under-10 blocks refusal removed (3), disk blocks ignored (8), warning dropped (2), division print dropped (3), --no-blocks stripping dropped (1), empty-block check removed (3), unknown id refusal removed (5), id in two blocks refusal removed (4), serialize drops blocks (1)"
+        - "No survivors in the perturbations of rounds 2 and 3. Round-1 cosmetic P34 (count removed from the stderr warning wording) is message text only and was not re-run."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines: ["common/bin/cepa-queue:cmd_write source note threshold boundary (exactly 10 open with --no-blocks)", "common/bin/cepa-queue:cmd_write source note without the `a.no_blocks` condition", "common/bin/cepa-queue:cmd_write de-duplication regex of the source note (removed / digits fixed)", "common/bin/cepa-queue:cmd_write note count n_open_final (counts closed items)"]
+    uncovered_lines: []
     waivers: []
-    run: "5 perturbations of the round-2 source-note code stayed green with python3 tests/test_queue_write_blocks.py (exit 0)"
+    run: "every changed behavior hunk of cmd_write/resolve_blocks/load_blocks_file/print_block_division/serialize and the source note was broken at 72eb5d28, 3588e4f5 or ea495b22 and turned python3 tests/test_queue_write_blocks.py RED (exit 1); the only exception is the cosmetic wording of the stderr warning count"
   l4_adversarial_input:
     status: n/a
     reason: "the new --blocks file is only compared against the queue's own item ids and validated; it is parsed with json/yaml.safe_load and never executed. No new parsing of untrusted outside input beyond a local file the owner passes."
@@ -41,4 +38,4 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Task, not a bug"
-routing_reason: "Round 2 closes all 6 round-1 survivors (P12, P14, P22, P28, P29, P32 now RED) and the empty-block refusal is load-bearing. But the new source note of --no-blocks has 5 unguarded perturbations: boundary at exactly 10 open (>= to >), note written even without --no-blocks, de-duplication removed, de-duplication regex fixed to one count, and note count including closed items. UNPROVEN: pin each with a test."
+routing_reason: "Round 3 closes the last 5 survivors: the --no-blocks source note is now pinned at exactly 10 open items, without the flag, on rewrite (de-duplication and its regex) and with closed items. The test is GREEN unperturbed at ea495b22 (production code identical to 3588e4f5), RED at base 7bd42e0b, and every behavior perturbation of rounds 2 and 3 turns it RED. The only green perturbation is cosmetic wording of a stderr warning. PROVEN."
