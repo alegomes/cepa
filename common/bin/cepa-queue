@@ -1735,6 +1735,23 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     return batch, stop, warnings, deferred
 
 
+def attach_batch_blocks(plan, items, batch):
+    """CS-11 of docs/spec/blocos-de-fila.md: each batch entry gets `block` (its
+    `block:`, or None) and `block_progress` (`{"id", "name", "objective",
+    "done", "total"}` of that block, or None when the item has no block or the
+    queue does not declare it). The counting is `block_progress`'s, the same
+    as `status`, so a dropped item stays out of `total`."""
+    lines = [{"block": it.get("block"), "status": status_of(it)}
+             for it in items if isinstance(it, dict)]
+    progress = {str(b["id"]): b for b in block_progress(plan, lines)}
+    by_id = {str(it.get("id")): it for it in items if isinstance(it, dict)}
+    for entry in batch:
+        blk = by_id.get(str(entry["id"]), {}).get("block")
+        entry["block"] = blk
+        entry["block_progress"] = (progress.get(str(blk))
+                                   if blk is not None else None)
+
+
 def block_report(items, block, batch, stop, deferred):
     """What is left of block `block` once the batch is cut (CS-3 of
     docs/spec/blocos-de-fila.md): `{"id", "done", "total", "open": [...]}`.
@@ -1845,6 +1862,7 @@ def cmd_queue(root, name, max_items, as_json, block=None):
     batch, stop, warnings, deferred = build_batch(
         items, max_items,
         reservation_state=lambda it: reservation_of(it, root), block=block)
+    attach_batch_blocks(plan, items, batch)
     output = {"program": qp.queue_name_of(plan), "queue": qp.queue_name_of(plan),
              "path": str(target), "max": max_items,
              "batch": batch, "stop": stop, "deferred": deferred,
@@ -1874,6 +1892,10 @@ def cmd_queue(root, name, max_items, as_json, block=None):
     for i, it in enumerate(batch, 1):
         print(f"  {i}. {it['id']} — {it['title']}")
         print(f"     porque: {it['why']}")
+        bp = it.get("block_progress")
+        if bp:
+            print(f"     bloco {bp['id']} · {bp['name']} · "
+                  f"{bp['done']}/{bp['total']}")
     for ad in deferred:
         print(f"  adiado: {ad['id']} ({ad['reason']}) — {ad['detail']}")
     print(f"  parada: {stop['reason']} — {stop['detail']}")
