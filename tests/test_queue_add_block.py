@@ -109,6 +109,8 @@ def test_end_of_block(base):
           ids(d) == ["b1", "b2", "c1", "c2", "novo", "x1"], ids(d))
     it = by_id(d, "novo") or {}
     check("fim do C: item com block: C", it.get("block") == "C", it)
+    check("fim do C: why diz 'ainda não priorizado'",
+          "ainda não priorizado" in str(it.get("why")), it.get("why"))
     check("fim do C: blocks: preservado", load(d).get("blocks") == BLOCKS,
           load(d).get("blocks"))
     v = run(d, "validate", "fila", "--repo", ".")
