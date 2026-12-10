@@ -2105,6 +2105,100 @@ def owner_lines(lines, queue):
     return out
 
 
+NO_BLOCK_LABEL = "sem bloco"
+
+
+def block_header(g):
+    """`A · primeiro · 1/2`, or `sem bloco` for the items with no block."""
+    if g["id"] is None:
+        return NO_BLOCK_LABEL
+    return f"{g['id']} · {g['name']} · {g['done']}/{g['total']}"
+
+
+def block_progress(plan, lines):
+    """CS-6 of docs/spec/blocos-de-fila.md: the queue's declared blocks as
+    `[{"id", "name", "objective", "done", "total"}]`, in declared order. The
+    rule is `block_report`'s: `total` leaves out the dropped items. Empty for
+    a queue with no `blocks:`."""
+    declared = plan.get("blocks")
+    if not isinstance(declared, list):
+        return []
+    out = []
+    for b in declared:
+        if not isinstance(b, dict) or b.get("id") is None:
+            continue
+        mine = [l for l in lines if l["block"] is not None
+                and str(l["block"]) == str(b["id"])]
+        out.append({"id": b["id"], "name": b.get("name"),
+                    "objective": b.get("objective"),
+                    "done": sum(1 for l in mine if l["status"] == "done"),
+                    "total": sum(1 for l in mine if l["status"] != "dropped")})
+    return out
+
+
+def group_by_block(blocos, lines, visible, filtered=False):
+    """Groups for the block view of `status`: the blocks in the order their
+    first item appears in the queue, the declared blocks with no item after
+    those, and "sem bloco" last. A group with no VISIBLE item (the `--status`
+    filter) is left out; the progress it carries is still the whole block's.
+    With no filter a declared block with no item at all keeps its header (0/0)."""
+    by_id = {str(b["id"]): b for b in blocos}
+    order = []
+    for l in lines:
+        key = None if l["block"] is None else str(l["block"])
+        if key is not None and key in by_id and key not in order:
+            order.append(key)
+    order += [k for k in by_id if k not in order]
+    groups = []
+    for key in order:
+        b = by_id[key]
+        groups.append(dict(b, items=[l for l in visible if l["block"] is not None
+                                     and str(l["block"]) == key]))
+    # an item pointing at an undeclared block is `validate`'s to refuse; here
+    # it is listed with the loose ones rather than dropped from the screen
+    loose = [l for l in visible if l["block"] is None
+             or str(l["block"]) not in by_id]
+    groups.append({"id": None, "name": None, "objective": None,
+                   "done": 0, "total": 0, "items": loose})
+    return [g for g in groups if g["items"]
+            or (g["id"] is not None and not filtered)]
+
+
+def print_status_item(l, qname, status_tag=None):
+    """One item of the plain `status`, with every detail line. `status_tag` is
+    set by the block view, where the status grouping that said it is gone."""
+    st = l["status"]
+    print(f"  {l['posicao']:>3}. {l['id']} — {l['title']}"
+          + (f"  {status_tag}" if status_tag else ""))
+    if code_line(l["codigo"]):
+        print(f"       {code_line(l['codigo'])}")
+    if l["anotacoes"]:
+        last = l["anotacoes"][-1]
+        print(f"       {len(l['anotacoes'])} anotação(ões) depois da "
+              f"evidência, a última em {str(last.get('em') or '?')[:10]}: "
+              f"cepa-queue show {qname} {l['id']}")
+    if st in ("done", "dropped"):
+        return
+    if l["sem_epic"]:
+        print(f"       {SEM_EPIC_LINE}")
+    if l["pegavel"] and not l["pronto"]:
+        print(f"       {pegavel_line(l)}")
+    if l["claimed_by"]:
+        c = l["claimed_by"]
+        print(f"       reservado: sessão {c['session_id'] or '?'}"
+              f" desde {c['started_at'] or '?'}")
+    if l["pronto"]:
+        print("       pronto: o próximo cepa-until pega")
+    for n, text in enumerate(l["pendencias"], 1):
+        print(f"       pendência descoberta {n}: {text}")
+    if l["blocked_by"]:
+        print(f"       espera: {', '.join(map(str, l['blocked_by']))}")
+    if l["human_pending"] is not None:
+        print(f"       ação humana: {first_sentence(l['human_pending'])}")
+    if st == "blocked" and blocked_reason(l):
+        print(f"       motivo: {blocked_reason(l)}")
+
+
 def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False):
     if not name:
         opened, closed = split_open_closed(root)
@@ -2163,6 +2257,7 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
             "codigo": (code_location(root, it, ref, branches, name)
                        if ref and status_of(it) != "dropped" else None),
             "posicao": pos, "id": it.get("id"), "title": it.get("title"),
+            "block": it.get("block"),
             "status": status_of(it), "why": it.get("why"),
             "blocked_by": it.get("blocked_by") or [],
             "human_pending": it.get("human_pending"),
@@ -2179,6 +2274,8 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
     counts = {st: sum(1 for l in lines if l["status"] == st)
                 for st in STATUSES}
     visible = [l for l in lines if not status_filter or l["status"] == status_filter]
+    blocos = block_progress(plan, lines)
+    block_groups = group_by_block(blocos, lines, visible, bool(status_filter)) if blocos else []
 
     if item_id is not None:
         # One item, every field, nothing cut: the list view trims the human
@@ -2212,13 +2309,14 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
                           "filtro": status_filter,
                           "arquivada": is_archived,
                           "arquivada_em": archived_date,
+                          **({"blocos": blocos} if blocos else {}),
                           "items": visible}, ensure_ascii=False, indent=2))
         return 0
     if _tui.SCREEN.enabled:
         if is_archived:
             print(archived_notice(archived_date))
         return status_on_screen(qp.queue_name_of(plan, name), target, lines,
-                              counts, visible)
+                              counts, visible, block_groups)
 
     print(f"fila {qp.queue_name_of(plan, name)} · {target}")
     if is_archived:
@@ -2227,40 +2325,21 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
           + f" · {len(lines)} no total")
     for text in owner_lines(lines, qp.queue_name_of(plan, name)):
         print("  " + text)
+    qname = qp.queue_name_of(plan, name)
+    if block_groups:
+        status_label = dict(STATUS_GROUPS)
+        for g in block_groups:
+            print("\n" + block_header(g))
+            for l in g["items"]:
+                print_status_item(l, qname, f"[{status_label[l['status']]}]")
+        return 0
     for st, grp_label in STATUS_GROUPS:
         group = [l for l in visible if l["status"] == st]
         if not group:
             continue
         print(f"\n{grp_label} ({len(group)})")
         for l in group:
-            print(f"  {l['posicao']:>3}. {l['id']} — {l['title']}")
-            if code_line(l["codigo"]):
-                print(f"       {code_line(l['codigo'])}")
-            if l["anotacoes"]:
-                last = l["anotacoes"][-1]
-                print(f"       {len(l['anotacoes'])} anotação(ões) depois da "
-                      f"evidência, a última em {str(last.get('em') or '?')[:10]}: "
-                      f"cepa-queue show {qp.queue_name_of(plan, name)} {l['id']}")
-            if st in ("done", "dropped"):
-                continue
-            if l["sem_epic"]:
-                print(f"       {SEM_EPIC_LINE}")
-            if l["pegavel"] and not l["pronto"]:
-                print(f"       {pegavel_line(l)}")
-            if l["claimed_by"]:
-                c = l["claimed_by"]
-                print(f"       reservado: sessão {c['session_id'] or '?'}"
-                      f" desde {c['started_at'] or '?'}")
-            if l["pronto"]:
-                print("       pronto: o próximo cepa-until pega")
-            for n, text in enumerate(l["pendencias"], 1):
-                print(f"       pendência descoberta {n}: {text}")
-            if l["blocked_by"]:
-                print(f"       espera: {', '.join(map(str, l['blocked_by']))}")
-            if l["human_pending"] is not None:
-                print(f"       ação humana: {first_sentence(l['human_pending'])}")
-            if st == "blocked" and blocked_reason(l):
-                print(f"       motivo: {blocked_reason(l)}")
+            print_status_item(l, qname)
     return 0
 
 
@@ -2797,7 +2876,64 @@ STATUS_VISUAL = {
 }
 
 
-def status_on_screen(program, target, lines, counts, visible):
+def screen_item(t, w, l, i, col_width, with_glyph=False):
+    """One item of the decorated `status`. `i` is its index in the group (a
+    blank line separates the open ones); `with_glyph` marks the status in the
+    block view, where the status grouping that said it is gone."""
+    st = l["status"]
+    glyph, color = STATUS_VISUAL[st]
+    is_closed = st in ("done", "dropped")
+    num = t.c("cinza", f"{l['posicao']:>5}  ")
+    if is_closed:
+        ident = t.cut(str(l["id"]), col_width).ljust(col_width)
+        title = t.cut(" ".join(str(l["title"] or "").split()),
+                         max(w - 9 - col_width, 10))
+        print(num + t.c(color, ident) + "  " + t.c("cinza", title)
+              + (t.c(color, f"  {glyph}") if with_glyph else ""))
+        if code_line(l["codigo"]):
+            for x in t.wrap("↳ " + code_line(l["codigo"]), 7, 9):
+                print(t.c("vermelho", x))
+        return
+    if i:
+        print()
+    print(num + t.c(f"negrito+{color}", l["id"])
+          + (t.c(color, f"  {glyph} {dict(STATUS_GROUPS)[st]}")
+             if with_glyph else ""))
+    for x in t.wrap(" ".join(str(l["title"] or "").split()), 7):
+        print(x)
+    details = []
+    if l["pronto"]:
+        details.append(("pronto", "o próximo cepa-until pega", "verde"))
+    if l["sem_epic"]:
+        details.append(("sem Epic", SEM_EPIC_LINE.split(": ", 1)[1], "amarelo"))
+    if l["pegavel"] and not l["pronto"]:
+        details.append(("pegável", pegavel_line(l).split(": ", 1)[1], "amarelo"))
+    if code_line(l["codigo"]):
+        details.append(("código", code_line(l["codigo"]).split("código ", 1)[1],
+                        "vermelho"))
+    if l["claimed_by"]:
+        c = l["claimed_by"]
+        details.append(("reservado", f"sessão {c['session_id'] or '?'}"
+                         f" desde {c['started_at'] or '?'}", "ciano"))
+    for n, text in enumerate(l["pendencias"], 1):
+        details.append((f"pendência descoberta {n}", text, "amarelo"))
+    if l["blocked_by"]:
+        details.append(("espera", ", ".join(map(str, l["blocked_by"])),
+                         "amarelo"))
+    if l["human_pending"] is not None:
+        details.append(("ação humana", first_sentence(l["human_pending"]),
+                         "amarelo"))
+    if st == "blocked" and blocked_reason(l):
+        details.append(("motivo", blocked_reason(l), "vermelho"))
+    for label, text, d_color in details:
+        key = f"↳ {label}: "
+        wrapped = t.wrap(key + text, 7, 7 + len(key))
+        print(" " * 7 + t.c(d_color, key) + wrapped[0][7 + len(key):])
+        for x in wrapped[1:]:
+            print(x)
+
+
+def status_on_screen(program, target, lines, counts, visible, block_groups=()):
     """The decorated `status`, when the output is a terminal: title bar,
     scoreboard per group, progress bar, and each item with the id on one line
     and the title wrapped below. Done and dropped take a single line."""
@@ -2824,6 +2960,15 @@ def status_on_screen(program, target, lines, counts, visible):
         print("  " + t.c("amarelo", "⚑ ") + t.c("amarelo", wrapped[0][4:]))
         for x in wrapped[1:]:
             print(t.c("amarelo", x))
+    if block_groups:
+        for g in block_groups:
+            print()
+            print(t.section(block_header(g), color="magenta"))
+            col_width = min(max((len(str(l["id"])) for l in g["items"]),
+                                default=1), 42)
+            for i, l in enumerate(g["items"]):
+                screen_item(t, w, l, i, col_width, with_glyph=True)
+        return 0
     for st, grp_label in STATUS_GROUPS:
         group = [l for l in visible if l["status"] == st]
         if not group:
@@ -2831,54 +2976,9 @@ def status_on_screen(program, target, lines, counts, visible):
         glyph, color = STATUS_VISUAL[st]
         print()
         print(t.section(grp_label, len(group), color=color, glyph=glyph))
-        is_closed = st in ("done", "dropped")
         col_width = min(max(len(str(l["id"])) for l in group), 42)
         for i, l in enumerate(group):
-            num = t.c("cinza", f"{l['posicao']:>5}  ")
-            if is_closed:
-                ident = t.cut(str(l["id"]), col_width).ljust(col_width)
-                title = t.cut(" ".join(str(l["title"] or "").split()),
-                                 max(w - 9 - col_width, 10))
-                print(num + t.c(color, ident) + "  " + t.c("cinza", title))
-                if code_line(l["codigo"]):
-                    for x in t.wrap("↳ " + code_line(l["codigo"]), 7, 9):
-                        print(t.c("vermelho", x))
-                continue
-            if i:
-                print()
-            print(num + t.c(f"negrito+{color}", l["id"]))
-            for x in t.wrap(" ".join(str(l["title"] or "").split()), 7):
-                print(x)
-            details = []
-            if l["pronto"]:
-                details.append(("pronto", "o próximo cepa-until pega", "verde"))
-            if l["sem_epic"]:
-                details.append(("sem Epic", SEM_EPIC_LINE.split(": ", 1)[1], "amarelo"))
-            if l["pegavel"] and not l["pronto"]:
-                details.append(("pegável", pegavel_line(l).split(": ", 1)[1], "amarelo"))
-            if code_line(l["codigo"]):
-                details.append(("código", code_line(l["codigo"]).split("código ", 1)[1],
-                                "vermelho"))
-            if l["claimed_by"]:
-                c = l["claimed_by"]
-                details.append(("reservado", f"sessão {c['session_id'] or '?'}"
-                                 f" desde {c['started_at'] or '?'}", "ciano"))
-            for n, text in enumerate(l["pendencias"], 1):
-                details.append((f"pendência descoberta {n}", text, "amarelo"))
-            if l["blocked_by"]:
-                details.append(("espera", ", ".join(map(str, l["blocked_by"])),
-                                 "amarelo"))
-            if l["human_pending"] is not None:
-                details.append(("ação humana", first_sentence(l["human_pending"]),
-                                 "amarelo"))
-            if st == "blocked" and blocked_reason(l):
-                details.append(("motivo", blocked_reason(l), "vermelho"))
-            for label, text, d_color in details:
-                key = f"↳ {label}: "
-                wrapped = t.wrap(key + text, 7, 7 + len(key))
-                print(" " * 7 + t.c(d_color, key) + wrapped[0][7 + len(key):])
-                for x in wrapped[1:]:
-                    print(x)
+            screen_item(t, w, l, i, col_width)
     return 0
 
 
