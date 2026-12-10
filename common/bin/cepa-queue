@@ -6242,8 +6242,9 @@ def load_blocks_file(origin):
         if not isinstance(b, dict):
             return None, f"bloco {i} de {origin} não é um objeto: {BLOCKS_FORMAT}"
         if not isinstance(b.get("items"), list) or not b["items"]:
-            return None, (f"bloco {i} ({b.get('id')}) de {origin} sem `items` "
-                          "(lista não vazia de ids de itens)")
+            return None, (f"o bloco {i} ({b.get('id')}) de {origin} não tem "
+                          "nenhum item: `items` precisa ser uma lista não "
+                          "vazia de ids de itens")
     return data, None
 
 
@@ -6550,6 +6551,13 @@ def cmd_write(root, a):
             triage_source(handoff) if a.from_triage else None
             ) or (epic_source if a.from_epic else None
             ) or old_source or "ditada à mão em /common:queue"
+        n_open_final = sum(1 for it in merged if it.get("status") not in CLOSED)
+        source = re.sub(r"; escrita sem blocos \(--no-blocks\) com \d+ itens "
+                        r"abertos", "", source)  # a rewrite does not stack it
+        if a.no_blocks and n_open_final >= BLOCKS_MIN_OPEN:
+            # like --allow-draft: skipping the division stays visible in the file
+            source += (f"; escrita sem blocos (--no-blocks) com "
+                       f"{n_open_final} itens abertos")
         # With --from-epic the `demonstrates:` is the cycle's script and comes from the Epic, which is
         # where it is decided; in the other sources it comes from disk, untouched.
         text = serialize(a.name, source, merged, a.when or "(data não informada)",

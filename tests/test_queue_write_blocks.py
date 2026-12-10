@@ -247,6 +247,136 @@ def test_new_open_item_warns(base):
     check("aviso: blocks mantidos", len(load(d).get("blocks", [])) == 2)
 
 
+def items12(n=12, closed=()):
+    return [{"id": f"i{k}", "title": f"t{k}", "why": f"w{k}",
+             "human_pending": None} for k in range(1, n + 1)]
+
+
+def put_items(d, items):
+    (d / "items.json").write_text(json.dumps(items), encoding="utf-8")
+
+
+def write_items(d, *extra):
+    return run(d, "write", "fila", "--items", "items.json", "--repo", ".",
+               *extra)
+
+
+def seed(base, name, n=12, split=6):
+    d = git_repo(base, name)
+    put_items(d, items12(n))
+    bf = blocks_file(d, [("A", [f"i{k}" for k in range(1, split + 1)]),
+                         ("B", [f"i{k}" for k in range(split + 1, n + 1)])])
+    r = write_items(d, "--blocks", str(bf))
+    check(f"{name}: semente exit 0", r.returncode == 0, r.stderr)
+    return d
+
+
+def edit_disk(d, fn):
+    plan = load(d)
+    fn(plan)
+    qpath(d).write_text(yaml.dump(plan, allow_unicode=True, sort_keys=False),
+                        encoding="utf-8")
+
+
+def test_disk_blocks_do_not_fit(base):
+    d = seed(base, "naocabe")
+    before = qpath(d).read_text(encoding="utf-8")
+    items = items12()
+    items[2], items[7] = items[7], items[2]  # i8 enters block A's slice
+    put_items(d, items)
+    r = write_items(d)
+    check("blocos do disco não cabem: exit 2", r.returncode == 2, r.stdout)
+    check("blocos do disco não cabem: mensagem",
+          "os blocos do disco não combinam" in r.stderr, r.stderr)
+    check("blocos do disco não cabem: arquivo intacto",
+          qpath(d).read_text(encoding="utf-8") == before)
+
+
+def test_warning_counts_only_open(base):
+    d = seed(base, "soabertos")
+
+    def close_first(plan):
+        plan["items"][0]["status"] = "done"
+        plan["items"][0].pop("block")
+    edit_disk(d, close_first)
+    put_items(d, items12(13))
+    r = write_items(d)
+    check("aviso só abertos: exit 0", r.returncode == 0, r.stderr)
+    check("aviso só abertos: nomeia i13", "i13" in r.stderr, r.stderr)
+    check("aviso só abertos: não nomeia o fechado i1",
+          "i1," not in r.stderr and "i1." not in r.stderr
+          and "i1 " not in r.stderr.replace("i13", ""), r.stderr)
+    check("relatório: linha de itens abertos sem bloco",
+          "1 item(ns) aberto(s) sem bloco: i13" in r.stdout, r.stdout)
+
+
+def test_blocks_clears_stale_block(base):
+    d = seed(base, "limpa", n=13, split=7)
+
+    def close_first(plan):
+        plan["items"][0]["status"] = "done"  # keeps block: A on disk
+    edit_disk(d, close_first)
+    put_items(d, items12(13))
+    bf = blocks_file(d, [("A", [f"i{k}" for k in range(2, 8)]),
+                         ("B", [f"i{k}" for k in range(8, 14)])], "b3.json")
+    r = write_items(d, "--blocks", str(bf))
+    check("block velho: exit 0", r.returncode == 0, r.stderr)
+    check("block velho: item fora da divisão perde o block:",
+          "block" not in load(d)["items"][0], load(d)["items"][0])
+
+
+def test_empty_block_and_dict_form(base):
+    d = git_repo(base, "vazio")
+    make_spec(d, 12)
+    bf = blocks_file(d, [("A", cs(1, 12)), ("B", [])])
+    r = write(d, "--blocks", str(bf))
+    check("bloco sem itens: exit 2", r.returncode == 2, r.stdout)
+    check("bloco sem itens: mensagem", "não tem nenhum item" in r.stderr,
+          r.stderr)
+    check("bloco sem itens: nada gravado", not qpath(d).exists())
+    p = d / "dict.json"
+    p.write_text(json.dumps({"blocks": [
+        {"id": "A", "name": "n", "objective": "o", "items": cs(1, 6)},
+        {"id": "B", "name": "n2", "objective": "o2", "items": cs(7, 12)}]}),
+        encoding="utf-8")
+    r = write(d, "--blocks", str(p))
+    check("forma {blocks: [...]}: exit 0", r.returncode == 0, r.stderr)
+    check("forma {blocks: [...]}: gravou 2 blocos",
+          len(load(d).get("blocks", [])) == 2)
+
+
+def test_no_blocks_source(base):
+    d = git_repo(base, "fonte")
+    make_spec(d, 12)
+    r = write(d, "--no-blocks")
+    check("--no-blocks 12: exit 0", r.returncode == 0, r.stderr)
+    check("--no-blocks 12: source registra a decisão",
+          "; escrita sem blocos (--no-blocks) com 12 itens abertos"
+          in load(d)["source"], load(d)["source"])
+    r = write(d, "--no-blocks")
+    check("--no-blocks regravado: frase não empilha",
+          load(d)["source"].count("escrita sem blocos") == 1, load(d)["source"])
+    d2 = git_repo(base, "fonte9")
+    make_spec(d2, 9)
+    r = write(d2, "--no-blocks")
+    check("--no-blocks 9: exit 0", r.returncode == 0, r.stderr)
+    check("--no-blocks 9: source sem a frase",
+          "escrita sem blocos" not in load(d2)["source"], load(d2)["source"])
+
+
+def test_prompt_contract(base):
+    t = (REPO / "common" / "commands" / "queue.md").read_text(encoding="utf-8")
+    low = " ".join(t.split()).lower()
+    for frag in ("with 10 or more open items, propose a division into blocks",
+                 "contiguous slice of the order",
+                 "short id", "a name and an objective",
+                 "--blocks <blocks.json>",
+                 "pass `--no-blocks` only when the owner said not to divide",
+                 "refuses",
+                 "a · <name> · <objective>", "items: cs-1"):
+        check(f"queue.md diz: {frag}", frag in low)
+
+
 def test_items_source(base):
     d = git_repo(base, "items")
     items = [{"id": f"i{n}", "title": f"t{n}", "why": f"w{n}", "human_pending": None}
@@ -267,7 +397,10 @@ def test_items_source(base):
 def main():
     with tempfile.TemporaryDirectory() as base:
         for t in (test_twelve_with_blocks, test_twelve_without_blocks,
-                  test_nine, test_refusals, test_rewrite, test_new_open_item_warns,
+                  test_nine, test_refusals, test_rewrite, test_new_open_item_warns, test_disk_blocks_do_not_fit,
+                  test_warning_counts_only_open, test_blocks_clears_stale_block,
+                  test_empty_block_and_dict_form, test_no_blocks_source,
+                  test_prompt_contract,
                   test_items_source):
             print(t.__name__)
             t(base)

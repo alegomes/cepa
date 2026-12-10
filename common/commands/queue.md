@@ -54,6 +54,10 @@ instead of erasing it.
   the repo name or the name of the batch of work.
 - `--from-spec docs/spec/<slug>.md` — each success criterion of the
   specification becomes an item of the queue.
+- `--blocks <file>` — JSON/YAML division of the queue into blocks
+  (`id`, `name`, `objective`, `items`); required from 10 open items on.
+- `--no-blocks` — write without blocks, only when the owner decided not to
+  divide; it also removes the blocks already on disk.
 - `--from-epic docs/epics/<name>.md` — the queue comes from ONE cycle of the
   value ladder of a `/common:epic` Epic: each sentence of the "What it crosses"
   column becomes an item, and the cycle's demonstration script becomes the
