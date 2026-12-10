@@ -122,7 +122,7 @@ def test_before_other_block_refused(base):
     before = write_queue(d)
     r = run(d, "add", "fila", "outro", "--title", "t", "--block", "C",
             "--before", "b1", "--why", "w", "--no-commit", "--repo", ".")
-    check("--before fora do C: exit != 0", r.returncode != 0, r.stdout)
+    check("--before fora do C: exit 2", r.returncode == 2, r.stdout)
     check("--before fora do C: nada gravado",
           qpath(d).read_text(encoding="utf-8") == before)
     check("--before fora do C: mensagem cita o bloco do alvo e o C",
@@ -130,8 +130,10 @@ def test_before_other_block_refused(base):
           r.stderr)
     r2 = run(d, "add", "fila", "outro", "--title", "t", "--block", "C",
              "--before", "x1", "--why", "w", "--no-commit", "--repo", ".")
-    check("--before item sem bloco com --block C: exit != 0",
-          r2.returncode != 0, r2.stdout)
+    check("--before item sem bloco com --block C: exit 2",
+          r2.returncode == 2, r2.stdout)
+    check("--before item sem bloco: mensagem diz que x1 não tem bloco",
+          "x1 não tem bloco" in r2.stderr, r2.stderr)
     check("--before item sem bloco: nada gravado",
           qpath(d).read_text(encoding="utf-8") == before)
 
@@ -156,7 +158,7 @@ def test_undeclared(base):
     before = write_queue(d)
     r = run(d, "add", "fila", "novo", "--title", "t", "--block", "Z",
             "--no-commit", "--repo", ".")
-    check("--block Z: exit != 0", r.returncode != 0, r.stdout)
+    check("--block Z: exit 2", r.returncode == 2, r.stdout)
     check("--block Z: lista os blocos declarados",
           all(b in r.stderr for b in ("B", "C", "D")) and "Z" in r.stderr,
           r.stderr)
@@ -169,7 +171,7 @@ def test_no_blocks(base):
     before = write_queue(d, [("i1", None), ("i2", None)], None)
     r = run(d, "add", "fila", "novo", "--title", "t", "--block", "C",
             "--no-commit", "--repo", ".")
-    check("fila sem blocks: exit != 0", r.returncode != 0, r.stdout)
+    check("fila sem blocks: exit 2", r.returncode == 2, r.stdout)
     check("fila sem blocks: mensagem diz que não há blocos",
           "blocks" in r.stderr, r.stderr)
     check("fila sem blocks: nada gravado",
