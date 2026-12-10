@@ -1,0 +1,44 @@
+key: blocos-de-fila-CS-5
+status: complete
+diff: 43053e00..2f5a4af6
+criteria:
+  - id: AC1
+    text: >
+      `cepa run fila --block Z` sai diferente de 0 listando os blocos
+      declarados, e `cepa run --all --block A` sai diferente de 0 dizendo que
+      blocos sao de uma fila so, os dois sem reservar item nenhum.
+    altitude: cli
+    surface: >
+      launcher real `cepa run` (common/bin/cepa -> cepa-run) com
+      `fila --block Z` e com `--all --block A`; cepa-queue batch --block como
+      contrato interno.
+    test: >
+      tests/test_cepa_run_block.py::test_run_undeclared_block_is_refused_before_anything_runs
+      (parte 1);
+      tests/test_cepa_run_block.py::test_run_block_with_all_reserves_nothing
+      (parte 2); complementares
+      test_batch_undeclared_block_is_refused_listing_declared_blocks e
+      test_run_block_on_a_queue_without_blocks_is_refused
+    layer: cli (launcher `cepa run` em repo git temporario com claude falso, via_launcher=True)
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_run_block.py -> 99 checks "ok", 0 ocorrencias de
+      "fail", "all ok" (N>0). Parte 1: "cepa run fila --block Z sai diferente
+      de 0", "a recusa lista os blocos declarados" (A (primeiro), B
+      (segundo), Z), "nao chama a fila de 'not executable'", sem chamada ao
+      claude, nenhum item reservado (todos pending), sem branch until/*, sem
+      ledger. Parte 2: "--all --block sai 2", "belongs to one queue", e os
+      mesmos quatro checks de nada reservado. Tambem: fila sem `blocks:` e
+      `--block A,Z` recusados.
+    gap: >
+      Nenhum bloqueante. Notas: (a) a mensagem de --all diz "belongs to one
+      queue" em ingles, igual ao texto do criterio em sentido; (b) o teste de
+      --all nao lista a fila no caminho com --dry-run, so o caminho sem
+      --dry-run, que e o que reserva.
+report:
+  summary: >
+    Os dois comportamentos do criterio estao demonstrados na altitude cli,
+    pelo launcher real `cepa run`: --block Z sai nao-zero listando os blocos
+    declarados e --all --block A sai 2 dizendo que bloco e de uma fila so, ambos
+    sem chamar o claude, reservar item, criar branch ou ledger. Rodei o arquivo
+    de teste inteiro, verde.

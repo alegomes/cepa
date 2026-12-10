@@ -434,6 +434,13 @@ def test_batch_undeclared_block_is_refused_listing_declared_blocks():
         check("batch --block A,Z tambem sai 2 (sem rodar o A pela metade)",
               p.returncode == 2 and "Z" in p.stderr and "A (primeiro)" in p.stderr,
               f"rc={p.returncode} {p.stderr[-400:]}")
+        # a value with no id at all ("," splits into nothing) is refused too,
+        # quoting what was passed instead of an empty name
+        p, _ = _batch(root, "--block", ",")
+        check("batch --block , sai 2 citando o valor passado",
+              p.returncode == 2 and "does not declare block ','" in p.stderr
+              and "A (primeiro)" in p.stderr,
+              f"rc={p.returncode} {p.stderr[-400:]}")
 
 
 def test_run_undeclared_block_is_refused_before_anything_runs():
@@ -443,7 +450,7 @@ def test_run_undeclared_block_is_refused_before_anything_runs():
                                          "--no-verify", "--no-analysis"],
                              claude_body=DONE_IN_BLOCK_A)
         err = p.stderr
-        check("cepa run fila --block Z sai diferente de 0", p.returncode != 0,
+        check("cepa run fila --block Z sai 2 (uso invalido)", p.returncode == 2,
               f"rc={p.returncode} {(p.stdout + err)[-600:]}")
         check("...a recusa lista os blocos declarados",
               "A (primeiro)" in err and "B (segundo)" in err and "Z" in err,
@@ -460,7 +467,7 @@ def test_run_block_on_a_queue_without_blocks_is_refused():
                                          "--no-verify", "--no-analysis"],
                              claude_body=DONE_IN_BLOCK_A)
         err = p.stderr
-        check("fila sem blocos: --block A sai diferente de 0", p.returncode != 0,
+        check("fila sem blocos: --block A sai 2 (uso invalido)", p.returncode == 2,
               f"rc={p.returncode} {(p.stdout + err)[-600:]}")
         check("...e diz que a fila nao declara bloco nenhum",
               "declares no block" in err, err[-600:])
