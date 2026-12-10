@@ -62,6 +62,10 @@ blocks:                         # OPCIONAL. Agrupa os itens em blocos nomeados
                                 # as frentes. Ausente = a fila
                                 # se comporta como sempre. O bloco NÃO reordena:
                                 # a ordem da lista segue sendo a de execução.
+                                # Quem escreve: `cepa queue write --blocks F`
+                                # (/common:queue), que EXIGE a divisão a partir
+                                # de 10 itens abertos (ou `--no-blocks`); uma
+                                # reescrita sem `--blocks` mantém o que está aqui.
   - id: A                       # curto (letra); único na fila; é o que `block:` cita
     name: "o run perde tempo ou entrega errado"
                                 # nome curto do bloco

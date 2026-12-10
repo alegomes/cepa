@@ -234,8 +234,14 @@ Subcommands:
                   | --from-dropped FILA [--when YYYY-MM-DD]
                   [--source TEXTO] [--repo DIR]
                   [--on-missing refuse|keep|drop] [--dry-run]
+                  [--blocks ARQUIVO | --no-blocks]
       Writes the queue. Items come in as a JSON or YAML file (a list of
       objects) or through stdin with `-`.
+      With 10+ open items the queue needs a division: `--blocks FILE` (list of
+      {id, name, objective, items}) writes `blocks:` and `block:` on each item;
+      without it, 10+ open items are refused (exit 2) unless `--no-blocks`. A
+      rewrite without `--blocks` keeps the blocks on disk. The division is
+      printed after "gravado:".
       Exit 0 = written; 2 = invalid items; 3 = name collision; 4 = the file on
       disk has items the new list does not mention (see --on-missing).
       `--on-missing keep` puts those items at the end; with `--from-triage` it
@@ -818,7 +824,8 @@ def _read_demonstrates(plan):
     return plan.get(key) if key else None
 
 
-def serialize(name, source, items, when, demonstrates=None, key="queue"):
+def serialize(name, source, items, when, demonstrates=None, key="queue",
+              blocks=None):
     body = {
         "schema_version": SCHEMA_VERSION,
         "mode": MODE,
@@ -829,6 +836,9 @@ def serialize(name, source, items, when, demonstrates=None, key="queue"):
     # valid, and a `demonstrates: null` written by default would be noise.
     if demonstrates:
         body["demonstrates"] = demonstrates
+    if blocks:
+        body["blocks"] = [{"id": b["id"], "name": b["name"],
+                           "objective": b["objective"]} for b in blocks]
     body["items"] = items
     dump = yaml.dump(body, allow_unicode=True, sort_keys=False,
                      default_flow_style=False, width=78)
@@ -6200,6 +6210,124 @@ def items_from_dropped(root, old_name, target_name, when):
     return items, source, None
 
 
+BLOCKS_MIN_OPEN = 10
+
+BLOCKS_FORMAT = (
+    '[{"id": "A", "name": "nome curto", "objective": "o que o bloco entrega", '
+    '"items": ["CS-1", "CS-2"]}, ...]')
+
+
+def load_blocks_file(origin):
+    """The division a `write --blocks FILE` brings: JSON or YAML, a list of
+    {id, name, objective, items}. Returns (blocks, error)."""
+    try:
+        raw = Path(origin).read_text(encoding="utf-8")
+    except OSError as e:
+        return None, f"não deu para ler {origin}: {e}"
+    if not raw.strip():
+        return None, f"{origin} veio vazio"
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        try:
+            data = yaml.safe_load(raw)
+        except yaml.YAMLError as e:
+            return None, f"{origin} não é JSON nem YAML válido ({e})"
+    if isinstance(data, dict) and "blocks" in data:
+        data = data["blocks"]
+    if not isinstance(data, list) or not data:
+        return None, (f"{origin} tem que trazer uma LISTA não vazia de blocos "
+                      f"({BLOCKS_FORMAT})")
+    for i, b in enumerate(data, 1):
+        if not isinstance(b, dict):
+            return None, f"bloco {i} de {origin} não é um objeto: {BLOCKS_FORMAT}"
+        if not isinstance(b.get("items"), list) or not b["items"]:
+            return None, (f"bloco {i} ({b.get('id')}) de {origin} sem `items` "
+                          "(lista não vazia de ids de itens)")
+    return data, None
+
+
+def resolve_blocks(merged, old_blocks, blocks_file, no_blocks):
+    """(blocks, items, error): the final division of a write. `items` come back
+    with `block:` set or cleared. The writer never reorders."""
+    open_ids = [str(it["id"]) for it in merged if it.get("status") not in CLOSED]
+    n_open = len(open_ids)
+    if blocks_file:
+        blocks, err = load_blocks_file(blocks_file)
+        if err:
+            return None, None, err
+        if n_open < BLOCKS_MIN_OPEN:
+            return None, None, (
+                f"blocos só a partir de {BLOCKS_MIN_OPEN} itens abertos; esta "
+                f"fila tem {n_open}. Escreva sem --blocks")
+        existing = {str(it["id"]) for it in merged}
+        owner, unknown, twice = {}, [], []
+        for b in blocks:
+            for ident in b["items"]:
+                ident = str(ident)
+                if ident not in existing:
+                    unknown.append(f"{ident} (bloco {b.get('id')})")
+                elif ident in owner:
+                    twice.append(f"{ident} (blocos {owner[ident]} e {b.get('id')})")
+                else:
+                    owner[ident] = b.get("id")
+        if unknown:
+            return None, None, ("ids nos blocos que não existem na fila final: "
+                                + ", ".join(unknown))
+        if twice:
+            return None, None, ("item em dois blocos: " + ", ".join(twice))
+        left = [i for i in open_ids if i not in owner]
+        if left:
+            return None, None, (
+                f"{len(left)} item(ns) aberto(s) fora de qualquer bloco: "
+                f"{', '.join(left)}. Todo item aberto precisa de um bloco")
+        items = []
+        for it in merged:
+            it = dict(it)
+            it.pop("block", None)
+            if str(it["id"]) in owner:
+                it["block"] = owner[str(it["id"])]
+            items.append(it)
+        gaps = validate_blocks({"blocks": blocks, "items": items})
+        if gaps:
+            return None, None, ("a divisão em blocos é inválida (o bloco tem "
+                                "que ser uma fatia contígua da ordem; o "
+                                "escritor não reordena):\n  - "
+                                + "\n  - ".join(gaps))
+        return blocks, items, None
+    if no_blocks:
+        items = [{k: v for k, v in it.items() if k != "block"} for it in merged]
+        return None, items, None
+    if isinstance(old_blocks, list) and old_blocks:
+        gaps = validate_blocks({"blocks": old_blocks, "items": merged})
+        if gaps:
+            return None, None, ("os blocos do disco não combinam com a fila "
+                                "reescrita:\n  - " + "\n  - ".join(gaps))
+        return old_blocks, merged, None
+    if n_open >= BLOCKS_MIN_OPEN:
+        return None, None, (
+            f"esta fila tem {n_open} itens abertos (limite {BLOCKS_MIN_OPEN}) "
+            "e nenhum bloco. Proponha uma divisão em blocos contíguos com "
+            f"--blocks <arquivo> (formato: {BLOCKS_FORMAT}), ou passe "
+            "--no-blocks se o dono decidiu não dividir")
+    return None, merged, None
+
+
+def print_block_division(blocks, items):
+    by_block = {}
+    for it in items:
+        if it.get("block") is not None:
+            by_block.setdefault(it["block"], []).append(str(it["id"]))
+    print(f"  {len(blocks)} bloco(s):")
+    for b in blocks:
+        print(f"  {b['id']} · {b['name']} · {b['objective']}")
+        print(f"    itens: {', '.join(by_block.get(b['id'], [])) or '(nenhum)'}")
+    loose = [str(it["id"]) for it in items
+             if it.get("status") not in CLOSED and it.get("block") is None]
+    if loose:
+        print(f"  {len(loose)} item(ns) aberto(s) sem bloco: {', '.join(loose)}")
+
+
 def cmd_write(root, a):
     spec_of_queue = False  # --from-spec names the very spec of the archived queue
     rs, error = plan_restore(root, a.name)
@@ -6280,6 +6408,7 @@ def cmd_write(root, a):
 
     target = queue_path(root, a.name)
     old_items, old_source, old_demonstrates, old_key = [], None, None, None
+    old_blocks = None
     if target.is_file() or rs:
         # an archived queue is read from the archive, exactly as if active;
         # it only leaves there after the last refusal
@@ -6295,6 +6424,7 @@ def cmd_write(root, a):
                   file=sys.stderr)
             return 3
         old_items = plan.get("items") or []
+        old_blocks = plan.get("blocks")
         # the legacy queue keeps the key it has until it migrates
         old_key = "queue" if "queue" in plan else "program"
         old_source = plan.get("source")
@@ -6383,6 +6513,12 @@ def cmd_write(root, a):
               f"não estão na triagem e ficaram depois da ordem dela: "
               f"{', '.join(pushed_back)}", file=sys.stderr)
 
+    blocks, merged, error = resolve_blocks(merged, old_blocks, a.blocks,
+                                           a.no_blocks)
+    if error:
+        print(f"recusa: {error}. Nada foi gravado.", file=sys.stderr)
+        return 2
+
     if rs and not a.dry_run:
         # every refusal is behind us: only now does the queue leave the archive
         try:
@@ -6411,7 +6547,7 @@ def cmd_write(root, a):
         # where it is decided; in the other sources it comes from disk, untouched.
         text = serialize(a.name, source, merged, a.when or "(data não informada)",
                           epic_demonstrates if a.from_epic else old_demonstrates,
-                          key=old_key or "queue")
+                          key=old_key or "queue", blocks=blocks)
 
         if a.dry_run:
             if rs:
@@ -6436,6 +6572,11 @@ def cmd_write(root, a):
 
     print(f"gravado: {target}")
     print(f"  {len(merged)} itens · fonte: {source}")
+    if blocks:
+        print_block_division(blocks, merged)
+    elif a.no_blocks:
+        print("  sem blocos: --no-blocks, a fila foi gravada sem divisão "
+              "(os blocos que existiam no disco foram removidos)")
     if reused:
         print(f"  {len(reused)} item(ns) já existiam — status e "
               f"human_pending preservados do disco: {', '.join(reused)}")
@@ -8757,6 +8898,16 @@ def main(argv=None):
     w.add_argument("--on-missing", choices=("refuse", "keep", "drop"),
                    default="refuse",
                    help="what to do with an on-disk item the new list does not mention")
+    w.add_argument("--blocks", metavar="FILE",
+                   help="JSON/YAML list of blocks {id, name, objective, items: "
+                        "[item ids]}; written as `blocks:` and `block:` on each "
+                        "item. Every open item needs a block, each block is a "
+                        "contiguous slice of the order, and only queues with 10+ "
+                        "open items take blocks")
+    w.add_argument("--no-blocks", action="store_true", dest="no_blocks",
+                   help="write without blocks (required to write 10+ open items "
+                        "with no division, only when the owner decided not to "
+                        "divide; drops the blocks on disk)")
     w.add_argument("--dry-run", action="store_true",
                    help="prints the file that would be written, without writing")
 
@@ -8796,6 +8947,9 @@ def main(argv=None):
             except ValueError:
                 ap.error(f"--when {a.when!r} com --from-dropped precisa ser "
                          "uma data YYYY-MM-DD — nada foi gravado")
+    if a.cmd == "write" and a.blocks and a.no_blocks:
+        ap.error("--blocks e --no-blocks se excluem: escolha uma — nada foi "
+                 "gravado")
     if a.cmd == "write" and bool(a.from_epic) != (a.cycle is not None):
         ap.error("--from-epic e --cycle andam juntos: o Epic tem vários ciclos "
                  "e a fila é de um só")

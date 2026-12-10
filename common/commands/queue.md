@@ -356,6 +356,14 @@ item, `why` on one line — plus what the queue on disk already had, if it is a
 rewrite. **One closed question** ("write it like this?"), not an item-by-item
 review. Ask it in Brazilian Portuguese (pt-BR).
 
+**With 10 or more open items, propose a division into blocks** and show it in
+the same dry-run confirmation. A block is a contiguous slice of the order (the
+writer never reorders), with a short id (letters A, B, ...), a name and an
+objective, derived from the source: spec sections, the themes of the criteria,
+the Epic cycle. Every open item belongs to exactly one block. Do not invent a
+theme the source does not show; if the source gives no grouping, say so and
+propose the plainest cut. With fewer than 10 open items, no blocks.
+
 ### 4. Write
 
 ```
@@ -373,6 +381,24 @@ agente, aceita pelo dono em <date>"; the old queue is left untouched. It is
 the command `cepa queue propose` prints for its "rever os itens descartados"
 option, and it also reads the source queue from `_archive/` when it is no
 longer live.
+
+**Blocks.** With 10+ open items, also pass the division the owner confirmed,
+as a JSON (or YAML) file:
+
+```
+--blocks <blocks.json>
+# [{"id": "A", "name": "short name", "objective": "what the block delivers",
+#   "items": ["CS-1", "CS-2", "CS-3"]}, {"id": "B", ...}]
+```
+
+It works with every source. The writer puts `blocks:` (id, name, objective) in
+the header and `block:` on each listed item. This is not prose-only: the writer
+**refuses** (exit 2, nothing written) a queue with 10+ open items and no
+division, an open item outside every block, an item in two blocks, an unknown
+id, a block that is not a contiguous slice of the order, and `--blocks` on a
+queue with fewer than 10 open items. Pass `--no-blocks` only when the owner
+said not to divide. A rewrite without `--blocks` keeps the `blocks:` already on
+disk, with each item's `block:`.
 
 Write the items into a temporary JSON file (or send them via stdin with `-`).
 The script:
@@ -406,6 +432,12 @@ its English rendering:
 ```
 Queue written: <main-root>/.claude/queues/cepa/queue.yaml
   7 items · source: docs/spec/planejador-de-lotes.md (7 success criteria)
+  (with 10+ open items, the division, as the writer prints it:)
+  2 block(s):
+  A · <name> · <objective>
+    items: CS-1, CS-2, CS-3, CS-4, CS-5
+  B · <name> · <objective>
+    items: CS-6, CS-7, CS-8, CS-9, CS-10
 
 Order inherited from the specification's text. Nobody prioritized the criteria
 among themselves — if the order matters, now is the time to say so.
