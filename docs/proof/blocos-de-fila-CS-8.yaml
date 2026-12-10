@@ -1,0 +1,60 @@
+schema_version: 2
+card: blocos-de-fila-CS-8
+verdict: unproven
+reviewed_at: 2026-12-10T03:00:00-03:00
+base_commit: 30a62ba5
+head_commit: 813a6914
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (new cmd_move: id/declared-block refusals, same-block no-op, end-of-block placement, validate gate, write + commit; helpers block_declaration_refusal and end_of_block_position shared with cmd_add; argparse 'move', dispatch, help group)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_queue_move_block.py and tests/test_queue_add_block.py run the real common/bin/cepa-queue as a subprocess; nothing is substituted. 20 perturbations applied one at a time in a throwaway detached worktree (/tmp, removed afterwards) at 813a6914, each reverted with git checkout before the next. Only the two covering test files were run. Mutation tool n/a (Python CLI)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "GREEN first at 813a6914: python3 tests/test_queue_move_block.py -> 'tudo verde'; python3 tests/test_queue_add_block.py -> 'tudo verde'"
+        - "RED: unknown id exit 2 -> 1 -> 1 FAIL ('id desconhecido: exit 2')"
+        - "RED: undeclared block exit 2 -> 1 (cmd_move) -> 1 FAIL ('--block Z: exit 2')"
+        - "RED: same-block no-op disabled -> 1 FAIL ('mesmo bloco: nada gravado')"
+        - "RED: same-block exit 0 -> 1 -> 1 FAIL ('mesmo bloco: exit 0')"
+        - "RED: item not removed before reinsert (rest = list(items)) -> 11 FAIL"
+        - "RED: position computed on items instead of rest -> 1 FAIL"
+        - "RED: moved item does not get the new block -> 8 FAIL"
+        - "RED: write_body skipped -> 7 FAIL"
+        - "RED: final return 0 -> 1 -> 4 FAIL"
+        - "RED: end_of_block_position uses first item of block instead of last -> 2 FAIL move, 1 FAIL add"
+        - "RED: end_of_block_position empty block -> 0 instead of len(items) -> 1 FAIL move, 1 FAIL add"
+        - "RED: dispatch 'move' broken -> 16 FAIL"
+        - "RED (add test): 'if not declared' guard disabled in shared helper -> move test green, add test 1 FAIL (covered only through cmd_add)"
+        - "SURVIVED: validate gap exit 2 -> 1 in cmd_move (tests/test_queue_move_block.py 'tudo verde'); no test builds a queue where the post-move plan has gaps, so the branch is unexercised"
+        - "SURVIVED: --no-commit ignored (close_write always commits) -> both files green; every move test passes --no-commit, so the default commit-only-the-queue behavior is not asserted"
+        - "SURVIVED: missing queue, exit 2 -> 0 (cmd_move 'if rc == 2: return rc') -> green; no move test targets a nonexistent queue"
+        - "SURVIVED: queue is not a queue mode, exit 3 -> 0 -> green; no move test targets a non-queue plan"
+        - "SURVIVED: success message 'posição {pos + 1} de' -> '{pos}' -> green; message text not asserted (also changes cmd_add's identical text)"
+        - "SURVIVED: 'if block not in declared' guard disabled -> both files green; equivalent, validate_plan refuses the unknown block with exit 2 and nothing written (same as CS-7)"
+        - "SURVIVED: argparse --block required=True -> required=False -> green; without --block the helper still refuses with exit 2, only the message differs"
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-queue: cmd_move validate-gap branch (return 2 after 'lacuna(s) no resultado')"
+      - "common/bin/cepa-queue: cmd_move commit step with --no-commit absent (close_write called with commit=True)"
+      - "common/bin/cepa-queue: cmd_move 'if rc == 2' (queue file missing) and 'if rc' (not a queue, exit 3) branches"
+      - "common/bin/cepa-queue: cmd_move success message line"
+    waivers: []
+    run: "perturbations P8, P10, P12, P13, P16 left both covering test files green (python3 tests/test_queue_move_block.py and tests/test_queue_add_block.py -> 'tudo verde'), so those hunks are not reached by any assertion"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds one flag whose value is only compared against the queue's declared blocks, never parsed or executed, and an id looked up in the queue; refusals are exercised by the tests. No new parsing of outside input."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "Core behavior is load-bearing (13 of 20 perturbations RED, including placement, block assignment, write, no-op and the exit 2 refusals asserted exactly). But 5 changed hunks of cmd_move survive: the default commit step (tests always pass --no-commit), exit 2 for a missing queue, exit 3 for a non-queue plan, exit 2 on validate gaps (1 vs 2), and the success message. Round 2 should add tests that assert them, mirroring what CS-7 round 2 did. Two further survivors are equivalent or cosmetic (block-not-in-declared guard redundant with validate_plan; argparse required only changes the message). UNPROVEN."
