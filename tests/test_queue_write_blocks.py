@@ -377,6 +377,51 @@ def test_prompt_contract(base):
         check(f"queue.md diz: {frag}", frag in low)
 
 
+def test_no_blocks_note_edges(base):
+    note = "escrita sem blocos (--no-blocks) com"
+    d = git_repo(base, "borda10")
+    make_spec(d, 10)
+    r = write(d, "--no-blocks")
+    check("nota: exatamente 10 abertos tem a nota (10)",
+          r.returncode == 0 and f"{note} 10 itens abertos" in load(d)["source"],
+          load(d).get("source"))
+
+    d = seed(base, "semflag")
+    r = write_items(d)
+    check("nota: 12 abertos SEM --no-blocks (blocos do disco): exit 0",
+          r.returncode == 0, r.stderr)
+    check("nota: sem --no-blocks não há nota",
+          "escrita sem blocos" not in load(d)["source"], load(d)["source"])
+
+    d = git_repo(base, "duas")
+    put_items(d, items12(12))
+    check("nota: 1ª escrita --no-blocks",
+          write_items(d, "--no-blocks").returncode == 0)
+    put_items(d, items12(11))
+    r = write_items(d, "--no-blocks", "--on-missing", "drop")
+    src = load(d)["source"]
+    check("nota: 2ª escrita exit 0", r.returncode == 0, r.stderr)
+    check("nota: exatamente uma nota", src.count("escrita sem blocos") == 1, src)
+    check("nota: com a contagem mais recente (11, não 12)",
+          f"{note} 11 itens abertos" in src and "com 12 itens" not in src, src)
+
+    d = git_repo(base, "fechados")
+    put_items(d, items12(14))
+    check("nota: 14 abertos --no-blocks",
+          write_items(d, "--no-blocks").returncode == 0)
+
+    def close_two(plan):
+        plan["items"][0]["status"] = "done"
+        plan["items"][1]["status"] = "dropped"
+    edit_disk(d, close_two)
+    r = write_items(d, "--no-blocks")
+    src = load(d)["source"]
+    check("nota: com fechados exit 0", r.returncode == 0, r.stderr)
+    check("nota: conta só os abertos (12 de 14, com 1 done e 1 dropped)",
+          f"{note} 12 itens abertos" in src and "com 14 itens" not in src
+          and "com 13 itens" not in src, src)
+
+
 def test_items_source(base):
     d = git_repo(base, "items")
     items = [{"id": f"i{n}", "title": f"t{n}", "why": f"w{n}", "human_pending": None}
@@ -400,7 +445,7 @@ def main():
                   test_nine, test_refusals, test_rewrite, test_new_open_item_warns, test_disk_blocks_do_not_fit,
                   test_warning_counts_only_open, test_blocks_clears_stale_block,
                   test_empty_block_and_dict_form, test_no_blocks_source,
-                  test_prompt_contract,
+                  test_prompt_contract, test_no_blocks_note_edges,
                   test_items_source):
             print(t.__name__)
             t(base)
