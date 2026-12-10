@@ -1,0 +1,38 @@
+key: blocos-de-fila-CS-2
+status: complete
+diff: 4eeb5212..2193b9c6
+criteria:
+  - id: AC1
+    text: >
+      `cepa run <fila> --block A` runs only the items of block A, in queue
+      order, and stops when A has no runnable item. Red test: queue with A (2
+      ready items) and B (1 ready item), `cepa run fila --block A --to-the-end`
+      with the test executor dispatches exactly A's 2 items and ends without
+      touching B's; before, `--block` was an unknown argument and exit 2.
+    altitude: cli
+    surface: >
+      `cepa run <queue> --block A --to-the-end` (exit code, claude call count,
+      item states in queue.yaml, end-of-block in output), via the `cepa`
+      launcher and common/bin/cepa-run -> cepa-queue batch --block
+    test: tests/test_cepa_run_block.py
+    layer: cli (real CLI in a temp git repo with a fake claude)
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_run_block.py -> 12 checks "ok", "all ok" (N=12
+      > 0). Covers: --block A --to-the-end exit 0; a1 and a2 done; b1 still
+      pending; exactly 2 claude calls; output says end-of-block; --block B
+      skips the earlier A item (b1,b2 done, a1 pending, 2 calls); batch
+      --block B lists only b1,b2 and stops with end-of-block + reason_pt;
+      without --block the batch includes a1.
+    gap: >
+      Minor, not blocking: "Decided without asking" says --block combines with
+      --for/--until (whichever comes first ends the run). The tests only use
+      --to-the-end; combination is structural (--block is outside the
+      mutually exclusive window group in argparse) but not exercised with
+      --for/--until. The --all guard (exit 2) is untested here (CS-5 owns the
+      full refusal).
+report:
+  summary: >
+    The criterion is demonstrated at the cli altitude by a green run of 12
+    checks against the real CLI, including the exact red scenario (A with 2
+    items, B with 1, only A dispatched, B untouched).

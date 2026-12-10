@@ -1,0 +1,48 @@
+schema_version: 2
+card: blocos-de-fila-CS-4
+verdict: proven
+reviewed_at: 2026-12-09T23:30:00-03:00
+base_commit: 7d5b28e1
+head_commit: 7fba5fca
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (block_ids, build_batch filter and end-of-block detail, cmd_queue block_reports/block_report)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (_main panel 2a loop over block_reports, fallback text)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_cepa_run_block.py runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake. Second round (7fba5fca): S1 and S2 of the first round got assertions, S3 (unreachable fallback default) was removed, the line is back to the CS-3 form. Perturbations ran in throwaway detached worktrees under /tmp at 7fba5fca, removed afterwards."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 7fba5fca: python3 tests/test_cepa_run_block.py -> 'all ok'"
+        - "RED (re-run at 7fba5fca): P1 block_ids no comma split (cepa-queue:1551) -> 18 FAIL"
+        - "RED: P2 filter keeps only first block (cepa-queue:1648 'blocks[:1]') -> 8 FAIL"
+        - "RED: P4 reports in argument order (cepa-queue:1818 'order = list(named)') -> 1 FAIL"
+        - "RED: P6 single block_report dropped for one block (cepa-queue:1821 'if False') -> 11 FAIL"
+        - "RED: P7 panel 2a only first block (cepa-run:10831 'breps[:1]') -> 2 FAIL"
+        - "RED: P8 no block_reports read (cepa-run:10830 'breps = []') -> 6 FAIL"
+        - "RED: S1 declared block with no item gets no report (cepa-queue:1818 -> 'pass') -> 1 FAIL 'C, declarado e sem item, tem relatorio 0/0 depois do A' (survived in round 1)"
+        - "RED: S2 plural stop detail replaced by 'XX' (cepa-queue:1717) -> 3 FAIL 'o detalhe da parada nomeia os dois blocos, no plural' (survived in round 1)"
+        - "RED: unreadable-state cause replaced by a constant (cepa-run:10845 '({berr})' -> '(unknown)') -> 1 FAIL"
+        - "CARRIED OVER from round 1 at 0d00d6d7 (lines unchanged): P3 filter inverted (cepa-queue:1648) -> 26 FAIL; P5 reports in reverse-sorted order (cepa-queue:1818) -> 4 FAIL"
+        - "S3 (default text of the panel fallback) no longer exists: the line was removed as unreachable"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk (block_ids, filter, stop detail, report order, empty declared block report, singular report, panel loop, fallback cause) was broken and turned python3 tests/test_cepa_run_block.py RED"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only widens an already validated --block argument to a comma list and reads it back; it parses no new input from outside and the full refusal of unknown blocks is CS-5"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; new tests at 0d00d6d7 against cepa-queue and cepa-run at base 7d5b28e1 -> 15 FAIL, RED"
+routing_reason: "Every perturbation of a changed behavior line goes RED against the real-CLI test, including the two round-1 survivors (S1, S2) now asserted; the third (S3) was removed as unreachable. The tests are RED at base (15 FAIL). P3 and P5 are carried over from round 1 on lines untouched since."

@@ -31,6 +31,10 @@ status, does not call Jira. To reconcile with the board, `/common:next --sync`.
    exits with code 2 and lists the names: show the list and ask for the name,
    do not pick one.
 
+   A queue that declares `blocks:` comes out grouped by block instead (a header
+   `A · name · done/total` per block, then the items with no block under
+   "sem bloco"), each item carrying its status.
+
 2. Show the output **in full**, inside a code block. It already
    comes out in Brazilian Portuguese (pt-BR), grouped and in the recorded
    order. Do not summarize, do not reorder and do not pick "the most relevant":

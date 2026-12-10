@@ -1,0 +1,43 @@
+schema_version: 2
+card: blocos-de-fila-CS-8
+verdict: proven
+reviewed_at: 2026-12-10T05:00:00-03:00
+base_commit: 30a62ba5
+head_commit: 5114d97b
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (new cmd_move: id/declared-block refusals, same-block no-op, end-of-block placement, validate gate, write + commit; helpers block_declaration_refusal and end_of_block_position shared with cmd_add; argparse 'move', dispatch, help group)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_queue_move_block.py and tests/test_queue_add_block.py run the real common/bin/cepa-queue as a subprocess; nothing is substituted. Round 1 (813a6914): 20 perturbations, 13 RED, 5 real survivors plus 2 equivalent/cosmetic. Round 2 (497eba70, tests only): the 5 survivors closed; the perturbation of the commit flag in the other direction (--no-commit ignored) survived. Round 3 (5114d97b) changed only tests/test_queue_move_block.py (git diff 497eba70 5114d97b -- common/bin is empty, and common/bin is identical to 813a6914): that survivor plus 4 spot-checks re-run in a throwaway detached worktree under /tmp, removed afterwards. Mutation tool n/a (Python CLI), perturbation only."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 5114d97b: python3 tests/test_queue_move_block.py -> 'tudo verde'; python3 tests/test_queue_add_block.py -> 'tudo verde'"
+        - "RED (round-2 survivor): --no-commit ignored (close_write commit flag 'not getattr(a, \"no_commit\", False)' -> True) -> 2 FAIL ('--no-commit: HEAD não mudou', '--no-commit: queue.yaml aparece modificado')"
+        - "RED (spot-check): default commit never runs (flag -> False) -> 4 FAIL"
+        - "RED (spot-check): validate-gap exit 2 -> 1 -> 1 FAIL"
+        - "RED (spot-check): write_body skipped -> 11 FAIL"
+        - "RED (spot-check): not-a-queue plan exit 3 -> 0 -> 1 FAIL"
+        - "Round 2 at 497eba70 (production unchanged): missing queue exit 2 -> 0, not-a-queue exit 3 -> 0, validate-gap exit 2 -> 1, 'posição {pos + 1}' -> '{pos}', default commit disabled all RED; spot-checks unknown id exit 2 -> 1, undeclared block exit 2 -> 1, item not removed before reinsert, write skipped, final return 0 -> 1, first-vs-last item in end_of_block_position, same-block no-op disabled all RED."
+        - "Round 1 at 813a6914: dispatch broken (16 FAIL), position on items instead of rest, moved item without new block, same-block exit 0 -> 1, empty block position 0 -> RED. Equivalent/cosmetic, unchanged: 'if block not in declared' guard disabled stays green (validate_plan refuses the unknown block with exit 2, nothing written); argparse --block required=True -> False stays green (the helper still refuses with exit 2, only the message differs)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of cmd_move and its shared helpers was broken at 813a6914, 497eba70 or 5114d97b and turned python3 tests/test_queue_move_block.py (or test_queue_add_block.py for the shared helper guards) RED; production code identical across the three commits. Exceptions are the two equivalent/cosmetic perturbations listed above."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds one flag whose value is only compared against the queue's declared blocks, never parsed or executed, and an id looked up in the queue; refusals are exercised by the tests. No new parsing of outside input."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "Round 3 closes the last survivor: forcing a commit even with --no-commit now turns test_no_commit_flag RED (HEAD changed, queue no longer left modified), with both test files GREEN unperturbed at 5114d97b and four spot-checks of earlier RED perturbations staying RED. Together with rounds 1 and 2 every changed behavior hunk of cmd_move is load-bearing at the real-CLI surface; the only two perturbations still green are equivalent (guard redundant with validate_plan) or cosmetic (argparse required changes only the error message). PROVEN."

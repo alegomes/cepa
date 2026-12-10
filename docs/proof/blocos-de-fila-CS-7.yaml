@@ -1,0 +1,45 @@
+schema_version: 2
+card: blocos-de-fila-CS-7
+verdict: proven
+reviewed_at: 2026-12-10T12:30:00-03:00
+base_commit: d18e9aeb
+head_commit: a98ba126
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (cmd_add --block: declared-block guards, position after the block's last item, --before same-block check, new['block'], argparse --block, help text)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_queue_add_block.py runs the real common/bin/cepa-queue as a subprocess; nothing is substituted. Round 1 (ed3b3178) applied 15 perturbations in a throwaway detached worktree: 10 RED, 4 real survivors (three refusal exit codes 2->1 asserted only as != 0, and the 'não tem bloco' message) plus 1 equivalent. Round 2 (a98ba126) changed only tests/test_queue_add_block.py (git diff ed3b3178 a98ba126 -- common/bin is empty); the 4 survivors were re-run at a98ba126 plus 4 spot-checks of earlier RED ones, in a throwaway detached worktree under /tmp, removed afterwards. Mutation tool n/a (Python CLI), perturbation only."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at a98ba126: python3 tests/test_queue_add_block.py -> 'tudo verde', 0 FAIL"
+        - "RED (round-1 survivor): undeclared block exit 2 -> 1 -> 1 FAIL"
+        - "RED (round-1 survivor): queue without blocks exit 2 -> 1 -> 1 FAIL"
+        - "RED (round-1 survivor): --before outside the block exit 2 -> 1 -> 2 FAIL"
+        - "RED (round-1 survivor): --before target without block message ('não tem bloco' -> 'x') -> 1 FAIL"
+        - "RED (spot-check): position 'last[-1] + 1' -> 'last[-1]' -> 1 FAIL"
+        - "RED (spot-check): new item no longer gets 'block:' -> 3 FAIL"
+        - "RED (spot-check): cross-block --before check disabled -> 4 FAIL"
+        - "RED (spot-check): empty block goes to position 0 -> 2 FAIL"
+        - "Round 1 at ed3b3178 (production unchanged): 'if not declared' guard, first-vs-last item, block match inverted, check inverted, argparse dest, declared list omitted perturbations were all RED. The 'if block not in declared' guard disabled is equivalent (validate_plan refuses with exit 2, nothing written, lists declared blocks)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of cmd_add --block was broken at ed3b3178 or a98ba126 and turned python3 tests/test_queue_add_block.py RED (only exception: the equivalent 'block not in declared' guard, redundant with validate_plan); production code identical between the two commits"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds one flag whose value is only compared against the queue's declared blocks, never parsed or executed; refusals are exercised by the tests. No new parsing of outside input."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "Round 2 closes the four round-1 survivors: the three refusal exit codes are now asserted == 2 and the 'não tem bloco' message is asserted; each perturbation turns the real-CLI test RED, with the test GREEN unperturbed at a98ba126. Four spot-checks of earlier RED perturbations stay RED. PROVEN."

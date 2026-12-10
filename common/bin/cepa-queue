@@ -175,7 +175,7 @@ Subcommands:
       review.
 
   cepa-queue add <nome> <id> --title T [--why W] [--before <id>]
-                [--blocked-by id1,id2] [--repo DIR]
+                [--blocked-by id1,id2] [--block B] [--repo DIR]
       A1 of "Fila única" (BACKLOG.md): appends ONE item to a queue that already
       exists, without rewriting the others — unlike `write`, which replaces the
       whole list. It is what `/board-flow:capture`, `cepa-feedback triage` (when
@@ -187,6 +187,11 @@ Subcommands:
       With `--before`, `--why` is MANDATORY — a position chosen without the
       reason it comes before the others is exactly what the queue exists to
       prevent.
+      With `--block B` (a block declared in `blocks:`), the item gets
+      `block: B` and enters right after the last item of B (at the end of the
+      queue when B has no item yet); `--before` then has to name an item of
+      B, otherwise it is refused (exit 2) — the block groups, and an item of B
+      before an item of another block would split it.
       Exit 2 = missing queue, `--before` or `--blocked-by` pointing to an id
       that is not in this queue, or the result does not pass
       `validate_plan`; 3 = waves plan; 4 = id already exists (the message
@@ -619,6 +624,71 @@ def find_cycles(graph):
     return cycles
 
 
+def validate_blocks(plan):
+    """Gaps of `blocks:` (header) and `block:` (item). Empty = valid.
+
+    Optional on both sides: a queue without `blocks:` and without `block:` has
+    nothing to check. The block groups, it does not reorder, so contiguity only
+    counts among items that HAVE a block; an item without one sits anywhere.
+    """
+    gaps = []
+    blocks = plan.get("blocks")
+    declared = []
+    if blocks is not None:
+        if not isinstance(blocks, list):
+            gaps.append("`blocks` tem que ser lista de blocos com `id`, `name` "
+                        f"e `objective` (veio {type(blocks).__name__})")
+        else:
+            for i, b in enumerate(blocks, 1):
+                if not isinstance(b, dict):
+                    gaps.append(f"bloco {i}: não é um objeto com campos, e sim "
+                                f"{type(b).__name__}")
+                    continue
+                bid = b.get("id")
+                where = f"bloco {i} ({bid})" if bid else f"bloco {i}"
+                for key in ("id", "name", "objective"):
+                    v = b.get(key)
+                    if not isinstance(v, str) or not v.strip():
+                        gaps.append(f"{where}: sem `{key}` (texto não vazio) — "
+                                    "o bloco precisa de id para o item apontar, "
+                                    "e de nome e objetivo para quem lê a fila "
+                                    "saber por que aquele grupo existe")
+                if isinstance(bid, str) and bid.strip():
+                    if bid in declared:
+                        gaps.append(f"{where}: `id` de bloco repetido — o "
+                                    "`block:` dos itens passa a apontar para "
+                                    "dois blocos")
+                    else:
+                        declared.append(bid)
+
+    items = plan.get("items")
+    if not isinstance(items, list):
+        return gaps
+    current, closed_by, run_first = None, {}, None
+    for it in items:
+        if not isinstance(it, dict) or it.get("block") is None:
+            continue
+        ident = str(it.get("id") or "?")
+        blk = it.get("block")
+        if not isinstance(blk, str) or blk not in declared:
+            lista = ", ".join(declared) if declared else "nenhum (a fila não tem `blocks:`)"
+            gaps.append(f"item {ident}: `block` aponta para '{blk}', que não "
+                        f"está declarado em `blocks:` — blocos declarados: "
+                        f"{lista}")
+            continue
+        if blk != current:
+            if current is not None:
+                closed_by.setdefault(current, ident)
+            if blk in closed_by:
+                gaps.append(f"item {ident}: o bloco '{blk}' está intercalado — "
+                            f"o item {closed_by[blk]} (outro bloco) fica entre "
+                            f"itens do '{blk}'. Os itens de um bloco têm que "
+                            "ser vizinhos na lista; o bloco agrupa e não "
+                            "reordena")
+            current = blk
+    return gaps
+
+
 def validate_plan(plan):
     """Gaps of a whole plan (header + items)."""
     gaps = []
@@ -649,6 +719,7 @@ def validate_plan(plan):
                           "estiver no cabeçalho tem que ser uma frase dizendo "
                           "o que a fila demonstra quando acaba")
     gaps.extend(validate_items(plan.get("items")))
+    gaps.extend(validate_blocks(plan))
     return gaps
 
 
@@ -1474,8 +1545,29 @@ def reason_pt(value):
     return REASON_PT.get(reason_alias(value), value)
 
 
-def build_batch(items, max_items, reservation_state=reservation_of):
+def block_ids(block):
+    """The block ids of a `--block` value, as a list: "A" -> ["A"], "A,B" -> ["A", "B"]
+    (CS-4 of docs/spec/blocos-de-fila.md; blanks around the commas are ignored).
+    None -> None, meaning "no block cut"."""
+    if block is None:
+        return None
+    if isinstance(block, (list, tuple, set)):
+        return [str(b) for b in block]
+    return [b.strip() for b in str(block).split(",") if b.strip()]
+
+
+def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     """(batch, stop, warnings, deferred) — what runs now, IN QUEUE ORDER.
+
+    `block` (a block id, a comma list "A,B", a list of ids, or None) restricts the
+    candidates to the items whose `block:` is one of those ids
+    (docs/spec/blocos-de-fila.md, CS-2 and CS-4). With several blocks the order is
+    still the queue's, never the order they were named in: the block groups, it
+    does not reorder. Items of other
+    blocks, or with no block, are not candidates and are not deferred either, they
+    are just outside the cut. When the walk ends with nothing left in the block the
+    stop is `end-of-block` instead of `end-of-queue`. A `blocked_by` that points
+    outside the block still counts as open, as in the whole queue.
 
     `stop["reason"]` and each `deferred[]["reason"]` carry the ENGLISH value
     (end-of-queue, cap, blocked / reserved, depends-on-deferred, blocked-before,
@@ -1536,6 +1628,7 @@ def build_batch(items, max_items, reservation_state=reservation_of):
     dropped_ids = {str(it.get("id")) for it in items
                 if isinstance(it, dict) and status_of(it) == "dropped"}
     deferred_ids = set()
+    blocks = block_ids(block)
 
     def defer(ident, it, reason, detail):
         deferred_ids.add(ident)
@@ -1556,6 +1649,8 @@ def build_batch(items, max_items, reservation_state=reservation_of):
             continue
         ident, st = str(it.get("id")), status_of(it)
         if st in ("done", "dropped"):
+            continue
+        if blocks is not None and str(it.get("block")) not in blocks:
             continue
         if st == "in_progress":
             state, detail = reservation_state(it)
@@ -1619,7 +1714,58 @@ def build_batch(items, max_items, reservation_state=reservation_of):
         stop["detail"] = (
             f"the queue is finished: no runnable item is left, and {len(deferred)} "
             "were deferred (each with its reason in the report)")
+    if block is not None and stop["reason"] == "end-of-queue":
+        stop = {"reason": "end-of-block", "reason_pt": "fim-do-bloco",
+                "item": None, "detail":
+                f"block {', '.join(blocks)} has no runnable item left"
+                if len(blocks) == 1 else
+                f"blocks {', '.join(blocks)} have no runnable item left"
+                + (f" ({len(deferred)} deferred, each with its reason)"
+                   if deferred else "")}
     return batch, stop, warnings, deferred
+
+
+def block_report(items, block, batch, stop, deferred):
+    """What is left of block `block` once the batch is cut (CS-3 of
+    docs/spec/blocos-de-fila.md): `{"id", "done", "total", "open": [...]}`.
+
+    `total` counts the block's items except the dropped ones; `open` lists, in
+    queue order, every item of the block that is neither done nor dropped, each
+    with `holds`, in plain words, what keeps it from closing: its deferral, an
+    open `blocked_by`, a stuck item ahead of it in queue order, or (none of
+    those) just that the run ended before reaching it."""
+    in_block = [it for it in items if isinstance(it, dict)
+                and str(it.get("block")) == str(block)]
+    resolved = {str(it.get("id")) for it in items if isinstance(it, dict)
+                and status_of(it) in ("done", "dropped")}
+    deferred_by_id = {d["id"]: d for d in deferred}
+    stuck_seen = False
+    done, total, opened = 0, 0, []
+    for it in in_block:
+        ident, st = str(it.get("id")), status_of(it)
+        if st == "dropped":
+            continue
+        total += 1
+        if st == "done":
+            done += 1
+            continue
+        deps = [str(b) for b in (it.get("blocked_by") or [])
+                if str(b) not in resolved]
+        if ident in deferred_by_id:
+            holds = deferred_by_id[ident].get("detail") or "deferred in this batch"
+        elif deps:
+            holds = (f"depends on {', '.join(deps)}, which "
+                     f"{'is' if len(deps) == 1 else 'are'} not done")
+        elif stuck_seen and stop.get("reason") == "blocked":
+            holds = (f"comes after {stop.get('item')}, which is stuck, in queue "
+                     "order")
+        else:
+            holds = "ready: the run ended before reaching it"
+        if ident == stop.get("item") and stop.get("reason") == "blocked":
+            stuck_seen = True
+        opened.append({"id": ident, "title": it.get("title"), "status": st,
+                       "holds": holds})
+    return {"id": str(block), "done": done, "total": total, "open": opened}
 
 
 def batch_summary(items, batch, stop, deferred=()):
@@ -1633,7 +1779,30 @@ def batch_summary(items, batch, stop, deferred=()):
             "pendentes_fora_do_lote": max(remaining, 0)}
 
 
-def cmd_queue(root, name, max_items, as_json):
+def undeclared_block_refusal(plan, name, block):
+    """The refusal line for a `--block` that names a block the queue does not
+    declare in `blocks:`, or None when every named block is declared (CS-5 of
+    docs/spec/blocos-de-fila.md). The line starts with `--block`, which is how
+    `cepa-run` tells it apart from an unreadable queue. Before CS-5 an undeclared
+    block ran as an empty one: exit 0, "block Z has no runnable item left"."""
+    declared = [b for b in (plan.get("blocks") or []) if isinstance(b, dict)]
+    ids = {str(b.get("id")) for b in declared}
+    named = block_ids(block) or []
+    unknown = [b for b in named if b not in ids]
+    if not unknown and named:
+        return None
+    if not declared:
+        return (f"--block {block}: queue {name} declares no block (no `blocks:` "
+                "in its queue.yaml); run it without --block")
+    listing = ", ".join(
+        f"{b.get('id')} ({b.get('name')})" if b.get("name") else str(b.get("id"))
+        for b in declared)
+    missing = ", ".join(unknown) if unknown else repr(block)
+    return (f"--block {block}: queue {name} does not declare block {missing}. "
+            f"Declared blocks: {listing}")
+
+
+def cmd_queue(root, name, max_items, as_json, block=None):
     target = queue_path(root, name)
     if not target.is_file():
         print(f"{target} não existe — não há fila para executar. Quem escreve é "
@@ -1656,15 +1825,35 @@ def cmd_queue(root, name, max_items, as_json):
             print(f"  - {f}", file=sys.stderr)
         return 2
 
+    if block is not None:
+        refusal = undeclared_block_refusal(plan, name, block)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 2
+
     items = plan.get("items") or []
     batch, stop, warnings, deferred = build_batch(
         items, max_items,
-        reservation_state=lambda it: reservation_of(it, root))
+        reservation_state=lambda it: reservation_of(it, root), block=block)
     output = {"program": qp.queue_name_of(plan), "queue": qp.queue_name_of(plan),
              "path": str(target), "max": max_items,
              "batch": batch, "stop": stop, "deferred": deferred,
-             "warnings": warnings,
+             "warnings": warnings, **({"block": block} if block else {}),
              "totals": batch_summary(items, batch, stop, deferred)}
+    if block:
+        # One report per block named, in queue order (CS-4); `block_report`, the
+        # single one, stays for a one-block run, which is what its readers know.
+        named = block_ids(block)
+        order = []
+        for it in items:
+            b = str(it.get("block")) if isinstance(it, dict) else None
+            if b in named and b not in order:
+                order.append(b)
+        order += [b for b in named if b not in order]
+        output["block_reports"] = [block_report(items, b, batch, stop, deferred)
+                                   for b in order]
+        if len(order) == 1:
+            output["block_report"] = output["block_reports"][0]
     if as_json:
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
@@ -1921,6 +2110,100 @@ def owner_lines(lines, queue):
     return out
 
 
+NO_BLOCK_LABEL = "sem bloco"
+
+
+def block_header(g):
+    """`A · primeiro · 1/2`, or `sem bloco` for the items with no block."""
+    if g["id"] is None:
+        return NO_BLOCK_LABEL
+    return f"{g['id']} · {g['name']} · {g['done']}/{g['total']}"
+
+
+def block_progress(plan, lines):
+    """CS-6 of docs/spec/blocos-de-fila.md: the queue's declared blocks as
+    `[{"id", "name", "objective", "done", "total"}]`, in declared order. The
+    rule is `block_report`'s: `total` leaves out the dropped items. Empty for
+    a queue with no `blocks:`."""
+    declared = plan.get("blocks")
+    if not isinstance(declared, list):
+        return []
+    out = []
+    for b in declared:
+        if not isinstance(b, dict) or b.get("id") is None:
+            continue
+        mine = [l for l in lines if l["block"] is not None
+                and str(l["block"]) == str(b["id"])]
+        out.append({"id": b["id"], "name": b.get("name"),
+                    "objective": b.get("objective"),
+                    "done": sum(1 for l in mine if l["status"] == "done"),
+                    "total": sum(1 for l in mine if l["status"] != "dropped")})
+    return out
+
+
+def group_by_block(blocos, lines, visible, filtered=False):
+    """Groups for the block view of `status`: the blocks in the order their
+    first item appears in the queue, the declared blocks with no item after
+    those, and "sem bloco" last. A group with no VISIBLE item (the `--status`
+    filter) is left out; the progress it carries is still the whole block's.
+    With no filter a declared block with no item at all keeps its header (0/0)."""
+    by_id = {str(b["id"]): b for b in blocos}
+    order = []
+    for l in lines:
+        key = None if l["block"] is None else str(l["block"])
+        if key is not None and key in by_id and key not in order:
+            order.append(key)
+    order += [k for k in by_id if k not in order]
+    groups = []
+    for key in order:
+        b = by_id[key]
+        groups.append(dict(b, items=[l for l in visible if l["block"] is not None
+                                     and str(l["block"]) == key]))
+    # an item pointing at an undeclared block is `validate`'s to refuse; here
+    # it is listed with the loose ones rather than dropped from the screen
+    loose = [l for l in visible if l["block"] is None
+             or str(l["block"]) not in by_id]
+    groups.append({"id": None, "name": None, "objective": None,
+                   "done": 0, "total": 0, "items": loose})
+    return [g for g in groups if g["items"]
+            or (g["id"] is not None and not filtered)]
+
+
+def print_status_item(l, qname, status_tag=None):
+    """One item of the plain `status`, with every detail line. `status_tag` is
+    set by the block view, where the status grouping that said it is gone."""
+    st = l["status"]
+    print(f"  {l['posicao']:>3}. {l['id']} — {l['title']}"
+          + (f"  {status_tag}" if status_tag else ""))
+    if code_line(l["codigo"]):
+        print(f"       {code_line(l['codigo'])}")
+    if l["anotacoes"]:
+        last = l["anotacoes"][-1]
+        print(f"       {len(l['anotacoes'])} anotação(ões) depois da "
+              f"evidência, a última em {str(last.get('em') or '?')[:10]}: "
+              f"cepa-queue show {qname} {l['id']}")
+    if st in ("done", "dropped"):
+        return
+    if l["sem_epic"]:
+        print(f"       {SEM_EPIC_LINE}")
+    if l["pegavel"] and not l["pronto"]:
+        print(f"       {pegavel_line(l)}")
+    if l["claimed_by"]:
+        c = l["claimed_by"]
+        print(f"       reservado: sessão {c['session_id'] or '?'}"
+              f" desde {c['started_at'] or '?'}")
+    if l["pronto"]:
+        print("       pronto: o próximo cepa-until pega")
+    for n, text in enumerate(l["pendencias"], 1):
+        print(f"       pendência descoberta {n}: {text}")
+    if l["blocked_by"]:
+        print(f"       espera: {', '.join(map(str, l['blocked_by']))}")
+    if l["human_pending"] is not None:
+        print(f"       ação humana: {first_sentence(l['human_pending'])}")
+    if st == "blocked" and blocked_reason(l):
+        print(f"       motivo: {blocked_reason(l)}")
+
+
 def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False):
     if not name:
         opened, closed = split_open_closed(root)
@@ -1979,6 +2262,7 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
             "codigo": (code_location(root, it, ref, branches, name)
                        if ref and status_of(it) != "dropped" else None),
             "posicao": pos, "id": it.get("id"), "title": it.get("title"),
+            "block": it.get("block"),
             "status": status_of(it), "why": it.get("why"),
             "blocked_by": it.get("blocked_by") or [],
             "human_pending": it.get("human_pending"),
@@ -1995,6 +2279,8 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
     counts = {st: sum(1 for l in lines if l["status"] == st)
                 for st in STATUSES}
     visible = [l for l in lines if not status_filter or l["status"] == status_filter]
+    blocos = block_progress(plan, lines)
+    block_groups = group_by_block(blocos, lines, visible, bool(status_filter)) if blocos else []
 
     if item_id is not None:
         # One item, every field, nothing cut: the list view trims the human
@@ -2028,13 +2314,14 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
                           "filtro": status_filter,
                           "arquivada": is_archived,
                           "arquivada_em": archived_date,
+                          **({"blocos": blocos} if blocos else {}),
                           "items": visible}, ensure_ascii=False, indent=2))
         return 0
     if _tui.SCREEN.enabled:
         if is_archived:
             print(archived_notice(archived_date))
         return status_on_screen(qp.queue_name_of(plan, name), target, lines,
-                              counts, visible)
+                              counts, visible, block_groups)
 
     print(f"fila {qp.queue_name_of(plan, name)} · {target}")
     if is_archived:
@@ -2043,40 +2330,21 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
           + f" · {len(lines)} no total")
     for text in owner_lines(lines, qp.queue_name_of(plan, name)):
         print("  " + text)
+    qname = qp.queue_name_of(plan, name)
+    if block_groups:
+        status_label = dict(STATUS_GROUPS)
+        for g in block_groups:
+            print("\n" + block_header(g))
+            for l in g["items"]:
+                print_status_item(l, qname, f"[{status_label[l['status']]}]")
+        return 0
     for st, grp_label in STATUS_GROUPS:
         group = [l for l in visible if l["status"] == st]
         if not group:
             continue
         print(f"\n{grp_label} ({len(group)})")
         for l in group:
-            print(f"  {l['posicao']:>3}. {l['id']} — {l['title']}")
-            if code_line(l["codigo"]):
-                print(f"       {code_line(l['codigo'])}")
-            if l["anotacoes"]:
-                last = l["anotacoes"][-1]
-                print(f"       {len(l['anotacoes'])} anotação(ões) depois da "
-                      f"evidência, a última em {str(last.get('em') or '?')[:10]}: "
-                      f"cepa-queue show {qp.queue_name_of(plan, name)} {l['id']}")
-            if st in ("done", "dropped"):
-                continue
-            if l["sem_epic"]:
-                print(f"       {SEM_EPIC_LINE}")
-            if l["pegavel"] and not l["pronto"]:
-                print(f"       {pegavel_line(l)}")
-            if l["claimed_by"]:
-                c = l["claimed_by"]
-                print(f"       reservado: sessão {c['session_id'] or '?'}"
-                      f" desde {c['started_at'] or '?'}")
-            if l["pronto"]:
-                print("       pronto: o próximo cepa-until pega")
-            for n, text in enumerate(l["pendencias"], 1):
-                print(f"       pendência descoberta {n}: {text}")
-            if l["blocked_by"]:
-                print(f"       espera: {', '.join(map(str, l['blocked_by']))}")
-            if l["human_pending"] is not None:
-                print(f"       ação humana: {first_sentence(l['human_pending'])}")
-            if st == "blocked" and blocked_reason(l):
-                print(f"       motivo: {blocked_reason(l)}")
+            print_status_item(l, qname)
     return 0
 
 
@@ -2613,7 +2881,64 @@ STATUS_VISUAL = {
 }
 
 
-def status_on_screen(program, target, lines, counts, visible):
+def screen_item(t, w, l, i, col_width, with_glyph=False):
+    """One item of the decorated `status`. `i` is its index in the group (a
+    blank line separates the open ones); `with_glyph` marks the status in the
+    block view, where the status grouping that said it is gone."""
+    st = l["status"]
+    glyph, color = STATUS_VISUAL[st]
+    is_closed = st in ("done", "dropped")
+    num = t.c("cinza", f"{l['posicao']:>5}  ")
+    if is_closed:
+        ident = t.cut(str(l["id"]), col_width).ljust(col_width)
+        title = t.cut(" ".join(str(l["title"] or "").split()),
+                         max(w - 9 - col_width, 10))
+        print(num + t.c(color, ident) + "  " + t.c("cinza", title)
+              + (t.c(color, f"  {glyph}") if with_glyph else ""))
+        if code_line(l["codigo"]):
+            for x in t.wrap("↳ " + code_line(l["codigo"]), 7, 9):
+                print(t.c("vermelho", x))
+        return
+    if i:
+        print()
+    print(num + t.c(f"negrito+{color}", l["id"])
+          + (t.c(color, f"  {glyph} {dict(STATUS_GROUPS)[st]}")
+             if with_glyph else ""))
+    for x in t.wrap(" ".join(str(l["title"] or "").split()), 7):
+        print(x)
+    details = []
+    if l["pronto"]:
+        details.append(("pronto", "o próximo cepa-until pega", "verde"))
+    if l["sem_epic"]:
+        details.append(("sem Epic", SEM_EPIC_LINE.split(": ", 1)[1], "amarelo"))
+    if l["pegavel"] and not l["pronto"]:
+        details.append(("pegável", pegavel_line(l).split(": ", 1)[1], "amarelo"))
+    if code_line(l["codigo"]):
+        details.append(("código", code_line(l["codigo"]).split("código ", 1)[1],
+                        "vermelho"))
+    if l["claimed_by"]:
+        c = l["claimed_by"]
+        details.append(("reservado", f"sessão {c['session_id'] or '?'}"
+                         f" desde {c['started_at'] or '?'}", "ciano"))
+    for n, text in enumerate(l["pendencias"], 1):
+        details.append((f"pendência descoberta {n}", text, "amarelo"))
+    if l["blocked_by"]:
+        details.append(("espera", ", ".join(map(str, l["blocked_by"])),
+                         "amarelo"))
+    if l["human_pending"] is not None:
+        details.append(("ação humana", first_sentence(l["human_pending"]),
+                         "amarelo"))
+    if st == "blocked" and blocked_reason(l):
+        details.append(("motivo", blocked_reason(l), "vermelho"))
+    for label, text, d_color in details:
+        key = f"↳ {label}: "
+        wrapped = t.wrap(key + text, 7, 7 + len(key))
+        print(" " * 7 + t.c(d_color, key) + wrapped[0][7 + len(key):])
+        for x in wrapped[1:]:
+            print(x)
+
+
+def status_on_screen(program, target, lines, counts, visible, block_groups=()):
     """The decorated `status`, when the output is a terminal: title bar,
     scoreboard per group, progress bar, and each item with the id on one line
     and the title wrapped below. Done and dropped take a single line."""
@@ -2640,6 +2965,15 @@ def status_on_screen(program, target, lines, counts, visible):
         print("  " + t.c("amarelo", "⚑ ") + t.c("amarelo", wrapped[0][4:]))
         for x in wrapped[1:]:
             print(t.c("amarelo", x))
+    if block_groups:
+        for g in block_groups:
+            print()
+            print(t.section(block_header(g), color="magenta"))
+            col_width = min(max((len(str(l["id"])) for l in g["items"]),
+                                default=1), 42)
+            for i, l in enumerate(g["items"]):
+                screen_item(t, w, l, i, col_width, with_glyph=True)
+        return 0
     for st, grp_label in STATUS_GROUPS:
         group = [l for l in visible if l["status"] == st]
         if not group:
@@ -2647,54 +2981,9 @@ def status_on_screen(program, target, lines, counts, visible):
         glyph, color = STATUS_VISUAL[st]
         print()
         print(t.section(grp_label, len(group), color=color, glyph=glyph))
-        is_closed = st in ("done", "dropped")
         col_width = min(max(len(str(l["id"])) for l in group), 42)
         for i, l in enumerate(group):
-            num = t.c("cinza", f"{l['posicao']:>5}  ")
-            if is_closed:
-                ident = t.cut(str(l["id"]), col_width).ljust(col_width)
-                title = t.cut(" ".join(str(l["title"] or "").split()),
-                                 max(w - 9 - col_width, 10))
-                print(num + t.c(color, ident) + "  " + t.c("cinza", title))
-                if code_line(l["codigo"]):
-                    for x in t.wrap("↳ " + code_line(l["codigo"]), 7, 9):
-                        print(t.c("vermelho", x))
-                continue
-            if i:
-                print()
-            print(num + t.c(f"negrito+{color}", l["id"]))
-            for x in t.wrap(" ".join(str(l["title"] or "").split()), 7):
-                print(x)
-            details = []
-            if l["pronto"]:
-                details.append(("pronto", "o próximo cepa-until pega", "verde"))
-            if l["sem_epic"]:
-                details.append(("sem Epic", SEM_EPIC_LINE.split(": ", 1)[1], "amarelo"))
-            if l["pegavel"] and not l["pronto"]:
-                details.append(("pegável", pegavel_line(l).split(": ", 1)[1], "amarelo"))
-            if code_line(l["codigo"]):
-                details.append(("código", code_line(l["codigo"]).split("código ", 1)[1],
-                                "vermelho"))
-            if l["claimed_by"]:
-                c = l["claimed_by"]
-                details.append(("reservado", f"sessão {c['session_id'] or '?'}"
-                                 f" desde {c['started_at'] or '?'}", "ciano"))
-            for n, text in enumerate(l["pendencias"], 1):
-                details.append((f"pendência descoberta {n}", text, "amarelo"))
-            if l["blocked_by"]:
-                details.append(("espera", ", ".join(map(str, l["blocked_by"])),
-                                 "amarelo"))
-            if l["human_pending"] is not None:
-                details.append(("ação humana", first_sentence(l["human_pending"]),
-                                 "amarelo"))
-            if st == "blocked" and blocked_reason(l):
-                details.append(("motivo", blocked_reason(l), "vermelho"))
-            for label, text, d_color in details:
-                key = f"↳ {label}: "
-                wrapped = t.wrap(key + text, 7, 7 + len(key))
-                print(" " * 7 + t.c(d_color, key) + wrapped[0][7 + len(key):])
-                for x in wrapped[1:]:
-                    print(x)
+            screen_item(t, w, l, i, col_width)
     return 0
 
 
@@ -4855,11 +5144,31 @@ def cmd_add(root, name, ident, a):
 
     items = list(plan.get("items") or [])
 
+    block = getattr(a, "block", None)
+    if block is not None:
+        refusal = block_declaration_refusal(plan, name, block)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 2
+
     pos = len(items)
+    if block is not None:
+        # the end of the block: right after its last item; a block with no
+        # item yet has no place of its own, so the item goes to the end
+        pos = end_of_block_position(items, block)
     if a.before:
         if str(a.before) not in by_id:
             print(f"`--before` aponta para '{a.before}', que não existe "
                   f"na fila {name}", file=sys.stderr)
+            return 2
+        target_block = by_id[str(a.before)].get("block")
+        if block is not None and target_block != block:
+            where = (f"é do bloco '{target_block}'" if target_block
+                     else "não tem bloco")
+            print(f"`--before {a.before}` com `--block {block}`: o "
+                  f"{a.before} {where}, e um item do bloco '{block}' só "
+                  f"entra antes de outro item do '{block}' — sem `--before` "
+                  "ele vai para o fim do bloco", file=sys.stderr)
             return 2
         if not str(a.why or "").strip():
             print("inserir antes de outro item exige `--why`: uma posição "
@@ -4888,6 +5197,8 @@ def cmd_add(root, name, ident, a):
                       "status": "pending", "blocked_by": blockers,
                       "human_pending": None, "evidence": None,
                       "sem_epic": True})
+    if block is not None:
+        new["block"] = block
     new_items = list(items)
     new_items.insert(pos, new)
 
@@ -4925,6 +5236,72 @@ def cmd_add(root, name, ident, a):
     close_write(root, target,
                 f"queue {name}: add {ident}" + (" (restored from archive)" if rs else ""),
                 not getattr(a, "no_commit", False), moved=moved)
+    return 0
+
+
+def block_declaration_refusal(plan, name, block):
+    """The pt-BR refusal line for a `--block` that no `blocks:` entry of the
+    queue declares (add and move share it), or None when it is declared."""
+    declared = [str(b.get("id")) for b in (plan.get("blocks") or [])
+                if isinstance(b, dict) and b.get("id")]
+    if not declared:
+        return (f"`--block {block}`: a fila {name} não tem `blocks:` "
+                "declarados — declare os blocos antes de alocar um item "
+                "neles")
+    if block not in declared:
+        return (f"`--block {block}`: o bloco '{block}' não está declarado "
+                f"na fila {name} — blocos declarados: {', '.join(declared)}")
+    return None
+
+
+def end_of_block_position(items, block):
+    """Index right after the last item of `block`; the end of the list when the
+    block has no item yet."""
+    last = [i for i, it in enumerate(items)
+            if isinstance(it, dict) and it.get("block") == block]
+    return last[-1] + 1 if last else len(items)
+
+
+def cmd_move(root, name, ident, a):
+    """`move <fila> <id> --block X`: the item gets `block: X` and goes right
+    after the last item of X (CS-8 of docs/spec/blocos-de-fila.md)."""
+    target, plan, by_id, rc = open_plan_for_marking(root, name)
+    if rc == 2:
+        print(f"  crie a fila primeiro: /common:queue {name}", file=sys.stderr)
+        return rc
+    if rc:
+        return rc
+    if str(ident) not in by_id:
+        print(f"o item '{ident}' não existe na fila {name} — nada foi "
+              "gravado", file=sys.stderr)
+        return 2
+    block = a.block
+    refusal = block_declaration_refusal(plan, name, block)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
+    items = list(plan.get("items") or [])
+    it = by_id[str(ident)]
+    if it.get("block") == block:
+        print(f"{ident} já é do bloco '{block}' em {target} — nada a mover")
+        return 0
+    rest = [x for x in items if x is not it]
+    pos = end_of_block_position(rest, block)
+    moved = {**it, "block": block}
+    new_items = list(rest)
+    new_items.insert(pos, moved)
+    gaps = validate_plan({**plan, "items": new_items})
+    if gaps:
+        print(f"{len(gaps)} lacuna(s) no resultado — nada foi gravado",
+              file=sys.stderr)
+        for f in gaps:
+            print(f"  - {f}", file=sys.stderr)
+        return 2
+    write_body(target, plan, new_items)
+    print(f"{ident} movido para o bloco '{block}', posição {pos + 1} de "
+          f"{len(new_items)} em {target}")
+    close_write(root, target, f"queue {name}: move {ident} to block {block}",
+                not getattr(a, "no_commit", False))
     return 0
 
 
@@ -7373,7 +7750,7 @@ def main(argv=None):
         # Two blocks (docs/spec/reforma-de-nomes-dos-comandos.md, CS-8): what the
         # owner types, then what the slash commands and `cepa run` call.
         groups=[
-            ("for you", ["status", "show", "ready", "waiting", "epics", "answer", "add"]),
+            ("for you", ["status", "show", "ready", "waiting", "epics", "answer", "add", "move"]),
             ("used by the commands", [
                 "batch", "start", "finish", "write", "from-spec", "from-epic",
                 "from-triage", "propose", "verdict", "decisions", "reword-route", "annotate",
@@ -7449,7 +7826,10 @@ def main(argv=None):
             "Runs the item checks of `write` on a file: unique `id`, `title`, a\n"
             "non-empty `why`, `status` in the closed vocabulary, `blocked_by` only\n"
             "to ids of this queue and with no cycle, the `human_pending` key\n"
-            "present, at least one item. The gaps come out named."),
+            "present, at least one item. Also the optional blocks: `blocks:` (each\n"
+            "with `id`, `name`, `objective`; ids unique) and `block:` on items\n"
+            "(must be declared; the items of a block must be contiguous, items\n"
+            "without `block:` do not count). The gaps come out named."),
         examples=[("cepa queue validate wego",
                    "the queue by name, resolved at the main clone even from a worktree"),
                   ("cepa queue validate .claude/queues/wego/queue.yaml", "check one file"),
@@ -7536,6 +7916,10 @@ def main(argv=None):
     q.add_argument("--max", type=int, default=DEFAULT_MAX, dest="max_items", metavar="N",
                    help=f"cap on items in the batch (default {DEFAULT_MAX}: each "
                         "item is a whole build with acceptance and proof gates)")
+    q.add_argument("--block", default=None, metavar="ID[,ID]",
+                   help="only the items of this block (`blocks:` of the queue), "
+                        "or of these blocks (A,B), in queue order; the batch "
+                        "ends with `end-of-block` when none is left")
     q.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
     q.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
@@ -8201,10 +8585,39 @@ def main(argv=None):
                     help="inserts right before this id (requires --why)")
     ad.add_argument("--blocked-by", dest="blocked_by", metavar="ID,ID",
                     help="ids in this SAME queue that block the new item")
+    ad.add_argument("--block", dest="block", metavar="BLOCK",
+                    help="block declared in the queue's `blocks:`; the item "
+                         "gets `block:` and enters right after the block's "
+                         "last item (or at the end, if the block is empty); "
+                         "--before must then name an item of the same block")
     ad.add_argument("--no-commit", action="store_true", dest="no_commit",
                     help="writes the queue without committing (by default `add` "
                          "commits only the queue in the same step)")
     ad.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+
+    mv = sub.add_parser(
+        "move", help="moves an existing item to the end of another block",
+        description=(
+            "Changes the `block:` of ONE existing item and puts it right after\n"
+            "the last item of the new block (at the end of the queue when the\n"
+            "block has no item yet). Nothing else in the item changes. `add`\n"
+            "only creates; this is how an item changes block.\n"
+            "Moving to the block the item already has is a no-op (exit 0, nothing\n"
+            "written). By default commits only the queue in the same step."),
+        examples=[("cepa queue move wego WEGO-130 --block C",
+                   "WEGO-130 becomes the last item of block C")],
+        exit_codes=[(0, "moved (or already in that block)"),
+                    (2, f"invalid usage, {not_git}, {no_queue}, an id not in the "
+                        "queue, a block not declared in `blocks:`, the result "
+                        "does not validate"),
+                    (3, waves)])
+    mv.add_argument("name", metavar="name", help="queue name")
+    mv.add_argument("id", help="id of the item to move")
+    mv.add_argument("--block", required=True, metavar="BLOCK",
+                    help="block declared in the queue's `blocks:`")
+    mv.add_argument("--no-commit", action="store_true", dest="no_commit",
+                    help="writes the queue without committing")
+    mv.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
 
     od = sub.add_parser(
         "order", aliases=["ordena"],
@@ -8384,6 +8797,8 @@ def main(argv=None):
         return cmd_archive(root, a.dry_run, a.no_commit)
     if a.cmd == "add":
         return cmd_add(root, a.name, a.id, a)
+    if a.cmd == "move":
+        return cmd_move(root, a.name, a.id, a)
     if a.cmd == "order":
         keys = [k.strip() for k in a.keys.split(",") if k.strip()]
         return cmd_order(root, a.name, keys, a.as_json)
@@ -8405,7 +8820,7 @@ def main(argv=None):
         if a.cmd == "queue":
             print("cepa-queue: queue is now batch (run: cepa queue batch ...)",
                   file=sys.stderr)
-        return cmd_queue(root, a.name, a.max_items, a.as_json)
+        return cmd_queue(root, a.name, a.max_items, a.as_json, a.block)
     if a.cmd == "promote":
         return cmd_promote(root, a.name, a.as_json, a.when)
     if a.cmd in ("landed", "aterrissados"):

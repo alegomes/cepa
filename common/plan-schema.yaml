@@ -56,6 +56,18 @@ demonstrates: "o operador carrega o PDF e vê 3 respostas"
                                 # `cepa-queue show <nome>`. A chave antiga
                                 # `demonstra:` segue lida (filas já gravadas).
 
+blocks:                         # OPCIONAL. Agrupa os itens em blocos nomeados
+                                # (ex.: A-F), para `cepa run --block A`
+                                # (previsto, CS-2) e para quem lê a fila ver
+                                # as frentes. Ausente = a fila
+                                # se comporta como sempre. O bloco NÃO reordena:
+                                # a ordem da lista segue sendo a de execução.
+  - id: A                       # curto (letra); único na fila; é o que `block:` cita
+    name: "o run perde tempo ou entrega errado"
+                                # nome curto do bloco
+    objective: "o run deixa de perder tempo e de entregar errado"
+                                # o que o bloco entrega quando fecha
+
 items:                          # ORDEM DA LISTA = ordem de execução. É o dado.
   - id: WEGO-1958               # chave do card OU âncora na fonte ("P9 do BACKLOG")
     title: "Bloquear devolução sem razão"
@@ -64,6 +76,13 @@ items:                          # ORDEM DA LISTA = ordem de execução. É o dad
                                 # ele o plano guarda a ordem mas não o critério,
                                 # e a primeira dúvida ("ainda faz sentido?")
                                 # obriga a refazer a priorização do zero.
+    block: A                    # OPCIONAL. Id de um bloco declarado em `blocks:`
+                                # (citar um não declarado, ou usar `block:` numa
+                                # fila sem `blocks:`, o `validate` recusa). Os
+                                # itens de um mesmo bloco têm que ser vizinhos na
+                                # lista (A, B, A é recusado). Item SEM `block:`
+                                # pode ficar em qualquer lugar e não quebra a
+                                # vizinhança de ninguém: A, (sem bloco), A vale.
     status: done                # pending | in_progress | done | blocked | dropped
     claimed_by:                 # QUEM reservou o item, gravado pelo
                                 # `cepa-queue start` e apagado pelo `finish`.

@@ -21,7 +21,7 @@ CEPA_QUEUE = REPO / "common" / "bin" / "cepa-queue"
 CEPA_RUN = REPO / "common" / "bin" / "cepa-run"
 
 MARK = "item-marcador-do-lote"
-FOR_YOU = ["status", "show", "ready", "waiting", "epics", "answer", "add"]
+FOR_YOU = ["status", "show", "ready", "waiting", "epics", "answer", "add", "move"]
 
 
 def _env():

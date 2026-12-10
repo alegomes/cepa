@@ -1,0 +1,46 @@
+schema_version: 2
+card: blocos-de-fila-CS-6
+verdict: proven
+reviewed_at: 2026-12-10T11:00:00-03:00
+base_commit: ee3ccb75
+head_commit: 8bcf873c
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (block_header, block_progress, group_by_block, cmd_status block branch, --json block/blocos)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (print_status_item, screen_item, status_on_screen block branch)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_queue_status_blocks.py runs the real `cepa-queue status` as a subprocess (sys.executable + common/bin/cepa-queue), plain and with CEPA_COLOR=always; nothing is substituted. Round 1 (e472c2a5) perturbed 20 hunks, 4 survived. Round 2 (8bcf873c) changed only tests/test_queue_status_blocks.py (git diff e472c2a5 8bcf873c -- common/bin is empty); the 4 survivors were re-run at 8bcf873c plus 4 spot-checks of earlier RED ones, all in throwaway detached worktrees under /tmp, removed afterwards. Mutation tool n/a (Python CLI), perturbation only."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 8bcf873c: test_queue_status_blocks.py 42 ok, 0 FAIL; test_common_queue_status 'all green'; test_cepa_queue_status_archived 'all ok'; test_cepa_plan_status_code_and_epic 'tudo verde'"
+        - "RED (round-1 survivor): screen block view without status marker (screen_item 'with_glyph=True' -> 'False') -> 2 FAIL"
+        - "RED (round-1 survivor): closed-item glyph suffix removed ('+ (t.c(color, f\"  {glyph}\") if with_glyph else \"\"))' -> '+ \"\"')') -> 1 FAIL"
+        - "RED (round-1 survivor): undeclared-block item no longer listed under 'sem bloco' (group_by_block 'or str(l[\"block\"]) not in by_id' removed) -> 2 FAIL"
+        - "RED (round-1 survivor): malformed 'blocks:' entry no longer skipped (block_progress guard -> 'if False') -> 3 FAIL"
+        - "RED (round-1 survivor): screen detail label 'motivo' -> 'mot' -> test_queue_status_blocks 2 FAIL (the 3 other files 0, as before)"
+        - "RED (spot-check): header done/total swapped -> 8 FAIL"
+        - "RED (spot-check): --json item 'block' forced None -> 11 FAIL"
+        - "RED (spot-check): empty declared block kept under --status filter ('and not filtered' removed) -> 2 FAIL"
+        - "Round 1 at e472c2a5 (not repeated, production unchanged): 15 further perturbations of totals, done count, declared-empty blocks, order, 'sem bloco' label, --json blocos, plain header and status tag, screen header, block_groups pass-through, filter flag, and the moved 'pronto' line were all RED"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of the diff was broken at e472c2a5 or 8bcf873c and turned python3 tests/test_queue_status_blocks.py (or test_cepa_plan_status_code_and_epic for the moved 'pronto' line) RED; production code identical between the two commits"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only changes how `cepa-queue status` renders a queue file the owner already wrote; it parses no new input and adds no flag. The `--status` filter is the only argument it touches and it is exercised by the tests."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "Round 2 closes all four round-1 survivors (screen status marker, undeclared-block fallback, malformed blocks entry, screen 'motivo' label): each perturbation now turns the real-CLI test RED, with the four status test files GREEN unperturbed at 8bcf873c. Spot-checks of three earlier RED perturbations stay RED. PROVEN."
