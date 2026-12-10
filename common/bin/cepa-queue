@@ -5146,27 +5146,16 @@ def cmd_add(root, name, ident, a):
 
     block = getattr(a, "block", None)
     if block is not None:
-        declared = [str(b.get("id")) for b in (plan.get("blocks") or [])
-                    if isinstance(b, dict) and b.get("id")]
-        if not declared:
-            print(f"`--block {block}`: a fila {name} não tem `blocks:` "
-                  "declarados — declare os blocos antes de alocar um item "
-                  "neles", file=sys.stderr)
-            return 2
-        if block not in declared:
-            print(f"`--block {block}`: o bloco '{block}' não está declarado "
-                  f"na fila {name} — blocos declarados: {', '.join(declared)}",
-                  file=sys.stderr)
+        refusal = block_declaration_refusal(plan, name, block)
+        if refusal:
+            print(refusal, file=sys.stderr)
             return 2
 
     pos = len(items)
     if block is not None:
         # the end of the block: right after its last item; a block with no
         # item yet has no place of its own, so the item goes to the end
-        last = [i for i, it in enumerate(items)
-                if isinstance(it, dict) and it.get("block") == block]
-        if last:
-            pos = last[-1] + 1
+        pos = end_of_block_position(items, block)
     if a.before:
         if str(a.before) not in by_id:
             print(f"`--before` aponta para '{a.before}', que não existe "
@@ -5247,6 +5236,72 @@ def cmd_add(root, name, ident, a):
     close_write(root, target,
                 f"queue {name}: add {ident}" + (" (restored from archive)" if rs else ""),
                 not getattr(a, "no_commit", False), moved=moved)
+    return 0
+
+
+def block_declaration_refusal(plan, name, block):
+    """The pt-BR refusal line for a `--block` that no `blocks:` entry of the
+    queue declares (add and move share it), or None when it is declared."""
+    declared = [str(b.get("id")) for b in (plan.get("blocks") or [])
+                if isinstance(b, dict) and b.get("id")]
+    if not declared:
+        return (f"`--block {block}`: a fila {name} não tem `blocks:` "
+                "declarados — declare os blocos antes de alocar um item "
+                "neles")
+    if block not in declared:
+        return (f"`--block {block}`: o bloco '{block}' não está declarado "
+                f"na fila {name} — blocos declarados: {', '.join(declared)}")
+    return None
+
+
+def end_of_block_position(items, block):
+    """Index right after the last item of `block`; the end of the list when the
+    block has no item yet."""
+    last = [i for i, it in enumerate(items)
+            if isinstance(it, dict) and it.get("block") == block]
+    return last[-1] + 1 if last else len(items)
+
+
+def cmd_move(root, name, ident, a):
+    """`move <fila> <id> --block X`: the item gets `block: X` and goes right
+    after the last item of X (CS-8 of docs/spec/blocos-de-fila.md)."""
+    target, plan, by_id, rc = open_plan_for_marking(root, name)
+    if rc == 2:
+        print(f"  crie a fila primeiro: /common:queue {name}", file=sys.stderr)
+        return rc
+    if rc:
+        return rc
+    if str(ident) not in by_id:
+        print(f"o item '{ident}' não existe na fila {name} — nada foi "
+              "gravado", file=sys.stderr)
+        return 2
+    block = a.block
+    refusal = block_declaration_refusal(plan, name, block)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
+    items = list(plan.get("items") or [])
+    it = by_id[str(ident)]
+    if it.get("block") == block:
+        print(f"{ident} já é do bloco '{block}' em {target} — nada a mover")
+        return 0
+    rest = [x for x in items if x is not it]
+    pos = end_of_block_position(rest, block)
+    moved = {**it, "block": block}
+    new_items = list(rest)
+    new_items.insert(pos, moved)
+    gaps = validate_plan({**plan, "items": new_items})
+    if gaps:
+        print(f"{len(gaps)} lacuna(s) no resultado — nada foi gravado",
+              file=sys.stderr)
+        for f in gaps:
+            print(f"  - {f}", file=sys.stderr)
+        return 2
+    write_body(target, plan, new_items)
+    print(f"{ident} movido para o bloco '{block}', posição {pos + 1} de "
+          f"{len(new_items)} em {target}")
+    close_write(root, target, f"queue {name}: move {ident} to block {block}",
+                not getattr(a, "no_commit", False))
     return 0
 
 
@@ -7695,7 +7750,7 @@ def main(argv=None):
         # Two blocks (docs/spec/reforma-de-nomes-dos-comandos.md, CS-8): what the
         # owner types, then what the slash commands and `cepa run` call.
         groups=[
-            ("for you", ["status", "show", "ready", "waiting", "epics", "answer", "add"]),
+            ("for you", ["status", "show", "ready", "waiting", "epics", "answer", "add", "move"]),
             ("used by the commands", [
                 "batch", "start", "finish", "write", "from-spec", "from-epic",
                 "from-triage", "propose", "verdict", "decisions", "reword-route", "annotate",
@@ -8540,6 +8595,30 @@ def main(argv=None):
                          "commits only the queue in the same step)")
     ad.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
 
+    mv = sub.add_parser(
+        "move", help="moves an existing item to the end of another block",
+        description=(
+            "Changes the `block:` of ONE existing item and puts it right after\n"
+            "the last item of the new block (at the end of the queue when the\n"
+            "block has no item yet). Nothing else in the item changes. `add`\n"
+            "only creates; this is how an item changes block.\n"
+            "Moving to the block the item already has is a no-op (exit 0, nothing\n"
+            "written). By default commits only the queue in the same step."),
+        examples=[("cepa queue move wego WEGO-130 --block C",
+                   "WEGO-130 becomes the last item of block C")],
+        exit_codes=[(0, "moved (or already in that block)"),
+                    (2, f"invalid usage, {not_git}, {no_queue}, an id not in the "
+                        "queue, a block not declared in `blocks:`, the result "
+                        "does not validate"),
+                    (3, waves)])
+    mv.add_argument("name", metavar="name", help="queue name")
+    mv.add_argument("id", help="id of the item to move")
+    mv.add_argument("--block", required=True, metavar="BLOCK",
+                    help="block declared in the queue's `blocks:`")
+    mv.add_argument("--no-commit", action="store_true", dest="no_commit",
+                    help="writes the queue without committing")
+    mv.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+
     od = sub.add_parser(
         "order", aliases=["ordena"],
         help="sorts a list of Jira keys by queue order",
@@ -8718,6 +8797,8 @@ def main(argv=None):
         return cmd_archive(root, a.dry_run, a.no_commit)
     if a.cmd == "add":
         return cmd_add(root, a.name, a.id, a)
+    if a.cmd == "move":
+        return cmd_move(root, a.name, a.id, a)
     if a.cmd == "order":
         keys = [k.strip() for k in a.keys.split(",") if k.strip()]
         return cmd_order(root, a.name, keys, a.as_json)
