@@ -1,0 +1,51 @@
+schema_version: 2
+card: blocos-de-fila-CS-4
+verdict: unproven
+reviewed_at: 2026-12-09T23:00:00-03:00
+base_commit: 7d5b28e1
+head_commit: 1937f944
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (block_ids, build_batch filter and end-of-block detail, cmd_queue block_reports/block_report)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (_main panel 2a loop over block_reports, fallback text)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_cepa_run_block.py runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake. Perturbations ran in a throwaway detached worktree /tmp/proof-CS4 at 0d00d6d7 (removed afterwards). HEAD 0d00d6d7 differs from 1937f944 only by the acceptance yaml."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "GREEN first at 0d00d6d7: python3 tests/test_cepa_run_block.py -> 'all ok' (21s)"
+        - "RED: P1 block_ids no comma split (cepa-queue:1551 -> return [str(block)]) -> block 'A,B' read as one id, FAILs on batch, block_reports, singular report"
+        - "RED: P2 filter keeps only first block (cepa-queue:1648 'not in blocks[:1]') -> 8 FAIL"
+        - "RED: P3 filter inverted (cepa-queue:1648 'in blocks') -> 26 FAIL"
+        - "RED: P4 reports in argument order (cepa-queue:1818 'order = list(named)') -> FAIL 'block_reports traz A e B, na ordem da fila'"
+        - "RED: P5 reports in reverse-sorted order (cepa-queue:1818) -> 4 FAIL"
+        - "RED: P6 single block_report dropped for one block (cepa-queue:1821 'if False') -> 11 FAIL"
+        - "RED: P7 panel 2a only first block (cepa-run:10831 'breps[:1]') -> 2 FAIL (one panel per block; ledger bloco_no_fim of A and B)"
+        - "RED: P8 panel 2a reads only singular block_report (cepa-run:10830) -> 2 FAIL"
+        - "SURVIVED S1: named block with no item in the queue no longer gets a report (cepa-queue:1818 `order += [b for b in named if b not in order]` -> `pass`) -> python3 tests/test_cepa_run_block.py 'all ok'. Reachable: --block A,Z with Z absent passes the minimal guard (cepa-run:8684, full refusal is CS-5)."
+        - "SURVIVED S2: plural end-of-block detail text (cepa-queue:1717 'blocks A,B have no runnable item left' -> 'XX') -> 'all ok'. No test reads the stop detail of a two-block run."
+        - "SURVIVED S3: fallback default text (cepa-run:10845 `berr or 'the queue answered with no block report'` -> `berr or 'XX'`) -> 'all ok'. No test reaches the branch where the queue answers without block_reports and without an error."
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-queue:1717"
+      - "common/bin/cepa-queue:1818"
+      - "common/bin/cepa-run:10845"
+    waivers: []
+    run: "S1, S2, S3 above: breaking each changed behavior line left python3 tests/test_cepa_run_block.py at 'all ok'"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only widens an already validated --block argument to a comma list and reads it back; it parses no new input from outside and the full refusal of unknown blocks is CS-5"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; new tests at 0d00d6d7 against cepa-queue and cepa-run at base 7d5b28e1 -> 15 FAIL (batch of a1,b1 empty; block_reports missing; zero claude calls; a1/b1 stay pending), RED"
+routing_reason: "The core of CS-4 is load-bearing: P1-P8 (comma split, filter, queue order, one report and one panel per block, ledger event) all turn the real-CLI test RED, and the new tests are RED at base (15 FAIL). Three changed lines survive: the report for a named block that has no items (S1), the plural stop message of a multi-block run (S2) and the default text of the panel fallback (S3). Each needs one assertion in tests/test_cepa_run_block.py."
