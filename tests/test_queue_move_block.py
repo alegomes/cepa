@@ -103,6 +103,9 @@ def test_move(base):
     before = load(d)["items"]
     r = run(d, "move", "fila", "b1", "--block", "C", "--no-commit", "--repo", ".")
     check("move b1 -> C: exit 0", r.returncode == 0, r.stderr)
+    check("move b1 -> C: mensagem diz 'posição 4 de 5'",
+          "posição 4 de 5" in r.stdout and "b1 movido para o bloco 'C'"
+          in r.stdout, r.stdout)
     check("move b1 -> C: logo depois do último do C",
           ids(d) == ["b2", "c1", "c2", "b1", "x1"], ids(d))
     it = by_id(d, "b1") or {}
@@ -195,6 +198,76 @@ def test_leaves_middle_of_block(base):
           v.stdout + v.stderr)
 
 
+def git(d, *args):
+    return subprocess.run(["git", "-C", str(d), "-c", "user.email=t@t", "-c",
+                           "user.name=t", *args], capture_output=True,
+                          text=True, check=True).stdout
+
+
+def test_default_commit(base):
+    d = git_repo(base, "commit")
+    write_queue(d)
+    (d / "outro.txt").write_text("a\n", encoding="utf-8")
+    git(d, "add", "-f", "--", "outro.txt", str(qpath(d).relative_to(d)))
+    git(d, "commit", "-q", "-m", "base")
+    (d / "outro.txt").write_text("a\nsujo\n", encoding="utf-8")
+    head0 = git(d, "rev-parse", "HEAD").strip()
+    r = run(d, "move", "fila", "b1", "--block", "C", "--repo", ".")
+    check("commit padrão: exit 0", r.returncode == 0, r.stderr)
+    head1 = git(d, "rev-parse", "HEAD").strip()
+    check("commit padrão: nasceu um commit novo", head0 != head1)
+    touched = git(d, "show", "--name-only", "--format=", "HEAD").split()
+    check("commit padrão: só o queue.yaml entrou",
+          touched == [".claude/queues/fila/queue.yaml"], touched)
+    check("commit padrão: mensagem cita o move",
+          "move b1 to block C" in git(d, "log", "-1", "--format=%s"))
+    status = git(d, "status", "--porcelain")
+    check("commit padrão: arquivo alheio segue sujo e fora do commit",
+          " M outro.txt" in status and "queue.yaml" not in status, status)
+
+
+def test_missing_queue(base):
+    d = git_repo(base, "sem-fila")
+    r = run(d, "move", "fila", "b1", "--block", "C", "--no-commit", "--repo", ".")
+    check("fila inexistente: exit 2", r.returncode == 2, r.stdout + r.stderr)
+    check("fila inexistente: dica 'crie a fila primeiro'",
+          "crie a fila primeiro" in r.stderr, r.stderr)
+
+
+def test_waves_plan(base):
+    d = git_repo(base, "ondas")
+    write_queue(d)
+    plan = load(d)
+    plan["mode"] = "parallel-waves"
+    qpath(d).write_text(yaml.dump(plan, allow_unicode=True, sort_keys=False),
+                        encoding="utf-8")
+    before = qpath(d).read_text(encoding="utf-8")
+    r = run(d, "move", "fila", "b1", "--block", "C", "--no-commit", "--repo", ".")
+    check("plano de ondas: exit 3", r.returncode == 3, r.stdout + r.stderr)
+    check("plano de ondas: mensagem diz que não é fila",
+          "não uma fila" in r.stderr, r.stderr)
+    check("plano de ondas: nada gravado",
+          qpath(d).read_text(encoding="utf-8") == before)
+
+
+def test_result_gaps(base):
+    d = git_repo(base, "lacuna")
+    write_queue(d)
+    plan = load(d)
+    for it in plan["items"]:
+        if it["id"] == "x1":
+            it["why"] = ""
+    qpath(d).write_text(yaml.dump(plan, allow_unicode=True, sort_keys=False),
+                        encoding="utf-8")
+    before = qpath(d).read_text(encoding="utf-8")
+    r = run(d, "move", "fila", "b1", "--block", "C", "--no-commit", "--repo", ".")
+    check("lacuna no resultado: exit 2", r.returncode == 2, r.stdout + r.stderr)
+    check("lacuna no resultado: mensagem 'lacuna(s) no resultado'",
+          "lacuna(s) no resultado" in r.stderr and "x1" in r.stderr, r.stderr)
+    check("lacuna no resultado: arquivo idêntico byte a byte",
+          qpath(d).read_text(encoding="utf-8") == before)
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_validate_before(base)
@@ -205,6 +278,10 @@ def main():
         test_unknown_id(base)
         test_item_after_target(base)
         test_leaves_middle_of_block(base)
+        test_default_commit(base)
+        test_missing_queue(base)
+        test_waves_plan(base)
+        test_result_gaps(base)
     if FAILURES:
         print(f"\n✗ {len(FAILURES)} falha(s)")
         sys.exit(1)
