@@ -8681,7 +8681,7 @@ def _main(argv=None):
         return 2
     if a.block:
         if a.all_queues:
-            # Minimal guard; the full refusal with the declared blocks is CS-5.
+            # CS-5: refused before the queue is read, so nothing is reserved.
             print("cepa-run: --block belongs to one queue; --all crosses "
                   "several. Pass the queue name instead of --all",
                   file=sys.stderr)
@@ -8767,6 +8767,11 @@ def _main(argv=None):
     else:
         cur = a.queue
         data, error = query_queue(a.queue, repo)
+        if error and RUN_BLOCK and error.startswith("--block"):
+            # CS-5: a block the queue does not declare; the line already lists
+            # the declared ones, and the queue itself is fine.
+            print(f"cepa-run: {error}", file=sys.stderr)
+            return 2
         if error:
             print(f"cepa-run: queue {a.queue!r} is not executable — {error}",
                   file=sys.stderr)

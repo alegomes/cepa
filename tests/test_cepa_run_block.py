@@ -49,11 +49,13 @@ def _repo(tmp, layout, blocks=None):
     root, paths = allt._repo(tmp, {"fila": items})
     path = paths["fila"]
     plan = yaml.safe_load(path.read_text())
-    plan["blocks"] = blocks or BLOCKS
+    blocks = BLOCKS if blocks is None else blocks
+    if blocks:
+        plan["blocks"] = blocks
     path.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
     subprocess.run(["git", "add", "-A"], cwd=root, check=True)
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
-                    "commit", "-qm", "blocks"], cwd=root, check=True)
+                    "commit", "-qm", "blocks", "--allow-empty"], cwd=root, check=True)
     return root, path
 
 
@@ -402,6 +404,80 @@ def test_batch_two_blocks_reports_a_declared_block_with_no_item():
         check("C, declarado e sem item, tem relatorio 0/0 depois do A",
               [(r.get("id"), r.get("done"), r.get("total")) for r in reps]
               == [("A", 0, 1), ("C", 0, 0)], str(reps))
+
+
+# CS-5: a `--block` naming a block the queue does not declare is refused before
+# anything runs, and the refusal lists the blocks the queue does declare. Before
+# CS-5 `--block Z` ran as an empty block: exit 0, "block Z has no runnable item".
+def _no_trace_of_a_run(root, path, calls, label):
+    check(f"{label}: nenhuma chamada ao claude", not calls, str(calls))
+    check(f"{label}: nenhum item reservado",
+          set(allt._statuses(path).values()) == {"pending"},
+          str(allt._statuses(path)))
+    check(f"{label}: sem branch until/*", not allt._branches(root),
+          str(allt._branches(root)))
+    ledgers = list(root.glob(".claude/queues/*/until/*.jsonl"))
+    check(f"{label}: sem ledger", not ledgers, str(ledgers))
+
+
+def test_batch_undeclared_block_is_refused_listing_declared_blocks():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, _ = _batch(root, "--block", "Z")
+        check("batch --block Z sai 2", p.returncode == 2,
+              f"rc={p.returncode} {p.stdout[-300:]}")
+        check("...stderr nomeia o Z e lista A e B",
+              "Z" in p.stderr and "A (primeiro)" in p.stderr
+              and "B (segundo)" in p.stderr, p.stderr[-400:])
+        check("...stdout vazio (nenhum lote)", not p.stdout.strip(), p.stdout[-300:])
+        p, _ = _batch(root, "--block", "A,Z")
+        check("batch --block A,Z tambem sai 2 (sem rodar o A pela metade)",
+              p.returncode == 2 and "Z" in p.stderr and "A (primeiro)" in p.stderr,
+              f"rc={p.returncode} {p.stderr[-400:]}")
+
+
+def test_run_undeclared_block_is_refused_before_anything_runs():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "Z", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        err = p.stderr
+        check("cepa run fila --block Z sai diferente de 0", p.returncode != 0,
+              f"rc={p.returncode} {(p.stdout + err)[-600:]}")
+        check("...a recusa lista os blocos declarados",
+              "A (primeiro)" in err and "B (segundo)" in err and "Z" in err,
+              err[-600:])
+        check("...e nao chama a fila de 'not executable'",
+              "not executable" not in err, err[-600:])
+        _no_trace_of_a_run(root, path, calls, "--block Z")
+
+
+def test_run_block_on_a_queue_without_blocks_is_refused():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", None), ("b1", None)], blocks=[])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "A", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        err = p.stderr
+        check("fila sem blocos: --block A sai diferente de 0", p.returncode != 0,
+              f"rc={p.returncode} {(p.stdout + err)[-600:]}")
+        check("...e diz que a fila nao declara bloco nenhum",
+              "declares no block" in err, err[-600:])
+        _no_trace_of_a_run(root, path, calls, "fila sem blocos")
+
+
+def test_run_block_with_all_reserves_nothing():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["--all", "--block", "A", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        check("--all --block (sem --dry-run) sai 2", p.returncode == 2,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-400:]}")
+        check("...dizendo que bloco e de uma fila so",
+              "belongs to one queue" in p.stderr, p.stderr[-400:])
+        _no_trace_of_a_run(root, path, calls, "--all --block")
 
 
 if __name__ == "__main__":

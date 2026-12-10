@@ -1774,6 +1774,29 @@ def batch_summary(items, batch, stop, deferred=()):
             "pendentes_fora_do_lote": max(remaining, 0)}
 
 
+def undeclared_block_refusal(plan, name, block):
+    """The refusal line for a `--block` that names a block the queue does not
+    declare in `blocks:`, or None when every named block is declared (CS-5 of
+    docs/spec/blocos-de-fila.md). The line starts with `--block`, which is how
+    `cepa-run` tells it apart from an unreadable queue. Before CS-5 an undeclared
+    block ran as an empty one: exit 0, "block Z has no runnable item left"."""
+    declared = [b for b in (plan.get("blocks") or []) if isinstance(b, dict)]
+    ids = {str(b.get("id")) for b in declared}
+    named = block_ids(block) or []
+    unknown = [b for b in named if b not in ids]
+    if not unknown and named:
+        return None
+    if not declared:
+        return (f"--block {block}: queue {name} declares no block (no `blocks:` "
+                "in its queue.yaml); run it without --block")
+    listing = ", ".join(
+        f"{b.get('id')} ({b.get('name')})" if b.get("name") else str(b.get("id"))
+        for b in declared)
+    missing = ", ".join(unknown) if unknown else repr(block)
+    return (f"--block {block}: queue {name} does not declare block {missing}. "
+            f"Declared blocks: {listing}")
+
+
 def cmd_queue(root, name, max_items, as_json, block=None):
     target = queue_path(root, name)
     if not target.is_file():
@@ -1796,6 +1819,12 @@ def cmd_queue(root, name, max_items, as_json, block=None):
         for f in gaps:
             print(f"  - {f}", file=sys.stderr)
         return 2
+
+    if block is not None:
+        refusal = undeclared_block_refusal(plan, name, block)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 2
 
     items = plan.get("items") or []
     batch, stop, warnings, deferred = build_batch(
