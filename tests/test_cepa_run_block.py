@@ -375,6 +375,11 @@ def test_batch_two_blocks_follows_queue_order_not_argument_order():
             check(f"...parada end-of-block",
                   ((data or {}).get("stop") or {}).get("reason") == "end-of-block",
                   str((data or {}).get("stop")))
+            check(f"...o detalhe da parada nomeia os dois blocos, no plural",
+                  ((data or {}).get("stop") or {}).get("detail")
+                  == f"blocks {', '.join(x.strip() for x in arg.split(','))} "
+                     "have no runnable item left",
+                  str((data or {}).get("stop")))
             reps = (data or {}).get("block_reports") or []
             check(f"...block_reports traz A e B, na ordem da fila",
                   [r.get("id") for r in reps] == ["A", "B"]
@@ -386,6 +391,17 @@ def test_batch_two_blocks_follows_queue_order_not_argument_order():
               (data or {}).get("block_report") == ((data or {}).get("block_reports")
                                                    or [None])[0],
               str(data))
+
+
+def test_batch_two_blocks_reports_a_declared_block_with_no_item():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = _repo(tmp, [("a1", "A"), ("b1", "B")], BLOCKS_ABC)
+        p, data = _batch(root, "--block", "A,C")
+        check("batch --block A,C sai 0", p.returncode == 0, p.stderr[-400:])
+        reps = (data or {}).get("block_reports") or []
+        check("C, declarado e sem item, tem relatorio 0/0 depois do A",
+              [(r.get("id"), r.get("done"), r.get("total")) for r in reps]
+              == [("A", 0, 1), ("C", 0, 0)], str(reps))
 
 
 if __name__ == "__main__":

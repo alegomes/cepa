@@ -10842,7 +10842,7 @@ def _main(argv=None):
                          f"{brep.get('total')} closed", brows, wrap=True)
         if not breps:
             print(f"\nBlock {RUN_BLOCK}: its state could not be read "
-                  f"({berr or 'the queue answered with no block report'}).")
+                  f"({berr}).")
 
     # ── panel 2b: why the supervisor's full build rejected an item ───────
     if red_causes:
