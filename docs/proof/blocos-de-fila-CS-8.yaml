@@ -1,15 +1,15 @@
 schema_version: 2
 card: blocos-de-fila-CS-8
-verdict: unproven
-reviewed_at: 2026-12-10T04:00:00-03:00
+verdict: proven
+reviewed_at: 2026-12-10T05:00:00-03:00
 base_commit: 30a62ba5
-head_commit: 497eba70
+head_commit: 5114d97b
 issue_type: Task
 scope:
   changed_classes:
     - { class: "common/bin/cepa-queue (new cmd_move: id/declared-block refusals, same-block no-op, end-of-block placement, validate gate, write + commit; helpers block_declaration_refusal and end_of_block_position shared with cmd_add; argparse 'move', dispatch, help group)", module: common, external_observable: true, substituted_by_double: null }
   base_commit_resolved: true
-  notes: "tests/test_queue_move_block.py and tests/test_queue_add_block.py run the real common/bin/cepa-queue as a subprocess; nothing is substituted. Round 1 (813a6914): 20 perturbations, 13 RED, 5 real survivors plus 2 equivalent/cosmetic. Round 2 (497eba70) changed only tests/test_queue_move_block.py (git diff 813a6914 497eba70 -- common/bin is empty): the 5 round-1 survivors were re-run plus 7 spot-checks of earlier RED ones, in a throwaway detached worktree under /tmp, removed afterwards. All 5 round-1 survivors are now RED. One new survivor appeared when the commit flag was perturbed in the other direction. Mutation tool n/a (Python CLI), perturbation only."
+  notes: "tests/test_queue_move_block.py and tests/test_queue_add_block.py run the real common/bin/cepa-queue as a subprocess; nothing is substituted. Round 1 (813a6914): 20 perturbations, 13 RED, 5 real survivors plus 2 equivalent/cosmetic. Round 2 (497eba70, tests only): the 5 survivors closed; the perturbation of the commit flag in the other direction (--no-commit ignored) survived. Round 3 (5114d97b) changed only tests/test_queue_move_block.py (git diff 497eba70 5114d97b -- common/bin is empty, and common/bin is identical to 813a6914): that survivor plus 4 spot-checks re-run in a throwaway detached worktree under /tmp, removed afterwards. Mutation tool n/a (Python CLI), perturbation only."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -17,30 +17,22 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "GREEN first at 497eba70: python3 tests/test_queue_move_block.py -> 'tudo verde'; python3 tests/test_queue_add_block.py -> 'tudo verde'"
-        - "RED (round-1 survivor): default commit step never runs (close_write commit flag -> False) -> 4 FAIL ('commit padrão: ...')"
-        - "RED (round-1 survivor): missing queue exit 2 -> 0 -> 1 FAIL ('fila inexistente: exit 2')"
-        - "RED (round-1 survivor): not-a-queue plan exit 3 -> 0 -> 1 FAIL ('plano de ondas: exit 3')"
-        - "RED (round-1 survivor): validate-gap exit 2 -> 1 -> 1 FAIL ('lacuna no resultado: exit 2')"
-        - "RED (round-1 survivor): success message 'posição {pos + 1}' -> '{pos}' -> 1 FAIL ('mensagem diz posição 4 de 5')"
-        - "RED (spot-check): undeclared block exit 2 -> 1 -> 1 FAIL"
-        - "RED (spot-check): unknown id exit 2 -> 1 -> 1 FAIL"
-        - "RED (spot-check): item not removed before reinsert -> 16 FAIL"
-        - "RED (spot-check): write_body skipped -> 10 FAIL"
-        - "RED (spot-check): final return 0 -> 1 -> 5 FAIL"
-        - "RED (spot-check): end_of_block_position first-item instead of last -> 3 FAIL move, 1 FAIL add"
-        - "RED (spot-check): same-block no-op disabled -> 1 FAIL"
-        - "SURVIVED (new in round 2): --no-commit ignored in the other direction (close_write commit flag 'not getattr(a, \"no_commit\", False)' -> True, so it commits even with --no-commit) -> tests/test_queue_move_block.py 'tudo verde'. Every test that passes --no-commit asserts the file content only; none asserts that no commit was created, so the flag's contract is unproven."
-        - "Round 1 equivalent/cosmetic, unchanged: 'if block not in declared' guard disabled stays green (validate_plan refuses the unknown block with exit 2, nothing written); argparse --block required=True -> False stays green (the helper still refuses with exit 2, only the message differs)."
+        - "GREEN first at 5114d97b: python3 tests/test_queue_move_block.py -> 'tudo verde'; python3 tests/test_queue_add_block.py -> 'tudo verde'"
+        - "RED (round-2 survivor): --no-commit ignored (close_write commit flag 'not getattr(a, \"no_commit\", False)' -> True) -> 2 FAIL ('--no-commit: HEAD não mudou', '--no-commit: queue.yaml aparece modificado')"
+        - "RED (spot-check): default commit never runs (flag -> False) -> 4 FAIL"
+        - "RED (spot-check): validate-gap exit 2 -> 1 -> 1 FAIL"
+        - "RED (spot-check): write_body skipped -> 11 FAIL"
+        - "RED (spot-check): not-a-queue plan exit 3 -> 0 -> 1 FAIL"
+        - "Round 2 at 497eba70 (production unchanged): missing queue exit 2 -> 0, not-a-queue exit 3 -> 0, validate-gap exit 2 -> 1, 'posição {pos + 1}' -> '{pos}', default commit disabled all RED; spot-checks unknown id exit 2 -> 1, undeclared block exit 2 -> 1, item not removed before reinsert, write skipped, final return 0 -> 1, first-vs-last item in end_of_block_position, same-block no-op disabled all RED."
+        - "Round 1 at 813a6914: dispatch broken (16 FAIL), position on items instead of rest, moved item without new block, same-block exit 0 -> 1, empty block position 0 -> RED. Equivalent/cosmetic, unchanged: 'if block not in declared' guard disabled stays green (validate_plan refuses the unknown block with exit 2, nothing written); argparse --block required=True -> False stays green (the helper still refuses with exit 2, only the message differs)."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "common/bin/cepa-queue: cmd_move close_write(... not getattr(a, 'no_commit', False)) — the --no-commit side (no commit must be created) is not asserted"
+    uncovered_lines: []
     waivers: []
-    run: "perturbation of the commit flag to always-True left python3 tests/test_queue_move_block.py -> 'tudo verde'; every other changed behavior hunk of cmd_move was broken and turned a test RED"
+    run: "every changed behavior hunk of cmd_move and its shared helpers was broken at 813a6914, 497eba70 or 5114d97b and turned python3 tests/test_queue_move_block.py (or test_queue_add_block.py for the shared helper guards) RED; production code identical across the three commits. Exceptions are the two equivalent/cosmetic perturbations listed above."
   l4_adversarial_input:
     status: n/a
     reason: "the diff adds one flag whose value is only compared against the queue's declared blocks, never parsed or executed, and an id looked up in the queue; refusals are exercised by the tests. No new parsing of outside input."
@@ -48,4 +40,4 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Task, not a bug"
-routing_reason: "Round 2 closes the 5 round-1 survivors: default commit, missing queue exit 2, non-queue plan exit 3, result gaps exit 2 and the 'posição N de M' message each turn the real-CLI test RED, with the tests GREEN unperturbed at 497eba70 and 7 spot-checks of earlier RED perturbations staying RED. One survivor remains: the --no-commit side of the commit flag. Forcing a commit even when --no-commit is passed leaves both files green, because no test checks that HEAD did not move. A test with --no-commit asserting the HEAD sha is unchanged (the 'commit padrão' test already has head0/head1) closes it. UNPROVEN until then."
+routing_reason: "Round 3 closes the last survivor: forcing a commit even with --no-commit now turns test_no_commit_flag RED (HEAD changed, queue no longer left modified), with both test files GREEN unperturbed at 5114d97b and four spot-checks of earlier RED perturbations staying RED. Together with rounds 1 and 2 every changed behavior hunk of cmd_move is load-bearing at the real-CLI surface; the only two perturbations still green are equivalent (guard redundant with validate_plan) or cosmetic (argparse required changes only the error message). PROVEN."
