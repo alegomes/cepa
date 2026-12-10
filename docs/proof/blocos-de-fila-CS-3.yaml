@@ -1,16 +1,16 @@
 schema_version: 2
 card: blocos-de-fila-CS-3
 verdict: unproven
-reviewed_at: 2026-12-09T00:00:00-03:00
+reviewed_at: 2026-12-09T21:10:00-03:00
 base_commit: a52998a4
-head_commit: 8f5a55bf
+head_commit: a716309f
 issue_type: Task
 scope:
   changed_classes:
     - { class: "common/bin/cepa-queue (block_report, cmd_queue block_report output)", module: common, external_observable: true, substituted_by_double: null }
     - { class: "common/bin/cepa-run (_main panel 2a, block panel)", module: common, external_observable: true, substituted_by_double: null }
   base_commit_resolved: true
-  notes: "tests/test_cepa_run_block.py runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake. Perturbations ran in a throwaway detached worktree at 8f5a55bf, removed afterwards."
+  notes: "tests/test_cepa_run_block.py runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake. Second round: new tests 74d742af and a716309f were added after the first UNPROVEN at 8f5a55bf (6628cdc5). Perturbations ran in a throwaway detached worktree at a716309f, removed afterwards."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -20,40 +20,36 @@ levels:
     perturbation:
       status: survived
       results:
-        - "GREEN first at 8f5a55bf: python3 tests/test_cepa_run_block.py -> 'all ok'"
-        - "RED (killed): Q1 cmd_queue `if block:` -> `if False:` (block_report absent) -> 5 FAIL"
-        - "RED (killed): Q3 `done += 1` -> `done += 0` -> 1 FAIL"
-        - "RED (killed): Q8 `elif deps:` branch disabled -> 3 FAIL"
-        - "RED (killed): Q10 cepa-run `if RUN_BLOCK:` -> `if False:` (panel 2a off) -> 2 FAIL"
+        - "GREEN first at a716309f: python3 tests/test_cepa_run_block.py -> 'all ok'"
+        - "RED (killed): Q1 cmd_queue `if block:` -> `if False:` -> 14 FAIL"
+        - "RED (killed): Q2 dropped items counted (`if st == \"dropped\":` -> `if False:`) -> 2 FAIL (survived in round 1)"
+        - "RED (killed): Q3 `done += 1` -> `done += 0` -> 2 FAIL"
+        - "RED (killed): Q4 resolved dependencies not filtered (`if str(b) not in resolved]` -> `if True]`) -> 1 FAIL (survived in round 1)"
+        - "RED (killed): Q5 deferral reason disabled (`if ident in deferred_by_id:` -> `if False:`) -> 2 FAIL (survived in round 1)"
+        - "RED (killed): Q6 'comes after <stuck item>' reason disabled (`elif stuck_seen and stop` -> `elif False and stop`) -> 1 FAIL (survived in round 1)"
+        - "RED (killed): Q7 `stuck_seen = True` -> `False` -> 1 FAIL (survived in round 1)"
+        - "RED (killed): Q8 `elif deps:` disabled -> 4 FAIL"
+        - "RED (killed): Q10 cepa-run `if RUN_BLOCK:` -> `if False:` -> 5 FAIL"
         - "RED (killed): Q11 panel rows lose the `holds` text -> 1 FAIL"
+        - "RED (killed): Q12 'block X is complete' message disabled (`if not opened:` -> `if False:`) -> 1 FAIL (survived in round 1)"
         - "RED (killed): Q13 panel title 'Block' -> 'Blk' -> 2 FAIL"
-        - "SURVIVED: Q2 block_report counts dropped items (`if st == \"dropped\":` -> `if False:`, cepa-queue block_report) -> all ok"
-        - "SURVIVED: Q4 resolved dependencies not filtered (`if str(b) not in resolved]` -> `if True]`, block_report) -> all ok"
-        - "SURVIVED: Q5 deferral reason branch disabled (`if ident in deferred_by_id:` -> `if False:`) -> all ok"
-        - "SURVIVED: Q6 'comes after <stuck item>' branch disabled (`elif stuck_seen and stop` -> `elif False and stop`) -> all ok"
-        - "SURVIVED: Q7 stuck_seen never set (`stuck_seen = True` -> `False`) -> all ok"
-        - "SURVIVED: Q12 'block X is complete' message disabled (`if not opened:` -> `if False:`, cepa-run) -> all ok"
-        - "SURVIVED: Q14 'its state could not be read' message disabled (`if not brep:` -> `if False:`, cepa-run) -> all ok"
-        - "SURVIVED: Q15 log_event bloco_no_fim replaced by no-op -> all ok"
-        - "SURVIVED: Q16 'returned no block report' error disabled (`if berr is None and not brep:` -> `if False:`) -> all ok"
+        - "RED (killed): Q14 'state could not be read' line disabled (`if not brep:` -> `if False:`) -> 1 FAIL (survived in round 1)"
+        - "RED (killed): Q15 log_event bloco_no_fim replaced by a no-op -> 1 FAIL (survived in round 1)"
+        - "SURVIVED: Q16 `if berr is None and not brep:` -> `if False:` in cepa-run (the 'cepa-queue batch returned no block report' error text) -> all ok"
+        - "SURVIVED: Qexc `brep, berr = None, str(e)` in the `except Exception` of panel 2a replaced by an empty block report -> all ok"
   l2_coverage:
     status: gap
     technique: perturbation
     uncovered_lines:
-      - "common/bin/cepa-queue: block_report dropped-item skip"
-      - "common/bin/cepa-queue: block_report resolved-dependency filter"
-      - "common/bin/cepa-queue: block_report deferred-item reason"
-      - "common/bin/cepa-queue: block_report 'comes after <stuck item>' reason and stuck_seen"
-      - "common/bin/cepa-run: panel 2a 'block is complete' message"
-      - "common/bin/cepa-run: panel 2a unreadable-state message and no-report error"
-      - "common/bin/cepa-run: panel 2a log_event bloco_no_fim"
+      - "common/bin/cepa-run: panel 2a `if berr is None and not brep: berr = ...returned no block report` (cepa-run:10832)"
+      - "common/bin/cepa-run: panel 2a `except Exception as e` fallback (cepa-run:10845-10846)"
     waivers: []
-    run: "perturbations Q2, Q4, Q5, Q6, Q7, Q12, Q14, Q15, Q16 left python3 tests/test_cepa_run_block.py at 'all ok' (no test reaches those branches with a distinguishing assertion)"
+    run: "python3 tests/test_cepa_run_block.py at a716309f: Q16 and Qexc left the suite at 'all ok'; the other 14 perturbations went RED"
   l4_adversarial_input:
     status: n/a
     reason: "the diff only adds a read-only report on an already validated --block argument; it parses no new input from outside"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "issue type Task; base check done anyway: cepa-queue and cepa-run at a52998a4 with the head test -> 5 FAIL, RED (block_report and panel absent)"
-routing_reason: "Tests are RED at base (5 FAIL) and the main path (block_report present, done/total, dependency reason, panel on, panel title and holds text) is load-bearing. But nine perturbations of changed behavior survived: dropped items excluded from the count, resolved dependencies not listed, the deferral reason, the 'comes after a stuck item' reason, the 'block complete' panel, the unreadable-state messages and the bloco_no_fim log event. UNPROVEN: each needs an assertion that goes RED when it is broken."
+    run: "issue type Task; base check from round 1: cepa-queue and cepa-run at a52998a4 with the CS-3 test -> 5 FAIL, RED"
+routing_reason: "Round 2: 14 of 16 perturbations go RED, including the 9 that survived in round 1 (dropped items, resolved dependencies, deferral reason, stuck-item reasons, block-complete panel, unreadable-state line, bloco_no_fim log). Two defensive branches in the panel still survive: the 'returned no block report' error text and the `except Exception` fallback. UNPROVEN until a test breaks each (the coordinator already named both as untested)."
