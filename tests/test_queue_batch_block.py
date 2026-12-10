@@ -156,6 +156,12 @@ def test_next_prose():
     check("next.md só usa o bloco quando batch[0].id é o do candidato",
           "batch[0].id" in f and "omit the block" in f.lower(),
           "o bloco de outro item não pode aparecer sob o candidato")
+    flat = " ".join(clean.split())
+    check("next.md diz que nunca escolhe o candidato pelo bloco",
+          "never filters the queue by it and never chooses the candidate by it"
+          in flat, "a negação precisa estar na frase")
+    check("next.md diz 'Never count by eye' para o progresso",
+          "Never count by eye" in flat, "o progresso vem do comando")
     check("next.md diz que só mostra o bloco, nunca filtra",
           "never filter" in f.lower() or "never filters" in f.lower(), "")
 
