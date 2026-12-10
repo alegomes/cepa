@@ -1,0 +1,27 @@
+key: blocos-de-fila-CS-12
+status: complete
+diff_range: 7bd42e0b..df458f0d
+criteria:
+  - id: AC1
+    criterion: >
+      a fila `cepa` migrada declara os blocos A-F, os 26 itens priorizados
+      têm `block:`, e o prefixo "Bloco X (...)" sai do `why`
+    altitude: cli
+    surface: >
+      common/bin/cepa-queue validate cepa e status cepa, como subprocesso,
+      sobre cópia de .claude/queues/cepa/queue.yaml desta árvore em um repo
+      git temporário (--repo .).
+    test: tests/test_cepa_queue_blocks_migrated.py
+    layer: cli/subprocess
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_queue_blocks_migrated.py -> 17 checks "ok"
+      (validate exit 0; status com grupos A..F em ordem com 5/3/5/4/2/7 e
+      nomes do parêntese; 26 itens com block; nenhum why começa com "Bloco ";
+      done/dropped/blocos-de-fila sem bloco; resto do why igual ao de
+      990c2241), 0 FAIL, exit 0. Vizinhos: tests/test_queue_status_blocks.py
+      "tudo verde"; tests/test_queue_blocks_validate.py "all green". (São
+      scripts próprios, não pytest; pytest dá erro de fixture e não vale.)
+      Conferido à parte: 180 itens, 26 com block, blocos-de-fila pending sem
+      block; remoção de "posição N de 26" é prevista pela spec (linhas 31, 99).
+    gap: none
