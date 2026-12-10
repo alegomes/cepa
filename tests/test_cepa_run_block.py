@@ -309,7 +309,7 @@ def test_run_block_panel_says_when_the_block_state_cannot_be_read():
               "Traceback" not in out, out[-800:])
         check("o relatorio diz que o estado do bloco nao pode ser lido",
               "its state could not be read" in out, out[-1200:])
-        tail = out[out.find("its state could not be read"):]
+        tail = out[out.find("Block A: its state could not be read"):]
         check("...e a linha traz o motivo real devolvido pelo cepa-queue",
               "lacuna(s)" in tail and "bloco 3 (zz)" in tail, tail[:600])
 
