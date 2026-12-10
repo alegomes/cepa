@@ -24,9 +24,31 @@ items:
     todos antes dos do B, e sai diferente de 0 citando o item quando um item do
     A está entre dois do B ou quando um item aponta para o bloco Z não declarado;
     hoje o validador ignora os dois campos e sai 0 nos três casos.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits f5e756eb (validate_blocks em common/bin/cepa-queue, chamado
+    de validate_plan; schema em common/plan-schema.yaml; tests/test_queue_blocks_validate.py,
+    14 checagens) e 4eeb5212 (aceite). RED antes (test-first, pair-dev): 7 falhas;
+    perturbação (chamada desligada) deu 11 falhas, restaurado verde. pair-reviewer
+    OK-WITH-NOTES, notas aplicadas. completion-auditor COMPLETE (.claude/acceptance/blocos-de-fila-CS-1.yaml),
+    também via ''cepa queue validate''. Vizinhos verdes: test_common_plan, test_cepa_plan_demonstrates,
+    test_cepa_plan_validate_root. Suíte completa fica com o supervisor. Código na
+    branch da noite until/2026-12-09-1813. batch/promote/write também recusam fila
+    com bloco inválido (via validate_plan); start/finish preservam blocks: (testado
+    à mão).'
+  pendencias:
+  - texto: Regravar a fila (cepa queue write) ainda apaga a lista de blocos do cabeçalho;
+      os itens ficam apontando para blocos que sumiram e a fila passa a ser recusada.
+      Corrigir junto com o item que ensina o /common:queue a gravar blocos (CS-10)
+    aberta_em: '2026-12-09'
+    resolvida_em: null
+  head_commit: 4eeb5212d238436320a6f71fbef183c760a65a8b
+  decisions:
+  - texto: 'A checagem de blocos vale em todo lugar que valida a fila (montar lote,
+      promover, regravar), não só no comando validate: fila com bloco inválido é
+      recusada como qualquer outra lacuna'
+    commit: f5e756ebb1c714bab930eae36cf53afc37b40e98
 - id: CS-2
   title: '`cepa run <fila> --block A` executa só os itens do bloco A, na ordem da
     fila, e para quando o A não tem item executável'
@@ -35,9 +57,28 @@ items:
     fila com A (2 itens prontos) e B (1 item pronto), `cepa run fila --block A --to-the-end`
     com o executor de teste dispara exatamente os 2 itens do A e termina sem tocar
     o do B; hoje `--block` é argumento desconhecido e o comando sai 2.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Código na branch until/2026-12-09-1813 (sem merge): 2193b9c6 feat --block
+    em cepa-run e cepa-queue batch (filtro por bloco, parada end-of-block/fim-do-bloco,
+    campo block no JSON, recusa mínima de --block com --all); 8a2e30da testes da
+    recusa e de --block com --for. Teste: tests/test_cepa_run_block.py (RED na base
+    4eeb5212: 12 FAIL; GREEN no HEAD). pair-reviewer OK-WITH-NOTES. completion-auditor
+    COMPLETE (.claude/acceptance/blocos-de-fila-CS-2.yaml, 5dc3414d). proof-reviewer
+    PROVEN (docs/proof/blocos-de-fila-CS-2.yaml, a52998a4; primeira passada UNPROVEN
+    em 3e9860dd fechada com 8a2e30da). Fora: CS-3 relatório dos itens presos do
+    bloco, CS-4 lista A,B, CS-5 recusa de bloco não declarado. Nota do revisor para
+    o CS-3: ask_mid_run só dispara em end-of-queue, não em end-of-block; queue-run.md
+    ainda não lista end-of-block. Suíte inteira não rodada (é do supervisor).'
+  head_commit: a52998a40b9b8ffe15967ec9cdba3fad12455e5b
+  decisions:
+  - texto: 'Um bloco que não existe na fila ainda não é recusado: o run termina
+      sem rodar nada; a recusa com a lista de blocos fica para o CS-5'
+    commit: 2193b9c6d8feb793ce6f71e62931fac54899e483
+  - texto: Quando o bloco acaba, o run fecha sem abrir o painel que pergunta ao
+      dono no meio do run; esse painel continua só para o fim da fila inteira
+    commit: 2193b9c6d8feb793ce6f71e62931fac54899e483
 - id: CS-3
   title: quando o run para com itens do bloco ainda abertos, o relatório final nomeia
     cada um e o que o trava
@@ -46,9 +87,32 @@ items:
     fila em que o bloco A tem 1 item pronto e 1 item com `blocked_by` aberto, o
     relatório final de `cepa run fila --block A` contém o id do item travado e o
     motivo (a dependência); hoje o relatório não tem seção de bloco.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Código na branch until/2026-12-09-1813 (sem merge): 8f5a55bf feat (block_report
+    em cepa-queue batch --block: feitos/total e cada item aberto com o que o trava;
+    painel ''Block X · n/m closed'' no fim do cepa-run e evento bloco_no_fim no
+    ledger); 2676e07f e fdeab2f7 tiram ramos de erro inalcançáveis do painel; testes
+    em tests/test_cepa_run_block.py (74d742af, a716309f, fdeab2f7, f0ebd4e6, 82791158).
+    RED na base a52998a4: 5 FAIL. pair-reviewer NEEDS-FIX (dependência dentro do
+    lote aparecia como pronta) corrigido antes do commit. completion-auditor COMPLETE
+    (.claude/acceptance/blocos-de-fila-CS-3.yaml, a22b5039). proof-reviewer PROVEN
+    na 4a passada (docs/proof/blocos-de-fila-CS-3.yaml, 7d5b28e1; passadas UNPROVEN
+    6628cdc5, 7cdd925f, 8faecf1b fechadas com testes e simplificação). Fora: CS-4
+    (lista A,B), CS-5 (recusa de bloco não declarado), CS-11 (progresso no item
+    do batch). Gap não bloqueante do auditor: só --to-the-end tem teste do painel.
+    Suíte inteira não rodada (é do supervisor).'
+  head_commit: 7d5b28e1ae1301df431c0d9a75fea37472257a4d
+  decisions:
+  - texto: 'No fim de um run com --block, o relatório mostra o bloco que rodou,
+      quantos itens dele fecharam e, para cada item ainda aberto, o motivo: adiado,
+      dependência não feita, vem depois de um item travado, ou o run acabou antes
+      de chegar nele'
+    commit: 8f5a55bf13399905416953e19c7557507e660079
+  - texto: Um item que depende de outro ainda não feito aparece como dependente
+      mesmo quando o outro estava pronto para rodar
+    commit: 8f5a55bf13399905416953e19c7557507e660079
 - id: CS-4
   title: '`--block A,B` roda os dois blocos na ordem da fila e para quando os dois
     acabam'
@@ -57,9 +121,31 @@ items:
     fila com A, B e C, cada um com 1 item pronto, `cepa run fila --block A,B --to-the-end`
     dispara os itens do A e do B, nessa ordem, e não o do C; hoje sai 2 por argumento
     desconhecido.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-09-1813: 1937f944 feat (cepa-queue batch --block
+    takes A,B; block_reports per block in queue order, block_report kept for one
+    block; cepa-run one panel + one bloco_no_fim per block), 0d00d6d7 acceptance
+    COMPLETE (.claude/acceptance/blocos-de-fila-CS-4.yaml), 4c19e0df proof UNPROVEN
+    round 1 (S1 declared block with no item, S2 plural stop detail, S3 unreachable
+    panel fallback text), 7fba5fca tests for S1/S2 + S3 text removed, 43053e00 proof
+    PROVEN (docs/proof/blocos-de-fila-CS-4.yaml). pair-reviewer APPROVE. Tests:
+    tests/test_cepa_run_block.py all ok; neighbors (queue_blocks_validate, help_frozen_block,
+    help_layout, plan_single_track, queue_batch_rename, reason_aliases, pt_names_to_english)
+    green. Full build left to the supervisor. Code is on the overnight branch.'
+  pendencias:
+  - texto: 'O cepa run não repassa o --block para a sessão que executa cada item:
+      ela recebe só o nome da fila e pode pegar o primeiro item da fila, mesmo de
+      outro bloco. Vale para um bloco (CS-2) e para vários (CS-4); os testes não
+      pegam porque a sessão falsa pede o bloco sozinha'
+    aberta_em: '2026-12-09'
+    resolvida_em: null
+  head_commit: 43053e007c837710c866d8a3b3fc4ab44202e7e1
+  decisions:
+  - texto: 'Com --block A,B os itens rodam na ordem da fila, não na ordem em que
+      os blocos foram escritos: --block B,A também roda o A primeiro'
+    commit: 1937f9447acfc1c4e98ba18b61a9a9dfee0dca1e
 - id: CS-5
   title: '`--block` com id não declarado ou junto com `--all` é recusado antes de
     qualquer item rodar'
@@ -69,9 +155,29 @@ items:
     run --all --block A` sai diferente de 0 dizendo que blocos são de uma fila só,
     os dois sem reservar item nenhum; hoje os dois saem por argumento desconhecido,
     sem a lista de blocos.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 2f5a4af6 (undeclared_block_refusal em common/bin/cepa-queue,
+    chamada em cmd_queue; cepa-run main repassa a recusa ''--block ...'' com exit
+    2 antes de reservar), 2cfd8803 (testes: exit exatamente 2, --block , cita o
+    valor) e ee3ccb75 (prova). Testes em tests/test_cepa_run_block.py escritos antes
+    do fix: 8 FAIL, depois all ok. completion-auditor COMPLETE (.claude/acceptance/blocos-de-fila-CS-5.yaml).
+    proof-reviewer UNPROVEN na 1a rodada (2 sobreviventes: exit do cepa-run e --block
+    sem id), PROVEN na 2a em 2cfd8803 (9/9 perturbacoes RED, docs/proof/blocos-de-fila-CS-5.yaml).
+    Vizinhos verdes: test_help_frozen_block, test_queue_blocks_validate, test_common_plan,
+    test_cepa_until_all. Suite completa fica com o supervisor. --all --block ja
+    era recusado desde CS-2; agora o teste tambem confere que nada e reservado.
+    Codigo na branch da noite until/2026-12-09-1813.'
+  head_commit: ee3ccb756630a7e574f70bc25a162624e060d29c
+  decisions:
+  - texto: 'Um --block com bloco que a fila não declara é recusado inteiro, mesmo
+      quando vem junto de um bloco válido (A,Z): o run não começa pelo A e para
+      no Z'
+    commit: 2f5a4af6bcec0117b8ef45aefae19426bca93674
+  - texto: Fila sem nenhum bloco declarado recusa qualquer --block, dizendo que
+      a fila não tem blocos, em vez de listar uma lista vazia
+    commit: 2f5a4af6bcec0117b8ef45aefae19426bca93674
 - id: CS-6
   title: '`cepa queue status` agrupa os itens por bloco, com progresso, e mostra
     os sem bloco num grupo próprio'
@@ -80,9 +186,30 @@ items:
     fila com A (1 done de 2) e um item sem bloco, `cepa queue status fila` mostra
     uma linha "A · <nome> · 1/2" com os dois itens embaixo e um grupo "sem bloco"
     com o terceiro; hoje a saída é a lista plana.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Código na branch until/2026-12-09-1813 (sem merge): e472c2a5 feat (cepa-queue
+    status agrupa por bloco ''A · nome · feitos/total'', descartados fora do total,
+    ''sem bloco'' por último, nos renderizadores texto e tela; --json ganha block
+    por item e lista blocos), 8bcf873c testes dos 4 sobreviventes. Teste: tests/test_queue_status_blocks.py
+    (RED no código antigo: 10 FAIL; 42 ok no HEAD). pair-reviewer OK. completion-auditor
+    COMPLETE (.claude/acceptance/blocos-de-fila-CS-6.yaml, fd6f83a1). proof-reviewer
+    PROVEN (docs/proof/blocos-de-fila-CS-6.yaml, d18e9aeb; primeira passada UNPROVEN
+    em 5cd05d29 fechada com 8bcf873c). Vizinhos verdes: test_common_queue_status,
+    test_cepa_queue_status_archived, test_cepa_plan_status_code_and_epic, test_queue_blocks_validate,
+    test_cepa_run_block. Suíte inteira é do supervisor. Fora: CS-7..CS-12. Nota
+    do auditor: nenhum teste chama o lançador ''cepa queue status'' (só cepa-queue
+    direto); conferido à mão, o lançador só faz exec.'
+  head_commit: d18e9aebbf9b64d9fc235e5bcaeb36624db3453e
+  decisions:
+  - texto: Sob um bloco, cada item mostra o próprio status (etiqueta no texto, símbolo
+      na tela); um bloco declarado sem itens aparece com 0/0, e some quando há filtro
+      de status
+    commit: e472c2a5049f1c2279e77c99ceed14ef6f092bff
+  - texto: Item que aponta para bloco não declarado aparece no grupo 'sem bloco'
+      em vez de sumir; recusar fica com o validate
+    commit: e472c2a5049f1c2279e77c99ceed14ef6f092bff
 - id: CS-7
   title: '`cepa queue add --block C` põe o item no fim do bloco C, e `--before`
     fora do C é recusado'
@@ -92,9 +219,31 @@ items:
     grava o item logo depois do último do C, e `cepa queue add fila outro --title
     t --block C --before <item do B>` sai diferente de 0; hoje `--block` é argumento
     desconhecido.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 2e1b602b (cmd_add em common/bin/cepa-queue ganha --block; tests/test_queue_add_block.py),
+    ed3b3178 e a98ba126 (asserções do teste: frase ''ainda não priorizado'', exit
+    2 nas recusas, mensagem ''não tem bloco''), 30a62ba5 (aceite e prova). RED antes
+    (test-first): 12 falhas. Achado: antes, o argparse aceitava ''--block'' como
+    abreviação de ''--blocked-by'', então a spec dizia ''argumento desconhecido''
+    mas o comando tratava o bloco como dependência fantasma. pair-reviewer OK-WITH-NOTES
+    (nota do why aplicada). completion-auditor COMPLETE (.claude/acceptance/blocos-de-fila-CS-7.yaml),
+    conferido também via ''cepa queue add''. proof-reviewer UNPROVEN na rodada 1
+    (4 sobreviventes: exit 2 e mensagem não fixados no teste), PROVEN na rodada
+    2 em a98ba126 (docs/proof/blocos-de-fila-CS-7.yaml). Vizinhos verdes: test_common_plan,
+    test_queue_blocks_validate, test_queue_status_blocks, test_help_frozen_block,
+    test_cepa_run_block, test_cepa_plan_single_track, test_cepa_feedback, test_cepa_queue_restore_archived
+    e outros. Suíte completa fica com o supervisor. Código na branch da noite until/2026-12-09-1813.'
+  head_commit: 30a62ba5f21879a1f59c2c6f8d3c5df069673b0f
+  decisions:
+  - texto: Num bloco declarado que ainda não tem item, o item novo vai para o fim
+      da fila; bloco não declarado, ou fila sem blocos, é recusado mostrando os
+      blocos que existem
+    commit: 2e1b602bb25b64cab6ff2b6318d49df1a803b055
+  - texto: 'Com --block e sem --before, o item continua marcado como ''ainda não
+      priorizado'': ficar no fim do bloco não é uma prioridade escolhida'
+    commit: 2e1b602bb25b64cab6ff2b6318d49df1a803b055
 - id: CS-8
   title: trocar o bloco de um item existente move o item para o fim do bloco novo
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -102,9 +251,27 @@ items:
     fila com B e C, `cepa queue move fila <item do B> --block C` deixa o item com
     `block: C` e logo depois do último item do C, e o validador continua saindo
     0; hoje o subcomando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Attempt 2. Cherry-picked the 6 commits of until/2026-12-09-1813-vermelho-CS-8
+    onto 30a62ba5 (94ed8503..a122ca93); tree of 5731f8f2 is byte-identical to the
+    proven 5114d97b (git diff empty), so completion-auditor COMPLETE (.claude/acceptance/blocos-de-fila-CS-8.yaml)
+    and proof-reviewer PROVEN (docs/proof/blocos-de-fila-CS-8.yaml, head 5114d97b)
+    carry over. Attempt-1 red cause: tests/test_cepa_queue_batch_rename.py pins
+    the exact owner-facing help list (FOR_YOU) and move was added to it in cepa-queue;
+    fixed in 7bd42e0b by adding move to FOR_YOU (assertion stays exact, nothing
+    disabled). Neighbors green via tests/run-all.sh: test_cepa_queue_batch_rename,
+    test_queue_move_block, test_cepa_queue_rename_cli, test_queue_blocks_validate.
+    Full build belongs to the supervisor. Code on the run branch until/2026-12-09-1813.'
+  decisions:
+  - texto: 'mover um item para o bloco que ele já tem não é erro: o comando sai
+      com sucesso, avisa que não há nada a mover e não grava nada'
+    commit: 813a69147d23110b2f7b0a6f85e86f91000c6514
+  - texto: O comando novo de trocar o bloco de um item aparece na ajuda junto dos
+      comandos do dono, ao lado do de adicionar item
+    commit: 94ed85034db30c55ebaa05cc46b5d142139de6b8
+  head_commit: 7bd42e0bd034ca991a8562dd44a21e092dd05545
 - id: CS-9
   title: numa fila com blocos, `cepa queue add` sem `--block` lista os blocos com
     objetivo, e o agente que adiciona aloca o item e diz no relatório e no `why`
@@ -116,9 +283,47 @@ items:
     um item fora do modo numa fila com blocos termina com o item com `block:` preenchido
     e uma linha "pus <id> no bloco <X>" no relatório; hoje o add não imprime blocos
     e o item fica sem bloco.'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-09-1813 (sem merge): 71fe6e6d feat
+    (cepa-queue add sem --block numa fila com blocos imprime ''A · nome · objetivo''
+    por bloco e as duas formas de alocar, --block no add ou cepa queue move; cepa
+    feedback triage ganha --block e retransmite a lista; regra de alocar/why ''alocado
+    no bloco X''/linha ''pus <id> no bloco <X>'' em board-flow/commands/capture.md,
+    common/commands/feedback.md, common/skills/off-mode-capture/SKILL.md); a5386bba
+    testes apertados + gates da rodada 1; 7627df2c prova. Teste: tests/test_queue_add_blocks_hint.py
+    (RED antes: 12 falhas; GREEN no HEAD). Vizinhos verdes: test_queue_add_block,
+    test_queue_move_block, test_cepa_feedback, test_single_track_contracts, test_cepa_help_layout,
+    test_help_frozen_block. pair-reviewer OK-WITH-NOTES. proof-reviewer PROVEN em
+    a5386bba (docs/proof/blocos-de-fila-CS-9.yaml; rodada 1 UNPROVEN em 71fe6e6d,
+    5 sobreviventes fechados). completion-auditor INCOMPLETE (.claude/acceptance/blocos-de-fila-CS-9.yaml):
+    AC1 [cli] completo; AC2 [application] sem teste — nenhuma sessão de agente roda
+    captura numa fila com blocos; só grep da prosa. O risco já estava na seção Riscos
+    da spec. Para fechar sem dispensa: teste e2e com claude -p rodando /board-flow:capture
+    (Jira stubado) ou /common:feedback --triage numa fila temporária com blocos
+    B e C, afirmando block:, ''alocado no bloco'' no why e ''pus <id> no bloco <X>''
+    no relatório. Suíte inteira é do supervisor. [supervisor] The item''s commits,
+    which did not go through the supervisor''s build (it only runs after `done`),
+    are in `until/2026-12-09-1813-travado-CS-9`; the run branch went back to 7bd42e0bd0.'
+  owner_question: 'Aceito a instrução escrita como garantia, sem testar uma sessão
+    inteira de agente? Recomendo sim: o comando está provado e esse teste é caro'
+  owner_summary:
+    pedido: quando alguém põe um item novo numa fila dividida em blocos, mostrar
+      os blocos e fazer o agente escolher um e contar onde pôs
+    pronto: o comando já mostra os blocos e como escolher; as instruções dos agentes
+      já mandam escolher e avisar; os testes do comando passam
+    impede: ninguém testou um agente de verdade seguindo a instrução numa sessão
+      inteira; só conferimos que a instrução está escrita, e a revisão final exige
+      o teste da sessão
+    se_sim: o item fecha aceitando a instrução escrita como garantia, sem o teste
+      de sessão inteira
+    se_nao: o item espera alguém escrever o teste que roda uma sessão de agente
+      inteira, mais caro e instável
+  decisions:
+  - texto: um item adicionado sem bloco numa fila com blocos continua entrando no
+      fim, sem bloco; o comando só mostra os blocos e como alocar, em vez de recusar
+    commit: 71fe6e6d7f2341b780f2ce63a748affddf80ae91
 - id: CS-10
   title: '`/common:queue` grava blocos ao escrever uma fila com 10 ou mais itens
     abertos, e mostra a divisão no relatório'
@@ -129,9 +334,64 @@ items:
     `cepa queue validate` saindo 0, e um relatório que lista nome, objetivo e itens
     de cada bloco; com 9 itens, a fila sai sem `blocks:`; hoje a fila sai sem `blocks:`
     nos dois casos.'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-09-1813 (sem merge): e8a4fb06 feat
+    (cepa-queue write --blocks <arquivo> {id,name,objective,items}; recusa exit
+    2 fila final com 10+ abertos sem divisão salvo --no-blocks; recusa --blocks
+    com <10 abertos, item aberto fora da divisão, id desconhecido, id em dois blocos,
+    plano que falha validate_blocks; mantém blocks: do disco na regravação sem --blocks,
+    o que FECHA a pendência aberta no CS-1 ''regravar apaga blocks''; imprime a
+    divisão ''id · nome · objetivo'' + itens; common/commands/queue.md passos 2-5
+    e Report; plan-schema.yaml comentário); 72eb5d28 aviso no stderr para item aberto
+    novo sem bloco numa fila com blocos (não recusa: spec diz item sem bloco é válido),
+    --no-blocks documentado, argument-hint; 3588e4f5 recusa bloco com items vazio,
+    --no-blocks com 10+ abertos anota no source: ''escrita sem blocos (--no-blocks)
+    com N itens abertos'', test_prompt_contract fixa a prosa do queue.md; ea495b22
+    testes das bordas da nota. Teste: tests/test_queue_write_blocks.py (RED no base
+    7bd42e0b; GREEN no HEAD, 79+ checks). Vizinhos verdes: test_queue_blocks_validate,
+    test_queue_add_block, test_queue_move_block, test_common_plan, test_cepa_plan_single_track,
+    test_cepa_plan_from_dropped, test_cepa_queue_propose, test_cepa_plan_from_epic,
+    test_cepa_plan_demonstrates, test_cepa_queue_restore_archived, test_cepa_help_layout,
+    test_help_frozen_block, test_single_track_contracts, test_flags_hint_variables.
+    pair-reviewer OK-WITH-NOTES (notas aplicadas em 72eb5d28). proof-reviewer PROVEN
+    em ea495b22 (docs/proof/blocos-de-fila-CS-10.yaml, commit e69747b9; rodadas
+    1 e 2 UNPROVEN, 11 sobreviventes fechados). completion-auditor INCOMPLETE (.claude/acceptance/blocos-de-fila-CS-10.yaml,
+    commit 836ed4da): escritor e prosa provados; falta teste de sessão do agente
+    /common:queue --from-spec com spec de 12 critérios afirmando --blocks na chamada
+    do write e nome/objetivo/itens no relatório final. Mesma lacuna do CS-9 (pergunta
+    ao dono em aberto lá). Único desvio possível do agente é --no-blocks sem pedido,
+    e ele deixa rastro no source:. Suíte inteira é do supervisor. [supervisor] The
+    item''s commits, which did not go through the supervisor''s build (it only runs
+    after `done`), are in `until/2026-12-09-1813-travado-CS-10`; the run branch
+    went back to 7bd42e0bd0.'
+  owner_question: 'Aceito o gravador e as instruções escritas como garantia, sem
+    testar uma sessão inteira de agente? Recomendo sim: fila grande sem blocos é
+    recusada'
+  owner_summary:
+    pedido: quando uma fila nova tiver 10 ou mais itens abertos, dividir em blocos
+      com nome e objetivo e mostrar a divisão no relatório
+    pronto: o gravador da fila recusa fila grande sem divisão, grava os blocos,
+      guarda os blocos antigos ao regravar, e as instruções do agente mandam propor
+      a divisão
+    impede: ninguém testou um agente de verdade propondo a divisão numa sessão inteira;
+      só o gravador e o texto das instruções, e a revisão final exige a sessão
+    se_sim: o item fecha aceitando o gravador e as instruções escritas como garantia,
+      sem o teste de sessão inteira
+    se_nao: o item espera alguém escrever o teste que roda uma sessão de agente
+      inteira, mais caro e instável
+  decisions:
+  - texto: fila com 10 ou mais itens abertos sem divisão em blocos é recusada pelo
+      gravador; só passa com --no-blocks, que fica anotado na origem da fila
+    commit: e8a4fb061bdc0270d384e3e8afeb4031d954ce6b
+  - texto: divisão em blocos com menos de 10 itens abertos é recusada
+    commit: e8a4fb061bdc0270d384e3e8afeb4031d954ce6b
+  - texto: regravar uma fila com blocos sem passar a divisão mantém os blocos e
+      só avisa sobre item aberto novo sem bloco, sem recusar
+    commit: e8a4fb061bdc0270d384e3e8afeb4031d954ce6b
+  - texto: --no-blocks também apaga os blocos que já estavam na fila
+    commit: e8a4fb061bdc0270d384e3e8afeb4031d954ce6b
 - id: CS-11
   title: '`cepa queue batch --json` traz o bloco do próximo item e o progresso desse
     bloco, e o `/common:next` mostra os dois'
@@ -140,9 +400,45 @@ items:
     fila em que o próximo item é do bloco C (1 done de 5), `cepa queue batch fila
     --max 1 --json` tem `block: C` e o progresso 1/5 no item; hoje o JSON não tem
     campo de bloco.'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-09-1813 (sem merge): ad9f4e52 feat
+    (attach_batch_blocks em common/bin/cepa-queue: cada item do batch --json ganha
+    block e block_progress {id,name,objective,done,total}, contagem reaproveitada
+    de block_progress, dropped fora do total, null sem bloco ou bloco não declarado;
+    saída humana ''bloco C · nome · 1/5''; common/commands/next.md lê batch[0].block
+    só quando batch[0].id é o candidato, omite a linha senão, nunca filtra nem escolhe
+    por bloco, nunca conta de cabeça); bb9e9ecc testes fixando as duas frases sobreviventes;
+    a1547d5c acceptance; 4a7226b4/e04f5dd8 prova. Teste: tests/test_queue_batch_block.py
+    (RED na base 7bd42e0b: 9 falhas; GREEN no HEAD). Vizinhos verdes: test_cepa_queue_batch_rename,
+    test_common_next, test_queue_status_blocks, test_cepa_run_block, test_help_frozen_block,
+    test_single_track_contracts. pair-reviewer OK-WITH-NOTES (2 notas aplicadas).
+    proof-reviewer PROVEN em bb9e9ecc (docs/proof/blocos-de-fila-CS-11.yaml; rodada
+    1 UNPROVEN, 2 sobreviventes de prosa fechados). completion-auditor INCOMPLETE
+    (.claude/acceptance/blocos-de-fila-CS-11.yaml): AC1 [cli] completo; AC2 [application]
+    /common:next só tem grep da prosa, nenhuma sessão de agente roda /common:next
+    e confere a linha ''bloco: C · <nome> · 1/5''. Mesma lacuna do CS-9 e CS-10
+    (pergunta ao dono em aberto lá). Para fechar sem dispensa: teste e2e com claude
+    -p rodando /common:next numa fila temporária com o candidato no bloco C (1/5)
+    e outro cenário sem bloco. Suíte inteira é do supervisor. [supervisor] The item''s
+    commits, which did not go through the supervisor''s build (it only runs after
+    `done`), are in `until/2026-12-09-1813-travado-CS-11`; the run branch went back
+    to 7bd42e0bd0.'
+  owner_question: 'Aceito a instrução escrita como garantia, sem testar uma sessão
+    inteira de agente? Recomendo sim: a conta está provada e esse teste é caro'
+  owner_summary:
+    pedido: mostrar, no comando que diz qual o próximo passo, em que bloco da fila
+      o próximo item está e quanto desse bloco já foi feito
+    pronto: a lista do próximo lote já traz o bloco e a conta feita; as instruções
+      do comando mandam mostrar e foram testadas contra alterações
+    impede: ninguém testou um agente de verdade rodando o comando e mostrando a
+      linha do bloco; só conferimos que a instrução está escrita, e a revisão final
+      exige a sessão
+    se_sim: o item fecha aceitando a instrução escrita como garantia, sem o teste
+      de sessão inteira
+    se_nao: o item espera alguém escrever o teste que roda uma sessão de agente
+      inteira, mais caro e instável
 - id: CS-12
   title: a fila `cepa` migrada declara os blocos A-F, os 26 itens priorizados têm
     `block:`, e o prefixo "Bloco X (...)" sai do `why`
@@ -151,6 +447,27 @@ items:
     queue validate cepa` sai 0, `cepa queue status cepa` mostra os grupos A a F
     com 5, 3, 5, 4, 2 e 7 itens, e nenhum `why` começa com "Bloco "; hoje o status
     é plano e 26 `why` começam com "Bloco ".'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-09-1813 (sem merge): d378a56e teste
+    primeiro (tests/test_cepa_queue_blocks_migrated.py, RED na base 7bd42e0b: 10
+    falhas); df458f0d migração de .claude/queues/cepa/queue.yaml pelo write_body
+    do cepa-queue após validate_plan: blocks A-F (id, name do parêntese, objective),
+    block: nos 26 itens abertos priorizados (5/3/5/4/2/7), prefixo ''Bloco X (...)
+    · posição N de 26 entre os abertos: '' removido, resto do why idêntico ao de
+    990c2241, nenhum outro campo alterado, done/dropped e blocos-de-fila sem bloco;
+    76b76b24 acceptance; 278d9f30 prova. Vizinhos verdes: test_queue_blocks_validate,
+    test_queue_status_blocks, test_queue_add_block, test_queue_move_block, test_cepa_run_block,
+    test_single_track_contracts. pair-reviewer OK-WITH-NOTES (nota do objetivo do
+    C conferida: casa com nao-cria-item-se-nao). completion-auditor COMPLETE (.claude/acceptance/blocos-de-fila-CS-12.yaml).
+    proof-reviewer PROVEN (docs/proof/blocos-de-fila-CS-12.yaml; RED na base + 11
+    perturbações RED). A fila do clone principal só recebe a migração quando a branch
+    pousar; se o clone mudar a fila cepa antes, o pouso pode conflitar nesse arquivo.
+    Suíte inteira é do supervisor.'
+  head_commit: 278d9f30b85e811dccde16f344bc3917e302ce81
+  decisions:
+  - texto: os objetivos dos blocos A-F foram escritos por mim a partir do nome de
+      cada bloco e dos itens dele, porque a priorização de 2026-12-09 só gravou
+      o nome
+    commit: df458f0da5f907460036b64794ace4e2da69c9cf
