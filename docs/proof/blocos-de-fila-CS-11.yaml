@@ -1,0 +1,52 @@
+schema_version: 2
+card: blocos-de-fila-CS-11
+verdict: unproven
+reviewed_at: 2026-12-10T06:00:00-03:00
+base_commit: 7bd42e0b
+head_commit: ad9f4e52
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (new attach_batch_blocks: block and block_progress on each batch entry, counting reused from block_progress; call in cmd_queue; human line 'bloco C · name · 1/5')", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/commands/next.md (prose: read batch[0] block only when batch[0].id is the candidate; show, never filter or choose; report line 'bloco:')", module: common, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_queue_batch_block.py runs the real common/bin/cepa-queue as a subprocess; nothing is substituted. next.md is covered only by string-presence checks on the prompt text (the prompt itself cannot be run deterministically). All perturbations ran in a throwaway detached worktree under /tmp, removed afterwards. Mutation tool n/a (Python CLI), perturbation only."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "GREEN first at ad9f4e52: test_queue_batch_block -> 'tudo verde'; test_cepa_queue_batch_rename -> '7 passed'; test_queue_status_blocks -> 'tudo verde'; test_common_next -> 'all green'"
+        - "RED: entry['block'] always None -> FAIL (exit 1)"
+        - "RED: attach_batch_blocks call removed from cmd_queue -> 5 FAIL"
+        - "RED: item status ignored (dropped counted in total) -> 2 FAIL"
+        - "RED: human 'bloco' line disabled -> 1 FAIL"
+        - "RED: done/total swapped in human line -> 1 FAIL"
+        - "RED: block name dropped from human line -> 1 FAIL"
+        - "RED: block_progress always None -> 3 FAIL"
+        - "RED: by_id lookup replaced by None -> 4 FAIL"
+        - "RED: progress map emptied -> 3 FAIL"
+        - "RED (prose): 'batch[0].id' condition removed from next.md -> 1 FAIL; 'omit the block' -> 'show the block' -> 1 FAIL; 'never filters the queue' -> 'filters the queue' -> 1 FAIL; 'bloco:' report line removed -> 1 FAIL"
+        - "SURVIVED (prose, next.md): 'never chooses the candidate by it' -> 'chooses the candidate by it' -> test_queue_batch_block exit 0, 0 FAIL. The test only asserts 'never filters'; the spec's second prohibition (never choose the candidate by block) is unguarded."
+        - "SURVIVED (prose, next.md): 'Never count by eye' -> 'Count by eye' -> exit 0, 0 FAIL. Nothing asserts the instruction to take the total from the command."
+        - "Equivalent, not counted: 'if blk is not None else None' guard -> 'if True else None' stays green, because progress.get('None') is already None for any item without a block."
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "common/commands/next.md: sentence 'never chooses the candidate by it'"
+      - "common/commands/next.md: sentence 'Never count by eye ... that rule lives in the command'"
+    waivers: []
+    run: "every changed hunk of attach_batch_blocks, the cmd_queue call and the human line turned python3 tests/test_queue_batch_block.py RED; the two next.md sentences above were broken and the suite stayed green (exit 0, 0 FAIL)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only adds output fields (block, block_progress) derived from the queue file's own declared blocks and one prose paragraph; no new parsing of outside input."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug (the covering test is RED at base 7bd42e0b and GREEN at head per the card)"
+routing_reason: "The JSON and human-output behavior is load-bearing: 9 perturbations of attach_batch_blocks, its call and the human line all turn the real-CLI test RED. In next.md, 4 of 6 perturbed sentences turn RED, but two stay green: the rule 'never chooses the candidate by block' (the spec's second prohibition, next to 'never filters') and 'never count by eye'. They are tests of prompt text by string presence, so a one-line assertion each closes them. UNPROVEN until test_next_prose also asserts those two phrases."
