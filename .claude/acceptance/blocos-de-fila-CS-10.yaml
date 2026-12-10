@@ -1,6 +1,6 @@
 key: blocos-de-fila-CS-10
 status: incomplete
-diff: 7bd42e0b..72eb5d28
+diff: 7bd42e0b..3588e4f5
 criteria:
   - id: AC1
     text: >
@@ -19,33 +19,33 @@ criteria:
       teste exercita uma sessão do agente /common:queue.
     evidence: verified
     run: >
-      python3 tests/test_queue_write_blocks.py -> 48 checks "ok", 0 FAIL,
-      "tudo ok" (N=48 > 0). Cobre: 12 itens + --blocks (blocks: não vazio,
-      todo item com block:, validate exit 0, stdout lista nome/objetivo/itens);
-      12 sem blocos exit 2 e nada gravado; 9 sem blocks:; 9 com --blocks
-      recusado; item fora/duplicado/id desconhecido/intercalado recusados sem
-      gravar; regrava mantém blocks:/block: (ponto herdado do CS-1 fechado);
-      aviso de item novo; --items.
+      python3 tests/test_queue_write_blocks.py (HEAD 3588e4f5) -> 79 checks
+      "ok", 0 FAIL, "tudo ok" (N=79 > 0). Além dos de antes (12 com blocos,
+      12 sem, 9, recusas, regravação, aviso, --items), agora: --no-blocks com
+      12 itens grava em `source:` "escrita sem blocos (--no-blocks) com N
+      itens abertos" e com 9 não grava a frase; test_prompt_contract fixa em
+      common/commands/queue.md a instrução de propor divisão com 10+ itens
+      abertos, fatia contígua, id/nome/objetivo, passar --blocks, --no-blocks
+      só por decisão do dono, e o modelo de relatório com nome, objetivo e
+      itens de cada bloco.
     gap: >
-      O escritor mecânico fecha o essencial (12 abertos nunca sai sem divisão
-      salvo flag explícita; 9 sai sem blocks; stdout do escritor traz a
-      divisão). Restam três peças só em prosa de common/commands/queue.md, sem
-      teste: (1) o agente PROPOR a divisão e passar --blocks (nenhum teste
-      de sessão do agente); (2) o agente repassar a divisão no relatório final
-      ao dono (o relatório do critério é o do comando, não o stdout do
-      escritor); (3) `--no-blocks` é válvula que o próprio agente aciona, e
-      "só quando o dono disse para não dividir" é prosa: um agente pode
-      passar --no-blocks por conta e a fila de 12 sai sem blocos com exit 0
-      (só um aviso no stdout). Teste que fecharia: um eval/replay de sessão
-      de /common:queue --from-spec com spec de 12 critérios (tests/eval ou
-      tests/replay) afirmando que a chamada a `cepa-queue write` contém
-      --blocks, que o relatório final contém nome/objetivo/itens de cada
-      bloco, e que --no-blocks só aparece quando o dono o pediu; mais um
-      teste de texto fixando em queue.md a regra do --no-blocks.
+      Residual único: nenhum teste observa o comportamento do agente
+      /common:queue. O contrato do prompt está fixado por texto (o prompt
+      diz o certo) e o --no-blocks indevido deixa rastro em `source:`, mas
+      que o agente de fato proponha a divisão, passe --blocks e relate a
+      divisão no relatório final segue sem verificação executada. Como o
+      escritor recusa 12 abertos sem divisão (exit 2), o desvio possível é
+      só --no-blocks sem pedido do dono, agora visível. Teste que fecharia:
+      eval/replay de sessão de /common:queue --from-spec com spec de 12
+      critérios afirmando --blocks na chamada de write e nome/objetivo/itens
+      no relatório final. Se o dono aceitar contrato de prompt + escritor
+      mecânico como suficiente para altitude application (decisão aberta no
+      CS-9), este critério passa a complete; essa decisão não é minha.
 report:
   summary: >
     Na altitude cli o critério está bem demonstrado e verde (48 checks), e a
     recusa do escritor torna o caminho padrão seguro. Mas a altitude declarada
     é application (o comando), e a proposta do agente, o relato no relatório
-    final e o uso de --no-blocks continuam só em prosa. Pelo padrão do CS-9,
-    INCOMPLETE; decisão de aceitar o escritor como suficiente é do dono.
+    final e o uso de --no-blocks continuam só em prosa. A lacuna
+    restante é só a observação do agente em sessão; INCOMPLETE pelo padrão do
+    CS-9 até o dono decidir.
