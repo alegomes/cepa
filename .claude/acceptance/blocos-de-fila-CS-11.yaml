@@ -1,0 +1,56 @@
+key: blocos-de-fila-CS-11
+status: incomplete
+diff: 7bd42e0b..ad9f4e52
+criteria:
+  - id: AC1
+    text: >
+      `cepa queue batch --json` traz o bloco do próximo item e o progresso
+      desse bloco (fila com o próximo item no C, 1 feito de 5: `block: C` e
+      progresso 1/5 no item).
+    altitude: cli
+    surface: >
+      `cepa-queue batch fila --max 1 --json --repo .` (stdout JSON,
+      batch[0].block e batch[0].block_progress), mais a saída humana
+    test: tests/test_queue_batch_block.py (test_block_and_progress, test_item_without_block, test_queue_without_blocks, test_human_output)
+    layer: cli (cepa-queue real como subprocesso em repo git temporário)
+    evidence: verified
+    run: >
+      python3 tests/test_queue_batch_block.py -> 16 checks "ok" (N=16 > 0),
+      0 falhas, "tudo verde". Cobre o cenário vermelho exato (c2 no C,
+      block C, done/total 1/5 com o descartado fora do total, id/nome/
+      objetivo), item sem bloco (block null), fila sem blocks e a saída
+      humana "bloco C · terceiro · 1/5". Reportado vermelho na base
+      (9 falhas) pelo coordenador, não reexecutado por mim.
+  - id: AC2
+    text: >
+      ...e o `/common:next` mostra os dois (bloco e progresso do bloco).
+    altitude: application
+    surface: >
+      relatório renderizado por /common:next (comando de prompt, prosa de
+      agente) com a linha "bloco: C · <nome> · 1/5" sob "Próximo passo"
+    test: tests/test_queue_batch_block.py::test_next_prose
+    layer: grep de texto em common/commands/next.md (não executa o comando)
+    evidence: missing
+    run: >
+      test_next_prose: 4 checks ok, mas só verificam que a prosa do next.md
+      contém as strings "cepa-queue batch", "--json", "block_progress",
+      "bloco:", "batch[0].id", "never filters". Nenhum teste roda uma sessão
+      de agente com /common:next numa fila com o próximo item em bloco e
+      confere que o relatório traz a linha do bloco e o progresso.
+    gap: >
+      O verbo "mostra" do critério é do /common:next, e só existe teste de
+      que a instrução está escrita, não de que o relatório a cumpre. Mesmo
+      critério aplicado ao CS-9/CS-10. O teste que fecha: sessão de agente
+      (ou harness equivalente de comando de prompt) rodando /common:next
+      numa fila com o próximo item no bloco C (1 de 5) e afirmando que o
+      relatório traz "bloco: C" e "1/5"; e outra com o candidato sem bloco
+      (ou batch[0] diferente do candidato) afirmando que a linha some.
+      Observação: o spec declara surface cli para o critério inteiro; se o
+      humano aceitar o grep de prosa como demonstração da metade do
+      /common:next, a decisão é dele na revisão.
+report:
+  summary: >
+    A metade da CLI está demonstrada por 16 checks verdes no cepa-queue real.
+    A metade do /common:next só tem teste de que a instrução está escrita no
+    next.md, não de que o relatório mostra o bloco, então o critério fica
+    incompleto.
