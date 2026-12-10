@@ -1,0 +1,42 @@
+key: blocos-de-fila-CS-7
+status: complete
+diff: d18e9aeb..ed3b3178
+criteria:
+  - id: AC1
+    text: >
+      `cepa queue add --block C` põe o item no fim do bloco C, e `--before`
+      fora do C é recusado. Red test: numa fila com B e C (2 itens cada),
+      `cepa queue add fila novo --title t --block C` grava o item logo depois
+      do último do C, e `cepa queue add fila outro --title t --block C
+      --before <item do B>` sai diferente de 0.
+    altitude: cli
+    surface: >
+      `cepa queue add fila <id> --title t --block C [--before <id>]` (exit
+      code, stderr, queue.yaml gravado), launcher common/bin/cepa -> exec
+      common/bin/cepa-queue add
+    test: tests/test_queue_add_block.py
+    layer: cli (real cepa-queue as a subprocess in a temp git repo)
+    evidence: verified
+    run: >
+      python3 tests/test_queue_add_block.py -> 26 checks "ok", 0 FAIL,
+      "tudo verde" (N=26 > 0). Cobre o cenário vermelho exato (ids ==
+      b1 b2 c1 c2 novo x1 com block: C; --before b1 com --block C sai != 0 e
+      não grava nada, com a mensagem citando 'B' e 'C'), mais --before dentro
+      do C, bloco não declarado, fila sem blocks, bloco vazio e add sem
+      --block inalterado; validate sai 0. Vizinhos: tests/test_queue_blocks_validate.py
+      "all green"; tests/test_queue_status_blocks.py "tudo verde". Launcher por
+      mim: common/bin/cepa queue add fila novo --title t --block C --no-commit
+      em fila temporária com B e C -> exit 0, "novo inserido na posição 5 de 5"
+      (depois do c2); --before b1 com --block C (com e sem --why) -> exit 2.
+    gap: >
+      Minor, not blocking: o teste chama common/bin/cepa-queue por caminho, não
+      o launcher `cepa`; o dispatch é genérico e minha corrida manual do
+      launcher confirmou, mas nenhum teste o fixa. O red test do spec não passa
+      --why no caso recusado; o teste passa --why w. Verifiquei no launcher
+      que sai 2 nos dois casos (a recusa do bloco vem antes da exigência de
+      --why).
+report:
+  summary: >
+    O critério está demonstrado na altitude cli por uma corrida verde de 26
+    checks no cepa-queue real, incluindo o cenário vermelho exato, e o caminho
+    do launcher `cepa queue add` foi confirmado por corrida manual.
