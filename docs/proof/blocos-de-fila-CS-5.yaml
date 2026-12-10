@@ -1,16 +1,16 @@
 schema_version: 2
 card: blocos-de-fila-CS-5
-verdict: unproven
-reviewed_at: 2026-12-09T23:59:00-03:00
+verdict: proven
+reviewed_at: 2026-12-10T00:30:00-03:00
 base_commit: 43053e00
-head_commit: 2f5a4af6
+head_commit: 2cfd8803
 issue_type: Task
 scope:
   changed_classes:
     - { class: "common/bin/cepa-queue (undeclared_block_refusal, call in cmd_queue)", module: common, external_observable: true, substituted_by_double: null }
     - { class: "common/bin/cepa-run (_main: refusal branch for a '--block' error from query_queue)", module: common, external_observable: true, substituted_by_double: null }
   base_commit_resolved: true
-  notes: "tests/test_cepa_run_block.py runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake. Perturbations ran in 10 throwaway detached worktrees under /tmp at 2f5a4af6 (in parallel, one test run each), removed afterwards. The comment-only change in the `--all` guard has no behavior and was not perturbed."
+  notes: "tests/test_cepa_run_block.py runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake. Round 2 (2cfd8803) changed only the test file: exit == 2 for `cepa run --block Z` and the no-blocks queue, and a `batch --block ,` check. Production code is identical to round 1 (2f5a4af6). Perturbations ran in 10 throwaway detached worktrees under /tmp at 2cfd8803, removed afterwards. The comment-only change in the `--all` guard has no behavior and was not perturbed."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -18,32 +18,29 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "GREEN first at 2f5a4af6: python3 tests/test_cepa_run_block.py -> 'all ok', rc=0"
-        - "RED: call dropped (cepa-queue:1823 'if block is not None:' -> 'if False:') -> 8 FAIL"
-        - "RED: undeclared id never detected (cepa-queue:1787 'if not unknown and named:' -> 'if True:') -> 8 FAIL"
+        - "GREEN first at 2cfd8803: python3 tests/test_cepa_run_block.py -> 'all ok', rc=0"
+        - "RED: call dropped (cepa-queue:1823 'if block is not None:' -> 'if False:') -> 9 FAIL"
+        - "RED: undeclared id never detected (cepa-queue:1787 'if not unknown and named:' -> 'if True:') -> 9 FAIL"
         - "RED: 'declares no block' branch removed (cepa-queue:1789 'if not declared:' -> 'if False:') -> 1 FAIL"
-        - "RED: block names dropped from the declared listing (cepa-queue:1793 'if b.get(\"name\")' -> 'if False') -> 3 FAIL"
-        - "RED: cepa-queue batch refusal exit 2 -> 1 (cepa-queue:1827) -> 2 FAIL"
+        - "RED: block names dropped from the declared listing (cepa-queue:1793) -> 4 FAIL"
+        - "RED: cepa-queue batch refusal exit 2 -> 1 (cepa-queue:1827) -> 3 FAIL"
         - "RED: cepa-run refusal branch disabled (cepa-run:8770 'if False and error ...') -> 1 FAIL (falls back to 'not executable')"
+        - "RED (round-1 survivor): cepa-run refusal exit code 2 -> 1 (cepa-run:8774) -> 2 FAIL 'fila sem blocos: --block A sai 2' and 'cepa run fila --block Z sai 2'"
         - "RED: cepa-run prints a constant instead of the error (cepa-run:8773) -> 2 FAIL"
-        - "SURVIVED: cepa-run refusal exit code 2 -> 1 (cepa-run:8774 'return 2' -> 'return 1') -> 0 FAIL, 'all ok'. The test only asserts `cepa run ... --block Z` exits != 0 (tests/test_cepa_run_block.py:446, :463), which is also what the spec CS-5 says ('sai diferente de 0')."
-        - "SURVIVED: fallback of the named id for a value with no id (cepa-queue:1792 'else repr(block)' -> 'else \"\"') -> 0 FAIL, 'all ok'. Reachable with `--block ,` (block_ids gives [], declared blocks exist, so the refusal says 'does not declare block'); no test passes a value with no id."
+        - "RED (round-1 survivor): fallback of the named id (cepa-queue:1795 'else repr(block)' -> 'else \"\"') -> 1 FAIL 'batch --block , sai 2 citando o valor passado'"
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "common/bin/cepa-run:8774"
-      - "common/bin/cepa-queue:1792"
+    uncovered_lines: []
     waivers: []
-    run: "python3 tests/test_cepa_run_block.py with each of the two lines perturbed -> 'all ok' (no test goes RED, so no test pins them); every other changed behavior line went RED"
+    run: "every changed behavior hunk (call in cmd_queue, unknown detection, no-block branch, declared listing, fallback value, both exit codes, cepa-run refusal branch and message) was broken and turned python3 tests/test_cepa_run_block.py RED at 2cfd8803"
   l4_adversarial_input:
-    status: findings
+    status: clean
     reason: ""
-    findings:
-      - "`--block ,` (a value made only of separators) is refused with the message \"does not declare block ','\" by an untested branch (cepa-queue:1792)"
+    findings: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Task; per the card, the new tests were RED (8 FAIL) with the tests applied against the parent of 2f5a4af6"
-routing_reason: "Every behavior line of the refusal except two goes RED against the real-CLI test. Two changed lines survive: the cepa-run exit code of the refusal (8774, spec only requires != 0, so probably acceptable) and the fallback text for a --block value with no id (cepa-queue:1792, reachable by `--block ,`). UNPROVEN until each gets an assertion or is removed, as was done for the unreachable line in CS-4."
+routing_reason: "Round 2 closes both round-1 survivors: the cepa-run refusal exit code and the `--block ,` fallback are now asserted and their perturbations go RED. All nine perturbations of changed behavior lines are RED against the real-CLI test, which is GREEN unperturbed. The L4 finding (`--block ,`) is now covered by a test."
