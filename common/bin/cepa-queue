@@ -5236,7 +5236,21 @@ def cmd_add(root, name, ident, a):
     close_write(root, target,
                 f"queue {name}: add {ident}" + (" (restored from archive)" if rs else ""),
                 not getattr(a, "no_commit", False), moved=moved)
+    if block is None and plan.get("blocks"):
+        print(blocks_hint(plan, name, ident))
     return 0
+
+
+def blocks_hint(plan, name, ident):
+    """The pt-BR block printed after an `add` without `--block` on a queue that
+    declares `blocks:`: the item went to the end with no block, here are the
+    blocks and the two ways to allocate it."""
+    lines = [f"a fila {name} tem blocos e {ident} entrou sem bloco:"]
+    for b in plan.get("blocks") or []:
+        lines.append(f"  {b.get('id')} · {b.get('name')} · {b.get('objective')}")
+    lines.append(f"aloque num deles: `--block <id>` no próprio add, ou, para o item "
+                 f"que acabou de entrar, `cepa queue move {name} {ident} --block <bloco>`")
+    return "\n".join(lines)
 
 
 def block_declaration_refusal(plan, name, block):
@@ -8561,7 +8575,9 @@ def main(argv=None):
             "By default commits only the queue in the same step.\n"
             "A queue that exists only in .claude/queues/_archive/ is restored\n"
             "first, with its spec (the output says \"restaurada do arquivo\"),\n"
-            "and the commit holds the whole move; a refused add restores nothing."),
+            "and the commit holds the whole move; a refused add restores nothing.\n"
+            "On a queue that declares `blocks:`, an add without --block prints the\n"
+            "blocks (id, name, objective) and how to allocate the item."),
         examples=[('cepa queue add wego WEGO-130 --title "Export the signed PDF"',
                    "at the end, not prioritized yet"),
                   ('cepa queue add wego WEGO-130 --title "Export the signed PDF" '

@@ -114,6 +114,13 @@ leaves it with a named destination.
    - **Already solved** — the behavior complained about no longer exists. The
      destination is the commit or version that solved it (not a `BACKLOG.md`
      section), with no queue, and you only mark the triage.
+   - **Queue with blocks** — if the queue declares `blocks:`, pick the block
+     whose `objective` matches the item and pass `--block <id>` to `triage`. If
+     the triage ran without it and the bin printed the block list, allocate with
+     `cepa queue move <fila> <id> --block <bloco>`. The `--why` says which block
+     and why ("alocado no bloco X: <reason>"), and the report carries the pt-BR
+     line "pus <id> no bloco <X>". No block matches: leave the item without a
+     block and say so in the report. Do not ask; the owner vetoes later with `move`.
 4. Mark each one:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-feedback" triage <id> \

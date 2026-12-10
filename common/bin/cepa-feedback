@@ -288,6 +288,8 @@ def _queue_add(args, r, destination, why):
     cepa_plan = Path(__file__).resolve().parent / "cepa-queue"
     cmd = [sys.executable, str(cepa_plan), "add", args.queue, item_id,
            "--title", title, "--why", why, "--repo", args.repo]
+    if getattr(args, "block", None):
+        cmd += ["--block", args.block]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError) as e:
@@ -298,6 +300,11 @@ def _queue_add(args, r, destination, why):
         for line in p.stdout.splitlines():
             if "inserido na posição" in line:
                 print(line)
+        hint = p.stdout.splitlines()
+        for i, line in enumerate(hint):
+            if "tem blocos e" in line:
+                print("\n".join(hint[i:]))
+                break
         print(f"✔ {item_id} também entrou na fila '{args.queue}'.")
     elif p.returncode == 4:
         print(f"· {item_id} já estava na fila '{args.queue}' — nada mudou lá.")
@@ -512,6 +519,9 @@ def main(argv=None):
                         "'BACKLOG.md §', else the first ~100 characters of the text)")
     t.add_argument("--why", metavar="TEXT", help="`--why` of the new queue item (default: "
                                                  "'Origem: feedback <id> (<date>); <destination>')")
+    t.add_argument("--block", metavar="BLOCK",
+                   help="block of the queue's `blocks:` where the new item goes "
+                        "(passed to `cepa queue add --block`)")
     t.add_argument("--repo", default=".", metavar="DIR",
                    help="repo where the --queue queue lives (default: cwd)")
     t.set_defaults(func=cmd_triage)
