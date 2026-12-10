@@ -268,6 +268,22 @@ def test_result_gaps(base):
           qpath(d).read_text(encoding="utf-8") == before)
 
 
+def test_no_commit_flag(base):
+    d = git_repo(base, "semcommit")
+    write_queue(d)
+    rel = str(qpath(d).relative_to(d))
+    git(d, "add", "-f", "--", rel)
+    git(d, "commit", "-q", "-m", "base")
+    head0 = git(d, "rev-parse", "HEAD").strip()
+    r = run(d, "move", "fila", "b1", "--block", "C", "--no-commit", "--repo", ".")
+    check("--no-commit: exit 0", r.returncode == 0, r.stderr)
+    check("--no-commit: HEAD não mudou",
+          git(d, "rev-parse", "HEAD").strip() == head0)
+    status = git(d, "status", "--porcelain")
+    check("--no-commit: queue.yaml aparece modificado",
+          f" M {rel}" in status, status)
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_validate_before(base)
@@ -279,6 +295,7 @@ def main():
         test_item_after_target(base)
         test_leaves_middle_of_block(base)
         test_default_commit(base)
+        test_no_commit_flag(base)
         test_missing_queue(base)
         test_waves_plan(base)
         test_result_gaps(base)
