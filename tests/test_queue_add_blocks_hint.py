@@ -97,7 +97,12 @@ def test_hint_with_blocks(base):
         check(f"lista o bloco {b['id']} com id, nome e objetivo",
               b["id"] in r.stdout and b["name"] in r.stdout
               and b["objective"] in r.stdout, r.stdout)
-    check("dica cita --block", "--block" in r.stdout, r.stdout)
+    for b in BLOCKS:
+        line = f"  {b['id']} · {b['name']} · {b['objective']}"
+        check(f"linha exata do bloco {b['id']}: id · nome · objetivo",
+              line in r.stdout.splitlines(), r.stdout)
+    check("dica cita --block <id> no próprio add",
+          "`--block <id>` no próprio add" in r.stdout, r.stdout)
     check("dica cita cepa queue move <fila> <id> --block",
           "cepa queue move fila novo --block" in r.stdout, r.stdout)
     it = item(d, "novo") or {}
@@ -167,7 +172,17 @@ def test_prose():
     cap = (REPO / "board-flow/commands/capture.md").read_text(encoding="utf-8")
     check("capture.md: cita move e alocado no bloco",
           "cepa-queue\" move" in cap and "alocado no bloco" in cap)
+    check("capture.md: modelo do relatório tem a linha Block: pus <KEY> no bloco <X>",
+          "Block: <pus <KEY> no bloco <X>" in cap)
+    check("capture.md: nenhum bloco casa, deixa sem bloco e diz",
+          "No block matches: leave the card without a block\n  and say so in the report" in cap)
+    check("capture.md: não pergunta ao dono, ele veta com move",
+          "Don't ask the owner; they veto later with `move`" in cap)
     fb = (REPO / "common/commands/feedback.md").read_text(encoding="utf-8")
+    check("feedback.md: passa --block <id> ao triage",
+          "pass `--block <id>` to `triage`" in fb)
+    check("feedback.md: nenhum bloco casa, sem bloco; não pergunta",
+          "No block matches: leave the item without a\n     block and say so in the report. Do not ask" in fb)
     check("feedback.md: triage --block e alocado no bloco",
           "triage" in fb and "alocado no bloco" in fb)
 

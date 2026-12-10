@@ -1,0 +1,53 @@
+schema_version: 2
+card: blocos-de-fila-CS-9
+verdict: unproven
+reviewed_at: 2026-12-10T06:00:00-03:00
+base_commit: 7bd42e0b
+head_commit: 71fe6e6d
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (cmd_add: `if block is None and plan.get(\"blocks\")` prints blocks_hint; new blocks_hint(); add help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-feedback (_queue_add: --block passthrough to cepa-queue add and relay loop of the hint; triage --block argparse)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "prose: board-flow/commands/capture.md, common/commands/feedback.md, common/skills/off-mode-capture/SKILL.md", module: common, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_queue_add_blocks_hint.py runs the real cepa-queue and cepa-feedback as subprocesses against a temp git repo; nothing is substituted. Perturbations done with sed in a throwaway detached worktree /tmp/proof-CS9 (removed afterwards), restoring each file with git checkout between runs. Neighbors test_queue_add_block.py and test_cepa_feedback.py were GREEN unperturbed; they were NOT re-run against the two surviving perturbations (assumed they do not assert the hint lines). Mutation tool n/a (Python CLI), perturbation only."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "GREEN first at 71fe6e6d: tests/test_queue_add_blocks_hint.py, test_queue_add_block.py, test_cepa_feedback.py all 'tudo verde'"
+        - "RED: condition -> `if False` -> 5 FAIL; condition without `block is None` -> 2 FAIL; condition without `plan.get(blocks)` -> 1 FAIL"
+        - "RED: blocks_hint drops objective -> 3 FAIL; drops name -> 2 FAIL; move hint loses {ident} -> 2 FAIL; header marker 'tem blocos e' changed -> 1 FAIL (triage relay)"
+        - "RED: cepa-feedback passthrough removed -> 2 FAIL; hardcoded block -> 1 FAIL; condition `if True` -> 3 FAIL; relay loop disabled -> 1 FAIL; relay prints only first line -> 1 FAIL; relay truncated to 2 lines -> 1 FAIL; argparse --block renamed -> 2 FAIL"
+        - "RED (prose): 'alocado no bloco' removed from capture.md -> 1 FAIL; 'cepa-queue\" move' removed -> 1 FAIL; 'pus <id> no bloco' removed from SKILL.md -> 1 FAIL; 'alocado no bloco' removed from feedback.md -> 1 FAIL; 'pus <id> no bloco' removed from feedback.md -> 1 FAIL"
+        - "SURVIVED (0 FAIL): blocks_hint drops the block id column (`{b.get('id')} · ` removed): tests/test_queue_add_blocks_hint.py stays green because 'B'/'C' appear as substrings of names and objectives. cepa-queue:~5250. Spec CS-9 requires blocks printed 'com id e objective'."
+        - "SURVIVED (0 FAIL): hint no longer says '`--block <id>` no próprio add' (the add-time way to allocate): the 'cepa queue move' line still contains '--block', which is all the test checks. cepa-queue:~5251."
+        - "SURVIVED (0 FAIL): capture.md line 'Block: <pus <KEY> no bloco <X> | no block matches, left without block | ...>' of the report template removed; the test only searches loose substrings that other lines still carry."
+        - "SURVIVED (0 FAIL): capture.md rule 'No block matches: leave the card without a block and say so / Don't ask the owner' removed."
+        - "SURVIVED (0 FAIL): feedback.md 'pass `--block <id>` to `triage`' reworded to 'pass it'; '--block' and 'triage' are matched elsewhere in the file."
+        - "EQUIVALENT (0 FAIL): `break` after the relay in cepa-feedback _queue_add replaced by `pass`; the hint marker appears once, so output is identical."
+    l3_note: "the 5 survivors are all assertion gaps in tests/test_queue_add_blocks_hint.py, production code is not suspected."
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-queue:blocks_hint (block id column)"
+      - "common/bin/cepa-queue:blocks_hint (`--block <id>` on the add as allocation option)"
+      - "board-flow/commands/capture.md (Block: report line; no-match rule)"
+      - "common/commands/feedback.md (triage --block instruction)"
+    waivers: []
+    run: "perturbation of each changed hunk with python3 tests/test_queue_add_blocks_hint.py; the four hunks above did not turn it RED"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds a --block value that is only compared against the queue's declared blocks (existing validation, covered by CS-6/CS-8) and printing of declared block fields; no new parsing of outside input."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "The CLI behavior is mostly load-bearing (22 perturbations RED), but 5 changed lines survive: the hint can lose the block id column or the add-time '--block <id>' option and the capture/feedback prose can lose the report line, the no-match rule and the triage --block instruction with the test still green. Besides, the spec's second half (a whole session captures an item off-mode and ends with block: filled plus the 'pus <id> no bloco <X>' line) is application altitude and is not exercised by any test; the prose is only grepped. UNPROVEN until the assertions are tightened; the session-level proof remains for the human."

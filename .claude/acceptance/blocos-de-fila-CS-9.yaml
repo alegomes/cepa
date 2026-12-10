@@ -1,0 +1,62 @@
+key: blocos-de-fila-CS-9
+status: incomplete
+diff: 7bd42e0b..71fe6e6d
+criteria:
+  - id: AC1
+    text: >
+      Numa fila com blocos, `cepa queue add fila novo --title t` sai 0 e
+      imprime os blocos com `id` e `objective` e a dica de usar `--block`;
+      hoje o add não imprime blocos.
+    altitude: cli
+    surface: >
+      `cepa-queue add` sem --block (exit code, stdout, queue.yaml); tambem o
+      relay em `cepa-feedback triage --block`
+    test: tests/test_queue_add_blocks_hint.py (test_hint_with_blocks, test_no_hint_without_blocks, test_no_hint_with_block, test_feedback_triage_block)
+    layer: cli (cepa-queue e cepa-feedback reais como subprocesso em repo git temporario)
+    evidence: verified
+    run: >
+      python3 tests/test_queue_add_blocks_hint.py -> 21 linhas "ok", 0 FAIL,
+      "tudo verde" (N=21 > 0). Vizinho: python3 tests/test_queue_add_block.py
+      -> "tudo verde".
+    gap: >
+      Minor: o teste chama common/bin/cepa-queue por caminho, nao o launcher
+      `cepa` (mesma situacao aceita em CS-7 e CS-8).
+  - id: AC2
+    text: >
+      Uma sessão que captura um item fora do modo numa fila com blocos termina
+      com o item com `block:` preenchido e uma linha "pus <id> no bloco <X>" no
+      relatório; hoje o item fica sem bloco.
+    altitude: application
+    surface: >
+      sessão do agente executando /board-flow:capture (e /common:feedback
+      triage) numa fila com blocos: item gravado com `block:` e relatório com
+      "pus <id> no bloco <X>"
+    test: nenhum
+    layer: >
+      so existe test_prose(), que faz grep de strings ("--block", "pus ",
+      "no bloco", "alocado no bloco") em capture.md, feedback.md e SKILL.md.
+      Isso prova que o texto existe, nao que o agente o segue; esta no
+      altitude doc, abaixo de application.
+    evidence: missing
+    run: >
+      Nenhuma sessao rodada. Busca em tests/ por teste de sessao de captura
+      com fila de blocos (ls tests | grep session/e2e): nada cobre este
+      criterio; e2e_long_build_claude_p.py e test_*session* tratam de outros
+      assuntos.
+    gap: >
+      Altitude application nao exercitada. Faltaria um teste que rode uma
+      sessao (ex.: `claude -p` com /board-flow:capture, com Jira/captura
+      stubado ou o caminho `cepa feedback triage` dirigido pelo agente) numa
+      fila temporaria com blocos B e C, e afirme (a) item final com `block:`
+      igual ao bloco cujo objetivo casa, (b) `why` contendo "alocado no bloco",
+      (c) relatorio contendo "pus <id> no bloco <X>". O spec ("Riscos") ja
+      admite que esse teste e caro e instavel; a decisao de aceitar o
+      risco/diferir e do dono, nao minha, e o card nao tem criterio que
+      aceite cenario bloqueado com bug vinculado, entao nao ha excecao de
+      deferral.
+report:
+  summary: >
+    A metade cli (add imprime blocos e dica, relay do triage) esta verde e
+    verificada. A metade application (sessao que aloca o item e escreve "pus
+    <id> no bloco <X>") nao tem teste de sessao; so ha grep do texto dos
+    comandos. Veredito INCOMPLETE.
