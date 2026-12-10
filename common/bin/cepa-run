@@ -10840,7 +10840,7 @@ def _main(argv=None):
                          f"{brep.get('total')} closed", brows, wrap=True)
         else:
             print(f"\nBlock {RUN_BLOCK}: its state could not be read "
-                  f"({berr or 'the answer had no block report'}).")
+                  f"({berr}).")
 
     # ── panel 2b: why the supervisor's full build rejected an item ───────
     if red_causes:
