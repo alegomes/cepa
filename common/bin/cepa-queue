@@ -175,7 +175,7 @@ Subcommands:
       review.
 
   cepa-queue add <nome> <id> --title T [--why W] [--before <id>]
-                [--blocked-by id1,id2] [--repo DIR]
+                [--blocked-by id1,id2] [--block B] [--repo DIR]
       A1 of "Fila única" (BACKLOG.md): appends ONE item to a queue that already
       exists, without rewriting the others — unlike `write`, which replaces the
       whole list. It is what `/board-flow:capture`, `cepa-feedback triage` (when
@@ -187,6 +187,11 @@ Subcommands:
       With `--before`, `--why` is MANDATORY — a position chosen without the
       reason it comes before the others is exactly what the queue exists to
       prevent.
+      With `--block B` (a block declared in `blocks:`), the item gets
+      `block: B` and enters right after the last item of B (at the end of the
+      queue when B has no item yet); `--before` then has to name an item of
+      B, otherwise it is refused (exit 2) — the block groups, and an item of B
+      before an item of another block would split it.
       Exit 2 = missing queue, `--before` or `--blocked-by` pointing to an id
       that is not in this queue, or the result does not pass
       `validate_plan`; 3 = waves plan; 4 = id already exists (the message
@@ -5139,11 +5144,42 @@ def cmd_add(root, name, ident, a):
 
     items = list(plan.get("items") or [])
 
+    block = getattr(a, "block", None)
+    if block is not None:
+        declared = [str(b.get("id")) for b in (plan.get("blocks") or [])
+                    if isinstance(b, dict) and b.get("id")]
+        if not declared:
+            print(f"`--block {block}`: a fila {name} não tem `blocks:` "
+                  "declarados — declare os blocos antes de alocar um item "
+                  "neles", file=sys.stderr)
+            return 2
+        if block not in declared:
+            print(f"`--block {block}`: o bloco '{block}' não está declarado "
+                  f"na fila {name} — blocos declarados: {', '.join(declared)}",
+                  file=sys.stderr)
+            return 2
+
     pos = len(items)
+    if block is not None:
+        # the end of the block: right after its last item; a block with no
+        # item yet has no place of its own, so the item goes to the end
+        last = [i for i, it in enumerate(items)
+                if isinstance(it, dict) and it.get("block") == block]
+        if last:
+            pos = last[-1] + 1
     if a.before:
         if str(a.before) not in by_id:
             print(f"`--before` aponta para '{a.before}', que não existe "
                   f"na fila {name}", file=sys.stderr)
+            return 2
+        target_block = by_id[str(a.before)].get("block")
+        if block is not None and target_block != block:
+            where = (f"é do bloco '{target_block}'" if target_block
+                     else "não tem bloco")
+            print(f"`--before {a.before}` com `--block {block}`: o "
+                  f"{a.before} {where}, e um item do bloco '{block}' só "
+                  f"entra antes de outro item do '{block}' — sem `--before` "
+                  "ele vai para o fim do bloco", file=sys.stderr)
             return 2
         if not str(a.why or "").strip():
             print("inserir antes de outro item exige `--why`: uma posição "
@@ -5172,6 +5208,8 @@ def cmd_add(root, name, ident, a):
                       "status": "pending", "blocked_by": blockers,
                       "human_pending": None, "evidence": None,
                       "sem_epic": True})
+    if block is not None:
+        new["block"] = block
     new_items = list(items)
     new_items.insert(pos, new)
 
@@ -8492,6 +8530,11 @@ def main(argv=None):
                     help="inserts right before this id (requires --why)")
     ad.add_argument("--blocked-by", dest="blocked_by", metavar="ID,ID",
                     help="ids in this SAME queue that block the new item")
+    ad.add_argument("--block", dest="block", metavar="BLOCK",
+                    help="block declared in the queue's `blocks:`; the item "
+                         "gets `block:` and enters right after the block's "
+                         "last item (or at the end, if the block is empty); "
+                         "--before must then name an item of the same block")
     ad.add_argument("--no-commit", action="store_true", dest="no_commit",
                     help="writes the queue without committing (by default `add` "
                          "commits only the queue in the same step)")
