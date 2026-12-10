@@ -1540,11 +1540,25 @@ def reason_pt(value):
     return REASON_PT.get(reason_alias(value), value)
 
 
+def block_ids(block):
+    """The block ids of a `--block` value, as a list: "A" -> ["A"], "A,B" -> ["A", "B"]
+    (CS-4 of docs/spec/blocos-de-fila.md; blanks around the commas are ignored).
+    None -> None, meaning "no block cut"."""
+    if block is None:
+        return None
+    if isinstance(block, (list, tuple, set)):
+        return [str(b) for b in block]
+    return [b.strip() for b in str(block).split(",") if b.strip()]
+
+
 def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     """(batch, stop, warnings, deferred) — what runs now, IN QUEUE ORDER.
 
-    `block` (a block id, or None) restricts the candidates to the items whose
-    `block:` is that id (docs/spec/blocos-de-fila.md, CS-2): items of other
+    `block` (a block id, a comma list "A,B", a list of ids, or None) restricts the
+    candidates to the items whose `block:` is one of those ids
+    (docs/spec/blocos-de-fila.md, CS-2 and CS-4). With several blocks the order is
+    still the queue's, never the order they were named in: the block groups, it
+    does not reorder. Items of other
     blocks, or with no block, are not candidates and are not deferred either, they
     are just outside the cut. When the walk ends with nothing left in the block the
     stop is `end-of-block` instead of `end-of-queue`. A `blocked_by` that points
@@ -1609,6 +1623,7 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     dropped_ids = {str(it.get("id")) for it in items
                 if isinstance(it, dict) and status_of(it) == "dropped"}
     deferred_ids = set()
+    blocks = block_ids(block)
 
     def defer(ident, it, reason, detail):
         deferred_ids.add(ident)
@@ -1630,7 +1645,7 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
         ident, st = str(it.get("id")), status_of(it)
         if st in ("done", "dropped"):
             continue
-        if block is not None and str(it.get("block")) != str(block):
+        if blocks is not None and str(it.get("block")) not in blocks:
             continue
         if st == "in_progress":
             state, detail = reservation_state(it)
@@ -1697,7 +1712,9 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     if block is not None and stop["reason"] == "end-of-queue":
         stop = {"reason": "end-of-block", "reason_pt": "fim-do-bloco",
                 "item": None, "detail":
-                f"block {block} has no runnable item left"
+                f"block {', '.join(blocks)} has no runnable item left"
+                if len(blocks) == 1 else
+                f"blocks {', '.join(blocks)} have no runnable item left"
                 + (f" ({len(deferred)} deferred, each with its reason)"
                    if deferred else "")}
     return batch, stop, warnings, deferred
@@ -1790,7 +1807,19 @@ def cmd_queue(root, name, max_items, as_json, block=None):
              "warnings": warnings, **({"block": block} if block else {}),
              "totals": batch_summary(items, batch, stop, deferred)}
     if block:
-        output["block_report"] = block_report(items, block, batch, stop, deferred)
+        # One report per block named, in queue order (CS-4); `block_report`, the
+        # single one, stays for a one-block run, which is what its readers know.
+        named = block_ids(block)
+        order = []
+        for it in items:
+            b = str(it.get("block")) if isinstance(it, dict) else None
+            if b in named and b not in order:
+                order.append(b)
+        order += [b for b in named if b not in order]
+        output["block_reports"] = [block_report(items, b, batch, stop, deferred)
+                                   for b in order]
+        if len(order) == 1:
+            output["block_report"] = output["block_reports"][0]
     if as_json:
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
@@ -7665,9 +7694,10 @@ def main(argv=None):
     q.add_argument("--max", type=int, default=DEFAULT_MAX, dest="max_items", metavar="N",
                    help=f"cap on items in the batch (default {DEFAULT_MAX}: each "
                         "item is a whole build with acceptance and proof gates)")
-    q.add_argument("--block", default=None, metavar="ID",
-                   help="only the items of this block (`blocks:` of the queue); "
-                        "the batch ends with `end-of-block` when none is left")
+    q.add_argument("--block", default=None, metavar="ID[,ID]",
+                   help="only the items of this block (`blocks:` of the queue), "
+                        "or of these blocks (A,B), in queue order; the batch "
+                        "ends with `end-of-block` when none is left")
     q.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
     q.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 

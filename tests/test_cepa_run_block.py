@@ -30,6 +30,7 @@ FAILURES = base.FAILURES
 
 BLOCKS = [{"id": "A", "name": "primeiro", "objective": "fazer o A"},
           {"id": "B", "name": "segundo", "objective": "fazer o B"}]
+BLOCKS_ABC = BLOCKS + [{"id": "C", "name": "terceiro", "objective": "fazer o C"}]
 
 # Like allt.DONE_IN_ITS_QUEUE, but the fake asks `cepa-queue batch` for the
 # items of block A only: it closes what the queue hands it, never B by accident.
@@ -37,7 +38,7 @@ DONE_IN_BLOCK_A = allt.DONE_IN_ITS_QUEUE.replace(
     "'--max', '1', '--json']", "'--max', '1', '--json', '--block', 'A']")
 
 
-def _repo(tmp, layout):
+def _repo(tmp, layout, blocks=None):
     """`layout`: list of (item id, block or None), in queue order."""
     items = []
     for ident, block in layout:
@@ -48,7 +49,7 @@ def _repo(tmp, layout):
     root, paths = allt._repo(tmp, {"fila": items})
     path = paths["fila"]
     plan = yaml.safe_load(path.read_text())
-    plan["blocks"] = BLOCKS
+    plan["blocks"] = blocks or BLOCKS
     path.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
     subprocess.run(["git", "add", "-A"], cwd=root, check=True)
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
@@ -313,6 +314,78 @@ def test_run_block_panel_says_when_the_block_state_cannot_be_read():
         tail = out[out.find("Block A: its state could not be read"):].split("\n── ")[0]
         check("...e a linha traz o motivo real devolvido pelo cepa-queue",
               "lacuna(s)" in tail and "bloco 3 (zz)" in tail, tail[:600])
+
+
+# CS-4: `--block A,B` runs both blocks, in queue order, and stops when both are
+# spent. The fake asks `cepa-queue batch` with the same list the run was given.
+DONE_IN_BLOCKS_AB = DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'A,B'")
+
+
+def _subjects(root):
+    """Commit subjects of the run's until/* branch, oldest first."""
+    branches = allt._branches(root)
+    if len(branches) != 1:
+        return []
+    return subprocess.run(
+        ["git", "log", "--reverse", "--format=%s", f"HEAD..{branches[0]}"],
+        cwd=root, capture_output=True, text=True).stdout.split()
+
+
+def test_run_two_blocks_runs_a_then_b_and_not_c():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B"), ("c1", "C")],
+                           BLOCKS_ABC)
+        p, calls = allt._run(tmp, root, ["fila", "--block", "A,B", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCKS_AB)
+        out = p.stdout + p.stderr
+        st = allt._statuses(path)
+        check("--block A,B --to-the-end sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {out[-800:]}")
+        check("a1 e b1 done, c1 intocado", st == {"a1": "done", "b1": "done",
+                                                  "c1": "pending"}, str(st))
+        check("exatamente 2 chamadas ao claude", len(calls) == 2, str(calls))
+        check("o item do A sobe antes do item do B",
+              _subjects(root) == ["fila:a1", "fila:b1"], str(_subjects(root)))
+        check("o run diz que os blocos acabaram", "end-of-block" in out, out[-800:])
+        check("um painel por bloco: A e B completos, nenhum do C",
+              "block A is complete" in out and "block B is complete" in out
+              and "Block C" not in out, out[-1200:])
+        events = []
+        for led in root.glob(".claude/queues/*/until/*.jsonl"):
+            events += [json.loads(l) for l in led.read_text().splitlines()
+                       if l.strip()]
+        fim = [(e.get("bloco"), e.get("fechados"), e.get("total"))
+               for e in events if e.get("evento") == "bloco_no_fim"]
+        check("o ledger guarda bloco_no_fim de A e de B", fim == [("A", 1, 1),
+                                                                  ("B", 1, 1)],
+              str(fim))
+
+
+def test_batch_two_blocks_follows_queue_order_not_argument_order():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = _repo(tmp, [("a1", "A"), ("b1", "B"), ("c1", "C")],
+                           BLOCKS_ABC)
+        for arg in ("A,B", "B,A", "A, B"):
+            p, data = _batch(root, "--block", arg)
+            check(f"batch --block '{arg}' sai 0", p.returncode == 0, p.stderr[-400:])
+            check(f"...lote = a1, b1 (ordem da fila), sem c1",
+                  [i["id"] for i in (data or {}).get("batch", [])] == ["a1", "b1"],
+                  str(data))
+            check(f"...parada end-of-block",
+                  ((data or {}).get("stop") or {}).get("reason") == "end-of-block",
+                  str((data or {}).get("stop")))
+            reps = (data or {}).get("block_reports") or []
+            check(f"...block_reports traz A e B, na ordem da fila",
+                  [r.get("id") for r in reps] == ["A", "B"]
+                  and [r.get("total") for r in reps] == [1, 1], str(reps))
+            check(f"...sem block_report singular com dois blocos",
+                  "block_report" not in (data or {}), str(data))
+        p, data = _batch(root, "--block", "B")
+        check("com um bloco so, block_report e block_reports concordam",
+              (data or {}).get("block_report") == ((data or {}).get("block_reports")
+                                                   or [None])[0],
+              str(data))
 
 
 if __name__ == "__main__":

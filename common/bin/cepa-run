@@ -810,8 +810,8 @@ LIVE_LINE_INTERVAL = float(E.get("CEPA_RUN_LIVE_LINE", "30"))
 
 # ── reading the queue ───────────────────────────────────────────────────────
 
-# Block of the run in progress (`cepa run <queue> --block <id>`, spec
-# blocos-de-fila CS-2), or None. Set once in `main` after the arguments are read;
+# Block(s) of the run in progress (`cepa run <queue> --block <id>` or
+# `--block A,B`, spec blocos-de-fila CS-2 and CS-4), as given, or None. Set once in `main` after the arguments are read;
 # `query_queue` adds `--block` while it is set, so every place the run reads its
 # next item (or its deferred list) sees the same cut, and the run ends with
 # `end-of-block` when the block is spent.
@@ -8564,10 +8564,11 @@ def _main(argv=None):
                     help="every single-track queue instead of one, queue by "
                          "queue in the order of `cepa queue ready`, all in one "
                          "run on one branch (spec until-todas-as-filas)")
-    ap.add_argument("--block", dest="block", metavar="ID", default=None,
+    ap.add_argument("--block", dest="block", metavar="ID[,ID]", default=None,
                     help="run only the items of this block of the queue "
-                         "(`blocks:` in queue.yaml), in queue order; the run "
-                         "ends when the block has no runnable item. Combines "
+                         "(`blocks:` in queue.yaml), or of these blocks (A,B), "
+                         "in queue order; the run ends when no named block "
+                         "has a runnable item. Combines "
                          "with --for/--until/--to-the-end: whichever comes "
                          "first ends the run")
     window = ap.add_mutually_exclusive_group(required=True)
@@ -10823,10 +10824,11 @@ def _main(argv=None):
         report_panel(f"Items ({len(outcomes)})", rows)
 
     # ── panel 2a: what is left of the block (--block) ────────────────────
+    # One panel per block named (`--block A,B`, CS-4), in queue order.
     if RUN_BLOCK:
         bdata, berr = query_queue(a.queue, repo)
-        brep = (bdata or {}).get("block_report")
-        if brep:
+        breps = (bdata or {}).get("block_reports") or []
+        for brep in breps:
             opened = brep.get("open") or []
             log_event({"evento": "bloco_no_fim", "bloco": brep.get("id"),
                        "fechados": brep.get("done"),
@@ -10838,9 +10840,9 @@ def _main(argv=None):
                            "every item is closed", True)]]
             report_panel(f"Block {brep.get('id')} · {brep.get('done')}/"
                          f"{brep.get('total')} closed", brows, wrap=True)
-        else:
+        if not breps:
             print(f"\nBlock {RUN_BLOCK}: its state could not be read "
-                  f"({berr}).")
+                  f"({berr or 'the queue answered with no block report'}).")
 
     # ── panel 2b: why the supervisor's full build rejected an item ───────
     if red_causes:
