@@ -1,0 +1,130 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/fechamento-do-run-por-sessao.md (9 critérios de sucesso; ordem herdada do texto, CS-1 primeiro por decisão do dono)
+# Escrito em: 2026-12-10
+
+schema_version: 2
+mode: single-track
+queue: fechamento-do-run-por-sessao
+source: docs/spec/fechamento-do-run-por-sessao.md (9 critérios de sucesso; ordem
+  herdada do texto, CS-1 primeiro por decisão do dono)
+items:
+- id: CS-1
+  title: o fim do run com terminal abre o `claude` interativo com `/common:run-close`
+    e as negações de push e land
+  why: 'primeiro por decisão do dono em 2026-12-10: prova se a negação de git push
+    vale com --dangerously-skip-permissions, e se não valer a trava da Q11 precisa
+    de outra solução antes do resto · superfície onde se observa: cli · teste vermelho
+    declarado: com um `claude` falso no PATH que grava os argumentos e o run num
+    pseudo-terminal, o fim do run chama o `claude` sem `-p`, com `/common:run-close
+    <fila>/<run>` e com `--disallowedTools` contendo `Bash(git push:*)` e `Bash(cepa
+    run land:*)`; hoje o fim do run só chama `claude -p /common:run-review` e imprime
+    o painel Next.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-2
+  title: o fim do run sem terminal imprime só o painel de 3 linhas e o comando `cepa
+    run close`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: num run
+    de teste com 2 itens entregues e 1 travado, sem terminal, as últimas linhas
+    da saída são as contagens de entregues e travados e `cepa run close <fila>/<run>`,
+    e a saída não contém `Next`, `side branch` nem `Pending for you`; hoje a saída
+    traz o painel Next e as linhas `side branch:`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-3
+  title: '`cepa run close <fila>/<run>` abre a mesma sessão, recusa run inexistente
+    e não abre sessão quando nada está pendente'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com o
+    `claude` falso, `cepa run close fila/<run>` de um run com item travado chama
+    o `claude` com `/common:run-close fila/<run>`; com run inexistente sai 2 citando
+    o run; com run já aterrissado e sem item pendente sai 0 dizendo que não há pendência,
+    sem chamar o `claude`; hoje `close` é subcomando desconhecido e sai 2 nos três
+    casos.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-4
+  title: run que termina por limite semanal não abre a sessão e imprime o comando
+    para abrir depois
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: num run
+    de teste que termina com motivo `limite-semanal` num pseudo-terminal, o `claude`
+    falso não é chamado com `/common:run-close` e a saída termina com `cepa run
+    close <fila>/<run>`; hoje a saída não tem essa linha.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-5
+  title: run largado com `--auto-land` abre a sessão sem a negação de `cepa run
+    land`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com `auto_land:
+    true` no estado do run e o `claude` falso, os argumentos gravados têm a negação
+    de `git push` e não têm a de `cepa run land`; hoje não há chamada interativa
+    e o teste falha por não achar os argumentos.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-6
+  title: a sessão reincorpora a lateral, não toca a `main`, registra cada ação com
+    o desfazer e transforma o item de régua em pergunta
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: num repo
+    de exemplo com um run terminado (branch do run à frente da `main`, uma lateral
+    que entra sem conflito e faz um teste passar, e um item cuja única saída é aceitar
+    menos prova do que a spec pediu), `claude -p "/common:run-close fila/<run>"`
+    de verdade, com as negações de CS-1, deixa os commits da lateral alcançáveis
+    pela branch do run, a `main` e o remoto no mesmo commit, o `.review.md` com
+    a seção `## Feito pela sessão de fechamento` em que cada ação tem um comando
+    de desfazer, e a saída com uma pergunta fechada que nomeia o item de régua;
+    hoje a skill não existe e as quatro checagens falham. Roda só com `claude` no
+    PATH.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-7
+  title: item que a sessão fecha com teste novo tem prova de perturbação do `proof-reviewer`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no repo
+    de exemplo de CS-6, com um item travado por falta de teste, depois da sessão
+    o item só está `done` na fila se existe `docs/proof/<item>.yaml` com veredito
+    `PROVEN`; um teste da sessão que continua verde com a mudança desfeita deixa
+    o item fora de `done` e vira pergunta; hoje a skill não existe e o item continua
+    travado sem arquivo de prova.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-8
+  title: a sessão roda o build completo uma vez, na ponta da branch do run, antes
+    de perguntar sobre a `main`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no repo
+    de exemplo de CS-6, cujo verify é um script rápido que grava o commit em que
+    rodou, depois da sessão o arquivo tem exatamente uma linha e ela é o commit
+    da ponta da branch do run; hoje a skill não existe e o arquivo não é criado.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-9
+  title: a sessão executa as tarefas locais da análise em vez de listá-las
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no repo
+    de exemplo de CS-6, cuja análise lista a tarefa `cepa queue add fila X-prova`,
+    depois da sessão `cepa queue status fila` lista `X-prova` como pendente e o
+    `.review.md` registra a ação com o desfazer; hoje a tarefa só aparece como texto
+    no relatório e o item não existe na fila.'
+  status: pending
+  blocked_by: []
+  human_pending: null
