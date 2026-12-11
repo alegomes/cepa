@@ -2673,6 +2673,43 @@ def analyze_run(repo, tree, ledger, permissions):
     return destination, None
 
 
+# The two commands the closing session may not run (Q11 of
+# docs/spec/fechamento-do-run-por-sessao.md): taking the run to `main` is the
+# owner's yes, which they give by typing `! cepa run land <queue>/<run> --yes`
+# themselves. Checked with a real `claude` on 2026-12-11: the denial holds under
+# `--dangerously-skip-permissions` (the push was refused, the remote stayed empty).
+CLOSING_DENIED = ("Bash(git push:*)", "Bash(cepa run land:*)")
+
+
+def closing_session_command(queue, run_id, permissions):
+    """The interactive `claude` that closes the run: no `-p`, the skill
+    `/common:run-close <queue>/<run>` as the first prompt, the run's permission
+    mode (`--dangerously-skip-permissions` unless `--with-permissions`) and the
+    denials of CLOSING_DENIED."""
+    cmd = ["claude", f"/common:run-close {queue}/{run_id}",
+           "--disallowedTools", *CLOSING_DENIED]
+    if not permissions:
+        cmd.append("--dangerously-skip-permissions")
+    return cmd
+
+
+def open_closing_session(repo, tree, queue, run_id, permissions):
+    """CS-1: at the end of a run on a terminal, hands the terminal to the closing
+    session, which resolves what it can and waits for the owner with no deadline.
+    Runs in the run's worktree (where its commits go) or, once it is gone, in
+    the clone. Returns the session's exit code, or None when it did not launch."""
+    cmd = closing_session_command(queue, run_id, permissions)
+    cwd = tree if tree and Path(tree).exists() else repo
+    print(f"\n   closing session: opening `claude \"/common:run-close "
+          f"{queue}/{run_id}\"` (git push and cepa run land are denied to it)\n")
+    sys.stdout.flush()
+    try:
+        return subprocess.run(cmd, cwd=str(cwd)).returncode
+    except OSError as e:
+        print(f"   closing session: did not launch ({e})")
+        return None
+
+
 # ── the loop ────────────────────────────────────────────────────────────────
 
 # ── aterrissar: the owner takes the night branch to the clone's branch ──────
@@ -10993,6 +11030,11 @@ def _main(argv=None):
                              "the clone's branch")
                         if left_over.get("estado") == "aterrissado" else None)):
             print(line)
+        # CS-1 (fechamento-do-run-por-sessao): with a terminal, the end of the
+        # run is the closing session, after everything above is printed and
+        # the records are committed.
+        if interactive_run:
+            open_closing_session(repo, tree, a.queue, run_id, a.with_permissions)
         return result
 
     # The analysis spends quota: stopping on the quota and then analyzing hits the
