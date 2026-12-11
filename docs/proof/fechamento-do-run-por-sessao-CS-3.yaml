@@ -1,9 +1,9 @@
 schema_version: 2
 card: fechamento-do-run-por-sessao-CS-3
 verdict: unproven
-reviewed_at: 2026-12-11T11:55:00-03:00
+reviewed_at: 2026-12-11T12:30:00-03:00
 base_commit: ff2f298b
-head_commit: 508a2cab
+head_commit: 6e63358e
 issue_type: Story
 scope:
   changed_classes:
@@ -12,14 +12,15 @@ scope:
     - { class: "common/bin/cepa-run: SUBCOMMANDS entry `close` and the `close`/`fechar` dispatch in _main", module: "common-bin", external_observable: true, substituted_by_double: null }
   base_commit_resolved: true
   notes: >
-    Python CLI repo (no Quarkus/Maven/PIT). The external surface is the cepa-run
-    process, exercised by tests/test_cepa_run_close_command.py. Far-boundary
-    double only: a fake `claude` on PATH; nothing in the changed code is replaced.
-    Technique: perturbation in a throwaway `git worktree add --detach` at
-    /tmp/cs3-proof (removed at the end), restoring the file with
-    `git checkout 508a2cab -- common/bin/cepa-run` after each one. The 7 test
-    functions of the card's file were run per perturbation (single functions,
-    not the full suite, which is the supervisor's).
+    Python CLI repo (no Quarkus/Maven/PIT). External surface: the cepa-run process,
+    exercised by tests/test_cepa_run_close_command.py (14 test functions, run as a
+    script; FAIL lines + exit 1). Only a fake `claude` on PATH (far boundary);
+    nothing changed is replaced. Second pass: perturbation of the hunks in a
+    throwaway `git worktree add --detach /tmp/cs3-proof2 6e63358e`, file restored
+    with `git checkout 6e63358e -- common/bin/cepa-run` after each, worktree removed
+    at the end. Full suite not run (supervisor's). Not every hunk could be
+    perturbed in this pass (the bash-path-lock denied later edits); see the
+    NOT RE-RUN lines.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -29,35 +30,36 @@ levels:
     perturbation:
       status: survived
       results:
-        - "GREEN first (head 508a2cab): the 7 test functions, 0 FAILURES."
-        - "RED: dispatch `close`/`fechar` disabled -> 7 FAIL (cepa run falls to the run parser: 'one of the arguments --for --until --to-the-end is required')."
-        - "RED: RUN_OVER = () -> 2 FAIL (landed run: 'nothing pending' text and 'does not call claude')."
-        - "RED: stuck-queue channel and left-with-you channel BOTH disabled together (`if stays:` -> `if False:` and the `in ids` filter -> `if False`) -> 1 FAIL ('landed with stuck item: the session opens')."
-        - "RED: --with-permissions ignored (`a.with_permissions` -> `False`) -> 1 FAIL ('without --dangerously-skip-permissions')."
-        - "RED: no-slash target check disabled -> 1 FAIL (traceback instead of exit 2)."
-        - "RED: nothing-pending branch returns 7 instead of 0 -> 1 FAIL ('sai 0')."
-        - "SURVIVED (GREEN when broken): `if stays:` -> `if False:` alone (0 FAIL). The 'landed with stuck item' test is also covered by the open-in-queue channel, so the 'left with you' reason is not load-bearing by itself."
-        - "SURVIVED: the open-in-queue filter (`if str(ad.get('id')) in ids` -> `if False` and -> `if True`) alone (0 FAIL). The same overlap: the left-with-you channel alone opens the session."
-        - "SURVIVED: `if not path.exists():` -> `if False:` (0 FAIL). A missing run still exits 2 and names the run via the 'could not read the state' message."
-        - "SURVIVED: `return 1 if rc is None else rc` -> `return 0` (0 FAIL). No test makes the session launch fail (claude missing), so exit 1 is unguarded."
-        - "SURVIVED: the run directory (`Path(tree) if tree else None` -> `None`) (0 FAIL). No test checks the session opens in the run worktree."
-        - "SURVIVED: the `fechar` alias removed (0 FAIL). No test calls `cepa run fechar`."
-        - "SURVIVED: the `--com-permissoes` alias renamed (0 FAIL)."
-        - "SURVIVED: the 'could not read the queue' reason removed (error no longer counts as pending) (0 FAIL). No test makes the queue unreadable."
-        - "SURVIVED: SUBCOMMANDS `close` entry renamed to `closeX` (0 FAIL on test_close_is_listed_in_the_help): the help assertion `close ` and `closing session` matches text that is not the new entry."
+        - "GREEN first (head 6e63358e): `python3 tests/test_cepa_run_close_command.py` -> 14 tests, 0 FAIL, rc=0."
+        - "RED: dispatch `close`/`fechar` disabled -> 17 FAIL, rc=1."
+        - "RED: `fechar` alias removed from dispatch -> 2 FAIL (was a survivor in pass 1)."
+        - "RED: RUN_OVER = () -> 3 FAIL."
+        - "RED: `if stays:` -> `if False:` alone -> 1 FAIL ('so fica-com-voce: a sessao abre'; was a survivor)."
+        - "RED: queue-open-ids filter -> `if False` -> 1 FAIL ('so item aberto na fila: a sessao abre'; was a survivor)."
+        - "RED: 'could not read the queue' reason disabled -> 2 FAIL (was a survivor)."
+        - "RED: `return 1 if rc is None else rc` -> `return 0` -> 1 FAIL ('sem claude: sai 1'; was a survivor)."
+        - "RED: `Path(tree) if tree else None` -> `None` -> 1 FAIL ('a sessao abre na arvore do run'; was a survivor)."
+        - "RED: a.with_permissions -> False -> 2 FAIL."
+        - "RED: SUBCOMMANDS `close` renamed `closeX` -> 19 FAIL (the help-line test is red; the rest is a crash that breaks the other tests; was a survivor)."
+        - "RED: queue's `deferred` list dropped (only delivered_leftovers kept) -> 1 FAIL."
+        - "SURVIVED: held-ids filter `if str(ad.get('id')) in ids` -> `if True` (0 FAIL, rc=0). No test has an item stuck in the queue that does NOT belong to the run; such an item would wrongly keep a landed run open."
+        - "SURVIVED: `if estado not in RUN_OVER:` -> `if False:` (0 FAIL). The 'the run is <state>' reason alone is unguarded: no test has a run not landed/discarded (esperando-dono, interrompido) with nothing left with you and nothing open in the queue."
+        - "SURVIVED: `delivered_leftovers(queue, repo)` dropped from the held list (0 FAIL). The leftover-task channel of a delivered item is unguarded."
+        - "SURVIVED: unreadable run state file: `return 2` -> `return 0` (0 FAIL). No test writes a corrupt <run>.estado.json."
+        - "SURVIVED (judged near-equivalent): `if not path.exists():` -> `if False:` (0 FAIL); the read error also exits 2 naming the run."
+        - "NOT RE-RUN: `--com-permissoes` alias renamed (first attempt matched 2 occurrences; the retry was denied by the bash-path-lock). `test_portuguese_aliases_still_work` asserts it and passes at head, but its red was not observed."
+        - "NOT RE-RUN in pass 2: no-slash target check disabled, and nothing-pending `return 0` -> `return 7` (the batch aborted on the alias step before reaching them). Both were red in pass 1 (commit 602ad159); not observed at 6e63358e."
   l2_coverage:
     status: gap
     technique: perturbation
     uncovered_lines:
-      - "common/bin/cepa-run: close_pending, `if stays:` (left-with-you reason, only covered jointly with the queue reason)"
-      - "common/bin/cepa-run: close_pending, held-ids filter (only covered jointly with the left-with-you reason)"
-      - "common/bin/cepa-run: close_pending, `could not read the queue` branch"
-      - "common/bin/cepa-run: cmd_close, `if not path.exists()` (near-equivalent: the read error also exits 2)"
-      - "common/bin/cepa-run: cmd_close, `return 1 if rc is None else rc` and Path(tree) argument"
-      - "common/bin/cepa-run: the `fechar` and `--com-permissoes` aliases"
-      - "common/bin/cepa-run: SUBCOMMANDS `close` entry (the help test does not isolate it)"
+      - "common/bin/cepa-run: close_pending, held-ids filter (restriction to the run's own items)"
+      - "common/bin/cepa-run: close_pending, `if estado not in RUN_OVER` reason alone"
+      - "common/bin/cepa-run: close_pending, delivered_leftovers(queue, repo) channel"
+      - "common/bin/cepa-run: cmd_close, `return 2` after an unreadable state file"
+      - "common/bin/cepa-run: cmd_close, `if not path.exists()` (near-equivalent)"
     waivers: []
-    run: "Perturbation per hunk in a throwaway worktree; the hunks above stayed green when broken, so they are not demonstrated by any test of the card."
+    run: "Perturbation per hunk in /tmp/cs3-proof2 (6e63358e); the hunks above stayed green when broken."
   l4_adversarial_input:
     status: skipped
     reason: ""
@@ -65,4 +67,4 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "Issue is a Story, not a Bug."
-routing_reason: "The main path is load-bearing (dispatch, landed run with nothing pending, session for a stuck run, permissions flag, target without slash, exit 0 when nothing is pending). But several changed behaviors stay green when broken: each of the two reasons that keep a landed run open is redundant with the other in the only test that covers it; the exit code 1 when claude cannot launch, the worktree the session opens in, the `fechar` alias, the unreadable-queue reason and the help entry are unguarded. Closing each needs a test that fails when that line is broken. L4 was not run (the command parses a CLI target and a state file)."
+routing_reason: "Big progress: 8 of the 9 pass-1 survivors are now red when broken (stays, ids filter off, fechar, exit 1, run worktree, unreadable queue, help entry); the near-equivalent exists-check stays green and the --com-permissoes alias was not re-observed. But 4 hunks still stay green when broken: the filter that limits 'still open in the queue' to the run's own items (`if True`), the 'run not landed/discarded' reason alone, the delivered-leftover-task channel, and the exit code for an unreadable state file. Each needs a test that fails when that line is broken. L4 not run (CLI target and state file only)."
