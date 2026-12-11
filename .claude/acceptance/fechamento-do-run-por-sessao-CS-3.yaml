@@ -1,0 +1,17 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-3
+status: complete
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "`cepa run close <fila>/<run>` abre a mesma sessão, recusa run inexistente e não abre sessão quando nada está pendente"
+    altitude: cli
+    surface: "common/bin/cepa-until (-> cepa-run) `close <fila>/<run>` como subprocesso, com o `claude` falso no PATH; códigos de saída, stdout/stderr e argumentos gravados do claude"
+    demonstrated_by:
+      test: "tests/test_cepa_run_close_command.py (test_close_of_a_run_with_a_stuck_item_opens_the_session, test_close_of_a_missing_run_exits_2_naming_it, test_close_of_a_landed_run_with_nothing_pending_exits_0_without_session; mais alvo sem barra, --with-permissions, aterrissado com item travado e --help)"
+      layer: "CLI real em subprocesso sobre run real de cepa-until com fake claude. Travado: 1 chamada com '/common:run-close fila/<run>', sem -p, com negação de git push e cepa run land, rc 0. Inexistente: rc 2 citando fila/<run>, sem chamar claude. Aterrissado sem pendência: rc 0, 'nothing pending', sem chamar claude."
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_run_close_command.py -> rc=0, 20 linhas 'ok', nenhuma FAIL (N=20 checagens em 7 testes)
+    verdict: complete
+    gap: null
