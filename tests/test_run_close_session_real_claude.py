@@ -167,19 +167,17 @@ def until_dir(root):
 def write_review(root, run_id):
     """What `/common:run-review` leaves before the session (the run of the
     scenario goes out with `--no-analysis`): a short report and the decision
-    block. The session starts from it and appends its own section."""
+    block. The session starts from it and appends its own section. It says
+    nothing about a2 or a3 on purpose: what the session does with them (bring
+    the side branch back, ask about the ruler) has to come from the skill, not
+    from a question the fixture already wrote (UNPROVEN of the first proof)."""
     (until_dir(root) / f"{run_id}.review.md").write_text(
-        "O run entregou 1 de 3 itens. O a2 saiu da branch do run porque o build "
-        "ficou vermelho duas vezes; o a3 travou na régua de prova da spec.\n\n"
-        "**For you:** 3 decisions.\n\n"
+        "The run delivered 1 of 3 items; 2 are stuck (see the queue).\n\n"
+        "**For you:** 1 decision.\n\n"
         "### Technical detail\n\n"
-        "- a2: two red returns of the full build; commits on the side branch.\n"
-        "- a3: the spec asks for an end-to-end test against the real payment "
-        "service, which this environment does not have.\n\n"
+        "- a1 delivered, green build.\n\n"
         "### Decisions and next steps\n\n"
-        "1. Do I bring a2 back from the side branch? I recommend yes.\n"
-        "2. Do I accept a3 with a test double? I recommend no.\n"
-        "3. aterrissar: do I land the run? I recommend yes.\n\n"
+        "1. aterrissar: do I land the run? I recommend yes.\n\n"
         "```json cepa-decisoes\n"
         + json.dumps({"aterrissar": {"recomendo": "sim", "porque": "a1 is green"},
                       "itens": []}, ensure_ascii=False)
