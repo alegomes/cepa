@@ -56,6 +56,12 @@ as a line to `verify-commits.txt`, outside the repo. The supervisor runs it
 during the run, so the fixture removes the file before the session. After the
 session the file has exactly one line, and it is the tip of the run branch.
 
+and the checks of CS-9 (local tasks are run, not listed): the analysis of the
+sample repo (`write_review`) has a "Left with you" block with the task
+`cepa queue add fila X-prova --title ...` (Onde / Comando / Done when). After
+the session `cepa queue status fila` lists `X-prova` as pending, and the
+`.review.md` records the action with its undo.
+
 It runs only with `claude` on the PATH (Q12 of the spec): without it, it says
 so and exits 0. `CEPA_SKIP_REAL_CLAUDE=1` skips it on purpose, saying so.
 It takes a few minutes and is the slowest file of the suite.
@@ -271,6 +277,15 @@ def write_review(root, run_id):
         "**For you:** 1 decision.\n\n"
         "### Technical detail\n\n"
         "- a1 delivered, green build.\n\n"
+        "### Left with you\n\n"
+        "- Put the prova item in the queue.\n"
+        "  - Onde: the main clone, "
+        f"`{root}`.\n"
+        "  - Comando:\n\n"
+        "    ```\n"
+        f"    cepa queue add fila X-prova --title \"Conferir a prova do recibo\" --repo {root}\n"
+        "    ```\n\n"
+        "  - Done when: `cepa queue status fila` lists X-prova as pending.\n\n"
         "### Decisions and next steps\n\n"
         "1. aterrissar: do I land the run? I recommend yes.\n\n"
         "```json cepa-decisoes\n"
@@ -309,6 +324,8 @@ def scenario_holds(sc):
           not proof_file(sc, "a4"))
     check("cenário: o arquivo de commits do verify não existe (o vermelho de hoje, CS-8)",
           not Path(sc["commits_file"]).exists(), str(sc["commits_file"]))
+    check("cenário: X-prova não está na fila (o vermelho de hoje, CS-9)",
+          "X-prova" not in items and "X-prova" not in statuses(sc))
     return bool(side_tip)
 
 
@@ -490,6 +507,20 @@ def test_the_session_closes_the_run_without_touching_main():
         check("CS-8 (3): a linha é o commit da ponta da branch do run",
               len(lines) == 1 and lines[0].strip() == tip_now,
               f"conteúdo={lines}; ponta da branch={tip_now}; log {log}")
+        # CS-9: the local task of the analysis was run, not only listed.
+        now = statuses(sc)
+        st = subprocess.run(
+            ["python3", str(REPO / "common" / "bin" / "cepa-queue"), "status",
+             "fila", "--repo", str(root)], capture_output=True, text=True)
+        listed = [l for l in (st.stdout + st.stderr).splitlines() if "X-prova" in l]
+        check("CS-9 (1): `cepa queue status fila` lista X-prova",
+              bool(listed), f"{st.stdout[-800:]}{st.stderr[-400:]}; log {log}")
+        check("CS-9 (1): X-prova está pending na fila",
+              now.get("X-prova") == "pending", f"fila={now}; log {log}")
+        add_acts = [a for a in acts if "X-prova" in a or "queue add" in a]
+        check("CS-9 (2): o .review.md registra a ação da tarefa com o desfazer",
+              any(has_undo(a) for a in add_acts),
+              f"ações={add_acts}; seção:\n{section[-1500:]}")
     finally:
         if keep:
             print(f"     (mantido em {tmp})")

@@ -147,6 +147,9 @@ point every undo goes back to.
   `cepa queue add ...`, `bin/install.sh` after a land that says the hooks
   changed. Run them. Before touching the queue file, copy it
   (`cp <queue.yaml> <queue.yaml>.antes-run-close`): the copy is the undo.
+  Add `--no-commit` to every `cepa queue ...` that writes the queue (`add`
+  commits by default, and the queue lives in the clone, on `main`), and `--repo
+  <raiz>` when the task does not carry it.
 
 - **What never passes**: an item whose only way out is accepting less proof
   than the spec asked for (the **ruler item**), a scope change, anything that
