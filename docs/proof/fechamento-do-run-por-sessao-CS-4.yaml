@@ -1,0 +1,49 @@
+schema_version: 2
+card: fechamento-do-run-por-sessao-CS-4
+verdict: proven
+reviewed_at: 2026-12-11T13:25:00-03:00
+base_commit: 225d6729
+head_commit: 919f7c4b
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run: closing_lines(weekly) (third line says the session was not opened and ends with `cepa run close <queue>/<run>`)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run: _main commit_records (`weekly = end_reason == 'limite-semanal'`, passed to closing_lines, and `if interactive_run and not weekly:` guarding open_closing_session)", module: "common-bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python CLI repo (no Quarkus/Maven/PIT). External surface: the cepa-run process run in a
+    pty (tests/test_cepa_run_close_session.py, test_run_ending_on_the_weekly_cap_does_not_open_the_session,
+    4 checks). Only a fake `claude` on PATH (far boundary, it prints the weekly-limit text and exits 1);
+    nothing changed is replaced. Perturbation in a throwaway `git worktree add --detach /tmp/cs4-proof 919f7c4b`
+    (source restored with git checkout after each run, worktree removed at the end). The full suite
+    (tests/run-all.sh) was not run, it is the supervisor's. docs/cepa-until.md changed too (docs only, nothing to perturb).
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first (head 919f7c4b): the covering test function -> 4 ok, FAILURES [] (1.8 s)."
+        - "RED: `if interactive_run and not weekly:` -> `if interactive_run:` -> 3 FAIL (session claude is called; last line is 'closing session: opening claude /common:run-close ...'; 'opening' text present)."
+        - "RED: `weekly = end_reason == \"limite-semanal\"` -> `weekly = False` -> 3 FAIL (same three checks)."
+        - "RED: closing_lines final line `... cepa run close {queue}/{run_id}` -> `... {run_id} (later)` (command no longer last) -> 1 FAIL ('a saida termina com cepa run close <fila>/<run>')."
+        - "RED: closing_lines `if weekly:` -> `if False:` (weekly lead text dropped) -> 1 FAIL ('...e nao diz que a sessao esta abrindo')."
+        - "RED: `weekly` no longer passed from _main to closing_lines -> 1 FAIL (same 'opening now' check). The session call is still suppressed by the other guard, so only the printed line is caught, which is what this hunk controls."
+        - "RED at base: 225d6729 common/bin/cepa-run + the new test from 919f7c4b -> 3 FAIL (session claude called, last line is the 'opening' line, 'opening' text present)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior hunk (weekly flag derivation, closing_lines weekly branch, closing_lines call argument, open_closing_session guard, last-line command) was broken and turned the covering test red (list above)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff changes only what the run prints and whether it opens a session at the end of a run; it parses nothing coming from outside (no new argument, file or network input) and touches no input-bearing module."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Issue is a Story, not a Bug. RED at base is shown anyway in l3 (new test against 225d6729 code: 3 FAIL)."
+routing_reason: "Every changed behavior of CS-4 (a run ending on the weekly cap opens no closing session on a terminal, and its last line is `cepa run close <queue>/<run>`) goes red when broken, against the real cepa-run process in a pty with only `claude` faked at the boundary. The test is also red at base. PROVEN."
