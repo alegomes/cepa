@@ -27,9 +27,45 @@ items:
     <fila>/<run>` e com `--disallowedTools` contendo `Bash(git push:*)` e `Bash(cepa
     run land:*)`; hoje o fim do run só chama `claude -p /common:run-review` e imprime
     o painel Next.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits b2400001 (common/bin/cepa-run: CLOSING_DENIED, closing_session_command,
+    open_closing_session chamado no fim de commit_records quando interactive_run)
+    e 72cc1045 (prova+aceite). Teste novo tests/test_cepa_run_close_session.py:
+    11 checks ok (pty + claude falso: sem -p, /common:run-close fila/<run>, --disallowedTools
+    Bash(git push:*) Bash(cepa run land:*), --dangerously-skip-permissions salvo
+    --with-permissions; sem terminal não chama). Risco da spec conferido com claude
+    real (haiku, --dangerously-skip-permissions + as duas negações, repo temporário
+    com remoto bare local): git push e cepa run land recusados, remoto ficou sem
+    refs. Gates: completion-auditor COMPLETE (.claude/acceptance/fechamento-do-run-por-sessao-CS-1.yaml),
+    proof-reviewer PROVEN (docs/proof/fechamento-do-run-por-sessao-CS-1.yaml; 8
+    perturbações RED, RED em 5f60c7ba). Vizinhos: test_cepa_until_all, clean_tree,
+    dead_supervisor, decide_doubt, final_report, run_closing_screen verdes; test_cepa_until_auto_land
+    falha só no caso Ctrl-C de test_no_answer_to_the_pre_authorization_means_no,
+    que falha igual em 5f60c7ba (pré-existente); test_cepa_until_decide_all tem
+    testes de pty que travam neste ambiente mesmo sem passar pelo cepa-run (test_cs10_pty_session_*,
+    script avulso). Build completo fica com o supervisor. Código está na branch
+    until/2026-12-11-0643.'
+  pendencias:
+  - texto: 'A sessão abre com /common:run-close, mas essa skill ainda não existe
+      (é o item CS-6): até lá, um run no terminal termina abrindo o claude com um
+      comando que ele não conhece. Não levar esta branch à main antes do CS-6, ou
+      aceitar esse fim provisório'
+    aberta_em: '2026-12-11'
+    resolvida_em: null
+  - texto: A negação cobre o comando escrito como git push; formas como git -C <pasta>
+      push não casam com a regra e não foram testadas
+    aberta_em: '2026-12-11'
+    resolvida_em: null
+  head_commit: 72cc10457ecc89ae4a82033a16cb7f3ba240b35c
+  decisions:
+  - texto: A sessão de fechamento abre na worktree do run (onde vão os commits dela)
+      e, se a worktree já sumiu, no clone
+    commit: b2400001774c92095575446aae032bb95a474f0c
+  - texto: Por enquanto a sessão sempre nega git push e cepa run land, mesmo em
+      run com --auto-land; tirar a negação do land nesse caso é o item CS-5
+    commit: b2400001774c92095575446aae032bb95a474f0c
 - id: CS-2
   title: o fim do run sem terminal imprime só o painel de 3 linhas e o comando `cepa
     run close`
