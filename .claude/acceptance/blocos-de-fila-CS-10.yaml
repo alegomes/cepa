@@ -1,6 +1,6 @@
 key: blocos-de-fila-CS-10
-status: incomplete
-diff: 7bd42e0b..3588e4f5
+status: complete
+diff: 58ca383a..HEAD
 criteria:
   - id: AC1
     text: >
@@ -15,37 +15,30 @@ criteria:
       é o relatório final do comando
     test: tests/test_queue_write_blocks.py
     layer: >
-      cli (cepa-queue real como subprocesso em repo git temporário). Nenhum
+      cli (cepa-queue real como subprocesso em repo git temporário) mais
+      contrato do prompt common/commands/queue.md fixado por texto. Nenhum
       teste exercita uma sessão do agente /common:queue.
     evidence: verified
     run: >
-      python3 tests/test_queue_write_blocks.py (HEAD 3588e4f5) -> 79 checks
-      "ok", 0 FAIL, "tudo ok" (N=79 > 0). Além dos de antes (12 com blocos,
-      12 sem, 9, recusas, regravação, aviso, --items), agora: --no-blocks com
-      12 itens grava em `source:` "escrita sem blocos (--no-blocks) com N
-      itens abertos" e com 9 não grava a frase; test_prompt_contract fixa em
-      common/commands/queue.md a instrução de propor divisão com 10+ itens
-      abertos, fatia contígua, id/nome/objetivo, passar --blocks, --no-blocks
-      só por decisão do dono, e o modelo de relatório com nome, objetivo e
-      itens de cada bloco.
+      python3 tests/test_queue_write_blocks.py -> linhas "ok" em todos os
+      checks (N > 0), 0 FAIL, "tudo ok". Cobre 12 itens com blocos, 12 sem
+      (exit 2), 9 sem blocks, recusas, regravação, aviso, --items,
+      --no-blocks com nota em source:, e test_prompt_contract.
     gap: >
-      Residual único: nenhum teste observa o comportamento do agente
-      /common:queue. O contrato do prompt está fixado por texto (o prompt
-      diz o certo) e o --no-blocks indevido deixa rastro em `source:`, mas
-      que o agente de fato proponha a divisão, passe --blocks e relate a
-      divisão no relatório final segue sem verificação executada. Como o
-      escritor recusa 12 abertos sem divisão (exit 2), o desvio possível é
-      só --no-blocks sem pedido do dono, agora visível. Teste que fecharia:
-      eval/replay de sessão de /common:queue --from-spec com spec de 12
-      critérios afirmando --blocks na chamada de write e nome/objetivo/itens
-      no relatório final. Se o dono aceitar contrato de prompt + escritor
-      mecânico como suficiente para altitude application (decisão aberta no
-      CS-9), este critério passa a complete; essa decisão não é minha.
+      Nenhuma lacuna aberta além da já decidida pelo dono: nenhum teste
+      observa o comportamento do agente /common:queue em sessão.
+    note: >
+      Decisão do dono registrada em 2026-12-10 na evidência do item
+      (`python3 common/bin/cepa-queue show blocos-de-fila CS-10 --repo .`,
+      conferido por mim): pergunta "Aceito o gravador e as instruções
+      escritas como garantia, sem testar uma sessão inteira de agente?
+      Recomendo sim: fila grande sem blocos é recusada." Resposta: "sim".
+      Essa era a única lacuna da auditoria anterior (INCOMPLETE); como o
+      dono a aceitou, o critério passa a complete. A prova de origem da
+      resposta é o registro da fila, não uma conversa que eu tenha visto.
 report:
   summary: >
-    Na altitude cli o critério está bem demonstrado e verde (48 checks), e a
-    recusa do escritor torna o caminho padrão seguro. Mas a altitude declarada
-    é application (o comando), e a proposta do agente, o relato no relatório
-    final e o uso de --no-blocks continuam só em prosa. A lacuna
-    restante é só a observação do agente em sessão; INCOMPLETE pelo padrão do
-    CS-9 até o dono decidir.
+    Escritor mecânico (recusa fila com 10+ abertos sem divisão, exit 2) e
+    prosa do comando verificados e verdes. A única lacuna (sem teste de
+    sessão do agente) foi aceita pelo dono em 2026-12-10, registrada na
+    fila. COMPLETE.
