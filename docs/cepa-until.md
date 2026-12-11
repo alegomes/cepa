@@ -216,14 +216,20 @@ The session (`common/commands/run-close.md`) reads the run state, the `.review.m
 queue, and resolves alone every pending point that passes four tests: it can be undone in the
 local repo (no push, nothing on `main`), it does not change what the spec asks (no lower proof
 bar, no scope change), it does not contradict a decision the owner recorded, and its result is
-checked by a machine. That covers bringing a side branch (`<branch>-vermelho-<id>`) back into
+checked by a machine. That covers bringing a side branch (`<branch>-vermelho-<id>`, or `<branch>-travado-<id>` for an item the executor closed `blocked` after committing) back into
 the run branch when the cause of its red build is gone, and running the local tasks the analysis
 left with the owner. It commits on the run branch only, runs the full build once at its tip,
 and appends `## Feito pela sessão de fechamento` to the `.review.md`: one line per action, each
 with the command that undoes it. What fails a test (an item whose only way out is accepting
 less proof than the spec asked for, a scope change, anything outside the terminal) comes out as
 a numbered closed question with a recommendation; taking the run to `main` is the last one,
-answered by typing `! cepa run land <queue>/<run> --yes`. `tests/test_run_close_session_real_claude.py`
+answered by typing `! cepa run land <queue>/<run> --yes`. An item the session closes `done`
+(one stuck for lack of a test, or one whose commits came back from a side branch) needs
+`docs/proof/<item>.yaml` with verdict PROVEN, written by the `proof-reviewer` agent, which did not
+write the test and undoes the change to see the test go red, plus `completion-auditor` COMPLETE.
+A test that stays green with the change undone leaves the item out of `done` and becomes a closed
+question; the session never writes the proof file itself.
+`tests/test_run_close_session_real_claude.py`
 proves this with the real `claude` (it skips without `claude` on the PATH).
 
 The merge is named once, in Next. On a terminal the panels are cards with box-drawing borders

@@ -1,5 +1,5 @@
 ---
-description: The closing session of a finished `cepa run`. Opened by the end of the run on a terminal, or by `cepa run close <queue>/<run>`. Resolves by itself every pending point of the run that passes four tests (undoable in the local repo, does not change what the spec asks, does not contradict a recorded owner decision, checkable by a machine): brings a side branch back into the run branch, runs the local tasks the analysis listed, runs the full build once. Records each action, with the command that undoes it, in the run's `.review.md`. Leaves to the owner only what fails a test, as closed questions with a recommendation, and taking the run to `main`, which only the owner does. Never pushes, never touches `main`.
+description: The closing session of a finished `cepa run`. Opened by the end of the run on a terminal, or by `cepa run close <queue>/<run>`. Resolves by itself every pending point of the run that passes four tests (undoable in the local repo, does not change what the spec asks, does not contradict a recorded owner decision, checkable by a machine): brings a side branch back into the run branch, runs the local tasks the analysis listed, runs the full build once. Closes an item `done` only with a PROVEN proof file from `proof-reviewer` and COMPLETE from `completion-auditor`. Records each action, with the command that undoes it, in the run's `.review.md`. Leaves to the owner only what fails a test, as closed questions with a recommendation, and taking the run to `main`, which only the owner does. Never pushes, never touches `main`.
 argument-hint: <queue>/<run>
 interaction: routine
 ---
@@ -80,7 +80,7 @@ run. Confirm in git what is still true (`git branch --list '<branch>-*'`,
 
 Make the list of **pending points**: every item of `fica_com_voce`, every item
 of the run still `blocked`, `pending` or with an open route in the queue, every
-side branch of the run (`<branch>-vermelho-<id>`, `-v2`...), every task the
+side branch of the run (`<branch>-vermelho-<id>`, `-v2`..., and `<branch>-travado-<id>`), every task the
 analysis listed ("Left with you"), and the `aterrissar` action.
 
 ### 2. Resolve what passes the four tests
@@ -89,7 +89,8 @@ Write down `git -C <arvore> rev-parse HEAD` before the first action: it is the
 point every undo goes back to.
 
 - **Side branch** (the supervisor took an item's commits off the run branch
-  because the full build went red). Read the item's evidence: why was it red?
+  because the full build went red, `-vermelho-`, or because the item closed
+  `blocked`, `-travado-`). Read the item's evidence: why was it red?
   If the cause is gone (an environment marker, a flaky dependency, a fix
   already on the run branch), bring it back:
 
@@ -97,16 +98,50 @@ point every undo goes back to.
   git -C <arvore> merge --no-ff --no-edit <side-branch>
   ```
 
+  The same holds for `<branch>-travado-<id>`: the supervisor took the commits
+  of an item the executor closed `blocked` off the run branch (the build only
+  runs after `done`). The item is stuck for lack of something, not red: bring
+  the branch back with the same merge before writing its test.
+
   A conflict: `git merge --abort` and it becomes a question. Do not delete the
   side branch: it is the safety net of the undo. Run the tests the item
   touched; the full build runs once, in step 3.
 
-- **An item whose commits came back** stays as it is in the queue unless its
-  gates pass: it closes `done` only with `completion-auditor` COMPLETE and, when
-  the item changed behavior, `proof-reviewer` PROVEN (`docs/proof/<item>.yaml`).
-  A test you wrote for it is proof only after `proof-reviewer` perturbs the
-  change and sees it go red; a test that stays green with the change undone
-  keeps the item out of `done` and becomes a question.
+- **Closing an item `done`** (every item you close, also one whose commits
+  came back from a side branch): it goes to `done` in the queue only with
+  `docs/proof/<item>.yaml` at verdict PROVEN **and** `completion-auditor`
+  COMPLETE. Otherwise it stays as it is in the queue and becomes a question
+  (step 5). The two gates are subagents, not your own check:
+
+  - **An item stuck for lack of a test, whose code is on its `-travado-` side branch.** Bring
+    the side branch back first (`merge --no-ff --no-edit`, above). You may
+    then write the test (it must pass the four tests), commit it on the run
+    branch, then delegate to the `proof-reviewer` agent (Agent tool; use the
+    installed topology's agent, e.g. `build-hex:proof-reviewer`), which did not
+    write the test. The request names the item id as the key, the commit(s) of
+    the change, the test, and asks it to undo the change in a throwaway detached
+    worktree, see the test go red, and write `docs/proof/<item>.yaml` in the run
+    worktree. You never write or edit a proof file yourself, and never perturb
+    your own test as a substitute for the agent.
+  - **Independent items**: send their gate delegations (`proof-reviewer`,
+    `completion-auditor`) in one message so they run in parallel, and wait for
+    them in the same turn.
+  - **UNPROVEN** (the test stays green with the change undone, i.e. it proves
+    nothing about the change), **NEEDS-HUMAN**, or no `proof-reviewer` agent
+    installed: the item stays out of `done`, as it is in the queue, and becomes a
+    closed question in step 5 that names the item id and says in lay words that
+    the test passes even without the change. Do not rewrite the item's code to
+    make it provable (that changes scope) and do not weaken the check.
+  - **PROVEN and COMPLETE**: commit the test and the proof/acceptance files on
+    the run branch first (`finish ... done` wants a clean tree), copy the queue
+    file first (below), then close a `blocked` item (`start` refuses a `blocked`
+    item, and `finish` refuses a second finish without the flag):
+
+    ```
+    cepa queue finish <queue> <id> --status pending --supervisor --evidence "<closing session: why it reopens>" --repo <arvore>
+    cepa queue start <queue> <id> --repo <arvore>
+    cepa queue finish <queue> <id> --status done --evidence "<commits, the test, the two verdicts>" --repo <arvore>
+    ```
 
 - **Local tasks the analysis left with the owner** that run in this terminal:
   `cepa queue add ...`, `bin/install.sh` after a land that says the hooks
@@ -117,7 +152,7 @@ point every undo goes back to.
   than the spec asked for (the **ruler item**), a scope change, anything that
   needs the owner's hands outside the terminal (credentials, a real
   environment, a conversation, restarting another Claude session). Those are
-  questions, step 4.
+  questions, step 5.
 
 ### 3. Full build, once
 
@@ -148,6 +183,7 @@ written (absolute paths, the real sha). The undo of each kind of action:
 merge of a side branch:  Desfazer: `git -C <arvore> reset --hard <sha before>`
 a queue change:          Desfazer: `cp <queue.yaml>.antes-run-close <queue.yaml>`
 a commit of yours:       Desfazer: `git -C <arvore> revert --no-edit <sha>`
+a proof/acceptance file: Desfazer: `rm <arvore>/docs/proof/<item>.yaml` (and the commit that holds it: `git -C <arvore> revert --no-edit <sha>`)
 ```
 
 The list holds only what changed something: a read (a build, an audit that
@@ -168,6 +204,9 @@ with yes or no, each with your recommendation and the why in one line.
   words what each answer does to the work.
 - The ruler item is always a question: "Aceito o `<id>` com <the lesser proof>
   em vez de <what the spec asks>? Recomendo não: <why>".
+- An item whose test stays green without the change (or that has no proof):
+  "Fecho o `<id>` mesmo sem prova? O teste passa também sem a mudança. Recomendo
+  não: <why, in lay words, e.g. a mudança pode quebrar sem nenhum teste avisar>".
 - Taking the run to `main` is the last question, and its answer is a line the
   owner types: `! cepa run land <queue>/<run> --yes` (with `auto_land`, you
   may run it yourself on their yes).
@@ -185,6 +224,8 @@ there is no owner to answer: end after the report.
 
 - Never `git push`, never `cepa run land` without `auto_land`, never a change
   to `main` in the clone. A denied command is the lock working, not an obstacle.
+- Never mark an item `done` without its `docs/proof/<item>.yaml` at PROVEN, and
+  never write that file yourself: `proof-reviewer` writes it.
 - Never close a human route (`human_pending`) on the owner's behalf, never
   record a waiver: a waiver is a question.
 - Never delete a side branch, a worktree or a stash: they are what the undo
