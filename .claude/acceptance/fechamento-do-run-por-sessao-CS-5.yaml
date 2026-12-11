@@ -1,0 +1,26 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-5
+status: complete
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "run largado com `--auto-land` abre a sessão sem a negação de `cepa run land`"
+    altitude: cli
+    surface: "cepa run (cepa-until) --auto-land num pseudo-terminal, com claude falso; argumentos gravados da chamada da sessão (git push negado, cepa run land não negado) e aviso impresso. Segundo caminho: `cepa run close` lendo auto_land do estado do run"
+    demonstrated_by:
+      test: "tests/test_cepa_run_close_session.py::test_run_with_auto_land_opens_the_session_without_the_land_denial"
+      layer: "processo real do run num pty, chamadas registradas do claude falso, saída"
+      evidence: verified
+      run: |
+        python3 -c "import sys;sys.path.insert(0,'tests');import test_cepa_run_close_session as t;t.test_run_with_auto_land_opens_the_session_without_the_land_denial()"
+          ok  CS-5: o run com --auto-land abre a sessão uma vez
+          ok  CS-5: ...negando git push
+          ok  CS-5: ...sem negar cepa run land
+          ok  CS-5: ...e o aviso não diz que cepa run land está negado
+        python3 tests/test_cepa_run_close_command.py   (test_close_of_an_auto_land_run_does_not_deny_land)
+          ok  CS-5 close: a sessão abre
+          ok  CS-5 close: ...negando git push
+          ok  CS-5 close: ...sem negar cepa run land
+          ok  CS-5 close: com auto_land falso, nega cepa run land
+    verdict: complete
+    gap: null
