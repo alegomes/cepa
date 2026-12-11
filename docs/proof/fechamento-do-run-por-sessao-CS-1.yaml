@@ -3,7 +3,7 @@ card: fechamento-do-run-por-sessao-CS-1
 verdict: proven
 reviewed_at: 2026-12-11T07:15:00-03:00
 base_commit: 5f60c7ba
-head_commit: b2400001
+head_commit: 7f676791  # cherry-pick of b2400001 (side branch until/2026-12-11-0643-vermelho-CS-1); `git diff b2400001 7f676791` is empty
 issue_type: Story
 scope:
   changed_classes:
