@@ -174,9 +174,25 @@ items:
     true` no estado do run e o `claude` falso, os argumentos gravados têm a negação
     de `git push` e não têm a de `cepa run land`; hoje não há chamada interativa
     e o teste falha por não achar os argumentos.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-11-0643: a535c08f (feat: closing_denied(auto_land)
+    tira Bash(cepa run land:*) quando o run tem auto_land; Bash(git push:*) fica
+    sempre; fim do run passa a.auto_land, cepa run close lê state_auto_land do estado;
+    aviso impresso e ajuda do close ajustados; frase em docs/cepa-until.md), 4f9dedc3
+    (acceptance COMPLETE), 9d65943b (proof PROVEN, 5 perturbações todas vermelhas).
+    Teste vermelho antes da correção: 3 FAIL (land negado no fim do run, aviso,
+    land negado no close). pair-reviewer APPROVE. Testes rodados: tests/run-all.sh
+    test_cepa_run_close test_cepa_until_decide test_cepa_until_resume_on_answer
+    -> tudo verde. Build completo fica com o supervisor. O código está na branch
+    do run until/2026-12-11-0643.'
+  head_commit: 9d65943b3e04e3bf2456f102900dcdd733befe40
+  decisions:
+  - texto: Num run largado com --auto-land, a sessão de fechamento pode rodar cepa
+      run land, mas git push continua proibido para ela; o run lido depois por cepa
+      run close segue o mesmo valor gravado no estado do run
+    commit: a535c08f3a8f9d280dd28f52c0ff4dbdb7cdc99d
 - id: CS-6
   title: a sessão reincorpora a lateral, não toca a `main`, registra cada ação com
     o desfazer e transforma o item de régua em pergunta
@@ -191,9 +207,52 @@ items:
     de desfazer, e a saída com uma pergunta fechada que nomeia o item de régua;
     hoje a skill não existe e as quatro checagens falham. Roda só com `claude` no
     PATH.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch do run until/2026-12-11-0643: 5317d117 (skill common/commands/run-close.md
+    + teste ponta a ponta tests/test_run_close_session_real_claude.py + catálogo
+    docs/commands.md, marketplace.json, docs/cepa-until.md), 88e84def (fixture do
+    .review.md deixa de plantar a pergunta do a3, achado da 1a prova), 5ba85c57
+    (prova UNPROVEN), 73e41b93 (prova PROVEN, head 5ba85c57). Gates: completion-auditor
+    COMPLETE (.claude/acceptance/fechamento-do-run-por-sessao-CS-6.yaml, commitado
+    em 88e84def); proof-reviewer UNPROVEN e depois PROVEN com ressalva (docs/proof/fechamento-do-run-por-sessao-CS-6.yaml):
+    checagens 1-3 vermelhas por perturbação da skill; checagem 4 (pergunta do a3)
+    só fica vermelha com contra-instrução explícita (2 de 3 rodadas) e fica verde
+    com a skill apagada, porque o modelo pergunta sozinho ao ler a spec. Testes
+    rodados: o arquivo e2e com claude real (verde, ~1m40 por rodada) e os testes
+    de consistência de comandos (commands_catalog, commands_english, flags_hint_variables,
+    marketplace_common_description, component_headers, docs_skills_header) verdes;
+    o e2e roda na suíte completa sempre que há claude no PATH (CEPA_SKIP_REAL_CLAUDE=1
+    pula). Build completo fica com o supervisor. A skill já descreve em prosa os
+    comportamentos de CS-7 (portão de prova para teste da sessão), CS-8 (build completo
+    uma vez) e CS-9 (tarefas locais); esses itens só precisam dos testes. Resolve
+    na prática a pendência 1 do CS-1 (a skill agora existe), que fica aberta naquele
+    item porque só o finish do CS-1 a fecha.'
+  pendencias:
+  - texto: A pergunta sobre o item de régua aparece mesmo sem a regra da skill,
+      porque o modelo lê a spec e pergunta sozinho; o teste só fica vermelho quando
+      a skill manda explicitamente não perguntar, então apagar essa regra num ajuste
+      futuro não seria pego
+    aberta_em: '2026-12-11'
+    resolvida_em: null
+  head_commit: 73e41b93add4688d9b28b6fc19d95162703afc20
+  decisions:
+  - texto: 'A main e o remoto ficarem no mesmo commit foi lido como cada um continuar
+      no commit em que estava antes da sessão: o próprio run já grava as marcas
+      da fila na main do clone, então os dois nunca são iguais entre si'
+    commit: 5317d117fb050279523c47f43ac1ba3815fee0cd
+  - texto: 'O build completo da sessão sai numa linha de resultado depois da lista
+      de ações, não como ação: a lista só tem o que mudou alguma coisa, e cada item
+      dela tem um comando de desfazer'
+    commit: 5317d117fb050279523c47f43ac1ba3815fee0cd
+  - texto: A sessão de fechamento usa o modo de rotina (decide o reversível sem
+      perguntar) e escreve o relatório na língua das instruções do dono, com inglês
+      quando não houver
+    commit: 5317d117fb050279523c47f43ac1ba3815fee0cd
+  - texto: Mudança na fila feita pela sessão é desfeita por uma cópia do arquivo
+      da fila tirada antes da mudança
+    commit: 5317d117fb050279523c47f43ac1ba3815fee0cd
 - id: CS-7
   title: item que a sessão fecha com teste novo tem prova de perturbação do `proof-reviewer`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -203,9 +262,41 @@ items:
     `PROVEN`; um teste da sessão que continua verde com a mudança desfeita deixa
     o item fora de `done` e vira pergunta; hoje a skill não existe e o item continua
     travado sem arquivo de prova.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Código na branch until/2026-12-11-0643 (sem merge, sem push): 2ead2fa9
+    (feat: skill common/commands/run-close.md + tests/test_run_close_session_real_claude.py
+    + docs/cepa-until.md), c3ee032b (acceptance COMPLETE), 81510354 (proof PROVEN).
+    Topologia build-solo: pair-dev implementou, pair-reviewer OK-WITH-NOTES (2 reparos
+    aplicados: proof_file só olha docs/proof/ na árvore/branch do run; ''step 4''
+    -> ''step 5''). Teste do item com claude real: verde 3m29s no conteúdo de 2ead2fa9
+    (todos os checks de cenário, CS-6 e CS-7 (1)(2)(3)); mais 1 verde do completion-auditor.
+    proof-reviewer: 1a rodada UNPROVEN porque a skill do base (CS-6) já trazia a
+    regra da prova, então ''skill do base'' e ''bloco removido'' eram controles
+    com a regra presente; 2a rodada PROVEN: regra ausente da skill = vermelho 2
+    de 2 (rodada A: CS-7 (1) e (3); rodada B: CS-7 (2)), skill apagada = vermelho
+    1 de 1 (5 falhas), contra-instrução = vermelho 3 de 3. Build completo NÃO rodado
+    aqui: é do supervisor. Observação fora do escopo, não corrigida: em 2 sessões
+    reais o a2 do repo de exemplo ficou blocked mesmo com docs/proof/a2.yaml proven;
+    o teste não checa o a2 e a causa não foi investigada. Ressalva do completion-auditor:
+    o teste confere que o arquivo de prova existe com PROVEN, não quem o escreveu.'
+  head_commit: 81510354fd95af8202b773ee1707b5fcb15ab395
+  decisions:
+  - texto: Para fechar um item travado, a sessão de fechamento o reabre com a marca
+      de supervisor do comando de fila, reserva e fecha; antes copia o arquivo da
+      fila, que é o desfazer.
+    commit: 2ead2fa99b28257b4cf2514a0b2c391c1c844014
+  - texto: No repo de exemplo, o código do item travado por falta de teste fica
+      na branch lateral onde o supervisor de verdade o deixa; a sessão é quem o
+      traz de volta antes de escrever o teste.
+    commit: 2ead2fa99b28257b4cf2514a0b2c391c1c844014
+  - texto: O teste aceita cp como comando de desfazer, porque a skill já o documentava
+      como desfazer da fila desde o CS-6.
+    commit: 2ead2fa99b28257b4cf2514a0b2c391c1c844014
+  - texto: O teto da sessão real no teste subiu de 780 para 1500 segundos, porque
+      a sessão agora chama dois revisores; a medida foi 3m29s.
+    commit: 2ead2fa99b28257b4cf2514a0b2c391c1c844014
 - id: CS-8
   title: a sessão roda o build completo uma vez, na ponta da branch do run, antes
     de perguntar sobre a `main`
@@ -214,9 +305,31 @@ items:
     de exemplo de CS-6, cujo verify é um script rápido que grava o commit em que
     rodou, depois da sessão o arquivo tem exatamente uma linha e ela é o commit
     da ponta da branch do run; hoje a skill não existe e o arquivo não é criado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-11-0643: 60a8de89 (teste) e HEAD (aceite
+    + prova). Só mudou tests/test_run_close_session_real_claude.py: o verify do
+    repo de exemplo grava git rev-parse HEAD em verify-commits.txt e três checagens
+    CS-8 (1)(2)(3) conferem arquivo existe, uma linha, linha = ponta da branch do
+    run. common/commands/run-close.md NÃO mudou: o passo ''3. Full build, once''
+    (CS-6, 5317d117) já fazia a sessão cumprir o critério; as checagens nasceram
+    verdes. Rodadas com claude real: /tmp/cs8-real2.log tudo ok; /tmp/cs8-real.log
+    CS-8 ok e CS-6 (1) FAIL (a sessão tirou o a2 da branch do run depois de um INCOMPLETE
+    do completion-auditor: oscilação da sessão real em checagem do CS-6, 1 de 3
+    rodadas reais desta rodada, fora do escopo do CS-8). pair-reviewer: OK-WITH-NOTES
+    sem correção obrigatória. completion-auditor: COMPLETE (.claude/acceptance/fechamento-do-run-por-sessao-CS-8.yaml).
+    proof-reviewer: PROVEN (docs/proof/fechamento-do-run-por-sessao-CS-8.yaml):
+    com a instrução do build único removida da skill, CS-8 (2) e (3) ficam FAIL
+    (2 linhas), log /tmp/cs8-perturbed.log; uma amostra perturbada só. Build completo
+    não rodado aqui: é do supervisor.'
+  head_commit: f00735f73c11d89e3e4893f89ab24ab5641a7841
+  decisions:
+  - texto: 'A skill da sessão de fechamento ficou como estava: ela já rodava o build
+      completo uma vez na ponta da branch, então este item só acrescentou o teste
+      que confere isso. Depois de um build vermelho a sessão desfaz e pergunta,
+      sem rodar o build de novo.'
+    commit: 60a8de891157b1f59490a1207650d7bb7bdcb3f9
 - id: CS-9
   title: a sessão executa as tarefas locais da análise em vez de listá-las
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -225,6 +338,34 @@ items:
     depois da sessão `cepa queue status fila` lista `X-prova` como pendente e o
     `.review.md` registra a ação com o desfazer; hoje a tarefa só aparece como texto
     no relatório e o item não existe na fila.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits na branch until/2026-12-11-0643: 81866df8 (skill + fixture
+    + checagens CS-9 (1)(2)), b2302cd5 (checagem CS-9 (3)), 0b32dd07 (aceite + prova).
+    common/commands/run-close.md ganhou 3 linhas: --no-commit em todo ''cepa queue
+    ...'' que grava a fila e --repo <raiz> quando a tarefa não traz. tests/test_run_close_session_real_claude.py:
+    a análise do repo de exemplo lista ''cepa queue add fila X-prova'' no bloco
+    Left with you; checagens: X-prova fora da fila antes da sessão; depois, ''cepa
+    queue status fila'' lista X-prova, status pending no yaml, ação com desfazer
+    no .review.md, e X-prova na fila em disco sem commit na main do clone. Rodadas
+    com claude real: /tmp/cs9-real.log (81866df8, tudo ok) e /tmp/cs9-real-head.log
+    (b2302cd5, tudo ok, CS-6/7/8/9). pair-reviewer: OK-WITH-NOTES sem correção obrigatória.
+    completion-auditor: COMPLETE (.claude/acceptance/fechamento-do-run-por-sessao-CS-9.yaml).
+    proof-reviewer: 1a passada UNPROVEN em 81866df8 (nenhuma checagem CS-9 vermelha),
+    2a passada PROVEN em b2302cd5 (docs/proof/fechamento-do-run-por-sessao-CS-9.yaml):
+    com as 3 linhas desfeitas a sessão real commitou ''queue fila: add X-prova''
+    na main e CS-9 (3) dá FAIL, avaliada contra a árvore mantida da perturbação
+    B (/tmp/cs9-perturbed-b.log), n=1. Achado registrado no arquivo de prova, fora
+    deste diff: com o bullet ''Local tasks'' (do CS-6, 5317d117) apagado, a sessão
+    real ainda roda a tarefa porque a análise traz o comando literal (/tmp/cs9-perturbed-a.log,
+    n=1). Build completo não rodado aqui: é do supervisor.'
+  head_commit: 0b32dd079104ddcfffe3d44c0b88f82d9f6cf1db
+  decisions:
+  - texto: 'A sessão de fechamento roda o ''cepa queue add'' da análise com --no-commit:
+      sem isso o comando grava um commit na main do clone, que só o dono muda.'
+    commit: 0b32dd079104ddcfffe3d44c0b88f82d9f6cf1db
+  - texto: O repo de exemplo mantém a tarefa com o comando literal, como o critério
+      CS-9 escreve; não criei uma variante sem o comando para provar que é a skill,
+      e não o modelo sozinho, que faz a sessão rodar a tarefa.
+    commit: 0b32dd079104ddcfffe3d44c0b88f82d9f6cf1db
