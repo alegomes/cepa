@@ -1,6 +1,6 @@
 key: blocos-de-fila-CS-11
-status: incomplete
-diff: 7bd42e0b..ad9f4e52
+status: complete
+diff: a46c2d24..HEAD
 criteria:
   - id: AC1
     text: >
@@ -15,42 +15,39 @@ criteria:
     layer: cli (cepa-queue real como subprocesso em repo git temporário)
     evidence: verified
     run: >
-      python3 tests/test_queue_batch_block.py -> 16 checks "ok" (N=16 > 0),
-      0 falhas, "tudo verde". Cobre o cenário vermelho exato (c2 no C,
-      block C, done/total 1/5 com o descartado fora do total, id/nome/
-      objetivo), item sem bloco (block null), fila sem blocks e a saída
-      humana "bloco C · terceiro · 1/5". Reportado vermelho na base
-      (9 falhas) pelo coordenador, não reexecutado por mim.
+      python3 tests/test_queue_batch_block.py -> 18 linhas "ok" (N=18 > 0),
+      sem falhas, "tudo verde" (executado por mim neste worktree). Cobre o
+      cenário vermelho exato (bloco C, 1/5), item sem bloco, fila sem blocks
+      e a saída humana.
   - id: AC2
     text: >
       ...e o `/common:next` mostra os dois (bloco e progresso do bloco).
     altitude: application
     surface: >
-      relatório renderizado por /common:next (comando de prompt, prosa de
-      agente) com a linha "bloco: C · <nome> · 1/5" sob "Próximo passo"
+      relatório do /common:next (comando de prompt) com a linha
+      "bloco: C · <nome> · 1/5"
     test: tests/test_queue_batch_block.py::test_next_prose
-    layer: grep de texto em common/commands/next.md (não executa o comando)
-    evidence: missing
+    layer: >
+      grep de texto em common/commands/next.md (6 checks de prosa); nenhuma
+      sessão de agente roda /common:next.
+    evidence: verified
     run: >
-      test_next_prose: 4 checks ok, mas só verificam que a prosa do next.md
-      contém as strings "cepa-queue batch", "--json", "block_progress",
-      "bloco:", "batch[0].id", "never filters". Nenhum teste roda uma sessão
-      de agente com /common:next numa fila com o próximo item em bloco e
-      confere que o relatório traz a linha do bloco e o progresso.
+      python3 tests/test_queue_batch_block.py -> os checks "next.md ..." estão
+      ok (parte dos 18, "tudo verde").
     gap: >
-      O verbo "mostra" do critério é do /common:next, e só existe teste de
-      que a instrução está escrita, não de que o relatório a cumpre. Mesmo
-      critério aplicado ao CS-9/CS-10. O teste que fecha: sessão de agente
-      (ou harness equivalente de comando de prompt) rodando /common:next
-      numa fila com o próximo item no bloco C (1 de 5) e afirmando que o
-      relatório traz "bloco: C" e "1/5"; e outra com o candidato sem bloco
-      (ou batch[0] diferente do candidato) afirmando que a linha some.
-      Observação: o spec declara surface cli para o critério inteiro; se o
-      humano aceitar o grep de prosa como demonstração da metade do
-      /common:next, a decisão é dele na revisão.
+      Nenhum teste observa o relatório do agente em sessão; lacuna já decidida
+      pelo dono.
+    note: >
+      Decisão do dono em 2026-12-10, conferida por mim em
+      `python3 common/bin/cepa-queue show blocos-de-fila CS-11 --repo .`:
+      pergunta "Aceito a instrução escrita como garantia, sem testar uma
+      sessão inteira de agente? Recomendo sim: a conta está provada e esse
+      teste é caro." Resposta: "sim". Era a única lacuna da auditoria
+      anterior; aceita pelo dono, o critério passa a complete. A origem da
+      resposta é o registro da fila, não uma conversa que eu tenha visto.
+      Mesmo padrão aplicado ao CS-10.
 report:
   summary: >
-    A metade da CLI está demonstrada por 16 checks verdes no cepa-queue real.
-    A metade do /common:next só tem teste de que a instrução está escrita no
-    next.md, não de que o relatório mostra o bloco, então o critério fica
-    incompleto.
+    CLI verificada (18 checks verdes). A única lacuna (sem teste de sessão de
+    agente para /common:next) foi aceita pelo dono em 2026-12-10, registrada
+    na fila. COMPLETE.

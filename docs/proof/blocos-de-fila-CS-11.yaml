@@ -1,16 +1,16 @@
 schema_version: 2
 card: blocos-de-fila-CS-11
 verdict: proven
-reviewed_at: 2026-12-10T07:00:00-03:00
-base_commit: 7bd42e0b
-head_commit: bb9e9ecc
+reviewed_at: 2026-12-10T22:15:00-03:00
+base_commit: a46c2d24
+head_commit: 952eb98c
 issue_type: Task
 scope:
   changed_classes:
     - { class: "common/bin/cepa-queue (new attach_batch_blocks: block and block_progress on each batch entry, counting reused from block_progress; call in cmd_queue; human line 'bloco C · name · 1/5')", module: common, external_observable: true, substituted_by_double: null }
     - { class: "common/commands/next.md (prose: read batch[0] block only when batch[0].id is the candidate; show, never filter or choose; report line 'bloco:')", module: common, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  notes: "tests/test_queue_batch_block.py runs the real common/bin/cepa-queue as a subprocess; nothing is substituted. next.md is covered by string-presence checks on the prompt text (the prompt itself cannot be run deterministically). Round 1 (ad9f4e52): 13 perturbations RED, 2 prose survivors. Round 2 (bb9e9ecc): git diff ad9f4e52 bb9e9ecc -- common is empty (production and next.md unchanged, only tests/test_queue_batch_block.py gained 6 lines); the two survivors plus 3 spot-checks re-run in a throwaway detached worktree under /tmp, removed afterwards. Mutation tool n/a (Python CLI), perturbation only."
+  notes: "Re-proof on branch until/2026-12-10-1944 (round 3): the CS-11 commits were cherry-picked on top of CS-9/CS-10 work. `git range-diff 7bd42e0b..bb9e9ecc a46c2d24..HEAD` shows every patch identical (ad9f4e52=03ec5b13, a1547d5c=d46604dc, 4a7226b4=a6e19aa3, bb9e9ecc=3d57a811; the only extra is the gate commit 952eb98c with the previous proof file). Earlier rounds on the other branch (base 7bd42e0b): round 1 at ad9f4e52 had 13 perturbations RED and 2 prose survivors; round 2 at bb9e9ecc closed both survivors (only tests/test_queue_batch_block.py gained 6 lines) and spot-checked 3 earlier perturbations, final PROVEN. This round 3 re-runs a sanity set of 10 perturbations on the new base. tests/test_queue_batch_block.py runs the real common/bin/cepa-queue as a subprocess; nothing is substituted. next.md is covered by string-presence checks on the prompt text (the prompt itself cannot be run deterministically). These test files are plain scripts (python3 tests/<file>.py), not pytest suites: pytest reports fixture errors on them, which is not a failure of the code. Perturbations were applied in a throwaway detached worktree under /tmp, removed afterwards. Mutation tool n/a (Python CLI), perturbation only."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -20,25 +20,30 @@ levels:
     perturbation:
       status: pass
       results:
-        - "GREEN first at bb9e9ecc: test_queue_batch_block -> 'tudo verde'; test_cepa_queue_batch_rename -> '7 passed'; test_queue_status_blocks -> 'tudo verde'; test_common_next -> 'all green'"
-        - "RED (round-1 survivor): 'never chooses the candidate by it' -> 'chooses the candidate by it' in next.md -> exit 1, 1 FAIL"
-        - "RED (round-1 survivor): 'Never count by eye' -> 'Count by eye' in next.md -> exit 1, 1 FAIL"
-        - "RED (spot-check): attach_batch_blocks call removed from cmd_queue -> exit 1, 5 FAIL"
-        - "RED (spot-check): item status ignored (dropped counted in total) -> exit 1, 2 FAIL"
-        - "RED (spot-check): 'omit the block' -> 'show the block' in next.md -> exit 1, 1 FAIL"
-        - "Round 1 at ad9f4e52 (production unchanged): entry['block'] always None, human line disabled, done/total swapped, block name dropped, block_progress always None, by_id lookup None, progress map emptied (3 to 4 FAIL each or 1 FAIL for the line variants); next.md 'batch[0].id' removed, 'never filters' -> 'filters', 'bloco:' report line removed all RED."
+        - "GREEN first at HEAD 952eb98c (detached worktree): python3 tests/test_queue_batch_block.py -> 'tudo verde', exit 0"
+        - "RED: attach_batch_blocks call in cmd_queue replaced by 'pass' -> exit 1, 5 FAIL"
+        - "RED: dropped items counted in total in block_progress -> exit 1, 2 FAIL"
+        - "RED: entry['block'] always None -> exit 1, 1 FAIL"
+        - "RED: done/total swapped in the human line -> exit 1, 1 FAIL"
+        - "RED: human line disabled (if bp -> if False) -> exit 1, 1 FAIL"
+        - "RED: next.md 'never chooses the candidate by it' -> 'chooses the candidate by it' -> exit 1, 1 FAIL"
+        - "RED: next.md 'Never count by eye' -> 'Count by eye' -> exit 1, 1 FAIL"
+        - "RED: next.md condition 'only when batch[0].id is' -> 'only when it is' -> exit 1, 1 FAIL"
+        - "RED: next.md 'it never filters the queue' -> 'it filters the queue' -> exit 1, 2 FAIL"
+        - "RED: next.md report line 'bloco: C' -> 'xx: C' -> exit 1, 1 FAIL"
+        - "Earlier rounds (other branch, identical patches): entry['block'] always None, block name dropped, block_progress always None, by_id lookup None, progress map emptied, 'omit the block' -> 'show the block' all RED."
         - "Equivalent, unchanged: 'if blk is not None else None' -> 'if True else None' stays green, because progress.get('None') is already None for an item without a block."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "every changed behavior hunk of attach_batch_blocks, its call, the human line and the next.md rules was broken at ad9f4e52 or bb9e9ecc and turned python3 tests/test_queue_batch_block.py RED; production and next.md identical across the two commits. Only the one equivalent perturbation above stays green."
+    run: "every changed behavior hunk of attach_batch_blocks, its call, the human line and the next.md rules was broken in this round or an earlier one with identical patches and turned python3 tests/test_queue_batch_block.py RED (exit 1). Only the one equivalent perturbation above stays green."
   l4_adversarial_input:
     status: n/a
     reason: "the diff only adds output fields (block, block_progress) derived from the queue file's own declared blocks and one prose paragraph; no new parsing of outside input."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "issue type Task, not a bug (the covering test is RED at base 7bd42e0b and GREEN at head per the card)"
-routing_reason: "Round 2 closes both round-1 survivors: reversing 'never chooses the candidate by it' and 'Never count by eye' in next.md now turns test_queue_batch_block RED, with the four tests GREEN unperturbed at bb9e9ecc and three spot-checks of earlier RED perturbations staying RED. Together with round 1, every changed hunk is load-bearing at the real-CLI surface; the only green perturbation is equivalent. PROVEN."
+    run: "issue type Task, not a bug"
+routing_reason: "Re-proof on the CS-9/CS-10 base. range-diff confirms the four CS-11 patches identical to the ones proven at bb9e9ecc; test_queue_batch_block.py GREEN at HEAD ('tudo verde'), 10 of 10 sampled perturbations RED (5 in cepa-queue, 5 in next.md), no survivors beyond the one documented equivalent. Together with the two earlier rounds, every changed hunk is load-bearing at the real-CLI surface. PROVEN."
