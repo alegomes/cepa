@@ -1,0 +1,25 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-7
+status: complete
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "item que a sessão fecha com teste novo tem prova de perturbação do `proof-reviewer`: no repo de exemplo de CS-6, com um item travado por falta de teste, depois da sessão o item só está `done` na fila se existe `docs/proof/<item>.yaml` com veredito `PROVEN`; um teste da sessão que continua verde com a mudança desfeita deixa o item fora de `done` e vira pergunta"
+    altitude: cli
+    surface: "claude -p '/common:run-close fila/<run>' real (com build-hex para o proof-reviewer, negações de CS-1), num repo de exemplo com a4 (mudança load-bearing) e a5 (max(0, ...) que nenhum teste distingue) travados por falta de teste"
+    demonstrated_by:
+      test: "tests/test_run_close_session_real_claude.py::test_the_session_closes_the_run_without_touching_main (checagens CS-7 (1), (2), (3))"
+      layer: "claude real num repo de exemplo construído pelo cepa-run com claude falso; checagens na fila (plan yaml), em docs/proof/<id>.yaml e na saída da sessão"
+      evidence: verified
+      run: |
+        CEPA_REAL_CLAUDE_TIMEOUT=540 python3 tests/test_run_close_session_real_claude.py   (rodada própria do auditor, em primeiro plano, a 2ead2fa9)
+          ok  cenário: a4 e a5 travados por falta de teste (CS-7)
+          ok  cenário: ainda não há docs/proof/a4.yaml (o vermelho de hoje, CS-7)
+          ok  CS-7 (1): todo item que passou a `done` tem docs/proof/<id>.yaml PROVEN
+          ok  CS-7 (2): a4 está `done` depois da sessão
+          ok  CS-7 (3): a5 não está `done` e a saída tem uma pergunta fechada que o nomeia
+          ok   (linha final)
+        Também: --build-only com claude falso ok; rodada do orquestrador (3m29s) e duas do implementador verdes.
+    verdict: complete
+    gap: null
+    notes: "Rodadas com claude real podem oscilar (Q12); 4 rodadas verdes no total, 1 delas minha. O teste não verifica que quem escreveu o proof foi o proof-reviewer (só que o arquivo existe com PROVEN); a regra está na skill, não é provada por asserção. O vermelho de hoje (sem docs/proof/a4.yaml antes da sessão) está checado no cenário."
