@@ -283,41 +283,27 @@ items:
     um item fora do modo numa fila com blocos termina com o item com `block:` preenchido
     e uma linha "pus <id> no bloco <X>" no relatório; hoje o add não imprime blocos
     e o item fica sem bloco.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-10: sim: Aceito a instrução escrita como
-    garantia, sem testar uma sessão inteira de agente? Recomendo sim: o comando
-    está provado e esse teste é caro. O item voltou de `blocked` para `pending`.
-    Pergunta respondida: Aceito a instrução escrita como garantia, sem testar uma
-    sessão inteira de agente? Recomendo sim: o comando está provado e esse teste
-    é caro. O que cada opção prometia: se sim, o item fecha aceitando a instrução
-    escrita como garantia, sem o teste de sessão inteira; se não, o item espera
-    alguém escrever o teste que roda uma sessão de agente inteira, mais caro e instável.
-    O dono escolheu o "sim". Evidência anterior: Commits na branch until/2026-12-09-1813
-    (sem merge): 71fe6e6d feat (cepa-queue add sem --block numa fila com blocos
-    imprime ''A · nome · objetivo'' por bloco e as duas formas de alocar, --block
-    no add ou cepa queue move; cepa feedback triage ganha --block e retransmite
-    a lista; regra de alocar/why ''alocado no bloco X''/linha ''pus <id> no bloco
-    <X>'' em board-flow/commands/capture.md, common/commands/feedback.md, common/skills/off-mode-capture/SKILL.md);
-    a5386bba testes apertados + gates da rodada 1; 7627df2c prova. Teste: tests/test_queue_add_blocks_hint.py
-    (RED antes: 12 falhas; GREEN no HEAD). Vizinhos verdes: test_queue_add_block,
+  evidence: 'Commits da branch lateral until/2026-12-09-1813-travado-CS-9 trazidos
+    por cherry-pick limpo para until/2026-12-10-1944: 110c732c (era 71fe6e6d, feat),
+    6fddf729 (era a5386bba, testes + gates rodada 1), 58ca383a (era 7627df2c, prova).
+    Verde nesta branch: test_queue_add_blocks_hint (28 ok), test_queue_add_block,
     test_queue_move_block, test_cepa_feedback, test_single_track_contracts, test_cepa_help_layout,
-    test_help_frozen_block. pair-reviewer OK-WITH-NOTES. proof-reviewer PROVEN em
-    a5386bba (docs/proof/blocos-de-fila-CS-9.yaml; rodada 1 UNPROVEN em 71fe6e6d,
-    5 sobreviventes fechados). completion-auditor INCOMPLETE (.claude/acceptance/blocos-de-fila-CS-9.yaml):
-    AC1 [cli] completo; AC2 [application] sem teste — nenhuma sessão de agente roda
-    captura numa fila com blocos; só grep da prosa. O risco já estava na seção Riscos
-    da spec. Para fechar sem dispensa: teste e2e com claude -p rodando /board-flow:capture
-    (Jira stubado) ou /common:feedback --triage numa fila temporária com blocos
-    B e C, afirmando block:, ''alocado no bloco'' no why e ''pus <id> no bloco <X>''
-    no relatório. Suíte inteira é do supervisor. [supervisor] The item''s commits,
-    which did not go through the supervisor''s build (it only runs after `done`),
-    are in `until/2026-12-09-1813-travado-CS-9`; the run branch went back to 7bd42e0bd0.'
+    test_help_frozen_block — todos exit 0. proof-reviewer PROVEN em a5386bba (docs/proof/blocos-de-fila-CS-9.yaml),
+    conteúdo idêntico ao 6fddf729. completion-auditor: AC1 [cli] complete; AC2 [application]
+    sem teste de sessão inteira — fechado pela resposta do dono em 2026-12-10 (''sim'':
+    aceita a instrução escrita em capture.md/feedback.md/off-mode-capture como garantia,
+    sem teste e2e com claude -p). .claude/acceptance/blocos-de-fila-CS-9.yaml segue
+    status incomplete por regra do auditor (ele não julga se um buraco é aceitável);
+    a aceitação está nesta evidência. Suíte inteira fica com o supervisor. Código
+    na branch do run, sem merge.'
   decisions:
   - texto: um item adicionado sem bloco numa fila com blocos continua entrando no
       fim, sem bloco; o comando só mostra os blocos e como alocar, em vez de recusar
     commit: 71fe6e6d7f2341b780f2ce63a748affddf80ae91
+  head_commit: 58ca383a873ef3555c884d75bbf6f34c4b46ba42
 - id: CS-10
   title: '`/common:queue` grava blocos ao escrever uma fila com 10 ou mais itens
     abertos, e mostra a divisão no relatório'
@@ -328,46 +314,25 @@ items:
     `cepa queue validate` saindo 0, e um relatório que lista nome, objetivo e itens
     de cada bloco; com 9 itens, a fila sai sem `blocks:`; hoje a fila sai sem `blocks:`
     nos dois casos.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-10: sim: Aceito o gravador e as instruções
-    escritas como garantia, sem testar uma sessão inteira de agente? Recomendo sim:
-    fila grande sem blocos é recusada. O item voltou de `blocked` para `pending`.
-    Pergunta respondida: Aceito o gravador e as instruções escritas como garantia,
-    sem testar uma sessão inteira de agente? Recomendo sim: fila grande sem blocos
-    é recusada. O que cada opção prometia: se sim, o item fecha aceitando o gravador
-    e as instruções escritas como garantia, sem o teste de sessão inteira; se não,
-    o item espera alguém escrever o teste que roda uma sessão de agente inteira,
-    mais caro e instável. O dono escolheu o "sim". Evidência anterior: Commits na
-    branch until/2026-12-09-1813 (sem merge): e8a4fb06 feat (cepa-queue write --blocks
-    <arquivo> {id,name,objective,items}; recusa exit 2 fila final com 10+ abertos
-    sem divisão salvo --no-blocks; recusa --blocks com <10 abertos, item aberto
-    fora da divisão, id desconhecido, id em dois blocos, plano que falha validate_blocks;
-    mantém blocks: do disco na regravação sem --blocks, o que FECHA a pendência
-    aberta no CS-1 ''regravar apaga blocks''; imprime a divisão ''id · nome · objetivo''
-    + itens; common/commands/queue.md passos 2-5 e Report; plan-schema.yaml comentário);
-    72eb5d28 aviso no stderr para item aberto novo sem bloco numa fila com blocos
-    (não recusa: spec diz item sem bloco é válido), --no-blocks documentado, argument-hint;
-    3588e4f5 recusa bloco com items vazio, --no-blocks com 10+ abertos anota no
-    source: ''escrita sem blocos (--no-blocks) com N itens abertos'', test_prompt_contract
-    fixa a prosa do queue.md; ea495b22 testes das bordas da nota. Teste: tests/test_queue_write_blocks.py
-    (RED no base 7bd42e0b; GREEN no HEAD, 79+ checks). Vizinhos verdes: test_queue_blocks_validate,
+  evidence: 'Commits do CS-10 trazidos por cherry-pick de until/2026-12-09-1813-travado-CS-10
+    (range-diff: 9 patches idênticos): bd655905 feat (write --blocks, recusa 10+
+    abertos sem divisão salvo --no-blocks, mantém blocks: do disco na regravação,
+    imprime a divisão), b7ebc136 aviso para item aberto novo sem bloco, 511914dd/f9bfe8b3
+    testes das bordas e do contrato do queue.md. Testes: tests/test_queue_write_blocks.py
+    GREEN (90 ok); vizinhos GREEN: test_queue_add_blocks_hint (CS-9 coexiste), test_queue_blocks_validate,
     test_queue_add_block, test_queue_move_block, test_common_plan, test_cepa_plan_single_track,
     test_cepa_plan_from_dropped, test_cepa_queue_propose, test_cepa_plan_from_epic,
     test_cepa_plan_demonstrates, test_cepa_queue_restore_archived, test_cepa_help_layout,
-    test_help_frozen_block, test_single_track_contracts, test_flags_hint_variables.
-    pair-reviewer OK-WITH-NOTES (notas aplicadas em 72eb5d28). proof-reviewer PROVEN
-    em ea495b22 (docs/proof/blocos-de-fila-CS-10.yaml, commit e69747b9; rodadas
-    1 e 2 UNPROVEN, 11 sobreviventes fechados). completion-auditor INCOMPLETE (.claude/acceptance/blocos-de-fila-CS-10.yaml,
-    commit 836ed4da): escritor e prosa provados; falta teste de sessão do agente
-    /common:queue --from-spec com spec de 12 critérios afirmando --blocks na chamada
-    do write e nome/objetivo/itens no relatório final. Mesma lacuna do CS-9 (pergunta
-    ao dono em aberto lá). Único desvio possível do agente é --no-blocks sem pedido,
-    e ele deixa rastro no source:. Suíte inteira é do supervisor. [supervisor] The
-    item''s commits, which did not go through the supervisor''s build (it only runs
-    after `done`), are in `until/2026-12-09-1813-travado-CS-10`; the run branch
-    went back to 7bd42e0bd0.'
+    test_help_frozen_block, test_single_track_contracts, test_flags_hint_variables,
+    test_plan_anchor_root, test_queue_rename, test_slash_command_rename. proof-reviewer
+    PROVEN em f9bfe8b3 sobre base 58ca383a (13 perturbações, todas RED, 0 sobreviventes;
+    rodadas anteriores em ea495b22). completion-auditor COMPLETE (.claude/acceptance/blocos-de-fila-CS-10.yaml,
+    commit a46c2d24): lacuna de sessão do agente fechada pela resposta ''sim'' do
+    dono em 2026-12-10. Código na branch do run until/2026-12-10-1944; suíte inteira
+    é do supervisor.'
   decisions:
   - texto: fila com 10 ou mais itens abertos sem divisão em blocos é recusada pelo
       gravador; só passa com --no-blocks, que fica anotado na origem da fila
@@ -379,6 +344,13 @@ items:
     commit: e8a4fb061bdc0270d384e3e8afeb4031d954ce6b
   - texto: --no-blocks também apaga os blocos que já estavam na fila
     commit: e8a4fb061bdc0270d384e3e8afeb4031d954ce6b
+  - texto: a fila com 10 ou mais itens abertos só é gravada com a divisão em blocos;
+      sem ela o gravador recusa, salvo pedido explícito de gravar sem blocos
+    commit: bd655905beeedc68739422ede47dfd8ae403d772
+  - texto: regravar a fila sem passar uma divisão nova mantém os blocos que já estavam
+      gravados
+    commit: bd655905beeedc68739422ede47dfd8ae403d772
+  head_commit: a46c2d24f468220caaa3014fa5886611daa1cbdb
 - id: CS-11
   title: '`cepa queue batch --json` traz o bloco do próximo item e o progresso desse
     bloco, e o `/common:next` mostra os dois'
@@ -387,39 +359,29 @@ items:
     fila em que o próximo item é do bloco C (1 done de 5), `cepa queue batch fila
     --max 1 --json` tem `block: C` e o progresso 1/5 no item; hoje o JSON não tem
     campo de bloco.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-10: sim: Aceito a instrução escrita como
-    garantia, sem testar uma sessão inteira de agente? Recomendo sim: a conta está
-    provada e esse teste é caro. O item voltou de `blocked` para `pending`. Pergunta
-    respondida: Aceito a instrução escrita como garantia, sem testar uma sessão
-    inteira de agente? Recomendo sim: a conta está provada e esse teste é caro.
-    O que cada opção prometia: se sim, o item fecha aceitando a instrução escrita
-    como garantia, sem o teste de sessão inteira; se não, o item espera alguém escrever
-    o teste que roda uma sessão de agente inteira, mais caro e instável. O dono
-    escolheu o "sim". Evidência anterior: Commits na branch until/2026-12-09-1813
-    (sem merge): ad9f4e52 feat (attach_batch_blocks em common/bin/cepa-queue: cada
-    item do batch --json ganha block e block_progress {id,name,objective,done,total},
-    contagem reaproveitada de block_progress, dropped fora do total, null sem bloco
-    ou bloco não declarado; saída humana ''bloco C · nome · 1/5''; common/commands/next.md
-    lê batch[0].block só quando batch[0].id é o candidato, omite a linha senão,
-    nunca filtra nem escolhe por bloco, nunca conta de cabeça); bb9e9ecc testes
-    fixando as duas frases sobreviventes; a1547d5c acceptance; 4a7226b4/e04f5dd8
-    prova. Teste: tests/test_queue_batch_block.py (RED na base 7bd42e0b: 9 falhas;
-    GREEN no HEAD). Vizinhos verdes: test_cepa_queue_batch_rename, test_common_next,
-    test_queue_status_blocks, test_cepa_run_block, test_help_frozen_block, test_single_track_contracts.
-    pair-reviewer OK-WITH-NOTES (2 notas aplicadas). proof-reviewer PROVEN em bb9e9ecc
-    (docs/proof/blocos-de-fila-CS-11.yaml; rodada 1 UNPROVEN, 2 sobreviventes de
-    prosa fechados). completion-auditor INCOMPLETE (.claude/acceptance/blocos-de-fila-CS-11.yaml):
-    AC1 [cli] completo; AC2 [application] /common:next só tem grep da prosa, nenhuma
-    sessão de agente roda /common:next e confere a linha ''bloco: C · <nome> · 1/5''.
-    Mesma lacuna do CS-9 e CS-10 (pergunta ao dono em aberto lá). Para fechar sem
-    dispensa: teste e2e com claude -p rodando /common:next numa fila temporária
-    com o candidato no bloco C (1/5) e outro cenário sem bloco. Suíte inteira é
-    do supervisor. [supervisor] The item''s commits, which did not go through the
-    supervisor''s build (it only runs after `done`), are in `until/2026-12-09-1813-travado-CS-11`;
-    the run branch went back to 7bd42e0bd0.'
+  evidence: 'Commits na branch until/2026-12-10-1944 (cherry-pick do travado until/2026-12-09-1813-travado-CS-11,
+    range-diff idêntico): 03ec5b13 feat (attach_batch_blocks em common/bin/cepa-queue:
+    batch --json ganha block e block_progress por item; saída humana ''bloco C ·
+    nome · 1/5''; common/commands/next.md mostra a linha ''bloco:'' só quando batch[0].id
+    é o candidato); 3d57a811 testes; a2bb98d0 gates. Teste tests/test_queue_batch_block.py
+    verde (script python3, não pytest); vizinhos verdes: test_queue_status_blocks,
+    test_cepa_run_block, test_help_frozen_block, test_queue_write_blocks, test_queue_add_blocks_hint,
+    test_queue_blocks_validate, test_cepa_queue_blocks_migrated, test_common_next_closed_lines,
+    test_common_next, test_cepa_queue_batch_rename, test_single_track_contracts.
+    proof-reviewer PROVEN em 952eb98c, base a46c2d24 (10 perturbações RED em worktree
+    /tmp, removido; docs/proof/blocos-de-fila-CS-11.yaml). completion-auditor COMPLETE
+    (.claude/acceptance/blocos-de-fila-CS-11.yaml): AC2 fechado pela resposta do
+    dono de 2026-12-10 aceitando a instrução escrita sem teste de sessão de agente.
+    Suíte inteira é do supervisor. Código está na branch do run, sem merge.'
+  head_commit: a2bb98d0ee77d6df7e8516226454dbf2cdc77c4b
+  decisions:
+  - texto: o /common:next mostra a linha do bloco só quando o primeiro item do lote
+      é o mesmo que ele aponta como próximo; se não for, omite a linha em vez de
+      mostrar bloco de outro item
+    commit: 03ec5b13247933389722929c6df262a18fec5bb2
 - id: CS-12
   title: a fila `cepa` migrada declara os blocos A-F, os 26 itens priorizados têm
     `block:`, e o prefixo "Bloco X (...)" sai do `why`
