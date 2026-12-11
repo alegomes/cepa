@@ -2710,6 +2710,118 @@ def open_closing_session(repo, tree, queue, run_id, permissions):
         return None
 
 
+# The run states in which the run itself is over: its branch went to the
+# destination or was thrown away. Any other state (`esperando-dono`, `encerrado`,
+# `interrompido`, ...) still has something for the closing session.
+RUN_OVER = ("aterrissado", "descartado")
+
+
+def close_pending(repo, queue, run_id, item_states):
+    """CS-3: what keeps a run open for the closing session, as short reasons;
+    empty means nothing is pending. The run not landed nor discarded, a "Left
+    with you" entry, or an item of the run that the queue still holds for the
+    owner NOW (stuck, a human route, a delivered item's leftover task): the
+    queue's state today, not the run's at its end, so an item resolved after
+    the run no longer counts. A queue that cannot be read counts as pending:
+    opening a session for nothing costs less than hiding a stuck item."""
+    reasons = []
+    estado = item_states.get("estado")
+    if estado not in RUN_OVER:
+        reasons.append(f"the run is `{estado}`")
+    stays = item_states.get("fica_com_voce") or []
+    if stays:
+        reasons.append(f"{len(stays)} item(s) left with you")
+    ids = {str(i.get("id")) for i in item_states.get("itens") or []
+           if isinstance(i, dict)}
+    if is_all_run(repo, queue):
+        held = owner_deferred(repo, queue, run_id, quiet=True)
+    else:
+        data, error = query_queue(queue, repo)
+        if error:
+            reasons.append(f"could not read the queue ({error})")
+            return reasons
+        held = ((data or {}).get("deferred") or []) + delivered_leftovers(queue, repo)
+    open_ids = sorted({str(ad.get("id")) for ad in held
+                       if str(ad.get("id")) in ids})
+    if open_ids:
+        reasons.append("still open in the queue: " + ", ".join(open_ids))
+    return reasons
+
+
+def close_parser():
+    ap = _clihelp.Parser(
+        prog="cepa run close",
+        summary=_sub_summary("close"),
+        description=(
+            "Opens the closing session of a run: an interactive\n"
+            "`claude \"/common:run-close <queue>/<run>\"` in the run worktree (in the\n"
+            "clone once the worktree is gone), the same session the end of a run\n"
+            "opens on a terminal. `git push` and `cepa run land` are denied to it:\n"
+            "taking the run to main is your yes, typed as\n"
+            "`! cepa run land <queue>/<run> --yes` inside the session.\n"
+            "Use it after a run that ended without a terminal, to reopen the\n"
+            "session, or for an older run.\n"
+            "\n"
+            "When nothing is pending (the run landed or was discarded, nothing was\n"
+            "left with you and no item of the run is still open in the queue) it\n"
+            "says so and opens no session."),
+        examples=[
+            ("cepa run close wego/2026-11-03-2210", "open the closing session"),
+            ("cepa run close wego/2026-11-03-2210 --with-permissions",
+             "the same, asking before each command"),
+        ],
+        exit_codes=[
+            (0, "nothing pending, or the session ended normally"),
+            (1, "the session could not be launched (`claude` missing)"),
+            (2, "invalid usage, target not <queue>/<run>, or no such run"),
+        ],
+        see_also=["cepa run decide: the run's questions, one at a time, without a session",
+                  "cepa run land: lands a waiting run"])
+    ap.add_argument("target", metavar="QUEUE/RUN",
+                    help="the run to close, as the end of the run prints it")
+    ap.add_argument("--repo", default=".", metavar="DIR",
+                    help="repository root (default: the current directory)")
+    ap.add_argument("--with-permissions", "--com-permissoes", dest="with_permissions",
+                    action="store_true",
+                    help="the session asks before each command (by default it runs "
+                         "with --dangerously-skip-permissions, like the run)")
+    return ap
+
+
+def cmd_close(argv):
+    """`cepa run close <queue>/<run>` (CS-3 of fechamento-do-run-por-sessao): the
+    closing session of CS-1, opened by hand. Refuses a run that does not exist and
+    opens nothing when nothing is pending."""
+    a = close_parser().parse_args(argv)
+    if "/" not in a.target:
+        print("cepa run close: the target is <queue>/<run> (e.g. "
+              "cepa/2026-09-28-2137)", file=sys.stderr)
+        return 2
+    queue, run_id = a.target.split("/", 1)
+    repo = main_root(Path(a.repo).resolve())
+    path = until_dir(repo, queue) / f"{run_id}.estado.json"
+    if not path.exists():
+        print(f"cepa run close: there is no run {queue}/{run_id} "
+              f"(no {short_path(path, repo)})", file=sys.stderr)
+        return 2
+    try:
+        item_states = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"cepa run close: could not read the state of run {queue}/{run_id} "
+              f"({e})", file=sys.stderr)
+        return 2
+    reasons = close_pending(repo, queue, run_id, item_states)
+    if not reasons:
+        print(f"run {queue}/{run_id}: nothing pending (landed or discarded, "
+              "nothing left with you, no item open in the queue); no session opened")
+        return 0
+    print(f"run {queue}/{run_id}: " + "; ".join(reasons))
+    tree = item_states.get("arvore")
+    rc = open_closing_session(repo, Path(tree) if tree else None, queue, run_id,
+                              a.with_permissions)
+    return 1 if rc is None else rc
+
+
 # ── the loop ────────────────────────────────────────────────────────────────
 
 # ── aterrissar: the owner takes the night branch to the clone's branch ──────
@@ -2726,6 +2838,8 @@ SUBCOMMANDS = [
                    "build and push"),
     ("close-dead", "runs the missing full build of a run whose supervisor "
                     "died and leaves it ready to land"),
+    ("close", "opens the closing session of a run (`claude \"/common:run-close "
+              "<queue>/<run>\"`), unless nothing is pending"),
     ("digest", "the mechanical summary of a finished run, from its <run>.jsonl"),
 ]
 
@@ -8553,6 +8667,8 @@ def _main(argv=None):
         return cmd_close_dead(argv[1:])
     if argv and argv[0] in ("decide", "decidir"):
         return cmd_decide(argv[1:])
+    if argv and argv[0] in ("close", "fechar"):
+        return cmd_close(argv[1:])
     ap = _clihelp.Parser(
         prog="cepa run",
         usage="cepa run <queue> (--for DURATION | --until HH:MM | --to-the-end) [options]\n"
