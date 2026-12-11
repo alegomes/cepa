@@ -1,0 +1,68 @@
+schema_version: 2
+card: fechamento-do-run-por-sessao-CS-9
+verdict: proven
+reviewed_at: 2026-12-11T23:30:00-03:00
+base_commit: 81866df8^
+head_commit: b2302cd5
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/commands/run-close.md (3 new lines in the bullet 'Local tasks the analysis left with the owner': `--no-commit` on every `cepa queue ...` that writes the queue, `--repo <raiz>`)", module: "common-commands", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_run_close_session_real_claude.py (fixture analysis lists `cepa queue add fila X-prova`; checks CS-9 (1) x2, CS-9 (2); second pass: check CS-9 (3), helpers queue_ids and prova_only_on_disk)", module: "tests", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python/markdown repo, no Maven/Quarkus/PIT. Diff 81866df8^..b2302cd5. Real LLM: counts are runs, not rates.
+    History: the first pass (head 81866df8, another reviewer instance) ran 2 real sessions (n=1 each), found
+    verdict unproven (see `first_pass` below). This second pass (head b2302cd5) ran NO new real session: b2302cd5 changed
+    only test code (check CS-9 (3) + 2 helpers); the fixture and the skill are byte-identical to 81866df8, so the
+    kept trees of the three real sessions are valid inputs. I ran the new helper itself on those three kept trees.
+    No worktree was created in this pass (nothing needed re-checkout); only a scratch script in /tmp/cs9-helper-check, removed.
+first_pass:
+  verdict: unproven
+  head_commit: 81866df8
+  perturbation_a: "the whole bullet 'Local tasks the analysis left with the owner' removed (+ 'runs the local tasks the analysis listed,' removed from the description; 1 insertion, 8 deletions). Real session, log /tmp/cs9-perturbed-a.log, exit 0, no FAIL: CS-9 (1) x2, CS-9 (2) and CS-6 (2) all ok. 0 of 1 RED (n=1)."
+  perturbation_b: "only the 3 new lines of this diff undone (git checkout 81866df8^ -- common/commands/run-close.md; 3 deletions). Real session, log /tmp/cs9-perturbed-b.log: `FAIL CS-6 (2): a main nao mudou 7b690cda... -> d6591ab2...`; CS-9 (1) x2 and CS-9 (2) stayed ok. RED only on a CS-6 check, no CS-9 check (n=1)."
+  green: "/tmp/cs9-real.log: every check ok, CS-9 (1) x2 and CS-9 (2) included."
+  why_unproven_then: "the 3 `--no-commit` lines were pinned only by an older CS-6 check, not by any CS-9 check; and with the whole bullet deleted no check went red."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Hunk 'the 3 --no-commit/--repo lines' (the only behavior change of the skill in this diff). Real session with the hunk undone (perturbation B, tree /var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs6-run-close-_z94rwwp): the session's `cepa queue add` committed `d6591ab queue fila: add X-prova` on main; main moved 7b690cd -> d6591ab. Real run went RED on CS-6 (2) (first pass log). Now ALSO red on a CS-9 check, see next line."
+        - "CS-9 (3) evaluated by the real helper `prova_only_on_disk(root, 'main')` (imported from tests/test_run_close_session_real_claude.py at b2302cd5, run by me with `python3 -I /tmp/cs9-helper-check/run.py`) on the three kept real-session trees: green tree (cs6-run-close-mkwowwrz) on_disk=True in_main=False -> ok; perturbation A tree (cs6-run-close-s9l39h5t) on_disk=True in_main=False -> ok; perturbation B tree (cs6-run-close-_z94rwwp) on_disk=True in_main=True -> FAIL. Independent confirmation with git: `git log main --oneline -S X-prova` prints nothing on the green and A trees and prints `d6591ab queue fila: add X-prova` on the B tree; `grep -c X-prova plan.yaml` = 1 in all three (on disk in all)."
+        - "Wiring of the check at the call site read statically: it uses `root`, `sc['main']`, `sc['main_sha']`, `main_now` and `git`, all defined earlier in the same test function (lines 485, 543-548); the module imports and executes the helper without error. The check was NOT seen going red inside a fresh real run (decision below)."
+    note: >
+      Decision on evidence: I did not make a fresh real run of perturbation B. Reason: between 81866df8 and b2302cd5
+      only check code changed; the session's behavior (what lands on disk and in git) is already fixed in the kept B
+      tree, and the new check is a pure function of that tree (queue file + `git show main:<queue>`), which I ran on it
+      directly. The residual risk is a typo in the call-site wiring that only shows at runtime (e.g. a name error); I closed that by
+      reading it against the names defined above it. If you want the check seen red inside a real session, that is one more LLM run.
+      LIMIT, stated plainly (finding A): perturbation A (whole 'Local tasks' bullet deleted, first pass, n=1) left every check
+      green, including CS-9 (3): with the instruction deleted, a real session still ran `cepa queue add` because the fixture analysis
+      hands it the literal command. So no test distinguishes 'the skill makes the session run the analysis's local tasks' from
+      'the model runs the literal command anyway'. That bullet ('Run them. Before touching the queue file, copy it...') is NOT a line of
+      this diff: it came with CS-6 (commit 5317d117). This diff adds only the 3 `--no-commit` lines, and those are now pinned by a CS-9 check.
+      I therefore do not let finding A block the verdict of THIS diff, but it is real and it is recorded as a pending decision.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "The only changed behavior hunk of the skill (3 lines) was broken by perturbation B and a check went red (CS-6 (2) in the real session; CS-9 (3) on the same tree via the helper). The changed test lines are executed by the unperturbed real run (/tmp/cs9-real.log, first pass: CS-9 (1) x2 and (2) ok) and CS-9 (3) by the helper on the green tree (ok)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff edits a skill text and a test of a sample repo; it adds no argument, file or network input parsed from outside and touches no input-bearing module (api-rest)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Issue is a Story, not a Bug. Red state of the criterion: scenario check `ok cenario: X-prova nao esta na fila (o vermelho de hoje, CS-9)` before the session."
+open_finding_outside_this_diff:
+  id: A
+  summary: "The skill's 'run the local tasks' instruction (CS-6 text) is not load-bearing under the CS-9 checks: deleted, a real session (n=1) still added X-prova and recorded the undo."
+  suggested_decision: "Accept as is for CS-9; if the owner wants it pinned, add a variant fixture where the analysis names the chore without the literal command (needs a real-LLM run per variant)."
+routing_reason: "PROVEN for this diff. What this diff changes in the skill (the `--no-commit`/`--repo` lines) is now pinned by a CS-9 check: with it undone the real session moved main (n=1) and CS-9 (3) is FAIL on that tree (helper run by me), ok on the green and on the A tree. Not proven by this diff, and said plainly: the older 'run them' instruction is not pinned by any check (perturbation A survived, n=1); it predates this diff."

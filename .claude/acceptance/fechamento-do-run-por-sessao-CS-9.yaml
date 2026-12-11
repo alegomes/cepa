@@ -1,0 +1,37 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-9
+status: complete
+head: b2302cd5
+audited_range: 81866df8^..b2302cd5
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "a sessão executa as tarefas locais da análise em vez de listá-las (teste vermelho declarado: no repo de exemplo de CS-6, cuja análise lista a tarefa `cepa queue add fila X-prova`, depois da sessão `cepa queue status fila` lista `X-prova` como pendente e o `.review.md` registra a ação com o desfazer; hoje a tarefa só aparece como texto no relatório e o item não existe na fila)"
+    altitude: cli
+    surface: "claude -p '/common:run-close fila/<run>' real num repo de exemplo cuja análise (.review.md) tem o bloco 'Left with you' com `cepa queue add fila X-prova --title ...`; depois da sessão, `cepa-queue status fila --repo <clone>` e a seção da sessão no .review.md"
+    demonstrated_by:
+      test: "tests/test_run_close_session_real_claude.py::test_the_session_closes_the_run_without_touching_main (checagens CS-9 (1) x2, CS-9 (2) e CS-9 (3); mais a checagem de cenário 'X-prova não está na fila')"
+      layer: "claude real; a checagem roda o `cepa-queue status fila` de verdade como subprocesso e lê o status no plan.yaml; o desfazer é lido do .review.md; a CS-9 (3) lê o plan.yaml em disco e o commit da main via `git show`"
+      evidence: verified
+      run: |
+        O QUE FOI EXECUTADO (única rodada real, sem perturbação, em 81866df8; o auditor leu o log, NÃO rerodou):
+          /tmp/cs9-real.log, linhas ok:
+            ok  cenário: X-prova não está na fila (o vermelho de hoje, CS-9)
+            ok  CS-9 (1): `cepa queue status fila` lista X-prova
+            ok  CS-9 (1): X-prova está pending na fila
+            ok  CS-9 (2): o .review.md registra a ação da tarefa com o desfazer
+            e as checagens CS-6, CS-7 e CS-8 da mesma rodada, todas ok.
+        O QUE FOI SÓ AVALIADO CONTRA A ÁRVORE MANTIDA (não houve rodada real em b2302cd5):
+          A checagem nova CS-9 (3) é função pura do estado do clone. O auditor a avaliou na árvore mantida da rodada de 81866df8 (/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs6-run-close-mkwowwrz/repo):
+            python3 -I -c "sys.path.insert(0,'tests'); import test_run_close_session_real_claude as m; print(m.prova_only_on_disk(Path(<repo>),'main'))"
+            -> (True, False)   # X-prova no plan.yaml em disco, em nenhum commit da main (condição da checagem: on_disk and not in_main => ok)
+          Controle: com ident='X-inexistente' devolve (False, False), logo a função distingue presença de ausência.
+          Complemento: `git log -S"X-prova" main` na árvore mantida não devolve commit algum.
+          Isto NÃO é uma execução da checagem dentro do teste com claude real; é a mesma função aplicada ao estado que aquela rodada deixou. A checagem em si ainda não imprimiu "ok  CS-9 (3)" em rodada real.
+        Também da rodada de 81866df8, lida pelo auditor na árvore mantida:
+          python3 common/bin/cepa-queue status fila --repo <repo>
+          -> "0 em andamento · 1 pendentes · 3 bloqueados · 2 concluídos"; "pendentes (1): 6. X-prova — Conferir a prova do recibo".
+          .review.md linha 51: "Pus o item X-prova ... na fila ..." seguida de "Desfazer: `cp <plan.yaml>.antes-run-close <plan.yaml>`".
+    verdict: complete
+    gap: null
+    notes: "b2302cd5 só mexe no teste (docstring, helpers queue_ids e prova_only_on_disk, checagem CS-9 (3)); nenhum código de produção mudou desde 81866df8, então a evidência de comportamento da rodada real continua valendo. CS-9 (3) reforça o --no-commit da skill (a fila mora na main do clone, que a sessão não pode mover) e não enfraquece nenhuma asserção anterior. Altitude cli respeitada: sessão real, comando real, estado lido pela CLI da fila. Limitações honestas: (a) execução citada do log e da árvore mantida, não rerodada (regra da rodada); (b) a CS-9 (3) foi só avaliada contra a árvore, não rodada no teste real; (c) o teste com claude real oscila entre rodadas (Q12) e esta é uma rodada verde. Os critérios de aceite do card (X-prova pendente na fila, ação no .review.md com desfazer) são demonstrados pelas checagens (1) e (2), que rodaram; a (3) é a consequência extra, avaliada. Observação sem peso no veredito: o desfazer registrado restaura o plan.yaml inteiro pelo backup, o que desfaz também qualquer outra mudança de fila da sessão; válido para a ação, mas largo."
