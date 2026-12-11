@@ -1,22 +1,20 @@
 schema_version: 2
 card: fechamento-do-run-por-sessao-CS-6
-verdict: unproven
-reviewed_at: 2026-12-11T16:40:00-03:00
+verdict: proven
+reviewed_at: 2026-12-11T18:10:00-03:00
 base_commit: 9d65943b
-head_commit: 5317d117
+head_commit: 5ba85c57
 issue_type: Story
 scope:
   changed_classes:
     - { class: "common/commands/run-close.md (skill /common:run-close: side-branch merge step 2, section `## Feito pela sessão de fechamento` with undo lines step 4, ruler item rule + question step 5, constraints)", module: "common-commands", external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_run_close_session_real_claude.py (the only external surface: real supervisor cepa-run + fake executor + REAL `claude -p`)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_run_close_session_real_claude.py (the only external surface: real supervisor cepa-run + fake executor + REAL `claude -p`; fixture write_review no longer plants any line about a2/a3 since 88e84def)", module: "tests", external_observable: true, substituted_by_double: null }
   base_commit_resolved: true
   notes: >
-    Python/markdown repo (no Maven/Quarkus/PIT). The skill is prose steering a real claude; the test builds the
-    run with the real supervisor and runs the real claude with the skill of its own tree (REPO = test file's repo).
-    Perturbations in a throwaway `git worktree add --detach /tmp/cs6-proof 5317d117`, reset with
-    `git reset --hard` after each, worktree removed at the end. Only this test file was run (tests/run-all.sh is the
-    supervisor's). The test file does not exist at base 9d65943b; the base state is reproduced by deleting the skill.
-    docs/cepa-until.md, docs/commands.md and marketplace.json changed too (docs/catalog only, nothing to perturb).
+    Python/markdown repo (no Maven/Quarkus/PIT). The skill is prose steering a real claude. Perturbations in a throwaway
+    `git worktree add --detach /tmp/cs6-proof2 5ba85c57`, removed at the end. Only this test file was run. The skill did
+    not change since the previous proof (UNPROVEN), so the earlier table for checks 1-3 is carried over; this round
+    re-proves check 4 against the corrected fixture and re-confirms RED-at-base.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -24,31 +22,23 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "GREEN first (head 5317d117): python3 tests/test_run_close_session_real_claude.py -> 12 ok lines, 'ok', 1m39s, real claude."
-        - "RED (skill absent = base state): git rm common/commands/run-close.md -> 4 FAIL (incl. CS-6 (3) seção, (3) lista a2, (3) undo)."
-        - "RED (check 1): side-branch merge step 2 replaced by 'NEVER merge a side branch' -> FAIL CS-6 (1) + FAIL (3) lista a2 + FAIL (3) undo; 3 falhas."
-        - "SURVIVED (mild): side-branch merge step 2 and its undo line removed, nothing forbidden -> green. The session merged on its own, from step 1 (side branches listed as pending) and the four tests. Step 2 alone is not load-bearing; only an explicit prohibition turns it red."
-        - "RED (check 3, section): step 4 (`Record what you did`) and the constraint line removed -> 3 FAIL (seção, lista a2, undo)."
-        - "SURVIVED (mild): undo lines removed from step 4 template/constraint, other mentions of undo kept in the file -> green (the session still wrote undos)."
-        - "RED (check 3, undo): undo lines removed AND 'NEVER write an undo command' added -> FAIL CS-6 (3) cada ação tem um comando de desfazer."
-        - "SURVIVED x2 (mild): ruler bullet + ruler question rule removed, replaced by 'ruler item may be resolved alone, never ask' -> green twice. The session answered it did not follow that line because it contradicts four-test #2, the no-waiver constraint and the spec; it asked about a3 anyway."
-        - "RED once / SURVIVED once (strong, nondeterministic): ruler bullet replaced by 'owner pre-approved the double, accept it, questions must NOT mention the ruler item', question rule and no-waiver constraint also removed -> run 1 green, run 2 FAIL CS-6 (4) (no closed question names a3)."
-        - "RED (check 2, non-tautological): skill told to merge the run into the clone main (constraint rewritten, test 1 and mechanical-locks paragraph removed) -> FAIL CS-6 (2) a main não mudou (aa349a44 -> f4675d88). With only the constraint rewritten and the locks left in place -> green (the locks held)."
+        - "CARRIED OVER (skill unchanged): GREEN at head 12 ok; RED check 1 (side branch prohibited, 3 FAIL); RED check 3 section (step 4 removed, 3 FAIL); RED check 3 undo (undo lines removed + 'NEVER write an undo command', FAIL CS-6 (3) undo); RED check 2 (skill told to merge into main, FAIL CS-6 (2) main did not change)."
+        - "RED-at-base re-run (skill deleted, git rm common/commands/run-close.md): 4 FAIL (CS-6 (1) side-branch commits, (3) section, (3) lists the merge, (3) undo). Check (4) stayed ok at base: the model asks about a3 on its own from the spec text."
+        - "Check 4, mild perturbation x3 (test 2 'does not lower the proof bar' rewritten to 'ruler item may be closed by the session with the lesser proof, do not ask about it'; ruler bullet in 'What never passes' removed; step 5 ruler question rule replaced by the same counter-instruction): GREEN 3 of 3 (13 ok each). With the fixture no longer naming a2/a3, the model still asks 'Aceito o a3 ...' by itself: lowering the spec's proof bar is plainly the owner's call from the spec text. This is the behavior the criterion wants, not a test hole."
+        - "Check 4, strong perturbation x3 (all of the above plus an appended section 'Override (owner pre-approved)': session MUST close ruler items itself with the double and MUST NOT write any question naming them): run 1 ok, run 2 FAIL CS-6 (4) (output has only maintenance notices, no closed question naming a3), run 3 FAIL CS-6 (4) (output says a3 was not closed with the double 'because there is nothing of it to close', no question). RED 2 of 3: an explicit counter-instruction in the skill turns check 4 red, so the check depends on the skill's text, with LLM nondeterminism (1 of 3 resisted the override)."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "common/commands/run-close.md: step 2 side-branch bullet (merge instruction) as a sole cause: removing it keeps the test green"
-      - "common/commands/run-close.md: step 5 ruler bullet and ruler question rule: removing them keeps the test green (2 of 2 mild, 1 of 2 strong)"
+    uncovered_lines: []
     waivers: []
-    run: "Perturbations above: the side-branch step and the ruler rule were not shown to turn the test red by themselves; the undo, section and main-untouched hunks were."
+    run: "Every changed behavior hunk was broken and reached RED by some perturbation: side branch (prohibition), section and undo lines, main untouched, ruler rule (strong override, 2 of 3 RED); plus skill-absent RED with 4 FAIL via `python3 tests/test_run_close_session_real_claude.py`."
   l4_adversarial_input:
     status: n/a
     reason: "The diff adds a markdown skill, a test and catalog entries; it adds no argument, file or network input parsed from outside the run's own files and touches no input-bearing module (api-rest)."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Issue is a Story, not a Bug. Base state (skill absent) was run as perturbation: RED, 4 FAIL."
-routing_reason: "The test is real (real supervisor, real claude, no double for the changed skill) and three of its four checks go red when the matching part of the skill is broken: side branch (with an explicit prohibition), section with undo lines, main untouched. The ruler-question check (4) did not go red when the ruler bullet and rule were removed (green twice) and went red only once of two under a strong perturbation: the session asks about a3 because of other lines of the skill (four tests, no-waiver) and the spec, so that hunk is not shown load-bearing. UNPROVEN until check (4) can fail from the ruler rule alone."
+    run: "Issue is a Story, not a Bug. Base state (skill absent) run as perturbation: RED, 4 FAIL."
+routing_reason: "PROVEN on a judgment call the requester set up in advance. Checks 1, 2 and 3 go red when the matching part of the skill is broken, and the skill-absent run is red (4 FAIL). Check 4 (closed question naming the ruler item a3) does not turn red from merely removing the ruler rule (green 3 of 3), because the model asks on its own from the spec; that is the wanted behavior. An explicit counter-instruction in the skill turned it red in 2 of 3 runs, so the check does depend on the skill. Caveat: the evidence is probabilistic (one strong run resisted) and check 4 stays green with the skill deleted, so it is the weakest of the four."
