@@ -30,23 +30,20 @@ items:
   status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Commits b2400001 (common/bin/cepa-run: CLOSING_DENIED, closing_session_command,
-    open_closing_session chamado no fim de commit_records quando interactive_run)
-    e 72cc1045 (prova+aceite). Teste novo tests/test_cepa_run_close_session.py:
-    11 checks ok (pty + claude falso: sem -p, /common:run-close fila/<run>, --disallowedTools
-    Bash(git push:*) Bash(cepa run land:*), --dangerously-skip-permissions salvo
-    --with-permissions; sem terminal não chama). Risco da spec conferido com claude
-    real (haiku, --dangerously-skip-permissions + as duas negações, repo temporário
-    com remoto bare local): git push e cepa run land recusados, remoto ficou sem
-    refs. Gates: completion-auditor COMPLETE (.claude/acceptance/fechamento-do-run-por-sessao-CS-1.yaml),
-    proof-reviewer PROVEN (docs/proof/fechamento-do-run-por-sessao-CS-1.yaml; 8
-    perturbações RED, RED em 5f60c7ba). Vizinhos: test_cepa_until_all, clean_tree,
-    dead_supervisor, decide_doubt, final_report, run_closing_screen verdes; test_cepa_until_auto_land
-    falha só no caso Ctrl-C de test_no_answer_to_the_pre_authorization_means_no,
-    que falha igual em 5f60c7ba (pré-existente); test_cepa_until_decide_all tem
-    testes de pty que travam neste ambiente mesmo sem passar pelo cepa-run (test_cs10_pty_session_*,
-    script avulso). Build completo fica com o supervisor. Código está na branch
-    until/2026-12-11-0643.'
+  evidence: 'Retorno 1 de 2 resolvido. Causa do vermelho: o fake claude compartilhado
+    (tests/test_cepa_until.py fake_claude) tratava a nova chamada da sessão de fechamento
+    (claude "/common:run-close <q>/<run>") como mais uma rodada e mexia na fila,
+    quebrando test_cepa_until_decide (test_pre_read_cs5_...) e test_cepa_until_resume_on_answer
+    (2 checks); os dois passam na base 5f60c7ba. Commits nesta branch: 7f676791
+    (feat cepa-run, cherry-pick idêntico de b2400001), 73cd1ef8 (proof+acceptance,
+    cherry-pick de 72cc1045), 0cd2997e (fake claude registra a chamada run-close
+    e sai 0, sem tocar a fila; nenhum teste desligado), 866d1a8d (proof head_commit
+    -> 7f676791, git diff b2400001 7f676791 vazio). Gates: proof-reviewer PROVEN
+    e completion-auditor COMPLETE da tentativa anterior valem sobre código de produção
+    idêntico; a mudança desta tentativa é só no fake de teste. Testes rodados: tests/run-all.sh
+    test_cepa_until_decide.py test_cepa_until_resume_on_answer.py test_cepa_run_close_session.py
+    -> tudo verde. Build completo fica com o supervisor. O código está na branch
+    do run until/2026-12-11-0643.'
   pendencias:
   - texto: 'A sessão abre com /common:run-close, mas essa skill ainda não existe
       (é o item CS-6): até lá, um run no terminal termina abrindo o claude com um
@@ -58,7 +55,6 @@ items:
       push não casam com a regra e não foram testadas
     aberta_em: '2026-12-11'
     resolvida_em: null
-  head_commit: 72cc10457ecc89ae4a82033a16cb7f3ba240b35c
   decisions:
   - texto: A sessão de fechamento abre na worktree do run (onde vão os commits dela)
       e, se a worktree já sumiu, no clone
@@ -66,6 +62,10 @@ items:
   - texto: Por enquanto a sessão sempre nega git push e cepa run land, mesmo em
       run com --auto-land; tirar a negação do land nesse caso é o item CS-5
     commit: b2400001774c92095575446aae032bb95a474f0c
+  - texto: A sessão de fechamento só abre quando o run tem terminal, e herda o modo
+      de permissão do run; sem terminal o run termina como hoje
+    commit: 7f676791b7d85e362194a0f78a885822a196c529
+  head_commit: 866d1a8d34bd50f588fca0ca2988762a9697b6b0
 - id: CS-2
   title: o fim do run sem terminal imprime só o painel de 3 linhas e o comando `cepa
     run close`
@@ -75,9 +75,39 @@ items:
     da saída são as contagens de entregues e travados e `cepa run close <fila>/<run>`,
     e a saída não contém `Next`, `side branch` nem `Pending for you`; hoje a saída
     traz o painel Next e as linhas `side branch:`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commit 6813ab79 on until/2026-12-11-0643: cepa-run run end prints paths
+    line + closing_lines (Delivered/Stuck/Closing session: cepa run close <q>/<run>);
+    Next panel and closing_block no longer printed; header commits row says ''kept
+    apart, off the run branch''. New test tests/test_cepa_run_end_three_lines.py
+    (red before, green after). 11 end-to-end test files updated from the old screen
+    to the 3 lines (state/ledger/queue checks unchanged); 14 touched files green
+    individually. Gates: acceptance COMPLETE (97bbbe94, .claude/acceptance/fechamento-do-run-por-sessao-CS-2.yaml),
+    proof PROVEN (ff2f298b, docs/proof/fechamento-do-run-por-sessao-CS-2.yaml).
+    Full build left to the supervisor. Left out: closing_block/next_rows still exist
+    (only unit tests call them); docs/cepa-until.md and --help not updated (spec
+    bullet without its own CS).'
+  pendencias:
+  - texto: A linha final manda rodar cepa run close, que só passa a existir com
+      o item CS-3; até lá o comando impresso não funciona.
+    aberta_em: '2026-12-11'
+    resolvida_em: null
+  - texto: As funções antigas do painel Next e do bloco de fechamento ficaram no
+      código sem uso no fim do run; apagar junto com seus testes de unidade quando
+      o CS-3 decidir se reaproveita algo delas.
+    aberta_em: '2026-12-11'
+    resolvida_em: null
+  head_commit: ff2f298bfd05f62d9039e1af2cd215f9ed19ccc3
+  decisions:
+  - texto: 'O fim do run fica em 3 linhas também quando há terminal, não só sem
+      terminal: com terminal a terceira linha diz que a sessão está abrindo e como
+      reabri-la.'
+    commit: 6813ab7998e893712d36de3fbc2c349d9a81fa9a
+  - texto: Os painéis de cabeçalho, itens e decisões e a linha com os caminhos do
+      registro continuam na tela; só sumiram o painel Next e o bloco de fechamento.
+    commit: 6813ab7998e893712d36de3fbc2c349d9a81fa9a
 - id: CS-3
   title: '`cepa run close <fila>/<run>` abre a mesma sessão, recusa run inexistente
     e não abre sessão quando nada está pendente'
@@ -88,9 +118,27 @@ items:
     o run; com run já aterrissado e sem item pendente sai 0 dizendo que não há pendência,
     sem chamar o `claude`; hoje `close` é subcomando desconhecido e sai 2 nos três
     casos.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-11-0643: 508a2cab feat (cepa-run: SUBCOMMANDS
+    ''close'', dispatch close/fechar, close_pending, close_parser, cmd_close reusing
+    open_closing_session of CS-1); 6e63358e and f9f52cf7 tests (tests/test_cepa_run_close_command.py,
+    18 functions, 48 ok). Gates: completion-auditor COMPLETE (.claude/acceptance/fechamento-do-run-por-sessao-CS-3.yaml,
+    8594df84); proof-reviewer UNPROVEN twice (602ad159, f21ca9c7: 10 surviving perturbations,
+    each closed with a test), then PROVEN (docs/proof/fechamento-do-run-por-sessao-CS-3.yaml,
+    225d6729). Only survivor: ''if not path.exists()'' -> False, equivalent (the
+    read error also exits 2 naming the run). Full build not run here (supervisor''s).
+    Left out: path of <run> is not confined to the queue folder (proof note: local
+    CLI, no privilege boundary, no action).'
+  head_commit: 225d6729accf049afdd9545413cfca5792f84198
+  decisions:
+  - texto: cepa run close considera pendente um run que não foi aterrissado nem
+      descartado, que deixou algo com você, ou cujo item ainda está aberto na fila
+      hoje; item resolvido depois do run não conta, item travado de outro run não
+      conta, e fila ilegível conta como pendente (abre a sessão em vez de esconder
+      um travado)
+    commit: 508a2cab5ba19c0563816cd88d9c452f8eba554a
 - id: CS-4
   title: run que termina por limite semanal não abre a sessão e imprime o comando
     para abrir depois
@@ -99,9 +147,25 @@ items:
     de teste que termina com motivo `limite-semanal` num pseudo-terminal, o `claude`
     falso não é chamado com `/common:run-close` e a saída termina com `cepa run
     close <fila>/<run>`; hoje a saída não tem essa linha.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'feat 919f7c4b (cepa-run: closing_lines weekly lead + commit_records
+    skips open_closing_session when end_reason == limite-semanal; docs/cepa-until.md
+    paragraph; new test test_run_ending_on_the_weekly_cap_does_not_open_the_session
+    in tests/test_cepa_run_close_session.py, red before fix with 3 failures). Acceptance
+    COMPLETE 03d97295 (.claude/acceptance/fechamento-do-run-por-sessao-CS-4.yaml).
+    Proof PROVEN de5945d1 (docs/proof/fechamento-do-run-por-sessao-CS-4.yaml, 5
+    perturbations all red + red at base 225d6729). Ran: test_cepa_run_close_session.py,
+    test_cepa_run_close_command.py, test_cepa_run_closing_screen.py, test_cepa_run_end_readable.py,
+    weekly tests of test_cepa_run_to_the_end.py, all green. Full build left to the
+    supervisor. Code is on the overnight branch until/2026-12-11-0643.'
+  head_commit: de5945d1bf87c297753b12d2ee0ddf5b081ab77c
+  decisions:
+  - texto: Num run que parou no limite semanal, a terceira linha do fim diz que
+      a sessão não abriu por causa do limite e termina com o comando cepa run close,
+      para rodar quando o limite voltar
+    commit: 919f7c4b54ddb787c5d8b34f7b0f7af2a961d5ce
 - id: CS-5
   title: run largado com `--auto-land` abre a sessão sem a negação de `cepa run
     land`
