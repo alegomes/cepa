@@ -123,6 +123,52 @@ def test_run_without_a_terminal_does_not_open_the_session():
               (p.stdout + p.stderr)[-800:])
 
 
+# CS-4: the fake's item call hits the weekly cap (the session call still only
+# records itself and leaves).
+WEEKLY_TEXT = "You've hit your weekly limit · resets Nov 30, 4pm"
+WEEKLY_BODY = ("if any('/common:run-close' in a for a in ARGS):\n"
+               "    sys.exit(0)\n"
+               f"print({WEEKLY_TEXT!r})\nsys.exit(1)\n")
+
+
+def _last_line(out):
+    """The last non-blank line the run printed, without the terminal's colors."""
+    import re
+    # Terminal escapes are not output the owner reads: colors (CSI) and the
+    # title/status sequences (OSC, ended by BEL or ESC \\).
+    plain = re.sub(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", "", out)
+    plain = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", plain).replace("\r", "")
+    lines = [l.strip() for l in plain.split("\n") if l.strip()]
+    return lines[-1] if lines else ""
+
+
+def test_run_ending_on_the_weekly_cap_does_not_open_the_session():
+    """CS-4: with the weekly cap hit the session would have nothing to work
+    with; on a terminal the run does not open it and its last line is the
+    command that opens it once the cap resets."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, WEEKLY_BODY)
+        cmd = [sys.executable, str(CEPA_UNTIL), "fila", "--repo", str(root),
+               "--to-the-end", "--no-verify", "--no-pre-read", "--no-auto-land"]
+        rc, out = on_tty(cmd, str(root), env=_env(root, binv), timeout=180)
+        ends = [e for e in ledger_of(root) if e["evento"] == "run_end"]
+        check("CS-4: o run termina por limite-semanal",
+              len(ends) == 1 and ends[0].get("motivo") == "limite-semanal",
+              f"{ends} {out[-1500:]}")
+        run_id = sorted((root / ".claude" / "programs" / "fila" / "until")
+                        .glob("*.jsonl"))[-1].stem
+        check("CS-4: o claude da sessão não é chamado",
+              not _session_calls(_calls(root)), str(_calls(root)))
+        last = _last_line(out)
+        check("CS-4: a saída termina com cepa run close <fila>/<run>",
+              last.endswith(f"cepa run close fila/{run_id}"),
+              f"last={last!r} out={out[-1200:]}")
+        check("CS-4: ...e não diz que a sessão está abrindo",
+              "opening now" not in out and "closing session: opening" not in out,
+              out[-1200:])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -6369,15 +6369,22 @@ def owner_count_text(review, owner_n):
     return None, False
 
 
-def closing_lines(queue, run_id, delivered, stuck, session_now):
+def closing_lines(queue, run_id, delivered, stuck, session_now, weekly=False):
     """CS-2 of docs/spec/fechamento-do-run-por-sessao.md: the end of the run in
     three lines. Delivered items, stuck items and the closing session: opening
-    now (with a terminal) or the command that opens it later."""
+    now (with a terminal) or the command that opens it later. A run that hit
+    the weekly cap (CS-4) never opens it now: the line says why and ends with
+    the command to run once the cap resets."""
+    if weekly:
+        lead = ("Closing session: not opened, the account hit the weekly usage "
+                "cap; once it resets: ")
+    elif session_now:
+        lead = "Closing session: opening now; to reopen it later: "
+    else:
+        lead = "Closing session: "
     return [f"Delivered: {delivered} item(s)",
             f"Stuck: {stuck} item(s)",
-            ("Closing session: opening now; to reopen it later: "
-             if session_now else "Closing session: ")
-            + f"cepa run close {queue}/{run_id}"]
+            lead + f"cepa run close {queue}/{run_id}"]
 
 
 def closing_block(queue, run_id, all_queues, start_branch, commits, delivered,
@@ -11126,14 +11133,19 @@ def _main(argv=None):
         # three-part closing block (merge, side branches, pending, one command)
         # gave way to three lines; the closing session resolves what they
         # listed, and `cepa run close` opens it later.
+        # CS-4 (fechamento-do-run-por-sessao): a run that stopped on the weekly
+        # cap opens no session, terminal or not: with the cap hit the session
+        # would have nothing to work with. The last line is the command that
+        # opens it once the cap resets.
+        weekly = end_reason == "limite-semanal"
         print()
         for line in closing_lines(a.queue, run_id, len(delivered),
-                                  len(blocked_items), interactive_run):
+                                  len(blocked_items), interactive_run, weekly):
             print(line)
         # CS-1 (fechamento-do-run-por-sessao): with a terminal, the end of the
         # run is the closing session, after everything above is printed and
         # the records are committed.
-        if interactive_run:
+        if interactive_run and not weekly:
             open_closing_session(repo, tree, a.queue, run_id, a.with_permissions)
         return result
 

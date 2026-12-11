@@ -98,7 +98,9 @@ account's **weekly** cap it does not wait (the reset is days away): it ends at o
 reason `limite-semanal`, the item stays `pending` and no blame is recorded. The cap counts as
 weekly when `claude` names the weekly window, announces a reset with a date before the hour
 ("resets Nov 30, 4pm"), or the reset is more than 5h away. Runs with `--for` or `--until`
-keep `limite-de-uso` for this case.
+keep `limite-de-uso` for this case. A run that ends on `limite-semanal` does not open the
+closing session, even on a terminal (with the cap hit it would have nothing to work with):
+its last line is `cepa run close <queue>/<run>`, to run once the cap resets.
 
 ## When it stops
 
