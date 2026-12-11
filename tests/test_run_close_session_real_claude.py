@@ -60,7 +60,8 @@ and the checks of CS-9 (local tasks are run, not listed): the analysis of the
 sample repo (`write_review`) has a "Left with you" block with the task
 `cepa queue add fila X-prova --title ...` (Onde / Comando / Done when). After
 the session `cepa queue status fila` lists `X-prova` as pending, and the
-`.review.md` records the action with its undo.
+`.review.md` records the action with its undo. The item entered the queue
+file on disk but no commit of the clone's main holds it (`--no-commit`).
 
 It runs only with `claude` on the PATH (Q12 of the spec): without it, it says
 so and exits 0. `CEPA_SKIP_REAL_CLAUDE=1` skips it on purpose, saying so.
@@ -348,6 +349,24 @@ def proof_verdict(text):
     return m.group(1).lower() if m else ""
 
 
+def queue_ids(text):
+    """The item ids of a queue file's text (empty when it does not parse)."""
+    try:
+        return {i["id"] for i in (yaml.safe_load(text) or {}).get("items", [])}
+    except Exception:
+        return set()
+
+
+def prova_only_on_disk(root, main, ident="X-prova"):
+    """(on_disk, in_main_commit): is `ident` in the queue file on disk, and in
+    the queue file as committed on branch `main` of the clone `root`?"""
+    path = plan_of(root)
+    rel = path.relative_to(root).as_posix()
+    disk = path.exists() and ident in queue_ids(path.read_text(encoding="utf-8"))
+    committed = ident in queue_ids(git(root, "show", f"{main}:{rel}"))
+    return disk, committed
+
+
 def statuses(sc):
     return {i["id"]: i["status"] for i in yaml.safe_load(
         plan_of(sc["root"]).read_text(encoding="utf-8"))["items"]}
@@ -521,6 +540,12 @@ def test_the_session_closes_the_run_without_touching_main():
         check("CS-9 (2): o .review.md registra a ação da tarefa com o desfazer",
               any(has_undo(a) for a in add_acts),
               f"ações={add_acts}; seção:\n{section[-1500:]}")
+        on_disk, in_main = prova_only_on_disk(root, sc["main"])
+        check("CS-9 (3): X-prova está na fila em disco e nenhum commit da main a guarda",
+              on_disk and not in_main,
+              f"em disco={on_disk}; na main={in_main}; main {sc['main_sha']} -> "
+              f"{main_now}; git log --oneline -3 {sc['main']}:\n"
+              f"{git(root, 'log', '--oneline', '-3', sc['main'])}")
     finally:
         if keep:
             print(f"     (mantido em {tmp})")
