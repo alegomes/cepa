@@ -300,6 +300,74 @@ def test_close_without_claude_on_the_path_exits_1():
               out[-800:])
 
 
+def _set_items(root, change):
+    plan = yaml.safe_load(plan_of(root).read_text())
+    change(plan["items"])
+    plan_of(root).write_text(yaml.safe_dump(plan, allow_unicode=True))
+
+
+def test_stuck_item_of_another_run_does_not_keep_a_landed_run_pending():
+    """Only the run's own items count: a stuck item the run never touched is the
+    queue's business, not this run's closing."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, binv, st = _landed(tmp)
+        _set_items(root, lambda items: items.append(
+            dict(item("z9", status="blocked"), evidence="travado por outro run")))
+        p, made = _close(root, binv, f"fila/{st.get('run')}")
+        out = p.stdout + p.stderr
+        check("CS-3 travado de outro run: sai 0", p.returncode == 0, out[-800:])
+        check("CS-3 travado de outro run: não abre sessão", not _session(made),
+              f"{made} {out[-800:]}")
+
+
+def test_run_waiting_to_land_with_nothing_else_opens_the_session():
+    """Every item delivered, nothing left with the owner, but the branch is not
+    landed yet: the merge itself is what the session is for."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, binv, run_id = _run(tmp, WORKS)
+        st = state(root)
+        check("CS-3 esperando-dono limpo: cenário sem fica-com-você",
+              st.get("estado") == "esperando-dono" and not st.get("fica_com_voce"),
+              str({k: st.get(k) for k in ("estado", "fica_com_voce")}))
+        p, made = _close(root, binv, f"fila/{run_id}")
+        out = p.stdout + p.stderr
+        check("CS-3 esperando-dono limpo: a sessão abre", len(_session(made)) == 1,
+              f"{made} {out[-800:]}")
+        check("CS-3 esperando-dono limpo: ...dizendo o estado do run",
+              "esperando-dono" in out, out[-800:])
+
+
+def test_delivered_item_with_a_leftover_task_keeps_a_landed_run_pending():
+    """A delivered item that still carries a task only the owner does (validate
+    by hand) is pending, though it is `done` in the queue."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, binv, st = _landed(tmp)
+
+        def leftover(items):
+            for it in items:
+                if it["id"] == "a1":
+                    it["human_pending"] = "validar a tela à mão"
+        _set_items(root, leftover)
+        p, made = _close(root, binv, f"fila/{st.get('run')}")
+        out = p.stdout + p.stderr
+        check("CS-3 resíduo de entregue: a sessão abre", len(_session(made)) == 1,
+              f"{made} {out[-800:]}")
+        check("CS-3 resíduo de entregue: ...nomeando o item", "a1" in out,
+              out[-800:])
+
+
+def test_unreadable_run_state_exits_2_naming_the_run():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, binv, run_id = _run(tmp, WORKS)
+        d = root / ".claude" / "programs" / "fila" / "until"
+        (d / f"{run_id}.estado.json").write_text("{not json")
+        p, made = _close(root, binv, f"fila/{run_id}")
+        out = p.stdout + p.stderr
+        check("CS-3 estado ilegível: sai 2", p.returncode == 2, out[-800:])
+        check("CS-3 estado ilegível: cita o run", f"fila/{run_id}" in out,
+              out[-800:])
+        check("CS-3 estado ilegível: não abre sessão", not _session(made), str(made))
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
