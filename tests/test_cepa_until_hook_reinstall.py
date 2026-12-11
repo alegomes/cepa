@@ -106,12 +106,13 @@ def test_item_that_changes_plugin_hook_is_warned_at_once_and_at_the_end():
               "reinstalar-plugin" in stays
               and "meuplug/hooks/trava.py" in stays["reinstalar-plugin"],
               str(stays))
-        # CS-6: the reinstall is item 2 of the "Next" panel, with the command; the full
-        # text stays in the state (checked above), the screen has one row.
-        next_panel = out.split("── Next")[-1]
-        check("o resumo do fim traz a reinstalação no painel Next, com o comando",
-              "── Next" in out and re.search(r"\d\. after the merge, run `bin/install.sh`",
-                                             next_panel) is not None, out[-1200:])
+        # CS-2 (fechamento-do-run-por-sessao): the end of the run is three lines, the
+        # reinstall charge is the closing session's; the full text stays in the state
+        # (checked above) and the warning before the end still says what to do.
+        check("o fim não traz mais a reinstalação num painel Next: são três linhas",
+              "── Next" not in out and "after the merge, run" not in out
+              and out.rstrip().splitlines()[-1].strip().startswith(
+                  "Closing session: cepa run close fila/"), out[-1200:])
 
 
 def test_hooks_outside_plugin_does_not_warn():
@@ -251,7 +252,8 @@ def test_warned_hook_that_left_is_not_charged_in_a_run_with_something_to_land():
         check("o hook da 1ª tentativa do a1 foi avisado",
               [e["id"] for e in warnings(root)] == ["a1"], str(warnings(root)))
         check("há o que aterrissar (o a0 ficou na branch)",
-              "merge into" in p.stdout.split("── ended at")[-1], p.stdout[-1200:])
+              any(a.get("id") == "aterrissar"
+                  for a in state_of(root).get("acoes") or []), p.stdout[-1200:])
         check("o fim não cobra o hook que saiu",
               "reinstalar-plugin" not in p.stdout
               and all(f["id"] != "reinstalar-plugin" for f in

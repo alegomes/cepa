@@ -48,8 +48,11 @@ def test_end_of_a_run_with_one_deferred_item_has_no_portuguese():
         check("a run termina", p.returncode == 0, out[-1500:])
         check("a tela não diz aterrissar", "aterrissar" not in out, out[-1500:])
         check("a tela não diz a fila acabou", "a fila acabou" not in out, out[-1500:])
-        check("a ação aparece como merge into `<branch>`",
-              re.search(r"merge into `\S+`", out) is not None, out[-1500:])
+        check("o fim são as três linhas em inglês (CS-2), sem o merge nem o painel Next",
+              re.search(r"Delivered: 1 item\(s\)\nStuck: 0 item\(s\)\n"
+                        r"Closing session: cepa run close fila/\S+\s*$", out)
+              is not None and "merge into" not in out and "── Next" not in out,
+              out[-1500:])
         # The header panel wraps the stop detail at the terminal width (CS-6), so
         # the sentence is read with its line breaks folded.
         check("o detalhe de parada está em inglês, com a contagem",

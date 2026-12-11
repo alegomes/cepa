@@ -6255,6 +6255,17 @@ def owner_count_text(review, owner_n):
     return None, False
 
 
+def closing_lines(queue, run_id, delivered, stuck, session_now):
+    """CS-2 of docs/spec/fechamento-do-run-por-sessao.md: the end of the run in
+    three lines. Delivered items, stuck items and the closing session: opening
+    now (with a terminal) or the command that opens it later."""
+    return [f"Delivered: {delivered} item(s)",
+            f"Stuck: {stuck} item(s)",
+            ("Closing session: opening now; to reopen it later: "
+             if session_now else "Closing session: ")
+            + f"cepa run close {queue}/{run_id}"]
+
+
 def closing_block(queue, run_id, all_queues, start_branch, commits, delivered,
                   stuck, no_progress, side_saved, side_total, review, review_why, owner_count,
                   land_pending, red_ids, repo, landed=None):
@@ -10817,8 +10828,8 @@ def _main(argv=None):
                            True)])
     head_rows.append([("cinza", "commits: "), (None, (
         f"{commits} on the run branch"
-        + (f" · {side_total} on "
-           f"{len(side_saved)} side branch(es)" if side_saved else "")), True)])
+        + (f" · {side_total} kept apart, off the run branch"
+           if side_saved else "")), True)])
     head_rows.append(branch_row)
     for h in inheritance:
         head_rows.append([("cinza", f"inherited at the start: `{h['branch']}`; "
@@ -10987,48 +10998,21 @@ def _main(argv=None):
             except Exception as e:  # noqa: BLE001
                 print(f"\n   not merged: the automatic merge failed ({e}). "
                       f"To merge by hand: cepa-run land {a.queue}/{run_id}")
-        # CS-6: the "Next" panel is worked out BEFORE the records' commit: that
-        # commit moves the clone's branch, and the merge's "is it clean?" asks
-        # whether the branch still fast-forwards from where the run started. It is
-        # printed after, as the last thing on the screen. Only now is it known
-        # whether the merge is still pending (`--auto-land` may have done it),
-        # what the questions left open and where the analysis went.
-        try:
-            left_over = json.loads(state_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            left_over = {}
-        next_panel = next_rows(repo, a.queue, run_id, left_over, ledger,
-                               owner_report, left=window_left(),
-                               review=review)
         # The run's last step (CS-1), after the end questions (which write answers
         # into the queue through `cepa-queue answer`) and after the `.review.md`:
         # committing earlier would leave the queue dirty again.
         commit_run_end()
-        report_panel("Next", next_panel, wrap=True)
         entries = [("record", short_path(ledger, repo)), ("log", short_path(log, repo))]
         if review:
             entries.append(("analysis", short_path(review, repo)))
         print(SCREEN.c("cinza", "\n   " + paths_line(entries, panel_room())))
-        if a.no_analysis:
-            why_missing = "was not asked for (--no-analysis)"
-        elif items == 0:
-            why_missing = "was not run (nothing was executed)"
-        elif analysis_failure[0]:
-            why_missing = analysis_failure[0]
-        else:
-            why_missing = None
-        owner_n = len(owner_questions((owner_report or {}).get("deferred")))
+        # CS-2 (fechamento-do-run-por-sessao): the "Next" panel and the
+        # three-part closing block (merge, side branches, pending, one command)
+        # gave way to three lines; the closing session resolves what they
+        # listed, and `cepa run close` opens it later.
         print()
-        for line in closing_block(
-                a.queue, run_id, a.all_queues, start_branch, commits,
-                len(delivered), len(blocked_items), len(failed), side_saved,
-                side_total, review, why_missing, owner_n, bool(pending_action(left_over)),
-                sorted({r_[1] for r_ in red_causes}), repo,
-                landed=(next((x.get("destino") or "the clone's branch"
-                              for x in left_over.get("acoes") or []
-                              if isinstance(x, dict) and x.get("id") == "aterrissar"),
-                             "the clone's branch")
-                        if left_over.get("estado") == "aterrissado" else None)):
+        for line in closing_lines(a.queue, run_id, len(delivered),
+                                  len(blocked_items), interactive_run):
             print(line)
         # CS-1 (fechamento-do-run-por-sessao): with a terminal, the end of the
         # run is the closing session, after everything above is printed and

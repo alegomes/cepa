@@ -15,6 +15,7 @@ import contextlib
 import io
 import os
 import subprocess
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -335,46 +336,31 @@ def test_the_report_of_a_whole_queue_keeps_the_answered_no():
           == ["a1", "a2"] and report.get("answered_no") == {}, str(report))
 
 
-def test_the_end_of_a_real_run_counts_the_answered_no_in_next():
-    """A whole run (fake claude, no terminal) down to the printed final report: the
-    Next panel names the open route as a question, counts the one answered "não" in
-    its own row and does not say nothing is left."""
-    with tempfile.TemporaryDirectory() as tmp:
-        root = base.build_repo(tmp, [base.item("w1"),
-                                     no_route("n1", "old route text"),
-                                     open_route("o1", "open route text")])
-        binv = base.fake_claude(tmp, rb.WORKS)
-        p, _ = base.run_until(root, binv, rb.plan_of(root),
-                              ["--for", "2h", "--verify", rb.VERIFY, "--no-analysis"],
-                              extra_env={"COLUMNS": "160"})
-        out = ANSI.sub("", p.stdout + p.stderr)
-    check("the run ended with the final report", "── Next" in out, out[-1500:])
-    # The Next panel only: the closing block ("What happened:" on) has its own
-    # "Pending for you" line, which also says "owner question(s)".
-    nxt = out.split("── Next")[-1].split("\nWhat happened:")[0]
-    line = lines_with(nxt, "already answered")
-    check("one row: count, date, the command that revisits",
-          len(line) == 1 and "1 route(s)" in line[0] and "06/11" in line[0]
-          and "cepa run decide fila" in line[0]
-          and not line[0].rstrip().endswith("--yes"), nxt)
-    owner = lines_with(nxt, "owner question(s)")
-    check("the open route is the one owner question",
-          len(owner) == 1 and "1 owner question(s): o1" in owner[0]
-          and "n1" not in owner[0], nxt)
-    check("the answered route is not spelled out as a question",
-          not lines_with(nxt, "n1:"), nxt)
-    check("it does not say nothing is left", "nothing left for you" not in nxt, nxt)
-    with tempfile.TemporaryDirectory() as tmp:
-        root = base.build_repo(tmp, [base.item("w1"),
-                                     no_route("n1", "old route text")])
-        binv = base.fake_claude(tmp, rb.WORKS)
-        p, _ = base.run_until(root, binv, rb.plan_of(root),
-                              ["--for", "2h", "--verify", rb.VERIFY, "--no-analysis"],
-                              extra_env={"COLUMNS": "160"})
-        nxt = ANSI.sub("", p.stdout + p.stderr).split("── Next")[-1]
-    check("with only the answered route: its row, and no owner question",
-          len(lines_with(nxt, "already answered")) == 1
-          and "owner question" not in nxt and "nothing left for you" not in nxt, nxt)
+def test_the_end_of_a_real_run_with_answered_no_is_three_lines():
+    """A whole run (fake claude, no terminal) down to the printed end: CS-2 of
+    docs/spec/fechamento-do-run-por-sessao.md replaced the `Next` panel (which
+    counted the route answered "não" in its own row) by three lines; the count of
+    routes already answered is the `decide` screen's, tested above."""
+    for items in ([base.item("w1"), no_route("n1", "old route text"),
+                   open_route("o1", "open route text")],
+                  [base.item("w1"), no_route("n1", "old route text")]):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = base.build_repo(tmp, items)
+            binv = base.fake_claude(tmp, rb.WORKS)
+            p, _ = base.run_until(root, binv, rb.plan_of(root),
+                                  ["--for", "2h", "--verify", rb.VERIFY,
+                                   "--no-analysis"],
+                                  extra_env={"COLUMNS": "160"})
+            out = ANSI.sub("", p.stdout + p.stderr)
+        last = [l.strip() for l in out.splitlines() if l.strip()][-3:]
+        label = f"{len(items)} items"
+        check(f"{label}: the run ends with delivered, stuck and the close command",
+              len(last) == 3 and last[0] == "Delivered: 1 item(s)"
+              and re.fullmatch(r"Stuck: \d+ item\(s\)", last[1])
+              and re.fullmatch(r"Closing session: cepa run close fila/\S+", last[2]),
+              "\n".join(last))
+        check(f"{label}: there is no `Next` panel and no row about answered routes",
+              "── Next" not in out and "already answered" not in out, out[-1500:])
 
 
 def main():

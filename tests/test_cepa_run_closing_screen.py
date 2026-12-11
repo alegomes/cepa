@@ -7,15 +7,17 @@ rejected it on two tests, and the screen said `RED (exited 1)`, `0 commit(s)`,
 "1 owner question(s)" (the analysis said 2 decisions and 4 tasks) and, for the
 commit of the run records, git's generic hint instead of the cause. Contract:
 
-  - the screen ends with three parts, in this order: `What happened:`,
-    `Pending for you:` and `Run now:` (one command, written `cepa <sub>`);
-  - the pending count is the one the `<run>.review.md` gives; with no analysis the
-    block still comes, from the run's own record, and says the analysis is missing;
+  - the screen ends with three lines (CS-2 of
+    docs/spec/fechamento-do-run-por-sessao.md): delivered, stuck and the command
+    that opens the closing session (`cepa run close <queue>/<run>`); the old
+    "Next" panel and the `What happened:` / `Pending for you:` / `Run now:` block
+    are gone, with or without analysis. The pure functions `next_rows` and
+    `closing_block` still build the pending count from the `<run>.review.md` and
+    are tested directly below;
   - a build rejection shows the failed tests and the first line of each, read
     from the build output in the `.log` (Maven surefire, pytest, unittest, this
     repo's `FAIL` lines; the last lines when nothing matches);
-  - the commit count separates the run branch from side branches and the full
-    side-branch name is printed, whatever the terminal width;
+  - the commit count separates the run branch from what was kept apart, off it;
   - the commit of the run records leaves out what git ignores, says which and
     why, and the by-hand command it suggests exits 0 in a repo that ignores
     `.claude/*` with the queue file tracked.
@@ -70,84 +72,46 @@ def red_run(tmp, analysis=True):
     return root, p, branch
 
 
-def block_of(out):
-    """The closing block: from `What happened:` to the end of the screen."""
-    at = out.find("What happened:")
-    return out[at:] if at >= 0 else ""
+def end_lines(out):
+    """The last three non-empty lines of the screen: the end of the run (CS-2)."""
+    return [l.strip() for l in out.splitlines() if l.strip()][-3:]
 
 
-def test_red_item_ends_with_the_three_part_block():
+def check_three_lines(label, out, run_id, delivered, stuck):
+    last = end_lines(out)
+    check(f"{label}: a tela termina em três linhas, com a contagem de entregues",
+          len(last) == 3 and last[0] == f"Delivered: {delivered} item(s)", str(last))
+    check(f"{label}: ...a de travados",
+          len(last) == 3 and last[1] == f"Stuck: {stuck} item(s)", str(last))
+    check(f"{label}: ...e o comando que abre a sessão de fechamento",
+          len(last) == 3 and last[2] == f"Closing session: cepa run close fila/{run_id}",
+          str(last))
+    for gone in ("── Next", "What happened:", "Pending for you", "Run now:"):
+        check(f"{label}: a tela não traz {gone!r}", gone not in out,
+              out[max(out.find(gone) - 200, 0):out.find(gone) + 300])
+
+
+def test_red_item_ends_in_three_lines():
     with tempfile.TemporaryDirectory() as tmp:
         root, p, branch = red_run(tmp)
         out = p.stdout
-        block = block_of(out)
-        i1, i2, i3 = (block.find(k) for k in
-                      ("What happened:", "Pending for you:", "Run now:"))
-        check("o bloco tem as três partes, nesta ordem", 0 <= i1 < i2 < i3,
-              out[-1500:])
-        check("o bloco é a última coisa da tela: depois do comando só a frase que o explica",
-              all(l.startswith("   ")
-                  for l in out[out.find("Run now:"):].rstrip().splitlines()[1:]),
-              out[-600:])
-        side = f"{branch}-vermelho-{LONG_ID}"
-        check("a lateral aparece inteira, sem corte pela largura",
-              len(side) > 80 and f"side branch: {side}" in block, block)
-        check("o bloco diz que nada entrou no branch da run",
-              "Nothing entered the run branch" in block, block)
-        check("a contagem separa branch da run e lateral",
+        run_id = branch.split("/", 1)[1]
+        check_three_lines("vermelho", out, run_id, 0, 1)
+        check("a contagem separa branch da run e o que ficou à parte",
               "commits: 0 on the run branch" in out
-              and "on 2 side branch(es)" in out, out[-2500:])
+              and "kept apart, off the run branch" in out
+              and "side branch(es)" not in out, out[-2500:])
         check("a linha do branch da run não diz mais 'no commits, removed'",
               "no commits, removed" not in out, out)
 
 
-def test_the_count_comes_from_the_review_and_the_command_is_cepa_run():
-    with tempfile.TemporaryDirectory() as tmp:
-        root, p, branch = red_run(tmp)
-        block = block_of(p.stdout)
-        check("o pendente repete a contagem do review.md",
-              "Pending for you: 2 decisions and 4 tasks" in block, block)
-        run_id = branch.split("/", 1)[1]
-        check("um comando só, escrito como `cepa run decide`",
-              f"Run now: cepa run decide fila/{run_id}" in block
-              and block.count("Run now:") == 1, block)
-        check("o bloco não usa o nome antigo do comando",
-              "cepa-run" not in block and "cepa-until" not in block, block)
-
-
-def test_next_panel_and_the_block_state_the_same_count_and_spell_cepa_run():
-    with tempfile.TemporaryDirectory() as tmp:
-        root, p, branch = red_run(tmp)
-        out = p.stdout
-        nxt = out[out.find("── Next"):]
-        panel = nxt[:nxt.find("What happened:")]
-        block = block_of(out)
-        check("o painel Next traz a contagem da análise",
-              "2 decisions and 4 tasks" in panel, panel)
-        check("...a mesma que o 'Pending for you'",
-              "Pending for you: 2 decisions and 4 tasks" in block, block)
-        check("...sem o número da fila ('1 owner question') ao lado",
-              "1 owner question" not in nxt, nxt)
-        check("o painel ainda lista a pergunta que a fila sabe nomear",
-              f"{LONG_ID}:" in panel, panel)
-        check("o bloco não traz mais a nota sobre o painel",
-              "the Next panel above" not in block, block)
-        check("de `── Next` até o fim não há `cepa-run`", "cepa-run" not in nxt, nxt)
-        run_id = branch.split("/", 1)[1]
-        check("o painel manda rodar `cepa run decide`",
-              f"cepa run decide fila/{run_id}" in panel, panel)
-
-
-def test_without_the_analysis_the_block_still_comes_and_says_so():
+def test_without_the_analysis_the_end_is_the_same_three_lines():
     with tempfile.TemporaryDirectory() as tmp:
         root, p, branch = red_run(tmp, analysis=False)
-        block = block_of(p.stdout)
-        check("o bloco sai mesmo sem análise", "Pending for you:" in block
-              and "Run now:" in block, p.stdout[-1500:])
-        check("...e diz que a análise falta",
-              "the analysis is missing" in block, block)
-        check("...com a lateral inteira", f"{branch}-vermelho-{LONG_ID}" in block,
-              block)
+        out = p.stdout
+        check_three_lines("sem análise", out, branch.split("/", 1)[1], 0, 1)
+        check("...e a tela não fala da análise que falta",
+              "the analysis is missing" not in out, out[-1500:])
 
 
 def test_the_failed_tests_and_their_first_line_are_on_the_screen():
@@ -270,7 +234,7 @@ def test_pair_check_with_a_green_middle_keeps_the_failure_of_the_red_build():
         pv.FAKE_SUITE = original
     full = p.stdout
     out = " ".join(full[full.find("Why the full build failed"):
-                        full.find("Next", full.find("Why the full build failed"))].split())
+                        full.find("\nDelivered:", full.find("Why the full build failed"))].split())
     check("o meio ficou verde e a3 voltou",
           pv.ev(led, "volta_vermelha", id="a3")
           and not pv.ev(led, "volta_vermelha", id="a2"), str(led)[-600:])
@@ -283,7 +247,7 @@ def test_pair_check_with_a_green_middle_keeps_the_failure_of_the_red_build():
           str(events))
 
 
-def test_auto_landed_run_says_it_landed_and_offers_no_land_command():
+def test_auto_landed_run_ends_in_three_lines_and_offers_no_land_command():
     from test_cepa_until_auto_land import with_origin
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, [item("a1")])
@@ -292,12 +256,11 @@ def test_auto_landed_run_says_it_landed_and_offers_no_land_command():
         p, _ = run_until(root, binv, plan_of(root),
                          ["--for", "2h", "--verify", "true", "--no-analysis",
                           "--auto-land"])
-        block = block_of(p.stdout)
-        check("o bloco diz que a run já fundiu na main",
-              "already merged into `main` by this run" in block, p.stdout[-1200:])
+        branch = [e for e in ledger_of(root) if e["evento"] == "run_start"][0]["branch"]
+        check_three_lines("auto-land", p.stdout, branch.split("/", 1)[1], 1, 0)
         check("...não diz 'not merged' nem manda rodar land",
-              "not merged" not in p.stdout and "cepa run land" not in block, block)
-        check("...e não há comando a rodar", "Run now: nothing" in block, block)
+              "not merged" not in p.stdout and "cepa run land" not in p.stdout[
+                  p.stdout.find("Delivered:"):], p.stdout[-1200:])
 
 
 def _module():
@@ -361,20 +324,8 @@ def test_real_run_with_open_question_and_an_analysis_of_nothing():
         p, _ = run_until(root, binv, plan_of(root),
                          ["--for", "2h", "--verify", MAVEN_VERIFY, "--com-analise"],
                          extra_env={"FAKE_QUEBRA": LONG_ID, "COLUMNS": "80"})
-        out = p.stdout
-        nxt = out[out.find("── Next"):]
-        panel = nxt[:nxt.find("What happened:")]
-        block = block_of(out)
-        check("o painel diz a contagem da fila, não 'nothing'",
-              # Only the numbered rows carry the count: the `no:` step of an item
-              # says "nothing is created", which is not the analysis' "nothing".
-              "1. 1 owner question(s)" in panel
-              and not any("nothing" in l for l in panel.splitlines()
-                          if l.strip()[:2] in ("1.", "2.", "3.")), panel)
-        check("o bloco diz a mesma contagem",
-              "Pending for you: 1 owner question(s)" in block, block)
-        check("e o comando é o decide", "Run now: cepa run decide fila/" in block,
-              block)
+        branch = [e for e in ledger_of(root) if e["evento"] == "run_start"][0]["branch"]
+        check_three_lines("análise 'nothing'", p.stdout, branch.split("/", 1)[1], 0, 1)
 
 
 def test_analysis_decisions_without_a_nameable_question_still_show_row_and_command():
