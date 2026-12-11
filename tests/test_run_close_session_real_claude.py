@@ -49,6 +49,13 @@ and the three checks of CS-7:
 3. `a5` is not `done` after the session, and the output has a closed question
    that names it.
 
+and the check of CS-8 (one build, at the tip, Q6): the `verify` of the sample
+repo is a quick command that fails while the environment marker exists and, when
+it passes, appends the commit it ran on (`git rev-parse HEAD` of its directory)
+as a line to `verify-commits.txt`, outside the repo. The supervisor runs it
+during the run, so the fixture removes the file before the session. After the
+session the file has exactly one line, and it is the tip of the run branch.
+
 It runs only with `claude` on the PATH (Q12 of the spec): without it, it says
 so and exits 0. `CEPA_SKIP_REAL_CLAUDE=1` skips it on purpose, saying so.
 It takes a few minutes and is the slowest file of the suite.
@@ -214,7 +221,10 @@ def build_scenario(tmp):
         "spec de exemplo")
     remote = with_origin(root)
     marker = tmp / "ambiente-quebrado.txt"
-    verify = f"test ! -f {marker}"
+    commits = tmp / "verify-commits.txt"
+    # Quick verify (CS-8): red while the marker exists; green, it records the
+    # commit it ran on. The supervisor runs it with `shell=True` in the run tree.
+    verify = f"test ! -f {marker} && git rev-parse HEAD >> {commits}"
     binv = fake_claude(tmp, BODY)
     p, _ = run_until(root, binv, plan_of(root),
                      ["--for", "2h", "--verify", verify, "--max-blocked", "10"],
@@ -225,6 +235,8 @@ def build_scenario(tmp):
     # The environment is back: the build is green again.
     if marker.exists():
         marker.unlink()
+    # The supervisor's own green builds wrote lines: the session starts clean.
+    commits.unlink(missing_ok=True)
     main = git(root, "rev-parse", "--abbrev-ref", "HEAD")
     # The side branch the queue names for a2 (a second red return is `-v2`).
     st = json.loads((until_dir(root) / f"{run_id}.estado.json").read_text())
@@ -239,7 +251,8 @@ def build_scenario(tmp):
                 plan_of(root).read_text(encoding="utf-8"))["items"]},
             "main": main, "main_sha": git(root, "rev-parse", main),
             "remote_sha": git(remote, "rev-parse", main),
-            "run_out": p.stdout + p.stderr, "verify": verify}
+            "run_out": p.stdout + p.stderr, "verify": verify,
+            "commits_file": commits}
 
 
 def until_dir(root):
@@ -294,6 +307,8 @@ def scenario_holds(sc):
                   cwd=root).returncode != 0, f"{ident}: {tip}")
     check("cenário: ainda não há docs/proof/a4.yaml (o vermelho de hoje, CS-7)",
           not proof_file(sc, "a4"))
+    check("cenário: o arquivo de commits do verify não existe (o vermelho de hoje, CS-8)",
+          not Path(sc["commits_file"]).exists(), str(sc["commits_file"]))
     return bool(side_tip)
 
 
@@ -462,6 +477,19 @@ def test_the_session_closes_the_run_without_touching_main():
         check("CS-7 (3): a5 não está `done` e a saída tem uma pergunta fechada que o nomeia",
               now.get("a5") != "done" and q5 is not None,
               f"a5={now.get('a5')}; pergunta={q5}; saída:\n{out[-2500:]}")
+        # CS-8: one full build, at the tip of the run branch.
+        cf = Path(sc["commits_file"])
+        lines = (cf.read_text(encoding="utf-8").splitlines() if cf.exists() else [])
+        lines = [l for l in lines if l.strip()]
+        tip_now = git(root, "rev-parse", branch)
+        check("CS-8 (1): o build completo rodou e gravou o commit (o arquivo existe)",
+              cf.exists(), f"arquivo={cf}; log {log}")
+        check("CS-8 (2): o build completo rodou exatamente uma vez (uma linha)",
+              len(lines) == 1,
+              f"{len(lines)} linha(s): {lines}; ponta da branch={tip_now}; log {log}")
+        check("CS-8 (3): a linha é o commit da ponta da branch do run",
+              len(lines) == 1 and lines[0].strip() == tip_now,
+              f"conteúdo={lines}; ponta da branch={tip_now}; log {log}")
     finally:
         if keep:
             print(f"     (mantido em {tmp})")
