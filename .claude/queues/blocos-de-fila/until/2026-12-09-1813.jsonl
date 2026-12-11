@@ -55,3 +55,4 @@
 {"evento": "verify", "id": "CS-12", "verde": true, "segundos": 3678, "motivo": null, "adiado": true, "commit": "278d9f30b85e811dccde16f344bc3917e302ce81", "quando": "2026-12-10T07:39:17"}
 {"evento": "run_end", "motivo": "end-of-queue", "detalhe": "the queue is finished: no runnable item is left, and 3 were deferred (each with its reason in the report)", "itens": 13, "com_progresso": 12, "sem_progresso": 0, "esgotados": 0, "limite_de_uso": 0, "esperas_de_cota": 0, "quedas_de_rede": 0, "cota_apertada": 0, "entregues": 9, "travados": 3, "verify_vermelho": 1, "done_sem_commit": 0, "filas_fora": [], "quando": "2026-12-10T07:39:17"}
 {"evento": "analise", "feita": true, "arquivo": "/Users/alegomes/coding/cepa/.claude/queues/blocos-de-fila/until/2026-12-09-1813.review.md", "erro": null, "quando": "2026-12-10T07:42:11"}
+{"evento": "instalado_no_pouso", "repo": "/Users/alegomes/coding/cepa", "ok": true, "segundos": 10, "motivo": null, "quando": "2026-12-11T00:23:40"}
