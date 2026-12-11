@@ -2679,29 +2679,43 @@ def analyze_run(repo, tree, ledger, permissions):
 # themselves. Checked with a real `claude` on 2026-12-11: the denial holds under
 # `--dangerously-skip-permissions` (the push was refused, the remote stayed empty).
 CLOSING_DENIED = ("Bash(git push:*)", "Bash(cepa run land:*)")
+LAND_DENIED = "Bash(cepa run land:*)"
 
 
-def closing_session_command(queue, run_id, permissions):
+def closing_denied(auto_land=False):
+    """The tools the closing session may not run. CS-5: a run started with
+    `--auto-land` already has the owner's yes to land (Q2 of the spec), so its
+    session may run `cepa run land`; `git push` stays denied either way."""
+    return tuple(t for t in CLOSING_DENIED
+                 if not (auto_land and t == LAND_DENIED))
+
+
+def closing_session_command(queue, run_id, permissions, auto_land=False):
     """The interactive `claude` that closes the run: no `-p`, the skill
     `/common:run-close <queue>/<run>` as the first prompt, the run's permission
     mode (`--dangerously-skip-permissions` unless `--with-permissions`) and the
-    denials of CLOSING_DENIED."""
+    denials of `closing_denied`."""
     cmd = ["claude", f"/common:run-close {queue}/{run_id}",
-           "--disallowedTools", *CLOSING_DENIED]
+           "--disallowedTools", *closing_denied(auto_land)]
     if not permissions:
         cmd.append("--dangerously-skip-permissions")
     return cmd
 
 
-def open_closing_session(repo, tree, queue, run_id, permissions):
+def open_closing_session(repo, tree, queue, run_id, permissions, auto_land=False):
     """CS-1: at the end of a run on a terminal, hands the terminal to the closing
     session, which resolves what it can and waits for the owner with no deadline.
     Runs in the run's worktree (where its commits go) or, once it is gone, in
-    the clone. Returns the session's exit code, or None when it did not launch."""
-    cmd = closing_session_command(queue, run_id, permissions)
+    the clone. `auto_land` (CS-5): the run was started with `--auto-land`, and
+    the session may land it. Returns the session's exit code, or None when it
+    did not launch."""
+    cmd = closing_session_command(queue, run_id, permissions, auto_land)
     cwd = tree if tree and Path(tree).exists() else repo
+    denied = ("git push is denied to it; the run was started with --auto-land, "
+              "so it may run cepa run land" if auto_land
+              else "git push and cepa run land are denied to it")
     print(f"\n   closing session: opening `claude \"/common:run-close "
-          f"{queue}/{run_id}\"` (git push and cepa run land are denied to it)\n")
+          f"{queue}/{run_id}\"` ({denied})\n")
     sys.stdout.flush()
     try:
         return subprocess.run(cmd, cwd=str(cwd)).returncode
@@ -2758,7 +2772,9 @@ def close_parser():
             "clone once the worktree is gone), the same session the end of a run\n"
             "opens on a terminal. `git push` and `cepa run land` are denied to it:\n"
             "taking the run to main is your yes, typed as\n"
-            "`! cepa run land <queue>/<run> --yes` inside the session.\n"
+            "`! cepa run land <queue>/<run> --yes` inside the session. A run\n"
+            "started with --auto-land already has that yes: its session may run\n"
+            "`cepa run land`, and only `git push` stays denied.\n"
             "Use it after a run that ended without a terminal, to reopen the\n"
             "session, or for an older run.\n"
             "\n"
@@ -2818,7 +2834,8 @@ def cmd_close(argv):
     print(f"run {queue}/{run_id}: " + "; ".join(reasons))
     tree = item_states.get("arvore")
     rc = open_closing_session(repo, Path(tree) if tree else None, queue, run_id,
-                              a.with_permissions)
+                              a.with_permissions,
+                              auto_land=state_auto_land(item_states))
     return 1 if rc is None else rc
 
 
@@ -11146,7 +11163,8 @@ def _main(argv=None):
         # run is the closing session, after everything above is printed and
         # the records are committed.
         if interactive_run and not weekly:
-            open_closing_session(repo, tree, a.queue, run_id, a.with_permissions)
+            open_closing_session(repo, tree, a.queue, run_id, a.with_permissions,
+                                 auto_land=bool(a.auto_land))
         return result
 
     # The analysis spends quota: stopping on the quota and then analyzing hits the

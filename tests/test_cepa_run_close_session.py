@@ -123,6 +123,31 @@ def test_run_without_a_terminal_does_not_open_the_session():
               (p.stdout + p.stderr)[-800:])
 
 
+def test_run_with_auto_land_opens_the_session_without_the_land_denial():
+    """CS-5: a run started with `--auto-land` was pre-authorized to take its
+    branch to the destination, so its closing session may run `cepa run land`;
+    `git push` stays denied."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, BODY)
+        cmd = [sys.executable, str(CEPA_UNTIL), "fila", "--repo", str(root),
+               "--for", "2h", "--no-verify", "--no-analysis", "--no-pre-read",
+               "--auto-land"]
+        rc, out = on_tty(cmd, str(root), env=_env(root, binv), timeout=180)
+        sess = _session_calls(_calls(root))
+        check("CS-5: o run com --auto-land abre a sessão uma vez",
+              len(sess) == 1, f"rc={rc} calls={_calls(root)} out={out[-1500:]}")
+        if not sess:
+            return
+        denied = _denied(sess[0])
+        check("CS-5: ...negando git push", "Bash(git push:*)" in denied,
+              str(sess[0]))
+        check("CS-5: ...sem negar cepa run land",
+              "Bash(cepa run land:*)" not in denied, str(sess[0]))
+        check("CS-5: ...e o aviso não diz que cepa run land está negado",
+              "cepa run land are denied" not in out, out[-1200:])
+
+
 # CS-4: the fake's item call hits the weekly cap (the session call still only
 # records itself and leaves).
 WEEKLY_TEXT = "You've hit your weekly limit · resets Nov 30, 4pm"

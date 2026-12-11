@@ -109,6 +109,36 @@ def test_close_with_permissions_does_not_skip_them():
               str(sess))
 
 
+def test_close_of_an_auto_land_run_does_not_deny_land():
+    """CS-5: `auto_land: true` in the run state (the run was started with
+    `--auto-land`) lets the closing session run `cepa run land`; `git push`
+    stays denied. A state without the field still denies both."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, binv, run_id = _run(tmp, STUCK)
+        d = root / ".claude" / "programs" / "fila" / "until"
+        path = d / f"{run_id}.estado.json"
+        st = json.loads(path.read_text())
+        st["auto_land"] = True
+        path.write_text(json.dumps(st, ensure_ascii=False))
+        p, made = _close(root, binv, f"fila/{run_id}")
+        out = p.stdout + p.stderr
+        sess = _session(made)
+        check("CS-5 close: a sessão abre", len(sess) == 1, f"{made} {out[-800:]}")
+        if not sess:
+            return
+        args = sess[0]
+        check("CS-5 close: ...negando git push", "Bash(git push:*)" in args,
+              str(args))
+        check("CS-5 close: ...sem negar cepa run land",
+              "Bash(cepa run land:*)" not in args, str(args))
+        st["auto_land"] = False
+        path.write_text(json.dumps(st, ensure_ascii=False))
+        p, made = _close(root, binv, f"fila/{run_id}")
+        sess = _session(made)
+        check("CS-5 close: com auto_land falso, nega cepa run land",
+              bool(sess) and "Bash(cepa run land:*)" in sess[0], str(made))
+
+
 def test_close_of_a_missing_run_exits_2_naming_it():
     with tempfile.TemporaryDirectory() as tmp:
         root, binv, _ = _run(tmp, WORKS)
