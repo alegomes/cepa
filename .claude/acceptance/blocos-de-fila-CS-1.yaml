@@ -1,0 +1,39 @@
+key: blocos-de-fila-CS-1
+status: complete
+diff: f5e756eb~1..f5e756eb
+criteria:
+  - id: AC1
+    text: >
+      `cepa queue validate` accepts a queue with `blocks:` and `block:`, and
+      refuses an item with an undeclared block and a block interleaved with
+      another (exit 0 when A's items all come before B's; non-zero citing the
+      item when an A item sits between two B items or an item points to
+      undeclared block Z). Contiguity only among items that have a block.
+    altitude: cli
+    surface: >
+      `cepa queue validate <file>` (exit code + stdout/stderr), dispatcher
+      common/bin/cepa -> common/bin/cepa-queue
+    test: tests/test_queue_blocks_validate.py
+    layer: cli (subprocess of common/bin/cepa-queue validate)
+    evidence: verified
+    run: >
+      python3 tests/test_queue_blocks_validate.py -> 14 checks "ok", "all
+      green", EXIT:0 (N=14 > 0). Covers A-before-B exit 0; B,A,B / A,B,A /
+      A,B,C,A exit != 0 citing the item; undeclared Z exit != 0 citing item
+      and block; block: non-string; block without blocks:; no blocks stays
+      valid; unblocked item between two A items stays valid; malformed
+      blocks. Extra manual check through the real dispatcher
+      (`common/bin/cepa queue validate fila.yaml` in a temp git repo): A,A,B
+      -> "fila válida" exit 0; B,A,B -> exit 2 "item b2: o bloco 'B' está
+      intercalado — o item a1..."; A,Z -> exit 2 "item z1: `block` aponta
+      para 'Z'...".
+    gap: >
+      Minor, not blocking: the test calls common/bin/cepa-queue directly, not
+      the `cepa queue` dispatcher (dispatcher verified manually only). The
+      "before = exit 0 in all three cases" claim was not re-run (old script
+      fails standalone outside its dir, _tui import).
+report:
+  summary: >
+    The criterion is demonstrated at the cli altitude by a green run with
+    14 checks. The dispatcher path was confirmed by hand with the same three
+    scenarios.

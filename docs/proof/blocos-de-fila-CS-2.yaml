@@ -1,0 +1,46 @@
+schema_version: 2
+card: blocos-de-fila-CS-2
+verdict: proven
+reviewed_at: 2026-12-09T00:00:00-03:00
+base_commit: 4eeb5212
+head_commit: 8a2e30da
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (build_batch, cmd_queue, main --block)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (query_queue, RUN_BLOCK, _main --block / --all guard)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "The covering test runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake that records calls. Re-run after 8a2e30da added the --all refusal test and the --block + --for case (previous verdict UNPROVEN at 3e9860dd, P7 survived)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 8a2e30da (throwaway detached worktree): python3 tests/test_cepa_run_block.py -> 'all ok'; python3 tests/test_queue_blocks_validate.py -> 'all green'"
+        - "P1 block filter in build_batch disabled (cepa-queue:1633 -> if False) -> 7 FAIL, RED"
+        - "P2 end-of-block conversion disabled (cepa-queue:1697 -> if False) -> 2 FAIL, RED"
+        - "P3 `--block` append in query_queue dropped (cepa-run:828) -> 7 FAIL, RED"
+        - "P4 RUN_BLOCK never set in _main (cepa-run:8689 -> None) -> 7 FAIL, RED"
+        - "P5 main -> cmd_queue without a.block (cepa-queue:8495) -> 9 FAIL, RED"
+        - "P6 cmd_queue -> build_batch without block (cepa-queue:1743) -> 9 FAIL, RED"
+        - "P7 `--block` + `--all` refusal disabled (cepa-run:8682 -> if False) -> 2 FAIL, RED ('--all --block sai com 2' rc=0; 'stderr diz que bloco e de uma fila so'); this is the hunk that survived at 3e9860dd and is now guarded"
+        - "P8 `block` key in `batch --json` output dropped (cepa-queue cmd_queue) -> 'all ok' (survives). Informational output field, not behavior of the run; reported, not gating. A first attempt at P8 produced a syntax error (12 FAIL) and was discarded as invalid"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk (filter, end-of-block reason, query_queue append, RUN_BLOCK set, both passthroughs, --all refusal) was broken by P1-P7 and turned tests/test_cepa_run_block.py RED; the --block + --for case runs in the same file (green at head)"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "the new refusal test runs `cepa run --all --block A ... --dry-run` against the real CLI -> exit 2, stderr 'belongs to one queue'; the test_queue_blocks_validate.py invalid-block cases all exit != 0 (all green)"
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; base-version red check done anyway: common/bin/cepa-queue and cepa-run restored to 4eeb5212, python3 tests/test_cepa_run_block.py -> 12 FAIL, RED (flag did not exist)"
+routing_reason: "All seven behavior hunks (P1-P7) go RED against the real-CLI test, including the --block + --all refusal that survived in the previous round, and the test is RED at base (12 FAIL). Only the informational `block` field in the batch JSON (P8) survives, reported and not gating."

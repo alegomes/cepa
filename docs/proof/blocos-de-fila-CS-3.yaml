@@ -1,0 +1,42 @@
+schema_version: 2
+card: blocos-de-fila-CS-3
+verdict: proven
+reviewed_at: 2026-12-09T22:00:00-03:00
+base_commit: a52998a4
+head_commit: 82791158
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (block_report, cmd_queue block_report output)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run (_main panel 2a, block panel)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_cepa_run_block.py runs the real `cepa run` and `cepa-queue batch` as subprocesses; only the `claude` binary (far boundary) is a fake. Fourth round: 82791158 dropped the `or` default from the unreadable-state line (now `({berr})`) and made the fallback test assert the real reason on the fallback's own line. cepa-queue is unchanged since a716309f (Q1-Q8 carried over from that run). Panel-2a Q10-Q13 and Q15 were carried over from the 2676e07f run (their lines are untouched); Q14 and Q18 were re-run at 82791158 in a throwaway detached worktree, removed afterwards."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 82791158: python3 tests/test_cepa_run_block.py -> 'all ok'"
+        - "CARRIED OVER from a716309f (cepa-queue unchanged): Q1 `if block:` off -> 14 FAIL; Q2 dropped skip off -> 2 FAIL; Q3 done+=0 -> 2 FAIL; Q4 resolved deps not filtered -> 1 FAIL; Q5 deferral reason off -> 2 FAIL; Q6 stuck-after reason off -> 1 FAIL; Q7 stuck_seen never set -> 1 FAIL; Q8 `elif deps` off -> 4 FAIL; all RED"
+        - "CARRIED OVER from 2676e07f (those cepa-run lines unchanged): Q10 `if RUN_BLOCK:` off -> 5 FAIL; Q11 rows lose `holds` -> 1 FAIL; Q12 'block complete' off -> 1 FAIL; Q13 title 'Blk' -> 2 FAIL; Q15 log_event no-op -> 1 FAIL; all RED"
+        - "RED (re-run at 82791158): Q14 unreadable-state print disabled (cepa-run:10841 `else:` -> `elif False:`) -> 2 FAIL"
+        - "RED (re-run at 82791158): Q18 cause text replaced by a constant (cepa-run:10843 `({berr})` -> `(unknown)`) -> 1 FAIL (survived in round 3)"
+        - "Q17 (drop the `or` default) no longer exists: the default was removed from the code"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk (block_report filters/reasons/counts, cmd_queue output, panel 2a on/off, rows, title, complete message, log event, unreadable-state line and its cause) was broken by Q1-Q18 and turned python3 tests/test_cepa_run_block.py RED"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only adds a read-only report on an already validated --block argument; it parses no new input from outside"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task; base check from round 1: cepa-queue and cepa-run at a52998a4 with the CS-3 test -> 5 FAIL, RED"
+routing_reason: "Every perturbation of a changed behavior line goes RED against the real-CLI test (Q1-Q8, Q10-Q15, Q18, with Q14 and Q18 re-run at the final HEAD), and the tests are RED at base. The round-3 survivor (the cause text of the unreadable-state line) is now asserted. Part of the evidence is carried over from earlier runs on lines that did not change since, and says so."

@@ -87,6 +87,9 @@ the user's language (Portuguese example):
 migration sem rollback · README apontando para endpoint que mudou de nome
 ```
 
+When a capture put the item in a queue block (`--block`), its entry in the report
+says "pus <id> no bloco <X>" (same pt-BR wording whatever the user's language).
+
 If no detour showed up, do not write the block. Absence does not need a line.
 
 ## Limit

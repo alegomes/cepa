@@ -1,6 +1,6 @@
 ---
 description: The single writer of the repo's `single-track` queue, `.claude/queues/<name>/queue.yaml`: the document that keeps the ORDER of the items and the WHY of each position, which is what a tracker loses. Four sources: `--from-spec` turns each success criterion of a /common:spec specification into an item, inheriting the order of the text (and saying so); `--from-epic` with `--cycle N` turns each sentence of a cycle's "What it crosses" in a /common:epic Epic into an item and the cycle's demonstration script into the queue's `demonstrates:`; `--from-jira` takes the classification of /board-flow:triage (which reads the cards and hunts evidence in the code) and records the order it proposed; or a queue dictated by hand, for a repo with no tracker and no spec. Needs no Jira. Refuses to overwrite a `parallel-waves` file of /maestro:program-plan. /common:next reads the queue afterwards.
-argument-hint: <name> [--from-spec docs/spec/<slug>.md | --from-epic docs/epics/<name>.md --cycle N | --from-jira [column|handoff.json]] [--dry-run] [--on-missing refuse|keep|drop]
+argument-hint: <name> [--blocks <file> | --no-blocks] [--from-spec docs/spec/<slug>.md | --from-epic docs/epics/<name>.md --cycle N | --from-jira [column|handoff.json]] [--dry-run] [--on-missing refuse|keep|drop]
 interaction: conversational
 ---
 
@@ -54,6 +54,10 @@ instead of erasing it.
   the repo name or the name of the batch of work.
 - `--from-spec docs/spec/<slug>.md` — each success criterion of the
   specification becomes an item of the queue.
+- `--blocks <file>` — JSON/YAML division of the queue into blocks
+  (`id`, `name`, `objective`, `items`); required from 10 open items on.
+- `--no-blocks` — write without blocks, only when the owner decided not to
+  divide; it also removes the blocks already on disk.
 - `--from-epic docs/epics/<name>.md` — the queue comes from ONE cycle of the
   value ladder of a `/common:epic` Epic: each sentence of the "What it crosses"
   column becomes an item, and the cycle's demonstration script becomes the
@@ -356,6 +360,14 @@ item, `why` on one line — plus what the queue on disk already had, if it is a
 rewrite. **One closed question** ("write it like this?"), not an item-by-item
 review. Ask it in Brazilian Portuguese (pt-BR).
 
+**With 10 or more open items, propose a division into blocks** and show it in
+the same dry-run confirmation. A block is a contiguous slice of the order (the
+writer never reorders), with a short id (letters A, B, ...), a name and an
+objective, derived from the source: spec sections, the themes of the criteria,
+the Epic cycle. Every open item belongs to exactly one block. Do not invent a
+theme the source does not show; if the source gives no grouping, say so and
+propose the plainest cut. With fewer than 10 open items, no blocks.
+
 ### 4. Write
 
 ```
@@ -373,6 +385,24 @@ agente, aceita pelo dono em <date>"; the old queue is left untouched. It is
 the command `cepa queue propose` prints for its "rever os itens descartados"
 option, and it also reads the source queue from `_archive/` when it is no
 longer live.
+
+**Blocks.** With 10+ open items, also pass the division the owner confirmed,
+as a JSON (or YAML) file:
+
+```
+--blocks <blocks.json>
+# [{"id": "A", "name": "short name", "objective": "what the block delivers",
+#   "items": ["CS-1", "CS-2", "CS-3"]}, {"id": "B", ...}]
+```
+
+It works with every source. The writer puts `blocks:` (id, name, objective) in
+the header and `block:` on each listed item. This is not prose-only: the writer
+**refuses** (exit 2, nothing written) a queue with 10+ open items and no
+division, an open item outside every block, an item in two blocks, an unknown
+id, a block that is not a contiguous slice of the order, and `--blocks` on a
+queue with fewer than 10 open items. Pass `--no-blocks` only when the owner
+said not to divide; it also removes the blocks already on disk. A rewrite without `--blocks` keeps the `blocks:` already on
+disk, with each item's `block:`.
 
 Write the items into a temporary JSON file (or send them via stdin with `-`).
 The script:
@@ -406,6 +436,12 @@ its English rendering:
 ```
 Queue written: <main-root>/.claude/queues/cepa/queue.yaml
   7 items · source: docs/spec/planejador-de-lotes.md (7 success criteria)
+  (with 10+ open items, the division, as the writer prints it:)
+  2 block(s):
+  A · <name> · <objective>
+    items: CS-1, CS-2, CS-3, CS-4, CS-5
+  B · <name> · <objective>
+    items: CS-6, CS-7, CS-8, CS-9, CS-10
 
 Order inherited from the specification's text. Nobody prioritized the criteria
 among themselves — if the order matters, now is the time to say so.

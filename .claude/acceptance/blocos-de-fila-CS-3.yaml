@@ -1,0 +1,36 @@
+key: blocos-de-fila-CS-3
+status: complete
+diff: a52998a4..8f5a55bf
+criteria:
+  - id: AC1
+    text: >
+      quando o run para com itens do bloco ainda abertos, o relatorio final
+      nomeia cada um e o que o trava. Red test: fila com bloco A com 1 item
+      pronto e 1 item com blocked_by aberto; o relatorio final de
+      `cepa run fila --block A` contem o id do item travado e o motivo (a
+      dependencia). Tambem "Decided without asking": o relatorio com --block
+      diz qual bloco rodou e quantos itens fechou.
+    altitude: cli
+    surface: >
+      saida final de `cepa run fila --block A --to-the-end` (painel "Block A
+      1/2" com a2 e b1), via common/bin/cepa-run; contrato JSON
+      block_report em `cepa-queue batch --block A`
+    test: tests/test_cepa_run_block.py::test_run_block_ends_naming_the_stuck_item_and_its_dependency
+    layer: cli (CLI real em repo git temporario com claude falso)
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_run_block.py -> todos os checks "ok", "all ok"
+      (23 checks, N>0). Os checks relevantes: run sai 0; a1 done, a2 e b1
+      pending; painel 'Block A' com 1/2; painel nomeia a2 e a dependencia b1.
+      Complementares: batch block_report traz id/done/total e a2 com holds
+      citando b1; sem --block nao ha block_report; dependencia dentro do lote
+      diz 'depends on a1'.
+    gap: >
+      Nenhum bloqueante. Nota: o painel so e exercitado no caminho
+      --to-the-end; outros motivos de parada (--for/--until) nao tem teste do
+      painel.
+report:
+  summary: >
+    O criterio esta demonstrado no altitude cli: o relatorio final do run
+    com --block A traz o painel com bloco, contagem 1/2, o item travado a2 e
+    a dependencia b1. Rodado por mim, verde.

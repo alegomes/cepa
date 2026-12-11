@@ -1,0 +1,39 @@
+schema_version: 2
+card: blocos-de-fila-CS-10
+verdict: proven
+reviewed_at: 2026-12-10T19:50:00-03:00
+base_commit: 58ca383a
+head_commit: f9bfe8b3
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (cmd_write --blocks/--no-blocks; new load_blocks_file, resolve_blocks, print_block_division; serialize(blocks=); old_blocks read from disk; --no-blocks source note with de-duplication; main() argparse and mutual exclusion)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Re-proof on branch until/2026-12-10-1944: the 9 CS-10 commits were cherry-picked on top of CS-9 work (which also changed cmd_add in common/bin/cepa-queue); range-diff against the original branch shows every patch identical. f9bfe8b3 is the cherry-picked equivalent of ea495b22. Earlier rounds at ea495b22 (other branch, base 7bd42e0b): round 1 at 72eb5d28 had 33 perturbations and 7 survivors; round 2 at 3588e4f5 closed them and found 5 new survivors on the --no-blocks source note; round 3 at ea495b22 (tests only) closed those 5 and sanity-ran 10 earlier perturbations, all RED, final PROVEN. This round 4 re-runs a sanity subset on the new base. tests/test_queue_write_blocks.py runs the real common/bin/cepa-queue as a subprocess; nothing is substituted. These test files are plain scripts (python3 tests/<file>.py), not pytest suites: pytest reports fixture errors on them, which is not a failure of the code. Perturbations were applied in a throwaway detached worktree under /tmp, removed afterwards. Mutation tool n/a (Python CLI), perturbation only."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at HEAD: python3 tests/test_queue_write_blocks.py -> 'tudo ok' (exit 0)"
+        - "13 of 13 perturbations RED in a detached worktree at f9bfe8b3 (FAIL lines in parentheses): 10+ refusal removed (4), under-10 blocks refusal removed (3), disk blocks ignored on rewrite (8), division print dropped (3), --no-blocks source note never appended (6), empty-block check removed (3), unknown id refusal removed (5), id in two blocks refusal removed (4), warning for new open item without block dropped (2), --no-blocks block stripping dropped (1), serialize drops blocks (1), note threshold >= -> > (1), open item outside any block refusal removed (6)"
+        - "Unperturbed file restored in the worktree: test GREEN again (exit 0)"
+        - "No survivors."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "each sampled hunk of resolve_blocks/load_blocks_file/print_block_division/serialize/cmd_write was broken and turned python3 tests/test_queue_write_blocks.py RED (exit 1); the full 33+ set of earlier rounds is not re-run, the code is byte-identical to the proven patches per range-diff"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the --blocks file is only compared against the queue's own item ids and validated; it is parsed with json/yaml.safe_load and never executed. No new parsing of untrusted outside input beyond a local file the owner passes."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "Re-proof on the CS-9 base. test_queue_write_blocks.py GREEN at HEAD, 13 of 13 sampled perturbations RED, no survivors; test_queue_add_blocks_hint.py (CS-9) also GREEN ('tudo verde'), so both coexist. Together with the three earlier rounds at ea495b22 and identical patches per range-diff, PROVEN."

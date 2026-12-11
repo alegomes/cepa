@@ -162,6 +162,18 @@ Collect, in plan order:
   means no "Fechado agora" block; empty output means no run waits;
 - **the candidate** — the first `pending` item whose `blocked_by` contains no
   unfinished item;
+- **the candidate's block** — when the queue declares `blocks:` and the
+  candidate has a `block:`, run
+  `python3 common/bin/cepa-queue batch <nome> --max 1 --json --repo .` and read
+  `batch[0].block` and `batch[0].block_progress` (`id`, `name`, `done`,
+  `total`), but only when `batch[0].id` is the candidate's id. When it
+  differs (an orphan `in_progress` item returned as runnable, the candidate
+  deferred because it is live-reserved) or `batch` is empty, omit the block
+  line: that block belongs to another item. Never count by eye: the dropped items stay out of `total`, and that
+  rule lives in the command. `block: null` (or no `block_progress`) means no
+  block to show. This command only SHOWS the block: it never filters the queue
+  by it and never chooses the candidate by it (CS-11 of
+  `docs/spec/blocos-de-fila.md`);
 - **blocked items ahead of the candidate** — each with what blocks it, so a
   stalled top-of-queue is visible instead of silently skipped.
 
@@ -280,6 +292,7 @@ The rendered report is in Brazilian Portuguese (pt-BR), with the section labels
 ```
 Next step: WEGO-1240 — "Add the human validation route"
   because: depends on the hook stabilized in 1958, which closed yesterday
+  block: C · third · 1/5          (only when the candidate has a block)
 
 Closed just now (only when `cepa-until pending` printed a `closed:` line):
   closed: queue WEGO · run 2026-11-30-2210: landed
@@ -313,6 +326,9 @@ Blocked: none
 
 Rules for the report:
 
+- **The block line is a display, not a filter.** Under "Próximo passo" the
+  report adds `bloco: C · <nome> · 1/5` (id, name, done/total from
+  `block_progress`) and omits the line when the candidate has no block.
 - **Exactly one recommendation**, with its `why` from the plan — never a menu of
   equally-weighted options. A list of possibilities is the very state the user is
   stuck in when they run this.

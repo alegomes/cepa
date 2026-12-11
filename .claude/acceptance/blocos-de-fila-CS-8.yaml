@@ -1,0 +1,52 @@
+key: blocos-de-fila-CS-8
+status: complete
+diff: 30a62ba5..813a6914
+criteria:
+  - id: AC1
+    text: >
+      Numa fila com B e C, `cepa queue move fila <item do B> --block C` deixa
+      o item com `block: C` e logo depois do último item do C, e o validador
+      continua saindo 0; hoje o subcomando não existe.
+    altitude: cli
+    surface: >
+      `cepa queue move fila <id> --block <X>` (exit code, stderr, queue.yaml
+      gravado), launcher common/bin/cepa -> exec common/bin/cepa-queue move
+    test: tests/test_queue_move_block.py
+    layer: cli (real cepa-queue as a subprocess in a temp git repo)
+    evidence: verified
+    run: >
+      python3 tests/test_queue_move_block.py -> 27 checks "ok", 0 FAIL,
+      "tudo verde" (N=27 > 0). Cobre o cenário vermelho exato (b1 -> C dá
+      ids b2 c1 c2 b1 x1, block: C, só o block mudou, blocks: preservado,
+      validate sai 0), mais bloco vazio (vai ao fim da fila), mesmo bloco
+      (no-op, nada gravado), bloco não declarado e id desconhecido (exit 2,
+      nada gravado), item que estava depois do alvo, e saída do meio de um
+      bloco. Vizinhos: test_queue_add_block.py "tudo verde";
+      test_queue_blocks_validate.py "all green"; test_queue_status_blocks.py
+      "tudo verde". Launcher por mim: common/bin/cepa queue move fila b1
+      --block C --no-commit --repo . em fila temporária com B e C -> exit 0,
+      "b1 movido para o bloco 'C', posição 3 de 3"; b1 ficou depois do c2;
+      `cepa queue validate fila` -> "fila válida, 3 itens", exit 0.
+    gap: >
+      Minor, not blocking: o teste chama common/bin/cepa-queue por caminho, não
+      o launcher `cepa` (mesma situação aceita no CS-7); o dispatch é genérico
+      e minha corrida manual do launcher confirmou, mas nenhum teste o fixa.
+  - id: AC2
+    text: >
+      "Decidido sem perguntar": trocar o bloco de um item é um subcomando
+      novo, `cepa queue move <fila> <id> --block <X>`, porque o `add` só cria.
+    altitude: cli
+    surface: subcomando `move` existe em cepa-queue e é alcançável via `cepa queue move`
+    test: tests/test_queue_move_block.py
+    layer: cli
+    evidence: verified
+    run: >
+      Mesma corrida de AC1 (27 ok); o launcher `cepa queue move` executou o
+      subcomando com exit 0, e o `add` não foi alterado para mover (os testes
+      de add seguem verdes).
+report:
+  summary: >
+    O critério está demonstrado na altitude cli por uma corrida verde de 27
+    checks no cepa-queue real, incluindo o cenário vermelho exato, e o caminho
+    do launcher `cepa queue move` foi confirmado por corrida manual. O
+    subcomando novo `move` existe, como a decisão do spec previa.

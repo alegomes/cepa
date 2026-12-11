@@ -81,7 +81,15 @@ card born outside it starts already out of the queue that drives execution.
   `cepa` repo itself — in any host project this shim finds the real
   `cepa-queue` from `common`, in the repo or the plugin cache.)
 
-  No `--before`, so the card lands at the end of the queue, marked "ainda
+  If the queue declares `blocks:`, pick the block whose `objective` matches the
+  card and add `--block <id>`. If `add` ran without it and printed the block
+  list, allocate with `python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue" move
+  <project_key> <KEY> --block <id>`. The `--why` says which block and why
+  ("alocado no bloco X: <reason>"), and the report carries the pt-BR line
+  "pus <KEY> no bloco <X>". No block matches: leave the card without a block
+  and say so in the report. Don't ask the owner; they veto later with `move`.
+
+  Without `--block`/`--before`, the card lands at the end of the queue, marked "ainda
   não priorizado" (not yet prioritized) — capture doesn't decide priority, it only makes sure the
   card isn't invisible to the queue. Exit 4 (id already in the queue) is fine,
   not an error — report it as already-queued.
@@ -97,6 +105,7 @@ A single line to the user (only if step 3 returned a key, not BLOCKED):
 Captured: <KEY> — <summary>  (<URL>)
 Verified: card exists in Jira at status <status>.
 Queue: <added to <project_key> queue | already queued | no queue for <project_key> | card created, out of the queue: <error>>
+Block: <pus <KEY> no bloco <X> | no block matches, left without block | (omit if the queue has no blocks)>
 Next: /board-flow:execute <KEY> to work on it, or leave it in the backlog.
 ```
 

@@ -1,0 +1,53 @@
+key: blocos-de-fila-CS-11
+status: complete
+diff: a46c2d24..HEAD
+criteria:
+  - id: AC1
+    text: >
+      `cepa queue batch --json` traz o bloco do próximo item e o progresso
+      desse bloco (fila com o próximo item no C, 1 feito de 5: `block: C` e
+      progresso 1/5 no item).
+    altitude: cli
+    surface: >
+      `cepa-queue batch fila --max 1 --json --repo .` (stdout JSON,
+      batch[0].block e batch[0].block_progress), mais a saída humana
+    test: tests/test_queue_batch_block.py (test_block_and_progress, test_item_without_block, test_queue_without_blocks, test_human_output)
+    layer: cli (cepa-queue real como subprocesso em repo git temporário)
+    evidence: verified
+    run: >
+      python3 tests/test_queue_batch_block.py -> 18 linhas "ok" (N=18 > 0),
+      sem falhas, "tudo verde" (executado por mim neste worktree). Cobre o
+      cenário vermelho exato (bloco C, 1/5), item sem bloco, fila sem blocks
+      e a saída humana.
+  - id: AC2
+    text: >
+      ...e o `/common:next` mostra os dois (bloco e progresso do bloco).
+    altitude: application
+    surface: >
+      relatório do /common:next (comando de prompt) com a linha
+      "bloco: C · <nome> · 1/5"
+    test: tests/test_queue_batch_block.py::test_next_prose
+    layer: >
+      grep de texto em common/commands/next.md (6 checks de prosa); nenhuma
+      sessão de agente roda /common:next.
+    evidence: verified
+    run: >
+      python3 tests/test_queue_batch_block.py -> os checks "next.md ..." estão
+      ok (parte dos 18, "tudo verde").
+    gap: >
+      Nenhum teste observa o relatório do agente em sessão; lacuna já decidida
+      pelo dono.
+    note: >
+      Decisão do dono em 2026-12-10, conferida por mim em
+      `python3 common/bin/cepa-queue show blocos-de-fila CS-11 --repo .`:
+      pergunta "Aceito a instrução escrita como garantia, sem testar uma
+      sessão inteira de agente? Recomendo sim: a conta está provada e esse
+      teste é caro." Resposta: "sim". Era a única lacuna da auditoria
+      anterior; aceita pelo dono, o critério passa a complete. A origem da
+      resposta é o registro da fila, não uma conversa que eu tenha visto.
+      Mesmo padrão aplicado ao CS-10.
+report:
+  summary: >
+    CLI verificada (18 checks verdes). A única lacuna (sem teste de sessão de
+    agente para /common:next) foi aceita pelo dono em 2026-12-10, registrada
+    na fila. COMPLETE.

@@ -1,0 +1,49 @@
+schema_version: 2
+card: blocos-de-fila-CS-12
+verdict: proven
+reviewed_at: 2026-12-10T06:00:00-03:00
+base_commit: 7bd42e0b
+head_commit: df458f0d
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: ".claude/queues/cepa/queue.yaml (data migration: top-level `blocks:` A-F with id/name/objective, `block:` on 26 open items, prefix 'Bloco X (...) · posição N de 26 entre os abertos: ' removed from those whys)", module: data, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_queue_blocks_migrated.py (new test, written first in d378a56e)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "No production code changed (git diff 7bd42e0b..df458f0d touches only the queue data and the test). The surface is the real CLI common/bin/cepa-queue, run as a subprocess (validate and status) on a copy of this tree's queue.yaml; nothing is substituted. HEAD 76b76b24 only adds .claude/acceptance/blocos-de-fila-CS-12.yaml on top of df458f0d. All perturbations ran in a throwaway detached worktree under /tmp (git worktree add --detach, removed with --force at the end, git worktree list confirms it is gone); this working tree was never perturbed. Mutation tool n/a (Python CLI and data), perturbation only."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at df458f0d: python3 tests/test_cepa_queue_blocks_migrated.py -> 17 ok lines, final 'ok', exit 0"
+        - "RED at base (queue.yaml of 7bd42e0b, HEAD test): 10 FAIL, exit 1 (6 groups A-F absent from status, blocks declaration empty, 'nenhum why começa com Bloco ' lists the 26 ids, block counts {}, migrated items block None)"
+        - "RED drop one item's block (land-main-andou-falso loses 'block: B') -> 3 FAIL (status group B 3 items, block counts B=2, item block None expected B)"
+        - "RED move an item to another block (land-main-andou-falso B -> C) -> 5 FAIL (validate exit != 0, groups B and C counts, block counts C=6, item block C expected B)"
+        - "RED leave one prefix (why of land-main-andou-falso starts again with 'Bloco B (...) · posição 1 de 26 entre os abertos: ') -> 2 FAIL (no why starts with 'Bloco ', why changed beyond the prefix)"
+        - "RED break a block name ('cosmético ou raro' -> 'cosmetico ou raro') -> 2 FAIL (status group F header, declared names)"
+        - "RED give a done item a block (common-plan-etapa1 gets 'block: A') -> 3 FAIL (group A count, block counts A=6, done/dropped/blocos-de-fila stay without block)"
+        - "RED give a dropped item a block (cepa-until-adversarial-vermelho gets 'block: A') -> 2 FAIL (block counts A=6, done/dropped/blocos-de-fila stay without block)"
+        - "RED give blocos-de-fila a block (block: A) -> 3 FAIL (group A count, block counts A=6, done/dropped/blocos-de-fila stay without block)"
+        - "RED alter a why beyond the prefix ('recomenda não pousar' -> 'recomenda nao pousar' in land-main-andou-falso) -> 1 FAIL (why changed beyond the prefix; the sed range also touched the title and another line of the same item, 3 lines changed, the why is among them)"
+        - "RED remove an objective (block F) -> 2 FAIL (validate cepa exit != 0, every block has an objective)"
+        - "RED remove the declaration of block E while items still point to it -> 3 FAIL (validate: block points to 'E' not declared, status group E, declared blocks)"
+        - "Restored: queue.yaml back to HEAD in the worktree -> test 'ok'. Neighbors at this tree: python3 tests/test_queue_move_block.py -> 'tudo verde'; python3 tests/test_queue_add_block.py -> 'tudo verde'."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed data hunk (blocks declaration: ids, names, objectives; the block field on the 26 open items; removal of the prefix from the whys; absence of block on done/dropped/blocos-de-fila) was broken in the throwaway worktree and turned python3 tests/test_cepa_queue_blocks_migrated.py RED (11 perturbations plus the base regression). Limit: perturbations were sampled on one item per kind (land-main-andou-falso for item-level edits, block F for name and objective, block E for the declaration); the same assertions iterate over all 26 items, so the sample is representative but not exhaustive per item."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff is a data migration of one queue file plus its test; no code parses outside input and no changed class is in an input-bearing module (api-rest)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base queue.yaml (git checkout 7bd42e0b -- .claude/queues/cepa/queue.yaml in the throwaway worktree at df458f0d, test from HEAD) -> python3 tests/test_cepa_queue_blocks_migrated.py -> 10 FAIL, exit 1; migrated queue.yaml (df458f0d) -> 'ok', exit 0"
+routing_reason: "The migration is load-bearing at the real CLI surface: the new test is RED against the pre-migration queue file (10 failures) and GREEN against the migrated one, and each of the 11 data perturbations (dropped block, moved block, leftover prefix, broken block name, done/dropped/blocos-de-fila with a block, why altered beyond the prefix, removed objective, removed block declaration) turns it RED. validate cepa and status cepa run as the real cepa-queue subprocess with no double. PROVEN."

@@ -17,6 +17,29 @@ source: BACKLOG.md (varredura de 2026-08-25) + sessão 2026-07-28/29 (fio condut
   + itens de 2026-09-24 + desvios.md (2026-09-29) + seções do BACKLOG sem plano
   em 2026-10-15 (feedbacks triados) + fatias dos lotes lotes-sweep-verify e lotes-2026-08-23
   desmontadas em 2026-10-16 (decisão do dono)
+blocks:
+- id: A
+  name: o run perde tempo ou entrega errado
+  objective: o run desatendido deixa de gastar horas à toa e de fechar item sem
+    a checagem certa
+- id: B
+  name: o pouso trava ou dá conselho errado
+  objective: o pouso do branch do run na main anda sem resolução à mão e recomenda
+    só o que é verdade
+- id: C
+  name: as perguntas do cepa run decide
+  objective: as perguntas que o dono responde no fim do run chegam claras, com contexto,
+    e a resposta vira o trabalho prometido
+- id: D
+  name: a tela de fechamento do run
+  objective: a tela final do run diz o que aconteceu e o que fazer a seguir
+- id: E
+  name: travas que atrapalham a construção
+  objective: o harness deixa de recusar passos legítimos de quem está construindo
+- id: F
+  name: cosmético ou raro
+  objective: 'somem os incômodos que não perdem trabalho: grafia antiga, falso alarme
+    e caso raro'
 items:
 - id: common-plan-etapa1
   title: /common:plan <nome> — escreve a fila single-track a partir de uma spec
@@ -731,11 +754,11 @@ items:
   sem_epic: true
 - id: run-confere-partida-verde
   title: '`cepa until` começa a run sem conferir se o ponto de partida está verde'
-  why: 'Bloco A (o run perde tempo ou entrega errado) · posição 1 de 26 entre os
-    abertos: sem conferir a partida, o run gasta horas sobre um main já vermelho
-    · ordem decidida pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261208-1
-    (2026-12-08); BACKLOG.md § `cepa until` começa a run sem conferir se o ponto
-    de partida está verde'
+  why: 'sem conferir a partida, o run gasta horas sobre um main já vermelho · ordem
+    decidida pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261208-1 (2026-12-08);
+    BACKLOG.md § `cepa until` começa a run sem conferir se o ponto de partida está
+    verde'
+  block: A
   status: pending
   blocked_by: []
   human_pending: null
@@ -3998,11 +4021,11 @@ items:
   head_commit: 1fcb4dcb56ac930e90074fc1f528f533f40caf6a
 - id: supervisor-nao-repete-build-vermelho
   title: O supervisor da run refaz build completo de 40 minutos sobre vermelho determinístico
-  why: 'Bloco A (o run perde tempo ou entrega errado) · posição 2 de 26 entre os
-    abertos: a bateria completa já é 56% do tempo do run (fb-20261209-7); repetir
-    build sobre vermelho determinístico é o desperdício maior · ordem decidida pelo
-    dono em 2026-12-09 · origem: Origem: feedback fb-20261123-6 (2026-11-23); BACKLOG.md
+  why: 'a bateria completa já é 56% do tempo do run (fb-20261209-7); repetir build
+    sobre vermelho determinístico é o desperdício maior · ordem decidida pelo dono
+    em 2026-12-09 · origem: Origem: feedback fb-20261123-6 (2026-11-23); BACKLOG.md
     § O supervisor da run refaz build completo de 40 minutos sobre vermelho determinístico'
+  block: A
   status: pending
   blocked_by: []
   human_pending: null
@@ -4011,11 +4034,11 @@ items:
 - id: agentes-rodam-checagens-do-repo
   title: Agentes fecham item sem rodar os testes do repo inteiro e abrem worktree
     própria em `/tmp`
-  why: 'Bloco A (o run perde tempo ou entrega errado) · posição 3 de 26 entre os
-    abertos: item fecha sem os testes do repo inteiro; mesma família do CS-13 sem
-    pair-reviewer (fb-20261209-6) · ordem decidida pelo dono em 2026-12-09 · origem:
-    Origem: feedback fb-20261123-7 (2026-11-23); BACKLOG.md § Agentes fecham item
-    sem rodar os testes do repo inteiro e abrem worktree própria em `/tmp`'
+  why: 'item fecha sem os testes do repo inteiro; mesma família do CS-13 sem pair-reviewer
+    (fb-20261209-6) · ordem decidida pelo dono em 2026-12-09 · origem: Origem: feedback
+    fb-20261123-7 (2026-11-23); BACKLOG.md § Agentes fecham item sem rodar os testes
+    do repo inteiro e abrem worktree própria em `/tmp`'
+  block: A
   status: pending
   blocked_by: []
   human_pending: null
@@ -4024,11 +4047,11 @@ items:
 - id: retorno-vermelho-fecha-rota
   title: Retorno vermelho deixa aberta a rota humana do item entregue e o item seguinte
     fica fora do lote
-  why: 'Bloco A (o run perde tempo ou entrega errado) · posição 4 de 26 entre os
-    abertos: tira do lote o item seguinte e deixa rota humana aberta à toa · ordem
-    decidida pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261123-5 (2026-11-23);
+  why: 'tira do lote o item seguinte e deixa rota humana aberta à toa · ordem decidida
+    pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261123-5 (2026-11-23);
     BACKLOG.md § Retorno vermelho deixa aberta a rota humana do item entregue e
     o item seguinte fica fora do lote'
+  block: A
   status: pending
   blocked_by: []
   human_pending: null
@@ -4037,11 +4060,11 @@ items:
 - id: pasta-orfa-de-worktree-apagada
   title: A limpeza automática apaga o worktree de uma conversa que ainda vai ser
     retomada
-  why: 'Bloco A (o run perde tempo ou entrega errado) · posição 5 de 26 entre os
-    abertos: único item que perde trabalho · ordem decidida pelo dono em 2026-12-09
-    · origem: Episódio fb-20261124-8 (2026-11-24) prova que auto-clean-nao-apaga-sessao-viva
+  why: 'único item que perde trabalho · ordem decidida pelo dono em 2026-12-09 ·
+    origem: Episódio fb-20261124-8 (2026-11-24) prova que auto-clean-nao-apaga-sessao-viva
     (done) não cobriu o caso; BACKLOG.md § A limpeza automática apaga o worktree
     de uma conversa que ainda vai ser retomada'
+  block: A
   status: pending
   blocked_by: []
   human_pending: null
@@ -4049,10 +4072,10 @@ items:
   sem_epic: true
 - id: land-resolve-conflito-do-queue-yaml
   title: O pouso para em conflito no `queue.yaml` e manda resolver à mão
-  why: 'Bloco B (o pouso trava ou dá conselho errado) · posição 6 de 26 entre os
-    abertos: o pouso para e exige resolução à mão · ordem decidida pelo dono em
-    2026-12-09 · origem: Origem: feedback fb-20261208-2 (2026-12-08); BACKLOG.md
-    § O pouso para em conflito no `queue.yaml` e manda resolver à mão'
+  why: 'o pouso para e exige resolução à mão · ordem decidida pelo dono em 2026-12-09
+    · origem: Origem: feedback fb-20261208-2 (2026-12-08); BACKLOG.md § O pouso
+    para em conflito no `queue.yaml` e manda resolver à mão'
+  block: B
   status: pending
   blocked_by: []
   human_pending: null
@@ -4061,11 +4084,11 @@ items:
 - id: land-main-andou-falso
   title: O fim da run recomenda não pousar porque a `main` andou, quando quem andou
     foi o commit de registros
-  why: 'Bloco B (o pouso trava ou dá conselho errado) · posição 7 de 26 entre os
-    abertos: recomenda não pousar por um motivo falso · ordem decidida pelo dono
-    em 2026-12-09 · origem: Origem: feedback fb-20261208-4 (2026-12-08); BACKLOG.md
-    § O fim da run recomenda não pousar porque a `main` andou, quando quem andou
-    foi o commit de registros da própria run'
+  why: 'recomenda não pousar por um motivo falso · ordem decidida pelo dono em 2026-12-09
+    · origem: Origem: feedback fb-20261208-4 (2026-12-08); BACKLOG.md § O fim da
+    run recomenda não pousar porque a `main` andou, quando quem andou foi o commit
+    de registros da própria run'
+  block: B
   status: pending
   blocked_by: []
   human_pending: null
@@ -4074,10 +4097,10 @@ items:
 - id: fim-da-run-sem-caminho-no-pouso
   title: O fim da run diz para não pousar, não dá caminho, e o `decide` pousa em
     seguida
-  why: 'Bloco B (o pouso trava ou dá conselho errado) · posição 8 de 26 entre os
-    abertos: diz para não pousar e não dá caminho · ordem decidida pelo dono em
-    2026-12-09 · origem: Origem: feedback fb-20261204-2 (2026-12-04); BACKLOG.md
-    § O fim da run diz para não pousar, não dá caminho, e o `decide` pousa em seguida'
+  why: 'diz para não pousar e não dá caminho · ordem decidida pelo dono em 2026-12-09
+    · origem: Origem: feedback fb-20261204-2 (2026-12-04); BACKLOG.md § O fim da
+    run diz para não pousar, não dá caminho, e o `decide` pousa em seguida'
+  block: B
   status: pending
   blocked_by: []
   human_pending: null
@@ -4085,11 +4108,11 @@ items:
   sem_epic: true
 - id: perguntas-do-painel-mal-escritas
   title: As perguntas do painel do `cepa run decide` saem mal escritas
-  why: 'Bloco C (as perguntas do cepa run decide) · posição 9 de 26 entre os abertos:
-    a maior parte dos feedbacks abertos em 2026-12-09 (wego-*) é sobre a qualidade
+  why: 'a maior parte dos feedbacks abertos em 2026-12-09 (wego-*) é sobre a qualidade
     das perguntas · ordem decidida pelo dono em 2026-12-09 · origem: Origem: feedback
     fb-20261205-8 (2026-12-05); BACKLOG.md § As perguntas do painel do `cepa run
     decide` saem mal escritas'
+  block: C
   status: pending
   blocked_by: []
   human_pending: null
@@ -4097,10 +4120,10 @@ items:
   sem_epic: true
 - id: nao-cria-item-se-nao
   title: O "não" do dono num item bloqueado não cria o item declarado em `item_se_nao`
-  why: 'Bloco C (as perguntas do cepa run decide) · posição 10 de 26 entre os abertos:
-    a resposta do dono não vira o item prometido · ordem decidida pelo dono em 2026-12-09
-    · origem: Origem: feedback fb-20261205-6 (2026-12-05); BACKLOG.md § O "não"
-    do dono num item bloqueado não cria o item declarado em `item_se_nao`'
+  why: 'a resposta do dono não vira o item prometido · ordem decidida pelo dono
+    em 2026-12-09 · origem: Origem: feedback fb-20261205-6 (2026-12-05); BACKLOG.md
+    § O "não" do dono num item bloqueado não cria o item declarado em `item_se_nao`'
+  block: C
   status: pending
   blocked_by: []
   human_pending: null
@@ -4108,10 +4131,10 @@ items:
   sem_epic: true
 - id: cartao-contexto-primeiro
   title: O cartão da pergunta do `cepa run decide` mostra o contexto por último
-  why: 'Bloco C (as perguntas do cepa run decide) · posição 11 de 26 entre os abertos:
-    o dono lê a pergunta antes do contexto · ordem decidida pelo dono em 2026-12-09
+  why: 'o dono lê a pergunta antes do contexto · ordem decidida pelo dono em 2026-12-09
     · origem: Origem: feedback fb-20261126-3 (2026-11-26); BACKLOG.md § O cartão
     da pergunta do `cepa run decide` mostra o contexto por último'
+  block: C
   status: pending
   blocked_by: []
   human_pending: null
@@ -4120,11 +4143,11 @@ items:
 - id: decide-da-run-pergunta-sobras
   title: '`cepa run decide <fila>/<run>` não pergunta as tarefas de itens entregues
     que o relatório da run con'
-  why: 'Bloco C (as perguntas do cepa run decide) · posição 12 de 26 entre os abertos:
-    tarefas do dono contadas no relatório não viram pergunta · ordem decidida pelo
-    dono em 2026-12-09 · origem: Origem: feedback fb-20261126-1 (2026-11-26); BACKLOG.md
-    § `cepa run decide <fila>/<run>` não pergunta as tarefas de itens entregues
-    que o relatório da run conta como "for you"'
+  why: 'tarefas do dono contadas no relatório não viram pergunta · ordem decidida
+    pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261126-1 (2026-11-26);
+    BACKLOG.md § `cepa run decide <fila>/<run>` não pergunta as tarefas de itens
+    entregues que o relatório da run conta como "for you"'
+  block: C
   status: pending
   blocked_by: []
   human_pending: null
@@ -4133,11 +4156,11 @@ items:
 - id: finish-exige-proposta-de-dispensa
   title: '`cepa queue finish` aceita bloquear item pedindo dispensa de prova sem
     proposta gravada'
-  why: 'Bloco C (as perguntas do cepa run decide) · posição 13 de 26 entre os abertos:
-    pedido de dispensa de prova sem proposta gravada chega ao dono sem base · ordem
-    decidida pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261204-5 (2026-12-04);
-    BACKLOG.md § `cepa queue finish` aceita bloquear item pedindo dispensa de prova
-    sem proposta gravada'
+  why: 'pedido de dispensa de prova sem proposta gravada chega ao dono sem base
+    · ordem decidida pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261204-5
+    (2026-12-04); BACKLOG.md § `cepa queue finish` aceita bloquear item pedindo
+    dispensa de prova sem proposta gravada'
+  block: C
   status: pending
   blocked_by: []
   human_pending: null
@@ -4146,11 +4169,11 @@ items:
 - id: fechamento-do-run-sem-conclusao
   title: A tela de fechamento do cepa run não diz o que aconteceu, o que ficou pendente
     nem o que fazer
-  why: 'Bloco D (a tela de fechamento do run) · posição 14 de 26 entre os abertos:
-    a tela final não diz o que aconteceu nem o que fazer · ordem decidida pelo dono
-    em 2026-12-09 · origem: Origem: feedback fb-20261126-4 (2026-11-26); BACKLOG.md
+  why: 'a tela final não diz o que aconteceu nem o que fazer · ordem decidida pelo
+    dono em 2026-12-09 · origem: Origem: feedback fb-20261126-4 (2026-11-26); BACKLOG.md
     § A tela de fechamento do cepa run não diz o que aconteceu, o que ficou pendente
     nem o que fazer'
+  block: D
   status: pending
   blocked_by: []
   human_pending: null
@@ -4170,10 +4193,11 @@ items:
 - id: fechamento-diz-o-que-fazer-com-branch-lateral
   title: O fechamento da run diz que commits ficaram num branch lateral e não diz
     o que fazer com ele
-  why: 'Bloco D (a tela de fechamento do run) · posição 15 de 26 entre os abertos:
-    branch lateral sem instrução · ordem decidida pelo dono em 2026-12-09 · origem:
-    Origem: feedback fb-20261204-1 (2026-12-04); BACKLOG.md § O fechamento da run
-    diz que commits ficaram num branch lateral e não diz o que fazer com ele'
+  why: 'branch lateral sem instrução · ordem decidida pelo dono em 2026-12-09 ·
+    origem: Origem: feedback fb-20261204-1 (2026-12-04); BACKLOG.md § O fechamento
+    da run diz que commits ficaram num branch lateral e não diz o que fazer com
+    ele'
+  block: D
   status: pending
   blocked_by: []
   human_pending: null
@@ -4181,11 +4205,11 @@ items:
   sem_epic: true
 - id: bloco-final-na-run-interrompida
   title: Run interrompida por Ctrl-C ou erro fatal termina sem o bloco de três linhas
-  why: 'Bloco D (a tela de fechamento do run) · posição 16 de 26 entre os abertos:
-    run interrompido termina sem o resumo de três linhas · ordem decidida pelo dono
-    em 2026-12-09 · origem: Decisão do dono em 2026-11-27 (anotar para depois);
+  why: 'run interrompido termina sem o resumo de três linhas · ordem decidida pelo
+    dono em 2026-12-09 · origem: Decisão do dono em 2026-11-27 (anotar para depois);
     BACKLOG.md § Run interrompida por Ctrl-C ou erro fatal termina sem o bloco de
     três linhas'
+  block: D
   status: pending
   blocked_by: []
   human_pending: null
@@ -4193,10 +4217,11 @@ items:
   sem_epic: true
 - id: painel-next-alinhado-ao-bloco-final
   title: O painel Next do cepa run mostra outra contagem e a grafia antiga do comando
-  why: 'Bloco D (a tela de fechamento do run) · posição 17 de 26 entre os abertos:
-    contagem e grafia divergentes no painel Next · ordem decidida pelo dono em 2026-12-09
-    · origem: Decisão do dono em 2026-11-27 (anotar para depois); BACKLOG.md § O
-    painel Next do cepa run mostra outra contagem e a grafia antiga do comando'
+  why: 'contagem e grafia divergentes no painel Next · ordem decidida pelo dono
+    em 2026-12-09 · origem: Decisão do dono em 2026-11-27 (anotar para depois);
+    BACKLOG.md § O painel Next do cepa run mostra outra contagem e a grafia antiga
+    do comando'
+  block: D
   status: pending
   blocked_by: []
   human_pending: null
@@ -4216,11 +4241,11 @@ items:
 - id: gate-advance-falha-de-teste-nao-e-compilacao
   title: O `gate-advance` recusa o commit do teste vermelho que a regra test-first
     manda fazer antes da corre
-  why: 'Bloco E (travas que atrapalham a construção) · posição 18 de 26 entre os
-    abertos: recusa o commit do teste vermelho que a regra test-first exige · ordem
-    decidida pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261207-1 (2026-12-07);
+  why: 'recusa o commit do teste vermelho que a regra test-first exige · ordem decidida
+    pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261207-1 (2026-12-07);
     BACKLOG.md § O `gate-advance` recusa o commit do teste vermelho que a regra
     test-first manda fazer antes da correção'
+  block: E
   status: pending
   blocked_by: []
   human_pending: null
@@ -4229,12 +4254,12 @@ items:
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
-  why: 'Bloco E (travas que atrapalham a construção) · posição 19 de 26 entre os
-    abertos: aplica regras do repo errado a um arquivo de outro repo · ordem decidida
+  why: 'aplica regras do repo errado a um arquivo de outro repo · ordem decidida
     pelo dono em 2026-12-09 · origem: Episódio fb-20261123-2 (2026-11-23) prova
     que path-lock-le-regras-do-repo-do-arquivo (done) não cobriu o caso; BACKLOG.md
     § A trava de caminhos aplica as regras do repo da sessão a um arquivo de outro
     repo'
+  block: E
   status: pending
   blocked_by: []
   human_pending: null
@@ -4243,11 +4268,11 @@ items:
 - id: comando-unico-cepa-sub
   title: O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez de `cepa
     <sub>`
-  why: 'Bloco F (cosmético ou raro) · posição 20 de 26 entre os abertos: grafia
-    antiga do comando; conferir se já foi resolvido por fora · ordem decidida pelo
-    dono em 2026-12-09 · origem: Origem: feedback fb-20261126-2 (2026-11-26); BACKLOG.md
-    § O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez de `cepa
-    <sub>`'
+  why: 'grafia antiga do comando; conferir se já foi resolvido por fora · ordem
+    decidida pelo dono em 2026-12-09 · origem: Origem: feedback fb-20261126-2 (2026-11-26);
+    BACKLOG.md § O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez
+    de `cepa <sub>`'
+  block: F
   status: pending
   blocked_by: []
   human_pending: null
@@ -4255,10 +4280,10 @@ items:
   sem_epic: true
 - id: relatorio-confere-run-rodando
   title: Relatório do agente diz que há run rodando sem conferir
-  why: 'Bloco F (cosmético ou raro) · posição 21 de 26 entre os abertos: afirmação
-    não conferida, sem custo de tempo · ordem decidida pelo dono em 2026-12-09 ·
-    origem: Origem: feedback fb-20261124-2 (2026-11-24); BACKLOG.md § Relatório
-    do agente diz que há run rodando sem conferir'
+  why: 'afirmação não conferida, sem custo de tempo · ordem decidida pelo dono em
+    2026-12-09 · origem: Origem: feedback fb-20261124-2 (2026-11-24); BACKLOG.md
+    § Relatório do agente diz que há run rodando sem conferir'
+  block: F
   status: pending
   blocked_by: []
   human_pending: null
@@ -4266,11 +4291,11 @@ items:
   sem_epic: true
 - id: notificacao-nao-reabre-sessao
   title: Depois do `wrap-up`, o relatório seguinte reabre uma frente nova
-  why: 'Bloco F (cosmético ou raro) · posição 22 de 26 entre os abertos: frente
-    nova depois do wrap-up, incômodo sem perda · ordem decidida pelo dono em 2026-12-09
-    · origem: Episódio fb-20261122-1 (2026-11-22) prova que report-style-lint-reabre-apos-pedido-novo
+  why: 'frente nova depois do wrap-up, incômodo sem perda · ordem decidida pelo
+    dono em 2026-12-09 · origem: Episódio fb-20261122-1 (2026-11-22) prova que report-style-lint-reabre-apos-pedido-novo
     (done) não cobriu o caso; BACKLOG.md § Depois do `wrap-up`, o relatório seguinte
     reabre uma frente nova'
+  block: F
   status: pending
   blocked_by: []
   human_pending: null
@@ -4279,10 +4304,10 @@ items:
 - id: queue-add-recusa-id-de-outra-fila
   title: '`cepa queue add` aceita id que já existe em outra fila, e os arquivos
     por id colidem'
-  why: 'Bloco F (cosmético ou raro) · posição 23 de 26 entre os abertos: colisão
-    de id é rara · ordem decidida pelo dono em 2026-12-09 · origem: Origem: feedback
-    fb-20261206-1 (2026-12-06); BACKLOG.md § `cepa queue add` aceita id que já existe
-    em outra fila, e os arquivos por id colidem'
+  why: 'colisão de id é rara · ordem decidida pelo dono em 2026-12-09 · origem:
+    Origem: feedback fb-20261206-1 (2026-12-06); BACKLOG.md § `cepa queue add` aceita
+    id que já existe em outra fila, e os arquivos por id colidem'
+  block: F
   status: pending
   blocked_by: []
   human_pending: null
@@ -4290,10 +4315,10 @@ items:
   sem_epic: true
 - id: queue-status-ignora-commit-orfao
   title: '`cepa queue status` aponta commit órfão como código fora do main'
-  why: 'Bloco F (cosmético ou raro) · posição 24 de 26 entre os abertos: falso alarme
-    no status · ordem decidida pelo dono em 2026-12-09 · origem: Origem: feedback
-    fb-20261205-10 (2026-12-05); BACKLOG.md § `cepa queue status` aponta commit
-    órfão como código fora do main'
+  why: 'falso alarme no status · ordem decidida pelo dono em 2026-12-09 · origem:
+    Origem: feedback fb-20261205-10 (2026-12-05); BACKLOG.md § `cepa queue status`
+    aponta commit órfão como código fora do main'
+  block: F
   status: pending
   blocked_by: []
   human_pending: null
@@ -4301,10 +4326,10 @@ items:
   sem_epic: true
 - id: doctor-conhece-claude-cards
   title: '`cepa doctor` acusa `.claude/cards/` como entrada desconhecida'
-  why: 'Bloco F (cosmético ou raro) · posição 25 de 26 entre os abertos: falso alarme
-    no doctor · ordem decidida pelo dono em 2026-12-09 · origem: Origem: feedback
-    fb-20261205-9 (2026-12-05); BACKLOG.md § `cepa doctor` acusa `.claude/cards/`
-    como entrada desconhecida'
+  why: 'falso alarme no doctor · ordem decidida pelo dono em 2026-12-09 · origem:
+    Origem: feedback fb-20261205-9 (2026-12-05); BACKLOG.md § `cepa doctor` acusa
+    `.claude/cards/` como entrada desconhecida'
+  block: F
   status: pending
   blocked_by: []
   human_pending: null
@@ -4312,12 +4337,12 @@ items:
   sem_epic: true
 - id: maestro-calibrar-porteiro
   title: Calibrar as regras do porteiro do Maestro com o lote de sombra (43 escalações)
-  why: 'Bloco F (cosmético ou raro) · posição 26 de 26 entre os abertos: segue blocked:
-    calibrar só faz sentido depois do merge train · ordem decidida pelo dono em
-    2026-12-09 · origem: o card está PARCIAL — o motor de classificação já aterrissou
-    em maestro 0.4.3 e o que falta é a calibragem contra as 43 escalações medidas.
-    Depois do merge train porque calibrar um porteiro de ondas que não aterrissam
-    mede a coisa errada.'
+  why: 'segue blocked: calibrar só faz sentido depois do merge train · ordem decidida
+    pelo dono em 2026-12-09 · origem: o card está PARCIAL — o motor de classificação
+    já aterrissou em maestro 0.4.3 e o que falta é a calibragem contra as 43 escalações
+    medidas. Depois do merge train porque calibrar um porteiro de ondas que não
+    aterrissam mede a coisa errada.'
+  block: F
   status: blocked
   blocked_by: []
   human_pending: null

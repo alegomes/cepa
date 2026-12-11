@@ -1,0 +1,46 @@
+schema_version: 2
+card: blocos-de-fila-CS-9
+verdict: proven
+reviewed_at: 2026-12-10T07:00:00-03:00
+base_commit: 7bd42e0b
+head_commit: a5386bba
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-queue (cmd_add: `if block is None and plan.get(\"blocks\")` prints blocks_hint; new blocks_hint(); add help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-feedback (_queue_add: --block passthrough to cepa-queue add and relay loop of the hint; triage --block argparse)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "prose: board-flow/commands/capture.md, common/commands/feedback.md, common/skills/off-mode-capture/SKILL.md", module: common, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "Round 2 at a5386bba (test tightened after round 1 at 71fe6e6d). tests/test_queue_add_blocks_hint.py runs the real cepa-queue and cepa-feedback as subprocesses against a temp git repo; nothing is substituted. Perturbations by sed in a throwaway detached worktree /tmp/proof-CS9b (removed afterwards), each file restored with git checkout between runs. Mutation tool n/a (Python CLI), perturbation only. Round 1 perturbations (22 RED) were not all repeated; a sample was rechecked."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at a5386bba: python3 tests/test_queue_add_blocks_hint.py, test_queue_add_block.py, test_cepa_feedback.py -> 'tudo verde' each"
+        - "RED (was survivor 1): blocks_hint drops the block id column -> 2 FAIL"
+        - "RED (was survivor 2): hint no longer says '`--block <id>` no proprio add' -> 1 FAIL (dica cita --block <id> no proprio add)"
+        - "RED (was survivor 3): capture.md report line 'Block: <pus <KEY> no bloco <X> ...>' deleted -> 1 FAIL"
+        - "RED (was survivor 4): capture.md 'No block matches: leave the card without a block' reworded -> 1 FAIL; 'Don't ask the owner; they veto' reworded -> 1 FAIL"
+        - "RED (was survivor 5): feedback.md 'pass `--block <id>` to `triage`' -> 'pass it' -> 1 FAIL; feedback.md no-match rule reworded -> 1 FAIL"
+        - "RED recheck: condition -> `if False` -> 7 FAIL; blocks_hint drops objective -> 5 FAIL"
+        - "NOT RED (0 FAIL), judged redundant not a gap: capture.md rule-paragraph sentence '\"pus <KEY> no bloco <X>\". No block' reworded; the same pt-BR line is still carried by the report template line (guarded, see RED above) and by SKILL.md. Reported, not gating."
+    l3_note: "all 5 round-1 survivors now turn the test RED. Perturbations were not repeated for the other 17 round-1 RED cases except the two rechecks above."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed hunk named in round 1 as uncovered (id column, add-time --block hint, capture Block: line, capture no-match rule, feedback triage --block) broken in /tmp/proof-CS9b and turned `python3 tests/test_queue_add_blocks_hint.py` RED (1-2 FAIL each, 'FAIL' lines above)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds a --block value that is only compared against the queue's declared blocks (existing validation, covered by CS-6/CS-8) and printing of declared block fields; no new parsing of outside input."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "Round 2: the CLI half (hint, passthrough, relay) and the prose guards are load-bearing; all 5 round-1 survivors now go RED. What remains is the spec's application-altitude half (a whole agent session captures an item off-mode and ends with block: filled plus the 'pus <id> no bloco <X>' line). That is a separate acceptance question, out of scope for perturbation: the prose is only grepped, never obeyed by an agent in a test. Not part of this gate; the verdict is computed from the levels run, all pass."

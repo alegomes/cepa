@@ -1,0 +1,35 @@
+key: blocos-de-fila-CS-4
+status: complete
+diff: 7d5b28e1..1937f944
+criteria:
+  - id: AC1
+    text: >
+      `--block A,B` roda os dois blocos na ordem da fila e para quando os dois
+      acabam. Red test: numa fila com A, B e C, cada um com 1 item pronto,
+      `cepa run fila --block A,B --to-the-end` dispara os itens do A e do B,
+      nessa ordem, e não o do C.
+    altitude: cli
+    surface: >
+      `cepa run fila --block A,B --to-the-end` (via common/bin/cepa-run) e o
+      contrato JSON de `cepa-queue batch --block A,B` (block_reports)
+    test: tests/test_cepa_run_block.py::test_run_two_blocks_runs_a_then_b_and_not_c
+    layer: cli (CLI real em repo git temporario com claude falso)
+    evidence: verified
+    run: >
+      python3 tests/test_cepa_run_block.py -> todos os checks "ok", "all ok"
+      (N>0, dezenas de checks). Relevantes: run sai 0; a1 e b1 done, c1
+      pending; exatamente 2 chamadas ao claude; assuntos dos commits
+      fila:a1 depois fila:b1; paineis "block A is complete" e "block B is
+      complete", sem "Block C"; ledger com bloco_no_fim de A (1/1) e B (1/1).
+      Complementar test_batch_two_blocks_follows_queue_order_not_argument_order:
+      'A,B', 'B,A' e 'A, B' dao lote a1,b1 (ordem da fila), parada
+      end-of-block, block_reports A,B.
+    gap: >
+      Nenhum bloqueante. Nota: o teste de run usa a ordem A,B no argumento
+      (igual a da fila); a ordem fila-vs-argumento so e exercitada no nivel
+      batch, nao no run completo.
+report:
+  summary: >
+    O criterio esta demonstrado no altitude cli: o run real com --block A,B
+    dispara a1 e depois b1, deixa c1 intocado e termina com um painel por
+    bloco. Rodado por mim, verde.
