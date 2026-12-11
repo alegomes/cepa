@@ -1,0 +1,91 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/run-termina-em-done-no-herdr.md (6 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-11
+
+schema_version: 2
+mode: single-track
+queue: run-termina-em-done-no-herdr
+source: docs/spec/run-termina-em-done-no-herdr.md (6 critérios de sucesso; ordem
+  herdada do texto)
+items:
+- id: CS-1
+  title: A run that ends with nothing for the owner stays open in Done until Enter
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    run q` in the terminal, with one item the fake `claude` delivers green and an
+    analysis with nothing pending, prints the final summary with "Run now: nothing",
+    and 3 s later the process is still alive with status `state=done:app=cepa-until`
+    and title `q: finished` as the last ones written; writing a newline to the terminal
+    ends it with exit code 0 within 1 s. Today the process has already exited when
+    the summary is printed.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-2
+  title: A run that ends with something for the owner stays open in "Needs you"
+    until Enter
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: the CS-1
+    run in four variants: (a) an analysis that leaves 1 decision for the owner (the
+    screenshot case); (b) one item the fake `claude` marks `blocked`; (c) three
+    red items with `--max-failures 3`; (d) a run without `--auto-land` whose branch
+    waits to land. In each, 3 s after the summary the process is alive and the last
+    status is `state=blocked:kind=question:app=cepa-until`, with the title `q: finished,
+    waiting for you` and the `msg` holding the command of the "Run now:" line. Today
+    (a), (b), (c) and (d) write `state=done` and exit.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-3
+  title: The hold line says what it waits for
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: in CS-1
+    and CS-2, the last line printed before the wait is `Press Enter to close; the
+    Herdr panel keeps this run until then.` Today there is no such line.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-4
+  title: Enter gives back the run's own exit code
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: in each
+    CS-1 and CS-2 variant, the exit code after Enter is the same as the code of
+    the same run with stdout piped (no hold). Ctrl+D (end of input) during the wait
+    ends it the same way. Today the hold does not exist, so the test fails on the
+    wait.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-5
+  title: Where nobody is looking at a Herdr terminal, or the run was stopped, there
+    is no hold
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: the CS-1
+    run exits right after the summary, without the hold line, in each of: stdout
+    piped; a pseudo-terminal without `HC_TERMINAL_ID`; stdin not a terminal; SIGTERM
+    sent mid-item (last status `state=blocked` with `run stopped by SIGTERM`, as
+    today); SIGINT sent mid-item (last status `state=clear`, as today). Green today;
+    goes red if the hold ignores one of these rules.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-6
+  title: In the real Herdr desktop app, the finished run stays in the Agents panel
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: a run
+    of a one-item queue, started in a terminal opened with `hc run --bg zsh`, ends;
+    `hc get <terminal> --json` reads `status.state` = `done` (or `blocked` for a
+    CS-2 ending) 10 s after the summary, and `null` after `hc keys <terminal> enter`.
+    Today it reads `null` about 1 s after the summary (measured 2026-12-11 with
+    a program that writes `done` and exits).'
+  status: pending
+  blocked_by: []
+  human_pending: null
