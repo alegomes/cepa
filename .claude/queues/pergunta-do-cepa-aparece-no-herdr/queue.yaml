@@ -1,0 +1,113 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/pergunta-do-cepa-aparece-no-herdr.md (9 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-11
+
+schema_version: 2
+mode: single-track
+queue: pergunta-do-cepa-aparece-no-herdr
+source: docs/spec/pergunta-do-cepa-aparece-no-herdr.md (9 critérios de sucesso;
+  ordem herdada do texto)
+items:
+- id: CS-1
+  title: An interactive turn that ends with a "Decisões e próximos passos" section
+    with numbered items leaves the session under "Needs you"
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: an interactive
+    Claude Code session in the terminal ends a turn whose last message has `###
+    Decisões e próximos passos` followed by `1. Mato X? Recomendo sim…`; after the
+    turn ends, `hc get` reports `state=blocked` with the first question in `msg`.
+    Today it reports `done`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-2
+  title: An interactive turn whose last line ends in "?" leaves the session under
+    "Needs you"
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: same
+    as CS-1 with a last message whose last non-empty line is `Topo essa regra?`
+    and no "Decisões" section; `hc get` reports `state=blocked`. Today it reports
+    `done`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-3
+  title: A turn without a pending question keeps Claude Code's own "Done"
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: a turn
+    ending with `### Decisões e próximos passos` followed by `Nada pendente.`, and
+    a turn with no question at all, both end with `hc get` reporting `done` and
+    no OSC 7501 written by the hook. Passes today; goes red if the hook marks every
+    end of turn.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-4
+  title: The owner's answer takes the session out of "Needs you"
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: after
+    CS-1, the owner sends the next prompt and `hc get` reports `state=working`.
+    Looking at the tab without answering keeps `blocked`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-5
+  title: The end of a turn of a `claude -p` child of a run writes nothing
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: the hook
+    run with the final message of CS-1 and `CEPA_RUN` set (or stdin not a terminal,
+    or no `HC_TERMINAL_ID`) writes no OSC 7501 byte. Passes today (the hook does
+    not exist); goes red if the hook fires inside a run and puts the run''s row
+    under "Needs you".'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-6
+  title: The launch questions of `cepa run` put the run under "Needs you"
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    run <queue>` in the terminal, with a preference to ask, a pending item asked
+    at launch and the automatic-land pre-authorization, writes `state=blocked:kind=question:app=cepa-until`
+    before each of the three prompts, and `state=working` once the last answer is
+    in and the run starts. Today none of the three prompts is preceded by OSC 7501.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-7
+  title: The questions that already report keep reporting
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: the existing
+    tests stay green: `cepa run decide` (`tests/test_cepa_until_decide.py`, `state=blocked:kind=question`
+    per question) and the end-of-run question of an armed run (`tests/test_cepa_until.py:1881`).
+    A guard, green today.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-8
+  title: Where nobody looks at a Herdr terminal, the launch questions write nothing
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: the CS-6
+    launch with stdout piped, and in a pseudo-terminal without `HC_TERMINAL_ID`,
+    has no OSC 7501 in its output. Green today; goes red if the launch reporting
+    ignores the tty rule.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-9
+  title: A question wins over a background shell still running
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: a turn
+    that ends with the CS-1 message while a `run_in_background` shell is still alive
+    ends with `hc get` reporting `state=blocked`, not `working` with `1 shell still
+    running`. Today it reports `working`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
