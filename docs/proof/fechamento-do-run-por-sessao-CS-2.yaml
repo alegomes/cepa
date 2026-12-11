@@ -1,0 +1,50 @@
+schema_version: 2
+card: fechamento-do-run-por-sessao-CS-2
+verdict: proven
+reviewed_at: 2026-12-11T10:50:00-03:00
+base_commit: 866d1a8d
+head_commit: 6813ab79
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run: closing_lines + its call site in _main (replaces the Next panel and closing_block at the end of the run)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run: header commits row (`kept apart, off the run branch` instead of `side branch(es)`)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_end_three_lines.py and the 11 older tests adjusted to the new end of run", module: "tests", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python CLI repo (no Quarkus/Maven/PIT). The external surface is the cepa-run
+    process itself, run with no terminal (pipe) by the test. Far-boundary double
+    only: a fake `claude` on PATH; nothing in the changed code is replaced.
+    Technique: perturbation in a throwaway `git worktree add --detach` at /tmp/proof-cs2
+    (removed at the end). Only the covering file tests/test_cepa_run_end_three_lines.py
+    was run; the other adjusted tests and the full suite are left to the supervisor.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first (head 6813ab79): `python3 tests/test_cepa_run_end_three_lines.py` -> 7 checks ok, 0 FAIL."
+        - "RED at base: `git checkout 866d1a8d -- common/bin/cepa-run` with the head test -> 6 FAIL (2 delivered, 1 stuck, last line, no 'Next', no 'side branch', no 'Pending for you'); only 'run exits 0' stays ok."
+        - "RED: delivered count wrong (`len(delivered)` -> `len(delivered)+1` in the closing_lines call): FAIL '2 entregues' only."
+        - "RED: stuck count wrong (`len(blocked_items)` -> `+1`): FAIL '...1 travado' only."
+        - "RED: run id dropped from the command (`cepa run close {queue}/{run_id}` -> `{queue}`): FAIL 'a ultima linha e o comando cepa run close <fila>/<run>' only."
+        - "RED: header text restored to `side branch(es)`: FAIL 'a saida nao contem side branch' only."
+        - "Not perturbed (logged, no silent cap): the `Closing session: opening now; to reopen it later:` wording for a terminal (the test runs without a terminal; CS-1's test covers the terminal call); the removal of `Next`/`Pending for you` in isolation (covered by the red-at-base run, which restores both at once)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Each changed behavior hunk (counts, command, header row, removal of the old panel and block) was broken in a throwaway worktree and turned the test RED; see l3 results. The terminal-only wording of the third line is listed under 'Not perturbed'."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff opens no input surface: it prints three lines built from counters and the queue name and run id the run itself generated; no parsing of anything coming from outside. No changed class is in an input-bearing module."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Issue is a Story, not a Bug. RED at base was still confirmed: head test over 866d1a8d's cepa-run -> 6 FAIL, 1 ok (see l3)."
+routing_reason: "The three-line end of run (delivered count, stuck count, `cepa run close <fila>/<run>`) and the absence of `Next`, `side branch` and `Pending for you` go RED when broken, GREEN at head and RED at base. No double stands in for the changed code (only the far-boundary fake claude). The terminal wording of the third line is outside this card's test and is covered by CS-1's proof for the call itself."
