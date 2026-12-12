@@ -1,0 +1,31 @@
+2026-12-12T11:00:05-0300  claude 2.1.346 (Claude Code)  tree 8f9b8470
+== round cs1-hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637/common
+   terminal: {"address":"t52","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-8rvih1ok","name":"cs-e2e-cs1-hook-90680","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.13s ('working', 'claude-code', None, None)
+   +  3.94s ('done', 'claude-code', None, None)
+   +  4.16s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')
+   final at +19.3s: ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')
+== round cs1-control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project
+   terminal: {"address":"t53","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-vwtrnafy","name":"cs-e2e-cs1-control-90680","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.11s ('working', 'claude-code', None, None)
+   +  3.27s ('done', 'claude-code', None, None)
+   final at +18.3s: ('done', 'claude-code', None, None)
+== round cs3-nada: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637/common
+   terminal: {"address":"t54","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-59qrvejr","name":"cs-e2e-cs3-nada-90680","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.13s ('working', 'claude-code', None, None)
+   +  3.47s ('done', 'claude-code', None, None)
+   final at +18.5s: ('done', 'claude-code', None, None)
+== round cs3-plain: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637/common
+   terminal: {"address":"t55","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-e5s_yzxv","name":"cs-e2e-cs3-plain-90680","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.12s ('working', 'claude-code', None, None)
+   +  3.02s ('done', 'claude-code', None, None)
+   final at +18.1s: ('done', 'claude-code', None, None)
+
+ok  cs1 hook round: blocked, app claude-code, msg is the expected question, held
+ok  cs1 control round: done, never blocked
+ok  cs3-nada round: working, then done (app claude-code), held, never blocked; the cs1 hook round was live
+ok  cs3-plain round: working, then done (app claude-code), held, never blocked; the cs1 hook round was live
