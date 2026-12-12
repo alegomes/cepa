@@ -28,6 +28,18 @@ items:
   status: pending
   blocked_by: []
   human_pending: null
+  evidence: 'Resposta do dono em 2026-12-12: sim: Does this exist now?. Rota humana
+    fechada pelo dono: A prova deste item exige o aplicativo Herdr de mesa aberto
+    na sua máquina durante a rodada, porque a especificação diz que o teste que
+    vale é uma sessão interativa de verdade do Claude Code num terminal do Herdr,
+    e não só um teste automático com terminal simulado.. Pergunta respondida: Does
+    this exist now? O que cada opção prometia: se sim, o item volta para a fila
+    e o próximo run tenta de novo; se não, o item continua esperando essa condição.
+    O dono escolheu o "sim". Evidência anterior: Pre-read at launch found a missing
+    pre-condition: A prova deste item exige o aplicativo Herdr de mesa aberto na
+    sua máquina durante a rodada, porque a especificação diz que o teste que vale
+    é uma sessão interativa de verdade do Claude Code num terminal do Herdr, e não
+    só um teste automático com terminal simulado.'
 - id: CS-2
   title: An interactive turn whose last line ends in "?" leaves the session under
     "Needs you"
