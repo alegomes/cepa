@@ -1,0 +1,54 @@
+schema_version: 2
+card: fechamento-do-run-por-sessao-CS-1
+verdict: proven
+reviewed_at: 2026-12-11T07:15:00-03:00
+base_commit: 5f60c7ba
+head_commit: 7f676791  # cherry-pick of b2400001 (side branch until/2026-12-11-0643-vermelho-CS-1); `git diff b2400001 7f676791` is empty
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run: CLOSING_DENIED + closing_session_command + open_closing_session", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run: call site in _main (`if interactive_run: open_closing_session(...)`)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_close_session.py", module: "tests", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python CLI repo (no Quarkus/Maven/PIT). The external surface is the cepa-run
+    process itself, run in a pty by the test. Far-boundary double only: a fake
+    `claude` on PATH records its argv (the real cepa-run code builds and launches
+    the command; nothing in the changed code is replaced). Whether
+    --disallowedTools holds under --dangerously-skip-permissions was checked once
+    with a real claude by the author (not re-proven here; the test proves the call).
+    Technique: perturbation in a throwaway `git worktree add --detach` under /tmp,
+    restored with git after each run, worktree removed at the end.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first (HEAD b2400001): `python3 tests/test_cepa_run_close_session.py` -> 11 checks ok, 0 FAIL (3 tests: terminal, terminal --with-permissions, no terminal)."
+        - "RED: call dropped (`open_closing_session(...)` -> `pass`): FAIL 'o fim do run no terminal chama o claude da sessao uma vez' (only the -p queue-run call recorded)."
+        - "RED: guard removed (`if interactive_run:` -> `if True:`): FAIL 'CS-1 sem terminal: nenhuma chamada da sessao'; the terminal checks stay ok, as expected."
+        - "RED: CLOSING_DENIED without `Bash(git push:*)` (tuple kept, trailing comma): FAIL '...negando git push'; 'negando cepa run land' stays ok."
+        - "RED: CLOSING_DENIED without `Bash(cepa run land:*)`: FAIL '...negando cepa run land'; 'negando git push' stays ok."
+        - "RED: `-p` added to the command: FAIL '...sem -p (interativo)'."
+        - "RED: permission flag inverted (`if not permissions:` -> `if permissions:`): FAIL '...no modo de permissao do run' and 'CS-1 permissoes: ...sem --dangerously-skip-permissions'."
+        - "RED: run id dropped from the prompt (`/common:run-close {queue}/{run_id}` -> `{queue}`): FAIL '...com /common:run-close <fila>/<run>'."
+        - "Not perturbed (logged, no silent cap): the `queue` half of the prompt on its own (the test asserts the full string `/common:run-close fila/<run>`, so a change to it is covered by the same assertion, but it was not broken in isolation); the cwd choice (tree vs repo) and the OSError branch of open_closing_session, which no test asserts."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every behavior hunk of the diff (denials, no -p, prompt, permission flag, terminal guard, the call) was broken in a throwaway worktree and turned the test RED; see l3 results. The cwd selection and OSError branch are not behavior the card claims to prove; listed under 'Not perturbed' above."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff opens no input surface: it launches a child process with argv built from the queue name and run id the run itself generated, and adds no parsing of anything coming from outside. No changed class is in an input-bearing module."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Issue is a feature, not a Bug. RED at base was still confirmed: HEAD test file over 5f60c7ba's cepa-run (`git checkout 5f60c7ba -- common/bin/cepa-run`, 42 lines removed) -> FAIL 'o fim do run no terminal chama o claude da sessao uma vez', FAIL 'permissoes: a sessao abre', FAIL 'permissoes: sem --dangerously-skip-permissions'; the no-terminal checks stay ok (correct, base never opens it)."
+routing_reason: "Every changed behavior of the closing session (call at end of a terminal run, no call without a terminal, both denials, no -p, run-close prompt with queue/run, permission mode and --with-permissions) goes RED when broken, GREEN at head, and RED at base. No double stands in for the changed code (only the far-boundary fake claude). The real-claude check that the denial holds under --dangerously-skip-permissions is the author's one-off, outside this proof."

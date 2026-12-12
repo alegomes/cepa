@@ -2673,6 +2673,172 @@ def analyze_run(repo, tree, ledger, permissions):
     return destination, None
 
 
+# The two commands the closing session may not run (Q11 of
+# docs/spec/fechamento-do-run-por-sessao.md): taking the run to `main` is the
+# owner's yes, which they give by typing `! cepa run land <queue>/<run> --yes`
+# themselves. Checked with a real `claude` on 2026-12-11: the denial holds under
+# `--dangerously-skip-permissions` (the push was refused, the remote stayed empty).
+CLOSING_DENIED = ("Bash(git push:*)", "Bash(cepa run land:*)")
+LAND_DENIED = "Bash(cepa run land:*)"
+
+
+def closing_denied(auto_land=False):
+    """The tools the closing session may not run. CS-5: a run started with
+    `--auto-land` already has the owner's yes to land (Q2 of the spec), so its
+    session may run `cepa run land`; `git push` stays denied either way."""
+    return tuple(t for t in CLOSING_DENIED
+                 if not (auto_land and t == LAND_DENIED))
+
+
+def closing_session_command(queue, run_id, permissions, auto_land=False):
+    """The interactive `claude` that closes the run: no `-p`, the skill
+    `/common:run-close <queue>/<run>` as the first prompt, the run's permission
+    mode (`--dangerously-skip-permissions` unless `--with-permissions`) and the
+    denials of `closing_denied`."""
+    cmd = ["claude", f"/common:run-close {queue}/{run_id}",
+           "--disallowedTools", *closing_denied(auto_land)]
+    if not permissions:
+        cmd.append("--dangerously-skip-permissions")
+    return cmd
+
+
+def open_closing_session(repo, tree, queue, run_id, permissions, auto_land=False):
+    """CS-1: at the end of a run on a terminal, hands the terminal to the closing
+    session, which resolves what it can and waits for the owner with no deadline.
+    Runs in the run's worktree (where its commits go) or, once it is gone, in
+    the clone. `auto_land` (CS-5): the run was started with `--auto-land`, and
+    the session may land it. Returns the session's exit code, or None when it
+    did not launch."""
+    cmd = closing_session_command(queue, run_id, permissions, auto_land)
+    cwd = tree if tree and Path(tree).exists() else repo
+    denied = ("git push is denied to it; the run was started with --auto-land, "
+              "so it may run cepa run land" if auto_land
+              else "git push and cepa run land are denied to it")
+    print(f"\n   closing session: opening `claude \"/common:run-close "
+          f"{queue}/{run_id}\"` ({denied})\n")
+    sys.stdout.flush()
+    try:
+        return subprocess.run(cmd, cwd=str(cwd)).returncode
+    except OSError as e:
+        print(f"   closing session: did not launch ({e})")
+        return None
+
+
+# The run states in which the run itself is over: its branch went to the
+# destination or was thrown away. Any other state (`esperando-dono`, `encerrado`,
+# `interrompido`, ...) still has something for the closing session.
+RUN_OVER = ("aterrissado", "descartado")
+
+
+def close_pending(repo, queue, run_id, item_states):
+    """CS-3: what keeps a run open for the closing session, as short reasons;
+    empty means nothing is pending. The run not landed nor discarded, a "Left
+    with you" entry, or an item of the run that the queue still holds for the
+    owner NOW (stuck, a human route, a delivered item's leftover task): the
+    queue's state today, not the run's at its end, so an item resolved after
+    the run no longer counts. A queue that cannot be read counts as pending:
+    opening a session for nothing costs less than hiding a stuck item."""
+    reasons = []
+    estado = item_states.get("estado")
+    if estado not in RUN_OVER:
+        reasons.append(f"the run is `{estado}`")
+    stays = item_states.get("fica_com_voce") or []
+    if stays:
+        reasons.append(f"{len(stays)} item(s) left with you")
+    ids = {str(i.get("id")) for i in item_states.get("itens") or []
+           if isinstance(i, dict)}
+    if is_all_run(repo, queue):
+        held = owner_deferred(repo, queue, run_id, quiet=True)
+    else:
+        data, error = query_queue(queue, repo)
+        if error:
+            reasons.append(f"could not read the queue ({error})")
+            return reasons
+        held = ((data or {}).get("deferred") or []) + delivered_leftovers(queue, repo)
+    open_ids = sorted({str(ad.get("id")) for ad in held
+                       if str(ad.get("id")) in ids})
+    if open_ids:
+        reasons.append("still open in the queue: " + ", ".join(open_ids))
+    return reasons
+
+
+def close_parser():
+    ap = _clihelp.Parser(
+        prog="cepa run close",
+        summary=_sub_summary("close"),
+        description=(
+            "Opens the closing session of a run: an interactive\n"
+            "`claude \"/common:run-close <queue>/<run>\"` in the run worktree (in the\n"
+            "clone once the worktree is gone), the same session the end of a run\n"
+            "opens on a terminal. `git push` and `cepa run land` are denied to it:\n"
+            "taking the run to main is your yes, typed as\n"
+            "`! cepa run land <queue>/<run> --yes` inside the session. A run\n"
+            "started with --auto-land already has that yes: its session may run\n"
+            "`cepa run land`, and only `git push` stays denied.\n"
+            "Use it after a run that ended without a terminal, to reopen the\n"
+            "session, or for an older run.\n"
+            "\n"
+            "When nothing is pending (the run landed or was discarded, nothing was\n"
+            "left with you and no item of the run is still open in the queue) it\n"
+            "says so and opens no session."),
+        examples=[
+            ("cepa run close wego/2026-11-03-2210", "open the closing session"),
+            ("cepa run close wego/2026-11-03-2210 --with-permissions",
+             "the same, asking before each command"),
+        ],
+        exit_codes=[
+            (0, "nothing pending, or the session ended normally"),
+            (1, "the session could not be launched (`claude` missing)"),
+            (2, "invalid usage, target not <queue>/<run>, or no such run"),
+        ],
+        see_also=["cepa run decide: the run's questions, one at a time, without a session",
+                  "cepa run land: lands a waiting run"])
+    ap.add_argument("target", metavar="QUEUE/RUN",
+                    help="the run to close, as the end of the run prints it")
+    ap.add_argument("--repo", default=".", metavar="DIR",
+                    help="repository root (default: the current directory)")
+    ap.add_argument("--with-permissions", "--com-permissoes", dest="with_permissions",
+                    action="store_true",
+                    help="the session asks before each command (by default it runs "
+                         "with --dangerously-skip-permissions, like the run)")
+    return ap
+
+
+def cmd_close(argv):
+    """`cepa run close <queue>/<run>` (CS-3 of fechamento-do-run-por-sessao): the
+    closing session of CS-1, opened by hand. Refuses a run that does not exist and
+    opens nothing when nothing is pending."""
+    a = close_parser().parse_args(argv)
+    if "/" not in a.target:
+        print("cepa run close: the target is <queue>/<run> (e.g. "
+              "cepa/2026-09-28-2137)", file=sys.stderr)
+        return 2
+    queue, run_id = a.target.split("/", 1)
+    repo = main_root(Path(a.repo).resolve())
+    path = until_dir(repo, queue) / f"{run_id}.estado.json"
+    if not path.exists():
+        print(f"cepa run close: there is no run {queue}/{run_id} "
+              f"(no {short_path(path, repo)})", file=sys.stderr)
+        return 2
+    try:
+        item_states = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"cepa run close: could not read the state of run {queue}/{run_id} "
+              f"({e})", file=sys.stderr)
+        return 2
+    reasons = close_pending(repo, queue, run_id, item_states)
+    if not reasons:
+        print(f"run {queue}/{run_id}: nothing pending (landed or discarded, "
+              "nothing left with you, no item open in the queue); no session opened")
+        return 0
+    print(f"run {queue}/{run_id}: " + "; ".join(reasons))
+    tree = item_states.get("arvore")
+    rc = open_closing_session(repo, Path(tree) if tree else None, queue, run_id,
+                              a.with_permissions,
+                              auto_land=state_auto_land(item_states))
+    return 1 if rc is None else rc
+
+
 # ── the loop ────────────────────────────────────────────────────────────────
 
 # ── aterrissar: the owner takes the night branch to the clone's branch ──────
@@ -2689,6 +2855,8 @@ SUBCOMMANDS = [
                    "build and push"),
     ("close-dead", "runs the missing full build of a run whose supervisor "
                     "died and leaves it ready to land"),
+    ("close", "opens the closing session of a run (`claude \"/common:run-close "
+              "<queue>/<run>\"`), unless nothing is pending"),
     ("digest", "the mechanical summary of a finished run, from its <run>.jsonl"),
 ]
 
@@ -6218,6 +6386,24 @@ def owner_count_text(review, owner_n):
     return None, False
 
 
+def closing_lines(queue, run_id, delivered, stuck, session_now, weekly=False):
+    """CS-2 of docs/spec/fechamento-do-run-por-sessao.md: the end of the run in
+    three lines. Delivered items, stuck items and the closing session: opening
+    now (with a terminal) or the command that opens it later. A run that hit
+    the weekly cap (CS-4) never opens it now: the line says why and ends with
+    the command to run once the cap resets."""
+    if weekly:
+        lead = ("Closing session: not opened, the account hit the weekly usage "
+                "cap; once it resets: ")
+    elif session_now:
+        lead = "Closing session: opening now; to reopen it later: "
+    else:
+        lead = "Closing session: "
+    return [f"Delivered: {delivered} item(s)",
+            f"Stuck: {stuck} item(s)",
+            lead + f"cepa run close {queue}/{run_id}"]
+
+
 def closing_block(queue, run_id, all_queues, start_branch, commits, delivered,
                   stuck, no_progress, side_saved, side_total, review, review_why, owner_count,
                   land_pending, red_ids, repo, landed=None):
@@ -8505,6 +8691,8 @@ def _main(argv=None):
         return cmd_close_dead(argv[1:])
     if argv and argv[0] in ("decide", "decidir"):
         return cmd_decide(argv[1:])
+    if argv and argv[0] in ("close", "fechar"):
+        return cmd_close(argv[1:])
     ap = _clihelp.Parser(
         prog="cepa run",
         usage="cepa run <queue> (--for DURATION | --until HH:MM | --to-the-end) [options]\n"
@@ -10780,8 +10968,8 @@ def _main(argv=None):
                            True)])
     head_rows.append([("cinza", "commits: "), (None, (
         f"{commits} on the run branch"
-        + (f" · {side_total} on "
-           f"{len(side_saved)} side branch(es)" if side_saved else "")), True)])
+        + (f" · {side_total} kept apart, off the run branch"
+           if side_saved else "")), True)])
     head_rows.append(branch_row)
     for h in inheritance:
         head_rows.append([("cinza", f"inherited at the start: `{h['branch']}`; "
@@ -10950,49 +11138,33 @@ def _main(argv=None):
             except Exception as e:  # noqa: BLE001
                 print(f"\n   not merged: the automatic merge failed ({e}). "
                       f"To merge by hand: cepa-run land {a.queue}/{run_id}")
-        # CS-6: the "Next" panel is worked out BEFORE the records' commit: that
-        # commit moves the clone's branch, and the merge's "is it clean?" asks
-        # whether the branch still fast-forwards from where the run started. It is
-        # printed after, as the last thing on the screen. Only now is it known
-        # whether the merge is still pending (`--auto-land` may have done it),
-        # what the questions left open and where the analysis went.
-        try:
-            left_over = json.loads(state_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            left_over = {}
-        next_panel = next_rows(repo, a.queue, run_id, left_over, ledger,
-                               owner_report, left=window_left(),
-                               review=review)
         # The run's last step (CS-1), after the end questions (which write answers
         # into the queue through `cepa-queue answer`) and after the `.review.md`:
         # committing earlier would leave the queue dirty again.
         commit_run_end()
-        report_panel("Next", next_panel, wrap=True)
         entries = [("record", short_path(ledger, repo)), ("log", short_path(log, repo))]
         if review:
             entries.append(("analysis", short_path(review, repo)))
         print(SCREEN.c("cinza", "\n   " + paths_line(entries, panel_room())))
-        if a.no_analysis:
-            why_missing = "was not asked for (--no-analysis)"
-        elif items == 0:
-            why_missing = "was not run (nothing was executed)"
-        elif analysis_failure[0]:
-            why_missing = analysis_failure[0]
-        else:
-            why_missing = None
-        owner_n = len(owner_questions((owner_report or {}).get("deferred")))
+        # CS-2 (fechamento-do-run-por-sessao): the "Next" panel and the
+        # three-part closing block (merge, side branches, pending, one command)
+        # gave way to three lines; the closing session resolves what they
+        # listed, and `cepa run close` opens it later.
+        # CS-4 (fechamento-do-run-por-sessao): a run that stopped on the weekly
+        # cap opens no session, terminal or not: with the cap hit the session
+        # would have nothing to work with. The last line is the command that
+        # opens it once the cap resets.
+        weekly = end_reason == "limite-semanal"
         print()
-        for line in closing_block(
-                a.queue, run_id, a.all_queues, start_branch, commits,
-                len(delivered), len(blocked_items), len(failed), side_saved,
-                side_total, review, why_missing, owner_n, bool(pending_action(left_over)),
-                sorted({r_[1] for r_ in red_causes}), repo,
-                landed=(next((x.get("destino") or "the clone's branch"
-                              for x in left_over.get("acoes") or []
-                              if isinstance(x, dict) and x.get("id") == "aterrissar"),
-                             "the clone's branch")
-                        if left_over.get("estado") == "aterrissado" else None)):
+        for line in closing_lines(a.queue, run_id, len(delivered),
+                                  len(blocked_items), interactive_run, weekly):
             print(line)
+        # CS-1 (fechamento-do-run-por-sessao): with a terminal, the end of the
+        # run is the closing session, after everything above is printed and
+        # the records are committed.
+        if interactive_run and not weekly:
+            open_closing_session(repo, tree, a.queue, run_id, a.with_permissions,
+                                 auto_land=bool(a.auto_land))
         return result
 
     # The analysis spends quota: stopping on the quota and then analyzing hits the

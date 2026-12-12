@@ -1,0 +1,51 @@
+schema_version: 2
+card: fechamento-do-run-por-sessao-CS-5
+verdict: proven
+reviewed_at: 2026-12-11T14:40:00-03:00
+base_commit: de5945d1
+head_commit: a535c08f
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run: closing_denied(auto_land) (drops `Bash(cepa run land:*)` when auto_land, keeps `Bash(git push:*)`)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run: _main end-of-run call `open_closing_session(..., auto_land=bool(a.auto_land))` and the notice text", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run: cmd_close call `open_closing_session(..., auto_land=state_auto_land(item_states))`", module: "common-bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python CLI repo (no Quarkus/Maven/PIT). External surface: the real cepa-run process (pty for the
+    end-of-run path, subprocess for `cepa run close`); only `claude` is faked on PATH (far boundary).
+    Perturbations in a throwaway `git worktree add --detach /tmp/cs5-proof a535c08f`, restored with
+    `git checkout` after each, worktree removed at the end. The two test files were run whole
+    (the inline single-function runner is denied by the path-lock for this agent); the full suite
+    (tests/run-all.sh) was not run, it is the supervisor's. docs/cepa-until.md and the `close --help`
+    text changed too (docs only, nothing to perturb).
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first (head a535c08f): tests/test_cepa_run_close_command.py CS-5 -> 4 ok; tests/test_cepa_run_close_session.py CS-5 -> 4 ok; no FAIL line."
+        - "RED: closing_denied `if not (auto_land and t == LAND_DENIED)` -> `if not (False and ...)` (land always denied) -> close_command 1 FAIL ('sem negar cepa run land'), close_session 1 FAIL (same check)."
+        - "RED: _main end-of-run `auto_land=bool(a.auto_land)` -> `auto_land=False` -> close_session 2 FAIL ('sem negar cepa run land', 'aviso nao diz que land esta negado')."
+        - "RED: cmd_close `auto_land=state_auto_land(item_states)` -> `auto_land=False` -> close_command 1 FAIL ('sem negar cepa run land')."
+        - "RED: closing_denied filter `if not (auto_land)` (auto_land drops git push too) -> close_command 1 FAIL + close_session 1 FAIL ('negando git push')."
+        - "RED: notice text for auto_land changed back to 'git push and cepa run land are denied to it' -> close_session 1 FAIL ('aviso nao diz que cepa run land esta negado')."
+        - "Negative control inside the test: auto_land false in state -> close still denies land (check 'com auto_land falso, nega cepa run land' ok at head)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior hunk (closing_denied filter, end-of-run argument, cmd_close argument, git push kept, notice text) was broken and turned a covering test red (list above)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff changes only which tools the closing session is denied and the notice printed; it adds no argument, file or network input parsed from outside (auto_land is read from the run's own state file, already read before) and touches no input-bearing module."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Issue is a Story, not a Bug."
+routing_reason: "Every changed behavior of CS-5 (a run started with --auto-land opens a closing session that may run `cepa run land` while `git push` stays denied, at end of run and via `cepa run close`, with the matching notice) goes red when broken, against the real cepa-run process with only `claude` faked at the boundary. PROVEN."

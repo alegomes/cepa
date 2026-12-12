@@ -106,9 +106,10 @@ def test_subprocess_runs_on_the_night_branch_and_the_clone_stays_put():
         check("a branch da noite tem os 2 commits",
               git(root, "rev-list", "--count", f"{start['base']}..{branch}")
               == "2", p.stdout[-600:])
-        check("o resumo diz como aterrissar",
-              f"cepa run land fila/{branch.split('/', 1)[1]}"
-              in p.stdout, p.stdout[-600:])
+        check("o fim diz como abrir a sessão de fechamento, onde se aterrissa (CS-2)",
+              p.stdout.rstrip().splitlines()[-1].strip()
+              == f"Closing session: cepa run close fila/{branch.split('/', 1)[1]}",
+              p.stdout[-600:])
 
 
 def test_red_build_takes_the_item_off_the_branch_without_losing_the_commits():
@@ -874,13 +875,11 @@ def test_2_run_state_running_then_waiting_owner_before_the_analysis():
         check("o travado vai para 'fica com você' com o motivo",
               any(f.get("id") == "a2" and "Keycloak" in (f.get("texto") or "")
                   for f in stays), str(stays))
-        check("o terminal imprime a ação numerada",
-              "1. merge into `main`" in p.stdout, p.stdout[-900:])
-        check("...e o painel Next, com o merge primeiro e a pergunta do a2 depois",
-              "── Next" in p.stdout
-              and re.search(r"1\. merge into `main`.*\n(.*\n)*?\s*2\. 1 owner "
-                            r"question\(s\): a2", p.stdout.split("── Next")[-1]),
-              p.stdout[-900:])
+        check("o terminal não imprime mais a ação numerada nem o painel Next (CS-2): "
+              "o fim são três linhas",
+              "1. merge into `main`" not in p.stdout and "── Next" not in p.stdout
+              and [l.strip() for l in p.stdout.splitlines() if l.strip()][-1]
+              .startswith("Closing session: cepa run close fila/"), p.stdout[-900:])
         check("o resumo não sugere o /common:worktree-merge",
               "worktree-merge" not in p.stdout, p.stdout[-900:])
 

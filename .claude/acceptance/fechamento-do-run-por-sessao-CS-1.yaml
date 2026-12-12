@@ -1,0 +1,18 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-1
+status: complete
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "o fim do run com terminal abre o `claude` interativo com `/common:run-close <fila>/<run>` e as negações de push e land"
+    altitude: cli
+    surface: "common/bin/cepa-until (-> cepa-run) numa pseudo-terminal: argv entregue ao claude no fim do run"
+    demonstrated_by:
+      test: "tests/test_cepa_run_close_session.py::test_run_on_a_terminal_opens_the_closing_session_with_both_denials (e test_run_with_permissions_..., test_run_without_a_terminal_...)"
+      layer: "CLI real em pty (on_tty) com fake claude no PATH gravando argv; assere 1 chamada, sem -p/--print, /common:run-close fila/<run>, --disallowedTools com Bash(git push:*) e Bash(cepa run land:*), modo de permissao do run, exit 0; sem terminal nao abre"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_run_close_session.py -> 11 linhas 'ok', nenhuma FAIL, rc=0 (N=11 checagens executadas em 3 testes)
+        Evidencia extra do orquestrador (nao reexecutada por mim): claude real com --disallowedTools sob --dangerously-skip-permissions recusou push e land.
+    verdict: complete
+    gap: null

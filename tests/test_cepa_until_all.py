@@ -914,8 +914,9 @@ def test_target_all_run_reads_the_state_of_the_all_folder():
             return
         run_id = states[0].name.replace(".estado.json", "")
         target = f"all/{run_id}"
-        check("o relatório do run manda rodar `land all/<run>`",
-              f"cepa run land {target}" in p.stdout, p.stdout[-1500:])
+        check("o fim do run manda abrir a sessão de fechamento com `close all/<run>`",
+              p.stdout.rstrip().splitlines()[-1].strip()
+              == f"Closing session: cepa run close {target}", p.stdout[-1500:])
         for sub in ("land", "decide", "close-dead"):
             r = _target_command(tmp, root, sub, target)
             check(f"`{sub} {target}` lê o estado do run",
@@ -1039,13 +1040,12 @@ def test_cs6_decide_all_run_lists_what_every_queue_holds_for_the_owner():
               and run_id is not None, p.stderr[-500:])
         if run_id is None:
             return
-        nxt = p.stdout.split("── Next", 1)[-1]
-        check("o fim do run --all lista o que espera o dono, por fila",
-              "── Next" in p.stdout and "2 owner question(s): a/x1, b/x1" in nxt
-              and "a/x1: Fecho o card da fila a?" in nxt
-              and "b/x1: Fecho o card da fila b?" in nxt
-              and "merge into" in nxt
-              and f"cepa run decide all/{run_id}" in nxt, p.stdout[-1500:])
+        last = [l.strip() for l in p.stdout.splitlines() if l.strip()][-3:]
+        check("o fim do run --all é de três linhas, com o comando de fechar o run all/<run>",
+              len(last) == 3 and last[0].startswith("Delivered: ")
+              and last[1] == "Stuck: 0 item(s)"
+              and last[2] == f"Closing session: cepa run close all/{run_id}"
+              and "── Next" not in p.stdout, "\n".join(last))
         r = _target_command(tmp, root, "decide", f"all/{run_id}")
         out = r.stdout + r.stderr
         check("`decide all/<run>` sai com 0", r.returncode == 0, out[-600:])
@@ -1182,15 +1182,15 @@ def test_cs6_all_run_on_a_terminal_only_lists_at_the_end_and_never_asks():
               rc == 0 and "on_tty: no answer" not in plain, plain[-1500:])
         check("...termina logo, sem esperar o dono (<15 s de espera)",
               took < 40, f"{took:.0f}s")
-        # CS-6: the end of the run names the owner items in the "Next" panel (ids
-        # and the `decide` command); the question text is `decide`'s to show.
-        check("...lista o item da fila a no painel Next",
-              "Next" in plain and "owner question(s): a/x1" in plain
-              and "Fecho o card da fila a?" in plain, plain[-1500:])
+        # CS-2 (fechamento-do-run-por-sessao): the end of the run is three lines;
+        # what waits for the owner is the closing session's to list, not a panel.
         run_id = _all_run_id(root)
-        check("...e manda voltar com `decide all/<run>`",
-              run_id is not None and f"cepa run decide all/{run_id}" in plain,
-              plain[-1500:])
+        check("...o fim é de três linhas, sem painel Next",
+              "── Next" not in plain and "Delivered: " in plain
+              and "Stuck: " in plain, plain[-1500:])
+        check("...e manda reabrir a sessão de fechamento com `close all/<run>`",
+              run_id is not None and "Closing session: opening now; to reopen it "
+              f"later: cepa run close all/{run_id}" in plain, plain[-1500:])
         check("...sem abrir o painel de perguntas",
               "[w] I write the answer" not in plain
               and "Land now?" not in plain and "nobody answered" not in plain,

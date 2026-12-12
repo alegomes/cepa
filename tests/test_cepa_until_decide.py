@@ -419,7 +419,8 @@ def test_run_on_an_hc_terminal_that_nobody_answers_ends_in_needs_you():
         message = "fila: finished, questions wait for you"
         state, title = _last_hc(out)
         check("run hc sem resposta: sai 0 e a pergunta expirou",
-              rc == 0 and "cepa run decide fila/" in out, out[-800:])
+              rc == 0 and "nobody answered" in out
+              and "cepa run close fila/" in out, out[-800:])
         check("run hc sem resposta: termina em blocked kind=question",
               state == "state=blocked:kind=question:app=cepa-until:msg="
               + base64.b64encode(message.encode()).decode(), repr(state))
@@ -785,18 +786,26 @@ BLOCKS_WITH_QUESTION = (
     "    marca(ident, status='done')\n")
 
 
-def test_run_without_terminal_lists_the_pending_and_the_command():
+def three_lines(out):
+    """The end of a run (CS-2 of docs/spec/fechamento-do-run-por-sessao.md): the
+    last three non-empty lines, ANSI off."""
+    import re as _re
+    plain = _re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", out)
+    return [l.strip() for l in plain.splitlines() if l.strip()][-3:]
+
+
+def test_run_without_terminal_ends_in_three_lines_with_the_close_command():
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, [item("a1"), item("a2")])
         binv = fake_claude(tmp, BLOCKS_WITH_QUESTION)
         p, _ = run_until(root, binv, plan_of(root), ["--for", "2h"])
-        nxt = p.stdout.split("── Next")[-1]
-        check("o fim lista o que espera o dono, no painel Next",
-              "── Next" in p.stdout and "1 owner question(s): a1" in nxt, p.stdout[-1500:])
-        check("...com a pergunta do item, não a evidência",
-              "a1: Fecho o card como medir depois do go-live?" in nxt, p.stdout[-1500:])
-        check("...e o comando para responder",
-              "cepa run decide fila/" in p.stdout, p.stdout[-800:])
+        last = three_lines(p.stdout)
+        check("o fim são três linhas: entregues, travados e o comando de fechar "
+              "(a pergunta do item é da sessão de fechamento, não de um painel Next)",
+              len(last) == 3 and last[0] == "Delivered: 1 item(s)"
+              and last[1] == "Stuck: 1 item(s)"
+              and last[2].startswith("Closing session: cepa run close fila/")
+              and "── Next" not in p.stdout, "\n".join(last))
 
 
 def test_run_on_terminal_ends_asking_and_applies():
@@ -834,7 +843,8 @@ def test_run_on_terminal_without_answer_exits_after_the_wait():
     keyboard. The end-of-run prompt had no limit and PID 84993 (run WEGO
     2026-10-07-2132) stayed alive 15 days blocked in `input()`. With no
     keystroke inside CEPA_RUN_ANSWER_WAIT the run prints the
-    `cepa-run decide` command and exits 0, applying nothing."""
+    `cepa run close` command (the closing session answers what is left) and exits 0,
+    applying nothing."""
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, [item("a1"), item("a2")])
         binv = fake_claude(tmp, BLOCKS_WITH_QUESTION)
@@ -847,8 +857,8 @@ def test_run_on_terminal_without_answer_exits_after_the_wait():
         check("o run sai 0 sem resposta", rc == 0, out[-1500:])
         check("o menu foi mostrado",
               "Fecho o card como medir depois do go-live?" in out, out[-1500:])
-        check("imprime o comando para responder depois",
-              "cepa run decide fila/" in out, out[-1500:])
+        check("imprime o comando para responder depois (a sessão de fechamento)",
+              "nobody answered" in out and "cepa run close fila/" in out, out[-1500:])
         check("nada foi aplicado",
               items_of(root)["a1"]["status"] == "blocked", items_of(root)["a1"])
 
@@ -1032,11 +1042,21 @@ def test_end_with_analysis_asks_with_the_block_wording():
             "evidence='evidência crua longa')\n")
         binv = fake_claude(tmp, body)
         p, _ = run_until(root, binv, plan_of(root), ["--for", "2h", "--com-analise"])
-        end = p.stdout.split("── Next")[-1]
-        check("com análise, o fim lista o que espera o dono",
-              "── Next" in p.stdout and "1 decision(s) (from the analysis): a1" in end, p.stdout[-1200:])
-        check("...com a pergunta redigida pela análise",
-              "Movo a medição para o checklist?" in end, end)
+        last = three_lines(p.stdout)
+        check("com análise, o fim são as três linhas, sem painel Next",
+              len(last) == 3 and last[0] == "Delivered: 0 item(s)"
+              and last[1] == "Stuck: 1 item(s)"
+              and last[2].startswith("Closing session: cepa run close fila/")
+              and "── Next" not in p.stdout, "\n".join(last))
+        review = list((root / ".claude" / "programs" / "fila" / "until")
+                      .glob("*.review.md"))
+        check("...e a pergunta redigida pela análise fica no .review.md, para a sessão",
+              len(review) == 1 and (
+                  (load_module().analysis_decisions(
+                      review[0].read_text(encoding="utf-8")).get("itens") or {})
+                  .get("a1", {}).get("pergunta")
+                  == "Movo a medição para o checklist?"),
+              str(review))
 
 
 def test_end_stopped_by_quota_also_asks():
@@ -1055,9 +1075,12 @@ def test_end_stopped_by_quota_also_asks():
         from test_cepa_until import ledger_of
         end = [e for e in ledger_of(root) if e["evento"] == "run_end"][0]
         check("o run parou pela cota", end["motivo"] == "limite-de-uso", str(end))
-        check("...e mesmo assim termina perguntando",
-              "── Next" in p.stdout and "a1: Fecho o card?" in p.stdout,
-              p.stdout[-1200:])
+        last = three_lines(p.stdout)
+        check("...e mesmo assim termina nas três linhas, com o comando de fechar",
+              len(last) == 3 and last[0].startswith("Delivered: ")
+              and last[1].startswith("Stuck: ")
+              and last[2].startswith("Closing session: cepa run close fila/")
+              and "── Next" not in p.stdout, "\n".join(last))
 
 
 def test_list_without_terminal_filters_what_is_not_the_owners():

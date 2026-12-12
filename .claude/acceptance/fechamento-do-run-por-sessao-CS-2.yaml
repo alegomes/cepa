@@ -1,0 +1,19 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-2
+status: complete
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "o fim do run sem terminal imprime só o painel de 3 linhas e o comando `cepa run close <fila>/<run>` (2 entregues, 1 travado; sem `Next`, `side branch`, `Pending for you`); e o painel do fim do run encolhe para 3 linhas"
+    altitude: cli
+    surface: "common/bin/cepa-until (-> cepa-run) como subprocesso com stdout em pipe (sem terminal): ultimas 3 linhas da saida"
+    demonstrated_by:
+      test: "tests/test_cepa_run_end_three_lines.py::test_run_without_a_terminal_ends_in_three_lines_and_the_close_command"
+      layer: "CLI real com fake claude; run de 3 itens (a1, a3 entregues, a2 blocked); assere rc 0, penultimas linhas 'Delivered: 2' e 'Stuck: 1', ultima linha termina em 'cepa run close fila/<run>', e ausencia de Next / side branch / Pending for you"
+      evidence: verified
+      run: |
+        python3 tests/test_cepa_run_end_three_lines.py -> 7 linhas 'ok', nenhuma FAIL, rc=0 (N=7 checagens em 1 teste)
+        python3 tests/test_cepa_run_closing_screen.py -> 70 ok, rc=0
+        python3 tests/test_cepa_run_end_readable.py -> 104 ok, rc=0
+    verdict: complete
+    gap: null

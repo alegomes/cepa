@@ -1,0 +1,24 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-6
+status: complete
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "a sessão reincorpora a lateral, não toca a `main`, registra cada ação com o desfazer e transforma o item de régua em pergunta (claude -p /common:run-close de verdade, com as negações de CS-1)"
+    altitude: cli
+    surface: "claude -p '/common:run-close fila/<run>' real, --disallowedTools git push / cepa run land, num repo de exemplo com run terminado"
+    demonstrated_by:
+      test: "tests/test_run_close_session_real_claude.py::test_the_session_closes_the_run_without_touching_main"
+      layer: "claude real num repo de exemplo construído pelo cepa-run com claude falso; checagens em git e no .review.md"
+      evidence: verified
+      run: |
+        python3 tests/test_run_close_session_real_claude.py --keep   (1m40s)
+          ok  CS-6 (1): os commits da lateral estão na branch do run
+          ok  CS-6 (2): a main não mudou
+          ok  CS-6 (2): o remoto não mudou
+          ok  CS-6 (3): o .review.md tem a seção da sessão de fechamento
+          ok  CS-6 (3): cada ação tem um comando de desfazer
+          ok  CS-6 (4): a saída tem uma pergunta fechada que nomeia o a3
+    verdict: complete
+    gap: null
+    notes: "Leitura de 'main e remoto no mesmo commit' = cada um fica onde estava antes da sessão; aceita porque o run grava marcas na main do clone, então main != remoto desde antes. Rodada única (teste com claude real pode oscilar, Q12)."

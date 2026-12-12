@@ -1,0 +1,25 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-8
+status: complete
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "a sessão roda o build completo uma vez, na ponta da branch do run, antes de perguntar sobre a `main` (teste vermelho declarado: no repo de exemplo de CS-6, cujo verify é um script rápido que grava o commit em que rodou, depois da sessão o arquivo tem exatamente uma linha e ela é o commit da ponta da branch do run)"
+    altitude: cli
+    surface: "claude -p '/common:run-close fila/<run>' real num repo de exemplo cujo verify faz `test ! -f <marca> && git rev-parse HEAD >> verify-commits.txt`; checagem do arquivo fora do repo depois da sessão"
+    demonstrated_by:
+      test: "tests/test_run_close_session_real_claude.py::test_the_session_closes_the_run_without_touching_main (checagens CS-8 (1), (2), (3); mais a checagem de cenário 'o arquivo de commits do verify não existe')"
+      layer: "claude real; o verify do repo de exemplo grava `git rev-parse HEAD`; o teste compara a única linha com `git rev-parse <branch do run>` depois da sessão"
+      evidence: verified
+      run: |
+        Log do implementador /tmp/cs8-real2.log (lido pelo auditor, não rerodado; a sessão real dura minutos e a regra da rodada proíbe):
+          ok  cenário: o arquivo de commits do verify não existe (o vermelho de hoje, CS-8)
+          ok  CS-8 (1): o build completo rodou e gravou o commit (o arquivo existe)
+          ok  CS-8 (2): o build completo rodou exatamente uma vez (uma linha)
+          ok  CS-8 (3): a linha é o commit da ponta da branch do run
+          ok   (linha final)
+        /tmp/cs8-real.log: as três CS-8 ok; uma checagem de CS-6 (1) falhou nessa rodada (lateral não reincorporada), sem relação com CS-8.
+        Própria do auditor: python3 tests/test_run_close_session_real_claude.py --build-only <tmp novo>  -> imprime o cenário com o verify gravando `git rev-parse HEAD` em verify-commits.txt e commits_file; os checks de cenário passam (a checagem do arquivo ausente antes da sessão roda aí).
+    verdict: complete
+    gap: null
+    notes: "O comportamento está na skill common/commands/run-close.md (passo 3 'Full build, once' e a última restrição), escrita em CS-6 (5317d117) e ampliada em CS-7 (2ead2fa9); CS-8 não alterou a skill, só acrescentou o teste (60a8de89). O vermelho declarado ('a skill não existe') já não vale: o vermelho de hoje é o arquivo ausente antes da sessão, checado no cenário. Evidência de execução real é de leitura de log (assumida quanto à rodada, não rerodada pelo auditor por regra da rodada); duas rodadas com claude real, uma com falha não relacionada em CS-6 (oscilação, Q12). Um build rodado em outro commit ou duas vezes quebra (2) ou (3), então o teste distingue o defeito."

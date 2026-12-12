@@ -1,0 +1,41 @@
+schema_version: 2
+card: fechamento-do-run-por-sessao-CS-8
+verdict: proven
+reviewed_at: 2026-12-11T21:00:00-03:00
+base_commit: 60a8de89^
+head_commit: 60a8de89
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "tests/test_run_close_session_real_claude.py (verify of the sample repo appends `git rev-parse HEAD` to verify-commits.txt; checks CS-8 (1)(2)(3) after the real `claude -p /common:run-close`)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "common/commands/run-close.md (step 3 'Full build, once' and its mentions; written by an earlier item, not changed by this one, the behavior the CS-8 checks cover)", module: "common-commands", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python/markdown repo, no Maven/Quarkus/PIT. Test-only diff. 1 real-session run by me (of 2 allowed),
+    in a throwaway detached worktree of 60a8de89 (/tmp/cs8-proof, removed). Real LLM: counts are runs, not rates.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN (unperturbed, cited, not rerun): /tmp/cs8-real.log and /tmp/cs8-real2.log: CS-8 (1) (2) (3) all ok (file exists, one line, line is the tip of the run branch)."
+        - "PERTURBED: common/commands/run-close.md at 60a8de89 with the full-build instruction removed (git diff --shortstat: 1 file changed, 4 insertions(+), 17 deletions(-)): the whole '### 3. Full build, once', 'runs the full build once' in the description, 'the full build runs once, in step 3' in step 2, the `Build completo:` line and its sentence in step 4, 'a build' in the read example, and the last Constraint. Run: `python3 tests/test_run_close_session_real_claude.py --keep` from that worktree. Log /tmp/cs8-perturbed.log. Result: `ok CS-8 (1)`, `FAIL CS-8 (2)` (2 lines: 2f8cb9bc..., 773aea6f...), `FAIL CS-8 (3)` (content is two lines; tip of run branch 773aea6f...). 2 falhas, both CS-8. 1 of 1 RED. All other checks (cenario, CS-6 (1)-(4), CS-7 (1)-(3)) ok."
+    note: "Mechanism seen: with no instruction, the session still ran the verify, but ad hoc and more than once (after each merge, two lines), so the 'once, at the tip' property is what the skill text buys and what CS-8 (2)/(3) pin. CS-8 (1) alone (file exists) is NOT load-bearing on the instruction: it stayed ok with the instruction removed, because the model runs the build anyway. Limit: n=1 perturbed run, real LLM, no rate; the red came from the 'once' part, not from absence of a build."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "The behavior the checks cover (full build once at the tip, in run-close.md) was broken by perturbation and CS-8 (2) and (3) went red (python3 tests/test_run_close_session_real_claude.py --keep, /tmp/cs8-perturbed.log: 2 falha(s))."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff is a test-only change in a sample repo's verify and three checks; it adds no argument, file or network input parsed from outside and touches no input-bearing module (api-rest)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Issue is a Story, not a Bug. Equivalent red state: the criterion's red 'the verify file does not exist' is the scenario check `ok cenario: o arquivo de commits do verify nao existe (CS-8)` before the session; the perturbed run shows the checks going red."
+routing_reason: "PROVEN. With the full-build instruction removed from the skill, CS-8 (2) (exactly one line) and CS-8 (3) (the line is the tip of the run branch) went FAIL: the session ran the verify twice. Unperturbed runs are green (2 logs). Limits stated plainly: one perturbed run with a real model, so a single sample; CS-8 (1) did not go red (the model builds anyway), so the load-bearing part is the 'once at the tip' property, not the existence of a build. Observation, not verdict: no unrelated FAIL in the perturbed run."

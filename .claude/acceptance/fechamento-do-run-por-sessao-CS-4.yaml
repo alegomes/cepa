@@ -1,0 +1,21 @@
+schema_version: 1
+card: fechamento-do-run-por-sessao-CS-4
+status: complete
+audited_at: 2026-12-11T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "run que termina por limite semanal não abre a sessão e imprime o comando para abrir depois"
+    altitude: cli
+    surface: "cepa run (cepa-until) rodando num pseudo-terminal, com claude falso que responde limite semanal; saída e chamadas do claude falso"
+    demonstrated_by:
+      test: "tests/test_cepa_run_close_session.py::test_run_ending_on_the_weekly_cap_does_not_open_the_session"
+      layer: "processo real do run num pty, ledger run_end, chamadas registradas do claude falso, última linha da saída"
+      evidence: verified
+      run: |
+        python3 -c "import sys;sys.path.insert(0,'tests');import test_cepa_run_close_session as t;t.test_run_ending_on_the_weekly_cap_does_not_open_the_session()"
+          ok  CS-4: o run termina por limite-semanal
+          ok  CS-4: o claude da sessão não é chamado
+          ok  CS-4: a saída termina com cepa run close <fila>/<run>
+          ok  CS-4: ...e não diz que a sessão está abrindo
+    verdict: complete
+    gap: null

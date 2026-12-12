@@ -5,11 +5,13 @@
 The owner sent a print of the end of a run to a model at every run, to learn what
 to do. Contract:
 
-  - the `Next` panel never cuts what waits for the owner: the whole question, what
-    each answer does when the item recorded it, and the command for THAT item in
-    its installed form (`cepa queue answer <queue> <id> --answer "sim"`), on a
-    terminal narrower than the question, boxed or plain, no line wider than the
-    terminal; the other panels keep cutting;
+  - the end of the run is three lines (CS-2 of
+    docs/spec/fechamento-do-run-por-sessao.md): delivered, stuck and the command
+    that opens the closing session, each whole on a terminal of 60 or 80 columns,
+    boxed or plain, with no `Next` panel; the question and the commands for the
+    owner now live in the closing session and in `next_rows`, which the tests
+    below still call directly (whole question, installed form
+    `cepa queue answer <queue> <id> --answer "sim"`, never cut);
   - the `<run>.review.md` cites installed commands (`cepa queue ...`), never
     `python3 <path>/common/bin/cepa-queue ...`, written mechanically by `analyze_run`;
   - `/common:run-review` tells the analyst the four things the code cannot check:
@@ -87,53 +89,45 @@ def waiting_run(tmp, columns, color=False):
     p, _ = run_until(root, binv, plan_of(root), ["--for", "2h", "--no-analysis"],
                      extra_env=env)
     out = ANSI.sub("", p.stdout + p.stderr)
-    nxt = out[out.find("Next"):].split("\nWhat happened:")[0]
-    # The dim line with the paths closes the report; it is cut on purpose.
-    nxt = "\n".join(l for l in nxt.splitlines()
-                    if not l.lstrip().startswith(("record", "analysis")))
-    return p, out, nxt
+    return p, out
 
 
-def check_next_is_whole(label, columns, color):
+def check_end_is_three_lines(label, columns, color):
     with tempfile.TemporaryDirectory() as tmp:
-        p, out, nxt = waiting_run(tmp, columns, color)
-        flat = squash(nxt)
+        p, out = waiting_run(tmp, columns, color)
+        lines = [l.strip() for l in out.splitlines() if l.strip()]
+        last = lines[-3:]
         check(f"{label}: a run termina", p.returncode == 0, out[-1500:])
-        check(f"{label}: o painel Next existe", "Next" in out, out[-1500:])
         check(f"{label}: a pergunta tem mais colunas que o terminal",
               len(QUESTION) > columns)
-        check(f"{label}: o Next traz a pergunta inteira", squash(QUESTION) in flat, nxt)
-        check(f"{label}: e o que cada resposta faz, inteiro",
-              squash(SE_SIM) in flat and squash(SE_NAO) in flat, nxt)
-        check(f"{label}: nada do Next é cortado com reticências", "…" not in nxt, nxt)
-        wide = [l for l in nxt.splitlines() if len(l) > columns]
-        check(f"{label}: nenhuma linha do Next passa de {columns} colunas", not wide,
-              "\n".join(wide[:4]))
-        # Not against `flat`: a command wider than the terminal continues with a
-        # trailing backslash, and what counts is the line the shell reads.
-        check(f"{label}: o comando do item, na forma instalada, com sim e não, "
-              "cada um inteiro numa linha que o shell lê",
-              pasteable(nxt, 'cepa queue answer fila a1 --answer "sim"')
-              and pasteable(nxt, 'cepa queue answer fila a1 --answer "não" --keep'), nxt)
-        check(f"{label}: nada de python3 nem caminho de script", "python3" not in nxt
-              and "common/bin" not in nxt, nxt)
-        check(f"{label}: diz que é um passo, sim ou não", "yes or no" in flat, nxt)
-        check(f"{label}: o decide de todas continua", "cepa run decide fila/" in flat, nxt)
+        check(f"{label}: a tela termina em entregues, travados e o comando de fechar",
+              len(last) == 3 and last[0] == "Delivered: 0 item(s)"
+              and last[1] == "Stuck: 1 item(s)"
+              and re.fullmatch(r"Closing session: cepa run close fila/\S+", last[2]),
+              "\n".join(last))
+        check(f"{label}: o comando de fechar sai inteiro numa linha que o shell lê",
+              bool(last) and pasteable(last[-1], last[-1].split(": ", 1)[-1]), "\n".join(last))
+        wide = [l for l in out.splitlines()[-3:] if len(l) > columns]
+        check(f"{label}: as três linhas cabem em {columns} colunas", not wide,
+              "\n".join(wide))
+        for gone in ("── Next", "┌─ Next", "What happened:", "Run now:",
+                     "Pending for you"):
+            check(f"{label}: não há {gone!r}", gone not in out, out[-1500:])
         if color:
-            check(f"{label}: é o cartão com borda", "│ " in nxt and "└─" in nxt
-                  and "┌─ Next" in out, nxt)
+            check(f"{label}: os outros painéis continuam em cartão com borda",
+                  "┌─" in out and "└─" in out, out[-1500:])
 
 
-def test_next_panel_shows_the_whole_question_on_a_narrow_plain_terminal():
-    check_next_is_whole("80 colunas, texto", 80, False)
+def test_end_of_run_is_three_lines_on_a_narrow_plain_terminal():
+    check_end_is_three_lines("80 colunas, texto", 80, False)
 
 
-def test_next_panel_shows_the_whole_question_in_the_boxed_card():
-    check_next_is_whole("80 colunas, cartão", 80, True)
+def test_end_of_run_is_three_lines_in_the_boxed_card():
+    check_end_is_three_lines("80 colunas, cartão", 80, True)
 
 
-def test_next_panel_at_60_columns_still_fits():
-    check_next_is_whole("60 colunas, texto", 60, False)
+def test_end_of_run_at_60_columns_still_fits():
+    check_end_is_three_lines("60 colunas, texto", 60, False)
 
 
 def test_next_without_recorded_effects_still_gives_both_commands():
@@ -301,7 +295,7 @@ WITH_ANALYSIS = (
     "marca(primeiro_pendente(), status='blocked', evidence='the realm refused')\n")
 
 
-def test_run_with_analysis_shows_its_question_whole_and_corrects_the_stale_claim():
+def test_run_with_analysis_ends_in_three_lines_and_corrects_the_stale_claim():
     import subprocess
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, [item("a1")])
@@ -309,14 +303,16 @@ def test_run_with_analysis_shows_its_question_whole_and_corrects_the_stale_claim
         p, _ = run_until(root, binv, plan_of(root), ["--for", "2h", "--com-analise"],
                          extra_env={"COLUMNS": "80"})
         out = ANSI.sub("", p.stdout + p.stderr)
-        nxt = out[out.rfind("── Next"):].split("\nWhat happened:")[0]
+        last = [l.strip() for l in out.splitlines() if l.strip()][-3:]
         check("a run com análise termina", p.returncode == 0, out[-1500:])
         check("a pergunta da análise é mais larga que o terminal",
               len(ANALYSIS_QUESTION) > 80)
-        check("o Next traz a pergunta da análise inteira",
-              squash(ANALYSIS_QUESTION) in squash(nxt), nxt)
-        check("e o comando do item", pasteable(
-            nxt, 'cepa queue answer fila a1 --answer "sim"'), nxt)
+        check("o fim é de três linhas, sem painel Next, e a pergunta fica para a "
+              "sessão de fechamento",
+              len(last) == 3 and last[0] == "Delivered: 0 item(s)"
+              and last[1] == "Stuck: 1 item(s)"
+              and last[2].startswith("Closing session: cepa run close fila/")
+              and "── Next" not in out, "\n".join(last))
         revs = list((root / ".claude" / "programs" / "fila" / "until")
                     .glob("*.review.md"))
         text = revs[0].read_text(encoding="utf-8") if revs else ""

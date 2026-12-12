@@ -530,7 +530,8 @@ def test_launch_with_the_flag_or_without_terminal_never_asks():
 
 def test_end_of_run_on_terminal_never_asks_land_now_and_prints_the_command():
     """CS-4: a clean run without pre-authorization, on a terminal, ends right after
-    the report: no `Land now?`, the merge command on the screen, nothing waiting.
+    the report: no `Land now?`, no merge command on the run screen (the closing
+    session resolves it; the screen has the `cepa run close` command), nothing waiting.
     The wait is set far above the bound, so a question would blow it."""
     import time
     for label, extra in (("no to the launch question", ()),
@@ -552,9 +553,11 @@ def test_end_of_run_on_terminal_never_asks_land_now_and_prints_the_command():
                   "Land now?" not in plain, plain[-1500:])
             check(f"{label}: a tela não diz que nada espera pelo dono (o merge espera)",
                   "nothing is waiting on you" not in plain, plain[-1500:])
-            check(f"{label}: a tela traz o comando do merge",
-                  re.search(r"merge into `\S+`: cepa run land fila/\S+ --yes",
-                            plain) is not None, plain[-1500:])
+            check(f"{label}: a tela traz o comando que reabre a sessão de fechamento "
+                  "(o merge sai do fim do run, CS-2)",
+                  re.search(r"Closing session: opening now; to reopen it later: "
+                            r"cepa run close fila/\S+", plain) is not None
+                  and "cepa run land fila/" not in plain, plain[-1500:])
             check(f"{label}: o estado fica esperando-dono",
                   st.get("estado") == "esperando-dono", str(st))
             check(f"{label}: a main e o origin não mexeram",
@@ -581,8 +584,9 @@ def test_end_of_run_with_an_owner_item_still_asks_it_but_not_the_landing():
         check("a pergunta do dono continua aparecendo", OWNER_Q in plain, plain[-1500:])
         check("...e o fim não pergunta Land now?", "Land now?" not in plain,
               plain[-1500:])
-        check("...e traz o comando do merge",
-              "cepa run land fila/" in plain and "--yes" in plain, plain[-1500:])
+        check("...e o fim traz o comando que reabre a sessão de fechamento, não o do merge",
+              "cepa run close fila/" in plain and "cepa run land fila/" not in plain
+              and "── Next" not in plain, plain[-1500:])
         check("...com a questão numerada como 1/1 (o merge não conta)",
               "── 1 question(s) for you" in plain and "┌─ 1/1 · a1" in plain,
               plain[-1500:])

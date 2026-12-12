@@ -121,6 +121,12 @@ def fake_claude(tmp, body):
         "    return None\n"
         "with open(os.environ['FAKE_CHAMADAS'], 'a') as f:\n"
         "    f.write(json.dumps(ARGS) + '\\n')\n"
+        # CS-1 (fechamento-do-run-por-sessao): a run on a terminal ends by
+        # opening the closing session (`claude "/common:run-close <q>/<run>"`).
+        # That session runs no queue item, so the fake records the call and
+        # leaves; otherwise every body here would treat it as one more round.
+        "if any('/common:run-close' in a for a in ARGS):\n"
+        "    sys.exit(0)\n"
         + body + "\n",
         encoding="utf-8")
     script.chmod(0o755)

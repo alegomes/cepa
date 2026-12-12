@@ -98,7 +98,9 @@ account's **weekly** cap it does not wait (the reset is days away): it ends at o
 reason `limite-semanal`, the item stays `pending` and no blame is recorded. The cap counts as
 weekly when `claude` names the weekly window, announces a reset with a date before the hour
 ("resets Nov 30, 4pm"), or the reset is more than 5h away. Runs with `--for` or `--until`
-keep `limite-de-uso` for this case.
+keep `limite-de-uso` for this case. A run that ends on `limite-semanal` does not open the
+closing session, even on a terminal (with the cap hit it would have nothing to work with):
+its last line is `cepa run close <queue>/<run>`, to run once the cap resets.
 
 ## When it stops
 
@@ -206,7 +208,29 @@ says the run commits those files itself, so a sentence of the analysis that repo
 uncommitted describes the moment the analysis ran, and it gives `cepa feedback list` to check
 whether a defect the analysis asks to register is already recorded.
 
-After a successful `--auto-land` the run adds a note under the first heading of the `.review.md` (the analysis was written before the merge and may still ask for it): merged into `<branch>`, merge sha, pushed or not. The analysis is annotated, not regenerated, and the note goes in the records commit.
+After a successful `--auto-land` the run adds a note under the first heading of the `.review.md` (the analysis was written before the merge and may still ask for it): merged into `<branch>`, merge sha, pushed or not. The analysis is annotated, not regenerated, and the note goes in the records commit. The closing session of a run started with `--auto-land` (opened at its end on a terminal, or later by `cepa run close`) is not denied `cepa run land`, since the flag already gave the owner's yes to land; `git push` stays denied to it.
+
+### What the closing session does (`/common:run-close`)
+
+The session (`common/commands/run-close.md`) reads the run state, the `.review.md` and the
+queue, and resolves alone every pending point that passes four tests: it can be undone in the
+local repo (no push, nothing on `main`), it does not change what the spec asks (no lower proof
+bar, no scope change), it does not contradict a decision the owner recorded, and its result is
+checked by a machine. That covers bringing a side branch (`<branch>-vermelho-<id>`, or `<branch>-travado-<id>` for an item the executor closed `blocked` after committing) back into
+the run branch when the cause of its red build is gone, and running the local tasks the analysis
+left with the owner. It commits on the run branch only, runs the full build once at its tip,
+and appends `## Feito pela sessão de fechamento` to the `.review.md`: one line per action, each
+with the command that undoes it. What fails a test (an item whose only way out is accepting
+less proof than the spec asked for, a scope change, anything outside the terminal) comes out as
+a numbered closed question with a recommendation; taking the run to `main` is the last one,
+answered by typing `! cepa run land <queue>/<run> --yes`. An item the session closes `done`
+(one stuck for lack of a test, or one whose commits came back from a side branch) needs
+`docs/proof/<item>.yaml` with verdict PROVEN, written by the `proof-reviewer` agent, which did not
+write the test and undoes the change to see the test go red, plus `completion-auditor` COMPLETE.
+A test that stays green with the change undone leaves the item out of `done` and becomes a closed
+question; the session never writes the proof file itself.
+`tests/test_run_close_session_real_claude.py`
+proves this with the real `claude` (it skips without `claude` on the PATH).
 
 The merge is named once, in Next. On a terminal the panels are cards with box-drawing borders
 in the usual palette; without one (or with `NO_COLOR`) they are `── title` and indented rows.

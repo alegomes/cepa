@@ -249,8 +249,10 @@ def test_the_run_summary_points_to_the_command():
         run_id = [e for e in ledger_of(root)
                   if e["evento"] == "run_start"][0]["branch"].split("/", 1)[1]
         cmd = f"cepa-run land fila/{run_id}"
-        check("o terminal mostra o comando (Next, grafia nova)",
-              cmd.replace("cepa-run", "cepa run") in p.stdout, p.stdout[-800:])
+        check("o terminal mostra o comando que abre a sessão de fechamento, "
+              "não o do merge (CS-2)",
+              cmd.replace("cepa-run land", "cepa run close") in p.stdout
+              and cmd.replace("cepa-run", "cepa run") not in p.stdout, p.stdout[-800:])
         action = (state(root).get("acoes") or [{}])[0]
         check("...e o estado também", cmd in (action.get("comando") or ""), str(action))
 
