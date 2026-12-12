@@ -1,0 +1,76 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-1
+verdict: needs-human
+reviewed_at: 2026-12-12T11:00:00-03:00
+base_commit: eeef4d6a
+head_commit: a33fa6c0   # code head 54d43a70; a33fa6c0 only refreshes the .live.txt (verified: `git diff 54d43a70 HEAD --stat` = that one file)
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/hooks/herdr-needs-you.py (first_question, DECISIONS regex + rstrip, read_message/last_assistant_text + isfile guard, _hc_flat/_hc_b64, hook guards, find_hc, find_tty, watch, main)", module: "common-hooks", external_observable: true, substituted_by_double: null }
+    - { class: "common/.claude-plugin/plugin.json (Stop registration of herdr-needs-you.py)", module: "common-plugin", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_herdr_needs_you.py", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/e2e_herdr_needs_you.py (live script, not part of the suite)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "docs/internals/hooks.md (doc entry, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Fourth pass. Python repo, no Maven/Quarkus/PIT. Passes: 1 at 7e9d24af (UNPROVEN, 12 survivors), 2 at f6c07b03
+    (NEEDS-HUMAN), 3 at d6f221fe (UNPROVEN: P14 surviving, F1 quadratic regex, F2 FIFO), 4 at 54d43a70 (this one).
+    THE HOOK CHANGED this pass: `git diff d6f221fe 54d43a70 -- common/hooks/herdr-needs-you.py` is 3 hunks (DECISIONS regex,
+    `.rstrip()` on the matched line, `os.path.isfile(path)` in read_message). The suite runs the REAL hook as a subprocess
+    under a pty controlling terminal; the only double is a fake `herdr-core` on PATH at the far boundary (correct place).
+    Harness: throwaway detached worktree /tmp/proof-herdr-needs-you-4 at a33fa6c0 (removed with `git worktree remove --force`;
+    `git worktree list` confirms it is gone), scratch scripts in its .proofscratch/ (gone with it), suite run with an explicit
+    env (PATH, HOME=/tmp; no CEPA_RUN, no HC_TERMINAL_ID), the adversarial runs with an explicit child environment (fake
+    herdr-core first on PATH that only ever answers `working`, so nothing could be written to any terminal; HOME in a temp
+    dir; HC_TERMINAL_ID=t99). No forged `ps` this pass, no real tty device named anywhere. The real herdr-core and terminal
+    t2g were never called. tests/e2e_herdr_needs_you.py was NOT run by me. Primary tree touched only by this file.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 54d43a70/a33fa6c0 (this pass): env PATH,HOME python3 tests/test_herdr_needs_you.py -> last line 'all ok', 55 s, includes the extended test_hostile group."
+        - "Test diff `git diff d6f221fe HEAD -- tests/test_herdr_needs_you.py`: 30 insertions, 0 deletions (adds `import threading` and the four new cases). No existing check removed or weakened, so every earlier RED carries over to the rest of the hook."
+        - "THE FOUR LINES OF THE HOOK DIFF, all RED: A regex back to the two-run form `\\s*:?\\s*$` -> rc 1, 2 FAILED ('heading plus 60 000 spaces/tabs and a letter ... costs under 1 s', got None in 13.0 s / 12.8 s; suite took 82 s). B `.rstrip()` removed -> rc 1, 2 FAILED ('heading in other case, no colon issue: detected', 'heading with blanks before and after the colon still opens the section'). C `os.path.isfile(path)` removed -> rc 1, 1 FAILED ('hostile: a FIFO as transcript is not opened'). P14 `HC_TERMINAL_ID` guard reduced to `E.is_set(\"CEPA_RUN\")` -> rc 1, 2 FAILED ('hostile empty HC_TERMINAL_ID: no 7501 byte' got the sequence; 'herdr-core never called' got `get  --json`). P14, the pass-3 survivor, is now killed."
+        - "HEADING/SECTION GROUP RE-RUN, all RED: P1 `in_section` never True -> 26 FAILED; P2 next heading no longer closes the section -> 2 FAILED ('numbered item after the next heading: no 7501 byte', 'herdr-core never called'); P13 regex case-sensitive (re.I removed) -> 25 FAILED."
+        - "SPOT SAMPLE of 4 others from other groups, all RED: P10 cap 200 -> 199 -> 1 FAILED ('msg: one line, 200 chars'); P29 write without waiting for done (`if True:`) -> 10 FAILED; P17 agent_id guard removed -> 3 FAILED (+ a harmless OSError rmtree 'Directory not empty' from the suite's own cleanup after the failure); P24 '/dev/' prefix dropped (`return tty`) -> 10 FAILED."
+        - "ONE GREEN VARIANT, reported not hidden: P24b `\"/dev/\" + tty` unconditionally (the `startswith(\"/dev/\")` half of find_tty's conditional removed) -> rc 0, 'all ok', 0 FAIL. No test feeds find_tty a tty that already starts with /dev/. Real `ps -o tty=` prints a short name on macOS (ttys003) and Linux (pts/3), so the branch is a robustness half that real input does not reach; listed in l2 uncovered_lines, and I do not call it a hole in the card's behavior."
+        - "FULL PERTURBATION LIST ACROSS PASSES (44 from pass 1, plus A, B, C = 47; last run in parentheses). P1 in_section never True (pass 4 RED, 26). P2 next heading no longer closes (pass 4 RED, 2). P3 fenced code not skipped (pass 3 RED). P4 numbering `1)` not accepted (pass 2). P5 continuation lines not appended (pass 2). P6 new number no longer ends the item (pass 1). P7 blank line no longer ends the item (pass 2). P8 heading no longer ends the item (pass 2). P9 cap 200 -> 2000 (pass 1). P10 cap 200 -> 199 (pass 4 RED, 1). P11 whitespace collapse removed (pass 3 RED, 1). P12 base64 of ascii instead of utf-8 (pass 1). P13 heading regex case-sensitive (pass 4 RED, 25). P14 HC_TERMINAL_ID guard removed (pass 3 SURVIVED; pass 4 RED, 2: killed by commit 54d43a70). P15 CEPA_RUN guard removed (pass 2). P16 CEPA_RUN read with os.environ (pass 1). P17 agent_id guard removed (pass 4 RED, 3). P18 last_assistant_message ignored (pass 2). P19 transcript_path ignored (pass 1). P20 assistant-type filter removed (pass 1). P21 isSidechain filter removed (pass 2). P22 rows read forward (pass 3 RED). P23 find_tty never resolves (pass 1). P24 '/dev/' prefix dropped (pass 4 RED, 10; variant P24b green, see above). P25 '??' accepted as tty (pass 2). P26 parent-chain walk disabled (pass 2). P27 find_hc guard in hook() removed (equivalent by argument, green in pass 3). P28 find_hc via PATH dropped (pass 1). P29 write without waiting for done (pass 4 RED, 10). P30 write on state != working (pass 3 RED). P31 window 5 s -> 50 s (pass 2). P32 window 5 s -> 0.5 s (pass 1). P33 poll 0.2 -> 0.02 (pass 1). P34 poll 0.2 -> 2 (pass 1). P35 state read from wrong JSON field (pass 1). P36 terminal id sent to hc replaced by t00 (pass 1). P37 kind=question -> kind=info (pass 2). P38 app=claude-code -> cepa-until (pass 1). P39 'except BaseException: pass' -> 'raise' (pass 1). P40 sys.exit(0) -> sys.exit(1) (pass 1). P41 watcher not detached (pass 2). P42 --watch dispatch removed (pass 1). P43 b64 handed to the watcher replaced by a constant (pass 1). P44 plugin.json Stop entry points at a wrong file (pass 2). A regex two-run form (pass 4 RED, 2). B rstrip removed (pass 4 RED, 2). C isfile removed (pass 4 RED, 1). Items marked 'pass 1' / 'pass 2' were not re-run this pass: they rest on the unweakened test diff plus the hook lines they perturb being untouched by 54d43a70."
+        - "Tally: 47 perturbations. RED: 46. Argued equivalent (green when broken): P27, plus O_NOCTTY and isinstance(payload, dict) (not in the 44; tested green in pass 3). Green variant P24b (not equivalent by construction, unreachable with real `ps`). No non-equivalent survivor."
+      live_evidence_reported_by_orchestrator: >
+        NOT run by me; read from docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-1.live.txt (header: 2026-12-12T08:29:20-0300,
+        claude 2.1.346, 'tree 54d43a70', which is the code head). Two real Claude Code sessions (haiku) in new Herdr terminals,
+        same prompt. Hook round (plugin loaded with `--setting-sources project --plugin-dir <tree>/common`): working at +0.82 s,
+        blocked/claude-code/question with msg 'Mato X? Recomendo sim: é só um teste do painel.' at +4.01 s, final at +19.1 s
+        still blocked. Control round (no plugin): working +1.08 s, done +3.19 s, final at +18.3 s still done, never blocked.
+        Both checks 'ok'. This is the evidence that Claude Code's own `done` does not overwrite the watcher's `blocked`. One run
+        of one session shape (haiku, prompt with the section).
+  l2_coverage:
+    status: assumed
+    technique: perturbation
+    uncovered_lines:
+      - "common/hooks/herdr-needs-you.py: hook() `if not find_hc(): return` (P27, equivalent by argument, green when broken)"
+      - "common/hooks/herdr-needs-you.py: watch os.O_NOCTTY flag and hook() isinstance(payload, dict) (equivalent by argument, green when broken)"
+      - "common/hooks/herdr-needs-you.py: find_tty `tty if tty.startswith(\"/dev/\") else ...`, the already-a-/dev/-path half (P24b green; real ps never prints it)"
+    waivers: []
+    run: "python3 tests/test_herdr_needs_you.py with P24b -> rc 0 'all ok' 0 FAIL (this pass); P27, O_NOCTTY, isinstance -> 'all ok' (pass 3). Everything else changed or carried is covered by a RED perturbation. No coverage tool in the repo and no owner-signed waiver in .claude/waivers/; I do not write one."
+  l4_adversarial_input:
+    status: findings
+    reason: ""
+    findings:
+      - "F1 CLOSED by 54d43a70 (quadratic DECISIONS regex). Re-timed in-process on the new regex, n = 1,000,000 characters after the heading text + 'x' or nothing: space 0.018 s / 0.003 s; tab 0.020 s; space+tab mix 0.037 s; NBSP 0.002 s; ideographic space 0.001 s; zero-width space 0.001 s; colon then 1e6 spaces/tabs + 'x' 0.002 s; ' : ' x 300 000 + 'x' 0.002 s; 1e6 colons 0.002 s; 1e6 spaces then ':x' 0.017 s; 1e6 '#' + heading 0.002 s; '######' + 1e6 spaces + heading 0.006 s; '#' x 300 000 + spaces x 300 000 + 'x' 0.000 s; 3 spaces + '######' + 1e6 tabs + 'x' 0.009 s. Characters that str.splitlines() turns into line breaks (form feed, vertical tab, U+2028, U+2029, NEL, CR) become up to 1e6 short lines: 0.30 to 0.80 s at 1e6, and linear (vt 0.17 / 0.36 / 0.69 / 1.40 s at 0.5 / 1 / 2 / 4 million; form feed, U+2028, space likewise, 4e6 <= 1.5 s, space 0.22 s). 1e6 lines of '   ### ' 0.36 s; 1e6 lines of 'a   ' 0.29 s; 1e6 NBSP lines 0.24 s. No input found that is superlinear; the worst is 4 s-class only at multi-megabyte sizes, equal to merely reading the message. Behavior of the new match, checked: trailing NBSP, vertical tab or form feed after the heading still opens the section (rstrip strips them); ' \\t: \\t' after the heading opens it; fullwidth colon does not; CRLF opens it."
+      - "F2 CLOSED by 54d43a70 (FIFO as transcript_path blocked open()). read_message now returns '' in under 0.01 s, in-process with a 4 s thread join, for: FIFO, unix socket, /dev/zero, /dev/null, /dev/random, /dev/fd/0, a directory, a symlink to a FIFO, a symlink to /dev/zero, a symlink loop and a dangling symlink; a symlink to a regular file is read normally (os.path.isfile follows it) and the regular file returns the transcript text. Through the real hook (subprocess, explicit env, fake core answering `working`): FIFO, socket, /dev/zero, symlink to FIFO -> rc 0, empty stdout, 0.05 s each; regular file -> rc 0, 0.08 s and a watcher that polled the fake core and wrote nothing; no watcher process left after 7 s. Residual, not tested and not counted: a path swapped for a FIFO between the isfile() check and the open() (needs a writer on the transcript directory racing the hook, who could already forge the whole payload)."
+      - "F3 OPEN (not changed by 54d43a70; not re-run this pass: the diff does not touch watch/find_tty and I did not forge a ps, as instructed). Watcher blocks in a blocking os.open() of a tty that exists but cannot be opened, named only by a forged `ps` (pass 3: stayed alive 9.7 s, my cut-off). With the real `ps` the tty is the live terminal of the owner's own session. DOES NOT BLOCK PROVEN in my judgement: the precondition is an attacker or a failure that controls `ps` output, who could already do anything the user's PATH allows, and the cost is one idle Python process; the hook returned in 0.05 s and the turn is never held."
+      - "F4 OPEN (not changed; same status). Watcher alive up to about 8 s when herdr-core itself hangs (5 s window + the 3 s timeout of the last call); the hook returns in 0.05 s. DOES NOT BLOCK PROVEN in my judgement: bounded (about 8 s), input-independent, nothing written, turn never held."
+      - "F5 OPEN (not changed; same status). Odd transcript rows (a last row that is a bare list/number/string, `message` a string, text block with a numeric/null `text`, UTF-8 BOM at file start, lone surrogate in the message, non-UTF-8 stdin) leave the hook silent, exit 0, nothing written: the question just does not reach Herdr. Only reachable when `last_assistant_message` is absent, and real Claude Code transcripts are well-formed. DOES NOT BLOCK PROVEN in my judgement: a fail-silent degradation by the card's own contract ('a hook never breaks the turn'), not a rule violation; the cost is a missed highlight, never a wrong or forged one."
+    adversarial_log:
+      - "Carried from pass 3 (hook behavior on these paths is unchanged by 54d43a70; NOT re-run this pass): escape/forging in the item text (one sequence only reaches the pty), payload shapes, hostile HC_TERMINAL_ID, hostile `ps`, hostile herdr-core output. See the pass-3 text in git history (d6f221fe/a33fa6c0 versions of this file) for the full lists. Re-run this pass on the changed lines only: F1 and F2 inputs above, and the empty HC_TERMINAL_ID (now silent, P14 test)."
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug. At base eeef4d6a the hook file does not exist, so the registration check and every case fail."
+routing_reason: "NEEDS-HUMAN. Nothing makes it UNPROVEN any more: the three things pass 3 found are closed and shown closed. The empty-HC_TERMINAL_ID survivor (P14) is now killed by a new test, the quadratic regex (F1) and the FIFO hang (F2) are fixed, and each of the four changed hook lines goes RED when reverted (two-run regex -> 2 FAILED after 13 s per case, rstrip removed -> 2 FAILED, isfile removed -> 1 FAILED, P14 -> 2 FAILED); the heading/section group (P1, P2, P13) and four others (P10, P29, P17, P24) are still RED, and the test diff is 30 insertions and no deletions. Re-timing the new regex against spaces, tabs, mixes, NBSP, U+2028, form feed, colon plus long blanks and 1e6 '#' found nothing superlinear, and FIFO, socket, devices and symlinks as transcript_path are all refused in under 0.01 s. PROVEN stays unavailable by the protocol, not by a defect: L2 is `assumed` (P27, O_NOCTTY, isinstance argued equivalent, and the already-/dev/ half of find_tty untested) and L4 is `findings` (F3, F4, F5 still open, each judged non-blocking above). A human can take that call; I do not waive."
