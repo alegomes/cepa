@@ -50,7 +50,11 @@ WATCH_SECONDS = 5.0
 POLL_SECONDS = 0.2
 
 HEADING = re.compile(r"^\s{0,3}#{1,6}\s")
-DECISIONS = re.compile(r"^\s{0,3}#{1,6}\s*decisões e próximos passos\s*:?\s*$", re.I)
+# Matched against the line with its right side stripped, and with ONE whitespace
+# run before the optional colon: two (`\s*:?\s*$`) made the match quadratic, and a
+# heading followed by 32 000 spaces and a letter held the end of the turn for 3.4 s
+# (proof pass of 2026-12-12).
+DECISIONS = re.compile(r"^\s{0,3}#{1,6}\s*decisões e próximos passos[ \t]*:?$", re.I)
 NUMBERED = re.compile(r"^\s*\d+[.)]\s+(\S.*)$")
 
 
@@ -84,7 +88,8 @@ def read_message(payload):
     if isinstance(msg, str) and msg.strip():
         return msg
     path = payload.get("transcript_path")
-    if not isinstance(path, str) or not path:
+    # A regular file only: opening a FIFO with no writer would hold the turn forever.
+    if not isinstance(path, str) or not path or not os.path.isfile(path):
         return ""
     rows = []
     try:
@@ -116,7 +121,7 @@ def first_question(text):
                 break
             item.append(line.strip())
             continue
-        if DECISIONS.match(line):
+        if DECISIONS.match(line.rstrip()):
             in_section = True
             continue
         if HEADING.match(line):

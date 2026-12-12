@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import termios
+import threading
 import time
 from pathlib import Path
 
@@ -409,6 +410,35 @@ def test_hostile(tmp):
               repr(base64.b64decode(msg)))
     check("hostile: no raw ESC ] 7501 with state=done", b"state=done" not in r["data"],
           repr(r["data"][-200:]))
+    # A heading followed by a long run of blanks and one letter: the match was
+    # quadratic (3.4 s at 32 000 blanks, about 12 s at 60 000).
+    for blank, name in ((" ", "spaces"), ("\t", "tabs")):
+        text = "### Decisões e próximos passos" + blank * 60000 + "x\n\n1. Mato X?\n"
+        t0 = time.time()
+        got = h.first_question(text)
+        took = time.time() - t0
+        check(f"hostile: heading plus 60 000 {name} and a letter is not the heading, "
+              "and costs under 1 s", got is None and took < 1.0, f"{got!r} in {took:.2f}s")
+    check("heading with blanks before and after the colon still opens the section",
+          h.first_question("### Decisões e próximos passos  :  \n\n1. Mato X?\n") == "Mato X?")
+    # A FIFO with no writer as transcript: open() would never return.
+    fifo = Path(tmp) / "fifo.jsonl"
+    os.mkfifo(fifo)
+    box = []
+    th = threading.Thread(target=lambda: box.append(h.read_message(
+        {"transcript_path": str(fifo)})), daemon=True)
+    th.start()
+    th.join(3)
+    if th.is_alive():  # let the stuck open() go, so the file can end
+        try:
+            os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+        except OSError:
+            pass
+    check("hostile: a FIFO as transcript is not opened", box == [""], repr(box))
+    # An empty terminal id is no terminal: nothing written, herdr-core not called.
+    silent("hostile empty HC_TERMINAL_ID",
+           run_case(tmp, {"last_assistant_message": message("1. Mato X?\n")},
+                    mode="done_after:0", wait=3, env_extra={"HC_TERMINAL_ID": ""}))
     # A transcript that is not what it should be.
     t = Path(tmp)
     (t / "bin.jsonl").write_bytes(b"\xff\xfe\x00garbage\n{\"type\": \"assistant\"}\n[1]\n")
