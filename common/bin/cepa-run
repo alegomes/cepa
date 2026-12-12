@@ -1518,6 +1518,17 @@ _hc_label = None
 # `done` at the exit).
 _hc_asking = False
 
+# True from the first possible launch question of `cepa-run <queue>` until the run
+# arms: the launch questions (preferences, items asked at launch, the automatic-land
+# pre-authorization) report to the Herdr desktop app too (CS-6 of
+# pergunta-do-cepa-aparece-no-herdr.md). Not `_hc_asking`: that one gates the landing
+# reports and belongs to `decide`.
+_hc_launching = False
+
+# True once a launch question wrote its `blocked`: only then does a launch that ends
+# before arming drop the status and the title (`main`).
+_hc_launch_reported = False
+
 # CS-7: `cepa-run decide` writes the owner's answers without `cepa-queue answer`'s
 # own commit and commits them itself at the end (one commit, the `until ...`
 # message, the same refusal handling). The run's end leaves it True: its own
@@ -1546,9 +1557,15 @@ def herdr_blocked():
     `herdr_report` puts it back to `working`, and from `cepa-run decide`
     (`_hc_asking`), where `hc_answered` does: the owner may have left the question
     waiting in another tab, and the row read `<queue>: finished` under Idle
-    (2026-11-11). `land --yes` reports its own steps (`land_step_report`)."""
-    if not (_herdr_armed or _hc_asking):
+    (2026-11-11). Also from the launch questions of `cepa-run <queue>`
+    (`_hc_launching`, before the run arms), where `hc_launch_resumed` puts the row
+    back to `working` when each question ends. `land --yes` reports its own steps
+    (`land_step_report`)."""
+    global _hc_launch_reported
+    if not (_herdr_armed or _hc_asking or _hc_launching):
         return
+    if _hc_launching:
+        _hc_launch_reported = True
     message = f"{_hc_label}: waiting for your answer" if _hc_label else "waiting for your answer"
     _hc_title(message)
     _hc_status(f"state=blocked:kind=question:app=cepa-until:msg={_hc_b64(message)}")
@@ -1561,6 +1578,18 @@ def hc_answered():
     if not _hc_asking:
         return
     message = f"{_hc_label}: applying your answer" if _hc_label else "applying your answer"
+    _hc_title(message)
+    _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
+
+
+def hc_launch_resumed():
+    """A launch question ended, answered or not (no answer, EOF, Ctrl+C): the run goes
+    on, possibly waiting minutes for the pre-read, so the Herdr desktop app gets
+    `state=working` and the title `<queue>: starting` and the row leaves "Needs you".
+    Only while launching, and only after the question reported."""
+    if not (_hc_launching and _hc_launch_reported):
+        return
+    message = f"{_hc_label}: starting" if _hc_label else "starting"
     _hc_title(message)
     _hc_status(f"state=working:app=cepa-until:msg={_hc_b64(message)}")
 
@@ -4601,6 +4630,8 @@ def read_line(prompt, output=print, wait=None):
     except NoAnswer:
         _hc_unanswered = _hc_unanswered or _herdr_armed
         raise
+    finally:
+        hc_launch_resumed()
     hc_answered()
     return line
 
@@ -8650,7 +8681,11 @@ def main(argv=None):
     installed) every way out, return or exception, releases the herdr pane. The
     subcommands never arm it, so they never call herdr; `decide` writes its own
     status for the Herdr desktop app (`_decide_reporting`), and so do `land --yes`,
-    `close-dead --yes` and `pending` (land-reporta-ao-herdr)."""
+    `close-dead --yes` and `pending` (land-reporta-ao-herdr). The launch questions
+    report "Needs you" before the run arms (`_hc_launching`); a launch that ends
+    before arming (nothing to do, no run branch, an exception, Ctrl+C) drops that
+    status and the title."""
+    global _hc_launching, _hc_launch_reported
     returned, failure = False, None
     try:
         code = _main(argv)
@@ -8674,10 +8709,14 @@ def main(argv=None):
     finally:
         if _herdr_armed:
             herdr_release(done=returned, failure=failure)
+        elif _hc_launch_reported:
+            _hc_status("state=clear")
+            _hc_title("")
+        _hc_launching = _hc_launch_reported = False
 
 
 def _main(argv=None):
-    global _herdr_armed, _herdr_resume_argv, _hc_label
+    global _herdr_armed, _herdr_resume_argv, _hc_label, _hc_launching
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "digest":
         # `cepa run digest <run>.jsonl`: the code lives in _run_digest.py (not a
@@ -9209,6 +9248,9 @@ def _main(argv=None):
               + " (one fresh `claude -p`), inside `until/" + run_id + "`")
         print("\n(--dry-run: nothing was executed)")
         return 0
+    # CS-6 of pergunta-do-cepa-aparece-no-herdr.md: from here the launch questions
+    # report "Needs you" to the Herdr desktop app (`herdr_blocked`), until the run arms.
+    _hc_launching, _hc_label = True, a.queue
     # CS-5: the pre-read runs with or without a terminal (spec Q9) and BEFORE the
     # panel, so a route it opens shows in the panel like any other. `whole` is the
     # uncapped read of the forecast above, in queue order.
@@ -9575,6 +9617,7 @@ def _main(argv=None):
 
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGINT, interrupt)
+    _hc_launching = False
     _herdr_armed = True
     _herdr_resume_argv = herdr_resume_argv(repo)
     _hc_label = a.queue
