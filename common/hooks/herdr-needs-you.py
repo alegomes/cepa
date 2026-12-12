@@ -15,6 +15,27 @@ the hook starts a DETACHED watcher (this same file with `--watch`) that polls
 only after it reads `done`. If it never reads `done` (the state stayed `working`:
 the owner already answered, or something else is going on) it writes nothing.
 
+The owner's answer (CS-4, spec docs/spec/pergunta-do-cepa-aparece-no-herdr.md): the
+plain case needs no code, Claude Code writes `working` on the next prompt and
+nothing here touches it. The case that needs code is a prompt sent while the Stop
+hooks of the question's turn are still running (measured live 2026-12-12, claude
+2.1.346): Claude Code goes straight into the next turn, writes NO `done` between the
+two (`working` stays, herdr-core's `turn` does not move), and writes one `done` when
+the second turn ends. A watcher still inside its 5 s reads that `done` and would
+write `blocked` with a question that was already answered, over the second turn.
+The second turn's Stop hook runs BEFORE that `done`, so every Stop hook that is a
+real turn of the terminal leaves a token (a file per terminal under the temp dir)
+and a watcher gives up as soon as the token is no longer its own, checked before
+each poll and again after reading `done`. A turn with no question leaves the token
+too; the file is not herdr-core and not an OSC byte. No token can be stored: the
+watcher carries on as before (a missed supersede is a stale `blocked` that the
+turn's own `done` replaces; a hook that stops working would be worse).
+What remains: (1) the gap between the watcher reading `done` and its write, a
+`herdr-core get` return plus one `write` (`get` measured at 5 to 13 ms on 2026-12-12); an
+answer inside it is overwritten by `blocked` until that turn ends; (2) an answering
+turn interrupted with Esc runs no Stop hook, so within 5 s of the question's turn
+it can still let the older watcher write.
+
 Pending question today: a heading "Decisões e próximos passos" followed, before the
 next heading, by at least one numbered item. `Nada pendente.` is not a question.
 The `msg` is the first numbered item, on one line, 200 chars, base64 of UTF-8
@@ -29,7 +50,8 @@ device by walking up the parent chain with `ps` and hands the path to the watche
 
 Modes:
   (Stop payload on stdin)                       -- the hook.
-  --watch <terminal-id> <tty-path> <b64-msg>    -- the detached watcher.
+  --watch <terminal-id> <tty-path> <b64-msg> [token]
+                                                -- the detached watcher.
 """
 
 import base64
@@ -39,6 +61,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 
@@ -165,6 +188,7 @@ def hook():
     payload = json.load(sys.stdin)
     if not isinstance(payload, dict) or payload.get("agent_id"):
         return
+    token = leave_token(os.environ["HC_TERMINAL_ID"])
     question = first_question(read_message(payload))
     if not question:
         return
@@ -175,9 +199,46 @@ def hook():
         return
     subprocess.Popen(
         [sys.executable, os.path.abspath(__file__), "--watch",
-         os.environ["HC_TERMINAL_ID"], tty, _hc_b64(question)],
+         os.environ["HC_TERMINAL_ID"], tty, _hc_b64(question), token],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True, close_fds=True)
+
+
+def token_path(terminal):
+    """The file that names the newest Stop hook of this terminal."""
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", terminal)[:80]
+    return os.path.join(tempfile.gettempdir(), f"herdr-needs-you-{os.getuid()}", safe)
+
+
+def leave_token(terminal):
+    """Makes this Stop hook the newest of the terminal; returns its token ("" when
+    the token cannot be stored, which makes nothing supersede nothing)."""
+    token = f"{os.getpid()}-{time.time_ns()}"
+    path = token_path(terminal)
+    tmp = f"{path}.{os.getpid()}"
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        with open(tmp, "w", encoding="ascii") as fh:
+            fh.write(token)
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return ""
+    return token
+
+
+def superseded(terminal, token):
+    """True when a later Stop hook of the terminal has left its own token."""
+    if not token:
+        return False
+    try:
+        with open(token_path(terminal), encoding="ascii") as fh:
+            return fh.read(200) != token
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def state_of(hc, terminal):
@@ -186,17 +247,23 @@ def state_of(hc, terminal):
     return ((json.loads(r.stdout).get("status") or {}).get("state"))
 
 
-def watch(terminal, tty, b64msg):
+def watch(terminal, tty, b64msg, token=""):
     hc = find_hc()
     if not hc:
         return
     end = time.time() + WATCH_SECONDS
     while time.time() < end:
+        if superseded(terminal, token):
+            return
         try:
             state = state_of(hc, terminal)
         except Exception:  # noqa: BLE001
             state = None
         if state == "done":
+            # A later turn's Stop ran before this `done` (it is that turn's), so the
+            # question was answered: check after the read, never before it.
+            if superseded(terminal, token):
+                return
             fd = os.open(tty, os.O_WRONLY | os.O_NOCTTY)
             try:
                 os.write(fd, (f"\033]7501;state=blocked:kind=question:app=claude-code"
@@ -209,8 +276,8 @@ def watch(terminal, tty, b64msg):
 
 def main():
     try:
-        if len(sys.argv) == 5 and sys.argv[1] == "--watch":
-            watch(*sys.argv[2:5])
+        if len(sys.argv) in (5, 6) and sys.argv[1] == "--watch":
+            watch(*sys.argv[2:])
         else:
             hook()
     except BaseException:  # noqa: BLE001  a hook never breaks the turn

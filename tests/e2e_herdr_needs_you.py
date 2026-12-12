@@ -42,6 +42,41 @@ pendente.`, and a plain message. Expected: the turn goes through `working`, ends
 hook round runs too as a positive control (with `--only cs3` it runs first, alone,
 without its control round); it has to read `blocked`, or the cs3 verdict is void.
 
+CS-4 (`--only cs4`): the owner's answer takes the session out of "Needs you". Three
+rounds, all WITH the plugin:
+
+  answer   the CS-1 prompt (blocked, as in CS-1), then a look at the tab held for
+           `--look-hold` seconds (it has to stay `blocked`), then the answer is sent
+           with `herdr-core send`, the way the owner types it. Expected: `working` is
+           read after the send, the answered turn (no question) ends in `done`, held
+           for `--watch` seconds (longer than the 5 s of the hook's watcher) with no
+           `blocked` after the answer.
+  queued   the answer arrives while the Stop hooks of the question's turn are still
+           running: the temp folder's project settings add a Stop hook that touches
+           a marker and sleeps 1 s, and the script TYPES a short answer (`say two`,
+           with `herdr-core keys`, 0.3 s; `send` takes 1.1 s and would land after the
+           window) as soon as the marker exists. Claude Code then writes no `done`
+           between the two turns, and the older watcher, still inside its 5 s, used
+           to read the second turn's `done` and write a stale `blocked`. Measured
+           2026-12-12: the second turn's `done` at +3.2 s after the answer, the old
+           hook's `blocked` 0.22 s later, held to the end. Expected now: `blocked` is
+           never read, the round ends in `done`, held. `--plugin-dir` runs it against
+           another copy of `common/` (an older hook), which has to turn it red.
+  control  the queued round's mechanics WITHOUT the plugin: never `blocked`, ends in
+           `done`. It shows the marker, the sleep and the queued prompt do not
+           produce `blocked` by themselves.
+
+What "looking at the tab" is here, and is not: the desktop app seems to record a view
+as the label `herdr.seen=<turn>` on the terminal (seen on the owner's terminals, and
+the label does not change `status`). The `answer` round approximates a look ON THE
+TERMINAL THIS SCRIPT CREATED, and only that one: `herdr-core attach --observe` from a
+pseudo-terminal of the script (a watching client that never types or resizes) and
+`herdr-core label <own terminal> herdr.seen=<turn>`. It does NOT simulate the app
+focusing a tab, the app's own bookkeeping, or a person's eyes; what it shows is that
+neither an observer attached to the terminal nor that label makes the status leave
+`blocked`. The script never focuses, types into, labels or kills a terminal it did
+not create (the owner's sessions are live in the same app).
+
 Status is read with `herdr-core get <terminal> --json` every 0.2 s; every change
 is printed with its time since the prompt. Exits 0 when every round matches, 1 when
 one does not, 2 when the round could not run (no herdr-core, session never ready).
@@ -50,6 +85,7 @@ one does not, 2 when the round could not run (no herdr-core, session never ready
 import argparse
 import json
 import os
+import pty
 import re
 import shutil
 import subprocess
@@ -70,6 +106,9 @@ CS3_PROMPTS = {
     "nada": LEAD + "### Decisões e próximos passos\n\nNada pendente.",
     "plain": LEAD + "Feito. Mudei a regra e os testes passam.",
 }
+# CS-4: the owner's answer; a turn with no pending question
+ANSWER_KEYS = ["s", "a", "y", "space", "t", "w", "o", "enter"]    # typed: "say two"
+ANSWER = "Reply with exactly the line below and nothing else. Do not use any tool.\n\nFeito. Pode seguir."
 # What a `cepa run` child carries; the session under test must look like the owner's.
 DROP_ENV = ["CEPA_RUN", "CEPA_UNTIL_RUN", "CEPA_AUTONOMOUS_RUN_ID", "CEPA_SESSION_MODE"]
 
@@ -109,39 +148,59 @@ def until(binary, term, want, seconds):
     return None
 
 
+def boot(binary, name, folder, argv):
+    """Starts the session in a terminal this script creates, answers the trust dialog
+    of the new folder, and waits for idle. True when it is ready."""
+    r = hc(binary, "run", "--json", "--bg", "--no-parent", "--no-notify",
+           "--name", name, "--cwd", folder, "--", *argv)
+    say(f"   terminal: {r.stdout.strip() or r.stderr.strip()}")
+    # A new folder asks for trust first (blocked, kind permission); this
+    # script made the folder, so it answers yes.
+    first = until(binary, name, lambda s: s[0] in ("blocked", "idle"), 40)
+    if first and first[0] == "blocked":
+        # A key sent while the dialog is still drawing is lost, and a lone
+        # enter picks "No, exit": press enter only once the screen shows the
+        # cursor on the yes line.
+        for _ in range(10):
+            screen = hc(binary, "read", name).stdout
+            if re.search(r"❯\s*Yes, I trust", screen):
+                hc(binary, "keys", name, "enter")
+                break
+            if "Yes, I trust" in screen:
+                hc(binary, "keys", name, "down")
+            time.sleep(0.5)
+    if not until(binary, name, lambda s: s[0] == "idle", 60):
+        say(f"   the session never reached idle: {status(binary, name)}")
+        return False
+    say(f"   before the prompt: {status(binary, name)}")
+    return True
+
+
+def teardown(binary, name, folder):
+    hc(binary, "kill", name)
+    hc(binary, "wait", name, "--timeout", "10")
+    hc(binary, "rm", name)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def claude_argv(model, plugin_dir):
+    argv = ["env", *[a for v in DROP_ENV for a in ("-u", v)],
+            "claude", "--model", model, "--setting-sources", "project"]
+    if plugin_dir:
+        argv += ["--plugin-dir", str(plugin_dir)]
+    return argv
+
+
 def round_(binary, label, model, with_plugin, watch, prompt):
     """One session, one prompt. Returns the list of (seconds, status) changes, or
     None when the session never got ready."""
     name = f"cs-e2e-{label}-{os.getpid()}"
     folder = tempfile.mkdtemp(prefix="cs-e2e-")
-    argv = ["env", *[a for v in DROP_ENV for a in ("-u", v)],
-            "claude", "--model", model, "--setting-sources", "project"]
-    if with_plugin:
-        argv += ["--plugin-dir", str(REPO / "common")]
+    argv = claude_argv(model, REPO / "common" if with_plugin else None)
     say(f"== round {label}: {' '.join(argv)}")
     try:
-        r = hc(binary, "run", "--json", "--bg", "--no-parent", "--no-notify",
-               "--name", name, "--cwd", folder, "--", *argv)
-        say(f"   terminal: {r.stdout.strip() or r.stderr.strip()}")
-        # A new folder asks for trust first (blocked, kind permission); this
-        # script made the folder, so it answers yes.
-        first = until(binary, name, lambda s: s[0] in ("blocked", "idle"), 40)
-        if first and first[0] == "blocked":
-            # A key sent while the dialog is still drawing is lost, and a lone
-            # enter picks "No, exit": press enter only once the screen shows the
-            # cursor on the yes line.
-            for _ in range(10):
-                screen = hc(binary, "read", name).stdout
-                if re.search(r"❯\s*Yes, I trust", screen):
-                    hc(binary, "keys", name, "enter")
-                    break
-                if "Yes, I trust" in screen:
-                    hc(binary, "keys", name, "down")
-                time.sleep(0.5)
-        if not until(binary, name, lambda s: s[0] == "idle", 60):
-            say(f"   the session never reached idle: {status(binary, name)}")
+        if not boot(binary, name, folder, argv):
             return None
-        say(f"   before the prompt: {status(binary, name)}")
         t0 = time.time()
         sent = hc(binary, "send", name, prompt)
         if sent.returncode != 0:
@@ -161,10 +220,218 @@ def round_(binary, label, model, with_plugin, watch, prompt):
         say(f"   final at +{time.time() - t0:.1f}s: {status(binary, name)}")
         return changes
     finally:
-        hc(binary, "kill", name)
-        hc(binary, "wait", name, "--timeout", "10")
-        hc(binary, "rm", name)
-        shutil.rmtree(folder, ignore_errors=True)
+        teardown(binary, name, folder)
+
+
+def turn_of(binary, term):
+    try:
+        return json.loads(hc(binary, "get", term, "--json").stdout).get("turn")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def look_at(binary, name, seconds):
+    """A look at the script's OWN terminal `name`, for `seconds`: an observer client
+    (`attach --observe`, never types or resizes) from a pseudo-terminal of this
+    script, and the label the app seems to set on a view (`herdr.seen=<turn>`)."""
+    master, slave = pty.openpty()
+    proc = subprocess.Popen([binary, "attach", "--observe", name], stdin=slave,
+                            stdout=slave, stderr=slave, start_new_session=True)
+    try:
+        turn = turn_of(binary, name)
+        if turn is not None:
+            hc(binary, "label", name, f"herdr.seen={turn}")
+        say(f"   looking at {name} (observer attached: {proc.poll() is None}, "
+            f"herdr.seen={turn}) for {seconds:g}s")
+        end = time.time() + seconds
+        seen = []
+        while time.time() < end:
+            os.set_blocking(master, False)
+            try:
+                os.read(master, 65536)  # keep the observer's output drained
+            except OSError:
+                pass
+            seen.append(status(binary, name))
+            time.sleep(0.2)
+        return seen
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        os.close(master)
+        os.close(slave)
+
+
+def cs4_round(binary, label, model, plugin_dir, watch, look_hold, kind):
+    """kind `answer`: question, look, answer. kind `queued`: the answer is sent while
+    the Stop hooks of the question's turn still run. Returns a dict with `changes`
+    ((seconds since the question prompt, status) list), `answer_at` (seconds, or
+    None), `look` (statuses read during the look) and `settled` (statuses read
+    during the final hold), or None when the session never got ready."""
+    name = f"cs-e2e-{label}-{os.getpid()}"
+    folder = tempfile.mkdtemp(prefix="cs-e2e-")
+    marker = Path(folder) / "stop-marker"
+    if kind == "queued":
+        settings = Path(folder) / ".claude" / "settings.json"
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{
+            "type": "command", "command": f"touch '{marker}'; sleep 1"}]}]}}))
+    argv = claude_argv(model, plugin_dir)
+    say(f"== round {label}: {' '.join(argv)}")
+    out = {"changes": [], "answer_at": None, "look": [], "hold": []}
+    try:
+        if not boot(binary, name, folder, argv):
+            return None
+        t0 = time.time()
+        sent = hc(binary, "send", name, CASES["cs1"][0])
+        if sent.returncode != 0:
+            say(f"   send refused: {sent.stdout.strip()} {sent.stderr.strip()}")
+            return None
+        last = None
+
+        def watch_status():
+            nonlocal last
+            cur = status(binary, name)
+            if cur != last:
+                out["changes"].append((time.time() - t0, cur))
+                say(f"   +{out['changes'][-1][0]:6.2f}s {cur}")
+                last = cur
+            return cur
+
+        if kind == "answer":
+            # The question: blocked (CS-1), then a look, then the answer.
+            end = time.time() + 90
+            while time.time() < end and watch_status()[0] != "blocked":
+                time.sleep(0.2)
+            if last is None or last[0] != "blocked":
+                return out
+            out["look"] = look_at(binary, name, look_hold)
+            watch_status()
+        else:
+            # The answer goes in as soon as the Stop hooks of the question's turn start.
+            end = time.time() + 90
+            while time.time() < end and not marker.exists():
+                watch_status()
+                time.sleep(0.05)
+            if not marker.exists():
+                return out
+        out["answer_at"] = time.time() - t0
+        say(f"   +{out['answer_at']:6.2f}s ANSWER sent: "
+            f"{'typed say two' if kind == 'queued' else repr(ANSWER)}")
+        # `--force`: herdr-core refuses to type into a `blocked` terminal (typing would
+        # answer its dialog), and answering the question is exactly what the owner does.
+        # It only ever goes to the terminal this script created.
+        if kind == "queued":
+            # Typed, not pasted: `herdr-core keys` lands in about 0.3 s, `send` in about
+            # 1.1 s, and the answer has to land inside the 1 s of the Stop hooks.
+            sent = hc(binary, "keys", name, *ANSWER_KEYS)
+        else:
+            sent = hc(binary, "send", name, "--force", ANSWER)
+        out["at_answer"] = last
+        if sent.returncode != 0:
+            say(f"   answer refused: {sent.stdout.strip()} {sent.stderr.strip()}")
+        # Wait for the answered turn to end (done), then hold.
+        end = time.time() + 90
+        settled = None
+        while time.time() < end:
+            cur = watch_status()
+            if cur[0] in ("done", "blocked"):
+                settled = settled or time.time()
+                out["hold"].append(cur)
+                if time.time() - settled >= watch:
+                    break
+            else:
+                settled = None
+                out["hold"] = []
+            time.sleep(0.2)
+        say(f"   final at +{time.time() - t0:.1f}s: {status(binary, name)}")
+        # The echo of the prompt and the reply both carry the line: two occurrences.
+        screen = hc(binary, "read", name).stdout
+        out["answered"] = (screen.count("say two") >= 1 if kind == "queued"
+                           else screen.count("Feito. Pode seguir") >= 2)
+        return out
+    finally:
+        teardown(binary, name, folder)
+
+
+CS4_UNRAN = []
+CS4_OK = {
+    "cs4-answer": "blocked (hook), a look kept blocked, the answer gave working, the answered "
+                  "turn ended in done and held without blocked",
+    "cs4-queued": "the answer sent during the Stop hooks: never blocked, ended in done, held",
+    "cs4-control": "same mechanics without the plugin: never blocked, ended in done",
+}
+
+
+def cs4(binary, args, failures):
+    """The cs4 rounds and their verdicts; returns the keys that passed."""
+    passed = []
+    plugin = args.plugin_dir
+    ans = cs4_round(binary, "cs4-answer", args.model, plugin, args.watch, args.look_hold, "answer")
+    que = cs4_round(binary, "cs4-queued", args.model, plugin, args.watch, 0, "queued")
+    con = cs4_round(binary, "cs4-control", args.model, None, args.watch, 0, "queued")
+    for key, out in (("cs4-answer", ans), ("cs4-queued", que), ("cs4-control", con)):
+        if out is None:
+            CS4_UNRAN.append(key)
+    # The setup of every verdict: the question did reach `blocked` through the hook.
+    live = False
+    if ans is not None:
+        asked = [s for t, s in ans["changes"] if s[0] == "blocked" and s[1] == "claude-code"
+                 and s[3] == QUESTION and (ans["answer_at"] is None or t < ans["answer_at"])]
+        live = bool(asked)
+        if not live:
+            failures.append("cs4 setup: the question never read `blocked` (claude-code, the "
+                            "first item): the hook was not live, nothing below proves anything")
+
+    def after(out):
+        return [s for t, s in out["changes"] if out["answer_at"] is not None and t >= out["answer_at"]]
+
+    def finish(key, out, extra=()):
+        """Common verdict of a round after the answer."""
+        before = len(failures)
+        if out["answer_at"] is None:
+            failures.append(f"{key}: the answer was never sent")
+            return False
+        post = [out["at_answer"]] + after(out)
+        names = [s[0] for s in post]
+        if "working" not in names:
+            failures.append(f"{key}: `working` was never read after the answer")
+        else:
+            # In the answer round the status is still `blocked` until Claude Code writes
+            # `working`; a `blocked` AFTER that `working` is the stale write.
+            late = [s for s in post[names.index("working"):] if s[0] == "blocked"]
+            if late:
+                failures.append(f"{key}: `blocked` read after `working`: {late}")
+        if key != "cs4-answer" and any(s[0] == "blocked" for _, s in out["changes"]):
+            failures.append(f"{key}: `blocked` read during the round")
+        if not out["hold"] or any(s[0] != "done" for s in out["hold"]):
+            failures.append(f"{key}: the final hold was not all `done`: "
+                            f"{sorted({s[0] for s in out['hold']})}")
+        elif out["hold"][-1][1] != "claude-code":
+            failures.append(f"{key}: app is {out['hold'][-1][1]!r}, not 'claude-code'")
+        for ok, msg in extra:
+            if not ok:
+                failures.append(f"{key}: {msg}")
+        return len(failures) == before
+
+    if ans is not None and ans["answer_at"] is not None:
+        extra = [(bool(ans["look"]) and all(s[0] == "blocked" and s[3] == QUESTION
+                                          for s in ans["look"]),
+                  f"the look did not keep `blocked`: {sorted({s[0] for s in ans['look']})}"),
+                 (ans.get("answered"), "the screen does not show the answered turn's reply")]
+        if finish("cs4-answer", ans, extra) and live:
+            passed.append("cs4-answer")
+    elif ans is not None:
+        failures.append("cs4-answer: the answer was never sent (no `blocked` to answer)")
+    if que is not None and live:
+        if finish("cs4-queued", que, [(que.get("answered"),
+                                       "the screen does not show the queued answer's reply")]):
+            passed.append("cs4-queued")
+    if con is not None and finish("cs4-control", con):
+        passed.append("cs4-control")
+    return passed
 
 
 def main():
@@ -172,12 +439,17 @@ def main():
     ap.add_argument("--model", default="haiku")
     ap.add_argument("--watch", type=float, default=15.0,
                     help="seconds the final state has to hold (default 15)")
-    ap.add_argument("--only", choices=sorted([*CASES, "cs3"]),
+    ap.add_argument("--look-hold", type=float, default=8.0,
+                    help="cs4: seconds the look at the tab lasts (default 8)")
+    ap.add_argument("--plugin-dir", default=str(REPO / "common"),
+                    help="cs4: the plugin directory to run (default this tree's `common/`); "
+                         "point it at a copy with an older hook to see the queued round go red")
+    ap.add_argument("--only", choices=sorted([*CASES, "cs3", "cs4"]),
                     help="run one criterion (its rounds)")
     ap.add_argument("--out", help="also write the raw output to this file")
     args = ap.parse_args()
-    if args.only in (None, "cs3") and args.watch <= 5:
-        ap.error("--watch must be longer than 5 s when cs3 runs: 5 s is the hook watcher's "
+    if args.only in (None, "cs3", "cs4") and args.watch <= 5:
+        ap.error("--watch must be longer than 5 s when cs3 or cs4 runs: 5 s is the hook watcher's "
                  "window, a shorter hold proves nothing")
 
     binary = find_hc()
@@ -254,6 +526,11 @@ def main():
             if len(failures) == before and live:
                 passed.append(key3)
 
+    if args.only in (None, "cs4"):
+        passed += cs4(binary, args, failures)
+        if CS4_UNRAN:
+            ran = False
+
     say()
     for f in failures:
         say(f"FAIL  {f}")
@@ -268,6 +545,9 @@ def main():
         if key.startswith("cs3-"):
             say(f"ok  {key} round: working, then done (app claude-code), held, never blocked; "
                 "the cs1 hook round was live")
+            continue
+        if key.startswith("cs4-"):
+            say(f"ok  {key}: {CS4_OK[key]}")
             continue
         say(f"ok  {key} hook round: blocked, app claude-code, msg is the expected question, held")
         say(f"ok  {key} control round: done, never blocked")

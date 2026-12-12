@@ -26,6 +26,7 @@ import os
 import pty
 import re
 import select
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -121,22 +122,30 @@ def read_until(fd, seconds, stop_after_osc=False):
 
 
 def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
-             drop=(), stop_after_osc=False, raw_stdin=None, wrap=False):
-    """Run the hook under a shell with a pty as controlling terminal."""
+             drop=(), stop_after_osc=False, raw_stdin=None, wrap=False, second=None):
+    """Run the hook under a shell with a pty as controlling terminal.
+
+    `second=(delay, payload, env)` runs the hook a second time from the same shell
+    `delay` seconds after the first one returned (the next turn's Stop), with `env`
+    (a dict of `NAME=value` overrides) on top; its exit code goes to `rc2`."""
     tmp = Path(tmp)
     fake = tmp / "bin"
     fake.mkdir(exist_ok=True)
     hc = fake / "herdr-core"
     hc.write_text(FAKE_HC)
     hc.chmod(0o755)
-    for f in ("calls.log", "done_at", "stdout", "rc", "sid.log", "t0"):
+    for f in ("calls.log", "done_at", "stdout", "rc", "rc2", "sid.log", "t0", "stdin2", "stdout2"):
         (tmp / f).unlink(missing_ok=True)
     (tmp / "calls.log").write_text("")
     stdin = tmp / "stdin"
     stdin.write_text(raw_stdin if raw_stdin is not None else json.dumps(payload))
     env = {"PATH": f"{fake}:{Path(sys.executable).parent}:/usr/bin:/bin:/usr/sbin:/sbin",
            "HOME": str(tmp), "HC_TERMINAL_ID": "t99", "FAKE_DIR": str(tmp),
-           "FAKE_MODE": mode, "LANG": "en_US.UTF-8"}
+           "FAKE_MODE": mode, "LANG": "en_US.UTF-8",
+           # The supersede token lives under TMPDIR: keep it inside this case's folder,
+           # never in the real /tmp (a real terminal could be called t99 too).
+           "TMPDIR": str(tmp / "tmpdir")}
+    (tmp / "tmpdir").mkdir(exist_ok=True)
     env.update(env_extra or {})
     for k in drop:
         env.pop(k, None)
@@ -144,7 +153,14 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     wrapper.write_text(WRAPPER)
     start = f'python3 "{wrapper}" "{HOOK}"' if wrap else f'python3 "{HOOK}"'
     script = (f'{start} < "{stdin}" > "{tmp}/stdout"; '
-              f'echo $? > "{tmp}/rc"; exec sleep 60')
+              f'echo $? > "{tmp}/rc"; ')
+    if second:
+        delay, payload2, overrides = second
+        (tmp / "stdin2").write_text(json.dumps(payload2))
+        assigns = " ".join(f"{k}={v}" for k, v in overrides.items())
+        script += (f'sleep {delay}; env {assigns} python3 "{HOOK}" < "{tmp}/stdin2" '
+                   f'> "{tmp}/stdout2"; echo $? > "{tmp}/rc2"; ')
+    script += "exec sleep 60"
     # The shell stays alive (`sleep`) until the case is over, like the Claude Code
     # process that owns the terminal: macOS hangs the terminal up when its session
     # leader exits, and the detached watcher still has to write to it.
@@ -164,7 +180,8 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     out = (tmp / "stdout").read_text() if (tmp / "stdout").exists() else None
     done_at = (float((tmp / "done_at").read_text())
                if (tmp / "done_at").exists() else None)
-    return {"data": data, "first": first, "rc": rc, "stdout": out,
+    rc2 = (tmp / "rc2").read_text().strip() if (tmp / "rc2").exists() else None
+    return {"data": data, "first": first, "rc": rc, "rc2": rc2, "stdout": out,
             "calls": (tmp / "calls.log").read_text(), "done_at": done_at,
             "shell_pid": proc.pid,
             "sids": [tuple(map(int, ln.split())) for ln in
@@ -509,6 +526,91 @@ def test_hostile(tmp):
           repr(seqs)[:200])
 
 
+def test_cs4(tmp):
+    """CS-4: the owner's answer takes the session out of "Needs you".
+
+    Measured live 2026-12-12 (claude 2.1.346): a prompt sent while the Stop hooks of
+    the previous turn are still running makes Claude Code go straight into the next
+    turn: no `done` is written between the two, `working` stays and `turn` does not
+    move; one `done` comes when the SECOND turn ends. The watcher of the first turn,
+    still inside its 5 s, reads that `done` and used to write `blocked` with a
+    question the owner had already answered. The next turn's Stop hook always runs
+    before that `done`, so every Stop hook that is a real session turn of the terminal
+    leaves a token and the older watcher gives up when the token changed.
+
+    The fake reports `working` until 2.5 s after the first poll, then `done`; the
+    second Stop runs 0.8 s after the first. Every case that writes nothing has a
+    control that differs only in the thing under test and writes."""
+    print("CS-4: a later Stop of the same terminal supersedes the older watcher")
+    q1 = message(f"1. {QUESTION}\n")
+    other = "Troco a flag? Recomendo sim: é a segunda pergunta."
+    q2 = message(f"1. {other}\n")
+    nada = message("Nada pendente.\n")
+    mode = "done_after_s:2.5"
+    want1 = f"state=blocked:kind=question:app=claude-code:msg={b64(QUESTION)}"
+    want2 = f"state=blocked:kind=question:app=claude-code:msg={b64(other)}"
+
+    def go(second, wait=4.2, stop=False):
+        return run_case(tmp, {"last_assistant_message": q1}, mode=mode, wait=wait,
+                        stop_after_osc=stop, second=second)
+
+    r = go(None, wait=6, stop=True)
+    seqs = [x.decode() for x in OSC.findall(r["data"])]
+    check("CS-4 control: no later Stop, the done is read and blocked is written",
+          seqs == [want1], repr(seqs))
+
+    r = go((0.8, {"last_assistant_message": nada}, {}))
+    check("CS-4 queued answer, next turn without a question: nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-160:]))
+    check("CS-4 queued answer: the older watcher stopped polling before the fake's done",
+          r["done_at"] is None and len(r["calls"].splitlines()) <= 8, r["calls"])
+    check("CS-4 queued answer: both hooks exit 0 with empty stdout",
+          r["rc"] == "0" and r["rc2"] == "0" and r["stdout"] == "", f"{r['rc']} {r['rc2']}")
+
+    r = go((0.8, {"last_assistant_message": q2}, {}))
+    seqs = [x.decode() for x in OSC.findall(r["data"])]
+    check("CS-4 queued answer, next turn with its own question: only the new question",
+          seqs == [want2], repr(seqs))
+
+    # The same second Stop, but it is not a turn of this session: the first watcher
+    # must still write (each is the control of the silent cases above).
+    for label, env, payload in [
+            ("another terminal", {"HC_TERMINAL_ID": "t98"}, {"last_assistant_message": nada}),
+            ("a run (CEPA_RUN)", {"CEPA_RUN": "1"}, {"last_assistant_message": nada}),
+            ("a subagent (agent_id)", {}, {"last_assistant_message": nada, "agent_id": "a1"})]:
+        r = go((0.8, payload, env), wait=6, stop=True)
+        seqs = [x.decode() for x in OSC.findall(r["data"])]
+        check(f"CS-4 a later Stop of {label} does not supersede: blocked is written",
+              seqs == [want1], repr(seqs))
+
+    # Fail open: when the token cannot be stored, nothing supersedes and the question
+    # is still raised (a worse miss than a stale blocked would be a hook that stops working).
+    bad = Path(tmp) / "tmpdir" / f"herdr-needs-you-{os.getuid()}"
+    shutil.rmtree(bad, ignore_errors=True)
+    bad.write_text("a file where the token directory should be")
+    r = go(None, wait=6, stop=True)
+    seqs = [x.decode() for x in OSC.findall(r["data"])]
+    check("CS-4 token directory unusable: the question is still written, exit 0",
+          seqs == [want1] and r["rc"] == "0" and r["stdout"] == "", f"{seqs!r} rc={r['rc']}")
+    bad.unlink()
+
+    # The check AFTER reading `done` (the order that matters: the next turn's Stop runs
+    # before the next turn's `done`), called directly: the supersede appears only
+    # between the poll's first check and the read.
+    h = load_hook()
+    tty = Path(tmp) / "fake-tty"
+    for label, flips, want_bytes in [("a token that changes after the read", [False, True], False),
+                                     ("control, a token that never changes", [False, False], True)]:
+        tty.write_bytes(b"")
+        calls = iter(flips + [flips[-1]] * 50)
+        h.superseded = lambda terminal, token, _c=calls: next(_c)
+        h.find_hc = lambda: "/nonexistent/hc"
+        h.state_of = lambda hc, terminal: "done"
+        h.watch("t99", str(tty), b64(QUESTION), "tok")
+        check(f"CS-4 direct: {label}: " + ("blocked written" if want_bytes else "nothing written"),
+              bool(OSC.search(tty.read_bytes())) == want_bytes, repr(tty.read_bytes()))
+
+
 def test_registered():
     print("plugin.json registers the hook")
     stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
@@ -526,7 +628,7 @@ if __name__ == "__main__":
                                 test_never_done, test_no_question, test_cs3, test_guards,
                                 test_garbage, test_parsing, test_tty_walk,
                                 test_hc_failures, test_window, test_detached,
-                                test_hostile]):
+                                test_hostile, test_cs4]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)

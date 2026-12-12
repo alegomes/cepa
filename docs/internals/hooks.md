@@ -557,8 +557,33 @@ Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` is set, the payload has
 `agent_id`, there is no `herdr-core`, or no terminal device is found by walking up
 the parent chain with `ps`. A turn without a pending question (`Nada pendente.`, or no
 question at all) writes nothing and never calls `herdr-core`, so Claude Code's own
-`done` stands (CS-3). Test: `tests/test_herdr_needs_you.py`; live rounds:
-`tests/e2e_herdr_needs_you.py` (`--only cs3`).
+`done` stands (CS-3).
+
+The owner's answer (CS-4). Answering after the session shows "Needs you" needs no
+code: Claude Code writes `working` on the next prompt, and looking at the tab
+changes nothing (the status stays `blocked`; the app's own view record is the label
+`herdr.seen=<turn>`, which does not touch `status`). The case that needs code is an
+answer typed while the Stop hooks of the question's turn are still running
+(measured live 2026-12-12, claude 2.1.346): Claude Code goes straight into the next
+turn and writes no `done` between the two (`working` stays, and herdr-core's `turn`
+does not move, so `turn` cannot tell the watcher's `done` from the next turn's). The
+watcher, still inside its 5 s, used to read the next turn's `done` and put the
+already answered question back under "Needs you" until the following turn. The next
+turn's Stop hook always runs before that `done`, so every Stop hook that is a real
+turn of the terminal (past the `HC_TERMINAL_ID`, `CEPA_RUN` and `agent_id` guards,
+question or not) writes a token (`<tempdir>/herdr-needs-you-<uid>/<terminal>`, a
+fresh `<pid>-<time_ns>`), passes it to its watcher, and a watcher stops when the file
+no longer holds its token: checked before each poll and again after reading `done`.
+If the token cannot be stored the watcher runs as before (fail open). What remains:
+(1) the gap between reading `done` and the `write` (a `herdr-core get` takes 5 to
+13 ms): an answer inside it is overwritten by `blocked` until that turn ends;
+(2) an answering turn interrupted with Esc runs no Stop hook, so within 5 s of the
+question's turn the older watcher can still write. Tests:
+`tests/test_herdr_needs_you.py` (`test_cs4`: a later Stop of the same terminal
+supersedes, each silent case with a control that writes); live rounds:
+`tests/e2e_herdr_needs_you.py` (`--only cs3`, `--only cs4`). The `cs4` rounds look
+at a terminal the script created (`attach --observe` plus the `herdr.seen` label),
+which is an approximation of the app's view, not the app focusing a tab.
 
 ### no-background-build.py (PreToolUse, matchers `Bash` and `Monitor`; also `Stop`)
 
