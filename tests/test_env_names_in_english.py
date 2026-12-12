@@ -113,6 +113,7 @@ FOREIGN = {
     "CLAUDE_PROJECT_DIR": "Claude Code", "CLAUDE_PLUGIN_ROOT": "Claude Code",
     "CLAUDE_SESSION_ID": "Claude Code", "CLAUDE_CODE_SESSION_ID": "Claude Code",
     "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "Claude Code (Cepa sets it for a child claude -p)",
+    "CLAUDE_PID": "Claude Code (pid of the session process, exported to hooks)",
     # herdr
     "HC_TERMINAL_ID": "herdr", "HERDR_PANE_ID": "herdr", "HERDR_BIN_PATH": "herdr",
     "HERDR_ENV": "herdr",
