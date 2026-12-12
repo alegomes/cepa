@@ -262,6 +262,55 @@ def test_no_question(tmp):
         check(f"{label}: detected", bool(OSC.search(r["data"])), repr(r["data"]))
 
 
+def test_cs3(tmp):
+    """CS-3: a turn without a pending question keeps Claude Code's own `done`.
+    Each silent case is paired with a control that has the same shape, mode and wait
+    but a numbered item, which must write the sequence: a harness that never runs
+    the hook could not pass both."""
+    print("CS-3: a turn without a pending question writes nothing (each with a control)")
+    prose = "Feito. Atualizei a regra e os testes passam. Nada mais a dizer."
+    nothing = message("Nada pendente.\n")
+    asked = message(f"1. {QUESTION}\n")
+
+    def text_row(text):
+        return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+
+    user = {"type": "user", "message": {"content": "segue"}}
+
+    def transcript(name, rows):
+        path = Path(tmp) / name
+        path.write_text("\n".join(json.dumps(x) for x in rows) + "\n")
+        return {"transcript_path": str(path)}
+
+    cases = [
+        ("message, full report with Nada pendente",
+         {"last_assistant_message": nothing}, {"last_assistant_message": asked}),
+        ("message, plain prose with no question",
+         {"last_assistant_message": prose}, {"last_assistant_message": asked}),
+        ("transcript, full report with Nada pendente",
+         transcript("a.jsonl", [user, text_row(nothing)]),
+         transcript("a2.jsonl", [user, text_row(asked)])),
+        ("transcript, plain prose with no question",
+         transcript("b.jsonl", [user, text_row(prose)]),
+         transcript("b2.jsonl", [user, text_row(asked)])),
+        ("transcript, an OLDER turn had a numbered decision, the last has none",
+         transcript("c.jsonl", [text_row(asked), user, text_row(nothing)]),
+         transcript("c2.jsonl", [text_row(nothing), user, text_row(asked)])),
+        ("transcript, older numbered decision, last turn is plain prose",
+         transcript("d.jsonl", [text_row(asked), user, text_row(prose)]),
+         transcript("d2.jsonl", [text_row(prose), user, text_row(asked)])),
+    ]
+    for label, quiet, loud in cases:
+        silent(f"CS-3 {label}",
+               run_case(tmp, quiet, mode="done_after:0", wait=3))
+        r = run_case(tmp, loud, mode="done_after:0", wait=3, stop_after_osc=True)
+        seqs = OSC.findall(r["data"])
+        check(f"CS-3 control for {label}: the numbered item writes blocked",
+              bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(QUESTION)}"), repr(seqs))
+        check(f"CS-3 control for {label}: herdr-core did report done",
+              r["done_at"] is not None, r["calls"])
+
+
 def test_guards(tmp):
     print("guards: the hook stays out")
     ok = {"last_assistant_message": message(f"1. {QUESTION}\n")}
@@ -474,7 +523,7 @@ if __name__ == "__main__":
         check("hook file exists", False, str(HOOK))
     with tempfile.TemporaryDirectory() as d:
         for i, fn in enumerate([test_core, test_long_item, test_transcript,
-                                test_never_done, test_no_question, test_guards,
+                                test_never_done, test_no_question, test_cs3, test_guards,
                                 test_garbage, test_parsing, test_tty_walk,
                                 test_hc_failures, test_window, test_detached,
                                 test_hostile]):

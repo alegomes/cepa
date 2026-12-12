@@ -555,7 +555,10 @@ most 5 s and writes `state=blocked:kind=question:app=claude-code:msg=<b64>` to t
 terminal device only after reading `done`. The `msg` is the first numbered item.
 Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` is set, the payload has
 `agent_id`, there is no `herdr-core`, or no terminal device is found by walking up
-the parent chain with `ps`. Test: `tests/test_herdr_needs_you.py`.
+the parent chain with `ps`. A turn without a pending question (`Nada pendente.`, or no
+question at all) writes nothing and never calls `herdr-core`, so Claude Code's own
+`done` stands (CS-3). Test: `tests/test_herdr_needs_you.py`; live rounds:
+`tests/e2e_herdr_needs_you.py` (`--only cs3`).
 
 ### no-background-build.py (PreToolUse, matchers `Bash` and `Monitor`; also `Stop`)
 
