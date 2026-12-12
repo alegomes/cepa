@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Stop hook: a turn that ends with a pending question puts the session under
-"Needs you" in the Herdr desktop app (docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1).
+"Needs you" in the Herdr desktop app (docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1 and CS-2).
 
 Reason (2026-12-11): an interactive session whose report ended with a
 "Decisões e próximos passos" section full of numbered questions showed "Done" in the
@@ -36,10 +36,15 @@ answer inside it is overwritten by `blocked` until that turn ends; (2) an answer
 turn interrupted with Esc runs no Stop hook, so within 5 s of the question's turn
 it can still let the older watcher write.
 
-Pending question today: a heading "Decisões e próximos passos" followed, before the
-next heading, by at least one numbered item. `Nada pendente.` is not a question.
-The `msg` is the first numbered item, on one line, 200 chars, base64 of UTF-8
-(same rule as `_hc_flat`/`_hc_b64` in `common/bin/cepa-run`).
+Pending question: (a) a heading "Decisões e próximos passos" followed, before the
+next heading, by at least one numbered item (`Nada pendente.` is not a question), or
+(b) a last non-empty line that ends in "?" (CS-2). (a) wins when both exist. For (b)
+only the last line counts, not a "?" in the middle of the text; trailing blanks and
+closing Markdown emphasis after the "?" are ignored (`**Topo essa regra?**` counts);
+a last line inside a code fence does not count. The `msg` is the first numbered item,
+or the last line without its enclosing emphasis and leading list/quote/heading
+marker; one line, 200 chars, base64 of UTF-8 (same rule as `_hc_flat`/`_hc_b64` in
+`common/bin/cepa-run`).
 
 Silent (and exit 0, nothing on stdout, whatever happens) when: `HC_TERMINAL_ID` is
 unset (not a Herdr desktop terminal), `CEPA_RUN` is set (a run reports its own
@@ -139,7 +144,61 @@ def read_message(payload):
     return last_assistant_text(rows)
 
 
+def _strip_marker(line):
+    """`line` without a leading quote, heading, bullet or number marker. Three passes,
+    each one linear: a loop until nothing changes would be quadratic on `>>>>>>`."""
+    t = line.strip()
+    for _ in range(3):
+        if t.startswith(">"):
+            t = t[1:].strip()
+        elif t.startswith("#"):
+            rest = t.lstrip("#")
+            if len(t) - len(rest) <= 6 and rest[:1] in (" ", "\t"):
+                t = rest.strip()
+        elif t[:2] in ("- ", "* ", "+ "):
+            t = t[2:].strip()
+        else:
+            m = NUMBERED.match(t)
+            if m:
+                t = m.group(1)
+    return t
+
+
+def last_line_question(text):
+    """The last non-empty line of `text` when it ends in "?" as the reader sees it, or
+    None. Trailing blanks and closing Markdown emphasis (`*`, `_`) after the "?" are
+    ignored; the returned line has no enclosing emphasis and no leading quote, heading,
+    bullet or number marker. A line inside a code fence (or the fence line itself) is
+    not a question. Only str methods: linear in the length of the line."""
+    last, in_fence = None, False
+    for line in unicodedata.normalize("NFC", text).splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            last = None
+        elif in_fence:
+            last = None
+        elif line.strip():
+            last = line
+    if last is None:
+        return None
+    body = _strip_marker(last)
+    shown = body.rstrip("*_ \t")
+    if not shown.endswith("?"):
+        return None
+    body = body.rstrip()
+    closing = len(body) - len(body.rstrip("*_"))
+    lead = len(body) - len(body.lstrip("*_"))
+    body = body[min(closing, lead):len(body) - closing]
+    return body.strip() or None
+
+
 def first_question(text):
+    """What the owner has to answer: the first numbered item under "Decisões e
+    próximos passos", else the last line when it ends in "?", else None."""
+    return _numbered_question(text) or last_line_question(text)
+
+
+def _numbered_question(text):
     """Text of the first numbered item under "Decisões e próximos passos", or None.
     Lines that continue the item (no blank line, no new number, no heading) are kept."""
     lines = unicodedata.normalize("NFC", text).splitlines()

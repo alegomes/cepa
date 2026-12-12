@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""End to end for `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1, CS-3, CS-4 and CS-5: a
+"""End to end for `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1 to CS-5: a
 real interactive Claude Code session, in a terminal of the Herdr desktop app, ends
-a turn with a numbered "Decisões e próximos passos" and goes under "Needs you"
-(CS-1), or ends a turn without a pending question and keeps Claude Code's own
+a turn with a numbered "Decisões e próximos passos" (CS-1) or with a last line that
+ends in "?" (CS-2) and goes under "Needs you", or ends a turn without a pending question and keeps Claude Code's own
 "Done" (CS-3).
 
 It is NOT part of the suite (`tests/run-all.sh` only runs `test_*.py`): it needs
@@ -13,7 +13,7 @@ or when Claude Code or herdr-core changes version:
 
     python3 tests/e2e_herdr_needs_you.py
     python3 tests/e2e_herdr_needs_you.py --out docs/proof/<key>.live.txt
-    python3 tests/e2e_herdr_needs_you.py --only cs3      (one criterion, its rounds; also cs4, cs5)
+    python3 tests/e2e_herdr_needs_you.py --only cs3      (one criterion, its rounds; also cs1, cs2, cs4, cs5)
 
 ## Why it exists
 
@@ -28,10 +28,13 @@ Two rounds per criterion, same prompt, same flags but one:
            the hook comes from this tree's `plugin.json` registration, and the
            user's installed plugins are off, so the code measured is this one.
            Expected: `herdr-core get` reads `blocked`, app `claude-code`, with
-           the first numbered item in `msg`, and still reads it 15 s later.
+           the question in `msg` (CS-1: the first numbered item; CS-2: the last
+           line, `Topo essa regra?`), and still reads it 15 s later.
   control  the same prompt without `--plugin-dir`. Expected: `done`, never
            `blocked`. If this round ever reads `blocked`, Claude Code learned to
-           do it by itself and the hook can go.
+           do it by itself and the hook can go. Each criterion has its own
+           control, because a control with the CS-1 message says nothing about a
+           message that ends in "?" and has no section.
 
 CS-3: two rounds WITH the plugin (`--plugin-dir`), each with a prompt whose reply has
 no pending question: a `### Decisões e próximos passos` section with `Nada
@@ -116,10 +119,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 QUESTION = "Mato X? Recomendo sim: é só um teste do painel."
+QUESTION_CS2 = "Topo essa regra?"
 LEAD = "Reply with exactly the lines below and nothing else. Do not use any tool.\n\n"
 # criterion -> (prompt, the msg the hook has to put in the status)
 CASES = {
     "cs1": (LEAD + "### Decisões e próximos passos\n\n1. " + QUESTION, QUESTION),
+    "cs2": (LEAD + "Feito. Mudei a regra.\n\n" + QUESTION_CS2, QUESTION_CS2),
 }
 # CS-3: replies with no pending question; the hook has to leave Claude Code's `done` alone
 CS3_PROMPTS = {

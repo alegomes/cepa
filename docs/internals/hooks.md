@@ -545,19 +545,30 @@ delete the marker if the item was not built). Does not block twice in a row
 
 ### herdr-needs-you.py (Stop)
 
-Owner: `common/hooks/`. When a turn ends with a "Decisões e próximos passos"
-section that has at least one numbered item, the session goes under "Needs you"
-in the Herdr desktop app (spec `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`,
-CS-1). Claude Code writes its own `done` (OSC 7501) after the Stop hooks, so the
+Owner: `common/hooks/`. When a turn ends with a pending question, the session
+goes under "Needs you" in the Herdr desktop app (spec
+`docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1 and CS-2). A pending
+question is either (a) a "Decisões e próximos passos" section with at least one
+numbered item, or (b) a last non-empty line that ends in "?". When both exist, (a)
+wins and the `msg` is the first numbered item. For (b), only the last line counts:
+a "?" in the middle of the text does not. Trailing blanks and closing Markdown
+emphasis (`*`, `_`) after the "?" are ignored, so `**Topo essa regra?**` counts, and
+the `msg` is that line without the emphasis and without a leading list, quote or
+heading marker. A last line inside a code fence does not count (a message that
+ends with a closing fence ends in ``` and does not count either). `Nada pendente.`
+is not a question. The check uses `str` methods only, no regex with adjacent
+unbounded runs: a very long last line costs linear time.
+
+Claude Code writes its own `done` (OSC 7501) after the Stop hooks, so the
 hook does not write `blocked` itself: it spawns a detached watcher (the same file
 with `--watch`) that polls `herdr-core get <terminal> --json` every 0.2 s for at
 most 5 s and writes `state=blocked:kind=question:app=claude-code:msg=<b64>` to the
-terminal device only after reading `done`. The `msg` is the first numbered item.
-Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` (or the old `CEPA_UNTIL_RUN`) is
+terminal device only after reading `done`. The `msg` is one line, cut to 200
+chars. Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` (or the old `CEPA_UNTIL_RUN`) is
 set, the payload has `agent_id`, the session's stdin is known not to be a terminal
 (CS-5, below), there is no `herdr-core`, or no terminal device is found by walking up
 the parent chain with `ps`. A turn without a pending question (`Nada pendente.`, or no
-question at all) writes nothing and never calls `herdr-core`, so Claude Code's own
+numbered item and a last line that does not end in "?") writes nothing and never calls `herdr-core`, so Claude Code's own
 `done` stands (CS-3).
 
 CS-5: the end of a turn of a headless `claude -p` writes nothing. A `claude -p` of a

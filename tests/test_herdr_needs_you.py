@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The `herdr-needs-you.py` Stop hook puts a session that ends its turn with a
 pending question under "Needs you" in the Herdr desktop app
-(docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1).
+(docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1 and CS-2).
 
 No third-party dependency; run with `python3 tests/test_herdr_needs_you.py`.
 Exits non-zero when any check fails.
@@ -479,7 +479,8 @@ def test_hostile(tmp):
     # A heading followed by a long run of blanks and one letter: the match was
     # quadratic (3.4 s at 32 000 blanks, about 12 s at 60 000).
     for blank, name in ((" ", "spaces"), ("\t", "tabs")):
-        text = "### Decisões e próximos passos" + blank * 60000 + "x\n\n1. Mato X?\n"
+        # (the item has no "?": a last line ending in one is a question since CS-2)
+        text = "### Decisões e próximos passos" + blank * 60000 + "x\n\n1. Mato X\n"
         t0 = time.time()
         got = h.first_question(text)
         took = time.time() - t0
@@ -802,6 +803,120 @@ def test_cs5(tmp):
                 pass
 
 
+def test_last_line(tmp):
+    print("CS-2: a last line that ends in ? leaves the session under Needs you")
+    last = "Topo essa regra?"
+    text = "Feito. Mudei a regra.\n\n### Detalhe técnico\n\nTrês arquivos.\n\n" + last + "\n"
+    r = run_case(tmp, {"last_assistant_message": text}, mode="done_after:4", wait=12,
+                 stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    want = f"state=blocked:kind=question:app=claude-code:msg={b64(last)}"
+    check("last line: blocked/question/claude-code with the line as msg",
+          bool(seqs) and seqs[-1].decode() == want, f"{seqs!r} want {want}")
+    check("last line: written only after done was read",
+          r["first"] is not None and r["done_at"] is not None
+          and r["first"] >= r["done_at"] - 0.05,
+          f"first={r['first']} done_at={r['done_at']}")
+    r = run_case(tmp, {"last_assistant_message": "Feito.\n\n**Topo essa regra?**\n\n\n"},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("last line: bold line, trailing blank lines: msg without the asterisks",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(last)}"), repr(seqs))
+    for label, text in [
+        ("question in the middle", "Topo essa regra?\n\nFeito, nada mais a dizer.\n"),
+        ("plain ending", "Feito.\n\nTopo essa regra.\n"),
+        ("Nada pendente", message("Nada pendente.\n")),
+        ("question inside an open fence", "Feito.\n\n```\nTopo essa regra?\n"),
+        ("message ends with a closing fence", "```\nTopo essa regra?\n```\n"),
+    ]:
+        silent(f"last line negative, {label}",
+               run_case(tmp, {"last_assistant_message": text}, mode="done_after:0"))
+
+
+def test_last_line_parsing(tmp):
+    print("CS-2 parsing: last_line_question and first_question called directly")
+    h = load_hook()
+    fq = h.first_question
+    cases = [
+        ("plain", "a\n\nTopo essa regra?\n", "Topo essa regra?"),
+        ("trailing blanks", "Topo essa regra?   \t\n\n  \n", "Topo essa regra?"),
+        ("bold", "**Topo essa regra?**", "Topo essa regra?"),
+        ("underscore emphasis", "__Topo essa regra?__\n", "Topo essa regra?"),
+        ("italic then blanks", "*Topo essa regra?*  \n", "Topo essa regra?"),
+        ("emphasis closed before the ? is kept", "**Topo essa regra**?", "**Topo essa regra**?"),
+        ("emphasis only in the middle is kept", "Mato *isto* agora?", "Mato *isto* agora?"),
+        ("bullet", "- Topo essa regra?", "Topo essa regra?"),
+        ("star bullet and bold", "* **Topo essa regra?**", "Topo essa regra?"),
+        ("quote", "> Topo essa regra?", "Topo essa regra?"),
+        ("heading", "## Topo essa regra?", "Topo essa regra?"),
+        ("numbered outside the section", "1. Topo essa regra?", "Topo essa regra?"),
+        ("quote, bullet, bold", "> - **Topo essa regra?**", "Topo essa regra?"),
+        ("the fence closed before the line", "```\ncodigo\n```\nTopo essa regra?", "Topo essa regra?"),
+        ("NFC", "Topo essa regra?".replace("o", "o\u0301", 1) + "\n", None),
+    ]
+    for name, text, want in cases:
+        got = fq(text)
+        if want is None:  # decomposed accent: the result is the NFC form
+            want = "Topo essa regra?".replace("o", "ó", 1)
+        check(f"last line: {name}", got == want, repr(got))
+    for name, text in [
+        ("a ? in the middle", "Topo essa regra?\nFeito.\n"),
+        ("plain ending", "Topo essa regra.\n"),
+        ("? followed by text", "Topo? essa regra\n"),
+        ("empty", ""),
+        ("only blanks", "  \n\n"),
+        ("open fence", "```\nTopo essa regra?"),
+        ("closing fence", "```\nTopo essa regra?\n```"),
+        ("Nada pendente", "### Decisões e próximos passos\n\nNada pendente.\n"),
+        ("only emphasis", "***\n"),
+    ]:
+        check(f"last line negative: {name}", fq(text) is None, repr(fq(text)))
+    head = "### Decisões e próximos passos\n\n"
+    check("precedence: the numbered item wins over a question on the last line",
+          fq(head + "1. Mato X?\n2. Mato Y?\n\nTopo essa regra?\n") == "Mato X?",
+          repr(fq(head + "1. Mato X?\n2. Mato Y?\n\nTopo essa regra?\n")))
+    check("Nada pendente, then a last line that ends in ?: the last line counts",
+          fq(head + "Nada pendente.\n\nTopo essa regra?\n") == "Topo essa regra?",
+          repr(fq(head + "Nada pendente.\n\nTopo essa regra?\n")))
+    check("a heading after the section hides nothing from the last-line rule",
+          fq(head + "Nada pendente.\n\n### Outro\n\nTopo essa regra?\n") == "Topo essa regra?")
+
+
+def test_last_line_hostile(tmp):
+    print("CS-2 hostile: a very long last line costs linear time")
+    h = load_hook()
+    n = 60000
+    lines = {
+        "spaces": " " * n + "x",
+        "spaces then ?": "a" + " " * n + "?",
+        "? then spaces": "?" + " " * n,
+        "asterisks": "*" * n,
+        "? then asterisks": "?" + "*" * n,
+        "asterisks around ?": "*" * n + "?" + "*" * n,
+        "underscores": "_" * n,
+        "? then underscores": "?" + "_" * n,
+        "underscores around ?": "_" * n + " a?" + "_" * n,
+        "quotes": ">" * n + "?",
+        "hashes": "#" * n + " a?",
+        "digits": "1" * n + "?",
+        "bullets": "- " * n + "?",
+        "mixed": " *_" * (n // 3) + "?" + " *_" * (n // 3),
+    }
+    for name, line in lines.items():
+        t0 = time.time()
+        got = h.first_question("Feito.\n\n" + line + "\n")
+        took = time.time() - t0
+        check(f"hostile last line, {name}: under 1 s", took < 1.0,
+              f"{took:.2f}s result {str(got)[:30]!r}")
+    # The same through the whole hook: one capped msg, no hang.
+    r = run_case(tmp, {"last_assistant_message": "Feito.\n\n" + "*" * n + "a?" + "*" * n},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("hostile last line: through the hook, one 7501 with a capped msg",
+          len(seqs) == 1 and len(base64.b64decode(
+              seqs[0].decode().split("msg=", 1)[1])) <= 200, repr(seqs)[:200])
+
+
 def test_registered():
     print("plugin.json registers the hook")
     stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
@@ -819,7 +934,8 @@ if __name__ == "__main__":
                                 test_never_done, test_no_question, test_cs3, test_guards,
                                 test_garbage, test_parsing, test_tty_walk,
                                 test_hc_failures, test_window, test_detached,
-                                test_hostile, test_cs4, test_cs5]):
+                                test_hostile, test_cs4, test_cs5, test_last_line,
+                                test_last_line_parsing, test_last_line_hostile]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)
