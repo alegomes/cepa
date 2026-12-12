@@ -610,6 +610,27 @@ def test_cs4(tmp):
         check(f"CS-4 direct: {label}: " + ("blocked written" if want_bytes else "nothing written"),
               bool(OSC.search(tty.read_bytes())) == want_bytes, repr(tty.read_bytes()))
 
+    # Fail open on the read: a watcher that holds a token but cannot read the token file
+    # still writes (a fresh module, the real superseded/leave_token, and a token file kept
+    # inside this case's folder, since tempfile caches its directory). The control differs
+    # only in the file holding another token, which supersedes.
+    h2 = load_hook()
+    tokfile = Path(tmp) / "own-token-file"
+    h2.token_path = lambda terminal: str(tokfile)
+    h2.find_hc = lambda: "/nonexistent/hc"
+    h2.state_of = lambda hc, terminal: "done"
+    for label, setup, want_bytes in [
+            ("the token file is missing", lambda tok: tokfile.unlink(), True),
+            ("control, the file holds another token", lambda tok: tokfile.write_text(tok + "-newer"), False)]:
+        tokfile.unlink(missing_ok=True)
+        tok = h2.leave_token("t99")
+        assert tok and tokfile.read_text() == tok, "token not stored"
+        setup(tok)
+        tty.write_bytes(b"")
+        h2.watch("t99", str(tty), b64(QUESTION), tok)
+        check(f"CS-4 direct: {label}: " + ("blocked written" if want_bytes else "nothing written"),
+              bool(OSC.search(tty.read_bytes())) == want_bytes, repr(tty.read_bytes()))
+
 
 def test_registered():
     print("plugin.json registers the hook")
