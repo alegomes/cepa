@@ -1,0 +1,77 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-2
+verdict: needs-human
+reviewed_at: 2026-12-12T14:00:00-03:00
+base_commit: ddf62358
+head_commit: 838634b4   # third pass; second pass (needs-human) was at 423396ad; first (unproven, S1 to S9) at e3e9fca0
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/hooks/herdr-needs-you.py (_strip_marker, last_line_question, first_question -> _numbered_question split)", module: "common-hooks", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_herdr_needs_you.py (test_last_line, test_last_line_parsing, test_last_line_hostile)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/e2e_herdr_needs_you.py (live script, not part of the suite; not run by me)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "docs/internals/hooks.md and docs/spec/pergunta-do-cepa-aparece-no-herdr.md (docs, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    THIRD PASS. `git diff 423396ad..838634b4` = docs/internals/hooks.md (+4/-1) and
+    docs/spec/pergunta-do-cepa-aparece-no-herdr.md (+2); `git diff --quiet 423396ad 838634b4 -- common tests`
+    = identical (checked). All perturbation and live results below are CARRIED OVER from pass 2, not re-run.
+    The written rules were checked against the real hook by calling first_question (module loaded from the head
+    tree, inline scratch, nothing written): '(Topo?)', '"Topo?"', 'Topo? :)', '[Topo?](url)', '~~Topo?~~',
+    'Topo?<zero-width space>', fullwidth '？', 'Topo? <emoji>', 'Topo?<br>' -> None (Done);
+    'veja https://x.com/a?', a lone '?', '    Topo?', 'Nada pendente?' -> blocked; '**Topo?**' -> blocked with
+    msg 'Topo essa regra?'; a ``` fence, closed or left open -> None; a '~~~' fence -> blocked ('Topo?');
+    a 4-tick fence closed by a 3-tick line -> None (the doc says fence length is not looked at: consistent).
+    Every written rule matches what the hook does.
+    Pass-2 notes: Python repo, no Maven/Quarkus/PIT. The suite runs the REAL hook as a subprocess under a pty;
+    the only double is a fake herdr-core on PATH at the far boundary. Harness of pass 2 was detached worktrees
+    in /tmp, all removed. Not run: tests/run-all.sh, tests/e2e_herdr_needs_you.py. Primary tree touched only by
+    this file.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "CARRIED OVER from pass 2 (hook and tests byte-identical at 838634b4): GREEN at head 423396ad: python3 tests/test_herdr_needs_you.py -> 168 'ok' check lines, last line 'all ok'."
+        - "CARRIED OVER: RED at base: ddf62358 hook + 423396ad tests -> '28 FAILED'. Includes the CS-2 core: 'last line: blocked/question/claude-code with the line as msg', 'written only after done was read', 'hostile last line: through the hook, one 7501 with a capped msg'."
+        - "CARRIED OVER: S1 (fence line no longer resets last) -> RED, 2 FAILED."
+        - "CARRIED OVER: S2 (lstrip dropped from the fence test) -> RED, 1 FAILED."
+        - "CARRIED OVER: S3 (rstrip(\"*_ \\t\") -> rstrip(\"*_\")) -> RED, 1 FAILED."
+        - "CARRIED OVER: S4 (min(closing, lead) -> closing) -> RED, 1 FAILED."
+        - "CARRIED OVER: S5 (heading max 6 -> 7 hashes) -> RED, 1 FAILED."
+        - "CARRIED OVER: S6 (space after # not required) -> RED, 1 FAILED."
+        - "CARRIED OVER: S7 (3 passes -> 2) -> RED, 1 FAILED."
+        - "CARRIED OVER: S8 (initial line.strip() dropped) -> RED, 1 FAILED."
+        - "CARRIED OVER: S9 (tab after # not accepted) -> RED, 1 FAILED."
+        - "CARRIED OVER from pass 1: the 24 RED perturbations and the argued-equivalent ones (Q11, Q25, Q26, Q27, Q32, Q33); the hook is byte-identical and the test diff only added cases."
+      live_evidence_reported_by_orchestrator: >
+        NOT run by me; read from docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt (claude 2.1.346, tree
+        db3a892c, same hook bytes as head). Real Claude Code in new Herdr terminals: with the hook, done +3.45 s,
+        then blocked/claude-code/question 'Topo essa regra?' at +3.68 s, still blocked at +18.8 s; control round
+        (no plugin) stays done. Valid for head because common/hooks/herdr-needs-you.py is unchanged.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "All changed behavior hunks of the hook were broken and turned the suite RED (carried over: 24 in pass 1 + S1..S9 in pass 2) or argued equivalent. No coverage tool wired."
+  l4_adversarial_input:
+    status: findings
+    reason: ""
+    findings:
+      - "No hang or superlinear cost (carried from pass 1; hook unchanged): 14 hostile 60 000-char lines in the suite under 1 s; ESC ]7501 text in a last line ends up inside the base64 msg, never raw in the pty write."
+      - "A1 (now documented behaviour, was a finding): a visible question that does not END in a plain '?' shows as Done ('(Topo?)', quotes, ':)', link, '~~Topo?~~', zero-width, fullwidth, emoji, <br>). Written in spec 'Decided without asking' (838634b4) and docs/internals/hooks.md; verified against the hook."
+      - "A2 (now documented behaviour): a URL, a lone '?', 'Nada pendente?' or an indented line ending in '?' goes to Needs you. Written in the same spec entry; verified against the hook."
+      - "A3 (now documented behaviour): only three-backtick fences are recognised; a '~~~' fence leaves a '?' line raising the row; fence length ignored. Written in the second new spec entry and in hooks.md; verified against the hook."
+      - "RESIDUAL: the two spec entries and the hooks.md limits were written by the implementing agent and are marked 'not yet seen by the owner'. No test pins the limits of A1 to A3 (grep of tests/test_herdr_needs_you.py finds no case for a URL, '~~~', fullwidth, zero-width or '(Topo?)'), so a later change to the hook would alter them silently."
+      - "A4 precedence by design: a numbered item under 'Decisões e próximos passos' wins over a later last-line question (spec: CS-2 is 'no Decisões section'); documented and tested."
+    adversarial_log:
+      - "Pass 3: first_question called with 19 inputs (listed in scope.notes) against the head tree; scratch inline only, nothing written outside this file."
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug. Red at base (carried over): ddf62358 hook + 423396ad tests -> 28 FAILED."
+routing_reason: "NEEDS-HUMAN, kept. Since pass 2 only docs changed (code and tests byte-identical); perturbation (S1..S9 RED, 28 FAILED at base, green at head) and live round carry over. What changed: A1 to A3 are now written down and every written rule matches what first_question really does, so they are documented behaviour, no longer an undocumented gap. Why the verdict does not move: (1) L4 findings route to NEEDS-HUMAN by my rules and L4 never auto-decides; (2) the only evidence that the owner accepts these rules is text the implementing agent wrote itself, still marked 'not yet seen by the owner' (taking it as acceptance would be self-certification); (3) no test pins these limits. Suggested decision for the human (not a waiver): read the two new lines in docs/spec/pergunta-do-cepa-aparece-no-herdr.md; with no veto, mark them 'mantida'. Optionally add one test per limit so the documented behaviour cannot drift."
