@@ -383,6 +383,53 @@ def test_detached(tmp):
               wsid != r["shell_pid"], f"sid={wsid} shell={r['shell_pid']}")
 
 
+def test_hostile(tmp):
+    """Input the hook does not control: the model's text and the transcript file."""
+    print("hostile input: nothing in the message can end or forge the sequence")
+    h = load_hook()
+    check("flat: runs of spaces, tabs and newlines become one space",
+          h._hc_flat("Mato   X?\tRecomendo\n\n sim") == "Mato X? Recomendo sim",
+          repr(h._hc_flat("Mato   X?\tRecomendo\n\n sim")))
+    # An item that carries the sequence terminator, a forged status and a BEL: the
+    # terminal must receive ONE 7501, whose only free field is base64.
+    evil = "Mato X?\x1b\\\x1b]7501;state=done:app=evil\x1b\\ fim\x07: msg=AAAA"
+    r = run_case(tmp, {"last_assistant_message": message(f"1. {evil}\n")},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("hostile: exactly one 7501 reaches the terminal", len(seqs) == 1, repr(seqs))
+    if seqs:
+        body = seqs[0].decode()
+        head, _, msg = body.partition(":msg=")
+        check("hostile: the fixed fields are untouched",
+              head == "state=blocked:kind=question:app=claude-code", head)
+        check("hostile: msg is plain base64", re.fullmatch(r"[A-Za-z0-9+/=]+", msg) is not None,
+              msg)
+        check("hostile: msg decodes to the item, flattened",
+              base64.b64decode(msg).decode("utf-8") == " ".join(evil.split()),
+              repr(base64.b64decode(msg)))
+    check("hostile: no raw ESC ] 7501 with state=done", b"state=done" not in r["data"],
+          repr(r["data"][-200:]))
+    # A transcript that is not what it should be.
+    t = Path(tmp)
+    (t / "bin.jsonl").write_bytes(b"\xff\xfe\x00garbage\n{\"type\": \"assistant\"}\n[1]\n")
+    (t / "dir.jsonl").mkdir()
+    for label, payload in [
+            ("binary transcript", {"transcript_path": str(t / "bin.jsonl")}),
+            ("transcript is a directory", {"transcript_path": str(t / "dir.jsonl")}),
+            ("transcript missing", {"transcript_path": str(t / "nope.jsonl")}),
+            ("message is a list", {"last_assistant_message": ["### Decisões e próximos passos", "1. x?"]}),
+            ("agent_id with a question", {"agent_id": "a1",
+                                          "last_assistant_message": message("1. Mato X?\n")})]:
+        silent(f"hostile {label}", run_case(tmp, payload))
+    huge = message("1. " + "Mato X? " * 200000 + "\n")
+    r = run_case(tmp, {"last_assistant_message": huge}, mode="done_after:0", wait=10,
+                 stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("hostile: a 1.6 MB item still yields one capped msg",
+          len(seqs) == 1 and len(base64.b64decode(seqs[0].decode().split("msg=", 1)[1])) <= 200,
+          repr(seqs)[:200])
+
+
 def test_registered():
     print("plugin.json registers the hook")
     stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
@@ -399,7 +446,8 @@ if __name__ == "__main__":
         for i, fn in enumerate([test_core, test_long_item, test_transcript,
                                 test_never_done, test_no_question, test_guards,
                                 test_garbage, test_parsing, test_tty_walk,
-                                test_hc_failures, test_window, test_detached]):
+                                test_hc_failures, test_window, test_detached,
+                                test_hostile]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)
