@@ -556,7 +556,10 @@ emphasis (`*`, `_`) after the "?" are ignored, so `**Topo essa regra?**` counts,
 the `msg` is that line without the emphasis and without a leading list, quote or
 heading marker. A last line inside a code fence does not count (a message that
 ends with a closing fence ends in ``` and does not count either). `Nada pendente.`
-is not a question. The check uses `str` methods only, no regex with adjacent
+is not a question. Known limits, decided in the spec ("Decided without asking"):
+a "?" followed by a parenthesis, quote, emoji or `~~` does not count; a last line
+that is a URL ending in "?" does; only three-backtick fences are recognised, not
+`~~~` nor the length of the fence. The check uses `str` methods only, no regex with adjacent
 unbounded runs: a very long last line costs linear time.
 
 Claude Code writes its own `done` (OSC 7501) after the Stop hooks, so the
