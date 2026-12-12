@@ -1,0 +1,17 @@
+2026-12-12T10:18:29-0300  claude 2.1.346 (Claude Code)  tree db3a892c
+== round cs2-hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637/common
+   terminal: {"address":"t4x","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-kee8_82h","name":"cs-e2e-cs2-hook-65685","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.07s ('working', 'claude-code', None, None)
+   +  3.45s ('done', 'claude-code', None, None)
+   +  3.68s ('blocked', 'claude-code', 'question', 'Topo essa regra?')
+   final at +18.8s: ('blocked', 'claude-code', 'question', 'Topo essa regra?')
+== round cs2-control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project
+   terminal: {"address":"t4y","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-m7tpj7yf","name":"cs-e2e-cs2-control-65685","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.11s ('working', 'claude-code', None, None)
+   +  3.48s ('done', 'claude-code', None, None)
+   final at +18.6s: ('done', 'claude-code', None, None)
+
+ok  cs2 hook round: blocked, app claude-code, msg is the expected question, held
+ok  cs2 control round: done, never blocked
