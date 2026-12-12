@@ -853,6 +853,16 @@ def test_last_line_parsing(tmp):
         ("quote, bullet, bold", "> - **Topo essa regra?**", "Topo essa regra?"),
         ("the fence closed before the line", "```\ncodigo\n```\nTopo essa regra?", "Topo essa regra?"),
         ("NFC", "Topo essa regra?".replace("o", "o\u0301", 1) + "\n", None),
+        ("S3 blank between the ? and the closing emphasis",
+         "**Topo essa regra? **", "Topo essa regra?"),
+        ("S4 unbalanced closing emphasis", "Topo essa regra?**", "Topo essa regra?"),
+        ("S5 seven hashes are not a heading", "####### Topo essa regra?",
+         "####### Topo essa regra?"),
+        ("S6 a hashtag without a space is not a heading", "#Topo essa regra?",
+         "#Topo essa regra?"),
+        ("S7 three nested quotes", "> > > Topo essa regra?", "Topo essa regra?"),
+        ("S8 indented quote marker", "   > Topo essa regra?", "Topo essa regra?"),
+        ("S9 tab after the heading hashes", "#\tTopo essa regra?", "Topo essa regra?"),
     ]
     for name, text, want in cases:
         got = fq(text)
@@ -869,6 +879,9 @@ def test_last_line_parsing(tmp):
         ("closing fence", "```\nTopo essa regra?\n```"),
         ("Nada pendente", "### Decisões e próximos passos\n\nNada pendente.\n"),
         ("only emphasis", "***\n"),
+        ("S1 a question followed by a bare opening fence", "Topo essa regra?\n```"),
+        ("S1 a question followed by an empty fence", "Topo essa regra?\n```\n```"),
+        ("S2 an indented fence opens a fence", "   ```\nTopo essa regra?\n"),
     ]:
         check(f"last line negative: {name}", fq(text) is None, repr(fq(text)))
     head = "### Decisões e próximos passos\n\n"
