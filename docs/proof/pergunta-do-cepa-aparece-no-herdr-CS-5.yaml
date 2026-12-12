@@ -3,7 +3,7 @@ card: pergunta-do-cepa-aparece-no-herdr-CS-5
 verdict: proven
 reviewed_at: 2026-12-12T16:40:00-03:00
 base_commit: 8043f4fe
-head_commit: f570341a   # the reviewer ran on 51b0717e + the then uncommitted test diff (shasum 049ad3b8e34b); the orchestrator committed that same diff as f570341a (same shasum) and updated only this line
+head_commit: 6150b5e9   # pass 3. Pass 2 judged 51b0717e + test diff (shasum 049ad3b8e34b), committed unchanged as f570341a (verified in pass 3: git diff 51b0717e f570341a -- tests | shasum = 049ad3b8e34b). 6150b5e9 adds one line to tests/test_env_names_in_english.py
 issue_type: Story
 scope:
   changed_classes:
@@ -40,6 +40,10 @@ levels:
     perturbation:
       status: pass
       results:
+        - "PASS 3 (6150b5e9, throwaway worktree /tmp/proof-cs5c, removed): (a) git rev-parse 51b0717e:common == HEAD:common == f6a125b940427d919d463d36c39e848eeeec83a5, so common/ is byte-identical to what passes 1 and 2 perturbed; git diff 51b0717e f570341a -- tests | shasum = 049ad3b8e34b, the judged diff; git diff f570341a HEAD touches only tests/test_env_names_in_english.py (+1 line) and the two proof artifacts."
+        - "PASS 3 GREEN: python3 tests/test_herdr_needs_you.py at 6150b5e9 (plain env, not env -i: the path-lock denies a PATH= prefix) -> 'all ok', rc 0, 0 FAILED, 48 'ok  CS-5' lines (same count as pass 2). python3 -m pytest tests/test_env_names_in_english.py -q -> '34 passed in 16.78s'."
+        - "PASS 3 line load-bearing: delete the CLAUDE_PID line from FOREIGN -> RED '1 failed, 33 passed', message 'common/hooks/herdr-needs-you.py: CLAUDE_PID: no CEPA_ prefix and not on the foreign list'. Restored."
+        - "PASS 3 scan not blinded: hook line 200 also reads os.environ.get('MY_SESSION_PID') (FOREIGN line kept) -> RED '1 failed, 33 passed', 'herdr-needs-you.py: MY_SESSION_PID: no CEPA_ prefix and not on the foreign list'. Restored; worktree status clean before removal."
         - "PASS 2 GREEN first, 51b0717e + test diff, unperturbed: env -i PATH=... HOME=/tmp python3 tests/test_herdr_needs_you.py -> last line 'all ok', rc 0, 0 FAILED. N > 0: 48 'ok  CS-5' lines (16 are the new cases: lsof hangs x2, fake-lsof control x4, direct x10)."
         - "PASS 2 Q8 lsof not found (line 206 `return None` -> `return False`): RED, 1 FAILED ['CS-5 direct: no lsof anywhere is None'], rc 1. First pass: survived."
         - "PASS 2 Q6 lsof raises or times out (line 211 `return None` -> `return False`): RED, 3 FAILED ['CS-5 an lsof that hangs (3 s timeout) is unknown: blocked is written', 'CS-5 an lsof that hangs: token file written', 'CS-5 direct: subprocess.run raising OSError is None'], rc 1. First pass: survived."
@@ -60,4 +64,4 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "Story, not a Bug. The base-red equivalent is the committed live round against the old hook (docs/proof/...CS-5.live.txt), and Q2 (guard removed: 7 FAILED)."
-routing_reason: "PROVEN. The criterion is proven at the surface: the end of a turn of a claude -p child writes nothing (suite and live, with controls). All 12 perturbations of the hook go RED, including the two that survived pass 1 (lsof missing, lsof failing or timing out) and the /dev/pts/ half of the terminal-name test. Condition: the test change that closes them is uncommitted; this verdict is about 51b0717e plus that exact diff, and holds only once it is committed unchanged. Open limits, documented in the spec and not claimed closed: a claude -p typed by hand with the terminal as stdin looks like a session; the /dev/pts/ branch is exercised through a stubbed lsof output (the direct case), not by a real Linux pty."
+routing_reason: "PROVEN at 6150b5e9 (pass 3: hook byte-identical, judged test diff committed unchanged, new FOREIGN line load-bearing and scan not blinded, both suites green). PROVEN. The criterion is proven at the surface: the end of a turn of a claude -p child writes nothing (suite and live, with controls). All 12 perturbations of the hook go RED, including the two that survived pass 1 (lsof missing, lsof failing or timing out) and the /dev/pts/ half of the terminal-name test. The condition of pass 2 (test diff committed unchanged) is verified met in pass 3. Open limits, documented in the spec and not claimed closed: a claude -p typed by hand with the terminal as stdin looks like a session; the /dev/pts/ branch is exercised through a stubbed lsof output (the direct case), not by a real Linux pty."

@@ -1,8 +1,8 @@
 schema_version: 1
 card: pergunta-do-cepa-aparece-no-herdr-CS-5
 status: complete
-head: 51b0717e
-audited_range: 8043f4fe..51b0717e
+head: 6150b5e9
+audited_range: 8043f4fe..6150b5e9
 audited_at: 2026-12-12T00:00:00-03:00
 criteria:
   - id: AC1
@@ -24,6 +24,11 @@ criteria:
           Vermelho com o hook antigo (cópia de common/ com o hook de 8043f4fe): cs5-stdin FAIL (blocked, claude-code, mantido), cs5-run ok porque CEPA_RUN já era guarda antiga, cs5-control ok. Ou seja, a rodada cs5-stdin é a que distingue o guard novo, e distingue.
         Elo hook medido = hook auditado: `git diff --name-only 78418257..HEAD` lista só docs/proof/...CS-5.live.txt.
         Diff do código (git diff 8043f4fe..HEAD -- common/hooks): session_stdin_is_terminal() lê CLAUDE_PID + `lsof -a -p <pid> -d 0 -Ftn`; /dev/tty* ou /dev/pts/* é terminal, outro nome não é; desconhecido retorna None e o hook segue (fail open); chamada em hook() antes de leave_token, então nada é escrito nem deixa token.
+        REAUDITORIA em 6150b5e9 (range 8043f4fe..6150b5e9), EU RODEI em primeiro plano:
+          python3 tests/test_herdr_needs_you.py -> exit=0, 189 linhas '  ok', 0 FAIL, 49 linhas 'CS-5', ultima linha "all ok" (N > 0).
+          python3 -m pytest tests/test_env_names_in_english.py -q -> "34 passed in 14.50s".
+          `git diff --name-only 51b0717e..HEAD`: so os dois yaml (acceptance e proof), tests/test_env_names_in_english.py e tests/test_herdr_needs_you.py. common/ NAO mudou desde 51b0717e, entao o hook medido no e2e (78418257) segue sendo o hook auditado.
+          Nenhum teste enfraquecido: o diff de tests/ so adiciona (casos com lsof falso que trava/imprime /dev/null, e chamadas diretas a session_stdin_is_terminal() com `is`); a unica linha removida troca go(env, drop, stop) por go(env, drop, stop, wait=3) com o mesmo padrao 3, entao os chamadores antigos nao mudam. A linha em test_env_names_in_english.py so registra CLAUDE_PID como nome do Claude Code (o hook o le, nao o define), sem afrouxar a regra.
     verdict: complete
     gap: ""
     notes: |
