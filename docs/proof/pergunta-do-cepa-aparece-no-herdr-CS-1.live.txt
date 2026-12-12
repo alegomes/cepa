@@ -1,0 +1,16 @@
+2026-12-12T07:36:54-0300  claude 2.1.346 (Claude Code)  tree 7e9d24af
+== round hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637/common
+   terminal: {"address":"t4s","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs1-e2e-26qsn8ma","name":"cs1-e2e-hook-27121","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.10s ('working', 'claude-code', None, None)
+   +  4.01s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')
+   final at +19.2s: ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')
+== round control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project
+   terminal: {"address":"t4t","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs1-e2e-z4alq16x","name":"cs1-e2e-control-27121","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.11s ('working', 'claude-code', None, None)
+   +  3.39s ('done', 'claude-code', None, None)
+   final at +18.5s: ('done', 'claude-code', None, None)
+
+ok  hook round: blocked, app claude-code, msg is the first question, held
+ok  control round: done, never blocked

@@ -20,6 +20,7 @@ must never touch that terminal or call the real `herdr-core`.
 
 import base64
 import fcntl
+import importlib.util
 import json
 import os
 import pty
@@ -44,13 +45,42 @@ FAKE_HC = r'''#!/usr/bin/env python3
 import os, sys, time
 d = os.environ["FAKE_DIR"]
 open(d + "/calls.log", "a").write(" ".join(sys.argv[1:]) + "\n")
+# The parent of this fake is the watcher: log its pid and its session id.
+open(d + "/sid.log", "a").write("%d %d\n" % (os.getppid(), os.getsid(os.getppid())))
 n = len(open(d + "/calls.log").read().splitlines())
 mode = os.environ.get("FAKE_MODE", "working")
-done_after = int(mode.split(":")[1]) if mode.startswith("done_after:") else None
-state = "done" if done_after is not None and n > done_after else "working"
+state = "working"
+if mode == "fail":
+    sys.stderr.write("boom\n")
+    print("not json")
+    sys.exit(1)
+elif mode.startswith("done_after:"):
+    if n > int(mode.split(":")[1]):
+        state = "done"
+elif mode.startswith("fail_then_done:"):
+    if n <= int(mode.split(":")[1]):
+        print("not json")
+        sys.exit(1)
+    state = "done"
+elif mode.startswith("done_after_s:"):
+    if not os.path.exists(d + "/t0"):
+        open(d + "/t0", "w").write(repr(time.time()))
+    if time.time() - float(open(d + "/t0").read()) >= float(mode.split(":")[1]):
+        state = "done"
 if state == "done" and not os.path.exists(d + "/done_at"):
     open(d + "/done_at", "w").write(repr(time.time()))
 print('{"id": "t99", "status": {"state": "%s", "app": "claude-code"}}' % state)
+'''
+
+# Starts the hook from a child that has dropped its controlling terminal (setsid),
+# while the wrapper itself (the grandparent of the hook) keeps the pty.
+WRAPPER = r'''import os, subprocess, sys
+pid = os.fork()
+if pid == 0:
+    os.setsid()
+    os._exit(subprocess.run([sys.executable, sys.argv[1]]).returncode)
+_, status = os.waitpid(pid, 0)
+sys.exit(os.waitstatus_to_exitcode(status))
 '''
 
 
@@ -90,7 +120,7 @@ def read_until(fd, seconds, stop_after_osc=False):
 
 
 def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
-             drop=(), stop_after_osc=False, raw_stdin=None):
+             drop=(), stop_after_osc=False, raw_stdin=None, wrap=False):
     """Run the hook under a shell with a pty as controlling terminal."""
     tmp = Path(tmp)
     fake = tmp / "bin"
@@ -98,7 +128,7 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     hc = fake / "herdr-core"
     hc.write_text(FAKE_HC)
     hc.chmod(0o755)
-    for f in ("calls.log", "done_at", "stdout", "rc"):
+    for f in ("calls.log", "done_at", "stdout", "rc", "sid.log", "t0"):
         (tmp / f).unlink(missing_ok=True)
     (tmp / "calls.log").write_text("")
     stdin = tmp / "stdin"
@@ -109,7 +139,10 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     env.update(env_extra or {})
     for k in drop:
         env.pop(k, None)
-    script = (f'python3 "{HOOK}" < "{stdin}" > "{tmp}/stdout"; '
+    wrapper = tmp / "wrapper.py"
+    wrapper.write_text(WRAPPER)
+    start = f'python3 "{wrapper}" "{HOOK}"' if wrap else f'python3 "{HOOK}"'
+    script = (f'{start} < "{stdin}" > "{tmp}/stdout"; '
               f'echo $? > "{tmp}/rc"; exec sleep 60')
     # The shell stays alive (`sleep`) until the case is over, like the Claude Code
     # process that owns the terminal: macOS hangs the terminal up when its session
@@ -131,7 +164,11 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     done_at = (float((tmp / "done_at").read_text())
                if (tmp / "done_at").exists() else None)
     return {"data": data, "first": first, "rc": rc, "stdout": out,
-            "calls": (tmp / "calls.log").read_text(), "done_at": done_at}
+            "calls": (tmp / "calls.log").read_text(), "done_at": done_at,
+            "shell_pid": proc.pid,
+            "sids": [tuple(map(int, ln.split())) for ln in
+                     (tmp / "sid.log").read_text().splitlines()]
+                    if (tmp / "sid.log").exists() else []}
 
 
 def b64(text):
@@ -243,6 +280,109 @@ def test_garbage(tmp):
         silent(f"garbage {raw!r}", run_case(tmp, None, raw_stdin=raw))
 
 
+def load_hook():
+    spec = importlib.util.spec_from_file_location("herdr_needs_you_under_test", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_parsing(tmp):
+    print("parsing: first_question and read_message called directly")
+    h = load_hook()
+    head = "### Decisões e próximos passos\n\n"
+    fq = h.first_question
+    check("fence: a numbered item only inside a code fence is no question",
+          fq(head + "```\n1. dentro do bloco?\n```\n") is None)
+    check("fence: a fence before the real item is skipped",
+          fq(head + "```\n1. dentro do bloco?\n```\n1. Item real?\n") == "Item real?",
+          repr(fq(head + "```\n1. dentro do bloco?\n```\n1. Item real?\n")))
+    check("numbering 1) is accepted", fq(head + "1) Mato X?\n") == "Mato X?")
+    check("continuation line is joined by one space",
+          fq(head + "1. Mato X?\n   segunda linha\n") == "Mato X? segunda linha",
+          repr(fq(head + "1. Mato X?\n   segunda linha\n")))
+    check("a blank line ends the item",
+          fq(head + "1. Mato X?\n\nParágrafo solto.\n") == "Mato X?",
+          repr(fq(head + "1. Mato X?\n\nParágrafo solto.\n")))
+    check("a heading right after the item ends it",
+          fq(head + "1. Mato X?\n### Outro\n") == "Mato X?",
+          repr(fq(head + "1. Mato X?\n### Outro\n")))
+    check("a new number ends the item",
+          fq(head + "1. Mato X?\n2. Mato Y?\n") == "Mato X?")
+
+    def rows_file(name, rows):
+        p = Path(tmp) / name
+        p.write_text("\n".join(json.dumps(x) for x in rows) + "\n")
+        return {"transcript_path": str(p)}
+
+    def arow(q, side=False):
+        row = {"type": "assistant", "message": {"content": [
+            {"type": "text", "text": message(f"1. {q}\n")}]}}
+        if side:
+            row["isSidechain"] = True
+        return row
+
+    got = fq(h.read_message(rows_file("a.jsonl", [arow("Principal?"), arow("Lateral?", True)])))
+    check("transcript: a sidechain row AFTER the main row is skipped", got == "Principal?",
+          repr(got))
+    got = fq(h.read_message(rows_file("b.jsonl", [arow("Antiga?"), arow("Nova?"),
+                                                  {"type": "user", "message": {"content": "x"}}])))
+    check("transcript: the last main assistant row wins over an older one", got == "Nova?",
+          repr(got))
+
+
+def test_tty_walk(tmp):
+    print("tty walk: parent without a controlling terminal")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="done_after:0", wait=8, stop_after_osc=True, wrap=True)
+    seqs = OSC.findall(r["data"])
+    check("tty walk: the hook's parent has no tty, the grandparent has: written to the pty",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(QUESTION)}"),
+          f"{seqs!r} rc={r['rc']}")
+    check("tty walk: hook exit 0, empty stdout", r["rc"] == "0" and r["stdout"] == "",
+          f"rc={r['rc']} stdout={r['stdout']!r}")
+
+
+def test_hc_failures(tmp):
+    print("herdr-core failing: a failed read is not `done`")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="fail", wait=2.5)
+    check("failing herdr-core: no 7501 byte", not OSC.search(r["data"]), repr(r["data"][-120:]))
+    check("failing herdr-core: the watcher did poll", len(r["calls"].splitlines()) >= 3,
+          r["calls"])
+    r = run_case(tmp, payload, mode="fail_then_done:3", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("fail then done: blocked is written", bool(seqs), repr(r["data"]))
+    check("fail then done: written only after done was read",
+          r["first"] is not None and r["done_at"] is not None
+          and r["first"] >= r["done_at"] - 0.05,
+          f"first={r['first']} done_at={r['done_at']}")
+    check("fail then done: the failed calls were retried",
+          len(r["calls"].splitlines()) >= 4, r["calls"])
+
+
+def test_window(tmp):
+    print("window: the watcher gives up after ~5 s")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="done_after_s:7", wait=9)
+    check("window: done at ~7 s is too late, nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+    check("window: it stopped polling", len(r["calls"].splitlines()) <= 30,
+          str(len(r["calls"].splitlines())))
+
+
+def test_detached(tmp):
+    print("detached: the watcher runs in its own session")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="working", wait=1.5)
+    check("detached: the fake was called by the watcher", bool(r["sids"]), r["calls"])
+    if r["sids"]:
+        wpid, wsid = r["sids"][0]
+        check("detached: the watcher is its own session leader", wsid == wpid, str(r["sids"][0]))
+        check("detached: not in the session of the shell that owns the pty",
+              wsid != r["shell_pid"], f"sid={wsid} shell={r['shell_pid']}")
+
+
 def test_registered():
     print("plugin.json registers the hook")
     stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
@@ -258,7 +398,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:
         for i, fn in enumerate([test_core, test_long_item, test_transcript,
                                 test_never_done, test_no_question, test_guards,
-                                test_garbage]):
+                                test_garbage, test_parsing, test_tty_walk,
+                                test_hc_failures, test_window, test_detached]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)
