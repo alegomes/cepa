@@ -44,7 +44,18 @@ The `msg` is the first numbered item, on one line, 200 chars, base64 of UTF-8
 Silent (and exit 0, nothing on stdout, whatever happens) when: `HC_TERMINAL_ID` is
 unset (not a Herdr desktop terminal), `CEPA_RUN` is set (a run reports its own
 status; read through _cepaenv, which also honours the old name), the payload has `agent_id` (a subagent), no pending question, no
-`herdr-core`, or no terminal device can be resolved. The hook's own stdio are pipes
+`herdr-core`, or no terminal device can be resolved. Also silent (CS-5) when the
+stdin of the Claude Code process that owns the turn is known not to be a terminal: a
+`claude -p` child of a run, or one started from the Bash tool of an interactive
+session or by cepa-prove (it inherits `HC_TERMINAL_ID` and would retire the real
+session's watcher and raise its own). It is NOT the hook's stdin (always the payload
+pipe): Claude Code exports `CLAUDE_PID` (the pid of the process that runs the hook,
+fresh even when nested) and `lsof -a -p <pid> -d 0 -Ftn` names fd 0; a name that starts
+with `/dev/tty` or `/dev/pts/` is a terminal, any other name is not. FAIL OPEN: no
+`CLAUDE_PID`, a pid that is not digits, no `lsof`, an error or timeout, or no name in
+the output means "unknown" and the hook goes on as before (CS-1 must not stop working).
+Not covered: a `claude -p` typed by hand in a terminal, whose stdin is that terminal.
+The hook's own stdio are pipes
 and the watcher has no controlling terminal, so the hook resolves the terminal
 device by walking up the parent chain with `ps` and hands the path to the watcher.
 
@@ -182,11 +193,36 @@ def find_tty():
     return None
 
 
+def session_stdin_is_terminal():
+    """False when the stdin of the Claude Code process that owns this turn is known
+    not to be a terminal (a headless `claude -p`), True when it is one, None when
+    unknown (no CLAUDE_PID, no lsof, an error): unknown makes the hook go on."""
+    pid = os.environ.get("CLAUDE_PID", "")
+    if not (pid.isascii() and pid.isdigit()):
+        return None
+    lsof = shutil.which("lsof") or next(
+        (p for p in ["/usr/sbin/lsof", "/usr/bin/lsof"] if os.access(p, os.X_OK)), None)
+    if not lsof:
+        return None
+    try:
+        r = subprocess.run([lsof, "-a", "-p", pid, "-d", "0", "-Ftn"],
+                           capture_output=True, text=True, timeout=3)
+    except Exception:  # noqa: BLE001
+        return None
+    for line in r.stdout.splitlines():
+        if line.startswith("n"):
+            name = line[1:]
+            return name.startswith("/dev/tty") or name.startswith("/dev/pts/")
+    return None
+
+
 def hook():
     if not os.environ.get("HC_TERMINAL_ID") or E.is_set("CEPA_RUN"):
         return
     payload = json.load(sys.stdin)
     if not isinstance(payload, dict) or payload.get("agent_id"):
+        return
+    if session_stdin_is_terminal() is False:
         return
     token = leave_token(os.environ["HC_TERMINAL_ID"])
     question = first_question(read_message(payload))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End to end for `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1 and CS-3: a
+"""End to end for `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1, CS-3, CS-4 and CS-5: a
 real interactive Claude Code session, in a terminal of the Herdr desktop app, ends
 a turn with a numbered "Decisões e próximos passos" and goes under "Needs you"
 (CS-1), or ends a turn without a pending question and keeps Claude Code's own
@@ -13,7 +13,7 @@ or when Claude Code or herdr-core changes version:
 
     python3 tests/e2e_herdr_needs_you.py
     python3 tests/e2e_herdr_needs_you.py --out docs/proof/<key>.live.txt
-    python3 tests/e2e_herdr_needs_you.py --only cs3      (one criterion, its rounds)
+    python3 tests/e2e_herdr_needs_you.py --only cs3      (one criterion, its rounds; also cs4, cs5)
 
 ## Why it exists
 
@@ -65,6 +65,26 @@ rounds, all WITH the plugin:
   control  the queued round's mechanics WITHOUT the plugin: never `blocked`, ends in
            `done`. It shows the marker, the sleep and the queued prompt do not
            produce `blocked` by themselves.
+
+CS-5 (`--only cs5`): the end of a turn of a `claude -p` that is not a session writes
+nothing. A `claude -p` of a run has `CEPA_RUN`; one started from the Bash tool of an
+interactive session or by cepa-prove has no `CEPA_RUN`, inherits `HC_TERMINAL_ID` and
+used to retire the real session's watcher and raise its own. The hook reads the stdin
+of the Claude Code process that owns the turn (`CLAUDE_PID` plus `lsof`). Each round
+runs, in a terminal this script creates, a small stand-in for the run: a process on the
+terminal that writes OSC 7501 `state=working:app=cepa-until`, runs the real `claude -p
+<CS-1 prompt> --model haiku --setting-sources project --plugin-dir <tree>/common` as its
+child, writes `state=done:app=cepa-until` once the child exits and stays alive for the
+hold (a `done` is what a leaked watcher waits for, so a leak shows as `blocked`). The
+child's reply is printed (it has to carry the numbered item, or the round proves
+nothing). Rounds:
+
+  cs5-run      `CEPA_RUN=1`, stdin /dev/null (what a run does). Expected: never
+               `blocked`, ends in `done` with app `cepa-until`, held for `--watch`.
+  cs5-stdin    no `CEPA_RUN`, stdin /dev/null. Same expectation.
+  cs5-control  no `CEPA_RUN`, stdin the terminal. Expected: `blocked` (app
+               `claude-code`, the first item in `msg`); without it the other two prove
+               nothing (the hook was not live under `-p`).
 
 What "looking at the tab" is here, and is not: the desktop app seems to record a view
 as the label `herdr.seen=<turn>` on the terminal (seen on the owner's terminals, and
@@ -356,12 +376,131 @@ def cs4_round(binary, label, model, plugin_dir, watch, look_hold, kind):
         teardown(binary, name, folder)
 
 
+STANDIN = r'''import json, os, subprocess, sys, time
+argv, mode, hold, outdir = json.loads(sys.argv[1]), sys.argv[2], float(sys.argv[3]), sys.argv[4]
+def osc(state):
+    sys.stdout.write("\033]7501;state=%s:app=cepa-until\033\\" % state)
+    sys.stdout.flush()
+env = dict(os.environ)
+if mode == "run":
+    env["CEPA_RUN"] = "1"
+osc("working")
+null = mode in ("run", "stdin")
+with open(outdir + "/reply", "w") as out, open(outdir + "/err", "w") as err:
+    rc = subprocess.run(argv, env=env, stdin=subprocess.DEVNULL if null else None,
+                        stdout=out, stderr=err).returncode
+open(outdir + "/rc", "w").write(str(rc))
+osc("done")
+time.sleep(hold)
+'''
+CS5_ROUNDS = {
+    "cs5-run": "run",
+    "cs5-stdin": "stdin",
+    "cs5-control": "control",
+}
+
+
+def cs5_round(binary, label, mode, model, plugin_dir, watch):
+    """One stand-in of a run in a terminal this script creates. Returns a dict with
+    `changes` ((seconds, status) list), `reply` (the child's stdout), `rc`, or None
+    when the terminal never started."""
+    name = f"cs-e2e-{label}-{os.getpid()}"
+    folder = tempfile.mkdtemp(prefix="cs-e2e-")
+    (Path(folder) / "standin.py").write_text(STANDIN)
+    claude = ["claude", "-p", CASES["cs1"][0], "--model", model,
+              "--setting-sources", "project", "--plugin-dir", str(plugin_dir)]
+    argv = ["env", *[a for v in DROP_ENV for a in ("-u", v)], sys.executable,
+            str(Path(folder) / "standin.py"), json.dumps(claude), mode,
+            str(watch + 10), folder]
+    say(f"== round {label}: {' '.join(argv[:-5])} <standin> mode={mode} "
+        f"(child: {' '.join(claude[:1] + ['-p', '<CS-1 prompt>'] + claude[3:])})")
+    out = {"changes": [], "reply": "", "rc": None}
+    try:
+        r = hc(binary, "run", "--json", "--bg", "--no-parent", "--no-notify",
+               "--name", name, "--cwd", folder, "--", *argv)
+        say(f"   terminal: {r.stdout.strip() or r.stderr.strip()}")
+        if r.returncode != 0:
+            return None
+        t0, last, settled = time.time(), None, None
+        while time.time() - t0 < 120:
+            cur = status(binary, name)
+            if cur != last:
+                out["changes"].append((time.time() - t0, cur))
+                say(f"   +{out['changes'][-1][0]:6.2f}s {cur}")
+                last = cur
+                settled = time.time() if cur[0] in ("blocked", "done") else None
+            if settled and time.time() - settled >= watch:
+                break
+            time.sleep(0.2)
+        say(f"   final at +{time.time() - t0:.1f}s: {status(binary, name)}")
+        for key, fname in (("reply", "reply"), ("rc", "rc"), ("err", "err")):
+            f = Path(folder) / fname
+            out[key] = f.read_text() if f.exists() else ""
+        say(f"   child exit code: {out['rc']!r}")
+        say("   child reply:")
+        for line in out["reply"].splitlines():
+            say(f"     | {line}")
+        if out["err"].strip():
+            say(f"   child stderr: {out['err'].strip()[:300]}")
+        return out
+    finally:
+        teardown(binary, name, folder)
+
+
+def cs5(binary, args, failures):
+    """The cs5 rounds and their verdicts; returns the keys that passed."""
+    rounds = {key: cs5_round(binary, key, mode, args.model, args.plugin_dir, args.watch)
+              for key, mode in CS5_ROUNDS.items()}
+    unran = [k for k, v in rounds.items() if v is None]
+    if unran:
+        CS4_UNRAN.extend(unran)
+    ctl = rounds["cs5-control"]
+    live = False
+    if ctl is not None:
+        last = ctl["changes"][-1][1] if ctl["changes"] else (None,) * 4
+        live = (last[0] == "blocked" and last[1] == "claude-code" and last[3] == QUESTION
+                and QUESTION in ctl["reply"])
+        if not live:
+            failures.append("cs5-control: did not read `blocked` (claude-code, the first item) "
+                            f"at the end ({last}): the hook was not live under -p, so `done` in "
+                            "the other rounds proves nothing")
+    passed = []
+    for key in ("cs5-run", "cs5-stdin"):
+        out = rounds[key]
+        if out is None:
+            continue
+        before = len(failures)
+        states = [s[0] for _, s in out["changes"]]
+        final = out["changes"][-1][1] if out["changes"] else (None,) * 4
+        if QUESTION not in out["reply"]:
+            failures.append(f"{key}: the child's reply does not carry the numbered item")
+        if "working" not in states:
+            failures.append(f"{key}: `working` was never read")
+        if "blocked" in states:
+            failures.append(f"{key}: read `blocked` "
+                            f"({[s for _, s in out['changes'] if s[0] == 'blocked']})")
+        if final[0] != "done":
+            failures.append(f"{key}: final state is {final[0]!r}, not 'done'")
+        if final[1] != "cepa-until":
+            failures.append(f"{key}: app is {final[1]!r}, not 'cepa-until'")
+        if len(failures) == before and live:
+            passed.append(key)
+    if ctl is not None and live:
+        passed.append("cs5-control")
+    return passed
+
+
 CS4_UNRAN = []
 CS4_OK = {
     "cs4-answer": "blocked (hook), a look kept blocked, the answer gave working, the answered "
                   "turn ended in done and held without blocked",
     "cs4-queued": "the answer sent during the Stop hooks: never blocked, ended in done, held",
     "cs4-control": "same mechanics without the plugin: never blocked, ended in done",
+}
+CS5_OK = {
+    "cs5-run": "CEPA_RUN, stdin /dev/null: never blocked, ended in done (app cepa-until), held",
+    "cs5-stdin": "no CEPA_RUN, stdin /dev/null: never blocked, ended in done (app cepa-until), held",
+    "cs5-control": "no CEPA_RUN, stdin the terminal: blocked (claude-code, the first item)",
 }
 
 
@@ -442,14 +581,14 @@ def main():
     ap.add_argument("--look-hold", type=float, default=8.0,
                     help="cs4: seconds the look at the tab lasts (default 8)")
     ap.add_argument("--plugin-dir", default=str(REPO / "common"),
-                    help="cs4: the plugin directory to run (default this tree's `common/`); "
+                    help="cs4, cs5: the plugin directory to run (default this tree's `common/`); "
                          "point it at a copy with an older hook to see the queued round go red")
-    ap.add_argument("--only", choices=sorted([*CASES, "cs3", "cs4"]),
+    ap.add_argument("--only", choices=sorted([*CASES, "cs3", "cs4", "cs5"]),
                     help="run one criterion (its rounds)")
     ap.add_argument("--out", help="also write the raw output to this file")
     args = ap.parse_args()
-    if args.only in (None, "cs3", "cs4") and args.watch <= 5:
-        ap.error("--watch must be longer than 5 s when cs3 or cs4 runs: 5 s is the hook watcher's "
+    if args.only in (None, "cs3", "cs4", "cs5") and args.watch <= 5:
+        ap.error("--watch must be longer than 5 s when cs3, cs4 or cs5 runs: 5 s is the hook watcher's "
                  "window, a shorter hold proves nothing")
 
     binary = find_hc()
@@ -528,8 +667,10 @@ def main():
 
     if args.only in (None, "cs4"):
         passed += cs4(binary, args, failures)
-        if CS4_UNRAN:
-            ran = False
+    if args.only in (None, "cs5"):
+        passed += cs5(binary, args, failures)
+    if CS4_UNRAN:
+        ran = False
 
     say()
     for f in failures:
@@ -545,6 +686,9 @@ def main():
         if key.startswith("cs3-"):
             say(f"ok  {key} round: working, then done (app claude-code), held, never blocked; "
                 "the cs1 hook round was live")
+            continue
+        if key.startswith("cs5-"):
+            say(f"ok  {key}: {CS5_OK[key]}")
             continue
         if key.startswith("cs4-"):
             say(f"ok  {key}: {CS4_OK[key]}")

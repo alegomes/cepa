@@ -553,11 +553,32 @@ hook does not write `blocked` itself: it spawns a detached watcher (the same fil
 with `--watch`) that polls `herdr-core get <terminal> --json` every 0.2 s for at
 most 5 s and writes `state=blocked:kind=question:app=claude-code:msg=<b64>` to the
 terminal device only after reading `done`. The `msg` is the first numbered item.
-Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` is set, the payload has
-`agent_id`, there is no `herdr-core`, or no terminal device is found by walking up
+Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` (or the old `CEPA_UNTIL_RUN`) is
+set, the payload has `agent_id`, the session's stdin is known not to be a terminal
+(CS-5, below), there is no `herdr-core`, or no terminal device is found by walking up
 the parent chain with `ps`. A turn without a pending question (`Nada pendente.`, or no
 question at all) writes nothing and never calls `herdr-core`, so Claude Code's own
 `done` stands (CS-3).
+
+CS-5: the end of a turn of a headless `claude -p` writes nothing. A `claude -p` of a
+run carries `CEPA_RUN`; one started from the Bash tool of an interactive session or
+by cepa-prove does not, inherits `HC_TERMINAL_ID`, and would leave a token (retiring
+the real session's watcher) and start a watcher on that terminal. The hook cannot
+look at its own stdin (always the payload pipe), so after the guards and before the
+token it reads the stdin of the Claude Code process that owns the turn: Claude Code
+exports `CLAUDE_PID` to hooks (that process, set fresh even when nested), and
+`lsof -a -p <pid> -d 0 -Ftn` names fd 0 (measured with claude 2.1.346: `/dev/null`
+under `claude -p ... < /dev/null`, `/dev/ttysNNN` on a terminal). A name starting with
+`/dev/tty` or `/dev/pts/` is a terminal; any other name (`/dev/null`, a pipe, a
+socket) makes the hook return. Fail open: no `CLAUDE_PID`, a value that is not
+digits, no `lsof` (looked up on `PATH`, then `/usr/sbin`, `/usr/bin`), an error or a
+3 s timeout, or no name in the output means "unknown" and the hook goes on as before,
+so CS-1 never depends on `lsof` working. Not covered: a `claude -p` typed by hand in
+a terminal, whose stdin is that terminal. Tests: `test_cs5` (each silent case, also
+asserting no `herdr-core` call and no token file, has a control that writes). Live:
+`tests/e2e_herdr_needs_you.py --only cs5` (a stand-in for a run in a Herdr terminal
+runs the real `claude -p` as its child: `cs5-run`, `cs5-stdin`, and `cs5-control` with
+the terminal as stdin, which has to read `blocked`).
 
 The owner's answer (CS-4). Answering after the session shows "Needs you" needs no
 code: Claude Code writes `working` on the next prompt, and looking at the tab

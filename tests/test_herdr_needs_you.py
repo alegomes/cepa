@@ -632,6 +632,96 @@ def test_cs4(tmp):
               bool(OSC.search(tty.read_bytes())) == want_bytes, repr(tty.read_bytes()))
 
 
+def test_cs5(tmp):
+    """CS-5: the end of a turn of a `claude -p` child of a run writes nothing.
+
+    Besides `CEPA_RUN` and a missing `HC_TERMINAL_ID`, a `claude -p` that is not a run
+    (typed in the Bash tool of an interactive session, or started by cepa-prove)
+    inherits `HC_TERMINAL_ID` and would retire the real session's watcher and raise
+    its own. The hook cannot look at its own stdin (always the payload pipe), so it
+    reads the stdin of the Claude Code process that owns the turn: `CLAUDE_PID`
+    (exported to hooks) plus `lsof`. `CLAUDE_PID` here is a stand-in process whose
+    stdin this test chooses. Every silent case has a control that differs only in the
+    thing under test and must write; unknown (no/garbage/dead `CLAUDE_PID`) goes on."""
+    print("CS-5: a headless child of a run writes nothing (each with a control)")
+    asked = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    want = f"state=blocked:kind=question:app=claude-code:msg={b64(QUESTION)}"
+    token = Path(tmp) / "tmpdir" / f"herdr-needs-you-{os.getuid()}"
+    helpers, fds = [], []
+
+    def helper(stdin):
+        proc = subprocess.Popen(["sleep", "60"], stdin=stdin, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        helpers.append(proc)
+        return proc.pid
+
+    def go(env, drop=(), stop=False, **kw):
+        shutil.rmtree(token, ignore_errors=True)
+        r = run_case(tmp, asked, mode="done_after:0", wait=3, env_extra=env, drop=drop,
+                     stop_after_osc=stop, **kw)
+        r["token_written"] = token.exists() and any(token.iterdir())
+        return r
+
+    try:
+        # What the helpers use as stdin: a pipe, and the slave side of a pty.
+        pr, pw = os.pipe()
+        m2, s2 = pty.openpty()
+        fds += [pr, pw, m2, s2]
+        pid_null = helper(subprocess.DEVNULL)
+        pid_pipe = helper(pr)
+        pid_pty = helper(s2)
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        silent_cases = [
+            ("CEPA_RUN", {"CEPA_RUN": "1"}, ()),
+            ("CEPA_UNTIL_RUN (old name)", {"CEPA_UNTIL_RUN": "1"}, ()),
+            ("no HC_TERMINAL_ID", {}, ("HC_TERMINAL_ID",)),
+            ("CLAUDE_PID with stdin /dev/null", {"CLAUDE_PID": str(pid_null)}, ()),
+            ("CLAUDE_PID with stdin a pipe", {"CLAUDE_PID": str(pid_pipe)}, ()),
+        ]
+        for label, env, drop in silent_cases:
+            r = go(env, drop)
+            silent(f"CS-5 {label}", r)
+            check(f"CS-5 {label}: no token file written", not r["token_written"])
+        controls = [
+            ("no guard condition", {}),
+            ("CLAUDE_PID with stdin a terminal", {"CLAUDE_PID": str(pid_pty)}),
+            ("CLAUDE_PID missing (unknown goes on)", {}),
+            ("CLAUDE_PID garbage (unknown goes on)", {"CLAUDE_PID": "12; echo x"}),
+            ("CLAUDE_PID of a dead process (unknown goes on)", {"CLAUDE_PID": str(dead.pid)}),
+        ]
+        for label, env in controls:
+            r = go(env, stop=True)
+            seqs = [x.decode() for x in OSC.findall(r["data"])]
+            check(f"CS-5 control, {label}: blocked is written", seqs == [want], repr(seqs))
+            check(f"CS-5 control, {label}: token file written", r["token_written"])
+
+        # A headless Stop after an interactive question's Stop on the same terminal
+        # does not supersede it: the question is still written.
+        nada = {"last_assistant_message": message("Nada pendente.\n")}
+        shutil.rmtree(token, ignore_errors=True)
+        r = run_case(tmp, asked, mode="done_after_s:2.5", wait=6, stop_after_osc=True,
+                     second=(0.8, nada, {"CLAUDE_PID": str(pid_null)}))
+        seqs = [x.decode() for x in OSC.findall(r["data"])]
+        check("CS-5 a headless Stop after the question's Stop does not supersede it",
+              seqs == [want] and r["rc2"] == "0", f"{seqs!r} rc2={r['rc2']}")
+        shutil.rmtree(token, ignore_errors=True)
+        r = run_case(tmp, asked, mode="done_after_s:2.5", wait=6, stop_after_osc=True,
+                     second=(0.8, nada, {"CLAUDE_PID": str(pid_pty)}))
+        seqs = [x.decode() for x in OSC.findall(r["data"])]
+        check("CS-5 control: the same second Stop from a terminal session does supersede",
+              seqs == [] and r["rc2"] == "0", f"{seqs!r} rc2={r['rc2']}")
+    finally:
+        for proc in helpers:
+            proc.kill()
+            proc.wait(timeout=10)
+        for fd in fds:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
 def test_registered():
     print("plugin.json registers the hook")
     stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
@@ -649,7 +739,7 @@ if __name__ == "__main__":
                                 test_never_done, test_no_question, test_cs3, test_guards,
                                 test_garbage, test_parsing, test_tty_walk,
                                 test_hc_failures, test_window, test_detached,
-                                test_hostile, test_cs4]):
+                                test_hostile, test_cs4, test_cs5]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)
