@@ -1,0 +1,66 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-6
+verdict: proven
+reviewed_at: 2026-12-12T18:10:00-03:00
+base_commit: d573d8e2
+head_commit: 959db656   # code in 8b252167; 959db656 adds only the live record and the spec entries. git diff 959db656 HEAD -- common is empty.
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (_hc_launching, _hc_launch_reported, herdr_blocked, hc_launch_resumed, read_line finally, main finally, _main set/reset)", module: "common/bin", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_until_launch_herdr.py (8 test_ functions, new)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_until_preference_panel.py (+3 lines: pops HC_TERMINAL_ID)", module: "tests", external_observable: false, substituted_by_double: null }
+    - { class: "docs/spec/...md (2 Decided-without-asking lines), docs/proof/...CS-6.live.txt (docs, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. Scope: CS-6 criterion and its two "CS-6:" Decided-without-asking lines;
+    CS-2, CS-7, CS-8, CS-9 not judged (the suite's CS-7/CS-8 cases ran as part of the same file and are
+    reported only as the neighbour result). Double check: the covering test runs the REAL cepa-run as a
+    process in a pty with HC_TERMINAL_ID=t9; the doubles are the fake `claude` and the fake pre-read reader
+    (far boundary, not the changed code). The in-process cases call the real read_line, hc_launch_resumed and
+    main of the module. Harness: throwaway detached worktree /tmp/proof-cs6 at 959db656, perturbation by BSD
+    sed on common/bin/cepa-run addressed by line, restored with `git -C /tmp/proof-cs6 checkout -- common`
+    after each run, removed at the end. The suites are scripts: `check()` prints FAIL and appends to FAILURES,
+    it does not raise, so the verdict reads the script's exit code and its FAIL lines, NOT pytest (see the
+    finding in routing_reason). The session env had HC_TERMINAL_ID and CEPA_RUN set; every run was in that env.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first, unperturbed 959db656: python3 tests/test_cepa_until_launch_herdr.py -> rc 0, 47 '  ok' lines, 0 FAIL (N > 0; 8 test functions, about 2 min)."
+        - "P1 herdr_blocked gate drops `or _hc_launching` (cepa-run:1565): RED rc 1, 20 FAIL. (Under pytest the same break gave '1 failed, 7 passed': pytest is blind to check(); see finding.)"
+        - "P2 hc_launch_resumed does nothing (cepa-run:1590 gate -> `if True:`): RED rc 1, 14 FAIL."
+        - "P3 _hc_launch_reported never set (cepa-run:1568 -> pass): RED rc 1, 17 FAIL."
+        - "P4 read_line `finally: hc_launch_resumed()` removed (cepa-run:4634 -> pass): RED rc 1, 14 FAIL."
+        - "P5 main drops status and title on a launch that ends before arming, removed (cepa-run:8712 `elif _hc_launch_reported:` -> `elif False:`): RED rc 1, 8 FAIL."
+        - "P6 main clears when launching even if no question reported (cepa-run:8712 -> `elif _hc_launching:`): RED rc 1, 1 FAIL."
+        - "P7 the run arming no longer ends the launching state (cepa-run:9620 `_hc_launching = False` -> pass): RED rc 1, 1 FAIL."
+        - "P8 label lost, `_hc_label = None` at launch (cepa-run:9253): RED rc 1, 10 FAIL."
+        - "P9 main's reset of both flags removed (cepa-run:8715 -> pass): RED rc 1, 2 FAIL."
+        - "Live record (committed in 959db656, not repeated by this review): docs/proof/...CS-6.live.txt, real Herdr app via herdr-core get: fix round shows blocked before each of the 4 prompts and working `fila: starting` after each; before round (code of d573d8e2) shows status None at every prompt. A SIGTERM while a question waits leaves the row blocked: the known limit, written in the spec with its measurement, not claimed closed."
+      sampling: "9 perturbations, one per changed behavior line or decision of the diff (gate, resume gate, reported flag, read_line finally, main clear, main clear condition, disarm at arming, label, reset in finally); 9 of 9 killed, each restored and `git status` clean before the next. Not perturbed: the message text 'starting' alone (asserted by the 'after the last answer comes working fila: starting' and title checks, same text path as P8's message) and the three CS-8 tty-rule lines (CS-8 not judged)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior line of cepa-run (1565, 1568, 1590, 4634, 8712, 8715, 9253, 9620) was broken on purpose and turned tests/test_cepa_until_launch_herdr.py RED (rc 1, 1 to 20 FAIL each). No coverage tool in the repo."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff reads no new input from outside the machine: it writes OSC sequences to the owner's own terminal and flips two module booleans; the answers the questions read were already parsed before. The no-answer, EOF and Ctrl+C endings are exercised by the in-process cases. Changed classes are not in an input-bearing module (api-rest)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug. The base-red equivalent is the live 'before' round on the code of d573d8e2 (status None at all four prompts), in docs/proof/...CS-6.live.txt, and P1 (gate dropped: 20 FAIL)."
+neighbours:
+  - "python3 tests/test_cepa_until_decide.py -> rc 0, 492 ok, 0 FAIL"
+  - "python3 tests/test_cepa_until_auto_land.py -> rc 0, 137 ok, 0 FAIL"
+  - "python3 tests/test_cepa_until_preference_keys.py -> rc 0, 50 ok, 0 FAIL"
+  - "python3 tests/test_cepa_until_preference_panel.py -> rc 0, 21 ok, 0 FAIL"
+  - "python3 tests/test_cepa_until.py -> rc 0, 263 ok, 0 FAIL, last line 'tudo verde'"
+routing_reason: "PROVEN at 959db656. The criterion is proven at its surface (cepa run in a real process in a pty): blocked before each launch prompt, working `<queue>: starting` when each ends (answered, timed out, EOF, Ctrl+C), status and title dropped by a launch that ends before arming, nothing leaked into the armed run. 9 of 9 perturbations of cepa-run go RED, no survivor; neighbours green as scripts. FINDING (does not change the verdict): these suites report failures through check() without raising, so `python3 -m pytest tests/test_cepa_until_launch_herdr.py` is green on code that is broken (P1 gave '1 failed, 7 passed' when the script gave 20 FAIL; the 8 passed on the unperturbed code prove nothing by themselves). The proof counts only the script run (exit code and FAIL lines); anyone running these files through pytest gets a weak signal. Open limit, in the spec and not claimed closed: a SIGTERM while a launch question waits leaves the row under Needs you until the next program in that terminal writes a status."

@@ -1,0 +1,29 @@
+schema_version: 1
+card: pergunta-do-cepa-aparece-no-herdr-CS-6
+status: complete
+head: 959db656
+audited_range: d573d8e2..959db656
+audited_at: 2026-12-12T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-6: `cepa run <queue>` in the terminal, with a preference to ask, a pending item asked at launch and the automatic-land pre-authorization, writes `state=blocked:kind=question:app=cepa-until` before each of the three prompts, and `state=working` once the last answer is in and the run starts. Today none of the three prompts is preceded by OSC 7501."
+    altitude: cli
+    surface: "o processo real `cepa-run <fila>` num pty, observando os bytes OSC 7501 (e o titulo OSC 2) escritos antes de cada prompt de lancamento; e o mesmo comando num terminal do app Herdr, lido com `herdr-core get`."
+    demonstrated_by:
+      test: "tests/test_cepa_until_launch_herdr.py::test_the_three_launch_questions_report_blocked_before_each_prompt (+ test_an_unanswered_launch_question_goes_back_to_working_and_is_not_unanswered, test_no_answer_eof_and_ctrl_c_on_a_launch_question_go_back_to_working, test_a_launch_that_ends_before_arming_clears_the_status_and_the_title, test_main_clears_only_when_a_launch_question_reported_and_leaks_nothing, test_a_launch_with_no_question_adds_no_sequence, test_the_all_panel_reports_with_its_label); prova viva em docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-6.live.txt"
+      layer: "cli. Processo real num pty com claude falso e leitor falso: o ultimo 7501 antes de cada um dos tres prompts (item perguntado no lancamento, preferencia, pre-autorizacao do land automatico) e blocked:kind=question:app=cepa-until com msg `fila: waiting for your answer`; depois da ultima resposta vem working `fila: starting` e em seguida o working do item 1; quatro blocked/starting alternados (os tres mais o 'Anything to add' do cartao); titulo acompanha; o fim da corrida continua com o relatorio proprio. Mais: sem resposta (espera esgotada), EOF e Ctrl+C voltam a working; lancamento que termina antes de armar limpa status e titulo; sem pergunta nao acrescenta sequencia; `--all` usa o rotulo `all`. Vivo: cepa-run real, terminal real e herdr-core reais, so claude e leitor falsos."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em 959db656, em primeiro plano:
+          python3 -m pytest tests/test_cepa_until_launch_herdr.py -q -> "8 passed in 118.64s (0:01:58)" (N = 8 > 0).
+          python3 -m pytest tests/test_cepa_until_preference_panel.py -q -> "3 passed in 8.77s" (arquivo tocado no diff).
+        NAO RODEI a suite completa: pertence ao supervisor (cepa-until). Nao rodei o e2e vivo (abre terminais no app do dono, vedado nesta auditoria).
+        JULGADO PELA LEITURA de docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-6.live.txt (fix = 8b252167; o HEAD 959db656 so acrescenta prova e spec, `git diff --stat d573d8e2..HEAD` lista cepa-run apenas em 8b252167):
+          round fix: blocked/cepa-until/question `fila: waiting for your answer` visto antes de cada um dos prompts (+0.88s, +2.96s, antes de 'Your choice' e do 'y/N'), working `fila: starting` em +2.75s e +5.91s, depois `fila: item 1/3`.
+          round before (cepa-run de d573d8e2): status (None, None, None, None) em todos os quatro prompts, sem nenhum blocked antes deles. E o vermelho do criterio ('hoje nenhum dos tres prompts e precedido de OSC 7501').
+        Diff do codigo (common/bin/cepa-run): _hc_launching ligado em _main antes do pre-read, desligado ao armar; herdr_blocked passa a valer em lancamento; read_line chama hc_launch_resumed num finally (cobre resposta, sem resposta, EOF, Ctrl+C); main limpa status e titulo se o lancamento acabou antes de armar e algo foi reportado.
+        Nenhum teste enfraquecido: o unico teste antigo tocado (test_cepa_until_preference_panel.py) so ganha `env.pop("HC_TERMINAL_ID")` para medir a tela sem sequencias de status; nenhuma assercao removida.
+    verdict: complete
+    gap: ""
+    notes: |
+      Ressalvas, nenhuma bloqueia. (1) Limite declarado na propria spec (CS-6, 'Decided without asking'): um SIGTERM enquanto uma pergunta de lancamento espera deixa a linha em 'Needs you' com a pergunta velha; a rodada viva 'sigterm' o mostra (blocked mantido ate +5s). Nao e o caminho do criterio, e decisao do dono veta-la. (2) A prova viva usa claude e leitor de pre-leitura falsos; cepa-run, terminal e herdr-core sao reais. (3) A prova viva e execucao registrada, repetivel so pelo dono do e2e. (4) O diff gera o status de lancamento tambem para as perguntas de 'Anything to add'; coberto pelo teste de quatro blocked/starting. (5) CS-7, CS-8 e CS-9 sao itens separados e nao foram julgados aqui (o teste CS-8 do mesmo arquivo passou, mas nao e veredito sobre ele). (6) Suite completa nao rodada: e do supervisor (cepa-until).
