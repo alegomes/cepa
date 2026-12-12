@@ -655,9 +655,9 @@ def test_cs5(tmp):
         helpers.append(proc)
         return proc.pid
 
-    def go(env, drop=(), stop=False, **kw):
+    def go(env, drop=(), stop=False, wait=3, **kw):
         shutil.rmtree(token, ignore_errors=True)
-        r = run_case(tmp, asked, mode="done_after:0", wait=3, env_extra=env, drop=drop,
+        r = run_case(tmp, asked, mode="done_after:0", wait=wait, env_extra=env, drop=drop,
                      stop_after_osc=stop, **kw)
         r["token_written"] = token.exists() and any(token.iterdir())
         return r
@@ -711,6 +711,86 @@ def test_cs5(tmp):
         seqs = [x.decode() for x in OSC.findall(r["data"])]
         check("CS-5 control: the same second Stop from a terminal session does supersede",
               seqs == [] and r["rc2"] == "0", f"{seqs!r} rc2={r['rc2']}")
+
+        # Through the process, with a fake `lsof` first on PATH. An `lsof` that hangs
+        # is "unknown" (the 3 s timeout), so the hook goes on even though the stdin is
+        # /dev/null; the control prints a terminal for a pty-less pid and is silent,
+        # which shows that the fake is the one the hook runs.
+        fake_lsof = Path(tmp) / "bin" / "lsof"
+        (Path(tmp) / "bin").mkdir(exist_ok=True)
+        try:
+            fake_lsof.write_text("#!/bin/sh\nexec sleep 10\n")
+            fake_lsof.chmod(0o755)
+            r = go({"CLAUDE_PID": str(pid_null)}, stop=True, wait=9)
+            seqs = [x.decode() for x in OSC.findall(r["data"])]
+            check("CS-5 an lsof that hangs (3 s timeout) is unknown: blocked is written",
+                  seqs == [want], repr(seqs))
+            check("CS-5 an lsof that hangs: token file written", r["token_written"])
+            fake_lsof.write_text("#!/bin/sh\nprintf 'p1\\nf0\\ntCHR\\nn/dev/null\\n'\n")
+            fake_lsof.chmod(0o755)
+            r = go({"CLAUDE_PID": str(pid_pty)})
+            silent("CS-5 control: a fake lsof printing /dev/null (pid with a pty stdin)", r)
+            check("CS-5 control: a fake lsof printing /dev/null: no token file written",
+                  not r["token_written"])
+        finally:
+            fake_lsof.unlink(missing_ok=True)
+
+        # Called directly: every answer of session_stdin_is_terminal(), with `is`.
+        h = load_hook()
+        saved_pid = os.environ.get("CLAUDE_PID")
+        saved = (shutil.which, os.access, subprocess.run)
+
+        class Out:
+            def __init__(self, stdout):
+                self.stdout = stdout
+
+        def ask(which, access, run):
+            shutil.which, os.access, subprocess.run = which, access, run
+            try:
+                return h.session_stdin_is_terminal()
+            finally:
+                shutil.which, os.access, subprocess.run = saved
+
+        calls = []
+
+        def run_out(text):
+            def run(argv, **kw):
+                calls.append(argv)
+                return Out(text)
+            return run
+
+        def run_raises(argv, **kw):
+            raise OSError("boom")
+
+        try:
+            os.environ["CLAUDE_PID"] = "12345"
+            found = lambda name: "/fake/lsof"
+            nowhere = lambda name: None
+            yes = lambda path, mode: True
+            no = lambda path, mode: False
+            check("CS-5 direct: no lsof anywhere is None",
+                  ask(nowhere, no, run_out("n/dev/pts/3\n")) is None)
+            check("CS-5 direct: subprocess.run raising OSError is None",
+                  ask(found, yes, run_raises) is None)
+            calls.clear()
+            res = ask(nowhere, lambda p, m: p == "/usr/sbin/lsof", run_out("n/dev/pts/3\n"))
+            check("CS-5 direct: no `which` but /usr/sbin/lsof runs that path",
+                  res is True and calls and calls[0][0] == "/usr/sbin/lsof"
+                  and calls[0][1:] == ["-a", "-p", "12345", "-d", "0", "-Ftn"],
+                  f"{res!r} {calls!r}")
+            for text, expected in [("n/dev/pts/3\n", True), ("n/dev/ttys014\n", True),
+                                   ("p1\nf0\ntCHR\nn/dev/null\n", False),
+                                   ("n->0xabc\n", False), ("npipe\n", False),
+                                   ("p1\nf0\ntCHR\n", None), ("", None)]:
+                res = ask(found, yes, run_out(text))
+                check(f"CS-5 direct: lsof output {text!r} is {expected!r}",
+                      res is expected, repr(res))
+        finally:
+            shutil.which, os.access, subprocess.run = saved
+            if saved_pid is None:
+                os.environ.pop("CLAUDE_PID", None)
+            else:
+                os.environ["CLAUDE_PID"] = saved_pid
     finally:
         for proc in helpers:
             proc.kill()
