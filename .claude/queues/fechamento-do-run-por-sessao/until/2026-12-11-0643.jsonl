@@ -43,3 +43,4 @@
 {"evento": "verify", "id": "CS-8", "verde": true, "par": "CS-9", "commit": "f00735f73c11d89e3e4893f89ab24ab5641a7841", "quando": "2026-12-11T20:32:33"}
 {"evento": "run_end", "motivo": "end-of-queue", "detalhe": "the queue is finished: no pending item is left", "itens": 10, "com_progresso": 9, "sem_progresso": 0, "esgotados": 0, "limite_de_uso": 0, "esperas_de_cota": 0, "quedas_de_rede": 0, "cota_apertada": 0, "entregues": 9, "travados": 0, "verify_vermelho": 1, "done_sem_commit": 0, "filas_fora": [], "quando": "2026-12-11T20:32:33"}
 {"evento": "analise", "feita": true, "arquivo": "/Users/alegomes/coding/cepa/.claude/queues/fechamento-do-run-por-sessao/until/2026-12-11-0643.review.md", "erro": null, "quando": "2026-12-11T20:34:29"}
+{"evento": "instalado_no_pouso", "repo": "/Users/alegomes/coding/cepa", "ok": true, "segundos": 10, "motivo": null, "quando": "2026-12-11T23:42:40"}
