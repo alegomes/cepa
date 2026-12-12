@@ -14,7 +14,7 @@ CC supports several hook events. This marketplace uses six:
 | `UserPromptSubmit` | When the user submits a prompt. Hook can observe; can inject system reminders. | `session-log.py`, `session-subject.py`, `session-mode.py`, `session-routine-guard.py`, `report-style-lint.py`, `feedback-nudge.py` (common) |
 | `SessionStart` | Session boot. Hook can inject context. | `session-registry.py` (common) — registry hygiene + transparent handoff resume |
 | `SessionEnd` | Session teardown. | `session-registry.py` (common) — WIP-autosave + deregister |
-| `Stop` | After the main agent finishes a turn. | `session-checkpoint.py`, `report-style-lint.py`, `no-background-build.py`, `validation-owed-gate.py` (common) |
+| `Stop` | After the main agent finishes a turn. | `session-checkpoint.py`, `report-style-lint.py`, `no-background-build.py`, `validation-owed-gate.py`, `herdr-needs-you.py` (common) |
 
 `Monitor` (a CC tool name, used to poll a `run_in_background` job) is a
 **matcher**, not a separate event; it shows up as a `PreToolUse` matcher on
@@ -542,6 +542,20 @@ each item and the way out (delegate to validation-lead, close `blocked`, or
 delete the marker if the item was not built). Does not block twice in a row
 (`stop_hook_active`). Origin: fb-20261103-1, two built WEGO items left
 `pending` while the session asked the owner whether to run the validator.
+
+### herdr-needs-you.py (Stop)
+
+Owner: `common/hooks/`. When a turn ends with a "Decisões e próximos passos"
+section that has at least one numbered item, the session goes under "Needs you"
+in the Herdr desktop app (spec `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`,
+CS-1). Claude Code writes its own `done` (OSC 7501) after the Stop hooks, so the
+hook does not write `blocked` itself: it spawns a detached watcher (the same file
+with `--watch`) that polls `herdr-core get <terminal> --json` every 0.2 s for at
+most 5 s and writes `state=blocked:kind=question:app=claude-code:msg=<b64>` to the
+terminal device only after reading `done`. The `msg` is the first numbered item.
+Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` is set, the payload has
+`agent_id`, there is no `herdr-core`, or no terminal device is found by walking up
+the parent chain with `ps`. Test: `tests/test_herdr_needs_you.py`.
 
 ### no-background-build.py (PreToolUse, matchers `Bash` and `Monitor`; also `Stop`)
 
