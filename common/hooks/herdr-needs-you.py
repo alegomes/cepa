@@ -12,8 +12,9 @@ Why the hook does not write it itself (R1, measured 2026-12-11): Claude Code wri
 its own `done` AFTER the Stop hooks and would overwrite a `blocked` written here. So
 the hook starts a DETACHED watcher (this same file with `--watch`) that polls
 `herdr-core get <terminal> --json` every 0.2 s for at most 5 s and writes `blocked`
-only after it reads `done`. If it never reads `done` (the state stayed `working`:
-the owner already answered, or something else is going on) it writes nothing.
+only after it reads `done` (or, CS-9, a background shell still running, below). If it
+never reads `done` (the state stayed `working`: the owner already answered, or
+something else is going on) it writes nothing.
 
 The owner's answer (CS-4, spec docs/spec/pergunta-do-cepa-aparece-no-herdr.md): the
 plain case needs no code, Claude Code writes `working` on the next prompt and
@@ -45,6 +46,21 @@ a last line inside a code fence does not count. The `msg` is the first numbered 
 or the last line without its enclosing emphasis and leading list/quote/heading
 marker; one line, 200 chars, base64 of UTF-8 (same rule as `_hc_flat`/`_hc_b64` in
 `common/bin/cepa-run`).
+
+A question wins over a background shell (CS-9, measured live 2026-12-13, claude 2.1.346):
+a turn that starts a `run_in_background` shell and ends with the question never gets
+a `done`. Its last status is `working` with `msg` "1 shell still running" (written at
+the end of the turn; during a turn the status is plain `working`), so a watcher that
+waits only for `done` writes nothing and the question stays under "Working". The
+watcher therefore also writes `blocked` when it reads `working` with a `msg` that is a
+string ending in "still running" (right-stripped); the supersede check after the read
+applies to both reads. Plain `working`, `working` with any other msg (or one that is
+not a string) and any other state with that msg keep it polling. The `blocked` written
+that way held for as long as the shell lived (22 s measured). What remains: when the
+shell ends Claude Code opens a turn on its own and writes `done` when that turn ends;
+that turn's own end decides the status, so if its message carries no question the row
+goes to `done` with the question unanswered (measured, not covered by CS-9). A turn
+with no question and a shell alive stays `working`, untouched.
 
 Silent (and exit 0, nothing on stdout, whatever happens) when: `HC_TERMINAL_ID` is
 unset (not a Herdr desktop terminal), `CEPA_RUN` is set (a run reports its own
@@ -336,10 +352,20 @@ def superseded(terminal, token):
         return False
 
 
+SHELL_RUNNING = "working-shell-still-running"
+
+
 def state_of(hc, terminal):
+    """The terminal's state; SHELL_RUNNING for `working` whose `msg` is a string
+    ending in "still running" (a background shell outlives the turn, CS-9)."""
     r = subprocess.run([hc, "get", terminal, "--json"], capture_output=True,
                        text=True, timeout=3)
-    return ((json.loads(r.stdout).get("status") or {}).get("state"))
+    status = json.loads(r.stdout).get("status") or {}
+    msg = status.get("msg")
+    if (status.get("state") == "working" and isinstance(msg, str)
+            and msg.rstrip().endswith("still running")):
+        return SHELL_RUNNING
+    return status.get("state")
 
 
 def watch(terminal, tty, b64msg, token=""):
@@ -354,7 +380,7 @@ def watch(terminal, tty, b64msg, token=""):
             state = state_of(hc, terminal)
         except Exception:  # noqa: BLE001
             state = None
-        if state == "done":
+        if state in ("done", SHELL_RUNNING):
             # A later turn's Stop ran before this `done` (it is that turn's), so the
             # question was answered: check after the read, never before it.
             if superseded(terminal, token):

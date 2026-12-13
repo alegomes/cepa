@@ -52,6 +52,14 @@ open(d + "/sid.log", "a").write("%d %d\n" % (os.getppid(), os.getsid(os.getppid(
 n = len(open(d + "/calls.log").read().splitlines())
 mode = os.environ.get("FAKE_MODE", "working")
 state = "working"
+msg = None
+
+def msg_of(text):
+    # `@null` is JSON null, `@int` a number, anything else the text itself
+    return {"@null": None, "@int": 5}.get(text, text)
+
+def reported():
+    open(d + "/seen_at", "a").write(repr(time.time()) + "\n")
 if mode == "fail":
     sys.stderr.write("boom\n")
     print("not json")
@@ -64,6 +72,19 @@ elif mode.startswith("fail_then_done:"):
         print("not json")
         sys.exit(1)
     state = "done"
+elif mode.startswith("then:"):
+    # then:<polls>:<state>:<msg>: plain working for <polls> polls, then that state and msg
+    _, k, st, m = mode.split(":", 3)
+    if n > int(k):
+        state, msg = st, msg_of(m)
+        reported()
+elif mode.startswith("msg_then_done:"):
+    # msg_then_done:<polls>:<msg>: working with that msg for <polls> polls, then done
+    _, k, m = mode.split(":", 2)
+    if n <= int(k):
+        msg = msg_of(m)
+    else:
+        state = "done"
 elif mode.startswith("done_after_s:"):
     if not os.path.exists(d + "/t0"):
         open(d + "/t0", "w").write(repr(time.time()))
@@ -71,7 +92,11 @@ elif mode.startswith("done_after_s:"):
         state = "done"
 if state == "done" and not os.path.exists(d + "/done_at"):
     open(d + "/done_at", "w").write(repr(time.time()))
-print('{"id": "t99", "status": {"state": "%s", "app": "claude-code"}}' % state)
+import json
+status = {"state": state, "app": "claude-code"}
+if msg is not None or mode.startswith(("then:", "msg_then_done:")):
+    status["msg"] = msg
+print(json.dumps({"id": "t99", "status": status}))
 '''
 
 # Starts the hook from a child that has dropped its controlling terminal (setsid),
@@ -134,7 +159,7 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     hc = fake / "herdr-core"
     hc.write_text(FAKE_HC)
     hc.chmod(0o755)
-    for f in ("calls.log", "done_at", "stdout", "rc", "rc2", "sid.log", "t0", "stdin2", "stdout2"):
+    for f in ("calls.log", "done_at", "stdout", "rc", "rc2", "sid.log", "t0", "seen_at", "stdin2", "stdout2"):
         (tmp / f).unlink(missing_ok=True)
     (tmp / "calls.log").write_text("")
     stdin = tmp / "stdin"
@@ -181,7 +206,8 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     done_at = (float((tmp / "done_at").read_text())
                if (tmp / "done_at").exists() else None)
     rc2 = (tmp / "rc2").read_text().strip() if (tmp / "rc2").exists() else None
-    return {"data": data, "first": first, "rc": rc, "rc2": rc2, "stdout": out,
+    seen = ((tmp / "seen_at").read_text().split() if (tmp / "seen_at").exists() else [])
+    return {"seen_at": float(seen[0]) if seen else None, "data": data, "first": first, "rc": rc, "rc2": rc2, "stdout": out,
             "calls": (tmp / "calls.log").read_text(), "done_at": done_at,
             "shell_pid": proc.pid,
             "sids": [tuple(map(int, ln.split())) for ln in
@@ -993,6 +1019,168 @@ def test_last_line_limits(tmp):
           fq("Feito.\n\nTopo essa regra?\n") == "Topo essa regra?")
 
 
+def test_cs9(tmp):
+    """CS-9: a question wins over a background shell still running.
+
+    Measured live 2026-12-13 (claude 2.1.346, Herdr app): a turn that starts a
+    `run_in_background` shell and ends with the question never writes `done`; its
+    last status is `working` with `msg` "1 shell still running". The watcher only
+    wrote after `done`, so it wrote nothing and the question stayed under
+    "Working". Now a `working` read whose `msg` is a string ending in "still running"
+    (right-stripped) counts like `done`. Plain `working`, `working` with any other
+    msg, a non-string msg, and any other state with that msg keep the watcher
+    polling. Each silent case differs from a case that writes only in the thing under
+    test."""
+    print("CS-9: working with a msg ending in 'still running' is a background shell")
+    asked = {"last_assistant_message": message(f"1. {QUESTION}\n2. outra coisa?\n")}
+    want = f"state=blocked:kind=question:app=claude-code:msg={b64(QUESTION)}"
+
+    def seqs_of(r):
+        return [x.decode() for x in OSC.findall(r["data"])]
+
+    for label, msg in [("1 shell", "1 shell still running"),
+                       ("2 shells", "2 shells still running"),
+                       ("trailing blanks", "1 shell still running  ")]:
+        r = run_case(tmp, asked, mode=f"then:6:working:{msg}", wait=12, stop_after_osc=True)
+        seqs = seqs_of(r)
+        check(f"CS-9 {label}: blocked/question/claude-code with the first item, once",
+              seqs == [want], repr(seqs))
+        check(f"CS-9 {label}: nothing written before the fake reported the shell",
+              r["first"] is not None and r["seen_at"] is not None
+              and r["first"] >= r["seen_at"] - 0.05,
+              f"first={r['first']} seen_at={r['seen_at']}")
+        check(f"CS-9 {label}: plain working was polled first",
+              len(r["calls"].splitlines()) >= 7, r["calls"])
+        check(f"CS-9 {label}: exit 0, empty stdout", r["rc"] == "0" and r["stdout"] == "",
+              f"rc={r['rc']} stdout={r['stdout']!r}")
+
+    # The whole 5 s window, through the process: only the msg tells these apart from
+    # the cases above.
+    for label, msg in [("a msg that only contains it", "still running tests"),
+                       ("a msg that is another word", "Running tests")]:
+        r = run_case(tmp, asked, mode=f"then:2:working:{msg}", wait=6.5)
+        check(f"CS-9 working with {label}: nothing written",
+              not OSC.search(r["data"]), repr(r["data"][-120:]))
+        check(f"CS-9 working with {label}: polled over the whole window",
+              len(r["calls"].splitlines()) >= 15, str(len(r["calls"].splitlines())))
+    r = run_case(tmp, asked, mode="then:2:blocked:1 shell still running", wait=6.5)
+    check("CS-9 another state with that msg (blocked): nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+    r = run_case(tmp, asked, mode="then:2:idle:1 shell still running", wait=6.5)
+    check("CS-9 another state with that msg (idle): nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+
+    # A msg that is not a string must not break the watcher: done still raises it.
+    for label, msg in [("null", "@null"), ("a number", "@int")]:
+        r = run_case(tmp, asked, mode=f"msg_then_done:3:{msg}", wait=8, stop_after_osc=True)
+        check(f"CS-9 a {label} msg, then done: blocked is written",
+              seqs_of(r) == [want], repr(seqs_of(r)))
+    r = run_case(tmp, asked, mode="then:2:working:@null", wait=6.5)
+    check("CS-9 working with a null msg: nothing written", not OSC.search(r["data"]),
+          repr(r["data"][-120:]))
+    r = run_case(tmp, asked, mode="then:2:working:@int", wait=6.5)
+    check("CS-9 working with a number as msg: nothing written", not OSC.search(r["data"]),
+          repr(r["data"][-120:]))
+
+    # A CS-2 question (last line ends in "?", no numbered section) wins the same way,
+    # and its own msg is the one written.
+    last_q = "Topo essa regra?"
+    cs2 = {"last_assistant_message": "Feito. Mudei a regra.\n\n" + last_q + "\n"}
+    r = run_case(tmp, cs2, mode="then:6:working:1 shell still running", wait=12,
+                 stop_after_osc=True)
+    check("CS-9 with a CS-2 question (last line ends in ?): blocked with that line, once",
+          seqs_of(r) == [f"state=blocked:kind=question:app=claude-code:msg={b64(last_q)}"],
+          repr(seqs_of(r)))
+    r = run_case(tmp, cs2, mode="then:2:working:Running tests", wait=6.5)
+    check("CS-9 CS-2 question, working with another msg: nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+    # CS-4 with the shell msg is not what is under test here: a plain `working` with
+    # no msg key at all (the owner answered, new turn) stays silent for the whole window.
+    r = run_case(tmp, asked, mode="working", wait=6.5)
+    check("CS-9 plain working with no msg for the whole window: nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+
+    # No pending question: the shell makes no difference, herdr-core is never called.
+    nada = {"last_assistant_message": message("Nada pendente.\n")}
+    silent("CS-9 no question, shell alive", run_case(tmp, nada, mode="then:0:working:1 shell still running",
+                                                    wait=3))
+
+    # Superseded: a later Stop of the terminal before the shell is read. The older
+    # watcher must stop polling at once (the check before the poll), and write nothing.
+    mode = "then:12:working:1 shell still running"
+    r = run_case(tmp, asked, mode=mode, wait=6.5,
+                 second=(0.8, {"last_assistant_message": nada["last_assistant_message"]}, {}))
+    check("CS-9 superseded before the shell is read: nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+    check("CS-9 superseded: the older watcher stopped polling before the shell was reported",
+          r["seen_at"] is None and len(r["calls"].splitlines()) <= 8, r["calls"])
+    r = run_case(tmp, asked, mode=mode, wait=8, stop_after_osc=True)
+    check("CS-9 control, no later Stop: the same fake writes blocked",
+          seqs_of(r) == [want], repr(seqs_of(r)))
+
+    # Called directly, with `herdr-core get` answered by a stand-in for subprocess.run.
+    class Out:
+        def __init__(self, status):
+            self.stdout = json.dumps({"id": "t99", "status": status})
+
+    def watch_direct(h, status, flips, seconds=0.5):
+        tty = Path(tmp) / "fake-tty9"
+        tty.write_bytes(b"")
+        calls = iter(flips + [flips[-1]] * 500)
+        h.superseded = lambda terminal, token, _c=calls: next(_c)
+        h.find_hc = lambda: "/nonexistent/hc"
+        h.WATCH_SECONDS, h.POLL_SECONDS = seconds, 0.02
+        saved = h.subprocess.run
+        h.subprocess.run = lambda argv, **kw: Out(status)
+        try:
+            h.watch("t99", str(tty), b64(QUESTION), "tok")
+        finally:
+            h.subprocess.run = saved
+        return bool(OSC.search(tty.read_bytes()))
+
+    shell = {"state": "working", "app": "claude-code", "msg": "1 shell still running"}
+    check("CS-9 direct: a token that changes AFTER reading the shell: nothing written",
+          watch_direct(load_hook(), shell, [False, True]) is False)
+    check("CS-9 direct: control, a token that never changes: blocked written",
+          watch_direct(load_hook(), shell, [False, False]) is True)
+    check("CS-9 direct: a token that changed BEFORE the poll: nothing written",
+          watch_direct(load_hook(), shell, [True]) is False)
+    for label, status, want_bytes in [
+            ("plain working", {"state": "working"}, False),
+            ("working, msg null", {"state": "working", "msg": None}, False),
+            ("working, msg a list", {"state": "working", "msg": ["still running"]}, False),
+            ("working, msg a number", {"state": "working", "msg": 3}, False),
+            ("working, empty msg", {"state": "working", "msg": ""}, False),
+            ("working, msg 'still running tests'",
+             {"state": "working", "msg": "still running tests"}, False),
+            ("working, msg 'Running tests'", {"state": "working", "msg": "Running tests"}, False),
+            ("working, msg 'still running' alone",
+             {"state": "working", "msg": "still running"}, True),
+            ("working, msg '3 shells still running\n'",
+             {"state": "working", "msg": "3 shells still running\n"}, True),
+            ("working, msg '1 shell STILL RUNNING' (case matters)",
+             {"state": "working", "msg": "1 shell STILL RUNNING"}, False),
+            ("working, msg '1 shell Still running' (case matters)",
+             {"state": "working", "msg": "1 shell Still running"}, False),
+            ("working, msg '1 shell still running.' (a full stop breaks the end)",
+             {"state": "working", "msg": "1 shell still running."}, False),
+            ("working, msg 'still  running' (two spaces)",
+             {"state": "working", "msg": "still  running"}, False),
+            ("working, msg 'a still running b' (in the middle)",
+             {"state": "working", "msg": "a still running b"}, False),
+            ("working, msg 'still running' then a tab",
+             {"state": "working", "msg": "1 shell still running\t"}, True),
+            ("working, msg only blanks", {"state": "working", "msg": "   "}, False),
+            ("working, msg a dict", {"state": "working", "msg": {"a": "still running"}}, False),
+            ("blocked with the msg", {"state": "blocked", "msg": "1 shell still running"}, False),
+            ("idle with the msg", {"state": "idle", "msg": "1 shell still running"}, False),
+            ("no status", {}, False),
+            ("done with another msg", {"state": "done", "msg": "x"}, True)]:
+        got = watch_direct(load_hook(), status, [False])
+        check(f"CS-9 direct: {label}: " + ("blocked written" if want_bytes else "nothing written"),
+              got is want_bytes, repr(status))
+
+
 def test_registered():
     print("plugin.json registers the hook")
     stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
@@ -1012,7 +1200,7 @@ if __name__ == "__main__":
                                 test_hc_failures, test_window, test_detached,
                                 test_hostile, test_cs4, test_cs5, test_last_line,
                                 test_last_line_parsing, test_last_line_hostile,
-                                test_last_line_limits]):
+                                test_last_line_limits, test_cs9]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)

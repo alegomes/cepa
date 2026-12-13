@@ -566,7 +566,8 @@ Claude Code writes its own `done` (OSC 7501) after the Stop hooks, so the
 hook does not write `blocked` itself: it spawns a detached watcher (the same file
 with `--watch`) that polls `herdr-core get <terminal> --json` every 0.2 s for at
 most 5 s and writes `state=blocked:kind=question:app=claude-code:msg=<b64>` to the
-terminal device only after reading `done`. The `msg` is one line, cut to 200
+terminal device only after reading `done` (or, CS-9, `working` with a background shell still
+running, below). The `msg` is one line, cut to 200
 chars. Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` (or the old `CEPA_UNTIL_RUN`) is
 set, the payload has `agent_id`, the session's stdin is known not to be a terminal
 (CS-5, below), there is no `herdr-core`, or no terminal device is found by walking up
@@ -619,6 +620,29 @@ supersedes, each silent case with a control that writes); live rounds:
 `tests/e2e_herdr_needs_you.py` (`--only cs3`, `--only cs4`). The `cs4` rounds look
 at a terminal the script created (`attach --observe` plus the `herdr.seen` label),
 which is an approximation of the app's view, not the app focusing a tab.
+
+CS-9: a question wins over a background shell still running. Measured live 2026-12-13
+(claude 2.1.346, Herdr app): a turn that starts a `run_in_background` shell and ends
+with the question never gets a `done`. Its last status is `working` with `msg`
+"1 shell still running" (written at the end of the turn; while a turn runs the status
+is plain `working`), so a watcher that waited only for `done` wrote nothing and the
+row stayed under "Working". The watcher now also writes `blocked` when it reads
+`working` with a `msg` that is a string ending in "still running" (right-stripped;
+`state_of` returns `SHELL_RUNNING` for it), and the supersede check after the read
+applies to both reads. The match is case-sensitive and exact at the end (trailing
+blanks ignored): "2 shells still running" counts; "STILL RUNNING", "still running.",
+"still  running" and the words in the middle do not. A CS-2 question (last line ending
+in "?") wins the same way. Plain `working`, `working` with any other msg or a msg that is
+not a string, and any other state with that msg keep it polling; a turn with no
+question and a shell alive writes nothing and never calls `herdr-core`. A `blocked`
+written that way stayed for as long as the shell lived (22 s measured, 23 s in the
+live round). What remains: when the shell ends, Claude Code opens a turn on its own
+and writes `done` when that turn ends; that turn's own message decides the status, so
+if it carries no question the row goes to `done` with the question unanswered
+(measured, not covered by CS-9). Tests: `test_cs9` (silent cases each with a control
+that writes; the fake `herdr-core` reports a given `msg` after N polls); live:
+`tests/e2e_herdr_needs_you.py --only cs9` (a background `sleep 25.<digits>` unique per
+round, found with `ps` so the status can be shown read WHILE the shell is alive).
 
 ### no-background-build.py (PreToolUse, matchers `Bash` and `Monitor`; also `Stop`)
 

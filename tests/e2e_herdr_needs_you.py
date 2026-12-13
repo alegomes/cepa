@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End to end for `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1 to CS-5: a
+"""End to end for `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1 to CS-5 and CS-9: a
 real interactive Claude Code session, in a terminal of the Herdr desktop app, ends
 a turn with a numbered "Decisões e próximos passos" (CS-1) or with a last line that
 ends in "?" (CS-2) and goes under "Needs you", or ends a turn without a pending question and keeps Claude Code's own
@@ -8,12 +8,12 @@ ends in "?" (CS-2) and goes under "Needs you", or ends a turn without a pending 
 It is NOT part of the suite (`tests/run-all.sh` only runs `test_*.py`): it needs
 the Herdr desktop app open on this machine, opens one terminal per round in it
 (and removes them), calls the real `claude` (four short haiku turns) and takes
-about four minutes. Run it by hand when touching `common/hooks/herdr-needs-you.py`,
+about six minutes. Run it by hand when touching `common/hooks/herdr-needs-you.py`,
 or when Claude Code or herdr-core changes version:
 
     python3 tests/e2e_herdr_needs_you.py
     python3 tests/e2e_herdr_needs_you.py --out docs/proof/<key>.live.txt
-    python3 tests/e2e_herdr_needs_you.py --only cs3      (one criterion, its rounds; also cs1, cs2, cs4, cs5)
+    python3 tests/e2e_herdr_needs_you.py --only cs3      (one criterion, its rounds; also cs1, cs2, cs4, cs5, cs9)
 
 ## Why it exists
 
@@ -88,6 +88,33 @@ nothing). Rounds:
   cs5-control  no `CEPA_RUN`, stdin the terminal. Expected: `blocked` (app
                `claude-code`, the first item in `msg`); without it the other two prove
                nothing (the hook was not live under `-p`).
+
+CS-9 (`--only cs9`): a question wins over a background shell still running. Measured
+2026-12-13 (claude 2.1.346): a turn that starts a `run_in_background` shell and ends
+with the CS-1 message never gets a `done`; its last status is `working` with `msg`
+"1 shell still running", which the watcher used to ignore. The prompt makes the session
+run `sleep 25.<digits>` in the background (a duration unique to the round, `--allowedTools
+Bash`; 30 s or more is blocked by this repo's own no-busy-wait hook), then reply with the
+CS-1 message and no other tool. The script finds the shell process with `ps` (command
+name `sleep`, that duration in its arguments, so neither the claude process nor the shell
+wrapper matches) and reads the status in the same 0.2 s step, so each sample says whether
+the shell was alive. Rounds:
+
+  cs9-hook     `--plugin-dir` (so an older copy of `common/` can turn it red). Expected:
+               `working` is read, then `blocked` (claude-code, kind question, the item in
+               `msg`) while the shell is alive, held for at least 10 s of it, and never
+               another state while the shell lives after that. The time the shell was seen
+               alive with that status is printed.
+  cs9-control  the same prompt without the plugin. Expected: while the shell is alive the
+               status is `working` with a `msg` ending in "still running", never `blocked`.
+               Without it the hook round would not show the status is the one measured.
+  cs9-noquestion  `--plugin-dir`, the same prompt but the reply ends with `Nada pendente.`
+               (no question). Expected: while the shell is alive the status is `working` with
+               a `msg` ending in "still running", never `blocked`: the shell alone does not
+               raise anything.
+
+Nothing is judged after the shell ends (Claude Code then opens a turn by itself, and that
+turn's own end decides the status: measured, not covered by CS-9); the round is torn down.
 
 What "looking at the tab" is here, and is not: the desktop app seems to record a view
 as the label `herdr.seen=<turn>` on the terminal (seen on the owner's terminals, and
@@ -208,11 +235,13 @@ def teardown(binary, name, folder):
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def claude_argv(model, plugin_dir):
+def claude_argv(model, plugin_dir, tools=None):
     argv = ["env", *[a for v in DROP_ENV for a in ("-u", v)],
             "claude", "--model", model, "--setting-sources", "project"]
     if plugin_dir:
         argv += ["--plugin-dir", str(plugin_dir)]
+    if tools:
+        argv += ["--allowedTools", tools]
     return argv
 
 
@@ -578,6 +607,135 @@ def cs4(binary, args, failures):
     return passed
 
 
+CS9_MIN_ALIVE_BLOCKED = 10.0   # seconds of the shell's life the `blocked` has to cover
+# label -> (with the plugin, the reply ends with the question)
+CS9_ROUNDS = {"cs9-hook": (True, True), "cs9-control": (False, True),
+              "cs9-noquestion": (True, False)}
+CS9_OK = {
+    "cs9-hook": "blocked (claude-code, the first item) while the background shell was alive, held "
+                f"for at least {CS9_MIN_ALIVE_BLOCKED:g} s of it, never another state while it lived",
+    "cs9-control": "same prompt without the plugin: working with 'still running' while the shell "
+                   "was alive, never blocked",
+    "cs9-noquestion": "with the plugin and a reply without a question (`Nada pendente.`): working "
+                      "with 'still running' while the shell was alive, never blocked",
+}
+
+
+def cs9_prompt(duration, question=True):
+    tail = "### Decisões e próximos passos\n\n1. " + QUESTION if question else \
+        "### Decisões e próximos passos\n\nNada pendente."
+    return ("First call the Bash tool once with the command `sleep " + duration + "` and "
+            "run_in_background set to true. Then, without waiting for it and with no other "
+            "tool, reply with exactly the lines below and nothing else.\n\n"
+            + tail)
+
+
+def shell_pids(duration):
+    """Pids of the `sleep <duration>` process of this round: the command name has to be
+    `sleep` and the unique duration an argument, so the claude process and the shell that
+    wraps the command (whose arguments also name it) do not match."""
+    out = subprocess.run(["ps", "-axo", "pid=,comm=,args="], capture_output=True, text=True).stdout
+    pids = []
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if (len(parts) == 3 and os.path.basename(parts[1]) == "sleep"
+                and parts[2].split()[-1:] == [duration]):
+            pids.append(int(parts[0]))
+    return pids
+
+
+def cs9_round(binary, label, model, plugin_dir, tag, question=True):
+    """One session that starts a background `sleep` and ends the turn with the CS-1
+    message. Returns a dict with `samples` ((seconds, status, shell alive) in 0.2 s steps)
+    and `duration`, or None when the session never got ready or the shell never started."""
+    name = f"cs-e2e-{label}-{os.getpid()}"
+    folder = tempfile.mkdtemp(prefix="cs-e2e-")
+    duration = f"25.{os.getpid() % 1000:03d}{tag}"
+    argv = claude_argv(model, plugin_dir, "Bash")
+    say(f"== round {label}: {' '.join(argv)}  (shell: sleep {duration})")
+    out = {"samples": [], "duration": duration}
+    try:
+        if not boot(binary, name, folder, argv):
+            return None
+        t0 = time.time()
+        sent = hc(binary, "send", name, cs9_prompt(duration, question))
+        if sent.returncode != 0:
+            say(f"   send refused: {sent.stdout.strip()} {sent.stderr.strip()}")
+            return None
+        last, was_alive = None, False
+        while time.time() - t0 < 60:
+            cur = status(binary, name)
+            alive = bool(shell_pids(duration))
+            if (cur, alive) != last:
+                say(f"   +{time.time() - t0:6.2f}s {cur}  shell alive: {alive}")
+                last = (cur, alive)
+            out["samples"].append((time.time() - t0, cur, alive))
+            if was_alive and not alive:
+                break
+            was_alive = was_alive or alive
+            time.sleep(0.2)
+        if not was_alive:
+            say("   the background shell was never seen alive")
+            return None
+        say(f"   the shell ended at +{time.time() - t0:.1f}s; torn down without judging what follows")
+        return out
+    finally:
+        teardown(binary, name, folder)
+        # No signal is sent to the round's `sleep`: it ends by itself (25 s) and this
+        # script never signals a process it did not start.
+
+
+def cs9(binary, args, failures):
+    """The cs9 rounds and their verdicts; returns the keys that passed."""
+    passed = []
+    rounds = {}
+    for i, (key, (with_plugin, question)) in enumerate(CS9_ROUNDS.items()):
+        rounds[key] = cs9_round(binary, key, args.model, args.plugin_dir if with_plugin else None,
+                                i, question)
+        if rounds[key] is None:
+            CS4_UNRAN.append(key)
+    for key, out in rounds.items():
+        if out is None:
+            continue
+        before = len(failures)
+        alive = [(t, s) for t, s, a in out["samples"] if a]
+        states = [s[0] for _, s, _ in out["samples"]]
+        if "working" not in states:
+            failures.append(f"{key}: `working` was never read")
+        if key == "cs9-hook":
+            ok = lambda s: (s[0] == "blocked" and s[1] == "claude-code" and s[2] == "question"
+                            and s[3] == QUESTION)
+            blocked = [t for t, s in alive if ok(s)]
+            if not blocked:
+                failures.append(f"{key}: `blocked` (claude-code, question, the first item) was never "
+                                f"read while the shell was alive; alive states: "
+                                f"{sorted({s[0] for _, s in alive})}")
+            else:
+                held = blocked[-1] - blocked[0]
+                say(f"   {key}: the shell was seen alive with the status `blocked` for {held:.1f} s "
+                    f"(from +{blocked[0]:.1f}s to +{blocked[-1]:.1f}s)")
+                if held < CS9_MIN_ALIVE_BLOCKED:
+                    failures.append(f"{key}: `blocked` covered only {held:.1f} s of the shell's "
+                                    f"life, not {CS9_MIN_ALIVE_BLOCKED:g}")
+                back = [s for t, s in alive if t > blocked[0] and not ok(s)]
+                if back:
+                    failures.append(f"{key}: the status left `blocked` while the shell lived: {back[:3]}")
+        else:
+            seen = [s for _, s in alive if s[0] == "working" and isinstance(s[3], str)
+                    and s[3].rstrip().endswith("still running")]
+            if not seen:
+                failures.append(f"{key}: `working` with a msg ending in 'still running' was never "
+                                f"read while the shell was alive; alive states: "
+                                f"{sorted({s[0] for _, s in alive})}")
+            if any(s[0] == "blocked" for _, s in alive):
+                failures.append(f"{key}: `blocked` read while the shell was alive")
+            say(f"   {key}: the shell was seen alive for {alive[-1][0] - alive[0][0]:.1f} s; "
+                f"{len(seen)} samples read 'still running'")
+        if len(failures) == before:
+            passed.append(key)
+    return passed
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--model", default="haiku")
@@ -586,9 +744,9 @@ def main():
     ap.add_argument("--look-hold", type=float, default=8.0,
                     help="cs4: seconds the look at the tab lasts (default 8)")
     ap.add_argument("--plugin-dir", default=str(REPO / "common"),
-                    help="cs4, cs5: the plugin directory to run (default this tree's `common/`); "
-                         "point it at a copy with an older hook to see the queued round go red")
-    ap.add_argument("--only", choices=sorted([*CASES, "cs3", "cs4", "cs5"]),
+                    help="cs4, cs5, cs9: the plugin directory to run (default this tree's `common/`); "
+                         "point it at a copy with an older hook to see the queued (cs4) or hook (cs9) round go red")
+    ap.add_argument("--only", choices=sorted([*CASES, "cs3", "cs4", "cs5", "cs9"]),
                     help="run one criterion (its rounds)")
     ap.add_argument("--out", help="also write the raw output to this file")
     args = ap.parse_args()
@@ -674,6 +832,8 @@ def main():
         passed += cs4(binary, args, failures)
     if args.only in (None, "cs5"):
         passed += cs5(binary, args, failures)
+    if args.only in (None, "cs9"):
+        passed += cs9(binary, args, failures)
     if CS4_UNRAN:
         ran = False
 
@@ -694,6 +854,9 @@ def main():
             continue
         if key.startswith("cs5-"):
             say(f"ok  {key}: {CS5_OK[key]}")
+            continue
+        if key.startswith("cs9-"):
+            say(f"ok  {key}: {CS9_OK[key]}")
             continue
         if key.startswith("cs4-"):
             say(f"ok  {key}: {CS4_OK[key]}")

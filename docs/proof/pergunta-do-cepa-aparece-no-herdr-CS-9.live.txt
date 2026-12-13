@@ -1,0 +1,47 @@
+2026-12-13T00:22:41-0300  claude 2.1.346 (Claude Code)  tree 31977f3b
+== round cs9-hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637/common --allowedTools Bash  (shell: sleep 25.3020)
+   terminal: {"address":"t7r","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-hv6o0atz","name":"cs-e2e-cs9-hook-75302","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.88s ('working', 'claude-code', None, None)  shell alive: False
+   +  5.57s ('working', 'claude-code', None, None)  shell alive: True
+   +  7.02s ('working', 'claude-code', None, '1 shell still running')  shell alive: True
+   +  7.31s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   + 30.74s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +30.7s; torn down without judging what follows
+== round cs9-control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --allowedTools Bash  (shell: sleep 25.3021)
+   terminal: {"address":"t7s","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-8s0ba6d4","name":"cs-e2e-cs9-control-75302","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.17s ('working', 'claude-code', None, None)  shell alive: False
+   +  4.59s ('working', 'claude-code', None, None)  shell alive: True
+   +  5.52s ('working', 'claude-code', None, '1 shell still running')  shell alive: True
+   + 29.66s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +29.7s; torn down without judging what follows
+   cs9-hook: the shell was seen alive with the status `blocked` for 23.1 s (from +7.3s to +30.4s)
+   cs9-control: the shell was seen alive for 24.8 s; 78 samples read 'still running'
+
+ok  cs9-hook: blocked (claude-code, the first item) while the background shell was alive, held for at least 10 s of it, never another state while it lived
+ok  cs9-control: same prompt without the plugin: working with 'still running' while the shell was alive, never blocked
+
+######## --only cs9 --plugin-dir <copy of common/ from HEAD 31977f3b, before the CS-9 change>: exit 1, expected RED
+
+2026-12-13T00:23:48-0300  claude 2.1.346 (Claude Code)  tree 31977f3b
+== round cs9-hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /tmp/cs9-old.XXXX/common --allowedTools Bash  (shell: sleep 25.2770)
+   terminal: {"address":"t7t","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-8i4idxg7","name":"cs-e2e-cs9-hook-19277","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.18s ('working', 'claude-code', None, None)  shell alive: False
+   +  5.08s ('working', 'claude-code', None, None)  shell alive: True
+   +  6.59s ('working', 'claude-code', None, '1 shell still running')  shell alive: True
+   + 30.41s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +30.4s; torn down without judging what follows
+== round cs9-control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --allowedTools Bash  (shell: sleep 25.2771)
+   terminal: {"address":"t7v","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-fycdf_g5","name":"cs-e2e-cs9-control-19277","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.20s ('working', 'claude-code', None, None)  shell alive: False
+   +  4.04s ('working', 'claude-code', None, None)  shell alive: True
+   +  4.99s ('working', 'claude-code', None, '1 shell still running')  shell alive: True
+   + 29.33s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +29.3s; torn down without judging what follows
+   cs9-control: the shell was seen alive for 25.0 s; 79 samples read 'still running'
+
+FAIL  cs9-hook: `blocked` (claude-code, question, the first item) was never read while the shell was alive; alive states: ['working']
+ok  cs9-control: same prompt without the plugin: working with 'still running' while the shell was alive, never blocked
