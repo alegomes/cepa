@@ -1,0 +1,25 @@
+schema_version: 1
+card: pergunta-do-cepa-aparece-no-herdr-CS-8
+status: complete
+head: 9b9de524
+head_commit: 9b9de524
+audited_range: 8b252167..9b9de524 (common/bin/cepa-run launch reporting; tests/test_cepa_until_launch_herdr.py)
+audited_at: 2026-12-12T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-8: Where nobody looks at a Herdr terminal, the launch questions write nothing. Red test: the CS-6 launch with stdout piped, and in a pseudo-terminal without `HC_TERMINAL_ID`, has no OSC 7501 in its output. Green today; goes red if the launch reporting ignores the tty rule."
+    altitude: cli
+    surface: "o processo real `cepa run fila` (launch com as perguntas do CS-6): (a) num pty sem HC_TERMINAL_ID, (b) com stdout em pipe (stdin /dev/null e stdin num pty, como em `cepa run fila | tee`); nenhum 7501 nem OSC 2 na saida. Mais, em processo, read_line e o clear de fim de launch sob as mesmas regras (_hc_write)."
+    demonstrated_by:
+      test: "tests/test_cepa_until_launch_herdr.py::test_cs8_nothing_is_written_where_nobody_looks_at_a_herdr_terminal e ::test_cs8_the_launch_reporting_itself_obeys_the_terminal_rule"
+      layer: "cli. O primeiro teste roda o processo real (subprocess `cepa-run fila`): pty sem HC_TERMINAL_ID responde as perguntas do launch e a saida nao tem 7501 nem OSC 2 (com a pergunta ainda presente); stdout em pipe nas duas variantes de stdin, sem sequencias e com o launch chegando ao primeiro item. O segundo cobre em processo o que o pipe nao alcanca (um launch em pipe nao pergunta nada): read_line (respondida e sem resposta) e o clear final de um launch reportado, cada um com controle positivo (tty com HC_TERMINAL_ID escreve as sequencias) e dois negativos (stdout nao-tty; sem HC_TERMINAL_ID)."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em 9b9de524, em primeiro plano:
+          python3 tests/test_cepa_until_launch_herdr.py -> rc=0, 0 linhas FAIL, 65 linhas "ok" (1:58 total)
+        As 20 linhas "launch hc CS-8 ..." (contagem corrigida pelo orquestrador: o auditor escreveu 21, grep -c da 20) aparecem todas como ok, incluindo os controles positivos (garantem que o teste nao passa vazio: a mesma checagem enxerga as sequencias quando a regra do tty permite).
+        Nao rodei tests/run-all.sh (supervisor). Nao alterei codigo nem abri worktree.
+    verdict: complete
+    gap: ""
+    notes: |
+      O commit do item so toca o arquivo de teste; o guard e verde hoje por desenho ("Green today"). O criterio pede o red-if-ignored: os controles positivos e a leitura de _hc_write (HC_TERMINAL_ID e stdout.isatty em common/bin/cepa-run:1487-1491, por onde herdr_blocked, hc_launch_resumed e o clear de main passam) sustentam que o teste muda de cor se a regra for ignorada; a prova por mutacao fica com o revisor de prova em paralelo. Ressalva: o ramo "pty sem HC_TERMINAL_ID" do processo real nao tem controle positivo no mesmo teste, mas o controle existe em outro teste do arquivo (launch hc: blocked/starting em alternancia) e no teste em processo.
