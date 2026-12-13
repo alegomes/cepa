@@ -1,0 +1,62 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-7
+verdict: proven
+reviewed_at: 2026-12-12T19:00:00-03:00
+base_commit: main
+head_commit: ccaf6cae
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (herdr_blocked gate+payload+title, hc_answered, read_line, _decide_reporting, herdr_release end-of-run question: the code that implements the reports CS-7 guards; no own diff, the branch diff main...HEAD touches herdr_blocked and read_line for CS-6)", module: "common/bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. CS-7 is a guard with no code of its own. Question settled: would the
+    tests the spec names go RED if the existing reporting broke. Only CS-7 judged; CS-2, CS-8, CS-9 not.
+    Double check: decide tests run the REAL cepa-run as a process in a pty with HC_TERMINAL_ID=t9 (and the
+    end-of-run test runs a real armed run, with only the far-boundary fake `claude`); the test_cepa_until.py
+    cases import the real module and call the real read_line and main (a fake tty and a fake `_main` that
+    arms the run are the harness, not a stand-in for the reporting code). Harness: throwaway detached worktree
+    /tmp/proof-cs7 at ccaf6cae, perturbation by BSD sed on common/bin/cepa-run by line, restored with
+    `git checkout -- common` after each, worktree removed at the end. The suites are scripts (`check()` prints
+    FAIL, does not raise), so the verdict reads the FAIL lines and the driver's FAILURES count, not pytest. The
+    driver (kept in the throwaway worktree) calls only the named test functions and exits 1 if FAILURES is
+    non-empty. Not run: the whole files (decide takes about 4 min; the full build belongs to the supervisor).
+    The session env had HC_TERMINAL_ID and CEPA_RUN set; the tests set or pop what they need.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first, unperturbed ccaf6cae, through the driver: test_cepa_until_decide x3 functions (test_decide_on_an_hc_terminal_reports_needs_you_while_it_asks, ..._clears_on_ctrl_c_and_on_an_exception, test_run_on_an_hc_terminal_that_nobody_answers_ends_in_needs_you) -> rc 0, 16 ok lines, FAILURES=0; test_cepa_until x5 functions (test_hc_waiting_for_the_owner_reports_blocked_question_before_the_prompt, ..._a_run_that_dies..., ..._ends_with_an_unanswered_question..., ..._blocked_is_not_reported_outside_the_armed_run, test_hc_terminal_gets_one_working_status_per_item...) -> rc 0, 21 ok lines, FAILURES=0. N > 0."
+        - "P1 herdr_blocked gate loses `_herdr_armed` (cepa-run:1565): armed question no longer reports. RED in test_cepa_until: 3 FAIL (hc blocked: blocked written / title / blocked before prompt); decide 0 (expected, it reports through _hc_asking)."
+        - "P2 herdr_blocked gate loses `_hc_asking` (1565): decide no longer reports. RED in decide: 2 FAIL; until 0 (expected)."
+        - "P3 payload loses `kind=question` (1571): RED decide 1 FAIL, until 2 FAIL."
+        - "P5 herdr_blocked title write removed (1570): RED decide 1 FAIL, until 1 FAIL."
+        - "P6 read_line no longer calls herdr_blocked (4627): RED decide 2 FAIL, until 3 FAIL."
+        - "P7 read_line no longer calls hc_answered (4635): RED decide 2 FAIL (working after the typed answer), until 0 (expected)."
+        - "P8 hc_answered never writes (1578 -> `if True:`): RED decide 2 FAIL."
+        - "P9 _decide_reporting never sets _hc_asking (7827): RED decide 6 FAIL, until 0."
+        - "P10 _decide_reporting exit no longer writes state=clear (7832): RED decide 3 FAIL."
+        - "P11 end-of-run question loses kind=question (herdr_release, 1623): RED decide 1 FAIL (run hc sem resposta: termina em blocked kind=question), until 1 FAIL."
+        - "P12 read_line never records _hc_unanswered (4631): RED decide 3 FAIL, until 1 FAIL."
+        - "P13 herdr_release `done and _hc_unanswered` branch disabled (1620): RED decide 3 FAIL, until 1 FAIL."
+        - "P14 end-of-run question title write removed (1624): RED decide 1 FAIL, until 1 FAIL."
+      sampling: "13 perturbations (P1-P3, P5-P14; the number P4 was never run), one per line of the code that writes the mid-run question, the decide question, its return to working, its clear, and the end-of-run question of an armed run; 13 of 13 killed, no survivor, each restored and `git status` clean (only the untracked driver) before the next. Not perturbed: the 200-byte message cap and base64 encoding (_hc_flat/_hc_b64, covered by their own tests and not CS-7 reporting), and the CS-6 launch lines (CS-6 proven separately)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every line of cepa-run that writes the blocked/working/clear/end-of-run-question reports (1565, 1570, 1571, 1578, 1620, 1623, 1624, 4627, 4631, 4635, 7827, 7832) was broken on purpose and turned a named CS-7 test RED (1 to 6 FAIL each). No coverage tool in the repo."
+  l4_adversarial_input:
+    status: n/a
+    reason: "CS-7 has no diff: nothing opens an input surface. The reports only write OSC sequences to the owner's own terminal. Changed classes are not in an input-bearing module (api-rest)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug; a guard that is green today. Its red-when-broken is the perturbation table above."
+routing_reason: "PROVEN at ccaf6cae. If the reporting that `cepa run decide` does per question, or the end-of-run question of an armed run, broke, the named tests go RED: 13 of 13 perturbations killed (1 to 6 FAIL lines each), no survivor. The two files cover complementary halves (decide through _hc_asking in a real pty process; the armed run through read_line/main and a real armed run that nobody answers), and every perturbation of one half is caught by its own file. Caveat that does not change the verdict: the suites report through check() without raising, so pytest would stay green on broken code; the proof counts only the FAIL lines and FAILURES of the script run (same finding as the CS-6 file). Whole files were not run (decide takes about 4 min); only the CS-7 test functions, through a driver, per the brief."

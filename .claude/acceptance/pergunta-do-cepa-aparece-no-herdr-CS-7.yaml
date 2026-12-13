@@ -1,0 +1,27 @@
+schema_version: 1
+card: pergunta-do-cepa-aparece-no-herdr-CS-7
+status: complete
+head: ccaf6cae
+audited_range: main..ccaf6cae (cepa-run, hooks, .claude-plugin)
+audited_at: 2026-12-12T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-7: the existing tests stay green: `cepa run decide` (`tests/test_cepa_until_decide.py`, `state=blocked:kind=question` per question) and the end-of-run question of an armed run (`tests/test_cepa_until.py:1881`). A guard, green today."
+    altitude: cli
+    surface: "o processo real `cepa-run decide` num pty (um 7501 blocked:kind=question por pergunta, clear no fim) e a pergunta de uma corrida armada (read_line com _herdr_armed escreve o blocked antes do prompt)."
+    demonstrated_by:
+      test: "tests/test_cepa_until_decide.py (blocos 'decide hc ...' e 'run hc sem resposta: termina em blocked kind=question', linhas ~246-425) e tests/test_cepa_until.py::test_hc_waiting_for_the_owner_reports_blocked_question_before_the_prompt (linha ~1881)"
+      layer: "cli. decide: processo real num pty, bytes OSC 7501 lidos (blocked:kind=question por pergunta, clear no Ctrl+C e na excecao, nada fora do Herdr desktop ou sem tty). Corrida armada: read_line chamado em modulo com tty falso, blocked com kind=question e titulo antes do prompt; mais o fim de corrida que morre cai em Needs you."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em ccaf6cae, em primeiro plano:
+          python3 tests/test_cepa_until_decide.py -> rc=0, 0 linhas FAIL, ultima linha "tudo verde" (5:25 total)
+          python3 tests/test_cepa_until.py -> rc=0, 0 linhas FAIL, ultima linha "tudo verde" (3:53 total)
+        N > 0: as linhas "ok" foram contadas por arquivo (contagens na saida da auditoria); as asserções `decide hc ...` e `hc blocked: ...` aparecem como ok nas saidas.
+        Nao rodei tests/run-all.sh: e do supervisor (cepa-until).
+        Diff do guard (git diff main...HEAD -- common/bin/cepa-run): as mudancas do CS-6 so agem com `_hc_launching` ligado, que so existe em `_main` entre o fim do dry-run e o armamento; `decide` e a corrida armada nao passam por la. O `finally: hc_launch_resumed()` em read_line retorna de imediato quando `_hc_launching` e falso (decide, corrida armada). `herdr_blocked` so ganhou um ramo. common/hooks e plugin.json so acrescentam o hook herdr-needs-you (CS-1..5), que escreve nada com CEPA_RUN setado.
+        Nenhum teste enfraquecido pelo diff nestes dois arquivos (verificado pela leitura do diff de cepa-run; test_cepa_until.py e test_cepa_until_decide.py nao constam como alterados por este item).
+    verdict: complete
+    gap: ""
+    notes: |
+      Guard sem codigo novo. Ressalvas: (1) o teste de test_cepa_until.py:1881 exercita read_line num modulo importado com tty falso, nao um processo real; o criterio da spec nomeia exatamente esse teste. (2) CS-2, CS-8, CS-9 nao julgados. (3) Suite completa fica com o supervisor.
