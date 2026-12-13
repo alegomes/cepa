@@ -336,9 +336,9 @@ items:
   blocked_by: []
   human_pending: null
   claimed_by:
-    session_id: 22d72934-9767-44f0-8720-b8af81aae787
-    pid: 17842
+    session_id: 1b449427-949c-4173-a06c-7159d6e72a83
+    pid: 14717
     hostname: Alexandres-MacBook-Pro.local
-    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637
-    branch: until/2026-12-12-0637
-    started_at: '2026-12-13T03:05:04+00:00'
+    cwd: /Users/alegomes/coding/cepa
+    branch: main
+    started_at: '2026-12-13T23:02:42+00:00'
