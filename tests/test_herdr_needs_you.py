@@ -977,6 +977,18 @@ def test_last_line_limits(tmp):
         seqs = OSC.findall(r["data"])
         check(f"limit through the hook, {name}: blocked with the line as msg",
               bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(want)}"), repr(seqs))
+    for name, line in [
+        ("Topo? inside double quotes", '"Topo?"'),
+        ("Topo? :)", "Topo? :)"),
+        ("a Markdown link", "[Topo?](https://example.com/a)"),
+        ("~~Topo?~~", "~~Topo?~~"),
+        ("Topo? followed by an emoji", "Topo? \U0001F600"),
+        ("Topo?<br>", "Topo?<br>"),
+    ]:
+        text = "Feito.\n\n" + line + "\n"
+        check(f"limit: {name} stays under Done", fq(text) is None, repr(fq(text)))
+        silent(f"limit through the hook, {name}",
+               run_case(tmp, {"last_assistant_message": text}, mode="done_after:0"))
     check("limit control: the same words ending in a plain ? raise",
           fq("Feito.\n\nTopo essa regra?\n") == "Topo essa regra?")
 
