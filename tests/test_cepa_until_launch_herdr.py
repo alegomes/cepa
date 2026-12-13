@@ -13,6 +13,7 @@ Run with `python3 tests/test_cepa_until_launch_herdr.py`, exit 1 on any failure.
 import base64
 import io
 import os
+import pty
 import re
 import subprocess
 import sys
@@ -137,13 +138,20 @@ def test_an_unanswered_launch_question_goes_back_to_working_and_is_not_unanswere
     check("launch hc timeout: the module flag starts False", mod._hc_unanswered is False)
 
 
-def _in_process(launching, answer=None, wait=None, stdin=None):
+class _NotATty(_FakeTty):
+    def isatty(self):
+        return False
+
+
+def _in_process(launching, answer=None, wait=None, stdin=None, tty=None, hc=True):
     """`read_line` with stdout a fake terminal, in the launch window. Returns
     (what was written, the exception raised or None, the flags afterwards)."""
     mod = _until_module()
     saved = (mod.sys.stdout, mod.sys.stdin, dict(os.environ))
-    os.environ["HC_TERMINAL_ID"] = "t9"
-    tty = _FakeTty()
+    os.environ.pop("HC_TERMINAL_ID", None)
+    if hc:
+        os.environ["HC_TERMINAL_ID"] = "t9"
+    tty = tty or _FakeTty()
     mod.sys.stdout = tty
     r = w = None
     if stdin is not None:
@@ -320,16 +328,85 @@ def test_cs8_nothing_is_written_where_nobody_looks_at_a_herdr_terminal():
     check("launch hc CS-8: a pty without HC_TERMINAL_ID: no 7501, no OSC 2, same launch",
           "]7501;" not in out and "\033]2;" not in out and "<Enter means no]:>" in out,
           repr(out[-200:]))
-    with tempfile.TemporaryDirectory() as tmp:
-        root = build_repo(tmp, THREE)
-        env = env_do_run(tmp, root, fake_claude(tmp, "pass"))
-        env = hc_env(env, True)
-        p = subprocess.run([sys.executable, str(CEPA_UNTIL), "fila", "--repo", str(root),
-                            "--for", "2h", "--no-verify", "--no-analysis"],
-                           capture_output=True, text=True, env=env, timeout=120,
-                           stdin=subprocess.DEVNULL)
-    check("launch hc CS-8: stdout piped: no 7501, no OSC 2",
-          "]7501;" not in p.stdout and "\033]2;" not in p.stdout, repr(p.stdout[-200:]))
+    FIRST = "1st item: x1 \u2014 item x1"
+
+    def piped(stdin_is_a_terminal):
+        # Each run gets its own repo: the first one consumes the queue.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = build_repo(tmp, THREE)
+            env = hc_env(env_do_run(tmp, root, fake_claude(tmp, "pass")), True)
+            cmd = [sys.executable, str(CEPA_UNTIL), "fila", "--repo", str(root),
+                   "--for", "2h", "--no-verify", "--no-analysis"]
+            if not stdin_is_a_terminal:
+                return subprocess.run(cmd, capture_output=True, text=True, env=env,
+                                      timeout=120, stdin=subprocess.DEVNULL)
+            # The real-life pipe, `cepa run fila | tee`: keyboard on a pty, stdout a pipe.
+            master, slave = pty.openpty()
+            try:
+                return subprocess.run(cmd, capture_output=True, text=True, env=env,
+                                      timeout=120, stdin=slave)
+            finally:
+                os.close(master)
+                os.close(slave)
+
+    p, q = piped(False), piped(True)
+    for label, run in (("stdin /dev/null", p), ("stdin a terminal, as in `| tee`", q)):
+        both = run.stdout + run.stderr
+        check(f"launch hc CS-8 ({label}): stdout piped: no 7501, no OSC 2",
+              "]7501;" not in both and "\033]2;" not in both, repr(both[-200:]))
+        check(f"launch hc CS-8 ({label}): the launch went through to the first item",
+              FIRST in run.stdout and "\u2500\u2500 ended at" in run.stdout,
+              repr(run.stdout[:300] + run.stderr[-200:]))
+
+
+def _main_ending(tty, hc):
+    mod = _until_module()
+    saved = (mod.sys.stdout, dict(os.environ), mod._main)
+    os.environ.pop("HC_TERMINAL_ID", None)
+    if hc:
+        os.environ["HC_TERMINAL_ID"] = "t9"
+    mod.sys.stdout = tty
+
+    def fake_main(argv=None):
+        mod._hc_launching, mod._hc_label, mod._hc_launch_reported = True, "fila", True
+        return 0
+
+    mod._main = fake_main
+    try:
+        mod.main([])
+    finally:
+        mod.sys.stdout, mod._main = saved[0], saved[2]
+        os.environ.clear()
+        os.environ.update(saved[1])
+    return tty.written
+
+
+def test_cs8_the_launch_reporting_itself_obeys_the_terminal_rule():
+    """A launch question and the end of a launch that reported, in-process: the
+    launch asks nothing when piped, so only here can the tty rule be seen."""
+    marks = ("]7501;", "\033]2;")
+    for label, make, ended in (
+            ("answered", lambda: dict(stdin=io.StringIO("n\n")), lambda e: e is None),
+            ("unanswered", lambda: dict(wait=0.05), lambda e: isinstance(e, TimeoutError))):
+        written, error, _ = _in_process(True, **make())
+        check(f"launch hc CS-8 control ({label}): the question ended as {label}",
+              ended(error), repr(error))
+        check(f"launch hc CS-8 control ({label}): a terminal stdout does get the sequences",
+              all(m in written for m in marks), repr(written))
+        for what, extra in (("stdout not a terminal", dict(tty=_NotATty())),
+                            ("no HC_TERMINAL_ID", dict(hc=False))):
+            written, error, _ = _in_process(True, **make(), **extra)
+            check(f"launch hc CS-8 ({label}, {what}): the question ended as {label}",
+                  ended(error), repr(error))
+            check(f"launch hc CS-8 ({label}, {what}): read_line writes no 7501 and no OSC 2",
+                  not any(m in written for m in marks), repr(written))
+    check("launch hc CS-8 control (main): a reported launch on a terminal clears",
+          _main_ending(_FakeTty(), True) == "\033]7501;state=clear\033\\\033]2;\033\\")
+    for what, tty, hc in (("stdout not a terminal", _NotATty(), True),
+                          ("no HC_TERMINAL_ID", _FakeTty(), False)):
+        written = _main_ending(tty, hc)
+        check(f"launch hc CS-8 (main, {what}): the end of a reported launch writes nothing",
+              written == "", repr(written))
 
 
 if __name__ == "__main__":
