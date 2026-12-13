@@ -961,6 +961,22 @@ def test_last_line_limits(tmp):
         silent(f"limit through the hook, {name}",
                run_case(tmp, {"last_assistant_message": "Feito.\n\n" + text},
                         mode="done_after:0"))
+    for name, line in [
+        ("a last line that is only ?", "?"),
+        ("a last line indented by 4 spaces", "    Topo essa regra?"),
+        ("Nada pendente? as the last line", "Nada pendente?"),
+        ("Nada pendente? under the Decisões heading", "Nada pendente?"),
+    ]:
+        text = "Feito.\n\n" + line + "\n"
+        if "under the Decisões heading" in name:
+            text = "Feito.\n\n### Decisões e próximos passos\n\n" + line + "\n"
+        want = line.strip()
+        check(f"limit: {name} raises the notice", fq(text) == want, repr(fq(text)))
+        r = run_case(tmp, {"last_assistant_message": text}, mode="done_after:0", wait=8,
+                     stop_after_osc=True)
+        seqs = OSC.findall(r["data"])
+        check(f"limit through the hook, {name}: blocked with the line as msg",
+              bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(want)}"), repr(seqs))
     check("limit control: the same words ending in a plain ? raise",
           fq("Feito.\n\nTopo essa regra?\n") == "Topo essa regra?")
 
