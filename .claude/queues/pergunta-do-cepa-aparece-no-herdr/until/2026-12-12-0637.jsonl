@@ -45,3 +45,5 @@
 {"evento": "verify", "id": "CS-7", "verde": true, "par": "CS-8", "commit": "ad1c8d719e094b3047d5e5e15f3cbe4a031daef2", "quando": "2026-12-13T00:04:52"}
 {"evento": "item_start", "id": "CS-9", "title": "A question wins over a background shell still running", "restante_seg": null, "tentativa": 1, "twg_version": "1.5.0", "head": "31977f3b8f290921f7803f8ee9cecc329d5f67ea", "session_id": "22d72934-9767-44f0-8720-b8af81aae787", "hooks_sha": "805c14f22453", "quando": "2026-12-13T00:04:53"}
 {"evento": "verify", "id": "CS-9", "verde": false, "segundos": 13054, "motivo": "exited 1", "fechamento": true, "quando": "2026-12-13T13:44:51"}
+{"evento": "verify", "id": "CS-9", "verde": true, "segundos": 4544, "motivo": null, "fechamento": true, "quando": "2026-12-13T16:23:13"}
+{"evento": "run_end", "motivo": "supervisor-morto", "detalhe": "closed by fecha-morto (the supervisor (pid 57227) no longer exists on Alexandres-MacBook-Pro.local)", "fechado_por": "fecha-morto", "item_em_voo": "CS-9", "quando": "2026-12-13T16:23:13"}
