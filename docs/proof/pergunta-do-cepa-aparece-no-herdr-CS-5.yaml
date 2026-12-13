@@ -1,0 +1,67 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-5
+verdict: proven
+reviewed_at: 2026-12-12T16:40:00-03:00
+base_commit: 8043f4fe
+head_commit: 6150b5e9   # pass 3. Pass 2 judged 51b0717e + test diff (shasum 049ad3b8e34b), committed unchanged as f570341a (verified in pass 3: git diff 51b0717e f570341a -- tests | shasum = 049ad3b8e34b). 6150b5e9 adds one line to tests/test_env_names_in_english.py
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/hooks/herdr-needs-you.py (session_stdin_is_terminal, the guard in hook())", module: "common/hooks", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_herdr_needs_you.py (test_cs5)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/e2e_herdr_needs_you.py (live script, hand-run)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "docs/internals/hooks.md, docs/spec/...md, docs/proof/...CS-5.live.txt (docs, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. Scope CS-5 only (criterion + its "Decided without asking" line);
+    CS-2 parked, CS-6..CS-9 not judged. Double check: the suite runs the REAL hook as a subprocess; the only
+    doubles are a fake herdr-core at the far boundary and stand-in `sleep` processes whose stdin the test picks
+    (that stand-in is the input to session_stdin_is_terminal, not a substitute for it: the real function runs
+    the real lsof against it). The new second-pass cases put a fake `lsof` first on PATH (far boundary: the
+    external tool the hook shells out to) and call session_stdin_is_terminal() directly with shutil.which,
+    os.access and subprocess.run replaced; the function under test is the real one. The live script runs the real
+    hook under real Claude Code and the real Herdr app.
+    Pass 1 harness: throwaway detached worktree /tmp/proof-cs5 at 51b0717e. Pass 2 harness: throwaway detached
+    worktree /tmp/proof-cs5b at 51b0717e with the uncommitted test diff applied by `git apply`; perturbation by
+    BSD sed on the hook, restored with `git -C /tmp/proof-cs5b checkout -- common` after each run, removed with
+    `git worktree remove --force` (gone from `git worktree list`). Suite run with `env -i PATH=<system dirs +
+    pyenv bin> HOME=/tmp python3 tests/test_herdr_needs_you.py`, Bash timeout 300000 ms, foreground.
+    Pass-2 check that nothing was weakened: `git diff HEAD -- tests/test_herdr_needs_you.py` only adds lines,
+    plus one signature change in go(): `wait=3` became a parameter whose default is the old 3, so every old
+    call is unchanged. `git diff 51b0717e HEAD --stat` is empty (no commit since; the change is uncommitted).
+    `git diff 51b0717e HEAD -- common` is empty and `git status` shows no change under common/, so the hook
+    is unchanged and pass 1 results on the hook stand.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "PASS 3 (6150b5e9, throwaway worktree /tmp/proof-cs5c, removed): (a) git rev-parse 51b0717e:common == HEAD:common == f6a125b940427d919d463d36c39e848eeeec83a5, so common/ is byte-identical to what passes 1 and 2 perturbed; git diff 51b0717e f570341a -- tests | shasum = 049ad3b8e34b, the judged diff; git diff f570341a HEAD touches only tests/test_env_names_in_english.py (+1 line) and the two proof artifacts."
+        - "PASS 3 GREEN: python3 tests/test_herdr_needs_you.py at 6150b5e9 (plain env, not env -i: the path-lock denies a PATH= prefix) -> 'all ok', rc 0, 0 FAILED, 48 'ok  CS-5' lines (same count as pass 2). python3 -m pytest tests/test_env_names_in_english.py -q -> '34 passed in 16.78s'."
+        - "PASS 3 line load-bearing: delete the CLAUDE_PID line from FOREIGN -> RED '1 failed, 33 passed', message 'common/hooks/herdr-needs-you.py: CLAUDE_PID: no CEPA_ prefix and not on the foreign list'. Restored."
+        - "PASS 3 scan not blinded: hook line 200 also reads os.environ.get('MY_SESSION_PID') (FOREIGN line kept) -> RED '1 failed, 33 passed', 'herdr-needs-you.py: MY_SESSION_PID: no CEPA_ prefix and not on the foreign list'. Restored; worktree status clean before removal."
+        - "PASS 2 GREEN first, 51b0717e + test diff, unperturbed: env -i PATH=... HOME=/tmp python3 tests/test_herdr_needs_you.py -> last line 'all ok', rc 0, 0 FAILED. N > 0: 48 'ok  CS-5' lines (16 are the new cases: lsof hangs x2, fake-lsof control x4, direct x10)."
+        - "PASS 2 Q8 lsof not found (line 206 `return None` -> `return False`): RED, 1 FAILED ['CS-5 direct: no lsof anywhere is None'], rc 1. First pass: survived."
+        - "PASS 2 Q6 lsof raises or times out (line 211 `return None` -> `return False`): RED, 3 FAILED ['CS-5 an lsof that hangs (3 s timeout) is unknown: blocked is written', 'CS-5 an lsof that hangs: token file written', 'CS-5 direct: subprocess.run raising OSError is None'], rc 1. First pass: survived."
+        - "PASS 2 Q11 the /dev/pts/ half dropped (line 215 `name.startswith('/dev/tty') or name.startswith('/dev/pts/')` -> `name.startswith('/dev/tty')`): RED, 2 FAILED ['CS-5 direct: no `which` but /usr/sbin/lsof runs that path', \"CS-5 direct: lsof output 'n/dev/pts/3\\\\n' is True\"], rc 1. First pass: not perturbable here (the suite's pty is /dev/ttysNNN on macOS)."
+        - "PASS 1 (51b0717e, hook unchanged since, so these stand): GREEN 'all ok' rc 0; Q1 guard inverted RED 10 FAILED; Q2 guard removed RED 7; Q3 every name a terminal RED 7; Q4 no name a terminal RED 3; Q5 garbage/missing CLAUDE_PID -> False (line 202) RED 42; Q7 lsof prints no name -> False (line 216) RED 2; Q9 fd 0 -> fd 1 RED 3; Q10 guard after leave_token RED 3."
+        - "LIVE (pass 1, real Herdr app, python3 tests/e2e_herdr_needs_you.py --only cs5): 'ok cs5-run', 'ok cs5-stdin' (never blocked, ended in done), 'ok cs5-control' (stdin the terminal: blocked). Hook unchanged since, so it stands; not repeated in pass 2 (no Herdr terminals opened, by instruction)."
+      sampling: "Pass 1: 9 hook perturbations (7 killed, 2 survived). Pass 2: the 2 survivors plus the /dev/pts/ half, 3 of 3 killed; each restored and the worktree clean before the next. Total 12 perturbations of the hook, 12 killed after pass 2. Not repeated in pass 2: the live rounds and Q1-Q5, Q7, Q9, Q10 (hook byte-identical)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior line of session_stdin_is_terminal() and the guard (202, 206, 211, 215 both halves, 216, -d 0, the place of the guard) was broken on purpose and turned test_cs5 RED, pass 1 and pass 2 together (206 and 211: pass 2 `rc=1`, 1 and 3 FAILED). No coverage tool in the repo."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The new code reads only CLAUDE_PID from the environment (accepted only if ASCII digits, passed as an argv element to lsof, never to a shell) and lsof's own output; it parses nothing from outside the machine. Garbage CLAUDE_PID is exercised by a control ('12; echo x'). Changed classes are not in an input-bearing module (api-rest)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug. The base-red equivalent is the committed live round against the old hook (docs/proof/...CS-5.live.txt), and Q2 (guard removed: 7 FAILED)."
+routing_reason: "PROVEN at 6150b5e9 (pass 3: hook byte-identical, judged test diff committed unchanged, new FOREIGN line load-bearing and scan not blinded, both suites green). PROVEN. The criterion is proven at the surface: the end of a turn of a claude -p child writes nothing (suite and live, with controls). All 12 perturbations of the hook go RED, including the two that survived pass 1 (lsof missing, lsof failing or timing out) and the /dev/pts/ half of the terminal-name test. The condition of pass 2 (test diff committed unchanged) is verified met in pass 3. Open limits, documented in the spec and not claimed closed: a claude -p typed by hand with the terminal as stdin looks like a session; the /dev/pts/ branch is exercised through a stubbed lsof output (the direct case), not by a real Linux pty."

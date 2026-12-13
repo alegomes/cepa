@@ -1,0 +1,29 @@
+schema_version: 1
+card: pergunta-do-cepa-aparece-no-herdr-CS-1
+status: complete
+head: a33fa6c0
+audited_range: f6c07b03..a33fa6c0
+previous_audit: "f6c07b03, complete (hook mudou depois: 54d43a70; esta auditoria refaz o julgamento sobre o hook novo)"
+audited_at: 2026-12-12T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-1: um turno interativo que termina com '### Decisões e próximos passos' + '1. Mato X? Recomendo sim…' deixa a sessão sob 'Needs you'; depois do turno, `hc get` reporta state=blocked com a primeira pergunta em msg. Hoje reporta done."
+    altitude: cli
+    surface: "sessão interativa real do Claude Code num terminal do app desktop do Herdr, lida com `herdr-core get <terminal> --json` (status.state/app/msg)."
+    demonstrated_by:
+      test: "tests/e2e_herdr_needs_you.py (rodada viva, saída versionada em docs/proof/...CS-1.live.txt) + tests/test_herdr_needs_you.py (lógica do hook com herdr-core falso)"
+      layer: "cli real: claude interativo em terminal do app Herdr, hook carregado de <tree>/common via --plugin-dir (registro plugin.json, --setting-sources project). Rodada de controle idêntica sem --plugin-dir."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em a33fa6c0:
+          python3 tests/test_herdr_needs_you.py -> termina com "all ok"; inclui os casos novos (cabeçalho + 60 000 espaços/tabs custa < 1 s, FIFO como transcript não é aberto, HC_TERMINAL_ID vazio, transcript binário/diretório/ausente, msg lista, agent_id, item de 1,6 MB com msg limitada) e todos os anteriores (corrida com done tardio, janela de 5 s, etc.).
+        EU NÃO RODEI o e2e (proibido: abre terminais no app do dono). JULGADO PELA LEITURA da saída gravada em docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-1.live.txt, cabeçalho "tree 54d43a70":
+          rodada hook:    before=idle; +0.82s working; +4.01s ('blocked','claude-code','question','Mato X? Recomendo sim: é só um teste do painel.'); final em +19.1s idêntico (mantido ~15 s após o blocked).
+          rodada controle: idle; +1.08s working; +3.19s done; final em +18.3s done; nunca blocked.
+          linhas finais: 'ok  hook round: blocked, app claude-code, msg is the first question, held' e 'ok  control round: done, never blocked'.
+        Elo hook medido = hook auditado: `git diff f6c07b03..HEAD -- common/` mostra só as 3 mudanças de 54d43a70 (DECISIONS linear, os.path.isfile no transcript_path, rstrip na linha); `git diff --name-only 54d43a70..HEAD` lista apenas docs/proof/...live.txt, ou seja, o commit a33fa6c0 não toca common/ nem tests/. O script e2e não mudou desde f6c07b03 (diff vazio). O hook que rodou no app real é, byte a byte no código, o do HEAD.
+        Asserções do e2e = critério: estado final blocked, app claude-code, msg == a primeira pergunta exata, 'working' visto antes, estado mantido além da janela de 15 s, controle sem blocked e final done.
+    verdict: complete
+    gap: ""
+    notes: |
+      Ressalvas, nenhuma bloqueia: (a) a prova viva é uma execução registrada, não repetível por mim; o script é manual e fora de tests/run-all.sh por decisão declarada. (b) O controle e a rodada usam haiku e um prompt que força o texto exato; vale para CS-1, não para CS-2/CS-3/CS-9. (c) As mudanças em 54d43a70 só estreitam o casamento do cabeçalho (rstrip + um bloco de espaço antes dos dois pontos) e exigem arquivo regular; o caso do cabeçalho com espaços antes/depois dos dois pontos continua coberto por teste ('heading with blanks before and after the colon still opens the section'), e a rodada viva refeita no tree 54d43a70 confirma o caminho feliz com o hook novo. (d) Tests unitários e e2e usam herdr-core falso/real conforme a camada; só o e2e toca o app.

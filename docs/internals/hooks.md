@@ -14,7 +14,7 @@ CC supports several hook events. This marketplace uses six:
 | `UserPromptSubmit` | When the user submits a prompt. Hook can observe; can inject system reminders. | `session-log.py`, `session-subject.py`, `session-mode.py`, `session-routine-guard.py`, `report-style-lint.py`, `feedback-nudge.py` (common) |
 | `SessionStart` | Session boot. Hook can inject context. | `session-registry.py` (common) — registry hygiene + transparent handoff resume |
 | `SessionEnd` | Session teardown. | `session-registry.py` (common) — WIP-autosave + deregister |
-| `Stop` | After the main agent finishes a turn. | `session-checkpoint.py`, `report-style-lint.py`, `no-background-build.py`, `validation-owed-gate.py` (common) |
+| `Stop` | After the main agent finishes a turn. | `session-checkpoint.py`, `report-style-lint.py`, `no-background-build.py`, `validation-owed-gate.py`, `herdr-needs-you.py` (common) |
 
 `Monitor` (a CC tool name, used to poll a `run_in_background` job) is a
 **matcher**, not a separate event; it shows up as a `PreToolUse` matcher on
@@ -542,6 +542,69 @@ each item and the way out (delegate to validation-lead, close `blocked`, or
 delete the marker if the item was not built). Does not block twice in a row
 (`stop_hook_active`). Origin: fb-20261103-1, two built WEGO items left
 `pending` while the session asked the owner whether to run the validator.
+
+### herdr-needs-you.py (Stop)
+
+Owner: `common/hooks/`. When a turn ends with a "Decisões e próximos passos"
+section that has at least one numbered item, the session goes under "Needs you"
+in the Herdr desktop app (spec `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`,
+CS-1). Claude Code writes its own `done` (OSC 7501) after the Stop hooks, so the
+hook does not write `blocked` itself: it spawns a detached watcher (the same file
+with `--watch`) that polls `herdr-core get <terminal> --json` every 0.2 s for at
+most 5 s and writes `state=blocked:kind=question:app=claude-code:msg=<b64>` to the
+terminal device only after reading `done`. The `msg` is the first numbered item.
+Silent when `HC_TERMINAL_ID` is unset, `CEPA_RUN` (or the old `CEPA_UNTIL_RUN`) is
+set, the payload has `agent_id`, the session's stdin is known not to be a terminal
+(CS-5, below), there is no `herdr-core`, or no terminal device is found by walking up
+the parent chain with `ps`. A turn without a pending question (`Nada pendente.`, or no
+question at all) writes nothing and never calls `herdr-core`, so Claude Code's own
+`done` stands (CS-3).
+
+CS-5: the end of a turn of a headless `claude -p` writes nothing. A `claude -p` of a
+run carries `CEPA_RUN`; one started from the Bash tool of an interactive session or
+by cepa-prove does not, inherits `HC_TERMINAL_ID`, and would leave a token (retiring
+the real session's watcher) and start a watcher on that terminal. The hook cannot
+look at its own stdin (always the payload pipe), so after the guards and before the
+token it reads the stdin of the Claude Code process that owns the turn: Claude Code
+exports `CLAUDE_PID` to hooks (that process, set fresh even when nested), and
+`lsof -a -p <pid> -d 0 -Ftn` names fd 0 (measured with claude 2.1.346: `/dev/null`
+under `claude -p ... < /dev/null`, `/dev/ttysNNN` on a terminal). A name starting with
+`/dev/tty` or `/dev/pts/` is a terminal; any other name (`/dev/null`, a pipe, a
+socket) makes the hook return. Fail open: no `CLAUDE_PID`, a value that is not
+digits, no `lsof` (looked up on `PATH`, then `/usr/sbin`, `/usr/bin`), an error or a
+3 s timeout, or no name in the output means "unknown" and the hook goes on as before,
+so CS-1 never depends on `lsof` working. Not covered: a `claude -p` typed by hand in
+a terminal, whose stdin is that terminal. Tests: `test_cs5` (each silent case, also
+asserting no `herdr-core` call and no token file, has a control that writes). Live:
+`tests/e2e_herdr_needs_you.py --only cs5` (a stand-in for a run in a Herdr terminal
+runs the real `claude -p` as its child: `cs5-run`, `cs5-stdin`, and `cs5-control` with
+the terminal as stdin, which has to read `blocked`).
+
+The owner's answer (CS-4). Answering after the session shows "Needs you" needs no
+code: Claude Code writes `working` on the next prompt, and looking at the tab
+changes nothing (the status stays `blocked`; the app's own view record is the label
+`herdr.seen=<turn>`, which does not touch `status`). The case that needs code is an
+answer typed while the Stop hooks of the question's turn are still running
+(measured live 2026-12-12, claude 2.1.346): Claude Code goes straight into the next
+turn and writes no `done` between the two (`working` stays, and herdr-core's `turn`
+does not move, so `turn` cannot tell the watcher's `done` from the next turn's). The
+watcher, still inside its 5 s, used to read the next turn's `done` and put the
+already answered question back under "Needs you" until the following turn. The next
+turn's Stop hook always runs before that `done`, so every Stop hook that is a real
+turn of the terminal (past the `HC_TERMINAL_ID`, `CEPA_RUN` and `agent_id` guards,
+question or not) writes a token (`<tempdir>/herdr-needs-you-<uid>/<terminal>`, a
+fresh `<pid>-<time_ns>`), passes it to its watcher, and a watcher stops when the file
+no longer holds its token: checked before each poll and again after reading `done`.
+If the token cannot be stored the watcher runs as before (fail open). What remains:
+(1) the gap between reading `done` and the `write` (a `herdr-core get` takes 5 to
+13 ms): an answer inside it is overwritten by `blocked` until that turn ends;
+(2) an answering turn interrupted with Esc runs no Stop hook, so within 5 s of the
+question's turn the older watcher can still write. Tests:
+`tests/test_herdr_needs_you.py` (`test_cs4`: a later Stop of the same terminal
+supersedes, each silent case with a control that writes); live rounds:
+`tests/e2e_herdr_needs_you.py` (`--only cs3`, `--only cs4`). The `cs4` rounds look
+at a terminal the script created (`attach --observe` plus the `herdr.seen` label),
+which is an approximation of the app's view, not the app focusing a tab.
 
 ### no-background-build.py (PreToolUse, matchers `Bash` and `Monitor`; also `Stop`)
 

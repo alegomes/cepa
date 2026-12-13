@@ -1,0 +1,59 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-4
+verdict: proven
+reviewed_at: 2026-12-12T13:00:00-03:00
+base_commit: 25d487d5
+head_commit: 3b46b082   # code head 6b2571f1 (hook unchanged since); 2b0c0694 added the live txt; 3b46b082 added two cases to test_cs4
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/hooks/herdr-needs-you.py (leave_token, token_path, superseded, the two checks in watch(), place of leave_token in hook())", module: "common/hooks", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_herdr_needs_you.py (test_cs4)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/e2e_herdr_needs_you.py (live script, hand-run)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "docs/internals/hooks.md, docs/spec/...md, docs/proof/...CS-4.live.txt (docs, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. Scope CS-4 only; CS-2 (parked) and CS-5..CS-9 not judged.
+    Double check: the suite runs the REAL hook as a subprocess; the only double is a fake herdr-core at the far
+    boundary. The live script runs the real hook under real Claude Code and the real Herdr app, no double.
+    Second pass: `git diff 6b2571f1 HEAD -- common` is empty (hook code identical to what the first pass
+    perturbed and ran live); `git diff 2b0c0694 HEAD` is only +21 lines in tests/test_herdr_needs_you.py (two
+    cases at the end of test_cs4). Harness: throwaway detached worktree /tmp/proof-cs4b at 3b46b082, perturbation
+    by sed on the hook, restored with `git checkout -- common` (status clean), removed with
+    `git worktree remove --force` (verified gone from `git worktree list`). Primary tree touched only by this file.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first (second pass), unperturbed at 3b46b082: env -i PATH,HOME=/tmp python3 tests/test_herdr_needs_you.py -> last line 'all ok', 105 s. N > 0: CS-4 section shows 13 ok lines, including the 4 new direct ones."
+        - "P8 (the first pass's survivor) at 3b46b082: superseded() `except Exception: return False` -> `return True` (line 241). Suite RED: 'FAIL CS-4 direct: the token file is missing: blocked written b\"\"', '1 FAILED: [that case]'. The paired control 'the file holds another token: nothing written' stays ok, so the new case is non-vacuous and differs from its control only in the file contents. The run used env -i HOME=/tmp with the interpreter by absolute path (the path-lock refuses PATH= in this call); only the targeted case failed. Restored, worktree removed."
+        - "Non-vacuity of the new case read from the diff: it uses the real leave_token and superseded, a token file inside the case's own folder, a token actually stored (assert tokfile.read_text() == tok) before the file is removed, and a watch() that reaches state 'done' through the stubbed state_of, so the write of blocked is reachable and its absence under P8 is what the test sees."
+        - "First-pass perturbations stand, hook code identical (git diff 6b2571f1 HEAD -- common empty): P1 no token left, 3 FAILED; P2 drop check before each poll, 2 FAILED; P3 drop check after reading done, 1 FAILED; P4 == instead of !=, 5 FAILED; P5 token not handed to watcher, 3 FAILED; P6 token left after the no-question return, 2 FAILED; P7 token left before the agent_id guard, 1 FAILED; P9 leave_token re-raises, 1 FAILED; P10 one shared token file, 1 FAILED. The tests only gained cases since, so none of those can have gone green."
+        - "LIVE, unperturbed, real Herdr app, first pass, code identical: cs4-answer working +1.08 s, blocked at +3.43 s, a look kept blocked, ANSWER +11.62 s -> working +11.89 s -> done +14.0 s; cs4-queued never blocked, done +6.01 s, final done +21.1 s; cs4-control ok. LIVE perturbed (P1): cs4-queued RED at the real surface, blocked read at +6.75 s after the answer, 3 FAIL lines. Not repeated: the hook code is byte-identical, and 3b46b082 touches no live script."
+      sampling: "10 hook perturbations plus 1 live, all on the one hook file; not run: CS-1/CS-3 hunks, unchanged and proven in their own artifacts."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken and turned test_cs4 RED: P1-P7, P9, P10 in the first pass, P8 (the read-failure branch of superseded()) in this one: 'FAIL CS-4 direct: the token file is missing: blocked written'. No coverage tool in the repo."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The new code parses nothing from outside: a token written by the hook itself and read back with a 200-char cap, a terminal id from the environment sanitized to [A-Za-z0-9_.-] and cut to 80 chars before becoming a filename. The Stop payload parsing is unchanged since CS-1 and was attacked in the CS-1 proof. Changed classes are not in an input-bearing module (api-rest)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug. The base-red equivalent is P1 (live: blocked comes back over the queued answer)."
+routing_reason: "PROVEN. The only reason the first pass withheld the verdict (the read-failure fail-open of superseded() surviving its perturbation) is closed: with it broken, the new case 'the token file is missing' goes RED and its control stays green. Hook code is identical to the first pass, so the other nine perturbations and the live rounds stand. Open limits, judged on the merits and unchanged from the first pass: (1) the 5-13 ms between reading done and writing blocked, unreachable by a person and not by a queued prompt; (2) an answering turn interrupted with Esc inside the 5 s of the question's turn runs no Stop hook, so the older watcher can still write blocked until the next turn ends. Both are documented as open in the spec, not claimed closed, and are limits of the criterion rather than untested code."
+history:
+  - pass: 1
+    head_commit: 2b0c0694
+    reviewed_at: 2026-12-12T12:10:00-03:00
+    verdict: unproven
+    result: "9 of 10 hook perturbations RED, plus live P1 RED. One survivor: P8, superseded() `except Exception: return False` -> `return True`, suite 'all ok' (the cannot-READ half of the fail-open was untested; only cannot-STORE was, via P9). l2_coverage was `assumed` with that line uncovered. Fix asked: a test_cs4 case where the token file is gone after the hook stored it and the watcher must still write blocked, paired with a control."
+    closed_by: 3b46b082

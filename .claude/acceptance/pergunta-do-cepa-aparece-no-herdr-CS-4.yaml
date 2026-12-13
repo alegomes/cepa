@@ -1,0 +1,29 @@
+schema_version: 1
+card: pergunta-do-cepa-aparece-no-herdr-CS-4
+status: complete
+head: 2b0c0694
+audited_range: 25d487d5..2b0c0694
+audited_at: 2026-12-12T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-4: depois do CS-1, o dono manda o próximo prompt e `hc get` reporta `state=working`. Olhar a aba sem responder mantém `blocked`."
+    altitude: cli
+    surface: "sessão interativa real do Claude Code num terminal do app desktop do Herdr, lida com `herdr-core get <terminal> --json` (status.state/app/msg); e o hook + watcher rodados como processos com herdr-core falso, observando os bytes OSC 7501."
+    demonstrated_by:
+      test: "tests/test_herdr_needs_you.py::test_cs4 + tests/e2e_herdr_needs_you.py --only cs4 (rodadas cs4-answer, cs4-queued, cs4-control; saída em docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-4.live.txt)"
+      layer: "cli. Unitário: hook e watcher como processos com herdr-core falso; controle (sem Stop posterior: o done é lido e o blocked escrito) pareado com o caso 'resposta enfileirada' (Stop posterior do mesmo terminal, com e sem pergunta nova: o watcher antigo para antes do done do falso e nada é escrito / só a pergunta nova), Stop de outros terminais não substitui, diretório de token inutilizável não derruba a pergunta. Vivo: claude interativo em terminal do app Herdr com --plugin-dir; cs4-answer (pergunta -> blocked pelo hook -> olhar 8 s mantém blocked -> resposta por herdr-core send -> working -> done mantido além dos 5 s do watcher), cs4-queued (resposta digitada durante os Stop hooks do turno da pergunta; nunca blocked, termina done), cs4-control (mesma mecânica sem o plugin)."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em 2b0c0694, em primeiro plano:
+          python3 tests/test_herdr_needs_you.py -> exit=0, 139 linhas '  ok', 0 FAIL, última linha "all ok".
+        EU NÃO RODEI o e2e (abre terminais no app do dono; o proof-reviewer é o dono das rodadas vivas). JULGADO PELA LEITURA de docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-4.live.txt, cabeçalho "tree 6b2571f1":
+          cs4-answer: idle; working +1.13s; blocked +3.70s com a pergunta (msg 'Mato X? Recomendo sim...'); olhar 8 s (observer attached: True, herdr.seen=1); resposta +11.81s; working +12.04s; done +13.32s; final +28.4s done.
+          cs4-queued: working +1.14s; resposta digitada +3.54s; done +6.56s; final done; nunca blocked.
+          cs4-control (sem plugin): done +6.22s; nunca blocked.
+          linhas finais 'ok' para as três rodadas.
+        Elo hook medido = hook auditado: `git diff --name-only 6b2571f1..2b0c0694 -- common tests` é vazio; 2b0c0694 só adiciona o arquivo de prova.
+        Asserções do e2e = critério: pergunta lida como blocked (claude-code, primeiro item) antes da resposta, senão o veredito é nulo; olhar com todas as leituras blocked e a mensagem da pergunta; `working` lido após a resposta; nenhum blocked depois do working; hold final todo done por mais de 5 s (--watch > 5 imposto); app claude-code.
+    verdict: complete
+    gap: ""
+    notes: |
+      Ressalvas, nenhuma bloqueia, mas a 1 é do juízo do dono: (1) O "olhar" é aproximado: `attach --observe` (cliente que não digita nem redimensiona) a partir de um pseudo-terminal do próprio script, mais o rótulo `herdr.seen=<turn>` posto à mão (o comentário do código diz que o app "parece" usar esse rótulo; é suposição, não medida). Não é o app desktop com a aba em foco. A segunda frase do critério é do tipo "nada acontece": o hook não tem código que reaja a olhar, e `hc get` leu blocked durante os 8 s com o observador anexado e o rótulo posto. Isso sustenta que olhar via esses canais não tira o blocked; não prova o mesmo para o foco da aba na GUI. Se o dono quiser essa prova, é uma verificação manual (abrir a aba do terminal em foco sem responder e ler `herdr-core get`), não um teste. (2) O log vivo não imprime as leituras do olhar uma a uma; só a linha de veredito 'a look kept blocked' as atesta (asserção do script). (3) A prova viva é uma execução registrada, não repetível por mim; script manual e fora de tests/run-all.sh por decisão declarada. (4) Duas lacunas que o código declara abertas e a spec registra (decisão CS-4 em 'Decided without asking'): os milissegundos entre ler done e escrever, e resposta interrompida com Esc (sem Stop hook). Não são o caminho do critério. (5) A parte 'working' no caso simples é do Claude Code (o hook não toca nela); o teste vivo cs4-answer mede o efeito, e o cs4-queued cobre o caso em que o hook poderia desfazê-lo.

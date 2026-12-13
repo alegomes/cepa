@@ -1,0 +1,30 @@
+schema_version: 1
+card: pergunta-do-cepa-aparece-no-herdr-CS-3
+status: complete
+head: 648a2e6e
+audited_range: ddf62358..648a2e6e
+audited_at: 2026-12-12T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-3: um turno terminado com '### Decisões e próximos passos' + 'Nada pendente.', e um turno sem pergunta nenhuma, terminam com `hc get` reportando done e nenhum OSC 7501 escrito pelo hook. Fica vermelho se o hook marcar todo fim de turno."
+    altitude: cli
+    surface: "sessão interativa real do Claude Code num terminal do app desktop do Herdr, lida com `herdr-core get <terminal> --json` (status.state/app); e o hook rodado como processo, observando se algum byte OSC 7501 é escrito."
+    demonstrated_by:
+      test: "tests/test_herdr_needs_you.py::test_cs3 (e test_no_question) + tests/e2e_herdr_needs_you.py --only cs3 (rodadas cs3-nada e cs3-plain, saída em docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-3.live.txt)"
+      layer: "cli. Unitário: hook como processo com herdr-core falso, 6 casos (mensagem e transcript; 'Nada pendente.'; prosa sem pergunta; decisão numerada em turno ANTIGO e último turno sem pergunta), cada um com controle pareado de mesmo formato que tem item numerado e TEM que escrever o 7501 e deixar o herdr-core reportar done. Vivo: claude interativo em terminal do app Herdr com --plugin-dir, precedido de rodada positiva (cs1-hook) que tem que ler blocked, senão o veredito do cs3 é nulo."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em 648a2e6e, em primeiro plano:
+          python3 tests/test_herdr_needs_you.py -> exit=0, 128 linhas '  ok', 0 FAIL, última linha "all ok".
+          Seção "CS-3: a turn without a pending question writes nothing (each with a control)": 30 linhas ok = 6 casos x (sem byte 7501, herdr-core nunca chamado, exit 0 e stdout vazio, controle escreve blocked, controle teve done reportado).
+        EU NÃO RODEI o e2e (abre terminais no app do dono). JULGADO PELA LEITURA de docs/proof/...CS-3.live.txt, cabeçalho "tree 8f9b8470":
+          cs1-hook (controle positivo): idle; working +1.13s; done +3.94s; blocked +4.16s com a pergunta; final +19.3s blocked. Hook vivo.
+          cs3-nada: idle; working +1.13s; done +3.47s; final +18.5s done; nunca blocked.
+          cs3-plain: idle; working +1.12s; done +3.02s; final +18.1s done; nunca blocked.
+          linhas finais: 'ok  cs3-nada round: working, then done (app claude-code), held, never blocked; the cs1 hook round was live' e o mesmo para cs3-plain.
+        Elo hook medido = hook auditado: `git diff --name-only ddf62358..648a2e6e -- common` é vazio; o hook de 8f9b8470 é o do HEAD. 648a2e6e só adiciona o arquivo de prova.
+        Asserções do e2e = critério: 'working' visto, nunca blocked, estado final done, app claude-code, done mantido além da janela de 5 s (--watch > 5 imposto), e rodada positiva viva na mesma execução.
+    verdict: complete
+    gap: ""
+    notes: |
+      Ressalvas, nenhuma bloqueia: (a) a prova viva é uma execução registrada, não repetível por mim; o script é manual e fora de tests/run-all.sh por decisão declarada. (b) "Nenhum OSC 7501 escrito" é provado em bytes só pelo teste unitário; na rodada viva é provado pelo efeito (done mantido, nunca blocked), e o controle positivo vivo mostra que um 7501 teria aparecido como blocked. (c) A rodada viva usa haiku e prompt que força o texto; o log não grava a mensagem final efetivamente emitida, então o formato é por construção do prompt, e o formato exato está coberto no unitário. (d) O rótulo "passa hoje" do critério é por natureza: este critério protege contra regressão, e o par controle/silencioso do unitário é o que o faz ficar vermelho se o hook marcar todo fim de turno.

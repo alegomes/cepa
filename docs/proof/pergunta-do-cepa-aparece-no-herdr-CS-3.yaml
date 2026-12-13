@@ -1,0 +1,59 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-3
+verdict: proven
+reviewed_at: 2026-12-12T11:20:00-03:00
+base_commit: ddf62358
+head_commit: 648a2e6e   # code head 8f9b8470; 648a2e6e only adds the .live.txt (verified: `git diff 8f9b8470 648a2e6e --stat` = that one file)
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "tests/test_herdr_needs_you.py (test_cs3, 6 silent cases each paired with a control)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/e2e_herdr_needs_you.py (live script, hand-run, not part of the suite)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "docs/internals/hooks.md (doc entry, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
+    - { class: "docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-3.live.txt (recorded output)", module: "docs", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. Scope: CS-3 only (a turn without a pending question writes no OSC 7501 and keeps
+    Claude Code's `done`), with "pending question" as the spec defines it on this branch (Decisões section with a numbered
+    item). CS-2 (last line ending in "?") is parked on another branch and was not judged; CS-4..CS-9 are separate items.
+    The hook common/hooks/herdr-needs-you.py is unchanged since CS-1 (`git diff ddf62358 HEAD --stat` lists no hook file), so
+    the perturbations were applied to the hook lines that decide "no pending question" and judged by the CS-3 tests.
+    Double check: the suite runs the REAL hook as a subprocess; the only double is a fake `herdr-core` on PATH at the far
+    boundary (correct place). The live script runs the real hook under real Claude Code and the real Herdr app, no double.
+    Harness: throwaway detached worktree /tmp/proof-cs3 at 648a2e6e (removed with `git worktree remove --force`; `git worktree
+    list` shows it gone), perturbations by sed on the hook inside it, restored with `git checkout -- common` after each.
+    Suite run with `env -i PATH=... HOME=/tmp` (no CEPA_RUN, no HC_TERMINAL_ID). Primary tree touched only by this file.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first, unperturbed at 648a2e6e: env -i PATH,HOME=/tmp python3 tests/test_herdr_needs_you.py -> last line 'all ok', 78 s; the 6 CS-3 cases show 3 'ok' lines each for the silent run (no 7501 byte, herdr-core never called, exit 0 empty stdout) and 2 for the control (writes blocked with the expected msg, herdr-core did report done) = 30 CS-3 checks, 0 FAIL. N > 0."
+        - "M1 (the spec's own red condition: the hook marks every end of turn) `if not question: return` -> `if False:` in hook(): rc 1, 24 FAILED, 13 of them CS-3 cases (e.g. 'Nada pendente: no 7501 byte' got the sequence with msg=None; 'herdr-core never called' got `get t99 --json`). RED."
+        - "M2 first_question returns \"x\" instead of None when no item: rc 1, 25 FAILED, 13 CS-3. RED."
+        - "M3 NUMBERED loosened so any line in the section (\"Nada pendente.\") counts as an item: rc 1, 12 FAILED, 7 CS-3. RED."
+        - "M4 last_assistant_text reads rows forward instead of reversed (an OLDER turn's decision leaks into the last turn): rc 1, 10 FAILED, CS-3 'an OLDER turn had a numbered decision, the last has none' red on all three checks plus its control. RED."
+        - "M5 first_question starts with in_section=True (any numbered item anywhere counts): rc 1, 33 FAILED, 13 CS-3. RED."
+        - "LIVE, unperturbed, real Herdr app and real Claude Code 2.1.346 (haiku), run by me from the throwaway tree: `python3 tests/e2e_herdr_needs_you.py --only cs3` (62 s). cs1-hook round (the live control): working +1.08 s, blocked/claude-code/question at +4.05 s, final +19.2 s blocked. cs3-nada: working +1.14 s, done +4.12 s, final +19.3 s done. cs3-plain: working +1.12 s, done +3.23 s, final +18.4 s done. Four `ok` lines. Terminals t56 t57 t58 were the script's own."
+        - "LIVE, perturbed (M1 in the throwaway tree, plugin loaded from it): cs3-nada and cs3-plain both end 'blocked/claude-code/question' with msg 'None' at +19.0 s / +18.6 s; script prints 4 FAIL lines ('read `blocked`', 'final state is blocked, not done'), so the live round goes RED at the real surface when the hook marks every end of turn."
+        - "Test diff `git diff ddf62358 HEAD -- tests/test_herdr_needs_you.py`: one new test function, one entry added to the runner list; no existing check removed. The paired controls make the silent cases non-vacuous: each uses the same mode (done_after:0), wait (3 s) and payload kind, differing only by the numbered item, and must write the sequence."
+      sampling: "5 hook perturbations plus 1 live. Not run: the CS-1 hunks (heading regex, rstrip, isfile, guards), already perturbed in the CS-1 proof (docs/proof/...-CS-1.yaml), unchanged here."
+      live_evidence_recorded: "docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-3.live.txt (2026-12-12T11:00:05, tree 8f9b8470 = code head) reports the same four ok lines; my own live run above reproduces it."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior hunk is a test or doc; the hook lines the CS-3 tests guard (`if not question: return`, first_question None path, NUMBERED, in_section start, reversed rows) were each broken and turned the suite RED (M1..M5 above; 'rc 1' with FAILED counts). No coverage tool in the repo."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff is a test function, a hand-run live script, a doc paragraph and a recorded output file. It parses nothing from outside and changes no production code; the hook that does parse stdin is unchanged since CS-1 and was attacked in the CS-1 proof (docs/proof/...-CS-1.yaml, F1..F5)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug. The spec says CS-3 passes today by design; the base-red equivalent is the perturbation M1 above."
+routing_reason: "PROVEN. The CS-3 guard is load-bearing at both altitudes. Suite (real hook, fake herdr-core at the far boundary): green 'all ok', and five breaks of the hook's 'no pending question' decision (mark every turn, return a default item, treat Nada pendente as an item, read an older turn, start inside the section) each turn it RED with 7 to 13 CS-3 checks failing. Live (real Herdr app, real Claude Code): the two no-question rounds hold 'done' unperturbed, and with the hook marking every turn both end 'blocked' and the script fails. Out of scope and not judged: CS-2 (parked), CS-4..CS-9. Residual CS-1-era findings (F3..F5 in the CS-1 proof) are unchanged and not CS-3 behavior."

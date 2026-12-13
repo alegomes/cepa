@@ -1,0 +1,35 @@
+schema_version: 1
+card: pergunta-do-cepa-aparece-no-herdr-CS-5
+status: complete
+head: 6150b5e9
+audited_range: 8043f4fe..6150b5e9
+audited_at: 2026-12-12T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-5: the hook run with the final message of CS-1 and `CEPA_RUN` set (or stdin not a terminal, or no `HC_TERMINAL_ID`) writes no OSC 7501 byte. Goes red if the hook fires inside a run and puts the run's row under 'Needs you'."
+    altitude: cli
+    surface: "o hook Stop (common/hooks/herdr-needs-you.py) rodado como processo, observando os bytes OSC 7501 no tty e as chamadas ao herdr-core falso; e um `claude -p` filho real num terminal do app Herdr, lido com `herdr-core get <terminal> --json`."
+    demonstrated_by:
+      test: "tests/test_herdr_needs_you.py::test_cs5 (+ guards existentes de test_guards) e tests/e2e_herdr_needs_you.py --only cs5 (rodadas cs5-run, cs5-stdin, cs5-control; saída em docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-5.live.txt)"
+      layer: "cli. Unitário: hook como processo com herdr-core falso, mensagem final do CS-1. Casos silenciosos (nenhum byte 7501, herdr-core nunca chamado, exit 0, stdout vazio, nenhum arquivo de token): CEPA_RUN, nome antigo CEPA_UNTIL_RUN, sem HC_TERMINAL_ID, CLAUDE_PID cujo stdin é /dev/null, CLAUDE_PID cujo stdin é um pipe. Cada um com controle que difere só na condição testada e escreve o blocked: nenhuma condição, CLAUDE_PID com stdin um pty, CLAUDE_PID ausente, lixo, processo morto (desconhecido segue). Mais: um Stop sem terminal depois do Stop da pergunta não a substitui; o mesmo Stop vindo de sessão com terminal a substitui. Vivo: claude -p real (haiku, --plugin-dir do worktree) num terminal do app Herdr, stand-in em volta."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em 51b0717e, em primeiro plano (o comando passou do limite de 120 s do harness e foi para segundo plano por conta do harness; esperei até terminar, nada ficou rodando):
+          python3 tests/test_herdr_needs_you.py -> exit=0, 173 linhas '  ok', 0 FAIL, última linha "all ok"; 33 linhas 'CS-5 ...' todas ok (N > 0).
+        EU NÃO RODEI o e2e (abre terminais no app do dono, vedado nesta auditoria). JULGADO PELA LEITURA de docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-5.live.txt, cabeçalho "tree 78418257":
+          cs5-run (CEPA_RUN, stdin /dev/null): working +0.23s, done +3.29s, final +18.5s done, app cepa-until, nunca blocked.
+          cs5-stdin (sem CEPA_RUN, stdin /dev/null): done +2.78s, final +17.8s done, nunca blocked.
+          cs5-control (sem CEPA_RUN, stdin o terminal): blocked +2.77s, app claude-code, msg 'Mato X? Recomendo sim...', mantido até +18.0s.
+          cs1 no mesmo tree: sessão interativa real continua blocked (+3.72s, mantido), controle sem plugin done.
+          Vermelho com o hook antigo (cópia de common/ com o hook de 8043f4fe): cs5-stdin FAIL (blocked, claude-code, mantido), cs5-run ok porque CEPA_RUN já era guarda antiga, cs5-control ok. Ou seja, a rodada cs5-stdin é a que distingue o guard novo, e distingue.
+        Elo hook medido = hook auditado: `git diff --name-only 78418257..HEAD` lista só docs/proof/...CS-5.live.txt.
+        Diff do código (git diff 8043f4fe..HEAD -- common/hooks): session_stdin_is_terminal() lê CLAUDE_PID + `lsof -a -p <pid> -d 0 -Ftn`; /dev/tty* ou /dev/pts/* é terminal, outro nome não é; desconhecido retorna None e o hook segue (fail open); chamada em hook() antes de leave_token, então nada é escrito nem deixa token.
+        REAUDITORIA em 6150b5e9 (range 8043f4fe..6150b5e9), EU RODEI em primeiro plano:
+          python3 tests/test_herdr_needs_you.py -> exit=0, 189 linhas '  ok', 0 FAIL, 49 linhas 'CS-5', ultima linha "all ok" (N > 0).
+          python3 -m pytest tests/test_env_names_in_english.py -q -> "34 passed in 14.50s".
+          `git diff --name-only 51b0717e..HEAD`: so os dois yaml (acceptance e proof), tests/test_env_names_in_english.py e tests/test_herdr_needs_you.py. common/ NAO mudou desde 51b0717e, entao o hook medido no e2e (78418257) segue sendo o hook auditado.
+          Nenhum teste enfraquecido: o diff de tests/ so adiciona (casos com lsof falso que trava/imprime /dev/null, e chamadas diretas a session_stdin_is_terminal() com `is`); a unica linha removida troca go(env, drop, stop) por go(env, drop, stop, wait=3) com o mesmo padrao 3, entao os chamadores antigos nao mudam. A linha em test_env_names_in_english.py so registra CLAUDE_PID como nome do Claude Code (o hook o le, nao o define), sem afrouxar a regra.
+    verdict: complete
+    gap: ""
+    notes: |
+      Ressalvas, nenhuma bloqueia; a 1 é do juízo do dono: (1) Lacuna declarada na própria spec ('Decided without asking', CS-5): um `claude -p` digitado à mão num terminal, com o terminal como stdin, parece sessão e o hook age. Não é o caminho do critério (filho de run, stdin que não é terminal), mas é um caso em que o filho ainda levanta a linha. (2) Nas rodadas vivas o filho roda sob um stand-in (processo python que põe CEPA_RUN e stdin /dev/null e faz o app mostrar 'cepa-until'), não sob `cepa run` de verdade; o `cepa run` completo não foi exercido neste item. A leitura do `CLAUDE_PID` pelo hook num claude real é medida pela rodada cs5-stdin (vermelha com o hook antigo), que é a evidência mais forte do item. (3) A prova viva é execução registrada, repetível só pelo dono do e2e, fora de tests/run-all.sh por decisão declarada. (4) O linux (`/dev/pts/`) não foi medido em máquina real; só macOS (`/dev/ttys*`) nas rodadas vivas, e o unitário usa pty do macOS. (5) Se `lsof` falhar, o hook age como antes (fail open, decisão da spec), então nessa condição o CS-5 não protege.

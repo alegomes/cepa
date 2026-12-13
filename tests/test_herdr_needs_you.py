@@ -1,0 +1,829 @@
+#!/usr/bin/env python3
+"""The `herdr-needs-you.py` Stop hook puts a session that ends its turn with a
+pending question under "Needs you" in the Herdr desktop app
+(docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1).
+
+No third-party dependency; run with `python3 tests/test_herdr_needs_you.py`.
+Exits non-zero when any check fails.
+
+Why it is shaped this way: Claude Code writes its own `done` (OSC 7501) AFTER the
+Stop hooks, so the hook cannot write `blocked` itself. It starts a detached
+watcher that polls `herdr-core get <terminal> --json` and writes `blocked` only
+after it reads `done`. The hook and the watcher find the terminal by walking up
+the parent chain (`ps`), so each case runs the hook under a shell whose
+controlling terminal is a pseudo-terminal this test reads.
+
+The environment of every child is built here: this suite may itself run inside a
+`cepa run` (`CEPA_RUN`) and a Herdr terminal (`HC_TERMINAL_ID`), and the hook
+must never touch that terminal or call the real `herdr-core`.
+"""
+
+import base64
+import fcntl
+import importlib.util
+import json
+import os
+import pty
+import re
+import select
+import shutil
+import subprocess
+import sys
+import tempfile
+import termios
+import threading
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+HOOK = REPO / "common" / "hooks" / "herdr-needs-you.py"
+PLUGIN = REPO / "common" / ".claude-plugin" / "plugin.json"
+FAILURES = []
+
+OSC = re.compile(rb"\x1b\]7501;([^\x1b]*)\x1b\\")
+QUESTION = "Mato o hook antigo? Recomendo sim: ninguém mais o chama."
+
+FAKE_HC = r'''#!/usr/bin/env python3
+import os, sys, time
+d = os.environ["FAKE_DIR"]
+open(d + "/calls.log", "a").write(" ".join(sys.argv[1:]) + "\n")
+# The parent of this fake is the watcher: log its pid and its session id.
+open(d + "/sid.log", "a").write("%d %d\n" % (os.getppid(), os.getsid(os.getppid())))
+n = len(open(d + "/calls.log").read().splitlines())
+mode = os.environ.get("FAKE_MODE", "working")
+state = "working"
+if mode == "fail":
+    sys.stderr.write("boom\n")
+    print("not json")
+    sys.exit(1)
+elif mode.startswith("done_after:"):
+    if n > int(mode.split(":")[1]):
+        state = "done"
+elif mode.startswith("fail_then_done:"):
+    if n <= int(mode.split(":")[1]):
+        print("not json")
+        sys.exit(1)
+    state = "done"
+elif mode.startswith("done_after_s:"):
+    if not os.path.exists(d + "/t0"):
+        open(d + "/t0", "w").write(repr(time.time()))
+    if time.time() - float(open(d + "/t0").read()) >= float(mode.split(":")[1]):
+        state = "done"
+if state == "done" and not os.path.exists(d + "/done_at"):
+    open(d + "/done_at", "w").write(repr(time.time()))
+print('{"id": "t99", "status": {"state": "%s", "app": "claude-code"}}' % state)
+'''
+
+# Starts the hook from a child that has dropped its controlling terminal (setsid),
+# while the wrapper itself (the grandparent of the hook) keeps the pty.
+WRAPPER = r'''import os, subprocess, sys
+pid = os.fork()
+if pid == 0:
+    os.setsid()
+    os._exit(subprocess.run([sys.executable, sys.argv[1]]).returncode)
+_, status = os.waitpid(pid, 0)
+sys.exit(os.waitstatus_to_exitcode(status))
+'''
+
+
+def check(name, cond, detail=""):
+    if cond:
+        print(f"  ok  {name}")
+    else:
+        print(f"FAIL  {name}  {detail}")
+        FAILURES.append(name)
+
+
+def message(tail):
+    return ("Feito.\n\n### Detalhe técnico\n\n1. isto não é pergunta\n\n"
+            "### Decisões e próximos passos\n\n" + tail)
+
+
+def read_until(fd, seconds, stop_after_osc=False):
+    """(bytes, time of the first 7501 sequence or None); every read has a deadline."""
+    end = time.time() + seconds
+    data, first = b"", None
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.1)
+        if not r:
+            continue
+        try:
+            chunk = os.read(fd, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        data += chunk
+        if first is None and OSC.search(data):
+            first = time.time()
+            if stop_after_osc:
+                end = min(end, time.time() + 0.6)
+    return data, first
+
+
+def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
+             drop=(), stop_after_osc=False, raw_stdin=None, wrap=False, second=None):
+    """Run the hook under a shell with a pty as controlling terminal.
+
+    `second=(delay, payload, env)` runs the hook a second time from the same shell
+    `delay` seconds after the first one returned (the next turn's Stop), with `env`
+    (a dict of `NAME=value` overrides) on top; its exit code goes to `rc2`."""
+    tmp = Path(tmp)
+    fake = tmp / "bin"
+    fake.mkdir(exist_ok=True)
+    hc = fake / "herdr-core"
+    hc.write_text(FAKE_HC)
+    hc.chmod(0o755)
+    for f in ("calls.log", "done_at", "stdout", "rc", "rc2", "sid.log", "t0", "stdin2", "stdout2"):
+        (tmp / f).unlink(missing_ok=True)
+    (tmp / "calls.log").write_text("")
+    stdin = tmp / "stdin"
+    stdin.write_text(raw_stdin if raw_stdin is not None else json.dumps(payload))
+    env = {"PATH": f"{fake}:{Path(sys.executable).parent}:/usr/bin:/bin:/usr/sbin:/sbin",
+           "HOME": str(tmp), "HC_TERMINAL_ID": "t99", "FAKE_DIR": str(tmp),
+           "FAKE_MODE": mode, "LANG": "en_US.UTF-8",
+           # The supersede token lives under TMPDIR: keep it inside this case's folder,
+           # never in the real /tmp (a real terminal could be called t99 too).
+           "TMPDIR": str(tmp / "tmpdir")}
+    (tmp / "tmpdir").mkdir(exist_ok=True)
+    env.update(env_extra or {})
+    for k in drop:
+        env.pop(k, None)
+    wrapper = tmp / "wrapper.py"
+    wrapper.write_text(WRAPPER)
+    start = f'python3 "{wrapper}" "{HOOK}"' if wrap else f'python3 "{HOOK}"'
+    script = (f'{start} < "{stdin}" > "{tmp}/stdout"; '
+              f'echo $? > "{tmp}/rc"; ')
+    if second:
+        delay, payload2, overrides = second
+        (tmp / "stdin2").write_text(json.dumps(payload2))
+        assigns = " ".join(f"{k}={v}" for k, v in overrides.items())
+        script += (f'sleep {delay}; env {assigns} python3 "{HOOK}" < "{tmp}/stdin2" '
+                   f'> "{tmp}/stdout2"; echo $? > "{tmp}/rc2"; ')
+    script += "exec sleep 60"
+    # The shell stays alive (`sleep`) until the case is over, like the Claude Code
+    # process that owns the terminal: macOS hangs the terminal up when its session
+    # leader exits, and the detached watcher still has to write to it.
+    master, slave = pty.openpty()
+    proc = subprocess.Popen(
+        ["/bin/sh", "-c", script], env=env, stdin=slave, stdout=slave, stderr=slave,
+        start_new_session=True,
+        preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+    try:
+        data, first = read_until(master, wait, stop_after_osc)
+    finally:
+        proc.kill()
+        proc.wait(timeout=10)
+        os.close(master)
+        os.close(slave)
+    rc = (tmp / "rc").read_text().strip() if (tmp / "rc").exists() else None
+    out = (tmp / "stdout").read_text() if (tmp / "stdout").exists() else None
+    done_at = (float((tmp / "done_at").read_text())
+               if (tmp / "done_at").exists() else None)
+    rc2 = (tmp / "rc2").read_text().strip() if (tmp / "rc2").exists() else None
+    return {"data": data, "first": first, "rc": rc, "rc2": rc2, "stdout": out,
+            "calls": (tmp / "calls.log").read_text(), "done_at": done_at,
+            "shell_pid": proc.pid,
+            "sids": [tuple(map(int, ln.split())) for ln in
+                     (tmp / "sid.log").read_text().splitlines()]
+                    if (tmp / "sid.log").exists() else []}
+
+
+def b64(text):
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+def silent(label, r, hc_untouched=True):
+    check(f"{label}: no 7501 byte", not OSC.search(r["data"]), repr(r["data"][-120:]))
+    if hc_untouched:
+        check(f"{label}: herdr-core never called", r["calls"] == "", r["calls"])
+    check(f"{label}: exit 0, empty stdout", r["rc"] == "0" and r["stdout"] == "",
+          f"rc={r['rc']} stdout={r['stdout']!r}")
+
+
+def test_core(tmp):
+    print("core: blocked is written only after herdr-core reports done")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n2. outra coisa?\n")}
+    r = run_case(tmp, payload, mode="done_after:4", wait=12, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    want = f"state=blocked:kind=question:app=claude-code:msg={b64(QUESTION)}"
+    check("core: the last 7501 is blocked/question/claude-code with the first item",
+          bool(seqs) and seqs[-1].decode() == want, f"{seqs!r} want {want}")
+    if seqs:
+        msg = seqs[-1].decode().split("msg=", 1)[1]
+        check("core: msg decodes to the first question",
+              base64.b64decode(msg).decode("utf-8") == QUESTION)
+    check("core: the fake reported done", r["done_at"] is not None)
+    check("core: nothing written before done was read",
+          r["first"] is not None and r["done_at"] is not None
+          and r["first"] >= r["done_at"] - 0.05,
+          f"first={r['first']} done_at={r['done_at']}")
+    check("core: polled working at least 4 times first",
+          len(r["calls"].splitlines()) >= 5, r["calls"])
+    check("core: asked about the terminal t99",
+          r["calls"].startswith("get t99 --json"), r["calls"])
+    check("core: hook exit 0, empty stdout", r["rc"] == "0" and r["stdout"] == "",
+          f"rc={r['rc']} stdout={r['stdout']!r}")
+
+
+def test_long_item(tmp):
+    print("msg: wrapped item is flattened and capped at 200 chars")
+    q = "Mato " + "x" * 300 + "?"
+    payload = {"last_assistant_message": message(f"1. {q}\n   segunda linha\n")}
+    r = run_case(tmp, payload, mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    msg = base64.b64decode(seqs[-1].decode().split("msg=", 1)[1]).decode() if seqs else None
+    check("msg: one line, 200 chars", msg == q[:200], repr(msg))
+
+
+def test_transcript(tmp):
+    print("transcript: message read from transcript_path")
+    tp = Path(tmp) / "t.jsonl"
+    rows = [{"type": "assistant", "message": {"content": [
+                {"type": "text", "text": message("1. sidechain?\n")}]},
+             "isSidechain": True},
+            {"type": "assistant", "message": {"content": [
+                {"type": "text", "text": message(f"1. {QUESTION}\n")}]}},
+            {"type": "user", "message": {"content": "x"}}]
+    tp.write_text("\n".join(json.dumps(x) for x in rows) + "\n")
+    r = run_case(tmp, {"transcript_path": str(tp)}, mode="done_after:0", wait=8,
+                 stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("transcript: blocked with the first question",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(QUESTION)}"), repr(seqs))
+
+
+def test_never_done(tmp):
+    print("never done: nothing is written")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="working", wait=6.5)
+    silent("never done", r, hc_untouched=False)
+    check("never done: the watcher did poll", len(r["calls"].splitlines()) >= 5, r["calls"])
+    check("never done: it stopped polling within ~5 s", len(r["calls"].splitlines()) <= 30,
+          str(len(r["calls"].splitlines())))
+
+
+def test_no_question(tmp):
+    print("no pending question: nothing runs")
+    for label, text in [
+        ("Nada pendente", message("Nada pendente.\n")),
+        ("no heading", "Feito.\n\n1. um item\n2. outro\n"),
+        ("numbered item after the next heading",
+         "### Decisões e próximos passos\n\nNada pendente.\n\n### Outro\n\n1. item\n"),
+    ]:
+        silent(label, run_case(tmp, {"last_assistant_message": text}, mode="done_after:0"))
+    for label, text in [("heading in other case, no colon issue",
+                         "## decisões e próximos passos:  \n\n1. Topo?\n")]:
+        r = run_case(tmp, {"last_assistant_message": text}, mode="done_after:0",
+                     wait=8, stop_after_osc=True)
+        check(f"{label}: detected", bool(OSC.search(r["data"])), repr(r["data"]))
+
+
+def test_cs3(tmp):
+    """CS-3: a turn without a pending question keeps Claude Code's own `done`.
+    Each silent case is paired with a control that has the same shape, mode and wait
+    but a numbered item, which must write the sequence: a harness that never runs
+    the hook could not pass both."""
+    print("CS-3: a turn without a pending question writes nothing (each with a control)")
+    prose = "Feito. Atualizei a regra e os testes passam. Nada mais a dizer."
+    nothing = message("Nada pendente.\n")
+    asked = message(f"1. {QUESTION}\n")
+
+    def text_row(text):
+        return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+
+    user = {"type": "user", "message": {"content": "segue"}}
+
+    def transcript(name, rows):
+        path = Path(tmp) / name
+        path.write_text("\n".join(json.dumps(x) for x in rows) + "\n")
+        return {"transcript_path": str(path)}
+
+    cases = [
+        ("message, full report with Nada pendente",
+         {"last_assistant_message": nothing}, {"last_assistant_message": asked}),
+        ("message, plain prose with no question",
+         {"last_assistant_message": prose}, {"last_assistant_message": asked}),
+        ("transcript, full report with Nada pendente",
+         transcript("a.jsonl", [user, text_row(nothing)]),
+         transcript("a2.jsonl", [user, text_row(asked)])),
+        ("transcript, plain prose with no question",
+         transcript("b.jsonl", [user, text_row(prose)]),
+         transcript("b2.jsonl", [user, text_row(asked)])),
+        ("transcript, an OLDER turn had a numbered decision, the last has none",
+         transcript("c.jsonl", [text_row(asked), user, text_row(nothing)]),
+         transcript("c2.jsonl", [text_row(nothing), user, text_row(asked)])),
+        ("transcript, older numbered decision, last turn is plain prose",
+         transcript("d.jsonl", [text_row(asked), user, text_row(prose)]),
+         transcript("d2.jsonl", [text_row(prose), user, text_row(asked)])),
+    ]
+    for label, quiet, loud in cases:
+        silent(f"CS-3 {label}",
+               run_case(tmp, quiet, mode="done_after:0", wait=3))
+        r = run_case(tmp, loud, mode="done_after:0", wait=3, stop_after_osc=True)
+        seqs = OSC.findall(r["data"])
+        check(f"CS-3 control for {label}: the numbered item writes blocked",
+              bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(QUESTION)}"), repr(seqs))
+        check(f"CS-3 control for {label}: herdr-core did report done",
+              r["done_at"] is not None, r["calls"])
+
+
+def test_guards(tmp):
+    print("guards: the hook stays out")
+    ok = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    silent("CEPA_RUN set", run_case(tmp, ok, mode="done_after:0",
+                                    env_extra={"CEPA_RUN": "1"}))
+    silent("CEPA_UNTIL_RUN set (old name)", run_case(tmp, ok, mode="done_after:0",
+                                                    env_extra={"CEPA_UNTIL_RUN": "1"}))
+    silent("no HC_TERMINAL_ID", run_case(tmp, ok, mode="done_after:0",
+                                         drop=("HC_TERMINAL_ID",)))
+    silent("agent_id (subagent)", run_case(tmp, dict(ok, agent_id="a1"),
+                                           mode="done_after:0"))
+
+
+def test_garbage(tmp):
+    print("garbage on stdin")
+    for raw in ["", "not json", "[1,2]", '{"last_assistant_message": 5}']:
+        silent(f"garbage {raw!r}", run_case(tmp, None, raw_stdin=raw))
+
+
+def load_hook():
+    spec = importlib.util.spec_from_file_location("herdr_needs_you_under_test", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_parsing(tmp):
+    print("parsing: first_question and read_message called directly")
+    h = load_hook()
+    head = "### Decisões e próximos passos\n\n"
+    fq = h.first_question
+    check("fence: a numbered item only inside a code fence is no question",
+          fq(head + "```\n1. dentro do bloco?\n```\n") is None)
+    check("fence: a fence before the real item is skipped",
+          fq(head + "```\n1. dentro do bloco?\n```\n1. Item real?\n") == "Item real?",
+          repr(fq(head + "```\n1. dentro do bloco?\n```\n1. Item real?\n")))
+    check("numbering 1) is accepted", fq(head + "1) Mato X?\n") == "Mato X?")
+    check("continuation line is joined by one space",
+          fq(head + "1. Mato X?\n   segunda linha\n") == "Mato X? segunda linha",
+          repr(fq(head + "1. Mato X?\n   segunda linha\n")))
+    check("a blank line ends the item",
+          fq(head + "1. Mato X?\n\nParágrafo solto.\n") == "Mato X?",
+          repr(fq(head + "1. Mato X?\n\nParágrafo solto.\n")))
+    check("a heading right after the item ends it",
+          fq(head + "1. Mato X?\n### Outro\n") == "Mato X?",
+          repr(fq(head + "1. Mato X?\n### Outro\n")))
+    check("a new number ends the item",
+          fq(head + "1. Mato X?\n2. Mato Y?\n") == "Mato X?")
+
+    def rows_file(name, rows):
+        p = Path(tmp) / name
+        p.write_text("\n".join(json.dumps(x) for x in rows) + "\n")
+        return {"transcript_path": str(p)}
+
+    def arow(q, side=False):
+        row = {"type": "assistant", "message": {"content": [
+            {"type": "text", "text": message(f"1. {q}\n")}]}}
+        if side:
+            row["isSidechain"] = True
+        return row
+
+    got = fq(h.read_message(rows_file("a.jsonl", [arow("Principal?"), arow("Lateral?", True)])))
+    check("transcript: a sidechain row AFTER the main row is skipped", got == "Principal?",
+          repr(got))
+    got = fq(h.read_message(rows_file("b.jsonl", [arow("Antiga?"), arow("Nova?"),
+                                                  {"type": "user", "message": {"content": "x"}}])))
+    check("transcript: the last main assistant row wins over an older one", got == "Nova?",
+          repr(got))
+
+
+def test_tty_walk(tmp):
+    print("tty walk: parent without a controlling terminal")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="done_after:0", wait=8, stop_after_osc=True, wrap=True)
+    seqs = OSC.findall(r["data"])
+    check("tty walk: the hook's parent has no tty, the grandparent has: written to the pty",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(QUESTION)}"),
+          f"{seqs!r} rc={r['rc']}")
+    check("tty walk: hook exit 0, empty stdout", r["rc"] == "0" and r["stdout"] == "",
+          f"rc={r['rc']} stdout={r['stdout']!r}")
+
+
+def test_hc_failures(tmp):
+    print("herdr-core failing: a failed read is not `done`")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="fail", wait=2.5)
+    check("failing herdr-core: no 7501 byte", not OSC.search(r["data"]), repr(r["data"][-120:]))
+    check("failing herdr-core: the watcher did poll", len(r["calls"].splitlines()) >= 3,
+          r["calls"])
+    r = run_case(tmp, payload, mode="fail_then_done:3", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("fail then done: blocked is written", bool(seqs), repr(r["data"]))
+    check("fail then done: written only after done was read",
+          r["first"] is not None and r["done_at"] is not None
+          and r["first"] >= r["done_at"] - 0.05,
+          f"first={r['first']} done_at={r['done_at']}")
+    check("fail then done: the failed calls were retried",
+          len(r["calls"].splitlines()) >= 4, r["calls"])
+
+
+def test_window(tmp):
+    print("window: the watcher gives up after ~5 s")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="done_after_s:7", wait=9)
+    check("window: done at ~7 s is too late, nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+    check("window: it stopped polling", len(r["calls"].splitlines()) <= 30,
+          str(len(r["calls"].splitlines())))
+
+
+def test_detached(tmp):
+    print("detached: the watcher runs in its own session")
+    payload = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    r = run_case(tmp, payload, mode="working", wait=1.5)
+    check("detached: the fake was called by the watcher", bool(r["sids"]), r["calls"])
+    if r["sids"]:
+        wpid, wsid = r["sids"][0]
+        check("detached: the watcher is its own session leader", wsid == wpid, str(r["sids"][0]))
+        check("detached: not in the session of the shell that owns the pty",
+              wsid != r["shell_pid"], f"sid={wsid} shell={r['shell_pid']}")
+
+
+def test_hostile(tmp):
+    """Input the hook does not control: the model's text and the transcript file."""
+    print("hostile input: nothing in the message can end or forge the sequence")
+    h = load_hook()
+    check("flat: runs of spaces, tabs and newlines become one space",
+          h._hc_flat("Mato   X?\tRecomendo\n\n sim") == "Mato X? Recomendo sim",
+          repr(h._hc_flat("Mato   X?\tRecomendo\n\n sim")))
+    # An item that carries the sequence terminator, a forged status and a BEL: the
+    # terminal must receive ONE 7501, whose only free field is base64.
+    evil = "Mato X?\x1b\\\x1b]7501;state=done:app=evil\x1b\\ fim\x07: msg=AAAA"
+    r = run_case(tmp, {"last_assistant_message": message(f"1. {evil}\n")},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("hostile: exactly one 7501 reaches the terminal", len(seqs) == 1, repr(seqs))
+    if seqs:
+        body = seqs[0].decode()
+        head, _, msg = body.partition(":msg=")
+        check("hostile: the fixed fields are untouched",
+              head == "state=blocked:kind=question:app=claude-code", head)
+        check("hostile: msg is plain base64", re.fullmatch(r"[A-Za-z0-9+/=]+", msg) is not None,
+              msg)
+        check("hostile: msg decodes to the item, flattened",
+              base64.b64decode(msg).decode("utf-8") == " ".join(evil.split()),
+              repr(base64.b64decode(msg)))
+    check("hostile: no raw ESC ] 7501 with state=done", b"state=done" not in r["data"],
+          repr(r["data"][-200:]))
+    # A heading followed by a long run of blanks and one letter: the match was
+    # quadratic (3.4 s at 32 000 blanks, about 12 s at 60 000).
+    for blank, name in ((" ", "spaces"), ("\t", "tabs")):
+        text = "### Decisões e próximos passos" + blank * 60000 + "x\n\n1. Mato X?\n"
+        t0 = time.time()
+        got = h.first_question(text)
+        took = time.time() - t0
+        check(f"hostile: heading plus 60 000 {name} and a letter is not the heading, "
+              "and costs under 1 s", got is None and took < 1.0, f"{got!r} in {took:.2f}s")
+    check("heading with blanks before and after the colon still opens the section",
+          h.first_question("### Decisões e próximos passos  :  \n\n1. Mato X?\n") == "Mato X?")
+    # A FIFO with no writer as transcript: open() would never return.
+    fifo = Path(tmp) / "fifo.jsonl"
+    os.mkfifo(fifo)
+    box = []
+    th = threading.Thread(target=lambda: box.append(h.read_message(
+        {"transcript_path": str(fifo)})), daemon=True)
+    th.start()
+    th.join(3)
+    if th.is_alive():  # let the stuck open() go, so the file can end
+        try:
+            os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+        except OSError:
+            pass
+    check("hostile: a FIFO as transcript is not opened", box == [""], repr(box))
+    # An empty terminal id is no terminal: nothing written, herdr-core not called.
+    silent("hostile empty HC_TERMINAL_ID",
+           run_case(tmp, {"last_assistant_message": message("1. Mato X?\n")},
+                    mode="done_after:0", wait=3, env_extra={"HC_TERMINAL_ID": ""}))
+    # A transcript that is not what it should be.
+    t = Path(tmp)
+    (t / "bin.jsonl").write_bytes(b"\xff\xfe\x00garbage\n{\"type\": \"assistant\"}\n[1]\n")
+    (t / "dir.jsonl").mkdir()
+    for label, payload in [
+            ("binary transcript", {"transcript_path": str(t / "bin.jsonl")}),
+            ("transcript is a directory", {"transcript_path": str(t / "dir.jsonl")}),
+            ("transcript missing", {"transcript_path": str(t / "nope.jsonl")}),
+            ("message is a list", {"last_assistant_message": ["### Decisões e próximos passos", "1. x?"]}),
+            ("agent_id with a question", {"agent_id": "a1",
+                                          "last_assistant_message": message("1. Mato X?\n")})]:
+        silent(f"hostile {label}", run_case(tmp, payload))
+    huge = message("1. " + "Mato X? " * 200000 + "\n")
+    r = run_case(tmp, {"last_assistant_message": huge}, mode="done_after:0", wait=10,
+                 stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("hostile: a 1.6 MB item still yields one capped msg",
+          len(seqs) == 1 and len(base64.b64decode(seqs[0].decode().split("msg=", 1)[1])) <= 200,
+          repr(seqs)[:200])
+
+
+def test_cs4(tmp):
+    """CS-4: the owner's answer takes the session out of "Needs you".
+
+    Measured live 2026-12-12 (claude 2.1.346): a prompt sent while the Stop hooks of
+    the previous turn are still running makes Claude Code go straight into the next
+    turn: no `done` is written between the two, `working` stays and `turn` does not
+    move; one `done` comes when the SECOND turn ends. The watcher of the first turn,
+    still inside its 5 s, reads that `done` and used to write `blocked` with a
+    question the owner had already answered. The next turn's Stop hook always runs
+    before that `done`, so every Stop hook that is a real session turn of the terminal
+    leaves a token and the older watcher gives up when the token changed.
+
+    The fake reports `working` until 2.5 s after the first poll, then `done`; the
+    second Stop runs 0.8 s after the first. Every case that writes nothing has a
+    control that differs only in the thing under test and writes."""
+    print("CS-4: a later Stop of the same terminal supersedes the older watcher")
+    q1 = message(f"1. {QUESTION}\n")
+    other = "Troco a flag? Recomendo sim: é a segunda pergunta."
+    q2 = message(f"1. {other}\n")
+    nada = message("Nada pendente.\n")
+    mode = "done_after_s:2.5"
+    want1 = f"state=blocked:kind=question:app=claude-code:msg={b64(QUESTION)}"
+    want2 = f"state=blocked:kind=question:app=claude-code:msg={b64(other)}"
+
+    def go(second, wait=4.2, stop=False):
+        return run_case(tmp, {"last_assistant_message": q1}, mode=mode, wait=wait,
+                        stop_after_osc=stop, second=second)
+
+    r = go(None, wait=6, stop=True)
+    seqs = [x.decode() for x in OSC.findall(r["data"])]
+    check("CS-4 control: no later Stop, the done is read and blocked is written",
+          seqs == [want1], repr(seqs))
+
+    r = go((0.8, {"last_assistant_message": nada}, {}))
+    check("CS-4 queued answer, next turn without a question: nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-160:]))
+    check("CS-4 queued answer: the older watcher stopped polling before the fake's done",
+          r["done_at"] is None and len(r["calls"].splitlines()) <= 8, r["calls"])
+    check("CS-4 queued answer: both hooks exit 0 with empty stdout",
+          r["rc"] == "0" and r["rc2"] == "0" and r["stdout"] == "", f"{r['rc']} {r['rc2']}")
+
+    r = go((0.8, {"last_assistant_message": q2}, {}))
+    seqs = [x.decode() for x in OSC.findall(r["data"])]
+    check("CS-4 queued answer, next turn with its own question: only the new question",
+          seqs == [want2], repr(seqs))
+
+    # The same second Stop, but it is not a turn of this session: the first watcher
+    # must still write (each is the control of the silent cases above).
+    for label, env, payload in [
+            ("another terminal", {"HC_TERMINAL_ID": "t98"}, {"last_assistant_message": nada}),
+            ("a run (CEPA_RUN)", {"CEPA_RUN": "1"}, {"last_assistant_message": nada}),
+            ("a subagent (agent_id)", {}, {"last_assistant_message": nada, "agent_id": "a1"})]:
+        r = go((0.8, payload, env), wait=6, stop=True)
+        seqs = [x.decode() for x in OSC.findall(r["data"])]
+        check(f"CS-4 a later Stop of {label} does not supersede: blocked is written",
+              seqs == [want1], repr(seqs))
+
+    # Fail open: when the token cannot be stored, nothing supersedes and the question
+    # is still raised (a worse miss than a stale blocked would be a hook that stops working).
+    bad = Path(tmp) / "tmpdir" / f"herdr-needs-you-{os.getuid()}"
+    shutil.rmtree(bad, ignore_errors=True)
+    bad.write_text("a file where the token directory should be")
+    r = go(None, wait=6, stop=True)
+    seqs = [x.decode() for x in OSC.findall(r["data"])]
+    check("CS-4 token directory unusable: the question is still written, exit 0",
+          seqs == [want1] and r["rc"] == "0" and r["stdout"] == "", f"{seqs!r} rc={r['rc']}")
+    bad.unlink()
+
+    # The check AFTER reading `done` (the order that matters: the next turn's Stop runs
+    # before the next turn's `done`), called directly: the supersede appears only
+    # between the poll's first check and the read.
+    h = load_hook()
+    tty = Path(tmp) / "fake-tty"
+    for label, flips, want_bytes in [("a token that changes after the read", [False, True], False),
+                                     ("control, a token that never changes", [False, False], True)]:
+        tty.write_bytes(b"")
+        calls = iter(flips + [flips[-1]] * 50)
+        h.superseded = lambda terminal, token, _c=calls: next(_c)
+        h.find_hc = lambda: "/nonexistent/hc"
+        h.state_of = lambda hc, terminal: "done"
+        h.watch("t99", str(tty), b64(QUESTION), "tok")
+        check(f"CS-4 direct: {label}: " + ("blocked written" if want_bytes else "nothing written"),
+              bool(OSC.search(tty.read_bytes())) == want_bytes, repr(tty.read_bytes()))
+
+    # Fail open on the read: a watcher that holds a token but cannot read the token file
+    # still writes (a fresh module, the real superseded/leave_token, and a token file kept
+    # inside this case's folder, since tempfile caches its directory). The control differs
+    # only in the file holding another token, which supersedes.
+    h2 = load_hook()
+    tokfile = Path(tmp) / "own-token-file"
+    h2.token_path = lambda terminal: str(tokfile)
+    h2.find_hc = lambda: "/nonexistent/hc"
+    h2.state_of = lambda hc, terminal: "done"
+    for label, setup, want_bytes in [
+            ("the token file is missing", lambda tok: tokfile.unlink(), True),
+            ("control, the file holds another token", lambda tok: tokfile.write_text(tok + "-newer"), False)]:
+        tokfile.unlink(missing_ok=True)
+        tok = h2.leave_token("t99")
+        assert tok and tokfile.read_text() == tok, "token not stored"
+        setup(tok)
+        tty.write_bytes(b"")
+        h2.watch("t99", str(tty), b64(QUESTION), tok)
+        check(f"CS-4 direct: {label}: " + ("blocked written" if want_bytes else "nothing written"),
+              bool(OSC.search(tty.read_bytes())) == want_bytes, repr(tty.read_bytes()))
+
+
+def test_cs5(tmp):
+    """CS-5: the end of a turn of a `claude -p` child of a run writes nothing.
+
+    Besides `CEPA_RUN` and a missing `HC_TERMINAL_ID`, a `claude -p` that is not a run
+    (typed in the Bash tool of an interactive session, or started by cepa-prove)
+    inherits `HC_TERMINAL_ID` and would retire the real session's watcher and raise
+    its own. The hook cannot look at its own stdin (always the payload pipe), so it
+    reads the stdin of the Claude Code process that owns the turn: `CLAUDE_PID`
+    (exported to hooks) plus `lsof`. `CLAUDE_PID` here is a stand-in process whose
+    stdin this test chooses. Every silent case has a control that differs only in the
+    thing under test and must write; unknown (no/garbage/dead `CLAUDE_PID`) goes on."""
+    print("CS-5: a headless child of a run writes nothing (each with a control)")
+    asked = {"last_assistant_message": message(f"1. {QUESTION}\n")}
+    want = f"state=blocked:kind=question:app=claude-code:msg={b64(QUESTION)}"
+    token = Path(tmp) / "tmpdir" / f"herdr-needs-you-{os.getuid()}"
+    helpers, fds = [], []
+
+    def helper(stdin):
+        proc = subprocess.Popen(["sleep", "60"], stdin=stdin, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        helpers.append(proc)
+        return proc.pid
+
+    def go(env, drop=(), stop=False, wait=3, **kw):
+        shutil.rmtree(token, ignore_errors=True)
+        r = run_case(tmp, asked, mode="done_after:0", wait=wait, env_extra=env, drop=drop,
+                     stop_after_osc=stop, **kw)
+        r["token_written"] = token.exists() and any(token.iterdir())
+        return r
+
+    try:
+        # What the helpers use as stdin: a pipe, and the slave side of a pty.
+        pr, pw = os.pipe()
+        m2, s2 = pty.openpty()
+        fds += [pr, pw, m2, s2]
+        pid_null = helper(subprocess.DEVNULL)
+        pid_pipe = helper(pr)
+        pid_pty = helper(s2)
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        silent_cases = [
+            ("CEPA_RUN", {"CEPA_RUN": "1"}, ()),
+            ("CEPA_UNTIL_RUN (old name)", {"CEPA_UNTIL_RUN": "1"}, ()),
+            ("no HC_TERMINAL_ID", {}, ("HC_TERMINAL_ID",)),
+            ("CLAUDE_PID with stdin /dev/null", {"CLAUDE_PID": str(pid_null)}, ()),
+            ("CLAUDE_PID with stdin a pipe", {"CLAUDE_PID": str(pid_pipe)}, ()),
+        ]
+        for label, env, drop in silent_cases:
+            r = go(env, drop)
+            silent(f"CS-5 {label}", r)
+            check(f"CS-5 {label}: no token file written", not r["token_written"])
+        controls = [
+            ("no guard condition", {}),
+            ("CLAUDE_PID with stdin a terminal", {"CLAUDE_PID": str(pid_pty)}),
+            ("CLAUDE_PID missing (unknown goes on)", {}),
+            ("CLAUDE_PID garbage (unknown goes on)", {"CLAUDE_PID": "12; echo x"}),
+            ("CLAUDE_PID of a dead process (unknown goes on)", {"CLAUDE_PID": str(dead.pid)}),
+        ]
+        for label, env in controls:
+            r = go(env, stop=True)
+            seqs = [x.decode() for x in OSC.findall(r["data"])]
+            check(f"CS-5 control, {label}: blocked is written", seqs == [want], repr(seqs))
+            check(f"CS-5 control, {label}: token file written", r["token_written"])
+
+        # A headless Stop after an interactive question's Stop on the same terminal
+        # does not supersede it: the question is still written.
+        nada = {"last_assistant_message": message("Nada pendente.\n")}
+        shutil.rmtree(token, ignore_errors=True)
+        r = run_case(tmp, asked, mode="done_after_s:2.5", wait=6, stop_after_osc=True,
+                     second=(0.8, nada, {"CLAUDE_PID": str(pid_null)}))
+        seqs = [x.decode() for x in OSC.findall(r["data"])]
+        check("CS-5 a headless Stop after the question's Stop does not supersede it",
+              seqs == [want] and r["rc2"] == "0", f"{seqs!r} rc2={r['rc2']}")
+        shutil.rmtree(token, ignore_errors=True)
+        r = run_case(tmp, asked, mode="done_after_s:2.5", wait=6, stop_after_osc=True,
+                     second=(0.8, nada, {"CLAUDE_PID": str(pid_pty)}))
+        seqs = [x.decode() for x in OSC.findall(r["data"])]
+        check("CS-5 control: the same second Stop from a terminal session does supersede",
+              seqs == [] and r["rc2"] == "0", f"{seqs!r} rc2={r['rc2']}")
+
+        # Through the process, with a fake `lsof` first on PATH. An `lsof` that hangs
+        # is "unknown" (the 3 s timeout), so the hook goes on even though the stdin is
+        # /dev/null; the control prints a terminal for a pty-less pid and is silent,
+        # which shows that the fake is the one the hook runs.
+        fake_lsof = Path(tmp) / "bin" / "lsof"
+        (Path(tmp) / "bin").mkdir(exist_ok=True)
+        try:
+            fake_lsof.write_text("#!/bin/sh\nexec sleep 10\n")
+            fake_lsof.chmod(0o755)
+            r = go({"CLAUDE_PID": str(pid_null)}, stop=True, wait=9)
+            seqs = [x.decode() for x in OSC.findall(r["data"])]
+            check("CS-5 an lsof that hangs (3 s timeout) is unknown: blocked is written",
+                  seqs == [want], repr(seqs))
+            check("CS-5 an lsof that hangs: token file written", r["token_written"])
+            fake_lsof.write_text("#!/bin/sh\nprintf 'p1\\nf0\\ntCHR\\nn/dev/null\\n'\n")
+            fake_lsof.chmod(0o755)
+            r = go({"CLAUDE_PID": str(pid_pty)})
+            silent("CS-5 control: a fake lsof printing /dev/null (pid with a pty stdin)", r)
+            check("CS-5 control: a fake lsof printing /dev/null: no token file written",
+                  not r["token_written"])
+        finally:
+            fake_lsof.unlink(missing_ok=True)
+
+        # Called directly: every answer of session_stdin_is_terminal(), with `is`.
+        h = load_hook()
+        saved_pid = os.environ.get("CLAUDE_PID")
+        saved = (shutil.which, os.access, subprocess.run)
+
+        class Out:
+            def __init__(self, stdout):
+                self.stdout = stdout
+
+        def ask(which, access, run):
+            shutil.which, os.access, subprocess.run = which, access, run
+            try:
+                return h.session_stdin_is_terminal()
+            finally:
+                shutil.which, os.access, subprocess.run = saved
+
+        calls = []
+
+        def run_out(text):
+            def run(argv, **kw):
+                calls.append(argv)
+                return Out(text)
+            return run
+
+        def run_raises(argv, **kw):
+            raise OSError("boom")
+
+        try:
+            os.environ["CLAUDE_PID"] = "12345"
+            found = lambda name: "/fake/lsof"
+            nowhere = lambda name: None
+            yes = lambda path, mode: True
+            no = lambda path, mode: False
+            check("CS-5 direct: no lsof anywhere is None",
+                  ask(nowhere, no, run_out("n/dev/pts/3\n")) is None)
+            check("CS-5 direct: subprocess.run raising OSError is None",
+                  ask(found, yes, run_raises) is None)
+            calls.clear()
+            res = ask(nowhere, lambda p, m: p == "/usr/sbin/lsof", run_out("n/dev/pts/3\n"))
+            check("CS-5 direct: no `which` but /usr/sbin/lsof runs that path",
+                  res is True and calls and calls[0][0] == "/usr/sbin/lsof"
+                  and calls[0][1:] == ["-a", "-p", "12345", "-d", "0", "-Ftn"],
+                  f"{res!r} {calls!r}")
+            for text, expected in [("n/dev/pts/3\n", True), ("n/dev/ttys014\n", True),
+                                   ("p1\nf0\ntCHR\nn/dev/null\n", False),
+                                   ("n->0xabc\n", False), ("npipe\n", False),
+                                   ("p1\nf0\ntCHR\n", None), ("", None)]:
+                res = ask(found, yes, run_out(text))
+                check(f"CS-5 direct: lsof output {text!r} is {expected!r}",
+                      res is expected, repr(res))
+        finally:
+            shutil.which, os.access, subprocess.run = saved
+            if saved_pid is None:
+                os.environ.pop("CLAUDE_PID", None)
+            else:
+                os.environ["CLAUDE_PID"] = saved_pid
+    finally:
+        for proc in helpers:
+            proc.kill()
+            proc.wait(timeout=10)
+        for fd in fds:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+def test_registered():
+    print("plugin.json registers the hook")
+    stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
+    cmds = [h["command"] for g in stop for h in g["hooks"]]
+    check("registered under Stop",
+          'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/herdr-needs-you.py"' in cmds, str(cmds[-3:]))
+
+
+if __name__ == "__main__":
+    test_registered()
+    if not HOOK.exists():
+        check("hook file exists", False, str(HOOK))
+    with tempfile.TemporaryDirectory() as d:
+        for i, fn in enumerate([test_core, test_long_item, test_transcript,
+                                test_never_done, test_no_question, test_cs3, test_guards,
+                                test_garbage, test_parsing, test_tty_walk,
+                                test_hc_failures, test_window, test_detached,
+                                test_hostile, test_cs4, test_cs5]):
+            sub = Path(d) / str(i)
+            sub.mkdir()
+            fn(sub)
+    if FAILURES:
+        print(f"\n{len(FAILURES)} FAILED: {FAILURES}")
+        sys.exit(1)
+    print("\nall ok")

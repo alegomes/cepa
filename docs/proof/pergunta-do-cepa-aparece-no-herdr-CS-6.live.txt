@@ -1,0 +1,84 @@
+CS-6, live rounds against the Herdr desktop app, 2026-12-12 (status read with `herdr-core get`).
+fix = 8b252167; before = the same launch with the code of d573d8e2 (no `blocked` on any launch prompt);
+sigterm = `cepa-run` typed inside a shell and killed while the first question waits: the row stays `blocked`
+(known limit, in the spec). `claude` and the pre-read reader are fakes; cepa-run, the terminal and herdr-core are real.
+
+== round fix: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637/common/bin/cepa-run fila --for 2h (fake claude, fake reader)
+   terminal: {"address":"t7j","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs6-live-kb34nvcl","name":"cs6-fix-98868","state":"live","turn":0}
+   +  0.01s (None, None, None, None)
+   +  0.88s ('blocked', 'cepa-until', 'question', 'fila: waiting for your answer')
+   +  0.89s PROMPT '│  ▸' status=('blocked', 'cepa-until', 'question', 'fila: waiting for your answer') -> keys ['n', 'enter']
+   +  2.49s PROMPT '│  Anything to add, in one line? [Enter skips, v opens the editor]' status=('blocked', 'cepa-until', 'question', 'fila: waiting for your answer') -> keys ['enter']
+   +  2.75s ('working', 'cepa-until', None, 'fila: starting')
+   +  2.96s ('blocked', 'cepa-until', 'question', 'fila: waiting for your answer')
+   +  4.06s PROMPT '│  Your choice, in one line [y/n/w, Enter keeps the default]:' status=('blocked', 'cepa-until', 'question', 'fila: waiting for your answer') -> keys ['enter']
+   +  5.62s PROMPT '▸ [y/N, Enter means no]:' status=('blocked', 'cepa-until', 'question', 'fila: waiting for your answer') -> keys ['n', 'enter']
+   +  5.91s ('working', 'cepa-until', None, 'fila: starting')
+   +  6.62s ('working', 'cepa-until', None, 'fila: item 1/3 x1')
+   + 18.38s ('working', 'cepa-until', None, 'fila: item 2/3 y1')
+   + 23.06s ('blocked', 'cepa-until', 'question', 'fila: waiting for your answer')
+== round before: /tmp/cs6base/common/bin/cepa-run fila --for 2h (fake claude, fake reader)
+   terminal: {"address":"t7k","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs6-live-9ai0ou2v","name":"cs6-before-98868","state":"live","turn":0}
+   +  0.01s (None, None, None, None)
+   +  1.13s PROMPT '│  ▸' status=(None, None, None, None) -> keys ['n', 'enter']
+   +  2.78s PROMPT '│  Anything to add, in one line? [Enter skips, v opens the editor]' status=(None, None, None, None) -> keys ['enter']
+   +  4.37s PROMPT '│  Your choice, in one line [y/n/w, Enter keeps the default]:' status=(None, None, None, None) -> keys ['enter']
+   +  6.10s PROMPT '▸ [y/N, Enter means no]:' status=(None, None, None, None) -> keys ['n', 'enter']
+   +  6.82s ('working', 'cepa-until', None, 'fila: item 1/3 x1')
+   + 16.33s ('working', 'cepa-until', None, 'fila: item 2/3 y1')
+   + 20.51s ('blocked', 'cepa-until', 'question', 'fila: waiting for your answer')
+== round sigterm: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637/common/bin/cepa-run fila --for 2h (fake claude, fake reader)
+   terminal: {"address":"t7m","agent":"sh","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs6-live-50t7ew_k","name":"cs6-sigterm-98868","state":"live","turn":0}
+   +  0.01s (None, None, None, None)
+   +  0.87s ('blocked', 'cepa-until', 'question', 'fila: waiting for your answer')
+   SIGTERM to ['41221']
+   after 0.5s more: ('blocked', 'cepa-until', 'question', 'fila: waiting for your answer')
+   after 2s more: ('blocked', 'cepa-until', 'question', 'fila: waiting for your answer')
+   after 5s more: ('blocked', 'cepa-until', 'question', 'fila: waiting for your answer')
+   ls state: {"state": "live", "status": {"app": "cepa-until", "kind": "question", "msg": "fila: waiting for your answer", "state": "blocked"}}
+
+---- the throwaway script that ran the rounds (argument: the old cepa-run) ----
+
+import os, sys, time, tempfile, subprocess, shutil, signal, json
+R="/Users/alegomes/cepa-worktrees/cepa-until-2026-12-12-0637"; sys.path.insert(0,R+"/tests")
+import e2e_herdr_needs_you as L
+from test_cepa_until_decide import item, build_repo, fake_claude, env_do_run, _fake_reader
+hc=L.find_hc(); old=sys.argv[1] if len(sys.argv)>1 else R+"/common/bin/cepa-run"
+def round_(label, cepa, steps, kill=False):
+    tmp=tempfile.mkdtemp(prefix="cs6-live-"); name=f"cs6-{label}-{os.getpid()}"
+    root=build_repo(tmp,[item("a0",human_pending="provision the Keycloak role"),item("x1"),item("y1")])
+    env=env_do_run(tmp,root,fake_claude(tmp,"time.sleep(4)\npass"))
+    s,_=_fake_reader(tmp,"pref"); env["CEPA_RUN_READER"]=str(s); env["CEPA_RUN_ANSWER_WAIT"]="40"
+    keep={k:env[k] for k in("PATH","FAKE_PLANO","FAKE_CHAMADAS","CEPA_WORKTREE_HOME","CEPA_RUN_READER","CEPA_RUN_ANSWER_WAIT")}
+    argv=["env",*[a for v in L.DROP_ENV for a in("-u",v)],*[f"{k}={v}" for k,v in keep.items()],sys.executable,cepa,"fila","--repo",str(root),"--for","2h","--no-verify","--no-analysis"]
+    if kill:
+        import shlex; argv=["sh","-c",shlex.join(argv)+"; sleep 60"]
+    print(f"== round {label}: {cepa} fila --for 2h (fake claude, fake reader)")
+    try:
+        r=L.hc(hc,"run","--json","--bg","--no-parent","--no-notify","--name",name,"--cwd",tmp,"--",*argv)
+        info=r.stdout.strip() or r.stderr.strip(); print("   terminal:",info[:200])
+        t0=time.time(); last=None; i=0; sent=0
+        while time.time()-t0<75:
+            cur=L.status(hc,name)
+            if cur!=last: print(f"   +{time.time()-t0:6.2f}s {cur}",flush=True); last=cur
+            scr=L.hc(hc,"read",name).stdout
+            if kill and cur[0]=="blocked":
+                p=subprocess.run(["pgrep","-f",f"^[^ ]*[Pp]ython[^ ]* {cepa} fila --repo {root}"],capture_output=True,text=True).stdout.split()
+                print("   SIGTERM to",p); [os.kill(int(x),signal.SIGTERM) for x in p]
+                for d in(0.5,2,5): time.sleep(d); print(f"   after {d}s more: {L.status(hc,name)}")
+                print("   ls state:",json.dumps({k:v for k,v in json.loads(L.hc(hc,'get',name,'--json').stdout).items() if k in('state','exit','status','exited','alive')})[:300]); return
+            if i<len(steps) and scr.count(steps[i][0])>0 and time.time()-sent>1.5:
+                tail=scr.rstrip().splitlines()[-1]
+                print(f"   +{time.time()-t0:6.2f}s PROMPT {tail.strip()[:90]!r} status={L.status(hc,name)} -> keys {steps[i][1]}",flush=True)
+                k=L.hc(hc,"keys",name,*steps[i][1])
+                if k.returncode: print("   keys refused:",k.stdout,k.stderr)
+                i+=1; sent=time.time()
+            if scr and "Traceback" in scr: print(scr[-800:]); break
+            if cur[0] in(None,) and i==len(steps) and time.time()-sent>8: break
+            if i==len(steps) and time.time()-sent>25: break
+            time.sleep(0.2)
+    finally: L.teardown(hc,name,tmp)
+S=[("[w] I write the answer",["n","enter"]),("Anything to add",["enter"]),("Your choice, in one line",["enter"]),("Enter means no]",["n","enter"])]
+round_("fix",R+"/common/bin/cepa-run",S)
+if len(sys.argv)>1: round_("before",sys.argv[1],S)
+round_("sigterm",R+"/common/bin/cepa-run",S,kill=True)

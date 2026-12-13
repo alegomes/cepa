@@ -88,6 +88,9 @@ def test_cs9_long_preference_fits_80_columns_inside_the_frame():
         env["CEPA_RUN_READER"] = str(_long_reader(tmp))
         env["CEPA_RUN_ANSWER_WAIT"] = "5"
         env.pop("COLUMNS", None)
+        # The status sequences of CS-6 (pergunta-do-cepa-aparece-no-herdr) are not
+        # part of the screen this test measures: run as outside the Herdr app.
+        env.pop("HC_TERMINAL_ID", None)
         cmd = [sys.executable, str(CEPA_UNTIL), "fila", "--repo", str(root),
                "--for", "2h", "--no-verify", "--no-analysis"]
         raw = _on_80_cols(cmd, str(root), env, "Your choice, in one line")

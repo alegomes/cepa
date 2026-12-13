@@ -1,0 +1,57 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-8
+verdict: proven
+reviewed_at: 2026-12-12T23:10:00-03:00
+base_commit: main
+head_commit: 9b9de524
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (_hc_write and the launch callers herdr_blocked, hc_launch_resumed, the clear in main: the code CS-8 guards; no own diff in this item, commit 9b9de524 touches only tests/test_cepa_until_launch_herdr.py; the code is from 8b252167)", module: "common/bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. CS-8 is a guard. Question settled: do the test_cs8_* tests go RED when the
+    launch reporting writes where nobody looks at a Herdr terminal (piped stdout; pty without HC_TERMINAL_ID),
+    including when only the launch reporting breaks the rule or one caller bypasses _hc_write. Only CS-8 judged.
+    Double check: test_cs8_nothing_is_written_... runs the REAL cepa-run as a process (pty without HC_TERMINAL_ID;
+    stdout piped with stdin /dev/null; stdout piped with stdin a pty, the `| tee` case), only the far-boundary
+    fake `claude` is a double. test_cs8_the_launch_reporting_itself_... imports the real module and calls the real
+    read_line and main; the fake terminal object and the fake `_main` that arms the launch flags are the harness,
+    not a stand-in for the reporting code. Harness: throwaway detached worktree /tmp/proof-cs8 at 9b9de524,
+    perturbation by BSD sed on common/bin/cepa-run by line, restored with `git checkout -- common` after each,
+    worktree removed at the end. The suite is a script (check() prints FAIL, does not raise), so the verdict reads
+    the FAIL lines of a driver (kept in the throwaway worktree) that calls only the two test_cs8_* functions.
+    Not run: the whole test file and the full build (the supervisor does).
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first, unperturbed 9b9de524, driver over test_cs8_nothing_is_written_where_nobody_looks_at_a_herdr_terminal and test_cs8_the_launch_reporting_itself_obeys_the_terminal_rule -> rc 0, FUNCS 2, 20 ok lines, 0 FAIL. N > 0."
+        - "A _hc_write loses the HC_TERMINAL_ID gate (cepa-run:1488 -> `if False:`): RED 4 FAIL (pty without HC_TERMINAL_ID; read_line answered and unanswered without HC; main without HC)."
+        - "B _hc_write loses the isatty gate (1491 -> `if True:`): RED 5 FAIL (both piped process runs, read_line answered and unanswered on a non-tty, main on a non-tty)."
+        - "C main's end-of-launch clear status bypasses _hc_write (8713, direct sys.stdout.write): RED 3 FAIL (main non-tty, main without HC, and the terminal control since the bypass lacks the exact bytes)."
+        - "D main's end-of-launch clear title bypasses _hc_write (8714): RED 3 FAIL (same three)."
+        - "E hc_launch_resumed status bypasses _hc_write (1594): RED 5 FAIL (pty without HC process run; read_line answered/unanswered on non-tty and without HC)."
+        - "F hc_launch_resumed title bypasses _hc_write (1593): RED 5 FAIL (same five)."
+        - "G herdr_blocked status bypasses _hc_write (1571): RED 5 FAIL (same five)."
+        - "H herdr_blocked title bypasses _hc_write (1570): RED 5 FAIL (same five)."
+      sampling: "8 perturbations (A-H): each of the two gates of _hc_write, and each of the six launch writes (status and title of herdr_blocked, hc_launch_resumed, and the clear in main) made to ignore the rule one at a time; 8 of 8 killed, no survivor, each restored (`git checkout -- common`) before the next. C and D also turned the terminal control red, because the bypass lacks the exact bytes; their kill on the rule cases (main non-tty and main without HC) is independent of that. Not perturbed: the in-launch-only gating of herdr_blocked (_herdr_armed or _hc_asking or _hc_launching), which is CS-6 behavior, not the terminal rule."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every line where the launch reporting writes (1570, 1571, 1593, 1594, 8713, 8714) and both gates of _hc_write (1488, 1491) were broken on purpose and turned a named test_cs8_* check RED (3 to 5 FAIL each). No coverage tool in the repo."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The item has no diff in production code and opens no input surface: the reports only write OSC sequences to the owner's own terminal. Changed classes are not in an input-bearing module (api-rest)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug; a guard that is green today. Its red-when-broken is the perturbation table above."
+routing_reason: "PROVEN at 9b9de524. If the launch reporting writes where nobody looks at a Herdr terminal, the CS-8 tests go RED: 8 of 8 perturbations killed (3 to 5 FAIL lines each), no survivor. This includes the case the commit exists for: only the launch reporting breaking the rule (each of the three launch callers bypassing _hc_write one at a time is caught by the in-process case, because a piped launch asks nothing and so the process case alone cannot see it). Caveat that does not change the verdict: the suite reports through check() without raising, so pytest would stay green on broken code; the proof counts only the FAIL lines of the script run (same finding as CS-6 and CS-7). Only the two test_cs8_* functions were run, through a driver, per the brief."
