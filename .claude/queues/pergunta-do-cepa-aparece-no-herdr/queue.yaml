@@ -85,7 +85,7 @@ items:
     as CS-1 with a last message whose last non-empty line is `Topo essa regra?`
     and no "Decisões" section; `hc get` reports `state=blocked`. Today it reports
     `done`.'
-  status: pending
+  status: in_progress
   blocked_by: []
   human_pending: null
   evidence: 'Resposta do dono em 2026-12-13: sim: fecha com a regra simples, só
@@ -129,6 +129,13 @@ items:
   - texto: Pergunta dentro de bloco de código não conta, e só são reconhecidos os
       blocos abertos com três crases
     commit: db3a892ce8718bf05aff3c0b3b2278fe97872f92
+  claimed_by:
+    session_id: 1b449427-949c-4173-a06c-7159d6e72a83
+    pid: 14717
+    hostname: Alexandres-MacBook-Pro.local
+    cwd: /Users/alegomes/coding/cepa
+    branch: main
+    started_at: '2026-12-13T21:40:25+00:00'
 - id: CS-3
   title: A turn without a pending question keeps Claude Code's own "Done"
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
