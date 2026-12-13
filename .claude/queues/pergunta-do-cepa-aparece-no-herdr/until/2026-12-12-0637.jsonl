@@ -47,3 +47,4 @@
 {"evento": "verify", "id": "CS-9", "verde": false, "segundos": 13054, "motivo": "exited 1", "fechamento": true, "quando": "2026-12-13T13:44:51"}
 {"evento": "verify", "id": "CS-9", "verde": true, "segundos": 4544, "motivo": null, "fechamento": true, "quando": "2026-12-13T16:23:13"}
 {"evento": "run_end", "motivo": "supervisor-morto", "detalhe": "closed by fecha-morto (the supervisor (pid 57227) no longer exists on Alexandres-MacBook-Pro.local)", "fechado_por": "fecha-morto", "item_em_voo": "CS-9", "quando": "2026-12-13T16:23:13"}
+{"evento": "instalado_no_pouso", "repo": "/Users/alegomes/coding/cepa", "ok": true, "segundos": 18, "motivo": null, "quando": "2026-12-13T18:39:37"}
