@@ -85,11 +85,20 @@ items:
     as CS-1 with a last message whose last non-empty line is `Topo essa regra?`
     and no "Decisões" section; `hc get` reports `state=blocked`. Today it reports
     `done`.'
-  status: blocked
+  status: pending
   blocked_by: []
-  human_pending: Aceitar ou recusar os limites da regra que reconhece pergunta na
-    última linha, para fechar a prova
-  evidence: 'Code finished on until/2026-12-12-0637, commits db3a892c (hook: last_line_question/_strip_marker
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-12-13: sim: fecha com a regra simples, só
+    conta como pergunta a última linha que termina em interrogação. Dada no chat,
+    na mensagem do dono de 2026-12-13 13:04:38 UTC («3. sim»), e gravada pelo agente.
+    Rota humana fechada pelo dono: Aceitar ou recusar os limites da regra que reconhece
+    pergunta na última linha, para fechar a prova. O item voltou de `blocked` para
+    `pending`. Pergunta respondida: Fecho com a regra simples, em que só conta pergunta
+    se a última linha termina em interrogação? Recomendo sim: cobre o uso normal.
+    O que cada opção prometia: se sim, o trabalho volta para a fila só para registrar
+    seu aceite, repetir a revisão e fechar; se não, este trabalho fica parado e
+    nasce outro para reconhecer também esses casos. O dono escolheu o "sim". Evidência
+    anterior: Code finished on until/2026-12-12-0637, commits db3a892c (hook: last_line_question/_strip_marker
     in common/hooks/herdr-needs-you.py, tests, e2e --only cs2, docs), e3e9fca0 (live
     output), 423396ad (tests for 9 surviving perturbations), 838634b4 (spec ''Decided
     without asking'' + hooks.md: the literal ''?'' rule and the code-fence rule),
@@ -113,25 +122,6 @@ items:
     commits, which did not go through the supervisor''s build (it only runs after
     `done`), are in `until/2026-12-12-0637-travado-CS-2`; the run branch went back
     to ddf62358f6.'
-  route_kind: open-question
-  owner_question: 'Fecho com a regra simples, em que só conta pergunta se a última
-    linha termina em interrogação? Recomendo sim: cobre o uso normal.'
-  owner_summary:
-    pedido: Sessão que termina o turno com uma pergunta na última linha deve aparecer
-      como esperando por você no Herdr.
-    pronto: 'Funciona no aplicativo de verdade: a sessão aparece esperando por você,
-      com o texto da pergunta, e continua assim. Sem a mudança, aparece como concluída.'
-    impede: 'A revisão independente quer seu aceite dos limites: pergunta entre
-      parênteses ou aspas não é reconhecida, e endereço de internet terminado em
-      interrogação gera aviso falso.'
-    se_sim: o trabalho volta para a fila só para registrar seu aceite, repetir a
-      revisão e fechar
-    se_nao: este trabalho fica parado e nasce outro para reconhecer também esses
-      casos
-    item_se_nao:
-      titulo: Reconhecer pergunta entre parênteses ou aspas e ignorar endereço de
-        internet no aviso do Herdr
-      precisa_do_dono: false
   decisions:
   - texto: Só conta como pergunta a última linha que termina em interrogação; parênteses,
       aspas ou emoji depois dela fazem a sessão aparecer como concluída
