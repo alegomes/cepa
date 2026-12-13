@@ -931,8 +931,8 @@ def test_last_line_hostile(tmp):
 
 
 def test_last_line_limits(tmp):
-    """The written limits of the CS-2 rule (spec "Decided without asking", accepted by
-    the owner on 2026-12-13), one case each. They pin what the hook does today: a
+    """The written limits of the CS-2 rule (spec "Decided without asking", where
+    each entry says whether the owner confirmed it), one case each. They pin what the hook does today: a
     change that moves one of them has to change the spec entry in the same commit."""
     print("CS-2 limits: what the simple rule does and does not catch, as written")
     h = load_hook()
