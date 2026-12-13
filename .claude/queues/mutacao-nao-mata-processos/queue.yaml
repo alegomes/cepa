@@ -28,7 +28,12 @@ items:
     não há isolador. Caminho verificado em 2026-12-13 no macOS 27.2: `sandbox-exec`
     com `(deny signal)(allow signal (target same-sandbox))` deu negado para fora
     e permitido para o filho. Nunca testar com `kill -- -1` de verdade fora de contêiner:
-    usar sinal 0 ou um processo-isca.'
+    usar sinal 0 ou um processo-isca. Achado de 2026-12-13: o perfil precisa da
+    exceção `(allow process-exec (literal "/bin/ps") (with no-sandbox))`, porque
+    o macOS recusa dentro do sandbox programa com setuid root, como o `ps`; sem
+    ela tests/test_herdr_needs_you.py teve 47 falhas falsas, com ela deu 280 ok
+    e o sinal para fora continuou negado. Conferir outros programas com setuid que
+    os testes usem.'
   status: pending
   blocked_by: []
   human_pending: null
