@@ -1,16 +1,17 @@
-2026-12-13T18:46:27-0300  claude 2.1.346 (Claude Code)  tree 3c6f8bbe
+2026-12-13T20:29:48-0300  claude 2.1.346 (Claude Code)  tree f226c0e1
 == round cs2-hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-herdr-cs2-cs9/common
-   terminal: {"address":"t7w","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-9per6vxr","name":"cs-e2e-cs2-hook-49645","state":"live","turn":0}
+   terminal: {"address":"t84","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-rjby9ank","name":"cs-e2e-cs2-hook-45243","state":"live","turn":0}
    before the prompt: ('idle', 'claude-code', None, None)
-   +  1.17s ('working', 'claude-code', None, None)
-   +  3.84s ('blocked', 'claude-code', 'question', 'Topo essa regra?')
-   final at +19.0s: ('blocked', 'claude-code', 'question', 'Topo essa regra?')
+   +  0.81s ('working', 'claude-code', None, None)
+   +  2.88s ('done', 'claude-code', None, None)
+   +  3.12s ('blocked', 'claude-code', 'question', 'Topo essa regra?')
+   final at +18.3s: ('blocked', 'claude-code', 'question', 'Topo essa regra?')
 == round cs2-control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project
-   terminal: {"address":"t7x","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-_n9uorq2","name":"cs-e2e-cs2-control-49645","state":"live","turn":0}
+   terminal: {"address":"t85","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-lop24afj","name":"cs-e2e-cs2-control-45243","state":"live","turn":0}
    before the prompt: ('idle', 'claude-code', None, None)
-   +  0.80s ('working', 'claude-code', None, None)
-   +  3.05s ('done', 'claude-code', None, None)
-   final at +18.1s: ('done', 'claude-code', None, None)
+   +  1.10s ('working', 'claude-code', None, None)
+   +  2.88s ('done', 'claude-code', None, None)
+   final at +18.0s: ('done', 'claude-code', None, None)
 
 ok  cs2 hook round: blocked, app claude-code, msg is the expected question, held
 ok  cs2 control round: done, never blocked
