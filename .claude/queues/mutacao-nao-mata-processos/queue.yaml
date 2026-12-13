@@ -1,0 +1,71 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: fb-20261213-1 e fb-20261213-2; itens e ordem propostos pelo agente, criação da fila aprovada pelo dono em 2026-12-13
+# Escrito em: 2026-12-13
+
+schema_version: 2
+mode: single-track
+queue: mutacao-nao-mata-processos
+source: fb-20261213-1 e fb-20261213-2; itens e ordem propostos pelo agente, criação
+  da fila aprovada pelo dono em 2026-12-13
+items:
+- id: KP-1
+  title: 'A command run through the Cepa isolation wrapper cannot signal a process
+    outside it: a signal to an outside pid is refused and the outside process stays
+    alive, while the command still ends its own children'
+  why: 'Posição proposta pelo agente (em 2026-12-13 o dono aprovou criar a fila,
+    não a ordem): é a peça que os outros itens usam. Origem: fb-20261213-1 e fb-20261213-2
+    (duas quedas no mesmo dia, 00:34 e 14:40, por `kill -- -1` em código quebrado
+    de propósito). Superfície: cli. Teste vermelho: dentro do isolador, sinal 0
+    para um processo de fora volta negado e para um filho volta permitido; hoje
+    não há isolador. Caminho verificado em 2026-12-13 no macOS 27.2: `sandbox-exec`
+    com `(deny signal)(allow signal (target same-sandbox))` deu negado para fora
+    e permitido para o filho. Nunca testar com `kill -- -1` de verdade fora de contêiner:
+    usar sinal 0 ou um processo-isca.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: KP-2
+  title: Where isolation is not available, the wrapper refuses to run the command
+    and says why, instead of running it unprotected
+  why: 'Posição proposta pelo agente (em 2026-12-13 o dono aprovou criar a fila,
+    não a ordem): sem isto, uma máquina sem `sandbox-exec` volta ao risco em silêncio.
+    Superfície: cli. Teste vermelho: com o isolador ausente do PATH, o comando sai
+    com código diferente de zero, com o motivo, e o comando pedido não roda.'
+  status: pending
+  blocked_by:
+  - KP-1
+  human_pending: null
+- id: KP-3
+  title: The agents that break code on purpose (proof-reviewer, ui-proof-reviewer
+    and any other found) run every broken version through the wrapper
+  why: 'Posição proposta pelo agente (em 2026-12-13 o dono aprovou criar a fila,
+    não a ordem): as duas quedas vieram do build-hex:proof-reviewer, que isola arquivos
+    numa worktree e não isola processos. Superfície: cli. Teste vermelho: o texto
+    de cada agente que quebra código manda usar o isolador, com o comando literal;
+    hoje nenhum manda.'
+  status: pending
+  blocked_by:
+  - KP-1
+  - KP-2
+  human_pending: null
+- id: KP-4
+  title: A hook refuses a Bash call of those agents that runs a test in a throwaway
+    proof worktree without the wrapper
+  why: 'Posição proposta pelo agente (em 2026-12-13 o dono aprovou criar a fila,
+    não a ordem): depois do primeiro incidente o pedido ao subagente proibia em
+    prosa encerrar processos alheios, e a queda se repetiu às 14:40 (fb-20261213-2);
+    prosa não basta. Superfície: cli. Teste vermelho: a chamada sem o isolador é
+    recusada com o comando corrigido na mensagem; com o isolador passa; fora de
+    worktree de prova nada muda.'
+  status: pending
+  blocked_by:
+  - KP-3
+  human_pending: null
