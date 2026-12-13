@@ -1,27 +1,20 @@
 schema_version: 1
 card: pergunta-do-cepa-aparece-no-herdr-CS-2
 status: complete
-head: 423396ad
-audited_range: ddf62358..423396ad
-audited_at: 2026-12-12T00:00:00-03:00
+head: 6e1f9af15906101e02928508fcfa6eae332cf827
+audited_range: dbbfb865...6e1f9af1
+audited_at: 2026-12-13T00:00:00-03:00
 criteria:
   - id: AC1
-    text: "CS-2: um turno interativo cuja última linha termina em '?' deixa a sessão sob 'Needs you'. Teste vermelho: última mensagem com última linha não vazia 'Topo essa regra?' e sem seção 'Decisões'; `hc get` reporta state=blocked. Antes reportava done."
+    text: "CS-2: um turno interativo cuja última linha termina em '?' deixa a sessão sob 'Needs you'. Teste vermelho: última linha não vazia 'Topo essa regra?' sem seção 'Decisões'; hc get reporta state=blocked; antes reportava done."
     altitude: cli
-    surface: "sessão interativa real do Claude Code num terminal do app desktop do Herdr, lida com `herdr-core get <terminal> --json` (status.state/app/msg)."
+    surface: "sessão interativa real do Claude Code num terminal do app desktop do Herdr, lida via herdr-core get (status.state/app/msg)."
+    status: complete
     demonstrated_by:
-      test: "tests/e2e_herdr_needs_you.py --only cs2 (rodada viva, saída versionada em docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt) + tests/test_herdr_needs_you.py (lógica do hook com herdr-core falso)"
-      layer: "cli real: claude interativo em terminal do app Herdr, hook carregado de <tree>/common via --plugin-dir, --setting-sources project; rodada de controle idêntica sem --plugin-dir."
+      test: "docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt (rodada viva de tests/e2e_herdr_needs_you.py --only cs2) + tests/test_herdr_needs_you.py (hook com herdr-core falso)"
+      layer: "cli real: claude 2.1.346 interativo, hook carregado de common via --plugin-dir; controle idêntico sem plugin termina done"
       evidence: verified
       run: |
-        EU RODEI (auditor), em 423396ad (reauditoria; e3e9fca0..423396ad mudou só tests/test_herdr_needs_you.py, +13 linhas):
-          python3 tests/test_herdr_needs_you.py -> termina com "all ok" (168 linhas 'ok', nenhuma falha; contagem N>0). Inclui o bloco "CS-2: a last line that ends in ? leaves the session under Needs you": blocked/question/claude-code com a linha como msg, escrita só depois de ler done, negativos (? no meio, final sem pergunta, 'Nada pendente.', ? dentro de cerca de código aberta, mensagem terminando em cerca fechada) sem byte 7501 e sem chamar herdr-core, e linhas hostis em menos de 1 s. Novos em 423396ad (nove perturbações da regra da última linha): positivos S3 a S9 (espaço antes do fecho de ênfase, ênfase de fecho solta, 7 hashes e '#' sem espaço não são título, três '>' aninhados, '>' indentado, tab após '#') e negativos S1 (pergunta seguida de cerca aberta ou vazia) e S2 (cerca indentada abre cerca). Só endurecem a cobertura; não afrouxam asserção alguma (diff só acrescenta casos).
-        EU NÃO RODEI o e2e (proibido: abre terminais no app do dono). JULGADO PELA LEITURA da saída gravada em docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt, cabeçalho "tree db3a892c":
-          rodada hook:     before=idle; +1.07s working; +3.45s done; +3.68s ('blocked','claude-code','question','Topo essa regra?'); final em +18.8s idêntico (mantido ~15 s).
-          rodada controle: idle; +1.11s working; +3.48s done; final em +18.6s done; nunca blocked.
-          linhas finais: 'ok  cs2 hook round: blocked, app claude-code, msg is the expected question, held' e 'ok  cs2 control round: done, never blocked'.
-        Elo hook medido = hook auditado: `git diff --name-only db3a892c..HEAD` lista docs/proof/...CS-2.live.txt e tests/test_herdr_needs_you.py (nada em common/); common/ não mudou depois da rodada viva; tests/ mudou só em 423396ad, acrescentando casos ao teste unitário, sem tocar o e2e nem o hook. O e2e usa o texto 'Feito. Mudei a regra.' + 'Topo essa regra?' (sem seção Decisões), que é o teste vermelho declarado.
-    verdict: complete
+        EU RODEI: python3 tests/test_herdr_needs_you.py -> 280 linhas '  ok', termina com "all ok", exit 0 (2m40s), N>0. Blocos presentes: CS-2 (última linha com ?), CS-2 parsing, CS-2 hostile, CS-2 limits, e também CS-3, CS-4, CS-5 e os casos do item numerado de CS-1 (first_question, "Decisões e próximos passos"). As linhas com 'fail' na saída são nomes de casos (herdr-core failing), todos ok.
+        EU NÃO RODEI o e2e (proibido). Julgado pela leitura da saída gravada (tree 3c6f8bbe): rodada hook before=idle, +1.17s working, +3.84s ('blocked','claude-code','question','Topo essa regra?'), final +19.0s idêntico; controle termina done. git diff 3c6f8bbe HEAD -- common é vazio, ou seja, o hook provado vivo é byte a byte o do HEAD.
     gap: ""
-    notes: |
-      Ressalvas, nenhuma bloqueia: (a) a prova viva é execução registrada, não repetível por mim; o e2e é manual e fora de tests/run-all.sh por decisão declarada. (b) A rodada usa haiku e um prompt que força o texto exato. (c) A regra ficou um pouco mais larga que a spec literal: '?' seguido de ênfase Markdown de fechamento ('**Topo essa regra?**') conta, e a msg perde marcadores de lista/citação/título; última linha dentro de cerca de código não conta. São decisões do hook documentadas em docs/internals/hooks.md e cobertas por teste; não contradizem o critério nem a regra 'só a última linha não vazia'. (d) Os passos CS-3 a CS-9 são itens separados da fila; não são lacunas deste.

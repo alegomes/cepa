@@ -1,32 +1,28 @@
 schema_version: 2
 card: pergunta-do-cepa-aparece-no-herdr-CS-2
 verdict: needs-human
-reviewed_at: 2026-12-12T14:00:00-03:00
-base_commit: ddf62358
-head_commit: 838634b4   # third pass; second pass (needs-human) was at 423396ad; first (unproven, S1 to S9) at e3e9fca0
+reviewed_at: 2026-12-13T20:30:00-03:00
+base_commit: dbbfb865
+head_commit: bbf40b80   # sixth pass; pass 5 was at d4b8c992 (unproven: M1..M6), pass 4 at 6e1f9af1
 issue_type: Story
 scope:
   changed_classes:
     - { class: "common/hooks/herdr-needs-you.py (_strip_marker, last_line_question, first_question -> _numbered_question split)", module: "common-hooks", external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_herdr_needs_you.py (test_last_line, test_last_line_parsing, test_last_line_hostile)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_herdr_needs_you.py (test_last_line, test_last_line_parsing, test_last_line_hostile, test_last_line_limits)", module: "tests", external_observable: true, substituted_by_double: null }
     - { class: "tests/e2e_herdr_needs_you.py (live script, not part of the suite; not run by me)", module: "tests", external_observable: true, substituted_by_double: null }
     - { class: "docs/internals/hooks.md and docs/spec/pergunta-do-cepa-aparece-no-herdr.md (docs, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   notes: >
-    THIRD PASS. `git diff 423396ad..838634b4` = docs/internals/hooks.md (+4/-1) and
-    docs/spec/pergunta-do-cepa-aparece-no-herdr.md (+2); `git diff --quiet 423396ad 838634b4 -- common tests`
-    = identical (checked). All perturbation and live results below are CARRIED OVER from pass 2, not re-run.
-    The written rules were checked against the real hook by calling first_question (module loaded from the head
-    tree, inline scratch, nothing written): '(Topo?)', '"Topo?"', 'Topo? :)', '[Topo?](url)', '~~Topo?~~',
-    'Topo?<zero-width space>', fullwidth '？', 'Topo? <emoji>', 'Topo?<br>' -> None (Done);
-    'veja https://x.com/a?', a lone '?', '    Topo?', 'Nada pendente?' -> blocked; '**Topo?**' -> blocked with
-    msg 'Topo essa regra?'; a ``` fence, closed or left open -> None; a '~~~' fence -> blocked ('Topo?');
-    a 4-tick fence closed by a 3-tick line -> None (the doc says fence length is not looked at: consistent).
-    Every written rule matches what the hook does.
-    Pass-2 notes: Python repo, no Maven/Quarkus/PIT. The suite runs the REAL hook as a subprocess under a pty;
-    the only double is a fake herdr-core on PATH at the far boundary. Harness of pass 2 was detached worktrees
-    in /tmp, all removed. Not run: tests/run-all.sh, tests/e2e_herdr_needs_you.py. Primary tree touched only by
-    this file.
+    Python repo, no Maven/Quarkus/PIT. The suite runs the REAL hook as a subprocess under a pty; the only double is a fake
+    herdr-core on PATH at the far boundary. Every execution through sandbox-exec nokill2.sb; no perturbation touched pid,
+    process group, signal or setsid. Perturbations in a detached worktree /tmp/proof-herdr-cs2, removed at the end.
+    Verified: `git diff --quiet d4b8c992 bbf40b80 -- common` and `git diff --quiet 6e1f9af1 bbf40b80 -- common` are both true
+    (hook byte-identical to passes 4 and 5, and to the tree of the live round: `git diff --quiet 3c6f8bbe HEAD -- common`).
+    Changes since pass 5: +12 lines of tests (six endings that stay under Done, direct and through the hook), one spec
+    sentence (emoji and <br> added as examples to the first CS-2 entry) and 2 lines of hooks.md. Not run: tests/run-all.sh,
+    tests/e2e_herdr_needs_you.py.
+    CORRECTION to pass 5: my M5 (emoji) as written then removed the emoji but left the space before it, so the line ended in
+    'Topo? ' and was still rejected: that mutant was equivalent on the test input, not a real survivor. Redone below as M5b.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -36,42 +32,29 @@ levels:
     perturbation:
       status: pass
       results:
-        - "CARRIED OVER from pass 2 (hook and tests byte-identical at 838634b4): GREEN at head 423396ad: python3 tests/test_herdr_needs_you.py -> 168 'ok' check lines, last line 'all ok'."
-        - "CARRIED OVER: RED at base: ddf62358 hook + 423396ad tests -> '28 FAILED'. Includes the CS-2 core: 'last line: blocked/question/claude-code with the line as msg', 'written only after done was read', 'hostile last line: through the hook, one 7501 with a capped msg'."
-        - "CARRIED OVER: S1 (fence line no longer resets last) -> RED, 2 FAILED."
-        - "CARRIED OVER: S2 (lstrip dropped from the fence test) -> RED, 1 FAILED."
-        - "CARRIED OVER: S3 (rstrip(\"*_ \\t\") -> rstrip(\"*_\")) -> RED, 1 FAILED."
-        - "CARRIED OVER: S4 (min(closing, lead) -> closing) -> RED, 1 FAILED."
-        - "CARRIED OVER: S5 (heading max 6 -> 7 hashes) -> RED, 1 FAILED."
-        - "CARRIED OVER: S6 (space after # not required) -> RED, 1 FAILED."
-        - "CARRIED OVER: S7 (3 passes -> 2) -> RED, 1 FAILED."
-        - "CARRIED OVER: S8 (initial line.strip() dropped) -> RED, 1 FAILED."
-        - "CARRIED OVER: S9 (tab after # not accepted) -> RED, 1 FAILED."
-        - "CARRIED OVER from pass 1: the 24 RED perturbations and the argued-equivalent ones (Q11, Q25, Q26, Q27, Q32, Q33); the hook is byte-identical and the test diff only added cases."
+        - "GREEN at head bbf40b80: sandbox-exec -f nokill2.sb python3 tests/test_herdr_needs_you.py -> last line 'all ok'."
+        - "RERUN at bbf40b80 (test_last_line, test_last_line_parsing, test_last_line_hostile, test_last_line_limits, same wrapper): M1 '\"' after the ? ignored -> RED 3 FAILED; M2 ':)' ignored -> RED 3; M3 Markdown link ignored -> RED 3; M4 '~' ignored -> RED 3; M6 '<br>' ignored -> RED 3; M5 emoji (as written in pass 5) -> all ok (equivalent mutant, see notes); M5b emoji and the space before it ignored -> RED 3 ('limit: Topo? followed by an emoji stays under Done' + through the hook)."
+        - "CARRIED OVER (hook byte-identical to passes 4 and 5): GREEN at head; RED x19 (P1..P19: fence handling, marker strips, emphasis, ends-in-?, precedence, NFC, last-line fallback, msg); RED x5 on written limits (L1 '~~~' fence recognised, L2 fullwidth, L3 zero-width, L4 parentheses, L5 URL); pass 5 rerun of L6 lone '?' (2 FAILED), L7 4-space indented line (2), L8 'Nada pendente?' (4), all RED at d4b8c992 and the tests for them are unchanged since."
       live_evidence_reported_by_orchestrator: >
-        NOT run by me; read from docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt (claude 2.1.346, tree
-        db3a892c, same hook bytes as head). Real Claude Code in new Herdr terminals: with the hook, done +3.45 s,
-        then blocked/claude-code/question 'Topo essa regra?' at +3.68 s, still blocked at +18.8 s; control round
-        (no plugin) stays done. Valid for head because common/hooks/herdr-needs-you.py is unchanged.
+        NOT run by me; read from docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt (claude 2.1.346, tree 3c6f8bbe).
+        Real Claude Code in new Herdr terminals: hook round working at +1.17 s, then blocked/claude-code/question
+        'Topo essa regra?' at +3.84 s, still blocked at +19.0 s; control round (no plugin) stays done. Valid for head
+        because common/ is unchanged since that tree.
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "All changed behavior hunks of the hook were broken and turned the suite RED (carried over: 24 in pass 1 + S1..S9 in pass 2) or argued equivalent. No coverage tool wired."
+    run: "Every changed behavior hunk of the hook was broken (P1..P19, L1..L8, M1..M6) and turned the selected tests RED. No coverage tool wired. No survivor remains."
   l4_adversarial_input:
     status: findings
     reason: ""
     findings:
-      - "No hang or superlinear cost (carried from pass 1; hook unchanged): 14 hostile 60 000-char lines in the suite under 1 s; ESC ]7501 text in a last line ends up inside the base64 msg, never raw in the pty write."
-      - "A1 (now documented behaviour, was a finding): a visible question that does not END in a plain '?' shows as Done ('(Topo?)', quotes, ':)', link, '~~Topo?~~', zero-width, fullwidth, emoji, <br>). Written in spec 'Decided without asking' (838634b4) and docs/internals/hooks.md; verified against the hook."
-      - "A2 (now documented behaviour): a URL, a lone '?', 'Nada pendente?' or an indented line ending in '?' goes to Needs you. Written in the same spec entry; verified against the hook."
-      - "A3 (now documented behaviour): only three-backtick fences are recognised; a '~~~' fence leaves a '?' line raising the row; fence length ignored. Written in the second new spec entry and in hooks.md; verified against the hook."
-      - "RESIDUAL: the two spec entries and the hooks.md limits were written by the implementing agent and are marked 'not yet seen by the owner'. No test pins the limits of A1 to A3 (grep of tests/test_herdr_needs_you.py finds no case for a URL, '~~~', fullwidth, zero-width or '(Topo?)'), so a later change to the hook would alter them silently."
-      - "A4 precedence by design: a numbered item under 'Decisões e próximos passos' wins over a later last-line question (spec: CS-2 is 'no Decisões section'); documented and tested."
-    adversarial_log:
-      - "Pass 3: first_question called with 19 inputs (listed in scope.notes) against the head tree; scratch inline only, nothing written outside this file."
-  bugfix_regression_red_at_base:
-    status: n/a
-    run: "Story, not a Bug. Red at base (carried over): ddf62358 hook + 423396ad tests -> 28 FAILED."
-routing_reason: "NEEDS-HUMAN, kept. Since pass 2 only docs changed (code and tests byte-identical); perturbation (S1..S9 RED, 28 FAILED at base, green at head) and live round carry over. What changed: A1 to A3 are now written down and every written rule matches what first_question really does, so they are documented behaviour, no longer an undocumented gap. Why the verdict does not move: (1) L4 findings route to NEEDS-HUMAN by my rules and L4 never auto-decides; (2) the only evidence that the owner accepts these rules is text the implementing agent wrote itself, still marked 'not yet seen by the owner' (taking it as acceptance would be self-certification); (3) no test pins these limits. Suggested decision for the human (not a waiver): read the two new lines in docs/spec/pergunta-do-cepa-aparece-no-herdr.md; with no veto, mark them 'mantida'. Optionally add one test per limit so the documented behaviour cannot drift."
+      - "No hang or superlinear cost: 14 hostile 60 000-char last lines, each under 1 s, green at head."
+      - "OPEN OWNER ENTRY: the code-block entry in docs/spec/pergunta-do-cepa-aparece-no-herdr.md ('A last line inside a code block does not count (CS-2)...', three backticks only, '~~~' and fence length ignored) has no 'mantida'. The behavior is pinned (L1 RED); what is missing is the owner's acceptance."
+      - "UNSEEN SENTENCE: 'an emoji or <br> after the ? (more examples of the same literal rule)' was added to the first CS-2 entry, which carries 'mantida em 2026-12-13' from before that sentence. It states what the accepted literal rule already does (M5b, M6 RED pin it); noted, not counted as separate acceptance."
+      - "A4 by design: a numbered item under 'Decisões e próximos passos' wins over a later last-line question; pinned (P8 RED)."
+bugfix_regression_red_at_base:
+  status: n/a
+  run: "Story, not a Bug."
+routing_reason: "NEEDS-HUMAN. Code and tests: PROVEN in substance. Every perturbation of the changed hook (P1..P19, L1..L8, M1..M6/M5b) turns the CS-2 tests RED, the suite is green at head, the live round holds for unchanged common/, no double substitutes the changed class, no survivor remains. Owner acceptance: the code-block spec entry still has no 'mantida', so L4 stays at findings and by the routing rules and the guard that computes needs-human, never proven; I do not stretch it. Suggested decision for the human (not a waiver): ask the owner whether three-backtick-only fences (a '?' line inside a '~~~' fence raises the row) is accepted; with a yes, mark the entry 'mantida' and re-run this review, which would then return proven."
