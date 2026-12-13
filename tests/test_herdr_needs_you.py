@@ -930,6 +930,41 @@ def test_last_line_hostile(tmp):
               seqs[0].decode().split("msg=", 1)[1])) <= 200, repr(seqs)[:200])
 
 
+def test_last_line_limits(tmp):
+    """The written limits of the CS-2 rule (spec "Decided without asking", accepted by
+    the owner on 2026-12-13), one case each. They pin what the hook does today: a
+    change that moves one of them has to change the spec entry in the same commit."""
+    print("CS-2 limits: what the simple rule does and does not catch, as written")
+    h = load_hook()
+    fq = h.first_question
+    url = "veja https://example.com/a?"
+    check("limit: a last line that is a URL ending in ? raises the notice",
+          fq("Feito.\n\n" + url + "\n") == url, repr(fq("Feito.\n\n" + url + "\n")))
+    r = run_case(tmp, {"last_assistant_message": "Feito.\n\n" + url + "\n"},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("limit: the URL line goes through the hook as blocked with the URL as msg",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(url)}"), repr(seqs))
+    tilde = "~~~\nTopo essa regra?\n"
+    check("limit: a ? line left inside a ~~~ fence is not recognised as code and raises",
+          fq(tilde) == "Topo essa regra?", repr(fq(tilde)))
+    check("limit: a ? line inside a ``` fence does not (control for the ~~~ case)",
+          fq("```\nTopo essa regra?\n") is None)
+    for name, text in [
+        ("fullwidth ？", "Topo essa regra\uff1f\n"),
+        ("zero-width space after ?", "Topo essa regra?\u200b\n"),
+        ("zero-width joiner after ?", "Topo essa regra?\u200d\n"),
+        ("parentheses (Topo?)", "(Topo?)\n"),
+    ]:
+        check(f"limit: {name} stays under Done", fq("Feito.\n\n" + text) is None,
+              repr(fq("Feito.\n\n" + text)))
+        silent(f"limit through the hook, {name}",
+               run_case(tmp, {"last_assistant_message": "Feito.\n\n" + text},
+                        mode="done_after:0"))
+    check("limit control: the same words ending in a plain ? raise",
+          fq("Feito.\n\nTopo essa regra?\n") == "Topo essa regra?")
+
+
 def test_registered():
     print("plugin.json registers the hook")
     stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
@@ -948,7 +983,8 @@ if __name__ == "__main__":
                                 test_garbage, test_parsing, test_tty_walk,
                                 test_hc_failures, test_window, test_detached,
                                 test_hostile, test_cs4, test_cs5, test_last_line,
-                                test_last_line_parsing, test_last_line_hostile]):
+                                test_last_line_parsing, test_last_line_hostile,
+                                test_last_line_limits]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)
