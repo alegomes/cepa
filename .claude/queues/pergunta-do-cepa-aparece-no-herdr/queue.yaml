@@ -342,3 +342,20 @@ items:
     cwd: /Users/alegomes/coding/cepa
     branch: main
     started_at: '2026-12-13T23:02:42+00:00'
+- id: CS-10
+  title: An unanswered question stays under "Needs you" after the background shell
+    ends
+  why: 'item novo aprovado pelo dono no chat em 2026-12-14, ao fechar o CS-9 com
+    o limite conhecido; cumpre a decisão dele de 2026-12-11 de que o aviso fica
+    até ele responder · superfície onde se observa: cli · teste vermelho declarado:
+    a turn ends with the CS-1 message while a `run_in_background` shell is alive
+    (blocked, CS-9); when the shell ends Claude Code opens a turn by itself with
+    no question; after it ends, with no answer from the owner, `hc get` still reports
+    `state=blocked` with the same question. Today it reports `done`. (ainda não
+    priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by:
+  - CS-9
+  human_pending: null
+  evidence: null
+  sem_epic: true
