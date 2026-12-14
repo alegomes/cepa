@@ -1,27 +1,24 @@
 schema_version: 2
 card: run-termina-em-done-no-herdr-CS-2
 verdict: proven
-reviewed_at: 2026-12-14T16:40:00-03:00
+reviewed_at: 2026-12-14T18:00:00-03:00
 base_commit: 04b074c1
-head_commit: e6733993   # commits: 61523b05 (red tests), ae7ccdf0 (implementation), 30b2f087 (review fix + cases e, f), 455d39dd (one rule, run_waits_for_owner, cases g, dropped), e6733993 (test-only: closing session lands the run, row "1 task")
+head_commit: 1cfac1b6   # after e6733993 only tests/test_cepa_until.py changed in code (plus docs/proof and the spec)
 issue_type: Story
-previous_pass: "pass 1 at 30b2f087: UNPROVEN, 16 perturbations red and 12 survivor groups. pass 2 at 455d39dd: UNPROVEN, 26 perturbations red (Q1..Q9, R1..R8, C1..C5, P5) and 2 survivors, O1 (order of run_waits_for_owner vs open_closing_session) and Q10 (regex `task` vs `tasks`). pass 3 (this file) at e6733993 closes both."
+previous_pass: "pass 1 at 30b2f087: UNPROVEN (16 perturbations red, 12 survivor groups). pass 2 at 455d39dd: UNPROVEN (26 red, survivors O1 and Q10). pass 3 at e6733993: PROVEN, O1 and Q10 closed. pass 4 (this file) at 1cfac1b6: the supervisor's full build went red in tests/test_cepa_until.py (a test expected Done for a run whose branch waits to land); the fix is test-only and is re-proven here."
 scope:
   changed_classes:
     - { class: "common/bin/cepa-run owner_has_pending(review, owner_count, land_pending, not_closed)", module: "common-bin", external_observable: true, substituted_by_double: null }
     - { class: "common/bin/cepa-run run_waits_for_owner(state_path, review, deferred, outcomes)", module: "common-bin", external_observable: true, substituted_by_double: null }
-    - { class: "common/bin/cepa-run _main commit_records() tail: the call to run_waits_for_owner, positioned after open_closing_session", module: "common-bin", external_observable: true, substituted_by_double: null }
     - { class: "common/bin/cepa-run herdr_release() branch `elif done and _hc_waiting_owner`", module: "common-bin", external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_until_done_hold.py (adds test_a_run_the_closing_session_landed_ends_in_done, the `closing=` parameter of Run, the row `0 decisions and 1 task.`)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_until.py (hc_scenario gains auto_land/commits; test_hc_terminal_gets_one_working_status... runs with auto_land=True; new test_hc_terminal_run_left_waiting_to_land_reports_needs_you_not_done)", module: "tests", external_observable: true, substituted_by_double: null }
   base_commit_resolved: true
   notes: >
-    Python repo, no Maven/Quarkus/PIT. Real-process cases run the real common/bin/cepa-run on a pty with a fake `claude` (far boundary
-    only; in the new case the fake, as the closing session, runs the real `cepa-run land <queue>/<run> --yes`). Nothing the card
-    changed is doubled. `git diff --quiet 455d39dd e6733993 -- common` returned 0: production code is untouched since pass 2, so every
-    pass-2 result against common/bin/cepa-run (Q1..Q9, R1..R8, C1..C5, P5, and the pass-1 carry-overs for herdr_release) carries over.
-    One throwaway worktree /tmp/proof-needs-you3 (detached at e6733993); only common/bin/cepa-run was perturbed there, restored with
-    `git checkout` after each run, one run at a time, foreground; the worktree was removed at the end. Not run: tests/run-all.sh, any
-    other test file.
+    Python repo, no Maven/PIT. Real common/bin/cepa-run runs on a pty with a fake `claude` (far boundary only); nothing the card
+    changed is doubled. `git diff --quiet e6733993 HEAD -- common` returned 0 (PROD_UNTOUCHED): production is byte-identical to
+    pass 3, so every pass 1-3 perturbation against common/bin/cepa-run carries over. One throwaway detached worktree
+    /tmp/proof-cs2-4 at 1cfac1b6 (removed at the end); only common/bin/cepa-run was perturbed, restored with git checkout after each
+    run; one test function per run, called by import, foreground. Not run: tests/run-all.sh, the full test_cepa_until.py.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -31,27 +28,27 @@ levels:
     perturbation:
       status: pass
       results:
-        - "CONTROL at e6733993: `python3 tests/test_cepa_until_done_hold.py` ends `all ok` (98 s)."
-        - "KILLED O1 (run_waits_for_owner moved BEFORE open_closing_session): 2 FAILED in test_a_run_the_closing_session_landed_ends_in_done: last 7501 `state=blocked:kind=question...` instead of `state=done`, title `q: finished, waiting for you` instead of `q: finished`. In pass 2 the same break left the file green."
-        - "KILLED Q10 (regex `(\\d+)\\s+task` -> `(\\d+)\\s+tasks`): 1 FAILED, `owner_has_pending, análise conta uma tarefa só: True  False` (the new row `0 decisions and 1 task.`)."
-        - "NON-VACUITY of the new case: with the closing session doing nothing (LANDS replaced by `pass`) the case fails 4 checks, among them `o estado da run diz aterrissado` (the state file has no `aterrissado`) and the 7501 / title checks (`blocked`, `q: finished, waiting for you`). The `aterrissado` check is on the run's own *.estado.json, and the 7501 check compares the whole status string to `state=done:...`, so a `blocked` status fails it."
-        - "CARRY-OVER (production untouched since 455d39dd): Q1..Q9, R1..R8, C1..C5, P5 red as recorded in pass 2; P1..P4, P6, P7, P29, P30 for herdr_release red as recorded in pass 1; red-at-base of cases a-d (pass 1)."
-        - "NO WEAKENING: `git diff 455d39dd e6733993 -- tests` has only additions (the `closing=` parameter, the LANDS constant, the new case, one table row); no existing assertion removed or loosened."
+        - "CONTROL (point 4), unperturbed at 1cfac1b6: test_hc_terminal_gets_one_working_status_per_item_and_a_done_at_the_end -> 6 checks ok, N_FAILURES 0; test_hc_terminal_run_left_waiting_to_land_reports_needs_you_not_done -> 6 checks ok, N_FAILURES 0."
+        - "KILLED (point 2) run_waits_for_owner made to `return True` at its top: test_hc_terminal_gets_one_working_status... -> N_FAILURES 2 (`o titulo termina em fila: finished` got `fila: finished, waiting for you`; `a ultima sequencia 7501 e o done` got `state=blocked:kind=question`)."
+        - "KILLED (point 3a) land-pending reason alone dropped (`bool(pending_action(state))` replaced by `False` in the owner_has_pending call): test_hc_terminal_run_left_waiting... -> N_FAILURES 4 (state=done instead of blocked; title `fila: finished`; `nenhum done` fails). The test pins its claimed reason: the two items are delivered, no question, no review, nothing not closed, so only land-pending can make it wait."
+        - "KILLED (point 3b) base production (git checkout 04b074c1 -- common): the same test -> N_FAILURES 4, red against base."
+        - "NO WEAKENING (point 1): `git diff 04b074c1 HEAD -- tests/test_cepa_until.py` shows no removed or loosened assertion. Removed lines are only the hc_scenario signature, its docstring tail, the old fake_claude call (now body + same marca line) and the `hc_scenario(tmp)` call (now with auto_land=True). Every check(...) of the existing test is unchanged; one test and helper parameters were added."
+        - "CARRY-OVER (production untouched since e6733993): Q1..Q10, R1..R8, C1..C5, P1..P7, P29, P30, O1 red as recorded in passes 1-3."
       survivors: []
       equivalent_mutants: []
       conditions_without_covering_check:
-        - "red-at-base of cases g, `only item dropped ends in Done` and the new landed-by-closing-session case was not run (unlike a-d); the new case is guarded by O1 going red instead"
+        - "The auto_land variant of the existing test passes `--verify true` instead of `--no-verify` and relies on a real bare origin; that setup itself was not perturbed. It is guarded by the test going red when the run wrongly reports waiting (point 2)."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "Every changed behavior line was broken on purpose and turned a check red (Q1..Q10, R1..R8, C1..C5, P5, O1); O1 and Q10, the two uncovered in pass 2, now go red at e6733993 (python3 tests/test_cepa_until_done_hold.py: 2 and 1 failure(s))."
+    run: "Changed behavior lines in common/bin/cepa-run were broken in passes 1-3 and again here (run_waits_for_owner -> True: 2 red; land_pending -> False: 4 red; base common: 4 red); production unchanged since e6733993."
   l4_adversarial_input:
     status: n/a
-    reason: "The change decides the Herdr status at the end of a run from the run's own state files and the analysis sentence; it opens no external input surface (no HTTP, no parsing of data from outside), and the changed module is the CLI script, not an input-bearing HTTP module."
+    reason: "The change decides the Herdr status at the end of a run from the run's own state files; this pass changes only a test file. No external input surface (no HTTP, no parsing of outside data), and the changed module is the CLI script, not an input-bearing HTTP module."
     findings: []
 bugfix_regression_red_at_base:
   status: n/a
-  run: "Story, not a Bug. Red at base for cases a-d carried over from pass 1."
-routing_reason: "PROVEN. The two pass-2 survivors are closed by the test-only commit e6733993: O1 (state read after the closing session lands the run) now turns the new real-process case red, and Q10 (singular `1 task`) turns the new table row red. Production code is byte-identical to pass 2, the control is `all ok`, the new case is not vacuous, and no existing assertion was weakened."
+  run: "Story, not a Bug. Red at base shown for the waiting test (point 3b) and for cases a-d in pass 1."
+routing_reason: "PROVEN. Commit 1cfac1b6 touches only tests/test_cepa_until.py; production is byte-identical to pass 3. No assertion was weakened versus base. Both Herdr tests are green unperturbed, the Done test goes red when the rule wrongly says waiting, and the waiting test goes red both when the land-pending reason alone is dropped and against base production."
