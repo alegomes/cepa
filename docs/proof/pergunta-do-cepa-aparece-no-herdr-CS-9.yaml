@@ -1,9 +1,9 @@
 schema_version: 2
 card: pergunta-do-cepa-aparece-no-herdr-CS-9
-verdict: needs-human
-reviewed_at: 2026-12-14T10:30:00-03:00
+verdict: proven
+reviewed_at: 2026-12-14T12:00:00-03:00
 base_commit: 34ccedd5
-head_commit: b20a4c51   # second pass; pass 1 was at 4c2ab633 (needs-human: owner's word on three entries); implementation commit f226c0e1
+head_commit: adc87c20   # third pass; pass 2 was at b20a4c51 (needs-human: heading entry + two heading survivors), pass 1 at 4c2ab633; implementation commit f226c0e1
 issue_type: Story
 scope:
   changed_classes:
@@ -16,11 +16,13 @@ scope:
   notes: >
     Python repo, no Maven/Quarkus/PIT. Real hook as a subprocess under a pty; the only doubles are the fake herdr-core at the far
     boundary and, in the watch_direct cases, a stand-in for subprocess.run answering `herdr-core get` (same boundary). Every execution
-    through sandbox-exec nokill2.sb; no perturbation touched pid, process group, signal or setsid. Throwaway worktrees
-    /tmp/proof-herdr-b20 and /tmp/proof-herdr-b20b, removed at the end. Only docs/proof written in the card's tree.
-    CARRY-OVER CHECK: `git diff -U0 f226c0e1 HEAD -- common` has hunks only in the module docstring, DECISIONS (line 113) and the
-    _numbered_question docstring: state_of (line 362) and watch (line 375) are byte-identical to the proven pass 1. So the 14 perturbations of
-    pass 1 carry over; four were rerun at head (below). Not run: tests/run-all.sh, tests/e2e_herdr_needs_you.py.
+    through sandbox-exec nokill2.sb; no perturbation touched pid, process group, signal or setsid. Throwaway worktree /tmp/proof-herdr-ad,
+    removed at the end. Only docs/proof written in the card's tree.
+    CARRY-OVER CHECK: `git diff --quiet b20a4c51 adc87c20 -- common` is true; since f226c0e1 the hook differs only in the module
+    docstring, DECISIONS and the _numbered_question docstring, so state_of and watch are byte-identical to the proven pass 1. The 14
+    perturbations of pass 1 carry over; several were rerun at head. The superseded case of test_cs9 changed (then:12 / second Stop at 0.8 s
+    became then:8 / 0.5 s, because its control needed 13 polls inside the 5 s window and failed once under load); re-perturbed below.
+    Not run: tests/run-all.sh, tests/e2e_herdr_needs_you.py.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -30,32 +32,28 @@ levels:
     perturbation:
       status: pass
       results:
-        - "GREEN at head b20a4c51: sandbox-exec -f nokill2.sb python3 tests/test_herdr_needs_you.py -> last line 'all ok' (whole suite, test_cs9 and test_report_heading included)."
-        - "RERUN at head (sandbox-exec ... sel3.py test_cs9): S1 `state in (done, SHELL_RUNNING)` -> `state == done` (feature reverted): RED 12 FAILED. S12 SHELL_RUNNING = 'working' (a plain working counts as the shell; the CS-4 interaction): RED 31 FAILED. S11 second supersede check only for `done`: RED 1 FAILED ('a token that changes AFTER reading the shell'). Case-insensitive match (.lower()): RED 2 FAILED."
-        - "CARRIED OVER (state_of and watch byte-identical to f226c0e1): S2 drop state==working RED 4; S4 no rstrip RED 4; S5 rstrip(' ') RED 2; S6 `in` instead of endswith RED 5; S8 endswith('running') RED 2; S9 endswith(' still running') RED 1; S13 loop-top supersede check off RED 4 (test_cs9+test_cs4); S14 watcher started without a question RED 4; last_line_question off (CS-2 question wins over the shell) RED 1."
-        - "EQUIVALENT (verified at pass 1, code unchanged): removing `isinstance(msg, str)` leaves test_cs9 'all ok'; with a non-text msg `msg.rstrip` raises AttributeError, caught by watch's `except Exception: state = None`, which keeps polling exactly like `working`; the author's claim holds. Also equivalent by reading: `msg.strip()` for `rstrip()`, dropping `or {}`."
+        - "GREEN at head adc87c20: sandbox-exec -f nokill2.sb python3 tests/test_herdr_needs_you.py -> last line 'all ok' (whole suite, test_cs9 with the relaxed timing and test_report_heading included)."
+        - "RERUN at head (sandbox-exec ... sel4.py test_cs9, test_cs4): S1 `state in (done, SHELL_RUNNING)` -> `state == done` (feature reverted): RED 12 FAILED. First supersede check (loop top) off: RED 4 FAILED (test_cs9: 'the older watcher stopped polling before the shell was reported' and the direct 'token changes AFTER reading the shell'; test_cs4: 'queued answer' and 'direct'), so the relaxed timing still kills it. Second supersede check (after the read) applied only to `done`: RED 1 FAILED ('a token that changes AFTER reading the shell')."
+        - "RERUN at head, the two DECISIONS survivors of pass 2 (test_report_heading, test_parsing, test_no_question; control 'all ok' first): S-A `[ \\t]*` before the colon removed -> RED 1 FAILED (\"heading '### Decisions and next steps \\t:'\"); S-B `\\s*` -> `\\s+` after the hashes -> RED 1 FAILED (\"heading '###Decisions and next steps'\"). Closed."
+        - "CARRIED OVER (state_of and watch byte-identical to f226c0e1; rerun at b20a4c51 for S12 and case): S12 SHELL_RUNNING = 'working' RED 31; case-insensitive match RED 2; S2 drop state==working RED 4; S4 no rstrip RED 4; S5 rstrip(' ') RED 2; S6 `in` instead of endswith RED 5; S8 endswith('running') RED 2; S9 endswith(' still running') RED 1; S14 watcher started without a question RED 4; last_line_question off RED 1."
+        - "EQUIVALENT (verified at pass 1, code unchanged): removing `isinstance(msg, str)` leaves test_cs9 'all ok'; with a non-text msg `msg.rstrip` raises AttributeError, caught by watch's `except Exception: state = None`, which keeps polling exactly like `working`; the author's claim holds. Also equivalent by reading: `msg.strip()` for `rstrip()`, dropping `or {}`, and trailing blanks after the heading (DECISIONS.match(line.rstrip()))."
         - "Written limits all pinned (spec and hooks.md): 'N shells still running' counts; STILL RUNNING / Still running / 'still running.' / 'still  running' / 'still running tests' / words in the middle / missing, null, empty, blank, non-text msg / any state other than working do not; trailing blank, newline, tab ignored; last-line question wins; no question + shell alive writes nothing and never calls herdr-core; supersede after the read on both reads; plain working writes nothing."
       live_evidence_reported_by_orchestrator: >
         NOT run by me. (1) docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-9.live.txt (claude 2.1.346, tree f226c0e1): hook round blocked at +6.14 s with the shell alive, held 24.0 s;
-        control and no-question rounds stay working '1 shell still running'. Valid at head: state_of and watch unchanged. (2) Reported 2026-12-13/14 by the orchestrator: second turn opened while turn 1's
-        shell is alive: working msg '1 shell still running' -> second prompt at +10.34 s -> working msg None at +10.61 s -> done +11.81 s -> blocked with turn 2's own question +11.98 s; with a
-        turn 2 without a question the row ended in done, never blocked. So Claude Code clears the old msg when the new turn starts: the scene I flagged as unmeasured at pass 1 is measured, and the
-        assumption it rested on is confirmed (evidence not reproduced by me; this level's technique stays perturbation).
+        control and no-question rounds stay working '1 shell still running'. Valid at head: state_of and watch unchanged. (2) Reported by the orchestrator on 2026-12-13: second turn opened while turn 1's
+        shell is alive: working msg '1 shell still running' -> second prompt at +10.34 s -> working msg None at +10.61 s -> done +11.81 s -> blocked with turn 2's own question +11.98 s; a turn 2
+        without a question ended in done, never blocked. So Claude Code clears the old msg when the new turn starts (evidence not reproduced by me; this level's technique stays perturbation).
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "Every changed behavior line of CS-9 (state_of branch, SHELL_RUNNING, watch condition and the supersede checks it relies on) was broken (S1..S14, CS-2 disable; S1, S11, S12 and case rerun at head) and turned test_cs9/test_cs4 RED; the one equivalent mutant is verified. No coverage tool wired."
+    run: "Every changed behavior line of CS-9 (state_of branch, SHELL_RUNNING, watch condition and the supersede checks it relies on) and of DECISIONS was broken and turned the selected tests RED (S1..S14, supersede checks rerun at head, S-A, S-B); the one equivalent mutant is verified. No coverage tool wired."
   l4_adversarial_input:
-    status: findings
+    status: clean
     reason: ""
-    findings:
-      - "OWNER ACCEPTANCE OF CS-9: (b) shell recognised only by msg ending exactly in 'still running' = mantida 2026-12-14; (c) follow-up turn after the shell ends not covered, CS-10 covers it = mantida 2026-12-14. THIRD ENTRY ('a question that is a last line ending in ? wins over the shell the same way; a turn with no question and a shell alive is left working') carries NO 'mantida', only a note that the owner's closed answer of 2026-12-11 ('when a turn ends with a question but a background shell is still running, does the question win? Yes') covers it. My judgement: SUFFICIENT for the first half (the owner's own definition of a question on the same date includes 'a last line ending in ?', and the answer was given for any question) and for the second half (no question means the hook does nothing, which is CS-3's accepted rule). I counted it as covered, not as an open entry; the owner can still mark it mantida."
-      - "SECOND TURN WITH THE FIRST TURN'S SHELL ALIVE (flagged at pass 1): RESOLVED by the live measurement reported above; no code line depends on it. No test in the suite covers it (it is a Claude Code behavior), noted, not gating."
-      - "SHARED CHANGE, NOT CS-9'S: the spec entry about the two decisions headings (8a91b0d2) has NO 'mantida'; it decides which question the CS-9 watcher raises. HEADING PERTURBATIONS (DECISIONS regex, test_report_heading + test_parsing + test_no_question): English alternative removed RED 3; Portuguese removed RED 5; end anchor removed RED 3; case flag removed RED 8; colon removed RED 1; 9 hostile heading shapes of 60 000 chars each under 0.02 s, no backtracking. TWO SURVIVORS on the changed regex line (tokens that pre-date the fix): (S-A) `[ \\t]*` before the colon removed -> all ok (the only test with blanks before a colon, test_hostile line 549, is vacuous: the heading does not match and the last-line fallback yields the same msg; trailing blanks AFTER the heading are an equivalent mutant because DECISIONS.match(line.rstrip())); (S-B) `\\s*` after the hashes -> `\\s+` -> all ok. Neither is a written rule; neither is a CS-9 line."
-      - "Hostile msg from herdr-core not exercised beyond the suite's own cases; state_of runs under a 3 s subprocess timeout and rstrip/endswith are linear."
+    findings: []
 bugfix_regression_red_at_base:
   status: n/a
   run: "Story, not a Bug. (The whole feature reverted, S1, is RED: 12 FAILED.)"
-routing_reason: "NEEDS-HUMAN. (a) Code and tests of CS-9: PROVEN. state_of and watch are byte-identical to pass 1; suite green at head; four perturbations rerun RED at head; the author's equivalent mutant is verified equivalent; no survivor in CS-9's lines. (b) Owner acceptance of CS-9: both asked entries mantida 2026-12-14; the unasked last-line entry judged covered by the owner's 2026-12-11 answer. What stops PROVEN: the hook at head also carries the English-heading fix (8a91b0d2), whose spec entry has no 'mantida' and whose regex line has two survivors (blank before the colon, `\\s*` vs `\\s+`); it picks the question CS-9 raises. Suggested decision for the human (not a waiver): accept the heading entry ('sim') and ask for two assertions, then re-run; both CS-9 and CS-2 would return proven. If the human decides the heading is CS-1's alone, CS-9 is proven as it stands."
+routing_reason: "PROVEN. Code and tests: suite green at head; state_of and watch byte-identical to the proven code; feature reverted, both supersede checks and both heading survivors rerun RED at head; the author's equivalent mutant (type check on msg) verified equivalent; no survivor. Owner acceptance: the shell-recognition entry and the follow-up-turn entry (CS-10 covers it) are 'mantida' 2026-12-14; the two-headings entry was confirmed by the owner on 2026-12-14. RESIDUAL, judged not blocking and stated so it is visible: the entry 'a last-line question wins over the shell too; a turn with no question and a shell alive is left working' still carries no 'mantida' and relies on a note that the owner's closed answer of 2026-12-11 ('does the question win? Yes') covers it; I judged that sufficient (the owner's definition of a question that day includes a last line ending in '?', and no question means the hook does nothing, CS-3's accepted rule). The second turn with the first turn's shell alive is measured live as reported by the orchestrator. Not run by me: tests/run-all.sh, tests/e2e_herdr_needs_you.py and the live rounds, which I read as reported."
