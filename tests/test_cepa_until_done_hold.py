@@ -42,6 +42,30 @@ SEQ_TITLE = re.compile(r"\033\]2;([^\033]*)\033\\")
 SUMMARY = "Stuck: 0 item(s)"
 
 
+HOLD_LINE = "Press Enter to close; the Herdr panel keeps this run until then."
+ANSI = re.compile(r"\033\][^\033\007]*(?:\033\\|\007)|\033\[[0-?]*[ -/]*[@-~]")
+
+
+def visible_lines(out):
+    """What the owner sees: the output without OSC/CSI sequences, as non-empty lines."""
+    text = ANSI.sub("", out).replace("\r\n", "\n").replace("\r", "\n")
+    return [ln for ln in text.split("\n") if ln.strip()]
+
+
+def check_hold_line(label, r):
+    """CS-3: the last visible line before the wait is the hold line, shown once."""
+    lines = visible_lines(r.out)
+    check(f"{label}: a última linha visível antes da espera é a linha da espera",
+          bool(lines) and lines[-1] == HOLD_LINE, repr(lines[-2:]))
+    check(f"{label}: a linha da espera aparece uma só vez", lines.count(HOLD_LINE) == 1,
+          str(lines.count(HOLD_LINE)))
+
+
+def check_no_hold_line(label, text):
+    check(f"{label}: a linha da espera não aparece", HOLD_LINE not in text,
+          repr(text[-300:]))
+
+
 def b64(text):
     return base64.b64encode(text.encode()).decode()
 
@@ -210,6 +234,7 @@ def test_a_run_with_nothing_for_the_owner_holds_until_enter():
                   repr(status))
             check("o último título (OSC 2) é `q: finished`", title == "q: finished",
                   repr(title))
+            check_hold_line("espera após o resumo", r)
             if not alive:
                 check("Enter: nada a testar, o processo já saiu", False)
             else:
@@ -243,12 +268,28 @@ def test_end_of_input_ends_the_hold_with_the_runs_code():
             r.close()
 
 
+def test_an_enter_pressed_as_soon_as_the_line_shows_ends_the_hold():
+    """The line is printed after the input was flushed, so an Enter sent in reply to it
+    at once is read, not discarded."""
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp)
+        try:
+            shown = r.until(HOLD_LINE + "\n") or r.until(HOLD_LINE + "\r\n")
+            check("Enter imediato: a linha da espera apareceu", shown, repr(r.out[-400:]))
+            os.write(r.master, b"\n")
+            code = r.wait_exit(3)
+            check("Enter imediato: sai com código 0", code == 0, str(code))
+        finally:
+            r.close()
+
+
 def test_no_hold_when_stdin_is_not_a_terminal():
     with tempfile.TemporaryDirectory() as tmp:
         r = Run(tmp, stdin="devnull")
         try:
             code = r.wait_exit(90)
             check("stdin que não é terminal: sai sozinho com 0", code == 0, str(code))
+            check_no_hold_line("stdin que não é terminal", r.out)
         finally:
             r.close()
 
@@ -259,6 +300,7 @@ def test_no_hold_without_hc_terminal_id():
         try:
             code = r.wait_exit(90)
             check("sem HC_TERMINAL_ID: sai sozinho com 0", code == 0, str(code))
+            check_no_hold_line("sem HC_TERMINAL_ID", r.out)
         finally:
             r.close()
 
@@ -269,6 +311,7 @@ def test_no_hold_when_hc_terminal_id_is_set_and_empty():
         try:
             code = r.wait_exit(90)
             check("HC_TERMINAL_ID vazio: sai sozinho com 0", code == 0, str(code))
+            check_no_hold_line("HC_TERMINAL_ID vazio", r.out)
         finally:
             r.close()
 
@@ -282,6 +325,7 @@ def test_no_hold_when_stdin_is_an_open_pipe():
         try:
             code = r.wait_exit(90)
             check("stdin num pipe aberto e mudo: sai sozinho com 0", code == 0, str(code))
+            check_no_hold_line("stdin num pipe aberto e mudo", r.out)
         finally:
             r.close()
 
@@ -297,6 +341,8 @@ def test_no_hold_when_stdout_is_not_a_terminal():
                   code == 0, str(code))
             check("...e a run chegou ao fim (o resumo está no arquivo)",
                   SUMMARY in r.file_path.read_text(errors="replace"))
+            check_no_hold_line("stdout num arquivo", r.file_path.read_text(errors="replace")
+                               + r.out)
         finally:
             r.close()
 
@@ -312,6 +358,7 @@ def test_no_hold_when_the_launch_ends_before_the_run_arms():
                   repr(r.out[-400:]))
             check("...sem nenhum `done` escrito", "state=done" not in r.out,
                   repr(r.out[-400:]))
+            check_no_hold_line("largada sem run", r.out)
         finally:
             r.close()
 
@@ -405,6 +452,7 @@ def test_a_run_stopped_by_a_signal_mid_item_does_not_hold():
                 status, _ = last_ones(r.out)
                 check(f"{name} no meio do item: a última 7501 é a de sempre",
                       status == last, repr(status))
+                check_no_hold_line(f"{name} no meio do item", r.out)
             finally:
                 r.close()
 
@@ -537,6 +585,7 @@ def _needs_you(label, answer_later=False, **kw):
                              f"{b64(command)}"), repr((status, command)))
             check(f"{label}: o último título é `q: finished, waiting for you`",
                   title == "q: finished, waiting for you", repr(title))
+            check_hold_line(label, r)
         finally:
             r.close()
 
