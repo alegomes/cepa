@@ -1,28 +1,28 @@
 schema_version: 2
 card: pergunta-do-cepa-aparece-no-herdr-CS-2
 verdict: needs-human
-reviewed_at: 2026-12-13T20:30:00-03:00
+reviewed_at: 2026-12-14T10:30:00-03:00
 base_commit: dbbfb865
-head_commit: bbf40b80   # sixth pass; pass 5 was at d4b8c992 (unproven: M1..M6), pass 4 at 6e1f9af1
+head_commit: b20a4c51   # seventh pass; pass 6 was at bbf40b80 (needs-human: fence entry); earlier passes at d4b8c992, 6e1f9af1
 issue_type: Story
 scope:
   changed_classes:
     - { class: "common/hooks/herdr-needs-you.py (_strip_marker, last_line_question, first_question -> _numbered_question split)", module: "common-hooks", external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_herdr_needs_you.py (test_last_line, test_last_line_parsing, test_last_line_hostile, test_last_line_limits)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "common/hooks/herdr-needs-you.py DECISIONS (8a91b0d2: English heading; shared with CS-1, decides which question wins in first_question)", module: "common-hooks", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_herdr_needs_you.py (test_last_line, test_last_line_parsing, test_last_line_hostile, test_last_line_limits; test_report_heading is CS-1's)", module: "tests", external_observable: true, substituted_by_double: null }
     - { class: "tests/e2e_herdr_needs_you.py (live script, not part of the suite; not run by me)", module: "tests", external_observable: true, substituted_by_double: null }
     - { class: "docs/internals/hooks.md and docs/spec/pergunta-do-cepa-aparece-no-herdr.md (docs, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   notes: >
     Python repo, no Maven/Quarkus/PIT. The suite runs the REAL hook as a subprocess under a pty; the only double is a fake
-    herdr-core on PATH at the far boundary. Every execution through sandbox-exec nokill2.sb; no perturbation touched pid,
-    process group, signal or setsid. Perturbations in a detached worktree /tmp/proof-herdr-cs2, removed at the end.
-    Verified: `git diff --quiet d4b8c992 bbf40b80 -- common` and `git diff --quiet 6e1f9af1 bbf40b80 -- common` are both true
-    (hook byte-identical to passes 4 and 5, and to the tree of the live round: `git diff --quiet 3c6f8bbe HEAD -- common`).
-    Changes since pass 5: +12 lines of tests (six endings that stay under Done, direct and through the hook), one spec
-    sentence (emoji and <br> added as examples to the first CS-2 entry) and 2 lines of hooks.md. Not run: tests/run-all.sh,
-    tests/e2e_herdr_needs_you.py.
-    CORRECTION to pass 5: my M5 (emoji) as written then removed the emoji but left the space before it, so the line ended in
-    'Topo? ' and was still rejected: that mutant was equivalent on the test input, not a real survivor. Redone below as M5b.
+    herdr-core at the far boundary. Every execution through sandbox-exec nokill2.sb; no perturbation touched pid, process group,
+    signal or setsid. Throwaway worktrees /tmp/proof-herdr-b20 and /tmp/proof-herdr-b20b, removed at the end. Only docs/proof
+    written in the card's tree.
+    CARRY-OVER CHECK: `git diff -U0 bbf40b80 HEAD -- common` has no hunk in _strip_marker (line 167) or last_line_question
+    (line 187): both are byte-identical to pass 6. Since then the hook changed in: module docstring, DECISIONS (8a91b0d2),
+    _numbered_question docstring, and state_of/watch (CS-9, f226c0e1). So the P1..P19, L1..L8, M1..M6 results of passes 4-6 carry over for the
+    two functions; a sample was rerun at head (below). watch() is NOT identical to pass 6: CS-9 added the shell read to it, which
+    does not touch the CS-2 parsing, and the full suite at head is green.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -32,29 +32,29 @@ levels:
     perturbation:
       status: pass
       results:
-        - "GREEN at head bbf40b80: sandbox-exec -f nokill2.sb python3 tests/test_herdr_needs_you.py -> last line 'all ok'."
-        - "RERUN at bbf40b80 (test_last_line, test_last_line_parsing, test_last_line_hostile, test_last_line_limits, same wrapper): M1 '\"' after the ? ignored -> RED 3 FAILED; M2 ':)' ignored -> RED 3; M3 Markdown link ignored -> RED 3; M4 '~' ignored -> RED 3; M6 '<br>' ignored -> RED 3; M5 emoji (as written in pass 5) -> all ok (equivalent mutant, see notes); M5b emoji and the space before it ignored -> RED 3 ('limit: Topo? followed by an emoji stays under Done' + through the hook)."
-        - "CARRIED OVER (hook byte-identical to passes 4 and 5): GREEN at head; RED x19 (P1..P19: fence handling, marker strips, emphasis, ends-in-?, precedence, NFC, last-line fallback, msg); RED x5 on written limits (L1 '~~~' fence recognised, L2 fullwidth, L3 zero-width, L4 parentheses, L5 URL); pass 5 rerun of L6 lone '?' (2 FAILED), L7 4-space indented line (2), L8 'Nada pendente?' (4), all RED at d4b8c992 and the tests for them are unchanged since."
+        - "GREEN at head b20a4c51: sandbox-exec -f nokill2.sb python3 tests/test_herdr_needs_you.py -> last line 'all ok' (the whole suite, including test_last_line*, test_report_heading, test_cs9)."
+        - "RERUN at head (test_last_line, test_last_line_parsing, test_last_line_hostile, test_last_line_limits, same wrapper): control 'all ok'. Sample P9 `endswith('?')` -> `'?' in shown`: RED 28 FAILED. Sample L1 '~~~' fences also recognised (the accepted three-backtick-only rule): RED 1 FAILED ('limit: a ? line left inside a ~~~ fence is not recognised as code and raises')."
+        - "CARRIED OVER (last_line_question and _strip_marker byte-identical to bbf40b80): RED x19 (P1..P19), RED x5 written limits (L1..L5), L6 lone '?', L7 indented, L8 'Nada pendente?', M1..M4, M5b, M6 all RED at bbf40b80; no survivor."
+        - "CS-2 vs the new DECISIONS (heading wins over a last-line question, rule 'a wins when both exist'): see the heading perturbations in l4 findings; the alternatives, anchor, case flag and colon are pinned by test_report_heading and test_parsing."
       live_evidence_reported_by_orchestrator: >
-        NOT run by me; read from docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt (claude 2.1.346, tree 3c6f8bbe).
-        Real Claude Code in new Herdr terminals: hook round working at +1.17 s, then blocked/claude-code/question
-        'Topo essa regra?' at +3.84 s, still blocked at +19.0 s; control round (no plugin) stays done. Valid for head
-        because common/ is unchanged since that tree.
+        NOT run by me; read from docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt (claude 2.1.346, tree 3c6f8bbe, hook of that tree).
+        last_line_question and _strip_marker are byte-identical since then, so the round still speaks for them. The live round was
+        not repeated at head; the English heading and the shell read were measured live separately by the orchestrator (reported, not run by me).
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "Every changed behavior hunk of the hook was broken (P1..P19, L1..L8, M1..M6) and turned the selected tests RED. No coverage tool wired. No survivor remains."
+    run: "Every changed behavior hunk of the CS-2 parsing was broken (P1..P19, L1..L8, M1..M6, rerun sample P9 and L1 at head) and turned the selected tests RED. No coverage tool wired. No survivor in CS-2's own lines."
   l4_adversarial_input:
     status: findings
     reason: ""
     findings:
-      - "No hang or superlinear cost: 14 hostile 60 000-char last lines, each under 1 s, green at head."
-      - "OPEN OWNER ENTRY: the code-block entry in docs/spec/pergunta-do-cepa-aparece-no-herdr.md ('A last line inside a code block does not count (CS-2)...', three backticks only, '~~~' and fence length ignored) has no 'mantida'. The behavior is pinned (L1 RED); what is missing is the owner's acceptance."
-      - "UNSEEN SENTENCE: 'an emoji or <br> after the ? (more examples of the same literal rule)' was added to the first CS-2 entry, which carries 'mantida em 2026-12-13' from before that sentence. It states what the accepted literal rule already does (M5b, M6 RED pin it); noted, not counted as separate acceptance."
-      - "A4 by design: a numbered item under 'Decisões e próximos passos' wins over a later last-line question; pinned (P8 RED)."
+      - "OWNER ACCEPTANCE OF CS-2'S OWN ENTRIES: CLOSED. The three-backtick-only fence entry now reads 'mantida em 2026-12-14' (owner answered sim); the other CS-2 entries were already mantida in 2026-12-13."
+      - "SHARED CHANGE, NOT CS-2'S BUT IT DECIDES WHICH QUESTION WINS: the spec entry about the two decisions headings (8a91b0d2, the fix that makes real reports raise the notice) has NO 'mantida'. It is the fix of a defect against CS-1's intent, not asked of the owner. Until the owner or the human reviewer accepts it, the hook at head carries a behavior nobody accepted, and first_question (the function CS-2's rule 'numbered section wins over last line' lives in) changes with it."
+      - "HEADING PERTURBATIONS (DECISIONS regex, test_report_heading + test_parsing + test_no_question): English alternative removed RED 3; Portuguese alternative removed RED 5; end anchor `$` removed RED 3 ('English, a longer heading'); case flag removed RED 8; colon `:?` removed RED 1; hostile headings (60 000 spaces/tabs/colons/hashes/near-headings, 9 shapes) each under 0.02 s, no backtracking. TWO SURVIVORS on the changed line, both on tokens that pre-date 8a91b0d2: (S-A) `[ \\t]*` before the colon removed -> all ok; (S-B) `\\s*` after the hashes made `\\s+` -> all ok. S-A is a real gap in pinning (the only test with blanks before a colon, test_hostile `### Decisões e próximos passos  :  \\n\\n1. Mato X?`, is vacuous: the heading does not match because of the blanks after the colon, and the same msg comes from the last-line fallback). Trailing blanks AFTER the heading are not the gap: `DECISIONS.match(line.rstrip())` already strips them (equivalent mutant). Neither survivor is a written rule; neither is a CS-2 line."
+      - "No hang or superlinear cost in CS-2's parsing: 14 hostile 60 000-char last lines under 1 s at pass 6, hook unchanged."
 bugfix_regression_red_at_base:
   status: n/a
   run: "Story, not a Bug."
-routing_reason: "NEEDS-HUMAN. Code and tests: PROVEN in substance. Every perturbation of the changed hook (P1..P19, L1..L8, M1..M6/M5b) turns the CS-2 tests RED, the suite is green at head, the live round holds for unchanged common/, no double substitutes the changed class, no survivor remains. Owner acceptance: the code-block spec entry still has no 'mantida', so L4 stays at findings and by the routing rules and the guard that computes needs-human, never proven; I do not stretch it. Suggested decision for the human (not a waiver): ask the owner whether three-backtick-only fences (a '?' line inside a '~~~' fence raises the row) is accepted; with a yes, mark the entry 'mantida' and re-run this review, which would then return proven."
+routing_reason: "NEEDS-HUMAN. (a) Code and tests of CS-2: PROVEN. last_line_question and _strip_marker are byte-identical to the proven pass 6; the suite is green at head; the sample rerun is RED as expected; no survivor in CS-2's lines; CS-2's own spec entries are all mantida (the fence one on 2026-12-14). (b) What stops PROVEN: the hook at head also carries the English-heading fix (8a91b0d2), which sits in first_question (where CS-2's precedence lives), has no 'mantida' on its spec entry, and has two survivors on its regex line (blank before the colon, `\\s*` vs `\\s+`). I do not call that CS-1's business alone: it is the same function and the same file under this card's proof. Suggested decision for the human (not a waiver): accept the heading entry ('sim') and ask for two assertions (a heading with blanks before the colon, and `###Decisions...` with no space, whichever way the owner wants it), then re-run; both would then return proven. If the human decides the heading is CS-1's alone, CS-2 is proven as it stands."
