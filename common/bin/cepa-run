@@ -8731,6 +8731,9 @@ def has_upstream(repo):
     return code == 0
 
 
+HOLD_LINE = "Press Enter to close; the Herdr panel keeps this run until then."
+
+
 def hold_for_enter():
     """Keeps the process alive after the final status until the owner presses Enter
     (no time limit). Why: herdr-core keeps a terminal's status only while the program
@@ -8739,9 +8742,10 @@ def hold_for_enter():
     waiting for a key still read `done` 6 s later. Waits only in a Herdr desktop
     terminal (`HC_TERMINAL_ID` set and non-empty) with stdin and stdout both a
     terminal. Input typed during the run is discarded first, so a stray key does not
-    close it at once. End of input, Ctrl+C or any failure of the wait ends it
-    quietly; nothing is written to the terminal and the run's exit code is not
-    touched (the caller returns its own code). The run's own signal handler is
+    close it at once. Once the wait is certain, one line says what it waits for
+    (`HOLD_LINE`); a failure to print it changes nothing. End of input, Ctrl+C or any
+    failure of the wait ends it quietly, writing nothing, and the run's exit code is
+    not touched (the caller returns its own code). The run's own signal handler is
     taken off first: the run is over and recorded, so during the wait Ctrl+C is a
     plain `KeyboardInterrupt` (ends the wait, the run's code) and SIGTERM kills the
     process as a signal does. Left on, the handler's `SystemExit(143)` was caught
@@ -8760,6 +8764,13 @@ def hold_for_enter():
         try:
             import termios
             termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+        except Exception:  # noqa: BLE001
+            pass
+        # After the flush, so an Enter pressed in reply to the line is never discarded.
+        # `\r\n` starts at column 0 whatever the terminal's output mode.
+        try:
+            sys.stdout.write("\r" + HOLD_LINE + "\n")
+            sys.stdout.flush()
         except Exception:  # noqa: BLE001
             pass
         sys.stdin.readline()
