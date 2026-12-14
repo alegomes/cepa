@@ -300,16 +300,16 @@ items:
     that ends with the CS-1 message while a `run_in_background` shell is still alive
     ends with `hc get` reporting `state=blocked`, not `working` with `1 shell still
     running`. Today it reports `working`.'
-  status: in_progress
+  status: done
   blocked_by: []
   human_pending: null
-  claimed_by:
-    session_id: 1b449427-949c-4173-a06c-7159d6e72a83
-    pid: 14717
-    hostname: Alexandres-MacBook-Pro.local
-    cwd: /Users/alegomes/coding/cepa
-    branch: main
-    started_at: '2026-12-13T23:02:42+00:00'
+  evidence: 'Merged into main by 1b6c465d. The question wins over a live background
+    shell (f226c0e1). Owner''s answers in chat 2026-12-14: exact ''still running''
+    rule; closes with the known limit that the notice can vanish after the shell
+    ends, which is CS-10. completion-auditor COMPLETE at b20a4c51, proof-reviewer
+    PROVEN at adc87c20, tests/run-all.sh green at adc87c20. Live: blocked held 24.0
+    s while the shell lived (docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-9.live.txt).'
+  head_commit: 24393c8dc23efd1e772867f29e368ddd252f6cc8
 - id: CS-10
   title: An unanswered question stays under "Needs you" after the background shell
     ends
