@@ -436,7 +436,13 @@ def test_the_hold_gives_back_a_code_that_is_not_zero():
     try:
         os.environ["HC_TERMINAL_ID"] = "t9"
         sys.stdin, sys.stdout = keyboard, _FakeTty()
-        code = mod.main([])
+        try:
+            code = mod.main([])
+        except SystemExit as e:
+            # `main` returns the code; an exit from inside it would end this script
+            # with that code before the checks below (a forced `sys.exit(0)` read
+            # as green to whoever looks only at the script's exit code).
+            code = f"SystemExit({e.code!r}) instead of a return"
     finally:
         sys.stdin, sys.stdout = saved[0], saved[1]
         if saved[2] is None:
