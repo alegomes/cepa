@@ -89,3 +89,16 @@ items:
   status: pending
   blocked_by: []
   human_pending: null
+  evidence: 'Resposta do dono em 2026-12-14: sim: O aplicativo Herdr de desktop
+    vai estar aberto e a rodada vai ser iniciada de dentro de um terminal dele?.
+    Rota humana fechada pelo dono: Este item só pode ser provado com o aplicativo
+    Herdr de desktop aberto nesta máquina e com a rodada iniciada de dentro de um
+    terminal dele, porque a verificação abre um terminal de verdade no aplicativo
+    e lê o status que ele mostra.. Pergunta respondida: O aplicativo Herdr de desktop
+    vai estar aberto e a rodada vai ser iniciada de dentro de um terminal dele?
+    O que cada opção prometia: se sim, o item volta para a fila e o próximo run
+    tenta de novo; se não, o item continua esperando essa condição. O dono escolheu
+    o "sim". Evidência anterior: Pre-read at launch found a missing pre-condition:
+    Este item só pode ser provado com o aplicativo Herdr de desktop aberto nesta
+    máquina e com a rodada iniciada de dentro de um terminal dele, porque a verificação
+    abre um terminal de verdade no aplicativo e lê o status que ele mostra.'
