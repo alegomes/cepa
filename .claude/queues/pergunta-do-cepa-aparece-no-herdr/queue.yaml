@@ -85,43 +85,17 @@ items:
     as CS-1 with a last message whose last non-empty line is `Topo essa regra?`
     and no "Decisões" section; `hc get` reports `state=blocked`. Today it reports
     `done`.'
-  status: in_progress
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-13: sim: fecha com a regra simples, só
-    conta como pergunta a última linha que termina em interrogação. Dada no chat,
-    na mensagem do dono de 2026-12-13 13:04:38 UTC («3. sim»), e gravada pelo agente.
-    Rota humana fechada pelo dono: Aceitar ou recusar os limites da regra que reconhece
-    pergunta na última linha, para fechar a prova. O item voltou de `blocked` para
-    `pending`. Pergunta respondida: Fecho com a regra simples, em que só conta pergunta
-    se a última linha termina em interrogação? Recomendo sim: cobre o uso normal.
-    O que cada opção prometia: se sim, o trabalho volta para a fila só para registrar
-    seu aceite, repetir a revisão e fechar; se não, este trabalho fica parado e
-    nasce outro para reconhecer também esses casos. O dono escolheu o "sim". Evidência
-    anterior: Code finished on until/2026-12-12-0637, commits db3a892c (hook: last_line_question/_strip_marker
-    in common/hooks/herdr-needs-you.py, tests, e2e --only cs2, docs), e3e9fca0 (live
-    output), 423396ad (tests for 9 surviving perturbations), 838634b4 (spec ''Decided
-    without asking'' + hooks.md: the literal ''?'' rule and the code-fence rule),
-    889b0cc3 (gate files). The supervisor may move them to a side branch: reuse
-    them with cherry-pick, do not rebuild. Gates: pair-reviewer OK-WITH-NOTES at
-    db3a892c (optional note not applied: a fence opened and closed on one line leaves
-    the fence open, false negative); completion-auditor COMPLETE at 423396ad; proof-reviewer
-    UNPROVEN at e3e9fca0 (9 survivors), NEEDS-HUMAN at 423396ad and at 838634b4
-    (docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.yaml): the 9 survivors are
-    closed, no coverage gap; the verdict stays because L4 edge cases A1-A3 are rules
-    written by the agent that the owner has not seen. No waiver written or proposed.
-    Live round against the real Herdr app, Claude Code 2.1.346, python3 tests/e2e_herdr_needs_you.py
-    --only cs2, exit 0: done at +3.45 s, blocked/question/claude-code msg ''Topo
-    essa regra?'' at +3.68 s, still at +18.8 s; control ends in done. The CS-1 round
-    of the e2e was not re-run after this change; the unit tests of CS-1 are green.
-    Full build not run here (supervisor runs it only after done). To close after
-    a yes: mark the two spec entries ''mantida'' with the owner''s date, add one
-    test per written limit (URL, ~~~, fullwidth, zero-width, ''(Topo?)''), re-run
-    proof-reviewer. Note: CS-1 was closed done with NEEDS-HUMAN; here the rule ''any
-    verdict other than PROVEN is not done'' was followed. [supervisor] The item''s
-    commits, which did not go through the supervisor''s build (it only runs after
-    `done`), are in `until/2026-12-12-0637-travado-CS-2`; the run branch went back
-    to ddf62358f6.'
+  evidence: 'Merged into main by 1b6c465d (branch session/herdr-cs2-cs9). Last line
+    ending in ? raises Needs you; ported over CS-3..CS-8 (9c010ede..bbf40b80). Owner''s
+    answers in chat: simple rule 2026-12-13, code-fence rule and the two headings
+    2026-12-14. completion-auditor COMPLETE at b20a4c51, proof-reviewer PROVEN at
+    adc87c20, tests/run-all.sh green at adc87c20 (295 script files, 0 failures).
+    Live rounds against the Herdr app in docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt.
+    Same branch fixed a defect of CS-1 (8a91b0d2): the hook knew only the Portuguese
+    heading, so reports with ''Decisions and next steps'' never raised the notice.'
   decisions:
   - texto: Só conta como pergunta a última linha que termina em interrogação; parênteses,
       aspas ou emoji depois dela fazem a sessão aparecer como concluída
@@ -129,13 +103,7 @@ items:
   - texto: Pergunta dentro de bloco de código não conta, e só são reconhecidos os
       blocos abertos com três crases
     commit: db3a892ce8718bf05aff3c0b3b2278fe97872f92
-  claimed_by:
-    session_id: 1b449427-949c-4173-a06c-7159d6e72a83
-    pid: 14717
-    hostname: Alexandres-MacBook-Pro.local
-    cwd: /Users/alegomes/coding/cepa
-    branch: main
-    started_at: '2026-12-13T21:40:25+00:00'
+  head_commit: 1b6c465d7c984ec4595f731791bfd7a8ed073c86
 - id: CS-3
   title: A turn without a pending question keeps Claude Code's own "Done"
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
