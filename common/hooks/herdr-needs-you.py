@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Stop hook: a turn that ends with a pending question puts the session under
-"Needs you" in the Herdr desktop app (docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1).
+"Needs you" in the Herdr desktop app (docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1 and CS-2).
 
 Reason (2026-12-11): an interactive session whose report ended with a
 "Decisões e próximos passos" section full of numbered questions showed "Done" in the
@@ -12,8 +12,9 @@ Why the hook does not write it itself (R1, measured 2026-12-11): Claude Code wri
 its own `done` AFTER the Stop hooks and would overwrite a `blocked` written here. So
 the hook starts a DETACHED watcher (this same file with `--watch`) that polls
 `herdr-core get <terminal> --json` every 0.2 s for at most 5 s and writes `blocked`
-only after it reads `done`. If it never reads `done` (the state stayed `working`:
-the owner already answered, or something else is going on) it writes nothing.
+only after it reads `done` (or, CS-9, a background shell still running, below). If it
+never reads `done` (the state stayed `working`: the owner already answered, or
+something else is going on) it writes nothing.
 
 The owner's answer (CS-4, spec docs/spec/pergunta-do-cepa-aparece-no-herdr.md): the
 plain case needs no code, Claude Code writes `working` on the next prompt and
@@ -36,10 +37,31 @@ answer inside it is overwritten by `blocked` until that turn ends; (2) an answer
 turn interrupted with Esc runs no Stop hook, so within 5 s of the question's turn
 it can still let the older watcher write.
 
-Pending question today: a heading "Decisões e próximos passos" followed, before the
-next heading, by at least one numbered item. `Nada pendente.` is not a question.
-The `msg` is the first numbered item, on one line, 200 chars, base64 of UTF-8
-(same rule as `_hc_flat`/`_hc_b64` in `common/bin/cepa-run`).
+Pending question: (a) a heading "Decisions and next steps" (the plain-report format)
+or "Decisões e próximos passos" (its older form) followed, before the next
+heading, by at least one numbered item (`Nada pendente.` is not a question), or (b) a
+last non-empty line that ends in "?" (CS-2). (a) wins when both exist. For (b)
+only the last line counts, not a "?" in the middle of the text; trailing blanks and
+closing Markdown emphasis after the "?" are ignored (`**Topo essa regra?**` counts);
+a last line inside a code fence does not count. The `msg` is the first numbered item,
+or the last line without its enclosing emphasis and leading list/quote/heading
+marker; one line, 200 chars, base64 of UTF-8 (same rule as `_hc_flat`/`_hc_b64` in
+`common/bin/cepa-run`).
+
+A question wins over a background shell (CS-9, measured live 2026-12-13, claude 2.1.346):
+a turn that starts a `run_in_background` shell and ends with the question never gets
+a `done`. Its last status is `working` with `msg` "1 shell still running" (written at
+the end of the turn; during a turn the status is plain `working`), so a watcher that
+waits only for `done` writes nothing and the question stays under "Working". The
+watcher therefore also writes `blocked` when it reads `working` with a `msg` that is a
+string ending in "still running" (right-stripped); the supersede check after the read
+applies to both reads. Plain `working`, `working` with any other msg (or one that is
+not a string) and any other state with that msg keep it polling. The `blocked` written
+that way held for as long as the shell lived (22 s measured). What remains: when the
+shell ends Claude Code opens a turn on its own and writes `done` when that turn ends;
+that turn's own end decides the status, so if its message carries no question the row
+goes to `done` with the question unanswered (measured, not covered by CS-9). A turn
+with no question and a shell alive stays `working`, untouched.
 
 Silent (and exit 0, nothing on stdout, whatever happens) when: `HC_TERMINAL_ID` is
 unset (not a Herdr desktop terminal), `CEPA_RUN` is set (a run reports its own
@@ -88,7 +110,10 @@ HEADING = re.compile(r"^\s{0,3}#{1,6}\s")
 # run before the optional colon: two (`\s*:?\s*$`) made the match quadratic, and a
 # heading followed by 32 000 spaces and a letter held the end of the turn for 3.4 s
 # (proof pass of 2026-12-12).
-DECISIONS = re.compile(r"^\s{0,3}#{1,6}\s*decisões e próximos passos[ \t]*:?$", re.I)
+# Both headings the plain-report format has had: English since 2026-10-23, and the
+# Portuguese one it still accepts.
+DECISIONS = re.compile(r"^\s{0,3}#{1,6}\s*(?:decisões e próximos passos"
+                       r"|decisions and next steps)[ \t]*:?$", re.I)
 NUMBERED = re.compile(r"^\s*\d+[.)]\s+(\S.*)$")
 
 
@@ -139,8 +164,62 @@ def read_message(payload):
     return last_assistant_text(rows)
 
 
+def _strip_marker(line):
+    """`line` without a leading quote, heading, bullet or number marker. Three passes,
+    each one linear: a loop until nothing changes would be quadratic on `>>>>>>`."""
+    t = line.strip()
+    for _ in range(3):
+        if t.startswith(">"):
+            t = t[1:].strip()
+        elif t.startswith("#"):
+            rest = t.lstrip("#")
+            if len(t) - len(rest) <= 6 and rest[:1] in (" ", "\t"):
+                t = rest.strip()
+        elif t[:2] in ("- ", "* ", "+ "):
+            t = t[2:].strip()
+        else:
+            m = NUMBERED.match(t)
+            if m:
+                t = m.group(1)
+    return t
+
+
+def last_line_question(text):
+    """The last non-empty line of `text` when it ends in "?" as the reader sees it, or
+    None. Trailing blanks and closing Markdown emphasis (`*`, `_`) after the "?" are
+    ignored; the returned line has no enclosing emphasis and no leading quote, heading,
+    bullet or number marker. A line inside a code fence (or the fence line itself) is
+    not a question. Only str methods: linear in the length of the line."""
+    last, in_fence = None, False
+    for line in unicodedata.normalize("NFC", text).splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            last = None
+        elif in_fence:
+            last = None
+        elif line.strip():
+            last = line
+    if last is None:
+        return None
+    body = _strip_marker(last)
+    shown = body.rstrip("*_ \t")
+    if not shown.endswith("?"):
+        return None
+    body = body.rstrip()
+    closing = len(body) - len(body.rstrip("*_"))
+    lead = len(body) - len(body.lstrip("*_"))
+    body = body[min(closing, lead):len(body) - closing]
+    return body.strip() or None
+
+
 def first_question(text):
-    """Text of the first numbered item under "Decisões e próximos passos", or None.
+    """What the owner has to answer: the first numbered item under "Decisões e
+    próximos passos", else the last line when it ends in "?", else None."""
+    return _numbered_question(text) or last_line_question(text)
+
+
+def _numbered_question(text):
+    """Text of the first numbered item under a decisions heading (DECISIONS), or None.
     Lines that continue the item (no blank line, no new number, no heading) are kept."""
     lines = unicodedata.normalize("NFC", text).splitlines()
     in_section, in_fence, item = False, False, None
@@ -277,10 +356,20 @@ def superseded(terminal, token):
         return False
 
 
+SHELL_RUNNING = "working-shell-still-running"
+
+
 def state_of(hc, terminal):
+    """The terminal's state; SHELL_RUNNING for `working` whose `msg` is a string
+    ending in "still running" (a background shell outlives the turn, CS-9)."""
     r = subprocess.run([hc, "get", terminal, "--json"], capture_output=True,
                        text=True, timeout=3)
-    return ((json.loads(r.stdout).get("status") or {}).get("state"))
+    status = json.loads(r.stdout).get("status") or {}
+    msg = status.get("msg")
+    if (status.get("state") == "working" and isinstance(msg, str)
+            and msg.rstrip().endswith("still running")):
+        return SHELL_RUNNING
+    return status.get("state")
 
 
 def watch(terminal, tty, b64msg, token=""):
@@ -295,7 +384,7 @@ def watch(terminal, tty, b64msg, token=""):
             state = state_of(hc, terminal)
         except Exception:  # noqa: BLE001
             state = None
-        if state == "done":
+        if state in ("done", SHELL_RUNNING):
             # A later turn's Stop ran before this `done` (it is that turn's), so the
             # question was answered: check after the read, never before it.
             if superseded(terminal, token):

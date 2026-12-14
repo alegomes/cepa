@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The `herdr-needs-you.py` Stop hook puts a session that ends its turn with a
 pending question under "Needs you" in the Herdr desktop app
-(docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1).
+(docs/spec/pergunta-do-cepa-aparece-no-herdr.md, CS-1 and CS-2).
 
 No third-party dependency; run with `python3 tests/test_herdr_needs_you.py`.
 Exits non-zero when any check fails.
@@ -52,6 +52,14 @@ open(d + "/sid.log", "a").write("%d %d\n" % (os.getppid(), os.getsid(os.getppid(
 n = len(open(d + "/calls.log").read().splitlines())
 mode = os.environ.get("FAKE_MODE", "working")
 state = "working"
+msg = None
+
+def msg_of(text):
+    # `@null` is JSON null, `@int` a number, anything else the text itself
+    return {"@null": None, "@int": 5}.get(text, text)
+
+def reported():
+    open(d + "/seen_at", "a").write(repr(time.time()) + "\n")
 if mode == "fail":
     sys.stderr.write("boom\n")
     print("not json")
@@ -64,6 +72,19 @@ elif mode.startswith("fail_then_done:"):
         print("not json")
         sys.exit(1)
     state = "done"
+elif mode.startswith("then:"):
+    # then:<polls>:<state>:<msg>: plain working for <polls> polls, then that state and msg
+    _, k, st, m = mode.split(":", 3)
+    if n > int(k):
+        state, msg = st, msg_of(m)
+        reported()
+elif mode.startswith("msg_then_done:"):
+    # msg_then_done:<polls>:<msg>: working with that msg for <polls> polls, then done
+    _, k, m = mode.split(":", 2)
+    if n <= int(k):
+        msg = msg_of(m)
+    else:
+        state = "done"
 elif mode.startswith("done_after_s:"):
     if not os.path.exists(d + "/t0"):
         open(d + "/t0", "w").write(repr(time.time()))
@@ -71,7 +92,11 @@ elif mode.startswith("done_after_s:"):
         state = "done"
 if state == "done" and not os.path.exists(d + "/done_at"):
     open(d + "/done_at", "w").write(repr(time.time()))
-print('{"id": "t99", "status": {"state": "%s", "app": "claude-code"}}' % state)
+import json
+status = {"state": state, "app": "claude-code"}
+if msg is not None or mode.startswith(("then:", "msg_then_done:")):
+    status["msg"] = msg
+print(json.dumps({"id": "t99", "status": status}))
 '''
 
 # Starts the hook from a child that has dropped its controlling terminal (setsid),
@@ -134,7 +159,7 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     hc = fake / "herdr-core"
     hc.write_text(FAKE_HC)
     hc.chmod(0o755)
-    for f in ("calls.log", "done_at", "stdout", "rc", "rc2", "sid.log", "t0", "stdin2", "stdout2"):
+    for f in ("calls.log", "done_at", "stdout", "rc", "rc2", "sid.log", "t0", "seen_at", "stdin2", "stdout2"):
         (tmp / f).unlink(missing_ok=True)
     (tmp / "calls.log").write_text("")
     stdin = tmp / "stdin"
@@ -181,7 +206,8 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     done_at = (float((tmp / "done_at").read_text())
                if (tmp / "done_at").exists() else None)
     rc2 = (tmp / "rc2").read_text().strip() if (tmp / "rc2").exists() else None
-    return {"data": data, "first": first, "rc": rc, "rc2": rc2, "stdout": out,
+    seen = ((tmp / "seen_at").read_text().split() if (tmp / "seen_at").exists() else [])
+    return {"seen_at": float(seen[0]) if seen else None, "data": data, "first": first, "rc": rc, "rc2": rc2, "stdout": out,
             "calls": (tmp / "calls.log").read_text(), "done_at": done_at,
             "shell_pid": proc.pid,
             "sids": [tuple(map(int, ln.split())) for ln in
@@ -277,6 +303,41 @@ def test_no_question(tmp):
         r = run_case(tmp, {"last_assistant_message": text}, mode="done_after:0",
                      wait=8, stop_after_osc=True)
         check(f"{label}: detected", bool(OSC.search(r["data"])), repr(r["data"]))
+
+
+def test_report_heading(tmp):
+    """The heading the reports really use. Until 2026-12-13 the hook knew only the
+    Portuguese one while plain-report had asked for the English one since 2026-10-23,
+    so no real report raised the notice and every test was green."""
+    print("CS-1: the decisions heading of the plain-report format")
+    h = load_hook()
+    item = "1. **Topo essa regra?** I recommend yes: e simples.\n"
+    want = "**Topo essa regra?** I recommend yes: e simples."
+    skill = (REPO / "common/skills/plain-report/SKILL.md").read_text(encoding="utf-8")
+    named = re.findall(r"^### Dec.*$", skill, re.M)
+    check("plain-report: its template has a decisions heading", bool(named), repr(named))
+    for head in dict.fromkeys([*named, "### Decisions and next steps",
+                               "### Decisões e próximos passos", "## decisions AND next steps:",
+                               "### Decisions and next steps \t:",
+                               "###Decisions and next steps"]):
+        text = f"Feito.\n\n{head}\n\n{item}"
+        check(f"heading {head!r}: the first item is the question",
+              h.first_question(text) == want, repr(h.first_question(text)))
+    r = run_case(tmp, {"last_assistant_message":
+                       f"Feito.\n\n### Decisions and next steps\n\n{item}"},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("English heading through the hook: blocked with the item as msg",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(want)}"), repr(seqs))
+    for label, text in [
+        ("Nothing pending", "Feito.\n\n### Decisions and next steps\n\nNothing pending.\n"),
+        ("the words without a heading", f"Feito.\n\nDecisions and next steps\n\n{item}"),
+        ("a longer heading", f"Feito.\n\n### Decisions and next steps taken\n\n{item}"),
+    ]:
+        check(f"English, {label}: no question", h.first_question(text) is None,
+              repr(h.first_question(text)))
+        silent(f"English, {label}", run_case(tmp, {"last_assistant_message": text},
+                                             mode="done_after:0"))
 
 
 def test_cs3(tmp):
@@ -479,7 +540,8 @@ def test_hostile(tmp):
     # A heading followed by a long run of blanks and one letter: the match was
     # quadratic (3.4 s at 32 000 blanks, about 12 s at 60 000).
     for blank, name in ((" ", "spaces"), ("\t", "tabs")):
-        text = "### Decisões e próximos passos" + blank * 60000 + "x\n\n1. Mato X?\n"
+        # (the item has no "?": a last line ending in one is a question since CS-2)
+        text = "### Decisões e próximos passos" + blank * 60000 + "x\n\n1. Mato X\n"
         t0 = time.time()
         got = h.first_question(text)
         took = time.time() - t0
@@ -802,6 +864,360 @@ def test_cs5(tmp):
                 pass
 
 
+def test_last_line(tmp):
+    print("CS-2: a last line that ends in ? leaves the session under Needs you")
+    last = "Topo essa regra?"
+    text = "Feito. Mudei a regra.\n\n### Detalhe técnico\n\nTrês arquivos.\n\n" + last + "\n"
+    r = run_case(tmp, {"last_assistant_message": text}, mode="done_after:4", wait=12,
+                 stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    want = f"state=blocked:kind=question:app=claude-code:msg={b64(last)}"
+    check("last line: blocked/question/claude-code with the line as msg",
+          bool(seqs) and seqs[-1].decode() == want, f"{seqs!r} want {want}")
+    check("last line: written only after done was read",
+          r["first"] is not None and r["done_at"] is not None
+          and r["first"] >= r["done_at"] - 0.05,
+          f"first={r['first']} done_at={r['done_at']}")
+    r = run_case(tmp, {"last_assistant_message": "Feito.\n\n**Topo essa regra?**\n\n\n"},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("last line: bold line, trailing blank lines: msg without the asterisks",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(last)}"), repr(seqs))
+    for label, text in [
+        ("question in the middle", "Topo essa regra?\n\nFeito, nada mais a dizer.\n"),
+        ("plain ending", "Feito.\n\nTopo essa regra.\n"),
+        ("Nada pendente", message("Nada pendente.\n")),
+        ("question inside an open fence", "Feito.\n\n```\nTopo essa regra?\n"),
+        ("message ends with a closing fence", "```\nTopo essa regra?\n```\n"),
+    ]:
+        silent(f"last line negative, {label}",
+               run_case(tmp, {"last_assistant_message": text}, mode="done_after:0"))
+
+
+def test_last_line_parsing(tmp):
+    print("CS-2 parsing: last_line_question and first_question called directly")
+    h = load_hook()
+    fq = h.first_question
+    cases = [
+        ("plain", "a\n\nTopo essa regra?\n", "Topo essa regra?"),
+        ("trailing blanks", "Topo essa regra?   \t\n\n  \n", "Topo essa regra?"),
+        ("bold", "**Topo essa regra?**", "Topo essa regra?"),
+        ("underscore emphasis", "__Topo essa regra?__\n", "Topo essa regra?"),
+        ("italic then blanks", "*Topo essa regra?*  \n", "Topo essa regra?"),
+        ("emphasis closed before the ? is kept", "**Topo essa regra**?", "**Topo essa regra**?"),
+        ("emphasis only in the middle is kept", "Mato *isto* agora?", "Mato *isto* agora?"),
+        ("bullet", "- Topo essa regra?", "Topo essa regra?"),
+        ("star bullet and bold", "* **Topo essa regra?**", "Topo essa regra?"),
+        ("quote", "> Topo essa regra?", "Topo essa regra?"),
+        ("heading", "## Topo essa regra?", "Topo essa regra?"),
+        ("numbered outside the section", "1. Topo essa regra?", "Topo essa regra?"),
+        ("quote, bullet, bold", "> - **Topo essa regra?**", "Topo essa regra?"),
+        ("the fence closed before the line", "```\ncodigo\n```\nTopo essa regra?", "Topo essa regra?"),
+        ("NFC", "Topo essa regra?".replace("o", "o\u0301", 1) + "\n", None),
+        ("S3 blank between the ? and the closing emphasis",
+         "**Topo essa regra? **", "Topo essa regra?"),
+        ("S4 unbalanced closing emphasis", "Topo essa regra?**", "Topo essa regra?"),
+        ("S5 seven hashes are not a heading", "####### Topo essa regra?",
+         "####### Topo essa regra?"),
+        ("S6 a hashtag without a space is not a heading", "#Topo essa regra?",
+         "#Topo essa regra?"),
+        ("S7 three nested quotes", "> > > Topo essa regra?", "Topo essa regra?"),
+        ("S8 indented quote marker", "   > Topo essa regra?", "Topo essa regra?"),
+        ("S9 tab after the heading hashes", "#\tTopo essa regra?", "Topo essa regra?"),
+    ]
+    for name, text, want in cases:
+        got = fq(text)
+        if want is None:  # decomposed accent: the result is the NFC form
+            want = "Topo essa regra?".replace("o", "ó", 1)
+        check(f"last line: {name}", got == want, repr(got))
+    for name, text in [
+        ("a ? in the middle", "Topo essa regra?\nFeito.\n"),
+        ("plain ending", "Topo essa regra.\n"),
+        ("? followed by text", "Topo? essa regra\n"),
+        ("empty", ""),
+        ("only blanks", "  \n\n"),
+        ("open fence", "```\nTopo essa regra?"),
+        ("closing fence", "```\nTopo essa regra?\n```"),
+        ("Nada pendente", "### Decisões e próximos passos\n\nNada pendente.\n"),
+        ("only emphasis", "***\n"),
+        ("S1 a question followed by a bare opening fence", "Topo essa regra?\n```"),
+        ("S1 a question followed by an empty fence", "Topo essa regra?\n```\n```"),
+        ("S2 an indented fence opens a fence", "   ```\nTopo essa regra?\n"),
+    ]:
+        check(f"last line negative: {name}", fq(text) is None, repr(fq(text)))
+    head = "### Decisões e próximos passos\n\n"
+    check("precedence: the numbered item wins over a question on the last line",
+          fq(head + "1. Mato X?\n2. Mato Y?\n\nTopo essa regra?\n") == "Mato X?",
+          repr(fq(head + "1. Mato X?\n2. Mato Y?\n\nTopo essa regra?\n")))
+    check("Nada pendente, then a last line that ends in ?: the last line counts",
+          fq(head + "Nada pendente.\n\nTopo essa regra?\n") == "Topo essa regra?",
+          repr(fq(head + "Nada pendente.\n\nTopo essa regra?\n")))
+    check("a heading after the section hides nothing from the last-line rule",
+          fq(head + "Nada pendente.\n\n### Outro\n\nTopo essa regra?\n") == "Topo essa regra?")
+
+
+def test_last_line_hostile(tmp):
+    print("CS-2 hostile: a very long last line costs linear time")
+    h = load_hook()
+    n = 60000
+    lines = {
+        "spaces": " " * n + "x",
+        "spaces then ?": "a" + " " * n + "?",
+        "? then spaces": "?" + " " * n,
+        "asterisks": "*" * n,
+        "? then asterisks": "?" + "*" * n,
+        "asterisks around ?": "*" * n + "?" + "*" * n,
+        "underscores": "_" * n,
+        "? then underscores": "?" + "_" * n,
+        "underscores around ?": "_" * n + " a?" + "_" * n,
+        "quotes": ">" * n + "?",
+        "hashes": "#" * n + " a?",
+        "digits": "1" * n + "?",
+        "bullets": "- " * n + "?",
+        "mixed": " *_" * (n // 3) + "?" + " *_" * (n // 3),
+    }
+    for name, line in lines.items():
+        t0 = time.time()
+        got = h.first_question("Feito.\n\n" + line + "\n")
+        took = time.time() - t0
+        check(f"hostile last line, {name}: under 1 s", took < 1.0,
+              f"{took:.2f}s result {str(got)[:30]!r}")
+    # The same through the whole hook: one capped msg, no hang.
+    r = run_case(tmp, {"last_assistant_message": "Feito.\n\n" + "*" * n + "a?" + "*" * n},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("hostile last line: through the hook, one 7501 with a capped msg",
+          len(seqs) == 1 and len(base64.b64decode(
+              seqs[0].decode().split("msg=", 1)[1])) <= 200, repr(seqs)[:200])
+
+
+def test_last_line_limits(tmp):
+    """The written limits of the CS-2 rule (spec "Decided without asking", where
+    each entry says whether the owner confirmed it), one case each. They pin what the hook does today: a
+    change that moves one of them has to change the spec entry in the same commit."""
+    print("CS-2 limits: what the simple rule does and does not catch, as written")
+    h = load_hook()
+    fq = h.first_question
+    url = "veja https://example.com/a?"
+    check("limit: a last line that is a URL ending in ? raises the notice",
+          fq("Feito.\n\n" + url + "\n") == url, repr(fq("Feito.\n\n" + url + "\n")))
+    r = run_case(tmp, {"last_assistant_message": "Feito.\n\n" + url + "\n"},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("limit: the URL line goes through the hook as blocked with the URL as msg",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(url)}"), repr(seqs))
+    tilde = "~~~\nTopo essa regra?\n"
+    check("limit: a ? line left inside a ~~~ fence is not recognised as code and raises",
+          fq(tilde) == "Topo essa regra?", repr(fq(tilde)))
+    check("limit: a ? line inside a ``` fence does not (control for the ~~~ case)",
+          fq("```\nTopo essa regra?\n") is None)
+    for name, text in [
+        ("fullwidth ？", "Topo essa regra\uff1f\n"),
+        ("zero-width space after ?", "Topo essa regra?\u200b\n"),
+        ("zero-width joiner after ?", "Topo essa regra?\u200d\n"),
+        ("parentheses (Topo?)", "(Topo?)\n"),
+    ]:
+        check(f"limit: {name} stays under Done", fq("Feito.\n\n" + text) is None,
+              repr(fq("Feito.\n\n" + text)))
+        silent(f"limit through the hook, {name}",
+               run_case(tmp, {"last_assistant_message": "Feito.\n\n" + text},
+                        mode="done_after:0"))
+    for name, line in [
+        ("a last line that is only ?", "?"),
+        ("a last line indented by 4 spaces", "    Topo essa regra?"),
+        ("Nada pendente? as the last line", "Nada pendente?"),
+        ("Nada pendente? under the Decisões heading", "Nada pendente?"),
+    ]:
+        text = "Feito.\n\n" + line + "\n"
+        if "under the Decisões heading" in name:
+            text = "Feito.\n\n### Decisões e próximos passos\n\n" + line + "\n"
+        want = line.strip()
+        check(f"limit: {name} raises the notice", fq(text) == want, repr(fq(text)))
+        r = run_case(tmp, {"last_assistant_message": text}, mode="done_after:0", wait=8,
+                     stop_after_osc=True)
+        seqs = OSC.findall(r["data"])
+        check(f"limit through the hook, {name}: blocked with the line as msg",
+              bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(want)}"), repr(seqs))
+    for name, line in [
+        ("Topo? inside double quotes", '"Topo?"'),
+        ("Topo? :)", "Topo? :)"),
+        ("a Markdown link", "[Topo?](https://example.com/a)"),
+        ("~~Topo?~~", "~~Topo?~~"),
+        ("Topo? followed by an emoji", "Topo? \U0001F600"),
+        ("Topo?<br>", "Topo?<br>"),
+    ]:
+        text = "Feito.\n\n" + line + "\n"
+        check(f"limit: {name} stays under Done", fq(text) is None, repr(fq(text)))
+        silent(f"limit through the hook, {name}",
+               run_case(tmp, {"last_assistant_message": text}, mode="done_after:0"))
+    check("limit control: the same words ending in a plain ? raise",
+          fq("Feito.\n\nTopo essa regra?\n") == "Topo essa regra?")
+
+
+def test_cs9(tmp):
+    """CS-9: a question wins over a background shell still running.
+
+    Measured live 2026-12-13 (claude 2.1.346, Herdr app): a turn that starts a
+    `run_in_background` shell and ends with the question never writes `done`; its
+    last status is `working` with `msg` "1 shell still running". The watcher only
+    wrote after `done`, so it wrote nothing and the question stayed under
+    "Working". Now a `working` read whose `msg` is a string ending in "still running"
+    (right-stripped) counts like `done`. Plain `working`, `working` with any other
+    msg, a non-string msg, and any other state with that msg keep the watcher
+    polling. Each silent case differs from a case that writes only in the thing under
+    test."""
+    print("CS-9: working with a msg ending in 'still running' is a background shell")
+    asked = {"last_assistant_message": message(f"1. {QUESTION}\n2. outra coisa?\n")}
+    want = f"state=blocked:kind=question:app=claude-code:msg={b64(QUESTION)}"
+
+    def seqs_of(r):
+        return [x.decode() for x in OSC.findall(r["data"])]
+
+    for label, msg in [("1 shell", "1 shell still running"),
+                       ("2 shells", "2 shells still running"),
+                       ("trailing blanks", "1 shell still running  ")]:
+        r = run_case(tmp, asked, mode=f"then:6:working:{msg}", wait=12, stop_after_osc=True)
+        seqs = seqs_of(r)
+        check(f"CS-9 {label}: blocked/question/claude-code with the first item, once",
+              seqs == [want], repr(seqs))
+        check(f"CS-9 {label}: nothing written before the fake reported the shell",
+              r["first"] is not None and r["seen_at"] is not None
+              and r["first"] >= r["seen_at"] - 0.05,
+              f"first={r['first']} seen_at={r['seen_at']}")
+        check(f"CS-9 {label}: plain working was polled first",
+              len(r["calls"].splitlines()) >= 7, r["calls"])
+        check(f"CS-9 {label}: exit 0, empty stdout", r["rc"] == "0" and r["stdout"] == "",
+              f"rc={r['rc']} stdout={r['stdout']!r}")
+
+    # The whole 5 s window, through the process: only the msg tells these apart from
+    # the cases above.
+    for label, msg in [("a msg that only contains it", "still running tests"),
+                       ("a msg that is another word", "Running tests")]:
+        r = run_case(tmp, asked, mode=f"then:2:working:{msg}", wait=6.5)
+        check(f"CS-9 working with {label}: nothing written",
+              not OSC.search(r["data"]), repr(r["data"][-120:]))
+        check(f"CS-9 working with {label}: polled over the whole window",
+              len(r["calls"].splitlines()) >= 15, str(len(r["calls"].splitlines())))
+    r = run_case(tmp, asked, mode="then:2:blocked:1 shell still running", wait=6.5)
+    check("CS-9 another state with that msg (blocked): nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+    r = run_case(tmp, asked, mode="then:2:idle:1 shell still running", wait=6.5)
+    check("CS-9 another state with that msg (idle): nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+
+    # A msg that is not a string must not break the watcher: done still raises it.
+    for label, msg in [("null", "@null"), ("a number", "@int")]:
+        r = run_case(tmp, asked, mode=f"msg_then_done:3:{msg}", wait=8, stop_after_osc=True)
+        check(f"CS-9 a {label} msg, then done: blocked is written",
+              seqs_of(r) == [want], repr(seqs_of(r)))
+    r = run_case(tmp, asked, mode="then:2:working:@null", wait=6.5)
+    check("CS-9 working with a null msg: nothing written", not OSC.search(r["data"]),
+          repr(r["data"][-120:]))
+    r = run_case(tmp, asked, mode="then:2:working:@int", wait=6.5)
+    check("CS-9 working with a number as msg: nothing written", not OSC.search(r["data"]),
+          repr(r["data"][-120:]))
+
+    # A CS-2 question (last line ends in "?", no numbered section) wins the same way,
+    # and its own msg is the one written.
+    last_q = "Topo essa regra?"
+    cs2 = {"last_assistant_message": "Feito. Mudei a regra.\n\n" + last_q + "\n"}
+    r = run_case(tmp, cs2, mode="then:6:working:1 shell still running", wait=12,
+                 stop_after_osc=True)
+    check("CS-9 with a CS-2 question (last line ends in ?): blocked with that line, once",
+          seqs_of(r) == [f"state=blocked:kind=question:app=claude-code:msg={b64(last_q)}"],
+          repr(seqs_of(r)))
+    r = run_case(tmp, cs2, mode="then:2:working:Running tests", wait=6.5)
+    check("CS-9 CS-2 question, working with another msg: nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+    # CS-4 with the shell msg is not what is under test here: a plain `working` with
+    # no msg key at all (the owner answered, new turn) stays silent for the whole window.
+    r = run_case(tmp, asked, mode="working", wait=6.5)
+    check("CS-9 plain working with no msg for the whole window: nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+
+    # No pending question: the shell makes no difference, herdr-core is never called.
+    nada = {"last_assistant_message": message("Nada pendente.\n")}
+    silent("CS-9 no question, shell alive", run_case(tmp, nada, mode="then:0:working:1 shell still running",
+                                                    wait=3))
+
+    # Superseded: a later Stop of the terminal before the shell is read. The older
+    # watcher must stop polling at once (the check before the poll), and write nothing.
+    # 8 polls, not more: the control below needs all of them inside the watcher's 5 s,
+    # and at 12 a loaded machine (about 0.4 s a poll) failed it on 2026-12-14.
+    mode = "then:8:working:1 shell still running"
+    r = run_case(tmp, asked, mode=mode, wait=6.5,
+                 second=(0.5, {"last_assistant_message": nada["last_assistant_message"]}, {}))
+    check("CS-9 superseded before the shell is read: nothing written",
+          not OSC.search(r["data"]), repr(r["data"][-120:]))
+    check("CS-9 superseded: the older watcher stopped polling before the shell was reported",
+          r["seen_at"] is None and len(r["calls"].splitlines()) <= 8, r["calls"])
+    r = run_case(tmp, asked, mode=mode, wait=8, stop_after_osc=True)
+    check("CS-9 control, no later Stop: the same fake writes blocked",
+          seqs_of(r) == [want], repr(seqs_of(r)))
+
+    # Called directly, with `herdr-core get` answered by a stand-in for subprocess.run.
+    class Out:
+        def __init__(self, status):
+            self.stdout = json.dumps({"id": "t99", "status": status})
+
+    def watch_direct(h, status, flips, seconds=0.5):
+        tty = Path(tmp) / "fake-tty9"
+        tty.write_bytes(b"")
+        calls = iter(flips + [flips[-1]] * 500)
+        h.superseded = lambda terminal, token, _c=calls: next(_c)
+        h.find_hc = lambda: "/nonexistent/hc"
+        h.WATCH_SECONDS, h.POLL_SECONDS = seconds, 0.02
+        saved = h.subprocess.run
+        h.subprocess.run = lambda argv, **kw: Out(status)
+        try:
+            h.watch("t99", str(tty), b64(QUESTION), "tok")
+        finally:
+            h.subprocess.run = saved
+        return bool(OSC.search(tty.read_bytes()))
+
+    shell = {"state": "working", "app": "claude-code", "msg": "1 shell still running"}
+    check("CS-9 direct: a token that changes AFTER reading the shell: nothing written",
+          watch_direct(load_hook(), shell, [False, True]) is False)
+    check("CS-9 direct: control, a token that never changes: blocked written",
+          watch_direct(load_hook(), shell, [False, False]) is True)
+    check("CS-9 direct: a token that changed BEFORE the poll: nothing written",
+          watch_direct(load_hook(), shell, [True]) is False)
+    for label, status, want_bytes in [
+            ("plain working", {"state": "working"}, False),
+            ("working, msg null", {"state": "working", "msg": None}, False),
+            ("working, msg a list", {"state": "working", "msg": ["still running"]}, False),
+            ("working, msg a number", {"state": "working", "msg": 3}, False),
+            ("working, empty msg", {"state": "working", "msg": ""}, False),
+            ("working, msg 'still running tests'",
+             {"state": "working", "msg": "still running tests"}, False),
+            ("working, msg 'Running tests'", {"state": "working", "msg": "Running tests"}, False),
+            ("working, msg 'still running' alone",
+             {"state": "working", "msg": "still running"}, True),
+            ("working, msg '3 shells still running\n'",
+             {"state": "working", "msg": "3 shells still running\n"}, True),
+            ("working, msg '1 shell STILL RUNNING' (case matters)",
+             {"state": "working", "msg": "1 shell STILL RUNNING"}, False),
+            ("working, msg '1 shell Still running' (case matters)",
+             {"state": "working", "msg": "1 shell Still running"}, False),
+            ("working, msg '1 shell still running.' (a full stop breaks the end)",
+             {"state": "working", "msg": "1 shell still running."}, False),
+            ("working, msg 'still  running' (two spaces)",
+             {"state": "working", "msg": "still  running"}, False),
+            ("working, msg 'a still running b' (in the middle)",
+             {"state": "working", "msg": "a still running b"}, False),
+            ("working, msg 'still running' then a tab",
+             {"state": "working", "msg": "1 shell still running\t"}, True),
+            ("working, msg only blanks", {"state": "working", "msg": "   "}, False),
+            ("working, msg a dict", {"state": "working", "msg": {"a": "still running"}}, False),
+            ("blocked with the msg", {"state": "blocked", "msg": "1 shell still running"}, False),
+            ("idle with the msg", {"state": "idle", "msg": "1 shell still running"}, False),
+            ("no status", {}, False),
+            ("done with another msg", {"state": "done", "msg": "x"}, True)]:
+        got = watch_direct(load_hook(), status, [False])
+        check(f"CS-9 direct: {label}: " + ("blocked written" if want_bytes else "nothing written"),
+              got is want_bytes, repr(status))
+
+
 def test_registered():
     print("plugin.json registers the hook")
     stop = json.loads(PLUGIN.read_text())["hooks"]["Stop"]
@@ -816,10 +1232,12 @@ if __name__ == "__main__":
         check("hook file exists", False, str(HOOK))
     with tempfile.TemporaryDirectory() as d:
         for i, fn in enumerate([test_core, test_long_item, test_transcript,
-                                test_never_done, test_no_question, test_cs3, test_guards,
+                                test_never_done, test_no_question, test_report_heading, test_cs3, test_guards,
                                 test_garbage, test_parsing, test_tty_walk,
                                 test_hc_failures, test_window, test_detached,
-                                test_hostile, test_cs4, test_cs5]):
+                                test_hostile, test_cs4, test_cs5, test_last_line,
+                                test_last_line_parsing, test_last_line_hostile,
+                                test_last_line_limits, test_cs9]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)

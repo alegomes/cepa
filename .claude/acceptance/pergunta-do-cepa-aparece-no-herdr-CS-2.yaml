@@ -1,0 +1,22 @@
+schema_version: 1
+card: pergunta-do-cepa-aparece-no-herdr-CS-2
+status: complete
+head: b20a4c51c96b269fbbae77b4ae060745618f9f3b
+audited_range: dbbfb865...b20a4c51
+audited_at: 2026-12-14T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-2: um turno interativo cuja última linha termina em '?' deixa a sessão sob 'Needs you'. Teste vermelho: última linha não vazia 'Topo essa regra?' sem seção 'Decisões'; hc get reporta state=blocked; antes reportava done."
+    altitude: cli
+    surface: "sessão interativa real do Claude Code num terminal do app desktop do Herdr, lida via herdr-core get (status.state/app/msg)."
+    status: complete
+    demonstrated_by:
+      test: "docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt (rodada viva de tests/e2e_herdr_needs_you.py --only cs2) + tests/test_herdr_needs_you.py (hook com herdr-core falso)"
+      layer: "cli real: claude 2.1.346 interativo, hook carregado de common via --plugin-dir; controle idêntico sem plugin termina done"
+      evidence: verified
+      run: |
+        EU RODEI: python3 tests/test_herdr_needs_you.py -> 280 linhas '  ok', termina com "all ok", exit 0 (2m40s), N>0. Blocos presentes: CS-2 (última linha com ?), CS-2 parsing, CS-2 hostile, CS-2 limits, e também CS-3, CS-4, CS-5 e os casos do item numerado de CS-1 (first_question, "Decisões e próximos passos"). As linhas com 'fail' na saída são nomes de casos (herdr-core failing), todos ok.
+        EU NÃO RODEI o e2e (proibido). Julgado pela leitura da saída gravada (tree 3c6f8bbe): rodada hook before=idle, +1.17s working, +3.84s ('blocked','claude-code','question','Topo essa regra?'), final +19.0s idêntico; controle termina done. git diff 3c6f8bbe HEAD -- common é vazio, ou seja, o hook provado vivo é byte a byte o do HEAD.
+      refresh_b20a4c51: |
+        Re-run at b20a4c51 in the foreground: `python3 tests/test_herdr_needs_you.py` -> rc=0, 384 lines '  ok', last line 'all ok'. git diff 4c2ab633 b20a4c51 -- common changes only the DECISIONS regex (adds the English heading) and docstrings; last_line_question (the CS-2 path), state_of and watch are untouched. The recorded live round (docs/proof ...-CS-2.live.txt, tree f226c0e1: no heading, last line 'Topo essa regra?', blocked held, control done) therefore still stands; no live round needs repeating.
+    gap: ""

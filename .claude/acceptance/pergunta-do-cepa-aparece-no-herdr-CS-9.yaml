@@ -1,0 +1,19 @@
+key: pergunta-do-cepa-aparece-no-herdr-CS-9
+status: complete
+audited_head: b20a4c51
+implementation_commit: f226c0e1
+note: "git diff 4c2ab633 b20a4c51 -- common touches only the DECISIONS regex (adds 'decisions and next steps', Portuguese alternative kept) and two docstrings. last_line_question, state_of and watch (the CS-9 path) are untouched."
+criteria:
+  - id: AC1
+    text: "A question wins over a background shell still running (red test: turn ending with the CS-1 message while a run_in_background shell is alive ends with hc get state=blocked, not working with '1 shell still running')"
+    altitude: cli
+    surface: real interactive Claude Code in a Herdr desktop terminal, read through hc get
+    test: docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-9.live.txt (rounds cs9-hook, cs9-control, cs9-noquestion; claude 2.1.346, tree f226c0e1) plus test_cs9 in tests/test_herdr_needs_you.py
+    layer: live cli round, plus hook-process unit tests under it
+    evidence: verified
+    run: |
+      Unit, run by me in the foreground at b20a4c51: `python3 tests/test_herdr_needs_you.py` -> rc=0, 384 lines "  ok", no failing line, last line "all ok" (test_cs9 and the new test_report_heading included).
+      Live: read, not re-run (e2e forbidden). cs9-hook blocked(question) at +6.1s with the shell alive, held 24.0s; control without plugin stayed working 'still running' (83 samples); noquestion stayed working (82 samples).
+      Live round still stands: the hook change is a heading regex that only adds an alternative; the round's message used the Portuguese heading the regex still accepts, and the watcher/state code that the round exercised is byte-identical.
+    gap: none
+    followup_turn: "Known limit (blocked -> done after the turn Claude Code opens when the shell ends) accepted by the owner on 2026-12-14 as outside CS-9; the spec now covers it as CS-10 (surface cli, no test yet). CS-9 closes with it."

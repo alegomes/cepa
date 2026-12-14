@@ -1,0 +1,58 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-2
+verdict: proven
+reviewed_at: 2026-12-14T12:00:00-03:00
+base_commit: dbbfb865
+head_commit: adc87c20   # eighth pass; pass 7 was at b20a4c51 (needs-human: heading entry + two heading survivors); pass 6 at bbf40b80
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/hooks/herdr-needs-you.py (_strip_marker, last_line_question, first_question -> _numbered_question split)", module: "common-hooks", external_observable: true, substituted_by_double: null }
+    - { class: "common/hooks/herdr-needs-you.py DECISIONS (8a91b0d2: English heading; shared with CS-1, decides which question wins in first_question)", module: "common-hooks", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_herdr_needs_you.py (test_last_line, test_last_line_parsing, test_last_line_hostile, test_last_line_limits; test_report_heading is CS-1's)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/e2e_herdr_needs_you.py (live script, not part of the suite; not run by me)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "docs/internals/hooks.md and docs/spec/pergunta-do-cepa-aparece-no-herdr.md (docs, no behavior)", module: "docs", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. The suite runs the REAL hook as a subprocess under a pty; the only double is a fake
+    herdr-core at the far boundary. Every execution through sandbox-exec nokill2.sb; no perturbation touched pid, process group,
+    signal or setsid. Throwaway worktree /tmp/proof-herdr-ad, removed at the end. Only docs/proof written in the card's tree.
+    CARRY-OVER CHECK: `git diff --quiet b20a4c51 adc87c20 -- common` is true (hook byte-identical to pass 7); since bbf40b80 the
+    hook differs only in the module docstring, DECISIONS, the _numbered_question docstring and state_of/watch (CS-9), and
+    last_line_question (line 187) and _strip_marker (line 167) are byte-identical to the pass 6 code. The P1..P19, L1..L8, M1..M6
+    results of passes 4-6 carry over for those two functions; a sample was rerun at head.
+    Tests changed since pass 7: test_report_heading (two more heading shapes, CS-1's) and the superseded case of test_cs9
+    (then:12/0.8 s became then:8/0.5 s); neither touches test_last_line*.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at head adc87c20: sandbox-exec -f nokill2.sb python3 tests/test_herdr_needs_you.py -> last line 'all ok' (whole suite, test_last_line*, test_report_heading, test_cs9 included)."
+        - "RERUN at head (test_last_line, test_last_line_parsing, test_last_line_hostile, test_last_line_limits, same wrapper): sample `endswith('?')` -> `'?' in shown`: RED 28 FAILED."
+        - "RERUN at head, the two DECISIONS survivors of pass 7 (test_report_heading, test_parsing, test_no_question; control 'all ok' first): S-A `[ \\t]*` before the colon removed -> RED 1 FAILED (\"heading '### Decisions and next steps \\t:': the first item is the question\"); S-B `\\s*` after the hashes -> `\\s+` -> RED 1 FAILED (\"heading '###Decisions and next steps': the first item is the question\"). Both survivors are closed."
+        - "RERUN at head, the supersede checks that guard the CS-2 question against the CS-9 shell read: first check (loop top) off -> RED 4 FAILED (test_cs9 + test_cs4: 'the older watcher stopped polling', 'a token that changes AFTER reading', CS-4 queued answer, CS-4 direct); second check (after the read) applied only to `done` -> RED 1 FAILED. The relaxed test_cs9 timing (then:8 / 0.5 s) still kills the first-check mutant (2 of the 4 failures are in test_cs9)."
+        - "CARRIED OVER (last_line_question and _strip_marker byte-identical to bbf40b80): RED x19 (P1..P19), RED x5 written limits (L1..L5), L6 lone '?', L7 indented, L8 'Nada pendente?', M1..M4, M5b, M6, and the three-backtick-only fence rule (a '~~~' fence recognised: RED 1 at b20a4c51); no survivor."
+        - "DECISIONS (pass 7, hook unchanged): English alternative removed RED 3; Portuguese removed RED 5; end anchor removed RED 3; case flag removed RED 8; colon removed RED 1."
+      live_evidence_reported_by_orchestrator: >
+        NOT run by me; read from docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-2.live.txt (claude 2.1.346, tree 3c6f8bbe). last_line_question and
+        _strip_marker are byte-identical since then, so the round still speaks for them. The English-heading round (blocked with its first item at +2.50 s,
+        main's hook ended in done) was reported by the orchestrator, not run by me.
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior hunk of the CS-2 parsing and of DECISIONS was broken (P1..P19, L1..L8, M1..M6, the five DECISIONS mutants, S-A and S-B) and turned the selected tests RED; sample rerun at head. No coverage tool wired. No survivor."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+bugfix_regression_red_at_base:
+  status: n/a
+  run: "Story, not a Bug."
+routing_reason: "PROVEN. Code and tests: suite green at head; last_line_question and _strip_marker byte-identical to the proven code, sample rerun RED; the two heading survivors of pass 7 now go RED; the supersede checks go RED; no survivor remains. Owner acceptance: every CS-2 entry is 'mantida' (the three-backtick fence rule on 2026-12-14) and the two-headings entry was confirmed by the owner on 2026-12-14. Hostile input: 14 last lines of 60 000 chars under 1 s (pass 6) and 9 hostile heading shapes under 0.02 s (pass 7), hook byte-identical since, no finding. Nothing externally observable is left unproven. Not run by me: tests/run-all.sh, tests/e2e_herdr_needs_you.py and the live rounds, which I read as reported."
