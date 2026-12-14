@@ -317,7 +317,9 @@ def test_report_heading(tmp):
     named = re.findall(r"^### Dec.*$", skill, re.M)
     check("plain-report: its template has a decisions heading", bool(named), repr(named))
     for head in dict.fromkeys([*named, "### Decisions and next steps",
-                               "### Decisões e próximos passos", "## decisions AND next steps:"]):
+                               "### Decisões e próximos passos", "## decisions AND next steps:",
+                               "### Decisions and next steps \t:",
+                               "###Decisions and next steps"]):
         text = f"Feito.\n\n{head}\n\n{item}"
         check(f"heading {head!r}: the first item is the question",
               h.first_question(text) == want, repr(h.first_question(text)))
