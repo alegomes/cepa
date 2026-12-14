@@ -71,6 +71,10 @@ In every criterion "the terminal" is a pseudo-terminal with `HC_TERMINAL_ID` set
 - `main()` in `common/bin/cepa-run` calls `herdr_release(done=True)` on every armed run that returns: it writes OSC 7501 `state=done:app=cepa-until` and the title `<queue>: finished`; with an unanswered question, `state=blocked:kind=question` and `<queue>: finished, questions wait for you`; on SIGTERM or an exception, `state=blocked`; on Ctrl+C, `state=clear`.
 - The Herdr desktop app turns `done` into `idle` as soon as the owner looks at the terminal (AGENTS.md: "`done` = finished while the user wasn't looking (it becomes `idle` once they look)").
 
+## Read again 2026-12-14 (while building CS-1)
+- A live run no longer prints the "Pending for you:" and "Run now:" lines the criteria quote: `closing_block`, the only function that writes them in `common/bin/cepa-run`, has no caller. The run ends with the lines of `closing_lines` ("Delivered", "Stuck: N item(s)", the closing session line), then the closing session, then `herdr_release`. The CS-1 test anchors on "Stuck: 0 item(s)". CS-2 (the `msg` holding the "Run now:" command) and the first item of "Decided without asking" need another source for "something for the owner" and for the command.
+- The hold built for CS-1 waits on every armed run that returned, whatever its status; a run stopped by a signal or dead on an exception does not wait.
+
 ## Measured 2026-12-11 (throwaway terminals `hc run --bg zsh`, children of t33, killed after)
 - A program that writes `state=done` and exits: `hc get` read `done` for about 1 s, then `status: null` once the shell was back in the foreground. This is the cause: `herdr_release` writes `done` in `main()`'s `finally`, right before `cepa run` exits, and herdr-core drops a terminal's status when its program ends.
 - A detached process that writes `state=done` to the same tty 1 s after the program exited: `status` stayed `null` (read every second for 12 s). Once the shell is back, herdr-core ignores OSC 7501, so the trick of `pergunta-do-cepa-aparece-no-herdr` (write after the fact from a detached process) does not work here.
