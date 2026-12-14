@@ -545,6 +545,26 @@ def test_a_run_whose_branch_waits_to_land_holds_in_needs_you():
     _needs_you("(d) sem --auto-land", auto_land=False, extra=("--no-auto-land",))
 
 
+# The first item never moves (its `claude` exits 1 on every attempt) and the second is
+# delivered green after it: the green build must not hide the item left behind.
+STUCK_THEN_GREEN = ("if primeiro_pendente() == 'a1':\n"
+                    "    sys.exit(1)\n" + WORKS)
+
+
+def test_an_item_left_without_progress_before_a_green_one_holds_in_needs_you():
+    _needs_you("(e) sem progresso e depois verde", body=STUCK_THEN_GREEN,
+               items=[item("a1"), item("a2")],
+               extra=("--no-resume-on-answer",), answer_later=True)
+
+
+def test_one_item_without_progress_and_nothing_else_holds_in_needs_you():
+    # The breaker stops at the first failure: no commit, no red build, no stuck item,
+    # no run branch to land. The item that did not move is the only thing waiting.
+    _needs_you("(f) só um item sem progresso", body="sys.exit(1)\n",
+               extra=("--max-failures", "1", "--no-resume-on-answer"),
+               answer_later=True)
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

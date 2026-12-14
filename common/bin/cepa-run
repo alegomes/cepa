@@ -11285,16 +11285,25 @@ def _main(argv=None):
         # What the Herdr panel shows once the run returns (CS-2 of
         # docs/spec/run-termina-em-done-no-herdr.md): read now, after `--auto-land`
         # and the closing session, so a run branch they landed is not waiting.
+        # Any failure here counts as "something waits": the records are already
+        # committed, and a hidden pending item costs more than a row in "Needs you".
         try:
             left_over = json.loads(state_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            left_over = {}
-        waiting_to_land = (left_over.get("estado") not in RUN_OVER
-                           and bool(pending_action(left_over)))
-        owner_n = len(owner_questions((owner_report or {}).get("deferred")))
-        _hc_waiting_owner = owner_has_pending(
-            review, owner_n, waiting_to_land,
-            sorted({r_[1] for r_ in red_causes}), len(blocked_items), len(failed))
+            waiting_to_land = (left_over.get("estado") not in RUN_OVER
+                               and bool(pending_action(left_over)))
+            owner_n = len(owner_questions((owner_report or {}).get("deferred")))
+            # Each item's LAST outcome: an item that made no progress and was then
+            # delivered on a later attempt is not waiting. Not `len(failed)`: the
+            # loop reuses that name for the red test files of each build.
+            not_closed = [k for k, (kind, _t) in outcomes.items()
+                          if kind in ("sem-progresso", "travado", "rota-humana",
+                                      "done-sem-commit")]
+            _hc_waiting_owner = owner_has_pending(
+                review, owner_n, waiting_to_land,
+                sorted({r_[1] for r_ in red_causes}), len(blocked_items),
+                len(not_closed))
+        except Exception:  # noqa: BLE001
+            _hc_waiting_owner = True
         _hc_waiting_owner_command = f"cepa run close {a.queue}/{run_id}"
         return result
 
