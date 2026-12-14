@@ -80,10 +80,12 @@ class Run:
     "" sets it empty). `stdin`: "tty" (the same pty), "devnull" or "pipe" (a pipe
     nobody writes to or closes while the run lives). `stdout_tty=False` sends stdout
     to a file and keeps stdin on the pty (the shape of `cepa run q > log`). `body` is
-    the fake `claude`; `items` the queue. `.out` collects what reached the pty."""
+    the fake `claude`; `items` the queue. `analysis` leaves the end analysis on (the
+    fake `claude` answers it), `auto_land=False` drops `--auto-land`, `extra` adds
+    arguments and `env_extra` environment. `.out` collects what reached the pty."""
 
     def __init__(self, tmp, hc="t9", stdin="tty", stdout_tty=True, body=WORKS,
-                 items=None):
+                 items=None, analysis=False, auto_land=True, extra=(), env_extra=None):
         root, plan = build_queue(tmp, items)
         binv = fake_claude(tmp, body)
         env = dict(os.environ)
@@ -95,8 +97,13 @@ class Run:
                    FAKE_CHAMADAS=str(Path(tmp) / "chamadas.jsonl"),
                    CEPA_WORKTREE_HOME=str(Path(tmp) / "worktrees"),
                    CEPA_RUN_READER="off")
+        env.update(env_extra or {})
         argv = [sys.executable, str(CEPA_UNTIL), "q", "--repo", str(root),
-                "--for", "2h", "--verify", VERIFY, "--no-analysis", "--auto-land"]
+                "--for", "2h", "--verify", VERIFY, *extra]
+        if not analysis:
+            argv.append("--no-analysis")
+        if auto_land:
+            argv.append("--auto-land")
         self.master, slave = pty.openpty()
         self.pipe = self.file = None
         if stdin == "pipe":
@@ -453,6 +460,89 @@ def test_the_hold_gives_back_a_code_that_is_not_zero():
         signal.signal(signal.SIGINT, saved[4])
     check("código 7: a espera aconteceu uma vez", keyboard.read == 1, str(keyboard.read))
     check("código 7: `main` devolve o 7 da run, não 0", code == 7, str(code))
+
+
+# CS-2: a run that ends with something for the owner holds in "Needs you".
+REVIEW_ONE_DECISION = (
+    "# Run review\n\n**For you:** 1 decisions and 0 tasks.\n")
+# The analysis call (`claude -p /common:run-review ...`) answers with the review; every
+# other call is the item's work.
+WITH_ANALYSIS = ("if any('run-review' in a for a in ARGS):\n"
+                 f"    print({REVIEW_ONE_DECISION!r})\n"
+                 "    sys.exit(0)\n" + WORKS)
+BLOCKED = "marca(primeiro_pendente(), status='blocked', evidence='travou')\n"
+
+
+# The last lines of any run's summary: unlike SUMMARY, it holds whatever the count of
+# stuck items is.
+CLOSING = "Closing session:"
+
+
+def _leave_questions_for_later(r, timeout=90):
+    """A stuck or red item is an owner question, and on a terminal the end of the run
+    asks it at the keyboard (`decide`). The owner presses Enter ("later") on each one,
+    so the run goes on to its summary and the questions stay open. No answer would
+    end the wait on its own after 10 min and mark the run as `questions wait for
+    you`, the other branch of `herdr_release`, which is not what CS-2 measures."""
+    asked = 0
+    end = time.time() + timeout
+    while time.time() < end and CLOSING not in r.out and r.proc.poll() is None:
+        r.pump(0.2)
+        waiting = r.out.count("state=blocked:kind=question:app=cepa-until:msg="
+                              + b64("q: waiting for your answer"))
+        if waiting > asked:
+            asked = waiting
+            os.write(r.master, b"\n")
+
+
+def _needs_you(label, answer_later=False, **kw):
+    """Run `q` with `kw`; 3 s after the summary the process is alive and the last
+    status is `blocked:kind=question` with `q: finished, waiting for you` and a `msg`
+    that is the command the summary printed."""
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, **kw)
+        try:
+            if answer_later:
+                _leave_questions_for_later(r)
+            check(f"{label}: o resumo final foi impresso",
+                  r.until(CLOSING) and r.until("]7501;state="), repr(r.out[-600:]))
+            r.until("]7501;state=", timeout=30)
+            r.pump(3)
+            alive = r.proc.poll() is None
+            check(f"{label}: 3 s depois do resumo o processo segue vivo", alive,
+                  f"saiu com {r.proc.returncode}")
+            status, title = last_ones(r.out)
+            m = re.search(r"cepa run close (q/\S+)", r.out)
+            command = f"cepa run close {m.group(1)}" if m else "?"
+            check(f"{label}: a última 7501 é blocked:kind=question com o comando",
+                  status == ("state=blocked:kind=question:app=cepa-until:msg="
+                             f"{b64(command)}"), repr((status, command)))
+            check(f"{label}: o último título é `q: finished, waiting for you`",
+                  title == "q: finished, waiting for you", repr(title))
+        finally:
+            r.close()
+
+
+def test_a_run_with_a_decision_for_the_owner_holds_in_needs_you():
+    _needs_you("(a) decisão da análise", body=WITH_ANALYSIS, analysis=True)
+
+
+def test_a_run_with_a_blocked_item_holds_in_needs_you():
+    # `--no-resume-on-answer`: no panel before the run closes, only the one at its end.
+    _needs_you("(b) item blocked", body=BLOCKED, extra=("--no-resume-on-answer",),
+               answer_later=True)
+
+
+def test_a_run_ended_by_the_failure_breaker_holds_in_needs_you():
+    _needs_you("(c) disjuntor", body=WORKS,
+               items=[item("a1"), item("a2"), item("a3")],
+               extra=("--max-failures", "3"),
+               env_extra={"FAKE_QUEBRA": "a1,a2,a3"}, answer_later=True)
+
+
+def test_a_run_whose_branch_waits_to_land_holds_in_needs_you():
+    # `--no-auto-land` skips the launch question "merge and push without asking?".
+    _needs_you("(d) sem --auto-land", auto_land=False, extra=("--no-auto-land",))
 
 
 if __name__ == "__main__":
