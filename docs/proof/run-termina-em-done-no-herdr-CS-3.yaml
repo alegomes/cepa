@@ -1,0 +1,59 @@
+schema_version: 2
+card: run-termina-em-done-no-herdr-CS-3
+verdict: proven
+reviewed_at: 2026-12-14T19:55:00-03:00
+base_commit: acf2f79d
+head_commit: 4f8fe216
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run HOLD_LINE (module constant)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run hold_for_enter() (the print after tcflush)", module: "common-bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/PIT. The pty tests run the real common/bin/cepa-run as a process with a fake `claude` (far boundary
+    only). The two in-process tests load the real cepa-run and call the real hold_for_enter(); only the terminal objects
+    (stdin/stdout) and termios.tcflush are faked, never the changed function. One throwaway detached worktree /tmp/proof-cs3 at
+    4f8fe216 (removed at the end); only common/bin/cepa-run was perturbed and restored after every run; one test function per
+    process, called by import, foreground. Not run: tests/run-all.sh. Scripts that drove the runs lived inside the throwaway
+    worktree, which is gone.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "CONTROL, unperturbed at 4f8fe216: test_a_run_with_nothing_for_the_owner_holds_until_enter -> 8 checks ok, N_FAILURES 0; test_a_run_with_a_decision_for_the_owner_holds_in_needs_you -> N_FAILURES 0."
+        - "KILLED text: HOLD_LINE without the final period -> in-process test red (1); with `press` in lower case -> pty hold test red (2), immediate-Enter pty test red (1), in-process red (1)."
+        - "KILLED not printed: write+flush removed -> pty hold test red (2: last visible line is not the hold line), immediate-Enter pty red (1), in-process red (2)."
+        - "KILLED printed once: print duplicated -> pty hold test red (1: `a linha da espera aparece uma so vez` got 2), in-process red (2)."
+        - "KILLED after the gates: print moved before the HC_TERMINAL_ID gate -> 5 no-hold pty tests red (stdin not a tty, no HC id, empty HC id, open pipe, stdout in a file); print moved before the isatty gate -> 3 no-hold pty tests red (stdin not a tty, open pipe, stdout in a file). The remaining no-hold tests (launch ends before the run arms, signal mid-item) never reach hold_for_enter, so they are green by construction."
+        - "KILLED after the input is discarded: print moved before tcflush -> in-process ordering test red (1). tcflush removed altogether -> in-process red (1) and the pre-existing pty test `a key typed during the run does not close the hold` red (1)."
+        - "KILLED the line is the wait's own last output: print moved after readline -> pty hold test red (3), immediate-Enter pty red (1), in-process red (1)."
+        - "KILLED the leading \\r, the \\n, the flush, the stream: no `\\r` -> in-process red (1); no `\\n` -> in-process red (1); `\\n\\r` swapped -> in-process red (1); `\\n` instead of `\\r` -> in-process red (1); flush removed -> in-process red (1); sys.stderr instead of sys.stdout -> in-process red (2)."
+        - "KILLED swallowed print failure: print without its try/except -> in-process failed-print test red (1: the wait never happens); `return` instead of `pass` in the except -> same test red (1)."
+      survivors:
+        - "Against the pty tests only (all of these ARE killed by the in-process test that runs the real hold_for_enter): no leading `\\r`, no trailing `\\n`, `\\n` swapped, flush removed, print before tcflush, print twice only for the immediate-Enter test. The pty tests normalise `\\r` and escape sequences in visible_lines, so they cannot see these."
+      equivalent_mutants:
+        - "Leading `\\r` removed, at the pty: equivalent. The output just before the wait ends in `\\r\\n`, so the cursor is already at column 0."
+        - "Flush removed, at the pty: equivalent. stdout is a terminal, hence line-buffered, and the text ends in `\\n`, which flushes. Only the fake-terminal test observes the missing flush()."
+        - "Print before tcflush, at the pty: a race, not deterministic. It is observable only through call order, which the in-process test pins."
+      conditions_without_covering_check:
+        - "The `\\n` at the end and the `\\r`/`\\n` order are checked only in-process (what is written to stdout), not by reading the cursor position on a real terminal."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behaviour line (HOLD_LINE, write, flush, the try/except around them, position relative to tcflush and to the gates) was broken in the worktree and turned at least one test red; see l3 results."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The change prints one constant line to the owner's terminal before a wait. It parses nothing from outside and opens no HTTP surface; the changed file is the CLI script, not an input-bearing module."
+    findings: []
+bugfix_regression_red_at_base:
+  status: n/a
+  run: "Story, not a Bug. The new tests are red against base (no line is printed): see the `not printed` perturbation, which reproduces base behaviour."
+routing_reason: "PROVEN. 24 perturbations of the changed lines; every one went red in at least one test, with no survivor overall. Four details (leading \\r, trailing \\n, flush, order against tcflush) are guarded only by the in-process test, which calls the real hold_for_enter on fake terminals; at the pty they are either equivalent or a race, and that is recorded rather than hidden."
