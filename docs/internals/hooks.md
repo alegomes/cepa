@@ -548,7 +548,7 @@ delete the marker if the item was not built). Does not block twice in a row
 Owner: `common/hooks/`. When a turn ends with a pending question, the session
 goes under "Needs you" in the Herdr desktop app (spec
 `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1 and CS-2). A pending
-question is either (a) a "Decisões e próximos passos" section with at least one
+question is either (a) a "Decisions and next steps" (or "Decisões e próximos passos") section with at least one
 numbered item, or (b) a last non-empty line that ends in "?". When both exist, (a)
 wins and the `msg` is the first numbered item. For (b), only the last line counts:
 a "?" in the middle of the text does not. Trailing blanks and closing Markdown

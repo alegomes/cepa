@@ -37,9 +37,10 @@ answer inside it is overwritten by `blocked` until that turn ends; (2) an answer
 turn interrupted with Esc runs no Stop hook, so within 5 s of the question's turn
 it can still let the older watcher write.
 
-Pending question: (a) a heading "Decisões e próximos passos" followed, before the
-next heading, by at least one numbered item (`Nada pendente.` is not a question), or
-(b) a last non-empty line that ends in "?" (CS-2). (a) wins when both exist. For (b)
+Pending question: (a) a heading "Decisions and next steps" (the plain-report format)
+or "Decisões e próximos passos" (its older form) followed, before the next
+heading, by at least one numbered item (`Nada pendente.` is not a question), or (b) a
+last non-empty line that ends in "?" (CS-2). (a) wins when both exist. For (b)
 only the last line counts, not a "?" in the middle of the text; trailing blanks and
 closing Markdown emphasis after the "?" are ignored (`**Topo essa regra?**` counts);
 a last line inside a code fence does not count. The `msg` is the first numbered item,
@@ -109,7 +110,10 @@ HEADING = re.compile(r"^\s{0,3}#{1,6}\s")
 # run before the optional colon: two (`\s*:?\s*$`) made the match quadratic, and a
 # heading followed by 32 000 spaces and a letter held the end of the turn for 3.4 s
 # (proof pass of 2026-12-12).
-DECISIONS = re.compile(r"^\s{0,3}#{1,6}\s*decisões e próximos passos[ \t]*:?$", re.I)
+# Both headings the plain-report format has had: English since 2026-10-23, and the
+# Portuguese one it still accepts.
+DECISIONS = re.compile(r"^\s{0,3}#{1,6}\s*(?:decisões e próximos passos"
+                       r"|decisions and next steps)[ \t]*:?$", re.I)
 NUMBERED = re.compile(r"^\s*\d+[.)]\s+(\S.*)$")
 
 
@@ -215,7 +219,7 @@ def first_question(text):
 
 
 def _numbered_question(text):
-    """Text of the first numbered item under "Decisões e próximos passos", or None.
+    """Text of the first numbered item under a decisions heading (DECISIONS), or None.
     Lines that continue the item (no blank line, no new number, no heading) are kept."""
     lines = unicodedata.normalize("NFC", text).splitlines()
     in_section, in_fence, item = False, False, None

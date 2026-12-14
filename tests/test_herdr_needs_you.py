@@ -305,6 +305,39 @@ def test_no_question(tmp):
         check(f"{label}: detected", bool(OSC.search(r["data"])), repr(r["data"]))
 
 
+def test_report_heading(tmp):
+    """The heading the reports really use. Until 2026-12-13 the hook knew only the
+    Portuguese one while plain-report had asked for the English one since 2026-10-23,
+    so no real report raised the notice and every test was green."""
+    print("CS-1: the decisions heading of the plain-report format")
+    h = load_hook()
+    item = "1. **Topo essa regra?** I recommend yes: e simples.\n"
+    want = "**Topo essa regra?** I recommend yes: e simples."
+    skill = (REPO / "common/skills/plain-report/SKILL.md").read_text(encoding="utf-8")
+    named = re.findall(r"^### Dec.*$", skill, re.M)
+    check("plain-report: its template has a decisions heading", bool(named), repr(named))
+    for head in dict.fromkeys([*named, "### Decisions and next steps",
+                               "### Decisões e próximos passos", "## decisions AND next steps:"]):
+        text = f"Feito.\n\n{head}\n\n{item}"
+        check(f"heading {head!r}: the first item is the question",
+              h.first_question(text) == want, repr(h.first_question(text)))
+    r = run_case(tmp, {"last_assistant_message":
+                       f"Feito.\n\n### Decisions and next steps\n\n{item}"},
+                 mode="done_after:0", wait=8, stop_after_osc=True)
+    seqs = OSC.findall(r["data"])
+    check("English heading through the hook: blocked with the item as msg",
+          bool(seqs) and seqs[-1].decode().endswith(f"msg={b64(want)}"), repr(seqs))
+    for label, text in [
+        ("Nothing pending", "Feito.\n\n### Decisions and next steps\n\nNothing pending.\n"),
+        ("the words without a heading", f"Feito.\n\nDecisions and next steps\n\n{item}"),
+        ("a longer heading", f"Feito.\n\n### Decisions and next steps taken\n\n{item}"),
+    ]:
+        check(f"English, {label}: no question", h.first_question(text) is None,
+              repr(h.first_question(text)))
+        silent(f"English, {label}", run_case(tmp, {"last_assistant_message": text},
+                                             mode="done_after:0"))
+
+
 def test_cs3(tmp):
     """CS-3: a turn without a pending question keeps Claude Code's own `done`.
     Each silent case is paired with a control that has the same shape, mode and wait
@@ -1195,7 +1228,7 @@ if __name__ == "__main__":
         check("hook file exists", False, str(HOOK))
     with tempfile.TemporaryDirectory() as d:
         for i, fn in enumerate([test_core, test_long_item, test_transcript,
-                                test_never_done, test_no_question, test_cs3, test_guards,
+                                test_never_done, test_no_question, test_report_heading, test_cs3, test_guards,
                                 test_garbage, test_parsing, test_tty_walk,
                                 test_hc_failures, test_window, test_detached,
                                 test_hostile, test_cs4, test_cs5, test_last_line,
