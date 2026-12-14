@@ -420,16 +420,22 @@ class _FakeTty:
         pass
 
 
-def test_the_hold_gives_back_a_code_that_is_not_zero():
-    """Every armed run that returns today returns 0, so a real process cannot show
-    that the hold keeps another code. In-process: `_main` arms and returns 7, the
-    terminal is a fake that answers Enter; `main` must wait once and return 7."""
+def _load():
+    """`cepa-run` loaded as a module, a fresh copy for each in-process case."""
     import importlib.machinery
     import importlib.util
     loader = importlib.machinery.SourceFileLoader("cepa_run_hold", str(CEPA_UNTIL))
     spec = importlib.util.spec_from_loader("cepa_run_hold", loader)
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
+    return mod
+
+
+def test_the_hold_gives_back_a_code_that_is_not_zero():
+    """Every armed run that returns today returns 0, so a real process cannot show
+    that the hold keeps another code. In-process: `_main` arms and returns 7, the
+    terminal is a fake that answers Enter; `main` must wait once and return 7."""
+    mod = _load()
 
     def armed_and_returns_7(_argv=None):
         mod._herdr_armed = True
@@ -563,6 +569,106 @@ def test_one_item_without_progress_and_nothing_else_holds_in_needs_you():
     _needs_you("(f) só um item sem progresso", body="sys.exit(1)\n",
                extra=("--max-failures", "1", "--no-resume-on-answer"),
                answer_later=True)
+
+
+DROPPED = "marca(primeiro_pendente(), status='dropped', evidence='fora')\n"
+
+
+def test_a_run_whose_only_item_was_dropped_ends_in_done():
+    # Nothing delivered, nothing to land, nothing stuck: a dropped item waits for nobody.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, body=DROPPED, extra=("--no-resume-on-answer",))
+        try:
+            _leave_questions_for_later(r)
+            check("dropped: o resumo final foi impresso",
+                  r.until(CLOSING) and r.until("]7501;state=done"), repr(r.out[-600:]))
+            r.pump(3)
+            status, title = last_ones(r.out)
+            check("dropped: a última 7501 é done",
+                  status == f"state=done:app=cepa-until:msg={b64('q: finished')}",
+                  repr(status))
+            check("dropped: o último título é `q: finished`", title == "q: finished",
+                  repr(title))
+        finally:
+            r.close()
+
+
+def test_a_question_left_from_before_holds_in_needs_you():
+    # a0 came into the run already waiting for the owner; a1 is dropped, so no commit
+    # waits to land and no item is left unclosed. The open question is the only thing
+    # left (with a1 delivered, the run branch also waits: the run does not land by
+    # itself over an open question).
+    _needs_you("(g) pergunta que já estava na fila", body=DROPPED,
+               items=[item("a0", human_pending="validar na tela"), item("a1")],
+               extra=("--no-resume-on-answer",), answer_later=True)
+
+
+def test_each_reason_alone_makes_the_end_wait_for_the_owner():
+    """`owner_has_pending`, one reason at a time (in-process: the real function, the
+    review a real file)."""
+    mod = _load()
+    with tempfile.TemporaryDirectory() as tmp:
+        def review(sentence):
+            f = Path(tmp) / f"r{len(list(Path(tmp).iterdir()))}.review.md"
+            f.write_text(f"# Run review\n\n**For you:** {sentence}\n", encoding="utf-8")
+            return f
+
+        cases = [
+            ("nada em lugar nenhum", (None, 0, False, []), False),
+            ("análise diz 0 e 0", (review("0 decisions and 0 tasks."), 0, False, []),
+             False),
+            ("análise diz nothing", (review("nothing."), 0, False, []), False),
+            ("análise conta 1 decisão", (review("1 decisions and 0 tasks."), 0, False,
+                                         []), True),
+            ("análise conta só tarefas", (review("0 decisions and 2 tasks."), 0, False,
+                                          []), True),
+            ("análise sem contagem", (review("see the review."), 0, False, []), True),
+            ("pergunta do dono em aberto", (None, 1, False, []), True),
+            ("branch esperando aterrissar", (None, 0, True, []), True),
+            ("item não fechado", (None, 0, False, [("q", "a1")]), True),
+            ("arquivo de análise que não existe", (Path(tmp) / "none.md", 0, False,
+                                                   []), False),
+        ]
+        for label, args, expected in cases:
+            got = mod.owner_has_pending(*args)
+            check(f"owner_has_pending, {label}: {expected}", got is expected, repr(got))
+
+
+def test_the_end_reads_the_state_and_the_last_outcome_of_each_item():
+    """`run_waits_for_owner` (in-process, a real state file)."""
+    mod = _load()
+    landed = {"estado": "aterrissado", "acoes": [{"id": "aterrissar"}]}
+    to_land = {"estado": "esperando-dono", "acoes": [{"id": "aterrissar"}]}
+    ended = {"estado": "encerrado", "acoes": []}
+    question = [{"id": "a0", "reason": "human_pending"}]
+    reserved = [{"id": "a0", "reason": "reserved"}]
+
+    def out(*kinds):
+        return {("q", f"a{n}"): (kind, "texto") for n, kind in enumerate(kinds)}
+
+    cases = [
+        ("aterrissado, tudo entregue", (landed, None, out("entregue")), False),
+        ("encerrado sem nada, item dropped", (ended, None, out("dropped")), False),
+        ("branch ainda por aterrissar", (to_land, None, out("entregue")), True),
+        ("pergunta do dono adiada", (landed, question, out("entregue")), True),
+        ("item reservado por outra sessão não é pergunta", (landed, reserved,
+                                                            out("entregue")), False),
+        ("um item travado entre entregues", (landed, None,
+                                             out("entregue", "travado")), True),
+        ("item que voltou vermelho", (ended, None, out("volta-vermelha")), True),
+        ("item cortado pela cota", (ended, None, out("limite-de-uso")), True),
+        ("estado que não é um objeto", (["x"], None, out("entregue")), True),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "run.state.json"
+        for label, (state, deferred, outcomes), expected in cases:
+            f.write_text(__import__("json").dumps(state), encoding="utf-8")
+            got = mod.run_waits_for_owner(f, None, deferred, outcomes)
+            check(f"run_waits_for_owner, {label}: {expected}", got is expected,
+                  repr(got))
+        got = mod.run_waits_for_owner(Path(tmp) / "missing.json", None, None,
+                                      out("entregue"))
+        check("run_waits_for_owner, estado ilegível: True", got is True, repr(got))
 
 
 if __name__ == "__main__":
