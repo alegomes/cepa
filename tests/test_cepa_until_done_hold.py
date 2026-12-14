@@ -82,12 +82,24 @@ class Run:
     to a file and keeps stdin on the pty (the shape of `cepa run q > log`). `body` is
     the fake `claude`; `items` the queue. `analysis` leaves the end analysis on (the
     fake `claude` answers it), `auto_land=False` drops `--auto-land`, `extra` adds
-    arguments and `env_extra` environment. `.out` collects what reached the pty."""
+    arguments and `env_extra` environment; `closing` is what the fake does as the
+    closing session (indented python). `.out` collects what reached the pty."""
 
     def __init__(self, tmp, hc="t9", stdin="tty", stdout_tty=True, body=WORKS,
-                 items=None, analysis=False, auto_land=True, extra=(), env_extra=None):
+                 items=None, analysis=False, auto_land=True, extra=(), env_extra=None,
+                 closing=None):
         root, plan = build_queue(tmp, items)
         binv = fake_claude(tmp, body)
+        if closing:
+            # What the fake `claude` does when it is the closing session (by default it
+            # records the call and leaves).
+            script = binv / "claude"
+            leaves = "if any('/common:run-close' in a for a in ARGS):\n    sys.exit(0)\n"
+            text = script.read_text(encoding="utf-8")
+            assert leaves in text, "the fake `claude` no longer leaves on run-close"
+            script.write_text(text.replace(
+                leaves, leaves.replace("    sys.exit(0)\n", closing + "    sys.exit(0)\n")),
+                encoding="utf-8")
         env = dict(os.environ)
         for k in ("HERDR_ENV", "HERDR_PANE_ID", "HERDR_BIN_PATH", "HC_TERMINAL_ID"):
             env.pop(k, None)
@@ -622,6 +634,8 @@ def test_each_reason_alone_makes_the_end_wait_for_the_owner():
                                          []), True),
             ("análise conta só tarefas", (review("0 decisions and 2 tasks."), 0, False,
                                           []), True),
+            ("análise conta uma tarefa só", (review("0 decisions and 1 task."), 0, False,
+                                             []), True),
             ("análise sem contagem", (review("see the review."), 0, False, []), True),
             ("pergunta do dono em aberto", (None, 1, False, []), True),
             ("branch esperando aterrissar", (None, 0, True, []), True),
@@ -669,6 +683,38 @@ def test_the_end_reads_the_state_and_the_last_outcome_of_each_item():
         got = mod.run_waits_for_owner(Path(tmp) / "missing.json", None, None,
                                       out("entregue"))
         check("run_waits_for_owner, estado ilegível: True", got is True, repr(got))
+
+
+# The closing session lands the run, as a real one may (`cepa run land <queue>/<run>`).
+LANDS = ("    import subprocess\n"
+         "    run = [a for a in ARGS if '/common:run-close' in a][0].split()[-1]\n"
+         f"    subprocess.run([sys.executable, {str(CEPA_UNTIL)!r}, 'land', run, '--yes',\n"
+         "                    '--repo', os.environ['FAKE_REPO']])\n")
+
+
+def test_a_run_the_closing_session_landed_ends_in_done():
+    # Without `--auto-land` the branch waits to land when the summary is printed; the
+    # closing session lands it, and what the panel shows is read after that.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, auto_land=False, extra=("--no-auto-land",), closing=LANDS,
+                env_extra={"FAKE_REPO": str(Path(tmp) / "repo")})
+        try:
+            check("fechamento aterrissa: o resumo final foi impresso",
+                  r.until(CLOSING) and r.until("]7501;state=done", timeout=120),
+                  repr(r.out[-900:]))
+            r.pump(3)
+            status, title = last_ones(r.out)
+            check("fechamento aterrissa: a última 7501 é done",
+                  status == f"state=done:app=cepa-until:msg={b64('q: finished')}",
+                  repr(status))
+            check("fechamento aterrissa: o último título é `q: finished`",
+                  title == "q: finished", repr(title))
+            state = list((Path(tmp) / "repo").rglob("*.estado.json"))
+            landed = [f for f in state if '"aterrissado"' in f.read_text(encoding="utf-8")]
+            check("fechamento aterrissa: o estado da run diz aterrissado", bool(landed),
+                  repr([str(f) for f in state]))
+        finally:
+            r.close()
 
 
 if __name__ == "__main__":
