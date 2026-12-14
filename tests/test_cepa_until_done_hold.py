@@ -274,7 +274,7 @@ def test_an_enter_pressed_as_soon_as_the_line_shows_ends_the_hold():
     with tempfile.TemporaryDirectory() as tmp:
         r = Run(tmp)
         try:
-            shown = r.until(HOLD_LINE + "\n") or r.until(HOLD_LINE + "\r\n")
+            shown = r.until(HOLD_LINE)
             check("Enter imediato: a linha da espera apareceu", shown, repr(r.out[-400:]))
             os.write(r.master, b"\n")
             code = r.wait_exit(3)
@@ -489,6 +489,81 @@ def _load():
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
     return mod
+
+
+class _RecordingTty(_FakeTty):
+    """A fake terminal that writes what happens to a shared list, in order."""
+
+    def __init__(self, events, fails_on_write=False):
+        super().__init__()
+        self.events, self.fails_on_write = events, fails_on_write
+
+    def fileno(self):
+        return 0
+
+    def readline(self):
+        self.events.append("readline")
+        return super().readline()
+
+    def write(self, text):
+        if self.fails_on_write:
+            raise OSError("the terminal is gone")
+        self.events.append(("write", text))
+        return len(text)
+
+    def flush(self):
+        self.events.append("flush")
+
+
+def _hold_in_process(fails_on_write=False):
+    """`hold_for_enter` in this process on fake terminals; returns (events, what it
+    raised or None). stdin/stdout, env, signals and termios.tcflush are restored."""
+    import termios
+    mod = _load()
+    events = []
+    saved = (sys.stdin, sys.stdout, os.environ.get("HC_TERMINAL_ID"),
+             signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT),
+             termios.tcflush)
+    raised = None
+    try:
+        os.environ["HC_TERMINAL_ID"] = "t9"
+        sys.stdin = _RecordingTty(events)
+        sys.stdout = _RecordingTty(events, fails_on_write)
+        termios.tcflush = lambda *_a: events.append("discard input")
+        try:
+            mod.hold_for_enter()
+        except BaseException as e:  # noqa: BLE001
+            raised = e
+    finally:
+        sys.stdin, sys.stdout = saved[0], saved[1]
+        termios.tcflush = saved[5]
+        if saved[2] is None:
+            os.environ.pop("HC_TERMINAL_ID", None)
+        else:
+            os.environ["HC_TERMINAL_ID"] = saved[2]
+        signal.signal(signal.SIGTERM, saved[3])
+        signal.signal(signal.SIGINT, saved[4])
+    return events, raised
+
+
+def test_the_hold_line_comes_after_the_input_is_discarded():
+    """An Enter pressed in reply to the line must not be thrown away by the flush."""
+    events, raised = _hold_in_process()
+    kinds = [e[0] if isinstance(e, tuple) else e for e in events]
+    check("ordem: descarta a entrada, escreve a linha, descarrega a saída, lê",
+          kinds == ["discard input", "write", "flush", "readline"], repr(events))
+    written = [e[1] for e in events if isinstance(e, tuple)]
+    check("a linha escrita é a da espera, começa na coluna 0 e termina em nova linha",
+          len(written) == 1 and written[0].lstrip("\r") == HOLD_LINE + "\n"
+          and written[0].startswith("\r"), repr(written))
+    check("a espera termina sem erro", raised is None, repr(raised))
+
+
+def test_a_failed_print_of_the_hold_line_still_waits():
+    events, raised = _hold_in_process(fails_on_write=True)
+    check("escrita falha: a espera acontece uma vez", events.count("readline") == 1,
+          repr(events))
+    check("escrita falha: hold_for_enter volta normalmente", raised is None, repr(raised))
 
 
 def test_the_hold_gives_back_a_code_that_is_not_zero():
