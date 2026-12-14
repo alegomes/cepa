@@ -1781,15 +1781,32 @@ def test_herdr_pane_is_released_when_a_blocked_item_stops_the_batch():
 
 # ── herdr desktop app (herdr-core): status by OSC 7501 on the terminal ───────
 
-def hc_scenario(tmp, hc_id="t9", tty=True):
+def hc_scenario(tmp, hc_id="t9", tty=True, auto_land=False, commits=False):
     """Run the two-item queue as the Herdr desktop app runs it: `HC_TERMINAL_ID` set,
     no `HERDR_*`, stdout a real terminal (a pty) unless `tty=False`. Returns
-    (exit code, everything written to stdout as text, plan statuses)."""
+    (exit code, everything written to stdout as text, plan statuses). `auto_land`
+    gives the repo an origin and passes `--auto-land`, so the run branch lands and
+    nothing is left for the owner; without it the branch waits to land. `commits` (implied
+    by `auto_land`) makes each item commit its work on the run branch, as a real item
+    does; without it an item marks itself done with no commit, which is left for the owner
+    too."""
     import base64  # noqa: F401  (used by the callers through hc_seq)
     import pty
     root = build_repo(tmp, [item("a1"), item("a2")])
-    binv = fake_claude(tmp, "i = primeiro_pendente()\n"
-                            "if i: marca(i, status='done', evidence='ok')")
+    if auto_land:
+        remote = Path(root).parent / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+        subprocess.run(["git", "remote", "add", "origin", str(remote)], cwd=root, check=True)
+        subprocess.run(["git", "push", "-q", "-u", "origin", "HEAD"], cwd=root, check=True)
+    body = "i = primeiro_pendente()\n"
+    if auto_land or commits:
+        body += ("if i:\n"
+                 "    import subprocess\n"
+                 "    open(i + '.txt', 'w').write('feito')\n"
+                 "    subprocess.run(['git', 'add', '-A'], check=True)\n"
+                 "    subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',\n"
+                 "                    'commit', '-qm', i], check=True)\n")
+    binv = fake_claude(tmp, body + "if i: marca(i, status='done', evidence='ok')")
     plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
     env = dict(os.environ)
     for k in ("HERDR_ENV", "HERDR_PANE_ID", "HERDR_BIN_PATH", "HC_TERMINAL_ID"):
@@ -1805,6 +1822,12 @@ def hc_scenario(tmp, hc_id="t9", tty=True):
     env["CEPA_RUN_READER"] = "off"
     argv = [sys.executable, str(CEPA_UNTIL), "fila", "--repo", str(root),
             "--for", "2h", "--no-verify", "--no-analysis"]
+    if auto_land:
+        # `--no-verify` runs no full build, and a run with no build is never landed:
+        # landing needs a build that passed.
+        argv[argv.index("--no-verify")] = "--verify"
+        argv.insert(argv.index("--verify") + 1, "true")
+        argv.append("--auto-land")
     if not tty:
         r = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=120)
         out, code = r.stdout, r.returncode
@@ -1845,7 +1868,7 @@ def test_hc_terminal_gets_one_working_status_per_item_and_a_done_at_the_end():
     that ends normally says `done`, so the Agents panel moves it to Done."""
     import base64
     with tempfile.TemporaryDirectory() as tmp:
-        code, out, statuses = hc_scenario(tmp)
+        code, out, statuses = hc_scenario(tmp, auto_land=True)
         check("hc: a run termina normal com os dois itens done",
               code == 0 and statuses == ["done", "done"], f"{code} {statuses}")
         first, second = hc_working("fila: item 1/2 a1"), hc_working("fila: item 2/2 a2")
@@ -1861,6 +1884,37 @@ def test_hc_terminal_gets_one_working_status_per_item_and_a_done_at_the_end():
               out.count("\033]7501;") == 3 and out.rfind("\033]7501;") == out.find(done),
               repr(out[out.rfind("\033]7501;"):][:120]))
         check("hc: nenhum clear numa run que terminou normal", "state=clear" not in out)
+
+
+def test_hc_terminal_run_left_waiting_to_land_reports_needs_you_not_done():
+    """The same two-item run without `--auto-land`: its run branch waits to land, so
+    something is left for the owner and the last status is `blocked:kind=question`
+    ("Needs you") with the command that closes the run, never `done`."""
+    import base64
+    with tempfile.TemporaryDirectory() as tmp:
+        code, out, statuses = hc_scenario(tmp, commits=True)
+        check("hc waiting: a run termina com os dois itens done",
+              code == 0 and statuses == ["done", "done"], f"{code} {statuses}")
+        m = re.search(r"cepa run close (fila/\S+)", out)
+        command = f"cepa run close {m.group(1)}" if m else "?"
+        check("hc waiting: a saida traz o comando `cepa run close fila/<run>`",
+              m is not None, repr(out[-400:]))
+        blocked = hc_seq("state=blocked:kind=question:app=cepa-until:msg="
+                         + base64.b64encode(command.encode()).decode())
+        first, second = hc_working("fila: item 1/2 a1"), hc_working("fila: item 2/2 a2")
+        check("hc waiting: os dois working vêm antes do blocked",
+              first in out and second in out and blocked in out
+              and out.index(first) < out.index(second) < out.index(blocked),
+              repr(out[-400:]))
+        check("hc waiting: a última sequência 7501 é o blocked question com o comando",
+              out.count("\033]7501;") == 3 and out.rfind("\033]7501;") == out.find(blocked),
+              repr(out[out.rfind("\033]7501;"):][:160]))
+        titles = re.findall(r"\033\]2;([^\033]*)\033\\", out)
+        check("hc waiting: o título termina em `fila: finished, waiting for you`",
+              titles == ["fila: item 1/2 a1", "fila: item 2/2 a2",
+                         "fila: finished, waiting for you"], repr(titles))
+        check("hc waiting: nenhum done nem clear",
+              "state=done" not in out and "state=clear" not in out)
 
 
 def _read_line_on_fake_tty(mod, armed, answer="1"):
