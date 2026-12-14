@@ -46,14 +46,14 @@ def b64(text):
     return base64.b64encode(text.encode()).decode()
 
 
-def build_queue(tmp):
-    """A git repo with the queue `q` (one item) and an origin, so `--auto-land`
-    lands the run and the summary says "Run now: nothing"."""
+def build_queue(tmp, items=None):
+    """A git repo with the queue `q` (one item unless `items` says otherwise) and an
+    origin, so `--auto-land` lands the run and nothing is left for the owner."""
     root = Path(tmp) / "repo"
     d = root / ".claude" / "programs" / "q"
     d.mkdir(parents=True)
     plan = {"schema_version": 2, "mode": "single-track", "program": "q",
-            "source": "teste", "items": [item("a1")]}
+            "source": "teste", "items": items or [item("a1")]}
     (d / "plan.yaml").write_text(yaml.safe_dump(plan, allow_unicode=True),
                                  encoding="utf-8")
     subprocess.run(["git", "init", "-q", "."], cwd=root, check=True)
@@ -64,18 +64,33 @@ def build_queue(tmp):
     return root, d / "plan.yaml"
 
 
-class Run:
-    """The run on a pty (`tty_stdin=False`: stdin is /dev/null; `hc=False`: no
-    HC_TERMINAL_ID). `.out` collects everything the process wrote."""
+# The item takes a while, so a key or a signal can arrive while it is in flight.
 
-    def __init__(self, tmp, hc=True, tty_stdin=True):
-        root, plan = build_queue(tmp)
-        binv = fake_claude(tmp, WORKS)
+
+def slow(seconds):
+    return f"time.sleep({seconds})\n" + WORKS
+
+
+# What the screen shows once the item's `claude` is running.
+IN_FLIGHT = "claude rodando"
+
+
+class Run:
+    """The run on a pty. `hc`: the value of `HC_TERMINAL_ID` (None leaves it unset,
+    "" sets it empty). `stdin`: "tty" (the same pty), "devnull" or "pipe" (a pipe
+    nobody writes to or closes while the run lives). `stdout_tty=False` sends stdout
+    to a file and keeps stdin on the pty (the shape of `cepa run q > log`). `body` is
+    the fake `claude`; `items` the queue. `.out` collects what reached the pty."""
+
+    def __init__(self, tmp, hc="t9", stdin="tty", stdout_tty=True, body=WORKS,
+                 items=None):
+        root, plan = build_queue(tmp, items)
+        binv = fake_claude(tmp, body)
         env = dict(os.environ)
         for k in ("HERDR_ENV", "HERDR_PANE_ID", "HERDR_BIN_PATH", "HC_TERMINAL_ID"):
             env.pop(k, None)
-        if hc:
-            env["HC_TERMINAL_ID"] = "t9"
+        if hc is not None:
+            env["HC_TERMINAL_ID"] = hc
         env.update(PATH=f"{binv}:{env['PATH']}", FAKE_PLANO=str(plan),
                    FAKE_CHAMADAS=str(Path(tmp) / "chamadas.jsonl"),
                    CEPA_WORKTREE_HOME=str(Path(tmp) / "worktrees"),
@@ -83,10 +98,21 @@ class Run:
         argv = [sys.executable, str(CEPA_UNTIL), "q", "--repo", str(root),
                 "--for", "2h", "--verify", VERIFY, "--no-analysis", "--auto-land"]
         self.master, slave = pty.openpty()
+        self.pipe = self.file = None
+        if stdin == "pipe":
+            read_end, self.pipe = os.pipe()
+        self.file_path = Path(tmp) / "stdout.txt"
+        if not stdout_tty:
+            self.file = open(self.file_path, "wb")
         self.proc = subprocess.Popen(
-            argv, stdin=slave if tty_stdin else subprocess.DEVNULL, stdout=slave,
-            stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+            argv,
+            stdin={"tty": slave, "devnull": subprocess.DEVNULL}.get(stdin)
+            if stdin != "pipe" else read_end,
+            stdout=slave if stdout_tty else self.file,
+            stderr=slave, env=env, start_new_session=True)
         os.close(slave)
+        if stdin == "pipe":
+            os.close(read_end)
         self.buf = b""
 
     @property
@@ -138,6 +164,10 @@ class Run:
         if self.proc.poll() is None:
             self.kill()
         os.close(self.master)
+        if self.pipe is not None:
+            os.close(self.pipe)
+        if self.file is not None:
+            self.file.close()
 
 
 def last_ones(out):
@@ -196,7 +226,7 @@ def test_end_of_input_ends_the_hold_with_the_runs_code():
 
 def test_no_hold_when_stdin_is_not_a_terminal():
     with tempfile.TemporaryDirectory() as tmp:
-        r = Run(tmp, tty_stdin=False)
+        r = Run(tmp, stdin="devnull")
         try:
             code = r.wait_exit(90)
             check("stdin que não é terminal: sai sozinho com 0", code == 0, str(code))
@@ -206,12 +236,217 @@ def test_no_hold_when_stdin_is_not_a_terminal():
 
 def test_no_hold_without_hc_terminal_id():
     with tempfile.TemporaryDirectory() as tmp:
-        r = Run(tmp, hc=False)
+        r = Run(tmp, hc=None)
         try:
             code = r.wait_exit(90)
             check("sem HC_TERMINAL_ID: sai sozinho com 0", code == 0, str(code))
         finally:
             r.close()
+
+
+def test_no_hold_when_hc_terminal_id_is_set_and_empty():
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, hc="")
+        try:
+            code = r.wait_exit(90)
+            check("HC_TERMINAL_ID vazio: sai sozinho com 0", code == 0, str(code))
+        finally:
+            r.close()
+
+
+def test_no_hold_when_stdin_is_an_open_pipe():
+    """/dev/null answers end of input at once, so it cannot tell a run that does not
+    wait from one that waited and read EOF. A pipe nobody writes to can: a run that
+    waited on it would never leave."""
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, stdin="pipe")
+        try:
+            code = r.wait_exit(90)
+            check("stdin num pipe aberto e mudo: sai sozinho com 0", code == 0, str(code))
+        finally:
+            r.close()
+
+
+def test_no_hold_when_stdout_is_not_a_terminal():
+    """`cepa run q > log` typed at a Herdr terminal: the keyboard is the terminal,
+    stdout is not. No status reaches the panel, so there is nothing to hold."""
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, stdout_tty=False)
+        try:
+            code = r.wait_exit(90)
+            check("stdout num arquivo, teclado no terminal: sai sozinho com 0",
+                  code == 0, str(code))
+            check("...e a run chegou ao fim (o resumo está no arquivo)",
+                  SUMMARY in r.file_path.read_text(errors="replace"))
+        finally:
+            r.close()
+
+
+def test_no_hold_when_the_launch_ends_before_the_run_arms():
+    """A queue with nothing pending: the launch says so and leaves. It never armed,
+    so it wrote no final status and there is nothing to hold."""
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, items=[item("a1", status="done")])
+        try:
+            code = r.wait_exit(60)
+            check("fila sem item pendente: a largada sai sozinha", code is not None,
+                  repr(r.out[-400:]))
+            check("...sem nenhum `done` escrito", "state=done" not in r.out,
+                  repr(r.out[-400:]))
+        finally:
+            r.close()
+
+
+def test_a_key_typed_during_the_run_does_not_close_the_hold():
+    """A line typed while the item runs sits in the terminal's input. The hold throws
+    it away before it waits; only an Enter pressed after the end closes it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, body=slow(3))
+        try:
+            check("tecla durante a run: o item está em curso", r.until(IN_FLIGHT),
+                  repr(r.out[-400:]))
+            os.write(r.master, b"x\n")
+            r.until("]7501;state=done")
+            r.pump(3)
+            alive = r.proc.poll() is None
+            check("tecla durante a run: 3 s depois do fim o processo segue vivo", alive,
+                  f"saiu com {r.proc.returncode}")
+            if alive:
+                os.write(r.master, b"\n")
+                code = r.wait_exit(2)
+                check("...e o Enter dado depois do fim encerra com 0", code == 0,
+                      str(code))
+        finally:
+            r.close()
+
+
+def _held(label, tmp):
+    r = Run(tmp)
+    r.until("]7501;state=done")
+    r.pump(1.5)
+    alive = r.proc.poll() is None
+    check(f"{label}: o processo está segurado antes", alive,
+          f"saiu com {r.proc.returncode}")
+    return r, alive
+
+
+def test_ctrl_c_during_the_hold_ends_it_with_the_runs_code():
+    with tempfile.TemporaryDirectory() as tmp:
+        r, alive = _held("Ctrl+C na espera", tmp)
+        try:
+            if alive:
+                mark = len(r.buf)
+                os.kill(r.proc.pid, signal.SIGINT)
+                code = r.wait_exit(3)
+                check("Ctrl+C na espera: sai com o código da run (0)", code == 0,
+                      str(code))
+                check("Ctrl+C na espera: nada é escrito (nem traceback)",
+                      r.buf[mark:].strip() == b"", repr(r.buf[mark:][-400:]))
+        finally:
+            r.close()
+
+
+def test_sigterm_during_the_hold_kills_the_process_as_a_signal():
+    """A `kill` on a held run must not read as a clean exit: the process dies by the
+    signal (the run itself is over and recorded; its last status stays `done`)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        r, alive = _held("SIGTERM na espera", tmp)
+        try:
+            if alive:
+                mark = len(r.buf)
+                os.kill(r.proc.pid, signal.SIGTERM)
+                code = r.wait_exit(3)
+                check("SIGTERM na espera: o processo morre pelo sinal, não sai 0",
+                      code == -signal.SIGTERM, str(code))
+                check("SIGTERM na espera: nada é escrito",
+                      r.buf[mark:].strip() == b"", repr(r.buf[mark:][-400:]))
+        finally:
+            r.close()
+
+
+def test_a_run_stopped_by_a_signal_mid_item_does_not_hold():
+    """A stop must not wait for a key: SIGTERM mid-item leaves `blocked` with
+    `run stopped by SIGTERM` as the last status, SIGINT leaves `clear`, and both
+    exit by themselves with 128 + the signal."""
+    cases = ((signal.SIGTERM, f"state=blocked:app=cepa-until:msg="
+                              f"{b64('q: run stopped by SIGTERM')}"),
+             (signal.SIGINT, "state=clear"))
+    for sig, last in cases:
+        name = sig.name
+        with tempfile.TemporaryDirectory() as tmp:
+            r = Run(tmp, body=slow(60))
+            try:
+                check(f"{name} no meio do item: o item está em curso",
+                      r.until(IN_FLIGHT), repr(r.out[-400:]))
+                r.pump(0.5)
+                os.kill(r.proc.pid, sig)
+                code = r.wait_exit(30)
+                check(f"{name} no meio do item: sai sozinho com {128 + sig}",
+                      code == 128 + sig, str(code))
+                status, _ = last_ones(r.out)
+                check(f"{name} no meio do item: a última 7501 é a de sempre",
+                      status == last, repr(status))
+            finally:
+                r.close()
+
+
+class _FakeTty:
+    """A terminal for the in-process case: says it is one and answers Enter."""
+
+    def __init__(self):
+        self.read = 0
+
+    def isatty(self):
+        return True
+
+    def fileno(self):
+        raise OSError("no file behind the fake")
+
+    def readline(self):
+        self.read += 1
+        return "\n"
+
+    def write(self, _text):
+        return 0
+
+    def flush(self):
+        pass
+
+
+def test_the_hold_gives_back_a_code_that_is_not_zero():
+    """Every armed run that returns today returns 0, so a real process cannot show
+    that the hold keeps another code. In-process: `_main` arms and returns 7, the
+    terminal is a fake that answers Enter; `main` must wait once and return 7."""
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("cepa_run_hold", str(CEPA_UNTIL))
+    spec = importlib.util.spec_from_loader("cepa_run_hold", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+
+    def armed_and_returns_7(_argv=None):
+        mod._herdr_armed = True
+        return 7
+
+    mod._main = armed_and_returns_7
+    mod.herdr_release = lambda **_kw: None
+    saved = (sys.stdin, sys.stdout, os.environ.get("HC_TERMINAL_ID"),
+             signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT))
+    keyboard = _FakeTty()
+    try:
+        os.environ["HC_TERMINAL_ID"] = "t9"
+        sys.stdin, sys.stdout = keyboard, _FakeTty()
+        code = mod.main([])
+    finally:
+        sys.stdin, sys.stdout = saved[0], saved[1]
+        if saved[2] is None:
+            os.environ.pop("HC_TERMINAL_ID", None)
+        else:
+            os.environ["HC_TERMINAL_ID"] = saved[2]
+        signal.signal(signal.SIGTERM, saved[3])
+        signal.signal(signal.SIGINT, saved[4])
+    check("código 7: a espera aconteceu uma vez", keyboard.read == 1, str(keyboard.read))
+    check("código 7: `main` devolve o 7 da run, não 0", code == 7, str(code))
 
 
 if __name__ == "__main__":

@@ -8686,12 +8686,22 @@ def hold_for_enter():
     terminal. Input typed during the run is discarded first, so a stray key does not
     close it at once. End of input, Ctrl+C or any failure of the wait ends it
     quietly; nothing is written to the terminal and the run's exit code is not
-    touched (the caller returns its own code)."""
+    touched (the caller returns its own code). The run's own signal handler is
+    taken off first: the run is over and recorded, so during the wait Ctrl+C is a
+    plain `KeyboardInterrupt` (ends the wait, the run's code) and SIGTERM kills the
+    process as a signal does. Left on, the handler's `SystemExit(143)` was caught
+    here and a killed run exited 0."""
     try:
         if not os.environ.get("HC_TERMINAL_ID"):
             return
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             return
+        for sig, handler in ((signal.SIGTERM, signal.SIG_DFL),
+                             (signal.SIGINT, signal.default_int_handler)):
+            try:
+                signal.signal(sig, handler)
+            except Exception:  # noqa: BLE001
+                pass
         try:
             import termios
             termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
