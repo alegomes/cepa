@@ -1142,9 +1142,11 @@ def test_cs9(tmp):
 
     # Superseded: a later Stop of the terminal before the shell is read. The older
     # watcher must stop polling at once (the check before the poll), and write nothing.
-    mode = "then:12:working:1 shell still running"
+    # 8 polls, not more: the control below needs all of them inside the watcher's 5 s,
+    # and at 12 a loaded machine (about 0.4 s a poll) failed it on 2026-12-14.
+    mode = "then:8:working:1 shell still running"
     r = run_case(tmp, asked, mode=mode, wait=6.5,
-                 second=(0.8, {"last_assistant_message": nada["last_assistant_message"]}, {}))
+                 second=(0.5, {"last_assistant_message": nada["last_assistant_message"]}, {}))
     check("CS-9 superseded before the shell is read: nothing written",
           not OSC.search(r["data"]), repr(r["data"][-120:]))
     check("CS-9 superseded: the older watcher stopped polling before the shell was reported",
