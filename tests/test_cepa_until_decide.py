@@ -185,12 +185,19 @@ def release_hold(fd, held, text):
     """run-termina-em-done-no-herdr CS-1: a main run that returned, in a terminal with
     `HC_TERMINAL_ID` and stdin on the terminal, now waits for Enter after its last
     status (title `<queue>: finished...`). A test that is not about the hold presses
-    Enter once that title shows. Returns the new `held`."""
-    if not held and FINISHED_TITLE.search(text):
-        # The run discards typed-ahead input just before it waits: give it a beat.
-        time.sleep(0.5)
-        os.write(fd, b"\n")
-        return True
+    Enter once that title shows, and again every second until the run is gone: the
+    run discards typed-ahead input just before it waits, so on a loaded machine one
+    Enter sent right after the title can be thrown away and the run would wait for
+    the helper's whole timeout (seen 2026-12-14 with eight test files in parallel).
+    The title is the last thing the run writes, so no question can read the extra
+    Enter. `held` is when the last Enter went (False before the first); returns the
+    new `held`."""
+    if FINISHED_TITLE.search(text) and (not held or time.time() - held >= 1.0):
+        try:
+            os.write(fd, b"\n")
+        except OSError:      # the run already closed the terminal
+            pass
+        return time.time()
     return held
 
 
