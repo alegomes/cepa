@@ -1,0 +1,41 @@
+key: pergunta-do-cepa-aparece-no-herdr-CS-10
+status: complete
+audited_head: 9d56fc9f
+implementation_commit: 595cc605
+followup_commits: "a5d71783 and 3fed6a2d (tests and docs only); 9d56fc9f (pending_question: a row that does not parse ends the walk with nothing pending, a missed notice and never a false one)"
+note: "Decision for this run (from the orchestrator): a new question in the automatic turn wins; the old one is kept only when that turn brings none. Spec lines 94-98 record the same. Only common/hooks/herdr-needs-you.py changed under common/ (git diff 120400a4..595cc605 --stat)."
+criteria:
+  - id: AC1
+    text: "An unanswered question stays under 'Needs you' after the background shell ends: turn ends with the CS-1 message while a run_in_background shell is alive, hc get reports blocked (CS-9); when the shell ends Claude Code opens a turn by itself with no question; after it ends, with no answer, hc get still reports blocked with the same question in msg. Today it reports done."
+    altitude: cli
+    surface: real interactive Claude Code (claude 2.1.348) in a Herdr desktop terminal, read through hc get
+    test: tests/e2e_herdr_needs_you.py --only cs10 (rounds cs10-hook, cs10-control, cs10-new, cs10-answered), recorded in docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-10.live.txt; plus test_cs10 in tests/test_herdr_needs_you.py
+    layer: live cli round (real app), plus hook-process unit tests under it
+    evidence: verified
+    run: |
+      Live, re-run by me in the foreground at head 9d56fc9f (common/ and tests/ clean in git status): `python3 tests/e2e_herdr_needs_you.py --only cs10` -> third attempt rc=0; 4 lines "ok" (cs10-hook, cs10-control, cs10-new, cs10-answered), no FAIL line. cs10-hook: blocked while the shell lived, working then blocked with the same msg after it ended, held 55 samples.
+      Recorded proof file: green run plus red run on a copy of the old common/ (tree 120400a4): cs10-hook FAIL ('done', the question vanished), control/new/answered ok. The red run proves the test discriminates.
+      Unit at 9d56fc9f: `python3 tests/test_herdr_needs_you.py` -> rc=0, 557 lines "  ok", last line "all ok", 172 lines naming CS-10 (test_cs10 included).
+    gap: none
+  - id: AC2
+    text: "An answer typed by the owner still takes the row out (CS-4)"
+    altitude: cli
+    surface: same real Claude Code / hc get
+    test: "cs10-answered round (owner answers while the shell is alive; after the automatic turn, done, held, never blocked again) and cs10-hook's second half (answer after the kept question: working, then done, never blocked again); test_cs10 silent cases (typed answer, slash command, queued human prompt, option-box answer, unknown user rows)"
+    layer: live cli round plus hook-process unit tests
+    evidence: verified
+    run: |
+      Same two commands as AC1 at 9d56fc9f: live `--only cs10` rc=0 (third attempt) with "ok cs10-answered" and "ok cs10-hook"; unit suite rc=0 "all ok". The red run (old common/) also gave ok on cs10-answered, which is expected: that behaviour is old, and the round guards against the new walk-back over-keeping.
+    gap: none
+  - id: AC3
+    text: "Run decision: a new question in the automatic turn wins; the old one is kept only when that turn brings none"
+    altitude: cli
+    surface: same real Claude Code / hc get
+    test: cs10-new round (final blocked with the second question, held 55 samples), unit cases 'an automatic turn with a new question', 'a third automatic turn without a question shows the newest'
+    layer: live cli round plus unit
+    evidence: verified
+    run: "Live re-run `--only cs10` at 9d56fc9f: ok cs10-new (all three attempts); unit suite all ok (same runs as AC1)."
+    gap: none
+caveats:
+  - "Live round flaked twice before going green: attempts 1 and 2 of `--only cs10` at 9d56fc9f gave rc=1 with ONE line failing, 'FAIL cs10-answered: the answer was never sent (no blocked while the shell lived)'; the other three rounds were ok. I read the transcript of attempt 2 (~/.claude/projects/...cs-e2e-30kygfda): the haiku model answered the first turn with only 'Shell finished.' and never wrote the question, so nothing was ever pending and the round's own precondition failed. It is model non-compliance in the test setup, not the hook (no question row existed to keep or drop). Attempt 3 was rc=0 with all four ok. The orchestrator's recording at 9d56fc9f is also all ok. Residual: cs10-answered is not deterministic against the model; a human may want the round to retry its precondition."
+  - "The 9d56fc9f change (unparsable row ends the walk with nothing pending) is a deliberate bias toward a missed notice over a false one; it is pinned by new cases in tests/test_herdr_needs_you.py (all ok), and the live rounds exercise only well-formed transcripts, so no live round covers a corrupt row. That behaviour is not an acceptance criterion of CS-10 as written, so I did not mark it incomplete."
