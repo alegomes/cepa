@@ -4238,6 +4238,25 @@ items:
       .claude/queues/pyyaml/until/2026-11-20-1609.laterais/2026-11-14-0953-vermelho-CS-6.patch,
       .claude/queues/pyyaml/until/2026-11-20-1609.laterais/2026-11-14-0956-vermelho-CS-6.patch,
       .claude/queues/pyyaml/until/202'
+- id: contagem-sem-progresso-certa
+  title: A tela final do run mostra a contagem "no progress" errada, e closing_block
+    ficou sem uso
+  why: 'Achado da análise do run run-termina-em-done-no-herdr/2026-12-14-1050, conferido
+    no código em 7f9e3535. Em common/bin/cepa-run, a lista failed guarda os itens
+    sem progresso (append na linha 10912), mas cada build do mesmo laço a zera (10368)
+    ou a troca pelos arquivos de teste que falharam (10375, 10403, 9975). O número
+    vai para a linha de contagem da tela e para sem_progresso do run_end no .jsonl.
+    Pronto quando: um run com um item sem progresso seguido de um item com build
+    termina contando 1, com teste que fica vermelho sem a correção; e closing_block
+    (linha 6493), hoje chamada só por tests/test_cepa_run_closing_screen.py, sai
+    junto com os testes que só a exercitam. (ainda não priorizado: entrou no fim
+    da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: D
 - id: gate-advance-falha-de-teste-nao-e-compilacao
   title: O `gate-advance` recusa o commit do teste vermelho que a regra test-first
     manda fazer antes da corre
