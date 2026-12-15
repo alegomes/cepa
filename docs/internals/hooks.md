@@ -636,13 +636,39 @@ in "?") wins the same way. Plain `working`, `working` with any other msg or a ms
 not a string, and any other state with that msg keep it polling; a turn with no
 question and a shell alive writes nothing and never calls `herdr-core`. A `blocked`
 written that way stayed for as long as the shell lived (22 s measured, 23 s in the
-live round). What remains: when the shell ends, Claude Code opens a turn on its own
-and writes `done` when that turn ends; that turn's own message decides the status, so
-if it carries no question the row goes to `done` with the question unanswered
-(measured, not covered by CS-9). Tests: `test_cs9` (silent cases each with a control
+live round). When the shell ends, Claude Code opens a turn on its own and writes
+`done` when it ends: CS-10 below keeps the question through it. A turn with no
+question and a shell alive stays `working`. Tests: `test_cs9` (silent cases each with a control
 that writes; the fake `herdr-core` reports a given `msg` after N polls); live:
 `tests/e2e_herdr_needs_you.py --only cs9` (a background `sleep 25.<digits>` unique per
 round, found with `ps` so the status can be shown read WHILE the shell is alive).
+
+CS-10: an unanswered question stays under "Needs you" after the background shell ends.
+Measured live 2026-12-13: when the shell ends Claude Code opens a turn by itself (a
+transcript row with `origin.kind` `task-notification`, `promptSource` "system"), and
+when that turn ends writes `done`, so a message with no question took the row out of
+"Needs you" with the question unanswered. The hook is stateless: when the current
+message has no question, `pending_question` walks the transcript backwards from the
+end (blocks of 64 KB, at most 32 MB, stopping at the first owner row). An automatic
+opening row (`task-notification`, `peer`, or `promptSource` "system" with a kind that
+is not human) is a boundary and the last assistant text before it is how the previous
+turn ended; a question there is the pending one, otherwise the walk goes on to that
+turn's own opening, so a chain of automatic turns keeps the question. The owner acting
+ends the walk with nothing pending: a human row (typed, queued, accepted suggestion, a slash command that opens a turn),
+any user row of an unknown shape (no `origin`: a `!` command with `<bash-input>`/`<bash-stdout>`,
+a local command such as /model with `<command-name>`/`<local-command-stdout>`), a `queued_command` attachment of human or
+unknown origin, and the answer to the option box (`toolUseResult` a dict with `answers`).
+Sidechain rows, broken lines, tool results, meta rows (Stop hook feedback, a skill body,
+a system-reminder), compact summaries and automatic `queued_command` attachments are
+skipped. The text of the current turn is never used. When an automatic turn brings a
+question of its own, that newest question wins. Past 32 MB of transcript, or with no
+readable regular file (a FIFO is never opened), nothing is pending and the hook is silent.
+The rest of the path (watcher, supersede token, CS-4 answer) is unchanged. Tests:
+`test_cs10` (transcript fixtures with the measured row shapes, each silent case with a
+control that writes; a 21 MB transcript, the cap, lines split between blocks with
+accents); live: `tests/e2e_herdr_needs_you.py --only cs10` (`cs10-hook`, `cs10-control`,
+`cs10-new`, `cs10-answered`); proof in
+`docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-10.live.txt`.
 
 ### no-background-build.py (PreToolUse, matchers `Bash` and `Monitor`; also `Stop`)
 

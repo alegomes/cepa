@@ -57,11 +57,32 @@ watcher therefore also writes `blocked` when it reads `working` with a `msg` tha
 string ending in "still running" (right-stripped); the supersede check after the read
 applies to both reads. Plain `working`, `working` with any other msg (or one that is
 not a string) and any other state with that msg keep it polling. The `blocked` written
-that way held for as long as the shell lived (22 s measured). What remains: when the
-shell ends Claude Code opens a turn on its own and writes `done` when that turn ends;
-that turn's own end decides the status, so if its message carries no question the row
-goes to `done` with the question unanswered (measured, not covered by CS-9). A turn
-with no question and a shell alive stays `working`, untouched.
+that way held for as long as the shell lived (22 s measured). A turn with no question and
+a shell alive stays `working`, untouched.
+
+An unanswered question survives the turn Claude Code opens by itself (CS-10, measured
+live 2026-12-13): when the shell ends Claude Code opens a turn with no prompt from the
+owner and writes `done` when it ends, so a question that had been put under "Needs you"
+vanished. When the current message has no question, `pending_question` walks the
+transcript (`transcript_path`, JSONL) BACKWARDS from the end, in blocks of BLOCK bytes
+and at most TRANSCRIPT_CAP (32 MB; past it, nothing is pending), stopping at the first
+owner row. An automatic opening row (`origin.kind` `task-notification` or `peer`, or
+`promptSource` "system" with a kind that is not `human`) is a boundary: the last
+assistant text before it is how the previous turn ended, and a question in it is the
+pending one; if it has none, the walk goes on to that turn's own opening. The owner
+acting stops the walk with nothing pending: a human row (typed, queued, accepted
+suggestion, a slash command that opens a turn), any user row of an unknown shape
+(no `origin`: a `!` command or a local command such as /model, an interruption, an older version), a `queued_command` attachment
+with a human or unknown origin, and the answer to the option box (a `tool_result` row
+whose `toolUseResult` is a dict with `answers`). Skipped: sidechain rows, lines that do
+not parse, tool results, meta rows (Stop hook feedback, a skill body, a system-reminder),
+compact summaries, automatic `queued_command` attachments. The text of the current turn
+(before the first boundary) is never the pending question. So a chain of automatic turns
+keeps the question, and when an automatic turn brings a question of its own that one
+wins (it is the current message, the normal path); the old one is kept only when the turn
+brings none. Then the normal path (watcher, token) runs with that question, so the
+supersede token and the answer of the owner (CS-4) work as before. No file is kept: the
+transcript is the state.
 
 Silent (and exit 0, nothing on stdout, whatever happens) when: `HC_TERMINAL_ID` is
 unset (not a Herdr desktop terminal), `CEPA_RUN` is set (a run reports its own
@@ -126,19 +147,28 @@ def _hc_b64(text):
     return base64.b64encode(_hc_flat(text).encode("utf-8")).decode("ascii")
 
 
+def _assistant_text(row):
+    """The text of one non-sidechain assistant row (a string, possibly empty), or None
+    when the row is not one or carries no text."""
+    if row.get("type") != "assistant" or row.get("isSidechain"):
+        return None
+    content = (row.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        text = "\n".join(b.get("text", "") for b in content
+                         if isinstance(b, dict) and b.get("type") == "text")
+        if text.strip():
+            return text
+    return None
+
+
 def last_assistant_text(rows):
     """Same rule as safe-exit-gate.py: last non-sidechain assistant row with text."""
     for row in reversed(rows):
-        if row.get("type") != "assistant" or row.get("isSidechain"):
-            continue
-        content = (row.get("message") or {}).get("content")
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            text = "\n".join(b.get("text", "") for b in content
-                             if isinstance(b, dict) and b.get("type") == "text")
-            if text.strip():
-                return text
+        text = _assistant_text(row)
+        if text is not None:
+            return text
     return ""
 
 
@@ -162,6 +192,102 @@ def read_message(payload):
     except Exception:  # noqa: BLE001
         return ""
     return last_assistant_text(rows)
+
+
+BLOCK = 1 << 16
+TRANSCRIPT_CAP = 32 * 1024 * 1024
+# `origin.kind` of the rows Claude Code writes by itself: a finished background task and
+# a hand-back from a subagent or another session.
+AUTOMATIC_KINDS = ("task-notification", "peer")
+
+
+def _lines_backwards(path):
+    """The lines of the file at `path`, last first, as bytes, reading blocks of BLOCK
+    bytes from the end and at most TRANSCRIPT_CAP bytes (a line that starts before the
+    cap is dropped). Splitting on b"\\n" is safe for UTF-8: the byte never occurs inside
+    a multi-byte character. The pieces of a line that crosses blocks are joined once,
+    when its start is found, so the cost is linear."""
+    with open(path, "rb") as fh:
+        pos = fh.seek(0, os.SEEK_END)
+        read, pieces = 0, []   # pieces: the right-hand parts of the unfinished line, rightmost first
+        while pos > 0 and read < TRANSCRIPT_CAP:
+            size = min(BLOCK, pos, TRANSCRIPT_CAP - read)
+            pos -= size
+            read += size
+            fh.seek(pos)
+            parts = fh.read(size).split(b"\n")
+            if len(parts) == 1:
+                pieces.append(parts[0])
+                continue
+            pieces.append(parts[-1])
+            yield b"".join(reversed(pieces))
+            for line in reversed(parts[1:-1]):
+                yield line
+            pieces = [parts[0]]
+        if pos == 0 and pieces:
+            yield b"".join(reversed(pieces))
+
+
+def _opening(row):
+    """What a non-assistant transcript row is for the walk of `pending_question`:
+    "auto" (Claude Code opened a turn by itself), "owner" (the owner acted, or it cannot
+    be told: unknown rows count as the owner), or None (not a prompt)."""
+    kind_of = lambda o: o.get("kind") if isinstance(o, dict) else None
+    if row.get("type") == "attachment":
+        att = row.get("attachment")
+        if not isinstance(att, dict) or att.get("type") != "queued_command":
+            return None
+        return None if kind_of(att.get("origin")) in AUTOMATIC_KINDS else "owner"
+    if row.get("type") != "user" or row.get("isCompactSummary"):
+        return None
+    content = (row.get("message") or {}).get("content")
+    if isinstance(content, list) and any(
+            isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+        # The answer to the option box (AskUserQuestion) is the owner acting; any other
+        # tool result is the turn itself.
+        result = row.get("toolUseResult")
+        return "owner" if isinstance(result, dict) and "answers" in result else None
+    kind = kind_of(row.get("origin"))
+    if kind in AUTOMATIC_KINDS or (row.get("promptSource") == "system" and kind != "human"):
+        return "auto"
+    return None if row.get("isMeta") else "owner"
+
+
+def pending_question(path):
+    """CS-10: the question a turn that Claude Code opened by itself (the end of a
+    background shell, a hand-back) must not make the owner lose. Walks the transcript
+    backwards from the end: an automatic opening row is a boundary, and the last text
+    before it is how the previous turn ended: a question there is the pending one,
+    else the walk goes on to that turn's own opening. The owner acting (a human or
+    unknown row, a queued human prompt, an option box answered) ends the walk with
+    nothing pending. The text of the current turn, before the first boundary, is never
+    looked at. None when there is nothing pending or the file cannot be read."""
+    if not isinstance(path, str) or not path or not os.path.isfile(path):
+        return None
+    armed = False   # a boundary was met: the next text is how a previous turn ended
+    try:
+        for raw in _lines_backwards(path):
+            try:
+                row = json.loads(raw.decode("utf-8", errors="replace"))
+            except Exception:  # noqa: BLE001
+                continue
+            if not isinstance(row, dict) or row.get("isSidechain"):
+                continue
+            if row.get("type") == "assistant":
+                text = _assistant_text(row)
+                if armed and text and text.strip():
+                    question = first_question(text)
+                    if question:
+                        return question
+                    armed = False
+                continue
+            opening = _opening(row)
+            if opening == "owner":
+                return None
+            armed = armed or opening == "auto"
+    except Exception:  # noqa: BLE001
+        return None
+    return None
 
 
 def _strip_marker(line):
@@ -304,7 +430,8 @@ def hook():
     if session_stdin_is_terminal() is False:
         return
     token = leave_token(os.environ["HC_TERMINAL_ID"])
-    question = first_question(read_message(payload))
+    question = (first_question(read_message(payload))
+                or pending_question(payload.get("transcript_path")))
     if not question:
         return
     if not find_hc():

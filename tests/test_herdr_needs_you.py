@@ -1217,6 +1217,277 @@ def test_cs9(tmp):
         check(f"CS-9 direct: {label}: " + ("blocked written" if want_bytes else "nothing written"),
               got is want_bytes, repr(status))
 
+# Row shapes measured in 250 real transcripts (claude 2.1.293 to 2.1.347), see CS-10.
+def _owner(text="sim", source="typed"):
+    row = {"type": "user", "origin": {"kind": "human"},
+           "message": {"role": "user", "content": text}}
+    if source:
+        row["promptSource"] = source
+    return row
+
+
+def _auto(kind="task-notification", text="<task-notification>shell done</task-notification>"):
+    row = {"type": "user", "origin": {"kind": kind}, "promptSource": "system",
+           "message": {"role": "user", "content": text}}
+    if kind == "peer":
+        row["isMeta"] = True
+    return row
+
+
+def _said(text, **extra):
+    return {"type": "assistant", "message": {"role": "assistant",
+            "content": [{"type": "text", "text": text}]}, **extra}
+
+
+def _tool_use(name="Bash"):
+    return {"type": "assistant", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "toolu_1", "name": name, "input": {}}]}}
+
+
+def _tool_result(**extra):
+    return {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "toolu_1", "content": "ok"}]}, **extra}
+
+
+def _queued(kind="human"):
+    att = {"type": "queued_command", "prompt": "sim", "commandMode": "prompt"}
+    if kind:
+        att["origin"] = {"kind": kind}
+    return {"type": "attachment", "attachment": att}
+
+
+def test_cs10(tmp):
+    """CS-10: an unanswered question stays under "Needs you" after the background shell ends.
+
+    Measured live 2026-12-13: when the shell ends Claude Code opens a turn by itself
+    (a row `origin.kind: task-notification`, `promptSource: system`) whose message has
+    no question and writes `done` at its end, so the question vanished. The hook now
+    walks the transcript BACKWARDS when the current message has no question: an
+    automatic opening row is a boundary and the last text before it is how the previous
+    turn ended; the owner acting (a human row, an unknown row, an option box answer, a
+    queued human prompt) stops the walk. Every silent case has a control that differs
+    only in the thing under test and writes."""
+    print("CS-10: the question is kept through the turn Claude Code opens by itself")
+    h = load_hook()
+    q1 = message(f"1. {QUESTION}\n")
+    other = "Troco a flag? Recomendo sim: é a segunda pergunta."
+    q2 = message(f"1. {other}\n")
+    final = "Shell finished."
+    ask = [_owner("rode isso em background"), _tool_use(), _tool_result(), _said(q1)]
+    n = [0]
+
+    def go(label, rows, expect, mode="done_after:0", payload_extra=None, **kw):
+        """`rows` is the transcript (dicts, or raw strings for broken lines); `expect`
+        the question that must be written, or None for silence."""
+        n[0] += 1
+        tp = Path(tmp) / f"t{n[0]}.jsonl"
+        tp.write_text("\n".join(r if isinstance(r, str) else json.dumps(r) for r in rows) + "\n")
+        payload = {"transcript_path": str(tp), "last_assistant_message": final}
+        payload.update(payload_extra or {})
+        if expect is None:
+            r = run_case(tmp, payload, mode=mode, wait=1.0, **kw)
+            silent(f"CS-10 {label}", r)
+        else:
+            r = run_case(tmp, payload, mode=mode, wait=8, stop_after_osc=True, **kw)
+            seqs = [x.decode() for x in OSC.findall(r["data"])]
+            want = f"state=blocked:kind=question:app=claude-code:msg={b64(expect)}"
+            check(f"CS-10 {label}: blocked with {expect[:24]!r}", seqs == [want], repr(seqs))
+            check(f"CS-10 {label}: exit 0, empty stdout", r["rc"] == "0" and r["stdout"] == "",
+                  f"rc={r['rc']} stdout={r['stdout']!r}")
+        return r
+
+    # Kept.
+    go("one automatic turn, then done", [*ask, _auto(), _said(final)], QUESTION)
+    go("one automatic turn, another shell still running", [*ask, _auto(), _said(final)], QUESTION,
+       mode="then:0:working:1 shell still running")
+    go("two automatic turns", [*ask, _auto(), _said("A done."), _auto(), _said(final)], QUESTION)
+    go("a turn that ended with tool calls only in between",
+       [*ask, _auto(), _said("A done."), _tool_use(), _tool_result(), _auto(), _said(final)], QUESTION)
+    go("a peer turn (subagent hand-back, other session)",
+       [*ask, _auto("peer", "hello from a peer"), _said(final)], QUESTION)
+    go("no origin but promptSource system",
+       [*ask, {"type": "user", "promptSource": "system", "message": {"content": "x"}}, _said(final)],
+       QUESTION)
+    go("the automatic prompt arrived mid-turn (queued attachment, task-notification)",
+       [*ask, _auto(), _said("A done."), _queued("task-notification"), _said(final)], QUESTION)
+    go("noise in between: meta, Stop hook feedback, compact summary, sidechain, broken lines",
+       [*ask,
+        {"type": "user", "isMeta": True, "message": {"content": "Stop hook feedback: x"}},
+        {"type": "user", "isCompactSummary": True, "origin": {"kind": "human"},
+         "message": {"content": "This session is being continued"}},
+        "{not json", "", "[1,2]", "7", '"text"',
+        {"type": "user", "isSidechain": True, "origin": {"kind": "human"},
+         "message": {"content": "sub"}},
+        {"type": "system", "subtype": "x"},
+        _auto(),
+        {"type": "user", "isMeta": True, "message": {"content": "<system-reminder>x</system-reminder>"}},
+        _said("sidechain says no?", isSidechain=True),
+        _tool_use(), _tool_result(), "{\"type\": \"assistant\", \"mess",
+        _said(final)], QUESTION)
+
+    # The newest question wins; when the automatic turn brings none the old one stays.
+    # (the automatic turn that brings a question is the hook's normal path)
+    go("an automatic turn with a new question: the new one",
+       [*ask, _auto(), _said(q2)], other, payload_extra={"last_assistant_message": q2})
+    go("a third automatic turn without a question shows the newest",
+       [*ask, _auto(), _said(q2), _auto(), _said(final)], other)
+    go("the new question is a last line ending in ?",
+       [*ask, _auto(), _said("Feito.\n\nTopo essa regra?"), _auto(), _said(final)], "Topo essa regra?")
+
+    # The supersede token still works for a kept question.
+    asked_rows = [*ask, _auto(), _said(final)]
+    tp = Path(tmp) / "tsup.jsonl"
+    tp.write_text("\n".join(json.dumps(r) for r in asked_rows) + "\n")
+    payload = {"transcript_path": str(tp), "last_assistant_message": final}
+    mode = "then:8:working:1 shell still running"
+    r = run_case(tmp, payload, mode=mode, wait=6.5,
+                 second=(0.5, {"last_assistant_message": "Nada pendente."}, {}))
+    check("CS-10 superseded by a later Stop: nothing written", not OSC.search(r["data"]),
+          repr(r["data"][-120:]))
+    check("CS-10 superseded: the watcher stopped polling at once",
+          r["seen_at"] is None and len(r["calls"].splitlines()) <= 8, r["calls"])
+    r = run_case(tmp, payload, mode=mode, wait=8, stop_after_osc=True)
+    check("CS-10 control, no later Stop: the same kept question is written",
+          [x.decode() for x in OSC.findall(r["data"])]
+          == [f"state=blocked:kind=question:app=claude-code:msg={b64(QUESTION)}"])
+
+    # Silent: the owner acted (each differs from a kept case only in the owner row).
+    go("owner typed an answer, answered turn, then an automatic turn",
+       [*ask, _owner("sim"), _said("Certo."), _auto(), _said(final)], None)
+    go("owner typed an answer in the current turn",
+       [*ask, _owner("sim")], None, payload_extra={"last_assistant_message": "Certo."})
+    go("owner's slash command (human, no promptSource)",
+       [*ask, _owner("<command-name>/model</command-name>", source=None), _auto(), _said(final)], None)
+    for label, text in [("`!` command, <bash-input>", "<bash-input>ls</bash-input>"),
+                        ("`!` command, <bash-stdout>", "<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>"),
+                        ("local command, <command-name>",
+                         "<command-name>/model</command-name><command-message>model</command-message>"),
+                        ("local command, <local-command-stdout>",
+                         "<local-command-stdout>Set model</local-command-stdout>")]:
+        go(f"{label}: user row with NO origin (unrecognised)",
+           [*ask, {"type": "user", "message": {"role": "user", "content": text}}, _auto(), _said(final)],
+           None)
+    go("owner's `!` command (human, no promptSource)",
+       [*ask, _owner("<bash-input>ls</bash-input>", source=None), _auto(), _said(final)], None)
+    go("owner's queued prompt arrived mid-turn (human attachment)",
+       [*ask, _auto(), _said("A done."), _queued("human"), _said(final)], None)
+    go("a queued prompt with no origin (unknown)",
+       [*ask, _auto(), _said("A done."), _queued(None), _said(final)], None)
+    box = {"toolUseResult": {"questions": [{"question": "q?"}], "answers": {"q?": "sim"}}}
+    go("owner answered the option box",
+       [*ask, _auto(), _tool_use("AskUserQuestion"), _tool_result(**box), _said(final)], None)
+    go("control of the option box: an ordinary tool result is not the owner",
+       [*ask, _auto(), _tool_use("AskUserQuestion"),
+        _tool_result(toolUseResult={"questions": [{"question": "q?"}]}), _said(final)], QUESTION)
+    go("automatic turn after an owner turn that had no question",
+       [_owner("faça X"), _said("Feito."), _auto(), _said(final)], None)
+    go("unknown user row (interruption, no origin)",
+       [*ask, {"type": "user", "message": {"content": "[Request interrupted by user]"}},
+        _auto(), _said(final)], None)
+    go("unknown user row (older version, plain prompt)",
+       [*ask, {"type": "user", "message": {"role": "user", "content": "sim"}},
+        _auto(), _said(final)], None)
+    go("unknown origin kind", [*ask, {"type": "user", "origin": {"kind": "weird"},
+                                       "message": {"content": "x"}}, _auto(), _said(final)], None)
+    go("the question was only in a sidechain",
+       [_owner("faça X"), _said(q1, isSidechain=True), _auto(), _said(final)], None)
+    go("the current turn's own earlier text with a question is not used",
+       [_owner("faça X"), _said(q1), _tool_use(), _tool_result(), _said(final)], None)
+    go("control: the same text one turn earlier is kept",
+       [_owner("faça X"), _said(q1), _auto(), _said(final)], QUESTION)
+    go("an empty transcript", [], None)
+
+    # No usable transcript: silent, exit 0, and never a hang on a FIFO.
+    tdir = Path(tmp) / "tr"
+    tdir.mkdir(exist_ok=True)
+    fifo = tdir / "fifo"
+    os.mkfifo(fifo)
+    binary = tdir / "bin.jsonl"
+    binary.write_bytes(bytes(range(256)) * 400)
+    for label, path in [("a missing file", str(tdir / "nope.jsonl")), ("a directory", str(tdir)),
+                        ("a FIFO", str(fifo)), ("a binary file", str(binary)),
+                        ("an empty path", ""), ("a number", 5)]:
+        silent(f"CS-10 transcript_path is {label}",
+               run_case(tmp, {"transcript_path": path, "last_assistant_message": final}, wait=1.0))
+    silent("CS-10 no transcript_path at all", run_case(tmp, {"last_assistant_message": final}, wait=1.0))
+    silent("CS-10 a kept question inside a run (CEPA_RUN)",
+           run_case(tmp, payload, mode="done_after:0", env_extra={"CEPA_RUN": "1"}, wait=1.0))
+
+    # Direct: the backwards reader. Big transcripts, the cap, lines split between blocks.
+    if not hasattr(h, "pending_question"):
+        check("CS-10 the hook has pending_question (the backwards reader)", False)
+        return
+    def write_rows(path, rows, pad_rows=0, pad_bytes=0):
+        with open(path, "w", encoding="utf-8") as fh:
+            for r in rows[:1]:
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+            filler = json.dumps(_tool_result(blob="x" * 1000)) + "\n"
+            for _ in range(pad_rows):
+                fh.write(filler)
+            if pad_bytes:
+                fh.write(json.dumps(_tool_result(blob="é" * pad_bytes), ensure_ascii=False) + "\n")
+            for r in rows[1:]:
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    base = [*ask, _auto(), _said(final)]
+    big = Path(tmp) / "big.jsonl"
+    write_rows(big, [_said(q1), _auto(), _said(final)], pad_rows=20000)   # about 22 MB
+    size = big.stat().st_size
+    t0 = time.time()
+    got = h.pending_question(str(big))
+    took = time.time() - t0
+    check(f"CS-10 a {size // 1000000} MB transcript: the question is found, in under 3 s",
+          got == QUESTION and took < 3, f"{got!r} in {took:.2f}s")
+    check("CS-10 the reader does not load the whole file in one read",
+          h.BLOCK <= 1 << 20, str(h.BLOCK))
+    # An owner row at the end: stops at once, however big the file is.
+    write_rows(big, [_said(q1), _owner("sim"), _said(final)], pad_rows=20000)
+    t0 = time.time()
+    got, took = h.pending_question(str(big)), time.time() - t0
+    check("CS-10 big transcript, owner row near the end: no question, fast",
+          got is None and took < 1, f"{got!r} in {took:.2f}s")
+    # The same question beyond the cap is not looked for.
+    h.TRANSCRIPT_CAP = 1_000_000
+    write_rows(big, [_said(q1), _auto(), _said(final)], pad_rows=1500)    # 1.5 MB of filler
+    check("CS-10 past the byte cap: no question", h.pending_question(str(big)) is None)
+    h.TRANSCRIPT_CAP = 3_000_000
+    check("CS-10 control, same file under the cap: the question", h.pending_question(str(big)) == QUESTION)
+    h.TRANSCRIPT_CAP = 32 * 1024 * 1024
+    check("CS-10 the default cap is 32 MB", h.TRANSCRIPT_CAP == 32 * 1024 * 1024)
+    # One huge line (a 12 MB tool output) between: joined once, not quadratically.
+    write_rows(big, [_said(q1), _auto(), _said(final)], pad_bytes=6_000_000)
+    t0 = time.time()
+    got, took = h.pending_question(str(big)), time.time() - t0
+    check("CS-10 one 12 MB line in between: found, in under 3 s", got == QUESTION and took < 3,
+          f"{got!r} in {took:.2f}s")
+    # A line split between blocks, with accents (2-byte characters cut in half).
+    accented = message("1. Mato o hook antigo? Não, é só açaí: coração, ação, ñandú, 日本語, 🙂?\n")
+    want_acc = "Mato o hook antigo? Não, é só açaí: coração, ação, ñandú, 日本語, 🙂?"
+    rows = [_said(accented), _auto(), _said(final)]
+    bad = []
+    for block in (1, 2, 3, 5, 7, 64, 100, 4096):
+        h.BLOCK = block
+        for pad in range(0, 9):
+            f = Path(tmp) / "split.jsonl"
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write("é" * pad + "\n")
+                for r in rows:
+                    fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+                fh.write("ç" * pad)           # a last line with no newline
+            if h.pending_question(str(f)) != want_acc:
+                bad.append((block, pad))
+    h.BLOCK = 1 << 16
+    check("CS-10 lines split between blocks of 1 to 4096 bytes, with accents: question intact",
+          not bad, repr(bad[:5]))
+    # A file that ends without a newline, and one whose first line is the opening.
+    f = Path(tmp) / "nonl.jsonl"
+    f.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in base))
+    check("CS-10 no trailing newline: found", h.pending_question(str(f)) == QUESTION)
+    f.write_text("\n".join(json.dumps(r) for r in [_auto(), _said(final)]))
+    check("CS-10 a file that starts with the automatic row: nothing before it", h.pending_question(str(f)) is None)
+    for bad_path in [None, 5, "", str(tdir), str(tdir / "nope"), str(fifo)]:
+        check(f"CS-10 direct pending_question({bad_path!r}) is None", h.pending_question(bad_path) is None)
+
 
 def test_registered():
     print("plugin.json registers the hook")
@@ -1237,7 +1508,7 @@ if __name__ == "__main__":
                                 test_hc_failures, test_window, test_detached,
                                 test_hostile, test_cs4, test_cs5, test_last_line,
                                 test_last_line_parsing, test_last_line_hostile,
-                                test_last_line_limits, test_cs9]):
+                                test_last_line_limits, test_cs9, test_cs10]):
             sub = Path(d) / str(i)
             sub.mkdir()
             fn(sub)
