@@ -28,11 +28,19 @@ items:
     queue` não existe.'
   status: done
   blocked_by: []
-  human_pending: 'Aceitar ou recusar a dispensa de common/bin/cepa-queue (nada-a-provar:
-    cobertura e entradas hostis)'
-  evidence: 'Commits na branch until/2026-11-24-2017 (codigo fica na branch do run,
-    sem merge nem push): 286de89 (rename cepa-plan -> cepa-queue em common/bin e
-    board-flow/bin, recusa de ''cepa plan'' no lancador, 146 arquivos), cf1bf82
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-12-15: sim. Dada no chat, na mensagem do dono
+    de 2026-12-15 19:37:19 UTC («1 sim, 2 sim, 3 sim, 4 ainda não, 5 sim»), e gravada
+    pelo agente. Rota humana fechada pelo dono: Aceitar ou recusar a dispensa de
+    common/bin/cepa-queue (nada-a-provar: cobertura e entradas hostis). Pergunta
+    respondida: Aceito a dispensa de medir cobertura no comando da fila renomeado?
+    Recomendo sim: nele só mudou o nome nas mensagens. O que cada opção prometia:
+    se sim, a prova do item passa a valer como completa e o trabalho segue como
+    está; se não, o trabalho continua entregue, mas a prova fica incompleta até
+    alguém testar as mensagens do comando renomeado. O dono escolheu o "sim". Evidência
+    anterior: Commits na branch until/2026-11-24-2017 (codigo fica na branch do
+    run, sem merge nem push): 286de89 (rename cepa-plan -> cepa-queue em common/bin
+    e board-flow/bin, recusa de ''cepa plan'' no lancador, 146 arquivos), cf1bf82
     (teste do fallback sh do help), d8c82b5 (recusa de PLAN em qualquer caixa),
     26d2a0b (prova + proposta de dispensa). pair-reviewer: OK-WITH-NOTES. completion-auditor:
     COMPLETE (.claude/acceptance/CS-1-reforma-de-nomes.yaml). proof-reviewer: NEEDS-HUMAN
@@ -45,18 +53,6 @@ items:
     como shim de transicao (execv para cepa-queue), a remover no CS-11/CS-12; docs
     datados (docs/estrategia-*, docs/epics, docs/investigations) nao reescritos.'
   head_commit: 26d2a0b11354ef8272ba41c506c8676d36ab9069
-  route_kind: open-question
-  owner_question: 'Aceito a dispensa de medir cobertura no comando da fila renomeado?
-    Recomendo sim: nele só mudou o nome nas mensagens.'
-  owner_summary:
-    se_sim: a prova do item passa a valer como completa e o trabalho segue como
-      está
-    se_nao: o trabalho continua entregue, mas a prova fica incompleta até alguém
-      testar as mensagens do comando renomeado
-    item_se_sim: nenhum
-    item_se_nao:
-      titulo: Testar as mensagens do comando da fila depois da troca de nome
-      precisa_do_dono: false
   decisions:
   - texto: Mantive o arquivo antigo do comando da fila como um atalho escondido
       que só repassa para o novo, porque a rodada em andamento ainda chama o caminho
