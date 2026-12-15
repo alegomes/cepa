@@ -1269,6 +1269,8 @@ def test_cs10(tmp):
     only in the thing under test and writes."""
     print("CS-10: the question is kept through the turn Claude Code opens by itself")
     h = load_hook()
+    check("CS-10 the cap the hook ships with is 32 MB (read before the test reassigns it)",
+          getattr(h, "TRANSCRIPT_CAP", None) == 32 * 1024 * 1024, repr(getattr(h, "TRANSCRIPT_CAP", None)))
     q1 = message(f"1. {QUESTION}\n")
     other = "Troco a flag? Recomendo sim: é a segunda pergunta."
     q2 = message(f"1. {other}\n")
@@ -1396,6 +1398,10 @@ def test_cs10(tmp):
     go("control: the same text one turn earlier is kept",
        [_owner("faça X"), _said(q1), _auto(), _said(final)], QUESTION)
     go("an empty transcript", [], None)
+    go("a question asked mid-turn, the turn ended with plain text, then an automatic turn",
+       [_owner("faca X"), _said(q1), _tool_use(), _tool_result(), _said("Pronto."), _auto(), _said(final)], None)
+    go("control: the same turn ending on the question, then an automatic turn",
+       [_owner("faca X"), _tool_use(), _tool_result(), _said(q1), _auto(), _said(final)], QUESTION)
 
     # No usable transcript: silent, exit 0, and never a hang on a FIFO.
     tdir = Path(tmp) / "tr"
@@ -1487,6 +1493,77 @@ def test_cs10(tmp):
     check("CS-10 a file that starts with the automatic row: nothing before it", h.pending_question(str(f)) is None)
     for bad_path in [None, 5, "", str(tdir), str(tdir / "nope"), str(fifo)]:
         check(f"CS-10 direct pending_question({bad_path!r}) is None", h.pending_question(bad_path) is None)
+
+    # Direct: the survivors of the perturbation review (one small transcript each).
+    def pq(label, rows, want, raw=None):
+        f = Path(tmp) / "pq.jsonl"
+        data = b"".join((r.encode() if isinstance(r, str) else json.dumps(r, ensure_ascii=False).encode()) + b"\n"
+                        for r in rows)
+        f.write_bytes(raw(data) if raw else data)
+        got = h.pending_question(str(f))
+        check(f"CS-10 direct: {label}", got == want, repr(got))
+
+    pq("control: ask, automatic, final -> the question", [*ask, _auto(), _said(final)], QUESTION)
+    pq("mid-turn question, the turn ended with plain text: not brought back",
+       [_owner("faca X"), _said(q1), _tool_use(), _tool_result(), _said("Pronto."), _auto(), _said(final)], None)
+    pq("a tool result whose toolUseResult is a string with 'answers': question kept",
+       [*ask, _auto(), _tool_use(), _tool_result(toolUseResult="Error: no \"answers\" found"), _said(final)],
+       QUESTION)
+    pq("an attachment of another type, no origin: question kept",
+       [*ask, _auto(), _said("A done."), {"type": "attachment", "attachment": {"type": "hook_success"}},
+        _said(final)], QUESTION)
+    pq("an attachment with no attachment object: question kept",
+       [*ask, _auto(), _said("A done."), {"type": "attachment"}, _said(final)], QUESTION)
+    for kind in ("task-notification", "peer"):
+        pq(f"origin.kind {kind}, no promptSource: automatic, question kept",
+           [*ask, {"type": "user", "origin": {"kind": kind}, "message": {"content": "x"}}, _said(final)],
+           QUESTION)
+        pq(f"queued attachment of kind {kind}: automatic, question kept",
+           [*ask, _auto(), _said("A done."), _queued(kind), _said(final)], QUESTION)
+    pq("promptSource system with origin human is the owner: nothing pending",
+       [*ask, {"type": "user", "origin": {"kind": "human"}, "promptSource": "system",
+               "message": {"content": "x"}}, _said(final)], None)
+    mixed = {"type": "user", "message": {"role": "user", "content": [
+        {"type": "text", "text": "note"},
+        {"type": "tool_result", "tool_use_id": "toolu_1", "content": "ok"}]}}
+    pq("a row mixing text and tool_result blocks is a tool result: question kept",
+       [*ask, _auto(), _said("A done."), mixed, _said(final)], QUESTION)
+    pq("a 200000-deep '[' line in between is skipped: question kept",
+       [*ask, "[" * 200000, _auto(), _said(final)], QUESTION)
+    pq("an invalid UTF-8 byte in the question's row: question still found",
+       [*ask[:3], _said(q1), _auto(), _said(final)], QUESTION,
+       raw=lambda d: d.replace(b"Feito.", b"\xff", 1))
+    pq("a whitespace-only string text after the question does not disarm the walk",
+       [*ask, {"type": "assistant", "message": {"role": "assistant", "content": "   \n "}},
+        _auto(), _said(final)], QUESTION)
+    blank = {"type": "assistant", "message": {"role": "assistant",
+             "content": [{"type": "text", "text": "  "}, {"type": "text", "text": "\n"}]}}
+    check("CS-10 last_assistant_text skips a last row whose text blocks are all blank",
+          h.last_assistant_text([_said("real"), blank]) == "real",
+          repr(h.last_assistant_text([_said("real"), blank])))
+    check("CS-10 last_assistant_text: a blank string content is returned as is (own rule, control)",
+          h.last_assistant_text([_said("real")]) == "real")
+
+    # The cap is exact: a question line cut by the cap is lost even when it lies within
+    # one BLOCK past it; the same file with the cap just past the line finds it.
+    cutf = Path(tmp) / "cut.jsonl"
+    tail = json.dumps(_tool_result(blob="x" * 100000)) + "\n" + json.dumps(_auto()) + "\n" + json.dumps(_said(final)) + "\n"
+    qrow = json.dumps(_said(q1), ensure_ascii=False) + "\n"
+    cutf.write_bytes((json.dumps(_tool_result(blob="y" * 3000)) + "\n").encode()
+                     + qrow.encode() + tail.encode())
+    span = len(qrow.encode()) + len(tail.encode())      # bytes from the question line's start to the end
+    check("CS-10 cap test setup: the question lies within one block past a cap just short of it",
+          -(-(span - 500) // h.BLOCK) * h.BLOCK >= span + 1 and span - 500 > h.BLOCK,
+          f"span={span} block={h.BLOCK}")
+    for cap, want, label in [(span - 500, None, "500 bytes short of the line's start"),
+                             (span - 1, None, "1 byte short of the line's start"),
+                             (span, None, "exactly the line (no newline before it in the window)"),
+                             (span + 1, QUESTION, "the line plus the newline before it")]:
+        h.TRANSCRIPT_CAP = cap
+        got = h.pending_question(str(cutf))
+        check(f"CS-10 cap {label}: " + ("question found" if want else "no question"),
+              got == want, f"cap={cap} got={got!r}")
+    h.TRANSCRIPT_CAP = 32 * 1024 * 1024
 
 
 def test_registered():
