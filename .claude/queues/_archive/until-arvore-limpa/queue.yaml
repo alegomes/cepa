@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: until-arvore-limpa
-source: docs/spec/until-arvore-limpa.md (9 critérios de sucesso; ordem herdada do
+source: docs/spec/_archive/until-arvore-limpa.md (9 critérios de sucesso; ordem herdada do
   texto)
 items:
 - id: CS-1

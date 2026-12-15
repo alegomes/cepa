@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: pyyaml
-source: docs/spec/cepa-roda-sem-pyyaml-instalado.md (6 critérios de sucesso; ordem
+source: docs/spec/_archive/cepa-roda-sem-pyyaml-instalado.md (6 critérios de sucesso; ordem
   herdada do texto)
 items:
 - id: CS-1
