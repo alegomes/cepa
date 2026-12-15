@@ -1,0 +1,26 @@
+schema_version: 1
+card: run-termina-em-done-no-herdr-CS-1
+status: complete
+head: dc652cb4
+audited_range: 6f6e8341..dc652cb4
+audited_at: 2026-12-14T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-1: `cepa run q` num terminal (pty com HC_TERMINAL_ID), um item verde do claude falso e analise sem pendencias, imprime o resumo final com 'Run now: nothing'; 3 s depois o processo segue vivo com status state=done:app=cepa-until e titulo `q: finished` como os ultimos escritos; uma nova linha ao terminal o encerra com codigo 0 em ate 1 s. Hoje o processo ja saiu quando o resumo e impresso."
+    altitude: cli
+    surface: "processo real common/bin/cepa-run q em pty, stdin e stdout no mesmo pty, HC_TERMINAL_ID=t9; leitura das OSC 7501 e OSC 2 escritas no pty, codigo de saida do processo."
+    demonstrated_by:
+      test: "tests/test_cepa_until_done_hold.py::test_a_run_with_nothing_for_the_owner_holds_until_enter (mais Ctrl+D e os dois casos sem espera como guarda)"
+      layer: "cli real: subprocesso de cepa-run com claude falso no PATH, repo git com origin e --auto-land; sem mock de main()/herdr_release"
+      evidence: verified
+      run: |
+        EU RODEI (auditor), no HEAD dc652cb4, em primeiro plano:
+          python3 tests/test_cepa_until_done_hold.py
+        saida: 10 linhas 'ok' (resumo impresso; vivo 3 s depois; ultima 7501 = state=done:app=cepa-until:msg=<b64 'q: finished'>; ultimo titulo 'q: finished'; Enter sai com 0 em ate 1 s; nada escrito apos o Enter alem do eco; Ctrl+D segura e depois encerra com 0; stdin nao-tty sai sozinho com 0; sem HC_TERMINAL_ID sai sozinho com 0) e a linha final 'all ok'.
+        Contagem: 4 funcoes test_ executadas, 10 asserts, 0 falhas. Rodou uma vez, sem repeticao necessaria.
+        Diff lido: common/bin/cepa-run ganha hold_for_enter() e a chamada em main() logo apos herdr_release, so se `returned`; exige HC_TERMINAL_ID nao vazio e stdin e stdout tty; esvazia o teclado digitado antes (tcflush); EOF/Ctrl+C encerram quieto sem mexer no codigo de saida.
+    verdict: complete
+    gap: ""
+    notes: |
+      Fato verificado sobre a ancora "Run now: nothing": CONFIRMADO. `closing_block` (common/bin/cepa-run:6438) e `next_rows` (6585) so tem a definicao; grep por chamadas em common/bin/cepa-run e common/bin/cepa nao acha nenhuma. O fim da run (~11230) imprime so `closing_lines` (Delivered / Stuck: N item(s) / linha da sessao de fechamento), depois abre a sessao de fechamento e, por fim, `herdr_release`. A frase "Run now:" nao e mais impressa por uma run real (so a docstring dos testes de closing_block a chamam direto). Consequencia: a ancora literal do criterio e inatingivel e o teste ancora em "Stuck: 0 item(s)", a ultima linha do resumo real. Julgo que isso nao muda a demonstracao: o que o criterio exige observavelmente (processo vivo 3 s depois, ultimo estado done com titulo `q: finished`, Enter encerra com 0 em 1 s) esta todo asserido no mesmo altitude, e "nada pendente" fica representado pelo resumo sem pendencias.
+      Ressalvas, nenhuma bloqueia CS-1: (a) a spec precisa ser corrigida pelo dono: CS-1 cita "Run now: nothing" e a secao "Decided without asking" decide Done/Needs you lendo as linhas "Pending for you"/"Run now", que nao existem mais; isso pesa em CS-2 (como o hold decide blocked), nao em CS-1. (b) o teste usa --no-analysis em vez de "uma analise sem nada pendente"; o caso de analise com pendencias e de CS-2. (c) O hold entra para todo retorno normal, inclusive finais "blocked"; o conteudo desses estados e de CS-2/CS-3, fora desta auditoria. (d) Teste de pty sensivel a tempo; rodou limpo uma vez. (e) CS-6 (app Herdr real, `hc get`) fora desta auditoria.

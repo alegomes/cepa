@@ -1,0 +1,58 @@
+schema_version: 2
+card: run-termina-em-done-no-herdr-CS-3
+verdict: proven
+reviewed_at: 2026-12-14T22:10:00-03:00
+base_commit: acf2f79d
+head_commit: b2a2a37a
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run HOLD_LINE (module constant)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run hold_for_enter() (the print after tcflush)", module: "common-bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/PIT. Re-proof at b2a2a37a, which adds one test-only commit on top of the cherry-picked CS-3 commits.
+    Production code is byte-identical to the earlier pass: `git diff acf2f79d 0894ec0a -- common/bin/cepa-run` is the CS-3 change
+    and `git diff 0894ec0a b2a2a37a -- common/bin/cepa-run` is empty (0 lines). b2a2a37a touches only
+    tests/test_cepa_run_close_session.py: 6 insertions, 0 deletions (a comment and a loop that drops HERDR_ENV, HERDR_PANE_ID,
+    HERDR_BIN_PATH and HC_TERMINAL_ID from the child environment in `_env`). No assertion was removed or changed, so none is
+    weakened. The CS-3 tests are in tests/test_cepa_until_done_hold.py, untouched by b2a2a37a. Throwaway detached worktree
+    /tmp/proof-cs3b at b2a2a37a (removed at the end); only common/bin/cepa-run was perturbed and restored after each run.
+    Not run: tests/run-all.sh.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "CONTROL at b2a2a37a, unperturbed: python3 tests/test_cepa_until_done_hold.py -> all ok, exit 0; python3 tests/test_cepa_run_close_session.py -> 19 ok, 0 fail; same file with HC_TERMINAL_ID=t2g exported -> green (the supervisor's failure no longer reproduces)."
+        - "KILLED not printed (the write line replaced by `pass`): tests/test_cepa_until_done_hold.py exit 1, 20 FAIL lines."
+        - "KILLED text (HOLD_LINE with `press` in lower case): tests/test_cepa_until_done_hold.py exit 1, 19 FAIL lines."
+        - "KILLED printed once (a second HOLD_LINE write added): tests/test_cepa_until_done_hold.py exit 1, 11 FAIL lines."
+        - "Worktree after the runs: git status clean; common/bin/cepa-run restored from a copy and the unperturbed suite green again (all ok; close_session 19 ok)."
+        - "Other perturbations (after the gates, after tcflush, before readline, leading \\r, trailing \\n, flush, stream, swallowed print failure) were not re-run: the production file is byte-identical, so the earlier pass results hold. See previous_pass."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Production lines unchanged since the earlier pass, which broke every changed behaviour line and turned a test red. At b2a2a37a the three re-run perturbations (drop the print, change HOLD_LINE text, print twice) each turned tests/test_cepa_until_done_hold.py red."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The change prints one constant line to the owner's terminal before a wait. It parses nothing from outside and opens no HTTP surface; the changed file is the CLI script, not an input-bearing module. b2a2a37a only edits a test."
+    findings: []
+bugfix_regression_red_at_base:
+  status: n/a
+  run: "Story, not a Bug. The `not printed` perturbation reproduces base behaviour (no line printed) and goes red."
+previous_pass:
+  verdict: proven
+  head_commit: 4f8fe216
+  reviewed_at: 2026-12-14T19:55:00-03:00
+  summary: "24 perturbations of the changed lines at 4f8fe216, each red in at least one test, no overall survivor: text (final period, lower case), not printed, printed twice, print before the HC_TERMINAL_ID gate and before the isatty gate (5 and 3 no-hold pty tests red), print before tcflush, tcflush removed, print after readline, no leading \\r, no trailing \\n, \\n and \\r swapped, flush removed, stderr instead of stdout, print without try/except, `return` instead of `pass`. Details guarded only by the in-process test that calls the real hold_for_enter on fake terminals: leading \\r, trailing \\n, flush, order against tcflush (at the pty they are equivalent mutants or a race)."
+  conditions_without_covering_check:
+    - "The `\\n` at the end and the `\\r`/`\\n` order are checked only in-process (what is written to stdout), not by reading the cursor position on a real terminal."
+routing_reason: "PROVEN at b2a2a37a. Production is byte-identical to the earlier proof; b2a2a37a is 6 added lines in a test's environment helper with no assertion touched. Control green (hold test all ok, close-session 19 ok, also green with HC_TERMINAL_ID set), and the three main perturbations (no print, changed text, duplicated print) each go red in tests/test_cepa_until_done_hold.py."

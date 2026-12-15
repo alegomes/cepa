@@ -178,6 +178,29 @@ def answer_auto_land_prompt(fd, seen, text, inputs):
     return seen
 
 
+FINISHED_TITLE = re.compile(r"\033\]2;[^\033]*finished[^\033]*\033\\")
+
+
+def release_hold(fd, held, text):
+    """run-termina-em-done-no-herdr CS-1: a main run that returned, in a terminal with
+    `HC_TERMINAL_ID` and stdin on the terminal, now waits for Enter after its last
+    status (title `<queue>: finished...`). A test that is not about the hold presses
+    Enter once that title shows, and again every second until the run is gone: the
+    run discards typed-ahead input just before it waits, so on a loaded machine one
+    Enter sent right after the title can be thrown away and the run would wait for
+    the helper's whole timeout (seen 2026-12-14 with eight test files in parallel).
+    The title is the last thing the run writes, so no question can read the extra
+    Enter. `held` is when the last Enter went (False before the first); returns the
+    new `held`."""
+    if FINISHED_TITLE.search(text) and (not held or time.time() - held >= 1.0):
+        try:
+            os.write(fd, b"\n")
+        except OSError:      # the run already closed the terminal
+            pass
+        return time.time()
+    return held
+
+
 # The prompt of a question card, already drawn under its menu. A byte that must be
 # read AT the prompt (Ctrl-D) waits for this, not for the menu text: on Linux a
 # Ctrl-D typed before the prompt lands in the canonical line buffer and is lost
@@ -206,7 +229,7 @@ def on_tty(cmd, cwd, inputs=(), env=None, timeout=120):
         os.chdir(cwd)
         os.execve(cmd[0], cmd, env or dict(os.environ))
     out_text, queue, end = "", list(inputs), time.time() + timeout
-    auto_seen = False
+    auto_seen = held = False
     while time.time() < end:
         r, _, _ = select.select([fd], [], [], 0.5)
         if r:
@@ -218,6 +241,7 @@ def on_tty(cmd, cwd, inputs=(), env=None, timeout=120):
                 break
             out_text += datum.decode(errors="replace")
         auto_seen = answer_auto_land_prompt(fd, auto_seen, out_text, inputs)
+        held = release_hold(fd, held, out_text)
         while queue and _shown(queue[0][0], out_text):
             trigger, reply = queue.pop(0)
             # Consumes the trigger so the next equal question does not match on it.
@@ -2923,7 +2947,7 @@ def on_tty_calls(cmd, cwd, inputs=(), env=None, timeout=120):
         os.chdir(cwd)
         os.execve(cmd[0], cmd, env or dict(os.environ))
     out_text, queue, end = "", list(wrapped), time.time() + timeout
-    auto_seen = False
+    auto_seen = held = False
     while time.time() < end:
         r, _, _ = select.select([fd], [], [], 0.5)
         if r:
@@ -2935,6 +2959,7 @@ def on_tty_calls(cmd, cwd, inputs=(), env=None, timeout=120):
                 break
             out_text += datum.decode(errors="replace")
         auto_seen = answer_auto_land_prompt(fd, auto_seen, out_text, inputs)
+        held = release_hold(fd, held, out_text)
         while queue and queue[0][0] in out_text:
             trigger, reply = queue.pop(0)
             out_text = out_text.replace(trigger, f"<{trigger}>", 1)

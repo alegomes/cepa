@@ -1,0 +1,69 @@
+schema_version: 2
+card: run-termina-em-done-no-herdr-CS-1
+verdict: proven
+reviewed_at: 2026-12-14T13:50:00-03:00
+base_commit: 6f6e8341
+head_commit: ca42941c   # commits: 5462e352 (red test), 7c1dd96f (fix), dc652cb4 (test helper), 4d20dba3 (signals + 8 new cases), ca42941c (test only: a SystemExit inside the code-7 case is a FAIL)
+issue_type: Story
+previous_pass: "pass 1 at dc652cb4: UNPROVEN, 4 perturbations red (P1, P4, P11, P12) and 9 survivors (P2, P3, P5, P6, P7, P8, P9, P10, P13). pass 2 at 4d20dba3: UNPROVEN, 15 red, survivor P10 written as sys.exit(0) (the SystemExit escaped the in-process case, the script exited 0 with 31 checks) plus N(b) argued equivalent. pass 3 (this file) at ca42941c replaces both."
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run hold_for_enter() (incl. the signal loop added in 4d20dba3) and its call in main()'s finally (`if returned: hold_for_enter()`)", module: "common-bin", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_until_done_hold.py (33 checks; ca42941c makes a SystemExit inside the code-7 case a FAIL)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_until_decide.py release_hold() (helper; not perturbed, no behavior of its own)", module: "tests", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. Cases drive the REAL `common/bin/cepa-run q ...` under a pty with a fake `claude` (far boundary), except the
+    code-7 case, which runs the real `main()` in-process with `_main` and `herdr_release` replaced and a fake terminal (the only way to make an armed run
+    return non-zero; the hold itself is the real function). So `main`, `hold_for_enter` and the signal handling are never doubled.
+    Pass 3 used one throwaway worktree /tmp/proof-done-hold3 (detached at ca42941c), removed at the end; only common/bin/cepa-run was perturbed,
+    restored with git checkout after each run; one run at a time. Not run: tests/run-all.sh and any other test file.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "CARRY-OVER: `git diff --quiet 4d20dba3 ca42941c -- common` is true (ca42941c touches only tests/test_cepa_until_done_hold.py, +7/-1), so the pass-2 perturbations against common/bin/cepa-run (P1..P9, P10b, P11..P13, N(a), N(c)) were not rerun; their results are kept below."
+        - "CONTROL at ca42941c: python3 tests/test_cepa_until_done_hold.py -> 33 '  ok' lines, 'all ok', rc=0 (43 s)."
+        - "KILLED P10 `sys.exit(0)` after the hold (`hold_for_enter(); sys.exit(0)` at common/bin/cepa-run:8749), the pass-2 survivor: rc=1, 32 ok, 'FAIL  código 7: `main` devolve o 7 da run, não 0  SystemExit(0) instead of a return', '1 failure(s)', no 'all ok'. Red by exit code and by output; the script now runs to its end."
+        - "KILLED P10 `return 0` after the hold (`hold_for_enter(); return 0`): rc=1, 32 ok, 'FAIL  código 7: `main` devolve o 7 da run, não 0  0', '1 failure(s)'. Red by exit code and by output."
+        - "(pass 2) CONTROL at 4d20dba3: 33 ok lines, 'all ok', exit 0."
+        - "(pass 2) KILLED P1 call removed (`if returned: hold_for_enter()` -> pass): rc=1, 8 FAILED (alive-after-summary x3, Enter, Ctrl+C, Ctrl+D x2, SIGTERM-in-hold, code 7 'espera aconteceu uma vez')."
+        - "(pass 2) KILLED P2 hold on failure too (`if returned:` dropped): rc=1, 2 FAILED (SIGTERM / SIGINT in mid-item: the stopped run waits for a key)."
+        - "(pass 2) KILLED P3 hold also when the run is not armed: rc=1, 1 FAILED ('fila sem item pendente: a largada sai sozinha')."
+        - "(pass 2) KILLED P4 HC_TERMINAL_ID check removed: rc=1, 2 FAILED ('HC_TERMINAL_ID vazio' and 'sem HC_TERMINAL_ID')."
+        - "(pass 2) KILLED P5 `not environ.get` -> `not in environ`: rc=1, 1 FAILED ('HC_TERMINAL_ID vazio: sai sozinho com 0')."
+        - "(pass 2) KILLED P6 stdin-is-a-terminal check removed: rc=1, 1 FAILED ('stdin num pipe aberto e mudo')."
+        - "(pass 2) KILLED P7 stdout-is-a-terminal check removed: rc=1, 2 FAILED."
+        - "(pass 2) KILLED P8 termios.tcflush removed: rc=1, 1 FAILED ('tecla durante a run: 3 s depois do fim o processo segue vivo')."
+        - "(pass 2) KILLED P9 `except BaseException` -> `except Exception`: rc=1, 2 FAILED (Ctrl+C na espera: code 130 instead of 0, and 'cepa-run: interrupted...' written)."
+        - "(pass 2) KILLED P10b exit code forced to 0 with `return 0` after the hold: rc=1, 1 FAILED (code 7 case -> 0); reconfirmed in pass 3."
+        - "(pass 2) KILLED P11 write after Enter (print 'bye'): rc=1, 1 FAILED ('nada é escrito além do eco do tty')."
+        - "(pass 2) KILLED P12 readline() removed: rc=1, 8 FAILED (same eight as P1)."
+        - "(pass 2) KILLED P13 `and` -> `or` on the two terminal checks: rc=1, 3 FAILED."
+        - "(pass 2) KILLED N(a) SIGTERM -> SIG_DFL entry removed (4d20dba3's fix): rc=1, 1 FAILED ('SIGTERM na espera: o processo morre pelo sinal, não sai 0')."
+        - "(pass 2) KILLED N(c) whole signal loop removed: rc=1, 1 FAILED (same check)."
+        - "EQUIVALENT (not a survivor) N(b) SIGINT -> default_int_handler entry removed (4d20dba3): rc=0, 33 ok, 'all ok'. Re-read in pass 3: the run's handler `interrupt` (common/bin/cepa-run:9621), in its `closed` branch, only calls commit_run_end() (idempotent: second call finds the paths clean and commits nothing) and raises SystemExit(128+signum), which `except BaseException` in hold_for_enter swallows: same exit code (the run's), same silence as a KeyboardInterrupt. N(c) confirms: with the whole loop removed the Ctrl+C case stays green and only the SIGTERM case goes red. Different in code (the docstring says 'plain KeyboardInterrupt'), identical in every effect the owner or a supervisor can observe (exit code, terminal output, commits). Decision of pass 3: it stays an equivalent mutant."
+        - "(pass 2) BASE: the head test file against common/bin/cepa-run from 6f6e8341: rc=1, 4 FAILED + later checks. Red."
+      survivors: []
+      equivalent_mutants:
+        - "N(b): argued above, re-checked in pass 3."
+      conditions_without_covering_check: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior line of hold_for_enter() and of main()'s finally was broken (P1..P13, N(a), N(c)) and turned a check red, so each was executed by a check of the surface; the one exception, N(b), is equivalent. See l3 results."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The change adds a wait on the owner's Enter key and reads no external data: the only input is the key press, with no parsing; the changed module is the CLI script, not an input-bearing HTTP module."
+    findings: []
+bugfix_regression_red_at_base:
+  status: n/a
+  run: "Story, not a Bug. Head test file against base cepa-run (6f6e8341): rc=1, FAILED lines listed in l3 'BASE'; at head: 'all ok', rc=0."
+routing_reason: "PROVEN. The pass-2 survivor is closed: ca42941c catches SystemExit in the code-7 case, so P10 as sys.exit(0) and as return 0 both end the script with rc=1 and a FAIL line (32 ok, 1 failure). ca42941c changes nothing under common/, so the 15 other kills of pass 2 stand; control at head is 33 ok, 'all ok', rc=0. N(b) stays an equivalent mutant (the closed-run handler only re-commits idempotently and raises a SystemExit that the hold swallows)."

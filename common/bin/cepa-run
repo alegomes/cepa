@@ -1548,6 +1548,14 @@ _decide_landing = False
 # run then ends with work for the owner, and the exit reports "Needs you".
 _hc_unanswered = False
 
+# True once the armed run's end found something for the owner (`owner_has_pending`):
+# `herdr_release(done=True)` then reports "Needs you" (`finished, waiting for you`)
+# instead of Done, and the hold keeps that row until Enter.
+_hc_waiting_owner = False
+# The command the run's last line names (`cepa run close <queue>/<run>`), the `msg` of
+# that "Needs you" status, so the panel and the screen name the same command.
+_hc_waiting_owner_command = None
+
 
 def herdr_blocked():
     """Tells the Herdr desktop app the run waits for the owner's answer: OSC 7501
@@ -1603,7 +1611,9 @@ def herdr_release(agent="cepa-until", done=False, failure=None):
     Herdr desktop app gets OSC 7501 `state=done` and the title `<queue>: finished`,
     so its Agents panel moves the row to Done; if a question went unanswered past
     its wait (`_hc_unanswered`), `state=blocked:kind=question` instead, so the row
-    stays in "Needs you" until `cepa-run decide`. With `failure` (why the run died: an
+    stays in "Needs you" until `cepa-run decide`; if the end found anything else for
+    the owner (`_hc_waiting_owner`), the same status with the title
+    `<queue>: finished, waiting for you` and the closing command as `msg`. With `failure` (why the run died: an
     exception or a SIGTERM), it gets `state=blocked` and the title
     `<queue>: <failure>`, so the row lands in "Needs you". Not `state=error`: the
     panel ranks `error` with Idle and draws it as a transparent dot, so a dead run
@@ -1621,6 +1631,12 @@ def herdr_release(agent="cepa-until", done=False, failure=None):
             message = (f"{_hc_label}: " if _hc_label else "") \
                 + "finished, questions wait for you"
             _hc_status(f"state=blocked:kind=question:app={agent}:msg={_hc_b64(message)}")
+            _hc_title(message)
+        elif done and _hc_waiting_owner:
+            message = (f"{_hc_label}: " if _hc_label else "") \
+                + "finished, waiting for you"
+            _hc_status(f"state=blocked:kind=question:app={agent}:msg="
+                       f"{_hc_b64(_hc_waiting_owner_command or message)}")
             _hc_title(message)
         elif done:
             message = f"{_hc_label}: finished" if _hc_label else "finished"
@@ -6417,6 +6433,45 @@ def owner_count_text(review, owner_n):
     return None, False
 
 
+def owner_has_pending(review, owner_count, land_pending, not_closed):
+    """Whether the end of the run leaves anything for the owner, from the values
+    `closing_block` turned into its "Pending for you" and "Run now" lines: decisions
+    or tasks the analysis counts in its `**For you:**` sentence (a sentence that
+    gives no count and does not say "nothing" counts too), `owner_count` owner
+    questions left open, the run branch waiting to land, and `not_closed`, the
+    items the run touched and neither delivered nor dropped."""
+    sentence, decisions = review_pending(review) if review else (None, None)
+    if decisions or owner_count or land_pending or not_closed:
+        return True
+    if sentence is None:
+        return False
+    if decisions is None:
+        return True
+    tasks = re.search(r"(\d+)\s+task", sentence)
+    return bool(tasks and int(tasks.group(1)))
+
+
+def run_waits_for_owner(state_path, review, deferred, outcomes):
+    """What the Herdr panel shows once the run returns (CS-2 of
+    docs/spec/run-termina-em-done-no-herdr.md): True when something waits for the
+    owner. Called after `--auto-land` and the closing session, so the state file
+    says whether the run branch still waits to land. `deferred` is what the end
+    questions left open; `outcomes` holds each item's LAST outcome, so an item that
+    made no progress and was delivered on a later attempt is not waiting, and
+    anything not delivered nor dropped is (stuck, red, a human route, no progress,
+    cut by the quota or the network). Any failure to read counts as waiting: the
+    run is already recorded, and a hidden pending item costs more than a row in
+    "Needs you"."""
+    try:
+        state = json.loads(Path(state_path).read_text(encoding="utf-8"))
+        not_closed = [k for k, (kind, _text) in outcomes.items()
+                      if kind not in ("entregue", "dropped")]
+        return owner_has_pending(review, len(owner_questions(deferred)),
+                                 bool(pending_action(state)), not_closed)
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def closing_lines(queue, run_id, delivered, stuck, session_now, weekly=False):
     """CS-2 of docs/spec/fechamento-do-run-por-sessao.md: the end of the run in
     three lines. Delivered items, stuck items and the closing session: opening
@@ -8676,6 +8731,53 @@ def has_upstream(repo):
     return code == 0
 
 
+HOLD_LINE = "Press Enter to close; the Herdr panel keeps this run until then."
+
+
+def hold_for_enter():
+    """Keeps the process alive after the final status until the owner presses Enter
+    (no time limit). Why: herdr-core keeps a terminal's status only while the program
+    that wrote it stays in the foreground; measured 2026-12-11, `state=done` written by
+    a program that then exited read `null` about 1 s later, and the same program
+    waiting for a key still read `done` 6 s later. Waits only in a Herdr desktop
+    terminal (`HC_TERMINAL_ID` set and non-empty) with stdin and stdout both a
+    terminal. Input typed during the run is discarded first, so a stray key does not
+    close it at once. Once the wait is certain, one line says what it waits for
+    (`HOLD_LINE`); a failure to print it changes nothing. End of input, Ctrl+C or any
+    failure of the wait ends it quietly, writing nothing, and the run's exit code is
+    not touched (the caller returns its own code). The run's own signal handler is
+    taken off first: the run is over and recorded, so during the wait Ctrl+C is a
+    plain `KeyboardInterrupt` (ends the wait, the run's code) and SIGTERM kills the
+    process as a signal does. Left on, the handler's `SystemExit(143)` was caught
+    here and a killed run exited 0."""
+    try:
+        if not os.environ.get("HC_TERMINAL_ID"):
+            return
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            return
+        for sig, handler in ((signal.SIGTERM, signal.SIG_DFL),
+                             (signal.SIGINT, signal.default_int_handler)):
+            try:
+                signal.signal(sig, handler)
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            import termios
+            termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+        except Exception:  # noqa: BLE001
+            pass
+        # After the flush, so an Enter pressed in reply to the line is never discarded.
+        # `\r\n` starts at column 0 whatever the terminal's output mode.
+        try:
+            sys.stdout.write("\r" + HOLD_LINE + "\n")
+            sys.stdout.flush()
+        except Exception:  # noqa: BLE001
+            pass
+        sys.stdin.readline()
+    except BaseException:  # noqa: BLE001 — Ctrl+C, EOF, closed stdin: the wait just ends
+        pass
+
+
 def main(argv=None):
     """Runs the command; once the main run is armed (past preflight, signal handlers
     installed) every way out, return or exception, releases the herdr pane. The
@@ -8709,6 +8811,8 @@ def main(argv=None):
     finally:
         if _herdr_armed:
             herdr_release(done=returned, failure=failure)
+            if returned:
+                hold_for_enter()
         elif _hc_launch_reported:
             _hc_status("state=clear")
             _hc_title("")
@@ -11157,6 +11261,7 @@ def _main(argv=None):
                                ask_land=False, report=owner_report)
 
     def commit_records(result, review=None):
+        global _hc_waiting_owner, _hc_waiting_owner_command
         # `--auto-land` (CS-1 of docs/spec/fim-do-until-sem-espera.md): after the
         # analysis and the end questions, as the last step before the records'
         # commit. A yes to a question has already sent its item back by now.
@@ -11208,6 +11313,9 @@ def _main(argv=None):
         if interactive_run and not weekly:
             open_closing_session(repo, tree, a.queue, run_id, a.with_permissions,
                                  auto_land=bool(a.auto_land))
+        _hc_waiting_owner = run_waits_for_owner(
+            state_path, review, (owner_report or {}).get("deferred"), outcomes)
+        _hc_waiting_owner_command = f"cepa run close {a.queue}/{run_id}"
         return result
 
     # The analysis spends quota: stopping on the quota and then analyzing hits the

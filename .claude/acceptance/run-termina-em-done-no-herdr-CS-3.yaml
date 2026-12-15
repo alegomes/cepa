@@ -1,0 +1,26 @@
+schema_version: 1
+card: run-termina-em-done-no-herdr-CS-3
+status: complete
+head: b2a2a37a
+audited_range: acf2f79d..b2a2a37a
+audited_at: 2026-12-14T21:30:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-3: em CS-1 e CS-2, a ultima linha impressa antes da espera e `Press Enter to close; the Herdr panel keeps this run until then.` Teste vermelho: hoje nao existe essa linha."
+    altitude: cli
+    surface: "processo real common/bin/cepa-run q em pty (HC_TERMINAL_ID=t9, claude falso no PATH, repo git com origin); texto visivel no pty (sem sequencias OSC/CSI) lido depois do resumo, com o processo ainda vivo na espera."
+    demonstrated_by:
+      test: "tests/test_cepa_until_done_hold.py::test_a_run_with_nothing_for_the_owner_holds_until_enter (CS-1, check_hold_line); CS-2 via _needs_you (check_hold_line): ::test_a_run_with_a_decision_for_the_owner_holds_in_needs_you (a), ::test_a_run_with_a_blocked_item_holds_in_needs_you (b), ::test_a_run_ended_by_the_failure_breaker_holds_in_needs_you (c), ::test_a_run_whose_branch_waits_to_land_holds_in_needs_you (d), mais (e), (f), (g); ::test_an_enter_pressed_as_soon_as_the_line_shows_ends_the_hold; ::test_the_hold_line_comes_after_the_input_is_discarded; ::test_a_failed_print_of_the_hold_line_still_waits; negativos nos casos sem espera (stdin nao terminal, sem HC_TERMINAL_ID, HC_TERMINAL_ID vazio, stdin pipe, stdout arquivo, largada sem run, SIGTERM, SIGINT)"
+      layer: "cli real: subprocesso de cepa-run em pty, sem mock de main(). check_hold_line afirma duas coisas sobre as linhas visiveis: a ultima e exatamente HOLD_LINE (literal escrita no teste, nao importada do codigo) e ela aparece uma so vez. Os dois testes em processo (ordem e falha de escrita) sao complemento, nao substituem as variantes de pty."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), no HEAD b2a2a37a (git rev-parse --short HEAD), em primeiro plano:
+          python3 tests/test_cepa_until_done_hold.py   -> exit code 0, linha final 'all ok', 120 linhas '  ok', 0 ocorrencias de 'fail'.
+        Linhas relevantes impressas: CS-1 "espera apos o resumo: a ultima linha visivel antes da espera e a linha da espera" e "...aparece uma so vez"; o mesmo par para (a), (b), (c), (d), (e), (f), (g); "Enter imediato: a linha da espera apareceu"; "ordem: descarta a entrada, escreve a linha, descarrega a saida, le"; "escrita falha: a espera acontece uma vez"; e 8 "a linha da espera nao aparece" nos casos sem espera. N > 0.
+        Diff acf2f79d..HEAD lido (so common/bin/cepa-run e este arquivo de teste): tests/ so ganhou asserts, nenhuma foi enfraquecida; producao so ganhou HOLD_LINE e a escrita dela depois do tcflush.
+    verdict: complete
+    gap: ""
+    notes: |
+      Nao tautologico: a literal esperada esta duplicada no teste, e o teste olha a ULTIMA linha visivel (descarta OSC/CSI), entao falharia se a linha faltasse, tivesse outro texto, viesse antes do resumo/ultima 7501 ou se repetisse. Os negativos mostram que a linha nao vaza onde nao ha espera (CS-5).
+      Ressalvas: (1) o "vermelho antes" do commit cbfdb380 nao foi reexecutado por mim; so li que o commit vermelho precede a implementacao. (2) O criterio diz "ultima linha impressa"; o teste mede a ultima linha VISIVEL (sem sequencias de controle, sem linhas vazias), o que e a leitura certa para o dono; as 7501/OSC 2 de status saem antes da linha, como no CS-1/CS-2. (3) A linha comeca com `\r`, detalhe de terminal que o teste em processo fixa. (4) Testes de pty sao sensiveis a tempo; rodaram limpos uma vez nesta auditoria. (5) CS-4, CS-5 (como criterio proprio) e CS-6 (app Herdr real) fora desta auditoria.
+      Reauditoria em b2a2a37a: de 4f8fe216 ate HEAD so mudou tests/test_cepa_run_close_session.py (+6 linhas: _env remove HERDR_ENV, HERDR_PANE_ID, HERDR_BIN_PATH, HC_TERMINAL_ID); producao e test_cepa_until_done_hold.py identicos. Rodei tambem python3 tests/test_cepa_run_close_session.py -> exit 0, 19 '  ok', 0 'fail'. Pty real com HC_TERMINAL_ID=t9 e processo cepa-run vivo, CS-1 (Done) e CS-2 (Needs you, casos a-g) conferidos.

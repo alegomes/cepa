@@ -1,0 +1,30 @@
+schema_version: 1
+card: run-termina-em-done-no-herdr-CS-5
+status: complete
+head: 19f73b34
+audited_range: 466c3944..19f73b34
+audited_at: 2026-12-14T23:30:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-5: the CS-1 run exits right after the summary, without the hold line, in each of: stdout piped; a pseudo-terminal without HC_TERMINAL_ID; stdin not a terminal; SIGTERM sent mid-item (last status state=blocked with 'run stopped by SIGTERM', as today); SIGINT sent mid-item (last status state=clear, as today). Green today; goes red if the hold ignores one of these rules."
+    altitude: cli
+    surface: "real process common/bin/cepa-run q on a pty (stdin on the pty, HC_TERMINAL_ID=t9 unless the case unsets it), fake claude; exit code, summary text, absence of HOLD_LINE, last OSC 7501 on the screen."
+    demonstrated_by:
+      test: "tests/test_cepa_until_done_hold.py: test_no_hold_when_stdout_is_not_a_terminal (stdout piped); test_no_hold_without_hc_terminal_id and test_no_hold_when_hc_terminal_id_is_set_and_empty (pty without HC_TERMINAL_ID, unset and empty); test_no_hold_when_stdin_is_not_a_terminal (/dev/null) and test_no_hold_when_stdin_is_an_open_pipe (silent pipe, so a run that waited would never leave); test_a_run_stopped_by_a_signal_mid_item_does_not_hold (SIGTERM and SIGINT)."
+      layer: "cli real: subprocess of cepa-run, no mock of main(). Each no-hold case asserts exit 0 within 90 s (a hold would block on the keyboard and the wait returns None), the summary anchor 'Stuck: 0 item(s)' is present (19f73b34 added this to four cases; stdout case already had it), and HOLD_LINE is absent. Signal case asserts item in flight, exit 143/130, last 7501 exactly state=blocked:app=cepa-until:msg=b64('q: run stopped by SIGTERM') / state=clear, no HOLD_LINE."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em primeiro plano, HEAD 19f73b34, com env -u HC_TERMINAL_ID, cada teste isolado via python3 -c (import test_cepa_until_done_hold; chamada; print FAILURES):
+          test_no_hold_when_stdout_is_not_a_terminal -> 3 ok, FAILURES []
+          test_no_hold_without_hc_terminal_id -> 3 ok, FAILURES []
+          test_no_hold_when_hc_terminal_id_is_set_and_empty -> 3 ok, FAILURES []
+          test_no_hold_when_stdin_is_not_a_terminal -> 3 ok, FAILURES []
+          test_no_hold_when_stdin_is_an_open_pipe -> 3 ok, FAILURES []
+          test_a_run_stopped_by_a_signal_mid_item_does_not_hold -> 8 ok (SIGTERM sai com 143, SIGINT com 130, ultimas 7501 as de sempre), FAILURES []
+        N > 0 checks em todos. Nao rodei a suite inteira (e do supervisor).
+    verdict: complete
+    gap: ""
+    notes: |
+      "stdout piped" vs arquivo: o teste manda stdout para um arquivo, nao para um pipe. A regra em hold_for_enter e sys.stdout.isatty(), que e falso nos dois; o teste exercita exatamente essa regra com o teclado ainda no terminal e HC_TERMINAL_ID=t9 (a unica coisa que impede a espera e o stdout). Julguei mesma regra, nao lacuna. Um stdout em pipe real nao foi exercitado literalmente.
+      Nao tautologico: nos casos de stdin e stdout, HC_TERMINAL_ID=t9 e o resto do terminal esta presente, entao uma espera bloquearia ate o timeout de 90 s (code None, check vermelho) e escreveria HOLD_LINE. No caso sem HC_TERMINAL_ID, o stdin e o stdout sao tty, so a variavel falta.
+      Ressalvas honestas: (1) o sinal nao tem check de resumo (correto: parada no meio do item nao chega ao resumo); (2) "vai a vermelho se a espera ignorar uma regra" e leitura do teste, nao mutacao rodada por mim (editar producao e fora do meu papel); evidence do vermelho: assumed. (3) Os casos usam hold_for_enter com guardas HC_TERMINAL_ID, isatty de stdin e de stdout; o codigo atual tem as tres, e o teste cobre cada uma. (4) Testes de pty sao sensiveis a tempo; rodaram limpos uma vez.

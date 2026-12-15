@@ -71,6 +71,19 @@ In every criterion "the terminal" is a pseudo-terminal with `HC_TERMINAL_ID` set
 - `main()` in `common/bin/cepa-run` calls `herdr_release(done=True)` on every armed run that returns: it writes OSC 7501 `state=done:app=cepa-until` and the title `<queue>: finished`; with an unanswered question, `state=blocked:kind=question` and `<queue>: finished, questions wait for you`; on SIGTERM or an exception, `state=blocked`; on Ctrl+C, `state=clear`.
 - The Herdr desktop app turns `done` into `idle` as soon as the owner looks at the terminal (AGENTS.md: "`done` = finished while the user wasn't looking (it becomes `idle` once they look)").
 
+## Read again 2026-12-14 (while building CS-1)
+- A live run no longer prints the "Pending for you:" and "Run now:" lines the criteria quote: `closing_block`, the only function that writes them in `common/bin/cepa-run`, has no caller. The run ends with the lines of `closing_lines` ("Delivered", "Stuck: N item(s)", the closing session line), then the closing session, then `herdr_release`. The CS-1 test anchors on "Stuck: 0 item(s)". CS-2 (the `msg` holding the "Run now:" command) and the first item of "Decided without asking" need another source for "something for the owner" and for the command.
+- The hold built for CS-1 waits on every armed run that returned, whatever its status; a run stopped by a signal or dead on an exception does not wait.
+
+## Built for CS-2 (2026-12-14)
+- The `msg` of the "Needs you" status is `cepa run close <queue>/<run>`, the command the last line of the live summary prints ("Closing session: ..."), in every ending. It replaces "the command of the Run now: line" in CS-2 and in the second item of "Decided without asking": that line is no longer printed, and the panel and the screen name the same command.
+- "Something for the owner" replaces the first item of "Decided without asking". It is read after `--auto-land` and the closing session, and is any of: a decision or a task counted by the analysis; an owner question left open in the queue; the run branch still to land; an item the run touched and neither delivered nor dropped (stuck, red, a task only the owner does, no progress, cut by the quota or the network). If that cannot be read, the run ends in "Needs you".
+- On a terminal the end of the run asks each stuck item at the keyboard before the summary. An answer of "later" (Enter) keeps the item open and the run ends in `finished, waiting for you`; no answer within the wait ends in `finished, questions wait for you`, as before. CS-6 meets the same questions.
+
+## Built for CS-6 (2026-12-15)
+- The check is `python3 tests/real_herdr_done_hold.py`. It opens two throwaway terminals in the real app (one ending in Done, one in "Needs you"), one after the other, and removes them. It is outside the `test_*.py` pattern on purpose: `tests/run-all.sh` must not open terminals in the owner's app, nor print `ok` for a file that ran nothing. Run it by hand after a herdr-core update (R2).
+- Measured on herdr-core 0.1.23: 10 s after the summary `status` reads `done` (title `q: finished`) or `blocked` with `kind=question` and the closing command in `msg`; after Enter it reads `null`. With the hold disabled it reads `null` at 10 s.
+
 ## Measured 2026-12-11 (throwaway terminals `hc run --bg zsh`, children of t33, killed after)
 - A program that writes `state=done` and exits: `hc get` read `done` for about 1 s, then `status: null` once the shell was back in the foreground. This is the cause: `herdr_release` writes `done` in `main()`'s `finally`, right before `cepa run` exits, and herdr-core drops a terminal's status when its program ends.
 - A detached process that writes `state=done` to the same tty 1 s after the program exited: `status` stayed `null` (read every second for 12 s). Once the shell is back, herdr-core ignores OSC 7501, so the trick of `pergunta-do-cepa-aparece-no-herdr` (write after the fact from a detached process) does not work here.

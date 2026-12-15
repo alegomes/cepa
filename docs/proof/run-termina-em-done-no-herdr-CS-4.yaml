@@ -1,0 +1,55 @@
+schema_version: 2
+card: run-termina-em-done-no-herdr-CS-4
+verdict: proven
+reviewed_at: 2026-12-14T23:00:00-03:00
+base_commit: fcd79dd8
+head_commit: 73e17684
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run hold_for_enter() and main() (`if returned: hold_for_enter()`, then the run's own code is returned) - behaviour under proof, production byte-identical", module: "common-bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/PIT. Only tests/test_cepa_until_done_hold.py changed (84 insertions, 7 deletions):
+    new test_enter_and_end_of_input_give_back_the_code_of_the_run_without_hold (CS-1 and CS-2 a-d, each run three times
+    on a real pty: stdout to a file = reference, then held + Enter, then held + Ctrl+D) and
+    test_the_hold_gives_back_a_code_that_is_not_zero now also answers end of input (Ctrl+D) in-process. common/bin/cepa-run
+    is untouched, so the proof is that the lines that preserve the code are load-bearing for these tests. No double stands
+    in for the changed code: the pty runs execute the real cepa-until/cepa-run; the in-process test loads the real
+    module and replaces only `_main`, `herdr_release` and the terminal (the far boundary). Real runs all return 0, so a
+    non-zero code is observable only in-process; at the pty the comparison is relative (held code == code without hold).
+    Throwaway detached worktree /tmp/proof-cs4 at 73e17684 (removed at the end); only common/bin/cepa-run was
+    perturbed, restored with git checkout after each run. Not run: tests/run-all.sh.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "CONTROL unperturbed at 73e17684: python3 tests/test_cepa_until_done_hold.py -> 162 ok lines, 'all ok', exit 0."
+        - "KILLED A, exit 4 after a read of Enter (os._exit(4) after sys.stdin.readline() when the line is a newline): pty test 5 FAIL lines (every variant, e.g. 'sem espera 0, depois do Enter 4'); the in-process test also dies (process exit 4)."
+        - "KILLED B, exit 5 on end of input (os._exit(5) when readline returns an empty string): pty test 5 FAIL lines (every variant, 'sem espera 0, depois do Ctrl+D 5')."
+        - "KILLED C, `return 0` after hold_for_enter() in main (swallows the run's code): in-process test 2 FAIL lines ('código 7, Enter ... 0' and 'código 7, Ctrl+D ... 0'). The pty test stays green, as expected: every real run returns 0, so only the in-process test can see this one."
+        - "KILLED D, `return 9` only when held (stdout is a tty and HC_TERMINAL_ID set) after hold_for_enter(): pty test 10 FAIL lines (5 variants x Enter and Ctrl+D, 'sem espera 0, depois do Enter/Ctrl+D 9')."
+        - "Equivalent, not counted: an unconditional `return 9` after hold_for_enter() also changes the code without hold, so the relative comparison at the pty stays equal; the in-process test catches it (2 FAIL lines, 'devolve o 7 ... 9')."
+        - "Worktree after the runs: common/bin/cepa-run restored, git diff empty, unperturbed suite green again."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "The changed behaviour lines (the readline after the hold, the EOF path, main's return after hold_for_enter) were each broken (A, B, C, D) and turned a test of this card red, so each was executed by it."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only adds tests; production is byte-identical and parses nothing from outside. No HTTP surface, no input-bearing module changed."
+    findings: []
+bugfix_regression_red_at_base:
+  status: n/a
+  run: "Story, not a Bug. Production is unchanged between base and head, so there is no fix to revert; the perturbations stand in for it."
+conditions_without_covering_check:
+  - "A non-zero code with a real run at the pty is not observable (every run returns 0); the non-zero case is covered in-process only, with a fake terminal."
+routing_reason: "PROVEN. Control green (162 ok, exit 0). Four perturbations that change the exit code after Enter, after Ctrl+D, or in main after the hold each turn the CS-4 tests red (pty for A, B, D; in-process for C). The only perturbation that survives the pty (an unconditional forced code) is an equivalent mutant there and is killed in-process."

@@ -1,0 +1,25 @@
+schema_version: 1
+card: run-termina-em-done-no-herdr-CS-4
+status: complete
+head: 73e17684
+audited_range: fcd79dd8..73e17684
+audited_at: 2026-12-14T22:00:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-4: em cada variante de CS-1 e CS-2, o codigo de saida depois do Enter e o mesmo da mesma run com stdout em pipe (sem espera). Ctrl+D (fim de entrada) durante a espera encerra do mesmo jeito."
+    altitude: cli
+    surface: "processo real common/bin/cepa-run q: referencia com stdout em arquivo (sem espera, sai sozinha); run segurada em pty (HC_TERMINAL_ID=t9) encerrada por Enter (\\n) e, em outra run, por Ctrl+D (\\x04); codigos de saida comparados."
+    demonstrated_by:
+      test: "tests/test_cepa_until_done_hold.py::test_enter_and_end_of_input_give_back_the_code_of_the_run_without_hold, variantes CS-1, CS-2 (a) decisao da analise, (b) item blocked, (c) disjuntor, (d) sem --auto-land. Complemento em processo: ::test_the_hold_gives_back_a_code_that_is_not_zero (main devolve 7, nao 0, apos Enter) e ::test_end_of_input_ends_the_hold_with_the_runs_code (Ctrl+D, codigo 0)."
+      layer: "cli real: subprocesso de cepa-run em pty, sem mock de main(). Para cada variante tres execucoes: sem espera (referencia), Enter, Ctrl+D. Cada execucao segurada confirma antes da tecla que a espera existe (linha HOLD_LINE visivel e processo vivo), depois que a tecla encerra em ate 3 s, depois code == referencia com referencia nao None."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em primeiro plano, no HEAD 73e17684:
+          python3 tests/test_cepa_until_done_hold.py -> exit code 0, ultima linha 'all ok', 162 linhas '  ok', 0 ocorrencias de 'fail'. N > 0.
+        Linhas do teste novo (5 variantes x 6 checks = 30, todas ok): '<variante>, sem espera: a run saiu sozinha e chegou ao resumo'; '<variante>, Enter: a run esta na espera antes da tecla'; '...Enter: a tecla encerra a espera em ate 3 s'; '<variante>: o codigo depois do Enter e o da run sem espera'; e o mesmo trio para Ctrl+D (ex.: linhas 83 a 122 da saida).
+        Diff fcd79dd8..HEAD lido: so tests/test_cepa_until_done_hold.py; producao (common/bin/cepa-run) identica. Reauditoria fb520f78..73e17684 (so teste, +17/-7): _FakeTty ganhou answer; test_the_hold_gives_back_a_code_that_is_not_zero roda duas vezes em processo (Enter com '\n', Ctrl+D com readline()=='') e exige keyboard.read == 1 e main == 7 em ambas. Linhas vistas: 'codigo 7, Enter' e 'codigo 7, Ctrl+D', 4 checks ok.
+    verdict: complete
+    gap: ""
+    notes: |
+      Nao tautologico quanto a espera: antes da tecla o teste exige a linha da espera e o processo vivo, entao uma run que sai sem segurar falha. A comparacao exige referencia nao None.
+      Ressalvas honestas: (1) toda run real devolve 0 hoje, entao a igualdade de pty e 0 == 0; ela prova que a espera nao inventa um codigo diferente do da run, mas nao distingue "preserva o codigo" de "devolve sempre 0". Esse segundo caso so e coberto, em processo, por test_the_hold_gives_back_a_code_that_is_not_zero (main devolve 7 apos Enter, com tty falso). (2) FECHADA em 73e17684: Ctrl+D com codigo 7 agora e afirmado em processo (readline devolvendo '' como fim de entrada); em pty real segue 0 == 0. O fim de entrada simulado e o retorno '' de readline, nao um EOF de descritor real; o pty real de Ctrl+D cobre esse caminho com codigo 0. (3) A afirmacao do implementador de que perturbar hold_for_enter (exit 3 no EOF; exit 4 depois de uma linha lida) deixou o teste vermelho nas 5 variantes NAO foi reexecutada por mim: editar producao esta fora do meu papel; fica como relato do implementador (evidence do vermelho: assumed). Pela leitura do teste, as duas perturbacoes mudariam o codigo e a asserção code == referencia falharia. (4) A espec fala em variantes CS-2 (a) a (d) na criterio; o teste cobre exatamente essas e CS-1; os casos (e), (f), (g) de CS-2, adicionados depois, nao estao no CS-4 (nao pedidos no criterio). (5) Testes de pty sao sensiveis a tempo; rodaram limpos uma vez nesta auditoria.

@@ -1,0 +1,57 @@
+schema_version: 2
+card: run-termina-em-done-no-herdr-CS-6
+verdict: proven
+reviewed_at: 2026-12-15T00:50:00-03:00
+base_commit: 32c69145
+head_commit: 64610546
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run hold_for_enter(), herdr_release() (done / blocked branches) and main() `if returned: hold_for_enter()` - behaviour under proof, production byte-identical", module: "common-bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/PIT. The diff is tests/real_herdr_done_hold.py (new, 185 lines) and a spec note. The test
+    opens a throwaway terminal in the real Herdr desktop app (herdr-core 0.1.23), types the run's command, and reads
+    `hc get <terminal> --json` 10 s after the summary (case A: nothing for the owner, want state=done and title
+    `q: finished`; case B: branch to land, want state=blocked kind=question and title `q: finished, waiting for you`),
+    then presses Enter and checks status null, exit code 0 and the shell back in the foreground. Nothing stands in for
+    the changed code: the real cepa-run runs in the real app (no double). The test resolves CEPA_UNTIL from its own
+    file, so in the throwaway detached worktree /tmp/proof-cs6 (HEAD 64610546, removed at the end) it ran the
+    perturbed copy. Only common/bin/cepa-run was perturbed and restored with git checkout after each mutant.
+    HC_TERMINAL_ID unset in the shell that started the test (the app gives it to the throwaway terminal).
+    Not run: tests/run-all.sh. A first M1 attempt used a sed that also matched line 1488 (herdr_report gate); it was
+    discarded and redone on line 8754 only.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "CONTROL unperturbed: `python3 tests/real_herdr_done_hold.py` -> 'all ok', 22 ok lines, 0 failures (about 28 s). Case A read {state: done, msg: 'q: finished'}, title 'q: finished'; case B read {state: blocked, kind: question, msg: 'cepa run close q/...'}, title 'q: finished, waiting for you'; both null after Enter, exit 0, foreground zsh."
+        - "KILLED M1, hold returns at once (hold_for_enter line 8754 `if not os.environ.get('HC_TERMINAL_ID'):` -> `if True:`): 6 failures, 3 per case. Status read null 10 s after the summary (want done / blocked), hold line not on screen, run had already written its exit code."
+        - "KILLED M2, blocked becomes done (herdr_release line 1638 `state=blocked:kind=question` -> `state=done` in the waiting-for-owner branch): 1 failure, case B: '10 s depois do resumo o status é blocked' read state done. Case A stayed ok, as expected."
+        - "KILLED M3, done becomes blocked (herdr_release line 1643 `state=done` -> `state=blocked:kind=question`): 1 failure, case A: '10 s depois do resumo o status é done' read state blocked. Case B stayed ok."
+        - "KILLED M4, hold ignores Enter (line 8776 `sys.stdin.readline()` -> `__import__('time').sleep(25)`, bounded so it cannot hang): 6 failures, 3 per case. After Enter status stayed done / blocked (want null), exit code never written, foreground still sh."
+        - "KILLED M5, status cleared before the hold (`_hc_status('state=clear')` inserted before `if returned:` in main, line 8814): 2 failures, one per case: status null 10 s after the summary while the title stayed set."
+        - "Cleanup: common/bin/cepa-run restored after each mutant (git status empty in the worktree), worktree removed (git worktree list no longer shows /tmp/proof-cs6), no terminal named cs6-* left in `herdr-core ls --all --json`."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Each changed behaviour line (the hold guard and wait in hold_for_enter, the done and blocked branches of herdr_release, `if returned: hold_for_enter()` in main) was broken (M1-M5) and turned a CS-6 check red, so each was executed by it."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only adds a test and a spec note; production is byte-identical and parses nothing from outside. No HTTP surface, no input-bearing module changed."
+    findings: []
+bugfix_regression_red_at_base:
+  status: n/a
+  run: "Story, not a Bug. Production is unchanged between base and head, so there is no fix to revert; the perturbations stand in for it."
+conditions_without_covering_check:
+  - "The test is outside the test_*.py glob on purpose, so tests/run-all.sh never runs it; it must be run by hand (`python3 tests/real_herdr_done_hold.py`), e.g. after a herdr-core update. It fails (exit 1) when Herdr is unreachable, never skips."
+  - "If someone focuses the throwaway terminal during the run, the app turns Done into Idle and case A goes red (documented in the test docstring)."
+routing_reason: "PROVEN. Control green in the real Herdr app on both cases. Breaking the hold (returns at once, ignores Enter), swapping done and blocked in either direction, and clearing the status before the hold each turn the check that names it red, with status read from the app itself."

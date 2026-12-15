@@ -1,0 +1,28 @@
+schema_version: 1
+card: run-termina-em-done-no-herdr-CS-6
+status: complete
+head: 64610546
+audited_range: 32c69145..64610546
+audited_at: 2026-12-15T00:50:00-03:00
+criteria:
+  - id: AC1
+    text: "CS-6: In the real Herdr desktop app, the finished run stays in the Agents panel. A run of a one-item queue, started in a terminal opened with `hc run --bg zsh`, ends; `hc get <terminal> --json` reads `status.state` = `done` (or `blocked` for a CS-2 ending) 10 s after the summary, and `null` after `hc keys <terminal> enter`."
+    altitude: cli
+    surface: "real cepa-run q typed into a throwaway terminal of the real Herdr desktop app (hc run --bg zsh, HC_TERMINAL_ID given by the app), state read from the app itself with hc get <terminal> --json, then hc keys <terminal> enter."
+    demonstrated_by:
+      test: "tests/real_herdr_done_hold.py: test_a_run_with_nothing_for_the_owner_stays_in_done (case A, --auto-land, CS-1 ending) and test_a_run_with_a_branch_to_land_stays_in_needs_you (case B, --no-auto-land, CS-2 variant d)."
+      layer: "cli real against the real app, no pty fake and no mock. Per case: waits for the hold line or summary on the screen, sleeps 10 s, reads hc get --json and asserts status.state done (A) / blocked with kind=question (B), app=cepa-until, terminal title (q: finished / q: finished, waiting for you), hold line on screen, exit-code file not yet written; then hc keys enter and asserts status null, exit code 0, foreground back to zsh. Only the terminal it created is killed and removed (finally). Not named test_*.py on purpose, so tests/run-all.sh does not open terminals in the owner's app; Herdr unreachable exits 1, never skips."
+      evidence: verified
+      run: |
+        EU RODEI (auditor), em primeiro plano, HEAD 64610546, env -u HC_TERMINAL_ID:
+          python3 tests/real_herdr_done_hold.py
+          -> 22 linhas "ok" (11 por caso), "all ok", 0 falhas; N > 0 checks.
+          B: status lido do app {"app":"cepa-until","kind":"question","msg":"cepa run close q/2026-12-15-0040","state":"blocked"}, title "q: finished, waiting for you"; depois do Enter status null, codigo 0, foreground zsh.
+          A: status lido do app {"app":"cepa-until","msg":"q: finished","state":"done"}, title "q: finished"; depois do Enter status null, codigo 0, foreground zsh.
+        Nao rodei tests/run-all.sh (e do supervisor).
+    verdict: complete
+    gap: ""
+    notes: |
+      Do diff: so o teste novo e uma nota na spec; a producao da espera veio de CS-1..CS-5. Nao tautologico: o app real so mantem o status enquanto o programa fica em primeiro plano, e o teste exige done/blocked 10 s depois e null depois do Enter; a spec registra a medicao de 2026-12-15 de que sem a espera o status le null aos 10 s (nota da spec, nao mutacao rodada por mim: editar producao e fora do meu papel; evidence do vermelho: assumed).
+      O criterio cita "um item" e "CS-2 ending (blocked)"; o caso B usa a variante (d) do CS-2 (branch esperando). As variantes (a), (b), (c) nao rodam no app real, so no pty de CS-2. Julguei isso dentro do "(or blocked for a CS-2 ending)", nao lacuna.
+      Ressalvas: (1) o teste depende do app desktop estar aberto e de ninguem focar o terminal descartavel durante a corrida (o app vira Done em Idle); (2) fica fora da suite por desenho, entao e execucao manual apos atualizar o herdr-core (R2); (3) rodou limpo uma vez.
