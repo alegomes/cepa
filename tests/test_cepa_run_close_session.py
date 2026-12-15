@@ -34,6 +34,12 @@ BODY = ("if any('/common:run-close' in a for a in ARGS):\n"
 
 def _env(root, binv):
     env = dict(os.environ)
+    # These runs are not about Herdr. Run from a Herdr terminal (the supervisor of a
+    # `cepa run` is one), the inherited `HC_TERMINAL_ID` would make the run hold for
+    # Enter and print the hold line last (run-termina-em-done-no-herdr CS-3), so the
+    # last-line checks would depend on where the suite was started.
+    for k in ("HERDR_ENV", "HERDR_PANE_ID", "HERDR_BIN_PATH", "HC_TERMINAL_ID"):
+        env.pop(k, None)
     env["PATH"] = f"{binv}:{env['PATH']}"
     env["FAKE_PLANO"] = str(plan_of(root))
     env["FAKE_CHAMADAS"] = str(Path(root).parent / "chamadas.jsonl")
