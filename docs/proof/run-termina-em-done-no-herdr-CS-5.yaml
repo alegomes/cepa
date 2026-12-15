@@ -1,0 +1,54 @@
+schema_version: 2
+card: run-termina-em-done-no-herdr-CS-5
+verdict: proven
+reviewed_at: 2026-12-14T23:25:00-03:00
+base_commit: 466c3944
+head_commit: 19f73b34
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run hold_for_enter() guards (HC_TERMINAL_ID, stdin isatty, stdout isatty) and main() `if returned: hold_for_enter()` - behaviour under proof, production byte-identical", module: "common-bin", external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/PIT. Only tests/test_cepa_until_done_hold.py changed: a `check_reached_the_summary` check
+    (SUMMARY = "Stuck: 0 item(s)" present in the output) added to four no-hold tests (stdin not a terminal, without
+    HC_TERMINAL_ID, HC_TERMINAL_ID empty, stdin an open pipe); the stdout test already checked the summary in the file.
+    The signal test is unchanged and has no summary check (a stopped run prints none). Tests resolve CEPA_UNTIL from
+    their own file (REPO = Path(__file__).parent.parent), so in the throwaway detached worktree /tmp/proof-cs5 (HEAD
+    19f73b34, removed at the end) they ran the perturbed copy. Only common/bin/cepa-run was perturbed, restored with
+    git checkout after each mutant. Every run is a real pty run of the real cepa-run (no double for the changed code).
+    Run with HC_TERMINAL_ID unset, one function per command, serially. Not run: tests/run-all.sh.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "CONTROL unperturbed, six tests, each ends with FAILURES = []: stdout_is_not_a_terminal, without_hc_terminal_id, hc_terminal_id_is_set_and_empty, stdin_is_not_a_terminal, stdin_is_an_open_pipe, a_run_stopped_by_a_signal_mid_item (SIGTERM 143, SIGINT 130) - all ok lines."
+        - "KILLED M1, HC_TERMINAL_ID guard removed (`if not os.environ.get(...)` -> `if False:`, line 8754): test_no_hold_without_hc_terminal_id 2 FAIL (exit code None = it waited; hold line shown); test_no_hold_when_hc_terminal_id_is_set_and_empty 2 FAIL (same)."
+        - "KILLED M2, stdin guard removed (`not (stdin.isatty() and stdout.isatty())` -> `not stdout.isatty()`, line 8756): test_no_hold_when_stdin_is_not_a_terminal 1 FAIL (hold line present; /dev/null reads EOF so it still exits 0, as the test docstring predicts); test_no_hold_when_stdin_is_an_open_pipe 2 FAIL (never exits, code None, hold line)."
+        - "KILLED M3, stdout guard removed (-> `not sys.stdin.isatty()`, line 8756): test_no_hold_when_stdout_is_not_a_terminal 2 FAIL (code None, hold line in the output)."
+        - "KILLED M4, `if returned:` -> `if True:` (line 8814): test_a_run_stopped_by_a_signal_mid_item_does_not_hold 4 FAIL (SIGTERM and SIGINT: neither exits by itself with 143/130, hold line appears)."
+        - "KILLED M5 (new check only), `sys.exit(0)` inserted before the summary lines are returned (line 6488; exits 0, no hold line): test_no_hold_without_hc_terminal_id 1 FAIL ('a run chegou ao fim'); test_no_hold_when_stdout_is_not_a_terminal 1 FAIL ('...a run chegou ao fim (o resumo está no arquivo)'). The older checks (exit 0, no hold line) stayed ok under M5, so only the CS-5 check kills it."
+        - "Under M1-M4 the new 'reached the summary' check stays ok, as expected: those mutants hold after the summary, the old checks already killed them."
+        - "Worktree after the runs: common/bin/cepa-run restored, git status empty, worktree removed."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Each changed behaviour line (the three guards in hold_for_enter, `if returned:` in main, the summary path) was broken (M1-M5) and turned a CS-5 test red, so each was executed by it."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only adds test assertions; production is byte-identical and parses nothing from outside. No HTTP surface, no input-bearing module changed."
+    findings: []
+bugfix_regression_red_at_base:
+  status: n/a
+  run: "Story, not a Bug. Production is unchanged between base and head, so there is no fix to revert; the perturbations stand in for it."
+conditions_without_covering_check:
+  - "The signal test does not check the summary (a stopped run has none); it is covered by the exit code and last-status checks, and killed by M4."
+routing_reason: "PROVEN. Control green on all six tests. Each guard (HC_TERMINAL_ID absent or empty, stdin not a terminal, stdout not a terminal) and the `returned` condition for signal stops, when removed, turns the matching no-hold test red. The new summary check adds a kill the old checks lacked: a run that exits 0 before the summary with no hold line (M5)."
