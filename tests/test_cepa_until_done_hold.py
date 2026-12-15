@@ -841,6 +841,73 @@ def test_a_run_the_closing_session_landed_ends_in_done():
             r.close()
 
 
+# CS-4: Enter (or Ctrl+D) gives back the run's own exit code. Each CS-1 and CS-2 variant
+# runs three times: with stdout to a file (no hold), then held and ended by Enter, then
+# held and ended by end of input. The two held codes must equal the one without hold.
+CS4_VARIANTS = [
+    ("CS-1 nada para o dono", {}),
+    ("CS-2 (a) decisão da análise", {"body": WITH_ANALYSIS, "analysis": True}),
+    ("CS-2 (b) item blocked", {"body": BLOCKED, "extra": ("--no-resume-on-answer",),
+                               "answer_later": True}),
+    ("CS-2 (c) disjuntor", {"body": WORKS, "items": [item("a1"), item("a2"), item("a3")],
+                            "extra": ("--max-failures", "3"),
+                            "env_extra": {"FAKE_QUEBRA": "a1,a2,a3"},
+                            "answer_later": True}),
+    ("CS-2 (d) sem --auto-land", {"auto_land": False, "extra": ("--no-auto-land",)}),
+]
+
+
+def _code_without_hold(label, kw):
+    """The run with stdout to a file: it ends by itself, and its code is the reference."""
+    kw = {k: v for k, v in kw.items() if k != "answer_later"}
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, stdout_tty=False, **kw)
+        try:
+            code = r.wait_exit(180)
+            text = r.file_path.read_text(errors="replace")
+            check(f"{label}, sem espera: a run saiu sozinha e chegou ao resumo",
+                  code is not None and CLOSING in text, f"{code!r} {text[-400:]!r}")
+            check_no_hold_line(f"{label}, sem espera", text + r.out)
+            return code
+        finally:
+            r.close()
+
+
+def _code_after_the_hold(label, key, kw):
+    """The held run ended by `key` (Enter or Ctrl+D); its code, or None."""
+    kw = dict(kw)
+    answer_later = kw.pop("answer_later", False)
+    with tempfile.TemporaryDirectory() as tmp:
+        r = Run(tmp, **kw)
+        try:
+            if answer_later:
+                _leave_questions_for_later(r, timeout=180)
+            held = r.until(HOLD_LINE, timeout=180)
+            r.pump(1)
+            alive = r.proc.poll() is None
+            check(f"{label}: a run está na espera antes da tecla", held and alive,
+                  f"{r.proc.returncode!r} {r.out[-400:]!r}")
+            if not alive:
+                return r.proc.returncode
+            os.write(r.master, key)
+            code = r.wait_exit(3)
+            check(f"{label}: a tecla encerra a espera em até 3 s", code is not None,
+                  repr(r.out[-300:]))
+            return code
+        finally:
+            r.close()
+
+
+def test_enter_and_end_of_input_give_back_the_code_of_the_run_without_hold():
+    for label, kw in CS4_VARIANTS:
+        reference = _code_without_hold(label, kw)
+        for key_label, key in (("Enter", b"\n"), ("Ctrl+D", b"\x04")):
+            code = _code_after_the_hold(f"{label}, {key_label}", key, kw)
+            check(f"{label}: o código depois do {key_label} é o da run sem espera",
+                  reference is not None and code == reference,
+                  f"sem espera {reference!r}, depois do {key_label} {code!r}")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
