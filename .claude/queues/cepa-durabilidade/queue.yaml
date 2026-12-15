@@ -87,21 +87,27 @@ items:
   status: done
   blocked_by:
   - DUR-1
-  human_pending: Aceitar ou recusar a dispensa de teste do orçamento de tempo do
-    rollback (só importa se a janela da noite acabar durante um install.sh de mais
-    de 120 s)
-  evidence: 'Commits na branch da noite until/2026-11-05-1634: ef90574 (implementação:
-    changed_hooks também casa <plugin>/bin/**; cepa_repo, plugin_cache_dir (override
-    CEPA_PLUGIN_CACHE_DIR só para testes), installed_hooks_sha (digest de conteúdo
-    de hooks/ e bin/ da versão mais nova de cada plugin no cache); run_verify com
-    label; item_start grava hooks_sha; após build verde no repo cepa com hooks/bin
-    tocados roda sh bin/install.sh --clean a partir da worktree, grava hooks_reinstalados
-    (sha_antes/sha_depois/ok), exclui os arquivos do aviso hook_so_apos_reinstalar;
-    falha -> bin/install.sh --rollback automático e reinstalacao_desfeita; rollback
-    falho -> item segue done e run termina reinstalacao-falhou; fica_com_voce reinstalar-plugin
-    com texto novo e reinstalacao-falhou; digest exclui trechos reinstall/rollback
-    das rodadas, mostra hooks <sha> por rodada e ATENÇÃO em reinstalação falha;
-    common 3.3.0->3.4.0; docs/cepa-until.md e docs/harness-ops.md), 174993f (correções
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-12-15: sim. Dada no chat, na mensagem do dono
+    de 2026-12-15 19:37:19 UTC («1 sim, 2 sim, 3 sim, 4 ainda não, 5 sim»), e gravada
+    pelo agente. Rota humana fechada pelo dono: Aceitar ou recusar a dispensa de
+    teste do orçamento de tempo do rollback (só importa se a janela da noite acabar
+    durante um install.sh de mais de 120 s). Pergunta respondida: Aceito a dispensa
+    de testar o tempo reservado ao rollback? Recomendo sim: caso raro, e simular
+    exigiria um install de mais de dois minutos. A resposta não criou item: a rota
+    não declarava o item que esta resposta cria. Evidência anterior: Commits na
+    branch da noite until/2026-11-05-1634: ef90574 (implementação: changed_hooks
+    também casa <plugin>/bin/**; cepa_repo, plugin_cache_dir (override CEPA_PLUGIN_CACHE_DIR
+    só para testes), installed_hooks_sha (digest de conteúdo de hooks/ e bin/ da
+    versão mais nova de cada plugin no cache); run_verify com label; item_start
+    grava hooks_sha; após build verde no repo cepa com hooks/bin tocados roda sh
+    bin/install.sh --clean a partir da worktree, grava hooks_reinstalados (sha_antes/sha_depois/ok),
+    exclui os arquivos do aviso hook_so_apos_reinstalar; falha -> bin/install.sh
+    --rollback automático e reinstalacao_desfeita; rollback falho -> item segue
+    done e run termina reinstalacao-falhou; fica_com_voce reinstalar-plugin com
+    texto novo e reinstalacao-falhou; digest exclui trechos reinstall/rollback das
+    rodadas, mostra hooks <sha> por rodada e ATENÇÃO em reinstalação falha; common
+    3.3.0->3.4.0; docs/cepa-until.md e docs/harness-ops.md), 174993f (correções
     do pair-reviewer: reinstall_head separa hooks commitados depois da última reinstalação
     no texto do fim; REINSTALL_MIN_SEC=120 com evento reinstalacao_adiada e max(left,120)
     no rollback; testes do rollback falho e do digest), 4f143f7 (testes para as
@@ -122,8 +128,6 @@ items:
     O supervisor desta rodada é o código antigo, então DUR-3 não dispara reinstalação
     nesta noite.'
   head_commit: fafb7af9e14fa023c1294213ab05f85de8b65589
-  owner_question: 'Aceito a dispensa de testar o tempo reservado ao rollback? Recomendo
-    sim: caso raro, e simular exigiria um install de mais de dois minutos'
 - id: DUR-4
   title: Módulo leitor dos cinco depósitos de estado, importado por next, doctor,
     until-review e whereami
