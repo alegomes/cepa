@@ -1871,16 +1871,22 @@ items:
     nele.'
   status: done
   blocked_by: []
-  human_pending: 'Validar com o dono em tres relatorios reais: os proximos tres
-    relatorios de fim de sessao (ou .review.md do cepa-until) que tiverem tarefa
-    sua trazem Onde / Comando / Pronto quando e o dono consegue agir sem perguntar;
-    e aceitar (ou nao) a ressalva do proof-reviewer (cobertura por linha nao medida,
-    entrada adversaria nao rodada).'
-  evidence: 'Commit 609d294 na branch until/2026-10-15-1853 (build-solo: pair-dev,
-    pair-reviewer OK apos 1 NEEDS-FIX corrigido). Skill plain-report: tarefa do
-    dono vira item numerado com Onde / Comando (ou arquivo) / Pronto quando; ''Nada
-    pendente.'' so quando o Pra voce diz nada; relatorio reprovado de 14/10 e a
-    forma certa na skill. Hook report-style-lint.py: desvios novos pra-voce-sem-lista
+  human_pending: null
+  evidence: 'Resposta do dono em 2026-12-15: sim. Dada no chat, na mensagem do dono
+    de 2026-12-15 19:37:19 UTC («1 sim, 2 sim, 3 sim, 4 ainda não, 5 sim»), e gravada
+    pelo agente. Rota humana fechada pelo dono: Validar com o dono em tres relatorios
+    reais: os proximos tres relatorios de fim de sessao (ou .review.md do cepa-until)
+    que tiverem tarefa sua trazem Onde / Comando / Pronto quando e o dono consegue
+    agir sem perguntar; e aceitar (ou nao) a ressalva do proof-reviewer (cobertura
+    por linha nao medida, entrada adversaria nao rodada).. Pergunta respondida:
+    Os proximos tres relatorios com tarefa sua ja vieram com onde, comando e pronto
+    quando, e deu para agir sem perguntar? Recomendo sim: o lint agora barra o formato
+    antigo. A resposta não criou item: a rota não declarava o item que esta resposta
+    cria. Evidência anterior: Commit 609d294 na branch until/2026-10-15-1853 (build-solo:
+    pair-dev, pair-reviewer OK apos 1 NEEDS-FIX corrigido). Skill plain-report:
+    tarefa do dono vira item numerado com Onde / Comando (ou arquivo) / Pronto quando;
+    ''Nada pendente.'' so quando o Pra voce diz nada; relatorio reprovado de 14/10
+    e a forma certa na skill. Hook report-style-lint.py: desvios novos pra-voce-sem-lista
     e tarefa-sem-passo, itens_da_lista respeita bloco cercado. until-review.md:
     bloco Fica com voce com as tres linhas e cepa-plan responde colavel; contexto
     de tarefa diz onde/o que/pronto quando. Testes: tests/test_report_style_lint.py
@@ -1891,9 +1897,6 @@ items:
     de ferramenta de cobertura e l4 skipped (hook so le texto de relatorio), mesmo
     caso do precedente reconcile-nao-rebaixa-done; nao gravei dispensa em nome do
     dono. Fora de escopo de proposito: cepa-until decidir, glossario, memorias.'
-  owner_question: 'Os proximos tres relatorios com tarefa sua ja vieram com onde,
-    comando e pronto quando, e deu para agir sem perguntar? Recomendo sim: o lint
-    agora barra o formato antigo'
 - id: cepa-plan-escrita-commita-e-responde-exige-resposta
   title: Toda escrita do cepa-plan (responde, add, marca) commita o plan.yaml ou
     avisa, e responde recusa texto que não responde à rota
