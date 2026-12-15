@@ -458,10 +458,12 @@ def test_a_run_stopped_by_a_signal_mid_item_does_not_hold():
 
 
 class _FakeTty:
-    """A terminal for the in-process case: says it is one and answers Enter."""
+    """A terminal for the in-process case: says it is one and answers Enter (or, with
+    `answer=""`, end of input, as Ctrl+D)."""
 
-    def __init__(self):
+    def __init__(self, answer="\n"):
         self.read = 0
+        self.answer = answer
 
     def isatty(self):
         return True
@@ -471,7 +473,7 @@ class _FakeTty:
 
     def readline(self):
         self.read += 1
-        return "\n"
+        return self.answer
 
     def write(self, _text):
         return 0
@@ -569,7 +571,13 @@ def test_a_failed_print_of_the_hold_line_still_waits():
 def test_the_hold_gives_back_a_code_that_is_not_zero():
     """Every armed run that returns today returns 0, so a real process cannot show
     that the hold keeps another code. In-process: `_main` arms and returns 7, the
-    terminal is a fake that answers Enter; `main` must wait once and return 7."""
+    terminal is a fake that answers Enter, then end of input (Ctrl+D, CS-4); `main`
+    must wait once and return 7 both times."""
+    for key_label, answer in (("Enter", "\n"), ("Ctrl+D", "")):
+        _hold_returns_7(key_label, answer)
+
+
+def _hold_returns_7(key_label, answer):
     mod = _load()
 
     def armed_and_returns_7(_argv=None):
@@ -580,7 +588,7 @@ def test_the_hold_gives_back_a_code_that_is_not_zero():
     mod.herdr_release = lambda **_kw: None
     saved = (sys.stdin, sys.stdout, os.environ.get("HC_TERMINAL_ID"),
              signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT))
-    keyboard = _FakeTty()
+    keyboard = _FakeTty(answer)
     try:
         os.environ["HC_TERMINAL_ID"] = "t9"
         sys.stdin, sys.stdout = keyboard, _FakeTty()
@@ -599,8 +607,10 @@ def test_the_hold_gives_back_a_code_that_is_not_zero():
             os.environ["HC_TERMINAL_ID"] = saved[2]
         signal.signal(signal.SIGTERM, saved[3])
         signal.signal(signal.SIGINT, saved[4])
-    check("código 7: a espera aconteceu uma vez", keyboard.read == 1, str(keyboard.read))
-    check("código 7: `main` devolve o 7 da run, não 0", code == 7, str(code))
+    check(f"código 7, {key_label}: a espera aconteceu uma vez", keyboard.read == 1,
+          str(keyboard.read))
+    check(f"código 7, {key_label}: `main` devolve o 7 da run, não 0", code == 7,
+          str(code))
 
 
 # CS-2: a run that ends with something for the owner holds in "Needs you".
