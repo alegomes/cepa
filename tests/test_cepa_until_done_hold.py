@@ -66,6 +66,13 @@ def check_no_hold_line(label, text):
           repr(text[-300:]))
 
 
+def check_reached_the_summary(label, text):
+    """CS-5 is "exits right after the summary": an exit before the run reached its end
+    (a crash at launch, a refused argument) must not pass for a run that did not hold."""
+    check(f"{label}: a run chegou ao fim (o resumo foi impresso)", SUMMARY in text,
+          repr(text[-300:]))
+
+
 def b64(text):
     return base64.b64encode(text.encode()).decode()
 
@@ -289,6 +296,7 @@ def test_no_hold_when_stdin_is_not_a_terminal():
         try:
             code = r.wait_exit(90)
             check("stdin que não é terminal: sai sozinho com 0", code == 0, str(code))
+            check_reached_the_summary("stdin que não é terminal", r.out)
             check_no_hold_line("stdin que não é terminal", r.out)
         finally:
             r.close()
@@ -300,6 +308,7 @@ def test_no_hold_without_hc_terminal_id():
         try:
             code = r.wait_exit(90)
             check("sem HC_TERMINAL_ID: sai sozinho com 0", code == 0, str(code))
+            check_reached_the_summary("sem HC_TERMINAL_ID", r.out)
             check_no_hold_line("sem HC_TERMINAL_ID", r.out)
         finally:
             r.close()
@@ -311,6 +320,7 @@ def test_no_hold_when_hc_terminal_id_is_set_and_empty():
         try:
             code = r.wait_exit(90)
             check("HC_TERMINAL_ID vazio: sai sozinho com 0", code == 0, str(code))
+            check_reached_the_summary("HC_TERMINAL_ID vazio", r.out)
             check_no_hold_line("HC_TERMINAL_ID vazio", r.out)
         finally:
             r.close()
@@ -325,6 +335,7 @@ def test_no_hold_when_stdin_is_an_open_pipe():
         try:
             code = r.wait_exit(90)
             check("stdin num pipe aberto e mudo: sai sozinho com 0", code == 0, str(code))
+            check_reached_the_summary("stdin num pipe aberto e mudo", r.out)
             check_no_hold_line("stdin num pipe aberto e mudo", r.out)
         finally:
             r.close()
