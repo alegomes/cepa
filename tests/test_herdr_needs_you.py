@@ -1536,6 +1536,43 @@ def test_cs10(tmp):
     pq("a whitespace-only string text after the question does not disarm the walk",
        [*ask, {"type": "assistant", "message": {"role": "assistant", "content": "   \n "}},
         _auto(), _said(final)], QUESTION)
+    # Corrupt transcripts (spec: "Decided without asking", the CS-10 entry on corrupt rows).
+    # ADV-2: a row that parses but is malformed (`message` a string) met before the question
+    # makes the walk give up: nothing pending, a notice lost, never a wrong one.
+    odd_user = {"type": "user", "message": "not an object"}
+    odd_asst = {"type": "assistant", "message": "not an object"}
+    pq("control for the malformed rows: a well-formed tool result in the same place, question kept",
+       [*ask, _tool_result(), _auto(), _said(final)], QUESTION)
+    pq("a user row whose message is a string, between the question and the end: nothing pending",
+       [*ask, odd_user, _auto(), _said(final)], None)
+    pq("an assistant row whose message is a string, between the question and the end: nothing pending",
+       [*ask, odd_asst, _auto(), _said(final)], None)
+    pq("a user row whose message is a string, after the boundary: nothing pending",
+       [*ask, _auto(), odd_user, _said(final)], None)
+    pq("a user row whose message is a string, older than the question: the question is found first",
+       [odd_user, *ask, _auto(), _said(final)], QUESTION)
+
+    # ADV-3: an invalid UTF-8 byte outside a JSON string makes that line not parse, and the
+    # line is skipped. Skipping the question's line loses the notice; skipping a row that
+    # would have ended the walk lets an OLDER unanswered question be raised (the limit).
+    def corrupt(index):
+        def f(data):
+            lines = data.split(b"\n")
+            lines[index] = b"\xff" + lines[index]
+            return b"\n".join(lines)
+        return f
+    pq("control for the unparseable rows: the question row intact, question found",
+       [*ask, _auto(), _said(final)], QUESTION, raw=corrupt(0))
+    pq("an unparseable question row (a byte before the JSON): not found, nothing pending",
+       [*ask, _auto(), _said(final)], None, raw=corrupt(3))
+    pq("control: an owner answer after the question, readable: nothing pending",
+       [*ask, _owner("sim"), _auto(), _said(final)], None)
+    pq("LIMIT, an unparseable OWNER row after the question is skipped: the old question is raised",
+       [*ask, _owner("sim"), _auto(), _said(final)], QUESTION, raw=corrupt(4))
+    pq("control: a plain text that ended the previous turn, readable: nothing pending",
+       [*ask, _said("Pronto."), _auto(), _said(final)], None)
+    pq("LIMIT, an unparseable plain-text row that ended the previous turn: the old question is raised",
+       [*ask, _said("Pronto."), _auto(), _said(final)], QUESTION, raw=corrupt(4))
     blank = {"type": "assistant", "message": {"role": "assistant",
              "content": [{"type": "text", "text": "  "}, {"type": "text", "text": "\n"}]}}
     check("CS-10 last_assistant_text skips a last row whose text blocks are all blank",

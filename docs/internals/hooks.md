@@ -658,7 +658,7 @@ ends the walk with nothing pending: a human row (typed, queued, accepted suggest
 any user row of an unknown shape (no `origin`: a `!` command with `<bash-input>`/`<bash-stdout>`,
 a local command such as /model with `<command-name>`/`<local-command-stdout>`), a `queued_command` attachment of human or
 unknown origin, and the answer to the option box (`toolUseResult` a dict with `answers`).
-Sidechain rows, broken lines, tool results, meta rows (Stop hook feedback, a skill body,
+A parsed row with a malformed `message` (a string) met before the question ends the walk with nothing pending; an unparseable line (invalid UTF-8 outside a string) is skipped, so it can lose the question's own line, and when it is the owner's answer the older question is raised (a limit, see the spec). Sidechain rows, broken lines, tool results, meta rows (Stop hook feedback, a skill body,
 a system-reminder), compact summaries and automatic `queued_command` attachments are
 skipped. The text of the current turn is never used. When an automatic turn brings a
 question of its own, that newest question wins. Past 32 MB of transcript, or with no
