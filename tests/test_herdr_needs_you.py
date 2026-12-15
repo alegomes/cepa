@@ -1312,20 +1312,25 @@ def test_cs10(tmp):
        QUESTION)
     go("the automatic prompt arrived mid-turn (queued attachment, task-notification)",
        [*ask, _auto(), _said("A done."), _queued("task-notification"), _said(final)], QUESTION)
-    go("noise in between: meta, Stop hook feedback, compact summary, sidechain, broken lines",
+    go("noise in between: meta, Stop hook feedback, compact summary, sidechain, blank and non-object lines",
        [*ask,
         {"type": "user", "isMeta": True, "message": {"content": "Stop hook feedback: x"}},
         {"type": "user", "isCompactSummary": True, "origin": {"kind": "human"},
          "message": {"content": "This session is being continued"}},
-        "{not json", "", "[1,2]", "7", '"text"',
+        "", "  ", "[1,2]", "7", '"text"',
         {"type": "user", "isSidechain": True, "origin": {"kind": "human"},
          "message": {"content": "sub"}},
         {"type": "system", "subtype": "x"},
         _auto(),
         {"type": "user", "isMeta": True, "message": {"content": "<system-reminder>x</system-reminder>"}},
         _said("sidechain says no?", isSidechain=True),
-        _tool_use(), _tool_result(), "{\"type\": \"assistant\", \"mess",
+        _tool_use(), _tool_result(),
         _said(final)], QUESTION)
+    for label, line in [("not JSON", "{not json"), ("a row cut in half", '{"type": "assistant", "mess')]:
+        go(f"a line that cannot be read ({label}) after the question: it may be the answer",
+           [*ask, line, _auto(), _said(final)], None)
+        go(f"control: the same line ({label}) older than the question",
+           [line, *ask, _auto(), _said(final)], QUESTION)
 
     # The newest question wins; when the automatic turn brings none the old one stays.
     # (the automatic turn that brings a question is the hook's normal path)
@@ -1479,7 +1484,7 @@ def test_cs10(tmp):
                 fh.write("é" * pad + "\n")
                 for r in rows:
                     fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-                fh.write("ç" * pad)           # a last line with no newline
+                fh.write('"' + "ç" * pad + '"')   # a last line with no newline, readable
             if h.pending_question(str(f)) != want_acc:
                 bad.append((block, pad))
     h.BLOCK = 1 << 16
@@ -1528,8 +1533,8 @@ def test_cs10(tmp):
         {"type": "tool_result", "tool_use_id": "toolu_1", "content": "ok"}]}}
     pq("a row mixing text and tool_result blocks is a tool result: question kept",
        [*ask, _auto(), _said("A done."), mixed, _said(final)], QUESTION)
-    pq("a 200000-deep '[' line in between is skipped: question kept",
-       [*ask, "[" * 200000, _auto(), _said(final)], QUESTION)
+    pq("a 200000-deep '[' line in between cannot be read: nothing pending",
+       [*ask, "[" * 200000, _auto(), _said(final)], None)
     pq("an invalid UTF-8 byte in the question's row: question still found",
        [*ask[:3], _said(q1), _auto(), _said(final)], QUESTION,
        raw=lambda d: d.replace(b"Feito.", b"\xff", 1))
@@ -1552,9 +1557,9 @@ def test_cs10(tmp):
     pq("a user row whose message is a string, older than the question: the question is found first",
        [odd_user, *ask, _auto(), _said(final)], QUESTION)
 
-    # ADV-3: an invalid UTF-8 byte outside a JSON string makes that line not parse, and the
-    # line is skipped. Skipping the question's line loses the notice; skipping a row that
-    # would have ended the walk lets an OLDER unanswered question be raised (the limit).
+    # ADV-3: an invalid UTF-8 byte outside a JSON string makes that line not parse. It may be
+    # the owner's answer, so it ends the walk: a notice can be lost, an answered question is
+    # never raised again.
     def corrupt(index):
         def f(data):
             lines = data.split(b"\n")
@@ -1567,12 +1572,12 @@ def test_cs10(tmp):
        [*ask, _auto(), _said(final)], None, raw=corrupt(3))
     pq("control: an owner answer after the question, readable: nothing pending",
        [*ask, _owner("sim"), _auto(), _said(final)], None)
-    pq("LIMIT, an unparseable OWNER row after the question is skipped: the old question is raised",
-       [*ask, _owner("sim"), _auto(), _said(final)], QUESTION, raw=corrupt(4))
+    pq("an unparseable OWNER row after the question: the answered question is not raised",
+       [*ask, _owner("sim"), _auto(), _said(final)], None, raw=corrupt(4))
     pq("control: a plain text that ended the previous turn, readable: nothing pending",
        [*ask, _said("Pronto."), _auto(), _said(final)], None)
-    pq("LIMIT, an unparseable plain-text row that ended the previous turn: the old question is raised",
-       [*ask, _said("Pronto."), _auto(), _said(final)], QUESTION, raw=corrupt(4))
+    pq("an unparseable plain-text row that ended the previous turn: the old question is not raised",
+       [*ask, _said("Pronto."), _auto(), _said(final)], None, raw=corrupt(4))
     blank = {"type": "assistant", "message": {"role": "assistant",
              "content": [{"type": "text", "text": "  "}, {"type": "text", "text": "\n"}]}}
     check("CS-10 last_assistant_text skips a last row whose text blocks are all blank",

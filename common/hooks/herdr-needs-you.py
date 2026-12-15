@@ -74,8 +74,9 @@ acting stops the walk with nothing pending: a human row (typed, queued, accepted
 suggestion, a slash command that opens a turn), any user row of an unknown shape
 (no `origin`: a `!` command or a local command such as /model, an interruption, an older version), a `queued_command` attachment
 with a human or unknown origin, and the answer to the option box (a `tool_result` row
-whose `toolUseResult` is a dict with `answers`). Skipped: sidechain rows, lines that do
-not parse, tool results, meta rows (Stop hook feedback, a skill body, a system-reminder),
+whose `toolUseResult` is a dict with `answers`). A row that does not
+parse, or is malformed, stops it too: it may be the owner's answer. Skipped: sidechain
+rows, blank lines, tool results, meta rows (Stop hook feedback, a skill body, a system-reminder),
 compact summaries, automatic `queued_command` attachments. The text of the current turn
 (before the first boundary) is never the pending question. So a chain of automatic turns
 keeps the question, and when an automatic turn brings a question of its own that one
@@ -261,16 +262,18 @@ def pending_question(path):
     else the walk goes on to that turn's own opening. The owner acting (a human or
     unknown row, a queued human prompt, an option box answered) ends the walk with
     nothing pending. The text of the current turn, before the first boundary, is never
-    looked at. None when there is nothing pending or the file cannot be read."""
+    looked at. None when there is nothing pending, or the file or a row met on the way
+    cannot be read."""
     if not isinstance(path, str) or not path or not os.path.isfile(path):
         return None
     armed = False   # a boundary was met: the next text is how a previous turn ended
     try:
         for raw in _lines_backwards(path):
-            try:
-                row = json.loads(raw.decode("utf-8", errors="replace"))
-            except Exception:  # noqa: BLE001
+            if not raw.strip():
                 continue
+            # A row that cannot be read may be the owner's answer: it raises, and the
+            # walk ends with nothing pending (a missed notice, never a false one).
+            row = json.loads(raw.decode("utf-8", errors="replace"))
             if not isinstance(row, dict) or row.get("isSidechain"):
                 continue
             if row.get("type") == "assistant":
