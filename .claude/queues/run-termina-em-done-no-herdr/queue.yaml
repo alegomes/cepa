@@ -26,9 +26,46 @@ items:
     and title `q: finished` as the last ones written; writing a newline to the terminal
     ends it with exit code 0 within 1 s. Today the process has already exited when
     the summary is printed.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-14-1050: 5462e352 (red test), 7c1dd96f (hold_for_enter
+    in common/bin/cepa-run, called in main() after herdr_release when the run returned),
+    dc652cb4 (release_hold in tests/test_cepa_until_decide.py: on_tty presses Enter
+    until the held run is gone), 4d20dba3 (signal handler taken off during the wait
+    + 8 new cases), ca42941c (test only), 895c433f (gate files), spec note after
+    it. Gates: completion-auditor COMPLETE (.claude/acceptance/run-termina-em-done-no-herdr-CS-1.yaml,
+    audited at dc652cb4, before 4d20dba3), proof-reviewer PROVEN on the third pass
+    at ca42941c (docs/proof/run-termina-em-done-no-herdr-CS-1.yaml; passes 1 and
+    2 UNPROVEN, 9 then 1 survivors, all killed; one mutant argued equivalent: removing
+    the SIGINT -> default_int_handler line), pair-reviewer APPROVE-WITH-NOTES (its
+    finding, SIGTERM during the wait exiting 0, fixed in 4d20dba3). Tests run: tests/test_cepa_until_done_hold.py
+    green (33 checks); neighbors green alone: test_cepa_until, _launch_herdr, _auto_land,
+    _land_herdr, _all, _clean_tree, _dead_supervisor, _decide_all, _preference_panel,
+    test_cepa_mode, test_cepa_run_close_session, test_cepa_run_to_the_end_paths.
+    Full build NOT run here (supervisor''s). Seen unstable, not caused by this item:
+    tests/test_cepa_until_decide.py failed 1 check alone once (test_cs1_long_answer_also_arrives_on_the_timed_wait,
+    the pasted-text echo count; 5/5 green when repeated alone) and Ctrl-C checks
+    of test_cepa_until_auto_land.py / test_cepa_until_decide.py plus test_cs10_pty_session_*
+    of test_cepa_until_decide_all.py failed or hung only with 2 to 9 test files
+    in parallel. Left out on purpose: status done vs Needs you (CS-2), the Press
+    Enter line (CS-3), hold on a run dead on an exception (belongs with CS-2), real
+    Herdr check (CS-6). Spec premise stale: the live run prints no ''Run now:''
+    line (closing_block has no caller); noted in the spec under ''Read again 2026-12-14''.'
+  head_commit: 04b074c166e48f5bb4110d8901883b44e3b35360
+  decisions:
+  - texto: A espera por Enter vale para toda run que chegou ao fim num terminal
+      do Herdr, tenha ou não algo para o dono; uma run parada por sinal ou morta
+      por erro não espera.
+    commit: 4d20dba35ec1656d50d3d47706657476324c4d38
+  - texto: Um kill (SIGTERM) durante a espera mata o processo como kill, em vez
+      de sair com código 0; Ctrl+C e Ctrl+D durante a espera encerram com o código
+      da própria run.
+    commit: 4d20dba35ec1656d50d3d47706657476324c4d38
+  - texto: 'O teste confere o fim da run pela linha ''Stuck: 0 item(s)'', porque
+      a linha ''Run now: nothing'' citada na especificação não é mais impressa por
+      uma run de verdade.'
+    commit: 4d20dba35ec1656d50d3d47706657476324c4d38
 - id: CS-2
   title: A run that ends with something for the owner stays open in "Needs you"
     until Enter
@@ -41,18 +78,78 @@ items:
     status is `state=blocked:kind=question:app=cepa-until`, with the title `q: finished,
     waiting for you` and the `msg` holding the command of the "Run now:" line. Today
     (a), (b), (c) and (d) write `state=done` and exit.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Attempt 2 of 2. Reused the side branch until/2026-12-14-1050-vermelho-CS-2
+    by moving this branch to it (same SHAs, 61523b05..9b151651), then 1cfac1b6 (tests
+    only) and acf2f79d (gate files). Why the supervisor''s build was red: in tests/test_cepa_until.py,
+    test_hc_terminal_gets_one_working_status_per_item_and_a_done_at_the_end expected
+    state=done for a run without --auto-land, whose branch waits to land, i.e. CS-2
+    variant (d), which must be Needs you. Fix: hc_scenario got auto_land and commits;
+    the Done test now really lands (origin, a commit per item, --verify true) with
+    all its assertions unchanged, and the run left waiting has its own new test
+    (test_hc_terminal_run_left_waiting_to_land_reports_needs_you_not_done). No check
+    deleted, skipped or loosened; production code unchanged since 455d39dd. Gates:
+    pair-reviewer OK-WITH-NOTES (no fix asked), proof-reviewer PROVEN at 1cfac1b6
+    (docs/proof/run-termina-em-done-no-herdr-CS-2.yaml), completion-auditor COMPLETE
+    at 1cfac1b6 (.claude/acceptance/run-termina-em-done-no-herdr-CS-2.yaml). Tests
+    run: test_cepa_until.py exit 0 (269 ok), test_cepa_until_done_hold.py exit 0.
+    In the supervisor''s red build test_cepa_until.py was the only failing file.
+    Full build NOT run here (supervisor''s). Left out: the Press Enter line (CS-3),
+    exit codes (CS-4), real Herdr app (CS-6).'
+  decisions:
+  - texto: The Herdr row of a finished run that waits for the owner shows the command
+      'cepa run close <queue>/<run>', the one the last line of the summary prints,
+      in every ending; the 'Run now:' line the spec quoted is no longer printed
+    commit: 455d39dd0f6bb61642a2c05112d5f64edf4591ba
+  - texto: A finished run counts as waiting for the owner when the analysis counts
+      a decision or a task, an owner question is open in the queue, the run branch
+      is still to land, or any item the run touched was neither delivered nor dropped
+      (this includes an item cut by the quota or the network); if that cannot be
+      read it also shows Needs you
+    commit: 455d39dd0f6bb61642a2c05112d5f64edf4591ba
+  - texto: A finished run with something for the owner shows the command 'cepa run
+      close <queue>/<run>' in the Herdr panel, the same one the last line of the
+      screen prints, for every reason
+    commit: 455d39dd0f6bb61642a2c05112d5f64edf4591ba
+  - texto: A finished run waits for the owner when there is a decision or task from
+      the analysis, an open question, a run branch not yet merged, or any item touched
+      and neither delivered nor dropped; if that cannot be read, it also shows Needs
+      you
+    commit: 455d39dd0f6bb61642a2c05112d5f64edf4591ba
+  head_commit: acf2f79d7b04ea9ffe3f86d5fd441dd54824bcee
 - id: CS-3
   title: The hold line says what it waits for
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
     entre si · superfície onde se observa: cli · teste vermelho declarado: in CS-1
     and CS-2, the last line printed before the wait is `Press Enter to close; the
     Herdr panel keeps this run until then.` Today there is no such line.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Attempt 2 of CS-3. Attempt 1 commits (side branch until/2026-12-14-1050-vermelho-CS-3)
+    cherry-picked unchanged: c3bbbcca (red test), 0894ec0a (HOLD_LINE ''Press Enter
+    to close; the Herdr panel keeps this run until then.'' printed by hold_for_enter
+    in common/bin/cepa-run, after the tcflush, failure to print still waits), dac60549
+    (tests), a7333758 (old gate files). Cause of the red full build: tests/test_cepa_run_close_session.py
+    CS-4 (''a saida termina com cepa run close <fila>/<run>'') inherited HC_TERMINAL_ID
+    from the supervisor''s Herdr terminal, so the run held and the hold line was
+    last. Fix b2a2a37a (test-only): that file''s _env drops HERDR_ENV/HERDR_PANE_ID/HERDR_BIN_PATH/HC_TERMINAL_ID;
+    old file red and new file green (19 ok) with HC_TERMINAL_ID=t2g set. tests/test_cepa_until_done_hold.py
+    green (120 ok). Gates at b2a2a37a, committed in fcd79dd8: proof-reviewer PROVEN
+    (docs/proof/run-termina-em-done-no-herdr-CS-3.yaml; production byte-identical
+    to the earlier proven pass; 3 new perturbations red), completion-auditor COMPLETE
+    (.claude/acceptance/run-termina-em-done-no-herdr-CS-3.yaml). Full build NOT
+    run here (supervisor''s). Code is on the overnight branch. Left out: Enter exit
+    code (CS-4), no-hold cases (CS-5), real Herdr (CS-6).'
+  head_commit: fcd79dd82283f18b2350dac108e276f4e16f87e5
+  decisions:
+  - texto: Num terminal do Herdr, a última linha da run passa a ser o aviso de apertar
+      Enter, e o comando 'cepa run close' fica na linha logo acima; os testes do
+      fechamento de sessão rodam sem as variáveis do Herdr para não depender de
+      onde a suíte começou.
+    commit: b2a2a37ac04920056312cf24282023e3047bd6ac
 - id: CS-4
   title: Enter gives back the run's own exit code
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -61,9 +158,24 @@ items:
     the same run with stdout piped (no hold). Ctrl+D (end of input) during the wait
     ends it the same way. Today the hold does not exist, so the test fails on the
     wait.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Production already met CS-4 (hold_for_enter/main never touch the run''s
+    code, built in CS-1..CS-3); this item adds the proof. fb520f78: test_enter_and_end_of_input_give_back_the_code_of_the_run_without_hold
+    in tests/test_cepa_until_done_hold.py, CS-1 and CS-2 (a)-(d) on a real pty,
+    each run three times (stdout to a file = reference, held+Enter, held+Ctrl+D),
+    codes must match. 73e17684: the in-process test_the_hold_gives_back_a_code_that_is_not_zero
+    also checks Ctrl+D keeps code 7 (closes the auditor''s caveat 2). Gates 466c3944:
+    completion-auditor COMPLETE at 73e17684 (.claude/acceptance/run-termina-em-done-no-herdr-CS-4.yaml);
+    proof-reviewer PROVEN at 73e17684 (docs/proof/run-termina-em-done-no-herdr-CS-4.yaml),
+    4 perturbations red (exit on Enter, exit on EOF, return 0 in main, return 9
+    only when held). Limits: real runs all return 0, so the pty equality is 0 ==
+    0 and a non-zero code is proven only in-process; CS-2 (e)-(g) not in the CS-4
+    test (criterion lists a-d). Ran only tests/test_cepa_until_done_hold.py (exit
+    0, 162 ok); full build left to the supervisor. Code is on the overnight branch
+    until/2026-12-14-1050; no board, queue status self-reported.'
+  head_commit: 466c3944ab2ebad7b3700ed0c75151605b45018d
 - id: CS-5
   title: Where nobody is looking at a Herdr terminal, or the run was stopped, there
     is no hold
@@ -74,9 +186,23 @@ items:
     sent mid-item (last status `state=blocked` with `run stopped by SIGTERM`, as
     today); SIGINT sent mid-item (last status `state=clear`, as today). Green today;
     goes red if the hold ignores one of these rules.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-14-1050: 19f73b34 (test only: tests/test_cepa_until_done_hold.py
+    gains check_reached_the_summary in the four no-hold cases of stdin and HC_TERMINAL_ID,
+    so an exit before the summary no longer passes for a run that did not hold),
+    32c69145 (gate files). The five CS-5 cases were already tested since CS-1 (test_no_hold_when_stdout_is_not_a_terminal,
+    _without_hc_terminal_id, _when_hc_terminal_id_is_set_and_empty, _when_stdin_is_not_a_terminal,
+    _when_stdin_is_an_open_pipe, test_a_run_stopped_by_a_signal_mid_item_does_not_hold);
+    common/bin/cepa-run untouched. Gates: completion-auditor COMPLETE (.claude/acceptance/run-termina-em-done-no-herdr-CS-5.yaml;
+    notes stdout goes to a file, not a literal pipe, same isatty rule), proof-reviewer
+    PROVEN (docs/proof/run-termina-em-done-no-herdr-CS-5.yaml): 5 mutants in throwaway
+    /tmp/proof-cs5 (HC_TERMINAL_ID guard, stdin isatty, stdout isatty, ''if returned:''
+    -> True, sys.exit(0) before the summary), all killed, 0 survivors; M5 is killed
+    only by the new check. Tests run: the six CS-5 functions, serially, green. Full
+    build NOT run here (supervisor''s). Left out: real Herdr check (CS-6).'
+  head_commit: 32c69145c0cd65b77dbde98ddfd1f89e22832690
 - id: CS-6
   title: In the real Herdr desktop app, the finished run stays in the Agents panel
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -86,19 +212,19 @@ items:
     CS-2 ending) 10 s after the summary, and `null` after `hc keys <terminal> enter`.
     Today it reads `null` about 1 s after the summary (measured 2026-12-11 with
     a program that writes `done` and exits).'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-14: sim: O aplicativo Herdr de desktop
-    vai estar aberto e a rodada vai ser iniciada de dentro de um terminal dele?.
-    Rota humana fechada pelo dono: Este item só pode ser provado com o aplicativo
-    Herdr de desktop aberto nesta máquina e com a rodada iniciada de dentro de um
-    terminal dele, porque a verificação abre um terminal de verdade no aplicativo
-    e lê o status que ele mostra.. Pergunta respondida: O aplicativo Herdr de desktop
-    vai estar aberto e a rodada vai ser iniciada de dentro de um terminal dele?
-    O que cada opção prometia: se sim, o item volta para a fila e o próximo run
-    tenta de novo; se não, o item continua esperando essa condição. O dono escolheu
-    o "sim". Evidência anterior: Pre-read at launch found a missing pre-condition:
-    Este item só pode ser provado com o aplicativo Herdr de desktop aberto nesta
-    máquina e com a rodada iniciada de dentro de um terminal dele, porque a verificação
-    abre um terminal de verdade no aplicativo e lê o status que ele mostra.'
+  evidence: 'Commit 64610546 (tests/real_herdr_done_hold.py + nota na spec), produção
+    sem mudança. Teste no app Herdr real (herdr-core 0.1.23): 10 s depois do resumo
+    o status é done (nada para o dono) ou blocked (branch esperando); null depois
+    do Enter, código 0. pair-reviewer OK-WITH-NOTES, notas de correção aplicadas;
+    completion-auditor COMPLETE; proof-reviewer PROVEN, 5 mutantes mortos. Suíte
+    completa não rodada aqui: é do supervisor. O painel desenhado não foi visto,
+    só o status que o app devolve por hc get.'
+  head_commit: f152202af0a8a92626e80174d4c344640536e6fe
+  decisions:
+  - texto: O teste que abre terminais no aplicativo Herdr de verdade fica fora da
+      suíte automática e roda à mão, para a suíte não abrir terminais no seu aplicativo
+      nem dizer ok para um teste que não rodou
+    commit: 646105467ff69458bda72bb1ed1571bd23c40138
