@@ -4207,6 +4207,19 @@ items:
   evidence: null
   sem_epic: true
   block: C
+- id: decide-ve-tudo-que-espera
+  title: '`cepa run decide` diz que nada espera por você com perguntas gravadas
+    na fila, e o `waiting` as lista'
+  why: 'Origem: feedback fb-20261209-4 (2026-12-09); BACKLOG.md § `cepa-until decide`
+    diz "nada espera por você" com itens esperando o dono · alocado no bloco C:
+    pergunta que o decide não mostra nunca é respondida (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: C
 - id: fechamento-do-run-sem-conclusao
   title: A tela de fechamento do cepa run não diz o que aconteceu, o que ficou pendente
     nem o que fazer
