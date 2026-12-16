@@ -4073,6 +4073,19 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: prova-nao-troca-head-do-run
+  title: O `proof-reviewer` tira a worktree do run da branch, e o `land` recusa
+    o merge com a explicação trocada
+  why: 'Origem: feedback fb-20261209-5 (2026-12-09); BACKLOG.md § O `proof-reviewer`
+    tira a worktree do run da branch, e o `land` recusa o merge com a explicação
+    trocada · alocado no bloco A: o run parou no meio e deixou commits fora da branch
+    (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: land-resolve-conflito-do-queue-yaml
   title: O pouso para em conflito no `queue.yaml` e manda resolver à mão
   why: 'o pouso para e exige resolução à mão · ordem decidida pelo dono em 2026-12-09
