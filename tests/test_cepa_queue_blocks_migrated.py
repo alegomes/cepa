@@ -8,14 +8,24 @@ Run with `python3 tests/test_cepa_queue_blocks_migrated.py`. Surface: the CLI
 branch lands, so the test never reads the clone).
 
   - `cepa-queue validate cepa` exits 0;
-  - `cepa-queue status cepa` shows the groups A to F with 5, 3, 5, 4, 2 and 7
-    items, each header with the name that used to sit in the `why`'s
-    parenthesis;
+  - `cepa-queue status cepa` shows the groups A to F, in that order, each
+    header with the name that used to sit in the `why`'s parenthesis and with
+    the total the CLI computes from the live file (the block's items except
+    the dropped ones, as `block_progress` counts them);
+  - the 26 migrated items (the ids that carry the "Bloco X (...)" prefix in
+    commit 990c2241) are in blocks A-F as 5, 3, 5, 4, 2 and 7;
   - no `why` starts with "Bloco ";
   - the rest of each migrated `why` is the one recorded before the migration
     (commit 990c2241), minus the prefix "Bloco X (...) · posição N de 26 entre
     os abertos: ";
-  - `done` and `dropped` items and the item `blocos-de-fila` have no block.
+  - the items already `done` or `dropped` at 990c2241 and the item
+    `blocos-de-fila` have no block.
+
+The claims are about the migration, not about the whole live queue: the owner
+may add items to a block, or close a migrated item, and the test stays green.
+What turns it red is a migrated item that left its block or lost it, a block
+that was renamed or reordered, or a block given to an item that was already
+closed before the migration.
 """
 
 import os
@@ -89,6 +99,19 @@ def main():
     plan = yaml.safe_load(QUEUE.read_text(encoding="utf-8"))
     items = plan.get("items") or []
 
+    old = old_items()
+    # id -> (block, why without the prefix) of the items migrated at 990c2241
+    migrated = {}
+    for ident, it in (old or {}).items():
+        m = PREFIX.match(str(it.get("why") or ""))
+        if m:
+            migrated[ident] = (m.group(1), str(it["why"])[m.end():])
+
+    def live_total(bid):
+        # `block_progress`: the block's items except the dropped ones
+        return sum(1 for it in items if it.get("block") is not None
+                   and str(it["block"]) == bid and it.get("status") != "dropped")
+
     with tempfile.TemporaryDirectory() as base:
         d = repo_with_copy(base)
         r = run(d, "validate", "cepa", "--repo", ".")
@@ -98,7 +121,8 @@ def main():
         check("status cepa sai 0", r.returncode == 0, r.stderr)
         lines = r.stdout.splitlines()
         pos = []
-        for bid, name, total in EXPECTED:
+        for bid, name, _ in EXPECTED:
+            total = live_total(bid)
             hit = [i for i, l in enumerate(lines)
                    if re.search(rf"\b{bid} · {re.escape(name)} · \d+/{total}\b",
                                 l)]
@@ -121,25 +145,20 @@ def main():
 
     counts = {}
     for it in items:
-        if it.get("block") is not None:
+        if it["id"] in migrated and it.get("block") is not None:
             counts[it["block"]] = counts.get(it["block"], 0) + 1
     check("block: 26 itens, 5/3/5/4/2/7",
           counts == {b: n for b, _, n in EXPECTED}, counts)
 
+    closed_before = {i for i, it in (old or {}).items()
+                     if it.get("status") in ("done", "dropped")}
     loose = [it["id"] for it in items if it.get("block") is not None
-             and (it.get("status") in ("done", "dropped")
-                  or it["id"] == "blocos-de-fila")]
+             and (it["id"] in closed_before or it["id"] == "blocos-de-fila")]
     check("done, dropped e blocos-de-fila ficam sem bloco", not loose, loose)
 
-    old = old_items()
     check(f"histórico: a fila em {BEFORE} existe", old is not None)
     if old is not None:
-        expected_block, bad = {}, []
-        for ident, it in old.items():
-            m = PREFIX.match(str(it.get("why") or ""))
-            if m:
-                expected_block[ident] = (m.group(1),
-                                         str(it["why"])[m.end():])
+        expected_block, bad = migrated, []
         check("histórico: 26 why com o prefixo antes da migração",
               len(expected_block) == 26, len(expected_block))
         now = {it["id"]: it for it in items}
