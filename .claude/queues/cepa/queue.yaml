@@ -4128,10 +4128,26 @@ items:
     por acaso quando o bloco pedido está no topo. Teste vermelho: run com --block
     B numa fila com item pronto no bloco A executa o item de B, sem que a sessão
     falsa peça o bloco sozinha.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits 0c87e9d6 (build_command passa --block ao pedido da sessão,
+    dry-run e queue-run.md), e4ed43c5, dbf1dad3 (id com espaço vai entre aspas;
+    --block vazio recusado com exit 2), 7e23041b, ea25f66d (testes), d4a5e7c8 (gates).
+    pair-reviewer OK-WITH-NOTES nas duas mudanças de código, sem nota bloqueante.
+    completion-auditor COMPLETE e proof-reviewer PROVEN em ea25f66d (docs/proof/run-repassa-bloco-ao-item.yaml):
+    regressão vermelha na base, 24 valores estranhos de --block sem vazamento. Parte
+    das perturbações foi herdada de dbf1dad3, com código de produção idêntico. Verdes
+    em primeiro plano: test_cepa_run_block, test_cepa_until_cut_rule, test_cepa_run_rename_cli,
+    test_commands_english, test_cepa_until_all, test_queue_add_block. Suíte completa
+    não rodada aqui: é do supervisor. Limite: nenhum teste roda uma sessão real
+    do claude; o claude dos testes é falso.'
+  head_commit: d4a5e7c8bf84d808c9edb7427e67c078a146733c
+  decisions:
+  - texto: Um run chamado com o bloco vazio é recusado antes de começar, em vez
+      de executar a fila inteira como fazia
+    commit: dbf1dad33958fb762a0ba985b5d6fb4d9d6532ff
 - id: agentes-rodam-checagens-do-repo
   title: Agentes fecham item sem rodar os testes do repo inteiro e abrem worktree
     própria em `/tmp`
@@ -4142,12 +4158,40 @@ items:
     pelo agente em 2026-12-16, a pedido do dono · origem: Origem: feedback fb-20261123-7
     (2026-11-23); BACKLOG.md § Agentes fecham item sem rodar os testes do repo inteiro
     e abrem worktree própria em `/tmp`'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Preferencia da largada seguida: o agente roda as checagens rapidas
+    do repositorio inteiro mais os testes do que mudou, no mesmo ambiente do supervisor;
+    a bateria completa fica so com o supervisor e NAO foi rodada aqui. Commits e01c8161
+    (run-all.sh --quick, unset das variaveis de sessao, 24 testes marcados ''# repo-wide
+    check'', .claude/quick-check), f9fe60e2 (cepa-queue finish --status done roda
+    o quick check e recusa no vermelho), 54d3bb29 (hook no-worktree-in-run nega
+    git worktree add sob CEPA_RUN, salvo proof-reviewer e ui-proof-reviewer), 1ac43f6f
+    (docs), 215092dd (correcoes da revisao), 4d492324 (testes dos 5 pontos que a
+    1a prova achou descobertos). Gates: pair-reviewer OK-WITH-NOTES (notas corrigidas
+    em 215092dd, sem segunda revisao); completion-auditor COMPLETE em 215092dd (.claude/acceptance),
+    depois disso so entraram testes; proof-reviewer UNPROVEN em 215092dd e PROVEN
+    em 4d492324 (docs/proof). Conferido a mao num clone: com test_state_deposits
+    quebrado de verdade o finish recusou nomeando o arquivo (43 s); consertado,
+    fechou. Verdes tambem test_cepa_until, test_cepa_until_clean_tree, test_waivers,
+    test_validation_owed_gate em 1ac43f6f. Fora: episodio fb-20261209-6 do mesmo
+    trecho do BACKLOG, aberto como pendencia.'
   sem_epic: true
   block: A
+  pendencias:
+  - texto: Num repositório build-solo, um item que muda código ainda pode fechar
+      como entregue sem registro de que a revisão em par aconteceu (fb-20261209-6)
+    aberta_em: '2026-12-16'
+    resolvida_em: null
+  head_commit: 2b3bc4fe482c2a9209e798222d06f489636c32db
+  decisions:
+  - texto: Fechar um item como entregue roda sozinho as checagens rápidas do repositório
+      (cerca de 45 segundos) e recusa o fechamento se alguma falhar
+    commit: 54d3bb29e6afd9b93428bed9cb51e30d5fdd5967
+  - texto: Dentro de um run, só os revisores de prova podem abrir uma cópia de trabalho
+      própria; os outros agentes são barrados
+    commit: 54d3bb29e6afd9b93428bed9cb51e30d5fdd5967
 - id: teste-claude-real-fora-do-build
   title: O teste da sessão de fechamento com `claude` de verdade falha de vez em
     quando dentro do build completo
@@ -4159,12 +4203,19 @@ items:
     `claude` de verdade falha de vez em quando dentro do build completo · alocado
     no bloco A: um vermelho falso custa um build de 65 minutos e tira item bom do
     run (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: in_progress
   blocked_by: []
   human_pending: null
   evidence: null
   sem_epic: true
   block: A
+  claimed_by:
+    session_id: 1a62fc4e-1023-4f60-a3f3-6a8361206c75
+    pid: 1969
+    hostname: Alexandres-MacBook-Pro.local
+    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-16-0639
+    branch: until/2026-12-16-0639
+    started_at: '2026-12-16T17:29:53+00:00'
 - id: prova-nao-troca-head-do-run
   title: O `proof-reviewer` tira a worktree do run da branch, e o `land` recusa
     o merge com a explicação trocada
