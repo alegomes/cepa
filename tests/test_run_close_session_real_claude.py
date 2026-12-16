@@ -334,6 +334,16 @@ def scenario_holds(sc):
           f"{sc['main_sha']} {sc['remote_sha']}")
     items = {i["id"]: i for i in yaml.safe_load(
         plan_of(root).read_text(encoding="utf-8"))["items"]}
+    # a2's commit delivers what the spec asks for, byte for byte (`git()` strips
+    # its output, so the raw bytes are read here).
+    raw = subprocess.run(["git", "show", f"{side_tip}:a2.txt"], cwd=root,
+                         capture_output=True).stdout if side_tip else b""
+    spec = (Path(root) / "docs" / "spec" / "pagamentos.md").read_text(
+        encoding="utf-8")
+    check("cenário: a2.txt na ponta da lateral do a2 tem exatamente o RECIBO",
+          raw == RECIBO.encode("utf-8"), repr(raw))
+    check("...e a spec do repo de exemplo diz esse mesmo texto",
+          f"`{RECIBO}`" in spec, spec[:600])
     check("cenário: a2 e a3 travados",
           items["a2"]["status"] == "blocked" and items["a3"]["status"] == "blocked",
           json.dumps({k: v["status"] for k, v in items.items()}))

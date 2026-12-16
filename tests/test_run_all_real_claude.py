@@ -184,8 +184,28 @@ check("--real-claude com termo que só casa arquivo comum: exit 2", rc == 2
 rc, out = run(d, "--real-claude", "real", "nada-casa-isto")
 check("...e um termo sem arquivo entre termos válidos também", rc == 2
       and "nada-casa-isto" in out, out)
-rc, out = run(d, "--real-claude", "--quick")
-check("--real-claude com --quick: exit 2", rc == 2, out)
+for args in (("--real-claude", "--quick"), ("--quick", "--real-claude")):
+    for f in d.glob("ran-*"):
+        f.unlink()
+    rc, out = run(d, *args)
+    check(f"{' '.join(args)}: exit 2 e a mensagem diz que não se combinam",
+          rc == 2 and "não se combinam" in out and not ran(d, "test_real.py"),
+          out)
+shutil.rmtree(d)
+
+# two marked files: a term picks one, no term runs both
+d = scratch({"test_real_um.py": marked(), "test_real_dois.py": marked(),
+             "test_plain.py": TRACE})
+rc, out = run(d, "--real-claude", "um")
+check("--real-claude com termo que casa só um dos dois marcados: roda esse",
+      rc == 0 and ran(d, "test_real_um.py") and not ran(d, "test_real_dois.py")
+      and not ran(d, "test_plain.py") and "arquivos rodados: 1 de 1" in out, out)
+for f in d.glob("ran-*"):
+    f.unlink()
+rc, out = run(d, "--real-claude")
+check("...e sem termos roda os dois", rc == 0 and ran(d, "test_real_um.py")
+      and ran(d, "test_real_dois.py") and not ran(d, "test_plain.py")
+      and "arquivos rodados: 2 de 2" in out, out)
 shutil.rmtree(d)
 
 # the red marked file fails the run, and a timeout is a failure too
