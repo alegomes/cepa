@@ -34,6 +34,9 @@ from test_cepa_until import (  # noqa: E402
     FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until)
 from test_cepa_until_run_branch import VERIFY, git, plan_of  # noqa: E402
 from test_cepa_until_land import land, night, state  # noqa: E402
+import test_cepa_until_hook_reinstall as hr  # noqa: E402
+
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 HEADER = ("import subprocess\n"
           "ident = primeiro_pendente()\n"
@@ -146,6 +149,107 @@ def test_detached_head_that_does_not_descend_stops_with_branch_changed():
               f"{acao['sha']} tip={tip} head={outside}")
 
 
+# The 1st item commits `a1` on the branch (a decision points at it), puts one
+# commit on a side branch `<branch>-lado` on top of it, then detaches at the
+# base, makes two commits there and records a second decision on THAT commit.
+DIVERGES_WITH_DECISIONS = HEADER + (
+    "commit('a1')\n"
+    "sha_branch = subprocess.check_output(['git', 'rev-parse', 'HEAD'], "
+    "text=True).strip()\n"
+    "branch = subprocess.check_output(['git', 'symbolic-ref', '--short', 'HEAD'], "
+    "text=True).strip()\n"
+    "sh('checkout', '-q', '--detach')\n"
+    "commit('lado')\n"
+    "sh('branch', branch + '-lado')\n"
+    "sh('checkout', '-q', branch)\n"
+    "sh('checkout', '-q', '--detach', 'HEAD~1')\n"
+    "commit('fora1')\n"
+    "commit('fora2')\n"
+    "sha_fora = subprocess.check_output(['git', 'rev-parse', 'HEAD'], "
+    "text=True).strip()\n"
+    "marca(ident, status='done', evidence='ok', decisions=[\n"
+    "    {'texto': 'escolha da branch', 'commit': sha_branch},\n"
+    "    {'texto': 'escolha do HEAD solto', 'commit': sha_fora}])\n")
+
+
+def test_end_of_run_with_head_off_the_branch_reads_the_branch():
+    """HEAD detached and diverged (`branch-mudou`): the decision filter and the
+    side-branch count read the BRANCH tip, not the worktree's HEAD."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, DIVERGES_WITH_DECISIONS)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--verify", VERIFY],
+                         extra_env={"COLUMNS": "120"})
+        end = [e for e in ledger_of(root) if e["evento"] == "run_end"][0]
+        check("o cenário para com branch-mudou", end["motivo"] == "branch-mudou",
+              str(end))
+        out = ANSI.sub("", p.stdout)
+        check("a decisão cujo commit está na branch é mantida",
+              "decided escolha da branch" in out, out[-1500:])
+        check("a decisão cujo commit só está no HEAD solto é descartada",
+              "escolha do HEAD solto" not in out, out[-1500:])
+        check("a contagem da branch lateral parte da ponta da BRANCH (1, não 2)",
+              "1 kept apart, off the run branch" in out, out[-1500:])
+
+
+LATE_DETACHED = hr.LATE.replace(
+    "if ident == 'a1':\n    marca(",
+    "if ident == 'a2':\n"
+    "    subprocess.run(['git', 'checkout', '-q', '--detach', 'HEAD~1'], check=True)\n"
+    "    open('fora.txt', 'w').write('x')\n"
+    "    subprocess.run(['git', 'add', '-A'], check=True)\n"
+    "    subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',\n"
+    "                    'commit', '-qm', 'fora'], check=True)\n"
+    "if ident == 'a1':\n    marca(")
+
+
+def test_hooks_warning_at_the_end_reads_the_branch_not_the_detached_head():
+    """a1 changes a hook and the supervisor reinstalls; a2 commits a `bin/` file on
+    the branch and detaches HEAD at a1's commit with a commit of its own. The
+    end warning lists what the BRANCH changed, and the file that came in after
+    the last reinstall is the one `late` finds on the branch."""
+    assert LATE_DETACHED != hr.LATE
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, env = hr.cepa_run(
+            tmp, [item("a1"), item("a2")], "", claude=LATE_DETACHED,
+            args=("--verify", hr.VERIFY, "--attempts-per-item", "3",
+                  "--max-failures", "1"))
+        end = [e for e in ledger_of(root) if e["evento"] == "run_end"][0]
+        check("o cenário para com branch-mudou", end["motivo"] == "branch-mudou",
+              str(end))
+        check("o a1 reinstalou", [e["id"] for e in hr.of_kind(
+            root, "hooks_reinstalados")] == ["a1"])
+        stays = {f["id"]: f["texto"]
+                 for f in hr.state_of(root).get("fica_com_voce", [])}
+        t = stays.get("reinstalar-plugin", "")
+        check("o aviso lista os dois arquivos que a BRANCH mudou (run_hooks)",
+              "changes 2 plugin hook(s)/bin (meuplug/bin/ferramenta, "
+              "meuplug/hooks/trava.py)" in t, t)
+        check("...e o que chegou depois do último reinstall é o da branch (late)",
+              "NOT yet installed, because they came in after the last reinstall: "
+              "meuplug/bin/ferramenta" in t
+              and "Already installed during the run: meuplug/hooks/trava.py" in t, t)
+
+
+def test_changed_hooks_takes_the_explicit_tip():
+    mod = _module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = hr.with_plugin(build_repo(tmp, [item("a1")]))
+        base = git(root, "rev-parse", "HEAD")
+        tree = Path(tmp) / "wt"
+        git(root, "worktree", "add", "-q", "-b", "until/t", str(tree))
+        (tree / "meuplug" / "hooks" / "trava.py").write_text("v2\n")
+        git(tree, "add", "-A")
+        git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "h")
+        git(tree, "checkout", "-q", "--detach", base)
+        check("com a ponta da branch, vê o hook que a branch mudou",
+              mod.changed_hooks(tree, base, "refs/heads/until/t")
+              == ["meuplug/hooks/trava.py"])
+        check("sem ponta, lê o HEAD solto (que está no base): nada mudou",
+              mod.changed_hooks(tree, base) == [])
+
+
 def _module():
     from importlib.machinery import SourceFileLoader
     from importlib.util import module_from_spec, spec_from_loader
@@ -181,6 +285,55 @@ def test_close_empty_branch_keeps_a_branch_with_commits():
         check("branch de fato vazia continua fechando",
               mod.close_empty_branch(root, tree, "until/t", base) is True)
         check("...e some", not git(root, "branch", "--list", "until/t"))
+
+
+def _descendant_head(tmp):
+    """A run worktree whose HEAD is detached two commits over the branch tip."""
+    root, tree, base = _tree_with_branch(tmp)
+    for name, detach in (("x", False), ("y", True)):
+        if detach:
+            git(tree, "checkout", "-q", "--detach")
+        (tree / (name + ".txt")).write_text(name)
+        git(tree, "add", "-A")
+        git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", name)
+    return root, tree, git(root, "rev-parse", "until/t"), git(tree, "rev-parse", "HEAD")
+
+
+def test_reattach_gives_up_without_changing_anything_when_git_refuses():
+    mod = _module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root, tree, tip, head = _descendant_head(tmp)
+        check("(cenário) a branch está atrás do HEAD solto", tip != head)
+        lock = Path(root) / ".git" / "refs" / "heads" / "until" / "t.lock"
+        lock.write_text("")
+        r = mod.reattach_run_branch(tree, "until/t")
+        check("update-ref recusado: devolve None", r is None, str(r))
+        check("...a branch continua onde estava",
+              git(root, "rev-parse", "until/t") == tip)
+        check("...e o HEAD continua solto no mesmo commit",
+              git(tree, "rev-parse", "HEAD") == head
+              and subprocess.run(["git", "-C", str(tree), "symbolic-ref", "-q",
+                                  "HEAD"], capture_output=True).returncode != 0)
+        lock.unlink()
+        r = mod.reattach_run_branch(tree, "until/t")
+        check("(controle) sem o bloqueio ele religa",
+              r is not None and r["de"] == tip and r["para"] == head, str(r))
+
+
+def test_reattach_puts_the_branch_back_when_symbolic_ref_refuses():
+    mod = _module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root, tree, tip, head = _descendant_head(tmp)
+        gitdir = Path(git(tree, "rev-parse", "--absolute-git-dir"))
+        lock = gitdir / "HEAD.lock"
+        lock.write_text("")
+        r = mod.reattach_run_branch(tree, "until/t")
+        check("symbolic-ref recusado: devolve None", r is None, str(r))
+        check("...e a branch voltou para onde estava (desfez o update-ref)",
+              git(root, "rev-parse", "until/t") == tip,
+              f"{git(root, 'rev-parse', 'until/t')} tip={tip} head={head}")
+        check("...com o HEAD solto intacto", git(tree, "rev-parse", "HEAD") == head)
+        lock.unlink()
 
 
 def _night_state(tmp):

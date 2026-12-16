@@ -633,6 +633,41 @@ def test_close_dead_green_leaves_the_run_ready_to_land():
               not pending_ones(root).get("mortos"), str(pending_ones(root)))
 
 
+def test_close_dead_counts_and_proposes_the_branch_when_head_is_detached():
+    """The dead run's worktree has HEAD detached off the run branch (the proof
+    agent's `git checkout <commit> --`): the branch has 1 commit (a1), the
+    detached HEAD has 2 others. The count and the land action's sha are the
+    BRANCH's, two separate readings in `fecha-morto`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died(tmp)
+        run_id, tree = run_of(start), start["arvore"]
+        branch_tip = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", start["branch"]],
+            capture_output=True, text=True).stdout.strip()
+
+        def tgit(*a):
+            return subprocess.run(["git", "-C", tree, "-c", "user.email=t@t",
+                                   "-c", "user.name=t", *a], capture_output=True,
+                                  text=True, check=True).stdout.strip()
+        tgit("checkout", "-q", "--detach", start["base"])
+        for name in ("fora1", "fora2"):
+            Path(tree, name + ".txt").write_text("x")
+            tgit("add", "-A")
+            tgit("commit", "-qm", name)
+        detached = tgit("rev-parse", "HEAD")
+        check("a worktree está solta num HEAD que não é o da branch",
+              detached != branch_tip and not tgit("branch", "--show-current"))
+        p = closes(root, run_id, "--yes")
+        check("fecha-morto --yes sai 0", p.returncode == 0, p.stdout + p.stderr)
+        acao = next((x for x in state(root).get("acoes") or []
+                     if x.get("id") == "aterrissar"), {})
+        check("a ação conta os commits da BRANCH (1), não os do HEAD solto (2)",
+              "takes the 1 commit(s)" in acao.get("frase", ""), str(acao))
+        check("o sha da ação é o da branch, não o do HEAD solto",
+              acao.get("sha") == branch_tip != detached,
+              f"{acao.get('sha')} tip={branch_tip} head={detached}")
+
+
 def night_that_died_without_commits(tmp):
     """The run that died at the start of its item (kairos-etapa-1/2026-11-21-1407):
     the run branch is still at the run base, nothing was committed."""
