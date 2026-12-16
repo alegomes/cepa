@@ -346,7 +346,10 @@ For each item of the batch, in order:
     by another agent. The `no-worktree-in-run` hook enforces it: with `CEPA_RUN`
     set it denies `git worktree add` (also `git -C x worktree add`) for every
     agent except `proof-reviewer` and `ui-proof-reviewer`, and the denial says
-    to prove red by ordering or to leave it to `proof-reviewer`;
+    to prove red by ordering or to leave it to `proof-reviewer`. The `run-head-guard`
+    hook also denies, for every agent, any command that moves HEAD of this worktree
+    off the run's branch (`git checkout <ref>` or `<ref> --` with no path,
+    `git switch`): restore files with `git checkout <ref> -- <file>`;
   - **commit directly on this branch**, with a clean tree before `finish`. The
     supervisor stashes whatever is left uncommitted, and the next card does not
     see it;

@@ -1974,6 +1974,41 @@ def head_of(tree):
     return output if code == 0 else None
 
 
+def branch_tip(cwd, branch):
+    """The commit the local branch `branch` points at, or None. The run's own
+    branch, as opposed to `head_of`, which is whatever the worktree has checked
+    out: an agent that detaches HEAD makes the two differ."""
+    if not branch:
+        return None
+    code, output = git(["rev-parse", "--verify", "-q",
+                        f"refs/heads/{branch}^{{commit}}"], cwd)
+    return output if code == 0 else None
+
+
+def reattach_run_branch(tree, branch):
+    """The run worktree's HEAD is detached on a descendant of the run branch (a
+    `git checkout <commit> --` run by an agent): moves the branch to HEAD and
+    puts HEAD back on it, without touching the index or the files, so the
+    commits made while detached are the run's. Returns `{"de", "para", "commits"}`
+    when it did, None when it does not apply (HEAD attached, the branch is not
+    behind HEAD, or git refused): the caller then keeps its usual reading."""
+    if git(["symbolic-ref", "-q", "HEAD"], tree)[0] == 0:
+        return None  # attached (to this branch or another one): not ours to fix
+    head, tip = head_of(tree), branch_tip(tree, branch)
+    if not head or not tip:
+        return None
+    if git(["merge-base", "--is-ancestor", tip, head], tree)[0] != 0:
+        return None
+    c, count = git(["rev-list", "--count", f"{tip}..{head}"], tree)
+    commits = int(count) if c == 0 and count.isdigit() else None
+    if git(["update-ref", f"refs/heads/{branch}", head, tip], tree)[0] != 0:
+        return None
+    if git(["symbolic-ref", "HEAD", f"refs/heads/{branch}"], tree)[0] != 0:
+        git(["update-ref", f"refs/heads/{branch}", tip, head], tree)  # undo
+        return None
+    return {"de": tip, "para": head, "commits": commits}
+
+
 def inheritance_from_previous_run(repo, queue, plan_path):
     """The branches of previous runs that hold commits of an item that
     was left half-done and that the clone doesn't have yet. List of
@@ -2099,7 +2134,7 @@ def repair_link(repo, tree, branch):
     return None
 
 
-def changed_hooks(tree, since):
+def changed_hooks(tree, since, tip="HEAD"):
     """Plugin hooks and `bin/` files that the night branch changed since `since`.
 
     Hooks run from the plugin installed in the cache, which is a copy of the clone at the
@@ -2113,7 +2148,7 @@ def changed_hooks(tree, since):
     always comes out empty."""
     if not since:
         return []
-    c, output = git(["diff", "--name-only", f"{since}..HEAD"], tree)
+    c, output = git(["diff", "--name-only", f"{since}..{tip}"], tree)
     if c != 0:
         return []
     found = []
@@ -2186,8 +2221,11 @@ def installed_hooks_sha():
 
 
 def close_empty_branch(repo, tree, branch, base):
-    """A night with no commit at all leaves no worktree or branch behind."""
-    if head_of(tree) != base or dirty_tree(tree):
+    """A night with no commit at all leaves no worktree or branch behind.
+    Empty means the BRANCH is at the base: a worktree whose HEAD sits at the
+    base while the branch has commits is not an empty night."""
+    if (branch_tip(repo, branch) != base or head_of(tree) != base
+            or dirty_tree(tree)):
         return False
     git(["worktree", "remove", str(tree)], repo)
     git(["branch", "-D", branch], repo)
@@ -3143,11 +3181,40 @@ def _cmd_land(argv, wrote):
         if code != 0:
             return refuse(f"the run branch `{branch}` no longer exists")
         if now != sha:
+            if git(["merge-base", "--is-ancestor", now, sha], repo)[0] == 0:
+                # BEHIND: the proposal holds commits the branch lost (HEAD of the
+                # worktree left the branch and the branch name stayed behind).
+                # Nothing came in after the run.
+                c, missing = git(["rev-list", "--count", f"{now}..{sha}"], repo)
+                missing = missing if c == 0 else "some"
+                if tree and Path(tree).is_dir():
+                    fix = (f"git -C {shlex.quote(str(tree))} checkout -B "
+                           f"{shlex.quote(branch)} {sha}")
+                else:
+                    fix = (f"git -C {shlex.quote(str(repo))} branch -f "
+                           f"{shlex.quote(branch)} {sha}")
+                return refuse(
+                    f"the run branch `{branch}` is behind the proposal "
+                    f"({now[:10]}, proposed {sha[:10]}): {missing} commit(s) of "
+                    "the proposal are missing from it. Nothing came in after the "
+                    "run; the branch name was left behind the run's commits. "
+                    f"Advance it with:\n\n  {fix}\n\nand run land again")
+            if git(["merge-base", "--is-ancestor", sha, now], repo)[0] == 0:
+                c, extra = git(["rev-list", "--count", f"{sha}..{now}"], repo)
+                return refuse(
+                    f"the run branch `{branch}` changed since the action was "
+                    f"proposed ({sha[:10]} → {now[:10]}): it is ahead of the "
+                    f"proposal by {extra if c == 0 else 'some'} commit(s). What "
+                    "came in after the run ended did not go through the "
+                    "supervisor's build; check it "
+                    "and start a new run, or reset the branch to the proposed SHA")
             return refuse(
-                f"the run branch `{branch}` changed since the action was "
-                f"proposed ({sha[:10]} → {now[:10]}). What came in after the "
-                "run ended did not go through the supervisor's build; check it "
-                "and start a new run, or reset the branch to the proposed SHA")
+                f"the run branch `{branch}` diverged from the proposal "
+                f"(proposed {sha[:10]}, now {now[:10]}): each has commits the "
+                "other lacks. Nothing here can be fast-forwarded. Check what is "
+                "on the branch against the proposal and start a new run, or "
+                "reset the branch to the proposed SHA if you know the extra "
+                "commits are to be dropped")
 
     # The header (CS-7 of fim-do-until-sem-espera): what goes where, how many
     # commits, whether `destination` moved since the run, and the return point,
@@ -4212,9 +4279,10 @@ def tag_landing(repo, queue, run_id, landing_info):
     print(f"tag: `{tag}` on {head[:10]} (local only, not pushed)")
 
 
-def land_action(repo, tree, queue, run_id, n):
+def land_action(repo, tree, queue, run_id, n, branch=None):
     """The `aterrissar` action of the run's state: the run's normal end and
-    `fecha-morto` propose the same one."""
+    `fecha-morto` propose the same one. The proposed `sha` is the run BRANCH's tip
+    (the worktree's HEAD only when no branch is given or it cannot be read)."""
     return {
         "id": "aterrissar",
         "frase": (f"takes the {n} commit(s) of the run branch to the clone's "
@@ -4223,7 +4291,8 @@ def land_action(repo, tree, queue, run_id, n):
         "comando": (f"cepa-run land {queue}/{run_id} (without --yes it only "
                     "shows the plan; with --yes it merges, runs the full build and "
                     "pushes)"),
-        "sha": head_of(tree), "destino": current_branch(repo),
+        "sha": (branch_tip(repo, branch) if branch else None) or head_of(tree),
+        "destino": current_branch(repo),
         "arvore": str(tree)}
 
 
@@ -8096,7 +8165,8 @@ def _cmd_close_dead(argv, wrote, reported=None):
         print(f"green in {human(timedelta(seconds=int(sec)))}")
 
     base = m.get("base")
-    c, n = git(["rev-list", "--count", f"{base}..HEAD"], tree) \
+    tip_ref = f"refs/heads/{branch}" if branch_tip(repo, branch) else "HEAD"
+    c, n = git(["rev-list", "--count", f"{base}..{tip_ref}"], tree) \
         if tree.is_dir() else (1, "")
     n = int(n) if c == 0 and n.isdigit() else -1
     if empty:
@@ -8113,7 +8183,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
             f"was left `{m.get('status')}` when the supervisor died; the next "
             "run picks it up through the orphan reservation")})
     actions = [] if n == 0 else [land_action(repo, tree, queue, run_id,
-                                               n if n > 0 else "?")]
+                                               n if n > 0 else "?", branch)]
     item_states.update(estado="esperando-dono" if actions or stays else "encerrado",
                motivo_fim=reason, acoes=actions, fica_com_voce=stays,
                fechado_por="fecha-morto",
@@ -10101,6 +10171,15 @@ def _main(argv=None):
                 "Going on would scatter the run's commits across branches "
                 "nobody will look for in the morning, which is exactly what the "
                 "decision to commit per item on a single branch exists to prevent")
+            head_now = head_of(tree)
+            if head_now:
+                c, outside = git(["rev-list", "--count", head_now,
+                                  f"^refs/heads/{start_branch}"], tree)
+                if c == 0 and outside.isdigit() and int(outside) > 0:
+                    end_detail += (
+                        f". {outside} commit(s) sit on that HEAD ({head_now[:10]}) "
+                        f"outside `{start_branch}`; they are not in the run's "
+                        "summary or in the landing proposal")
             break
 
         cur, data, error = next_item()
@@ -10279,6 +10358,18 @@ def _main(argv=None):
             on_launch=launched, session_id=session_id, on_tick=tick, note=note,
             model=item_model)
         in_flight.pop("pid_filho", None)
+
+        # An agent that detached HEAD (`git checkout <commit> --`) and kept
+        # committing left its commits off the run branch. When HEAD descends from
+        # the branch, the branch catches up with it and HEAD goes back on it,
+        # before anything else looks at the tree. Any other HEAD keeps the
+        # `branch-mudou` stop below.
+        reattached = reattach_run_branch(tree, start_branch)
+        if reattached:
+            log_event({"evento": "branch_religada", "id": ident, **reattached})
+            step(f"HEAD had left `{start_branch}`; reattached the branch to "
+                 f"{reattached['para'][:10]} ({reattached['commits']} commit(s) "
+                 "made while detached)")
 
         # Uncommitted leftovers don't carry over to the next item.
         if dirty_tree(tree):
@@ -11017,7 +11108,8 @@ def _main(argv=None):
     # CS-11: only the choices whose commit is still on the run branch; a red
     # build takes the item's commits off, and with them the choice.
     decided = [(i, d) for i, d in decided
-               if git(["merge-base", "--is-ancestor", d["commit"], "HEAD"], tree)[0] == 0]
+               if git(["merge-base", "--is-ancestor", d["commit"],
+                    f"refs/heads/{start_branch}"], tree)[0] == 0]
     cost = round(sum(costs.values()), 2)
     # The list of actions is closed (R2): after Revision 3 only
     # `aterrissar` remains. What no command executes goes to "fica com você".
@@ -11026,7 +11118,7 @@ def _main(argv=None):
     # What sits on side branches (an item the build rejected, an exhausted item):
     # counted against the run branch's tip, so what the run branch also holds is
     # not counted twice. Taken before `close_empty_branch` removes the branch.
-    tip = head_of(tree) or run_base
+    tip = branch_tip(tree, start_branch) or run_base
     side_saved = []
     code, refs = git(["for-each-ref", "--format=%(refname:short)",
                       f"refs/heads/{start_branch}-*"], repo)
@@ -11045,12 +11137,13 @@ def _main(argv=None):
         branch_row = [("cinza", "run branch: "), (None, f"no commits entered it, "
                        f"removed `{start_branch}` and its worktree", True)]
     else:
-        c, n = git(["rev-list", "--count", f"{run_base}..HEAD"], tree)
+        c, n = git(["rev-list", "--count", f"{run_base}..refs/heads/{start_branch}"],
+                   tree)
         n = n if c == 0 else "?"
         commits = int(n) if str(n).isdigit() else n
         branch_row = [("cinza", "run branch: "), ("ciano", f"`{start_branch}`"),
                       (None, f" ({n} commit(s)) at {short_path(tree, repo)}", True)]
-        actions.append(land_action(repo, tree, a.queue, run_id, n))
+        actions.append(land_action(repo, tree, a.queue, run_id, n, start_branch))
     shown = {label(okey): v for okey, v in outcomes.items()}
     stays = [{"id": label(okey), "texto": text}
             for okey, (kind, text) in outcomes.items()
@@ -11059,8 +11152,9 @@ def _main(argv=None):
              for side, error in kept_side_branches]
     # Recomputed at the end, and not taken from `notified_hooks`: a warned hook
     # may have left the branch along with the red item that brought it.
-    run_hooks = changed_hooks(tree, clone_base) if actions else []
-    late = (changed_hooks(tree, reinstall_head)
+    run_ref = f"refs/heads/{start_branch}"
+    run_hooks = changed_hooks(tree, clone_base, run_ref) if actions else []
+    late = (changed_hooks(tree, reinstall_head, run_ref)
             if run_hooks and reinstalls and reinstall_head else [])
     if run_hooks and reinstalls:
         last_id, _f, last_before, last_after = reinstalls[-1]

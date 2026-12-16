@@ -60,6 +60,16 @@ tested:
    answering in the night's worktree is not a branch change: the supervisor rebuilds the
    worktree's link to the clone (`.git/worktrees/<name>`, which vanished on 2026-09-25)
    and carries on; if that fails the run ends as `git-quebrado`, with git's own error.
+   An agent that detaches the worktree's HEAD (`git checkout <commit> --` with no path)
+   does not end the run when HEAD still descends from the run branch: right after the
+   item the supervisor moves the branch to HEAD and puts HEAD back on it (ledger event
+   `branch_religada`, with `de`/`para`/`commits`), without touching the index or the
+   files. A HEAD that does not descend, or is on another named branch, still ends the
+   run as `branch-mudou`, and the end detail says how many commits sit on that HEAD
+   outside the run branch. The run's summary count and the landing proposal always
+   read the BRANCH, never the worktree's HEAD. `land` tells a branch that is behind
+   the proposal (nothing came in after the run) from one that is ahead or diverged,
+   and for the behind case prints the command that advances it.
 4. **`--dangerously-skip-permissions` is on by default.** Without it the subprocess hangs at
    the first permission prompt and the night dies silently. It is printed in the banner and
    can be turned off with `--with-permissions`, which only makes sense with someone watching.
@@ -390,6 +400,12 @@ same again). Three pieces keep the agent's result equal to the supervisor's:
   `git worktree add` under `CEPA_RUN`, except for `proof-reviewer` and
   `ui-proof-reviewer`. Like every hook it counts only after reinstalling the
   plugin.
+- The `run-head-guard` hook (PreToolUse `Bash`, `common`) denies, for every agent
+  (the proof reviewers too), any command that moves HEAD of the run's worktree off
+  its `until/` branch: `git checkout <ref>` or `git checkout <ref> --` with no path,
+  `-b`, `--detach`, `git switch`. Restoring files (`git checkout <ref> -- <file>`)
+  and working in a detached throwaway tree by literal path
+  (`git -C /tmp/proof-... checkout <ref>`) pass.
 
 ## Quem lê o estado: `_state.py` (DUR-4)
 

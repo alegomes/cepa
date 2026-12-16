@@ -172,6 +172,30 @@ internal error allows the call. The denial (pt-BR) says to prove red by ordering
 (test before fix) or to leave it to `proof-reviewer`. Test:
 `tests/test_no_worktree_in_run.py`.
 
+### run-head-guard.py (PreToolUse, matcher `Bash`)
+
+Owner: `common/hooks/`.
+
+With `CEPA_RUN` set (read through `_cepaenv`), denies any command that would move
+HEAD when its effective directory is a worktree whose current branch starts with
+`until/` (the run's worktree). It applies to every agent, `proof-reviewer` and
+`ui-proof-reviewer` included. The effective directory comes from
+`_shellscan.segment_dirs` (the payload's `cwd`, moved by `cd X &&` and
+`git -C X`); a detached throwaway tree (`/tmp/proof-X`), a directory that does not
+exist and one that is not git all allow, and so does going back to the branch from
+a detached HEAD. Denied: `git checkout <commit-ish>` with no path (also
+`<ref> --` with nothing after the `--`, `-b`/`-B`/`--orphan`/`--detach`, `-`, a
+name that only exists as a remote branch), `git switch ...`, and a single argument
+containing `$`, which cannot be resolved. Allowed: `git checkout [<ref>] -- <path>`,
+`git checkout <ref> <path>`, `-p`, checkout or switch to the branch already
+checked out, `git checkout HEAD`. Redirections (`2>/dev/null`) are not paths;
+wrappers (`env`, `command`, `VAR=x`) and `bash -c "..."` are read with the helpers
+shared with `no-worktree-in-run.py` in `_shellscan.py`. An internal error allows
+the call. The denial (pt-BR) says the commits made after it would sit outside the
+run's branch and gives the two ways out: `git checkout <ref> -- <file>`, or
+working in the throwaway tree by literal path (`git -C /tmp/proof-... checkout`).
+Test: `tests/test_run_head_guard.py`.
+
 ### maven-reactor-guard.py (PreToolUse, matcher `Bash`)
 
 Owner: `common/hooks/`.

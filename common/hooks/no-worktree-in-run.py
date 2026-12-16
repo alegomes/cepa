@@ -46,39 +46,11 @@ import _shellscan as S  # noqa: E402
 
 EXEMPT_AGENTS = ("proof-reviewer", "ui-proof-reviewer")
 
-# Words that sit in front of the command without changing what runs.
-_WRAPPERS = {"env", "command", "time", "nohup", "exec", "sudo"}
-# `git` options that take the next token as their value.
-_GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
-                   "--exec-path", "--super-prefix", "--config-env"}
-
-
 def is_exempt(agent_type) -> bool:
     """`proof-reviewer` / `ui-proof-reviewer`, with or without `<plugin>:`."""
     if not isinstance(agent_type, str):
         return False
     return agent_type.split(":")[-1].strip() in EXEMPT_AGENTS
-
-
-_SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
-# `env` options that take the next token as their value.
-_ENV_VALUE_OPTS = {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}
-
-
-def _is_assignment(tok: str) -> bool:
-    name, eq, _ = tok.partition("=")
-    return bool(eq) and name.replace("_", "a").isalnum() and not name[0].isdigit()
-
-
-def _shell_dash_c(argv, i):
-    """The `-c` string of a shell invocation whose program is `argv[i]`, or None."""
-    j = i + 1
-    while j < len(argv) and argv[j].startswith("-") and argv[j] != "--":
-        flag = argv[j]
-        if not flag.startswith("--") and "c" in flag[1:]:
-            return argv[j + 1] if j + 1 < len(argv) else None
-        j += 1
-    return None
 
 
 def _is_worktree_add(segment: str) -> bool:
@@ -89,24 +61,18 @@ def _is_worktree_add(segment: str) -> bool:
         argv = shlex.split(segment, posix=True)
     except ValueError:
         return False
-    i = 0
-    while i < len(argv) and (_is_assignment(argv[i]) or argv[i] in _WRAPPERS):
-        wrapper = argv[i]
-        i += 1
-        if wrapper == "env":
-            while i < len(argv) and argv[i].startswith("-"):
-                i += 2 if argv[i] in _ENV_VALUE_OPTS else 1
+    i = S.skip_wrappers(argv)
     if i >= len(argv):
         return False
     program = os.path.basename(argv[i])
-    if program in _SHELLS:
-        inner = _shell_dash_c(argv, i)
+    if program in S.SHELLS:
+        inner = S.shell_dash_c(argv, i)
         return bool(inner) and find_worktree_add(inner) is not None
     if program != "git":
         return False
     i += 1
     while i < len(argv) and argv[i].startswith("-"):
-        i += 2 if argv[i] in _GIT_VALUE_OPTS else 1
+        i += 2 if argv[i] in S.GIT_VALUE_OPTS else 1
     return argv[i:i + 2] == ["worktree", "add"]
 
 
