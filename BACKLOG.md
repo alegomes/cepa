@@ -5727,7 +5727,7 @@ Teste que falta: item entregue, retorno vermelho, o item pendente que dependia d
 
 ## O supervisor da run refaz build completo de 40 minutos sobre vermelho determinístico
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, supervisor) · **Origem:** feedback `fb-20261123-6`, 2026-11-23
+**Status:** feito (commit `8b442f75`, 2026-11-26: no vermelho, o supervisor repete só os arquivos que falharam). O resto foi para os itens `agentes-rodam-checagens-do-repo` e `teste-claude-real-fora-do-build` · conferido em 2026-12-16 · **Lar provável:** common (`common/bin/cepa-run`, supervisor) · **Origem:** feedback `fb-20261123-6`, 2026-11-23
 
 ### Problema
 
@@ -5950,7 +5950,7 @@ também falhou no par, não culpar o 1º item e conferir o par de outro jeito.
 
 ## O fim da run recomenda não pousar porque a `main` andou, quando quem andou foi o commit de registros da própria run
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, a função que decide se o pouso automático é recomendado, perto de "moved since the run started") · **Origem:** feedback `fb-20261208-4`, 2026-12-08
+**Status:** resolvido pelo commit `6813ab79` (2026-12-11): o painel que imprimia a frase não existe mais · conferido em 2026-12-16 · **Lar provável:** common (`common/bin/cepa-run`, a função que decide se o pouso automático é recomendado, perto de "moved since the run started") · **Origem:** feedback `fb-20261208-4`, 2026-12-08
 
 ### Problema
 
@@ -5970,7 +5970,7 @@ A checagem da recomendação desconta o commit de registros da própria run do m
 
 ## O fim da run diz para não pousar, não dá caminho, e o `decide` pousa em seguida
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, bloco final e painel `Next`; subcomando `decide`) · **Origem:** feedbacks `fb-20261204-2`, `fb-20261204-3`, `fb-20261204-4`, 2026-12-04
+**Status:** resolvido pelo commit `6813ab79` (2026-12-11): o fim da run são três linhas com um comando só · conferido em 2026-12-16 · **Lar provável:** common (`common/bin/cepa-run`, bloco final e painel `Next`; subcomando `decide`) · **Origem:** feedbacks `fb-20261204-2`, `fb-20261204-3`, `fb-20261204-4`, 2026-12-04
 
 ### Problema
 
@@ -6074,7 +6074,7 @@ O contexto vem primeiro, depois a pergunta, depois o que acontece com sim e com 
 
 ## O fechamento da run diz que commits ficaram num branch lateral e não diz o que fazer com ele
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, bloco final) · **Origem:** feedback `fb-20261204-1`, 2026-12-04
+**Status:** resolvido pela sessão de fechamento (CS-6 da fila `fechamento-do-run-por-sessao`) · conferido em 2026-12-16 · **Lar provável:** common (`common/bin/cepa-run`, bloco final) · **Origem:** feedback `fb-20261204-1`, 2026-12-04
 
 ### Problema
 
@@ -6232,7 +6232,7 @@ Conflito só em `queue.yaml` é resolvido pelo `land`: junta por id de item, o e
 
 ## Blocos de fila: rodar só uma parte de uma fila grande
 
-**Status:** pendente (especificar com `/common:spec` antes de código) · **Lar provável:** common (`common/plan-schema.yaml`, `common/bin/cepa-queue`, `common/bin/cepa-run`, `/common:queue`) · **Origem:** sessão de 2026-12-09, decisão do dono
+**Status:** feito em 2026-12-10 (fila `blocos-de-fila`, 12 de 12). Falta o `cepa run` repassar o `--block` à sessão do item: item `run-repassa-bloco-ao-item` · conferido em 2026-12-16 · **Lar provável:** common (`common/plan-schema.yaml`, `common/bin/cepa-queue`, `common/bin/cepa-run`, `/common:queue`) · **Origem:** sessão de 2026-12-09, decisão do dono
 
 ### Problema
 

@@ -3,9 +3,9 @@
 A-F as fields, not as text in the `why`.
 
 Run with `python3 tests/test_cepa_queue_blocks_migrated.py`. Surface: the CLI
-`common/bin/cepa-queue`, called as a subprocess on a copy of THIS tree's
-`.claude/queues/cepa/queue.yaml` (the main clone's copy only gets it after the
-branch lands, so the test never reads the clone).
+`common/bin/cepa-queue`, called as a subprocess on a copy of the queue as the
+migration commit (df458f0d) left it. Of the live queue it asks only that it
+validates and that no `why` went back to the "Bloco " prefix.
 
   - `cepa-queue validate cepa` exits 0;
   - `cepa-queue status cepa` shows the groups A to F, in that order, each
@@ -21,16 +21,13 @@ branch lands, so the test never reads the clone).
   - the items already `done` or `dropped` at 990c2241 and the item
     `blocos-de-fila` have no block.
 
-The claims are about the migration, not about the whole live queue: the owner
-may add items to a block, or close a migrated item, and the test stays green.
-What turns it red is a migrated item that left its block or lost it, a block
-that was renamed or reordered, or a block given to an item that was already
-closed before the migration.
+The claims are about the migration, a fact of 2026-12-10, so they are read at its
+commit: the owner regroups, reorders, renames and closes the blocks of the live
+queue at will (first time on 2026-12-16) and the test stays green.
 """
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,6 +43,7 @@ REPO = Path(__file__).resolve().parent.parent
 CEPA_QUEUE = REPO / "common" / "bin" / "cepa-queue"
 QUEUE = REPO / ".claude" / "queues" / "cepa" / "queue.yaml"
 BEFORE = "990c2241"  # last commit of the queue before the migration
+AFTER = "df458f0d"  # the migration itself
 PREFIX = re.compile(r"^Bloco ([A-F]) \(([^)]*)\) · posição \d+ de 26 entre os "
                     r"abertos: ")
 
@@ -75,10 +73,11 @@ def run(cwd, *args):
                           capture_output=True, text=True, cwd=str(cwd), env=e)
 
 
-def repo_with_copy(base):
+def repo_with_copy(base, text):
     d = Path(base) / "r"
     (d / ".claude" / "queues" / "cepa").mkdir(parents=True)
-    shutil.copy(QUEUE, d / ".claude" / "queues" / "cepa" / "queue.yaml")
+    (d / ".claude" / "queues" / "cepa" / "queue.yaml").write_text(
+        text, encoding="utf-8")
     subprocess.run(["git", "-C", str(d), "init", "-q"], check=True)
     subprocess.run(["git", "-C", str(d), "-c", "user.email=t@t", "-c",
                     "user.name=t", "commit", "-q", "--allow-empty", "-m", "0"],
@@ -86,17 +85,40 @@ def repo_with_copy(base):
     return d
 
 
-def old_items():
+def queue_at(commit):
+    """The text of the `cepa` queue at `commit`, or None."""
     r = subprocess.run(["git", "-C", str(REPO), "show",
-                        f"{BEFORE}:.claude/queues/cepa/queue.yaml"],
+                        f"{commit}:.claude/queues/cepa/queue.yaml"],
                        capture_output=True, text=True)
-    if r.returncode != 0:
+    return r.stdout if r.returncode == 0 else None
+
+
+def old_items():
+    text = queue_at(BEFORE)
+    if text is None:
         return None
-    return {it["id"]: it for it in yaml.safe_load(r.stdout)["items"]}
+    return {it["id"]: it for it in yaml.safe_load(text)["items"]}
+
+
+def check_live():
+    text = QUEUE.read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory() as base:
+        d = repo_with_copy(base, text)
+        r = run(d, "validate", "cepa", "--repo", ".")
+        check("fila viva: validate cepa sai 0", r.returncode == 0,
+              r.stdout + r.stderr)
+    starts = [it["id"] for it in yaml.safe_load(text).get("items") or []
+              if str(it.get("why") or "").startswith("Bloco ")]
+    check("fila viva: nenhum why começa com 'Bloco '", not starts, starts)
 
 
 def main():
-    plan = yaml.safe_load(QUEUE.read_text(encoding="utf-8"))
+    check_live()
+    text = queue_at(AFTER)
+    check(f"histórico: a fila em {AFTER} existe", text is not None)
+    if text is None:
+        sys.exit(1)
+    plan = yaml.safe_load(text)
     items = plan.get("items") or []
 
     old = old_items()
@@ -113,7 +135,7 @@ def main():
                    and str(it["block"]) == bid and it.get("status") != "dropped")
 
     with tempfile.TemporaryDirectory() as base:
-        d = repo_with_copy(base)
+        d = repo_with_copy(base, text)
         r = run(d, "validate", "cepa", "--repo", ".")
         check("validate cepa sai 0", r.returncode == 0, r.stdout + r.stderr)
 
