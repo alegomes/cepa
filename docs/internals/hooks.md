@@ -179,9 +179,9 @@ Owner: `common/hooks/`.
 With `CEPA_RUN` set (read through `_cepaenv`), denies any command that would move
 HEAD when its effective directory is a worktree whose current branch starts with
 `until/` (the run's worktree). It applies to every agent, `proof-reviewer` and
-`ui-proof-reviewer` included. The effective directory comes from
-`_shellscan.segment_dirs` (the payload's `cwd`, moved by `cd X &&` and
-`git -C X`); a detached throwaway tree (`/tmp/proof-X`), a directory that does not
+`ui-proof-reviewer` included. The effective directory is the
+payload's `cwd`, moved by `cd X` and `git -C X`; a `cd` inside a subshell does not
+outlive it, and after a `cd` that may have failed both directories are checked. A detached throwaway tree (`/tmp/proof-X`), a directory that does not
 exist and one that is not git all allow, and so does going back to the branch from
 a detached HEAD. Denied: `git checkout <commit-ish>` with no path (also
 `<ref> --` with nothing after the `--`, `-b`/`-B`/`--orphan`/`--detach`, `-`, a
