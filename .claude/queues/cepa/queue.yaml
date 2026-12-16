@@ -742,15 +742,15 @@ items:
   why: 'Decisão do dono em 2026-12-09: institucionalizar os blocos A-F criados na
     priorização desta fila; vai no topo para ser especificado antes do próximo run
     longo · BACKLOG.md § Blocos de fila: rodar só uma parte de uma fila grande'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'Resposta do dono em 2026-12-09: sim: spec pronta em docs/spec/blocos-de-fila.md
-    (ready-to-build, 12 critérios); a construção segue pela fila blocos-de-fila
-    gerada com /common:queue --from-spec. Dada no chat, na mensagem do dono de 2026-12-09
-    21:09:44 UTC («1. sim 2. sim»), e gravada pelo agente. Rota humana fechada pelo
-    dono: Especificar com /common:spec antes de qualquer código (decisão do dono
-    em 2026-12-09). Fecha quando docs/spec/ tiver a especificação com status ready..'
+  evidence: 'Entregue pela fila blocos-de-fila: 12 de 12 itens done, com prova e
+    aceite gravados, no main pelo merge 10be0386. Conferido no código em 2026-12-16:
+    cepa run --block, cepa queue add/move --block, status por bloco e write --blocks
+    existem. Fica de fora um defeito achado lá (pendência aberta do CS-4): o cepa
+    run não repassa o --block à sessão que executa o item; virou o item run-repassa-bloco-ao-item.
+    Fechado com o sim do dono em 2026-12-16.'
   sem_epic: true
   finish_recusado:
   - quando: '2026-12-16T09:08:58+00:00'
@@ -762,6 +762,7 @@ items:
     motivo: '`done` exige a árvore limpa e há 2 caminho(s) sem commit em /Users/alegomes/coding/cepa:
       .claude/queues/pergunta-do-cepa-aparece-no-herdr/until/2026-12-15-1647.laterais/2026-12-12-0637-vermelho-CS-4.patch,
       .claude/queues/pergunta-do-cepa-aparece-no-herdr/until/2026-12-15-1647.laterais/2026-12-12-063'
+  head_commit: cb5ec5709fe64789a4918756e4c0fa77c869693c
 - id: run-confere-partida-verde
   title: '`cepa until` começa a run sem conferir se o ponto de partida está verde'
   why: 'sem conferir a partida, o run gasta horas sobre um main já vermelho · ordem
