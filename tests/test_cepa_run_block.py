@@ -576,6 +576,31 @@ def test_dry_run_screen_shows_the_block_in_the_item_command():
               "/common:queue-run fila --max 1`" in p.stdout, p.stdout[-800:])
 
 
+def test_dry_run_block_with_empty_ids_drops_them_from_the_request():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        for given, sent in (("A,,B", "A,B"), ("A,", "A")):
+            p, _ = allt._run(tmp, root, ["fila", "--block", given, "--to-the-end",
+                                         "--dry-run", "--no-verify"])
+            check(f"--dry-run --block '{given}' sai com 0", p.returncode == 0,
+                  f"rc={p.returncode} {(p.stdout + p.stderr)[-400:]}")
+            check(f"...o comando do item leva `--block {sent}` sem virgula sobrando",
+                  f"/common:queue-run fila --max 1 --block {sent}`" in p.stdout,
+                  p.stdout[-800:])
+
+
+def test_queue_run_command_doc_carries_block():
+    doc = (allt.REPO / "common" / "commands" / "queue-run.md").read_text()
+    hint = [l for l in doc.splitlines() if l.startswith("argument-hint:")]
+    check("o argument-hint do queue-run.md tem --block",
+          len(hint) == 1 and "--block" in hint[0], str(hint))
+    batch = [l for l in doc.splitlines() if "cepa-queue batch <nome> --max N" in l]
+    check("a linha `cepa-queue batch <nome> --max N` leva --block",
+          len(batch) == 1 and "--block" in batch[0], str(batch))
+    check("a tabela de paradas tem a linha end-of-block",
+          any(l.startswith("| `end-of-block` |") for l in doc.splitlines()))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
