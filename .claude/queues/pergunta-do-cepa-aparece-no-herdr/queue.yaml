@@ -321,9 +321,34 @@ items:
     no question; after it ends, with no answer from the owner, `hc get` still reports
     `state=blocked` with the same question. Today it reports `done`. (ainda não
     priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by:
   - CS-9
   human_pending: null
-  evidence: null
+  evidence: 'Reused the side branch until/2026-12-15-1647-vermelho-CS-10 by fast-forward
+    (same hashes: 595cc605, a5d71783, 3fed6a2d, 9d56fc9f, a5966c63). Launch pre-read
+    followed: the newest question is shown, the old one is kept only when the automatic
+    turn brings none. completion-auditor COMPLETE and proof-reviewer PROVEN, both
+    at 9d56fc9f in the earlier attempt and not re-run now: after that commit only
+    the gate records and tests/test_cepa_queue_blocks_migrated.py changed. Cause
+    of the red build: that test asserted exact block totals over the live cepa queue,
+    and 977d5f10 (on main) added contagem-sem-progresso-certa to block D; confirmed
+    red at base 120400a4 without CS-10. Fixed in 098e771a (not disabled, no check
+    removed; mutations on copies go red: item moved, block removed, block renamed,
+    closed item given a block), pair-reviewer OK-WITH-NOTES with nothing to fix.
+    Run here: test_cepa_queue_blocks_migrated.py ok; test_herdr_needs_you.py rc
+    0, all ok. Full build not run here: it is the supervisor''s. Known caveat from
+    the acceptance record: the live round cs10-answered can fail when the test model
+    does not write the question (2 of 3 attempts); rerun it.'
   sem_epic: true
+  decisions:
+  - texto: Quando o turno que o Claude abre sozinho traz uma pergunta nova, o aviso
+      mostra a mais nova; a antiga só fica se o turno não trouxer pergunta
+    commit: 595cc605af95b366fa6fbaa3ccdff98bf408c408
+  - texto: Quando o turno que o Claude abre sozinho traz uma pergunta nova, o aviso
+      mostra a mais nova; a antiga só fica quando esse turno não traz pergunta
+    commit: 098e771a60b5808ff1a5b9c0543e9c76cfa44c0d
+  - texto: O teste da migração dos blocos da fila cepa passa a conferir só os 26
+      itens migrados, para não quebrar quando a fila ganha ou fecha itens
+    commit: 098e771a60b5808ff1a5b9c0543e9c76cfa44c0d
+  head_commit: 098e771a60b5808ff1a5b9c0543e9c76cfa44c0d
