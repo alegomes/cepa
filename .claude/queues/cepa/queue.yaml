@@ -4099,6 +4099,19 @@ items:
   evidence: null
   sem_epic: true
   block: A
+- id: teste-claude-real-fora-do-build
+  title: O teste da sessão de fechamento com `claude` de verdade falha de vez em
+    quando dentro do build completo
+  why: 'Origem: feedback fb-20261215-1 (2026-12-15); BACKLOG.md § O teste da sessão
+    de fechamento com `claude` de verdade falha de vez em quando dentro do build
+    completo · alocado no bloco A: um vermelho falso custa um build de 65 minutos
+    e tira item bom do run (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: land-resolve-conflito-do-queue-yaml
   title: O pouso para em conflito no `queue.yaml` e manda resolver à mão
   why: 'o pouso para e exige resolução à mão · ordem decidida pelo dono em 2026-12-09
