@@ -4086,6 +4086,19 @@ items:
   evidence: null
   sem_epic: true
   block: A
+- id: pbv-propoe-fila-para-muitas-entregas
+  title: O `plan-build-validate` trata muitos comandos independentes como um item
+    só
+  why: 'Origem: feedback fb-20261211-4 (2026-12-11); BACKLOG.md § O `plan-build-validate`
+    trata muitos comandos independentes como um item só · alocado no bloco A: um
+    comando travado segura os outros e a construção perde tempo (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: land-resolve-conflito-do-queue-yaml
   title: O pouso para em conflito no `queue.yaml` e manda resolver à mão
   why: 'o pouso para e exige resolução à mão · ordem decidida pelo dono em 2026-12-09
