@@ -4390,6 +4390,19 @@ items:
   evidence: null
   sem_epic: true
   block: E
+- id: prova-l4-aceita-decisao-do-dono
+  title: A prova não tem como registrar achado adversarial que o dono já aceitou
+    ou encaminhou
+  why: 'Origem: feedback fb-20261212-1 (2026-12-12); BACKLOG.md § A prova não tem
+    como registrar achado adversarial que o dono já aceitou ou encaminhou · alocado
+    no bloco E: o modo construction não fecha mesmo com tudo decidido (ainda não
+    priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: E
 - id: comando-unico-cepa-sub
   title: O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez de `cepa
     <sub>`
