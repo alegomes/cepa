@@ -4169,6 +4169,18 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: fila-antecipa-perguntas
+  title: A escrita da fila não antecipa as perguntas que o run vai fazer ao dono
+  why: 'Origem: feedback fb-20261208-6 (2026-12-08); BACKLOG.md § A escrita da fila
+    não antecipa as perguntas que o run vai fazer ao dono · alocado no bloco C:
+    pergunta feita na escrita da fila chega com contexto e não sobra para o fim
+    do run (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: C
 - id: fechamento-do-run-sem-conclusao
   title: A tela de fechamento do cepa run não diz o que aconteceu, o que ficou pendente
     nem o que fazer
