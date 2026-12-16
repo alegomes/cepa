@@ -6432,7 +6432,7 @@ Dar ao L4 o mesmo `status: waived` com `waivers:` que o L2 tem, conferido pelo h
 
 ## O teste da sessão de fechamento com `claude` de verdade falha de vez em quando dentro do build completo
 
-**Status:** pendente · **Lar provável:** common (`tests/test_run_close_session_real_claude.py`, `tests/run-all.sh`) · **Origem:** feedback `fb-20261215-1`, 2026-12-15
+**Status:** feito (commits `66f058a6` e `2da38a9d`, 2026-12-16: roda só por `tests/run-all.sh --real-claude`) · **Lar provável:** common (`tests/test_run_close_session_real_claude.py`, `tests/run-all.sh`) · **Origem:** feedback `fb-20261215-1`, 2026-12-15
 
 ### Problema
 

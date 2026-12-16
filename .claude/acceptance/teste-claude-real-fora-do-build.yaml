@@ -1,0 +1,67 @@
+schema_version: 1
+card: teste-claude-real-fora-do-build
+status: complete
+audited_at: 2026-12-16T00:00:00-03:00
+base: 2b3bc4fe
+head: 2da38a9d
+criteria:
+  - id: AC1
+    text: "build completo (run-all.sh sem argumentos) nao depende de resposta de modelo: o teste com claude real nao roda nele, nem no --quick, nem por filtro de nome, e a saida diz que ficou de fora"
+    altitude: cli
+    surface: "tests/run-all.sh (suite completa, --quick, filtro): selecao e linha 'fora desta rodada'"
+    demonstrated_by:
+      test: "tests/test_run_all_real_claude.py"
+      layer: "subprocess do runner em repo descartavel (marcador '# real-claude check')"
+      evidence: verified
+      run: "tests/run-all.sh run_all_real_claude -> ok (4s), arquivos rodados: 1 de 1, tudo verde (reconferido em 2da38a9d, que acrescenta --quick+--real-claude nas duas ordens e dois marcados com termo/sem termo). Reais: `tests/run-all.sh run_close_session` imprime 'fora desta rodada (claude de verdade): tests/test_run_close_session_real_claude.py - para rodar: tests/run-all.sh --real-claude ...' e roda so test_cepa_run_close_session (9s); `tests/run-all.sh --quick` real: 24 de 24, tudo verde, sem o arquivo real. Suite completa NAO rodada (e do supervisor): a exclusao sem argumentos foi verificada lendo run-all.sh (todos[] so recebe os nao marcados; laço de aviso imprime um por arquivo marcado) e pelo teste."
+    verdict: complete
+    note: "Vermelho por leitura: antes do commit o loop `todos=(tests/test_*.py)` incluia o arquivo e nao havia aviso. Nao rodei o teste contra o run-all.sh antigo em copia."
+    gap: null
+  - id: AC2
+    text: "so roda pelo proprio comando tests/run-all.sh --real-claude, nunca verde por ausencia"
+    altitude: cli
+    surface: "tests/run-all.sh --real-claude [termos]: exit code sem arquivo marcado, termo sem casa, sem claude no PATH; termo que casa so marcado nos outros modos"
+    demonstrated_by:
+      test: "tests/test_run_all_real_claude.py + execucao real do modo"
+      layer: "subprocess do runner; run real do modo em /tmp/rc-real1.log"
+      evidence: verified
+      run: "teste do runner ok (ver AC1). /tmp/rc-real1.log: 'real-claude: 1 arquivo(s) ... ok tests/test_run_close_session_real_claude.py (186s) ... arquivos rodados: 1 de 1, tudo verde, EXIT 0' (rodada anterior a minha, lida do disco, nao refeita por regra do supervisor)"
+    verdict: complete
+    note: "Os exit 2 (sem marcado, sem claude, termo sem casa) estao no codigo lido (run-all.sh) e no teste; a rodada real e leitura de log, nao execucao minha."
+    gap: null
+  - id: AC3
+    text: "causa do a2 travado com prova PROVEN investigada e corrigida onde esta"
+    altitude: domain
+    surface: "fixture do repo de exemplo em tests/test_run_close_session_real_claude.py (spec do a2 e o conteudo que o commit entrega)"
+    demonstrated_by:
+      test: "tests/test_run_close_session_real_claude.py (CS-6/CS-7) rodado por --real-claude; evidencia de causa nas sessoes mantidas"
+      layer: "sessao real com claude, repo de exemplo construido pelo cepa-run real"
+      evidence: verified
+      run: "Causa lida nas 11 sessoes antigas ($TMPDIR/cs6-run-close-*/sessao.log): em 9 de 11 o completion-auditor deu INCOMPLETE/incompleto no a2 (conferido: 2zod1h0p e mkwowwrz dizem 'incompleto' em pt-BR sobre o a2) porque a spec dizia 'recibo sai em texto' (cli) e o commit so escrevia 'feito a2'; em 2 o proof-reviewer nao estava disponivel (rjqsi0ke, ti8930xr). A contagem 9 de 11 do commit esta correta; minha contagem 8 de antes foi so por nao buscar 'incompleto'. Corrigido na fixture (a2 agora pede conteudo exato e o commit entrega), nao em run-close.md. Pos-correcao: /tmp/rc-real1.log (186s) e rc-real2.log (sessao f53x2p4r, todos os CS-6..CS-9 ok, incl. 'a4 esta done', 'todo item done tem proof PROVEN'), duas rodadas verdes."
+    verdict: complete
+    note: "Duas rodadas verdes nao provam que a oscilacao sumiu (antes 1 em 3); o criterio pede investigar e corrigir onde esta, o que esta demonstrado. HEAD 2da38a9d (so testes) adiciona a test_run_close_session_real_claude.py duas checagens do cenario (a2.txt na lateral == RECIBO byte a byte; spec diz o mesmo texto); li o diff e os nomes (side_tip, RECIBO, SPEC) existem, sintaxe ok, mas nao rodei esse arquivo (claude real, vedado)."
+    gap: null
+  - id: AC4
+    text: "suite mais curta: tests/test_cepa_run_to_the_end.py (741 s) sem perder cobertura"
+    altitude: cli
+    surface: "tests/test_cepa_run_to_the_end.py"
+    demonstrated_by:
+      test: "tests/test_cepa_run_to_the_end.py (54 testes, os mesmos 54 de antes)"
+      layer: "subprocess do cepa-run real com claude falso"
+      evidence: verified
+      run: "tests/run-all.sh cepa_run_to_the_end -> ok 292s (e _paths 23s, 7 passed), arquivos rodados: 2 de 2, tudo verde. Contagem `^def test_`: 54 em 2b3bc4fe e 54 em 66f058a6. 741 s -> 292 s."
+    verdict: complete
+    note: "Cobertura: so a forma do corte mudou (evento estruturado rate_limit_event com reset em 8 s no lugar de minuto de relogio); um teste ponta a ponta mantem a forma em texto com a espera real, e o de 'weekly' continua em texto. O parsing em texto do corte so e exercitado por esses dois."
+    gap: null
+  - id: AC5
+    text: "docs/cepa-until.md descreve"
+    altitude: domain
+    surface: "docs/cepa-until.md, secao 'What an agent runs before closing an item' e a da sessao de fechamento"
+    demonstrated_by:
+      test: "leitura do diff (sem teste de doc); git show 66f058a6 -- docs/cepa-until.md"
+      layer: "documento"
+      evidence: verified
+      run: "diff lido: descreve o marcador, o comando --real-claude, a linha de 'fora', exit 2 sem marcado/sem claude, CEPA_SKIP_REAL_CLAUDE removida, teto 2100 s, quando rodar; e troca a frase antiga 'skips without claude'."
+    verdict: complete
+    note: "Documento nao tem teste automatizado; afirmacoes batem com run-all.sh lido."
+    gap: null
