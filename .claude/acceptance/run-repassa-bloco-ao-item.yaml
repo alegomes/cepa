@@ -1,0 +1,60 @@
+key: run-repassa-bloco-ao-item
+status: complete
+diff: 71f47132..ea25f66d44df6cfd9d874ea8a373b1c2f96805df
+head_commit: ea25f66d44df6cfd9d874ea8a373b1c2f96805df
+note: >
+  Re-auditado em ea25f66d: diff desde 7e23041b so em tests/test_cepa_run_block.py (+21/-10): 4 checks de substring do bullet --block e o check da linha end-of-block trocados por 2 igualdades exatas (bullet inteiro e linha da tabela inteira). 143 ok, rc 0, 0 falhas (a queda de 146 para 143 e a troca 5 checks por 2). Criterios inalterados.
+  Re-auditado em 7e23041b: diff desde dbf1dad3 so em tests/test_cepa_run_block.py (+20 linhas de asserts: mensagem da recusa de --block '' e texto do bullet --block do queue-run.md); 146 ok, rc 0, 0 falhas.
+  Item de defeito, superficie cli. Re-auditado no head ea25f66d44df6cfd9d874ea8a373b1c2f96805df
+  (desde e4ed43c5: cepa-run passou a citar o valor do bloco com shlex.quote e a
+  recusar `--block ""` com saida 2 sem reservar item, sem branch, sem ledger;
+  queue-run.md ganhou a regra do valor citado; mais testes). Rodado em primeiro
+  plano: python3 tests/test_cepa_run_block.py -> rc 0, 143 checks "ok", 0 falhas,
+  "all ok".
+  O fake so passa --block ao cepa-queue batch se o achar na primeira linha do pedido
+  entregue pelo run; sem o repasse o teste "b1 done, a1 pending" falharia.
+  Valor vazio: `--block ''` e `--all --block ''` saem 2, sem chamada ao claude, sem
+  item reservado, sem branch until/*, sem ledger (nunca roda a fila toda).
+  Limite restante, nao bloqueante: nenhum teste prova que uma sessao real de LLM
+  obedece ao texto do doc; so o fake le o pedido.
+criteria:
+  - id: AC1
+    text: Um run com --block B numa fila com item pronto no bloco A executa o item de B, sem o fake pedir o bloco por conta propria.
+    altitude: cli
+    surface: "cepa run fila --block B --to-the-end (launcher real, claude falso lendo so o pedido)"
+    test: tests/test_cepa_run_block.py::test_the_request_carries_the_block_the_session_must_stay_in
+    layer: subprocess (CLI real + cepa-queue real, repo git temporario)
+    evidence: verified
+    run: python3 tests/test_cepa_run_block.py -> rc 0, 143 ok, 0 falhas ("--block B (a1 do A na frente) sai com 0"; "b1 done, a1 pending"; "o pedido leva `--block B` na primeira linha")
+    status: complete
+    gap: null
+  - id: AC2
+    text: O run repassa o bloco a sessao tambem com varios blocos (um token, sem espacos), e nao injeta --block quando o run nao tem bloco; a tela --dry-run mostra o comando com o bloco.
+    altitude: cli
+    surface: "cepa run fila --block 'A, B' / sem --block / --dry-run (pedido entregue ao claude e linha `item` da tela)"
+    test: tests/test_cepa_run_block.py::test_the_request_carries_a_multi_block_value_without_blanks, test_the_request_has_no_block_when_the_run_has_none, test_dry_run_screen_shows_the_block_in_the_item_command, test_dry_run_block_with_empty_ids_drops_them_from_the_request
+    layer: subprocess (CLI real)
+    evidence: verified
+    run: python3 tests/test_cepa_run_block.py -> rc 0, 143 ok, 0 falhas (pedido "--block A,B"; sem --block nenhum pedido leva o flag; dry-run mostra "--max 1 --block B`"; ids vazios "A,,B"->"A,B" e "A,"->"A" sem virgula sobrando)
+    status: complete
+    gap: null
+  - id: AC3
+    text: O doc de comando da sessao (common/commands/queue-run.md) manda a sessao aplicar o bloco.
+    altitude: cli
+    surface: common/commands/queue-run.md (texto que dirige a sessao real)
+    test: tests/test_cepa_run_block.py::test_queue_run_command_doc_carries_block
+    layer: documento (teste le o arquivo real)
+    evidence: verified
+    run: "python3 tests/test_cepa_run_block.py -> rc 0, 143 ok ('o argument-hint do queue-run.md tem --block', 'a linha `cepa-queue batch <nome> --max N` leva --block', 'o bullet do --block tem o texto completo esperado', 'a linha end-of-block da tabela de paradas tem o texto completo'); grep -n -- '--block' common/commands/queue-run.md -> linhas 3, 54 (so itens desses blocos, nunca de fora), 193, 211"
+    status: complete
+    gap: null
+  - id: AC4
+    text: Um valor vazio em --block nunca roda a fila inteira.
+    altitude: cli
+    surface: "cepa run fila --block '' e cepa run --all --block ''"
+    test: "tests/test_cepa_run_block.py (checks sobre --block vazio e --all --block vazio)"
+    layer: subprocess (CLI real)
+    evidence: verified
+    run: "python3 tests/test_cepa_run_block.py -> rc 0, 143 ok, 0 falhas (`cepa run fila --block ''` sai 2; nenhuma chamada ao claude; nenhum item reservado; sem branch until/*; sem ledger; idem para --all)"
+    status: complete
+    gap: null
