@@ -487,6 +487,95 @@ def test_run_block_with_all_reserves_nothing():
         _no_trace_of_a_run(root, path, calls, "--all --block")
 
 
+# The fake that does NOT know the block: like `/common:queue-run`, it reads
+# `--block` from the first line of the request it was handed (argv after `-p`)
+# and gives it to `cepa-queue batch` only if it is there. It also logs that first
+# line to pedidos.txt next to the plan path, so a test can read the request.
+BLOCK_FROM_REQUEST = allt.DONE_IN_ITS_QUEUE.replace(
+    "'--max', '1', '--json']",
+    "'--max', '1', '--json']"
+    " + (['--block', first[first.index('--block') + 1]]"
+    " if '--block' in first else [])").replace(
+    "req = ARGS[1].split()\n",
+    "first = ARGS[1].split('\\n')[0].split()\n"
+    "open(os.path.join(os.path.dirname(PLANO), 'pedidos.txt'), 'a')"
+    ".write(' '.join(first) + '\\n')\n"
+    "req = first\n")
+
+
+def _requests(tmp):
+    f = Path(tmp) / "pedidos.txt"
+    return f.read_text().splitlines() if f.exists() else []
+
+
+def test_the_request_carries_the_block_the_session_must_stay_in():
+    """The session builds its own batch from the request it is handed: without
+    `--block` in it, it takes the first ready item of the queue, whatever block."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "B", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=BLOCK_FROM_REQUEST)
+        st = allt._statuses(path)
+        check("--block B (a1 do A na frente) sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("b1 done, a1 pending", st == {"a1": "pending", "b1": "done"}, str(st))
+        check("o pedido leva `--block B` na primeira linha",
+              all(r.endswith("--block B") for r in _requests(tmp))
+              and len(_requests(tmp)) == 1, str(_requests(tmp)))
+
+
+def test_the_request_carries_a_multi_block_value_without_blanks():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("c1", "C"), ("a1", "A"), ("b1", "B")],
+                           BLOCKS_ABC)
+        p, calls = allt._run(tmp, root, ["fila", "--block", "A, B", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=BLOCK_FROM_REQUEST)
+        st = allt._statuses(path)
+        check("--block 'A, B' sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("a1 e b1 done, c1 (na frente) pending",
+              st == {"c1": "pending", "a1": "done", "b1": "done"}, str(st))
+        check("o pedido leva um token so: `--block A,B`",
+              len(_requests(tmp)) == 2
+              and all(r.endswith(" --block A,B") for r in _requests(tmp)),
+              str(_requests(tmp)))
+
+
+def test_the_request_has_no_block_when_the_run_has_none():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--to-the-end", "--no-verify",
+                                         "--no-analysis"],
+                             claude_body=BLOCK_FROM_REQUEST)
+        check("sem --block sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("nenhum pedido leva --block",
+              len(_requests(tmp)) == 2
+              and not any("--block" in r for r in _requests(tmp)),
+              str(_requests(tmp)))
+        check("o pedido comeca como sempre (pinado pelo cut-rule)",
+              all(r.startswith("/common:queue-run fila --max 1 --on-branch ")
+                  for r in _requests(tmp)), str(_requests(tmp)))
+
+
+def test_dry_run_screen_shows_the_block_in_the_item_command():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "B", "--to-the-end",
+                                         "--dry-run", "--no-verify"])
+        check("--dry-run --block B sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-400:]}")
+        check("a linha `item` mostra o comando com o bloco",
+              "/common:queue-run fila --max 1 --block B`" in p.stdout,
+              p.stdout[-800:])
+        p, _ = allt._run(tmp, root, ["fila", "--to-the-end", "--dry-run",
+                                     "--no-verify"])
+        check("sem --block a linha `item` segue igual",
+              "/common:queue-run fila --max 1`" in p.stdout, p.stdout[-800:])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

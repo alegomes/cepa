@@ -1,6 +1,6 @@
 ---
 description: Runs the repo's `single-track` queue, `.claude/queues/<name>/queue.yaml`, in batch and IN THE ORDER IT KEEPS. Stage 3 of the "one writer, three sources" design, closing the loop without a tracker: `/common:queue` writes the queue, `/common:next` names ONE step, this command runs several. Needs no Jira and never takes the ORDER from one: the only batch that existed before, `/board-flow:drain`, takes its order from the board rank, exactly the order the queue exists to replace. Keeps what drain got right: stop at the first stuck item and the `--max` ceiling. A route only a human closes DEFERS the item and the batch goes on, listing every route at the end. Reserves each item before touching it, with a recorded owner (to tell a live session from a dead run), and records the outcome of all of them. In a repo with Jira it reconciles against the board before building the batch and always moves the card of every item that is a card: In Progress on reserve, In Review on finish, a comment with the reason on block.
-argument-hint: <name> [--max N] [--dry-run] [--offline] [--on-branch <branch>]
+argument-hint: <name> [--max N] [--dry-run] [--offline] [--on-branch <branch>] [--block <id>[,<id>]]
 interaction: routine
 ---
 
@@ -51,6 +51,11 @@ of trying to linearize it.
   woke up in is already the worktree of the overnight branch, and it changes
   three things (see "On the overnight branch", in step 3). `--na-branch` is
   still accepted.
+- `--block <id>[,<id>]` — passed by `cepa run <queue> --block`. Only the items of
+  those blocks (`blocks:` of `queue.yaml`) are candidates, and you never take an
+  item from outside them, even when the blocks have nothing runnable (the batch
+  is then empty and stops with `end-of-block`). Ids are separated by a comma,
+  with no blanks.
 
 ## Instructions
 
@@ -185,7 +190,7 @@ tree. You don't resolve this by hand (`cepa-queue` resolves it by the same rule)
 but you need to know, because it is the path that goes in the report.
 
 ```
-python3 common/bin/cepa-queue batch <nome> --max N --repo . --json
+python3 common/bin/cepa-queue batch <nome> --max N [--block <ids>] --repo . --json
 ```
 
 What comes back: `batch` (the items runnable now, in queue order, each with the
@@ -203,6 +208,7 @@ The stop reasons, and what each one wants from you:
 |---|---|
 | `cap` | `--max` filled up; the named item would be the next. Run again later. |
 | `end-of-queue` | no pending item left. Offer `/common:queue` for the next round. |
+| `end-of-block` | with `--block`: no runnable item left in those blocks. Say so; do not take an item from outside them. |
 | `blocked` | the item depends on something that is neither done nor in this batch. |
 
 (Transition window: the reasons used to be written in Portuguese — `teto`, `fim-da-fila`, `bloqueado`, `reservado`, `depende-de-adiado`, `bloqueado-antes`. The JSON still carries the old spelling in `reason_pt` next to `reason`, and readers accept both.)

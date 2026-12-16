@@ -813,7 +813,8 @@ LIVE_LINE_INTERVAL = float(E.get("CEPA_RUN_LIVE_LINE", "30"))
 # Block(s) of the run in progress (`cepa run <queue> --block <id>` or
 # `--block A,B`, spec blocos-de-fila CS-2 and CS-4), as given, or None. Set once in `main` after the arguments are read;
 # `query_queue` adds `--block` while it is set, so every place the run reads its
-# next item (or its deferred list) sees the same cut, and the run ends with
+# next item (or its deferred list) sees the same cut, and `build_command` hands the
+# same block to the item's session, which builds its own batch, and the run ends with
 # `end-of-block` when the block is spent.
 RUN_BLOCK = None
 
@@ -1051,6 +1052,11 @@ CUT_RULE = (
     "nothing.")
 
 
+def block_arg(block):
+    """`--block` as ONE token for the request: blanks around the commas dropped."""
+    return ",".join(b.strip() for b in block.split(",") if b.strip())
+
+
 def build_command(name, branch, permissions, session_id=None, note="", model=None):
     # stream-json is what carries the `rate_limit_event` with the quota usage. `--verbose`
     # is required by `claude` itself for that format with `-p`.
@@ -1059,6 +1065,11 @@ def build_command(name, branch, permissions, session_id=None, note="", model=Non
     request = f"/common:queue-run {name} --max 1"
     if branch:
         request += f" --on-branch {branch}"
+    if RUN_BLOCK:
+        # The session builds its own batch from this request: without the block it
+        # would take the first ready item of the whole queue. One token, no blanks
+        # (`--block "A, B"` goes as `A,B`).
+        request += f" --block {block_arg(RUN_BLOCK)}"
     request += "\n\n" + CUT_RULE
     if note:
         # CS-6: the pre-read's preference, after the arguments, in its own paragraph.
@@ -9348,7 +9359,9 @@ def _main(argv=None):
         # Outside the 7-line header on purpose (A6): the plan of the run also says
         # which command each item is handed to.
         print("\n" + lbl("  item   : ") + "each one runs as "
-              + SCREEN.c("ciano", f"`/common:queue-run {qp.queue_name_of(data)} --max 1`")
+              + SCREEN.c("ciano", f"`/common:queue-run {qp.queue_name_of(data)} --max 1"
+                                  + (f" --block {block_arg(RUN_BLOCK)}" if RUN_BLOCK else "")
+                                  + "`")
               + " (one fresh `claude -p`), inside `until/" + run_id + "`")
         print("\n(--dry-run: nothing was executed)")
         return 0

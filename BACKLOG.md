@@ -6232,7 +6232,7 @@ Conflito só em `queue.yaml` é resolvido pelo `land`: junta por id de item, o e
 
 ## Blocos de fila: rodar só uma parte de uma fila grande
 
-**Status:** feito em 2026-12-10 (fila `blocos-de-fila`, 12 de 12). Falta o `cepa run` repassar o `--block` à sessão do item: item `run-repassa-bloco-ao-item` · conferido em 2026-12-16 · **Lar provável:** common (`common/plan-schema.yaml`, `common/bin/cepa-queue`, `common/bin/cepa-run`, `/common:queue`) · **Origem:** sessão de 2026-12-09, decisão do dono
+**Status:** feito em 2026-12-10 (fila `blocos-de-fila`, 12 de 12). O `cepa run` repassa o `--block` à sessão do item desde 2026-12-16 (item `run-repassa-bloco-ao-item`) · **Lar provável:** common (`common/plan-schema.yaml`, `common/bin/cepa-queue`, `common/bin/cepa-run`, `/common:queue`) · **Origem:** sessão de 2026-12-09, decisão do dono
 
 ### Problema
 
