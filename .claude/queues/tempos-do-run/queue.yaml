@@ -1,0 +1,115 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/tempos-do-run.md (8 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-16
+
+schema_version: 2
+mode: single-track
+queue: tempos-do-run
+source: docs/spec/tempos-do-run.md (8 critérios de sucesso; ordem herdada do texto)
+items:
+- id: CS-1
+  title: A tela final do run traz o painel `Time`, com início, fim, duração, trabalho
+    e build de cada item, e o run inteiro na última linha
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: um run
+    com `claude` de mentira e dois itens, um deles com build vermelho e segunda
+    tentativa, termina com um painel `Time` de três linhas; o fim de cada item é
+    o fim do último build dele, as duas tentativas somam na mesma linha, e a última
+    linha traz início, fim e duração do run. Hoje o painel não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-2
+  title: Durante o run, o painel `Time` sai na largada de cada item, com os horários
+    reais dos itens já fechados
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no mesmo
+    run, a saída da largada do segundo item traz o painel `Time` com início, fim
+    e duração do primeiro. Hoje só há o horário de largada.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-3
+  title: O registro do run guarda o tempo de cada agente que trabalhou no item
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: um item
+    cuja transcrição tem dois agentes com horários sobrepostos deixa no `<run>.jsonl`
+    o nome, o início, o fim e os segundos de cada um, e um total que conta o trecho
+    sobreposto uma vez. Com a transcrição ausente ou ilegível, o run termina com
+    o mesmo código de saída e o tempo fica marcado como ausente. Hoje o registro
+    não tem nada por agente.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-4
+  title: O registro do run guarda os arquivos de teste mais lentos de cada build,
+    quando o build os informa
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: um build
+    que imprime o bloco `mais lentos:` de `tests/run-all.sh` deixa no `<run>.jsonl`
+    os arquivos e os segundos de cada um; um build sem esse bloco deixa o campo
+    ausente e o run segue. Hoje essa informação fica só no `.log`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-5
+  title: '`cepa run times <fila>/<run>` detalha para onde foi o tempo de um run,
+    inclusive antigo'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: sobre
+    uma cópia do registro `run-termina-em-done-no-herdr/2026-12-14-1050`, o comando
+    imprime o run de 15h07 (54.426 s entre `run_start` e `run_end`), 31.309 s de
+    build (58%) e 23.049 s de sessões dos itens (42%), as etapas em ordem do que
+    mais pesa, e o registro continua idêntico byte a byte. Hoje o subcomando não
+    existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-6
+  title: '`cepa run times` compara os últimos runs do repo e ordena as etapas pelo
+    que mais pesa'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: num repo
+    temporário com três registros, um deles sem `run_end`, o comando imprime uma
+    linha por run com duração total, trabalho, build e tempo médio por item entregue,
+    marca o terceiro como `not finished` e o deixa fora das médias; `--json` devolve
+    os mesmos números. Hoje o subcomando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-7
+  title: Durante o run, o painel `Time` mostra a estimativa de conclusão do item
+    em curso e do run inteiro
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: num repo
+    temporário com 10 itens entregues no histórico, de durações conhecidas, a largada
+    do primeiro de três itens imprime a faixa de horário prevista para o fim do
+    item e o horário previsto para o fim do run, iguais à conta feita sobre esse
+    histórico; a largada do segundo item recalcula os dois a partir do horário real
+    do primeiro. Com 9 itens no histórico, o painel diz `no estimate yet`. Com prazo
+    menor que o previsto, diz que a fila não termina antes do prazo. Hoje não há
+    estimativa nenhuma.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-8
+  title: A comparação entre runs mostra os sinais de qualidade ao lado do tempo
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: num repo
+    git temporário com dois runs já pousados, um com build vermelho, segunda tentativa
+    e item travado, e um commit `fix` posterior que altera uma linha escrita pelo
+    primeiro run, `cepa run times` mostra para cada run as contagens de builds vermelhos,
+    novas tentativas e travados, conta 1 conserto posterior no primeiro e 0 no segundo,
+    e mostra há quantos dias cada run terminou. Um `fix` feito dentro do próprio
+    run não conta. Hoje o subcomando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
