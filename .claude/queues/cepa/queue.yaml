@@ -4401,3 +4401,15 @@ items:
     se_sim: a calibragem roda contra as medições antigas, de antes da versão nova
       do porteiro
     se_nao: a calibragem segue parada até o tronco do ciclo 2 rodar uma onda
+- id: sobra-da-sessao-vira-fila
+  title: O agente propõe cards no Jira para o que sobrou da sessão, e o dono quer
+    uma fila do Cepa
+  why: 'Origem: feedback fb-20261208-5 (2026-12-08); BACKLOG.md § O agente propõe
+    cards no Jira para o que sobrou da sessão, e o dono quer uma fila do Cepa ·
+    sem bloco: é o fechamento da sessão interativa, e nenhum objetivo dos blocos
+    A-F trata dele (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
