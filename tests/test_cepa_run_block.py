@@ -612,6 +612,10 @@ def test_run_empty_block_is_refused_before_anything_runs():
               f"rc={p.returncode} {(p.stdout + p.stderr)[-600:]}")
         check("...a recusa lista os blocos declarados",
               "A (primeiro)" in p.stderr, p.stderr[-600:])
+        check("...diz que a fila não declara o bloco ''",
+              "does not declare block ''" in p.stderr, p.stderr[-600:])
+        check("...e não a chama de \"not executable\"",
+              "not executable" not in p.stderr, p.stderr[-600:])
         _no_trace_of_a_run(root, path, calls, "--block ''")
 
 
@@ -667,6 +671,22 @@ def test_queue_run_command_doc_carries_block():
           len(batch) == 1 and "--block" in batch[0], str(batch))
     check("a tabela de paradas tem a linha end-of-block",
           any(l.startswith("| `end-of-block` |") for l in doc.splitlines()))
+    bullet = []
+    for l in doc.splitlines():
+        if bullet and not l.strip():
+            break
+        if bullet or l.startswith("- `--block <id>[,<id>]`"):
+            bullet.append(l)
+    text = " ".join(" ".join(bullet).split())
+    check("o bullet do --block existe no queue-run.md", bool(bullet))
+    check("o bullet diz que a sessão nunca pega item de fora dos blocos",
+          "you never take an item from outside them" in text, text)
+    check("o bullet diz que o lote para com end-of-block",
+          "stops with `end-of-block`" in text, text)
+    check("o bullet diz que valor entre aspas é um valor só",
+          "A quoted value is one value" in text, text)
+    check("o bullet manda repassar ao `cepa-queue batch` entre aspas, como veio",
+          "to `cepa-queue batch` quoted as it came" in text, text)
 
 
 if __name__ == "__main__":
