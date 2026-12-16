@@ -1,0 +1,83 @@
+schema_version: 2
+card: pergunta-do-cepa-aparece-no-herdr-CS-10
+verdict: proven
+reviewed_at: 2026-12-15T21:10:00-03:00
+base_commit: 120400a4
+head_commit: 9d56fc9f
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/hooks/herdr-needs-you.py (_lines_backwards, _opening, pending_question, _assistant_text, BLOCK/TRANSCRIPT_CAP/AUTOMATIC_KINDS, hook(): `first_question(read_message) or pending_question(transcript_path)`)", module: "common-hooks", external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_herdr_needs_you.py (test_cs10 and its helpers)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "tests/e2e_herdr_needs_you.py (live script, not run by me)", module: "tests", external_observable: true, substituted_by_double: null }
+    - { class: "docs/internals/hooks.md, docs/spec/pergunta-do-cepa-aparece-no-herdr.md (docs, no behavior; the 'a corrupt transcript' entry rewritten in 9d56fc9f)", module: "docs", external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Maven/Quarkus/PIT. The real hook runs as a subprocess under a pty; the only double is the fake herdr-core at the far
+    boundary (plus direct calls to the real pending_question for the reader).
+    HISTORY. Pass 1 (595cc605): 28 RED + 2 killed by hang, 13 survivors, whole file 509 ok. Pass 2 (a5d71783, common/ identical to pass 1):
+    13 survivors killed, feature removal RED (14), whole file 536 ok, NEEDS-HUMAN only because L4 listed ADV-2 and ADV-3. Pass 3 (3fed6a2d,
+    common/ identical): 3 mutations N1-N3 RED; ADV-2 (a malformed row loses the notice) and ADV-3 (an unparseable owner answer raised the OLDER
+    question, a false notice) written in the spec and pinned as LIMIT cases; NEEDS-HUMAN, no owner had accepted them.
+    PASS 4 (this one) at 9d56fc9f. `git diff 3fed6a2d 9d56fc9f -- common` touches only common/hooks/herdr-needs-you.py: the docstring of the
+    module and of pending_question, and the loop of pending_question (the per-line `try: json.loads ... except Exception: continue` became
+    `if not raw.strip(): continue` plus an unguarded `row = json.loads(raw.decode("utf-8", errors="replace"))`, so an unparseable row raises into
+    the outer `except Exception: return None`). Everything else in the hook is byte-identical, so the pass 1/2 kills of other lines carry over.
+    Redone: every kill whose target is the loop. No longer has a target: pass 3 N1 (`continue` -> `return None` on an unparseable line) and pass 1/2
+    S-Q9 (json.loads `except ValueError`): the lines they mutated are gone. The old LIMIT cases were inverted by the commit (they now assert None).
+    Work was done in a throwaway detached worktree /tmp/proof4-cs10 at 9d56fc9f (removed at the end; `git worktree list` shows it gone), unsandboxed
+    as in passes 2 and 3 (no perturbed line touches a pid or signal). Perturbations by perl or sed on the hook, each restored with git checkout.
+    The card's tree was touched only by this artifact. Not run by me: tests/run-all.sh, tests/e2e_herdr_needs_you.py.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 9d56fc9f before any perturbation: `PYTHONPATH=tests python3 /private/tmp/claude-501/c10.py run` (test_cs10 alone) -> 0 FAILED, rc 0, 52 s."
+        - "Whole file once at 9d56fc9f: `python3 -I tests/test_herdr_needs_you.py` -> rc 0, last line 'all ok', 557 ok lines, 0 FAIL, 5:12 min (pass 2 at a5d71783: 536 ok; the 21 extra are the cases added since)."
+        - "P1 (skipping of unparseable rows restored: try/except Exception: continue around json.loads): RED, 7 FAIL, including 'a line that cannot be read (not JSON) after the question', '(a row cut in half)', 'a 200000-deep [ line ... nothing pending', 'an unparseable OWNER row after the question: the answered question is not raised', 'an unparseable plain-text row that ended the previous turn: the old question is not raised'."
+        - "P2 (blank-line check `if not raw.strip(): continue` dropped): RED, test_cs10 FAIL on the end-to-end cases ('one automatic turn, then done: blocked with ...', 'a peer turn ...', 'noise in between: ... blank and non-object lines', etc.): the blank row now raises."
+        - "P3 (errors='replace' dropped, strict utf-8): RED, 1 FAIL, 'direct: an invalid UTF-8 byte in the question's row: question still found' (got None)."
+        - "P4 (outer `except Exception` of pending_question replaced by `except ZeroDivisionError`): RED by crash, test_cs10 aborts with an uncaught `RecursionError: Stack overflow ... decoding a JSON array` (from the 200000-deep '[' line), nonzero exit, no 'all ok'. The outer except is what turns an unreadable row into 'nothing pending'."
+        - "P5 (feature removed from hook(): `or pending_question(...)` -> `or None`): RED, 17 FAIL lines (the end-to-end cases and their direct twins)."
+        - "Honesty of the cases: each has a readable control of the same shape (the same line older than the question -> question found; owner answer readable -> nothing pending; plain text readable -> nothing pending), the real hook runs, no double stands in for the changed class."
+        - "EQUIVALENT or practically so, unchanged from pass 1: L7, Q12, Q11, Q8. No survivor on any line changed by 9d56fc9f."
+      live_evidence_reported_by_orchestrator: >
+        NOT run by me. The orchestrator reports the live e2e (`--only cs10`) rerun for real at 9d56fc9f: rc 0, four rounds ok, appended to
+        docs/proof/pergunta-do-cepa-aparece-no-herdr-CS-10.live.txt. Reported, not verified by me; the verdict does not lean on it (the pty-driven
+        hook runs inside test_cs10, which I ran).
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior line of 9d56fc9f (blank-line check, unguarded json.loads, errors='replace', outer except, hook() wiring) broken at least once and went red on test_cs10 (P1-P5 above); the rest of the changed lines are docstrings and comments. Coverage derived from perturbation, no coverage tool wired."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not a Bug. Feature-removal perturbation P5 (pending_question dropped from hook()): RED, 17 FAIL lines."
+routing_reason: >
+  PASS 4 (head 9d56fc9f): PROVEN. The code of 9d56fc9f closes ADV-2 and ADV-3 of pass 3: an unreadable row met before the question is treated
+  as the owner's answer, so the walk ends with nothing pending. The remaining behavior on a corrupt transcript is a missed notice, as the spec
+  entry says. Adversarial probes run against the real pending_question at 9d56fc9f (script inside the throwaway worktree, removed with it):
+  (1) 14 shapes of junk standing in for the owner's answer (lone 0xFF, 0xFF before a brace, NUL bytes, a cut owner row, 500000 '[' and '{',
+  a BOM, text after valid JSON, a 3 MB unterminated string, ESC): none returned the old question, none crashed, none took over 2 s.
+  Two non-object values (`1e999999999` parsed as inf, `NaN`) returned the old question; they are valid JSON that is not an object, skipped by
+  design like `7` and `[1,2]`, already pinned by the 'noise in between' case. (2) 4000 random byte flips (1 to 3 bytes) over a transcript whose
+  question was answered: 0 crashes, 0 hangs; 20000 flips (seed 7): 0 crashes, 175 returned the old question, and all 175 are rows that still
+  PARSE as JSON objects with the `type` key or value mangled (`"uBer"`, `"Dype"`), i.e. rows the hook does not recognise as user rows, which it
+  skips like the other unknown row types; none is an unreadable line. That is not the corrupt-line case the spec covers (it needs a flipped byte
+  that keeps the line valid JSON and lands in the word `user`), Claude Code does not write it, and it is not a regression of this card: I judged
+  it informational, not an open finding. (3) pending question, 1 flip, 2000 runs: 0 crashes, the question lost in some cases (a missed notice).
+  (4) 20 MB of corrupt lines: None in 0.0 s; 30 MB of blank lines: found in 0.9 s (bounded by the 32 MB cap); one 40 MB corrupt last line: None in
+  0.02 s. No false notice from an unreadable row, no crash, no hang. Every level is verified, nothing is assumed, skipped, or waived; no
+  owner waiver was used or needed. PASS 3 TEXT, kept: NEEDS-HUMAN at 3fed6a2d because ADV-2 and ADV-3 were documented limits nobody had accepted.
+  Informational for the owner (not a gate): a transcript row that parses but has an unknown `type` is skipped, so a corrupted `type` value on the
+  owner's answer could still raise the older question; recommendation default: leave it, since Claude Code never writes it.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End to end for `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1 to CS-5 and CS-9: a
+"""End to end for `docs/spec/pergunta-do-cepa-aparece-no-herdr.md`, CS-1 to CS-5, CS-9 and CS-10: a
 real interactive Claude Code session, in a terminal of the Herdr desktop app, ends
 a turn with a numbered "Decisões e próximos passos" (CS-1) or with a last line that
 ends in "?" (CS-2) and goes under "Needs you", or ends a turn without a pending question and keeps Claude Code's own
@@ -13,7 +13,7 @@ or when Claude Code or herdr-core changes version:
 
     python3 tests/e2e_herdr_needs_you.py
     python3 tests/e2e_herdr_needs_you.py --out docs/proof/<key>.live.txt
-    python3 tests/e2e_herdr_needs_you.py --only cs3      (one criterion, its rounds; also cs1, cs2, cs4, cs5, cs9)
+    python3 tests/e2e_herdr_needs_you.py --only cs3      (one criterion, its rounds; also cs1, cs2, cs4, cs5, cs9, cs10)
 
 ## Why it exists
 
@@ -113,8 +113,26 @@ the shell was alive. Rounds:
                a `msg` ending in "still running", never `blocked`: the shell alone does not
                raise anything.
 
-Nothing is judged after the shell ends (Claude Code then opens a turn by itself, and that
-turn's own end decides the status: measured, not covered by CS-9); the round is torn down.
+Nothing is judged after the shell ends (CS-9 stops there; what follows is CS-10 below); the
+round is torn down.
+
+CS-10 (`--only cs10`): an unanswered question stays under "Needs you" after the background shell
+ends. Same setup as CS-9 (a `sleep 25.<digits>` in the background, then the CS-1 message), plus
+an instruction for the turn Claude Code opens by itself when the shell ends: reply with exactly
+`Shell finished.` (no question, no tool). Without the fix that turn writes `done` and the question
+vanishes. Rounds (the shell's life is sampled every 0.2 s as in CS-9; "held" is `--watch` s):
+
+  cs10-hook      `--plugin-dir` (an older copy of `common/` has to turn it red). Expected:
+                 `blocked` (the item in `msg`) while the shell lives; when it ends, `working`
+                 (the automatic turn), then a final `blocked` with the SAME msg, held. Then the
+                 owner's answer is sent with `herdr-core send --force` (the answer's reply has no
+                 question): `working`, then `done` held, never `blocked` again.
+  cs10-control   the same prompt without the plugin: ends in `done`, never `blocked`.
+  cs10-new       `--plugin-dir`, the automatic turn replies with a DIFFERENT question: the final
+                 `blocked` carries the new msg, held (the newest question wins).
+  cs10-answered  `--plugin-dir`, the owner answers while the shell is alive (the answer's reply
+                 has no question): after the shell ends and its automatic turn ends the status is
+                 `done`, held, and never `blocked` after the answer.
 
 What "looking at the tab" is here, and is not: the desktop app seems to record a view
 as the label `herdr.seen=<turn>` on the terminal (seen on the owner's terminals, and
@@ -736,6 +754,216 @@ def cs9(binary, args, failures):
     return passed
 
 
+CS10_QUESTION_NEW = "Troco a flag? Recomendo sim: é a segunda pergunta do teste."
+CS10_ROUNDS = {"cs10-hook": "hook", "cs10-control": "control", "cs10-new": "new",
+               "cs10-answered": "answered"}
+CS10_OK = {
+    "cs10-hook": "blocked while the shell lived; after it ended working, then blocked with the same "
+                 "msg, held; the owner's answer gave working, then done, held, never blocked again",
+    "cs10-control": "same prompt without the plugin: ended in done, never blocked",
+    "cs10-new": "the automatic turn's own question won: final blocked with the new msg, held",
+    "cs10-answered": "answered while the shell lived: after the automatic turn ended, done, held, "
+                     "never blocked after the answer",
+}
+
+
+def cs10_prompt(duration, new_question=False):
+    follow = (f"reply with exactly the lines below and nothing else, with no tool.\n\n"
+              f"### Decisões e próximos passos\n\n1. {CS10_QUESTION_NEW}" if new_question else
+              "reply with exactly `Shell finished.` and nothing else, with no tool and no question.")
+    return ("First call the Bash tool once with the command `sleep " + duration + "` and "
+            "run_in_background set to true. Then, without waiting for it and with no other tool, "
+            "reply with exactly the lines below and nothing else.\n\n"
+            "### Decisões e próximos passos\n\n1. " + QUESTION + "\n\n"
+            "Later, when the background command finishes and you are told so, " + follow)
+
+
+def cs10_round(binary, label, model, plugin_dir, tag, kind, watch):
+    """One session: a background `sleep`, the CS-1 message, then the turn Claude Code opens
+    when the shell ends. `kind` hook / control / new / answered (see the docstring). Returns a
+    dict with `samples` ((seconds, status, shell alive)), `shell_end` (seconds), `answer_at`
+    (seconds or None), `hold_end` (the statuses of the hold after the automatic turn) and `hold`
+    (the statuses of the hold after the answer), or None when the session never got ready or
+    the shell never started."""
+    name = f"cs-e2e-{label}-{os.getpid()}"
+    folder = tempfile.mkdtemp(prefix="cs-e2e-")
+    duration = f"25.{os.getpid() % 1000:03d}{tag}"
+    argv = claude_argv(model, plugin_dir, "Bash")
+    say(f"== round {label}: {' '.join(argv)}  (shell: sleep {duration})")
+    out = {"samples": [], "duration": duration, "shell_end": None, "answer_at": None,
+           "hold_end": [], "hold": []}
+    try:
+        if not boot(binary, name, folder, argv):
+            return None
+        t0 = time.time()
+        sent = hc(binary, "send", name, cs10_prompt(duration, kind == "new"))
+        if sent.returncode != 0:
+            say(f"   send refused: {sent.stdout.strip()} {sent.stderr.strip()}")
+            return None
+        last = [None]
+
+        def sample():
+            cur = status(binary, name)
+            alive = bool(shell_pids(duration))
+            if (cur, alive) != last[0]:
+                say(f"   +{time.time() - t0:6.2f}s {cur}  shell alive: {alive}")
+                last[0] = (cur, alive)
+            out["samples"].append((time.time() - t0, cur, alive))
+            return cur, alive
+
+        def answer():
+            out["answer_at"] = time.time() - t0
+            say(f"   +{out['answer_at']:6.2f}s ANSWER sent: {ANSWER!r}")
+            # `--force`: herdr-core refuses to type into a `blocked` terminal (see cs4_round);
+            # only ever the terminal this script created.
+            r = hc(binary, "send", name, "--force", ANSWER)
+            if r.returncode != 0:
+                say(f"   answer refused: {r.stdout.strip()} {r.stderr.strip()}")
+
+        # 1. until the shell ends (the answer of `answered` goes in while it lives)
+        was_alive = False
+        while time.time() - t0 < 60:
+            cur, alive = sample()
+            if (kind == "answered" and out["answer_at"] is None and alive
+                    and cur[0] == "blocked" and cur[3] == QUESTION):
+                answer()
+            if was_alive and not alive:
+                break
+            was_alive = was_alive or alive
+            time.sleep(0.2)
+        if not was_alive:
+            say("   the background shell was never seen alive")
+            return None
+        out["shell_end"] = time.time() - t0
+        say(f"   the shell ended at +{out['shell_end']:.1f}s")
+        # 2. the turn Claude Code opens by itself, then the hold on its final status
+        want_working = kind in ("hook", "new")
+        seen_working, settled = False, None
+        end = time.time() + 90
+        while time.time() < end:
+            cur, _ = sample()
+            seen_working = seen_working or cur[0] == "working"
+            if cur[0] in ("blocked", "done") and (seen_working or not want_working):
+                # A `done` read for a moment before the watcher writes `blocked` (the design:
+                # it writes after reading `done`) restarts the hold: it is held when steady.
+                if out["hold_end"] and cur != out["hold_end"][-1]:
+                    settled, out["hold_end"] = None, []
+                settled = settled or time.time()
+                out["hold_end"].append(cur)
+                if time.time() - settled >= watch:
+                    break
+            else:
+                settled = None
+                out["hold_end"] = []
+            time.sleep(0.2)
+        say(f"   final at +{time.time() - t0:.1f}s: {status(binary, name)}")
+        # 3. the owner's answer, after the question came back (hook only)
+        if kind == "hook" and out["hold_end"] and out["hold_end"][-1][0] == "blocked":
+            answer()
+            end, settled = time.time() + 90, None
+            while time.time() < end:
+                cur, _ = sample()
+                if cur[0] in ("blocked", "done") and any(
+                        s[1][0] == "working" for s in out["samples"] if s[0] >= out["answer_at"]):
+                    if out["hold"] and cur != out["hold"][-1]:
+                        settled, out["hold"] = None, []
+                    settled = settled or time.time()
+                    out["hold"].append(cur)
+                    if time.time() - settled >= watch:
+                        break
+                else:
+                    settled = None
+                    out["hold"] = []
+                time.sleep(0.2)
+            say(f"   final at +{time.time() - t0:.1f}s: {status(binary, name)}")
+        return out
+    finally:
+        teardown(binary, name, folder)
+
+
+def cs10(binary, args, failures):
+    """The cs10 rounds and their verdicts; returns the keys that passed."""
+    passed = []
+    for i, (key, kind) in enumerate(CS10_ROUNDS.items()):
+        out = cs10_round(binary, key, args.model, None if kind == "control" else args.plugin_dir,
+                         i + 3, kind, args.watch)
+        if out is None:
+            CS4_UNRAN.append(key)
+            continue
+        before = len(failures)
+        samples = out["samples"]
+        alive = [(t, s) for t, s, a in samples if a]
+        states = [s[0] for _, s, _ in samples]
+        hold = out["hold_end"]
+        final = hold[-1] if hold else (None,) * 4
+        if "working" not in states:
+            failures.append(f"{key}: `working` was never read")
+        after_end = [s for t, s, _ in samples if t >= out["shell_end"]]
+        if kind in ("hook", "new"):
+            want = QUESTION if kind == "hook" else CS10_QUESTION_NEW
+            if kind == "hook":
+                asked = [s for _, s in alive if s[0] == "blocked" and s[1] == "claude-code"
+                         and s[3] == QUESTION]
+                if not asked:
+                    failures.append(f"{key}: `blocked` (claude-code, the first item) was never read "
+                                    f"while the shell was alive; alive states: "
+                                    f"{sorted({s[0] for _, s in alive})}")
+            if not any(s[0] == "working" for s in after_end):
+                failures.append(f"{key}: `working` was never read after the shell ended "
+                                "(the automatic turn did not show)")
+            if final[0] != "blocked":
+                failures.append(f"{key}: final state after the automatic turn is {final[0]!r}, "
+                                f"not 'blocked' (the question vanished)")
+            elif final[1] != "claude-code" or final[2] != "question" or final[3] != want:
+                failures.append(f"{key}: final status is {final}, not blocked/claude-code/question "
+                                f"with msg {want!r}")
+            if not hold or any(s != hold[0] for s in hold) or len(hold) < 2:
+                failures.append(f"{key}: the final status was not held steady for {args.watch:g} s: "
+                                f"{sorted({s[0] for s in hold})}")
+        else:
+            if any(s[0] == "blocked" for s in after_end) and kind == "control":
+                failures.append(f"{key}: `blocked` read without the plugin")
+            if final[0] != "done":
+                failures.append(f"{key}: final state is {final[0]!r}, not 'done'")
+            elif final[1] != "claude-code":
+                failures.append(f"{key}: app is {final[1]!r}, not 'claude-code'")
+            if not hold:
+                failures.append(f"{key}: no final hold")
+        if kind == "control" and any(s[0] == "blocked" for s in states):
+            failures.append(f"{key}: `blocked` read during the round")
+        if kind == "answered":
+            if out["answer_at"] is None:
+                failures.append(f"{key}: the answer was never sent (no `blocked` while the shell lived)")
+            else:
+                post = [s for t, s, _ in samples if t >= out["answer_at"]]
+                names = [s[0] for s in post]
+                if "working" not in names:
+                    failures.append(f"{key}: `working` was never read after the answer")
+                else:
+                    late = [s for s in post[names.index("working"):] if s[0] == "blocked"]
+                    if late:
+                        failures.append(f"{key}: `blocked` read after the answer: {late[:3]}")
+        if kind == "hook":
+            if out["answer_at"] is None:
+                failures.append(f"{key}: the answer was not sent (the question was not `blocked` again)")
+            else:
+                post = [s for t, s, _ in samples if t >= out["answer_at"]]
+                names = [s[0] for s in post]
+                if "working" not in names:
+                    failures.append(f"{key}: `working` was never read after the answer")
+                else:
+                    late = [s for s in post[names.index("working"):] if s[0] == "blocked"]
+                    if late:
+                        failures.append(f"{key}: `blocked` read again after the answer: {late[:3]}")
+                if not out["hold"] or any(s[0] != "done" for s in out["hold"]):
+                    failures.append(f"{key}: after the answer the hold was not all `done`: "
+                                    f"{sorted({s[0] for s in out['hold']})}")
+        say(f"   {key}: shell ended at +{out['shell_end']:.1f}s; final held {len(hold)} samples as {final}")
+        if len(failures) == before:
+            passed.append(key)
+    return passed
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--model", default="haiku")
@@ -744,14 +972,14 @@ def main():
     ap.add_argument("--look-hold", type=float, default=8.0,
                     help="cs4: seconds the look at the tab lasts (default 8)")
     ap.add_argument("--plugin-dir", default=str(REPO / "common"),
-                    help="cs4, cs5, cs9: the plugin directory to run (default this tree's `common/`); "
-                         "point it at a copy with an older hook to see the queued (cs4) or hook (cs9) round go red")
-    ap.add_argument("--only", choices=sorted([*CASES, "cs3", "cs4", "cs5", "cs9"]),
+                    help="cs4, cs5, cs9, cs10: the plugin directory to run (default this tree's `common/`); "
+                         "point it at a copy with an older hook to see the queued (cs4) or hook (cs9, cs10) round go red")
+    ap.add_argument("--only", choices=sorted([*CASES, "cs3", "cs4", "cs5", "cs9", "cs10"]),
                     help="run one criterion (its rounds)")
     ap.add_argument("--out", help="also write the raw output to this file")
     args = ap.parse_args()
-    if args.only in (None, "cs3", "cs4", "cs5") and args.watch <= 5:
-        ap.error("--watch must be longer than 5 s when cs3, cs4 or cs5 runs: 5 s is the hook watcher's "
+    if args.only in (None, "cs3", "cs4", "cs5", "cs10") and args.watch <= 5:
+        ap.error("--watch must be longer than 5 s when cs3, cs4, cs5 or cs10 runs: 5 s is the hook watcher's "
                  "window, a shorter hold proves nothing")
 
     binary = find_hc()
@@ -834,6 +1062,8 @@ def main():
         passed += cs5(binary, args, failures)
     if args.only in (None, "cs9"):
         passed += cs9(binary, args, failures)
+    if args.only in (None, "cs10"):
+        passed += cs10(binary, args, failures)
     if CS4_UNRAN:
         ran = False
 
@@ -857,6 +1087,9 @@ def main():
             continue
         if key.startswith("cs9-"):
             say(f"ok  {key}: {CS9_OK[key]}")
+            continue
+        if key.startswith("cs10-"):
+            say(f"ok  {key}: {CS10_OK[key]}")
             continue
         if key.startswith("cs4-"):
             say(f"ok  {key}: {CS4_OK[key]}")

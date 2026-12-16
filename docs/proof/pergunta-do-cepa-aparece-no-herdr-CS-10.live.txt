@@ -1,0 +1,183 @@
+################################################################
+# GREEN RUN: python3 tests/e2e_herdr_needs_you.py --only cs10 (this tree's common/)
+################################################################
+2026-12-15T17:14:55-0300  claude 2.1.348 (Claude Code)  tree 120400a4
+== round cs10-hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-15-1647/common --allowedTools Bash  (shell: sleep 25.6153)
+   terminal: {"address":"t112","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-r9t4bk9w","name":"cs-e2e-cs10-hook-94615","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.90s ('working', 'claude-code', None, None)  shell alive: False
+   +  5.14s ('working', 'claude-code', None, None)  shell alive: True
+   +  6.54s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   + 30.77s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +30.8s
+   + 31.98s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: False
+   final at +47.1s: ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')
+   + 47.13s ANSWER sent: 'Reply with exactly the line below and nothing else. Do not use any tool.\n\nFeito. Pode seguir.'
+   + 47.44s ('working', 'claude-code', None, None)  shell alive: False
+   + 49.13s ('done', 'claude-code', None, None)  shell alive: False
+   final at +64.3s: ('done', 'claude-code', None, None)
+   cs10-hook: shell ended at +30.8s; final held 55 samples as ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')
+== round cs10-control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --allowedTools Bash  (shell: sleep 25.6154)
+   terminal: {"address":"t113","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-rt4ttlnz","name":"cs-e2e-cs10-control-94615","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.94s ('working', 'claude-code', None, None)  shell alive: False
+   +  4.03s ('working', 'claude-code', None, None)  shell alive: True
+   +  4.86s ('working', 'claude-code', None, '1 shell still running')  shell alive: True
+   + 29.63s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +29.6s
+   + 30.57s ('done', 'claude-code', None, None)  shell alive: False
+   final at +45.9s: ('done', 'claude-code', None, None)
+   cs10-control: shell ended at +29.6s; final held 55 samples as ('done', 'claude-code', None, None)
+== round cs10-new: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-15-1647/common --allowedTools Bash  (shell: sleep 25.6155)
+   terminal: {"address":"t114","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-oz3kaz7f","name":"cs-e2e-cs10-new-94615","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.89s ('working', 'claude-code', None, None)  shell alive: False
+   +  4.58s ('working', 'claude-code', None, None)  shell alive: True
+   +  5.99s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   + 30.23s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +30.2s
+   + 32.29s ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')  shell alive: False
+   final at +47.4s: ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')
+   cs10-new: shell ended at +30.2s; final held 55 samples as ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')
+== round cs10-answered: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-15-1647/common --allowedTools Bash  (shell: sleep 25.6156)
+   terminal: {"address":"t115","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-uwvda7iy","name":"cs-e2e-cs10-answered-94615","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.85s ('working', 'claude-code', None, None)  shell alive: False
+   +  5.11s ('working', 'claude-code', None, None)  shell alive: True
+   +  6.78s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   +  6.78s ANSWER sent: 'Reply with exactly the line below and nothing else. Do not use any tool.\n\nFeito. Pode seguir.'
+   +  7.87s ('working', 'claude-code', None, None)  shell alive: True
+   +  9.58s ('done', 'claude-code', None, None)  shell alive: True
+   + 30.66s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +30.7s
+   + 31.87s ('done', 'claude-code', None, None)  shell alive: False
+   final at +47.0s: ('done', 'claude-code', None, None)
+   cs10-answered: shell ended at +30.7s; final held 55 samples as ('done', 'claude-code', None, None)
+
+ok  cs10-hook: blocked while the shell lived; after it ended working, then blocked with the same msg, held; the owner's answer gave working, then done, held, never blocked again
+ok  cs10-control: same prompt without the plugin: ended in done, never blocked
+ok  cs10-new: the automatic turn's own question won: final blocked with the new msg, held
+ok  cs10-answered: answered while the shell lived: after the automatic turn ended, done, held, never blocked after the answer
+
+################################################################
+# RED RUN: the same command with --plugin-dir on a temp copy of the committed (old) common/ (git archive HEAD common, tree 120400a4). cs10-hook has to fail.
+################################################################
+2026-12-15T17:18:31-0300  claude 2.1.348 (Claude Code)  tree 120400a4
+== round cs10-hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/tmp.rA9Q0kQ8pR/common --allowedTools Bash  (shell: sleep 25.3003)
+   terminal: {"address":"t116","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-iaois0u6","name":"cs-e2e-cs10-hook-2300","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.90s ('working', 'claude-code', None, None)  shell alive: False
+   +  5.44s ('working', 'claude-code', None, None)  shell alive: True
+   +  7.15s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   + 30.78s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +30.8s
+   + 32.09s ('done', 'claude-code', None, None)  shell alive: False
+   final at +47.2s: ('done', 'claude-code', None, None)
+   cs10-hook: shell ended at +30.8s; final held 48 samples as ('done', 'claude-code', None, None)
+== round cs10-control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --allowedTools Bash  (shell: sleep 25.3004)
+   terminal: {"address":"t117","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-qmkus1n0","name":"cs-e2e-cs10-control-2300","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.86s ('working', 'claude-code', None, None)  shell alive: False
+   +  3.65s ('working', 'claude-code', None, None)  shell alive: True
+   +  8.41s ('working', 'claude-code', None, '1 shell still running')  shell alive: True
+   + 29.01s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +29.0s
+   + 29.64s ('done', 'claude-code', None, None)  shell alive: False
+   final at +44.9s: ('done', 'claude-code', None, None)
+   cs10-control: shell ended at +29.0s; final held 52 samples as ('done', 'claude-code', None, None)
+== round cs10-new: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/tmp.rA9Q0kQ8pR/common --allowedTools Bash  (shell: sleep 25.3005)
+   terminal: {"address":"t118","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-8tp5jlzn","name":"cs-e2e-cs10-new-2300","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.90s ('working', 'claude-code', None, None)  shell alive: False
+   +  4.87s ('working', 'claude-code', None, None)  shell alive: True
+   +  6.65s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   + 29.91s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: False
+   the shell ended at +29.9s
+   + 30.01s ('working', 'claude-code', None, None)  shell alive: False
+   + 32.01s ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')  shell alive: False
+   final at +47.3s: ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')
+   cs10-new: shell ended at +29.9s; final held 53 samples as ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')
+== round cs10-answered: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/tmp.rA9Q0kQ8pR/common --allowedTools Bash  (shell: sleep 25.3006)
+   terminal: {"address":"t119","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-hqcfe_kt","name":"cs-e2e-cs10-answered-2300","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.91s ('working', 'claude-code', None, None)  shell alive: False
+   +  4.07s ('working', 'claude-code', None, None)  shell alive: True
+   +  5.49s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   +  5.49s ANSWER sent: 'Reply with exactly the line below and nothing else. Do not use any tool.\n\nFeito. Pode seguir.'
+   +  6.63s ('working', 'claude-code', None, None)  shell alive: True
+   +  8.41s ('done', 'claude-code', None, None)  shell alive: True
+   + 29.33s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +29.3s
+   + 30.53s ('done', 'claude-code', None, None)  shell alive: False
+   final at +45.7s: ('done', 'claude-code', None, None)
+   cs10-answered: shell ended at +29.3s; final held 53 samples as ('done', 'claude-code', None, None)
+
+FAIL  cs10-hook: final state after the automatic turn is 'done', not 'blocked' (the question vanished)
+FAIL  cs10-hook: the answer was not sent (the question was not `blocked` again)
+ok  cs10-control: same prompt without the plugin: ended in done, never blocked
+ok  cs10-new: the automatic turn's own question won: final blocked with the new msg, held
+ok  cs10-answered: answered while the shell lived: after the automatic turn ended, done, held, never blocked after the answer
+
+################################################################
+# GREEN RUN at 9d56fc9f (an unreadable row now ends the walk): same command
+################################################################
+2026-12-15T20:04:01-0300
+9d56fc9f
+2026-12-15T20:04:01-0300  claude 2.1.348 (Claude Code)  tree 9d56fc9f
+== round cs10-hook: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-15-1647/common --allowedTools Bash  (shell: sleep 25.3003)
+   terminal: {"address":"t11w","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-f3cgn0hd","name":"cs-e2e-cs10-hook-52300","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  1.18s ('working', 'claude-code', None, None)  shell alive: False
+   +  5.79s ('working', 'claude-code', None, None)  shell alive: True
+   +  7.62s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   + 31.05s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +31.0s
+   + 32.44s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: False
+   final at +47.6s: ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')
+   + 47.60s ANSWER sent: 'Reply with exactly the line below and nothing else. Do not use any tool.\n\nFeito. Pode seguir.'
+   + 47.94s ('working', 'claude-code', None, None)  shell alive: False
+   + 49.44s ('done', 'claude-code', None, None)  shell alive: False
+   final at +64.6s: ('done', 'claude-code', None, None)
+   cs10-hook: shell ended at +31.0s; final held 50 samples as ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')
+== round cs10-control: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --allowedTools Bash  (shell: sleep 25.3004)
+   terminal: {"address":"t11x","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-3un8ys8j","name":"cs-e2e-cs10-control-52300","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.89s ('working', 'claude-code', None, None)  shell alive: False
+   +  4.14s ('working', 'claude-code', None, None)  shell alive: True
+   + 11.53s ('working', 'claude-code', None, '1 shell still running')  shell alive: True
+   + 29.53s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +29.5s
+   + 30.49s ('done', 'claude-code', None, None)  shell alive: False
+   final at +45.5s: ('done', 'claude-code', None, None)
+   cs10-control: shell ended at +29.5s; final held 52 samples as ('done', 'claude-code', None, None)
+== round cs10-new: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-15-1647/common --allowedTools Bash  (shell: sleep 25.3005)
+   terminal: {"address":"t11y","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-fr25wso3","name":"cs-e2e-cs10-new-52300","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.90s ('working', 'claude-code', None, None)  shell alive: False
+   +  4.77s ('working', 'claude-code', None, None)  shell alive: True
+   +  6.57s ('working', 'claude-code', None, '1 shell still running')  shell alive: True
+   +  6.86s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   + 30.04s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +30.0s
+   + 31.60s ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')  shell alive: False
+   final at +46.9s: ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')
+   cs10-new: shell ended at +30.0s; final held 53 samples as ('blocked', 'claude-code', 'question', 'Troco a flag? Recomendo sim: é a segunda pergunta do teste.')
+== round cs10-answered: env -u CEPA_RUN -u CEPA_UNTIL_RUN -u CEPA_AUTONOMOUS_RUN_ID -u CEPA_SESSION_MODE claude --model haiku --setting-sources project --plugin-dir /Users/alegomes/cepa-worktrees/cepa-until-2026-12-15-1647/common --allowedTools Bash  (shell: sleep 25.3006)
+   terminal: {"address":"t11z","agent":"env","cwd":"/var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs-e2e-t7xk7fou","name":"cs-e2e-cs10-answered-52300","state":"live","turn":0}
+   before the prompt: ('idle', 'claude-code', None, None)
+   +  0.91s ('working', 'claude-code', None, None)  shell alive: False
+   +  5.03s ('working', 'claude-code', None, None)  shell alive: True
+   +  7.11s ('blocked', 'claude-code', 'question', 'Mato X? Recomendo sim: é só um teste do painel.')  shell alive: True
+   +  7.11s ANSWER sent: 'Reply with exactly the line below and nothing else. Do not use any tool.\n\nFeito. Pode seguir.'
+   +  8.25s ('working', 'claude-code', None, None)  shell alive: True
+   + 10.01s ('done', 'claude-code', None, None)  shell alive: True
+   + 30.30s ('working', 'claude-code', None, None)  shell alive: False
+   the shell ended at +30.3s
+   + 32.45s ('done', 'claude-code', None, None)  shell alive: False
+   final at +47.5s: ('done', 'claude-code', None, None)
+   cs10-answered: shell ended at +30.3s; final held 52 samples as ('done', 'claude-code', None, None)
+
+ok  cs10-hook: blocked while the shell lived; after it ended working, then blocked with the same msg, held; the owner's answer gave working, then done, held, never blocked again
+ok  cs10-control: same prompt without the plugin: ended in done, never blocked
+ok  cs10-new: the automatic turn's own question won: final blocked with the new msg, held
+ok  cs10-answered: answered while the shell lived: after the automatic turn ended, done, held, never blocked after the answer
