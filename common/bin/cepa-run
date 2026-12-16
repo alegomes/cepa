@@ -826,7 +826,7 @@ def query_queue(name, repo, max_items=1):
         p = subprocess.run(
             [sys.executable, str(CEPA_PLAN), "batch", name,
              "--max", str(max_items), "--repo", str(repo), "--json"]
-            + (["--block", RUN_BLOCK] if RUN_BLOCK else []),
+            + (["--block", RUN_BLOCK] if RUN_BLOCK is not None else []),
             capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
         return None, "`cepa-queue batch` did not answer within 60s"
@@ -1053,8 +1053,9 @@ CUT_RULE = (
 
 
 def block_arg(block):
-    """`--block` as ONE token for the request: blanks around the commas dropped."""
-    return ",".join(b.strip() for b in block.split(",") if b.strip())
+    """`--block` as ONE shell token for the request: blanks around the commas
+    dropped, then quoted, so an id with a blank inside (`B 1`) stays one value."""
+    return shlex.quote(",".join(b.strip() for b in block.split(",") if b.strip()))
 
 
 def build_command(name, branch, permissions, session_id=None, note="", model=None):
@@ -1065,10 +1066,10 @@ def build_command(name, branch, permissions, session_id=None, note="", model=Non
     request = f"/common:queue-run {name} --max 1"
     if branch:
         request += f" --on-branch {branch}"
-    if RUN_BLOCK:
+    if RUN_BLOCK is not None:
         # The session builds its own batch from this request: without the block it
-        # would take the first ready item of the whole queue. One token, no blanks
-        # (`--block "A, B"` goes as `A,B`).
+        # would take the first ready item of the whole queue. One token: `--block
+        # "A, B"` goes as `A,B`, an id with a blank as `'B 1'`.
         request += f" --block {block_arg(RUN_BLOCK)}"
     request += "\n\n" + CUT_RULE
     if note:
@@ -9021,7 +9022,7 @@ def _main(argv=None):
               "`cepa queue ready` lists the queues with ready items",
               file=sys.stderr)
         return 2
-    if a.block:
+    if a.block is not None:
         if a.all_queues:
             # CS-5: refused before the queue is read, so nothing is reserved.
             print("cepa-run: --block belongs to one queue; --all crosses "
@@ -9109,7 +9110,7 @@ def _main(argv=None):
     else:
         cur = a.queue
         data, error = query_queue(a.queue, repo)
-        if error and RUN_BLOCK and error.startswith("--block"):
+        if error and RUN_BLOCK is not None and error.startswith("--block"):
             # CS-5: a block the queue does not declare; the line already lists
             # the declared ones, and the queue itself is fine.
             print(f"cepa-run: {error}", file=sys.stderr)
@@ -9360,7 +9361,7 @@ def _main(argv=None):
         # which command each item is handed to.
         print("\n" + lbl("  item   : ") + "each one runs as "
               + SCREEN.c("ciano", f"`/common:queue-run {qp.queue_name_of(data)} --max 1"
-                                  + (f" --block {block_arg(RUN_BLOCK)}" if RUN_BLOCK else "")
+                                  + (f" --block {block_arg(RUN_BLOCK)}" if RUN_BLOCK is not None else "")
                                   + "`")
               + " (one fresh `claude -p`), inside `until/" + run_id + "`")
         print("\n(--dry-run: nothing was executed)")
@@ -11178,7 +11179,7 @@ def _main(argv=None):
 
     # ── panel 2a: what is left of the block (--block) ────────────────────
     # One panel per block named (`--block A,B`, CS-4), in queue order.
-    if RUN_BLOCK:
+    if RUN_BLOCK is not None:
         bdata, berr = query_queue(a.queue, repo)
         breps = (bdata or {}).get("block_reports") or []
         for brep in breps:

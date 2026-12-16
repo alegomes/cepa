@@ -560,6 +560,74 @@ def test_the_request_has_no_block_when_the_run_has_none():
                   for r in _requests(tmp)), str(_requests(tmp)))
 
 
+# Same fake, but it parses the first request line the way a shell would
+# (shlex.split), as the session does: a value that was not quoted is cut at the blank.
+BLOCK_FROM_REQUEST_SHLEX = BLOCK_FROM_REQUEST.replace(
+    "first = ARGS[1].split('\\n')[0].split()\n",
+    "import shlex\nfirst = shlex.split(ARGS[1].split('\\n')[0])\n")
+
+
+def test_the_request_quotes_a_declared_block_id_with_a_blank():
+    """`B 1` is a legal id for cepa-queue; sent bare, the session reads only `B`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        blocks = BLOCKS + [{"id": "B 1", "name": "terceiro",
+                            "objective": "fazer o B 1"}]
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B 1"), ("b2", "B")], blocks)
+        p, calls = allt._run(tmp, root, ["fila", "--block", "B 1", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=BLOCK_FROM_REQUEST_SHLEX)
+        st = allt._statuses(path)
+        check("--block 'B 1' sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("so o b1 (bloco `B 1`) done; a1 e b2 pending",
+              st == {"a1": "pending", "b1": "done", "b2": "pending"}, str(st))
+        check("o pedido tem uma chamada", len(calls) == 1, str(calls))
+        p, _ = allt._run(tmp, root, ["fila", "--block", "B 1", "--to-the-end",
+                                     "--dry-run", "--no-verify"])
+        check("o dry-run mostra `--block 'B 1'` entre aspas",
+              "--max 1 --block 'B 1'`" in p.stdout, p.stdout[-800:])
+
+
+def test_block_arg_quotes_what_needs_it_and_leaves_the_rest():
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader(
+        "cepa_run_mod", str(allt.REPO / "common" / "bin" / "cepa-run"))
+    spec = importlib.util.spec_from_loader("cepa_run_mod", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    for given, sent in (("A,B", "A,B"), ("A, B", "A,B"), ("B 1", "'B 1'"),
+                        ("B;x", "'B;x'")):
+        check(f"block_arg({given!r}) = {sent!r}", mod.block_arg(given) == sent,
+              mod.block_arg(given))
+
+
+def test_run_empty_block_is_refused_before_anything_runs():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        check("cepa run fila --block '' sai 2", p.returncode == 2,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-600:]}")
+        check("...a recusa lista os blocos declarados",
+              "A (primeiro)" in p.stderr, p.stderr[-600:])
+        _no_trace_of_a_run(root, path, calls, "--block ''")
+
+
+def test_run_all_with_empty_block_hits_the_all_refusal():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["--all", "--block", "", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        check("--all --block '' sai 2", p.returncode == 2,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-400:]}")
+        check("...pela recusa do --all", "belongs to one queue" in p.stderr,
+              p.stderr[-400:])
+        _no_trace_of_a_run(root, path, calls, "--all --block ''")
+
+
 def test_dry_run_screen_shows_the_block_in_the_item_command():
     with tempfile.TemporaryDirectory() as tmp:
         root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])

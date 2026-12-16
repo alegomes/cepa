@@ -54,8 +54,9 @@ of trying to linearize it.
 - `--block <id>[,<id>]` — passed by `cepa run <queue> --block`. Only the items of
   those blocks (`blocks:` of `queue.yaml`) are candidates, and you never take an
   item from outside them, even when the blocks have nothing runnable (the batch
-  is then empty and stops with `end-of-block`). Ids are separated by a comma,
-  with no blanks.
+  is then empty and stops with `end-of-block`). Ids are separated by a comma.
+  A quoted value is one value (`'B 1'` is the block `B 1`, not `B`): pass it on
+  to `cepa-queue batch` quoted as it came.
 
 ## Instructions
 
