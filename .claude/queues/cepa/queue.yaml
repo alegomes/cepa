@@ -752,6 +752,16 @@ items:
     dono: Especificar com /common:spec antes de qualquer código (decisão do dono
     em 2026-12-09). Fecha quando docs/spec/ tiver a especificação com status ready..'
   sem_epic: true
+  finish_recusado:
+  - quando: '2026-12-16T09:08:58+00:00'
+    quem:
+      session_id: 4bf8ebaf-5349-40c7-9648-6a56b3fceaf6
+      hostname: Alexandres-MacBook-Pro.local
+      pid: 66789
+    status_pedido: done
+    motivo: '`done` exige a árvore limpa e há 2 caminho(s) sem commit em /Users/alegomes/coding/cepa:
+      .claude/queues/pergunta-do-cepa-aparece-no-herdr/until/2026-12-15-1647.laterais/2026-12-12-0637-vermelho-CS-4.patch,
+      .claude/queues/pergunta-do-cepa-aparece-no-herdr/until/2026-12-15-1647.laterais/2026-12-12-063'
 - id: run-confere-partida-verde
   title: '`cepa until` começa a run sem conferir se o ponto de partida está verde'
   why: 'sem conferir a partida, o run gasta horas sobre um main já vermelho · ordem
