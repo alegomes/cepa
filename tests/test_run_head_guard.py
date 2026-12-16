@@ -230,6 +230,36 @@ def test_review_gaps(w):
         check(f"deixa passar `{cmd[:70]}`", not denied(cmd, run))
 
 
+def test_l4_comments_continuations_timeout_and_dash_c(w):
+    """Proof l4: forms of the incident the hook used to let through."""
+    run, base, plain = w["run"], w["base"], w["plain"]
+    for cmd in (f"git checkout {base} -- # comment",
+                f"git checkout {base} -- # don't care",
+                "git checkout feature # it's",
+                f"# it's a note (really); ok\ngit checkout {base} --",
+                f"# don't\ngit checkout feature",
+                f"git checkout {base} -- \\\n2>/dev/null",
+                f"git checkout {base} \\\n--",
+                f"timeout 10 git checkout {base} --",
+                "timeout -k 5 10s git checkout feature",
+                "timeout --foreground 10 git checkout feature",
+                'git -C "$PWD" checkout feature',
+                "git -C . checkout feature"):
+        check(f"l4 nega `{cmd!r}`", denied(cmd, run))
+    check("l4 nega `git -C $PWD` de dentro do run (sem aspas)",
+          denied("git -C $PWD checkout feature", run))
+    for cmd in (f"git checkout {base} -- 'file#1.txt'",
+                f"git checkout {base} -- file#1.txt",
+                'git commit -m "# git checkout feature"',
+                "# git checkout feature",
+                "echo ok # git checkout feature",
+                "cat <<'EOF'\n# git checkout feature\nEOF",
+                "cat <<'EOF'\nfoo \\\ngit checkout feature\nEOF",
+                f"git checkout {base} -- \\\na.txt",
+                f"git -C {w['proof']} checkout feature"):
+        check(f"l4 deixa passar `{cmd!r}`", not denied(cmd, run))
+
+
 def _subdir(tree):
     d = tree / "sub"
     d.mkdir(exist_ok=True)
@@ -289,6 +319,7 @@ def main():
         w = make_world(tmp)
         for fn in (test_denies_what_moves_head, test_allows_what_keeps_head,
                    test_directory_decides, test_review_gaps,
+                   test_l4_comments_continuations_timeout_and_dash_c,
                    test_every_agent_and_only_in_a_run,
                    test_fail_open):
             print(fn.__name__)

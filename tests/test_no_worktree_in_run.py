@@ -75,7 +75,9 @@ def test_denies_inside_a_run():
                 "env -i git worktree add /tmp/p",
                 "env -u X FOO=1 git worktree add /tmp/p",
                 "env -i bash -c 'git worktree add /tmp/p'",
-                "command git worktree add /tmp/p"):
+                "command git worktree add /tmp/p",
+                "timeout 10 git worktree add /tmp/p",
+                "timeout -k 5 10s git worktree add /tmp/p"):
         check(f"nega `{cmd}`", denied(cmd))
     p = run_hook("git worktree add /tmp/p")
     check("a mensagem está em pt-BR e diz o que fazer no lugar",
@@ -102,7 +104,8 @@ def test_allows_everything_else():
                 'bash -c "echo \'git worktree add\'"',
                 "sh -c 'git worktree list'",
                 "bash script.sh git worktree add",
-                "env -i git status"):
+                "env -i git status",
+                "timeout 10 git status"):
         check(f"deixa passar `{cmd[:50]}`", not denied(cmd))
 
 

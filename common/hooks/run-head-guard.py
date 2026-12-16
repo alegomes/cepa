@@ -36,6 +36,17 @@ Allowed: `git checkout [<ref>] -- <path>`, `git checkout <ref> <path>`,
 `no-worktree-in-run.py` does, through the helpers of `_shellscan`. Quoted text
 and heredocs are text. Any internal error allows the call.
 
+Before reading, the command is preprocessed once (`_preprocess`): a backslash
+followed by a newline is joined, and a `#` comment (a `#` that starts a word,
+outside quotes and heredocs) is cut, so `git checkout <sha> -- # x` and
+`git checkout <sha> -- \\<newline>2>/dev/null` are read as bash reads them.
+`timeout [opts] DURATION` is a wrapper like `env`, and `git -C "$PWD"` is the
+directory it already is.
+
+NOT READ: `eval`, `xargs`, backticks and `$(...)`, plumbing that moves HEAD
+(`git symbolic-ref`, `git update-ref`), `git rebase` and `git bisect`. For those
+the supervisor's reattachment of the branch is the net.
+
 Exit codes: 0 allowed, 2 denied (stderr reaches the agent).
 """
 
@@ -53,6 +64,65 @@ import _shellscan as S  # noqa: E402
 _REDIRECT = re.compile(r"^(\d*|&)(>>?|<<?<?)(&?\d*-?)(.*)$")
 _CHECKOUT_VALUE_LONG = {"--conflict", "--pathspec-from-file"}
 _SWITCH_VALUE_LONG = {"--conflict", "--create", "--force-create", "--orphan"}
+
+
+def _preprocess(command):
+    """Joins `\\<newline>` and cuts `#` comments outside quotes and heredocs.
+
+    Done on the text, once, with its own scan: `_quoted_mask` would read the
+    apostrophe of `# don't` as an open quote. A `#` is a comment only where a
+    word starts (`file#1.txt` and `$#` are not). A heredoc body is copied as is.
+    """
+    out, i, n, quote, pending = [], 0, len(command), None, []
+    while i < n:
+        c = command[i]
+        if quote == "'":
+            out.append(c)
+            quote = None if c == "'" else quote
+            i += 1
+            continue
+        if c == "\\" and command[i + 1:i + 2] == "\n":
+            i += 2
+            continue
+        if c == "\\":
+            out.append(command[i:i + 2])
+            i += 2
+            continue
+        if quote == '"':
+            out.append(c)
+            quote = None if c == '"' else quote
+            i += 1
+            continue
+        if c == "\n" and pending:
+            out.append(c)
+            i += 1
+            for delim, strip_tabs in pending:
+                while i < n:
+                    end = command.find("\n", i)
+                    end = n if end == -1 else end
+                    line = command[i:end]
+                    out.append(command[i:end + 1])
+                    i = end + 1
+                    if (line.lstrip("\t") if strip_tabs else line).strip() == delim:
+                        break
+            pending = []
+            continue
+        if command[i:i + 2] == "<<" and command[i:i + 3] != "<<<":
+            m = re.match(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2", command[i:])
+            if m:
+                pending.append((m.group(3), bool(m.group(1))))
+                out.append(m.group(0))
+                i += m.end()
+                continue
+        if c in "'\"":
+            quote = c
+        elif c == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+            while i < n and command[i] != "\n":
+                i += 1
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def _git(directory, *args):
@@ -315,6 +385,7 @@ def find_head_move(command, cwd):
         for base in dirs:
             directory = base
             for c in S._git_dash_c(segment):
+                c = c.replace("${PWD}", directory).replace("$PWD", directory)
                 directory = os.path.normpath(os.path.join(directory, c))
             if shell:
                 inner = S.shell_dash_c(argv, k)
@@ -343,7 +414,7 @@ def main():
         if not isinstance(command, str):
             sys.exit(0)
         cwd = payload.get("cwd") or os.getcwd()
-        found = find_head_move(command, cwd)
+        found = find_head_move(_preprocess(command), cwd)
     except SystemExit:
         raise
     except Exception:

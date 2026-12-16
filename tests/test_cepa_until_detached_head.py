@@ -421,6 +421,22 @@ def test_land_ahead_and_diverged_have_their_own_texts():
               and "behind" not in out and "changed since" not in out, out)
 
 
+def test_land_with_a_sha_absent_from_the_repository_says_so():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, run_id, branch, tree, sha, base = _night_state(tmp)
+        path = sorted((root / ".claude" / "programs" / "fila" / "until").glob("*.estado.json"))[-1]
+        st = json.loads(path.read_text())
+        for x in st["acoes"]:
+            if x.get("id") == "aterrissar":
+                x["sha"] = "0123456789abcdef0123456789abcdef01234567"
+        path.write_text(json.dumps(st))
+        p = land(root, run_id, "--yes")
+        out = p.stdout + p.stderr
+        check("sha fora do repositório: recusa (3) dizendo isso",
+              p.returncode == 3 and "not in the repository" in out
+              and "diverged" not in out, out)
+
+
 def main():
     print("cepa run -- HEAD fora da branch do run\n")
     for name, fn in sorted(globals().items()):

@@ -3181,6 +3181,9 @@ def _cmd_land(argv, wrote):
         if code != 0:
             return refuse(f"the run branch `{branch}` no longer exists")
         if now != sha:
+            if git(["cat-file", "-e", f"{sha}^{{commit}}"], repo)[0] != 0:
+                return refuse(f"the proposed commit {str(sha)[:10]} is not in the "
+                              "repository (it was pruned or the state file is wrong)")
             if git(["merge-base", "--is-ancestor", now, sha], repo)[0] == 0:
                 # BEHIND: the proposal holds commits the branch lost (HEAD of the
                 # worktree left the branch and the branch name stayed behind).
