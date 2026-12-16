@@ -1,2 +1,4 @@
-# The repo-wide checks plus the tests of what changed run before `cepa-queue finish --status done`.
+# Only the repo-wide checks (the tests marked "repo-wide check"). The tests of what
+# changed are the agent's to add: `tests/run-all.sh --quick <terms>`.
+# Run by `cepa-queue finish --status done`.
 tests/run-all.sh --quick

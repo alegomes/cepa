@@ -64,7 +64,18 @@ def test_denies_inside_a_run():
                 "echo ok; git worktree add /tmp/p",
                 "FOO=1 git worktree add /tmp/p",
                 "(git worktree add /tmp/p)",
-                "git worktree add /tmp/p 2>&1 | tail -3"):
+                "git worktree add /tmp/p 2>&1 | tail -3",
+                'bash -c "git worktree add /tmp/p"',
+                "sh -c 'git -C /r worktree add /tmp/p HEAD'",
+                'zsh -c "cd /x && git worktree add /tmp/p"',
+                'bash -lc "git worktree add /tmp/p"',
+                'bash -l -c "git worktree add /tmp/p"',
+                'bash -ec "git worktree add /tmp/p"',
+                '/bin/bash -c "bash -c \'git worktree add /tmp/p\'"',
+                "env -i git worktree add /tmp/p",
+                "env -u X FOO=1 git worktree add /tmp/p",
+                "env -i bash -c 'git worktree add /tmp/p'",
+                "command git worktree add /tmp/p"):
         check(f"nega `{cmd}`", denied(cmd))
     p = run_hook("git worktree add /tmp/p")
     check("a mensagem está em pt-BR e diz o que fazer no lugar",
@@ -87,7 +98,11 @@ def test_allows_everything_else():
                 "grep -n 'git worktree add' docs/x.md",
                 "cat <<'EOF'\ngit worktree add /tmp/x\nEOF",
                 "git log --oneline -3",
-                "ls worktree add"):
+                "ls worktree add",
+                'bash -c "echo \'git worktree add\'"',
+                "sh -c 'git worktree list'",
+                "bash script.sh git worktree add",
+                "env -i git status"):
         check(f"deixa passar `{cmd[:50]}`", not denied(cmd))
 
 

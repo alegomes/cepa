@@ -24,7 +24,12 @@ Only with CEPA_RUN set (`_cepaenv` also reads the old CEPA_UNTIL_RUN). Outside a
 run an interactive session opens worktrees as it pleases and this never fires.
 The command line is read with `_shellscan`, so a `git worktree add` inside quotes
 or a heredoc (a commit message, an `echo`, a `grep` pattern) is text, not a call.
-`git -C x worktree add` and `git -c k=v worktree add` count. Any internal error
+`git -C x worktree add` and `git -c k=v worktree add` count, and so do the same
+call behind `env -i`, `env X=1`, `command` and the like, and inside the string of
+a shell run with `-c` (`bash -c "git worktree add ..."`, also `sh`, `zsh`, `dash`,
+`ksh`, and flag clusters such as `-lc`): that string is code, not text, so it is
+read again as a command line (quoted text under a plain `echo` still is not).
+Any internal error
 allows the call, like the sibling hooks.
 
 Exit codes: 0 allowed, 2 denied (stderr reaches the agent).
@@ -55,9 +60,25 @@ def is_exempt(agent_type) -> bool:
     return agent_type.split(":")[-1].strip() in EXEMPT_AGENTS
 
 
+_SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+# `env` options that take the next token as their value.
+_ENV_VALUE_OPTS = {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}
+
+
 def _is_assignment(tok: str) -> bool:
     name, eq, _ = tok.partition("=")
     return bool(eq) and name.replace("_", "a").isalnum() and not name[0].isdigit()
+
+
+def _shell_dash_c(argv, i):
+    """The `-c` string of a shell invocation whose program is `argv[i]`, or None."""
+    j = i + 1
+    while j < len(argv) and argv[j].startswith("-") and argv[j] != "--":
+        flag = argv[j]
+        if not flag.startswith("--") and "c" in flag[1:]:
+            return argv[j + 1] if j + 1 < len(argv) else None
+        j += 1
+    return None
 
 
 def _is_worktree_add(segment: str) -> bool:
@@ -70,8 +91,18 @@ def _is_worktree_add(segment: str) -> bool:
         return False
     i = 0
     while i < len(argv) and (_is_assignment(argv[i]) or argv[i] in _WRAPPERS):
+        wrapper = argv[i]
         i += 1
-    if i >= len(argv) or os.path.basename(argv[i]) != "git":
+        if wrapper == "env":
+            while i < len(argv) and argv[i].startswith("-"):
+                i += 2 if argv[i] in _ENV_VALUE_OPTS else 1
+    if i >= len(argv):
+        return False
+    program = os.path.basename(argv[i])
+    if program in _SHELLS:
+        inner = _shell_dash_c(argv, i)
+        return bool(inner) and find_worktree_add(inner) is not None
+    if program != "git":
         return False
     i += 1
     while i < len(argv) and argv[i].startswith("-"):

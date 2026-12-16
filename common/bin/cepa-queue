@@ -4193,23 +4193,61 @@ def run_quick_check(command, tree):
     whole process group is killed (the runner's children included)."""
     import signal
     import tempfile
+    import time
     env = {k: v for k, v in os.environ.items() if k not in SESSION_ENV}
     ceiling = _quick_check_ceiling()
     started = datetime.now()
+
+    def stop_group(pid, grace=4.0):
+        """SIGTERM to the group, a few seconds for it to leave, then SIGKILL.
+        The runner's children sit in sessions of their own
+        (tests/_run_with_timeout.py) and only clean up on SIGTERM/SIGHUP: a
+        SIGKILL first would orphan them. Waits for the group to be empty."""
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except OSError:
+            return
+        end = time.time() + grace
+        while time.time() < end:
+            try:
+                proc.poll()  # reap the leader: a zombie keeps the group alive
+                os.killpg(pid, 0)
+            except OSError:
+                return
+            time.sleep(0.1)
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
     with tempfile.TemporaryFile() as out:
         proc = subprocess.Popen(command, shell=True, cwd=str(tree), env=env,
                                 stdin=subprocess.DEVNULL, stdout=out,
                                 stderr=subprocess.STDOUT, start_new_session=True)
+
+        def on_signal(signum, _frame):
+            # The check lives in its own session: if `finish` dies (a Bash
+            # timeout sends SIGTERM) the group would outlive it.
+            stop_group(proc.pid)
+            os._exit(128 + signum)
+
+        previous = {}
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            previous[sig] = signal.signal(sig, on_signal)
         timed_out = False
         try:
-            rc = proc.wait(timeout=ceiling)
-        except subprocess.TimeoutExpired:
-            timed_out = True
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
-                pass
-            rc = proc.wait()
+                rc = proc.wait(timeout=ceiling)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                stop_group(proc.pid)
+                rc = proc.wait()
+            except BaseException:
+                stop_group(proc.pid)
+                raise
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
         out.seek(0)
         text = out.read().decode("utf-8", errors="replace")
     if rc == 0 and not timed_out:

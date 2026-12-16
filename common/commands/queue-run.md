@@ -372,8 +372,9 @@ For each item of the batch, in order:
     command), and `finish --status done` reruns it itself: red, or past its
     540 s ceiling, and the item is not closed (exit 2, the reason in
     `finish_recusado`). That rerun takes minutes, so give the `finish` call a
-    Bash timeout of 600000. `blocked` and `pending` do not run it. Pass this rule in writing in the request of every agent that
-    runs tests (`qa-engineer`, `validation-lead`, `proof-reviewer`). In the run
+    Bash timeout of 600000. `blocked` and `pending` do not run it. Pass this
+    rule in writing in the request of every agent that runs tests
+    (`qa-engineer`, `validation-lead`, `proof-reviewer`). In the run
     of 2026-09-26 the `qa-engineer` of WEGO-2320 ran the `bootstrap` suite,
     which takes 15 minutes, it went to the background, and the round ended in
     "Continuo aguardando" ("Still waiting") after 85 minutes and US$ 14.15, with

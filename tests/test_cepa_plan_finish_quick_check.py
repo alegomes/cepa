@@ -213,6 +213,67 @@ def test_ceiling_kills_the_whole_group(base):
           it)
 
 
+WRAPPER = REPO / "tests" / "_run_with_timeout.py"
+
+
+def alive(marker):
+    """True while a process whose command line has `marker` exists."""
+    return subprocess.run(["pgrep", "-f", marker],
+                          capture_output=True).returncode == 0
+
+
+def wait_gone(marker, seconds=15):
+    end = time.time() + seconds
+    while time.time() < end:
+        if not alive(marker):
+            return True
+        time.sleep(0.3)
+    return not alive(marker)
+
+
+def test_ceiling_leaves_no_process_behind_even_through_the_runner(base):
+    marker = "sleep 4243"
+    d = make_repo(base, "tetoc", quick=f"python3 {WRAPPER} 120 {marker}\n")
+    r = finish(d, env_extra={"CEPA_QUICK_CHECK_CEILING": "2"})
+    check("teto com filho via _run_with_timeout: finish sai 2",
+          r.returncode == 2, r.stderr)
+    check("...nenhum processo do check sobra (SIGTERM antes do SIGKILL)",
+          wait_gone(marker), "sobrou um `sleep 4243`")
+    os.system(f"pkill -f '{marker}' 2>/dev/null")
+    check("...o item segue in_progress", plan_item(d)["status"] == "in_progress")
+
+
+def test_sigterm_to_finish_kills_the_check(base):
+    import signal
+    marker = "sleep 4242"
+    d = make_repo(base, "term", quick=f"python3 {WRAPPER} 120 {marker}\n")
+    env = dict(os.environ)
+    for v in ("CEPA_RUN", "CEPA_UNTIL_RUN", "CEPA_QUICK_CHECK_CEILING"):
+        env.pop(v, None)
+    env["CLAUDE_SESSION_ID"] = "s1"
+    proc = subprocess.Popen(
+        [sys.executable, str(CEPA_PLAN), "finish", "fila", "A", "--status",
+         "done", "--evidence", "feito", "--repo", "."],
+        cwd=str(d), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    end = time.time() + 15
+    while time.time() < end and not alive(marker):
+        time.sleep(0.2)
+    check("o check subiu antes do sinal", alive(marker))
+    proc.send_signal(signal.SIGTERM)
+    try:
+        rc = proc.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        rc = None
+    check("SIGTERM no finish: sai 128+15", rc == 143, rc)
+    check("...nenhum processo do check sobra", wait_gone(marker),
+          "sobrou um `sleep 4242`")
+    os.system(f"pkill -f '{marker}' 2>/dev/null")
+    check("...o item segue in_progress e sem evidence",
+          plan_item(d)["status"] == "in_progress"
+          and "evidence" not in plan_item(d), plan_item(d))
+
+
 def test_concurrent_plan_write_survives(base):
     edit = ("import yaml,sys; p='.claude/queues/fila/queue.yaml'; "
             "t=open(p).read(); h=t[:t.index('items:')]; "
@@ -277,6 +338,8 @@ def main():
                    test_cheap_refusals_come_first,
                    test_supervisor_skips_it,
                    test_ceiling_kills_the_whole_group,
+                   test_ceiling_leaves_no_process_behind_even_through_the_runner,
+                   test_sigterm_to_finish_kills_the_check,
                    test_concurrent_plan_write_survives,
                    test_concurrent_write_also_survives_a_refusal,
                    test_the_check_does_not_see_the_agent_session,
