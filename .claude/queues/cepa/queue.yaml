@@ -4363,6 +4363,20 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: build-verde-gravado-onde-o-gate-le
+  title: O build verde do DF-19 foi gravado num arquivo que o `gate-advance` não
+    lê, e rodou de novo
+  why: 'Episódio fb-20261211-3 (2026-12-11) prova que capture-build-result-grep-verify-e-mvnw-q
+    (done) não cobriu o caso; BACKLOG.md § `gate-advance` classifica `grep` com
+    a palavra `verify` como build Maven, e não registra `./mvnw -q ... > log` ·
+    alocado no bloco E: a trava recusou um commit com build verde (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: E
 - id: comando-unico-cepa-sub
   title: O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez de `cepa
     <sub>`
