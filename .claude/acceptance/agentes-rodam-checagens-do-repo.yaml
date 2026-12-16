@@ -1,0 +1,74 @@
+schema_version: 1
+card: agentes-rodam-checagens-do-repo
+status: complete
+audited_at: 2026-12-16T00:00:00-03:00
+base: d4a5e7c8
+head: 215092dd
+criteria:
+  - id: AC1
+    text: "item cujo commit quebra test_state_deposits nao fecha done: finish recusa, nomeia o arquivo, item nao fecha; com checks verdes fecha"
+    altitude: cli
+    surface: "cepa-queue finish --status done (subprocess), exit code, stderr, queue.yaml"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_finish_quick_check.py (test_red_check_does_not_close, test_green_check_closes_and_runs_in_the_session_root)"
+      layer: "subprocess do finish real num repo git descartavel com .claude/quick-check"
+      evidence: verified
+      run: "tests/run-all.sh test_cepa_plan_finish_quick_check -> ok (20s), arquivos rodados: 1 de 1, tudo verde. Alem disso `tests/run-all.sh --quick` real: 24 de 24, tudo verde"
+    verdict: complete
+    note: "O check vermelho do teste e sintetico (echo FALHA ...), nao o test_state_deposits quebrado de verdade; o formato FALHA do runner real (run-all.sh:193) casa o regex do finish. Nao vi teste ponta a ponta runner real vermelho -> finish."
+    gap: null
+  - id: AC2
+    text: "run-all.sh --quick [termos] roda marcados + termos; nenhum marcado e erro"
+    altitude: cli
+    surface: "tests/run-all.sh --quick"
+    demonstrated_by:
+      test: "tests/test_run_all_quick.py"
+      layer: "subprocess do runner em repo descartavel + copia real do test_state_deposits"
+      evidence: verified
+      run: "tests/run-all.sh test_run_all_quick -> ok (4s), tudo verde; os 3 arquivos citados tem o marcador (grep); --quick real rodou 24 arquivos"
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "testes nao veem CEPA_RUN nem variaveis de sessao Claude, via run-all.sh nem via quick check do finish"
+    altitude: cli
+    surface: "ambiente visto pelo processo de teste"
+    demonstrated_by:
+      test: "tests/test_run_all_quick.py (sonda de env em run-all e --quick) + test_the_check_does_not_see_the_agent_session em test_cepa_plan_finish_quick_check.py"
+      layer: "subprocess"
+      evidence: verified
+      run: "ambos ok, tudo verde (ver AC1/AC2)"
+    verdict: complete
+    gap: null
+  - id: AC4
+    text: "dentro de um run git worktree add negado, salvo proof-reviewer/ui-proof-reviewer; fora do run nada muda"
+    altitude: event
+    surface: "hook PreToolUse no-worktree-in-run.py via stdin/exit code, registrado em plugin.json"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py"
+      layer: "subprocess do hook real (negar, permitir, fora do run, isentos, fail-open, registro)"
+      evidence: verified
+      run: "tests/run-all.sh test_no_worktree_in_run -> ok (1s), arquivos rodados: 1 de 1, tudo verde"
+    verdict: complete
+    gap: null
+  - id: AC5
+    text: "quick check nao perde escrita de outra sessao, tem teto, nao deixa processo se finish morre"
+    altitude: cli
+    surface: "cepa-queue finish: queue.yaml, teto, processos"
+    demonstrated_by:
+      test: "test_concurrent_plan_write_survives, test_concurrent_write_also_survives_a_refusal, test_ceiling_kills_the_whole_group, test_ceiling_leaves_no_process_behind_even_through_the_runner, test_sigterm_to_finish_kills_the_check"
+      layer: "subprocess do finish real"
+      evidence: verified
+      run: "tests/run-all.sh test_cepa_plan_finish_quick_check -> ok (20s), tudo verde"
+    verdict: complete
+    gap: null
+  - id: AC6
+    text: "queue-run.md e fluxos build-solo mandam rodar quick check + testes tocados; suite completa e do supervisor"
+    altitude: docs
+    surface: "common/commands/queue-run.md, build-solo/commands/plan-build-validate.md, reproduce-fix-verify.md"
+    demonstrated_by:
+      test: "leitura do diff d4a5e7c8..HEAD (texto presente nos tres arquivos)"
+      layer: "docs"
+      evidence: verified
+      run: "git diff mostra os blocos; testes de docs/header marcados passaram no --quick real (24 de 24)"
+    verdict: complete
+    gap: null

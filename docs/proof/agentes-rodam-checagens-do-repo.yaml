@@ -1,0 +1,68 @@
+schema_version: 2
+card: agentes-rodam-checagens-do-repo
+verdict: proven
+reviewed_at: 2026-12-16T11:30:00-03:00
+base_commit: d4a5e7c8
+head_commit: 4d4923248924cf30dd88cad1177f2f2b3e22b129
+issue_type: Task
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (quick_check_command, _quick_check_ceiling, run_quick_check, stop_group, on_signal, SESSION_ENV, cmd_finish: gate, reread of the plan, empty --human-pending moved up)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the real cepa-queue runs as the CLI; the repo's quick-check command is a tiny shell line declared by each test
+    - class: "tests/run-all.sh (--quick, marker selection, empty-marker and no-match refusals, unset of session variables)"
+      module: tests
+      external_observable: true
+      substituted_by_double: null        # run as a process
+    - class: "common/hooks/no-worktree-in-run.py + its entry in common/.claude-plugin/plugin.json"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null        # run as a process with a JSON payload on stdin
+    - class: "common/hooks/_state.py CATALOGUE['quick-check']"
+      module: common/hooks
+      external_observable: false
+      substituted_by_double: null
+    - class: ".claude/quick-check; `# repo-wide check` marker in 24 tests"
+      module: repo config / tests
+      external_observable: false
+      substituted_by_double: null
+    - class: "docs/cepa-until.md, docs/internals/hooks.md, build-solo/commands/*.md, common/commands/queue-run.md (prose only)"
+      module: docs
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python/bash repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Production code unchanged since the previous proof: `git diff 215092dd..4d492324 --stat` lists only tests/test_cepa_plan_finish_quick_check.py (+107) and tests/test_run_all_quick.py (+97); nothing outside tests/. So the 21 RED perturbations recorded at 215092dd (cepa-queue gate/SESSION_ENV/ceiling/stop_group/signals/reread/comment skip, run-all.sh unset/empty-marker/no-match/selection, hook gate/exemption/bash -c/option skipping/EXEMPT_AGENTS, plugin.json registration, _state.py catalogue) still hold."
+        - "GREEN at 4d492324 in detached worktree /tmp/proof-aralc2 (removed at the end): tests/test_run_all_quick.py rc=0; tests/test_cepa_plan_finish_quick_check.py '0 falha(s)'."
+        - "KILLED (was SURVIVED) cepa-queue 4253 `and not timed_out` removed -> 2 FAIL ('passou do teto e saiu 0 ao receber TERM: finish done sai 2 mesmo assim'; item left done)."
+        - "KILLED (was SURVIVED) cepa-queue 4153 QUICK_CHECK_CEILING 540 -> 541: FAIL 'a constante do teto padrão é 540', 'sem a variável o teto é 540', fallback checks."
+        - "KILLED (was SURVIVED) cepa-queue 4184 fallback `float(raw) > 0` -> `> -1`: 2 FAIL (CEPA_QUICK_CHECK_CEILING='0' and '-0.5' no longer fall back to 540)."
+        - "KILLED (was SURVIVED) cepa-queue 4270 tail cap [-25:] -> [-24:]: 1 FAIL ('a 25a linha contada do fim aparece'); -> [-26:]: 1 FAIL ('a 26a não aparece')."
+        - "KILLED (was SURVIVED) cepa-queue 4269 file cap [:12] -> [:11]: 1 FAIL ('o 12o arquivo aparece'); -> [:13]: 1 FAIL ('o 13o não aparece')."
+        - "KILLED (was SURVIVED) marker line deleted from tests/test_guiding_thread.py: test_run_all_quick.py 2 FAIL ('os arquivos reais com o marcador são exatamente os 24 esperados', '...e são 24')."
+        - "KILLED (was NOT PERTURBED, prose) common/commands/queue-run.md:373 '540 s' -> '300 s': 1 FAIL; build-solo/commands/plan-build-validate.md 'do not run it' -> 'run it': 1 FAIL; docs/cepa-until.md '`--supervisor`, `blocked` and `pending` skip it' shortened: 1 FAIL; docs/internals/hooks.md 'never fires' -> 'fires': 1 FAIL; build-solo/commands/reproduce-fix-verify.md:63 '600000' -> '1000': 1 FAIL. The instruction texts are now pinned by PINNED in tests/test_run_all_quick.py."
+        - "KILLED (new end-to-end test, extra perturbation) _state.py:97 CATALOGUE['quick-check'] line deleted: test_cepa_plan_finish_quick_check.py 3 FAIL (the real test_state_deposits goes red through `finish`, so the item does not close). Removing the marker from tests/test_state_deposits.py: 3 FAIL ('a recusa nomeia tests/test_state_deposits.py', and the item does not close)."
+        - "Every perturbation restored with `git -C /tmp/proof-aralc2 checkout -- <file>`; `git status --short` empty after each; worktree removed (`git worktree list` shows none); the primary tree was not touched except this file."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; coverage derived from perturbation: every changed behaviour hunk and pinned prose (the five previously uncovered spots included) was broken and turned a test RED, so each was executed by its test."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff opens no new parsing of outside input in an input-bearing module: the hook reads a tool payload already covered by the existing fail-open tests (non-JSON, empty, null tool_input, non-text command all pass), and quick-check/finish read repo-owned config."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: ""
+routing_reason: "The five spots left UNPROVEN at 215092dd (`not timed_out`, 540 s default and invalid-value fallback, output caps, 23 unpinned markers, unpinned prose in 5 docs) now each turn a test RED when broken (13 new perturbations, all killed), and the two new tests were green unperturbed. Production code is unchanged between 215092dd and 4d492324, so the earlier 21 RED perturbations stand. No surviving perturbation, no double substituting a changed class. PROVEN."
