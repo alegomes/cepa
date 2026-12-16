@@ -56,6 +56,14 @@ result in this same turn. The command is the one the repo names (`CLAUDE.md`,
 change is named as such, with the evidence (the same test red at the base
 commit), never silently accepted.
 
+Inside an unattended run (`CEPA_RUN` set) the full suite belongs to the
+supervisor, which runs it after your `finish`: do not run it. Run the repo's
+quick check (the line in `.claude/quick-check`, here `tests/run-all.sh
+--quick`) plus the tests of what you touched (`tests/run-all.sh --quick
+<terms>`), through the runner and not `python3 tests/x.py`, since the runner is
+what equals the supervisor's environment. `cepa-queue finish --status done`
+reruns the quick check, so allow that call a Bash timeout of 600000.
+
 ### 4. Commit
 
 Commit the change on the current branch with a message that says what and

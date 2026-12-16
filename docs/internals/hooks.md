@@ -159,6 +159,19 @@ invariant: **no plugin subagent writes the enforcement surface, anywhere.**
    dir stays writable (its legitimate mental-model home, even in the cache).
 ```
 
+### no-worktree-in-run.py (PreToolUse, matcher `Bash`)
+
+Owner: `common/hooks/`.
+
+With `CEPA_RUN` set (read through `_cepaenv`, so the old `CEPA_UNTIL_RUN` counts),
+denies `git worktree add` (also `git -C x worktree add`, `git -c k=v ...`),
+except when the payload's `agent_type` is `proof-reviewer` or `ui-proof-reviewer`
+(with or without a `<plugin>:` prefix). Reads the command through `_shellscan`,
+so quoted text and heredocs are not matched. Outside a run it never fires; an
+internal error allows the call. The denial (pt-BR) says to prove red by ordering
+(test before fix) or to leave it to `proof-reviewer`. Test:
+`tests/test_no_worktree_in_run.py`.
+
 ### maven-reactor-guard.py (PreToolUse, matcher `Bash`)
 
 Owner: `common/hooks/`.

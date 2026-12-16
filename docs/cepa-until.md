@@ -354,6 +354,29 @@ clone so it points back; `land --yes` does that by itself in the cepa repo, afte
 reinstalls in one night keep only the previous cache in `.prev`. Without `--verify` there is
 no build, so no reinstall: only the warning above. With less than 120 s left in the window the supervisor does not start the install (killing it halfway would leave the cache half moved): it records `reinstalacao_adiada` and falls back to the warning. In any other repo nothing changes.
 
+## What an agent runs before closing an item
+
+The supervisor's full suite takes 62 to 87 minutes, and it used to come back red
+because agents closed items without the repo-wide checks (and the redo cost the
+same again). Three pieces keep the agent's result equal to the supervisor's:
+
+- `tests/run-all.sh --quick [terms]` runs the test files that carry a line
+  starting with `# repo-wide check` (tests that read the whole repo, each a few
+  seconds) plus the files matching the terms. No marked file is an error, never
+  green. The runner also unsets the variables an agent session adds (`CEPA_RUN`,
+  `CLAUDECODE`, `CLAUDE_SESSION_ID`...), as the supervisor's build has none.
+- A repo declares its quick check in `.claude/quick-check` (one line with the
+  command; blank and `#` lines ignored). `cepa-queue finish <queue> <id>
+  --status done` runs it in the session root, after the cheap refusals, without
+  the session variables; red, or past 540 s (`CEPA_QUICK_CHECK_CEILING` shortens
+  it), refuses the close (exit 2, reason in `finish_recusado`). It rereads the
+  queue afterwards, so another session's write during the check is kept.
+  `--supervisor`, `blocked` and `pending` skip it.
+- The `no-worktree-in-run` hook (PreToolUse `Bash`, `common`) denies
+  `git worktree add` under `CEPA_RUN`, except for `proof-reviewer` and
+  `ui-proof-reviewer`. Like every hook it counts only after reinstalling the
+  plugin.
+
 ## Quem lê o estado: `_state.py` (DUR-4)
 
 O estado vive em cinco depósitos, e só neles: a fila (`queue.yaml`, ou `plan.yaml` no layout legado), o registro do run (`until/<run>.jsonl` e `<run>.estado.json`), o handoff por branch, as sessões vivas (`.claude/sessions/`) e o estado do modo autônomo (`docs/autonomous/<run>/state.yaml`). O módulo `common/hooks/_state.py` é o leitor único deles (só lê, nunca cria depósito) e traz o catálogo de tudo o que existe em `.claude/`. `next` (via `cepa-queue`), `doctor` (`cepa-doctor`), `run-review` (`cepa-until-digest`) e `whereami` (`cepa-intent`) importam o módulo. O `cepa-doctor` avisa na área `estado` quando aparece em `.claude/` uma entrada que o catálogo não conhece, e `tests/test_state_deposits.py` fica vermelho se alguém escrever em `.claude/<nome>` sem declarar o nome. A regra de vida de um run é uma só (`run_liveness`): `rodando` só conta como vivo com heartbeat recente (até `CEPA_HEARTBEAT_ORPHAN` segundos, padrão 900) e, na mesma máquina, com o pid respondendo; heartbeat velho é `morto`, e um registro `rodando` sem heartbeat (anterior ao DUR-1) é `desconhecido`, nunca `vivo`. O `cepa until pendentes` ainda tem a sua própria classificação de "mortos" (pid e prazo) e não usa essa regra.

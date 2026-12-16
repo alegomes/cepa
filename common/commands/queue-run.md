@@ -343,7 +343,10 @@ For each item of the batch, in order:
     remains allowed ONLY for `proof-reviewer`; `qa-engineer` and any other agent
     prove RED by ordering (test written before the fix) or leave the proof to
     `proof-reviewer`, and the `cepa-until` summary lists every worktree opened
-    by another agent;
+    by another agent. The `no-worktree-in-run` hook enforces it: with `CEPA_RUN`
+    set it denies `git worktree add` (also `git -C x worktree add`) for every
+    agent except `proof-reviewer` and `ui-proof-reviewer`, and the denial says
+    to prove red by ordering or to leave it to `proof-reviewer`;
   - **commit directly on this branch**, with a clean tree before `finish`. The
     supervisor stashes whatever is left uncommitted, and the next card does not
     see it;
@@ -358,7 +361,18 @@ For each item of the batch, in order:
     the test file), in a command that fits in 10 minutes, the ceiling of each of
     the agent's commands: past that, Bash itself sends the command to the
     background and step d below becomes a broken rule without anyone having
-    asked for it. Pass this rule in writing in the request of every agent that
+    asked for it. What you DO run before `finish --status done` is the repo's
+    quick check plus the tests of what changed; in this repo that is
+    `tests/run-all.sh --quick <terms>`, where the terms are the names of the
+    touched test files. Go through the runner, never `python3 tests/x.py`
+    alone: the runner removes the session variables (`CEPA_RUN`, `CLAUDECODE`,
+    `CLAUDE_SESSION_ID`...) and so is the supervisor's environment, while a
+    bare `python3` runs under yours and can pass where the supervisor's fails.
+    A repo declares its quick check in `.claude/quick-check` (one line with the
+    command), and `finish --status done` reruns it itself: red, or past its
+    540 s ceiling, and the item is not closed (exit 2, the reason in
+    `finish_recusado`). That rerun takes minutes, so give the `finish` call a
+    Bash timeout of 600000. `blocked` and `pending` do not run it. Pass this rule in writing in the request of every agent that
     runs tests (`qa-engineer`, `validation-lead`, `proof-reviewer`). In the run
     of 2026-09-26 the `qa-engineer` of WEGO-2320 ran the `bootstrap` suite,
     which takes 15 minutes, it went to the background, and the round ended in
