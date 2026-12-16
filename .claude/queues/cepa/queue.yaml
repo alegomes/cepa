@@ -4194,6 +4194,19 @@ items:
   evidence: null
   sem_epic: true
   block: C
+- id: dependencia-nao-vira-pergunta
+  title: O run pergunta ao dono o que é dependência entre itens e deixa decisões
+    reais sem pergunta
+  why: 'Origem: feedback fb-20261209-3 (2026-12-09); BACKLOG.md § O run pergunta
+    ao dono o que é dependência entre itens e deixa decisões reais sem pergunta
+    · alocado no bloco C: trata de quais perguntas chegam ao dono e do que a resposta
+    grava (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: C
 - id: fechamento-do-run-sem-conclusao
   title: A tela de fechamento do cepa run não diz o que aconteceu, o que ficou pendente
     nem o que fazer
