@@ -230,7 +230,9 @@ write the test and undoes the change to see the test go red, plus `completion-au
 A test that stays green with the change undone leaves the item out of `done` and becomes a closed
 question; the session never writes the proof file itself.
 `tests/test_run_close_session_real_claude.py`
-proves this with the real `claude` (it skips without `claude` on the PATH).
+proves this with the real `claude`, but it is not part of the suite: it runs only by
+its own command, `tests/run-all.sh --real-claude` (see "What an agent runs before
+closing an item").
 
 The merge is named once, in Next. On a terminal the panels are cards with box-drawing borders
 in the usual palette; without one (or with `NO_COLOR`) they are `── title` and indented rows.
@@ -365,6 +367,18 @@ same again). Three pieces keep the agent's result equal to the supervisor's:
   seconds) plus the files matching the terms. No marked file is an error, never
   green. The runner also unsets the variables an agent session adds (`CEPA_RUN`,
   `CLAUDECODE`, `CLAUDE_SESSION_ID`...), as the supervisor's build has none.
+- `tests/run-all.sh --real-claude [terms]` runs only the files that carry a line
+  starting with `# real-claude check` (today
+  `tests/test_run_close_session_real_claude.py`, which opens a real `claude` and
+  takes minutes), optionally narrowed by terms. Those files never run in the full
+  suite, in `--quick` or through a name filter, so the supervisor's build does
+  not depend on a model's answer; each time one is left out of what the call
+  would have selected the runner prints one line naming the file and this
+  command, and a term that matches only such files exits 2 pointing here. The
+  mode exits 2, never green, with no marked file, a term that matches none, or no
+  `claude` on the PATH; it unsets `CEPA_SKIP_REAL_CLAUDE` and raises the per-file
+  ceiling to 2100 s (`CEPA_TEST_TIMEOUT` still wins). Run it after changing
+  `common/commands/run-close.md` or the closing-session call in `cepa-run`.
 - A repo declares its quick check in `.claude/quick-check` (one line with the
   command; blank and `#` lines ignored). `cepa-queue finish <queue> <id>
   --status done` runs it in the session root, after the cheap refusals, without

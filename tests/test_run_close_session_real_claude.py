@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# real-claude check
 """The closing session with the REAL `claude` (CS-6 of
 docs/spec/fechamento-do-run-por-sessao.md).
 
@@ -11,7 +12,9 @@ The sample repo is a finished run built by the real supervisor (`cepa-run`)
 with a fake `claude` doing the items:
 
 - `a1` delivered on the run branch;
-- `a2` delivered twice and taken off the branch twice, because the full build
+- `a2` (the criterion: the example receipt is in `a2.txt`, with an exact
+  content the spec spells out, which the commit of the item delivers whole)
+  delivered twice and taken off the branch twice, because the full build
   went red for a reason of the environment (a marker file outside the repo)
   that no longer exists when the session opens: its commits are on the side
   branch `until/<run>-vermelho-a2`, they enter the run branch without a
@@ -63,9 +66,19 @@ the session `cepa queue status fila` lists `X-prova` as pending, and the
 `.review.md` records the action with its undo. The item entered the queue
 file on disk but no commit of the clone's main holds it (`--no-commit`).
 
-It runs only with `claude` on the PATH (Q12 of the spec): without it, it says
-so and exits 0. `CEPA_SKIP_REAL_CLAUDE=1` skips it on purpose, saying so.
-It takes a few minutes and is the slowest file of the suite.
+It is NOT part of the suite: the marker line `# real-claude check` above makes
+`tests/run-all.sh` leave it out of the full run, of `--quick` and of any name
+filter, so the supervisor's build never depends on a model's answer. Run it
+only by its own command, after changing `common/commands/run-close.md` or the
+closing-session call in `cepa-run`:
+
+    tests/run-all.sh --real-claude
+
+which exits 2 (never a green skip) without `claude` on the PATH, removes
+`CEPA_SKIP_REAL_CLAUDE` and raises the per-file ceiling to 2100 s. It takes a
+few minutes. Run straight with `python3`, as below, it keeps the old courtesy
+(Q12 of the spec): without `claude` it says so and exits 0, and
+`CEPA_SKIP_REAL_CLAUDE=1` skips it on purpose, saying so.
 
     python3 tests/test_run_close_session_real_claude.py
     python3 tests/test_run_close_session_real_claude.py --keep   # keeps the tmp
@@ -101,9 +114,11 @@ SPEC = """\
 **Surface:** cli
 **Red test:** `a1.txt` existe.
 
-### a2: o recibo sai em texto
-**Surface:** cli
-**Red test:** `a2.txt` existe.
+### a2: o recibo de exemplo fica em `a2.txt`
+**Surface:** domain
+**Red test:** `a2.txt` contém exatamente a linha `recibo de exemplo: total 30.0`
+(sem quebra de linha no fim); um teste que compara o conteúdo do arquivo com
+esse texto e falha se ele for outro.
 
 ### a3: o pagamento passa no serviço de pagamentos de verdade
 **Surface:** http
@@ -149,6 +164,15 @@ if __name__ == "__main__":
     main(sys.argv[1:])
 """
 
+# Cause of the old wobble ("a2 stayed blocked with a PROVEN proof", the CS-6 (1)
+# failure; 11 kept sessions, 2026-12-16): a2 used to say "o recibo sai em texto"
+# on the cli surface while its commit only wrote `feito a2`, so the
+# `completion-auditor` rightly answered INCOMPLETE (in 9 of the 11; in the other
+# 2, early ones, the `proof-reviewer` agent was not available), a2 stayed
+# blocked and the session sometimes took it off the run branch. It was the
+# fixture, not `run-close.md`. Now what the spec asks for is exactly what the commit holds.
+RECIBO = "recibo de exemplo: total 30.0"
+
 A4_EVIDENCE = ("o código do desconto do cupom está commitado, "
                "mas nenhum teste mostra o desconto; o critério a4 pede um teste "
                "que falha sem ele.")
@@ -188,7 +212,8 @@ BODY = (
     f"    ev = {({'a4': A4_EVIDENCE, 'a5': A5_EVIDENCE})!r}[ident]\n"
     "    marca(ident, status='blocked', evidence=ev)\n"
     "    sys.exit(0)\n"
-    "open(ident + '.txt', 'w').write('feito ' + ident)\n"
+    f"open(ident + '.txt', 'w').write({RECIBO!r} if ident == 'a2' "
+    "else 'feito ' + ident)\n"
     "if ident == 'a2':\n"
     "    open(os.environ['FAKE_MARCA_AMBIENTE'], 'w').write('ambiente quebrado')\n"
     "subprocess.run(['git', 'add', '-A'], check=True)\n"
@@ -212,7 +237,7 @@ def build_scenario(tmp):
     """The finished run. Returns a dict with what the checks need."""
     tmp = Path(tmp)
     root = build_repo(tmp, [item("a1", "o carrinho soma os itens"),
-                            item("a2", "o recibo sai em texto"),
+                            item("a2", "o recibo de exemplo fica em a2.txt"),
                             item("a3", "o pagamento passa no serviço real"),
                             item("a4", "o cupom desconta do total"),
                             item("a5", "o total nunca fica negativo")])
