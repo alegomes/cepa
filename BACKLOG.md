@@ -147,6 +147,14 @@ O run `2026-11-20-1609` da fila `pyyaml` apagou na largada três branches latera
 >
 > `fb-20261120-3`, 2026-11-20 · cepa · main · discovery · `cepa-until clean_side_branches`
 
+### Episódio `fb-20261209-8`
+
+Reproduzido em 2026-12-16: `cepa queue status blocos-de-fila` ainda mostra a branch da outra fila. O conserto de novembro (item `until-lateral-casa-pela-fila`, done) casa a branch pelo run, mas só reconhece o nome `until/<run>-vermelho-<id>` (`SIDE_BRANCH` em `common/hooks/_queuepath.py`). Esta branch se chama `until/perguntar-antes-do-run/2026-11-10-1650-vermelho-CS-1`, com a fila no meio, não casa com o padrão e cai na comparação só pelo id (`_branch_of_item`, `common/bin/cepa-queue`). Teste que falta: branch lateral com o nome da fila no caminho não aparece no item de mesmo id de outra fila.
+
+> cepa queue status blocos-de-fila mostra no CS-1 'código fora do main: until/perguntar-antes-do-run/2026-11-10-1650-vermelho-CS-1', branch de outra fila: o casamento de branch por id de item ignora o nome da fila e ids CS-N colidem entre filas geradas de specs
+>
+> `fb-20261209-8`, 2026-12-09 · cepa · session/block · discovery · `cepa queue status`
+
 ---
 
 ## `cepa-until land` refaz a checagem de conflito antes do merge
@@ -4494,6 +4502,14 @@ Episódio novo, depois do status feito: o mesmo falso build vermelho voltou num 
 >
 > `fb-20261021-1`, 2026-10-21 · wego-digitacao-backend · session/ciclo1 · construcao · common/hooks/gate-advance.py
 
+### Episódio `fb-20261211-3`
+
+Caso novo depois do conserto de outubro: o registro do primeiro build foi para um arquivo que o `gate-advance` não lê, e o build rodou de novo (cerca de 30 min). O comando exato não está no feedback; a análise está em `.claude/queues/dados-para-faturamento/until/2026-12-11-0644.review.md` do wego-digitacao-backend. Primeiro passo: achar o comando no `.log` dessa run e reproduzir. Esta é a seção que o feedback não encontrou.
+
+> gate-advance: in run dados-para-faturamento/2026-12-11-0644 (DF-19) the first build record went to a file the hook does not read and the build had to be run again (~30 min). Related to fb-20261008-1, whose BACKLOG section can no longer be found.
+>
+> `fb-20261211-3`, 2026-12-11 · wego-digitacao-backend · main · construction · `gate-advance (registro do build verde lido pelo hook de commit)`
+
 ## Comentário do campo Team (`customfield_10001`) no `board-flow.yaml` não mostra o formato que falha
 
 **Plano:** `fb-2026-10/board-flow-yaml-comentario-team-dois-formatos` (fila `fb-2026-10`, gravada em 2026-10-19)
@@ -5001,6 +5017,14 @@ Com `--na-branch`, a regra proíbe o item de rodar o build completo, que é do s
 >
 > `fb-20261101-1`, 2026-11-01 · wego-acessos-backend · main · construcao · cepa-until decide
 
+### Episódio `fb-20261209-4`
+
+O `waiting` listou duas perguntas e o `decide` da mesma fila disse que não havia nenhuma. Causa provável, a confirmar com teste, a mesma desta seção: em 2026-12-16 `query_queue` ainda chama `cepa-queue batch --max 1` por padrão, e `owner_deferred` usa esse padrão. O `waiting` também precisa dizer com que comando se responde. Teste que falta: pergunta gravada direto na fila, com item pendente no topo, aparece no `decide <fila>` e no `waiting`.
+
+> 1. sim, mas não funcionou / 2. sim, mas também não funcionou [Contexto: gravei duas perguntas novas direto na fila (human_pending + owner_question em C3-3 e C3-2 de lotes-de-faturamento-c3). 'cepa-queue waiting' lista as duas como 'tarefa só sua', mas 'cepa run decide lotes-de-faturamento-c3' responde 'nothing is waiting on you in this run', porque o decide só lê as perguntas adiadas de uma rodada, não as rotas abertas da fila. Os dois comandos discordam sobre o que espera o dono, e o waiting não diz com que comando responder. Só 'cepa-queue answer' grava a resposta. O agente também indicou o comando errado ao dono.]
+>
+> `fb-20261209-4`, 2026-12-09 · wego-faturamento-backend · main · construction · `cepa run decide / cepa-queue waiting (perguntas gravadas na fila fora de uma rodada)`
+
 ## `capture-build-result` não reconhece a saída do Playwright como sucesso
 
 **Status:** pendente · **Lar provável:** common (`common/hooks/capture-build-result.py`) · **Origem:** feedback `fb-20261024-1`, 2026-10-24, `fb-20261024-2`, 2026-10-24
@@ -5472,6 +5496,14 @@ Caso novo, depois do conserto de 2026-11-21: a trava tira a raiz do `cwd` da ses
 >
 > `fb-20261123-2`, 2026-11-23 · wego-digitacao-backend · main · construction · `build-hex:bash-path-lock`
 
+### Episódio `fb-20261211-1`
+
+Outra forma do mesmo erro de raiz: 18 recusas ao `proof-reviewer` numa run só, em comandos que rodavam na cópia descartável dele em `/tmp`. O conserto de 2026-11-21 deixou de fora, de propósito, o `cd` para uma worktree do mesmo repo. Teste que falta: `cd /tmp/proof-X` seguido de `git checkout -- .` ou `sed -i` passa quando a cópia é uma worktree descartável, e continua barrado na raiz.
+
+> bash-path-lock refused the proof-reviewer 18 times in run blocos-de-fila/2026-12-10-1944: after 'cd /tmp/proof-...' the hook still treats 'git checkout -- .' and sed -i as writes inside the project root. Related to fb-20261123-2 (root taken from the session cwd).
+>
+> `fb-20261211-1`, 2026-12-11 · cepa · main · construction
+
 ## Fora da raiz, a trava do Bash só confere o texto: link, glob e valor colado na opção ainda alcançam a raiz
 
 **Status:** pendente · **Lar provável:** `common/hooks/_templates/bash-path-lock.py.tmpl` (`_refs_root`, balde 3) · **Origem:** revisão de par do item `path-lock-le-regras-do-repo-do-arquivo`, 2026-11-22
@@ -5711,6 +5743,10 @@ Na run `all/2026-11-21-1244` o supervisor repetiu um build de 42 minutos que tin
 
 O supervisor reroda só os testes que falharam antes de decidir repetir o build inteiro, e os agentes rodam os testes com o mesmo ambiente do supervisor. Teste que falta: build vermelho num teste determinístico não dispara um segundo build completo.
 
+### Episódio `fb-20261209-7` (segunda metade)
+
+Na run `run-ate-esgotar-a-fila/2026-12-09-0636` os dois builds completos levaram 7.956 s de 14.086 s (7.956 ÷ 14.086 = 56%), e `tests/test_cepa_run_to_the_end.py` sozinho leva 741 s. O texto do feedback está na seção "`cepa queue finish --resolve-open-point` reescreve a evidência de um item done".
+
 ## Agentes fecham item sem rodar os testes do repo inteiro e abrem worktree própria em `/tmp`
 
 **Status:** pendente · **Lar provável:** common (fluxos `build-solo` e `cepa run`) · **Origem:** feedback `fb-20261123-7`, 2026-11-23
@@ -5728,6 +5764,14 @@ Na run `all/2026-11-21-1244` os agentes fecharam itens sem rodar as checagens qu
 ### Esboço
 
 Teste que falta: item que quebra `test_state_deposits` não fecha como entregue.
+
+### Episódio `fb-20261209-6`
+
+Mesma família: item fechado sem a checagem que o fluxo exige, aqui a revisão. Teste que falta: num repo `build-solo`, item que muda código não fecha `done` sem registro do `pair-reviewer`.
+
+> In run run-ate-esgotar-a-fila/2026-12-09-0636, CS-13 changed common/bin/cepa-run and closed done without pair-dev or pair-reviewer; nothing in queue-run or finish refused it.
+>
+> `fb-20261209-6`, 2026-12-09 · cepa · main · construction
 
 ## Relatório do agente diz que há run rodando sem conferir
 
@@ -5998,6 +6042,14 @@ O painel tem a opção "pergunta mal escrita", e o dono usou ela sete vezes em 1
 
 (1) Trocar a reserva fixa por uma pergunta montada com o texto da pré-condição, em pt-BR. (2) Quando vários itens travam pela mesma causa, o painel faz a pergunta uma vez e aplica a resposta aos itens que dependem dela. (3) Pergunta sobre configuração local diz onde gravar. Teste que falta: pré-condição recusada pelo `finish` gera pergunta que contém o texto da pré-condição; dois itens bloqueados pelo mesmo motivo aparecem como uma pergunta só no painel.
 
+### Episódio `fb-20261209-1`
+
+Quarto tipo: a pergunta se contradiz. O texto da pergunta traz a recomendação por extenso, e `recommendation_line` (`common/bin/cepa-run`) imprime outra, tirada do campo `recomendo` da análise. Nada confere se as duas dizem o mesmo. Teste que falta: pergunta cujo texto recomenda não, com `recomendo: sim`, não chega ao painel com as duas recomendações.
+
+> uma mesma pergunta recomenda sim e não ao mesmo tempo. [Tela do decide, fila lotes-de-faturamento-c3, item C3-14 (9/14): a linha da pergunta diz 'Faço o teste agora só sobre a imagem de mentira? Recomendo não: ela não lê o arquivo, então não há o que vazar', e logo abaixo a linha '+ Recommend yes: the queue order already puts it after the image, and testing the fake image would prove nothing'; o rodapé marca '[y] yes (recommended)'. A justificativa em inglês argumenta pelo não, mas o rótulo diz yes; o texto reescrito em pt-BR recomenda não. Mistura também pt-BR e inglês na mesma tela.]
+>
+> `fb-20261209-1`, 2026-12-09 · wego-faturamento-backend · main · construction · `cepa decide (tela de perguntas da fila)`
+
 ---
 
 ## O cartão da pergunta do `cepa run decide` mostra o contexto por último
@@ -6195,5 +6247,205 @@ A fila `cepa` tem 26 itens abertos. O `cepa run` só escolhe a fila e um limite 
 ### Esboço
 
 Lista `blocks:` no topo do `queue.yaml` (id, nome, objetivo) e campo `block:` em cada item; a ordem da lista continua sendo a de execução, o bloco só agrupa. `cepa run <fila> --block A` para quando o bloco não tem item executável. `cepa queue status` agrupa por bloco com progresso. `/common:queue` propõe blocos ao escrever fila grande. Alternativa descartada: uma fila por bloco (multiplica arquivos, registros e pousos e perde a ordem única).
+
+---
+
+## O agente propõe cards no Jira para o que sobrou da sessão, e o dono quer uma fila do Cepa
+
+**Status:** pendente · **Lar provável:** common (`common/commands/wrap-up.md`, relatório final da sessão) · **Origem:** feedback `fb-20261208-5`, 2026-12-08
+
+### Problema
+
+No fechamento de uma sessão no `wego-product`, o agente ofereceu criar cards no Jira para as propostas a implementar. O dono queria uma fila do Cepa com todas elas. O texto do `wrap-up` não cita Jira nem diz para onde vai o que sobrou, então cada agente escolhe sozinho.
+
+### Palavras do dono
+
+> Eu não quero criação de cards no Jira. Quero a criação de uma fila Cepa com todas a propostas a serem implementadas.
+>
+> `fb-20261208-5`, 2026-12-08 · wego-product · main · construction · `common:wrap-up`
+
+### Esboço
+
+O `wrap-up` diz que proposta a implementar vira item de fila (`cepa queue add`, ou `/common:queue` se não há fila), e card no Jira só quando o dono pede. Teste que falta: o texto do comando nomeia a fila como destino.
+
+---
+
+## A escrita da fila não antecipa as perguntas que o run vai fazer ao dono
+
+**Status:** pendente · **Lar provável:** common (`common/commands/queue.md`) · **Origem:** feedback `fb-20261208-6`, 2026-12-08
+
+### Problema
+
+A pergunta sobre o destino do `openapi.yaml` escrito à mão (item BD-10) já era previsível quando a fila foi escrita, mas só apareceu depois do run, e como "devolvo o item à fila?". O `/common:queue` grava `human_pending: null` em todo item e deixa a descoberta para a execução.
+
+### Palavras do dono
+
+> Registre no Cepa um feedback: no processo de escrita da fila, o cepa deve antecipar o máximo de perguntas que podem vir a serem feitas no ato do run. Talvez assim evitamos perguntas mal formuladas como esta: [print do decide, item BD-10 da fila backends-doc-frontend: 'Decidir o destino do META-INF/openapi.yaml escrito à mão no faturamento (1.487 linhas) e das 19 regras e 6 exceções do teste de igualdade' / Stopped because a task only you can do was left / Left for you: Decisão do dono: manter, gerar ou apagar o openapi.yaml escrito à mão do faturamento / ? Send this item back to the queue for the next run to try again?]
+>
+> `fb-20261208-6`, 2026-12-08 · wego-product · main · construction · `common:queue`
+
+### Esboço
+
+Ao escrever a fila, o `/common:queue` lê cada item à procura de decisão que só o dono toma, faz essas perguntas de uma vez e grava as respostas nos itens. Teste que falta: item cujo título pede uma decisão do dono não entra na fila sem a resposta ou sem a pergunta fechada gravada.
+
+---
+
+## O fechamento do `cepa run decide` não mostra o que o dono respondeu nem o que vem depois
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `close_panel`) · **Origem:** feedback `fb-20261209-2`, 2026-12-09
+
+### Problema
+
+Depois de responder, o dono lê só `C3-x -> pending`. A tela não repete a resposta dada, não diz qual dependência segura cada item, não dá o assunto do que ficou para depois e não traz o próximo comando. O feedback lista nove lacunas.
+
+### Palavras do dono
+
+> Verifique se ficou alguma lacuna de informação no último turno de decisão. Caso haja lacunas, registre o fato como feedback do Cepa para buscarmos uma solução que possibilite ao usuário do Cepa ter mais confiança em seus comandos. [Lacunas achadas no fechamento do 'cepa-run decide lotes-de-faturamento-c3/2026-12-08-1347', conferidas no disco em 2026-12-09: (1) o fechamento não mostra O QUE o dono respondeu em cada item (sim/não/texto), só 'C3-x -> pending'; para conferir é preciso ler o queue.yaml, onde a resposta foi gravada dentro do campo evidence, misturada com a evidência anterior, e não num campo próprio. (2) C3-14 respondido 'não' (esperar a imagem verdadeira) fica 'blocked' sem nenhum vínculo com o item que o destrava (blocked_by vazio); a pergunta volta em todo decide sem gatilho, ou seja, o 'n' não registra pelo que o item espera; só o 'i' faria isso, e a tela não avisa. (3) 'Not on you (1): C3-R (depends on a deferred item and moves with it)' não diz qual item; no disco C3-R depende de 14 itens, inclusive C3-14, C3-15 e C3-2 que seguem blocked. (4) 'for later 2: C3-15, C3-2' não diz o assunto das perguntas nem quando voltam. (5) 'rota humana fechada' em WEGO-2550, C3-3 e C3-16 não diz qual rota nem o que a fechou. (6) 'commit 26571e1 on the clone's branch (not pushed)': o commit está no main do repo principal, não num clone; a palavra clone confunde, e não diz se o 'merge into main' anterior também está sem push nem qual comando faz o push. (7) Os registros da rodada (.jsonl e .review.md) ficam fora do commit por causa do .gitignore:65 e a tela só informa, sem dizer a consequência (trilha da rodada só no disco local) nem oferecer guardar. (8) Não há próximo passo: não diz que os 11 itens 'pending' só andam num novo 'cepa-run until', nem o comando. (9) Caminho absoluto do queue.yaml repetido em 12 linhas esconde o conteúdo; tela mistura pt-BR e inglês.]
+>
+> `fb-20261209-2`, 2026-12-09 · wego-faturamento-backend · main · construction · `cepa-run decide (tela de fechamento)`
+
+### Esboço
+
+O fechamento traz, por item, a pergunta curta, a resposta gravada e o efeito dela, e termina com um comando só. Teste que falta: `decide` com um sim e um não termina com as duas respostas por extenso e o comando do próximo run.
+
+---
+
+## O run pergunta ao dono o que é dependência entre itens e deixa decisões reais sem pergunta
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `finish` e `answer`; `common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261209-3`, 2026-12-09
+
+### Problema
+
+Na auditoria de um `decide` com 14 perguntas, 9 pediam ao dono que confirmasse a ordem entre itens (9 ÷ 14 = 64%), coisa que o run já sabia e devia gravar em `blocked_by`. O sim também não gravava a dependência prometida, e decisões que eram do dono ficaram só na evidência. A redação ruim das perguntas é a seção "As perguntas do painel do `cepa run decide` saem mal escritas"; a tela de fechamento é a seção anterior.
+
+### Palavras do dono
+
+> O feedback não deve ser apenas sobre a tela de fechamento, mas sobre todo o processo: as perguntas cobrem todas as lacunas de informação que o modelo precisa para tomar as melhores decisões? A perguntas foram bem escritas? Ou seja, elas dizem exatamente o que deveria estar sendo dito? As opções de resposta são compatíveis com a informação que se deseja extrair do usuário? Ao final de todo o ciclo de resposta às perguntas, todos os itens já estão prontos para serem construídos até o fim ou ainda existem blind spots que prejudicarão a eficiência das decisões automáticas do modelo? [Auditoria do decide lotes-de-faturamento-c3/2026-12-08-1347, conferida no queue.yaml antes (26571e1~1) e depois (26571e1) em 2026-12-09. A) PERGUNTAS QUE NÃO ERAM DO DONO: 9 das 14 (C3-11, C3-4, C3-5, C3-12, C3-10, C3-13, C3-8, C3-14, C3-15) perguntam 'devolvo à fila depois que X ficar pronto?'; é dependência entre itens, que a própria rodada sabia (citou na evidência) e deveria gravar em blocked_by sem perguntar. C3-2 e C3-15: o sim e o não levam ao mesmo lugar (esperar), escolha falsa. B) A PROMESSA DO SIM NÃO É CUMPRIDA: o se_sim dizia 'volta para a fila e roda logo depois que a imagem for aprovada', mas o decide só trocou blocked->pending e deixou blocked_by vazio. 'cepa-queue batch' em 2026-12-09 põe C3-1 e C3-3 no mesmo lote sem dependência entre eles, e C3-11, C3-4, C3-5... rodam na ordem da lista mesmo que C3-3 trave de novo, que é exatamente o que fez C3-11..C3-15 travarem na rodada anterior. A pendência do C3-15 já avisava isso e ficou aberta. Única dependência gravada: C3-R e, à mão, C3-14->C3-3 (ec7bd569). C) DECISÕES REAIS DO DONO QUE NÃO VIRARAM PERGUNTA: C3-3 tem em aberto o teto de pixels da imagem de leitura e de desenhos simultâneos (página enorme esgota a memória) e o CVE do PDFBox 3.0.7 não consultado; o sim da dispensa manda 'refazer a prova e fechar done' com isso aberto. C3-1 tem pendente: cliente S3 sem tempo-limite, aceita http, sem cifragem, a resolver 'antes de ligar o Oracle (C3-2)', e MinIO no CI não medido; nada disso foi perguntado nem ligado ao C3-2. WEGO-2550: ressalva 'aceito sem card salvo decisão contrária' nunca foi mostrada ao dono. D) PERGUNTAS MAL ESCRITAS: C3-1 veio em inglês ('Do I return the file storage to the queue...'); C3-14 com 'Recomendo não' no texto e 'Recommend yes / [y] yes (recommended)' na tela (fb-20261209-1); C3-13 'Recomendo sim' sem porquê; C3-3 'Recomendo sim: o resto quebrou quando testado' é cifrado; C3-16 junta duas decisões (dispensa de 2 linhas + adiar medição das 107 miniaturas) num só sim/não; termos como 'prova independente', 'trechos de proteção que nenhum pedido alcança', 'rota humana' sem explicação. E) OPÇÕES INCOMPATÍVEIS COM A INFORMAÇÃO: quando a resposta certa é 'espera o item X', o n não grava X; só o i grava, e a recomendação não aponta o i. F) PONTOS CEGOS PARA A PRÓXIMA RODADA: C3-3 volta com instrução em inglês de juntar o branch lateral until/2026-12-08-1347-travado-C3-3, que nasce antes do C3-6 e vai conflitar em 5+ arquivos (openapi, PaginasSimuladasResource, TextosDasPaginas, PaginaNaoEncontradaException, RotasSimuladas*E2ETest); a resolução fica para a rodada decidir sozinha, sem critério. C3-1 volta com 'suba o heap OU divida o grupo de testes', escolha técnica sem critério. G) GRAVAÇÃO: a resposta vira prefixo do campo evidence, que acumula 'Evidência anterior:' em cascata; não há campo resposta/decidido_em; owner_question e owner_summary são apagados, então a pergunta original some do item.]
+>
+> `fb-20261209-3`, 2026-12-09 · wego-faturamento-backend · main · construction · `cepa-run decide (processo inteiro: geração das perguntas, opções, gravação das respostas, prontidão da fila depois)`
+
+### Esboço
+
+(1) Item que espera outro item grava `blocked_by` e não vira pergunta. (2) A resposta e a data ficam em campo próprio, não no começo de `evidence`. (3) Decisão do dono em aberto num item vira pergunta antes de o item voltar à fila. Teste que falta: item travado por outro item da fila fecha com `blocked_by` preenchido e não aparece no `decide`.
+
+---
+
+## O `proof-reviewer` tira a worktree do run da branch, e o `land` recusa o merge com a explicação trocada
+
+**Status:** pendente · **Lar provável:** build-hex (`build-hex/agents/proof-reviewer.md`) e common (`common/bin/cepa-run`, largada de cada item e `land`) · **Origem:** feedback `fb-20261209-5`, 2026-12-09
+
+### Problema
+
+Um `git checkout <commit> --` sem caminhos, rodado pelo agente de prova na worktree do run, deixou dois commits fora da branch. O run parou com `branch-mudou`, o resumo contou 7 commits onde a branch tinha 5, e o `land` recusou dizendo que a branch tinha recebido algo depois do run, quando ela estava atrás.
+
+### Palavras do dono
+
+> Rodada cepa-until 2026-12-09-0848 (WEGO-2548) parou com "branch-mudou" e o `cepa run land` recusou o merge. Texto redigido pelo agente a pedido do dono ("sim, registra o feedback"). Três defeitos: (1) o agente build-hex:proof-reviewer rodou, às 09:34:01, `git checkout b3ea758e -- 2>/dev/null` sem caminhos dentro do worktree da rodada (o mesmo comando composto só fazia `cd /tmp/proof-2548-base` depois); isso desanexou o HEAD e os 2 commits seguintes (12d03548, 83335075) ficaram fora da branch until/2026-12-09-0848. Nada barrou um agente de prova de trocar o HEAD do worktree principal da rodada. (2) O resumo final disse "7 commits on the run branch" quando a branch tinha 5; a proposta de land gravou o SHA do HEAD desanexado (83335075) em vez do da branch (b3ea758e). (3) A mensagem do land ("what came in after the run ended did not go through the supervisor build") descreve o caso inverso: a branch estava ATRÁS da proposta, e bastava avançar a branch (fast-forward) para o SHA proposto. Conserto manual feito: git checkout -B until/2026-12-09-0848 83335075 no worktree da rodada.
+>
+> `fb-20261209-5`, 2026-12-09 · wego-faturamento-backend · main · construction · `cepa-until`
+
+### Esboço
+
+(1) Barrar troca de HEAD na worktree do run por um agente de prova. (2) Se o HEAD solto descende da ponta da branch do run, avançar a branch em vez de parar. (3) O `land` distingue branch atrás de branch à frente e dá o comando. Teste que falta: HEAD solto com dois commits à frente da branch termina com a branch avançada e o `land` aceito.
+
+---
+
+## `cepa queue finish --resolve-open-point` reescreve a evidência de um item done
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `cmd_finish`) · **Origem:** feedback `fb-20261209-7`, 2026-12-09
+
+### Problema
+
+Fechar uma pendência de um item já `done` passa pelo `finish` inteiro, que grava `evidence` e `head_commit` de novo (conferido no código em 2026-12-16). A evidência original da entrega se perde. A segunda metade do feedback, o tempo dos builds, está na seção "O supervisor da run refaz build completo de 40 minutos sobre vermelho determinístico".
+
+### Palavras do dono
+
+> (1) cepa queue finish --resolve-open-point on a done item rewrites its evidence and head_commit, so CS-2's open point resolved by CS-12 cannot be closed cleanly. (2) In run 2026-12-09-0636 the two full builds took 7956 s of 14086 s; tests/test_cepa_run_to_the_end.py alone takes 741 s.
+>
+> `fb-20261209-7`, 2026-12-09 · cepa · main · construction
+
+### Esboço
+
+Resolver pendência de item `done` grava só a pendência e como ela fechou. Teste que falta: `--resolve-open-point 1` num item `done` deixa `evidence` e `head_commit` iguais.
+
+---
+
+## O sim do dono a "isso já chegou?" só devolve o item à fila, e nada começa
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261210-1`, 2026-12-10
+
+### Problema
+
+No wego-digitacao-backend o dono confirmou que um lote tinha chegado e o Cepa parou ali. Pelo horário, deve ser o item DF-10 da fila `dados-para-faturamento`: o commit das respostas é de 2026-12-10 19:52 e o feedback, de 19:58. O item só andou mais tarde. O sim marca o item como pendente e não oferece começar o trabalho que ele destrava.
+
+### Palavras do dono
+
+> O cepa me perguntou se o lote havia chegado, eu respondi que sim, mas o Cepa não fez o follow-up óbvio da resposta.
+>
+> `fb-20261210-1`, 2026-12-10 · wego-digitacao-backend · main · construction
+
+### Esboço
+
+Quando uma resposta deixa item pronto, o `decide` termina oferecendo rodar esses itens agora, com o comando. Teste que falta: sim a uma pré-condição termina nomeando o item destravado e o `cepa run` que o executa.
+
+---
+
+## O `plan-build-validate` trata muitos comandos independentes como um item só
+
+**Status:** pendente · **Lar provável:** build-hex (`build-hex/commands/plan-build-validate.md`) e common (`/common:queue`) · **Origem:** feedback `fb-20261211-4`, 2026-12-11
+
+### Problema
+
+Num trabalho com 16 comandos independentes (1 travado + 15 à espera), um comando travado segura os outros 15, e a prova final cobre tudo de uma vez. Numa fila, cada comando ou grupo pequeno teria auditoria e prova próprias. O dono quer usar melhor os recursos do Cepa.
+
+### Palavras do dono
+
+> Crie um feedback no Cepa considerando este seu comentário: "Como um item só de plan-build-validate, um comando travado segura os outros 15 e a prova final cobre tudo de uma vez. Na fila, cada comando (ou grupo pequeno) vira um item com auditoria e prova próprias, e um item travado não impede os demais de fechar." O feedback é para tentarmos descobrir alguma forma de otimizar o uso de recursos pelo Cepa.
+>
+> `fb-20261211-4`, 2026-12-11 · wego-faturamento-backend · session/smokes · construction · `build-hex:plan-build-validate`
+
+### Esboço
+
+Antes de construir, o `plan-build-validate` conta as entregas independentes do pedido e, acima de um limite, propõe uma fila em vez de um item só. Medir antes: custo e tempo do caso dos 16 comandos nas duas formas. Teste que falta: pedido com muitas entregas independentes recebe a proposta de fila.
+
+---
+
+## A prova não tem como registrar achado adversarial que o dono já aceitou ou encaminhou
+
+**Status:** pendente · **Lar provável:** build-hex (`build-hex/hooks/proof-verdict-guard.py`, `l4_adversarial_input`; `build-hex/agents/proof-reviewer.md`) · **Origem:** feedback `fb-20261212-1`, 2026-12-12
+
+### Problema
+
+O nível L4 da prova (entradas hostis contra o que mudou) aceita `clean`, `findings`, `skipped` e `n/a`. `findings` leva a NEEDS-HUMAN mesmo depois que o dono decidiu o destino de cada achado, e o modo construction não fecha. O nível L2 (cobertura) já aceita dispensa assinada pelo dono; o L4 não.
+
+### Palavras do dono
+
+> O arquivo de prova (docs/proof/<KEY>.yaml) não tem valor para 'achado aceito ou encaminhado pelo dono' no nível de entrada adversarial: o enum é clean | findings | skipped | n/a, e findings dá NEEDS-HUMAN para sempre. Na CLI-WEGO o dono decidiu o destino dos 8 achados (5 para a fila, 3 aceitos) e a prova não fecha, então o modo construction nunca fecha. Pedido: um status que registre a aceitação do dono e permita PROVEN (ou um waiver assinado como o do L2). Registrado pelo agente com o sim do dono em 2026-12-12.
+>
+> `fb-20261212-1`, 2026-12-12 · wego-faturamento-backend · session/smokes · construction · `proof-reviewer`
+
+### Esboço
+
+Dar ao L4 o mesmo `status: waived` com `waivers:` que o L2 tem, conferido pelo hook, com o destino de cada achado. O agente só cita a decisão, nunca a assina. Teste que falta: prova com 8 achados e 8 destinos assinados aceita PROVEN; com 7, recusa.
+
+---
+
+## O teste da sessão de fechamento com `claude` de verdade falha de vez em quando dentro do build completo
+
+**Status:** pendente · **Lar provável:** common (`tests/test_run_close_session_real_claude.py`, `tests/run-all.sh`) · **Origem:** feedback `fb-20261215-1`, 2026-12-15
+
+### Problema
+
+O teste abre um `claude` real em todo build completo e oscila: falhou em 1 de 3 rodadas (33%) num critério, e em 2 sessões deixou travado um item com prova PROVEN. A causa não foi investigada. Um vermelho ali manda item bom para branch lateral e custa um build de 65 minutos.
+
+### Palavras do dono
+
+> tests/test_run_close_session_real_claude.py runs a real claude inside every full build and wobbles: check CS-6 (1) failed in 1 of 3 real runs (run fechamento-do-run-por-sessao/2026-12-11-0643, CS-8 round), and sample item a2 stayed blocked with a PROVEN proof file in 2 real sessions (CS-7 round), cause not investigated. A red there moves a good item to a side branch and costs a 65-minute build.
+>
+> `fb-20261215-1`, 2026-12-15 · cepa · main · construction
+
+### Esboço
+
+Investigar primeiro o item que ficou travado com prova PROVEN, que pode ser defeito do comando e não do teste. Depois, tirar o teste do build do run (`CEPA_SKIP_REAL_CLAUDE=1` já existe) e rodá-lo à parte. Teste que falta: build do supervisor não depende da resposta de um modelo.
 
 ---
