@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Every command, agent and skill the repo publishes has a header Claude Code reads,
 and every `plugin:name` it cites exists.
 

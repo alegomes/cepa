@@ -1,0 +1,2 @@
+# The repo-wide checks plus the tests of what changed run before `cepa-queue finish --status done`.
+tests/run-all.sh --quick

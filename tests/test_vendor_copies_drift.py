@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Drift detector for the vendored PyYAML copies (CS-5 of queue `pyyaml`,
 docs/spec/cepa-roda-sem-pyyaml-instalado.md).
 

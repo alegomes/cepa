@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """CS-6 of docs/spec/reforma-de-nomes-dos-comandos.md: every environment variable
 Cepa owns has the `CEPA_` prefix and an English name, and the old one is still read.
 

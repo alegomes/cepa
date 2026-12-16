@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """The description of the common plugin in the marketplace cites every common command.
 
 No third-party dependency — run with `python3 tests/test_marketplace_common_description.py`.

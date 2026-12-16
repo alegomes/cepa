@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Every command that exists is in docs/commands.md.
 
 No third-party dependency — run with `python3 tests/test_commands_catalog.py`.

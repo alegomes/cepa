@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """The suite does not write to the telemetry ledger of whoever runs it.
 
 The defect (2026-08-26): the hooks record events in ~/.claude/cepa-telemetry/ and

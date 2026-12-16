@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """The plugin list humans see is derived from marketplace.json, not hardcoded.
 
 The pain: the installer's final summary hardcoded 11 plugins and docs/getting-started.md

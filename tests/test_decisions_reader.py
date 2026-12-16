@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """CS-2 of docs/spec/tres-portas-spec-epic.md (item 6 of O2', base of item 3):
 the reader of the "Decided without asking" section lives in a shared module,
 `common/hooks/_decisions.py`, which the spec-readiness-gate hook imports and

@@ -4,6 +4,8 @@
 #
 #     tests/run-all.sh              # tudo
 #     tests/run-all.sh drift proof  # só os arquivos cujo nome casa um dos termos
+#     tests/run-all.sh --quick      # só os arquivos marcados `# repo-wide check`
+#     tests/run-all.sh --quick x y  # os marcados, mais os que casam x ou y
 #     PYTHON=python3.12 tests/run-all.sh
 #
 # ## Por que este arquivo existe
@@ -39,6 +41,18 @@
 # falha marcada [TIMEOUT] no resumo, e a suíte segue para o próximo. O teto é
 # aplicado por tests/_run_with_timeout.py porque o macOS não tem `timeout` GNU.
 #
+# ## Por que existe o --quick
+#
+# Num run sem dono, agentes fechavam item sem rodar os testes que olham o repo
+# inteiro (test_state_deposits, test_guiding_thread, test_isolated_telemetry...)
+# e a suíte completa do supervisor (62 a 87 min) voltava vermelha e era refeita.
+# `--quick` roda os arquivos que trazem, no começo de uma linha, o marcador
+# `# repo-wide check` (testes que leem o repo real como um todo: uma edição em
+# qualquer lugar pode derrubá-los, e cada um leva segundos), mais os arquivos
+# que casam os termos. Nenhum arquivo marcado é erro, nunca verde. O repo
+# declara esse comando em `.claude/quick-check`; `cepa-queue finish --status
+# done` o roda antes de fechar o item.
+#
 # ## Por que cada linha diz quanto o arquivo levou
 #
 # No run reforma-de-nomes/2026-11-25-2108 a suíte comeu 393 de 495 min e nada
@@ -70,9 +84,53 @@ export CEPA_TELEMETRY_DIR="${CEPA_TELEMETRY_DIR:-${TMPDIR:-/tmp}/cepa-telemetry-
 # 2026-11-17-1431, em test_cepa_plan_answer_waiver e test_cepa_until_decide.
 unset COLUMNS LINES
 
+# ── variáveis de sessão de agente não entram na suíte ─────────────────────
+# O build do supervisor (cepa-run, run_verify) não tem nenhuma destas; a sessão
+# de um agente tem todas. Um teste que roda sob CEPA_RUN ou CLAUDECODE vê hooks e
+# CLIs se comportando como "dentro de um run", e o resultado do agente deixa de
+# ser igual ao do supervisor. Autenticação e configuração (CLAUDE_CODE_OAUTH_TOKEN,
+# CLAUDE_CONFIG_DIR, ANTHROPIC_*) ficam: tirá-las quebraria o que chama o claude.
+unset CEPA_RUN CEPA_UNTIL_RUN CEPA_AUTONOMOUS_RUN_ID CLAUDE_AUTONOMOUS_RUN_ID \
+      CLAUDECODE CLAUDE_PROJECT_DIR CLAUDE_SESSION_ID CLAUDE_EFFORT CLAUDE_PID \
+      CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_CHILD_NOTES_DIR \
+      CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH CLAUDE_CODE_MESSAGING_SOCKET \
+      CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED \
+      CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS \
+      CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
+
 # ── seleção ───────────────────────────────────────────────────────────────
 todos=(tests/test_*.py)
-if [ "$#" -gt 0 ]; then
+MARCADOR='^# repo-wide check'
+rapido=0
+if [ "${1:-}" = "--quick" ]; then rapido=1 ; shift ; fi
+
+if [ "$rapido" -eq 1 ]; then
+  marcados=()
+  for t in "${todos[@]}"; do
+    grep -qE "$MARCADOR" "$t" && marcados+=("$t")
+  done
+  if [ "${#marcados[@]}" -eq 0 ]; then
+    echo "ERRO: --quick não achou arquivo nenhum com a linha '# repo-wide check' em tests/."
+    echo "  Sem arquivo marcado não há o que rodar, e verde por ausência é pior que vermelho."
+    exit 2
+  fi
+  for termo in "$@"; do
+    achou=0
+    for t in "${todos[@]}"; do
+      case "$t" in *"$termo"*) achou=1; break ;; esac
+    done
+    [ "$achou" -eq 0 ] && { echo "nenhum teste casa: $termo"; exit 2; }
+  done
+  selecionados=()
+  for t in "${todos[@]}"; do
+    if grep -qE "$MARCADOR" "$t"; then selecionados+=("$t"); continue; fi
+    for termo in "$@"; do
+      case "$t" in *"$termo"*) selecionados+=("$t"); break ;; esac
+    done
+  done
+  todos=("${selecionados[@]}")
+  echo "quick: ${#marcados[@]} marcado(s)${*:+ + termos: $*} → ${#todos[@]} arquivo(s)"
+elif [ "$#" -gt 0 ]; then
   selecionados=()
   for t in "${todos[@]}"; do
     for termo in "$@"; do

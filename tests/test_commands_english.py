@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Every plugin command is in English — outside what is contract.
 
 No third-party dependency — run with `python3 tests/test_commands_english.py`.

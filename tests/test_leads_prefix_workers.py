@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """The build-hex leads call the workers with the plugin prefix (`<plugin>:<name>`).
 
 No external dependency — run with `python3 tests/test_leads_prefix_workers.py`.
