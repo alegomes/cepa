@@ -669,8 +669,21 @@ def test_queue_run_command_doc_carries_block():
     batch = [l for l in doc.splitlines() if "cepa-queue batch <nome> --max N" in l]
     check("a linha `cepa-queue batch <nome> --max N` leva --block",
           len(batch) == 1 and "--block" in batch[0], str(batch))
-    check("a tabela de paradas tem a linha end-of-block",
-          any(l.startswith("| `end-of-block` |") for l in doc.splitlines()))
+    # The item's session follows this text word for word, so a dropped
+    # sentence must be a deliberate change: pin the whole bullet and the row.
+    expected_bullet = (
+        "- `--block <id>[,<id>]` \u2014 passed by `cepa run <queue> --block`. "
+        "Only the items of those blocks (`blocks:` of `queue.yaml`) are "
+        "candidates, and you never take an item from outside them, even when "
+        "the blocks have nothing runnable (the batch is then empty and stops "
+        "with `end-of-block`). Ids are separated by a comma. A quoted value is "
+        "one value (`'B 1'` is the block `B 1`, not `B`): pass it on to "
+        "`cepa-queue batch` quoted as it came."
+    )
+    expected_row = (
+        "| `end-of-block` | with `--block`: no runnable item left in those "
+        "blocks. Say so; do not take an item from outside them. |"
+    )
     bullet = []
     for l in doc.splitlines():
         if bullet and not l.strip():
@@ -679,14 +692,12 @@ def test_queue_run_command_doc_carries_block():
             bullet.append(l)
     text = " ".join(" ".join(bullet).split())
     check("o bullet do --block existe no queue-run.md", bool(bullet))
-    check("o bullet diz que a sessão nunca pega item de fora dos blocos",
-          "you never take an item from outside them" in text, text)
-    check("o bullet diz que o lote para com end-of-block",
-          "stops with `end-of-block`" in text, text)
-    check("o bullet diz que valor entre aspas é um valor só",
-          "A quoted value is one value" in text, text)
-    check("o bullet manda repassar ao `cepa-queue batch` entre aspas, como veio",
-          "to `cepa-queue batch` quoted as it came" in text, text)
+    check("o bullet do --block tem o texto completo esperado",
+          text == expected_bullet, text)
+    rows = [" ".join(l.split()) for l in doc.splitlines()
+            if l.startswith("| `end-of-block` |")]
+    check("a linha end-of-block da tabela de paradas tem o texto completo",
+          rows == [expected_row], str(rows))
 
 
 if __name__ == "__main__":
