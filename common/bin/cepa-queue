@@ -4139,6 +4139,102 @@ def finish_gate(root, target, it, ident, status, repo, supervisor):
     return None
 
 
+# ── finish: the repo's quick check ────────────────────────────────────────────
+#
+# 2026-12-16 (BACKLOG "Agentes fecham item sem rodar os testes do repo inteiro"):
+# in an unattended run, agents closed items without the repo-wide checks and the
+# supervisor's full suite (62 to 87 min) came back red and was redone. A repo
+# declares its quick check in `.claude/quick-check` (one line, the command; blank
+# and `#` lines ignored) and `finish --status done` runs it itself, in the session
+# root, before closing. The agent cannot "forget": a red check, or one that passes
+# the ceiling, refuses the close. The supervisor (`--supervisor`) skips it: it runs
+# the whole build right after.
+QUICK_CHECK_FILE = ".claude/quick-check"
+QUICK_CHECK_CEILING = 540  # seconds; the Bash tool's own ceiling is 600
+# What an agent session adds to the environment. The supervisor's build has none
+# of these, so the check runs without them: the same list `tests/run-all.sh` unsets.
+SESSION_ENV = (
+    "CEPA_RUN", "CEPA_AUTONOMOUS_RUN_ID", "CLAUDECODE", "CLAUDE_PROJECT_DIR",
+    "CLAUDE_SESSION_ID", "CLAUDE_EFFORT", "CLAUDE_PID",
+    "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ATTENDED",
+    "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS",
+) + tuple(old for old, new in E.RENAMED.items()   # the old spellings, from the one table
+          if new in ("CEPA_RUN", "CEPA_AUTONOMOUS_RUN_ID"))
+
+
+def quick_check_command(tree):
+    """The command declared in `<tree>/.claude/quick-check`, or None."""
+    try:
+        text = (Path(tree) / QUICK_CHECK_FILE).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in text.splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            return line.strip()
+    return None
+
+
+def _quick_check_ceiling():
+    raw = os.environ.get("CEPA_QUICK_CHECK_CEILING", "").strip()
+    try:
+        return float(raw) if raw and float(raw) > 0 else QUICK_CHECK_CEILING
+    except ValueError:
+        return QUICK_CHECK_CEILING
+
+
+def run_quick_check(command, tree):
+    """Runs the declared command in `tree` without the agent session variables.
+    Returns None when it exits 0, else the refusal text (pt-BR): the command, how
+    it ended, the failing files and the tail of the output. Past the ceiling the
+    whole process group is killed (the runner's children included)."""
+    import signal
+    import tempfile
+    env = {k: v for k, v in os.environ.items() if k not in SESSION_ENV}
+    ceiling = _quick_check_ceiling()
+    started = datetime.now()
+    with tempfile.TemporaryFile() as out:
+        proc = subprocess.Popen(command, shell=True, cwd=str(tree), env=env,
+                                stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        timed_out = False
+        try:
+            rc = proc.wait(timeout=ceiling)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            rc = proc.wait()
+        out.seek(0)
+        text = out.read().decode("utf-8", errors="replace")
+    if rc == 0 and not timed_out:
+        return None
+    seconds = (datetime.now() - started).total_seconds()
+    lines = [l.rstrip() for l in text.splitlines()]
+    failing = [l.strip() for l in lines
+               if re.match(r"^(FALHA|TIMEOUT)\s", l) or re.match(r"^\s+- tests/", l)]
+    if timed_out:
+        head = (f"o quick check do repo (`{command}`, declarado em "
+                f"{QUICK_CHECK_FILE}) passou do teto de {ceiling:g} s e foi morto "
+                "com o grupo de processos inteiro: nada foi fechado")
+    else:
+        head = (f"o quick check do repo (`{command}`, declarado em "
+                f"{QUICK_CHECK_FILE}) saiu {rc} em {seconds:.0f} s: nada foi "
+                "fechado. Conserte o que ele aponta e rode `finish` de novo")
+    parts = [head]
+    if failing:
+        parts.append("Arquivos que falharam:\n  " + "\n  ".join(failing[:12]))
+    tail = [l for l in lines if l.strip()][-25:]
+    if tail:
+        parts.append("Fim da saída:\n  " + "\n  ".join(tail))
+    return "\n".join(parts)
+
+
 def record_refusal(root, name, target, plan, it, status, reason, commit, repo):
     """Writes the refusal on the item (`finish_recusado`, last 5). Never touches
     status, evidence, claimed_by or the human section."""
@@ -4407,6 +4503,37 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
     if why_not:
         print(f"`{status}` recusado para {ident}: {why_not}", file=sys.stderr)
         return 2
+    if human_pending is not None and not str(human_pending).strip():
+        print("`--human-pending` vazio seria FECHAR a dívida, e só o humano "
+              "fecha: ele é o único que sabe se rodou a rota. Para abrir "
+              "uma, passe o texto dela.", file=sys.stderr)
+        return 2
+    command = quick_check_command(session_root(repo)) \
+        if status == "done" and not supervisor else None
+    if command:
+        # It takes minutes. Every cheap refusal has passed; run it, then read the
+        # plan again: another session may have written queue.yaml meanwhile, and
+        # writing back the copy read before would drop that write.
+        why_red = run_quick_check(command, session_root(repo))
+        target, plan, by_id, rc = open_plan_for_marking(root, name)
+        if rc:
+            return rc
+        it = by_id.get(str(ident))
+        if it is None:
+            print(f"a fila {name} não tem mais o item '{ident}'", file=sys.stderr)
+            return 2
+        reason = why_red or finish_gate(root, target, it, ident, status, repo,
+                                        supervisor)
+        if reason:
+            print(f"`{status}` recusado para {ident}: {reason}", file=sys.stderr)
+            record_refusal(root, name, target, plan, it, status, reason, commit, repo)
+            return 2
+        new_points, opened, closed, why_not = resolve_points(
+            it, points, resolve_points_n, evidence,
+            datetime.now().strftime("%Y-%m-%d"))
+        if why_not:
+            print(f"`{status}` recusado para {ident}: {why_not}", file=sys.stderr)
+            return 2
     it["status"] = status
     it["evidence"] = evidence
     if new_points:
@@ -4418,11 +4545,6 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
     else:
         it.pop("head_commit", None)  # a re-opened item no longer closes on that commit
     if human_pending is not None:
-        if not str(human_pending).strip():
-            print("`--human-pending` vazio seria FECHAR a dívida, e só o humano "
-                  "fecha: ele é o único que sabe se rodou a rota. Para abrir "
-                  "uma, passe o texto dela.", file=sys.stderr)
-            return 2
         it["human_pending"] = human_pending
         it["route_kind"] = route_kind
     if question is not None and str(question).strip():
