@@ -4233,6 +4233,18 @@ items:
   evidence: null
   sem_epic: true
   block: C
+- id: sim-do-dono-oferece-rodar
+  title: O sim do dono a "isso já chegou?" só devolve o item à fila, e nada começa
+  why: 'Origem: feedback fb-20261210-1 (2026-12-10); BACKLOG.md § O sim do dono
+    a "isso já chegou?" só devolve o item à fila, e nada começa · alocado no bloco
+    C: a resposta do dono tem de virar o trabalho prometido (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: C
 - id: fechamento-do-run-sem-conclusao
   title: A tela de fechamento do cepa run não diz o que aconteceu, o que ficou pendente
     nem o que fazer
