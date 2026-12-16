@@ -17,8 +17,11 @@ Run with `python3 tests/test_cepa_plan_finish_quick_check.py`. Subprocess
 against the real CLI in temporary git repos.
 """
 
+import importlib.machinery
+import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,7 +72,7 @@ def item(ident):
             "status": "pending", "blocked_by": [], "human_pending": None}
 
 
-def make_repo(base, given_name, quick=None):
+def make_repo(base, given_name, quick=None, prep=None):
     """Git repo with a queue of two items; `quick` is the content of
     .claude/quick-check (committed, so the tree starts clean)."""
     d = Path(base) / given_name
@@ -78,6 +81,8 @@ def make_repo(base, given_name, quick=None):
     git(d, "config", "user.email", "t@t")
     git(d, "config", "user.name", "t")
     (d / "code.py").write_text("x = 1\n")
+    if prep:
+        prep(d)
     p = d / "itens.json"
     p.write_text(json.dumps([item("A"), item("B")]), encoding="utf-8")
     r = run(d, "write", "fila", "--items", str(p), "--source", "teste",
@@ -329,6 +334,100 @@ def test_a_check_that_dirties_the_tree_is_caught(base):
     check("...o item segue in_progress", plan_item(d)["status"] == "in_progress")
 
 
+def test_a_check_that_traps_term_and_exits_0_past_the_ceiling_is_refused(base):
+    d = make_repo(base, "tetozero", quick=(
+        "trap 'exit 0' TERM; sleep 60 & wait\n"))
+    r = finish(d, env_extra={"CEPA_QUICK_CHECK_CEILING": "2"})
+    check("passou do teto e saiu 0 ao receber TERM: finish done sai 2 mesmo assim",
+          r.returncode == 2 and "teto" in r.stderr, r.returncode)
+    it = plan_item(d)
+    check("...o item segue in_progress, sem evidence, com a recusa registrada",
+          it["status"] == "in_progress" and "evidence" not in it
+          and len(it.get("finish_recusado") or []) == 1, it)
+
+
+def load_cepa_queue():
+    loader = importlib.machinery.SourceFileLoader("cepa_queue_qc", str(CEPA_PLAN))
+    spec = importlib.util.spec_from_loader("cepa_queue_qc", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def test_the_default_ceiling_is_540_and_bad_values_fall_back_to_it(base):
+    mod = load_cepa_queue()
+    before = os.environ.pop("CEPA_QUICK_CHECK_CEILING", None)
+    try:
+        check("a constante do teto padrão é 540", mod.QUICK_CHECK_CEILING == 540,
+              mod.QUICK_CHECK_CEILING)
+        check("sem a variável o teto é 540", mod._quick_check_ceiling() == 540,
+              mod._quick_check_ceiling())
+        for raw in ("abc", "0", "-5", "-0.5", "   ", ""):
+            os.environ["CEPA_QUICK_CHECK_CEILING"] = raw
+            check(f"CEPA_QUICK_CHECK_CEILING={raw!r} volta ao teto de 540",
+                  mod._quick_check_ceiling() == 540, mod._quick_check_ceiling())
+        os.environ["CEPA_QUICK_CHECK_CEILING"] = "2.5"
+        check("um valor positivo vale", mod._quick_check_ceiling() == 2.5,
+              mod._quick_check_ceiling())
+    finally:
+        os.environ.pop("CEPA_QUICK_CHECK_CEILING", None)
+        if before is not None:
+            os.environ["CEPA_QUICK_CHECK_CEILING"] = before
+
+
+def test_the_refusal_caps_the_tail_at_25_lines_and_the_files_at_12(base):
+    # 14 failing files first, then 30 filler lines: the tail (last 25) starts at
+    # filler 06 and so never contains a failing line.
+    script = Path(base) / "noisy.sh"
+    script.write_text(
+        "for i in $(seq 1 14); do printf '  - tests/arq%02d.py\\n' $i; done\n"
+        "for i in $(seq 1 30); do printf 'ruido %02d\\n' $i; done\n"
+        "exit 1\n", encoding="utf-8")
+    d = make_repo(base, "caps", quick=f"sh {script}\n")
+    r = finish(d)
+    err = r.stderr
+    check("saída longa: finish done sai 2", r.returncode == 2, err)
+    check("...o 12o arquivo que falhou aparece", "tests/arq12.py" in err, err)
+    check("...o 13o arquivo que falhou não aparece", "tests/arq13.py" not in err, err)
+    check("...a 25a linha contada do fim (ruido 06) aparece", "ruido 06" in err, err)
+    check("...a 26a (ruido 05) não aparece", "ruido 05" not in err, err)
+    check("...a última linha aparece", "ruido 30" in err, err)
+
+
+def test_end_to_end_the_real_repo_wide_test_refuses_an_undeclared_deposit(base):
+    """The repo's own quick check (`tests/run-all.sh --quick`) through `finish`:
+    code in common/ that writes an undeclared `.claude/<name>` turns the real
+    tests/test_state_deposits.py red, `finish` refuses naming it, and once the
+    writer is gone the same call closes the item. Only that test carries the
+    marker in the scratch repo, so the run takes seconds."""
+    def prep(d):
+        (d / "tests").mkdir()
+        for f in (REPO / "tests").iterdir():
+            if f.is_file() and (f.name in ("run-all.sh", "test_state_deposits.py")
+                                or not f.name.startswith(("test_", "e2e_", "real_"))):
+                shutil.copy(f, d / "tests" / f.name)
+        shutil.copytree(REPO / "common", d / "common",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        (d / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+        (d / "common" / "hooks" / "_zz_writer.py").write_text(
+            'P = ".claude/zz-undeclared-deposit"\n', encoding="utf-8")
+    d = make_repo(base, "e2e", quick="tests/run-all.sh --quick\n", prep=prep)
+    check("o quick check do scratch repo seleciona só o test_state_deposits",
+          sum(1 for f in (d / "tests").glob("test_*.py")) == 1)
+    r = finish(d)
+    check("escritor sem catálogo em common/: finish done sai 2", r.returncode == 2,
+          r.stderr[-600:])
+    check("...a recusa nomeia tests/test_state_deposits.py",
+          "tests/test_state_deposits.py" in r.stderr, r.stderr[-600:])
+    check("...o item segue in_progress", plan_item(d)["status"] == "in_progress")
+    git(d, "rm", "-q", "-f", "common/hooks/_zz_writer.py")
+    git(d, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "fix: no stray writer")
+    r = finish(d)
+    check("escritor removido: o mesmo finish done fecha (exit 0)",
+          r.returncode == 0, r.stderr[-600:])
+    check("...o item vira done", plan_item(d)["status"] == "done")
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         for fn in (test_red_check_does_not_close,
@@ -343,7 +442,11 @@ def main():
                    test_concurrent_plan_write_survives,
                    test_concurrent_write_also_survives_a_refusal,
                    test_the_check_does_not_see_the_agent_session,
-                   test_a_check_that_dirties_the_tree_is_caught):
+                   test_a_check_that_dirties_the_tree_is_caught,
+                   test_a_check_that_traps_term_and_exits_0_past_the_ceiling_is_refused,
+                   test_the_default_ceiling_is_540_and_bad_values_fall_back_to_it,
+                   test_the_refusal_caps_the_tail_at_25_lines_and_the_files_at_12,
+                   test_end_to_end_the_real_repo_wide_test_refuses_an_undeclared_deposit):
             print(fn.__name__)
             fn(base)
     print(f"\n{len(FAILURES)} falha(s)")
