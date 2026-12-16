@@ -4465,6 +4465,18 @@ items:
     se_sim: a calibragem roda contra as medições antigas, de antes da versão nova
       do porteiro
     se_nao: a calibragem segue parada até o tronco do ciclo 2 rodar uma onda
+- id: resolve-pendencia-preserva-evidencia
+  title: '`cepa queue finish --resolve-open-point` reescreve a evidência de um item
+    done'
+  why: 'Origem: feedback fb-20261209-7 (2026-12-09); BACKLOG.md § `cepa queue finish
+    --resolve-open-point` reescreve a evidência de um item done · alocado no bloco
+    F: caso raro, sem perda de código (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: F
 - id: sobra-da-sessao-vira-fila
   title: O agente propõe cards no Jira para o que sobrou da sessão, e o dono quer
     uma fila do Cepa
