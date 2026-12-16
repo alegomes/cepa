@@ -4477,6 +4477,19 @@ items:
   evidence: null
   sem_epic: true
   block: F
+- id: branch-lateral-com-nome-da-fila
+  title: Branch lateral com o nome da fila no caminho é casada com o item de mesmo
+    id de outra fila
+  why: 'Episódio fb-20261209-8 (2026-12-09) prova que until-lateral-casa-pela-fila
+    (done) não cobriu o caso; BACKLOG.md § Branch lateral de um run é casada com
+    o item de outra fila que tem o mesmo id · alocado no bloco F: falso alarme no
+    status (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: F
 - id: sobra-da-sessao-vira-fila
   title: O agente propõe cards no Jira para o que sobrou da sessão, e o dono quer
     uma fila do Cepa
