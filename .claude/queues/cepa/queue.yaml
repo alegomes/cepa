@@ -4218,6 +4218,28 @@ items:
   evidence: null
   sem_epic: true
   block: A
+- id: telas-da-fila-contam-igual
+  title: '`cepa queue ready` não mostra os blocos, e o `status` diz "1 de 34 prontos"
+    quando um run pegaria os 34'
+  why: 'Aprovado pelo dono em 2026-12-16 ("sim, cria o item no bloco A"), porque
+    é por essas telas que ele decide o que rodar. Conferido em common/bin/cepa-queue:
+    cmd_ready e ready_of_queue não leem `block`; owner_lines tira do "pronto" os
+    itens sem_epic (34 - 33 = 1), enquanto o `ready` conta os 34. Três entregas:
+    (1) `ready` agrupa por bloco as filas que declaram `blocks:`, e o `--json` traz
+    o bloco; (2) `status` usa a mesma contagem do `ready` ("34 de 34 prontos, 33
+    deles sem Epic") numa linha, sem repetir as duas linhas de aviso em cada item;
+    (3) as mensagens do `status` dizem `cepa run` e `cepa queue`, não `cepa-until`,
+    `cepa-run` e `cepa-queue`. As demais mensagens do Cepa seguem no comando-unico-cepa-sub.
+    Teste vermelho: fila com blocos e itens sem_epic, em que `ready` e `status`
+    dão o mesmo número de prontos e o `ready` mostra o nome de cada bloco. Origem:
+    feedbacks fb-20261216-1 e fb-20261216-2. (ainda não priorizado: entrou no fim
+    da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
