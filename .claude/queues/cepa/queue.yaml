@@ -4400,6 +4400,29 @@ items:
   - texto: O ready mostra o nome de todos os blocos da fila, inclusive os concluídos
       e os que não têm nada pronto, cada um em uma linha
     commit: 80a8ddd9d99733258bb2b61f3fcd1c0de6e7de78
+- id: build-completo-em-paralelo
+  title: O build completo roda os arquivos de teste um por vez e leva mais de uma
+    hora
+  why: 'pedido do dono em 2026-12-17. O build completo é a maior fatia do tempo
+    dos runs: 59% nos 34 runs medidos em docs/spec/tempos-do-run.md (708.654 s ÷
+    1.199.177 s). O tests/run-all.sh roda os 312 arquivos um de cada vez, numa máquina
+    de 16 núcleos. No último build do run 2026-12-16-0639 (4933 s), os 10 arquivos
+    mais lentos somam 2298 s (47%), com test_cepa_until_decide.py à frente (410
+    s). Caminho proposto: rodar os arquivos em paralelo, isolando o que eles dividem
+    (telemetria, pasta temporária, portas, HOME) e deixando em série só os que não
+    puderem ser isolados; depois, se ainda pesar, encurtar os mais lentos. Pronto
+    quando: o build completo roda os mesmos arquivos e dá o mesmo veredito que em
+    série, um arquivo vermelho continua vermelho e nomeado em "com falha:", o teto
+    por arquivo segue valendo, três builds completos seguidos saem verdes, e o tempo
+    cai para no máximo 25 min na mesma máquina (meta proposta pelo agente, o dono
+    pode mudar). Não vale tirar, pular ou afrouxar teste para ganhar tempo (ainda
+    não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
