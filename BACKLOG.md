@@ -6214,7 +6214,7 @@ Na largada, se o `last-build.json` não é verde para o HEAD atual, a run roda o
 
 ## O pouso para em conflito no `queue.yaml` e manda resolver à mão
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `land`) · **Origem:** feedback `fb-20261208-2`, 2026-12-08
+**Status:** feito em 2026-12-17 (item `land-resolve-conflito-do-queue-yaml`; o pouso junta sozinho o conflito só em fila, por id de item, e conclui o merge; conflito em outro arquivo para com a fila já juntada e um comando que retoma) · **Lar provável:** common (`common/bin/cepa-run`, `land`) · **Origem:** feedback `fb-20261208-2`, 2026-12-08
 
 ### Problema
 

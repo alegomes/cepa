@@ -224,6 +224,19 @@ Subcommands:
       Exit 0 even with divergence — it is a report, not a failure; 2 =
       any of the input files is unreadable.
 
+  cepa-queue resolve-conflict [--repo DIR] [--json]
+      Resolves, in a clone stopped in the middle of a `git merge`, the queue
+      files (`.claude/queues/<n>/queue.yaml`, `.claude/programs/<n>/plan.yaml`,
+      single-track only) that conflicted: only `cepa-queue` writes them, so the
+      two sides are joined item by item (the three-way merge of
+      `hooks/_queuemerge.py`: most advanced state wins, marks of both sides
+      kept), validated, written and staged (`git add -f`). `cepa run land` calls
+      it. A queue it cannot decide (both sides changed the same `why`, two
+      different open routes, `done` against `dropped`...) stays conflicted and
+      the output names the item and the reason; so does every file that is not a
+      queue. Exit 0 = no queue file left conflicted; 3 = at least one left;
+      2 = not a git repository.
+
   cepa-queue validate <name | plan.yaml> [--repo DIR]
       The checks below, on a queue already on disk: a queue NAME is resolved at
       the main clone (even from a linked worktree); an existing file path is
@@ -328,6 +341,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import _queuepath as qp  # noqa: E402  (resolver for both queue layouts)
+import _queuemerge  # noqa: E402  (the pure three-way merge `resolve-conflict` uses)
 import _ownertext  # noqa: E402  (the human section of a blocked item)
 import _decisions  # noqa: E402  (the one reader of "Decided without asking")
 import _cepaenv as E  # noqa: E402  (the CEPA_ environment names; the old ones still read)
@@ -3564,17 +3578,123 @@ def file_header(text):
     return "".join(lines)
 
 
-def write_body(target, plan, items):
+def render_body(header_source, plan, items):
+    """The text of the queue file: the header comments of `header_source`
+    verbatim, then the plan with `items`."""
     body = dict(plan)
     body["items"] = items
     dump = yaml.dump(body, allow_unicode=True, sort_keys=False,
                      default_flow_style=False, width=78)
-    text = file_header(target.read_text(encoding="utf-8"))
+    text = file_header(header_source)
     if text and not text.endswith("\n\n"):
         text += "\n"
+    return text + dump
+
+
+def write_body(target, plan, items):
+    text = render_body(target.read_text(encoding="utf-8"), plan, items)
     tmp = target.with_suffix(".yaml.tmp")
-    tmp.write_text(text + dump, encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8")
     tmp.replace(target)
+
+
+# ── resolve-conflict: a queue file in the middle of a `git merge` ────────────
+
+QUEUE_CONFLICT_PATH = re.compile(
+    r"^\.claude/(?:queues/[^/]+/queue\.yaml|programs/[^/]+/plan\.yaml)$")
+
+
+def _stage_texts(root, rel):
+    """{stage: text} of the index stages of `rel` (1 base, 2 ours, 3 theirs)."""
+    rc, out, _ = _git(root, "ls-files", "-u", "--", rel)
+    stages = {int(l.split()[2]) for l in out.splitlines() if len(l.split()) >= 3}
+    texts = {}
+    for n in sorted(stages):
+        rc, text, _ = _git(root, "show", f":{n}:{rel}")
+        if rc == 0:
+            texts[n] = text
+    return texts
+
+
+def resolve_one_conflict(root, rel):
+    """(status, lines): "resolved" with what was joined, "undecidable" with the
+    reasons, or "other" when the file is not a single-track queue."""
+    texts = _stage_texts(root, rel)
+    if 2 not in texts or 3 not in texts:
+        return "undecidable", [f"um lado apagou ou renomeou {rel}; o conflito "
+                               "não é de conteúdo"]
+    plans = {}
+    for n, text in texts.items():
+        try:
+            plans[n] = yaml.safe_load(text) or {}
+        except yaml.YAMLError as e:
+            return "undecidable", [f"{rel} ilegível em um dos lados "
+                                   f"({e.__class__.__name__})"]
+    if not all(isinstance(plans.get(n), dict) for n in (2, 3)) \
+            or mode_of(plans[2]) != MODE or mode_of(plans[3]) != MODE:
+        return "other", []
+    base = plans.get(1)
+    merged, joined, reasons = _queuemerge.merge_plans(
+        base if isinstance(base, dict) else None, plans[2], plans[3],
+        labels=("destino", "branch"))
+    if reasons:
+        return "undecidable", reasons
+    gaps = validate_plan(merged)
+    if gaps:
+        return "undecidable", ["a junção não valida como fila: " + "; ".join(gaps)]
+    target = Path(root) / rel
+    text = render_body(texts[2], merged, merged.get("items") or [])
+    tmp = target.with_suffix(".yaml.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(target)
+    rc, _, err = _git(root, "add", "-f", "--", rel)
+    if rc != 0:
+        return "undecidable", [f"`git add` recusou {rel}: {err.strip()}"]
+    return "resolved", joined
+
+
+def cmd_resolve_conflict(repo, as_json):
+    rc, top, _ = _git(repo, "rev-parse", "--show-toplevel")
+    if rc != 0:
+        print(f"{repo} não é um repositório git", file=sys.stderr)
+        return 2
+    root = top.strip()
+    rc, out, err = _git(root, "diff", "--name-only", "--diff-filter=U")
+    if rc != 0:
+        print(f"git diff falhou: {err.strip()}", file=sys.stderr)
+        return 2
+    report = {"resolved": [], "undecidable": [], "others": []}
+    for rel in out.splitlines():
+        if not QUEUE_CONFLICT_PATH.match(rel):
+            report["others"].append(rel)
+            continue
+        status, lines = resolve_one_conflict(root, rel)
+        if status == "resolved":
+            report["resolved"].append({"path": rel, "joined": lines})
+        elif status == "undecidable":
+            report["undecidable"].append({"path": rel, "reasons": lines})
+        else:
+            report["others"].append(rel)
+    if as_json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        for r in report["resolved"]:
+            print(f"fila resolvida e adicionada ao índice: {r['path']}")
+            for line in r["joined"]:
+                print(f"  juntou: {line}")
+            if not r["joined"]:
+                print("  juntou: nada a juntar item a item (os dois lados já "
+                      "concordavam)")
+        for r in report["undecidable"]:
+            print(f"fila NÃO resolvida, segue em conflito: {r['path']}",
+                  file=sys.stderr)
+            for reason in r["reasons"]:
+                print(f"  - {reason}", file=sys.stderr)
+        if report["others"]:
+            print("fora do escopo (não é fila): " + ", ".join(report["others"]))
+        if not (report["resolved"] or report["undecidable"] or report["others"]):
+            print("nenhum arquivo em conflito")
+    return 3 if report["undecidable"] else 0
 
 
 # ── after writing: commit or warning ────────────────────────────────────────
@@ -8107,7 +8227,7 @@ def main(argv=None):
                 "batch", "start", "finish", "write", "from-spec", "from-epic",
                 "from-triage", "propose", "verdict", "decisions", "reword-route", "annotate",
                 "promote", "order", "reconcile", "landed", "divergence", "migrate",
-                "archive", "check-name", "validate"]),
+                "archive", "check-name", "validate", "resolve-conflict"]),
         ],
         examples=[
             ("cepa queue write wego --from-spec docs/spec/assinatura.md",
@@ -8192,6 +8312,35 @@ def main(argv=None):
     v.add_argument("plan_file", metavar="name|plan",
                    help="queue name, or path of a queue.yaml to validate")
     v.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+
+    rc_ = sub.add_parser(
+        "resolve-conflict",
+        help="resolves the queue files left conflicted by a `git merge`",
+        description=(
+            "For a clone stopped in the middle of a `git merge`: every unmerged\n"
+            "single-track queue file (.claude/queues/<n>/queue.yaml or\n"
+            ".claude/programs/<n>/plan.yaml) is read from the three index stages\n"
+            "(base, ours, theirs) and joined by item id: a field one side left as in\n"
+            "the base takes the other side's value; the most advanced state wins\n"
+            "(pending < in_progress < blocked < done); the evidence of both is kept;\n"
+            "decisions, pendencias and refusals are united; blocked_by is merged\n"
+            "against the base. The result is validated like any queue, written like\n"
+            "`finish` writes it and staged with `git add -f`; the output says what\n"
+            "was joined.\n"
+            "\n"
+            "A queue it cannot decide stays conflicted, with the item and the reason:\n"
+            "both sides changed the same `why`, two different open routes, `done`\n"
+            "against `dropped`, one side removed an item the other changed, both\n"
+            "reordered the items differently. Files that are not a queue are listed\n"
+            "and left alone. It never commits: concluding the merge is the caller's."),
+        examples=[("cepa queue resolve-conflict", "resolve and stage the queue conflicts"),
+                  ("cepa queue resolve-conflict --json", "for code (`cepa run land`)")],
+        exit_codes=[(0, "no queue file left in conflict (resolved, or none)"),
+                    (2, f"invalid usage, {not_git}"),
+                    (3, "at least one queue file could not be decided and stays "
+                        "in conflict")])
+    rc_.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+    rc_.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
     s = sub.add_parser(
         "from-spec", help="reads a /common:spec specification and returns the items (JSON)",
@@ -9117,6 +9266,8 @@ def main(argv=None):
 
     if a.cmd == "validate":
         return cmd_validate(a.plan_file, a.repo)
+    if a.cmd == "resolve-conflict":
+        return cmd_resolve_conflict(a.repo, a.as_json)
     if a.cmd == "decisions":
         return cmd_decisions(a.repo, a.files, a.as_json)
     if a.cmd == "verdict":

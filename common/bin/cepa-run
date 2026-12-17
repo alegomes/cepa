@@ -3055,7 +3055,22 @@ def land_parser():
             "that no other live session holds either branch, that both trees are\n"
             "clean and that the run branch did not move after the proposal.\n"
             "\n"
-            "It stops on a merge conflict and never pushes a red build. A red build\n"
+            "A merge conflict only in queue files (.claude/queues/<n>/queue.yaml,\n"
+            "which only `cepa queue` writes) is resolved by the landing itself: it\n"
+            "joins the two sides by item id (the most advanced state wins, the marks\n"
+            "of both sides stay), prints what it joined, concludes the merge commit\n"
+            "and goes on to the build and the push in the same call. If a queue file\n"
+            "also changed on the run branch while the clone holds uncommitted marks\n"
+            "in it, those marks are committed first (the return point it prints is\n"
+            "taken after that commit).\n"
+            "It stops on a conflict in any other file (exit 4), with the queue files\n"
+            "already joined and staged, only the other files listed, and one command\n"
+            "to paste once you fixed them (from any folder): it adds them, concludes the merge and runs\n"
+            "the landing again. It also stops, with the same command, when a queue\n"
+            "cannot be joined (both sides changed the same `why`, two different open\n"
+            "routes, `done` against `dropped`: the item and the reason are named) or\n"
+            "when git refuses the merge commit (a hook; never --no-verify).\n"
+            "It never pushes a red build. A red build\n"
             "after the merge KEEPS the merge in the clone, for you to fix on top of\n"
             "it (the red is usually a neighbouring test, not the run's code), and\n"
             "running it again resumes where it stopped: with the merge done, it goes\n"
@@ -3091,7 +3106,8 @@ def land_parser():
             (2, "invalid usage, target not <queue>/<run>, or run state unreadable"),
             (3, "refused: run not waiting for landing, wrong branch, dirty tree, "
                 "another live session, branch moved or gone, merge failed"),
-            (4, "merge conflict: resolve, commit and run again"),
+            (4, "merge conflict outside the queue, a queue it cannot join, or the "
+                "merge commit refused: fix, then run the command it prints"),
             (5, "red build after the merge: the merge stays in the clone for the fix, "
                 "nothing pushed; run again after committing the fix"),
             (6, "push failed: the merge and the green build stay; run again"),
@@ -3195,6 +3211,64 @@ def archive_on_landing(repo, queue, run_id):
             what="the archived queues", paths=[root / p for p in paths])
     except Exception as e:  # noqa: BLE001 - the landing is done; never fail it here
         print(f"   archive sweep: failed ({e.__class__.__name__}: {e}); the landing stands")
+
+
+def queue_marks_the_branch_also_changed(repo, branch, dirty_queue):
+    """The queue paths (of `dirty_queue`, `git status` lines) that the run branch
+    changed since the merge-base. A dirty queue the branch did not touch survives
+    the merge by itself; one it did touch makes `git merge` refuse outright
+    ("local changes would be overwritten") and never reach the conflict that
+    `resolve_queue_conflicts` joins. Those paths are committed before the merge."""
+    paths = [l[3:].split(" -> ")[-1].strip().strip('"') for l in dirty_queue]
+    if not paths:
+        return []
+    code, base = git(["merge-base", "HEAD", branch], repo)
+    if code != 0:
+        return []
+    code, out = git(["-c", "core.quotepath=off", "diff", "--name-only",
+                     f"{base}..{branch}", "--", *paths], repo)
+    changed = set(out.splitlines()) if code == 0 else set()
+    return [p for p in paths if p in changed]
+
+
+def resolve_queue_conflicts(repo):
+    """`cepa queue resolve-conflict --json` on the clone stopped in a merge:
+    {resolved: [{path, joined}], undecidable: [{path, reasons}], others: [path]},
+    or None when it could not run or answered nothing readable (the caller then
+    stops as before, with every conflicted file listed)."""
+    try:
+        p = subprocess.run([sys.executable, str(CEPA_PLAN), "resolve-conflict",
+                            "--repo", str(repo), "--json"],
+                           capture_output=True, text=True, timeout=120)
+        report = json.loads(p.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return report if isinstance(report, dict) else None
+
+
+def unmerged_paths(repo):
+    return [l for l in git(["-c", "core.quotepath=off", "diff", "--name-only",
+                            "--diff-filter=U"], repo)[1].splitlines() if l.strip()]
+
+
+def print_joined_queues(report):
+    """What the landing joined in the queue files, line by line."""
+    for r in (report or {}).get("resolved") or []:
+        print(f"  queue joined by the landing and staged: {r.get('path')}")
+        for line in r.get("joined") or []:
+            print(f"    {line}")
+        if not r.get("joined"):
+            print("    both sides already agreed item by item")
+
+
+def resume_command(repo, target, files):
+    """The one command that concludes the merge and resumes the landing, to paste
+    after the owner fixed `files`."""
+    q = shlex.quote(str(repo))
+    add = (f"git -C {q} add {' '.join(shlex.quote(f) for f in files)} && "
+           if files else "")
+    return (f"{add}git -C {q} commit --no-edit && "
+            f"cepa run land {shlex.quote(target)} --repo {q} --yes")
 
 
 def _cmd_land(argv, wrote):
@@ -3368,32 +3442,79 @@ def _cmd_land(argv, wrote):
     print()
     land_step_report(queue, "merge")
     if not already_merged:
+        queue_first = queue_marks_the_branch_also_changed(repo, branch, dirty_queue)
+        if queue_first:
+            # The clone's queue marks sit uncommitted and the branch changed the
+            # same file: commit them first, so the merge sees a clean file and
+            # reaches the conflict the landing joins. The return point is taken
+            # AFTER this commit: `git reset --keep` to the point before it would
+            # drop the marks it carries.
+            print("  queue marks committed before the merge: the run branch also "
+                  "changed " + ", ".join(queue_first))
+            commit_subcommand_records(
+                repo, queue, run_id, "land",
+                "queue marks before the merge",
+                what="the queue marks the run branch also changed",
+                paths=[repo / p for p in queue_first])
+            print(f"  return point is now {str(head_of(repo))[:10]}, after that commit")
         return_value = head_of(repo)
         landing_info.update({"retorno": return_value, "destino": destination})
         record(aterrissagem=landing_info)
         started = time.monotonic()
         code, output = git(["merge", "--no-ff", "--no-edit", branch], repo)
         took = step_duration(time.monotonic() - started)
+        joined_here = False
         if code != 0:
-            conflicts = git(["diff", "--name-only", "--diff-filter=U"],
-                            repo)[1].splitlines()
-            if conflicts:
+            conflicts = unmerged_paths(repo)
+            report = resolve_queue_conflicts(repo) if conflicts else None
+            remaining = unmerged_paths(repo) if conflicts else []
+            if conflicts and report and not remaining:
+                # Only queue files conflicted and every one was joined: conclude
+                # the merge here and go on to the build.
+                print(f"  conflict only in the queue ({', '.join(conflicts)}); "
+                      "joined by the landing:")
+                print_joined_queues(report)
+                code, output = git(["commit", "--no-edit"], repo)
+                took = step_duration(time.monotonic() - started)
+                if code != 0:
+                    landing_info["parou"] = "conflito"
+                    record(aterrissagem=landing_info)
+                    print(land_step(1, "merge", f"queue joined, but git refused to "
+                                                f"conclude the merge ({took})"))
+                    print(output)
+                    print("the queue is joined and staged; fix what git refused, "
+                          "then run this to conclude the merge and resume:")
+                    print(f"  {resume_command(repo, a.target, [])}")
+                    land_stopped_report(queue, ", merge conflict")
+                    return 4
+                joined_here = True
+            elif conflicts:
                 landing_info["parou"] = "conflito"
                 record(aterrissagem=landing_info)
                 print(land_step(1, "merge", f"CONFLICT ({took}), in these files:"))
-                for c in conflicts:
+                for c in remaining or conflicts:
                     print(f"  {c}")
-                print("resolve, `git add`, `git commit` to conclude the merge, "
-                      f"and run `cepa-run land {a.target} --yes` again: "
-                      "it resumes from the build")
+                if report and report.get("resolved"):
+                    print("queue files the landing already joined and staged "
+                          "(nothing to do there):")
+                    print_joined_queues(report)
+                for r in (report or {}).get("undecidable") or []:
+                    print(f"the landing could not join {r.get('path')}:")
+                    for reason in r.get("reasons") or []:
+                        print(f"  - {reason}")
+                print("fix the files listed above, then run this to conclude the "
+                      "merge and resume (it continues from the build):")
+                print(f"  {resume_command(repo, a.target, remaining or conflicts)}")
                 land_stopped_report(queue, ", merge conflict")
                 return 4
-            git(["merge", "--abort"], repo)
-            print(land_step(1, "merge", f"failed ({took})"))
-            rc = refuse(f"the merge failed: {output}")
-            land_stopped_report(queue, ", merge failed")
-            return rc
-        print(land_step(1, "merge", f"done: {head_of(repo)[:10]} ({took})"))
+            else:
+                git(["merge", "--abort"], repo)
+                print(land_step(1, "merge", f"failed ({took})"))
+                rc = refuse(f"the merge failed: {output}")
+                land_stopped_report(queue, ", merge failed")
+                return rc
+        print(land_step(1, "merge", f"done: {head_of(repo)[:10]} ({took})"
+                    + ("; queue conflict joined by the landing" if joined_here else "")))
     else:
         print(land_step(1, "merge", f"already done: {head_of(repo)[:10]}; "
                                     "resuming from the build"))

@@ -376,6 +376,25 @@ lacks it, `delete (same as <path>)` when the clone has the same bytes, or `compa
 <path>` when it differs; the copies wait in `.claude/rescued/<branch>/`. The last line is
 `landed at HH:MM: ... run worktree and branch removed`.
 
+A merge conflict only in queue files (`.claude/queues/<n>/queue.yaml`, which only `cepa queue`
+writes) does not stop the landing: it runs `cepa queue resolve-conflict`, which joins the two
+sides by item id (a field one side left as in the merge base takes the other side's value; the
+most advanced state wins, `pending` < `in_progress` < `blocked` < `done`; the evidence of both is
+kept, the winner's first; decisions, discovered points and refusals are united; `blocked_by` is
+merged against the base; the same `done` closed on both sides at different commits keeps the destination's `head_commit` and appends the branch's SHA to the evidence; an open route to the owner never vanishes), prints under `[1/3] merge`
+what it joined, concludes the merge commit and goes on to the build and the push in the same call.
+A conflict in any other file still stops with exit 4 and `parou: conflito`, with the Herdr row as
+before, but the queue files in it are already joined and staged, only the other files are listed,
+and one command to paste after fixing them is printed: `git -C <clone> add <files> && git -C
+<clone> commit --no-edit && cepa run land <queue>/<run> --repo <clone> --yes` (works from any folder; it resumes from the build). The
+same stop, with the item and the reason named, happens when a queue cannot be joined (both sides
+changed the same `why`, two different open routes, `done` against `dropped`, one side removed an
+item the other changed), and when git refuses the merge commit (a hook; `--no-verify` is never
+used): the command then has no `add`. When the clone holds queue marks not yet committed and the
+run branch changed the same queue file, git would refuse the merge before any conflict, so those
+marks are committed first (`until <queue>/<run> land: queue marks before the merge`) and the
+return point is taken after that commit.
+
 ## Hook that only counts after reinstalling
 
 Hooks and plugin `bin/` run from the plugin cache, a copy of the clone at the last install, not from the night branch. By default the supervisor only warns (`hook_so_apos_reinstalar`) and charges `reinstalar-plugin` at the end.
