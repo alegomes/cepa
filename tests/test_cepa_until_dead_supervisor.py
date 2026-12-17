@@ -608,6 +608,8 @@ def test_close_dead_green_leaves_the_run_ready_to_land():
     with tempfile.TemporaryDirectory() as tmp:
         root, start = night_that_died(tmp)
         run_id = run_of(start)
+        # The run noted its item's green build; only what close-dead notes counts here.
+        (root / ".git" / "cepa-green-builds.json").unlink()
         p = closes(root, run_id, "--yes")
         check("fecha-morto --yes sai 0 com o build verde", p.returncode == 0,
               p.stdout + p.stderr)

@@ -370,7 +370,83 @@ def test_red_then_a_repeat_cut_by_the_window_still_stops():
               str(end))
         check("...nomeando o teste da 1ª rodada",
               end and "tests/test_z.py::t" in end[0]["detalhe"]
-              and "did not finish" in end[0]["detalhe"], str(end))
+              and "failed once and the repeat did not finish" in end[0]["detalhe"],
+              str(end))
+        check("...e o painel do fim mostra a falha da 1ª rodada",
+              "starting point: 1 test(s) failed" in p.stdout, p.stdout[-900:])
+
+
+def maven_start(tmp, plays, *window):
+    """A launch whose starting point is built by a fake `mvnw`: the Nth call does
+    `plays[N-1]` (a red output to print, "" for green, None to hang)."""
+    root = build_repo(tmp, [item("a1")])
+    calls = Path(tmp) / "mvn-calls"
+    f = root / "mvnw"
+    f.write_text(
+        "#!/usr/bin/env python3\nimport json, sys, time\nfrom pathlib import Path\n"
+        f"calls, plays = Path({str(calls)!r}), {plays!r}\n"
+        "n = len(calls.read_text().splitlines()) if calls.exists() else 0\n"
+        "with calls.open('a') as f:\n    f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "play = plays[n] if n < len(plays) else ''\n"
+        "if play is None:\n    time.sleep(60)\n"
+        "print(play)\nsys.exit(1 if play else 0)\n")
+    f.chmod(0o755)
+    _commits(root, "mvnw")
+    p, claude_calls = launch(tmp, root, *(window or ("--for", "2h")),
+                             "--verify", "./mvnw -B verify")
+    argvs = [json.loads(l) for l in calls.read_text().splitlines()]
+    return root, p, claude_calls, argvs
+
+
+MVN_RED = "[ERROR] Failures:\n[ERROR]   {0}.bad:6 expected: <1> but was: <2>\n[ERROR] BUILD FAILURE"
+
+
+def test_a_build_that_stops_early_is_covered_by_a_third_round():
+    """Maven and Gradle stop at the first red module: green on the failed tests says
+    nothing about the modules that never ran."""
+    foo, bar = MVN_RED.format("FooTest"), MVN_RED.format("BarTest")
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, claude_calls, argvs = maven_start(tmp, [foo, "", bar])
+        end = events(root, "run_end")[0]
+        check("a 3ª rodada é o build inteiro",
+              len(argvs) == 3 and "-Dtest=FooTest" in argvs[1]
+              and argvs[2] == ["-B", "verify"], str(argvs))
+        check("vermelho na 3ª: para, nomeando só o teste dela",
+              end["motivo"] == "partida-vermelha" and "BarTest" in end["detalhe"]
+              and "FooTest" not in end["detalhe"] and not claude_calls, str(end))
+        check("...e o painel do fim mostra a falha da 3ª",
+              "BarTest.bad" in p.stdout and "FooTest.bad" not in p.stdout,
+              p.stdout[-900:])
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, claude_calls, argvs = maven_start(tmp, [foo, "", ""])
+        base = events(root, "run_start")[0]["base"]
+        kept = [e["commit"] for e in json.loads((root / ".git" / STORE).read_text())]
+        check("verde na 3ª: o item roda e a partida entra no registro",
+              len(claude_calls) == 1 and base in kept, f"{argvs} {kept}")
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, claude_calls, argvs = maven_start(
+            tmp, [foo, "", None], "--for", "0.1m", "--min-reserve", "0.01m",
+            "--slack", "0.05m")
+        end = events(root, "run_end")[0]
+        check("3ª cortada pela janela: não é vermelho, termina por prazo",
+              len(argvs) == 3 and end["motivo"] == "prazo", f"{argvs} {end}")
+
+
+def test_no_folder_for_the_throwaway_worktree_does_not_kill_the_run():
+    mod = cepa_run_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [])
+        blocked = Path(tmp) / "a-file"
+        blocked.write_text("x")
+        mod.E = {**os.environ, mod.ENV_WORKTREE_HOME: str(blocked)}
+        try:
+            got = mod.verify_at(root, git(root, "rev-parse", "HEAD"), "true", 10,
+                                Path(tmp) / "log")
+        except OSError as e:
+            got = e
+        check("pasta que não pode ser criada: volta o motivo, não uma exceção",
+              isinstance(got, tuple) and got[0] is False
+              and got[2].startswith(mod.NO_WORKTREE), repr(got))
 
 
 def test_no_room_for_the_throwaway_worktree_is_not_a_red():
