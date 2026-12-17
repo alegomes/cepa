@@ -1,0 +1,43 @@
+schema_version: 1
+card: run-confere-partida-verde
+status: complete
+audited_at: 2026-12-17T00:00:00-03:00
+base: 8cc70e9b
+head: be63ca7e # reauditado; a auditoria anterior cobria 25df2273 (diff 25df2273..be63ca7e: so tests/, sem codigo nem docs)
+criteria:
+  - id: AC1
+    text: "uma run lancada em HEAD vermelho para antes do primeiro item e diz qual teste falhou"
+    altitude: cli
+    surface: "processo `cepa run` (cepa-run until) em repo descartavel com suite falsa e claude falso"
+    demonstrated_by:
+      test: "tests/test_cepa_run_start_point.py::test_red_start_stops_before_the_first_item_and_names_the_test (mais test_red_start_is_never_recorded_as_green, test_unknown_build_names_the_failure_line)"
+      layer: "subprocess do cepa-run real"
+      evidence: verified
+      run: "tests/run-all.sh cepa_run_start_point (25df2273) -> 'arquivos rodados: 1 de 1 ... ok tests/test_cepa_run_start_point.py (73s) ... tudo verde'. O teste afirma: claude nunca chamado e sem item_start, item segue pending, tela e run_end (partida-vermelha) citam tests/test_q.py, saida 2, estado encerrado, sem branch until/ nem worktree sobrando."
+    verdict: complete
+    note: "O runner conta arquivos, nao checks; o arquivo usa check() proprio e sai 1 se algo falhar."
+    gap: null
+  - id: AC2
+    text: "a conferencia e a bateria completa e so roda quando nao ha registro de que o ponto de partida ja passou; com registro a run comeca sem ela"
+    altitude: cli
+    surface: "processo `cepa run`: chamadas da suite falsa (argv, arquivos) e eventos do ledger"
+    demonstrated_by:
+      test: "test_red_start_stops... (1a chamada da suite com argv [] = bateria completa), test_green_start_runs_the_item_and_the_next_run_skips_the_check (2a largada: so a bateria do item, sem a da partida), test_what_keeps_and_what_breaks_the_record, test_broken_record_file_means_no_record, test_dry_run_says_what_the_launch_would_do (com registro 'already passed', sem chamar a suite), test_no_verify_checks_nothing, test_flaky_start_goes_on, test_inherited_work_is_not_the_starting_point, test_check_cut_by_the_window_is_not_a_red"
+      layer: "subprocess do cepa-run real"
+      evidence: verified
+      run: "rodada em be63ca7e: tests/run-all.sh cepa_run_start_point -> 'arquivos rodados: 1 de 1 ... ok tests/test_cepa_run_start_point.py (82s) ... tudo verde'. Novos em be63ca7e: test_a_build_that_stops_early_is_covered_by_a_third_round (mvnw falso: 3a rodada cobre modulos nao rodados; verde na 3a registra a partida; 3a cortada pela janela termina por prazo), test_no_folder_for_the_throwaway_worktree_does_not_kill_the_run, painel do fim assertado em test_red_then_a_repeat_cut.... Rodada anterior (25df2273); tests/run-all.sh cepa_until_dead_supervisor -> ok (76s), tudo verde (agora afirma que a ponta da branch entra em cepa-green-builds.json). Novos em 25df2273: test_red_then_a_repeat_cut_by_the_window_still_stops, test_no_room_for_the_throwaway_worktree_is_not_a_red, test_the_record_file, test_a_deferred_item_records_its_commit, test_red_start_does_not_wait_for_an_answer. Sem registro: a bateria completa roda uma vez fora do clone; com registro (o proprio commit, ou so marcas do run por cima) nao roda; outro arquivo ou outro comando anula; registro ilegivel conta como sem registro."
+    verdict: complete
+    note: "test_cepa_until_dead_supervisor.py: verde em 25df2273; em be63ca7e so ganhou 1 linha (unlink do registro em test_close_dead_green...), nao rodado agora por instrucao (fora do escopo pedido). test_cepa_until.py (helper known_green) segue sem rodar por mim; fora do criterio."
+    gap: null
+  - id: AC3
+    text: "o contrato esta documentado (docs/cepa-until.md)"
+    altitude: domain
+    surface: "docs/cepa-until.md, secao 'The starting point is checked first'"
+    demonstrated_by:
+      test: "leitura do diff 8cc70e9b..25df2273 em docs/cepa-until.md (+30 linhas; 4c187a18..25df2273 acrescenta repeticao cortada e worktree que nao abre), conferida contra o codigo e os testes; o mesmo contrato esta no cabecalho de common/bin/cepa-run e no --help (exit 2)"
+      layer: "documento (nao ha teste automatico do texto)"
+      evidence: verified
+      run: "git diff 8cc70e9b 25df2273 -- docs/cepa-until.md. A secao cobre registro (cepa-green-builds.json, marcas do run mantem valido, outro arquivo/comando anula), sem registro (bateria uma vez), vermelho duas vezes (partida-vermelha, saida 2, sem item nem branch), --no-verify, --dry-run, janela cortada (inclusive repeticao cortada apos 1o vermelho: ainda para), worktree descartavel que nao abre (diz 'nao conferiu' e segue) e o limite conhecido. Cada afirmacao tem teste correspondente acima."
+    verdict: complete
+    note: "Doc nao tem teste que a trave; a verificacao foi leitura contra comportamento testado."
+    gap: null
