@@ -17,6 +17,8 @@ minutes and one round later. Contract guarded here:
 No third-party deps beyond PyYAML — run with `python3 tests/test_cepa_run_start_point.py`.
 """
 
+import importlib.machinery
+import importlib.util
 import json
 import os
 import signal
@@ -32,7 +34,7 @@ from test_cepa_until import (  # noqa: E402
 from test_cepa_until_run_branch import WORKS, _commits, git, plan_of, status  # noqa: E402
 from test_cepa_until_resume import OLD_BRANCH, orphan, previous_run  # noqa: E402
 from test_cepa_until_done_hold import Run, b64, last_ones  # noqa: E402
-from test_cepa_run_pair_verify import FAKE_SUITE, SUITE  # noqa: E402
+from test_cepa_run_pair_verify import FAKE_SUITE, SUITE, ev as events_of, run as run_pair  # noqa: E402
 
 STORE = "cepa-green-builds.json"
 
@@ -352,6 +354,104 @@ def test_red_start_goes_to_needs_you_on_the_desktop_panel():
                   "closing session" not in r.out.lower(), r.out[-600:])
         finally:
             r.close()
+
+
+def test_red_then_a_repeat_cut_by_the_window_still_stops():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        mark = Path(tmp) / "once"
+        p, claude_calls = launch(
+            tmp, root, "--for", "0.1m", "--min-reserve", "0.01m", "--slack", "0.05m",
+            "--verify", f"if [ -f {mark} ]; then sleep 60; fi; touch {mark}; "
+                        "echo 'FAILED tests/test_z.py::t - boom'; exit 1")
+        end = events(root, "run_end")
+        check("vermelho e repetição cortada: para como partida-vermelha",
+              end and end[0]["motivo"] == "partida-vermelha" and not claude_calls,
+              str(end))
+        check("...nomeando o teste da 1ª rodada",
+              end and "tests/test_z.py::t" in end[0]["detalhe"]
+              and "did not finish" in end[0]["detalhe"], str(end))
+
+
+def test_no_room_for_the_throwaway_worktree_is_not_a_red():
+    """The build never ran, so the run goes on as it did before the check."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, calls = repo_with_suite(tmp)
+        # The throwaway worktree's checkout fails; the run's own worktree does not.
+        hook = root / ".git" / "hooks" / "post-checkout"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\ncase \"$PWD\" in *cepa-pair-*) exit 1;; esac\n")
+        hook.chmod(0o755)
+        p, claude_calls = launch(tmp, root)
+        got = events(root, "partida_conferida")
+        check("a worktree descartável não abriu (o cenário vale)",
+              len(got) == 1 and "could not open a worktree" in str(got[0]["motivo"]),
+              str(got))
+        check("...a tela diz que não conferiu e o item roda",
+              "starting point not checked" in p.stdout and len(claude_calls) == 1,
+              p.stdout[-800:])
+
+
+def test_red_start_does_not_wait_for_an_answer():
+    """On a terminal the end asks about what waits for the owner; a run that did
+    not start has nothing to ask and must not hold the screen."""
+    with tempfile.TemporaryDirectory() as tmp:
+        waits = item("a2", human_pending="valide na tela")
+        r = Run(tmp, items=[item("a1"), waits],
+                extra=("--no-pre-read", "--no-auto-land", "--verify", "exit 1"),
+                auto_land=False)
+        try:
+            check("partida vermelha com item esperando o dono: chega ao fim sem resposta",
+                  r.until("Not started:", timeout=40), r.out[-900:])
+        finally:
+            r.close()
+
+
+def test_a_deferred_item_records_its_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_pair(tmp, ["a1", "a2"])
+        mid = events_of(led, "verify_adiado", id="a2")
+        kept = [e["commit"] for e in json.loads((root / ".git" / STORE).read_text())]
+        check("o item adiado, verde no fim do run, entra no registro",
+              mid and mid[0]["commit"] in kept, f"{mid} {kept}")
+
+
+def cepa_run_module():
+    loader = importlib.machinery.SourceFileLoader(
+        "cepa_run_start", str(CEPA_UNTIL.parent / "cepa-run"))
+    spec = importlib.util.spec_from_loader("cepa_run_start", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def test_the_record_file():
+    mod = cepa_run_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [])
+        store = root / ".git" / STORE
+        read = lambda: json.loads(store.read_text())  # noqa: E731
+        mod.record_green(root, "c1", "x", 1)
+        mod.record_green(root, "c2", "x", 1)
+        mod.record_green(root, "c1", "x", 9)
+        check("o mesmo commit e comando ficam uma vez, no fim",
+              [(e["commit"], e["seconds"]) for e in read()] == [("c2", 1), ("c1", 9)],
+              str(read()))
+        for n in range(mod.GREEN_BUILDS_KEPT + 5):
+            mod.record_green(root, f"n{n}", "x", 1)
+        check("o registro guarda só os mais novos",
+              len(read()) == mod.GREEN_BUILDS_KEPT
+              and read()[-1]["commit"] == f"n{mod.GREEN_BUILDS_KEPT + 4}", str(len(read())))
+        store.write_text('[{"commit": "c1"}, {"commit": "c1", "command": 3}]')
+        check("entrada sem comando legível não conta",
+              mod.green_on_record(root, "c1", "x") is None
+              and mod._green_builds(store) == [], str(mod._green_builds(store)))
+        # A git that fails without a word must not read as "no file changed".
+        store.write_text('[{"commit": "c1", "command": "x"}]')
+        real = mod.git
+        mod.git = lambda args, *a, **k: (1, "") if args[0] == "diff" else real(args, *a, **k)
+        check("git que falha calado na comparação não vale como registro",
+              mod.green_on_record(root, "c2", "x") is None)
 
 
 def main():

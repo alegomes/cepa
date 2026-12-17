@@ -2281,6 +2281,8 @@ def verify_command(repo, explicit, waived):
 
 # `run_verify`'s reason for a build cut by the clock: neither green nor red.
 UNFINISHED = "did not finish within the window"
+# `verify_at`'s: the build never ran, so this says nothing about the code either.
+NO_WORKTREE = "could not open a worktree"
 
 
 def run_verify(command, tree, limit_sec, log, on_launch=None, on_tick=None,
@@ -2326,14 +2328,17 @@ def verify_at(repo, commit, command, limit_sec, log, on_launch=None,
     tests that expect the reinstall went red on every deferred build (run
     filas-fechadas/2026-12-08-1024, CS-10 taken off for a red not its own)."""
     home = Path(E.get(ENV_WORKTREE_HOME) or Path.home() / "cepa-worktrees")
-    home.mkdir(parents=True, exist_ok=True)
-    base = Path(tempfile.mkdtemp(prefix="cepa-pair-", dir=home))
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+        base = Path(tempfile.mkdtemp(prefix="cepa-pair-", dir=home))
+    except OSError as e:
+        return False, 0, f"{NO_WORKTREE} at {commit[:10]}: {e}"
     where = base / "tree"
     code, output = git(["worktree", "add", "-q", "--detach", str(where), commit],
                        repo)
     if code != 0:
         shutil.rmtree(base, ignore_errors=True)
-        return False, 0, f"could not open a worktree at {commit[:10]}: {output}"
+        return False, 0, f"{NO_WORKTREE} at {commit[:10]}: {output}"
     try:
         return run_verify(command, where, limit_sec, log, on_launch=on_launch,
                           on_tick=on_tick, label=label)
@@ -10251,11 +10256,15 @@ def _main(argv=None):
                        "comando": command, "rodada": n})
             return green, sec, reason
 
+        def unknown(reason):
+            return (reason or "").startswith((UNFINISHED, NO_WORKTREE))
+
         offset = log_size(log)
         green, sec, reason = build(verify, 1)
-        failed = []
-        if not green and reason != UNFINISHED:
-            failed = failed_tests(verify, log, offset)
+        failed, red = [], None
+        if not green and not unknown(reason):
+            failed, red = failed_tests(verify, log, offset), reason
+            output = last_build_output(log)
             step(f"red ({reason}); running "
                  + (f"only the {len(failed)} failed test file(s) or class(es)"
                     if failed else "the full build") + " again, on the same code")
@@ -10264,20 +10273,28 @@ def _main(argv=None):
                 step(COVER)
                 offset = log_size(log)
                 green, _sec3, reason = build(verify, 3)
-                failed = [] if green else failed_tests(verify, log, offset)
+                # The first red was cleared by the repeat; only this one counts.
+                red = None if green or unknown(reason) else reason
+                failed = failed_tests(verify, log, offset) if red else []
+                output = last_build_output(log)
         if green:
             record_green(repo, clone_base, verify, sec)
             step(f"starting point green ({human(timedelta(seconds=sec))})")
             return None
-        if reason == UNFINISHED:
-            # Not a red: nothing is known. The loop ends the run by its deadline.
-            step("the starting point's build did not finish within the window")
+        if not red:
+            # Not a red: nothing is known about the code. A build cut by the clock
+            # ends the run by its deadline; without a worktree the run goes on, and
+            # the first item's full build is the one that finds a red.
+            step(f"starting point not checked: {reason}")
             return None
-        n_failed, lines, matched = build_failures(last_build_output(log))
-        red_causes.append((None, "starting point", None, reason, n_failed, lines,
+        # A repeat that could not finish does not clear the red already seen.
+        how = (f"failed once and the repeat {reason}" if unknown(reason)
+               else f"failed twice ({reason})")
+        n_failed, lines, matched = build_failures(output)
+        red_causes.append((None, "starting point", None, red, n_failed, lines,
                            matched))
         return (f"the starting point {clone_base[:10]} is red before any item: "
-                f"`{verify}` failed twice ({reason}). Failed: "
+                f"`{verify}` {how}. Failed: "
                 + (", ".join(failed) or "; ".join(lines) or "no test name found")
                 + f". Nothing ran. Fix `{current_branch(repo)}`, commit, and start "
                 "the run again")

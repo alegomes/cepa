@@ -611,6 +611,11 @@ def test_close_dead_green_leaves_the_run_ready_to_land():
         p = closes(root, run_id, "--yes")
         check("fecha-morto --yes sai 0 com o build verde", p.returncode == 0,
               p.stdout + p.stderr)
+        noted = json.loads((root / ".git" / "cepa-green-builds.json").read_text())
+        tip = subprocess.run(["git", "rev-parse", start["branch"]], cwd=root,
+                             capture_output=True, text=True).stdout.strip()
+        check("...anota que a ponta da branch passou no build completo",
+              tip and tip in [e["commit"] for e in noted], f"{tip} {noted}")
         ev = ledger_of(root)
         check("...grava o build no registro, marcado como fechamento",
               any(e["evento"] == "verify" and e.get("fechamento")

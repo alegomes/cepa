@@ -134,7 +134,9 @@ first item the supervisor asks whether the clone's HEAD is known to pass the ful
 A green build by hand or in an agent's session is not noted: `.claude/last-build.json` does not
 say which commit it measured. Work inherited half-done from the previous run is left out of the
 check, because finishing it is its item's job. A build cut by the end of the window is neither
-green nor red, and the run ends by its deadline. `--no-verify` skips the check, and `--dry-run`
+green nor red, and the run ends by its deadline; after a first red, a repeat cut that way still
+stops the run. If the throwaway worktree cannot be opened, the run says the starting point was
+not checked and goes on. `--no-verify` skips the check, and `--dry-run`
 says whether it would run.
 
 Limit: a test that reads the repo's real `queue.yaml` and breaks because of a queue edit is not

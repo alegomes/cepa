@@ -1,0 +1,50 @@
+schema_version: 2
+card: run-confere-partida-verde
+verdict: unproven
+reviewed_at: 2026-12-17T00:30:00-03:00
+base_commit: 8cc70e9b
+head_commit: 4c187a18
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (supervisor, run as a process: check_start, record_green, green_on_record, run_end partida-vermelha)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the real cepa-run runs as a process against scratch git repos; only `claude` (far boundary) and the build command (a fake tests/run-all.sh) are fakes
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # python/shell repo, no PIT
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "Setup: `git worktree add --detach /tmp/proof-start-point 4c187a18`. GREEN first, unperturbed: `tests/run-all.sh cepa_run_start_point` -> '1 de 1 ... ok tests/test_cepa_run_start_point.py (59s) ... tudo verde'. Each perturbation is one sed edit of common/bin/cepa-run, the edited line printed, `python3 tests/test_cepa_run_start_point.py`, then `git checkout 4c187a18 -- common/bin/cepa-run`."
+        - "KILLED (red): common/bin/cepa-run:2398 command check -> `if False:` (1 FAIL 'registro de outro comando: confere'); :2404 `all(RUN_MARKS` -> `any(` (1 FAIL 'arquivo movido para a pasta do run'); :2402 without `--no-renames` (same FAIL); :2354 RUN_MARKS regex widened to `.*` (1 FAIL 'outro arquivo dentro da pasta da fila'); :3430 landing `record_green` deleted (1 FAIL 'o merge pousado ... entra no registro'); :10269 start `record_green` -> pass (1 FAIL 'a 2a largada usa o registro'); :10680 item `record_green` -> pass (1 FAIL 'o commit do item verde entra no registro'); :10235 `known = None` (3 FAIL); :10257 `reason != UNFINISHED` -> True (1 FAIL 'sem repetir o build nem registrar verde'); :10262 repeat `build(verify, 2)` instead of only the failed files (1 FAIL); :10290 `while not start_red` -> `while True` (9 FAIL); :11581 `return 2` -> `return 1` (1 FAIL 'sai com 2'); :11579 `_hc_waiting_owner = False` (1 FAIL 'o painel fica em Needs you'); :10287 reason `partida-vermelha` -> `partida` (1 FAIL); :9523 dry-run `if verify:` -> `if False:` (2 FAIL). 15 of 22 red."
+        - "SURVIVED (green when broken), 7: (1) common/bin/cepa-run:10177 deferred-item `record_green(repo, pair['mid'], verify, sec)` -> `pass`: 0 FAIL. (2) common/bin/cepa-run:8250 close-dead `record_green(repo, head_of(tree), verify, sec)` -> `pass`: 0 FAIL. (3) common/bin/cepa-run:2404 `if code == 0 and all(...)` -> `if all(...)`: 0 FAIL (a record whose commit git cannot diff, e.g. gone after a gc, is accepted as valid). (4) common/bin/cepa-run:2380 dedupe in `record_green` (`if (commit, command) != ...` -> `if True`): 0 FAIL (repeats of the same commit pile up). (5) common/bin/cepa-run:2385 cap `kept[-GREEN_BUILDS_KEPT:]` -> `kept`: 0 FAIL (the 100-entry limit is untested). (6) common/bin/cepa-run:2370 `isinstance(e.get('command'), str)` -> True: 0 FAIL. (7) common/bin/cepa-run:11526 `or bool(start_red)` removed: 0 FAIL (tests are non-tty, so the 'do not ask the owner' branch never runs)."
+        - "grep 'cepa-green-builds|STORE' over tests/: only test_cepa_run_start_point.py, test_cepa_until.py (the `known_green` helper) and test_pt_names_to_english.py. Nothing drives a deferred item or `close-dead` to green and reads the record, so the claim that those two paths note the build has no test at all."
+        - "Edited files green at head: `tests/run-all.sh cepa_until_dead_supervisor` -> 'ok (74s) tudo verde'; `tests/run-all.sh test_cepa_until.py` -> 'ok (238s) tudo verde'. Their diff is only the `known_green` helper (start counted as already green), so they guard no new behavior themselves."
+        - "Cleanup: `git worktree remove --force /tmp/proof-start-point`; `git worktree list` shows no proof tree; the run's worktree HEAD stays 4c187a18, only the untracked .claude/acceptance/run-confere-partida-verde.yaml and this file."
+  l2_coverage:
+    status: assumed
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-run:10177"
+      - "common/bin/cepa-run:8250"
+      - "common/bin/cepa-run:2404 (git-failure arm)"
+      - "common/bin/cepa-run:2380"
+      - "common/bin/cepa-run:2385"
+      - "common/bin/cepa-run:2370"
+      - "common/bin/cepa-run:11526"
+    waivers: []
+    run: "no coverage tool; coverage derived from perturbation: the 7 lines above were broken and no test went red, so no test of the right altitude pins them."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff opens no input parsed from outside: it adds a build check and a local JSON record the supervisor itself writes; no api-rest module. The one outside-supplied value (a corrupt record file) is covered by test_broken_record_file_means_no_record."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Tree at head with `git checkout 8cc70e9b -- common/bin/cepa-run`, tests at HEAD: `python3 tests/test_cepa_run_start_point.py` -> FAIL 'os dois builds ficam no registro', FAIL 'a 1a bateria roda sem o codigo do item', FAIL 'a 2a largada usa o registro', FAIL 'a partida conferida e o clone, sem o trabalho herdado', then FileNotFoundError on cepa-green-builds.json in test_landing_records_the_merge (the file never exists at base). At head: 'tudo verde'."
+routing_reason: "UNPROVEN. The new test is red on the base code and 15 of 22 perturbations of changed lines turn it red, including the heart of the fix (check before the first item, red twice stops with exit 2 naming the test, the record, the marks exception). But 7 changed lines survive. Two are claim-level: the claim says deferred items and close-dead note their green build, and breaking either (cepa-run:10177, :8250) leaves every test green. The other five are weaker (git-failure arm of green_on_record :2404, dedupe :2380, cap :2385, field validation :2370, silent close when the start is red :11526). Deterministic, safe to send back to the dev-worker."
