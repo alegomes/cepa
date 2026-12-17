@@ -4203,19 +4203,28 @@ items:
     `claude` de verdade falha de vez em quando dentro do build completo · alocado
     no bloco A: um vermelho falso custa um build de 65 minutos e tira item bom do
     run (ainda não priorizado: entrou no fim da fila)'
-  status: in_progress
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Código na branch until/2026-12-16-0639: 66f058a6 (runner, fixture,
+    teste lento, doc) e 2da38a9d (lacunas da prova). Segui a pré-leitura do lançamento:
+    fora da bateria das rodadas, só por comando próprio (tests/run-all.sh --real-claude).
+    Causa do a2 travado com prova PROVEN: defeito da fixture, não de run-close.md;
+    a spec pedia recibo na cli e o commit só gravava ''feito a2'', então o completion-auditor
+    dava INCOMPLETE (9 de 11 sessões guardadas). Fixture corrigida; 2 rodadas reais
+    verdes (/tmp/rc-real1.log 186 s; /tmp/rc-real2.log com a2 done). Duas rodadas
+    não provam que a oscilação zerou, mas ela já não afeta o build. tests/test_cepa_run_to_the_end.py:
+    741 s no feedback, 632 a 672 s nos últimos logs, agora 292 a 323 s. Gates: pair-reviewer
+    OK-WITH-NOTES (ajuste aplicado), completion-auditor COMPLETE, proof-reviewer
+    UNPROVEN e depois PROVEN em 2da38a9d. Build completo não rodado aqui: é do supervisor.'
   sem_epic: true
   block: A
-  claimed_by:
-    session_id: 1a62fc4e-1023-4f60-a3f3-6a8361206c75
-    pid: 1969
-    hostname: Alexandres-MacBook-Pro.local
-    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-16-0639
-    branch: until/2026-12-16-0639
-    started_at: '2026-12-16T17:29:53+00:00'
+  head_commit: a90a7e491ff27c305e9f5a298761421e9cea0b15
+  decisions:
+  - texto: o teste que abre um Claude de verdade não roda mais na bateria completa,
+      na checagem rápida nem por nome; só pelo comando tests/run-all.sh --real-claude,
+      que dá erro se não houver Claude instalado
+    commit: 66f058a66e7694e2b11b22a1623022b8821d8144
 - id: prova-nao-troca-head-do-run
   title: O `proof-reviewer` tira a worktree do run da branch, e o `land` recusa
     o merge com a explicação trocada
@@ -4225,36 +4234,103 @@ items:
     e o `land` recusa o merge com a explicação trocada · alocado no bloco A: o run
     parou no meio e deixou commits fora da branch (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 300f4e4f, a48e72aa, 4ba746d2, f5db455e (rodada anterior, reserva
+    órfã) e dd1d40b1, 112c9852, 79904574, d7dafa72, 8cc70e9b (esta). Hook run-head-guard
+    nega checkout/switch que tira a worktree do run da branch until/, para todo
+    agente; supervisor religa HEAD solto que descende da branch; resumo e proposta
+    de land leem a branch; land distingue atrás (com comando), à frente e divergida.
+    Aceite COMPLETE (.claude/acceptance/prova-nao-troca-head-do-run.yaml) e prova
+    PROVEN (docs/proof/prova-nao-troca-head-do-run.yaml), ambos em d7dafa72, depois
+    de 4 rodadas UNPROVEN nesta sessão. Furos reais corrigidos no caminho: comando
+    depois de heredoc ou <<<, -C atrás de env/timeout, comentário dentro de bash
+    -c, redirecionamento colado ao nome. Não verificado: o hook dentro de um claude
+    real com o plugin carregado (só como subprocesso); build completo fica com o
+    supervisor. Fora do escopo, registrado no BACKLOG.md: a mesma cegueira depois
+    de heredoc em _shellscan._quoted_mask, que afeta no-worktree-in-run e outros
+    hooks.'
   sem_epic: true
   block: A
+  head_commit: 8cc70e9b49747203c52432946f081c932e7e91be
+  decisions:
+  - texto: O guard não lê formas raras de trocar de branch (pushd, nice, time -p,
+      --git-dir, GIT_DIR=, env -C, opção longa abreviada, cd desfeito por | ou &);
+      nesses casos quem corrige é o supervisor, que religa a branch no fim do item
+    commit: 799045742c91b3d3034dee93bb206cd570089b5c
 - id: run-confere-partida-verde
   title: '`cepa until` começa a run sem conferir se o ponto de partida está verde'
   why: 'sem conferir a partida, o run gasta mais de uma hora sobre um main já vermelho
     · ordem revista pelo agente em 2026-12-16, a pedido do dono · origem: Origem:
     feedback fb-20261208-1 (2026-12-08); BACKLOG.md § `cepa until` começa a run
     sem conferir se o ponto de partida está verde'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 4c187a18, 25df2273, be63ca7e + gates na branch until/2026-12-16-0639.
+    cepa-run confere o HEAD do clone com o build completo antes do 1o item quando
+    nao ha registro de verde (<git common dir>/cepa-green-builds.json) e termina
+    em partida-vermelha (exit 2) nomeando o teste. Seguiu o padrao da leitura previa
+    da largada: bateria completa, so quando falta registro, parar dizendo qual teste
+    falhou (padrao do agente, o dono nao respondeu). completion-auditor COMPLETE
+    em be63ca7e; proof-reviewer PROVEN na 3a rodada (1a e 2a UNPROVEN, sobreviventes
+    fechados com teste); pair-reviewer pediu 2 correcoes em 4c187a18, feitas em
+    25df2273 e provadas, sem nova passada dele. Implementado pela sessao principal,
+    nao pelo pair-dev. Rodados verdes: os arquivos de teste que usam --verify (em
+    4c187a18, antes das correcoes, menos run_close_session_real_claude), e cepa_run_start_point
+    e cepa_until_dead_supervisor no codigo final. Suite completa fica com o supervisor.
+    Vale so depois do land e do bin/install.sh; a 1a run depois disso roda a bateria
+    completa se o pouso nao tiver anotado o verde.'
   sem_epic: true
   block: A
+  head_commit: 552644e1c7173f45ac56a069079f69ad03bfbf4b
+  decisions:
+  - texto: A run só confia em aprovação que o próprio supervisor viu e anotou com
+      o commit; teste rodado à mão ou por agente não conta
+    commit: 4c187a18111bd43bd470dc40779d284ec9f2d1c8
+  - texto: Commit que só mexe nas marcas da fila e nos registros da run não obriga
+      a repetir a bateria; qualquer outra mudança obriga
+    commit: 4c187a18111bd43bd470dc40779d284ec9f2d1c8
+  - texto: Vermelho na largada só vale depois de repetir os testes que falharam,
+      como já é feito com cada item
+    commit: 4c187a18111bd43bd470dc40779d284ec9f2d1c8
+  - texto: Se não der para abrir a pasta temporária da conferência, a run avisa
+      que não conferiu e segue
+    commit: 4c187a18111bd43bd470dc40779d284ec9f2d1c8
 - id: land-resolve-conflito-do-queue-yaml
   title: O pouso para em conflito no `queue.yaml` e manda resolver à mão
   why: 'o pouso ainda para e pede resolução à mão num arquivo que só o cepa queue
     escreve · ordem revista pelo agente em 2026-12-16, a pedido do dono · origem:
     Origem: feedback fb-20261208-2 (2026-12-08); BACKLOG.md § O pouso para em conflito
     no `queue.yaml` e manda resolver à mão'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits f770a5e6, bef69bc2, 9712b4c8, a9657a55 (codigo e testes) na
+    branch until/2026-12-16-0639. O pouso junta sozinho o conflito que esta so no
+    queue.yaml, pelo novo cepa queue resolve-conflict (common/hooks/_queuemerge.py),
+    conclui o merge e segue para build e push; conflito em outro arquivo para com
+    exit 4, a fila ja juntada e um comando que retoma. pair-reviewer OK-WITH-NOTES
+    (nota 2 corrigida em bef69bc2; nota 1: rota aberta continua aberta em item que
+    ficou done, mantida de proposito). completion-auditor COMPLETE e proof-reviewer
+    PROVEN em a9657a55 na 3a rodada (rodada 1: 15 sobreviventes, rodada 2: 22, todos
+    cobertos). Um pouso de run --all nao foi exercitado de ponta a ponta. Checagem
+    rapida verde; bateria completa fica com o supervisor.'
   sem_epic: true
   block: A
+  head_commit: d1644b7ce65ce2d387a9a3a7d7677ebe31a8d280
+  decisions:
+  - texto: Quando os dois lados mudaram o mesmo título, motivo ou bloco de um item,
+      reordenaram a fila de jeitos diferentes, ou um concluiu e o outro abandonou
+      o item, o pouso para e diz qual item e por quê, em vez de escolher um lado
+    commit: a9657a550cfa69baeb05200fc360c1ca8a59cd85
+  - texto: Se os dois lados concluíram o mesmo item com commits diferentes, vale
+      o commit do clone, e o outro fica anotado na evidência
+    commit: a9657a550cfa69baeb05200fc360c1ca8a59cd85
+  - texto: Se o clone tem marcas da fila sem commit e a branch do run também mexeu
+      nessa fila, o pouso faz o commit dessas marcas antes do merge
+    commit: a9657a550cfa69baeb05200fc360c1ca8a59cd85
 - id: retorno-vermelho-fecha-rota
   title: Retorno vermelho deixa aberta a rota humana do item entregue e o item seguinte
     fica fora do lote
@@ -4263,12 +4339,27 @@ items:
     do dono · origem: Origem: feedback fb-20261123-5 (2026-11-23); BACKLOG.md §
     Retorno vermelho deixa aberta a rota humana do item entregue e o item seguinte
     fica fora do lote'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 6d5b13d9 (correção) e 18b10ee2 (testes) na branch until/2026-12-16-0639,
+    mais o commit dos arquivos de revisão. Quando o supervisor devolve um item done
+    para pending ou blocked, cepa-queue finish --supervisor fecha a rota humana
+    aberta e guarda texto e pergunta na evidência; vale também para o item inocente
+    do par. Segui a leitura prévia da largada: encerrar a tarefa automaticamente
+    e guardar o texto no histórico do item (o dono não respondeu). pair-reviewer
+    OK-WITH-NOTES; completion-auditor COMPLETE; proof-reviewer UNPROVEN na rodada
+    1 (7 linhas sem teste) e PROVEN na rodada 2 em 18b10ee2. tests/run-all.sh --quick
+    com os arquivos tocados verde; suíte completa fica com o supervisor. Sem rota
+    para o dono.'
   sem_epic: true
   block: A
+  head_commit: 70c89d77655b15fdbd6bcea1d232c7f1c3c45d20
+  decisions:
+  - texto: quando os testes completos falham e um item entregue volta para a fila,
+      a tarefa que ele deixou para o dono é encerrada sozinha e o texto dela fica
+      no histórico do item
+    commit: 6d5b13d9a05d1ad34a64e5df1e5f693e6fe9acad
 - id: telas-da-fila-contam-igual
   title: '`cepa queue ready` não mostra os blocos, e o `status` diz "1 de 34 prontos"
     quando um run pegaria os 34'
@@ -4285,12 +4376,30 @@ items:
     dão o mesmo número de prontos e o `ready` mostra o nome de cada bloco. Origem:
     feedbacks fb-20261216-1 e fb-20261216-2. (ainda não priorizado: entrou no fim
     da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits aa0d6780 (teste vermelho), 80a8ddd9 (correção), 478f0df0 (6
+    asserções pedidas pela prova). pair-reviewer APPROVE; completion-auditor COMPLETE;
+    proof-reviewer UNPROVEN em 80a8ddd9 e PROVEN em 478f0df0. ready e status passam
+    pela mesma função (batch_of), com a mesma regra de reserva por heartbeat. Verdes
+    também: test_cepa_until_all, test_cepa_until_clean_tree, test_cepa_run_closing_screen,
+    test_cepa_until_decide (este falhou uma vez enquanto o código da árvore estava
+    com quebras propositais, e passou depois). Fora: ''cepa queue show <fila>''
+    sem id ainda imprime cepa-queue (item comando-unico-cepa-sub). Defeitos antigos
+    vistos e não tocados: build_batch quebra com blocked_by numérico; status quebra
+    com item que não é dicionário. Build completo é do supervisor.'
   sem_epic: true
   block: A
+  head_commit: 0c16babf0434358ed021d7152307c4ea9ddce6d2
+  decisions:
+  - texto: Item com pendência descoberta aberta entra na conta de prontos das duas
+      telas, porque o run o pega, mas a linha dele continua dizendo 'pegável', nunca
+      'pronto'
+    commit: 80a8ddd9d99733258bb2b61f3fcd1c0de6e7de78
+  - texto: O ready mostra o nome de todos os blocos da fila, inclusive os concluídos
+      e os que não têm nada pronto, cada um em uma linha
+    commit: 80a8ddd9d99733258bb2b61f3fcd1c0de6e7de78
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
