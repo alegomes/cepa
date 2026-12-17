@@ -343,6 +343,49 @@ def test_signal_leaves_no_orphan():
         shutil.rmtree(base, ignore_errors=True)
 
 
+def test_deaf_limiter_is_killed_after_grace():
+    # A running file whose limiter ignores SIGTERM past the 5 s grace: the
+    # runner must fall back to SIGKILL, not hang or leave it behind.
+    deaf = ("import os, signal, sys, time\n"
+            "for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGQUIT):\n"
+            "    signal.signal(s, signal.SIG_IGN)\n"
+            "p = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'shared', 'deaf.pid')\n"
+            "open(p, 'w').write(str(os.getpid()))\n"
+            "time.sleep(600)\n")
+    d = scratch({"test_deaf.py": PASS}, limiter=deaf)
+    base = Path(tempfile.mkdtemp(prefix="runall-deaf-"))
+    proc = subprocess.Popen(
+        ["bash", str(d / "tests" / "run-all.sh")], cwd=d,
+        env=env_for(TMPDIR=str(base), CEPA_TEST_TIMEOUT="120"),
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    pidfile = d / "shared" / "deaf.pid"
+    end = time.time() + 30
+    while time.time() < end and not (pidfile.exists() and pidfile.read_text().strip()):
+        time.sleep(0.1)
+    started = pidfile.exists() and pidfile.read_text().strip() != ""
+    check("deaf limiter: it started", started)
+    pid = int(pidfile.read_text()) if started else 0
+    proc.send_signal(signal.SIGTERM)
+    try:
+        proc.wait(timeout=30)
+        exited = True
+    except subprocess.TimeoutExpired:
+        exited = False
+        proc.kill()
+    time.sleep(0.5)
+    check("deaf limiter: runner exits non-zero", exited and proc.returncode != 0,
+          f"rc={proc.returncode}")
+    check("deaf limiter: it was SIGKILLed", pid and not alive(pid), str(pid))
+    check("deaf limiter: the runner's ra.* dir is gone",
+          not list(base.glob("ra.*")), str(list(base.glob("ra.*"))))
+    if pid and alive(pid):
+        os.kill(pid, signal.SIGKILL)
+    cleanup(d)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 # ── a worker that vanishes ───────────────────────────────────────────────────
 def test_vanished_worker_is_red():
     real = (HERE / "_run_with_timeout.py").read_text()
@@ -513,6 +556,7 @@ def main():
     test_own_tmpdir_and_telemetry()
     test_serial_marker_runs_alone_at_the_end()
     test_signal_leaves_no_orphan()
+    test_deaf_limiter_is_killed_after_grace()
     test_vanished_worker_is_red()
     test_sigint_is_not_inherited_as_ignored()
     test_sigquit_is_not_inherited_as_ignored()
