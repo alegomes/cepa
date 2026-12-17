@@ -30,6 +30,7 @@ Contract, against the real CLI in a temp git repo:
 Run with `python3 tests/test_queue_screens_count_alike.py`.
 """
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -270,6 +271,39 @@ def main():
         check("ready text agrees: velha 2 de 2, viva 1 de 1",
               "fila velha · 2 de 2 pendentes prontos" in rt3
               and "fila viva · 1 de 1 pendentes prontos" in rt3, rt3)
+
+        # ── mutants the proof found open ─────────────────────────────────
+        root4 = git_repo(tmp, "extra")
+        write_queue(root4, "xis", [
+            item("X-1", status="done", block="D", anotacoes=[
+                {"em": "2026-12-01T10:00:00", "autor": "t", "texto": "corrigido"}]),
+            item("X-2", block="Z"),                                   # block not declared
+            item("X-3", sem_epic=True, pendencias=[{"texto": "conferir"}]),
+        ], blocks=[{"id": "D", "name": "feito", "objective": "o D"},
+                   {"id": "E", "name": "vazio", "objective": "o E"}])
+        xs = run(root4, "status", "xis").stdout
+        check("no-Epic item with an open point: one plain 'pegável' line with (sem Epic)",
+              "pegável: o próximo cepa run pega mesmo com pendência aberta (sem Epic)\n"
+              in xs, xs)
+        check("annotated item points at `cepa queue show`, never `cepa-queue show`",
+              "cepa queue show xis X-1" in xs and "cepa-queue show" not in xs, xs)
+        xr = run(root4, "ready").stdout
+        xl = xr.splitlines()
+        check("ready item of an undeclared block is listed under 'sem bloco'",
+              "sem bloco" in xl and any("X-2 — item X-2" in ln
+                                        for ln in xl[xl.index("sem bloco"):]), xr)
+        check("declared block with zero items says 'nada pronto', not 'concluído'",
+              "E · vazio · 0/0 · nada pronto" in xl
+              and "concluído" not in "\n".join(l for l in xl if l.startswith("E ")), xr)
+        scr = subprocess.run(
+            [sys.executable, str(CEPA_QUEUE), "status", "alfa"], capture_output=True,
+            text=True, cwd=str(root),
+            env={"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+                 "HOME": str(root), "CEPA_COLOR": "sempre", "COLUMNS": "200"}).stdout
+        check("terminal: 'pronto' label is green, 'pegável' label is yellow",
+              re.search(r"\x1b\[(?:[0-9;]*;)?32m↳ pronto: ", scr) is not None
+              and re.search(r"\x1b\[(?:[0-9;]*;)?33m↳ pegável: ", scr) is not None,
+              repr(scr[scr.find("pronto") - 40:scr.find("pronto") + 40]))
 
     print()
     if FAILURES:
