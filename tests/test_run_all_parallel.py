@@ -287,7 +287,9 @@ def test_serial_marker_runs_alone_at_the_end():
     rc, out = run(d)
     check("serial marker: green, alone and after the parallel batch", rc == 0, out)
     check("serial marker: counted like any other file", "arquivos rodados: 5 de 5" in out, out)
-    lines = [l for l in out.splitlines() if "tests/test_" in l]
+    # Only the per-file result lines: the "mais lentos:" block of the summary also
+    # names the files, ordered by whole-second durations, so it says nothing here.
+    lines = [l for l in out.splitlines() if l.startswith("  ok    tests/test_")]
     check("serial marker: its line prints last", lines and "test_0_serial" in lines[-1], str(lines))
     cleanup(d)
 
