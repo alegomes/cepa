@@ -3088,10 +3088,11 @@ def land_parser():
             "fails it runs `sh bin/install.sh --rollback` from the clone, records\n"
             "`reinstalacao_desfeita` and asks, under \"Fica com você\", for the\n"
             "install by hand; the landing stands and the exit code is still 0.\n"
-            "At the end, whatever way it ends, it commits the queue marks and the run\n"
-            "records the clone holds for the run (only those paths, never\n"
-            "--no-verify, not pushed). If git refuses, it says why and prints the\n"
-            "command to run by hand; the exit code does not change.\n"
+            "At the end it commits the queue marks and the run records the clone holds\n"
+            "for the run (only those paths, never --no-verify, not pushed), except when\n"
+            "it stops with a merge open (exit 4): the resumed landing commits them.\n"
+            "If git refuses, it says why and prints the command to run by hand; the\n"
+            "exit code does not change.\n"
             "A landing that finishes then runs the closed-queue sweep (`cepa queue\n"
             "archive`), prints `archived: <queue>` for each queue it moved and\n"
             "commits the move in a commit of its own; a sweep that fails never\n"
@@ -3126,8 +3127,9 @@ def land_parser():
 def cmd_land(argv):
     """`cepa-run land <queue>/<run> [--yes]`, and then (CS-7) the commit of what the
     landing leaves in the clone: the queue marks and the run's records, after the
-    merge, on every way out once the landing really started. Not when it only showed
-    the plan or refused."""
+    merge, on every way out once the landing really started, except exit 4 (a merge
+    left open: the resumed landing commits). Not when it only showed the plan or
+    refused."""
     wrote = {}
     rc = None
     restore = land_sigterm_report(wrote)
@@ -3142,7 +3144,10 @@ def cmd_land(argv):
         raise
     finally:
         restore()
-        if wrote:
+        # Exit 4 means a merge is left open (conflict, or a hook refused the merge
+        # commit): git cannot commit just the records mid-merge, and the one command
+        # the landing proposed already resumes it, so the resumed landing commits.
+        if wrote and rc != 4:
             commit_subcommand_records(
                 wrote["repo"], wrote["queue"], wrote["run"], "land",
                 "queue marks and run records left in the clone")
@@ -3436,8 +3441,8 @@ def _cmd_land(argv, wrote):
     if tree and Path(tree).exists() and dirty_tree(tree):
         return refuse(f"the run worktree ({tree}) has uncommitted changes")
 
-    # From here the landing runs: whatever way it ends, `cmd_land` commits the
-    # queue marks and the records the clone holds for the run.
+    # From here the landing runs: `cmd_land` commits the queue marks and the
+    # records the clone holds for the run, unless it ends with a merge open (4).
     wrote.update(repo=repo, queue=queue, run=run_id)
     print()
     land_step_report(queue, "merge")

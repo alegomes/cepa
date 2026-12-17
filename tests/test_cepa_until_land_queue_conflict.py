@@ -170,6 +170,8 @@ def test_a_conflict_in_the_queue_and_another_file_stops_with_a_resume_command():
         check("propõe o comando que adiciona, conclui e retoma, exatamente",
               command in [l.strip() for l in out.splitlines()], out[-700:])
         check("o HEAD não andou", git(root, "rev-parse", "HEAD") == before)
+        check("sem segundo comando: não tenta commitar no meio do merge",
+              "to commit by hand" not in out and "commit: not made" not in out, out)
 
         # The owner fixes a1.txt and pastes the command (with `cepa` shimmed).
         (root / "a1.txt").write_text("resolvido")
@@ -196,6 +198,10 @@ def test_a_conflict_in_the_queue_and_another_file_stops_with_a_resume_command():
               and "a3" in by_id(root), str(by_id(root)))
         check("...e o push levou ao origin",
               remote_head(remote) == git(root, "rev-parse", "HEAD"))
+        check("...e as marcas da fila e os registros da corrida foram commitados",
+              "queue marks and run records" in git(root, "log", "--format=%s", "-5")
+              and not git(root, "status", "--porcelain", "--", ".claude/queues"),
+              git(root, "log", "--format=%s", "-5") + git(root, "status", "--porcelain"))
 
 
 def test_an_undecidable_queue_stops_naming_item_and_field_and_loses_nothing():
@@ -243,6 +249,8 @@ def test_a_hook_that_refuses_the_concluding_commit_stops_with_exit_4():
         out = p.stdout + p.stderr
         check("sai 4", p.returncode == 4, out)
         check("mostra a razão do git", "recusado-pelo-hook" in out, out)
+        check("sem segundo comando: não tenta commitar no meio do merge",
+              "to commit by hand" not in out and "commit: not made" not in out, out)
         check("o merge segue aberto, com a fila juntada e no índice",
               (root / ".git" / "MERGE_HEAD").exists() and unmerged(root) == []
               and PLAN in git(root, "diff", "--cached", "--name-only").split(), out)
@@ -259,6 +267,10 @@ def test_a_hook_that_refuses_the_concluding_commit_stops_with_exit_4():
         check("depois de o dono concluir, rodar de novo retoma e aterrissa",
               p.returncode == 0 and state(root).get("estado") == "aterrissado",
               p.stdout + p.stderr)
+        check("...e as marcas da fila e os registros da corrida foram commitados",
+              "queue marks and run records" in git(root, "log", "--format=%s", "-5")
+              and not git(root, "status", "--porcelain", "--", ".claude/queues"),
+              git(root, "log", "--format=%s", "-5") + git(root, "status", "--porcelain"))
 
 
 def test_uncommitted_queue_marks_are_committed_first_when_the_branch_touched_the_queue():
