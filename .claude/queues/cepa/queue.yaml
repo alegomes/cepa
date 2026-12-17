@@ -4417,12 +4417,43 @@ items:
     cai para no máximo 25 min na mesma máquina (meta proposta pelo agente, o dono
     pode mudar). Não vale tirar, pular ou afrouxar teste para ganhar tempo (ainda
     não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Segui o default reversível do pré-leitura do lançamento: 8 arquivos
+    ao mesmo tempo, número ajustável por CEPA_TEST_JOBS (1 = série; valor inválido
+    = exit 2). Commits na branch do run until/2026-12-17-1625: f9a74c3f (tests/run-all.sh
+    com pool de processos em bash 3.2, TMPDIR curto /tmp/ra.XXXXXX/N e ledger de
+    telemetria próprios por arquivo, marcador ''# serial check'', sinais TERM/HUP/INT
+    repassados aos arquivos em andamento, [SEM RESULTADO], lista ''com falha:''
+    na ordem da seleção, --real-claude em série; tests/_run_with_timeout.py instala
+    SIGINT/SIGQUIT antes do Popen, porque o bash entrega esses sinais ignorados
+    a job em segundo plano e os testes de pty que mandam Ctrl-C travavam), a5aceb2f
+    (trap QUIT, sem fallback para a raiz do repo), 498294b5, d9a70d7f, aaccdddb
+    (casos de teste novos em tests/test_run_all_parallel.py), 10814f34 (registros).
+    Nenhum arquivo precisou do marcador serial; nenhum teste existente foi alterado,
+    pulado ou afrouxado. Medição: três builds completos seguidos em 498294b5 (o
+    runner não mudou depois; só casos novos no teste do paralelismo), rc 0, 313
+    de 313, tudo verde: 863 s, 833 s, 824 s, contra 4933 s em série (863/4933 =
+    17,5%; meta de 1500 s cumprida). Um build no primeiro commit deu 917 s, verde.
+    Portões: pair-reviewer OK-WITH-NOTES (notas aplicadas em a5aceb2f), completion-auditor
+    COMPLETE (.claude/acceptance/build-completo-em-paralelo.yaml), proof-reviewer
+    PROVEN (docs/proof/build-completo-em-paralelo.yaml; 24 de 26 perturbações RED,
+    2 equivalentes; RED no base c32e5985). Fora do escopo: SIGKILL no runner ainda
+    deixa até 8 arquivos órfãos, como já deixava um antes; não encurtei os testes
+    mais lentos (o item manda isso só ''se ainda pesar''). O código está na branch
+    do run; o build completo é do supervisor.'
   sem_epic: true
   block: A
+  head_commit: 10814f34428633cf9ec92cedfad96f2dd021ce8e
+  decisions:
+  - texto: O build completo roda 8 arquivos de teste ao mesmo tempo por padrão,
+      e o número muda com CEPA_TEST_JOBS (1 volta ao modo em série)
+    commit: f9a74c3fc12e21b3db4d21aa642931cba7fc5129
+  - texto: Cada arquivo de teste ganha uma pasta temporária curta própria em /tmp,
+      em vez de ficar dentro da pasta temporária do macOS, porque o caminho longo
+      quebrava um teste de largura de tela
+    commit: f9a74c3fc12e21b3db4d21aa642931cba7fc5129
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
