@@ -1,0 +1,64 @@
+schema_version: 1
+card: land-resolve-conflito-do-queue-yaml
+status: complete
+audited_at: 2026-12-17T12:00:00-03:00
+base: 552644e1
+head: a9657a550cfa69baeb05200fc360c1ca8a59cd85 # reauditado; delta 9712b4c8..a9657a55 = so tests/test_cepa_queue_resolve_conflict.py (+244) e tests/test_cepa_until_land_queue_conflict.py (+8/-2); nenhuma asserção enfraquecida (as 2 linhas removidas sao a linha do dict e o laco, reescritos com um caso a mais "list1"; um check novo de saida)
+run_all: "reaudit em a9657a55: tests/run-all.sh --quick test_cepa_queue_resolve_conflict test_cepa_until_land_queue_conflict -> arquivos rodados: 26 de 26; ok test_cepa_queue_resolve_conflict.py (6s), ok test_cepa_until_land_queue_conflict.py (46s); tudo verde. O runner conta arquivos; os dois usam check() proprio e saem 1 se algo falhar."
+criteria:
+  - id: AC1
+    text: "cepa run land --yes com conflito so no queue.yaml termina sem intervencao e com as marcas dos dois lados; por id de item, o estado mais avancado vence"
+    altitude: cli
+    surface: "processo `cepa run land --yes` em repo descartavel com origin, noite e conflito real de merge"
+    demonstrated_by:
+      test: "tests/test_cepa_until_land_queue_conflict.py::test_a_conflict_only_in_the_queue_is_joined_and_the_landing_goes_on (regra de juncao: tests/test_cepa_queue_resolve_conflict.py::test_the_most_advanced_status_wins_in_both_orientations, test_evidence_of_both_is_kept_winner_first, test_done_against_dropped_is_not_decided e demais)"
+      layer: "subprocess do cepa-run real + git real"
+      evidence: verified
+      run: "ver run_all. Afirma saida 0, estado aterrissado, a1 done com evidencia do clone e nota da branch, a2 done vence blocked, a3 novo entrou, merge com dois pais, build verde, push no origin, nada em conflito."
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "o pouso mostra o que juntou"
+    altitude: cli
+    surface: "saida do `cepa run land` (secao [1/3] merge)"
+    demonstrated_by:
+      test: "test_a_conflict_only_in_the_queue_is_joined... (assert 'joined by the landing' com a1 e a3) e test_a_conflict_in_the_queue_and_another_file_stops... (a saida cita a3 e a1); test_the_joined_lines_say_which_status_won"
+      layer: "subprocess do cepa-run real"
+      evidence: verified
+      run: "ver run_all"
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "conflito em outro arquivo ainda para, mas a saida propoe um comando que retoma o pouso (e funciona)"
+    altitude: cli
+    surface: "saida exit 4 e execucao literal do comando proposto, de outra pasta"
+    demonstrated_by:
+      test: "test_a_conflict_in_the_queue_and_another_file_stops_with_a_resume_command"
+      layer: "subprocess do cepa-run real; o comando impresso e executado via sh -c de outra pasta (cepa shimado)"
+      evidence: verified
+      run: "ver run_all. Afirma exit 4, so a1.txt em conflito, fila ja juntada e no indice, comando exato na saida, HEAD parado; depois de corrigir o arquivo o comando conclui o merge e aterrissa (exit 0, 'already done', marcas dos dois lados, push no origin, marcas commitadas)."
+    verdict: complete
+    note: "O shim de `cepa` aponta para o cepa-until do clone, porque o plugin instalado nao e o codigo sob teste; aceitavel."
+    gap: null
+  - id: AC4
+    text: "o que nao se decide mecanicamente nunca e escolhido em silencio: para nomeando item e motivo, nada perdido"
+    altitude: cli
+    surface: "saida e arvore do clone quando os dois lados mudam o mesmo `why`"
+    demonstrated_by:
+      test: "test_an_undecidable_queue_stops_naming_item_and_field_and_loses_nothing; test_a_hook_that_refuses_the_concluding_commit_stops_with_exit_4; unidade: test_title_why_block_and_unknown_fields_stop_naming_item_and_field, test_every_undecidable_item_is_named_and_the_inputs_are_not_touched, test_an_undecidable_queue_stays_conflicted_with_the_reason, test_a_result_that_does_not_validate_is_not_written"
+      layer: "subprocess do cepa-run real + subcomando cepa queue resolve-conflict"
+      evidence: verified
+      run: "ver run_all. Saida 4, motivo cita a1 e `why`, os dois porques seguem no arquivo em conflito, HEAD e branch intactos, comando de retomada lista a fila."
+    verdict: complete
+    gap: null
+  - id: AC5
+    text: "contrato documentado (docs/cepa-until.md, docs/cepa-cli.md, --help)"
+    altitude: domain
+    surface: "docs/cepa-until.md (+19 linhas na secao do pouso), docs/cepa-cli.md (linha resolve-conflict), `cepa run land --help`, `cepa queue resolve-conflict --help`"
+    demonstrated_by:
+      test: "leitura do diff 552644e1..bef69bc2 e execucao dos dois --help"
+      layer: "documento (sem teste automatico do texto)"
+      evidence: verified
+      run: "git diff 552644e1 HEAD -- docs; `python3 common/bin/cepa-run land --help` traz o contrato (juncao, parada exit 4, comando de retomada, marcas pendentes); `python3 common/bin/cepa-queue resolve-conflict --help` traz regras e uso. Os docs cobrem juncao por id, parada com comando, motivos indecidiveis, recusa de hook e marcas nao commitadas, e batem com os testes acima."
+    verdict: complete
+    gap: null

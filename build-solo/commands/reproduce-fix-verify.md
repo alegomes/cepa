@@ -55,6 +55,13 @@ Run the project's full test suite yourself, in the foreground, and read the
 result in this same turn (the command the repo names; otherwise the first of
 `tests/run-all.sh`, `make test`, `npm test`, `pytest` that exists).
 
+Inside an unattended run (`CEPA_RUN` set) the full suite belongs to the
+supervisor: run the repo's quick check (`.claude/quick-check`, here
+`tests/run-all.sh --quick`) plus the tests you touched
+(`tests/run-all.sh --quick <terms>`) through the runner, not `python3 tests/x.py`.
+`cepa-queue finish --status done` reruns the quick check; give it a Bash
+timeout of 600000.
+
 ### 5. Commit
 
 Commit the regression test and the fix on the current branch. No push, no

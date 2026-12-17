@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Every agent that delegates carries the async delegation section.
 
 No external dependency — run with `python3 tests/test_async_delegation_specs.py`.

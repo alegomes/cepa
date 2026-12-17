@@ -1,0 +1,55 @@
+schema_version: 2
+card: run-repassa-bloco-ao-item
+verdict: proven
+reviewed_at: 2026-12-16T09:40:00-03:00
+base_commit: 71f47132
+head_commit: ea25f66d44df6cfd9d874ea8a373b1c2f96805df
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (block_arg, build_command, query_queue, _main: --block gate, error path, --dry-run `item` line, end panel)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the real cepa-run and cepa-queue run as the CLI; only the far-boundary `claude` executable is faked (recording fake in tests/test_cepa_run_block.py)
+    - class: "common/commands/queue-run.md (prose the item's session follows)"
+      module: common/commands
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+  carried_over_from: "dbf1dad3 (earlier review of this card). `git diff --stat dbf1dad3 ea25f66d` = only tests/test_cepa_run_block.py (33 insertions, 2 deletions); common/bin/cepa-run and common/commands/queue-run.md are byte-identical to dbf1dad3, so the items marked 'carried over' were not re-run. Everything else below was run at ea25f66d in the throwaway detached worktree /tmp/proof-rbi4 (removed at the end)."
+  diff_walk: "`git diff 71f47132 ea25f66d -- common BACKLOG.md` = cepa-run (comment at 813-816: no behaviour; query_queue `is not None`; block_arg; build_command request; _main gate 9025; error path 9113; dry-run item line; end panel 11182), queue-run.md (argument-hint; --block bullet; batch line; end-of-block row), BACKLOG.md (status text of the section, documentation only, not a behaviour; no test reads it). Every behaviour line is accounted for below as KILLED or EQUIVALENT."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at ea25f66d (cd /tmp/proof-rbi4; python3 tests/test_cepa_run_block.py): rc=0, last line 'all ok', 143 lines starting with ok, 0 FAIL."
+        - "S1 KILLED (re-run at the new head): cepa-run:9113 `RUN_BLOCK is not None` -> `RUN_BLOCK` -> rc=1, 1 FAIL ('...e não a chama de \"not executable\"', stderr = `cepa-run: queue 'fila' is not executable — --block : queue fila does not declare block ''...`). Restored."
+        - "S4 KILLED (re-run; previous survivor): queue-run.md 54-55, 'Only the items of those blocks (`blocks:` of `queue.yaml`) are candidates, and' removed, `you never take an` kept -> rc=1, 1 FAIL ('o bullet do --block tem o texto completo esperado'). Restored."
+        - "S5 KILLED (re-run; previous survivor): queue-run.md 57, ' Ids are separated by a comma.' removed -> rc=1, 1 FAIL (same whole-bullet check). Restored."
+        - "Extra sentence KILLED: queue-run.md 58-59, 'A quoted value is one value ... quoted as it came.' deleted -> rc=1, 1 FAIL (whole-bullet check). Restored."
+        - "`end-of-block` row text KILLED: queue-run.md 212, ' Say so; do not take an item from outside them.' shortened to ' Say so.' -> rc=1, 1 FAIL ('a linha end-of-block da tabela de paradas tem o texto completo'). Restored."
+        - "A first S4 attempt deleted line 54 whole, which is the start of the bullet; it went red on 'o bullet do --block existe', which proves nothing about the sentence, and was discarded; the S4 above removes only the sentence's words."
+        - "KILLED (RED), cepa-run — carried over from dbf1dad3 (code byte-identical, not re-run): P1 request flag removed -> 6 FAIL; P2 shlex.quote dropped -> 5 FAIL; P3 .strip() dropped -> 3 FAIL; P4 `if b.strip()` empty filter dropped -> 2 FAIL; T829 query_queue `is not None` -> truthiness -> 6 FAIL; T9025 main gate `is not None` -> truthiness -> 12 FAIL."
+        - "KILLED (RED), queue-run.md — carried over from dbf1dad3 (not re-run): M1 --block out of argument-hint -> 1 FAIL; M2 [--block <ids>] out of the `cepa-queue batch` line -> 1 FAIL; M3 `end-of-block` row renamed -> 1 FAIL (the row is now pinned by whole text, which is stricter than the check M3 was killed by)."
+        - "EQUIVALENT (carried over from dbf1dad3, shown through the real CLI there): T1069 build_command, T9364 dry-run item line, T11182 end panel (`is not None` -> truthiness). The only falsy non-None value of a.block is '', refused at the first query (cepa-run:9112-9113) before any of those lines is reached."
+        - "Perturbations were restored with `git -C /tmp/proof-rbi4 checkout -- <file>`; `git status --short` empty after each; worktree removed; primary tree untouched (only the two untracked files that were already there)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behaviour hunk was broken and went red (or is shown equivalent, carried over): cepa-run lines (S1 at this head; the rest carried), queue-run.md hint, batch line, the whole --block bullet (S4, S5, quoted-value sentence at this head; whole-bullet equality check), end-of-block row (at this head). Comment lines and BACKLOG.md status text carry no behaviour."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "carried over from dbf1dad3 (production code byte-identical; not re-run): real CLI `cepa run fila --block <v> --to-the-end --no-verify --no-analysis` with a recording fake `claude`, 24 values. Refusals (rc 2, 0 calls, 0 until/* branches, statuses unchanged): undeclared, '', ',', ',,,', ' ', ' , ', newline+'--max 9', --block=--max, --block --max -> 9 PASS. Declared ids that must shlex.split to exactly one value ('B 1', 'B;x', B\"q, B'q, $(...), backticks, id with newline, 5000 chars, 'Ação', tab, '#x', '*', 'A , B 1' -> 'A,B 1') -> all PASS; /tmp/pwn_l4 never created. Note (pre-existing, outside this diff): an id starting with `--` can never run; argparse prints 'expected one argument'."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "At ea25f66d worktree: `git checkout 71f47132 -- common/bin/cepa-run common/commands/queue-run.md` with head's tests -> `python3 tests/test_cepa_run_block.py` rc=1 after 36 ok lines, aborted by AttributeError (cepa_run_mod has no attribute 'block_arg'), so the suite is red at base. Limit: the abort stops the file at the first crash, so the per-function split (9 of 30 RED, 31 FAIL + 1 AttributeError) is carried over from the 7e23041b review, not re-run; the two tests edited since (refusal wording, whole-bullet check) are red against the base text by the S1/S4/S5/row perturbations above, since base has no bullet and no row to match. The per-function runner script was refused by the path-lock (file outside the project), so it was not worked around. Worktree removed without restoring the files (it was discarded)."
+routing_reason: "The two earlier gaps are closed: 'Only the items of those blocks are candidates' (S4) and 'Ids are separated by a comma' (S5) now turn the suite red when deleted, as do the quoted-value sentence, the `end-of-block` row text and the empty-block refusal wording (S1). Only the tests changed since dbf1dad3, so the code perturbations and L4 are carried over, labelled. Regression is red at base. Nothing in the diff is left unbroken or unaccounted for. PROVEN."

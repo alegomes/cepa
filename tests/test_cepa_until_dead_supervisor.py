@@ -41,7 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import (  # noqa: E402
-    CEPA_UNTIL, FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until,
+    CEPA_UNTIL, FAILURES, check, fake_claude, item, ledger_of, build_repo, known_green, run_until,
     herdr_release_env, check_released_last)
 from test_cepa_until_run_branch import (  # noqa: E402
     WORKS, VERIFY, plan_of)
@@ -320,6 +320,7 @@ def test_sigterm_on_the_full_build_ends_the_build():
         binv = fake_claude(tmp, WORKS)
         mark = Path(tmp) / "build.pid"
         build = f"echo $$ > {mark}; sleep 60"
+        known_green(root, build)  # the interrupted build is the item's, not the start's
         proc = launches(root, binv, plan_of(root), ["--for", "2h", "--verify", build],
                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
@@ -607,9 +608,16 @@ def test_close_dead_green_leaves_the_run_ready_to_land():
     with tempfile.TemporaryDirectory() as tmp:
         root, start = night_that_died(tmp)
         run_id = run_of(start)
+        # The run noted its item's green build; only what close-dead notes counts here.
+        (root / ".git" / "cepa-green-builds.json").unlink()
         p = closes(root, run_id, "--yes")
         check("fecha-morto --yes sai 0 com o build verde", p.returncode == 0,
               p.stdout + p.stderr)
+        noted = json.loads((root / ".git" / "cepa-green-builds.json").read_text())
+        tip = subprocess.run(["git", "rev-parse", start["branch"]], cwd=root,
+                             capture_output=True, text=True).stdout.strip()
+        check("...anota que a ponta da branch passou no build completo",
+              tip and tip in [e["commit"] for e in noted], f"{tip} {noted}")
         ev = ledger_of(root)
         check("...grava o build no registro, marcado como fechamento",
               any(e["evento"] == "verify" and e.get("fechamento")
@@ -631,6 +639,57 @@ def test_close_dead_green_leaves_the_run_ready_to_land():
               a.stdout + a.stderr)
         check("...o doctor para de apontar o run",
               not pending_ones(root).get("mortos"), str(pending_ones(root)))
+
+
+def test_close_dead_counts_and_proposes_the_branch_when_head_is_detached():
+    """The dead run's worktree has HEAD detached off the run branch (the proof
+    agent's `git checkout <commit> --`): the branch has 1 commit (a1), the
+    detached HEAD has 2 others. The count and the land action's sha are the
+    BRANCH's, two separate readings in `fecha-morto`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died(tmp)
+        run_id, tree = run_of(start), start["arvore"]
+        branch_tip = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", start["branch"]],
+            capture_output=True, text=True).stdout.strip()
+
+        def tgit(*a):
+            return subprocess.run(["git", "-C", tree, "-c", "user.email=t@t",
+                                   "-c", "user.name=t", *a], capture_output=True,
+                                  text=True, check=True).stdout.strip()
+        tgit("checkout", "-q", "--detach", start["base"])
+        for name in ("fora1", "fora2"):
+            Path(tree, name + ".txt").write_text("x")
+            tgit("add", "-A")
+            tgit("commit", "-qm", name)
+        detached = tgit("rev-parse", "HEAD")
+        check("a worktree está solta num HEAD que não é o da branch",
+              detached != branch_tip and not tgit("branch", "--show-current"))
+        p = closes(root, run_id, "--yes")
+        check("fecha-morto --yes sai 0", p.returncode == 0, p.stdout + p.stderr)
+        acao = next((x for x in state(root).get("acoes") or []
+                     if x.get("id") == "aterrissar"), {})
+        check("a ação conta os commits da BRANCH (1), não os do HEAD solto (2)",
+              "takes the 1 commit(s)" in acao.get("frase", ""), str(acao))
+        check("o sha da ação é o da branch, não o do HEAD solto",
+              acao.get("sha") == branch_tip != detached,
+              f"{acao.get('sha')} tip={branch_tip} head={detached}")
+
+
+def test_close_dead_refuses_a_run_whose_branch_vanished():
+    """No run branch, nothing to count or propose: `fecha-morto` refuses before
+    the build, and the state does not change."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died(tmp)
+        tree = start["arvore"]
+        for a in (("checkout", "-q", "--detach"), ("branch", "-D", start["branch"])):
+            subprocess.run(["git", "-C", tree, *a], capture_output=True, check=True)
+        before = state(root)
+        p = closes(root, run_of(start), "--yes")
+        out = p.stdout + p.stderr
+        check("fecha-morto sem a branch do run recusa e diz que ela sumiu",
+              p.returncode != 0 and "vanished" in out and "full build" not in out, out)
+        check("...e o estado não muda", state(root) == before)
 
 
 def night_that_died_without_commits(tmp):

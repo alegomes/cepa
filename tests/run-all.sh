@@ -4,6 +4,10 @@
 #
 #     tests/run-all.sh              # tudo
 #     tests/run-all.sh drift proof  # só os arquivos cujo nome casa um dos termos
+#     tests/run-all.sh --quick      # só os arquivos marcados `# repo-wide check`
+#     tests/run-all.sh --quick x y  # os marcados, mais os que casam x ou y
+#     tests/run-all.sh --real-claude          # só os marcados `# real-claude check`
+#     tests/run-all.sh --real-claude x        # idem, só os que casam x
 #     PYTHON=python3.12 tests/run-all.sh
 #
 # ## Por que este arquivo existe
@@ -39,6 +43,40 @@
 # falha marcada [TIMEOUT] no resumo, e a suíte segue para o próximo. O teto é
 # aplicado por tests/_run_with_timeout.py porque o macOS não tem `timeout` GNU.
 #
+# ## Por que existe o --quick
+#
+# Num run sem dono, agentes fechavam item sem rodar os testes que olham o repo
+# inteiro (test_state_deposits, test_guiding_thread, test_isolated_telemetry...)
+# e a suíte completa do supervisor (62 a 87 min) voltava vermelha e era refeita.
+# `--quick` roda os arquivos que trazem, no começo de uma linha, o marcador
+# `# repo-wide check` (testes que leem o repo real como um todo: uma edição em
+# qualquer lugar pode derrubá-los, e cada um leva segundos), mais os arquivos
+# que casam os termos. Nenhum arquivo marcado é erro, nunca verde. O repo
+# declara esse comando em `.claude/quick-check`; `cepa-queue finish --status
+# done` o roda antes de fechar o item.
+#
+# ## Por que existe o --real-claude
+#
+# O teste da sessão de fechamento (tests/test_run_close_session_real_claude.py)
+# abre um `claude` de verdade e leva minutos. Dentro do build completo ele
+# oscilava (falhou em 1 de 3 rodadas, e um vermelho ali manda item bom para
+# branch lateral e custa um build de 65 min): o build do supervisor dependia da
+# resposta de um modelo. Agora o arquivo que traz, no começo de uma linha, o
+# marcador `# real-claude check` NUNCA roda na suíte completa, no `--quick` nem
+# por filtro de nome. Toda vez que um deles fica de fora do que seria
+# selecionado, o runner imprime uma linha dizendo o arquivo e o comando que o
+# roda (não é uma linha "  - tests/x.py": o cepa-run lê essas, sob "com falha:").
+# Um termo que casa SÓ arquivo marcado é exit 2 apontando para `--real-claude`,
+# nunca verde.
+#
+# `--real-claude [termos]` roda só os marcados (e, com termos, só os que casam).
+# Sem arquivo marcado, termo sem arquivo, ou sem `claude` no PATH: exit 2. Verde
+# por ausência é o que este runner existe para matar, então "sem claude" não é
+# skip. Neste modo CEPA_SKIP_REAL_CLAUDE é removida (pelo mesmo motivo) e o teto
+# por arquivo sobe para 2100 s (a sessão do teste tem 1500 s mais o preparo);
+# CEPA_TEST_TIMEOUT continua mandando. Rode depois de mudar
+# common/commands/run-close.md ou a chamada da sessão de fechamento no cepa-run.
+#
 # ## Por que cada linha diz quanto o arquivo levou
 #
 # No run reforma-de-nomes/2026-11-25-2108 a suíte comeu 393 de 495 min e nada
@@ -51,7 +89,6 @@ set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
 PYTHON="${PYTHON:-python3}"
-TETO="${CEPA_TEST_TIMEOUT:-900}"
 LIMITADOR="tests/_run_with_timeout.py"   # relativo à raiz, já depois do cd
 
 # ── telemetria da suíte não entra no seu ledger ───────────────────────────
@@ -70,20 +107,158 @@ export CEPA_TELEMETRY_DIR="${CEPA_TELEMETRY_DIR:-${TMPDIR:-/tmp}/cepa-telemetry-
 # 2026-11-17-1431, em test_cepa_plan_answer_waiver e test_cepa_until_decide.
 unset COLUMNS LINES
 
+# ── variáveis de sessão de agente não entram na suíte ─────────────────────
+# O build do supervisor (cepa-run, run_verify) não tem nenhuma destas; a sessão
+# de um agente tem todas. Um teste que roda sob CEPA_RUN ou CLAUDECODE vê hooks e
+# CLIs se comportando como "dentro de um run", e o resultado do agente deixa de
+# ser igual ao do supervisor. Autenticação e configuração (CLAUDE_CODE_OAUTH_TOKEN,
+# CLAUDE_CONFIG_DIR, ANTHROPIC_*) ficam: tirá-las quebraria o que chama o claude.
+unset CEPA_RUN CEPA_UNTIL_RUN CEPA_AUTONOMOUS_RUN_ID CLAUDE_AUTONOMOUS_RUN_ID \
+      CLAUDECODE CLAUDE_PROJECT_DIR CLAUDE_SESSION_ID CLAUDE_EFFORT CLAUDE_PID \
+      CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_CHILD_NOTES_DIR \
+      CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH CLAUDE_CODE_MESSAGING_SOCKET \
+      CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED \
+      CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS \
+      CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
+
 # ── seleção ───────────────────────────────────────────────────────────────
-todos=(tests/test_*.py)
-if [ "$#" -gt 0 ]; then
+MARCADOR='^# repo-wide check'
+MARCADOR_REAL='^# real-claude check'
+rapido=0 ; real=0
+case "${1:-}" in
+  --quick) rapido=1 ; shift ;;
+  --real-claude) real=1 ; shift ;;
+esac
+case "${1:-}" in
+  --quick|--real-claude)
+    echo "ERRO: --quick e --real-claude não se combinam (ficou '$1' depois de um deles)."
+    exit 2 ;;
+esac
+
+# Os marcados `# real-claude check` saem da lista de uma vez: nenhum caminho
+# abaixo (completo, --quick, filtro) os enxerga. Só o --real-claude os usa.
+todos=() ; reais=()
+for t in tests/test_*.py; do
+  if grep -qE "$MARCADOR_REAL" "$t"; then reais+=("$t"); else todos+=("$t"); fi
+done
+
+# `nome_do_termo tests/test_x.py` → "x": o termo que roda aquele arquivo sozinho.
+termo_de() { local b="${1##*/}" ; b="${b#test_}" ; echo "${b%.py}" ; }
+
+# Termo que casa só arquivo marcado: exit 2 apontando para o --real-claude.
+so_real() {
+  local t
+  for t in ${reais[@]+"${reais[@]}"}; do
+    case "$t" in *"$1"*)
+      echo "ERRO: '$1' casa só arquivo que roda com claude de verdade: $t"
+      echo "  Ele não entra na suíte, nem no --quick, nem por filtro."
+      echo "  Rode:  tests/run-all.sh --real-claude $(termo_de "$t")"
+      return 0 ;;
+    esac
+  done
+  return 1
+}
+
+if [ "$real" -eq 1 ]; then
+  TETO="${CEPA_TEST_TIMEOUT:-2100}"
+  # Verde por ausência é o que este runner mata: aqui a variável de pular não vale.
+  unset CEPA_SKIP_REAL_CLAUDE
+  if [ "${#reais[@]}" -eq 0 ]; then
+    echo "ERRO: --real-claude não achou arquivo nenhum com a linha '# real-claude check' em tests/."
+    echo "  Sem arquivo marcado não há o que rodar, e verde por ausência é pior que vermelho."
+    exit 2
+  fi
+  if ! command -v claude >/dev/null 2>&1; then
+    echo "ERRO: --real-claude precisa do \`claude\` no PATH e ele não está."
+    echo "  Isto é erro e não skip de propósito: sem o claude o teste não provou nada."
+    exit 2
+  fi
+  for termo in "$@"; do
+    achou=0
+    for t in "${reais[@]}"; do
+      case "$t" in *"$termo"*) achou=1; break ;; esac
+    done
+    [ "$achou" -eq 0 ] && { echo "nenhum teste marcado '# real-claude check' casa: $termo"; exit 2; }
+  done
   selecionados=()
-  for t in "${todos[@]}"; do
+  for t in "${reais[@]}"; do
+    if [ "$#" -eq 0 ]; then selecionados+=("$t"); continue; fi
     for termo in "$@"; do
       case "$t" in *"$termo"*) selecionados+=("$t"); break ;; esac
     done
   done
-  # `${#arr[@]:-0}` é "bad substitution" no bash 5 (Linux): a linha morria, o
-  # filtro não valia e a "repetição só dos que falharam" rodava a suíte inteira.
-  [ "${#selecionados[@]}" -eq 0 ] && { echo "nenhum teste casa: $*"; exit 2; }
   todos=("${selecionados[@]}")
-  echo "filtro: $* → ${#todos[@]} arquivo(s)"
+  reais=()
+  echo "real-claude: ${#todos[@]} arquivo(s)${*:+ (termos: $*)}"
+else
+  TETO="${CEPA_TEST_TIMEOUT:-900}"
+  if [ "$rapido" -eq 1 ]; then
+    marcados=()
+    for t in "${todos[@]}"; do
+      grep -qE "$MARCADOR" "$t" && marcados+=("$t")
+    done
+    if [ "${#marcados[@]}" -eq 0 ]; then
+      echo "ERRO: --quick não achou arquivo nenhum com a linha '# repo-wide check' em tests/."
+      echo "  Sem arquivo marcado não há o que rodar, e verde por ausência é pior que vermelho."
+      exit 2
+    fi
+    for termo in "$@"; do
+      achou=0
+      for t in "${todos[@]}"; do
+        case "$t" in *"$termo"*) achou=1; break ;; esac
+      done
+      if [ "$achou" -eq 0 ]; then
+        so_real "$termo" && exit 2
+        echo "nenhum teste casa: $termo" ; exit 2
+      fi
+    done
+    selecionados=()
+    for t in "${todos[@]}"; do
+      if grep -qE "$MARCADOR" "$t"; then selecionados+=("$t"); continue; fi
+      for termo in "$@"; do
+        case "$t" in *"$termo"*) selecionados+=("$t"); break ;; esac
+      done
+    done
+    todos=("${selecionados[@]}")
+    cabecalho="quick: ${#marcados[@]} marcado(s)${*:+ + termos: $*} → ${#todos[@]} arquivo(s)"
+  elif [ "$#" -gt 0 ]; then
+    for termo in "$@"; do
+      achou=0
+      for t in "${todos[@]}"; do
+        case "$t" in *"$termo"*) achou=1; break ;; esac
+      done
+      [ "$achou" -eq 0 ] && so_real "$termo" && exit 2
+    done
+    selecionados=()
+    for t in "${todos[@]}"; do
+      for termo in "$@"; do
+        case "$t" in *"$termo"*) selecionados+=("$t"); break ;; esac
+      done
+    done
+    # `${#arr[@]:-0}` é "bad substitution" no bash 5 (Linux): a linha morria, o
+    # filtro não valia e a "repetição só dos que falharam" rodava a suíte inteira.
+    [ "${#selecionados[@]}" -eq 0 ] && { echo "nenhum teste casa: $*"; exit 2; }
+    todos=("${selecionados[@]}")
+    cabecalho="filtro: $* → ${#todos[@]} arquivo(s)"
+  else
+    cabecalho=""
+  fi
+  [ -n "$cabecalho" ] && echo "$cabecalho"
+  # Os marcados `# real-claude check` que o pedido selecionaria e ficam de fora:
+  # uma linha por arquivo, que NÃO tem a forma "  - tests/x.py" (essa é a do
+  # "com falha:" que o cepa-run lê).
+  for t in ${reais[@]+"${reais[@]}"}; do
+    # A suíte completa selecionaria todos; o --quick e o filtro, só os que um
+    # termo casa.
+    if [ "$rapido" -eq 1 ] || [ "$#" -gt 0 ]; then
+      casa=0
+      for termo in "$@"; do
+        case "$t" in *"$termo"*) casa=1; break ;; esac
+      done
+      [ "$casa" -eq 0 ] && continue
+    fi
+    echo "fora desta rodada (claude de verdade): $t — para rodar: tests/run-all.sh --real-claude $(termo_de "$t")"
+  done
 fi
 
 # ── separa as duas famílias ───────────────────────────────────────────────

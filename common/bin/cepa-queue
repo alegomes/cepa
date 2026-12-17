@@ -149,7 +149,9 @@ Subcommands:
       happened is just a word, and this repo's queue keeps the evidence of each
       closed item. `--human-pending` OPENS a route only the human closes;
       closing it (passing empty) is refused, because only whoever ran the route
-      knows whether it passed.
+      knows whether it passed. The one exception: `--supervisor` taking a `done`
+      item back to `pending`/`blocked` closes its route (the delivery it referred
+      to was undone) and keeps the route text in the evidence.
       `--decision` records a behavior choice the agent ALREADY committed on the
       branch (item key `decisions`: text + commit, default HEAD, refused when the
       commit is not on the branch). It opens no route: the run summary lists it
@@ -223,6 +225,19 @@ Subcommands:
       report (warned, not silenced); without `--backlog`, the third too.
       Exit 0 even with divergence — it is a report, not a failure; 2 =
       any of the input files is unreadable.
+
+  cepa-queue resolve-conflict [--repo DIR] [--json]
+      Resolves, in a clone stopped in the middle of a `git merge`, the queue
+      files (`.claude/queues/<n>/queue.yaml`, `.claude/programs/<n>/plan.yaml`,
+      single-track only) that conflicted: only `cepa-queue` writes them, so the
+      two sides are joined item by item (the three-way merge of
+      `hooks/_queuemerge.py`: most advanced state wins, marks of both sides
+      kept), validated, written and staged (`git add -f`). `cepa run land` calls
+      it. A queue it cannot decide (both sides changed the same `why`, two
+      different open routes, `done` against `dropped`...) stays conflicted and
+      the output names the item and the reason; so does every file that is not a
+      queue. Exit 0 = no queue file left conflicted; 3 = at least one left;
+      2 = not a git repository.
 
   cepa-queue validate <name | plan.yaml> [--repo DIR]
       The checks below, on a queue already on disk: a queue NAME is resolved at
@@ -328,6 +343,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import _queuepath as qp  # noqa: E402  (resolver for both queue layouts)
+import _queuemerge  # noqa: E402  (the pure three-way merge `resolve-conflict` uses)
 import _ownertext  # noqa: E402  (the human section of a blocked item)
 import _decisions  # noqa: E402  (the one reader of "Decided without asking")
 import _cepaenv as E  # noqa: E402  (the CEPA_ environment names; the old ones still read)
@@ -1829,6 +1845,25 @@ def undeclared_block_refusal(plan, name, block):
             f"Declared blocks: {listing}")
 
 
+def batch_of(root, items, max_items=10 ** 6, block=None):
+    """The ONE way the screens ask build_batch what a run would take: the
+    reservation rule is root-aware (an item reserved from another host is judged
+    by its run's heartbeat). `queue`, `status` and `ready` all go through here,
+    so none of them can count differently (owner, 2026-12-16: "1 de 34" on one
+    screen, 34 on the other)."""
+    return build_batch(items, max_items, block=block,
+                       reservation_state=lambda it: reservation_of(it, root))
+
+
+def pending_count(items, batch):
+    """The M of "N de M pendentes prontos": the `pending` items, plus an orphan
+    `in_progress` that the batch recovered (a run takes it, so it counts as
+    waiting to be done; otherwise `ready` could say "2 de 1")."""
+    taken = {b["id"] for b in batch}
+    return sum(1 for it in items if isinstance(it, dict)
+               and (status_of(it) == "pending" or str(it.get("id")) in taken))
+
+
 def cmd_queue(root, name, max_items, as_json, block=None):
     target = queue_path(root, name)
     if not target.is_file():
@@ -1859,9 +1894,7 @@ def cmd_queue(root, name, max_items, as_json, block=None):
             return 2
 
     items = plan.get("items") or []
-    batch, stop, warnings, deferred = build_batch(
-        items, max_items,
-        reservation_state=lambda it: reservation_of(it, root), block=block)
+    batch, stop, warnings, deferred = batch_of(root, items, max_items, block)
     attach_batch_blocks(plan, items, batch)
     output = {"program": qp.queue_name_of(plan), "queue": qp.queue_name_of(plan),
              "path": str(target), "max": max_items,
@@ -2082,19 +2115,27 @@ def open_points(it):
             if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")]
 
 
-SEM_EPIC_LINE = "sem Epic: entrou por cepa-queue add, as decisões de domínio não passaram pelo /common:epic"
-PEGAVEL_LINE = "pegável: não conta como pronto, mas o próximo cepa-until pega mesmo sem Epic"
+SEM_EPIC_WHY = ("entrou por cepa queue add, as decisões de domínio não passaram "
+                "pelo /common:epic")
 
 
-def pegavel_line(l):
-    """The "pegável" line naming why the item is not ready: no Epic, an open
-    discovered pending point, or both."""
-    why = [w for w, on in (("sem Epic", l.get("sem_epic")),
-                           ("com pendência aberta", l.get("pendencias"))) if on]
-    if not why or why == ["sem Epic"]:
-        return PEGAVEL_LINE
-    return ("pegável: não conta como pronto, mas o próximo cepa-until pega "
-            "mesmo " + " e ".join(why))
+def ready_label(l):
+    """(label, text) of the ONE line a ready item prints, or None when a run
+    would not take it. No Epic is a suffix, not a second warning. An item with
+    an open discovered pending point is `pegável`, never `pronto` (owner,
+    2026-11-10, fb-20261110-1): the run that takes it resolves the points."""
+    if not l.get("pegavel"):
+        return None
+    tail = " (sem Epic)" if l.get("sem_epic") else ""
+    if l.get("pendencias"):
+        return "pegável", ("o próximo cepa run pega mesmo com pendência aberta"
+                           + tail)
+    return "pronto", "o próximo cepa run pega" + tail
+
+
+def ready_line(l):
+    label = ready_label(l)
+    return f"{label[0]}: {label[1]}" if label else None
 
 
 def first_sentence(text, limit=160):
@@ -2109,27 +2150,22 @@ def owner_lines(lines, queue):
     and what waits on the owner, split by kind. The old single line ("43 com
     ação humana aberta") mixed 6 items that hold the queue with 37 delivered
     ones carrying a leftover task, and gave no way to answer them."""
-    pending = [l for l in lines if l["status"] == "pending"]
-    ready = [l for l in pending if l["pronto"]]
-    loose = [l for l in pending if l["sem_epic"]]
-    discovered = [l for l in pending if l.get("pendencias") and l.get("pegavel")
-                  and not l["sem_epic"]]
-    out = [f"{len(ready)} de {len(pending)} pendentes prontos para o agente"
-           + (": " + ", ".join(str(l["id"]) for l in ready) if ready else "")
-           + ("; os outros esperam você ou outro item"
-              if len(ready) + len(loose) + len(discovered) < len(pending)
-              else "")]
-    if discovered:
-        out.append(f"{len(discovered)} com pendência descoberta à parte: "
-                   + ", ".join(f"{l['id']} ({len(l['pendencias'])})"
-                               for l in discovered)
-                   + " (o cepa-until pega, mas o item só fica pronto quando "
-                   "cada pendência fechar)")
+    # `pegavel` is what `ready` lists, so the two screens give the same N; the
+    # orphan `in_progress` a run recovers counts as pending, as in `ready`.
+    pending = [l for l in lines if l["status"] == "pending" or l["pegavel"]]
+    ready = [l for l in pending if l["pegavel"]]
+    loose = [l for l in ready if l["sem_epic"]]
+    discovered = [l for l in ready if l.get("pendencias")]
+    head = f"{len(ready)} de {len(pending)} pendentes prontos"
     if loose:
-        out.append(f"{len(loose)} sem Epic à parte: "
-                   + ", ".join(str(l["id"]) for l in loose)
-                   + " (entraram por cepa-queue add; o cepa-until pega os prontos, "
-                   "mas as decisões de domínio não passaram pelo /common:epic)")
+        head += f", {len(loose)} deles sem Epic"
+    if discovered:
+        head += (f", {len(discovered)} com pendência descoberta: "
+                 + ", ".join(f"{l['id']} ({len(l['pendencias'])})"
+                             for l in discovered))
+    if len(ready) < len(pending):
+        head += "; os outros esperam você ou outro item"
+    out = [head]
     holding = [l for l in lines if l["status"] not in ("done", "dropped")
                and (l["human_pending"] is not None or l["status"] == "blocked")]
     leftover = [l for l in lines if l["status"] == "done"
@@ -2138,7 +2174,7 @@ def owner_lines(lines, queue):
         out.append(f"esperam você: {len(holding)} itens parados"
                    + (f" ({', '.join(str(l['id']) for l in holding)})" if holding else "")
                    + f" e {len(leftover)} tarefas que sobraram em itens "
-                   f"concluídos. Responda uma por uma: cepa-run decide {queue}")
+                   f"concluídos. Responda uma por uma: cepa run decide {queue}")
     return out
 
 
@@ -2213,19 +2249,15 @@ def print_status_item(l, qname, status_tag=None):
         last = l["anotacoes"][-1]
         print(f"       {len(l['anotacoes'])} anotação(ões) depois da "
               f"evidência, a última em {str(last.get('em') or '?')[:10]}: "
-              f"cepa-queue show {qname} {l['id']}")
+              f"cepa queue show {qname} {l['id']}")
     if st in ("done", "dropped"):
         return
-    if l["sem_epic"]:
-        print(f"       {SEM_EPIC_LINE}")
-    if l["pegavel"] and not l["pronto"]:
-        print(f"       {pegavel_line(l)}")
     if l["claimed_by"]:
         c = l["claimed_by"]
         print(f"       reservado: sessão {c['session_id'] or '?'}"
               f" desde {c['started_at'] or '?'}")
-    if l["pronto"]:
-        print("       pronto: o próximo cepa-until pega")
+    if ready_line(l):
+        print(f"       {ready_line(l)}")
     for n, text in enumerate(l["pendencias"], 1):
         print(f"       pendência descoberta {n}: {text}")
     if l["blocked_by"]:
@@ -2273,20 +2305,19 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
     # is what `build_batch` would hand a run now, with no ceiling (owner,
     # 2026-11-02: "o cepa-until não deve perder tempo em itens que certamente
     # não irão avançar"). Derived, never stored: a stored flag goes stale.
-    ready_ids = {b["id"] for b in build_batch(
-        items, 10 ** 6,
-        reservation_state=lambda it: reservation_of(it, root))[0]}
+    ready_ids = {b["id"] for b in batch_of(root, items)[0]}
     ref = main_branch(root)
     branches = local_branches(root) if ref else []
     lines = []
     for pos, it in enumerate(items, 1):
         owner = it.get("claimed_by") or {}
         lines.append({
-            # `pronto` leaves out the items with no Epic (owner, 2026-11-10);
-            # `pegavel` is still what build_batch hands a run, Epic or not.
-            # ... nor the items with a discovered pending point still open
-            # (fb-20261110-1): a run takes them, and resolves them.
-            "pronto": (str(it.get("id")) in ready_ids and not sem_epic(it)
+            # `pegavel` is what build_batch hands a run, and what `ready`
+            # lists: the number both screens count. `pronto` is the same minus
+            # the items with a discovered pending point still open
+            # (fb-20261110-1), which a run takes and resolves. No Epic does
+            # not change either one: it is a note, not a hold.
+            "pronto": (str(it.get("id")) in ready_ids
                        and not open_points(it)),
             "pegavel": str(it.get("id")) in ready_ids,
             "sem_epic": sem_epic(it),
@@ -2340,7 +2371,7 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
                           "queue": qp.queue_name_of(plan, name),
                           "path": str(target), "total": len(lines),
                           "por_status": counts,
-                          "prontos": sum(1 for l in lines if l["pronto"]),
+                          "prontos": sum(1 for l in lines if l["pegavel"]),
                           "sem_epic": [l["id"] for l in lines if l["sem_epic"]
                                        and l["status"] == "pending"],
                           "filtro": status_filter,
@@ -2396,17 +2427,22 @@ def ready_of_queue(root, name, target=None):
     if not isinstance(plan, dict) or mode_of(plan) != MODE:
         return None, [], None
     items = [it for it in (plan.get("items") or []) if isinstance(it, dict)]
-    batch, _stop, warnings, deferred = build_batch(items, 10 ** 6)
+    batch, _stop, warnings, deferred = batch_of(root, items)
     pos = {str(it.get("id")): i for i, it in enumerate(items, 1)}
+    block_of = {str(it.get("id")): it.get("block") for it in items}
     in_batch = {b["id"] for b in batch}
     # Only a dependency that is ITSELF in this list is worth a line: one that
     # is already `done` holds nothing, and build_batch never lets a pending one
     # through.
     ready = [{"posicao": pos.get(b["id"]), "id": b["id"], "title": b["title"],
-              "why": b["why"],
+              "why": b["why"], "block": block_of.get(b["id"]),
               "blocked_by": [d for d in b["blocked_by"] if d in in_batch]}
              for b in batch]
-    pending = [it for it in items if status_of(it) == "pending"]
+    # the same blocks `status` shows (block_progress, group_by_block): the
+    # progress in declared order, plus the order the groups are listed in
+    stubs = [{"block": it.get("block"), "status": status_of(it)} for it in items]
+    blocos = block_progress(plan, stubs)
+    order = [g["id"] for g in group_by_block(blocos, stubs, ready) if g["id"] is not None]
     waiting = [str(it.get("id")) for it in items
                if status_of(it) not in ("done", "dropped")
                and (it.get("human_pending") is not None
@@ -2420,7 +2456,8 @@ def ready_of_queue(root, name, target=None):
     leftover_no = sum(1 for it in leftover
                       if _ownertext.last_owner_no(it.get("evidence")))
     return {"queue": qp.queue_name_of(plan, name), "path": str(target),
-            "prontos": ready, "pendentes": len(pending),
+            "prontos": ready, "pendentes": pending_count(items, batch),
+            **({"blocos": blocos, "ordem_blocos": order} if blocos else {}),
             "tarefas_sobrando": len(leftover) - leftover_no,
             "tarefas_respondidas_nao": leftover_no,
             # CS-4: one rule for the lists, `awaiting_archive`
@@ -2437,6 +2474,25 @@ def ready_of_queue(root, name, target=None):
             "adiados": [{"id": d["id"], "reason": reason_alias(d["reason"])}
                         for d in deferred],
             }, warnings, None
+
+
+def ready_groups(q):
+    """The ready items of one `ready_of_queue` summary as the groups `ready`
+    prints: with no declared blocks a single `plain` group (no header); with blocks,
+    every declared block in `ordem_blocos` order (an empty one is only its
+    header), then "sem bloco" when it has ready items."""
+    ready = q["prontos"]
+    if not q.get("blocos"):
+        return [{"id": None, "plain": True, "items": ready}]
+    by_id = {str(b["id"]): b for b in q["blocos"]}
+    groups = [dict(by_id[str(k)], items=[l for l in ready if l["block"] is not None
+                                          and str(l["block"]) == str(k)])
+              for k in q["ordem_blocos"]]
+    loose = [l for l in ready if l["block"] is None or str(l["block"]) not in by_id]
+    if loose:
+        groups.append({"id": None, "name": None, "done": 0, "total": 0,
+                       "items": loose})
+    return groups
 
 
 def cmd_ready(root, as_json):
@@ -2489,11 +2545,16 @@ def cmd_ready(root, as_json):
         head = f"\nfila {q['queue']} · {len(ready)} de {q['pendentes']} pendentes prontos"
         if ready:
             print(head)
-            for l in ready:
-                print(f"  {l['posicao']:>3}. {l['id']} — {l['title']}")
-                if l["blocked_by"]:
-                    print(f"       espera: {', '.join(l['blocked_by'])} (entra "
-                          "antes neste lote)")
+            for g in ready_groups(q):
+                if not g.get("plain"):
+                    print(block_header(g) + ("" if g["items"] else
+                          " · concluído" if g["done"] == g["total"] > 0
+                          else " · nada pronto"))
+                for l in g["items"]:
+                    print(f"  {l['posicao']:>3}. {l['id']} — {l['title']}")
+                    if l["blocked_by"]:
+                        print(f"       espera: {', '.join(l['blocked_by'])} (entra "
+                              "antes neste lote)")
             continue
         if q["abertos"] == 0 and q["tarefas_sobrando"]:
             n = q["tarefas_sobrando"]
@@ -2818,7 +2879,7 @@ def evidence_parts(text):
 
 def item_detail(program, target, l, as_json, plan=None, root=None,
                 archived=(False, None)):
-    """`cepa-queue show <fila> <id>`: one item, every field in full, the codes of
+    """`cepa queue show <fila> <id>`: one item, every field in full, the codes of
     the title resolved in the Epic named by the queue's `source`."""
     src = source_refs(root, plan or {}, l["title"]) if plan is not None else None
     if as_json:
@@ -2848,8 +2909,7 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
     ev = evidence_parts(l["evidence"])
     fields = [
         ("status", [f"{l['status']} ({label})"
-                    + (" · pronto: o próximo cepa-until pega" if l["pronto"]
-                       else " · " + pegavel_line(l) if l.get("pegavel") else "")]),
+                    + (" · " + ready_line(l) if ready_line(l) else "")]),
         ("título", [l["title"]]),
         ("fonte", source_lines),
         ("por que nesta posição", why_parts(l["why"])),
@@ -2858,7 +2918,7 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
         ("código", ([code_line(l["codigo"])] if code_line(l.get("codigo"))
                     else [f"no {l['codigo']['ref']}: " + ", ".join(l["codigo"]["no_main"])]
                     if l.get("codigo") else [])),
-        ("sem Epic", [SEM_EPIC_LINE.split(": ", 1)[1]] if l.get("sem_epic") else []),
+        ("sem Epic", [SEM_EPIC_WHY] if l.get("sem_epic") else []),
         ("pendências descobertas (abertas; feche com finish --resolve-open-point N)",
          [f"{n}. {text}" for n, text in enumerate(l.get("pendencias") or [], 1)]),
         ("anotações depois da evidência (a evidência abaixo ficou como foi "
@@ -2939,12 +2999,8 @@ def screen_item(t, w, l, i, col_width, with_glyph=False):
     for x in t.wrap(" ".join(str(l["title"] or "").split()), 7):
         print(x)
     details = []
-    if l["pronto"]:
-        details.append(("pronto", "o próximo cepa-until pega", "verde"))
-    if l["sem_epic"]:
-        details.append(("sem Epic", SEM_EPIC_LINE.split(": ", 1)[1], "amarelo"))
-    if l["pegavel"] and not l["pronto"]:
-        details.append(("pegável", pegavel_line(l).split(": ", 1)[1], "amarelo"))
+    if ready_label(l):
+        details.append((*ready_label(l), "amarelo" if l["pendencias"] else "verde"))
     if code_line(l["codigo"]):
         details.append(("código", code_line(l["codigo"]).split("código ", 1)[1],
                         "vermelho"))
@@ -3564,17 +3620,123 @@ def file_header(text):
     return "".join(lines)
 
 
-def write_body(target, plan, items):
+def render_body(header_source, plan, items):
+    """The text of the queue file: the header comments of `header_source`
+    verbatim, then the plan with `items`."""
     body = dict(plan)
     body["items"] = items
     dump = yaml.dump(body, allow_unicode=True, sort_keys=False,
                      default_flow_style=False, width=78)
-    text = file_header(target.read_text(encoding="utf-8"))
+    text = file_header(header_source)
     if text and not text.endswith("\n\n"):
         text += "\n"
+    return text + dump
+
+
+def write_body(target, plan, items):
+    text = render_body(target.read_text(encoding="utf-8"), plan, items)
     tmp = target.with_suffix(".yaml.tmp")
-    tmp.write_text(text + dump, encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8")
     tmp.replace(target)
+
+
+# ── resolve-conflict: a queue file in the middle of a `git merge` ────────────
+
+QUEUE_CONFLICT_PATH = re.compile(
+    r"^\.claude/(?:queues/[^/]+/queue\.yaml|programs/[^/]+/plan\.yaml)$")
+
+
+def _stage_texts(root, rel):
+    """{stage: text} of the index stages of `rel` (1 base, 2 ours, 3 theirs)."""
+    rc, out, _ = _git(root, "ls-files", "-u", "--", rel)
+    stages = {int(l.split()[2]) for l in out.splitlines() if len(l.split()) >= 3}
+    texts = {}
+    for n in sorted(stages):
+        rc, text, _ = _git(root, "show", f":{n}:{rel}")
+        if rc == 0:
+            texts[n] = text
+    return texts
+
+
+def resolve_one_conflict(root, rel):
+    """(status, lines): "resolved" with what was joined, "undecidable" with the
+    reasons, or "other" when the file is not a single-track queue."""
+    texts = _stage_texts(root, rel)
+    if 2 not in texts or 3 not in texts:
+        return "undecidable", [f"um lado apagou ou renomeou {rel}; o conflito "
+                               "não é de conteúdo"]
+    plans = {}
+    for n, text in texts.items():
+        try:
+            plans[n] = yaml.safe_load(text) or {}
+        except yaml.YAMLError as e:
+            return "undecidable", [f"{rel} ilegível em um dos lados "
+                                   f"({e.__class__.__name__})"]
+    if not all(isinstance(plans.get(n), dict) for n in (2, 3)) \
+            or mode_of(plans[2]) != MODE or mode_of(plans[3]) != MODE:
+        return "other", []
+    base = plans.get(1)
+    merged, joined, reasons = _queuemerge.merge_plans(
+        base if isinstance(base, dict) else None, plans[2], plans[3],
+        labels=("destino", "branch"))
+    if reasons:
+        return "undecidable", reasons
+    gaps = validate_plan(merged)
+    if gaps:
+        return "undecidable", ["a junção não valida como fila: " + "; ".join(gaps)]
+    target = Path(root) / rel
+    text = render_body(texts[2], merged, merged.get("items") or [])
+    tmp = target.with_suffix(".yaml.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(target)
+    rc, _, err = _git(root, "add", "-f", "--", rel)
+    if rc != 0:
+        return "undecidable", [f"`git add` recusou {rel}: {err.strip()}"]
+    return "resolved", joined
+
+
+def cmd_resolve_conflict(repo, as_json):
+    rc, top, _ = _git(repo, "rev-parse", "--show-toplevel")
+    if rc != 0:
+        print(f"{repo} não é um repositório git", file=sys.stderr)
+        return 2
+    root = top.strip()
+    rc, out, err = _git(root, "diff", "--name-only", "--diff-filter=U")
+    if rc != 0:
+        print(f"git diff falhou: {err.strip()}", file=sys.stderr)
+        return 2
+    report = {"resolved": [], "undecidable": [], "others": []}
+    for rel in out.splitlines():
+        if not QUEUE_CONFLICT_PATH.match(rel):
+            report["others"].append(rel)
+            continue
+        status, lines = resolve_one_conflict(root, rel)
+        if status == "resolved":
+            report["resolved"].append({"path": rel, "joined": lines})
+        elif status == "undecidable":
+            report["undecidable"].append({"path": rel, "reasons": lines})
+        else:
+            report["others"].append(rel)
+    if as_json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        for r in report["resolved"]:
+            print(f"fila resolvida e adicionada ao índice: {r['path']}")
+            for line in r["joined"]:
+                print(f"  juntou: {line}")
+            if not r["joined"]:
+                print("  juntou: nada a juntar item a item (os dois lados já "
+                      "concordavam)")
+        for r in report["undecidable"]:
+            print(f"fila NÃO resolvida, segue em conflito: {r['path']}",
+                  file=sys.stderr)
+            for reason in r["reasons"]:
+                print(f"  - {reason}", file=sys.stderr)
+        if report["others"]:
+            print("fora do escopo (não é fila): " + ", ".join(report["others"]))
+        if not (report["resolved"] or report["undecidable"] or report["others"]):
+            print("nenhum arquivo em conflito")
+    return 3 if report["undecidable"] else 0
 
 
 # ── after writing: commit or warning ────────────────────────────────────────
@@ -4139,6 +4301,140 @@ def finish_gate(root, target, it, ident, status, repo, supervisor):
     return None
 
 
+# ── finish: the repo's quick check ────────────────────────────────────────────
+#
+# 2026-12-16 (BACKLOG "Agentes fecham item sem rodar os testes do repo inteiro"):
+# in an unattended run, agents closed items without the repo-wide checks and the
+# supervisor's full suite (62 to 87 min) came back red and was redone. A repo
+# declares its quick check in `.claude/quick-check` (one line, the command; blank
+# and `#` lines ignored) and `finish --status done` runs it itself, in the session
+# root, before closing. The agent cannot "forget": a red check, or one that passes
+# the ceiling, refuses the close. The supervisor (`--supervisor`) skips it: it runs
+# the whole build right after.
+QUICK_CHECK_FILE = ".claude/quick-check"
+QUICK_CHECK_CEILING = 540  # seconds; the Bash tool's own ceiling is 600
+# What an agent session adds to the environment. The supervisor's build has none
+# of these, so the check runs without them: the same list `tests/run-all.sh` unsets.
+SESSION_ENV = (
+    "CEPA_RUN", "CEPA_AUTONOMOUS_RUN_ID", "CLAUDECODE", "CLAUDE_PROJECT_DIR",
+    "CLAUDE_SESSION_ID", "CLAUDE_EFFORT", "CLAUDE_PID",
+    "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ATTENDED",
+    "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS",
+) + tuple(old for old, new in E.RENAMED.items()   # the old spellings, from the one table
+          if new in ("CEPA_RUN", "CEPA_AUTONOMOUS_RUN_ID"))
+
+
+def quick_check_command(tree):
+    """The command declared in `<tree>/.claude/quick-check`, or None."""
+    try:
+        text = (Path(tree) / QUICK_CHECK_FILE).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in text.splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            return line.strip()
+    return None
+
+
+def _quick_check_ceiling():
+    raw = os.environ.get("CEPA_QUICK_CHECK_CEILING", "").strip()
+    try:
+        return float(raw) if raw and float(raw) > 0 else QUICK_CHECK_CEILING
+    except ValueError:
+        return QUICK_CHECK_CEILING
+
+
+def run_quick_check(command, tree):
+    """Runs the declared command in `tree` without the agent session variables.
+    Returns None when it exits 0, else the refusal text (pt-BR): the command, how
+    it ended, the failing files and the tail of the output. Past the ceiling the
+    whole process group is killed (the runner's children included)."""
+    import signal
+    import tempfile
+    import time
+    env = {k: v for k, v in os.environ.items() if k not in SESSION_ENV}
+    ceiling = _quick_check_ceiling()
+    started = datetime.now()
+
+    def stop_group(pid, grace=4.0):
+        """SIGTERM to the group, a few seconds for it to leave, then SIGKILL.
+        The runner's children sit in sessions of their own
+        (tests/_run_with_timeout.py) and only clean up on SIGTERM/SIGHUP: a
+        SIGKILL first would orphan them. Waits for the group to be empty."""
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except OSError:
+            return
+        end = time.time() + grace
+        while time.time() < end:
+            try:
+                proc.poll()  # reap the leader: a zombie keeps the group alive
+                os.killpg(pid, 0)
+            except OSError:
+                return
+            time.sleep(0.1)
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    with tempfile.TemporaryFile() as out:
+        proc = subprocess.Popen(command, shell=True, cwd=str(tree), env=env,
+                                stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+
+        def on_signal(signum, _frame):
+            # The check lives in its own session: if `finish` dies (a Bash
+            # timeout sends SIGTERM) the group would outlive it.
+            stop_group(proc.pid)
+            os._exit(128 + signum)
+
+        previous = {}
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            previous[sig] = signal.signal(sig, on_signal)
+        timed_out = False
+        try:
+            try:
+                rc = proc.wait(timeout=ceiling)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                stop_group(proc.pid)
+                rc = proc.wait()
+            except BaseException:
+                stop_group(proc.pid)
+                raise
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+        out.seek(0)
+        text = out.read().decode("utf-8", errors="replace")
+    if rc == 0 and not timed_out:
+        return None
+    seconds = (datetime.now() - started).total_seconds()
+    lines = [l.rstrip() for l in text.splitlines()]
+    failing = [l.strip() for l in lines
+               if re.match(r"^(FALHA|TIMEOUT)\s", l) or re.match(r"^\s+- tests/", l)]
+    if timed_out:
+        head = (f"o quick check do repo (`{command}`, declarado em "
+                f"{QUICK_CHECK_FILE}) passou do teto de {ceiling:g} s e foi morto "
+                "com o grupo de processos inteiro: nada foi fechado")
+    else:
+        head = (f"o quick check do repo (`{command}`, declarado em "
+                f"{QUICK_CHECK_FILE}) saiu {rc} em {seconds:.0f} s: nada foi "
+                "fechado. Conserte o que ele aponta e rode `finish` de novo")
+    parts = [head]
+    if failing:
+        parts.append("Arquivos que falharam:\n  " + "\n  ".join(failing[:12]))
+    tail = [l for l in lines if l.strip()][-25:]
+    if tail:
+        parts.append("Fim da saída:\n  " + "\n  ".join(tail))
+    return "\n".join(parts)
+
+
 def record_refusal(root, name, target, plan, it, status, reason, commit, repo):
     """Writes the refusal on the item (`finish_recusado`, last 5). Never touches
     status, evidence, claimed_by or the human section."""
@@ -4407,6 +4703,53 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
     if why_not:
         print(f"`{status}` recusado para {ident}: {why_not}", file=sys.stderr)
         return 2
+    if human_pending is not None and not str(human_pending).strip():
+        print("`--human-pending` vazio seria FECHAR a dívida, e só o humano "
+              "fecha: ele é o único que sabe se rodou a rota. Para abrir "
+              "uma, passe o texto dela.", file=sys.stderr)
+        return 2
+    command = quick_check_command(session_root(repo)) \
+        if status == "done" and not supervisor else None
+    if command:
+        # It takes minutes. Every cheap refusal has passed; run it, then read the
+        # plan again: another session may have written queue.yaml meanwhile, and
+        # writing back the copy read before would drop that write.
+        why_red = run_quick_check(command, session_root(repo))
+        target, plan, by_id, rc = open_plan_for_marking(root, name)
+        if rc:
+            return rc
+        it = by_id.get(str(ident))
+        if it is None:
+            print(f"a fila {name} não tem mais o item '{ident}'", file=sys.stderr)
+            return 2
+        reason = why_red or finish_gate(root, target, it, ident, status, repo,
+                                        supervisor)
+        if reason:
+            print(f"`{status}` recusado para {ident}: {reason}", file=sys.stderr)
+            record_refusal(root, name, target, plan, it, status, reason, commit, repo)
+            return 2
+        new_points, opened, closed, why_not = resolve_points(
+            it, points, resolve_points_n, evidence,
+            datetime.now().strftime("%Y-%m-%d"))
+        if why_not:
+            print(f"`{status}` recusado para {ident}: {why_not}", file=sys.stderr)
+            return 2
+    # A `done` the supervisor undoes (red full build, or the innocent item of a
+    # pair) was delivered work whose route (`human_pending`) referred to that
+    # delivery. It is gone, and left open the queue defers the item as
+    # `human_pending` and its dependents with it. The supervisor closes the route
+    # and keeps its text in the evidence; the owner did not answer it.
+    undone = (supervisor and status_of(it) == "done" and status in ("pending", "blocked")
+              and human_pending is None and bool(str(it.get("human_pending") or "").strip()))
+    closed_route = None
+    if undone:
+        closed_route = str(it.get("human_pending")).strip()
+        old_question = " ".join(str(it.get("owner_question") or "").split())
+        evidence = (f"{str(evidence).rstrip()} [supervisor] Route closed by the supervisor, "
+                    "not answered by the owner, because the delivery it referred to "
+                    f"was undone. Route text: \"{closed_route}\"."
+                    + (f" Its question was: \"{old_question}\"." if old_question else "")
+                    + " If it still applies, the next attempt must open it again.")
     it["status"] = status
     it["evidence"] = evidence
     if new_points:
@@ -4418,22 +4761,20 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
     else:
         it.pop("head_commit", None)  # a re-opened item no longer closes on that commit
     if human_pending is not None:
-        if not str(human_pending).strip():
-            print("`--human-pending` vazio seria FECHAR a dívida, e só o humano "
-                  "fecha: ele é o único que sabe se rodou a rota. Para abrir "
-                  "uma, passe o texto dela.", file=sys.stderr)
-            return 2
         it["human_pending"] = human_pending
         it["route_kind"] = route_kind
+    elif undone:
+        it["human_pending"] = None  # the validator wants the key, explicitly null
+        it.pop("route_kind", None)
     if question is not None and str(question).strip():
         it["owner_question"] = " ".join(str(question).split())
-    elif status in ("done", "pending"):
+    elif status in ("done", "pending") or undone:
         # The question belonged to the jam; the item moved on, and it no longer applies.
         it.pop("owner_question", None)
     owner = {**owner, **declared}
     if owner:
         it["owner_summary"] = owner
-    elif status in ("done", "pending"):
+    elif status in ("done", "pending") or undone:
         it.pop("owner_summary", None)
     if new_decisions:
         kept = [d for d in (it.get("decisions") or []) if isinstance(d, dict)]
@@ -4466,17 +4807,22 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
                   "fim do turno cobra isso.")
     if human_pending:
         print(f"  rota aberta para você: {human_pending}")
+    if closed_route:
+        print(f"  rota fechada pelo supervisor (a entrega a que ela se referia foi "
+              f"desfeita; o dono não respondeu): {closed_route}. O texto fica na evidência.")
     close_write(root, target, f"queue {name}: {ident} -> {status}", commit)
     return 0
 
 
 # ── answer: the owner unblocks a deferred item ──────────────────────────────
 #
-# `finish` never closes a human route, and nobody returned a `blocked` to the
-# queue: both waited for the owner to edit plan.yaml by hand, and the end of
-# `cepa-until` only said "14 ficaram adiados". `answer` is the owner's door,
-# and so it requires a terminal: a run's `claude -p` has no TTY, so an agent
-# cannot close the route in the human's place through this path.
+# `finish` never closes a human route (one exception: `--supervisor` undoing
+# a `done`, see `cmd_finish`, closes the route of a delivery that no longer
+# exists), and nobody returned a `blocked` to the queue: both waited for the
+# owner to edit plan.yaml by hand, and the end of `cepa-until` only said "14
+# ficaram adiados". `answer` is the owner's door, and so it requires a
+# terminal: a run's `claude -p` has no TTY, so an agent cannot close the route
+# in the human's place through this path.
 #
 # `--keep` records the answer without touching status or route. Without it,
 # every answer unblocked: on 2026-09-30 the owner answered "mantenha travado" to
@@ -7947,7 +8293,7 @@ def main(argv=None):
                 "batch", "start", "finish", "write", "from-spec", "from-epic",
                 "from-triage", "propose", "verdict", "decisions", "reword-route", "annotate",
                 "promote", "order", "reconcile", "landed", "divergence", "migrate",
-                "archive", "check-name", "validate"]),
+                "archive", "check-name", "validate", "resolve-conflict"]),
         ],
         examples=[
             ("cepa queue write wego --from-spec docs/spec/assinatura.md",
@@ -8032,6 +8378,35 @@ def main(argv=None):
     v.add_argument("plan_file", metavar="name|plan",
                    help="queue name, or path of a queue.yaml to validate")
     v.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+
+    rc_ = sub.add_parser(
+        "resolve-conflict",
+        help="resolves the queue files left conflicted by a `git merge`",
+        description=(
+            "For a clone stopped in the middle of a `git merge`: every unmerged\n"
+            "single-track queue file (.claude/queues/<n>/queue.yaml or\n"
+            ".claude/programs/<n>/plan.yaml) is read from the three index stages\n"
+            "(base, ours, theirs) and joined by item id: a field one side left as in\n"
+            "the base takes the other side's value; the most advanced state wins\n"
+            "(pending < in_progress < blocked < done); the evidence of both is kept;\n"
+            "decisions, pendencias and refusals are united; blocked_by is merged\n"
+            "against the base. The result is validated like any queue, written like\n"
+            "`finish` writes it and staged with `git add -f`; the output says what\n"
+            "was joined.\n"
+            "\n"
+            "A queue it cannot decide stays conflicted, with the item and the reason:\n"
+            "both sides changed the same `why`, two different open routes, `done`\n"
+            "against `dropped`, one side removed an item the other changed, both\n"
+            "reordered the items differently. Files that are not a queue are listed\n"
+            "and left alone. It never commits: concluding the merge is the caller's."),
+        examples=[("cepa queue resolve-conflict", "resolve and stage the queue conflicts"),
+                  ("cepa queue resolve-conflict --json", "for code (`cepa run land`)")],
+        exit_codes=[(0, "no queue file left in conflict (resolved, or none)"),
+                    (2, f"invalid usage, {not_git}"),
+                    (3, "at least one queue file could not be decided and stays "
+                        "in conflict")])
+    rc_.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+    rc_.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
     s = sub.add_parser(
         "from-spec", help="reads a /common:spec specification and returns the items (JSON)",
@@ -8146,7 +8521,8 @@ def main(argv=None):
             "queue, each in its recorded order, and lists what a run would take\n"
             "now: `pending`, no open human route, no unresolved dependency, not\n"
             "reserved by a live session. A queue with nothing ready is one line\n"
-            "saying what holds it. Same rule as `queue`, with no ceiling."),
+            "saying what holds it; one with declared blocks lists its items under\n"
+            "the block headers `status` uses. Same rule as `queue`, with no ceiling."),
         examples=[("cepa queue ready", "every queue, for a human"),
                   ("cepa queue ready --json", "for code")],
         exit_codes=[(0, "shown (even with zero ready)"),
@@ -8405,6 +8781,9 @@ def main(argv=None):
             "--evidence is mandatory: `done` without what happened is just a word.\n"
             "--human-pending OPENS a route only the human closes; closing it (empty)\n"
             "is refused, because only whoever ran the route knows whether it passed.\n"
+            "The one exception is --supervisor taking a `done` item back to `pending` or\n"
+            "`blocked` (red build): the delivery the route referred to is undone, so the\n"
+            "route closes (human_pending null, route text kept in the evidence).\n"
             "Opening a route is also refused (nothing written) unless the call carries\n"
             "--route-kind, a closed --question (with `?`), --if-yes and --if-no, and the\n"
             "queue item each answer that does not return the item to the queue creates:\n"
@@ -8452,12 +8831,16 @@ def main(argv=None):
     fi.add_argument("--supervisor", action="store_true",
                     help="the run supervisor re-opening or re-marking an item it "
                          "does not own, after the agent's own finish (skips the "
-                         "terminal-status and owner refusals only)")
+                         "terminal-status and owner refusals only). Taking a `done` item "
+                         "back to pending/blocked also closes its open human route "
+                         "(its delivery was undone), keeping the route text in the "
+                         "evidence")
     fi.add_argument("--evidence", required=True, metavar="TEXT",
                     help="what happened: commits, verdicts, what got stuck")
     fi.add_argument("--human-pending", dest="human_pending", metavar="ROUTE",
                     help="OPENS a route only a human closes (validate by hand, "
-                         "approve a PR). Never closes one: only the human does")
+                         "approve a PR). Never closes one: only the human does "
+                         "(except --supervisor undoing a `done`)")
     fi.add_argument("--route-kind", dest="route_kind", choices=ROUTE_KINDS,
                     help="required with `--human-pending`. owner-task = a task only "
                          "the owner does, outside the repo; external-block = "
@@ -8957,6 +9340,8 @@ def main(argv=None):
 
     if a.cmd == "validate":
         return cmd_validate(a.plan_file, a.repo)
+    if a.cmd == "resolve-conflict":
+        return cmd_resolve_conflict(a.repo, a.as_json)
     if a.cmd == "decisions":
         return cmd_decisions(a.repo, a.files, a.as_json)
     if a.cmd == "verdict":

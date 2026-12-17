@@ -94,6 +94,7 @@ CATALOGUE = {
     "expertise": (None, "mental-model (link para a expertise dos agentes)"),
     "worktrees": (None, "worktrees internos do cepa"),
     "worktree-seed": (None, "o dono (lista de arquivos semeados em worktree)"),
+    "quick-check": (None, "o dono (declara o comando do quick check do repo; `cepa-queue finish --status done` o roda antes de fechar)"),
     "env.yaml": (None, "o dono (manifesto de ambiente do projeto)"),
     "prompts": (None, "cepa-prompts (cache de prompts)"),
     "cepa-prompts": (None, "cepa-prompts (cache de prompts)"),

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Contract tests for the "fio condutor" pieces (BACKLOG, 2026-07-28).
 
 No third-party deps beyond PyYAML — run with `python3 tests/test_guiding_thread.py`.

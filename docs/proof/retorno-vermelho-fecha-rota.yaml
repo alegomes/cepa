@@ -1,0 +1,51 @@
+schema_version: 2
+card: retorno-vermelho-fecha-rota
+verdict: proven
+reviewed_at: 2026-12-17T08:00:00-03:00
+base_commit: d1644b7ce65ce2d387a9a3a7d7677ebe31a8d280
+head_commit: 18b10ee21576b80284e10436fe90475f78800845
+round: 2
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (cmd_finish: `undone` clause, evidence note, human_pending/route_kind/owner_question/owner_summary handling, closing message; help text and comments are not behavior)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # cepa-queue runs as a process against scratch git repos; the end-to-end tests run the real cepa-run supervisor (only `claude` and the build command are fakes)
+  base_commit_resolved: true
+  round2_scope_check: "`git diff 6d5b13d9 HEAD -- common` is empty (0 lines): production is byte-identical to round 1. `git diff 6d5b13d9 HEAD` touches only tests/test_cepa_plan_finish_route.py (+94) and tests/test_cepa_until_run_branch.py (+16): 110 insertions, 0 deletions, so no existing assertion was removed or weakened."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # python/shell repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup: `git worktree add --detach /tmp/proof-route2 HEAD` (18b10ee2, removed at the end). GREEN first, unperturbed: `python3 tests/test_cepa_plan_finish_route.py` -> 'tudo verde' (80 ok lines); `python3 tests/test_cepa_until_run_branch.py` -> 'tudo verde' (3m25s), including the new test_4d_second_red_return_with_a_route_ends_blocked_without_the_route. Each perturbation = one sed replacement on one line of common/bin/cepa-queue, run against tests/test_cepa_plan_finish_route.py, file restored with `git checkout 18b10ee2 -- common/bin/cepa-queue`."
+        - "S1 KILLED: cepa-queue:4702 `status in (\"pending\", \"blocked\")` -> `(\"pending\", \"blocked\", \"done\")` -> FAIL 'done->done: a rota e o route_kind seguem', 'done->done: sem texto de fechamento', 'done->done: a saida nao diz rota fechada'."
+        - "S2 KILLED: :4703 `human_pending is None and` -> `True and` -> FAIL 'rota nova: a evidencia e exatamente a passada', 'rota nova: sem Route closed na evidencia', 'rota nova: a saida nao diz rota fechada'."
+        - "S3 KILLED: :4703 `bool(str(it.get(\"human_pending\") or \"\").strip())` -> `True` -> FAIL 'sem rota (None): a evidencia e exatamente a passada', 'sem rota (None): a saida nao diz rota fechada', 'sem rota (''): a evidencia...', 'sem rota ('   '): a evidencia...'."
+        - "S4 KILLED: :4706 `.strip()` removed -> FAIL 'com pergunta e rota com espacos: a evidencia inteira', 'a saida traz o texto da rota', 'sem pergunta: a evidencia inteira'."
+        - "S5 KILLED: :4711 `if old_question else` -> `if True else` -> FAIL 'sem pergunta: a evidencia inteira, sem Its question was'."
+        - "S6 KILLED: :4712 sentence 'If it still applies, the next attempt must open it again.' deleted -> FAIL 'com pergunta e rota com espacos: a evidencia inteira', 'sem pergunta: a evidencia inteira'."
+        - "S7 KILLED: :4772 `: {closed_route}` removed from the closing message -> FAIL 'a saida traz o texto da rota'."
+        - "CARRIED OVER from round 1 (valid: production byte-identical, tests only added, none removed): 15 perturbations killed in tests/test_cepa_plan_finish_route.py (:4702 done check and status tuple, :4706-:4711 note pieces, :4726 `elif undone`, :4727 human_pending null assignment, :4728 route_kind pop, :4731 `or undone`, :4770-:4771 closing message)."
+        - "EQUIVALENT MUTANTS carried over (named, not counted as survivors): (1) :4702 removing `supervisor and`: unreachable, because without --supervisor finish_gate (cepa-queue:4228) already refuses any `done` item with exit 2 before this line (test s4 pins that). (2) :4737 removing `or undone`: `undone` implies pending or blocked; pending is already in the tuple and blocked always has a non-empty owner because human_section_refusal (cepa-queue:4081) refuses `blocked` without --blocker, so the branch is never reached."
+        - "End-to-end: tests/test_cepa_until_run_branch.py runs the real supervisor and is green with the new test (second red return of an item with a route ends blocked, no route, no route_kind, no owner_question, route text kept in the evidence). Round 1 recorded tests/test_cepa_run_pair_verify.py green at 6d5b13d9; it was not re-run because production and that test file are unchanged since."
+        - "Cleanup: `git worktree remove --force /tmp/proof-route2`; `git worktree list` shows no proof tree; primary tree changed only in this file (`git status --short` lists the two untracked files that existed before: .claude/acceptance/retorno-vermelho-fecha-rota.yaml and this one). Full build (tests/run-all.sh) not run: the supervisor runs it."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; coverage derived from perturbation: every changed behavior line was broken and turned a test red (round 1: 15 variants; round 2: S1-S7, 7 of 7 red) via `python3 tests/test_cepa_plan_finish_route.py` against /tmp/proof-route2; the 2 equivalent mutants are unreachable, not uncovered"
+  l4_adversarial_input:
+    status: n/a
+    reason: "Python/shell tool with no HTTP surface and no api-rest module; the only input of the changed code is the queue.yaml item and the flags of `cepa-queue finish`. The malformed route cases (null route, blank route, whitespace-padded route, new route passed together with the undo) are now pinned by tests and were exercised as S2, S3 and S4."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Round 1, unchanged and still valid (production identical, tests only added): with `git checkout d1644b7c -- common/bin/cepa-queue` and the head tests, `python3 tests/test_cepa_plan_finish_route.py` -> FAIL 'human_pending nulo com a chave presente', 'route_kind removido', 'a pergunta velha sumiu', 'o texto da rota fica na evidencia', 'a evidencia guarda o texto da rota e a pergunta', 'a evidencia diz que o supervisor fechou e o dono nao respondeu'; `python3 tests/test_cepa_run_pair_verify.py` -> FAIL 'a3 foi refeito e termina done...'; `python3 tests/test_cepa_until_run_branch.py` (test_4b) -> FAIL 'a rota de a1 foi fechada pelo supervisor', 'o texto da rota fica na evidencia', 'o lote seguinte oferece a1...'. At the head all are 'tudo verde'."
+routing_reason: "PROVEN. Round 2 added only tests (110 lines, 0 deleted; production byte-identical to round 1). The seven survivors of round 1 (S1 to S7) now each turn a test red when broken, the 15 round 1 kills carry over, and the two equivalent mutants remain unreachable. The regression is red at base and green at head, and the end-to-end file with the real supervisor is green."

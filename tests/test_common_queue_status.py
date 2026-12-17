@@ -292,8 +292,8 @@ def test_one_item_shows_every_filled_field(base):
     t = r.stdout
     check("mostra título, evidência e resumo para o dono",
           all(x in t for x in ("TITULO-A", "EVID-A", "RESUMO-A")), t)
-    check("item pronto diz que o próximo cepa-until pega",
-          "pronto: o próximo cepa-until pega" in t, t)
+    check("item pronto diz que o próximo cepa run pega",
+          "pronto: o próximo cepa run pega" in t, t)
     check("campo vazio não aparece", "None" not in t
           and "espera:" not in t and "ação humana:" not in t, t)
 

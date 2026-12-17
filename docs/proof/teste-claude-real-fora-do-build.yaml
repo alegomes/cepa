@@ -1,0 +1,61 @@
+schema_version: 2
+card: teste-claude-real-fora-do-build
+verdict: proven
+reviewed_at: 2026-12-16T16:20:00-03:00
+base_commit: 2b3bc4fe
+head_commit: 2da38a9d
+issue_type: Task
+scope:
+  changed_classes:
+    - class: "tests/run-all.sh (marker `# real-claude check`: split of `reais` from `todos`, `so_real`, notice line `fora desta rodada`, --real-claude mode: exit 2 without marked file / unmatched term / no `claude`, unset CEPA_SKIP_REAL_CLAUDE, 2100 s ceiling, term selection among marked files, --quick/--real-claude refusal)"
+      module: tests
+      external_observable: true
+      substituted_by_double: null        # run as a process in a scratch repo; only `claude` (far boundary) is a stub that records calls
+    - class: "tests/test_run_close_session_real_claude.py (marker line; a2 fixture: spec says exact content, commit writes it; scenario checks on raw bytes and on the spec text)"
+      module: tests
+      external_observable: true
+      substituted_by_double: null        # the fixture builder runs the real `cepa-run` scenario; the fake executor is the far-boundary stand-in for claude
+    - class: "tests/test_cepa_run_to_the_end.py (structured 5h cut with reset 8 s ahead; one text-form test kept)"
+      module: tests
+      external_observable: true
+      substituted_by_double: null        # the real common/bin/cepa-run runs as a process; a fake `claude` at the vendor boundary
+    - class: "docs/cepa-until.md (prose)"
+      module: docs
+      external_observable: false
+      substituted_by_double: null
+    - class: "tests/test_run_all_real_claude.py (covering test, now with two marked files and message assertions)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # bash/python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Pass 2 (head 2da38a9d, throwaway detached worktree /tmp/proof-tcrfb2, stub `claude` first on PATH, no real claude started). GREEN unperturbed: `python3 tests/test_run_all_real_claude.py` -> 0 FAIL, 38 ok; `--build-only <new empty dir>` -> rc 0, no FAIL."
+        - "Production code unchanged since pass 1: `git diff 66f058a6..HEAD -- tests/run-all.sh common` is empty, so the pass-1 KILLED results for run-all.sh (marker, split, notice, exit 2 branches, unset, 2100 s ceiling, no-claude checks) and for the to_the_end perturbations of common/bin/cepa-run carry over."
+        - "KILLED (pass-1 survivor 1) run-all.sh --real-claude term loop: line 187 replaced by `selecionados+=(\"$t\"); break` (every marked file selected whatever the term) -> 1 FAIL: '--real-claude com termo que casa só um dos dois marcados: roda esse' (ran 2 of 2 instead of 1 of 1)."
+        - "KILLED (pass-1 survivor 2) run-all.sh refusal `case` for --quick/--real-claude deleted -> 2 FAIL, one per order: '--real-claude --quick: exit 2 e a mensagem diz que não se combinam' and '--quick --real-claude: ...' (the message text is now asserted, not only the exit code)."
+        - "KILLED (pass-1 gap 3) a2 fixture: fake executor writes `feito a2` again (BODY back to `'feito ' + ident`) -> `--build-only /tmp/proof-bo2` rc 1, FAIL 'cenário: a2.txt na ponta da lateral do a2 tem exatamente o RECIBO' b'feito a2'."
+        - "KILLED a2 spec text alone: `recibo de exemplo: total 30.0` -> `99.0` in SPEC only -> `--build-only` rc 1, FAIL '...e a spec do repo de exemplo diz esse mesmo texto'. So a change in the SPEC text alone is caught."
+        - "Effect in a real session, read from disk (not produced by me; read-only checks): /tmp/rc-real2.log has 29 `ok` lines, 0 FAIL, ends `ok`, keeps /var/folders/0q/tqr11_y51kv2b61g8fdl07r40000gn/T/cs6-run-close-f53x2p4r where plan.yaml has a2 `done`, worktrees/repo-until-2026-12-16-1509/docs/proof/a2.yaml says `verdict: proven`, and `git show until/2026-12-16-1509:a2.txt` is `recibo de exemplo: total 30.0` with no trailing newline (od -c). The 11 older kept sessions (cs6-run-close-*, old fixture) all show a2 `blocked` in plan.yaml, none `done`. This is corroboration of the fixture's effect; the gating proof of the fixture is the build-only perturbation above."
+        - "Worktree /tmp/proof-tcrfb2 removed (`git worktree list` shows none); every perturbation restored with `git checkout -- <file>`; scratch dirs and stub removed; primary tree untouched except this file."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in the repo; coverage derived from perturbation: every changed behavior hunk (run-all.sh term loop, refusal case, a2 fixture RECIBO/SPEC/BODY write and its scenario checks, plus all pass-1 hunks) turned a test RED when broken."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff opens no input surface in an input-bearing module (no api-rest): run-all.sh reads developer-typed name terms and test files, the new commit only changes tests."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: ""
+routing_reason: "The three gaps of pass 1 are closed and each now turns a test RED when broken: term selection among two marked files, the --quick/--real-claude refusal (by message, in both orders), and the a2 fixture (fake executor and SPEC text each caught by the build-only scenario checks, no real claude). Behaviors proven in pass 1 carry over because run-all.sh and common are byte-identical since 66f058a6. The effect in a real session is corroborated by the kept logs (a2 done with proof proven vs 11 older sessions with a2 blocked)."

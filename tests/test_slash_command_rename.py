@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """CS-3 of docs/spec/reforma-de-nomes-dos-comandos.md: the renamed slash commands
 exist under the new name and the old ones do not exist (Q5: no file stays behind
 under the old name to announce the new one; that line lives only in the CLI).

@@ -1,6 +1,6 @@
 ---
 description: Runs the repo's `single-track` queue, `.claude/queues/<name>/queue.yaml`, in batch and IN THE ORDER IT KEEPS. Stage 3 of the "one writer, three sources" design, closing the loop without a tracker: `/common:queue` writes the queue, `/common:next` names ONE step, this command runs several. Needs no Jira and never takes the ORDER from one: the only batch that existed before, `/board-flow:drain`, takes its order from the board rank, exactly the order the queue exists to replace. Keeps what drain got right: stop at the first stuck item and the `--max` ceiling. A route only a human closes DEFERS the item and the batch goes on, listing every route at the end. Reserves each item before touching it, with a recorded owner (to tell a live session from a dead run), and records the outcome of all of them. In a repo with Jira it reconciles against the board before building the batch and always moves the card of every item that is a card: In Progress on reserve, In Review on finish, a comment with the reason on block.
-argument-hint: <name> [--max N] [--dry-run] [--offline] [--on-branch <branch>]
+argument-hint: <name> [--max N] [--dry-run] [--offline] [--on-branch <branch>] [--block <id>[,<id>]]
 interaction: routine
 ---
 
@@ -51,6 +51,12 @@ of trying to linearize it.
   woke up in is already the worktree of the overnight branch, and it changes
   three things (see "On the overnight branch", in step 3). `--na-branch` is
   still accepted.
+- `--block <id>[,<id>]` — passed by `cepa run <queue> --block`. Only the items of
+  those blocks (`blocks:` of `queue.yaml`) are candidates, and you never take an
+  item from outside them, even when the blocks have nothing runnable (the batch
+  is then empty and stops with `end-of-block`). Ids are separated by a comma.
+  A quoted value is one value (`'B 1'` is the block `B 1`, not `B`): pass it on
+  to `cepa-queue batch` quoted as it came.
 
 ## Instructions
 
@@ -185,7 +191,7 @@ tree. You don't resolve this by hand (`cepa-queue` resolves it by the same rule)
 but you need to know, because it is the path that goes in the report.
 
 ```
-python3 common/bin/cepa-queue batch <nome> --max N --repo . --json
+python3 common/bin/cepa-queue batch <nome> --max N [--block <ids>] --repo . --json
 ```
 
 What comes back: `batch` (the items runnable now, in queue order, each with the
@@ -203,6 +209,7 @@ The stop reasons, and what each one wants from you:
 |---|---|
 | `cap` | `--max` filled up; the named item would be the next. Run again later. |
 | `end-of-queue` | no pending item left. Offer `/common:queue` for the next round. |
+| `end-of-block` | with `--block`: no runnable item left in those blocks. Say so; do not take an item from outside them. |
 | `blocked` | the item depends on something that is neither done nor in this batch. |
 
 (Transition window: the reasons used to be written in Portuguese — `teto`, `fim-da-fila`, `bloqueado`, `reservado`, `depende-de-adiado`, `bloqueado-antes`. The JSON still carries the old spelling in `reason_pt` next to `reason`, and readers accept both.)
@@ -336,7 +343,13 @@ For each item of the batch, in order:
     remains allowed ONLY for `proof-reviewer`; `qa-engineer` and any other agent
     prove RED by ordering (test written before the fix) or leave the proof to
     `proof-reviewer`, and the `cepa-until` summary lists every worktree opened
-    by another agent;
+    by another agent. The `no-worktree-in-run` hook enforces it: with `CEPA_RUN`
+    set it denies `git worktree add` (also `git -C x worktree add`) for every
+    agent except `proof-reviewer` and `ui-proof-reviewer`, and the denial says
+    to prove red by ordering or to leave it to `proof-reviewer`. The `run-head-guard`
+    hook also denies, for every agent, any command that moves HEAD of this worktree
+    off the run's branch (`git checkout <ref>` or `<ref> --` with no path,
+    `git switch`): restore files with `git checkout <ref> -- <file>`;
   - **commit directly on this branch**, with a clean tree before `finish`. The
     supervisor stashes whatever is left uncommitted, and the next card does not
     see it;
@@ -351,8 +364,20 @@ For each item of the batch, in order:
     the test file), in a command that fits in 10 minutes, the ceiling of each of
     the agent's commands: past that, Bash itself sends the command to the
     background and step d below becomes a broken rule without anyone having
-    asked for it. Pass this rule in writing in the request of every agent that
-    runs tests (`qa-engineer`, `validation-lead`, `proof-reviewer`). In the run
+    asked for it. What you DO run before `finish --status done` is the repo's
+    quick check plus the tests of what changed; in this repo that is
+    `tests/run-all.sh --quick <terms>`, where the terms are the names of the
+    touched test files. Go through the runner, never `python3 tests/x.py`
+    alone: the runner removes the session variables (`CEPA_RUN`, `CLAUDECODE`,
+    `CLAUDE_SESSION_ID`...) and so is the supervisor's environment, while a
+    bare `python3` runs under yours and can pass where the supervisor's fails.
+    A repo declares its quick check in `.claude/quick-check` (one line with the
+    command), and `finish --status done` reruns it itself: red, or past its
+    540 s ceiling, and the item is not closed (exit 2, the reason in
+    `finish_recusado`). That rerun takes minutes, so give the `finish` call a
+    Bash timeout of 600000. `blocked` and `pending` do not run it. Pass this
+    rule in writing in the request of every agent that runs tests
+    (`qa-engineer`, `validation-lead`, `proof-reviewer`). In the run
     of 2026-09-26 the `qa-engineer` of WEGO-2320 ran the `bootstrap` suite,
     which takes 15 minutes, it went to the background, and the round ended in
     "Continuo aguardando" ("Still waiting") after 85 minutes and US$ 14.15, with
@@ -608,7 +633,12 @@ A single report, in the `plain-report` format, written in Brazilian Portuguese
 - **An open `human_pending` DEFERS the item; it does not stop the batch.** Owner
   decision on 2026-08-28, revisiting the one of 08-25. Whatever depends on the
   deferred item is deferred along with it, in cascade, and every open route is
-  collected in the final report.
+  collected in the final report. One exception closes a route without the owner:
+  when the supervisor's red full build takes a `done` item back to `pending` or
+  `blocked` (or sends the innocent item of a pair back), the delivery the route
+  referred to is undone, so `finish --supervisor` closes the route and keeps its
+  text in the item's evidence. Otherwise the item and its dependents would stay
+  deferred behind a route about work that no longer exists.
 - **`blocked` from a previous run DEFERS the item; it does not stop the batch.**
   Owner decision on 2026-08-30, by the same reasoning one step further: the
   stuck item is not re-run (it would be the same block), but locking the queue

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Every flag of a command is in both places: `argument-hint:` and `## Variables`.
 
 No third-party dependency — run with `python3 tests/test_flags_hint_variables.py`.

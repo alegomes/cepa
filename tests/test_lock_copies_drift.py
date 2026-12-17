@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Divergence detector among the 5 copies of the path-locks (P0-3, review 2026-08-17).
 
 No dependencies — run with `python3 tests/test_lock_copies_drift.py`.

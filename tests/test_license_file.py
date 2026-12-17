@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """The repository root carries the standard, unmodified MIT License.
 
 No third-party deps - run with `python3 tests/test_license_file.py`.

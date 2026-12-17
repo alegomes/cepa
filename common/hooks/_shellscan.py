@@ -524,3 +524,49 @@ def edited_paths(payload: dict) -> list:
             if p not in out:
                 out.append(p)
     return out
+
+
+# --- Reading one segment as an argv (shared by the hooks that look at `git`) ---
+
+# Words that sit in front of the command without changing what runs.
+WRAPPERS = {"env", "command", "time", "nohup", "exec", "sudo", "timeout"}
+# `git` options that take the next token as their value.
+GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
+                  "--exec-path", "--super-prefix", "--config-env"}
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+# `env` options that take the next token as their value.
+ENV_VALUE_OPTS = {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}
+# `timeout` options that take the next token as their value.
+TIMEOUT_VALUE_OPTS = {"-k", "--kill-after", "-s", "--signal"}
+
+
+def is_assignment(tok: str) -> bool:
+    name, eq, _ = tok.partition("=")
+    return bool(eq) and name.replace("_", "a").isalnum() and not name[0].isdigit()
+
+
+def skip_wrappers(argv) -> int:
+    """Index of the real program in `argv`, past `VAR=x`, `env ...`, `command`..."""
+    i = 0
+    while i < len(argv) and (is_assignment(argv[i]) or argv[i] in WRAPPERS):
+        wrapper = argv[i]
+        i += 1
+        if wrapper == "env":
+            while i < len(argv) and argv[i].startswith("-"):
+                i += 2 if argv[i] in ENV_VALUE_OPTS else 1
+        elif wrapper == "timeout":
+            while i < len(argv) and argv[i].startswith("-"):
+                i += 2 if argv[i] in TIMEOUT_VALUE_OPTS else 1
+            i += 1  # the DURATION
+    return i
+
+
+def shell_dash_c(argv, i):
+    """The `-c` string of a shell invocation whose program is `argv[i]`, or None."""
+    j = i + 1
+    while j < len(argv) and argv[j].startswith("-") and argv[j] != "--":
+        flag = argv[j]
+        if not flag.startswith("--") and "c" in flag[1:]:
+            return argv[j + 1] if j + 1 < len(argv) else None
+        j += 1
+    return None

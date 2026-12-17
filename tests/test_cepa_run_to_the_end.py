@@ -672,9 +672,32 @@ def _clock_in(minutes):
     return f"{t.hour % 12 or 12}:{t.minute:02d}{'am' if t.hour < 12 else 'pm'}"
 
 
-def _cut_once_then_done(reset):
-    """A fake `claude` that prints the 5h cut on its first call and closes the
-    item `done` on the second."""
+# The 5h cut as the structured event `claude` emits: `usage_limit()` reads a
+# rejected `rate_limit_event` before any text, and `resetsAt` is an epoch, so the
+# reset can be a few seconds ahead. The clock-minute text ("resets 3:20am") can
+# not: its reset is truncated to the minute, so every wait lasts up to 60 s. Only
+# ONE end-to-end test keeps the text form and its real wait
+# (`test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item`: text
+# parsing, then waiting); the tests that count and stop use this one.
+_STRUCTURED_CUT_SEC = 8   # margin so a loaded machine still reads the cut before the reset
+_STRUCTURED_CUT = (
+    "import json, time\n"
+    "def _cut():\n"
+    f"    r = int(time.time()) + {_STRUCTURED_CUT_SEC}\n"
+    "    print(json.dumps({'type': 'rate_limit_event', 'rate_limit_info': {\n"
+    "        'status': 'rejected', 'resetsAt': r, 'rateLimitType': 'five_hour',\n"
+    "        'isUsingOverage': False}}), flush=True)\n"
+    "    sys.exit(1)\n"
+    "import pathlib\n"
+    "n = len(pathlib.Path(os.environ['FAKE_CHAMADAS']).read_text().splitlines())\n")
+
+
+def _cut_once_then_done(reset=None):
+    """A fake `claude` that cuts on its first call and closes the item `done` on
+    the second. `reset` is the clock text ("3:20am") printed as the cut; None
+    prints the structured `rejected` event, with the reset a few seconds ahead."""
+    if reset is None:
+        return _STRUCTURED_CUT + "if n == 1:\n    _cut()\n" + allt.DONE_IN_ITS_QUEUE
     return ("import pathlib\n"
             "n = len(pathlib.Path(os.environ['FAKE_CHAMADAS']).read_text()"
             ".splitlines())\n"
@@ -684,18 +707,22 @@ def _cut_once_then_done(reset):
             + allt.DONE_IN_ITS_QUEUE)
 
 
-def _cut_run(args):
+def _cut_run(args, text=False):
+    """Runs one 5h cut and the retry (margin 0). `text` announces the reset as the
+    clock minute (a real wait of up to 60 s); the default is the structured
+    event, a few seconds ahead."""
     before = os.environ.get("CEPA_UNTIL_MARGEM_RESET")
     os.environ["CEPA_UNTIL_MARGEM_RESET"] = "0"
     try:
-        # Late in a minute the truncated reset is already past when read.
-        if dt.datetime.now().second >= 30:
+        if text and dt.datetime.now().second >= 30:
+            # Late in a minute the truncated reset is already past when read.
             time.sleep(61 - dt.datetime.now().second)
         with tempfile.TemporaryDirectory() as tmp:
             root, paths = allt._repo(tmp, {"a": [base.item("a1")]})
             p, calls = allt._run(tmp, root, ["a"] + args + ["--no-verify",
                                                            "--no-analysis"],
-                                 claude_body=_cut_once_then_done(_clock_in(1)))
+                                 claude_body=_cut_once_then_done(
+                                     _clock_in(1) if text else None))
             return p, calls, allt._statuses(paths["a"]), _events(root)
     finally:
         if before is None:
@@ -706,8 +733,10 @@ def _cut_run(args):
 
 def test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item():
     """CS-4: the 5h cut waits for the reset (margin 0) and resumes the same item,
-    which closes `done` on the second attempt; the cut is not counted against it."""
-    p, calls, st, ev = _cut_run(["--to-the-end"])
+    which closes `done` on the second attempt; the cut is not counted against it.
+    The ONE end-to-end test on the text form: the reset is announced as a clock
+    minute ("resets 3:20am"), parsed from the output, and really waited for."""
+    p, calls, st, ev = _cut_run(["--to-the-end"], text=True)
     out = p.stdout + p.stderr
     check("sem prazo, corte de 5h: sai com 0", p.returncode == 0,
           f"rc={p.returncode} {out[-800:]}")
@@ -722,37 +751,20 @@ def test_no_deadline_run_waits_for_the_5h_reset_and_resumes_the_same_item():
           len(end) == 1 and end[0].get("motivo") == "end-of-queue", str(end))
 
 
-_CUT_NOW_PLUS_1MIN = (
-    "import datetime as _dt\n"
-    "def _cut():\n"
-    "    t = _dt.datetime.now() + _dt.timedelta(minutes=1)\n"
-    "    print('limit reached \\u00b7 resets %d:%02d%s' % (t.hour % 12 or 12, "
-    "t.minute, 'am' if t.hour < 12 else 'pm'))\n"
-    "    sys.exit(1)\n"
-    "import pathlib\n"
-    "n = len(pathlib.Path(os.environ['FAKE_CHAMADAS']).read_text().splitlines())\n")
-
-
 def _cut_always_run(args, body, items=("a1",)):
-    """Runs with a fake `claude` whose cut announces a reset 1 minute after EACH
-    call (margin 0), starting early in a minute so the truncated reset is never
-    already past. The subprocess timeout of `allt._run` (120s) is too short for
-    two real waits, so it is lifted here."""
+    """Runs with a fake `claude` whose `_cut()` prints the structured 5h cut with
+    the reset a few seconds after EACH call (margin 0): the counting tests wait
+    seconds, not clock minutes."""
     before = os.environ.get("CEPA_UNTIL_MARGEM_RESET")
     os.environ["CEPA_UNTIL_MARGEM_RESET"] = "0"
-    real = allt.subprocess.run
-    allt.subprocess.run = lambda *a, **k: real(*a, **{**k, "timeout": 500})
     try:
-        if dt.datetime.now().second >= 30:
-            time.sleep(61 - dt.datetime.now().second)
         with tempfile.TemporaryDirectory() as tmp:
             root, paths = allt._repo(tmp, {"a": [base.item(i) for i in items]})
             p, calls = allt._run(tmp, root, ["a"] + args + ["--no-verify",
                                                            "--no-analysis"],
-                                 claude_body=_CUT_NOW_PLUS_1MIN + body)
+                                 claude_body=_STRUCTURED_CUT + body)
             return p, calls, allt._statuses(paths["a"]), _events(root)
     finally:
-        allt.subprocess.run = real
         if before is None:
             os.environ.pop("CEPA_UNTIL_MARGEM_RESET", None)
         else:
@@ -1036,9 +1048,6 @@ def _bounded_run(args, text, timeout=60):
     before = os.environ.get("CEPA_UNTIL_MARGEM_RESET")
     os.environ["CEPA_UNTIL_MARGEM_RESET"] = "0"
     try:
-        # Late in a minute the truncated reset is already past when read.
-        if dt.datetime.now().second >= 30:
-            time.sleep(61 - dt.datetime.now().second)
         with tempfile.TemporaryDirectory() as tmp:
             root, _ = allt._repo(tmp, {"a": [base.item("a1")]})
             binv = base.fake_claude(tmp, _cap_body(text))
@@ -1073,12 +1082,13 @@ def _bounded_run(args, text, timeout=60):
 
 
 def test_no_deadline_weekly_word_alone_ends_the_run_end_to_end():
-    """CS-5: `weekly` in the phrase, reset about 1 min ahead, no date. Without the
-    word signal the run waits that minute and calls `claude` again (the 60s bound
-    turns that into a failure)."""
+    """CS-5: `weekly` in the phrase, reset 1 to 2 min ahead (the clock minute two
+    ahead, truncated, so it never falls inside the bound or in the past), no date.
+    Without the word signal the run waits that long and calls `claude` again (the
+    60s bound turns that into a failure)."""
     timed_out, calls, ev = _bounded_run(
         ["--to-the-end"],
-        f"You've hit your weekly limit \u00b7 resets {_clock_in(1)}")
+        f"You've hit your weekly limit \u00b7 resets {_clock_in(2)}")
     end = [e for e in ev if e["evento"] == "run_end"]
     check("sem prazo, palavra weekly sozinha: limite-semanal com uma chamada",
           not timed_out and len(end) == 1 and end[0].get("motivo") == "limite-semanal"

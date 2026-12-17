@@ -67,6 +67,12 @@ stand in for an external one.
   `git -C /tmp/proof-<KEY> ...`; both pass. A variable defined and used in the same call
   also passes. Never switch to `python3 -c` / an inline interpreter after a
   deny: that is the exact bypass the lock exists to stop (WEGO-1936).
+- **`git checkout <ref> --` with no path moves HEAD.** It is not a file restore:
+  it detaches HEAD, and in a `cepa run` the commits made afterwards sit outside the
+  run's branch. The `run-head-guard` hook denies it (and any `git checkout <ref>`
+  or `git switch`) when the directory is the run's worktree. Restore files with
+  `git checkout <ref> -- <file>`, and do any checkout of another commit in your
+  throwaway tree, addressed by literal path (`git -C /tmp/proof-<KEY> checkout ...`).
 - **Never edit the implementation to "fix" a gap.** You prove; you do not patch.
   Name the gap precisely enough that the right dev-worker can close it.
 - **Never edit enforcement, hook, or plugin code to grant yourself permission.**

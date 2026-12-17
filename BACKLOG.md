@@ -5709,7 +5709,7 @@ O `digest` de uma run `all/<run>` lê a fila de cada item. Teste que falta: dige
 
 ## Retorno vermelho deixa aberta a rota humana do item entregue e o item seguinte fica fora do lote
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`) · **Origem:** feedback `fb-20261123-5`, 2026-11-23
+**Status:** feito (2026-12-17: quando o supervisor devolve um item `done` para `pending` ou `blocked`, `cepa-queue finish --supervisor` fecha a rota humana aberta e guarda o texto dela na evidência, então o item e quem depende dele voltam ao lote) · **Lar provável:** common (`common/bin/cepa-run`) · **Origem:** feedback `fb-20261123-5`, 2026-11-23
 
 ### Problema
 
@@ -6194,7 +6194,7 @@ O `add` recusa id que existe em qualquer fila do repo (inclusive arquivadas), ou
 
 ## `cepa until` começa a run sem conferir se o ponto de partida está verde
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, largada da run) · **Origem:** feedback `fb-20261208-1`, 2026-12-08
+**Status:** feito em 2026-12-16 (item `run-confere-partida-verde`; sem registro de aprovação do commit, a run roda a bateria completa antes do primeiro item e para dizendo qual teste falhou) · **Lar provável:** common (`common/bin/cepa-run`, largada da run) · **Origem:** feedback `fb-20261208-1`, 2026-12-08
 
 ### Problema
 
@@ -6214,7 +6214,7 @@ Na largada, se o `last-build.json` não é verde para o HEAD atual, a run roda o
 
 ## O pouso para em conflito no `queue.yaml` e manda resolver à mão
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `land`) · **Origem:** feedback `fb-20261208-2`, 2026-12-08
+**Status:** feito em 2026-12-17 (item `land-resolve-conflito-do-queue-yaml`; o pouso junta sozinho o conflito só em fila, por id de item, e conclui o merge; conflito em outro arquivo para com a fila já juntada e um comando que retoma) · **Lar provável:** common (`common/bin/cepa-run`, `land`) · **Origem:** feedback `fb-20261208-2`, 2026-12-08
 
 ### Problema
 
@@ -6232,7 +6232,7 @@ Conflito só em `queue.yaml` é resolvido pelo `land`: junta por id de item, o e
 
 ## Blocos de fila: rodar só uma parte de uma fila grande
 
-**Status:** feito em 2026-12-10 (fila `blocos-de-fila`, 12 de 12). Falta o `cepa run` repassar o `--block` à sessão do item: item `run-repassa-bloco-ao-item` · conferido em 2026-12-16 · **Lar provável:** common (`common/plan-schema.yaml`, `common/bin/cepa-queue`, `common/bin/cepa-run`, `/common:queue`) · **Origem:** sessão de 2026-12-09, decisão do dono
+**Status:** feito em 2026-12-10 (fila `blocos-de-fila`, 12 de 12). O `cepa run` repassa o `--block` à sessão do item desde 2026-12-16 (item `run-repassa-bloco-ao-item`) · **Lar provável:** common (`common/plan-schema.yaml`, `common/bin/cepa-queue`, `common/bin/cepa-run`, `/common:queue`) · **Origem:** sessão de 2026-12-09, decisão do dono
 
 ### Problema
 
@@ -6332,7 +6332,7 @@ Na auditoria de um `decide` com 14 perguntas, 9 pediam ao dono que confirmasse a
 
 ## O `proof-reviewer` tira a worktree do run da branch, e o `land` recusa o merge com a explicação trocada
 
-**Status:** pendente · **Lar provável:** build-hex (`build-hex/agents/proof-reviewer.md`) e common (`common/bin/cepa-run`, largada de cada item e `land`) · **Origem:** feedback `fb-20261209-5`, 2026-12-09
+**Status:** feito (commits `300f4e4f` a `d7dafa72`, 2026-12-16) · **Lar provável:** build-hex (`build-hex/agents/proof-reviewer.md`) e common (`common/bin/cepa-run`, largada de cada item e `land`) · **Origem:** feedback `fb-20261209-5`, 2026-12-09
 
 ### Problema
 
@@ -6432,7 +6432,7 @@ Dar ao L4 o mesmo `status: waived` com `waivers:` que o L2 tem, conferido pelo h
 
 ## O teste da sessão de fechamento com `claude` de verdade falha de vez em quando dentro do build completo
 
-**Status:** pendente · **Lar provável:** common (`tests/test_run_close_session_real_claude.py`, `tests/run-all.sh`) · **Origem:** feedback `fb-20261215-1`, 2026-12-15
+**Status:** feito (commits `66f058a6` e `2da38a9d`, 2026-12-16: roda só por `tests/run-all.sh --real-claude`) · **Lar provável:** common (`tests/test_run_close_session_real_claude.py`, `tests/run-all.sh`) · **Origem:** feedback `fb-20261215-1`, 2026-12-15
 
 ### Problema
 
@@ -6447,5 +6447,19 @@ O teste abre um `claude` real em todo build completo e oscila: falhou em 1 de 3 
 ### Esboço
 
 Investigar primeiro o item que ficou travado com prova PROVEN, que pode ser defeito do comando e não do teste. Depois, tirar o teste do build do run (`CEPA_SKIP_REAL_CLAUDE=1` já existe) e rodá-lo à parte. Teste que falta: build do supervisor não depende da resposta de um modelo.
+
+---
+
+## Os hooks que leem comando não veem o que vem depois de um heredoc
+
+**Status:** pendente · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
+
+### Problema
+
+A função que marca o que é texto entre aspas também marca a quebra de linha depois de um heredoc. O comando seguinte fica colado no anterior e nenhum hook o lê. Conferido em 2026-12-16 no `no-worktree-in-run`: `cat <<EOF`, `x`, `EOF`, `git worktree add /tmp/p` passa, e sozinho o último comando é barrado. Com `<<<` acontece o mesmo, porque os dois últimos `<` são lidos como heredoc. O `run-head-guard` já contorna isso tirando o heredoc antes de ler.
+
+### Esboço
+
+A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pulado inteiro. O conserto vale para o molde das cópias e para o `_shellscan`, que o `tests/test_lock_copies_drift.py` compara. Teste que falta: `git worktree add` na linha depois de um heredoc, e depois de um `<<<`, é barrado dentro de um run.
 
 ---

@@ -1,0 +1,52 @@
+schema_version: 2
+card: prova-nao-troca-head-do-run
+verdict: proven
+reviewed_at: 2026-12-17T01:10:00-03:00
+base_commit: a90a7e49
+head_commit: d7dafa725f54bbb61a1d50ba2dc3939a4e3281f5
+issue_type: Bug
+round: 5   # rounds 1 (f5db455e), 2 (dd1d40b1), 3 (112c9852) and 4 (79904574) judged UNPROVEN and are closed; round 5 closes round 4's single survivor (the `)` separator)
+scope:
+  changed_classes:
+    - class: "common/hooks/run-head-guard.py (hook process fed JSON on stdin; unchanged in executable lines since 112c9852, docstring only after that)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null        # tests run the hook as a process against a real scratch git repo on a branch `until/...`; no double
+    - class: "common/hooks/_shellscan.py (unchanged since round 2)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/bin/cepa-run (unchanged since round 2)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the real cepa-run runs as a process; only `claude` (far boundary) is a fake executor
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # python/shell repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Claim checked: `git diff --stat 79904574..d7dafa72` = 1 file, 1 insertion, 1 deletion: tests/test_run_head_guard.py:304, `\"(ls)2>/dev/null; git checkout feature\"` replaced by `\"case x in x)2>/dev/null git checkout feature;; esac\"`. No executable line of production code changed, so round 4's kills, equivalents, spot-checks and greens carry over."
+        - "Setup: `git worktree add --detach /tmp/proof-head-guard d7dafa72` (HEAD d7dafa725f54). GREEN unperturbed first: `tests/run-all.sh run_head_guard` -> 'arquivos rodados: 1 de 1 ... 12s tests/test_run_head_guard.py ... tudo verde'. Each perturbation is one sed edit of common/hooks/run-head-guard.py:131 (`if k and command[k - 1] not in \" \\t\\n;&|()<>\":`), the edited line printed to confirm it changed, then the runner, then `git checkout -- <file>`."
+        - "KILLED, round 4's survivor: separator set without `)` (`\" \\t\\n;&|(<>\"`) -> 'FALHA tests/test_run_head_guard.py (saida 1) ... com falha: 1'. The new case `case x in x)2>/dev/null git checkout feature;; esac` is what turns it red (round 4 probed that this command is valid bash and moves HEAD)."
+        - "KILLED, the other 6 perturbations of the same line, each 'com falha: 1' (13 s run each): without `k and` (`if command[k - 1] not in ...`); without `;` (`\" \\t\\n&|()<>\"`); without `&`; without `|`; without `(`; without the tab (`\" \\n;&|()<>\"`). 7 of 7 red."
+        - "Carried over (production unchanged): round 4 recorded G1 run-head-guard.py:369 `loose` without `new` KILLED, 6 spot-checks (exit code, `_walk` stay, `_git` env scrub, `--pathspec-from-file`, cepa-run `tip` fallback, cepa-run reattach) KILLED, and greens of no_worktree_in_run, cepa_until_detached_head and cepa_until_dead_supervisor at 79904574 (the tests/ files other than test_run_head_guard.py are unchanged in this diff)."
+        - "Cleanup: after the last restore `git status --short` and `git diff --stat` in /tmp/proof-head-guard were empty; `git worktree remove --force /tmp/proof-head-guard`; `git worktree list` shows no proof tree. The run's worktree: branch until/2026-12-16-0639, HEAD d7dafa72, only the two untracked acceptance/proof files."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in the repo; coverage derived from perturbation: all 8 perturbations of the `)`-opener family (round 3's G1 carried over, G2-G7 and `)` re-run at this head) went red, so every changed behavior line was executed by a test that fails when it is broken."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []                         # round 4's two limits (long options cut short, a cd undone by `|` or `&`) are declared in the docstring's NOT READ list and were judged acceptable (supervisor reattaches HEAD and counts loose commits, test_cepa_until_detached_head); the `)` opener finding of round 4 is closed by the new test. Not re-probed: no executable line changed.
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Carried over, the tests only grew. Round 1: no_worktree_in_run 'com falha: 1' at base; cepa_until_dead_supervisor FALHA; cepa_until_detached_head FALHA at base. Round 2, tree at dd1d40b1 with `git checkout a90a7e49 -- common build-hex` and `git rm -f common/hooks/run-head-guard.py`, tests at HEAD: `tests/run-all.sh run_head_guard` -> 'com falha: 1 - tests/test_run_head_guard.py'. At d7dafa725f54 the same file is 'tudo verde'."
+routing_reason: "PROVEN. Round 4's only survivor, the `)` among the characters that may precede a redirect that opens a command, is now held by a test: `case x in x)2>/dev/null git checkout feature;; esac`, a valid command that moves HEAD. Removing the `)` turns run_head_guard red, and so do the six other perturbations of the same line (`k and`, `;`, `&`, `|`, `(`, tab): 7 of 7 red, unperturbed run green. Production code has not changed since 112c9852, so everything proven in earlier rounds carries over. The two declared limits stay declared (acceptable given the supervisor's reattachment)."

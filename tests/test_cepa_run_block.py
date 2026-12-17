@@ -487,6 +487,219 @@ def test_run_block_with_all_reserves_nothing():
         _no_trace_of_a_run(root, path, calls, "--all --block")
 
 
+# The fake that does NOT know the block: like `/common:queue-run`, it reads
+# `--block` from the first line of the request it was handed (argv after `-p`)
+# and gives it to `cepa-queue batch` only if it is there. It also logs that first
+# line to pedidos.txt next to the plan path, so a test can read the request.
+BLOCK_FROM_REQUEST = allt.DONE_IN_ITS_QUEUE.replace(
+    "'--max', '1', '--json']",
+    "'--max', '1', '--json']"
+    " + (['--block', first[first.index('--block') + 1]]"
+    " if '--block' in first else [])").replace(
+    "req = ARGS[1].split()\n",
+    "first = ARGS[1].split('\\n')[0].split()\n"
+    "open(os.path.join(os.path.dirname(PLANO), 'pedidos.txt'), 'a')"
+    ".write(' '.join(first) + '\\n')\n"
+    "req = first\n")
+
+
+def _requests(tmp):
+    f = Path(tmp) / "pedidos.txt"
+    return f.read_text().splitlines() if f.exists() else []
+
+
+def test_the_request_carries_the_block_the_session_must_stay_in():
+    """The session builds its own batch from the request it is handed: without
+    `--block` in it, it takes the first ready item of the queue, whatever block."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "B", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=BLOCK_FROM_REQUEST)
+        st = allt._statuses(path)
+        check("--block B (a1 do A na frente) sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("b1 done, a1 pending", st == {"a1": "pending", "b1": "done"}, str(st))
+        check("o pedido leva `--block B` na primeira linha",
+              all(r.endswith("--block B") for r in _requests(tmp))
+              and len(_requests(tmp)) == 1, str(_requests(tmp)))
+
+
+def test_the_request_carries_a_multi_block_value_without_blanks():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("c1", "C"), ("a1", "A"), ("b1", "B")],
+                           BLOCKS_ABC)
+        p, calls = allt._run(tmp, root, ["fila", "--block", "A, B", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=BLOCK_FROM_REQUEST)
+        st = allt._statuses(path)
+        check("--block 'A, B' sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("a1 e b1 done, c1 (na frente) pending",
+              st == {"c1": "pending", "a1": "done", "b1": "done"}, str(st))
+        check("o pedido leva um token so: `--block A,B`",
+              len(_requests(tmp)) == 2
+              and all(r.endswith(" --block A,B") for r in _requests(tmp)),
+              str(_requests(tmp)))
+
+
+def test_the_request_has_no_block_when_the_run_has_none():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--to-the-end", "--no-verify",
+                                         "--no-analysis"],
+                             claude_body=BLOCK_FROM_REQUEST)
+        check("sem --block sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("nenhum pedido leva --block",
+              len(_requests(tmp)) == 2
+              and not any("--block" in r for r in _requests(tmp)),
+              str(_requests(tmp)))
+        check("o pedido comeca como sempre (pinado pelo cut-rule)",
+              all(r.startswith("/common:queue-run fila --max 1 --on-branch ")
+                  for r in _requests(tmp)), str(_requests(tmp)))
+
+
+# Same fake, but it parses the first request line the way a shell would
+# (shlex.split), as the session does: a value that was not quoted is cut at the blank.
+BLOCK_FROM_REQUEST_SHLEX = BLOCK_FROM_REQUEST.replace(
+    "first = ARGS[1].split('\\n')[0].split()\n",
+    "import shlex\nfirst = shlex.split(ARGS[1].split('\\n')[0])\n")
+
+
+def test_the_request_quotes_a_declared_block_id_with_a_blank():
+    """`B 1` is a legal id for cepa-queue; sent bare, the session reads only `B`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        blocks = BLOCKS + [{"id": "B 1", "name": "terceiro",
+                            "objective": "fazer o B 1"}]
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B 1"), ("b2", "B")], blocks)
+        p, calls = allt._run(tmp, root, ["fila", "--block", "B 1", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=BLOCK_FROM_REQUEST_SHLEX)
+        st = allt._statuses(path)
+        check("--block 'B 1' sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-800:]}")
+        check("so o b1 (bloco `B 1`) done; a1 e b2 pending",
+              st == {"a1": "pending", "b1": "done", "b2": "pending"}, str(st))
+        check("o pedido tem uma chamada", len(calls) == 1, str(calls))
+        p, _ = allt._run(tmp, root, ["fila", "--block", "B 1", "--to-the-end",
+                                     "--dry-run", "--no-verify"])
+        check("o dry-run mostra `--block 'B 1'` entre aspas",
+              "--max 1 --block 'B 1'`" in p.stdout, p.stdout[-800:])
+
+
+def test_block_arg_quotes_what_needs_it_and_leaves_the_rest():
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader(
+        "cepa_run_mod", str(allt.REPO / "common" / "bin" / "cepa-run"))
+    spec = importlib.util.spec_from_loader("cepa_run_mod", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    for given, sent in (("A,B", "A,B"), ("A, B", "A,B"), ("B 1", "'B 1'"),
+                        ("B;x", "'B;x'")):
+        check(f"block_arg({given!r}) = {sent!r}", mod.block_arg(given) == sent,
+              mod.block_arg(given))
+
+
+def test_run_empty_block_is_refused_before_anything_runs():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        check("cepa run fila --block '' sai 2", p.returncode == 2,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-600:]}")
+        check("...a recusa lista os blocos declarados",
+              "A (primeiro)" in p.stderr, p.stderr[-600:])
+        check("...diz que a fila não declara o bloco ''",
+              "does not declare block ''" in p.stderr, p.stderr[-600:])
+        check("...e não a chama de \"not executable\"",
+              "not executable" not in p.stderr, p.stderr[-600:])
+        _no_trace_of_a_run(root, path, calls, "--block ''")
+
+
+def test_run_all_with_empty_block_hits_the_all_refusal():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["--all", "--block", "", "--to-the-end",
+                                         "--no-verify", "--no-analysis"],
+                             claude_body=DONE_IN_BLOCK_A)
+        check("--all --block '' sai 2", p.returncode == 2,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-400:]}")
+        check("...pela recusa do --all", "belongs to one queue" in p.stderr,
+              p.stderr[-400:])
+        _no_trace_of_a_run(root, path, calls, "--all --block ''")
+
+
+def test_dry_run_screen_shows_the_block_in_the_item_command():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        p, calls = allt._run(tmp, root, ["fila", "--block", "B", "--to-the-end",
+                                         "--dry-run", "--no-verify"])
+        check("--dry-run --block B sai com 0", p.returncode == 0,
+              f"rc={p.returncode} {(p.stdout + p.stderr)[-400:]}")
+        check("a linha `item` mostra o comando com o bloco",
+              "/common:queue-run fila --max 1 --block B`" in p.stdout,
+              p.stdout[-800:])
+        p, _ = allt._run(tmp, root, ["fila", "--to-the-end", "--dry-run",
+                                     "--no-verify"])
+        check("sem --block a linha `item` segue igual",
+              "/common:queue-run fila --max 1`" in p.stdout, p.stdout[-800:])
+
+
+def test_dry_run_block_with_empty_ids_drops_them_from_the_request():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = _repo(tmp, [("a1", "A"), ("b1", "B")])
+        for given, sent in (("A,,B", "A,B"), ("A,", "A")):
+            p, _ = allt._run(tmp, root, ["fila", "--block", given, "--to-the-end",
+                                         "--dry-run", "--no-verify"])
+            check(f"--dry-run --block '{given}' sai com 0", p.returncode == 0,
+                  f"rc={p.returncode} {(p.stdout + p.stderr)[-400:]}")
+            check(f"...o comando do item leva `--block {sent}` sem virgula sobrando",
+                  f"/common:queue-run fila --max 1 --block {sent}`" in p.stdout,
+                  p.stdout[-800:])
+
+
+def test_queue_run_command_doc_carries_block():
+    doc = (allt.REPO / "common" / "commands" / "queue-run.md").read_text()
+    hint = [l for l in doc.splitlines() if l.startswith("argument-hint:")]
+    check("o argument-hint do queue-run.md tem --block",
+          len(hint) == 1 and "--block" in hint[0], str(hint))
+    batch = [l for l in doc.splitlines() if "cepa-queue batch <nome> --max N" in l]
+    check("a linha `cepa-queue batch <nome> --max N` leva --block",
+          len(batch) == 1 and "--block" in batch[0], str(batch))
+    # The item's session follows this text word for word, so a dropped
+    # sentence must be a deliberate change: pin the whole bullet and the row.
+    expected_bullet = (
+        "- `--block <id>[,<id>]` \u2014 passed by `cepa run <queue> --block`. "
+        "Only the items of those blocks (`blocks:` of `queue.yaml`) are "
+        "candidates, and you never take an item from outside them, even when "
+        "the blocks have nothing runnable (the batch is then empty and stops "
+        "with `end-of-block`). Ids are separated by a comma. A quoted value is "
+        "one value (`'B 1'` is the block `B 1`, not `B`): pass it on to "
+        "`cepa-queue batch` quoted as it came."
+    )
+    expected_row = (
+        "| `end-of-block` | with `--block`: no runnable item left in those "
+        "blocks. Say so; do not take an item from outside them. |"
+    )
+    bullet = []
+    for l in doc.splitlines():
+        if bullet and not l.strip():
+            break
+        if bullet or l.startswith("- `--block <id>[,<id>]`"):
+            bullet.append(l)
+    text = " ".join(" ".join(bullet).split())
+    check("o bullet do --block existe no queue-run.md", bool(bullet))
+    check("o bullet do --block tem o texto completo esperado",
+          text == expected_bullet, text)
+    rows = [" ".join(l.split()) for l in doc.splitlines()
+            if l.startswith("| `end-of-block` |")]
+    check("a linha end-of-block da tabela de paradas tem o texto completo",
+          rows == [expected_row], str(rows))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Every skill of the `docs-topology` plugin has a valid header block, and every
 skill its agents are told to apply resolves to one.
 

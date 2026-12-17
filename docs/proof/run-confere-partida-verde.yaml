@@ -1,0 +1,49 @@
+schema_version: 2
+card: run-confere-partida-verde
+verdict: proven
+reviewed_at: 2026-12-17T00:55:00-03:00
+base_commit: 8cc70e9b
+head_commit: be63ca7e19c41a36101c2ae6224fa257f547fef2
+round: 3                                 # round 1 judged 4c187a18 UNPROVEN (7 survivors); round 2 judged 25df2273 UNPROVEN (5 survivors); this round re-proves be63ca7e
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (supervisor, run as a process: check_start, record_green, green_on_record, verify_at, run_end partida-vermelha)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the real cepa-run runs as a process against scratch git repos; only `claude` (far boundary) and the build command (a fake tests/run-all.sh or a fake mvnw) are fakes
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # python/shell repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Scope check: `git diff --stat 25df2273 be63ca7e` touches only tests/test_cepa_run_start_point.py (+78/-1) and tests/test_cepa_until_dead_supervisor.py (+2); common/bin/cepa-run is byte-identical to the one round 2 judged, so the round 1 and round 2 kills carry over unchanged."
+        - "Setup: `git worktree add --detach /tmp/proof-start-point-3 be63ca7e` (HEAD verified be63ca7e). Each perturbation = one exact-string replace of common/bin/cepa-run in that tree (pattern count asserted to be 1), the test module imported from that tree (CEPA_UNTIL printed as /private/tmp/proof-start-point-3/common/bin/cepa-run), ONE test function called (reports through check()/FAILURES), then `git -C /tmp/proof-start-point-3 checkout be63ca7e -- common/bin/cepa-run`. GREEN first, unperturbed: test_close_dead_green_leaves_the_run_ready_to_land -> 7 ok, FAILURES []; test_a_build_that_stops_early_is_covered_by_a_third_round -> 5 ok; test_no_folder_for_the_throwaway_worktree_does_not_kill_the_run -> 1 ok; test_red_then_a_repeat_cut_by_the_window_still_stops -> 3 ok; FAILURES [] in all."
+        - "SURVIVOR 1 of 5 (close-dead record), KILLED: common/bin/cepa-run:8255 `record_green(repo, head_of(tree), verify, sec)` -> `pass`: test_close_dead_green_leaves_the_run_ready_to_land goes red by crash (after the first ok, `FileNotFoundError: .git/cepa-green-builds.json`, because the test now deletes the run's own record before close-dead and nothing rewrites it). Red by uncaught exception, not by a FAIL line; counted as killed, same criterion as round 2's isinstance perturbation."
+        - "SURVIVOR 2 of 5 (cover round gate), KILLED: cepa-run:10272 `if green and failed and stops_early:` -> `if False:` (anchored on the preceding `build(suite_repeat(failed), 2)` line, since the same condition text appears 3 times): FAIL 'a 3ª rodada é o build inteiro', FAIL 'vermelho na 3ª: para, nomeando só o teste dela', FAIL '...e o painel do fim mostra a falha da 3ª' (test_a_build_that_stops_early_is_covered_by_a_third_round)."
+        - "SURVIVOR 2 (same block), `red = None if green or unknown(reason) else reason` (cepa-run:10277) -> `red = reason`: FAIL '3ª cortada pela janela: não é vermelho, termina por prazo' (run_end came out 'partida-vermelha' with 'failed once and the repeat did not finish')."
+        - "SURVIVOR 2 (same block), the `output = last_build_output(log)` reassignment at cepa-run:10279 removed: FAIL '...e o painel do fim mostra a falha da 3ª' (the panel kept the 1st round's text, 'FooTest.bad', instead of the 3rd round's 'BarTest')."
+        - "SURVIVOR 3 of 5 (mkdir/mkdtemp arm of verify_at), KILLED: cepa-run:2334 `except OSError as e:` -> `except ZeroDivisionError as e:`: FAIL 'pasta que não pode ser criada: volta o motivo, não uma exceção' (FileExistsError escapes)."
+        - "SURVIVOR 4 of 5 (wording), KILLED: cepa-run:10291 `if unknown(reason)` -> `if False` in the `how = (...)` expression, forcing 'failed twice (...)': FAIL '...nomeando o teste da 1ª rodada' (test_red_then_a_repeat_cut_by_the_window_still_stops, the detail text no longer says 'failed once and the repeat')."
+        - "SURVIVOR 5 of 5 (first red's output), KILLED: cepa-run:10267 `output = last_build_output(log)` (the first one, followed by `step(f\"red (`) -> `output = ''`: FAIL '...e o painel do fim mostra a falha da 1ª rodada' (panel says 'no test name found, last lines of its output')."
+        - "Cleanup: `git worktree remove --force /tmp/proof-start-point-3`; `git worktree list` shows no proof tree; the run's worktree HEAD stays be63ca7e, only the untracked .claude/acceptance/run-confere-partida-verde.yaml and this file differ. Nothing run in background, `tests/run-all.sh` and the full test modules never run (single functions only)."
+    # Carried over (cepa-run byte-identical since 25df2273): round 1 kills (deferred item record_green, code==0 arm, dedupe, 100-entry cut, command type check, silent close on a red start), round 2 kills (NO_WORKTREE in unknown(), `if not red`, first-build `not unknown(reason)`), and the round 2 spot-checks (repeat only the failed file, run_end partida-vermelha, second start uses the record).
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; coverage derived from perturbation: every changed behavior hunk listed as uncovered in round 2 (cepa-run:8255, 10272-10279, 2334, 10291, 10267) was broken in the throwaway tree at be63ca7e and turned its single guarding test red (see l3 results)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff opens no input parsed from outside: it adds a build check and a local JSON record the supervisor itself writes; no api-rest module. The one outside-supplied value (a corrupt record file) is covered by test_broken_record_file_means_no_record. This round's own diff is test-only."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Round 1 (unchanged: cepa-run is identical to the version of that round's head plus later fixes, and the test file only grew): tree at head with `git checkout 8cc70e9b -- common/bin/cepa-run`, `python3 tests/test_cepa_run_start_point.py` -> FAIL 'os dois builds ficam no registro', 'a 1a bateria roda sem o codigo do item', 'a 2a largada usa o registro', 'a partida conferida e o clone, sem o trabalho herdado', then FileNotFoundError on cepa-green-builds.json. At head: 'tudo verde'."
+routing_reason: "PROVEN. The 5 round 2 survivors are now all red when broken: the close-dead record (the test deletes the run's own record first, so only close-dead's write can satisfy it), the Maven/Gradle cover round (gate, `red = None if ...`, output refresh), the OSError arm for the throwaway folder, the 'failed once and the repeat' wording, and the first red's output. The production script did not change since round 2 (only tests did), so the earlier kills hold. One kill (close-dead) is a crash by FileNotFoundError and not a clean FAIL line; it is red all the same."

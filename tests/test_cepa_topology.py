@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """The cepa queue has somewhere to be executed (item topologia-do-cepa, 2026-09-25).
 
 No dependencies — run with `python3 tests/test_cepa_topology.py`.

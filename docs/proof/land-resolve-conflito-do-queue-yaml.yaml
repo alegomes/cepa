@@ -1,0 +1,50 @@
+schema_version: 2
+card: land-resolve-conflito-do-queue-yaml
+verdict: proven
+reviewed_at: 2026-12-17T05:00:00-03:00
+base_commit: 552644e1
+head_commit: a9657a550cfa69baeb05200fc360c1ca8a59cd85
+round: 3
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (supervisor, run as a process: _cmd_land merge step, cmd_land finally, queue_marks_the_branch_also_changed, resolve_queue_conflicts, unmerged_paths, print_joined_queues, resume_command)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the real cepa-run and the real cepa-queue run as processes against scratch git repos; only `claude` and the build command are fakes
+    - class: "common/bin/cepa-queue (resolve-conflict, resolve_one_conflict, render_body)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/_queuemerge.py (pure three-way merge)"
+      module: common/hooks
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # python/shell repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Round 3 scope check: `git diff --stat 9712b4c8 a9657a55` lists only tests/test_cepa_queue_resolve_conflict.py (+244) and tests/test_cepa_until_land_queue_conflict.py (+8 -2); `git diff 9712b4c8 a9657a55 -- common` is empty, so production code is byte-identical to round 2. The only removed lines in the test diff are the two lines of the loop `for how in (crash,text,list)` and the dict entry `list`, rewritten to add the variant `list1` (`print('[1]')`): nothing weakened. Round 1/2 kills and named equivalents therefore carry over unchanged (see the round 2 text in git history of this file, commit 9712b4c8 and its proof; all 15 round 1 survivors killed in round 2, every non-stop rule killed, equivalents :183/:211/:244/:249/:320/:349/:353/:387/:333, cepa-queue:3629/3638, cepa-run:3228)."
+        - "Setup: `git worktree add --detach /tmp/proof-land-queue3 a9657a55` (removed at the end). Each perturbation = one exact-string replacement on one line of the throwaway tree, then tests run as scripts (`python3 tests/<file>`; red = non-zero exit, FAIL or Traceback line), file restored with `git checkout a9657a55 -- <file>` after each. GREEN first, unperturbed, at a9657a55: test_cepa_queue_resolve_conflict.py -> 'ok' (6.6s); test_cepa_until_land_queue_conflict.py -> 'tudo verde' (47.0s). Foreground, no full build."
+        - "SURVIVORS A-V OF ROUND 2: ALL 22 NOW KILLED, 34 variants run, every one turned a test red. A _queuemerge.py:155 `if False and` -> FAIL 'done contra dropped com o why mudado nos dois: so o status e dito'. B :177 `_open_route(gt)` only -> FAIL 'aberta no destino, reescrita fechada na branch: para, rota aberta nao some'. C :72 `(MISSING, None)` -> FAIL 'human_pending vazio e rota fechada'; `(None, \"\")` -> FAIL 'sem a chave human_pending e rota fechada'. D :50 owner_summary renamed -> FAIL 'a rota fechada do vencedor leva o owner_summary junto'. E :195 without `key == head_commit` -> FAIL 'done nos dois e claimed_by diferente: para'. F :195 `status == done` -> True -> FAIL 'in_progress nos dois e head_commit diferente: para'. G :196 `o` alone / `t` alone -> FAIL 'done nos dois, head_commit destino mudou, branch apagou' and the mirror. H :253 text -> FAIL 'a linha da evidence diz de quem e o SHA'. I :256 without `crossed` -> Traceback in the resolve test. J :270 `e.get(id)` without isinstance -> Traceback; :269 `entries or []` -> FAIL 'items texto no destino vale por nenhum item'; :269 `for e in entries` -> FAIL 'add/add sem base'. K :274 `ident in by_id` -> FAIL 'os ids (1, \"1\") no mesmo lado sao o mesmo id: repetido'; :277 -> FAIL 'os ids (1, \"1\")...'; :278 `order.append(ident)` -> Traceback. L :287 `if False` -> FAIL 'id repetido na base e reordenacao nos dois lados: so o repetido e dito'. M :291 `b_order` -> FAIL 'a branch tirou o a2 e o destino reordenou o resto'. N :327 `if True` -> Traceback (ValueError). O :357 `return o` -> FAIL 'o bloco mudado so na branch traz o conteudo da branch'; `return t` -> FAIL '...e o mudado so no destino, o do destino'. P :362 theirs first -> FAIL 'as chaves do destino vem primeiro, as novas da branch depois'. Q :384 `labels[0]` -> FAIL 'a nota do cabecalho vindo da branch diz branch'; `labels[1]` -> FAIL 'e a do destino diz destino'. R cepa-queue:3633 `if False and not all` -> FAIL \"('- a\\n- ' no ours) sai 0 sem traceback\"; stage tuple (2,) and (3,) -> same family of FAIL. S cepa-queue:3652 `: {err.strip()}` removed -> FAIL 'o motivo traz a mensagem do proprio git'. T cepa-queue:3686 -> FAIL 'a saida diz que os dois lados ja concordavam'; :3694 -> FAIL 'um conflito fora de fila: a saida diz que esta fora do escopo'. U cepa-run:3251 `return report` -> FAIL '(list1) o pouso sai 4, sem traceback do proprio pouso' (test_cepa_until_land_queue_conflict). V cepa-run:3464 print removed -> FAIL 'a saida diz que o ponto de retorno andou, para depois desse commit' (same file)."
+        - "No survivor. Cleanup: `git worktree remove --force /tmp/proof-land-queue3` and /tmp/proof-mut (the mutation script) removed; `git worktree list` shows no proof tree; run worktree HEAD stays a9657a550cfa69baeb05200fc360c1ca8a59cd85 on until/2026-12-16-0639. Full build (tests/run-all.sh) not run: the supervisor runs it."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; coverage derived from perturbation: every changed behavior hunk was broken in the throwaway tree and a test turned red (round 1 and 2 kills carried over, byte-identical production code; round 3 re-ran A-V, 34 variants, all red: `python3 /tmp/proof-mut/mut.py A..V` against /tmp/proof-land-queue3)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "Python/shell tool with no HTTP surface and no api-rest module; the only inputs are queue YAML files in git conflict, and malformed shapes (non-map stage, scalar items, repeated or numeric ids, non-JSON resolver output) are already pinned by tests (J, K, R, U) that the perturbations proved load-bearing."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Round 2, unchanged production code: tree with `git checkout 552644e1 -- common/bin/cepa-run common/bin/cepa-queue` and head's tests: `python3 tests/test_cepa_until_land_queue_conflict.py` -> FAIL 'so o outro arquivo segue em conflito', 'a fila ja esta juntada e no indice'; `python3 tests/test_cepa_queue_resolve_conflict.py` -> FAIL \"'resolve-conflict' is not a subcommand\" then JSONDecodeError. Production code at a9657a55 is byte-identical to the one tested then."
+routing_reason: "PROVEN. Commit a9657a55 changed only tests (no assertion weakened); all 22 lines that survived round 2 (A-V) now turn a test red in every variant, and everything round 1/2 killed or named equivalent carries over because the production code is byte-identical."

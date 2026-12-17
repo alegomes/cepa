@@ -633,6 +633,55 @@ def test_4b_red_return_gives_the_item_back_to_pending_with_a_note():
                    and e["id"] == "a1"]) >= 2, str(ev))
 
 
+# The agent closes a1 `done` with a route only the owner closes
+# (`finish --human-pending`), the way the fake writes it straight in the file.
+ROUTE_TEXT = "rodar a migração no servidor de homologação"
+ROUTE_QUESTION = "A migração já rodou no servidor de homologação? Recomendo sim."
+WORKS_WITH_ROUTE = WORKS.replace(
+    "marca(ident, status='done', evidence='ok')",
+    "marca(ident, status='done', evidence='ok', human_pending=" + repr(ROUTE_TEXT) + ",\n"
+    "      route_kind='external-block', owner_question=" + repr(ROUTE_QUESTION) + ",\n"
+    "      owner_summary={'se_sim': 'segue', 'se_nao': 'fica parado'})")
+
+
+def batch_of(root):
+    p = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1]
+                        / "common" / "bin" / "cepa-queue"), "batch", "fila", "--json",
+                        "--repo", str(root)], capture_output=True, text=True)
+    data = json.loads(p.stdout or "{}")
+    return ([str(b.get("id")) for b in data.get("batch") or []],
+            [str(d.get("id")) for d in data.get("deferred") or []], p.stdout + p.stderr)
+
+
+def test_4b_red_return_closes_the_route_of_the_delivered_item():
+    """BACKLOG "Retorno vermelho deixa aberta a rota humana": the item went back to
+    `pending` but kept `human_pending`, so the next batch deferred it and the item
+    that depends on it with it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        a2 = dict(item("a2"), blocked_by=["a1"])
+        root = build_repo(tmp, [item("a1"), a2])
+        binv = fake_claude(tmp, WORKS_WITH_ROUTE)
+        p, _ = run_until(root, binv, plan_of(root),
+                    ["--for", "2h", "--verify", ALWAYS_RED, "--max-failures", "1"])
+        a1 = status(root, "a1")
+        check("a1 voltou para pending depois do retorno vermelho",
+              a1["status"] == "pending", str(a1) + p.stdout[-800:])
+        check("a rota de a1 foi fechada pelo supervisor",
+              a1.get("human_pending") is None and "route_kind" not in a1
+              and "owner_question" not in a1, str(a1))
+        check("o texto da rota fica na evidência",
+              ROUTE_TEXT in (a1.get("evidence") or ""), str(a1.get("evidence")))
+        check("a evidência não imita uma resposta do dono",
+              "Resposta do dono em" not in (a1.get("evidence") or ""),
+              str(a1.get("evidence")))
+        batch, deferred, raw = batch_of(root)
+        check("o lote seguinte oferece a1 e o item que depende dele, nenhum adiado",
+              batch == ["a1", "a2"] and not deferred, raw)
+        check("o resumo da run não diz que a1 espera o dono",
+              "human route open" not in p.stdout and "waiting on you" not in p.stdout,
+              p.stdout[-1200:])
+
+
 def test_4d_second_red_return_becomes_blocked():
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, [item("a1")])
@@ -652,6 +701,22 @@ def test_4d_second_red_return_becomes_blocked():
               git(root, "branch", "--list", f"{branch}-vermelho-a1")
               and git(root, "branch", "--list", f"{branch}-vermelho-a1-v2"),
               git(root, "branch", "--list", "until/*"))
+
+
+def test_4d_second_red_return_with_a_route_ends_blocked_without_the_route():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, WORKS_WITH_ROUTE)
+        p, _ = run_until(root, binv, plan_of(root),
+                    ["--for", "2h", "--verify", ALWAYS_RED])
+        a1 = status(root, "a1")
+        check("a 2ª volta vermelha com rota termina blocked",
+              a1["status"] == "blocked", str(a1) + p.stdout[-600:])
+        check("...sem rota aberta, sem route_kind e sem pergunta do dono",
+              a1.get("human_pending") is None and "route_kind" not in a1
+              and "owner_question" not in a1, str(a1))
+        check("...e o texto da rota fica na evidência",
+              ROUTE_TEXT in (a1.get("evidence") or ""), str(a1.get("evidence")))
 
 
 def test_4d_returns_count_across_runs():

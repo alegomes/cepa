@@ -60,6 +60,16 @@ tested:
    answering in the night's worktree is not a branch change: the supervisor rebuilds the
    worktree's link to the clone (`.git/worktrees/<name>`, which vanished on 2026-09-25)
    and carries on; if that fails the run ends as `git-quebrado`, with git's own error.
+   An agent that detaches the worktree's HEAD (`git checkout <commit> --` with no path)
+   does not end the run when HEAD still descends from the run branch: right after the
+   item the supervisor moves the branch to HEAD and puts HEAD back on it (ledger event
+   `branch_religada`, with `de`/`para`/`commits`), without touching the index or the
+   files. A HEAD that does not descend, or is on another named branch, still ends the
+   run as `branch-mudou`, and the end detail says how many commits sit on that HEAD
+   outside the run branch. The run's summary count and the landing proposal always
+   read the BRANCH, never the worktree's HEAD. `land` tells a branch that is behind
+   the proposal (nothing came in after the run) from one that is ahead or diverged,
+   and for the behind case prints the command that advances it.
 4. **`--dangerously-skip-permissions` is on by default.** Without it the subprocess hangs at
    the first permission prompt and the night dies silently. It is printed in the banner and
    can be turned off with `--with-permissions`, which only makes sense with someone watching.
@@ -101,6 +111,36 @@ weekly when `claude` names the weekly window, announces a reset with a date befo
 keep `limite-de-uso` for this case. A run that ends on `limite-semanal` does not open the
 closing session, even on a terminal (with the cap hit it would have nothing to work with):
 its last line is `cepa run close <queue>/<run>`, to run once the cap resets.
+
+## The starting point is checked first
+
+Run `2026-12-05-1222` started on a `main` that was already red and only found out in the first
+item's full build: 67 minutes and one round lost (feedback `fb-20261208-1`). So before the
+first item the supervisor asks whether the clone's HEAD is known to pass the full build:
+
+- **There is a record:** the run starts at once. The record is
+  `cepa-green-builds.json`, in the clone's `.git` folder: every full build the supervisor sees
+  green (an item's, a landing's, `close-dead`'s, the starting point's) is noted there with its
+  commit and command. Commits that only add the run's own marks (`queue.yaml`, `plan.yaml` and
+  the files under `until/`, in `.claude/queues/` or `.claude/programs/`) keep it valid. Any
+  other change, or another `--verify` command, voids it.
+- **There is no record:** the full build runs once on the clone's HEAD, in a throwaway
+  worktree, before the first item. It takes as long as any full build and counts against the
+  window.
+- **It is red:** the failed tests run a second time, as they do for an item. Green then means a
+  flaky test and the run goes on. Red twice ends the run (`partida-vermelha`, exit 2) with the
+  failed tests named, no item started and no run branch left behind.
+
+A green build by hand or in an agent's session is not noted: `.claude/last-build.json` does not
+say which commit it measured. Work inherited half-done from the previous run is left out of the
+check, because finishing it is its item's job. A build cut by the end of the window is neither
+green nor red, and the run ends by its deadline; after a first red, a repeat cut that way still
+stops the run. If the throwaway worktree cannot be opened, the run says the starting point was
+not checked and goes on. `--no-verify` skips the check, and `--dry-run`
+says whether it would run.
+
+Limit: a test that reads the repo's real `queue.yaml` and breaks because of a queue edit is not
+seen at the start, because queue marks do not void the record.
 
 ## When it stops
 
@@ -230,7 +270,9 @@ write the test and undoes the change to see the test go red, plus `completion-au
 A test that stays green with the change undone leaves the item out of `done` and becomes a closed
 question; the session never writes the proof file itself.
 `tests/test_run_close_session_real_claude.py`
-proves this with the real `claude` (it skips without `claude` on the PATH).
+proves this with the real `claude`, but it is not part of the suite: it runs only by
+its own command, `tests/run-all.sh --real-claude` (see "What an agent runs before
+closing an item").
 
 The merge is named once, in Next. On a terminal the panels are cards with box-drawing borders
 in the usual palette; without one (or with `NO_COLOR`) they are `── title` and indented rows.
@@ -317,7 +359,9 @@ of comment is appended to all of them. Without a terminal the listing prints a g
 single entry with the count and the ids. The launch panel of a run does not group.
 `cepa-queue status` says which `pending` items are ready (the next run takes them) and which wait
 on the owner or on another item; readiness is derived from the same rule the run uses, never
-stored.
+stored. `cepa queue ready` counts with that same rule (an item with no Epic is ready, it only
+carries a note) and, for a queue that declares `blocks:`, lists its items under the block headers
+`status` uses, an empty block as just its header.
 
 ## What `cepa-until land --yes` prints
 
@@ -333,6 +377,25 @@ held files outside git, they are listed with where each goes: `move to <path>` w
 lacks it, `delete (same as <path>)` when the clone has the same bytes, or `compare with
 <path>` when it differs; the copies wait in `.claude/rescued/<branch>/`. The last line is
 `landed at HH:MM: ... run worktree and branch removed`.
+
+A merge conflict only in queue files (`.claude/queues/<n>/queue.yaml`, which only `cepa queue`
+writes) does not stop the landing: it runs `cepa queue resolve-conflict`, which joins the two
+sides by item id (a field one side left as in the merge base takes the other side's value; the
+most advanced state wins, `pending` < `in_progress` < `blocked` < `done`; the evidence of both is
+kept, the winner's first; decisions, discovered points and refusals are united; `blocked_by` is
+merged against the base; the same `done` closed on both sides at different commits keeps the destination's `head_commit` and appends the branch's SHA to the evidence; an open route to the owner never vanishes), prints under `[1/3] merge`
+what it joined, concludes the merge commit and goes on to the build and the push in the same call.
+A conflict in any other file still stops with exit 4 and `parou: conflito`, with the Herdr row as
+before, but the queue files in it are already joined and staged, only the other files are listed,
+and one command to paste after fixing them is printed: `git -C <clone> add <files> && git -C
+<clone> commit --no-edit && cepa run land <queue>/<run> --repo <clone> --yes` (works from any folder; it resumes from the build). The
+same stop, with the item and the reason named, happens when a queue cannot be joined (both sides
+changed the same `why`, two different open routes, `done` against `dropped`, one side removed an
+item the other changed), and when git refuses the merge commit (a hook; `--no-verify` is never
+used): the command then has no `add`. When the clone holds queue marks not yet committed and the
+run branch changed the same queue file, git would refuse the merge before any conflict, so those
+marks are committed first (`until <queue>/<run> land: queue marks before the merge`) and the
+return point is taken after that commit.
 
 ## Hook that only counts after reinstalling
 
@@ -353,6 +416,47 @@ registration to the worktree path: after `aterrissar`, run `bin/install.sh` from
 clone so it points back; `land --yes` does that by itself in the cepa repo, after the merge and the green build, and records `instalado_no_pouso`. The exception: if `~/.claude/ops/last-install.json` says `repo_dir` is the worktree of another run that is still alive (state `rodando`, live supervisor), the install is skipped so the plugins are not pulled from under that run. The landing records `instalacao_adiada` (the other run, its worktree, when), prints under "Fica com você" the request to run `sh bin/install.sh` in the clone when that run ends, and keeps its exit code. If the install itself fails, the landing runs `sh bin/install.sh --rollback` from the clone, records `reinstalacao_desfeita` (`ok` says whether the rollback went through, `motivo` why the install failed), and prints under "Fica com você" the request to run `sh bin/install.sh` in the clone by hand, with the path of the run's `.log`. If the rollback fails too (the real installer says "Nothing to roll back to" when no `--clean` ever left a rollback point), it says the plugins may be half installed and points at `/common:doctor`. The merge stands and the exit code is still 0 in every one of these cases. Open sessions keep the old hooks in memory until restarted. Two
 reinstalls in one night keep only the previous cache in `.prev`. Without `--verify` there is
 no build, so no reinstall: only the warning above. With less than 120 s left in the window the supervisor does not start the install (killing it halfway would leave the cache half moved): it records `reinstalacao_adiada` and falls back to the warning. In any other repo nothing changes.
+
+## What an agent runs before closing an item
+
+The supervisor's full suite takes 62 to 87 minutes, and it used to come back red
+because agents closed items without the repo-wide checks (and the redo cost the
+same again). Three pieces keep the agent's result equal to the supervisor's:
+
+- `tests/run-all.sh --quick [terms]` runs the test files that carry a line
+  starting with `# repo-wide check` (tests that read the whole repo, each a few
+  seconds) plus the files matching the terms. No marked file is an error, never
+  green. The runner also unsets the variables an agent session adds (`CEPA_RUN`,
+  `CLAUDECODE`, `CLAUDE_SESSION_ID`...), as the supervisor's build has none.
+- `tests/run-all.sh --real-claude [terms]` runs only the files that carry a line
+  starting with `# real-claude check` (today
+  `tests/test_run_close_session_real_claude.py`, which opens a real `claude` and
+  takes minutes), optionally narrowed by terms. Those files never run in the full
+  suite, in `--quick` or through a name filter, so the supervisor's build does
+  not depend on a model's answer; each time one is left out of what the call
+  would have selected the runner prints one line naming the file and this
+  command, and a term that matches only such files exits 2 pointing here. The
+  mode exits 2, never green, with no marked file, a term that matches none, or no
+  `claude` on the PATH; it unsets `CEPA_SKIP_REAL_CLAUDE` and raises the per-file
+  ceiling to 2100 s (`CEPA_TEST_TIMEOUT` still wins). Run it after changing
+  `common/commands/run-close.md` or the closing-session call in `cepa-run`.
+- A repo declares its quick check in `.claude/quick-check` (one line with the
+  command; blank and `#` lines ignored). `cepa-queue finish <queue> <id>
+  --status done` runs it in the session root, after the cheap refusals, without
+  the session variables; red, or past 540 s (`CEPA_QUICK_CHECK_CEILING` shortens
+  it), refuses the close (exit 2, reason in `finish_recusado`). It rereads the
+  queue afterwards, so another session's write during the check is kept.
+  `--supervisor`, `blocked` and `pending` skip it.
+- The `no-worktree-in-run` hook (PreToolUse `Bash`, `common`) denies
+  `git worktree add` under `CEPA_RUN`, except for `proof-reviewer` and
+  `ui-proof-reviewer`. Like every hook it counts only after reinstalling the
+  plugin.
+- The `run-head-guard` hook (PreToolUse `Bash`, `common`) denies, for every agent
+  (the proof reviewers too), any command that moves HEAD of the run's worktree off
+  its `until/` branch: `git checkout <ref>` or `git checkout <ref> --` with no path,
+  `-b`, `--detach`, `git switch`. Restoring files (`git checkout <ref> -- <file>`)
+  and working in a detached throwaway tree by literal path
+  (`git -C /tmp/proof-... checkout <ref>`) pass.
 
 ## Quem lê o estado: `_state.py` (DUR-4)
 

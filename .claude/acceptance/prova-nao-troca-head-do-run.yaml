@@ -1,0 +1,67 @@
+schema_version: 1
+card: prova-nao-troca-head-do-run
+status: complete
+audited_at: 2026-12-16T00:00:00-03:00  # reauditoria apos 79904574..d7dafa72
+base: a90a7e49
+head: d7dafa725f54bbb61a1d50ba2dc3939a4e3281f5
+criteria:
+  - id: AC1
+    text: "dentro de um run (CEPA_RUN), nenhum agente move o HEAD da worktree do run para fora de until/<run>; o comando original e negado, tambem composto; restaurar arquivo e checkout em arvore descartavel passam; hook registrado em common/.claude-plugin/plugin.json"
+    altitude: cli
+    surface: "hook PreToolUse Bash common/hooks/run-head-guard.py, invocado como subprocess com o JSON do hook"
+    demonstrated_by:
+      test: "tests/test_run_head_guard.py (test_denies_what_moves_head, test_allows_what_keeps_head, test_directory_decides, test_every_agent_and_only_in_a_run, test_registered_next_to_no_worktree_in_run)"
+      layer: "subprocess do hook em mundo git descartavel"
+      evidence: verified
+      run: "tests/run-all.sh run_head_guard (79904574) -> 'arquivos rodados: 1 de 1 ... 13s tests/test_run_head_guard.py ... tudo verde'. Tambem tests/run-all.sh no_worktree_in_run -> 1 de 1, tudo verde (1s). Leitura: o teste nega `git checkout <sha> -- 2>/dev/null` literal, o composto seguido de cd na arvore descartavel, bash -c, git -C, de fora do run; permite `checkout <sha> -- f.txt`; confere plugin.json (diff lido: entrada logo apos no-worktree-in-run)."
+    verdict: complete
+    note: "O runner conta arquivos, nao testes (arquivo com check() proprio, sai 1 se houver falha); nao vi a contagem de checks. Reauditado em dd1d40b1: o guarda agora le o que vem apos heredoc, -C atras de wrapper e comentario dentro de bash -c; testes novos (heredoc, timeout, -C) rodados verdes, o literal `git checkout <sha> -- 2>/dev/null` segue negado. Reauditado em 112c9852: redirect colado a ref (`main2>/dev/null`), cd por diretorio e --pathspec-from-file permitido; testes novos rodados verdes (run_head_guard 15s, no_worktree_in_run 1s), literal `git checkout <sha> -- 2>/dev/null` segue negado (linhas 105-144 do teste). 79904574 mexeu so em docstring, hooks.md e testes (diff 112c9852..79904574 conferido, 3 arquivos); testes novos (redirect `2>/dev/null` antes do comando, `cd <run>` com separadores) rodados verdes. Reauditado em d7dafa72: diff 79904574..d7dafa72 e uma linha de tests/test_run_head_guard.py (o caso `(ls)2>/dev/null; git checkout feature` deu lugar a `case x in x)2>/dev/null git checkout feature;; esac`, ainda na lista de negados); `tests/run-all.sh run_head_guard` -> 1 de 1, 12s, tudo verde. Hook verificado como subprocess, nao dentro de um claude real com o plugin carregado."
+    gap: null
+  - id: AC2
+    text: "HEAD solto em descendente da branch do run: o supervisor avanca a branch e segue; nao descendente ainda para"
+    altitude: cli
+    surface: "cepa-run until (supervisor) em repo descartavel com claude falso que destaca o HEAD"
+    demonstrated_by:
+      test: "tests/test_cepa_until_detached_head.py::test_detached_head_descending_from_the_branch_is_reattached e test_detached_head_that_does_not_descend_stops_with_branch_changed (mais os dois de recusa do git)"
+      layer: "subprocess do cepa-run until real com claude falso"
+      evidence: verified
+      run: "tests/run-all.sh cepa_until_detached_head (79904574) -> 'arquivos rodados: 1 de 1 ... 27s tests/test_cepa_until_detached_head.py ... tudo verde'. O teste verifica run_end != branch-mudou, evento branch_religada com commits=2, branch com 3 commits, o 2o item rodou e foi done."
+    verdict: complete
+    note: null
+    gap: null
+  - id: AC3
+    text: "contagem de commits do resumo e SHA da proposta de aterrissagem vem da branch, nao do HEAD solto"
+    altitude: cli
+    surface: "resumo do run, acao 'aterrissar' no estado, e fecha-morto"
+    demonstrated_by:
+      test: "tests/test_cepa_until_detached_head.py::test_end_of_run_with_head_off_the_branch_reads_the_branch, test_hooks_warning_at_the_end_reads_the_branch_not_the_detached_head; tests/test_cepa_until_dead_supervisor.py::test_close_dead_counts_and_proposes_the_branch_when_head_is_detached"
+      layer: "subprocess do cepa-run (until e close-dead)"
+      evidence: verified
+      run: "tests/run-all.sh cepa_until_detached_head -> tudo verde (27s); tests/run-all.sh cepa_until_dead_supervisor (d7dafa72) -> 'arquivos rodados: 1 de 1 ... 75s ... tudo verde'. O teste de morto afirma 'takes the 1 commit(s)' (branch) contra 2 do HEAD solto e acao.sha == ponta da branch != HEAD solto; o de reattach afirma acao.sha == rev-parse branch."
+    verdict: complete
+    note: null
+    gap: null
+  - id: AC4
+    text: "`cepa run land` distingue branch atras (com o comando para avancar), a frente e divergida"
+    altitude: cli
+    surface: "cepa run land --yes, saida e codigo de saida"
+    demonstrated_by:
+      test: "tests/test_cepa_until_detached_head.py::test_land_with_the_branch_behind_says_so_and_prints_the_command, test_land_behind_without_the_worktree_prints_branch_f, test_land_ahead_and_diverged_have_their_own_texts, test_land_with_a_sha_absent_from_the_repository_says_so"
+      layer: "subprocess do cepa-run land em repo descartavel"
+      evidence: verified
+      run: "tests/run-all.sh cepa_until_detached_head -> tudo verde (27s). O teste de 'atras' exige saida 3, 'behind', '1 commit', sem 'changed since', executa literalmente o `git -C <tree> checkout -B <branch> <sha>` impresso e confere que o land passa depois."
+    verdict: complete
+    note: "Os textos de a frente e divergida li pelos nomes e por trecho; a rodada verde cobre os quatro; dd1d40b1 acrescentou asserts de texto (a frente por 1 commit, nao da para avancar, podado) e o teste de branch apagada, todos verdes. 112c9852 acrescentou assert da branch lateral no teste de branch apagada; verde (27s)."
+    gap: null
+  - id: AC5
+    text: "teste que falta do backlog: HEAD solto dois commits a frente da branch termina com a branch avancada e o land aceito"
+    altitude: cli
+    surface: "cepa-run until ate o fim, depois cepa run land --yes"
+    demonstrated_by:
+      test: "tests/test_cepa_until_detached_head.py::test_detached_head_descending_from_the_branch_is_reattached"
+      layer: "subprocess do cepa-run until + land, claude falso"
+      evidence: verified
+      run: "tests/run-all.sh cepa_until_detached_head -> tudo verde (27s). Asserts lidos: branch avancou para 3 commits (base..branch), worktree volta a branch, `land --yes` retorna 0 e os commits a1, a1b, a2 estao na main."
+    verdict: complete
+    note: "O cenario destaca com 2 commits (branch_religada commits=2), como pede o backlog."
+    gap: null

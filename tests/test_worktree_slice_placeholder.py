@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """The /common:worktree-* family calls its argument `<slice>`.
 
 No third-party deps — run with `python3 tests/test_worktree_slice_placeholder.py`.

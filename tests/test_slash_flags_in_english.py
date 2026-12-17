@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """CS-5 of docs/spec/reforma-de-nomes-dos-comandos.md: the flags of the slash
 commands and the verdict values are shown in English, and the old Portuguese
 forms are still accepted.

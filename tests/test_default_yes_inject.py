@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Regression tests for the default-yes-inject.
 
 The `default-yes` skill has existed since 2026-08-18 and says what to do with a

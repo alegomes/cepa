@@ -133,12 +133,28 @@ def fake_claude(tmp, body):
     return binv
 
 
-def run_until(root, binv, plan, args, timeout=120, extra_env=None, repo_arg=None):
+def known_green(root, command):
+    """Records the repo's HEAD as already approved by `command`, so the run does
+    not build the starting point first (fb-20261208-1; that check has its own
+    tests in test_cepa_run_start_point.py)."""
+    git_dir = Path(root) / ".git"
+    if not git_dir.is_dir():
+        return
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
+                          capture_output=True, text=True).stdout.strip()
+    (git_dir / "cepa-green-builds.json").write_text(json.dumps(
+        [{"commit": head, "command": command, "at": "2026-01-01T00:00:00",
+          "seconds": 1}]), encoding="utf-8")
+
+
+def run_until(root, binv, plan, args, timeout=120, extra_env=None, repo_arg=None,
+              start_known_green=True):
     """By default the run goes out `--sem-verify --sem-analise`: the test repos have no
     build, and the end analysis would be one more call to the fake `claude` in
     every test. Whoever tests the two passes `--verify`/`--com-analise`
     (`--com-analise` is only from this helper: it just does not add
-    `--sem-analise`)."""
+    `--sem-analise`). The starting point counts as already built green
+    (`known_green`); `start_known_green=False` leaves the check on."""
     env = dict(os.environ)
     env.update(extra_env or {})
     env["PATH"] = f"{binv}:{env['PATH']}"
@@ -154,6 +170,8 @@ def run_until(root, binv, plan, args, timeout=120, extra_env=None, repo_arg=None
         args.remove("--com-analise")
     elif "--no-analysis" not in args:
         args.append("--no-analysis")
+    if start_known_green and "--verify" in args:
+        known_green(root, args[args.index("--verify") + 1])
     p = subprocess.run([sys.executable, str(CEPA_UNTIL), "fila", "--repo", str(repo_arg or root)]
                        + args, capture_output=True, text=True, env=env,
                        timeout=timeout)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """The table of modes has a single source, and it cannot diverge from `cepa`.
 
 No external dependency — run with `python3 tests/test_modes_single_source.py`.

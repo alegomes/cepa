@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """Regression tests for the negative-example priming defect (2026-07-28).
 
 No third-party deps — run with `python3 tests/test_prompt_placeholder_hosts.py`.

@@ -159,6 +159,44 @@ invariant: **no plugin subagent writes the enforcement surface, anywhere.**
    dir stays writable (its legitimate mental-model home, even in the cache).
 ```
 
+### no-worktree-in-run.py (PreToolUse, matcher `Bash`)
+
+Owner: `common/hooks/`.
+
+With `CEPA_RUN` set (read through `_cepaenv`, so the old `CEPA_UNTIL_RUN` counts),
+denies `git worktree add` (also `git -C x worktree add`, `git -c k=v ...`),
+except when the payload's `agent_type` is `proof-reviewer` or `ui-proof-reviewer`
+(with or without a `<plugin>:` prefix). Reads the command through `_shellscan`,
+so quoted text and heredocs are not matched. Outside a run it never fires; an
+internal error allows the call. The denial (pt-BR) says to prove red by ordering
+(test before fix) or to leave it to `proof-reviewer`. Test:
+`tests/test_no_worktree_in_run.py`.
+
+### run-head-guard.py (PreToolUse, matcher `Bash`)
+
+Owner: `common/hooks/`.
+
+With `CEPA_RUN` set (read through `_cepaenv`), denies any command that would move
+HEAD when its effective directory is a worktree whose current branch starts with
+`until/` (the run's worktree). It applies to every agent, `proof-reviewer` and
+`ui-proof-reviewer` included. The effective directory is the
+payload's `cwd`, moved by `cd X` and `git -C X`; a `cd` inside a subshell does not
+outlive it, and after a `cd` that may have failed both directories are checked. A detached throwaway tree (`/tmp/proof-X`), a directory that does not
+exist and one that is not git all allow, and so does going back to the branch from
+a detached HEAD. Denied: `git checkout <commit-ish>` with no path (also
+`<ref> --` with nothing after the `--`, `-b`/`-B`/`--orphan`/`--detach`, `-`, a
+name that only exists as a remote branch), `git switch ...`, and a single argument
+containing `$`, which cannot be resolved. Allowed: `git checkout [<ref>] -- <path>`,
+`git checkout <ref> <path>`, `-p`, checkout or switch to the branch already
+checked out, `git checkout HEAD`. Redirections (`2>/dev/null`) are not paths;
+wrappers (`env`, `command`, `VAR=x`) and `bash -c "..."` are read with the helpers
+shared with `no-worktree-in-run.py` in `_shellscan.py`. An internal error allows
+the call. The denial (pt-BR) says the commits made after it would sit outside the
+run's branch and gives the two ways out: `git checkout <ref> -- <file>`, or
+working in the throwaway tree by literal path (`git -C /tmp/proof-... checkout`).
+Before reading it joins backslash-newline continuations and cuts `#` comments outside quotes and drops heredoc bodies (the command after one is still read), in a `bash -c` string too; `timeout [opts] DURATION` counts as a wrapper, and the `-C` of a wrapped git is followed; it does not read `eval`, `xargs`, backticks, `$(...)`, plumbing (`symbolic-ref`, `update-ref`), `rebase`, `bisect`, `pushd`, `nice`, `time -p` or a tree named by `--git-dir`, `GIT_DIR=` or `env -C`, a long option cut short (`--det`), or a `cd` undone by a following `|` or `&`, and there the supervisor's reattachment of the branch is the net.
+Test: `tests/test_run_head_guard.py`.
+
 ### maven-reactor-guard.py (PreToolUse, matcher `Bash`)
 
 Owner: `common/hooks/`.

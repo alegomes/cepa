@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# repo-wide check
 """DUR-4: the single reader of the five state deposits (`common/hooks/_state.py`).
 
 Run with `python3 tests/test_state_deposits.py` (needs nothing installed).
