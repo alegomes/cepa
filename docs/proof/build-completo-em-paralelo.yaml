@@ -1,0 +1,95 @@
+schema_version: 2
+card: build-completo-em-paralelo
+verdict: proven
+reviewed_at: 2026-12-17T21:00:00-03:00
+base_commit: c32e5985
+head_commit: aaccdddb
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "tests/run-all.sh (pool paralelo CEPA_TEST_JOBS padrao 8 + validacao)", module: tests, external_observable: true, substituted_by_double: null }
+    - { class: "tests/run-all.sh (TMPDIR e ledger de telemetria por arquivo; CEPA_TELEMETRY_DIR externo respeitado; base curta em /tmp)", module: tests, external_observable: true, substituted_by_double: null }
+    - { class: "tests/run-all.sh (marcador '# serial check', roda sozinho depois do lote)", module: tests, external_observable: true, substituted_by_double: null }
+    - { class: "tests/run-all.sh (abortar: TERM/HUP/INT/QUIT matam arquivos em andamento, kill -KILL de reserva, e apagam temporarios)", module: tests, external_observable: true, substituted_by_double: null }
+    - { class: "tests/run-all.sh ([SEM RESULTADO], lista 'com falha:' na ordem da selecao, TIMEOUT_RC)", module: tests, external_observable: true, substituted_by_double: null }
+    - { class: "tests/run-all.sh (--real-claude fica em serie)", module: tests, external_observable: true, substituted_by_double: null }
+    - { class: "tests/_run_with_timeout.py (handlers SIGINT/SIGQUIT antes do Popen)", module: tests, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_run_all_parallel.py (arquivo de teste novo; d9a70d7f acrescenta test_real_claude_runs_one_at_a_time e test_pytest_own_tmpdir_and_telemetry; aaccdddb acrescenta test_deaf_limiter_is_killed_after_grace)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Repo Python/bash (harness cepa), sem Maven/PIT. A superficie externa e o
+    proprio processo tests/run-all.sh, que o teste invoca como subprocesso numa
+    copia de trabalho (scratch repo com o runner e o limitador copiados de
+    tests/). Tecnica: perturbacao universal numa worktree descartavel --detach
+    (rodada 1 em /tmp/proof-bcp no HEAD 498294b5; rodada 2 em /tmp/proof-bcp2
+    no HEAD d9a70d7f, linhas 331 e 390; rodada 3 em /tmp/proof-bcp3 no HEAD
+    aaccdddb, linha 370), restaurada por `git checkout HEAD -- <arquivo>` apos
+    cada uma; todas removidas ao final. Linhas referem-se a numeracao de
+    run-all.sh, identica nos tres commits (d9a70d7f e aaccdddb so mexem em
+    tests/test_run_all_parallel.py). Nenhuma suite completa foi rodada por
+    mim. Nomes das falhas vieram de `python3 tests/test_run_all_parallel.py` (o
+    runner so mostra linhas iniciadas em FAIL sem recuo); o verde de base e dos
+    8 arquivos cobertores veio do proprio runner. Sobras em /tmp (ra.*) e
+    $TMPDIR (runall-*) foram apagadas; o processo surdo da rodada 3 (pid 85444)
+    ja tinha sido morto pelo proprio teste, conferido com ps.
+  full_build_measurement: >
+    Medicao do supervisor em 498294b5, que difere de aaccdddb so em
+    tests/test_run_all_parallel.py: tres builds completos consecutivos, todos
+    rc 0, 'arquivos rodados: 313 de 313', 'tudo verde', 863 s / 833 s / 824 s
+    (/tmp/bcp/res, logs /tmp/bcp/build1.log, build2.log, build3.log; conferi
+    nos logs o 313 de 313 e o tudo verde dos tres, e em /tmp/bcp/res os rc e
+    segundos). Referencia anterior em serie: 4933 s. Medida de terceiros, nao
+    produzida por mim: nao entra na decisao do veredito.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    perturbation:
+      status: pass
+      results:
+        - "BASELINE: `tests/run-all.sh run_all_parallel` -> 'ok tests/test_run_all_parallel.py (39s)', tudo verde (498294b5); (45s) em d9a70d7f; (50s) em aaccdddb, tudo verde. Oito arquivos cobertores (run_all_durations, run_all_ignores_terminal_size, run_all_quick, run_all_real_claude, run_all_timeout, isolated_telemetry, cepa_run_repeat_failed, run_all_parallel) pelo runner em 498294b5: 'arquivos rodados: 8 de 8 ... tudo verde'."
+        - "KILLED run-all.sh (linha JOBS= do padrao) `CEPA_TEST_JOBS-8` -> `-1`: RED 'default: 8 files meet at once (rendezvous)' (+ rendezvous falhou nos filhos)."
+        - "KILLED run-all.sh:~413 limite do pool `-lt \"$JOBS\"` -> `-lt $((JOBS+1))`: RED em 4 checks ('never more than 8 at once [..9]', 'JOBS=2: never more than 2', 'JOBS=2: two really overlap', 'JOBS=1: strictly serial')."
+        - "KILLED run-all.sh:~126 validacao de CEPA_TEST_JOBS (`\"\"|*[!0-9]*|0*)` -> `\"__never__\")`): teste sai por TimeoutExpired (240s) e vai vermelho (valor invalido deixa o runner preso em vez de sair 2)."
+        - "KILLED run-all.sh:135 teto de 999 (`-gt 3` -> `-gt 9`): RED 'CEPA_TEST_JOBS=1000: exit 2 naming the variable rc=0' e 'nothing ran, nothing green'."
+        - "KILLED run-all.sh:~507 ordem da lista 'com falha:' (`i=0;i<esperados;i++` -> reverso): RED 'red files are named in selection order, not finishing order' e 'pytest pool: red and over-ceiling files are named'."
+        - "KILLED run-all.sh:394 TMPDIR por arquivo da familia script removido: RED em 5 checks ('each file saw a different TMPDIR', 'telemetry sits inside the file TMPDIR', 'path stays short', 'removed afterwards', 'SIGTERM: temp dirs are gone')."
+        - "KILLED run-all.sh:385 ledger de telemetria proprio -> compartilhado: RED 'each file saw a different telemetry ledger' e 'telemetry sits inside the file TMPDIR'."
+        - "KILLED run-all.sh:122 CEPA_TELEMETRY_DIR externo ignorado (`&& telemetria_de_fora=1` removido): RED 'a CEPA_TELEMETRY_DIR set from outside is respected'."
+        - "KILLED run-all.sh:349 base temporaria /tmp/ra.* -> ${TMPDIR:-/tmp}/ra.*: RED 'own tmp: path stays short'."
+        - "KILLED run-all.sh:329 marcador serial deixa de casar: RED 'serial marker: green, alone and after the parallel batch' e 'its line prints last'."
+        - "KILLED run-all.sh:374 trap TERM removida: RED 'SIGTERM: no test process or child is left'."
+        - "KILLED run-all.sh:375 trap HUP removida: RED 'SIGHUP: no test process or child is left'."
+        - "KILLED run-all.sh:376 trap INT removida: RED 3 checks ('SIGINT: runner exits non-zero', 'no test process left', 'temp dirs are gone')."
+        - "KILLED run-all.sh:377 trap QUIT removida: RED 'SIGQUIT: no test process or child is left' e 'temp dirs are gone'."
+        - "KILLED run-all.sh:360 kill -TERM aos ativos removido: RED nos 4 sinais ('no test process or child is left')."
+        - "KILLED run-all.sh:378 trap EXIT (rm -rf $RES) removida: RED 'own tmp: removed afterwards, parent included'."
+        - "KILLED run-all.sh:~507 deteccao de [SEM RESULTADO] desligada: RED 'no result: exit 1, never green' e 'named under com falha: as [SEM RESULTADO]'."
+        - "KILLED run-all.sh:328 TIMEOUT_RC 124 -> 125: RED 'timeout: the hanging file is named with its ceiling', 'block says TIMEOUT', e os dois do pool pytest."
+        - "KILLED _run_with_timeout.py:45 handler de SIGINT removido: RED 'a file started in the background gets a live SIGINT'."
+        - "KILLED _run_with_timeout.py:46 handler de SIGQUIT removido: RED 'a file started in the background gets SIGQUIT default'."
+        - "KILLED _run_with_timeout.py:47 Popen movido para antes dos handlers: RED nos dois checks de SIGINT e SIGQUIT em segundo plano."
+        - "KILLED (rodada 2, d9a70d7f; na rodada 1 sobrevivia) run-all.sh:331 `[ \"$real\" -eq 1 ] && JOBS=1` trocado por `:`: RED em 2 checks de test_real_claude_runs_one_at_a_time ('--real-claude: both marked files ran' e '--real-claude: the files never overlapped (default jobs) [2, 2]'). Baseline d9a70d7f verde antes."
+        - "KILLED (rodada 2, d9a70d7f; na rodada 1 sobrevivia) run-all.sh:390 `TMPDIR=\"$d\"` removido do ramo pytest: RED em 3 checks de test_pytest_own_tmpdir_and_telemetry ('pytest own tmp: each file saw a different TMPDIR', 'telemetry sits inside the file TMPDIR', 'removed afterwards'). Baseline d9a70d7f verde antes."
+        - "KILLED (rodada 3, aaccdddb; antes era lacuna conhecida) run-all.sh:370 `kill -KILL` de reserva em abortar trocado por `:`: RED 'deaf limiter: it was SIGKILLed 85444' em test_deaf_limiter_is_killed_after_grace (os outros 3 checks do caso seguem ok: 'it started', 'runner exits non-zero', 'ra.* dir is gone'). Baseline aaccdddb verde antes (50s). Sem waiver: a lacuna foi fechada por teste."
+        - "EQUIVALENTE run-all.sh:371 `rm -rf $RES` dentro de abortar: verde quando removido porque o `exit` de abortar dispara a trap EXIT, que ja apaga o diretorio (redundancia deliberada; a trap EXIT em si e perturbada e vai RED acima)."
+        - "EQUIVALENTE run-all.sh:484 `JOBS=1` dentro de familia(): verde quando removido porque cada serial vai a lote com um unico indice, entao JOBS nao altera nada."
+        - "NAO PERTURBADO _run_with_timeout.py:31 guard `proc is not None` (sinal entre os handlers e o Popen): janela de microssegundos, nao observavel por teste."
+      run: "cd /tmp/proof-bcp[N] && sed -i '' '<n>s/...' tests/run-all.sh && python3 tests/test_run_all_parallel.py | grep FAIL && git -C /tmp/proof-bcp[N] checkout -q HEAD -- tests/run-all.sh (uma perturbacao por vez; 26 perturbadas: 24 mortas, 2 equivalentes sem comportamento proprio; nenhum sobrevivente real)"
+    pit:
+      status: n/a
+      results:
+        - "repo Python/bash, sem pom.xml nem pitest; instrucao explicita do coordenador: usar perturbacao."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Sem ferramenta de cobertura; cobertura derivada da perturbacao: toda linha de comportamento mudada foi quebrada e derrubou um teste (24 RED acima, incluindo 331, 390 e 370 nas rodadas 2 e 3). As linhas 371 e 484 sao equivalentes (trap EXIT; lote de um indice) e nao tem comportamento proprio a cobrir."
+  l4_adversarial_input:
+    status: n/a
+    reason: "O diff muda o executor de testes (paralelismo, temporarios, sinais). A unica entrada externa nova e a variavel CEPA_TEST_JOBS, ja validada e fixada por test_invalid_value_refused (0, abc, -1, vazio, 2.5, 08, 1000) e pelas perturbacoes de validacao acima. Nenhuma classe mudada pertence a modulo de entrada (api-rest); repo e harness Python/bash sem endpoint."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base c32e5985 (tests/run-all.sh e tests/_run_with_timeout.py do base, test_run_all_parallel.py do HEAD 498294b5): `python3 tests/test_run_all_parallel.py` -> RED ('default: 8 files meet at once', 'same verdict and count as serial', 'JOBS=2: two really overlap [1,1,1,1,1,1]', 'CEPA_TEST_JOBS=0/abc: exit 2 naming the variable rc=0', ...). HEAD: GREEN pelo runner. Item e Task, nao Bug; o RED-no-base serve so para provar que o teste novo captura a mudanca. Os tres testes acrescentados depois (d9a70d7f, aaccdddb) foram provados RED por perturbacao (acima), nao re-rodados no base."
+routing_reason: "Todas as linhas de comportamento mudadas em tests/run-all.sh e tests/_run_with_timeout.py foram quebradas uma a uma em worktree descartavel e derrubaram um teste de tests/test_run_all_parallel.py (24 de 24; as 2 restantes sao redundancias equivalentes). As tres lacunas da rodada 1 foram fechadas por teste: L331 e L390 em d9a70d7f, L370 em aaccdddb (sem waiver, sem lacuna aceita). O teste novo vai RED no base c32e5985 e GREEN no HEAD. Nenhum nivel esta assumed/skipped/gap; a medicao de 3 builds completos (863/833/824 s, 313 de 313, tudo verde) fica registrada e nao entra na decisao."

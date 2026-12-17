@@ -1,0 +1,93 @@
+schema_version: 1
+card: build-completo-em-paralelo
+status: complete
+audited_at: '2026-12-17T19:30:00-03:00'
+base: c32e5985
+head: d9a70d7f
+criteria:
+- id: AC1
+  text: 'o build completo (tests/run-all.sh) roda os arquivos em paralelo: 8 por vez por padrao, ajustavel (CEPA_TEST_JOBS)'
+  altitude: cli
+  surface: tests/run-all.sh (subprocess), CEPA_TEST_JOBS, linha '(ate N arquivos por vez)', sobreposicao real dos arquivos
+  demonstrated_by:
+    test: tests/test_run_all_parallel.py (test_default_overlaps, test_jobs_limits, test_invalid_value_refused)
+    layer: subprocess do runner real num conjunto de arquivos de teste sinteticos
+    evidence: verified
+    run: 'python3 tests/test_run_all_parallel.py -> todas as linhas ''ok'', rodape ''ok: 0 falha(s)'' (o arquivo nao imprime a contagem N; vi as linhas ok das 13 funcoes). Build real do primeiro commit
+      (/tmp/bcp/first-commit-build1.log): ''(ate 8 arquivos por vez)'' nas duas familias, ''arquivos rodados: 313 de 313'', tudo verde'
+  verdict: complete
+  gap: null
+- id: AC2
+  text: roda os mesmos arquivos e da o mesmo veredito que em serie
+  altitude: cli
+  surface: lista de arquivos e veredito final do run-all.sh completo
+  demonstrated_by:
+    test: 'comparacao dos dados: /tmp/bcp/serial.txt (312 arquivos, todos ''ok'', 0 nao-ok) contra first-commit-build1.log (313 de 313, 0 FALHA/TIMEOUT, tudo verde)'
+    layer: medicao de build completo, nao teste automatizado
+    evidence: verified
+    run: 'sort/diff da lista serial contra tests/test_*.py menos test_run_close_session_real_claude.py (fora da suite por desenho) e test_run_all_parallel.py (novo): diferenca vazia. 312 + 1 novo = 313
+      rodados. Veredito: serial verde, paralelo verde'
+  verdict: complete
+  note: O unico arquivo a mais no paralelo e o teste novo do proprio item. Os builds 1-3 em andamento ainda confirmarao a lista, mas a comparacao pedida ja esta feita com os dados do primeiro commit.
+  gap: null
+- id: AC3
+  text: arquivo vermelho continua vermelho e e nomeado sob 'com falha:'
+  altitude: cli
+  surface: saida e exit code do run-all.sh com um arquivo vermelho, bloco 'com falha:' com linhas '  - tests/x.py'
+  demonstrated_by:
+    test: tests/test_run_all_parallel.py (test_red_among_green, test_vanished_worker_is_red, test_no_result_is_red, test_pytest_family_in_pool)
+    layer: subprocess do runner real
+    evidence: verified
+    run: 'python3 tests/test_run_all_parallel.py -> ''vanished worker: exit 1, never green'', ''named under com falha:'', ''no result: ...'', ''pytest pool: red and over-ceiling files are named, green is
+      not'', rodape ''ok: 0 falha(s)'''
+  verdict: complete
+  gap: null
+- id: AC4
+  text: o teto por arquivo continua valendo
+  altitude: cli
+  surface: CEPA_TEST_TIMEOUT, [TIMEOUT Ns], rc 124, nas familias script e pytest; limitador tests/_run_with_timeout.py
+  demonstrated_by:
+    test: tests/test_run_all_parallel.py (test_timeout_is_per_file, test_signal_leaves_no_orphan, test_sigint_is_not_inherited_as_ignored, test_sigquit_is_not_inherited_as_ignored, test_pytest_family_in_pool)
+    layer: subprocess do runner real com arquivo que trava
+    evidence: verified
+    run: 'python3 tests/test_run_all_parallel.py -> ''pytest pool: block says TIMEOUT for the hanging pytest file'', ''SIGQUIT: no test process or child is left'', ''a file started in the background gets
+      a live SIGINT'', rodape ''ok: 0 falha(s)'''
+  verdict: complete
+  gap: null
+- id: AC5
+  text: tres builds completos seguidos verdes
+  altitude: cli
+  surface: tres execucoes de tests/run-all.sh completo neste worktree; /tmp/bcp/res (rc e segundos por build)
+  demonstrated_by:
+    test: tres builds completos seguidos de tests/run-all.sh (8 jobs) em 498294b5; /tmp/bcp/res e /tmp/bcp/build{1,2,3}.log
+    layer: build completo
+    evidence: verified
+    run: 'res: build1 rc=0 863s, build2 rc=0 833s, build3 rc=0 824s. Conferi cada log: termina em "tudo verde", "arquivos rodados: 313 de 313", 0 linhas FALHA/TIMEOUT'
+  verdict: complete
+  gap: null
+  note: 'HEAD d9a70d7f so acrescenta casos a tests/test_run_all_parallel.py (git diff 498294b5..HEAD: 1 arquivo, 1 linha removida, um bullet de docstring); runner e limitador inalterados. Reexecutei esse
+    arquivo: 79 linhas ok, "ok: 0 falha(s)".'
+- id: AC6
+  text: 'tempo de no maximo 25 min (1500 s) na mesma maquina (serie: 4933 s)'
+  altitude: cli
+  surface: segundos de cada build completo em /tmp/bcp/res
+  demonstrated_by:
+    test: mesmos tres builds de AC5
+    layer: build completo
+    evidence: verified
+    run: '863 s, 833 s, 824 s; o pior, 863 s, e <= 1500 s (serie: 4933 s, razao 863/4933 = 0,17)'
+  verdict: complete
+  gap: null
+- id: AC7
+  text: nenhum teste removido, pulado ou afrouxado para ganhar tempo
+  altitude: cli
+  surface: diff c32e5985..HEAD em tests/ e a lista de arquivos selecionados
+  demonstrated_by:
+    test: inspecao do diff mais a igualdade das listas (AC2)
+    layer: git diff
+    evidence: verified
+    run: 'git diff --stat c32e5985..HEAD -- tests: so tests/run-all.sh, tests/_run_with_timeout.py e o novo tests/test_run_all_parallel.py; nenhum test_*.py existente tocado. 41 linhas removidas, todas
+      do runner e do limitador. Lista serial == lista paralela (AC2). Nenhum marcador ''# serial check'' em arquivo existente'
+  verdict: complete
+  note: A selecao do runner (marcadores real-claude, quick) nao mudou; o diff mostra reescrita do laco de execucao, nao da selecao.
+  gap: null
