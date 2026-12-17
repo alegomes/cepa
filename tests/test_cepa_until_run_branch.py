@@ -703,6 +703,22 @@ def test_4d_second_red_return_becomes_blocked():
               git(root, "branch", "--list", "until/*"))
 
 
+def test_4d_second_red_return_with_a_route_ends_blocked_without_the_route():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, WORKS_WITH_ROUTE)
+        p, _ = run_until(root, binv, plan_of(root),
+                    ["--for", "2h", "--verify", ALWAYS_RED])
+        a1 = status(root, "a1")
+        check("a 2ª volta vermelha com rota termina blocked",
+              a1["status"] == "blocked", str(a1) + p.stdout[-600:])
+        check("...sem rota aberta, sem route_kind e sem pergunta do dono",
+              a1.get("human_pending") is None and "route_kind" not in a1
+              and "owner_question" not in a1, str(a1))
+        check("...e o texto da rota fica na evidência",
+              ROUTE_TEXT in (a1.get("evidence") or ""), str(a1.get("evidence")))
+
+
 def test_4d_returns_count_across_runs():
     """The ceiling counts in the queue's `.jsonl` files, and not only in the current window."""
     with tempfile.TemporaryDirectory() as tmp:
