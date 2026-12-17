@@ -219,6 +219,94 @@ def test_answer_closes_the_route_and_removes_route_kind_but_keep_does_not():
         check("answer: route_kind removido", "route_kind" not in it, it)
 
 
+def open_route_on(d, status):
+    """Item A with `status` and a route opened by the agent (what `finish --status
+    done --human-pending` leaves), written straight to the file."""
+    plan = yaml.safe_load(queue_file(d).read_text())
+    it = plan["items"][0]
+    it.update({"status": status, "human_pending": ROUTE, "route_kind": "external-block",
+               "owner_question": QUESTION,
+               "owner_summary": {"se_sim": "o item volta para a fila",
+                                 "se_nao": "o item continua parado"},
+               "evidence": "entregue, falta rodar a rota"})
+    queue_file(d).write_text(yaml.safe_dump(plan, allow_unicode=True), encoding="utf-8")
+
+
+def supervisor_finish(d, status, *extra):
+    return run(d, "finish", "fila", "A", "--status", status, "--evidence",
+               "o build completo ficou vermelho", "--repo", ".", "--supervisor", *extra)
+
+
+def test_supervisor_undoing_a_done_closes_the_route_to_pending():
+    with tempfile.TemporaryDirectory() as base:
+        d = make_repo(base, "s1")
+        open_route_on(d, "done")
+        r = supervisor_finish(d, "pending")
+        it = item_a(d)
+        check("sai 0", r.returncode == 0, r.stderr)
+        check("human_pending nulo com a chave presente",
+              "human_pending" in it and it["human_pending"] is None, it)
+        check("route_kind removido", "route_kind" not in it, it)
+        check("owner_question e owner_summary removidos",
+              "owner_question" not in it and "owner_summary" not in it, it)
+        ev = it["evidence"]
+        check("a evidência guarda o texto da rota e a pergunta",
+              ROUTE in ev and QUESTION in ev, ev)
+        check("a evidência diz que o supervisor fechou e o dono não respondeu",
+              "supervisor" in ev and "not answered by the owner" in ev, ev)
+        check("a evidência não se passa por resposta do dono",
+              "Resposta do dono em" not in ev, ev)
+        check("a saída avisa", "rota fechada pelo supervisor" in r.stdout, r.stdout)
+        v = run(d, "validate", "fila", "--repo", ".")
+        check("a fila valida depois", v.returncode == 0, v.stdout + v.stderr)
+
+
+def test_supervisor_undoing_a_done_closes_the_route_to_blocked():
+    with tempfile.TemporaryDirectory() as base:
+        d = make_repo(base, "s2")
+        open_route_on(d, "done")
+        r = supervisor_finish(d, "blocked", "--blocker", "o build completo falhou depois")
+        it = item_a(d)
+        check("sai 0", r.returncode == 0, r.stderr)
+        check("human_pending nulo com a chave presente",
+              "human_pending" in it and it["human_pending"] is None, it)
+        check("route_kind removido", "route_kind" not in it, it)
+        check("a pergunta velha sumiu", "owner_question" not in it, it)
+        check("a seção nova do --blocker sobrevive",
+              (it.get("owner_summary") or {}).get("impede")
+              == "o build completo falhou depois", it)
+        check("o texto da rota fica na evidência", ROUTE in it["evidence"]
+              and QUESTION in it["evidence"], it["evidence"])
+        v = run(d, "validate", "fila", "--repo", ".")
+        check("a fila valida depois", v.returncode == 0, v.stdout + v.stderr)
+
+
+def test_route_is_untouched_when_it_is_not_the_supervisor_undoing_a_done():
+    with tempfile.TemporaryDirectory() as base:
+        d = make_repo(base, "s3")
+        open_route_on(d, "pending")
+        r = supervisor_finish(d, "pending")
+        it = item_a(d)
+        check("supervisor sobre item não done: sai 0", r.returncode == 0, r.stderr)
+        check("...e a rota segue aberta",
+              it["human_pending"] == ROUTE and it.get("route_kind") == "external-block",
+              it)
+        check("...sem texto de fechamento na evidência", "Route closed by the supervisor" not in
+              it["evidence"], it["evidence"])
+        d2 = make_repo(base, "s4")
+        open_route_on(d2, "done")
+        r = run(d2, "finish", "fila", "A", "--status", "pending", "--evidence", "x",
+                "--repo", ".")
+        check("sem --supervisor, um done terminal é recusado", r.returncode == 2, r.stderr)
+        check("...e a rota segue", item_a(d2)["human_pending"] == ROUTE, item_a(d2))
+        d3 = make_repo(base, "s5")
+        open_route_on(d3, "done")
+        r = supervisor_finish(d3, "pending", "--human-pending", "rota nova", *FULL)
+        it = item_a(d3)
+        check("com --human-pending novo, a rota nova vale",
+              r.returncode == 0 and it["human_pending"] == "rota nova", r.stderr + str(it))
+
+
 def main():
     print("cepa-queue finish --human-pending exige rota legível (CS-1)\n")
     for name, fn in sorted(globals().items()):

@@ -5709,7 +5709,7 @@ O `digest` de uma run `all/<run>` lê a fila de cada item. Teste que falta: dige
 
 ## Retorno vermelho deixa aberta a rota humana do item entregue e o item seguinte fica fora do lote
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`) · **Origem:** feedback `fb-20261123-5`, 2026-11-23
+**Status:** feito (2026-12-17: quando o supervisor devolve um item `done` para `pending` ou `blocked`, `cepa-queue finish --supervisor` fecha a rota humana aberta e guarda o texto dela na evidência, então o item e quem depende dele voltam ao lote) · **Lar provável:** common (`common/bin/cepa-run`) · **Origem:** feedback `fb-20261123-5`, 2026-11-23
 
 ### Problema
 

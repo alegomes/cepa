@@ -310,6 +310,42 @@ def test_all_queues_red_middle_blames_the_item_in_its_own_queue():
         check("a/a2 não fica done", st_a.get("a2") != "done", str(st_a))
 
 
+def test_innocent_second_item_loses_its_open_route_when_it_goes_back_to_pending():
+    """a3 closed `done` with a route only the owner closes, and went back to
+    `pending` because a2 broke the suite: the route referred to a delivery that
+    no longer exists, so it closes with it (otherwise `batch` defers a3 forever)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        marker = Path(tmp) / "rota-aberta"
+        body = WORKS_HOOK.replace(
+            "marca(ident, status='done', evidence='ok')",
+            "if ident == 'a3' and not os.path.exists(" + repr(str(marker)) + "):\n"
+            "    open(" + repr(str(marker)) + ", 'w').write('x')\n"
+            "    marca(ident, status='done', evidence='ok', human_pending='validar a mao',\n"
+            "          route_kind='external-block', owner_question='Validou? Recomendo sim.')\n"
+            "else:\n"
+            "    marca(ident, status='done', evidence='ok')")
+        root = build_repo(tmp, [item(i) for i in ("a1", "a2", "a3")])
+        calls = Path(tmp) / "suite-calls"
+        (root / "tests").mkdir(exist_ok=True)
+        suite = root / "tests" / "run-all.sh"
+        suite.write_text(FAKE_SUITE.format(calls=str(calls)))
+        suite.chmod(0o755)
+        _commits(root, "suite")
+        binv = fake_claude(tmp, body)
+        p, _ = run_until(root, binv, plan_of(root), ["--for", "2h", "--verify", SUITE],
+                         extra_env={"FAKE_QUEBRA": "a2"})
+        led = ledger_of(root)
+        check("a3 voltou sem culpa", not ev(led, "volta_vermelha", id="a3"), str(led))
+        a3 = status(root, "a3")
+        check("a3 foi refeito e termina done (a rota velha não o deixou adiado)",
+              a3["status"] == "done" and marker.exists(), str(a3) + p.stdout[-800:])
+        check("o resumo não diz que a3 espera o dono",
+              "human route open" not in p.stdout and "waiting on you" not in p.stdout,
+              p.stdout[-1200:])
+        check("...sem rota aberta", a3.get("human_pending") is None
+              and "route_kind" not in a3, str(a3))
+
+
 def main():
     print("cepa-run — suíte por par de itens\n")
     for name, fn in sorted(globals().items()):
