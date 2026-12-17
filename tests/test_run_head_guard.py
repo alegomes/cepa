@@ -301,7 +301,7 @@ def test_proof_gaps_verdicts(w):
                   for before in ("", " ", "ls;", "ls&", "ls&&", "ls|", "ls\n",
                                  "ls &&\t")),
                 "(2>/dev/null git checkout feature)",
-                "(ls)2>/dev/null; git checkout feature",
+                "case x in x)2>/dev/null git checkout feature;; esac",
                 "git checkout; git checkout main",
                 "git --no-pager checkout feature"):
         check(f"nega `{cmd}`", denied(cmd, run))
