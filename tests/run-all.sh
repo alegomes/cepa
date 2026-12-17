@@ -98,7 +98,7 @@
 # unix tem limite de ~104 caracteres; fica sob /tmp) e, se CEPA_TELEMETRY_DIR não veio de fora,
 # um ledger de telemetria próprio dentro dele: os testes usam caminhos fixos como
 # <tmp>/proj e <tmp>/repo, que colidiriam entre dois arquivos no mesmo TMPDIR.
-# Matar o runner (SIGTERM, SIGHUP, Ctrl-C) mata os arquivos em andamento e apaga
+# Matar o runner (SIGTERM, SIGHUP, SIGQUIT, Ctrl-C) mata os arquivos em andamento e apaga
 # esses diretórios. Um arquivo que morre sem resultado vale como falha, e o
 # resumo ainda confere "rodados" contra "selecionados". O `--real-claude` fica em
 # série. Um arquivo que só falha em paralelo e cujo compartilhamento não dá para
@@ -345,7 +345,9 @@ r_falha=() ; r_feito=() ; r_pid=() ; r_ini=()
 # unix (limite ~104). O $TMPDIR do macOS já tem 48 caracteres; mais o nosso
 # subdiretório, test_tui.py ficou vermelho só em paralelo. Aqui o caminho fica mais
 # curto que o de antes, nunca mais longo. Sem /tmp gravável, cai para o $TMPDIR.
-RES=$(mktemp -d /tmp/ra.XXXXXX 2>/dev/null || mktemp -d "${TMPDIR:-.}/ra.XXXXXX") \
+# Sem /tmp e sem $TMPDIR é erro: cair para "." escreveria na raiz do repo.
+RES=$(mktemp -d /tmp/ra.XXXXXX 2>/dev/null \
+      || { [ -n "${TMPDIR:-}" ] && mktemp -d "$TMPDIR/ra.XXXXXX"; }) \
   || { echo "ERRO: sem diretório temporário."; exit 2; }
 ativos=()
 
@@ -353,7 +355,7 @@ ativos=()
 # receber SIGTERM) e apaga os diretórios temporários. Vale para SIGTERM, SIGHUP e
 # Ctrl-C no runner: sem isto os arquivos em andamento ficariam órfãos.
 abortar() {
-  trap '' TERM HUP INT
+  trap '' TERM HUP INT QUIT
   local idx fim vivo
   for idx in ${ativos[@]+"${ativos[@]}"}; do kill -TERM "${r_pid[$idx]}" 2>/dev/null; done
   fim=$((SECONDS + 5))
@@ -372,6 +374,7 @@ abortar() {
 trap 'abortar 143' TERM
 trap 'abortar 129' HUP
 trap 'abortar 130' INT
+trap 'abortar 131' QUIT
 trap 'rm -rf "$RES"' EXIT
 
 # Sobe o arquivo de índice $1 em segundo plano, com TMPDIR (e telemetria) próprios.

@@ -16,15 +16,20 @@ here, along with what is new:
   - each file gets its own TMPDIR and telemetry ledger (removed afterwards); a
     CEPA_TELEMETRY_DIR set from outside is still respected;
   - a file marked `# serial check: <why>` runs alone, after the parallel batch;
-  - SIGTERM / SIGHUP / SIGINT on the runner reaches every running file (no orphan)
+  - SIGTERM / SIGHUP / SIGINT / SIGQUIT on the runner reaches every running file (no orphan)
     and removes the temp dirs;
   - a file launched in the background still gets a working Ctrl-C (bash hands
-    background jobs SIGINT ignored, and a pty test that sends \\x03 hung for 10 min);
-  - a worker that dies without a verdict (SIGKILL) is red and still counted.
+    background jobs SIGINT and SIGQUIT ignored, and a pty test that sends \\x03 hung for 10 min);
+  - a worker that dies without a verdict (SIGKILL) is red and still counted;
+  - a file that leaves no result at all is red `[SEM RESULTADO]` (tested on a
+    mutated copy of the runner: no honest run reaches that branch);
+  - the pytest family goes through the same pool and ceiling (needs pytest);
+  - the test process gets SIGQUIT's default back, like SIGINT's.
 
 Each case builds a scratch repo with the runner, the limiter and fake `test_*.py`
 files. No third-party deps. Run with `python3 tests/test_run_all_parallel.py`.
 """
+import importlib.util
 import os
 import re
 import shutil
@@ -93,12 +98,14 @@ def rendezvous(count, seconds=6):
                 "sys.exit(0 if ok else 1)\n")
 
 
-def scratch(files, limiter=None):
+def scratch(files, limiter=None, runner=None):
     d = Path(tempfile.mkdtemp(prefix="runall-par-"))
     (d / "tests").mkdir()
     (d / "shared").mkdir()
     for n in ("run-all.sh", "_run_with_timeout.py"):
         shutil.copy(HERE / n, d / "tests" / n)
+    if runner:
+        (d / "tests" / "run-all.sh").write_text(runner)
     if limiter:
         (d / "tests" / "_run_with_timeout.py").write_text(limiter)
     for n, body in files.items():
@@ -293,7 +300,7 @@ HANGER = fake("import subprocess\n"
 
 
 def test_signal_leaves_no_orphan():
-    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGQUIT):
         d = scratch({f"test_w{i}.py": HANGER for i in range(3)})
         base = Path(tempfile.mkdtemp(prefix="runall-sig-"))
         proc = subprocess.Popen(
@@ -363,6 +370,71 @@ def test_sigint_is_not_inherited_as_ignored():
     cleanup(d)
 
 
+def test_sigquit_is_not_inherited_as_ignored():
+    # Same hand-me-down as SIGINT: the limiter must give the test process back
+    # SIGQUIT's default (not SIG_IGN), or a test that relies on it never sees it.
+    body = fake("import signal\n"
+                "got = signal.getsignal(signal.SIGQUIT)\n"
+                "ok = got == signal.SIG_DFL\n"
+                "print('ok' if ok else f'FAIL SIGQUIT arrives as {got!r}')\n"
+                "sys.exit(0 if ok else 1)\n")
+    d = scratch({f"test_q{i}.py": body for i in range(3)})
+    rc, out = run(d)
+    check("a file started in the background gets SIGQUIT's default", rc == 0, out)
+    cleanup(d)
+
+
+# ── the pytest family under the pool ─────────────────────────────────────────
+def test_pytest_family_in_pool():
+    # find_spec, not `import pytest`: the runner files any line starting with
+    # `import pytest` under the pytest family, and this is a script-family file.
+    if importlib.util.find_spec("pytest") is None:
+        print("  skip pytest family under the pool: pytest is not importable here "
+              "(case did NOT run)")
+        return
+    files = {
+        "test_a_pyred.py": "import pytest\n\ndef test_red():\n    assert False\n",
+        "test_b_pygreen.py": "import pytest\n\ndef test_green():\n    assert True\n",
+        "test_c_pyhang.py": "import pytest, time\n\ndef test_hang():\n    time.sleep(300)\n",
+        "test_d_scriptgreen.py": PASS,
+    }
+    d = scratch(files)
+    rc, out = run(d, SKIP_PYTEST="0", PYTHON=sys.executable, CEPA_TEST_TIMEOUT="12")
+    check("pytest pool: exit 1", rc == 1, out)
+    check("pytest pool: red and over-ceiling files are named, green is not",
+          failed_list(out) == ["  - tests/test_a_pyred.py",
+                               "  - tests/test_c_pyhang.py  [TIMEOUT 12s]"],
+          str(failed_list(out)))
+    check("pytest pool: all four counted", "arquivos rodados: 4 de 4" in out, out)
+    check("pytest pool: block says TIMEOUT for the hanging pytest file",
+          re.search(r"^TIMEOUT tests/test_c_pyhang\.py", out, re.M), out)
+    check("pytest pool: the script file is still ok",
+          "ok    tests/test_d_scriptgreen.py" in out, out)
+    cleanup(d)
+
+
+# ── a file that leaves no result ─────────────────────────────────────────────
+def test_no_result_is_red():
+    # No honest run reaches `[SEM RESULTADO]`: every worker, even a SIGKILLed one,
+    # goes through `registrar`. So this runs on a MUTATED COPY of run-all.sh in
+    # the scratch dir, where `registrar` forgets to mark test_b_lost.py as done.
+    real = (HERE / "run-all.sh").read_text()
+    mark = "  r_feito[$idx]=1\n"
+    assert real.count(mark) == 1
+    runner = real.replace(
+        mark, '  case "$t" in *test_b_lost*) ;; *) r_feito[$idx]=1 ;; esac\n', 1)
+    files = {"test_a_ok.py": PASS, "test_b_lost.py": PASS, "test_c_ok.py": PASS}
+    d = scratch(files, runner=runner)
+    rc, out = run(d)
+    check("no result: exit 1, never green", rc == 1 and "tudo verde" not in out, out)
+    check("no result: named under 'com falha:' as [SEM RESULTADO]",
+          failed_list(out) == ["  - tests/test_b_lost.py  [SEM RESULTADO]"],
+          str(failed_list(out)))
+    check("no result: the others are ok",
+          "ok    tests/test_a_ok.py" in out and "ok    tests/test_c_ok.py" in out, out)
+    cleanup(d)
+
+
 def main():
     test_default_overlaps()
     test_jobs_limits()
@@ -374,6 +446,9 @@ def main():
     test_signal_leaves_no_orphan()
     test_vanished_worker_is_red()
     test_sigint_is_not_inherited_as_ignored()
+    test_sigquit_is_not_inherited_as_ignored()
+    test_pytest_family_in_pool()
+    test_no_result_is_red()
     print(f"\n{'FAIL' if failures else 'ok'}: {len(failures)} falha(s)")
     raise SystemExit(1 if failures else 0)
 
