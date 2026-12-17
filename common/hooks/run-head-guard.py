@@ -48,8 +48,9 @@ on the line after the delimiter would not be seen.
 directory it already is.
 
 NOT READ: `eval`, `xargs`, backticks and `$(...)`, plumbing that moves HEAD
-(`git symbolic-ref`, `git update-ref`), `git rebase` and `git bisect`. For those
-the supervisor's reattachment of the branch is the net.
+(`git symbolic-ref`, `git update-ref`), `git rebase`, `git bisect`, `pushd`,
+`nice`, `time -p`, and a tree named by `--git-dir`, `GIT_DIR=` or `env -C`. For
+those the supervisor's reattachment of the branch is the net.
 
 Exit codes: 0 allowed, 2 denied (stderr reaches the agent).
 """
@@ -66,7 +67,6 @@ import _cepaenv as E  # noqa: E402
 import _shellscan as S  # noqa: E402
 
 _REDIRECT = re.compile(r"^(\d*|&)(>>?|<<?<?)(&?\d*-?)(.*)$")
-_CHECKOUT_VALUE_LONG = {"--conflict", "--pathspec-from-file"}
 _SWITCH_VALUE_LONG = {"--conflict", "--create", "--force-create", "--orphan"}
 
 
@@ -112,7 +112,7 @@ def _preprocess(command):
             pending = []
             continue
         if command[i:i + 3] == "<<<":
-            out.append("< ")
+            out.append(" <")
             i += 3
             continue
         if command[i:i + 2] == "<<":
@@ -121,6 +121,14 @@ def _preprocess(command):
                 pending.append((m.group(3), bool(m.group(1))))
                 i += m.end()
                 continue
+        if c in "<>":
+            # `main>/dev/null` is the word `main` and a redirect; in `2>x` the
+            # digits belong to the redirect only when they are the whole word.
+            k = i
+            while k and command[k - 1].isdigit():
+                k -= 1
+            if k and command[k - 1] not in " \t\n;&|()<>":
+                out.append(" ")
         if c in "'\"":
             quote = c
         elif c == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
@@ -133,8 +141,7 @@ def _preprocess(command):
 
 
 def _git(directory, *args):
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    env = {k: v for k, v in os.environ.items() if k != "GIT_DIR"}
     return subprocess.run(["git", "-C", directory, *args], capture_output=True,
                           text=True, timeout=5, env=env)
 
@@ -179,7 +186,7 @@ def _is_remote_only_branch(directory, name):
 
 def _checkout_verdict(args, directory, branch):
     """None to allow, or a short reason (why this checkout moves HEAD)."""
-    positional, after_dd, saw_dd, creates, patch = [], [], False, False, False
+    positional, after_dd, saw_dd, creates, files = [], [], False, False, False
     i = 0
     while i < len(args):
         a = args[i]
@@ -192,21 +199,21 @@ def _checkout_verdict(args, directory, branch):
             if (a in ("--orphan", "--detach") or a.startswith("--orphan=")
                     or a == "--track" or a.startswith("--track=")):
                 creates = True
-            elif a == "--patch":
-                patch = True
-            elif a in _CHECKOUT_VALUE_LONG:
+            elif a == "--patch" or a.startswith("--pathspec-from-file"):
+                files = True
+            elif a == "--conflict":
                 i += 1
         elif a.startswith("-") and a != "-":
             letters = a[1:]
             if "b" in letters or "B" in letters or "d" in letters or "t" in letters:
                 creates = True
             elif "p" in letters:
-                patch = True
+                files = True
         else:
             positional.append(a)
     if creates:
         return "cria branch ou destaca o HEAD"
-    if patch:
+    if files:
         return None
     if saw_dd:
         if after_dd or not positional:
@@ -316,7 +323,7 @@ def _cd_args(seg):
         return False
     if not argv or argv[0] != "cd":
         return False
-    rest = [a for a in argv[1:] if a not in ("--", "-L", "-P", "-e", "-@")]
+    rest = [a for a in argv[1:] if a == "-" or not a.startswith("-")]
     return os.path.expanduser(rest[0]) if rest else os.path.expanduser("~")
 
 
@@ -346,21 +353,19 @@ def _walk(command, cwd):
         target = _cd_args(seg)
         if target is False:
             yield seg, sorted(base)
-            chain = base if sep == "&&" else loose
+            chain = base
             continue
         if target == "-":
-            new, maybe = set(old), False
+            new, stay = old, set()
         else:
-            maybe = "$" in target or "`" in target
             new = {os.path.normpath(os.path.join(d, target)) for d in base}
-            maybe = maybe or not all(os.path.isdir(d) for d in new)
-        old = set(base)
-        chain = new
-        # `cd X && ...` runs only in X; any other follower may run where it was
-        # (and a `$VAR` target is not resolved here, so the old dir counts too).
-        loose = new | base if (maybe or sep == "||") else new
-        if "$" in (target or "") or "`" in (target or ""):
-            chain = new | base
+            # where the `cd` fails, the shell stays
+            stay = {d for d in base if not os.path.isdir(os.path.join(d, target))}
+        old = base
+        # `cd X && ...` runs only in X, but a `$VAR` target is not resolved here,
+        # so the old dir counts too; any other follower may run where it was.
+        chain = new | base if "$" in target or "`" in target else new
+        loose = new | (base if sep == "||" else stay)
 
 
 def find_head_move(command, cwd):

@@ -177,12 +177,17 @@ def test_run_whose_branch_was_deleted_falls_back_to_the_head():
             "branch = subprocess.check_output(['git', 'symbolic-ref', '--short', "
             "'HEAD'], text=True).strip()\n"
             "commit('a1')\n"
+            "sh('branch', branch + '-lado')\n"
             "sh('checkout', '-q', '--detach')\n"
             "sh('branch', '-D', branch)\n"
             "marca(ident, status='done', evidence='ok')\n"))
         p, _ = run_until(root, binv, plan_of(root),
-                         ["--for", "2h", "--verify", VERIFY])
+                         ["--for", "2h", "--verify", VERIFY],
+                         extra_env={"COLUMNS": "120"})
         start = start_of(root)
+        check("a branch lateral é contada a partir da base do run",
+              "1 kept apart, off the run branch" in ANSI.sub("", p.stdout),
+              p.stdout[-1500:])
         ends = [e for e in ledger_of(root) if e["evento"] == "run_end"]
         check("o run fecha com branch-mudou, sem estourar",
               [e["motivo"] for e in ends] == ["branch-mudou"]

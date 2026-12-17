@@ -60,6 +60,7 @@ def make_world(tmp):
     git(clone, "commit", "-qam", "c2")
     base = git(clone, "rev-parse", "HEAD")
     run_tree = tmp / "run-tree"
+    git(clone, "tag", "main2")
     git(clone, "worktree", "add", "-q", "-b", "until/x", str(run_tree))
     (run_tree / "g.txt").write_text("g\n")
     git(run_tree, "add", "-A")
@@ -284,12 +285,33 @@ def test_proof_gaps_verdicts(w):
                 f"git checkout {base} -- 2> /dev/null",
                 f"git checkout {base} -- >/dev/null",
                 f"git checkout {base} -- >> /dev/null",
-                f"git checkout {base} -- &>/dev/null"):
+                f"git checkout {base} -- &>/dev/null",
+                f"git checkout {base} -- </dev/null",
+                "git checkout 2>/dev/null main",
+                "git checkout >1 main",
+                "git checkout main>/dev/null",
+                "git checkout main</dev/null",
+                "git checkout main<<<x",
+                f"git checkout {base[:7]}>/dev/null",
+                f"git checkout {base} -->/dev/null",
+                "git checkout main2>/dev/null",
+                f">/dev/null; git checkout {base} --",
+                "git checkout; git checkout main",
+                "git --no-pager checkout feature"):
         check(f"nega `{cmd}`", denied(cmd, run))
     for cmd in ("git checkout @ --",
                 "git checkout @",
                 "git switch -q until/x",
                 "git switch --quiet until/x",
+                "git switch -- until/x",
+                "git switch --discard-changes until/x",
+                "git switch",
+                "git switch --help",
+                "git checkout HEAD:f.txt",
+                "git checkout --pathspec-from-file list.txt main",
+                "git checkout main --pathspec-from-file=list.txt",
+                "git checkout f.txt>/dev/null",
+                "git checkout 'a>b'",
                 "echo checkout main",
                 "echo switch main"):
         check(f"deixa passar `{cmd}`", not denied(cmd, run))
@@ -309,18 +331,31 @@ def test_proof_gaps_separators_and_cd(w):
                 "cd ../run-tree && git checkout feature",
                 "cd -P . && git checkout feature",
                 "cd `pwd` && git checkout feature",
+                "(cd /tmp) && git checkout feature",
+                f"cd {miss}; ls && git checkout feature",
+                "cd /tmp && (cd /) && cd - && git checkout feature",
+                f"cd {miss}; cd {plain} && cd - && git checkout feature",
                 "if true; then git checkout feature; fi",
                 "{ git checkout feature; }"):
         check(f"nega `{cmd!r}`", denied(cmd, run))
     home = {"HOME": str(run)}
     check("de fora, `cd` relativo para o run nega",
           denied("cd ../run-tree && git checkout feature", plain))
+    for opt in ("--", "-L", "-P"):
+        check(f"de fora, `cd {opt} <run>` nega",
+              denied(f"cd {opt} {run} && git checkout feature", plain))
+    check("de fora, `cd <run> && bash -c` começa no run",
+          denied(f"cd {run} && bash -c 'git checkout feature'", plain))
     check("de fora, `cd` sem argumento vai para o HOME",
           denied("cd && git checkout feature", plain, extra_env=home))
     check("de fora, `cd ~/x` expande o HOME",
           denied("cd ~/../run-tree && git checkout feature", plain, extra_env=home))
     for cmd in ("cd /tmp && cd / && cd - && git checkout feature",
                 f"cd {plain}; git checkout feature",
+                f"ls; cd {plain}; git checkout feature",
+                f"cd {miss} && ls && git checkout feature",
+                f"cd {miss} && cd {plain} && cd - && git checkout feature",
+                f"cd {miss}; cd ../plain; git checkout feature",
                 f"cd {miss} && (git checkout feature)"):
         check(f"deixa passar `{cmd[:70]}`", not denied(cmd, run))
     check("de fora, `cd <run> && cd -;` volta para fora",
@@ -344,7 +379,12 @@ def test_proof_gaps_preprocessing(w):
                 f"echo 'a'; {tail}",
                 f'echo "a"; {tail}',
                 f"echo \\' ; {tail}",
-                "echo '# x'; git checkout feature",
+                "echo ' # x'; git checkout feature",
+                "git checkout \\-b x",
+                "cat <<END-OF.FILE\nx\nEND-OF.FILE\ngit checkout feature",
+                "cat <<EOF\nx\nEOF\necho a\ngit checkout feature",
+                f"git checkout {base} -- <<EOF\nx\nEOF",
+                f"git checkout {base} -- <<< x",
                 'echo "# x"; git checkout feature',
                 'echo "a\\" # b"; git checkout feature',
                 "cat <<EOF\nx\nEOF\ngit checkout feature",
@@ -382,6 +422,13 @@ def test_proof_gaps_wrappers_and_shells(w):
         check(f"nega `{cmd!r}`", denied(cmd, run))
     check("`bash -- -c ...` roda um arquivo, não a string",
           not denied("bash -- -c 'git checkout feature'", run))
+    home = {"HOME": str(run)}
+    for cmd in (f"/usr/bin/git -C {run} checkout feature",
+                f"git -c advice.detachedHead=false -C {run} checkout feature",
+                f"git -C{run} checkout feature",
+                "git -C ~/../run-tree checkout feature",
+                "git -C~/../run-tree checkout feature"):
+        check(f"de fora nega `{cmd[:60]}`", denied(cmd, plain, extra_env=home))
     for wrap in ("env X=1", "timeout 5", "FOO=1", "command"):
         check(f"de fora, `{wrap} git -C <run> checkout` nega",
               denied(f"{wrap} git -C {run} checkout feature", plain))

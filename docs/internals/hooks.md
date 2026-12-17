@@ -194,7 +194,7 @@ shared with `no-worktree-in-run.py` in `_shellscan.py`. An internal error allows
 the call. The denial (pt-BR) says the commits made after it would sit outside the
 run's branch and gives the two ways out: `git checkout <ref> -- <file>`, or
 working in the throwaway tree by literal path (`git -C /tmp/proof-... checkout`).
-Before reading it joins backslash-newline continuations and cuts `#` comments outside quotes and drops heredoc bodies (the command after one is still read), in a `bash -c` string too; `timeout [opts] DURATION` counts as a wrapper, and the `-C` of a wrapped git is followed; it does not read `eval`, `xargs`, backticks, `$(...)`, plumbing (`symbolic-ref`, `update-ref`), `rebase` or `bisect`, and there the supervisor's reattachment of the branch is the net.
+Before reading it joins backslash-newline continuations and cuts `#` comments outside quotes and drops heredoc bodies (the command after one is still read), in a `bash -c` string too; `timeout [opts] DURATION` counts as a wrapper, and the `-C` of a wrapped git is followed; it does not read `eval`, `xargs`, backticks, `$(...)`, plumbing (`symbolic-ref`, `update-ref`), `rebase`, `bisect`, `pushd`, `nice`, `time -p` or a tree named by `--git-dir`, `GIT_DIR=` or `env -C`, and there the supervisor's reattachment of the branch is the net.
 Test: `tests/test_run_head_guard.py`.
 
 ### maven-reactor-guard.py (PreToolUse, matcher `Bash`)
