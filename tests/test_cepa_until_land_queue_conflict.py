@@ -299,6 +299,9 @@ def test_uncommitted_queue_marks_are_committed_first_when_the_branch_touched_the
         check("existe o commit das marcas, com a mensagem do pouso", len(marks) == 1
               and f"until fila/{run_id} land" in marks[0], str(marks))
         return_point = (state(root).get("aterrissagem") or {}).get("retorno")
+        check("a saída diz que o ponto de retorno andou, para depois desse commit",
+              f"return point is now {marks[0].split()[0][:10]}, after that commit" in out,
+              out)
         check("o ponto de retorno é DEPOIS desse commit",
               return_point == marks[0].split()[0] and return_point != committed_before,
               f"{return_point} {marks}")
@@ -365,7 +368,8 @@ def broken_resolver(base_dir, how):
     action = {"crash": "sys.stderr.write('Traceback (most recent call last):\\nRuntimeError: "
                        "the resolver crashed\\n'); sys.stderr.flush(); os._exit(1)",
               "text": "print('this is not json'); sys.stdout.flush(); os._exit(0)",
-              "list": "print('[]'); sys.stdout.flush(); os._exit(0)"}[how]
+              "list": "print('[]'); sys.stdout.flush(); os._exit(0)",
+              "list1": "print('[1]'); sys.stdout.flush(); os._exit(0)"}[how]
     (d / "sitecustomize.py").write_text(
         "import os, sys\n"
         "argv = getattr(sys, 'orig_argv', [])\n"
@@ -375,7 +379,7 @@ def broken_resolver(base_dir, how):
 
 
 def test_a_resolver_that_crashes_or_answers_nothing_readable_stops_as_before():
-    for how in ("crash", "text", "list"):
+    for how in ("crash", "text", "list", "list1"):
         tmp, root, remote, run_id, branch, tree = repo_with_night()
         with tmp:
             the_branch_marks_the_queue(root, run_id, tree)
