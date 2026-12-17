@@ -4812,3 +4812,14 @@ items:
       do porteiro
     se_nao: a calibragem segue parada até o tronco do ciclo 2 rodar uma onda
   block: E
+- id: hooks-leem-depois-do-heredoc
+  title: Os hooks que leem comando não veem o que vem depois de um heredoc
+  why: 'um comando proibido passa quando vem depois de um bloco <<EOF; BACKLOG.md
+    § Os hooks que leem comando não veem o que vem depois de um heredoc (ainda não
+    priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: E

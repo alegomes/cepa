@@ -48,3 +48,4 @@
 {"evento": "run_end", "motivo": "end-of-block", "detalhe": "block A has no runnable item left", "itens": 9, "com_progresso": 9, "sem_progresso": 0, "esgotados": 0, "limite_de_uso": 0, "esperas_de_cota": 0, "quedas_de_rede": 0, "cota_apertada": 0, "entregues": 8, "travados": 0, "verify_vermelho": 0, "done_sem_commit": 0, "filas_fora": [], "quando": "2026-12-17T11:53:54"}
 {"evento": "bloco_no_fim", "bloco": "A", "fechados": 8, "total": 8, "abertos": [], "quando": "2026-12-17T11:53:54"}
 {"evento": "analise", "feita": true, "arquivo": "/Users/alegomes/coding/cepa/.claude/queues/cepa/until/2026-12-16-0639.review.md", "erro": null, "quando": "2026-12-17T11:56:24"}
+{"evento": "instalado_no_pouso", "repo": "/Users/alegomes/coding/cepa", "ok": true, "segundos": 10, "motivo": null, "quando": "2026-12-17T14:38:04"}
