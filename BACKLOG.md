@@ -6332,7 +6332,7 @@ Na auditoria de um `decide` com 14 perguntas, 9 pediam ao dono que confirmasse a
 
 ## O `proof-reviewer` tira a worktree do run da branch, e o `land` recusa o merge com a explicação trocada
 
-**Status:** pendente · **Lar provável:** build-hex (`build-hex/agents/proof-reviewer.md`) e common (`common/bin/cepa-run`, largada de cada item e `land`) · **Origem:** feedback `fb-20261209-5`, 2026-12-09
+**Status:** feito (commits `300f4e4f` a `d7dafa72`, 2026-12-16) · **Lar provável:** build-hex (`build-hex/agents/proof-reviewer.md`) e common (`common/bin/cepa-run`, largada de cada item e `land`) · **Origem:** feedback `fb-20261209-5`, 2026-12-09
 
 ### Problema
 
