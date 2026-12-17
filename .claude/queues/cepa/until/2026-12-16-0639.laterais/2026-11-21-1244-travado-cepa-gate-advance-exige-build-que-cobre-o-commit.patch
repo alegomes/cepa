@@ -1,0 +1,814 @@
+From b44ee521488504c3f5b6cabb62beb239f82b6db1 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 21 Nov 2026 18:46:32 -0300
+Subject: [PATCH 1/6] tests: a filtered Maven green does not release a commit
+ another test covers (gate-advance-exige-build-que-cobre-o-commit)
+
+Red at this commit: capture-build-result does not record the test filter, and
+gate-advance releases any SUCCESS baseline.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_gate_advance_filtered_green.py | 217 ++++++++++++++++++++++
+ 1 file changed, 217 insertions(+)
+ create mode 100644 tests/test_gate_advance_filtered_green.py
+
+diff --git a/tests/test_gate_advance_filtered_green.py b/tests/test_gate_advance_filtered_green.py
+new file mode 100644
+index 00000000..fc6f6b3f
+--- /dev/null
++++ b/tests/test_gate_advance_filtered_green.py
+@@ -0,0 +1,217 @@
++#!/usr/bin/env python3
++"""Contract tests: a filtered green (`-Dtest=A`) does not release a commit that B covers.
++
++No third-party dependency — run with `python3 tests/test_gate_advance_filtered_green.py`.
++
++The defect (fb-20261109-2, wego-digitacao-backend, C1-17): an agent ran `verify`
++with `-Dtest=OpenApiFechadoParaAnonimoE2ETest` only, the green released commit
++08a623f, and `ContratoDaLeituraPublicadoTest` was red. gate-advance read the
++status of the last build, never what that build covered.
++
++The rule (2026-11-21):
++  - capture-build-result records the Maven test filter (`-Dtest=` / `-Dit.test=`,
++    comma-separated, as typed) in last-build.json as `test_filter`;
++  - with a SUCCESS baseline that carries `test_filter`, a LOCAL `git commit` is
++    refused when a test the filter did not run covers the commit: a JVM test file
++    in the commit, or a JVM test that names (whole word) the class of a JVM
++    production file in the commit;
++  - an unfiltered SUCCESS, a production file no test names, and every SHARING
++    operation keep today's behavior.
++"""
++
++import json
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++from _isolated_telemetry import isolate
++
++isolate()
++
++REPO = Path(__file__).resolve().parent.parent
++HOOKS = REPO / "common" / "hooks"
++
++FAILURES = []
++
++
++def check(name, cond, detail=""):
++    if cond:
++        print(f"  ok  {name}")
++    else:
++        print(f"FAIL  {name}  {detail}")
++        FAILURES.append(name)
++
++
++def git(args, cwd):
++    return subprocess.run(["git"] + args, cwd=str(cwd), capture_output=True, text=True)
++
++
++PROD = "src/main/java/app/LeituraLote.java"
++OTHER_PROD = "src/main/java/app/Isolada.java"
++E2E = "src/test/java/app/OpenApiFechadoParaAnonimoE2ETest.java"
++CONTRATO = "src/test/java/app/ContratoDaLeituraPublicadoTest.java"
++HELPER = "src/test/java/app/LeituraFixtures.java"
++
++
++def make_repo(path):
++    path.mkdir(parents=True, exist_ok=True)
++    git(["init", "-q", "-b", "main"], path)
++    git(["config", "user.email", "t@t"], path)
++    git(["config", "user.name", "t"], path)
++    files = {
++        "pom.xml": "<project/>",
++        ".gitignore": ".claude/\n",
++        PROD: "package app; public class LeituraLote { }",
++        OTHER_PROD: "package app; public class Isolada { }",
++        E2E: "package app; class OpenApiFechadoParaAnonimoE2ETest { void t() { } }",
++        CONTRATO: "package app; class ContratoDaLeituraPublicadoTest { LeituraLote l; }",
++        # a helper under the test tree is not a test surefire runs
++        HELPER: "package app; class LeituraFixtures { LeituraLote l; }",
++    }
++    for rel, text in files.items():
++        p = path / rel
++        p.parent.mkdir(parents=True, exist_ok=True)
++        p.write_text(text, encoding="utf-8")
++    git(["add", "-A"], path)
++    git(["commit", "-qm", "seed"], path)
++    return path
++
++
++def baseline(repo, status="SUCCESS", **extra):
++    (repo / ".claude").mkdir(exist_ok=True)
++    state = {"status": status, "at": "2026-11-21T10:00:00+00:00",
++             "command": "./mvnw verify", "kind": "maven", "tail": "BUILD SUCCESS"}
++    state.update(extra)
++    (repo / ".claude" / "last-build.json").write_text(json.dumps(state), encoding="utf-8")
++
++
++def edit(repo, rel, text, add=True):
++    p = repo / rel
++    p.write_text(text, encoding="utf-8")
++    if add:
++        git(["add", rel], repo)
++
++
++def gate(command, cwd):
++    return subprocess.run(
++        [sys.executable, str(HOOKS / "gate-advance.py")],
++        input=json.dumps({"tool_name": "Bash", "tool_input": {"command": command},
++                          "cwd": str(cwd)}),
++        capture_output=True, text=True)
++
++
++def capture(command, stdout, cwd):
++    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd),
++               "tool_response": {"stdout": stdout, "stderr": "", "interrupted": False,
++                                 "exitCode": 0}}
++    subprocess.run([sys.executable, str(HOOKS / "capture-build-result.py")],
++                   input=json.dumps(payload), text=True, capture_output=True, cwd=str(cwd))
++    return json.loads((cwd / ".claude" / "last-build.json").read_text(encoding="utf-8"))
++
++
++MVN_GREEN = (
++    "[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0\n"
++    "[INFO] BUILD SUCCESS\n"
++)
++
++with tempfile.TemporaryDirectory() as tmp:
++    tmp = Path(tmp).resolve()
++
++    print("\n# a. capture grava o filtro -Dtest= / -Dit.test= no last-build.json")
++    r = make_repo(tmp / "a")
++    st = capture('./mvnw -pl api -am verify -Dtest="OpenApiFechadoParaAnonimoE2ETest,Foo#bar"'
++                 " -Dit.test=BarIT -Dsurefire.failIfNoSpecifiedTests=false", MVN_GREEN, r)
++    check("a: SUCCESS", st.get("status") == "SUCCESS", json.dumps(st)[:300])
++    check("a: test_filter com os três padrões, como digitados",
++          st.get("test_filter") == ["OpenApiFechadoParaAnonimoE2ETest", "Foo#bar", "BarIT"],
++          json.dumps(st)[:300])
++    st = capture("./mvnw verify", MVN_GREEN, r)
++    check("a: build sem filtro não grava test_filter", "test_filter" not in st,
++          json.dumps(st)[:300])
++
++    print("\n# b. o caso do C1-17: -Dtest=A verde, commit muda código que B usa")
++    r = make_repo(tmp / "b")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, PROD, "package app; public class LeituraLote { int x; }")
++    res = gate('git commit -m "feat: leitura"', r)
++    check("b: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:400]}")
++    check("b: nomeia o teste que não rodou",
++          "ContratoDaLeituraPublicadoTest" in res.stderr, res.stderr[:600])
++    check("b: helper do diretório de teste não é cobrado",
++          "LeituraFixtures" not in res.stderr, res.stderr[:600])
++    check("b: diz qual arquivo do commit ele cobre", PROD in res.stderr, res.stderr[:600])
++
++    print("\n# c. o filtro inclui B (lista, curinga, Classe#metodo) -> liberado")
++    for i, flt in enumerate((["OpenApiFechadoParaAnonimoE2ETest", "ContratoDaLeituraPublicadoTest"],
++                             ["Contrato*"], ["ContratoDaLeituraPublicadoTest#deveX"],
++                             ["app/**/*Test"])):
++        r = make_repo(tmp / f"c{i}")
++        baseline(r, test_filter=flt)
++        edit(r, PROD, "package app; public class LeituraLote { int x; }")
++        res = gate('git commit -m "feat"', r)
++        check(f"c{i}: {flt} exit 0", res.returncode == 0,
++              f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# d. exclusão no filtro (!B) não cobre B")
++    r = make_repo(tmp / "d")
++    baseline(r, test_filter=["*Test", "!ContratoDaLeituraPublicadoTest"])
++    edit(r, PROD, "package app; public class LeituraLote { int x; }")
++    res = gate('git commit -m "feat"', r)
++    check("d: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# e. baseline verde sem filtro -> como hoje")
++    r = make_repo(tmp / "e")
++    baseline(r)
++    edit(r, PROD, "package app; public class LeituraLote { int x; }")
++    res = gate('git commit -m "feat"', r)
++    check("e: exit 0", res.returncode == 0, f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# f. arquivo de produção que nenhum teste nomeia -> liberado")
++    r = make_repo(tmp / "f")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, OTHER_PROD, "package app; public class Isolada { int x; }")
++    res = gate('git commit -m "feat"', r)
++    check("f: exit 0", res.returncode == 0, f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# g. commit muda um teste que o filtro não rodou")
++    r = make_repo(tmp / "g")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, CONTRATO, "package app; class ContratoDaLeituraPublicadoTest { int y; }")
++    res = gate('git commit -m "test"', r)
++    check("g: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
++    check("g: nomeia o teste", "ContratoDaLeituraPublicadoTest" in res.stderr, res.stderr[:400])
++
++    print("\n# h. git commit -am (lista de arquivos não inspecionável) -> usa o diff contra HEAD")
++    r = make_repo(tmp / "h")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, PROD, "package app; public class LeituraLote { int x; }", add=False)
++    res = gate('git commit -am "feat"', r)
++    check("h: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# i. git add + commit no mesmo comando")
++    r = make_repo(tmp / "i")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, PROD, "package app; public class LeituraLote { int x; }", add=False)
++    res = gate(f'git add {PROD} && git commit -m "feat"', r)
++    check("i: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# j. push não muda (o commit já passou pela trava)")
++    r = make_repo(tmp / "j")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    res = gate("git push origin main", r)
++    check("j: exit 0", res.returncode == 0, f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# k. a mensagem diz como sair: incluir o teste no filtro ou rodar sem filtro")
++    r = make_repo(tmp / "k")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, PROD, "package app; public class LeituraLote { int x; }")
++    res = gate('git commit -m "feat"', r)
++    check("k: sugere -Dtest com o teste que falta",
++          "-Dtest=OpenApiFechadoParaAnonimoE2ETest,ContratoDaLeituraPublicadoTest" in res.stderr,
++          res.stderr[:700])
++
++if FAILURES:
++    print(f"\n{len(FAILURES)} falha(s): {', '.join(FAILURES)}")
++    sys.exit(1)
++print("\nok")
+-- 
+2.56.0
+
+
+From e4197a5615e0b99b7c4733a163982beef435c982 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 21 Nov 2026 18:49:03 -0300
+Subject: [PATCH 2/6] gate-advance: a filtered Maven green does not release a
+ commit another test covers (gate-advance-exige-build-que-cobre-o-commit)
+
+capture-build-result records the -Dtest= / -Dit.test= patterns of a Maven build
+as test_filter in last-build.json (from the full command; the command field is
+cut at 200 chars). With a SUCCESS baseline that carries test_filter, a LOCAL
+git commit is refused when a JVM test the filter did not run is in the commit,
+or names (git grep -w) the class of a JVM production file in the commit. The
+message lists the tests and the -Dtest= that would cover them.
+
+Left out: pytest -k, go -run, jest -t, -pl scoping, sharing operations.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ BACKLOG.md                           |   2 +-
+ common/hooks/capture-build-result.py |  22 +++++
+ common/hooks/gate-advance.py         | 134 +++++++++++++++++++++++++++
+ 3 files changed, 157 insertions(+), 1 deletion(-)
+
+diff --git a/BACKLOG.md b/BACKLOG.md
+index a8110602..5b4463b6 100644
+--- a/BACKLOG.md
++++ b/BACKLOG.md
+@@ -5302,7 +5302,7 @@ O wrap-up que termina com merge e push avança o cursor até o último passo (ou
+ 
+ ## `gate-advance` aceita build verde de um teste só para liberar commit que deixa outro teste vermelho
+ 
+-**Status:** pendente · **Lar provável:** common (`common/hooks/gate-advance.py`, leitura do `last-build.json`) · **Origem:** feedback `fb-20261109-2`, 2026-11-09
++**Status:** feito em 2026-11-21 para Maven (`-Dtest=` / `-Dit.test=`): o `last-build.json` grava `test_filter` e o commit é recusado quando um teste JVM fora do filtro está no commit ou nomeia a classe de produção alterada (`tests/test_gate_advance_filtered_green.py`). Ficaram de fora `pytest -k`, `go -run`, jest `-t` e o escopo `-pl` · **Lar provável:** common (`common/hooks/gate-advance.py`, leitura do `last-build.json`) · **Origem:** feedback `fb-20261109-2`, 2026-11-09
+ 
+ ### Problema
+ 
+diff --git a/common/hooks/capture-build-result.py b/common/hooks/capture-build-result.py
+index 0037fbee..0040e598 100755
+--- a/common/hooks/capture-build-result.py
++++ b/common/hooks/capture-build-result.py
+@@ -541,6 +541,25 @@ EMPTY_FIX_HINT = (
+ UNITTEST_EMPTY_FIX_HINT = "fix the test label, or check that the app has tests"
+ 
+ 
++def maven_test_filter(command: str):
++    """The patterns of every `-Dtest=` / `-Dit.test=` in `command`, as typed
++    (comma-split, `!exclusion` and `Class#method` kept), or None without a filter.
++
++    Recorded in last-build.json as `test_filter`, from the FULL command (the
++    `command` field is cut at 200 chars): gate-advance reads it to refuse a commit
++    that a test outside the filter covers (fb-20261109-2)."""
++    try:
++        toks = shlex.split(command)
++    except ValueError:
++        toks = command.split()
++    out = []
++    for t in toks:
++        m = re.match(r"^-D(?:it\.)?test=(.*)$", t)
++        if m:
++            out += [x.strip() for x in m.group(1).split(",") if x.strip()]
++    return out or None
++
++
+ def has_test_filter(command: str, kind: str) -> bool:
+     rx = _TEST_FILTERS.get(kind)
+     return bool(rx and rx.search(command))
+@@ -799,6 +818,9 @@ def record(command, kind, status, text, tests_run, empty_reason,
+     }
+     if tests_run is not None:
+         new_state["tests_run"] = tests_run
++    test_filter = maven_test_filter(command) if kind == "maven" else None
++    if test_filter:
++        new_state["test_filter"] = test_filter
+     if empty_reason:
+         new_state["reason"] = empty_reason
+         if status == "EMPTY":
+diff --git a/common/hooks/gate-advance.py b/common/hooks/gate-advance.py
+index d4fdba24..acb2740b 100755
+--- a/common/hooks/gate-advance.py
++++ b/common/hooks/gate-advance.py
+@@ -51,6 +51,19 @@ What does NOT get gated:
+     keep the block, as do a production file, an unknown file list, STALE/EMPTY,
+     a compile failure and every SHARING operation (push / PR / deploy).
+ 
++A green that ran only some tests (fb-20261109-2, 2026-11-21): when the SUCCESS
++baseline carries `test_filter` (capture-build-result records the Maven
++`-Dtest=` / `-Dit.test=` patterns), a LOCAL `git commit` is BLOCKED if a JVM
++test the filter did not run covers the commit: a test file in the commit, or a
++test that names (whole word, `git grep -w`) the class of a JVM production file
++in the commit. Seen on C1-17: `-Dtest=OpenApiFechadoParaAnonimoE2ETest` went
++green and released a commit with `ContratoDaLeituraPublicadoTest` red. Only
++surefire/failsafe default names count as tests (Test*, *Test, *Tests,
++*TestCase, *IT); helpers under the test tree do not. Left out: pytest -k,
++go -run, jest -t, `-pl` scoping and SHARING operations (the commit already
++went through this check). Unknown file lists (-a, --amend) fall back to the
++diff against HEAD; any error in the check allows (as a SUCCESS did before).
++
+ Which repo is judged: the one that RECEIVES the commit/push, not the one the
+ session runs in. `cd X && git commit` / `git -C X push` read `.claude/no-build`,
+ `last-build.json` and the build manifest at X's repo root. Seen 2026-10-10: a
+@@ -477,6 +490,95 @@ def commit_files(command: str, repo_dir: str, session_cwd=None):
+         return None
+ 
+ 
++# ─── Filtered green (fb-20261109-2) ─────────────────────────────────────
++# A SUCCESS from `-Dtest=A` says A passed, nothing about B. capture-build-result
++# records the Maven filter as `test_filter`; a LOCAL commit is refused when a test
++# the filter did not run covers it: a JVM test file in the commit, or a JVM test
++# that names (whole word) the class of a JVM production file in the commit.
++JVM_EXT = (".java", ".kt", ".scala", ".groovy")
++# surefire/failsafe default includes: Test*, *Test, *Tests, *TestCase, *IT
++RUNNABLE_TEST = re.compile(r"^(?:Test\w*|\w*(?:Test|Tests|TestCase|IT))$")
++
++
++def _jvm_name(path: str):
++    base = path.replace("\\", "/").rsplit("/", 1)[-1]
++    for ext in JVM_EXT:
++        if base.endswith(ext):
++            return base[: -len(ext)]
++    return None
++
++
++def is_runnable_test(path: str) -> bool:
++    name = _jvm_name(path)
++    return bool(name and is_test_path(path) and RUNNABLE_TEST.match(name))
++
++
++def _pattern_matches(pattern: str, path: str) -> bool:
++    import fnmatch
++    p = pattern.split("#", 1)[0].strip()
++    for ext in JVM_EXT + (".class",):
++        if p.endswith(ext):
++            p = p[: -len(ext)]
++    if not p:
++        return False
++    name = _jvm_name(path) or ""
++    if "/" not in p and "." not in p:
++        return fnmatch.fnmatchcase(name, p)
++    p = p.replace(".", "/").replace("**/", "*").replace("**", "*")
++    noext = os.path.splitext(path)[0]
++    return fnmatch.fnmatchcase(noext, p) or fnmatch.fnmatchcase(noext, "*/" + p)
++
++
++def filter_runs(test_filter: list, path: str) -> bool:
++    """Would surefire/failsafe run the test at `path` under `test_filter`?"""
++    includes = [p for p in test_filter if not p.startswith("!")]
++    excludes = [p[1:] for p in test_filter if p.startswith("!")]
++    if any(_pattern_matches(p, path) for p in excludes):
++        return False
++    return not includes or any(_pattern_matches(p, path) for p in includes)
++
++
++def _changed_files_fallback(repo_dir: str) -> list:
++    """Over-inclusive file list when the commit's own list is unknowable (-a, --amend)."""
++    files = set(_git_lines(repo_dir, ["diff", "--cached", "--no-renames", "--name-only"]))
++    try:
++        files |= set(_git_lines(repo_dir, ["diff", "HEAD", "--no-renames", "--name-only"]))
++    except RuntimeError:
++        pass  # no HEAD yet
++    return sorted(files)
++
++
++def filtered_green_gaps(command: str, repo_dir: str, session_cwd, test_filter: list):
++    """[(test, commit file it covers)] the filtered green did not run."""
++    files = commit_files(command, repo_dir, session_cwd)
++    if not files:
++        files = _changed_files_fallback(repo_dir)
++        if "--amend" in command:
++            files = sorted(set(files) | set(_git_lines(
++                repo_dir, ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"])))
++    gaps, seen = [], set()
++    for f in files:
++        if is_runnable_test(f) and not filter_runs(test_filter, f) and f not in seen:
++            seen.add(f)
++            gaps.append((f, f))
++    for f in files:
++        name = _jvm_name(f)
++        if not name or is_test_path(f):
++            continue
++        r = subprocess.run(
++            ["git", "-C", repo_dir, "grep", "-l", "-w", "-F", "--untracked", "-e", name,
++             "--"] + [f"*{e}" for e in JVM_EXT],
++            capture_output=True, text=True, timeout=15)
++        if r.returncode not in (0, 1):
++            raise RuntimeError(r.stderr.strip())
++        for t in r.stdout.splitlines():
++            if t and t != f and is_runnable_test(t) and not filter_runs(test_filter, t) \
++                    and t not in seen:
++                seen.add(t)
++                gaps.append((t, f))
++    return gaps
++
++
+ def main():
+     raw = sys.stdin.read()
+     try:
+@@ -598,6 +700,38 @@ def main():
+     status = state.get("status", "UNKNOWN")
+     extra_note = ""
+     if status == "SUCCESS":
++        test_filter = state.get("test_filter")
++        if tier == "local" and isinstance(test_filter, list) and test_filter:
++            try:
++                gaps = filtered_green_gaps(command, str(cwd), session_cwd, test_filter)
++            except Exception as e:
++                print(f"[gate-advance] could not check the filtered green ({e}); allowing",
++                      file=sys.stderr)
++                gaps = []
++            if gaps:
++                shown = "\n".join(
++                    f"    {_jvm_name(t)} ({t})" + ("" if t == f else f" covers {f}")
++                    for t, f in gaps[:5]) + ("\n    ..." if len(gaps) > 5 else "")
++                missing = []
++                for t, _f in gaps:
++                    n = _jvm_name(t)
++                    if n not in missing:
++                        missing.append(n)
++                wider = ",".join([p for p in test_filter] + missing)
++                print(
++                    "[gate-advance] BLOCKED: the green baseline ran only the tests of "
++                    f"`-Dtest={','.join(test_filter)}`, and this commit is covered by "
++                    f"tests that filter did not run:\n{shown}\n"
++                    f"  Command: {command[:200]}\n"
++                    f"  Suggestion: re-run with those tests in the filter "
++                    f"(-Dtest={wider}), or without the filter, then retry. A green of "
++                    f"one test says nothing about the others.\n"
++                    f"  State file: {state_path}",
++                    file=sys.stderr,
++                )
++                T.emit("gate_block", cwd=str(cwd), tier=tier, reason="filtered-green",
++                       tests=len(gaps))
++                sys.exit(2)
+         sys.exit(0)
+ 
+     age = baseline_age_days(state)
+-- 
+2.56.0
+
+
+From eb978e7f969b7151229472724207a209ede6aec0 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 21 Nov 2026 18:53:41 -0300
+Subject: [PATCH 3/6] tests + backlog: push with a dirty tree, partial class
+ name, --amend and an internal error are guarded; the non-Maven filters and
+ -pl become their own backlog item
+ (gate-advance-exige-build-que-cobre-o-commit)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ BACKLOG.md                                | 16 ++++++++++++-
+ tests/test_gate_advance_filtered_green.py | 28 ++++++++++++++++++++++-
+ 2 files changed, 42 insertions(+), 2 deletions(-)
+
+diff --git a/BACKLOG.md b/BACKLOG.md
+index 5b4463b6..c0796688 100644
+--- a/BACKLOG.md
++++ b/BACKLOG.md
+@@ -5302,7 +5302,7 @@ O wrap-up que termina com merge e push avança o cursor até o último passo (ou
+ 
+ ## `gate-advance` aceita build verde de um teste só para liberar commit que deixa outro teste vermelho
+ 
+-**Status:** feito em 2026-11-21 para Maven (`-Dtest=` / `-Dit.test=`): o `last-build.json` grava `test_filter` e o commit é recusado quando um teste JVM fora do filtro está no commit ou nomeia a classe de produção alterada (`tests/test_gate_advance_filtered_green.py`). Ficaram de fora `pytest -k`, `go -run`, jest `-t` e o escopo `-pl` · **Lar provável:** common (`common/hooks/gate-advance.py`, leitura do `last-build.json`) · **Origem:** feedback `fb-20261109-2`, 2026-11-09
++**Status:** feito em 2026-11-21 para Maven (`-Dtest=` / `-Dit.test=`): o `last-build.json` grava `test_filter` e o commit é recusado quando um teste JVM fora do filtro está no commit ou nomeia a classe de produção alterada (`tests/test_gate_advance_filtered_green.py`). O resto (`pytest -k`, `go -run`, jest `-t` e o escopo `-pl`) virou o item seguinte deste arquivo · **Lar provável:** common (`common/hooks/gate-advance.py`, leitura do `last-build.json`) · **Origem:** feedback `fb-20261109-2`, 2026-11-09
+ 
+ ### Problema
+ 
+@@ -5320,6 +5320,20 @@ Gravar no `last-build.json` o filtro do build (`-Dtest=`, `-pl`, `-k`) e o gate
+ 
+ ---
+ 
++## `gate-advance` aceita verde de `pytest -k`, `go -run`, jest `-t` ou `-pl` para liberar commit fora desse escopo
++
++**Status:** pendente · **Lar provável:** common (`common/hooks/gate-advance.py`, `capture-build-result.py`) · **Origem:** resto do item acima (fb-20261109-2), separado em 2026-11-21
++
++### Problema
++
++O item acima fechou só o filtro Maven `-Dtest=` / `-Dit.test=`, que foi o do incidente C1-17. Os outros filtros de teste e o escopo de módulo continuam liberando commit com o verde de uma parte: `pytest -k`, `go test -run` e jest `-t` escolhem testes por nome de função ou título, não por arquivo, e `./mvnw -pl X verify` verde libera commit que altera o módulo Y.
++
++### Esboço
++
++Para `-pl`: gravar os módulos do build e recusar commit com arquivo fora deles (e fora do `-am`). Para `-k`/`-run`/`-t`: decidir antes se vale casar nome de teste com o código alterado ou se basta exigir build sem filtro. Teste que falta: `./mvnw -pl a verify` verde e commit que altera `b/src/main` é recusado.
++
++---
++
+ ## `cepa-plan status` diz que o item está pronto e a pergunta sobre o desbloqueio revela pendências que nunca apareceram
+ 
+ **Status:** pendente · **Lar provável:** common (`common/bin/cepa-plan status`, `queue.yaml`; `/common:epic` e `/common:spec`) · **Origem:** feedback `fb-20261110-1`, 2026-11-10
+diff --git a/tests/test_gate_advance_filtered_green.py b/tests/test_gate_advance_filtered_green.py
+index fc6f6b3f..4af9e6b1 100644
+--- a/tests/test_gate_advance_filtered_green.py
++++ b/tests/test_gate_advance_filtered_green.py
+@@ -196,12 +196,38 @@ with tempfile.TemporaryDirectory() as tmp:
+     res = gate(f'git add {PROD} && git commit -m "feat"', r)
+     check("i: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
+ 
+-    print("\n# j. push não muda (o commit já passou pela trava)")
++    print("\n# j. push não muda (o commit já passou pela trava), mesmo com árvore suja")
+     r = make_repo(tmp / "j")
+     baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, PROD, "package app; public class LeituraLote { int x; }", add=False)
+     res = gate("git push origin main", r)
+     check("j: exit 0", res.returncode == 0, f"exit={res.returncode} {res.stderr[:300]}")
+ 
++    print("\n# l. nome de classe contido em outro (Leitura x LeituraLote) não casa")
++    r = make_repo(tmp / "l")
++    edit(r, "src/main/java/app/Leitura.java", "package app; public class Leitura { }")
++    git(["commit", "-qm", "leitura"], r)
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, "src/main/java/app/Leitura.java", "package app; public class Leitura { int x; }")
++    res = gate('git commit -m "feat"', r)
++    check("l: exit 0", res.returncode == 0, f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# m. --amend carrega os arquivos do commit anterior")
++    r = make_repo(tmp / "m")
++    edit(r, PROD, "package app; public class LeituraLote { int x; }")
++    git(["commit", "-qm", "feat"], r)
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    res = gate('git commit --amend -m "feat"', r)
++    check("m: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
++
++    print("\n# n. erro dentro da checagem libera, com aviso (como um verde fazia antes)")
++    r = make_repo(tmp / "n")
++    baseline(r, test_filter=[123])
++    edit(r, PROD, "package app; public class LeituraLote { int x; }")
++    res = gate('git commit -m "feat"', r)
++    check("n: exit 0", res.returncode == 0, f"exit={res.returncode} {res.stderr[:300]}")
++    check("n: avisa que não conseguiu checar", "could not check" in res.stderr, res.stderr[:300])
++
+     print("\n# k. a mensagem diz como sair: incluir o teste no filtro ou rodar sem filtro")
+     r = make_repo(tmp / "k")
+     baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
+-- 
+2.56.0
+
+
+From 4dc4df23e041fbf135ca22aa18399f35f473cd53 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 21 Nov 2026 18:56:51 -0300
+Subject: [PATCH 4/6] gate-advance: a changed test helper also demands the
+ tests that name it; an untracked test counts
+ (gate-advance-exige-build-que-cobre-o-commit)
+
+The second loop skipped every file under the test tree, so changing a fixture
+class used by ContratoDaLeituraPublicadoTest released the commit on a filtered
+green that did not run it. Now only runnable tests are skipped there (they
+cover themselves in the first loop). New cases o (helper) and p (test not yet
+added to git, found by git grep --untracked).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/hooks/gate-advance.py              |  8 ++++----
+ tests/test_gate_advance_filtered_green.py | 21 ++++++++++++++++++++-
+ 2 files changed, 24 insertions(+), 5 deletions(-)
+
+diff --git a/common/hooks/gate-advance.py b/common/hooks/gate-advance.py
+index acb2740b..851694f3 100755
+--- a/common/hooks/gate-advance.py
++++ b/common/hooks/gate-advance.py
+@@ -55,8 +55,8 @@ A green that ran only some tests (fb-20261109-2, 2026-11-21): when the SUCCESS
+ baseline carries `test_filter` (capture-build-result records the Maven
+ `-Dtest=` / `-Dit.test=` patterns), a LOCAL `git commit` is BLOCKED if a JVM
+ test the filter did not run covers the commit: a test file in the commit, or a
+-test that names (whole word, `git grep -w`) the class of a JVM production file
+-in the commit. Seen on C1-17: `-Dtest=OpenApiFechadoParaAnonimoE2ETest` went
++test that names (whole word, `git grep -w`) the class of any other JVM file
++in the commit (production code or a helper under the test tree). Seen on C1-17: `-Dtest=OpenApiFechadoParaAnonimoE2ETest` went
+ green and released a commit with `ContratoDaLeituraPublicadoTest` red. Only
+ surefire/failsafe default names count as tests (Test*, *Test, *Tests,
+ *TestCase, *IT); helpers under the test tree do not. Left out: pytest -k,
+@@ -563,8 +563,8 @@ def filtered_green_gaps(command: str, repo_dir: str, session_cwd, test_filter: l
+             gaps.append((f, f))
+     for f in files:
+         name = _jvm_name(f)
+-        if not name or is_test_path(f):
+-            continue
++        if not name or is_runnable_test(f):
++            continue  # a runnable test covers itself (first loop); a helper is code
+         r = subprocess.run(
+             ["git", "-C", repo_dir, "grep", "-l", "-w", "-F", "--untracked", "-e", name,
+              "--"] + [f"*{e}" for e in JVM_EXT],
+diff --git a/tests/test_gate_advance_filtered_green.py b/tests/test_gate_advance_filtered_green.py
+index 4af9e6b1..8cc4baa5 100644
+--- a/tests/test_gate_advance_filtered_green.py
++++ b/tests/test_gate_advance_filtered_green.py
+@@ -65,7 +65,7 @@ def make_repo(path):
+         PROD: "package app; public class LeituraLote { }",
+         OTHER_PROD: "package app; public class Isolada { }",
+         E2E: "package app; class OpenApiFechadoParaAnonimoE2ETest { void t() { } }",
+-        CONTRATO: "package app; class ContratoDaLeituraPublicadoTest { LeituraLote l; }",
++        CONTRATO: "package app; class ContratoDaLeituraPublicadoTest { LeituraLote l; LeituraFixtures f; }",
+         # a helper under the test tree is not a test surefire runs
+         HELPER: "package app; class LeituraFixtures { LeituraLote l; }",
+     }
+@@ -237,6 +237,25 @@ with tempfile.TemporaryDirectory() as tmp:
+           "-Dtest=OpenApiFechadoParaAnonimoE2ETest,ContratoDaLeituraPublicadoTest" in res.stderr,
+           res.stderr[:700])
+ 
++    print("\n# o. helper do diretório de teste alterado cobra os testes que o usam")
++    r = make_repo(tmp / "o")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest"])
++    edit(r, HELPER, "package app; class LeituraFixtures { LeituraLote l; int y; }")
++    res = gate('git commit -m "test: fixtures"', r)
++    check("o: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
++    check("o: nomeia o teste que usa o helper",
++          "ContratoDaLeituraPublicadoTest" in res.stderr, res.stderr[:400])
++
++    print("\n# p. teste novo, ainda fora do git, que usa a classe alterada também conta")
++    r = make_repo(tmp / "p")
++    baseline(r, test_filter=["OpenApiFechadoParaAnonimoE2ETest", "ContratoDaLeituraPublicadoTest"])
++    (r / "src/test/java/app/LeituraNovaTest.java").write_text(
++        "package app; class LeituraNovaTest { LeituraLote l; }", encoding="utf-8")
++    edit(r, PROD, "package app; public class LeituraLote { int x; }")
++    res = gate('git commit -m "feat"', r)
++    check("p: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
++    check("p: nomeia o teste fora do git", "LeituraNovaTest" in res.stderr, res.stderr[:400])
++
+ if FAILURES:
+     print(f"\n{len(FAILURES)} falha(s): {', '.join(FAILURES)}")
+     sys.exit(1)
+-- 
+2.56.0
+
+
+From cf589612dff8a8ebe5c4344b7a0494c6ad2ab310 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 21 Nov 2026 19:00:44 -0300
+Subject: [PATCH 5/6] tests: a changed runnable test in the filter does not
+ demand tests that only cite its name
+ (gate-advance-exige-build-que-cobre-o-commit)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_gate_advance_filtered_green.py | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/tests/test_gate_advance_filtered_green.py b/tests/test_gate_advance_filtered_green.py
+index 8cc4baa5..ee023564 100644
+--- a/tests/test_gate_advance_filtered_green.py
++++ b/tests/test_gate_advance_filtered_green.py
+@@ -256,6 +256,16 @@ with tempfile.TemporaryDirectory() as tmp:
+     check("p: exit 2", res.returncode == 2, f"exit={res.returncode} {res.stderr[:300]}")
+     check("p: nomeia o teste fora do git", "LeituraNovaTest" in res.stderr, res.stderr[:400])
+ 
++    print("\n# q. teste alterado que está no filtro não cobra quem só cita o nome dele")
++    r = make_repo(tmp / "q")
++    edit(r, "src/test/java/app/IndiceTest.java",
++         "package app; class IndiceTest { /* ver ContratoDaLeituraPublicadoTest */ }")
++    git(["commit", "-qm", "indice"], r)
++    baseline(r, test_filter=["ContratoDaLeituraPublicadoTest"])
++    edit(r, CONTRATO, "package app; class ContratoDaLeituraPublicadoTest { int z; }")
++    res = gate('git commit -m "test"', r)
++    check("q: exit 0", res.returncode == 0, f"exit={res.returncode} {res.stderr[:300]}")
++
+ if FAILURES:
+     print(f"\n{len(FAILURES)} falha(s): {', '.join(FAILURES)}")
+     sys.exit(1)
+-- 
+2.56.0
+
+
+From bb5cb0b7d3199c0a69fc73e5bf9f2327364fcd0d Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sat, 21 Nov 2026 19:02:25 -0300
+Subject: [PATCH 6/6] proof + acceptance:
+ gate-advance-exige-build-que-cobre-o-commit (NEEDS-HUMAN at cf58961, red at
+ base, green at head, every real perturbation killed, only L2 coverage
+ unmeasured; acceptance INCOMPLETE until the owner accepts splitting the
+ non-Maven filters and -pl into their own item)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...dvance-exige-build-que-cobre-o-commit.yaml | 44 +++++++++++++++++++
+ ...dvance-exige-build-que-cobre-o-commit.yaml | 37 ++++++++++++++++
+ 2 files changed, 81 insertions(+)
+ create mode 100644 .claude/acceptance/gate-advance-exige-build-que-cobre-o-commit.yaml
+ create mode 100644 docs/proof/gate-advance-exige-build-que-cobre-o-commit.yaml
+
+diff --git a/.claude/acceptance/gate-advance-exige-build-que-cobre-o-commit.yaml b/.claude/acceptance/gate-advance-exige-build-que-cobre-o-commit.yaml
+new file mode 100644
+index 00000000..9635af85
+--- /dev/null
++++ b/.claude/acceptance/gate-advance-exige-build-que-cobre-o-commit.yaml
+@@ -0,0 +1,44 @@
++key: gate-advance-exige-build-que-cobre-o-commit
++status: incomplete
++diff_range: 8c1cb0a..eb978e7
++note: >
++  O cartão não tem critérios numerados; derivados da fala do dono (fb-20261109-2)
++  e do esboço do BACKLOG. Verde de -Dtest=A não pode liberar commit coberto por B.
++criteria:
++  - id: AC1
++    criterion: "build verde com -Dtest=A e commit que altera o código coberto por B é recusado (teste nomeado no BACKLOG)"
++    altitude: cli
++    surface: >
++      common/hooks/gate-advance.py invocado como subprocesso com payload JSON
++      de PreToolUse (git commit) sobre repo git real e last-build.json com test_filter.
++    test: tests/test_gate_advance_filtered_green.py (blocos b, c, d, e, f, g, h, i, j, k)
++    layer: cli/subprocess
++    evidence: verified
++    run: "python3 tests/test_gate_advance_filtered_green.py -> todos 'ok' (b: exit 2 e nomeia o teste que não rodou; c: filtro com B libera; d: !B recusa; e: sem filtro libera) -> 'ok'; python3 tests/test_gate_advance_red_test_commit.py -> 'todos os casos verdes'"
++    status: complete
++  - id: AC2
++    criterion: "o filtro do build fica gravado no last-build.json"
++    altitude: cli
++    surface: common/hooks/capture-build-result.py invocado como subprocesso (PostToolUse) gravando test_filter.
++    test: tests/test_gate_advance_filtered_green.py (bloco a)
++    layer: cli/subprocess
++    evidence: verified
++    run: "python3 tests/test_gate_advance_filtered_green.py -> 'ok a: SUCCESS', 'ok a: test_filter com os três padrões, como digitados', 'ok a: build sem filtro não grava test_filter'; python3 -m pytest -q tests/test_capture_build_result_classify.py -> 34 passed"
++    status: complete
++  - id: AC3
++    criterion: "o gate exige que o build cubra os arquivos alterados (fala do dono, geral; esboço original cita -Dtest=, -pl, -k)"
++    altitude: cli
++    surface: gate-advance.py para pytest -k, go -run, jest -t e escopo -pl.
++    test: nenhum (o item separado "gate-advance aceita verde de pytest -k, go -run, jest -t ou -pl..." está pendente no BACKLOG, com teste que falta nomeado)
++    layer: ausente
++    evidence: missing
++    status: incomplete
++    gap: >
++      O recorte foi separado em outro item do BACKLOG (confirmado em BACKLOG.md,
++      status pendente) e o incidente C1-17 e o teste nomeado eram -Dtest, o que
++      sustenta a divisão. Mas quem separou foi o implementador/coordenador ao
++      reescrever a seção do próprio cartão; a fala do dono é geral e nenhum
++      critério do cartão aceita cenário bloqueado com bug vinculado. Pela regra
++      do adiamento nomeado, continua incomplete: aceitar a divisão é decisão do
++      dono. Se o dono aceitar, AC3 passa a pertencer ao item separado e este
++      fecha como complete sem mudança de código.
+diff --git a/docs/proof/gate-advance-exige-build-que-cobre-o-commit.yaml b/docs/proof/gate-advance-exige-build-que-cobre-o-commit.yaml
+new file mode 100644
+index 00000000..6e754892
+--- /dev/null
++++ b/docs/proof/gate-advance-exige-build-que-cobre-o-commit.yaml
+@@ -0,0 +1,37 @@
++schema_version: 2
++card: gate-advance-exige-build-que-cobre-o-commit
++verdict: needs-human
++reviewed_at: 2026-11-21T20:40:00-03:00
++base_commit: 8c1cb0a
++head_commit: cf58961
++issue_type: Bug
++scope:
++  changed_classes:
++    - { class: "common/hooks/capture-build-result.py", module: hooks, external_observable: true, substituted_by_double: null }
++    - { class: "common/hooks/gate-advance.py", module: hooks, external_observable: true, substituted_by_double: null }
++  base_commit_resolved: true
++  note: "Python hooks, no Maven. The covering test runs both hooks as subprocesses with a JSON payload (the real surface); no double stands in for the changed code. Behavior code is unchanged between 4dc4df2 and cf58961; cf58961 adds case q only."
++levels:
++  l3_load_bearing:
++    technique: perturbation
++    pit:
++      status: n/a
++      results: []
++    perturbation:
++      status: pass
++      results:
++        - "Round 4 (cf58961, throwaway worktree /tmp/proof-gate4, removed): head test run -> 'ok', zero FAIL. P10b (second-loop skip reduced to `if not name:`) -> KILLED, FAIL q (exit 0 expected, got 2). Re-confirmed killed: P10' (skip back to is_test_path) -> FAIL o; P5 (--untracked dropped) -> FAIL p."
++        - "Round 3 (4dc4df2, same behavior code): 19 of 21 perturbations killed: P5, P10', P4, P6, P17, P20, P21, P1, P11, P18, P7, P8, P2, P3, P14, P15, P16, P12, P13. Across rounds all real behavior perturbations are killed."
++        - "Remaining survivors are argued equivalent, not killed: P9 `t != f` dropped (a helper is not runnable and a runnable test is skipped by the loop, so t == f cannot reach the gap list); P19 isinstance/list guard dropped (None falls into the except and allows, same outcome); P22 kind=='maven' guard dropped (only maven commands carry -Dtest). P19 and P22 were not re-run at cf58961."
++  l2_coverage:
++    status: assumed
++    uncovered_lines: []
++    run: "no coverage tool wired for the Python hooks; not measured"
++  l4_adversarial_input:
++    status: skipped
++    reason: "not run: the hook parses a free-text git command from the agent; adversarial command shapes were not fuzzed"
++    findings: []
++  bugfix_regression_red_at_base:
++    status: pass
++    run: "hooks reverted to 8c1cb0a with the cf58961 test: python3 tests/test_gate_advance_filtered_green.py -> FAIL a, b(x3), d, g(x2), h, i, k, m, n, o(x2), p(x2); at cf58961 -> 'ok'. Neighbors at cf58961: test_gate_advance_red_test_commit.py 'todos os casos verdes', test_gate_advance_target_repo.py 'todos os casos verdes', pytest tests/test_capture_build_result_classify.py -> 34 passed"
++routing_reason: "Regression red at base and green at head; every real perturbation is killed. Nothing left to bounce, but two levels cannot be measured here: line coverage (no tool for the Python hooks) and adversarial command shapes (not fuzzed). NEEDS-HUMAN. Suggested decision for the human: accept the contract test as sufficient evidence for L2 and L4 on this card."
+-- 
+2.56.0
+

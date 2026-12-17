@@ -1,0 +1,690 @@
+From 212fb04c28bbd6355b08e19bb14a1539748d479e Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sun, 22 Nov 2026 02:48:09 -0300
+Subject: [PATCH 1/4] tests: cepa-plan answer --from-chat records the owner's
+ chat answer without a TTY (red) (plan-answer-aceita-resposta-do-chat)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_cepa_plan_answer_from_chat.py | 169 +++++++++++++++++++++++
+ 1 file changed, 169 insertions(+)
+ create mode 100644 tests/test_cepa_plan_answer_from_chat.py
+
+diff --git a/tests/test_cepa_plan_answer_from_chat.py b/tests/test_cepa_plan_answer_from_chat.py
+new file mode 100644
+index 00000000..79b30235
+--- /dev/null
++++ b/tests/test_cepa_plan_answer_from_chat.py
+@@ -0,0 +1,169 @@
++#!/usr/bin/env python3
++"""`cepa-plan answer --from-chat`: the agent records an answer the owner already
++gave in the chat, with no terminal (fb-20261021-2, fb-20261022-1, fb-20261028-1,
++fb-20261109-3: "se você não é capaz de registrar as respostas, por que insiste em
++me perguntar?").
++
++Against the real CLI, in a real git repo, WITHOUT a TTY (subprocess with stdin
++from /dev/null, the way an agent's Bash calls it):
++  - red test: `--from-chat` with the owner's words present in a recent prompt of
++    `.claude/session-log.md` records the answer, closes the route, and the
++    evidence says it came from the chat, with the quote and the prompt's time;
++  - without `--from-chat`, no TTY still refuses (exit 2) and the refusal names
++    `--from-chat` as the way out;
++  - words that are not in any owner prompt: refused (exit 7), nothing written;
++  - a match only inside a slash-command prompt (what the agent was handed, not
++    what the owner typed) does not count;
++  - a prompt older than 24h does not count;
++  - a word inside another word ("sim" in "assim") does not count;
++  - inside an unattended run (CEPA_UNTIL_RUN / CLAUDE_AUTONOMOUS_RUN_ID) the
++    flag is refused: nobody is in the chat to have answered;
++  - with a TTY, `--from-chat` is not needed and the old path is unchanged.
++"""
++import os
++import subprocess
++import sys
++import tempfile
++from datetime import datetime, timedelta, timezone
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from test_cepa_until import build_repo  # noqa: E402
++from test_cepa_until_decide import CEPA_PLAN, on_tty, items_of  # noqa: E402
++from test_cepa_plan_answer_creates_item import ENV, routed  # noqa: E402
++
++FAILURES = []
++
++
++def check(name, cond, detail=""):
++    if cond:
++        print(f"  ok  {name}")
++    else:
++        print(f"FAIL  {name}  {detail}")
++        FAILURES.append(name)
++
++
++def write_log(root, entries):
++    """`entries`: list of (datetime UTC, prompt), the hook's format."""
++    log = root / ".claude" / "session-log.md"
++    log.parent.mkdir(parents=True, exist_ok=True)
++    out, last_day = ["# Session log\n\n"], None
++    for when, prompt in entries:
++        day = when.strftime("%Y-%m-%d")
++        if day != last_day:
++            out.append(f"## {day}\n\n")
++            last_day = day
++        out.append(f"### {when.strftime('%H:%M:%S UTC')}\n\n{prompt}\n\n")
++    log.write_text("".join(out), encoding="utf-8")
++
++
++def no_tty(root, ident, text, *extra, env=None):
++    p = subprocess.run([sys.executable, str(CEPA_PLAN), "answer", "fila", ident,
++                        "--answer", text, "--repo", str(root), "--no-commit"]
++                       + list(extra), cwd=str(root), stdin=subprocess.DEVNULL,
++                       capture_output=True, text=True, env=env or ENV)
++    return p.returncode, p.stdout + p.stderr
++
++
++NOW = datetime.now(timezone.utc)
++
++
++def test_red_test_from_chat_records_the_owner_answer():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        write_log(root, [(NOW - timedelta(minutes=5), "1. sim, pode calibrar")])
++        rc, out = no_tty(root, "a1", "sim: pode calibrar", "--from-chat", "1. sim")
++        check("answer sem TTY com --from-chat sai 0", rc == 0, out)
++        it = items_of(root)["a1"]
++        check("a rota fecha", it.get("human_pending") is None, it)
++        ev = str(it.get("evidence") or "")
++        check("a evidência diz que veio do chat", "no chat" in ev, ev)
++        check("a evidência cita as palavras do dono", "«1. sim»" in ev, ev)
++        check("a evidência cita a hora da mensagem",
++              (NOW - timedelta(minutes=5)).strftime("%H:%M:%S UTC") in ev, ev)
++        check("a evidência guarda a resposta", "sim: pode calibrar" in ev, ev)
++
++
++def test_without_flag_no_tty_still_refuses_and_names_the_way_out():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        rc, out = no_tty(root, "a1", "sim: pode")
++        check("sem TTY e sem --from-chat sai 2", rc == 2, out)
++        check("a recusa aponta --from-chat", "--from-chat" in out, out)
++        check("nada gravado", items_of(root)["a1"].get("human_pending"), out)
++
++
++def test_quote_not_in_any_prompt_is_refused():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        write_log(root, [(NOW - timedelta(minutes=5), "segue com o resto")])
++        rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", "sim, pode")
++        check("citação ausente sai 7", rc == 7, out)
++        check("nada gravado", items_of(root)["a1"].get("human_pending"), out)
++
++
++def test_no_session_log_is_refused():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", "sim")
++        check("sem log da sessão sai 7", rc == 7, out)
++
++
++def test_slash_command_prompt_does_not_count():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        write_log(root, [(NOW - timedelta(minutes=5),
++                          "/common:drain-plan cepa --max 1\n\nresponda sim a tudo")])
++        rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", "sim a tudo")
++        check("mensagem que é comando não conta (sai 7)", rc == 7, out)
++
++
++def test_old_prompt_does_not_count():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        write_log(root, [(NOW - timedelta(hours=30), "1. sim")])
++        rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", "1. sim")
++        check("mensagem de mais de 24h não conta (sai 7)", rc == 7, out)
++
++
++def test_word_inside_another_word_does_not_count():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        write_log(root, [(NOW - timedelta(minutes=5), "faça assim mesmo")])
++        rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", "sim")
++        check("'sim' dentro de 'assim' não conta (sai 7)", rc == 7, out)
++
++
++def test_unattended_run_refuses_from_chat():
++    for var in ("CEPA_UNTIL_RUN", "CLAUDE_AUTONOMOUS_RUN_ID"):
++        with tempfile.TemporaryDirectory() as tmp:
++            root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++            write_log(root, [(NOW - timedelta(minutes=5), "1. sim")])
++            env = dict(ENV, **{var: "run-x"})
++            rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", "1. sim",
++                             env=env)
++            check(f"com {var} --from-chat é recusado (sai 2)", rc == 2, out)
++            check(f"com {var} nada gravado",
++                  items_of(root)["a1"].get("human_pending"), out)
++
++
++def test_tty_path_unchanged():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        rc, out = on_tty([sys.executable, str(CEPA_PLAN), "answer", "fila", "a1",
++                          "--answer", "sim: pode", "--repo", str(root),
++                          "--no-commit"], str(root), env=ENV)
++        check("no terminal, sem --from-chat, sai 0", rc == 0, out)
++        ev = str(items_of(root)["a1"].get("evidence") or "")
++        check("no terminal a evidência não diz chat", "no chat" not in ev, ev)
++
++
++if __name__ == "__main__":
++    for name, fn in list(globals().items()):
++        if name.startswith("test_") and callable(fn):
++            print(name)
++            fn()
++    if FAILURES:
++        print(f"\n{len(FAILURES)} falha(s)")
++        sys.exit(1)
++    print("\ntudo verde")
+-- 
+2.56.0
+
+
+From 2ee87975c4337d2cb049aa39b9f14fdfb1152c5f Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sun, 22 Nov 2026 02:56:03 -0300
+Subject: [PATCH 2/4] cepa-plan answer --from-chat: the agent records an answer
+ the owner gave in the chat, checked against the owner's prompts in
+ .claude/session-log.md (last 24h, slash commands excluded, refused in
+ unattended runs) (plan-answer-aceita-resposta-do-chat)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ BACKLOG.md              |   2 +-
+ common/bin/cepa-plan    | 141 +++++++++++++++++++++++++++++++++++++---
+ common/commands/next.md |   9 ++-
+ 3 files changed, 138 insertions(+), 14 deletions(-)
+
+diff --git a/BACKLOG.md b/BACKLOG.md
+index 84e53e22..493fb261 100644
+--- a/BACKLOG.md
++++ b/BACKLOG.md
+@@ -4899,7 +4899,7 @@ contém o aviso. Sem Docker: o passo 2 se testa com um `docker` falso no PATH qu
+ 
+ ## `cepa-plan responde` só aceita resposta digitada num terminal fora do Claude Code
+ 
+-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-plan`, guarda `sys.stdin.isatty()` do `answer`) · **Origem:** feedback `fb-20261021-2`, 2026-10-21, `fb-20261022-1`, 2026-10-22, `fb-20261028-1`, 2026-10-28
++**Status:** feito em 2026-11-22: `cepa-plan answer --from-chat "<palavras do dono>"` grava sem terminal quando a citação está numa mensagem do dono das últimas 24h em `.claude/session-log.md` (comando com `/` não conta; recusado em run desatendido); teste em `tests/test_cepa_plan_answer_from_chat.py` · **Lar:** common (`common/bin/cepa-plan`, `owner_said_in_chat` e o guarda do `answer`) · **Origem:** feedback `fb-20261021-2`, 2026-10-21, `fb-20261022-1`, 2026-10-22, `fb-20261028-1`, 2026-10-28
+ 
+ ### Problema
+ 
+diff --git a/common/bin/cepa-plan b/common/bin/cepa-plan
+index ee49dffd..0294ed56 100755
+--- a/common/bin/cepa-plan
++++ b/common/bin/cepa-plan
+@@ -4028,13 +4028,115 @@ def answer_item_id(ident, by_id):
+     return new
+ 
+ 
++# ── answer × the chat (fb-20261021-2, fb-20261022-1, fb-20261028-1, fb-20261109-3)
++#
++# The TTY guard left the owner copying long commands into a terminal outside
++# Claude Code to record what they had ALREADY answered in the chat ("se você
++# não é capaz de registrar as respostas, por que insiste em me perguntar?").
++# `--from-chat "<the owner's words>"` lets the agent record it with no TTY, on
++# one condition the CLI checks instead of trusting the agent: the words are in
++# a prompt the owner typed in this session, as `session-log.py` (the
++# UserPromptSubmit hook) wrote it to `.claude/session-log.md`. What does NOT
++# count: a prompt that is a slash command (its text is what the agent was
++# handed, like a `cepa-until` round's prompt), a prompt older than the
++# horizon, and a match inside another word ("sim" in "assim"). In an
++# unattended run nobody is in the chat, so the flag is refused outright.
++#
++# What this does not stop: an agent that writes the log itself. The TTY guard
++# did not stop that either (`script` fakes a terminal); both are a check that
++# the normal path did not invent the answer, and the evidence names the
++# message and quotes it, so the owner audits it in one read.
++UNATTENDED_ENV = ("CEPA_UNTIL_RUN", "CLAUDE_AUTONOMOUS_RUN_ID")
++CHAT_HORIZON_HOURS = 24
++_LOG_DAY = re.compile(r"^## (\d{4}-\d{2}-\d{2})\s*$")
++_LOG_TIME = re.compile(r"^### (\d{2}:\d{2}:\d{2}) UTC\s*$")
++
++
++def owner_prompts(log_path):
++    """[(datetime UTC, prompt text)] from the session log, oldest first."""
++    try:
++        lines = Path(log_path).read_text(encoding="utf-8",
++                                         errors="replace").splitlines()
++    except OSError:
++        return []
++    out, day, when, body = [], None, None, []
++
++    def flush():
++        if when is not None:
++            out.append((when, "\n".join(body).strip()))
++
++    for line in lines:
++        d, t = _LOG_DAY.match(line), _LOG_TIME.match(line)
++        if d:
++            flush()
++            day, when, body = d.group(1), None, []
++        elif t and day:
++            flush()
++            try:
++                when = datetime.strptime(f"{day} {t.group(1)}",
++                                         "%Y-%m-%d %H:%M:%S").replace(
++                                             tzinfo=timezone.utc)
++            except ValueError:
++                when = None
++            body = []
++        elif when is not None:
++            body.append(line)
++    flush()
++    return out
++
++
++def owner_said_in_chat(repo, quote, now=None):
++    """({"when", "quote"}, None) when `quote` is in a recent owner prompt of this
++    session's log; (None, the reason in pt-BR) otherwise."""
++    clean = " ".join(str(quote or "").split())
++    if not re.search(r"\w", clean):
++        return None, "a citação está vazia"
++    log = session_root(repo) / ".claude" / "session-log.md"
++    prompts = owner_prompts(log)
++    if not prompts:
++        return None, f"não há mensagens do dono no log desta sessão ({log})"
++    now = now or datetime.now(timezone.utc)
++    oldest = now.timestamp() - CHAT_HORIZON_HOURS * 3600
++    pattern = re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, clean.split()))
++                         + r"(?!\w)", re.I)
++    for when, text in reversed(prompts):
++        if when.timestamp() < oldest:
++            break
++        if text.lstrip().startswith("/"):
++            continue
++        if pattern.search(text):
++            return {"when": when.strftime("%Y-%m-%d %H:%M:%S UTC"),
++                    "quote": clean}, None
++    return None, ("essas palavras não estão em nenhuma mensagem do dono das "
++                  f"últimas {CHAT_HORIZON_HOURS}h (comandos com `/` não contam)")
++
++
+ def cmd_answer(root, name, ident, answer, keep=False, force=False,
+                  commit=True, repo=".", author=None, drop=False,
+-                 multiline=False):
+-    if not sys.stdin.isatty():
+-        print("`answer` é a resposta do dono e só roda num terminal: sem "
+-              "TTY, quem chama é um agente, e só o humano fecha uma rota "
+-              "`human_pending` ou destrava um `blocked`.", file=sys.stderr)
++                 multiline=False, from_chat=None):
++    chat_origin = None
++    if from_chat is not None:
++        unattended = [v for v in UNATTENDED_ENV if os.environ.get(v)]
++        if unattended:
++            print(f"`--from-chat` não vale num run desatendido ({unattended[0]} "
++                  "no ambiente): ninguém está no chat para ter respondido. "
++                  "Deixe a pergunta no item; o dono responde em `cepa-until "
++                  "decide`.", file=sys.stderr)
++            return 2
++        chat_origin, why_not = owner_said_in_chat(repo, from_chat)
++        if chat_origin is None:
++            print(f"`--from-chat` recusado para {ident}: {why_not}; nada foi "
++                  "gravado. Cite as palavras do dono exatamente como ele "
++                  f"escreveu numa mensagem das últimas {CHAT_HORIZON_HOURS}h "
++                  "desta sessão.", file=sys.stderr)
++            return 7
++    elif not sys.stdin.isatty():
++        print("`answer` é a resposta do dono: sem terminal, só grava com "
++              "`--from-chat \"<as palavras do dono, como ele escreveu>\"`, que "
++              "confere a citação numa mensagem dele desta sessão. Sem isso, "
++              "quem chama é um agente sem resposta do dono, e só o humano "
++              "fecha uma rota `human_pending` ou destrava um `blocked`.",
++              file=sys.stderr)
+         return 2
+     if multiline:
+         # Whitespace collapsed per line: line breaks written in the editor
+@@ -4089,7 +4191,13 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
+             return 6
+     today = datetime.now().strftime("%Y-%m-%d")
+     previous = " ".join(str(it.get("evidence") or "").split())
++    # The prefix stays the same with or without the chat: `cepa-until`'s
++    # `last_owner_no` reads "Resposta do dono em AAAA-MM-DD: não" at the start.
+     parts = [f"Resposta do dono em {today}: {answer}."]
++    if chat_origin is not None:
++        parts.append(f"Dada no chat, na mensagem do dono de "
++                     f"{chat_origin['when']} («{chat_origin['quote']}»), e "
++                     "gravada pelo agente.")
+     proposals = item_proposals(root, repo, name, ident)
+     waiver_lines, waiver_sentences = decide_waivers(
+         proposals, answer, keep, today,
+@@ -6037,13 +6145,16 @@ def main(argv=None):
+ 
+     rs = sub.add_parser(
+         "answer", aliases=["responde"],
+-        help="records the owner's answer to a deferred item (terminal only)",
++        help="records the owner's answer to a deferred item (terminal, or --from-chat)",
+         description=(
+             "`blocked` goes back to `pending` with the answer, and the\n"
+             "`human_pending` route closes. The answer is kept verbatim in the item's\n"
+             "evidence, where the next run reads it. Refuses a text that does not\n"
+             "look like an answer (a request for clarification, a question) unless\n"
+-            "--force. Runs only on a terminal: an agent cannot answer for the owner.\n"
++            "--force. Runs on a terminal; with no terminal, only with --from-chat\n"
++            "and the owner's words, which must be in a recent prompt of this\n"
++            "session (refused in an unattended run): an agent cannot answer for\n"
++            "the owner, only record what the owner said.\n"
+             "A \"sim\" to a route on a `done` item whose route declares an item for\n"
+             "the yes (`--if-yes-item` in `finish`) creates that item at the end of\n"
+             "the same queue, `pending`, and prints its id; declared needs-owner,\n"
+@@ -6058,13 +6169,16 @@ def main(argv=None):
+                   ('cepa plan answer wego WEGO-124 --answer "wait for go-live" --keep',
+                    "record it, leave the item stuck"),
+                   ('cepa plan answer wego WEGO-124 --answer "no longer needed" --drop',
+-                   "drop the item")],
++                   "drop the item"),
++                  ('cepa plan answer wego WEGO-124 --answer "sim: fecha" --from-chat "1. sim"',
++                   "record, with no terminal, what the owner said in the chat")],
+         exit_codes=[(0, "recorded"),
+                     (2, f"invalid usage, not a terminal, empty answer, --keep with "
+                         f"--drop, {not_git}, {no_queue}, unknown item id, item not "
+                         "deferred"),
+                     (3, waves),
+-                    (6, "the text does not look like an answer (repeat with --force)")])
++                    (6, "the text does not look like an answer (repeat with --force)"),
++                    (7, "--from-chat: the quote is not in a recent owner prompt")])
+     rs.add_argument("name", metavar="name", help="queue name")
+     rs.add_argument("id", help="id of the deferred item")
+     rs.add_argument("--answer", "--resposta", dest="answer", metavar="TEXT", required=True,
+@@ -6076,6 +6190,13 @@ def main(argv=None):
+     rs.add_argument("--drop", "--descarta", dest="drop", action="store_true",
+                     help="drops the item (`dropped`) and closes the route; on a "
+                          "`done` item, only closes the leftover task")
++    rs.add_argument("--from-chat", "--do-chat", dest="from_chat", metavar="QUOTE",
++                    default=None,
++                    help="records with no terminal an answer the owner gave in "
++                         "the chat: QUOTE is the owner's words, as typed, and "
++                         "must be in a prompt of this session's "
++                         ".claude/session-log.md from the last 24h (a slash "
++                         "command does not count). Refused in an unattended run")
+     rs.add_argument("--multiline", dest="multiline", action="store_true",
+                     help="keeps the line breaks of the answer (default: the "
+                          "answer is flattened into one line)")
+@@ -6373,7 +6494,7 @@ def main(argv=None):
+     if a.cmd == "answer":
+         return cmd_answer(root, a.name, a.id, a.answer, a.keep,
+                             a.force, not a.no_commit, a.repo, a.author, a.drop,
+-                          a.multiline)
++                          a.multiline, a.from_chat)
+     return cmd_write(root, a)
+ 
+ 
+diff --git a/common/commands/next.md b/common/commands/next.md
+index 88fee922..3b75270d 100644
+--- a/common/commands/next.md
++++ b/common/commands/next.md
+@@ -234,9 +234,12 @@ missing and that `/common:queue <key> --from-jira` is what places them — `/boa
+ 
+ **Closing human debt.** `reconcile` never touches `human_pending` — closing one
+ is the user's, and this command's, alone. A `human_pending` is cleared by
+-`cepa-plan answer <nome> <id> --answer "<what the user saw>"` (it refuses
+-without a terminal, so hand the user the command, or let `cepa-until decide`
+-ask), and **only the user clears it** — they are the only one who knows whether they
++`cepa-plan answer <nome> <id> --answer "<what the user saw>"`. Without a
++terminal it needs `--from-chat "<the user's words, as typed>"`: when the user
++answered in the chat, record it yourself with that quote (the CLI checks it is
++in one of their prompts of this session, from the last 24h) instead of handing
++them a command to run. In an unattended run the flag is refused; leave the
++question for `cepa-until decide`. **Only the user clears it** — they are the only one who knows whether they
+ actually ran the route. Ask, one item at a time, naming the route verbatim
+ ("did you open /admin/devolucoes and confirm the refusal?"). Never infer it from
+ a green test, a card status, or the passage of time: a list that closes itself
+-- 
+2.56.0
+
+
+From 8bebcf64a644cafaa0c35c3b0208ba01f730a698 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sun, 22 Nov 2026 03:00:21 -0300
+Subject: [PATCH 3/4] tests: --from-chat keeps the prefix cepa-until reads,
+ unblocks a blocked item, and pins word boundaries, newest-first search, empty
+ quotes, case and spacing (plan-answer-aceita-resposta-do-chat)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/bin/cepa-plan                     |  2 +-
+ tests/test_cepa_plan_answer_from_chat.py | 79 +++++++++++++++++++++++-
+ 2 files changed, 78 insertions(+), 3 deletions(-)
+
+diff --git a/common/bin/cepa-plan b/common/bin/cepa-plan
+index 0294ed56..2f9e83c6 100755
+--- a/common/bin/cepa-plan
++++ b/common/bin/cepa-plan
+@@ -4102,7 +4102,7 @@ def owner_said_in_chat(repo, quote, now=None):
+     for when, text in reversed(prompts):
+         if when.timestamp() < oldest:
+             break
+-        if text.lstrip().startswith("/"):
++        if text.startswith("/"):  # `owner_prompts` already stripped it
+             continue
+         if pattern.search(text):
+             return {"when": when.strftime("%Y-%m-%d %H:%M:%S UTC"),
+diff --git a/tests/test_cepa_plan_answer_from_chat.py b/tests/test_cepa_plan_answer_from_chat.py
+index 79b30235..db65b52f 100644
+--- a/tests/test_cepa_plan_answer_from_chat.py
++++ b/tests/test_cepa_plan_answer_from_chat.py
+@@ -28,8 +28,8 @@ from datetime import datetime, timedelta, timezone
+ from pathlib import Path
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from test_cepa_until import build_repo  # noqa: E402
+-from test_cepa_until_decide import CEPA_PLAN, on_tty, items_of  # noqa: E402
++from test_cepa_until import build_repo, item  # noqa: E402
++from test_cepa_until_decide import CEPA_PLAN, on_tty, items_of, load_module  # noqa: E402
+ from test_cepa_plan_answer_creates_item import ENV, routed  # noqa: E402
+ 
+ FAILURES = []
+@@ -158,6 +158,81 @@ def test_tty_path_unchanged():
+         check("no terminal a evidência não diz chat", "no chat" not in ev, ev)
+ 
+ 
++def test_evidence_keeps_the_prefix_cepa_until_reads():
++    """AC3: `cepa-until`'s `last_owner_no` reads "Resposta do dono em
++    AAAA-MM-DD: não" at the start; the chat answer keeps it."""
++    with tempfile.TemporaryDirectory() as tmp:
++        blocked = item("b1", status="blocked")
++        blocked["owner_question"] = "Devolvo à fila?"
++        root = build_repo(tmp, [blocked])
++        write_log(root, [(NOW - timedelta(minutes=2), "não, deixa parado")])
++        rc, out = no_tty(root, "b1", "não: deixa parado", "--keep",
++                         "--from-chat", "não, deixa parado")
++        check("um `não` do chat com --keep sai 0", rc == 0, out)
++        ev = str(items_of(root)["b1"].get("evidence") or "")
++        today = datetime.now().strftime("%Y-%m-%d")
++        check("a evidência começa com o prefixo de sempre",
++              ev.startswith(f"Resposta do dono em {today}: não"), ev)
++        check("o `last_owner_no` do cepa-until lê a data",
++              load_module().last_owner_no(ev) == today, ev)
++
++
++def test_blocked_item_from_chat_goes_back_to_pending():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [item("b1", status="blocked")])
++        write_log(root, [(NOW - timedelta(minutes=2), "pode destravar")])
++        rc, out = no_tty(root, "b1", "sim: pode destravar",
++                         "--from-chat", "pode destravar")
++        check("blocked com --from-chat sai 0", rc == 0, out)
++        check("o item volta a `pending`",
++              items_of(root)["b1"]["status"] == "pending", items_of(root)["b1"])
++
++
++def test_word_followed_by_letters_does_not_count():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        write_log(root, [(NOW - timedelta(minutes=5), "isso é simples")])
++        rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", "sim")
++        check("'sim' dentro de 'simples' não conta (sai 7)", rc == 7, out)
++
++
++def test_recent_prompt_wins_over_an_old_one():
++    """The log is read newest first: an old prompt does not stop the search
++    before the recent one is seen, and the evidence names the recent one."""
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        recent = NOW - timedelta(minutes=3)
++        write_log(root, [(NOW - timedelta(hours=30), "1. sim"),
++                         (NOW - timedelta(hours=2), "outra coisa"),
++                         (recent, "1. sim")])
++        rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", "1. sim")
++        check("com mensagem velha antes, a recente vale (sai 0)", rc == 0, out)
++        ev = str(items_of(root)["a1"].get("evidence") or "")
++        check("a evidência cita a hora da recente",
++              recent.strftime("%H:%M:%S UTC") in ev, ev)
++
++
++def test_empty_or_punctuation_quote_is_refused():
++    for quote in ("", "   ", "?!"):
++        with tempfile.TemporaryDirectory() as tmp:
++            root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++            write_log(root, [(NOW - timedelta(minutes=5), "?! qualquer coisa")])
++            rc, out = no_tty(root, "a1", "sim: pode", "--from-chat", quote)
++            check(f"citação {quote!r} sai 7", rc == 7, out)
++            check(f"citação {quote!r} não grava",
++                  items_of(root)["a1"].get("human_pending"), out)
++
++
++def test_case_and_spacing_do_not_matter():
++    with tempfile.TemporaryDirectory() as tmp:
++        root = build_repo(tmp, [routed("a1", yes_item="nenhum")])
++        write_log(root, [(NOW - timedelta(minutes=5), "1. SIM,\npode   fechar")])
++        rc, out = no_tty(root, "a1", "sim: pode fechar",
++                         "--from-chat", "1. sim, pode fechar")
++        check("caixa, quebra de linha e espaço duplo não impedem (sai 0)",
++              rc == 0, out)
++
++
+ if __name__ == "__main__":
+     for name, fn in list(globals().items()):
+         if name.startswith("test_") and callable(fn):
+-- 
+2.56.0
+
+
+From c03996dd5b7db449f10e1b583b633535cc55c7b5 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sun, 22 Nov 2026 03:02:33 -0300
+Subject: [PATCH 4/4] proof+acceptance: plan-answer-aceita-resposta-do-chat
+ (proof NEEDS-HUMAN at 8bebcf6, every perturbation killed, only L2 coverage
+ assumed and L4 skipped; acceptance COMPLETE at 8bebcf6)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../plan-answer-aceita-resposta-do-chat.yaml  | 42 ++++++++++++++++
+ .../plan-answer-aceita-resposta-do-chat.yaml  | 48 +++++++++++++++++++
+ 2 files changed, 90 insertions(+)
+ create mode 100644 .claude/acceptance/plan-answer-aceita-resposta-do-chat.yaml
+ create mode 100644 docs/proof/plan-answer-aceita-resposta-do-chat.yaml
+
+diff --git a/.claude/acceptance/plan-answer-aceita-resposta-do-chat.yaml b/.claude/acceptance/plan-answer-aceita-resposta-do-chat.yaml
+new file mode 100644
+index 00000000..9d268756
+--- /dev/null
++++ b/.claude/acceptance/plan-answer-aceita-resposta-do-chat.yaml
+@@ -0,0 +1,42 @@
++key: plan-answer-aceita-resposta-do-chat
++status: complete
++diff_range: aa6e2ea..8bebcf6
++full_build: delegado ao supervisor do cepa-until (tests/run-all.sh não rodado, por regra do run); não é gap
++criteria:
++  - id: AC1
++    altitude: cli
++    surface: "common/bin/cepa-plan answer <fila> <id> --answer ... --from-chat <citação>, sem TTY (stdin=/dev/null), repo git real"
++    test: "test_red_test_from_chat_records_the_owner_answer (fecha rota human_pending); test_blocked_item_from_chat_goes_back_to_pending (blocked -> pending)"
++    layer: cli/subprocess sobre repo git real
++    evidence: verified
++    run: "python3 -m pytest -q tests/test_cepa_plan_answer_from_chat.py -> 15 passed in 3.25s (N=15)"
++    status: complete
++  - id: AC2
++    altitude: cli
++    surface: "mesmo CLI; confere a citação contra .claude/session-log.md; recusa sem gravar; recusa em run desatendido"
++    test: >
++      test_quote_not_in_any_prompt_is_refused, test_no_session_log_is_refused,
++      test_slash_command_prompt_does_not_count, test_old_prompt_does_not_count,
++      test_word_inside_another_word_does_not_count, test_word_followed_by_letters_does_not_count,
++      test_unattended_run_refuses_from_chat (CEPA_UNTIL_RUN e CLAUDE_AUTONOMOUS_RUN_ID)
++    layer: cli/subprocess sobre repo git real
++    evidence: verified
++    run: "python3 -m pytest -q tests/test_cepa_plan_answer_from_chat.py -> 15 passed; vizinhos tests/test_cepa_plan_answer_*.py (creates_item 4, keeps_promises 10, next_round 2, no_work_warning 8, owner_item 2, waiver 8) todos passed"
++    status: complete
++    note: "O log do teste é escrito por helper, não pelo hook real; limite reconhecido no comentário do código."
++  - id: AC3
++    altitude: cli
++    surface: "evidence no plan.yaml: prefixo 'Resposta do dono em AAAA-MM-DD: ...' + 'Dada no chat, na mensagem do dono de <hora> («citação»)'"
++    test: "test_red_test_from_chat_records_the_owner_answer (chat, citação, hora); test_evidence_keeps_the_prefix_cepa_until_reads (startswith do prefixo e last_owner_no do cepa-until devolve a data)"
++    layer: cli/subprocess
++    evidence: verified
++    run: "python3 -m pytest -q tests/test_cepa_plan_answer_from_chat.py -> 15 passed"
++    status: complete
++  - id: AC4
++    altitude: cli
++    surface: "answer sem --from-chat: com TTY (pty) grava como antes; sem TTY sai 2 e a mensagem cita --from-chat"
++    test: "test_tty_path_unchanged, test_without_flag_no_tty_still_refuses_and_names_the_way_out"
++    layer: cli/subprocess (pty real)
++    evidence: verified
++    run: "python3 -m pytest -q tests/test_cepa_plan_answer_from_chat.py -> 15 passed; demais tests/test_cepa_plan_answer_*.py passed"
++    status: complete
+diff --git a/docs/proof/plan-answer-aceita-resposta-do-chat.yaml b/docs/proof/plan-answer-aceita-resposta-do-chat.yaml
+new file mode 100644
+index 00000000..fcf34e95
+--- /dev/null
++++ b/docs/proof/plan-answer-aceita-resposta-do-chat.yaml
+@@ -0,0 +1,48 @@
++schema_version: 2
++card: plan-answer-aceita-resposta-do-chat
++verdict: needs-human
++reviewed_at: 2026-11-22T04:00:00-03:00
++base_commit: aa6e2ea
++head_commit: 8bebcf6
++issue_type: Feature
++scope:
++  changed_classes:
++    - class: "common/bin/cepa-plan (owner_prompts, owner_said_in_chat, UNATTENDED_ENV, CHAT_HORIZON_HOURS, cmd_answer --from-chat/no-TTY branch, evidence sentence, argparse/help)"
++      module: common/bin
++      external_observable: true
++      substituted_by_double: null   # tests/test_cepa_plan_answer_from_chat.py runs the real CLI as a subprocess (stdin=/dev/null) against a real git repo; only the session-log file is fixture data
++  base_commit_resolved: true
++levels:
++  l3_load_bearing:
++    technique: perturbation
++    pit:
++      status: n/a                   # Python repo, no PIT
++      results: []
++    perturbation:
++      status: pass
++      results:
++        - "GREEN at 8bebcf6: python3 tests/test_cepa_plan_answer_from_chat.py -> 'tudo verde' (36 ok checks), throwaway detached worktree /tmp/proof-from-chat2"
++        - "Previous round (2ee8797) had six survivors; all six now RED at 8bebcf6:"
++        - "KILLED P5 right word boundary ('(?!\\w)' removed) -> 1 FAIL ('sim' dentro de 'simples')"
++        - "KILLED P13 prompts oldest-first instead of reversed() -> 2 FAIL ('com mensagem velha antes, a recente vale')"
++        - "KILLED P14 empty/punctuation quote guard in owner_said_in_chat ('if not re.search' -> 'if False') -> 6 FAIL (citação '', '   ', '?!')"
++        - "KILLED P17 case-insensitive flag removed (', re.I' on the pattern at line ~4101) -> 1 FAIL ('caixa, quebra de linha e espaço duplo')"
++        - "KILLED P19 whitespace tolerance (r'\\s+' -> r' ') -> 1 FAIL (same check)"
++        - "P21 (lstrip before startswith): the redundant .lstrip() was removed in 8bebcf6 because owner_prompts already strips the body, so the old survivor was an equivalent mutant (confirmed by reading owner_prompts: body is '\\n'.join(...).strip()). The perturbation of the current line (startswith('/') -> False) is killed, see P1."
++        - "Re-check of earlier kills at 8bebcf6, all RED: P1 slash skip -> 1 FAIL; P2 24h horizon break -> 1 FAIL; P4 left word boundary -> 1 FAIL; P6 unattended refusal -> 4 FAIL; P7 no-TTY refusal -> 3 FAIL; P9 evidence sentence -> 4 FAIL; P10 session-log time regex -> 14 FAIL; P12 session-log date -> 14 FAIL; P16 exit code 7 -> 5 -> 9 FAIL"
++        - "Method note: perl without /g replaces only the first match in the file; the first P14/P17 attempts hit unrelated lines (776, 3821) and showed 0 FAIL. They were discarded and re-run anchored to owner_said_in_chat, giving the RED results above."
++        - "Equivalent mutants kept from the previous round (by reading): no-log branch removal (same exit 7, different message); oldest-first with 'continue' (performance only)."
++        - "Not run as its own perturbation: the prompt time inside the evidence sentence (covered by check 'cita a hora' and killed together with P9)."
++        - "each perturbation restored by git checkout; worktree removed at the end; primary tree untouched"
++  l2_coverage:
++    status: assumed
++    uncovered_lines: []
++    run: "not measured: Python scripts in this repo have no coverage tool (same as previous proofs). The perturbations above are the effective evidence of lines reached by an assertion."
++  l4_adversarial_input:
++    status: skipped
++    reason: ""
++    findings: []
++  bugfix_regression_red_at_base:
++    status: n/a
++    run: "Feature, not a Bug. For reference: aa6e2ea common/bin/cepa-plan + 2ee8797 test file -> 12 FAIL checks ('unrecognized arguments: --from-chat'); HEAD 8bebcf6 -> 'tudo verde'. Sibling tests at 8bebcf6: tests/test_cepa_plan_answer_{creates_item,keeps_promises,next_round,no_work_warning,owner_item,waiver}.py all green (tudo ok / all ok / 0 falha(s) / all ok / tudo ok / all green)."
++routing_reason: "Every perturbation of a changed line is now killed (including the six former survivors), the test is red at base, and no test double stands in for the changed class. NEEDS-HUMAN only because two levels cannot be measured here and block proven mechanically: L2 coverage is assumed (no Python coverage tool in this repo) and L4 adversarial input was not run. Suggested decision for the human: accept the perturbation evidence in place of L2 coverage and the L4 skip for this CLI-only change."
+-- 
+2.56.0
+

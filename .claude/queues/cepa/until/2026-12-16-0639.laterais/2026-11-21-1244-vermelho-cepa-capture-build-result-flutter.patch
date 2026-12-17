@@ -1,0 +1,705 @@
+From bb8dafc1dc5ad9c187d85679cd52a1f11aa84dfd Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sun, 22 Nov 2026 01:10:16 -0300
+Subject: [PATCH 1/4] tests: flutter test and a declared check script reach
+ last-build.json (red) (capture-build-result-flutter)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_capture_build_result_flutter.py | 251 +++++++++++++++++++++
+ 1 file changed, 251 insertions(+)
+ create mode 100644 tests/test_capture_build_result_flutter.py
+
+diff --git a/tests/test_capture_build_result_flutter.py b/tests/test_capture_build_result_flutter.py
+new file mode 100644
+index 00000000..3d0de62b
+--- /dev/null
++++ b/tests/test_capture_build_result_flutter.py
+@@ -0,0 +1,251 @@
++"""`flutter test` and a repo check script (`tool/check.sh`) must reach .claude/last-build.json
++(fb-20261115-1, herdr-mobile, 2026-11-15). Without a pattern for either, no green run ever
++cleared the STALE baseline and gate-advance stayed locked; the only way out was
++`.claude/no-build`, which switches the whole gate off.
++
++- `flutter test` (also `fvm flutter test`): CC omits the exit code on success, so the verdict is
++  read from flutter's summary line: `All tests passed!` = SUCCESS, `Some tests failed.` = FAILURE.
++- A check script is not a toolchain the hook can know by name, so the repo declares it in
++  `.claude/check-scripts.json`: {"scripts": [{"command": "tool/check.sh", "ok_line": "OK"}]}.
++  SUCCESS = the last non-empty output line is exactly `ok_line` (default `OK`); a nonzero exit
++  code is FAILURE and wins over the last line; anything else stays unclassified (stale beats
++  a wrong green)."""
++import importlib.util
++import json
++import os
++import subprocess
++import sys
++from pathlib import Path
++
++import pytest
++
++from _isolated_telemetry import isolate
++
++isolate()
++
++HOOK = Path(__file__).resolve().parents[1] / "common" / "hooks" / "capture-build-result.py"
++spec = importlib.util.spec_from_file_location("capture_build_result", HOOK)
++cbr = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(cbr)
++
++# Real shape of `flutter test` output when stdout is not a terminal (CC's Bash tool).
++FLUTTER_GREEN = (
++    "00:00 +0: loading /proj/test/widget_test.dart\n"
++    "00:01 +1: Counter increments smoke test\n"
++    "00:02 +5: All tests passed!\n"
++)
++FLUTTER_RED = (
++    "00:01 +1: Counter increments smoke test\n"
++    "00:02 +4 -1: load flaky [E]\n"
++    "  Expected: <1>\n    Actual: <0>\n"
++    "00:02 +4 -1: Some tests failed.\n"
++)
++FLUTTER_COMPILE_ERROR = (
++    "00:01 +0: loading /proj/test/widget_test.dart\n"
++    "test/widget_test.dart:3:8: Error: Not found: 'package:app/missing.dart'\n"
++    "00:01 +0 -1: Some tests failed.\n"
++)
++
++CHECK_GREEN = "analyze: No issues found!\nformat: 0 changed\ntests: All tests passed!\nOK\n"
++CHECK_RED_TEXT = "analyze: 2 issues found\nFAIL\n"
++
++
++def _project(tmp_path, manifest=None):
++    proj = tmp_path / "proj"
++    proj.mkdir()
++    (proj / "pubspec.yaml").write_text("name: app\n")
++    subprocess.run(["git", "init", "-q", str(proj)], check=True)
++    if manifest is not None:
++        (proj / ".claude").mkdir()
++        (proj / ".claude" / "check-scripts.json").write_text(
++            manifest if isinstance(manifest, str) else json.dumps(manifest))
++    return proj
++
++
++def _run_hook(proj, tmp_path, command, output, extra=None):
++    tmp = tmp_path / "tmp"
++    tmp.mkdir(exist_ok=True)
++    payload = {"cwd": str(proj), "session_id": "s-flutter", "tool_name": "Bash",
++               "tool_input": {"command": command},
++               "tool_response": {"stdout": output, "stderr": "", "interrupted": False, **(extra or {})}}
++    subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True,
++                   capture_output=True, cwd=proj, env={**os.environ, "TMPDIR": str(tmp)})
++    state = proj / ".claude" / "last-build.json"
++    return json.loads(state.read_text()) if state.exists() else None
++
++
++DECLARED = {"scripts": [{"command": "tool/check.sh", "ok_line": "OK"}]}
++
++
++# ─── flutter test ─────────────────────────────────────────────────────
++
++@pytest.mark.parametrize("command", [
++    "flutter test",
++    "fvm flutter test",
++    "flutter test test/widget_test.dart",
++    "cd app && flutter test --reporter expanded",
++])
++def test_flutter_green_without_exit_code_is_success(command):
++    assert cbr.classify(command, FLUTTER_GREEN, None)[:2] == ("SUCCESS", "flutter")
++
++
++def test_flutter_red_is_failure():
++    assert cbr.classify("flutter test", FLUTTER_RED, None)[:2] == ("FAILURE", "flutter")
++
++
++def test_flutter_compile_error_is_failure():
++    assert cbr.classify("flutter test", FLUTTER_COMPILE_ERROR, None)[:2] == ("FAILURE", "flutter")
++
++
++def test_flutter_red_wins_over_an_earlier_green_in_the_same_output():
++    # two runs chained in one command: the red one must not be hidden by the green one
++    out = FLUTTER_GREEN + FLUTTER_RED
++    assert cbr.classify("flutter test a_test.dart; flutter test b_test.dart", out, None)[0] == "FAILURE"
++
++
++@pytest.mark.parametrize("command", [
++    'echo " flutter test"',
++    "flutter analyze",
++    "flutter build apk",
++    "grep -rn 'flutter test' docs",
++])
++def test_not_flutter_test_is_not_this_kind(command):
++    assert cbr.classify(command, FLUTTER_GREEN, None)[1] != "flutter"
++
++
++def test_flutter_green_reaches_last_build_json(tmp_path):
++    proj = _project(tmp_path)
++    state = _run_hook(proj, tmp_path, "flutter test", FLUTTER_GREEN)
++    assert state is not None and state["status"] == "SUCCESS" and state["kind"] == "flutter"
++
++
++def test_flutter_red_reaches_last_build_json(tmp_path):
++    proj = _project(tmp_path)
++    state = _run_hook(proj, tmp_path, "flutter test", FLUTTER_RED)
++    assert state is not None and state["status"] == "FAILURE"
++
++
++def test_flutter_green_clears_a_previous_red(tmp_path):
++    proj = _project(tmp_path)
++    assert _run_hook(proj, tmp_path, "flutter test", FLUTTER_RED)["status"] == "FAILURE"
++    assert _run_hook(proj, tmp_path, "flutter test", FLUTTER_GREEN)["status"] == "SUCCESS"
++
++
++# ─── declared check script ────────────────────────────────────────────
++
++@pytest.mark.parametrize("command", [
++    "tool/check.sh",
++    "./tool/check.sh",
++    "bash tool/check.sh",
++    "sh ./tool/check.sh",
++    "cd app && tool/check.sh",
++    "tool/check.sh --fast",
++])
++def test_declared_check_script_ending_in_ok_is_success(tmp_path, command):
++    proj = _project(tmp_path, DECLARED)
++    assert cbr.classify(command, CHECK_GREEN, None, root=proj)[:2] == ("SUCCESS", "check-script")
++
++
++def test_declared_check_script_with_nonzero_exit_is_failure(tmp_path):
++    proj = _project(tmp_path, DECLARED)
++    assert cbr.classify("tool/check.sh", "Error: Exit code 1\n" + CHECK_RED_TEXT, 1,
++                        root=proj)[:2] == ("FAILURE", "check-script")
++
++
++def test_nonzero_exit_wins_over_a_last_line_ok(tmp_path):
++    proj = _project(tmp_path, DECLARED)
++    assert cbr.classify("tool/check.sh", CHECK_GREEN, 2, root=proj)[0] == "FAILURE"
++
++
++def test_declared_check_script_without_ok_and_without_exit_code_is_unclassified(tmp_path):
++    # stale beats a wrong green: no OK last line, no exit code to read
++    proj = _project(tmp_path, DECLARED)
++    assert cbr.classify("tool/check.sh", "analyze: fine\nOK, now running tests\n", None,
++                        root=proj)[:2] == (None, "check-script")
++
++
++def test_ok_only_in_the_middle_is_not_success(tmp_path):
++    proj = _project(tmp_path, DECLARED)
++    assert cbr.classify("tool/check.sh", "OK\nformat: 3 files changed\n", None,
++                        root=proj)[0] is None
++
++
++def test_custom_ok_line_is_respected(tmp_path):
++    proj = _project(tmp_path, {"scripts": [{"command": "scripts/verify", "ok_line": "ALL GREEN"}]})
++    assert cbr.classify("scripts/verify", "lint ok\nALL GREEN\n", None, root=proj)[0] == "SUCCESS"
++    assert cbr.classify("scripts/verify", "lint ok\nOK\n", None, root=proj)[0] is None
++
++
++def test_ok_line_defaults_to_ok(tmp_path):
++    proj = _project(tmp_path, {"scripts": [{"command": "tool/check.sh"}]})
++    assert cbr.classify("tool/check.sh", CHECK_GREEN, None, root=proj)[0] == "SUCCESS"
++
++
++def test_undeclared_check_script_is_not_a_build(tmp_path):
++    proj = _project(tmp_path)
++    assert cbr.classify("tool/check.sh", CHECK_GREEN, None, root=proj)[:2] == (None, None)
++
++
++@pytest.mark.parametrize("command", [
++    "cat tool/check.sh",
++    "vim tool/check.sh",
++    'echo "tool/check.sh"',
++    "tool/check.shx",
++    "other/tool/check.sh",
++])
++def test_mentioning_the_script_is_not_running_it(tmp_path, command):
++    proj = _project(tmp_path, DECLARED)
++    assert cbr.classify(command, CHECK_GREEN, None, root=proj)[1] != "check-script"
++
++
++@pytest.mark.parametrize("manifest", ["{not json", json.dumps({"scripts": "tool/check.sh"}),
++                                      json.dumps([1, 2]), json.dumps({"scripts": [{"ok_line": "OK"}]})])
++def test_broken_manifest_is_ignored_without_crashing(tmp_path, manifest):
++    proj = _project(tmp_path, manifest)
++    assert cbr.classify("tool/check.sh", CHECK_GREEN, None, root=proj)[:2] == (None, None)
++
++
++def test_declared_check_script_green_reaches_last_build_json(tmp_path):
++    proj = _project(tmp_path, DECLARED)
++    state = _run_hook(proj, tmp_path, "tool/check.sh", CHECK_GREEN)
++    assert state is not None and state["status"] == "SUCCESS" and state["kind"] == "check-script"
++
++
++def test_declared_check_script_red_reaches_last_build_json(tmp_path):
++    proj = _project(tmp_path, DECLARED)
++    state = _run_hook(proj, tmp_path, "tool/check.sh", "Error: Exit code 1\n" + CHECK_RED_TEXT)
++    assert state is not None and state["status"] == "FAILURE"
++
++
++def test_check_script_in_a_subdirectory_records_in_the_session_tree(tmp_path):
++    # `cd app && tool/check.sh` with the manifest at the session root: recorded in the session tree
++    proj = _project(tmp_path, DECLARED)
++    (proj / "app").mkdir()
++    state = _run_hook(proj, tmp_path, "cd app && tool/check.sh", CHECK_GREEN)
++    assert state is not None and state["status"] == "SUCCESS"
++
++
++def test_background_check_script_is_harvested_with_the_manifest(tmp_path):
++    # a declared check script that went to the background: the harvest (on the next Bash)
++    # re-classifies it with the session root's manifest, so its green is recorded when it ends
++    proj = _project(tmp_path, DECLARED)
++    tmp = tmp_path / "tmp"
++    tasks = tmp / "claude-501" / "proj-slug" / "s-bg" / "tasks"
++    tasks.mkdir(parents=True)
++    output = tasks / "bg1.output"
++    output.write_text("")
++    env = {**os.environ, "TMPDIR": str(tmp)}
++
++    def bash(command, response):
++        payload = {"cwd": str(proj), "session_id": "s-bg", "tool_name": "Bash",
++                   "tool_input": {"command": command}, "tool_response": response}
++        subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True,
++                       capture_output=True, cwd=proj, env=env)
++
++    bash("tool/check.sh", {"stdout": "", "stderr": "", "interrupted": False,
++                           "backgroundTaskId": "bg1"})
++    assert list(tasks.glob("bg1*")) != [output], "the background check script was not registered"
++    output.write_text(CHECK_GREEN + "[exited with code 0]\n")
++    bash("ls", {"stdout": "pubspec.yaml", "stderr": "", "interrupted": False})
++    state = json.loads((proj / ".claude" / "last-build.json").read_text())
++    assert state["status"] == "SUCCESS" and state["kind"] == "check-script"
+-- 
+2.56.0
+
+
+From dedb39a4bc3720d7d0e6011ffb91eb8478cd5a33 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sun, 22 Nov 2026 01:13:54 -0300
+Subject: [PATCH 2/4] capture-build-result: recognize flutter test (All tests
+ passed! / Some tests failed.) and a repo check script declared in
+ .claude/check-scripts.json (last line == ok_line; nonzero exit wins)
+ (capture-build-result-flutter)
+
+Background harvest strips CC's [exited with code N] trailer before judging, so a
+declared script's last line is its own.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ BACKLOG.md                                 |   2 +-
+ common/hooks/capture-build-result.py       | 115 +++++++++++++++++++--
+ docs/green-or-revert.md                    |  15 +++
+ tests/test_capture_build_result_flutter.py |   9 +-
+ 4 files changed, 131 insertions(+), 10 deletions(-)
+
+diff --git a/BACKLOG.md b/BACKLOG.md
+index 84e53e22..4bf754c9 100644
+--- a/BACKLOG.md
++++ b/BACKLOG.md
+@@ -5424,7 +5424,7 @@ Em `_refs_root`, resolver também o trecho depois de `-X` colado e de `chave=`;
+ 
+ ## `capture-build-result` não reconhece `flutter test` nem `tool/check.sh`
+ 
+-**Status:** pendente · **Lar provável:** common (`common/hooks/capture-build-result.py`, padrões de build) · **Origem:** feedback `fb-20261115-1`, 2026-11-15
++**Status:** feito nesta branch (item `capture-build-result-flutter` da fila `cepa`; o script de verificação entra declarado em `.claude/check-scripts.json`, ver `docs/green-or-revert.md`) · **Lar provável:** common (`common/hooks/capture-build-result.py`, padrões de build) · **Origem:** feedback `fb-20261115-1`, 2026-11-15
+ 
+ ### Problema
+ 
+diff --git a/common/hooks/capture-build-result.py b/common/hooks/capture-build-result.py
+index 0037fbee..6c878e50 100755
+--- a/common/hooks/capture-build-result.py
++++ b/common/hooks/capture-build-result.py
+@@ -19,6 +19,12 @@ Patterns detected:
+     "Ran 0 tests" (with or without a test label) = EMPTY
+   - cargo → exit code
+   - go test → exit code
++  - flutter test (also `fvm flutter test`) → `All tests passed!` = SUCCESS,
++    `Some tests failed.` = FAILURE (flutter's summary line; fb-20261115-1)
++  - a repo check script declared in `.claude/check-scripts.json`
++    ({"scripts": [{"command": "tool/check.sh", "ok_line": "OK"}]}, kind
++    "check-script") → last non-empty output line == ok_line (default "OK") =
++    SUCCESS; a nonzero exit code = FAILURE and wins; otherwise unclassified
+   - docker build → output markers (writing image / naming to /
+     Successfully built), NOT exit code — CC's Bash tool_response omits
+     the exit code on success, so marker-less patterns can't classify.
+@@ -226,6 +232,12 @@ PATTERNS = [
+     # termina em "Test run with N tests ... failed after".
+     (re.compile(r"(?:^|[\s/])swift\s+(?:build|test)\b"),
+      "swiftpm", ["Build complete!", " passed after"], ["error:", " failed after"]),
++    # flutter: the summary line of `flutter test` is "00:02 +5: All tests passed!" or
++    # "00:02 +4 -1: Some tests failed." (a compile error in a test file also ends in it).
++    # Without a marker a green Flutter run never cleared the STALE baseline (herdr-mobile,
++    # fb-20261115-1, 2026-11-15). `flutter analyze` / `flutter build` are not this kind.
++    (re.compile(r"(?:^|\s)(?:fvm\s+)?flutter\s+test\b"),
++     "flutter", ["All tests passed!"], ["Some tests failed."]),
+     (re.compile(r"(?:^|\s)go\s+test\b"),
+      "go-test", None, None),
+     # docker build emits no exit code the hook can read, so classify on
+@@ -414,11 +426,13 @@ def _marker_name(marker) -> str:
+     return marker.pattern if isinstance(marker, re.Pattern) else marker
+ 
+ 
+-def _is_build_segment(seg: str) -> bool:
++def _is_build_segment(seg: str, scripts=()) -> bool:
+     """True when one segment is a real build invocation: a PATTERNS entry
+     matches its unquoted view and, for Maven, it is a real mvn run of a build
+-    phase (same rule as real_maven_args)."""
++    phase (same rule as real_maven_args), or it runs a declared check script."""
+     seg = seg.strip()
++    if scripts and _runs_check_script(seg, scripts):
++        return True
+     view = S._unquoted_view(seg)
+     for pattern, kind, _s, _f in PATTERNS:
+         if not pattern.search(view):
+@@ -451,7 +465,84 @@ def _is_quiet(args) -> bool:
+                for a in args)
+ 
+ 
+-def classify(command: str, response_text: str, exit_code, interrupted: bool = False):
++# ─── declared check scripts ───────────────────────────────────────────
++#
++# A repo's own verification script (`tool/check.sh` in herdr-mobile, fb-20261115-1) is not a
++# toolchain the hook can know by name, and "ends in OK" is not a marker anyone else can use
++# (every app log has an OK). So the repo DECLARES it, in `.claude/check-scripts.json` at the
++# session root: {"scripts": [{"command": "tool/check.sh", "ok_line": "OK"}]}. Without the file
++# nothing changes. Kind "check-script".
++
++CHECK_SCRIPTS_FILE = Path(".claude") / "check-scripts.json"
++CHECK_SCRIPT_KIND = "check-script"
++
++
++def declared_check_scripts(root):
++    """[(path, ok_line)] declared in `<root>/.claude/check-scripts.json`; [] when the file is
++    missing or malformed (a malformed manifest is reported on stderr, never raised: this hook
++    never blocks)."""
++    if root is None:
++        return []
++    f = Path(root) / CHECK_SCRIPTS_FILE
++    if not f.is_file():
++        return []
++    try:
++        data = json.loads(f.read_text(encoding="utf-8"))
++        entries = data.get("scripts") if isinstance(data, dict) else None
++        if not isinstance(entries, list):
++            raise ValueError('expected {"scripts": [...]}')
++    except (OSError, ValueError) as e:
++        print(f"[capture-build-result] ignoring {f}: {e}", file=sys.stderr)
++        return []
++    out = []
++    for e in entries:
++        if not isinstance(e, dict):
++            continue
++        cmd, ok = e.get("command"), e.get("ok_line", "OK")
++        if isinstance(cmd, str) and cmd.strip() and isinstance(ok, str) and ok.strip():
++            out.append((cmd.strip().removeprefix("./"), ok.strip()))
++    return out
++
++
++def _check_script_regex(path: str):
++    # The script must be what the segment RUNS: first word, optionally after `bash`/`sh`/`zsh`
++    # and with `./` in front. `cat tool/check.sh` or `other/tool/check.sh` is not running it.
++    return re.compile(r"(?:^|[;&|(]\s*|\n\s*)(?:(?:ba|z)?sh\s+)?(?:\./)?"
++                      + re.escape(path) + r"(?=\s|$|[;&|)])")
++
++
++def _runs_check_script(seg_or_command: str, scripts) -> bool:
++    view = S._unquoted_view(seg_or_command).strip()
++    return any(_check_script_regex(p).search(view) for p, _ok in scripts)
++
++
++def _last_line(text: str) -> str:
++    for line in reversed(text.splitlines()):
++        if line.strip():
++            return line.strip()
++    return ""
++
++
++def _classify_check_script(command, response_text, exit_code, scripts):
++    """(status, kind, reason) for a declared check script, or None when none is run."""
++    view = S._unquoted_view(command)
++    for seg in S._split_segments(view):
++        seg = S._strip_group_prefix(seg).strip()
++        for path, ok in scripts:
++            if not _check_script_regex(path).search(seg):
++                continue
++            if isinstance(exit_code, int) and exit_code != 0:
++                return "FAILURE", CHECK_SCRIPT_KIND, f"declared check script {path}: exit_code {exit_code}"
++            if _last_line(response_text) == ok:
++                return "SUCCESS", CHECK_SCRIPT_KIND, f"declared check script {path}: last line {ok!r}"
++            return None, CHECK_SCRIPT_KIND, (
++                f"declared check script {path} ran but its last line is not {ok!r} and there "
++                f"is no exit code; left unclassified")
++    return None
++
++
++def classify(command: str, response_text: str, exit_code, interrupted: bool = False,
++             root=None):
+     """Return (status, kind, reason).
+ 
+     status: "SUCCESS" | "FAILURE" | None
+@@ -465,6 +556,9 @@ def classify(command: str, response_text: str, exit_code, interrupted: bool = Fa
+     tool_response omits the exit code on success in current versions, so a
+     marker-less pattern may stay unclassified (returns None) rather than
+     falsely going green.
++
++    `root` is the session root whose `.claude/check-scripts.json` declares the repo's own
++    check scripts; they are tried after every known toolchain (see _classify_check_script).
+     """
+     view = S._unquoted_view(command)
+     maven_args = real_maven_args(command)
+@@ -503,6 +597,11 @@ def classify(command: str, response_text: str, exit_code, interrupted: bool = Fa
+             f"give this pattern text markers. Set CAPTURE_BUILD_DEBUG=1 to inspect."
+         )
+ 
++    declared = _classify_check_script(command, response_text, exit_code,
++                                      declared_check_scripts(root))
++    if declared is not None:
++        return declared
++
+     return None, None, "no command pattern matched (not a build command)"
+ 
+ 
+@@ -680,8 +779,9 @@ def effective_build_dir(command: str, cwd: Path) -> Path:
+     `git -C wt checkout ...; cd wt && sed ... && ./mvnw test` (2026-10-16): a
+     deliberate-RED proof build was recorded on the session tree and blocked the
+     next commit. Falls back to cwd when no segment is a build."""
++    scripts = declared_check_scripts(cwd)
+     for seg, d, _explicit in S.segment_dirs(command, str(cwd)):
+-        if _is_build_segment(seg):
++        if _is_build_segment(seg, scripts):
+             return Path(d).resolve()
+     return cwd
+ 
+@@ -1041,7 +1141,10 @@ def _harvest_one(pending: Path, now):
+         # even when a success marker printed before something later failed.
+         status, kind, _ = "FAILURE", kind, f"background exit code {exit_code}"
+     else:
+-        status, kind, _ = classify(command, text, exit_code)
++        # Without CC's "[exited with code 0]" trailer: a declared check script is judged by
++        # its LAST line, and the trailer would always be it.
++        status, kind, _ = classify(command, _EXIT_LINE.sub("", text.rstrip()), exit_code,
++                                   root=entry.get("cwd"))
+     status, tests_run, empty_reason = refine_empty(command, kind, status, text)
+     if status is None:
+         return
+@@ -1090,7 +1193,7 @@ def main():
+         if logged:
+             response_text = f"{response_text}\n{logged}" if response_text else logged
+ 
+-    status, kind, reason = classify(command, response_text, exit_code, interrupted)
++    status, kind, reason = classify(command, response_text, exit_code, interrupted, root=cwd)
+     status, tests_run, empty_reason = refine_empty(command, kind, status, response_text)
+     if empty_reason:
+         reason = f"{reason}; {empty_reason}"
+diff --git a/docs/green-or-revert.md b/docs/green-or-revert.md
+index d0bd8d18..c25d8f01 100644
+--- a/docs/green-or-revert.md
++++ b/docs/green-or-revert.md
+@@ -133,6 +133,21 @@ back to the exit code, which is present on failures only.
+ | `pytest` | `pytest` | exit code only (no markers): a failure is recorded, a green run is not |
+ | `cargo test`, `cargo build` | `cargo` | exit code only, same limit |
+ | `go test` | `go-test` | exit code only, same limit |
++| `flutter test`, `fvm flutter test` | `flutter` | flutter's summary line: success `All tests passed!`; failure `Some tests failed.` (a compile error in a test file ends in it too) |
++| a script the repo declares in `.claude/check-scripts.json` | `check-script` | the last non-empty output line is exactly the declared `ok_line` (default `OK`); a nonzero exit code is a failure and wins over the last line; anything else stays unclassified |
++
++A repo's own verification script (`tool/check.sh`, for example) is not a
++toolchain the hook can know by name, and a bare `OK` is in every app log.
++So the repo declares it, at the session root:
++
++```json
++{"scripts": [{"command": "tool/check.sh", "ok_line": "OK"}]}
++```
++
++The script counts only when it is what the command runs: `tool/check.sh`,
++`./tool/check.sh`, `bash tool/check.sh` or `cd app && tool/check.sh`, but not
++`cat tool/check.sh`. Without the file nothing changes; a malformed file is
++ignored with a note on stderr.
+ 
+ Other commands are skipped (better to leave stale than misclassify).
+ Records the command, kind, and last ~12 lines of output.
+diff --git a/tests/test_capture_build_result_flutter.py b/tests/test_capture_build_result_flutter.py
+index 3d0de62b..a6fbfb57 100644
+--- a/tests/test_capture_build_result_flutter.py
++++ b/tests/test_capture_build_result_flutter.py
+@@ -63,11 +63,14 @@ def _project(tmp_path, manifest=None):
+ 
+ 
+ def _run_hook(proj, tmp_path, command, output, extra=None):
++    """A failed Bash call reaches the hook as a plain string "Error: Exit code N\\n<output>"
++    (CC drops the dict form on non-zero exits); a green one as the stdout dict."""
+     tmp = tmp_path / "tmp"
+     tmp.mkdir(exist_ok=True)
++    response = (output if output.startswith("Error: Exit code ") else
++                {"stdout": output, "stderr": "", "interrupted": False, **(extra or {})})
+     payload = {"cwd": str(proj), "session_id": "s-flutter", "tool_name": "Bash",
+-               "tool_input": {"command": command},
+-               "tool_response": {"stdout": output, "stderr": "", "interrupted": False, **(extra or {})}}
++               "tool_input": {"command": command}, "tool_response": response}
+     subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True,
+                    capture_output=True, cwd=proj, env={**os.environ, "TMPDIR": str(tmp)})
+     state = proj / ".claude" / "last-build.json"
+@@ -245,7 +248,7 @@ def test_background_check_script_is_harvested_with_the_manifest(tmp_path):
+     bash("tool/check.sh", {"stdout": "", "stderr": "", "interrupted": False,
+                            "backgroundTaskId": "bg1"})
+     assert list(tasks.glob("bg1*")) != [output], "the background check script was not registered"
+-    output.write_text(CHECK_GREEN + "[exited with code 0]\n")
++    output.write_text(CHECK_GREEN + "\n[exited with code 0]\n")  # the trailer CC appends
+     bash("ls", {"stdout": "pubspec.yaml", "stderr": "", "interrupted": False})
+     state = json.loads((proj / ".claude" / "last-build.json").read_text())
+     assert state["status"] == "SUCCESS" and state["kind"] == "check-script"
+-- 
+2.56.0
+
+
+From 8f1398c209dbf700c444596acf78c04f9d0dcf84 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sun, 22 Nov 2026 01:18:01 -0300
+Subject: [PATCH 3/4] tests: declared check script outside the session tree
+ records there; ./ spelling, quoted mention and negative exit (kills proof
+ survivors) (capture-build-result-flutter)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_capture_build_result_flutter.py | 32 ++++++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+
+diff --git a/tests/test_capture_build_result_flutter.py b/tests/test_capture_build_result_flutter.py
+index a6fbfb57..34584b41 100644
+--- a/tests/test_capture_build_result_flutter.py
++++ b/tests/test_capture_build_result_flutter.py
+@@ -252,3 +252,35 @@ def test_background_check_script_is_harvested_with_the_manifest(tmp_path):
+     bash("ls", {"stdout": "pubspec.yaml", "stderr": "", "interrupted": False})
+     state = json.loads((proj / ".claude" / "last-build.json").read_text())
+     assert state["status"] == "SUCCESS" and state["kind"] == "check-script"
++
++
++def test_check_script_run_outside_the_session_tree_records_there(tmp_path):
++    # `cd ../wt && tool/check.sh` (a proof worktree): the result describes wt, so it lands in
++    # wt/.claude/last-build.json and the session baseline stays untouched (same rule as Maven)
++    proj = _project(tmp_path, DECLARED)
++    wt = tmp_path / "wt"
++    wt.mkdir()
++    assert _run_hook(proj, tmp_path, "cd ../wt && tool/check.sh", CHECK_GREEN) is None
++    state = json.loads((wt / ".claude" / "last-build.json").read_text())
++    assert state["status"] == "SUCCESS" and state["kind"] == "check-script"
++
++
++def test_effective_build_dir_follows_cd_to_a_declared_check_script(tmp_path):
++    proj = _project(tmp_path, DECLARED)
++    wt = tmp_path / "wt"
++    wt.mkdir()
++    assert cbr.effective_build_dir("cd ../wt && tool/check.sh", proj.resolve()) == wt.resolve()
++    # quoted mention is not running it: no build segment, falls back to the session root
++    assert cbr.effective_build_dir('cd ../wt && echo "tool/check.sh"', proj.resolve()) == proj.resolve()
++    assert cbr.effective_build_dir('cd ../wt && echo "x; tool/check.sh x"', proj.resolve()) == proj.resolve()
++
++
++def test_check_script_declared_with_dot_slash_matches_both_spellings(tmp_path):
++    proj = _project(tmp_path, {"scripts": [{"command": "./tool/check.sh"}]})
++    for command in ("tool/check.sh", "./tool/check.sh"):
++        assert cbr.classify(command, CHECK_GREEN, None, root=proj)[:2] == ("SUCCESS", "check-script")
++
++
++def test_negative_exit_code_is_failure(tmp_path):
++    proj = _project(tmp_path, DECLARED)
++    assert cbr.classify("tool/check.sh", CHECK_GREEN, -9, root=proj)[0] == "FAILURE"
+-- 
+2.56.0
+
+
+From 3c5159d90277e1f5485df96fca9b63c6c7171183 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Sun, 22 Nov 2026 01:21:43 -0300
+Subject: [PATCH 4/4] proof+acceptance: capture-build-result-flutter (proof
+ NEEDS-HUMAN at 8f1398c, every real perturbation killed, only L2 coverage
+ assumed; acceptance COMPLETE)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../capture-build-result-flutter.yaml         | 32 +++++++++++++++++
+ docs/proof/capture-build-result-flutter.yaml  | 36 +++++++++++++++++++
+ 2 files changed, 68 insertions(+)
+ create mode 100644 .claude/acceptance/capture-build-result-flutter.yaml
+ create mode 100644 docs/proof/capture-build-result-flutter.yaml
+
+diff --git a/.claude/acceptance/capture-build-result-flutter.yaml b/.claude/acceptance/capture-build-result-flutter.yaml
+new file mode 100644
+index 00000000..c6e65b4e
+--- /dev/null
++++ b/.claude/acceptance/capture-build-result-flutter.yaml
+@@ -0,0 +1,32 @@
++key: capture-build-result-flutter
++status: complete
++diff_range: aa6e2ea..8f1398c
++criteria:
++  - id: AC1
++    altitude: cli
++    surface: >
++      common/hooks/capture-build-result.py as a subprocess, PostToolUse payload
++      on stdin (stdout dict, no exit code), writing .claude/last-build.json.
++    test: tests/test_capture_build_result_flutter.py::test_flutter_green_reaches_last_build_json and ::test_flutter_green_clears_a_previous_red
++    layer: cli/subprocess on the real hook entry point
++    evidence: verified
++    run: "python3 -m pytest -q tests/test_capture_build_result_flutter.py -> 40 passed in 1.58s"
++    note: the previous state in the test is a FAILURE baseline; a green run overwrites it with SUCCESS (kind flutter). A STALE baseline is overwritten the same way.
++  - id: AC2
++    altitude: cli
++    surface: same hook entry point, output with "Some tests failed."
++    test: tests/test_capture_build_result_flutter.py::test_flutter_red_reaches_last_build_json (+ unit tests for compile error and red-wins-over-earlier-green)
++    layer: cli/subprocess on the real hook entry point
++    evidence: verified
++    run: "python3 -m pytest -q tests/test_capture_build_result_flutter.py -> 40 passed in 1.58s"
++  - id: AC3
++    altitude: cli
++    surface: >
++      same hook entry point, command tool/check.sh declared in
++      .claude/check-scripts.json; SUCCESS on last line OK, FAILURE on nonzero
++      exit; undeclared or merely mentioned is not a build.
++    test: tests/test_capture_build_result_flutter.py::test_declared_check_script_green_reaches_last_build_json, ::test_declared_check_script_red_reaches_last_build_json, ::test_undeclared_check_script_is_not_a_build, ::test_mentioning_the_script_is_not_running_it
++    layer: cli/subprocess on the real hook entry point (classify-level tests for the rest)
++    evidence: verified
++    run: "python3 -m pytest -q tests/test_capture_build_result_flutter.py -> 40 passed in 1.58s"
++    note: the undeclared and mention cases are asserted at classify() level (unit), not through the subprocess; the same code path decides in the hook. Accepted as same altitude because classify is the sole decision point.
+diff --git a/docs/proof/capture-build-result-flutter.yaml b/docs/proof/capture-build-result-flutter.yaml
+new file mode 100644
+index 00000000..7a857f70
+--- /dev/null
++++ b/docs/proof/capture-build-result-flutter.yaml
+@@ -0,0 +1,36 @@
++schema_version: 2
++card: capture-build-result-flutter
++verdict: needs-human
++reviewed_at: 2026-11-22T15:00:00-03:00
++base_commit: aa6e2ea
++head_commit: 8f1398c
++issue_type: Task
++scope:
++  base_commit_resolved: true
++  changed_classes:
++    - { class: "common/hooks/capture-build-result.py (PATTERNS flutter entry, declared_check_scripts, _check_script_regex, _runs_check_script, _last_line, _classify_check_script, classify(root=), _is_build_segment(seg, scripts), effective_build_dir, _harvest_one trailer strip, main root=cwd)", module: hooks, external_observable: true, substituted_by_double: null }
++levels:
++  l3_load_bearing:
++    technique: perturbation
++    pit:
++      status: n/a
++      results: []
++    perturbation:
++      status: pass
++      results:
++        - "GREEN first at 8f1398c: tests/test_capture_build_result_flutter.py + tests/test_capture_build_result_classify.py -> 78 passed. The covering tests run the real hook as a subprocess with a PostToolUse JSON payload and read .claude/last-build.json (no double of the changed code)."
++        - "26 perturbations of the hook at 8f1398c (every changed hunk), each run with -x against the two test files, in a throwaway detached worktree. 24 KILLED (1 failed): flutter ok marker, flutter fail marker, flutter kind renamed, declared root None guard, ok_line default, regex sh/bash prefix, regex ./ prefix, regex end lookahead, regex start anchor, last line equality (-> `ok in text`), last line skips blank lines, unclassified branch returns SUCCESS, classify wiring of the declared result off, classify root None, harvest trailer strip, harvest root, main root, nonzero exit wins, plus the 6 earlier survivors: (a) effective_build_dir scripts=[] , (b) _is_build_segment declared branch off, (c) _is_build_segment called without scripts, (d) removeprefix('./') dropped, (e) _runs_check_script on the raw command instead of the unquoted view, (f) exit_code != 0 -> > 0."
++        - "2 perturbations stay green and are EQUIVALENT mutants, not gaps: (g) removing `if not f.is_file(): return []` (read_text raises OSError, caught, the result is [] either way; only a stderr line differs); (h) dropping the `(?:fvm\\s+)?` group of the flutter regex (the preceding `(?:^|\\s)` already lets `fvm flutter test` match through the space before `flutter`, so the group never changes a match; `fvm flutter test` is covered and stays green)."
++      run: "git worktree add --detach /tmp/proof-cbrf2 8f1398c; python3 -m pytest tests/test_capture_build_result_flutter.py tests/test_capture_build_result_classify.py -q -> 78 passed; perturbation loop via sed on the worktree copy of the hook, restore by git checkout 8f1398c -- hook after each -> 24 x '1 failed', 2 equivalent x '78 passed'; worktree removed (git worktree list shows only main and the session worktree)."
++  l2_coverage:
++    status: assumed
++    uncovered_lines: []
++    run: "no coverage tool wired for the Python hooks in this repo; reachability inferred from the perturbation results above, not measured"
++  l4_adversarial_input:
++    status: skipped
++    reason: "not run: the touched surface parses the Bash command and tool output; no adversarial generator was run in this proof (scope limited to the covering tests and perturbation)"
++    findings: []
++  bugfix_regression_red_at_base:
++    status: n/a
++    run: "not a Bug card; red-first check done anyway: head tests/test_capture_build_result_flutter.py against the aa6e2ea hook -> 40 failed, 4 passed (RED); against the 8f1398c hook -> 44 passed (78 passed with the classify file)."
++routing_reason: "Every changed hunk is load-bearing at the external surface (real hook subprocess, last-build.json): the 7 survivors of the dedb39a round are now killed, and red-at-base is 40 failed. Two perturbations stay green and were shown equivalent (is_file guard, fvm group). Not PROVEN only because L2 coverage is assumed (no coverage tool for Python hooks) and L4 adversarial input was not run; both are structural, nothing is unproven. Suggested decision for the human: accept the perturbation evidence in place of measured coverage and mark the card done."
+-- 
+2.56.0
+

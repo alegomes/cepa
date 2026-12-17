@@ -1,0 +1,794 @@
+From b94a4c307704863a6daf9986b90e91fb4405d6bc Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Tue, 10 Nov 2026 12:49:56 -0300
+Subject: [PATCH 1/3] fix(write-mode-gate): read inline python/node scripts and
+ block writes outside the mode
+
+fb-20261106-1: in an exploration session five files outside docs/ and .claude/
+were edited by python3 heredoc and the gate only warned. Now python3 -c,
+python3 - <<PY, node -e and node <<JS have their script read: each known write
+call (open in w/a/x/+, write_text, write_bytes, shutil.copy/move, os.rename,
+fs.writeFileSync, appendFileSync, renameSync...) has its written argument
+resolved (literal, or a name the script assigned with a literal, or a for-loop
+list). A readable path outside the mode blocks with the usual message; reading
+outside passes; a computed path or a script with no known write keeps the
+warning. A script whose every known write was read and allowed no longer warns.
+relative_to also compares realpaths (/var vs /private/var on macOS).
+common 3.5.1.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/.claude-plugin/plugin.json |   2 +-
+ common/hooks/write-mode-gate.py   | 348 +++++++++++++++++++++++++++++-
+ tests/test_write_mode_gate.py     | 141 +++++++++++-
+ 3 files changed, 486 insertions(+), 5 deletions(-)
+
+diff --git a/common/.claude-plugin/plugin.json b/common/.claude-plugin/plugin.json
+index d96c8b25..c0a77876 100644
+--- a/common/.claude-plugin/plugin.json
++++ b/common/.claude-plugin/plugin.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "common",
+-  "version": "3.5.0",
++  "version": "3.5.1",
+   "description": "Shared mindset skills required by the alegomes topology plugins. Ships mental-model, active-listener, zero-micromanagement, default-yes (decida em vez de perguntar: acao reversivel ou que so registra e executada e prestada conta no relatorio; pergunta so para o irreversivel e sempre em lote nas pontas da sessao, nunca pingada no meio — inclui a disciplina de fio: proposta em aberto reaparece ate ser resolvida e assunto lateral fica estacionado ate o fechamento), conversational-response, till-done, autonomous-mode, green-or-revert, and acceptance-completeness. Agents: completion-auditor (independent last-mile acceptance gate), ui-proof-reviewer (independent proof gate for the UI/extension surface — pinned Playwright flows from docs/ui-proof.yaml, fresh backend asserts, green→red→green perturbation). Commands: /session (sessao com proposito declarado: preflight em lote, TODAS as perguntas na largada — inclusive as que a rotina so faria no meio ou no fim —, execucao sem interrupcao, UM relatorio final com o que foi decidido sozinho e o que ficou estacionado, e o wrap-up como ultimo passo), /doctor (agora com --fix: aplica em lote as correcoes MECANICAS e REVERSIVEIS — reinstalar plugins em drift, arquivar handoff vencido sem apagar, limpar registro de worktree cujo diretorio sumiu — e re-diagnostica ate estabilizar, em vez de propor uma correcao por vez; o que envolve escolha sai no bloco 'Precisa de voce'. Valida a instalação do harness — plugins, hooks, baseline, worktrees, handoffs, plus the operational-update checks: an install that died halfway leaves status=in_progress in ~/.claude/ops/last-install.json and is reported as a FAILURE rather than silence, live-vs-repo drift carries the age of the last install, and a recent --rollback is called out because the live cache is then the one BEFORE the install you attempted), /metrics (telemetria do próprio harness: sessões, builds, bloqueios de gate, vereditos de prova, e o atrito das pontas da sessão — turnos gastos ANTES do primeiro comando de rotina e DEPOIS do último ate o wrap-up, medidos pelo hook session-log, que grava so o NOME do comando, nunca o texto do prompt — ledger em ~/.claude/cepa-telemetry alimentado pelos hooks via _telemetry.py), /autonomous-start, /autonomous-resume, /debrief, /recap, /whereami (onde estamos: propósito, para quando, plano com o passo atual e a idade do cursor, lidos do .claude/session-intent via cepa-intent state; propõe avançar o cursor, nunca avança sozinho), /handoff (save a rich session handoff for seamless resume), /next (answers \"what do I do next?\" at any moment from the single-track execution plan — names ONE step with the `why` recorded at prioritisation, never a menu, and separates pending human action from the next item; a tracker is optional: with board-flow.yaml it reconciles against the live board, without one it answers from the plan and says the statuses are self-reported. Read-only unless --sync), /branch, /return, and the per-session worktree lifecycle (/worktree-start, /worktree-merge, /worktree-list, /worktree-discard, /worktree-name, /worktree-label — get/set a durable free-text purpose stored as the branch description) for parallel `claude` windows on one repo, plus /wrap-up — the one-shot session-shutdown chain (commit → handoff → merge into the integration branch → push → prune, behind a single confirmation; --discard for dead ends) that reuses worktree-merge's green-gate / single-owner / conflict-stop guards. Ships plan-schema.yaml — the CANONICAL annotated plan.yaml (schema v2), shared by two sibling consumers with no dependency between them: maestro's `mode: parallel-waves` (waves of slices in worktrees) and board-flow's `mode: single-track` (one item at a time across sessions, carrying the execution order, the `why` behind each position, and the `human_pending` left for the human after a card closes). v2 makes `mode` explicit and required — the number is what lets a wave-only consumer refuse a document it cannot read instead of reading a missing `waves` as an empty plan. v1 (waves only, no `mode`) is still accepted by every consumer, so plans already on disk need no migration; `mode: single-track` in a v1 plan is refused with an instruction to raise the version. Bin: cepa-dor — invocable Definition-of-Ready check for plan.yaml slices (schema v1 and v2), which refuses a single-track plan by pointing at /board-flow:triage and /common:next instead of failing downstream with \"no pending wave\": disjoint surfaces expanded at the fork point, enforcement-zone veto, resolved human gates, executable acceptance (mandatory in no-build repos), green baseline, >=4-demand floor, and the BDD-or-substrate form check (an acceptance that only names private implementation steps is NOT-READY unless the slice declares acceptance_form: substrate); first client is maestro's intake gate, board-flow triage/drain are foreseen consumers. Launcher: bin/cepa (renamed from bin/ccw on 2026-07-30; the old name is gone, not aliased) — drop-in for `claude` that auto-isolates a session into its own git worktree only when another live session already occupies the tree; `cepa -s <name>` forces/resumes a named worktree, and `cepa -s` with no name opens an interactive picker (fzf, else a numbered menu) of recent session/* worktrees — terminal-agnostic, unlike Tab completion which Warp's own engine ignores. Completions: completions/_cepa — zsh tab-completion for `cepa -s <slice>`, offering existing session/* worktrees newest-first, each captioned with its label (works in standard terminals; Warp ignores zsh completions, so use the `cepa -s` picker there). Hooks: autonomous-checkpoint (PostToolUse on Task), session-log (UserPromptSubmit), session-subject (UserPromptSubmit — lexical subject-shift detection + wrap-up/handoff nudge; points at /common:wrap-up when the session is landable, else /common:handoff), session-activity (PostToolUse Edit|Write|MultiEdit — records touched dirs), session-registry (SessionStart/SessionEnd — live-session registry, overlap warning, worktree auto-clean + unmerged reminder, WIP-autosave, transparent handoff resume, deferred worktree prune-on-exit so /wrap-up never deletes its own live cwd, and the .claude/ artifact rescue: before ANY worktree removal (the automatic paths in-process; /worktree-merge and /worktree-discard call `python3 _wtlib.py rescue <worktree>` first — the raw-remove gap that ate a 47-item triage plan on 2026-08-16) the gitignored artifacts under .claude/ (plans, proof, acceptance) are copied to .claude/rescued/<branch>/ in the main worktree and announced at the next SessionStart. An ignored file is invisible to every other guard — `git status --porcelain` omits it, so is_dirty() reads clean and the WIP-autosave never fires, and `git worktree remove` deletes it returning 0 even WITHOUT --force; that is how a WEGO execution plan of 10 prioritized follow-ups was lost on 2026-08-10), session-checkpoint (Stop — continuous mechanical handoff skeleton at .claude/handoffs/<branch>.md, crash-proof), mark-build-stale + capture-build-result + gate-advance (the green-or-revert state machine; worktree-aware — a build or edit in an out-of-root proof worktree records/skips THERE, never poisoning the main baseline with a deliberate perturbation RED), enforcement-guard (PreToolUse Bash + Edit/Write/MultiEdit — blocks subagents from writing the plugin/hook/settings enforcement surface), maven-reactor-guard (PreToolUse Bash — blocks `mvn`/`mvnw` with `-pl`/`--projects` but no `-am` when the cwd is a multi-module reactor: without `-am` Maven resolves sibling modules from the possibly-stale `~/.m2` instead of recompiling, producing a deterministic-but-FALSE red that reads as a functional bug; `-amd` does not count, single-module repos are never gated, a quoted `mvn` inside echo/grep is not an invocation, and `stale-ok` in the command is the explicit escape hatch for a freshly-installed reactor — WEGO-1949, where documenting it twice failed to stop the recurrence), ui-proof-verdict-guard (PreToolUse Write — blocks a docs/proof/ui-*.yaml declaring verdict: proven when any flow is not pass or a perturbation survived/assumed, AND blocks any ui verdict aimed at the old .claude/proof/, which is gitignored and dies with the session worktree), lead-no-worktree (PreToolUse on Task — blocks worktree-isolated leads), acceptance-gate (PreToolUse on transitionJiraIssue AND jira_transition_issue — blocks the FORWARD move to In-Review/Done while the acceptance audit is incomplete, and only that: the target status is resolved through `defaults.transition_ids` in board-flow.yaml, so sending the card BACK is never blocked — it is what an incomplete audit should cause. Unresolvable target, missing map or broken config fails CLOSED. Until 2026-08-01 the gate was direction-blind (it trapped WEGO-1782 in Review) and matched only the cloud dialect, so it had zero teeth on mcp-atlassian), summary-nulls-gate (PreToolUse on addCommentToJiraIssue/jira_add_comment — blocks an Implementation Summary comment missing the explicit-null fields: New debt introduced, Scope captured outside the card, Release needed, Human validation route; when the declared debt is anything other than none/unknown it additionally requires a Revisit trigger, so debt that outlives the card carries the condition that brings it back), handoff-seeds-gate (PreToolUse Edit/Write/MultiEdit on docs/discovery/*/handoff.md — blocks a delivery brief missing labeled Validation seeds / Carry-forward notes; an explicit `none` is a valid answer, silence is not. Seeds thought up AFTER the build describe what got built, and discovery's implementation-relevant findings are otherwise re-discovered the expensive way), merge-truth-gate (PreToolUse on both transition tools — when a transition targets `done`, git is the witness: commits carrying the key reachable from the integration branch ALLOW the close and the sha is handed back for the closing comment; commits that exist only off-branch BLOCK it, which is the six-card 'pendente de merge' lie the board kept telling; no commit at all allows freely, since a decision/spike card has nothing to reconcile. Fails OPEN — it asserts a positive fact about git rather than withholding a privilege), bounce-reason-gate (PreToolUse on the same comment tools — blocks a bounce-back comment, i.e. one whose heading announces UNPROVEN / returning for rework / devolução, that carries no labeled Reason:/Motivo: with text; the next session must not have to re-derive WHY from the diff). Helpers: _wtlib.py + session-launch.py + session-worktrees.py (worktree engine), _handoff.py (handoff file format + zone-preserving IO), expertise-append.py (flock-serialized append+prune for the shared mental-model.yaml files). NOVO em 1.5.0 — /spec: o comando que faltava para a fase de especificacao. Conduz um INTERROGATORIO (nao um plano) de uma ideia em prosa ate uma especificacao construivel, e para ali sem escrever uma linha de codigo. Existia um buraco entre plan-track-build-validate (aceita prosa mas nao tem parada: registra Epic+Stories nos passos 1-3 e no passo 4 ja escolhe uma Story para implementar, entao a parada so existia como promessa em prosa do agente) e /board-flow:capture (para de verdade, mas e um card sem quebra e sem especificacao); a topologia discovery tem 6 agentes e 1 comando, e nenhum de seus agentes sustenta conversa (o contrato do discovery-lead diz 'uma mensagem concisa por invocacao'). Nao exige Jira nem quadro: escreve docs/spec/<slug>.md versionado no repo e, ao fechar, OFERECE registrar Epic+Stories se board-flow.yaml existir. Retomavel via --continuar (a checklist de perguntas em aberto e o marcador de onde parou). Acompanha a skill guided-interrogation, que suspende DENTRO deste frame — e so dentro dele — as tres skills que empurram o agente a decidir sozinho (active-listener, zero-micromanagement, default-yes): na construcao adivinhar economiza turno, na especificacao produz uma spec plausivel e errada, porque a informacao que falta nao esta em lugar nenhum legivel, esta na cabeca do dono. E o hook spec-readiness-gate (PreToolUse Edit/Write/MultiEdit), que torna o ENCERRAMENTO mecanico em vez de editorial: `Status: rascunho` nunca bloqueia nada, mas a AFIRMACAO `Status: pronta-para-construir` e recusada enquanto algum criterio nao tiver **Superficie:** do vocabulario fechado (http|cli|ui|event|domain|application — a mesma regua da skill acceptance-completeness, aplicada uma fase antes) e **Teste vermelho:** com a frase do teste que hoje falharia ali, ou enquanto sobrar pergunta em aberto `- [ ]`, ou se a spec se declarar pronta com zero criterios. O modo de falha que ele impede nao e o interrogatorio ficar curto, e ele TERMINAR por cansaco do agente e entregar criterios que sao frases de intencao sem superficie observavel. O campo se chama Superficie e nao Altitude de proposito: Altitude ja e o campo de bloco de decisao com vocabulario strategic/tactical/implementation e gate proprio, e dois campos homonimos com vocabularios diferentes e como se aprende a ignorar os dois. NOVO em 1.6.0 — session-routine-guard (UserPromptSubmit): /common:session e /common:spec se contradizem, e sem gate a contradicao resolvia em silencio. O session diz 'entre a largada e o relatorio, voce nao pergunta nada', ativa a skill default-yes e no passo 3 antecipa numa rodada de no maximo 4 perguntas tudo que o alvo perguntaria depois -- o que funciona para prove-drain, cujas perguntas sao conheciveis de antemao, e nao funciona para um interrogatorio, onde cada resposta decide quais sao as proximas. Pior: guided-interrogation SUSPENDE a default-yes que o session acabou de ativar. Sem o gate, `/common:session common:spec` resolvia e rodava, o resto da spec era ADIVINHADO, e o arquivo saia bem formatado o bastante para passar no spec-readiness-gate -- que confere se os campos existem, nao se as respostas vieram do dono. O gate le o campo `interaction:` do frontmatter do comando-alvo (novo marcador; `conversational` em /spec) e recusa a invocacao mandando rodar direto. Casa o plugin dono pelo NOME do manifest e nao pelo diretorio (capture.md existe em board-flow E discovery; o plugin docs mora em docs-topology/), so paga o scan quando o prompt comeca com /common:session, e falha ABERTO em tudo que nao entende. O passo 1 do session.md ganhou a mesma regra por escrito, para o caso de o hook nao estar instalado. 1.6.1 corrige um defeito do proprio session-routine-guard que so o teste de ponta a ponta contra a copia INSTALADA pegou: o cache do CC guarda as versoes lado a lado (cache/cepa/common/1.4.0, 1.5.0, 1.6.0) e a varredura por sorted() lia o spec.md de 1.5.0, anterior ao marcador, liberando calada a invocacao que devia barrar. A ordem agora e installed_plugins.json (quem sabe qual copia esta viva) -> a propria CLAUDE_PLUGIN_ROOT -> varredura da maior versao para a menor. Os testes contra o repo nao podiam ver o defeito: o repo nao tem diretorio de versao. NOVO em 2.3.0 — default-yes-inject (UserPromptSubmit): a skill default-yes existia desde 18/08/2026 e nao se ativava sozinha; em 22/08 apenas 6 dos 56 comandos do repo a citavam. O buraco nao era cosmetico: /board-flow:drain cita a skill, mas chama /board-flow:execute por card, que despacha para plan-build-validate / reproduce-fix-verify, que chamam prove e advance -- e nenhum desses quatro citava. A politica valia na largada, onde a pergunta e barata, e evaporava no meio do run, onde ela e cara (responder exige recarregar o contexto da fila inteira). O hook le o campo `interaction:` do frontmatter do comando invocado -- agora declarado nos 56 comandos, 51 `routine` e 5 `conversational` (spec, debrief, board-flow:configure, review-gate:configure, maestro:program-plan) -- e em `routine` injeta a politica como contexto do TURNO, o que a faz valer tambem para os comandos e subagentes que o comando de largada invocar; e onde editar os arquivos um a um nao alcancaria. Em `conversational` nao injeta nada: ali o guided-interrogation suspende a default-yes de proposito, e reinjetar reabriria a contradicao que o session-routine-guard fecha. Campo ausente, arquivo nao encontrado ou qualquer imprevisto -> nao injeta: o hook CONCEDE autonomia, e na duvida ele nao concede. Nunca bloqueia. A resolucao do arquivo do comando saiu do session-routine-guard para o helper _cmdmeta.py, compartilhado pelos dois hooks que leem o mesmo campo para decisoes opostas -- duas copias seriam duas chances de a correcao da armadilha de versao (cache/cepa/common/1.4.0 lado a lado com 1.6.0, varredura alfabetica lendo a velha) existir so em uma. NOVO em 2.4.0 — /plan: a fila single-track ganhou um autor que nao exige Jira. Ate aqui o unico comando capaz de escrever .claude/programs/<nome>/plan.yaml era o /board-flow:triage, que exige tracker: repo sem quadro nao tinha fila, e sem fila o /common:next nao tem o que ler — a pergunta 'e agora, o que eu faco?' voltava a nao ter resposta escrita em lugar nenhum. E o /common:spec, feito de proposito para nao exigir quadro, so continuava andando com um. /common:plan <nome> escreve a fila de duas fontes: --from-spec docs/spec/<slug>.md, que transforma cada criterio de sucesso da especificacao num item HERDANDO a ordem do texto e dizendo que herdou (a leitura da spec e do proprio cepa-plan, subcomando from-spec, e nao do olho do agente: enquanto era so paragrafo de instrucao, o unico teste possivel era grepar a prosa, que prova que o comando PROMETE herdar a ordem e nunca que uma execucao produz a fila prometida — o auditor de completude barrou a etapa por isso em 2026-08-24) (os criterios de uma spec nao vem priorizados entre si; inventar a prioridade seria fabricar uma decisao que ninguem tomou), e a fila ditada a mao, para repo sem tracker e sem spec. NOVO em 2.5.0 (etapa 2) — --from-jira: a fila vinda de um board tambem passa a ser escrita aqui, e o /board-flow:triage PAROU de escrever o plan.yaml. Ele continua fazendo o que so ele sabe (ler os cards, cacar evidencia no codigo, rotear os quatro baldes, propor a ordem) e entrega um repasse em <raiz-principal>/.claude/programs/<project_key>/triagem-<AAAA-MM-DD>.json; o cepa-plan, subcomando from-triage, e quem o converte em itens. Motivo de a conversao ser codigo e nao prosa: as regras que dizem qual balde vira item viviam na prosa do triage.md, e prosa de comando erode sem nenhum teste ficar vermelho. Elas agora recusam — card `ready` sem `why` (a ordem sem o criterio que a escolheu e o que o Jira ja guarda), card `obsolete` sem motivo (descarte sem motivo registrado reaparece na proxima varredura), e card ainda parado em `needs-decision`, que e a grelha do passo 6 inacabada escondida dentro de uma fila que se le como decidida — e aplicam: so `ready` vira item `pending` (o `implemented` pertence a fila de PROVA e o `needs-refinement` fica no backlog), `obsolete` fica no documento como `dropped` com o motivo, dependencia que aponta para card tirado da fila sai do `blocked_by` e e DITA em vez de sumir calada, e o `remaining_in_column` que o --max deixou vira uma nota PARCIAL na linha `source` — que e o que impede uma fila de 15 cards de 27 de ser lida, meses depois, como o quadro inteiro. O comando nunca consulta o Jira por conta propria: a ordem de uma fila vinda de board sai da CLASSIFICACAO, e uma consulta crua a coluna devolveria o rank do quadro, que e justamente a ordem que este documento existe para substituir. O comando e `conversational` de proposito — em `routine` o hook default-yes-inject injetaria a politica que manda decidir sozinho, e a ordem e o `why` de cada posicao sao do dono, nunca do agente: um `why` plausivel escrito pelo agente se le, meses depois, como criterio que alguem escolheu. A gravacao e mecanica, no bin/cepa-plan novo (write | validate | check-name), porque prosa dizendo 'valide os why antes de gravar' erode em silencio: ele recusa `why` vazio, `id` repetido, `blocked_by` apontando para item inexistente, ciclo de bloqueio (que faz o /common:next dizer que a fila acabou quando ela travou) e `human_pending` sem a chave (nulo explicito e resposta, chave ausente e omissao); resolve a raiz pelo --git-common-dir, entao a fila nasce no clone principal e nao dentro de uma worktree que vai morrer com ela; e — espelho do maestro-programs --check-name, pelo outro lado — RECUSA gravar a fila por cima de um plano parallel-waves, que apagaria superficie, aceite e fork point de cada slice. Na reescrita a lista nova manda na ordem, no title e no why (planejamento) e o disco manda no status e no human_pending ABERTO (execucao): so o humano fecha essa pendencia, e a lista nova traz null em todo item por default, entao toma-la ao pe da letra apagaria a divida na hora exata de repriorizar. Item que estava no disco e some da lista nova nao some calado: exit 4 nomeando os ids, e --on-missing keep|drop e escolha explicita de quem chama. Bin: cepa-plan. NOVO em 2.6.0 — /drain-plan: a fila single-track ganhou um EXECUTOR que roda ela na ordem dela. Ate aqui o dono escrevia a ordem no plano e a unica forma de executar em lote era uma que ignorava essa ordem: o /board-flow:drain puxa a coluna do Jira ordenada por priority e rank do quadro — exatamente a ordem que o documento existe para substituir — e nunca abre o plan.yaml; o /common:next le o plano mas nomeia UM item e e read-only por contrato. Num repo sem tracker nao havia nem essa saida. /common:drain-plan <nome> monta o lote pelo cepa-plan (subcomando queue, novo), anda a lista do topo e PARA na primeira coisa que nao sabe resolver sozinho, em vez de pular para alcancar o item de baixo: pular e reordenar a fila em silencio, que e o mesmo que nao ter fila. Os motivos de parada sao nomeados um a um — human_pending aberto (a decisao do dono em 2026-08-25: o item seguinte costuma se apoiar no que a rota valida, e seguir sem ela constroi sobre o nao-conferido), item bloqueado por algo que nao entra no lote, item que ja saiu `blocked` de um run anterior (re-executar gasta orcamento no mesmo travamento), item reservado por outra sessao, e o teto --max (default 3, mais baixo que os 5 do drain porque cada item aqui e o flow inteiro da topologia mais os gates de aceite e de prova). Cada item e RESERVADO antes de ser tocado (cepa-plan start: pending → in_progress), que e o equivalente sem tracker ao claim que o drain publica no card — a lista do lote e uma foto, e o custo de nao reservar nao e conflito de arquivo, e o trabalho inteiro refeito. E sai com desfecho terminal nomeado e evidencia (cepa-plan finish --status done|blocked|pending --evidence): `done` sem o que aconteceu e uma palavra, e o comando recusa. --human-pending ABRE uma rota que so o humano fecha; fechar e recusado, porque so quem rodou a rota sabe se ela passou. Nao fala com tracker nenhum, e recusa um plano parallel-waves — quem executa ondas e o /maestro:run. 13 casos em tests/test_common_drain_plan.py. Bin: cepa-plan (queue | start | finish). NOVO em 2.7.0 — cepa-plan promote: a etapa 4 de \"um escritor, tres fontes\". Le a fila single-track e devolve as demandas que o /maestro:program-plan --from-plan promove a slices de onda, sem escrever nada e sem tocar na fila. So `pending` vira demanda: `in_progress` esta reservado por outra sessao (forkar por cima duplica o trabalho de quem esta nele), `blocked` saiu travado de um run anterior numa condicao de fora que ninguem mexeu, e `done`/`dropped` ja sairam da fila — cada exclusao sai NOMEADA em `excluded[]`, porque item que o dono espera ver na onda e nao aparece e a primeira pergunta que ele faz. O `blocked_by` da fila vira `onda_minima`, o piso de onda de cada demanda: dois itens em que um depende do outro nao podem forkar juntos mesmo com superficies disjuntas, e a exclusao de um bloqueador cascateia para quem dependia dele. `human_pending` aberto vira `human_gate: \"open: <rota>\"`, que e o que o cepa-dor reprova ate alguem decidir — em vez de sumir. Recusa promover um plano de ondas (exit 3) e para no piso D7 (exit 4, menos de 4 demandas) recomendando o /common:drain-plan, que executa a mesma fila em serie sem worktree nenhuma. Bin: cepa-plan (promote). NOVO em 2.8.0 — _wtlib.session_root: o estado por sessao passou a ancorar na RAIZ da worktree, e nao no diretorio corrente. Os hooks recebem `cwd` como o diretorio CORRENTE do shell, e o diretorio do Bash PERSISTE entre chamadas: um unico `cd common/hooks` dentro de um comando desvia o RESTO da sessao. Medido duas vezes neste repo (2026-08-04 e 2026-08-18): o session-log.md partiu em dois e os turnos desviados SUMIRAM do log real — nao era copia, era perda, invisivel ao git porque o .gitignore cobre `.claude/` inteiro, e so aparecendo porque o diretorio orfao saltou no `git status`. O prejuizo tem nome: /common:recap monta a tabela 'voce pediu / eu entreguei' desse arquivo, entao log partido vira meia sessao apresentada como a sessao toda. Nao era um arquivo, era uma CLASSE de sete hooks, e tres deles falhavam ABRINDO um portao em silencio: mark-build-stale (edicao na raiz com o cwd num subdiretorio estourava relative_to e o hook saia em silencio — a baseline NUNCA ficava STALE, e o green-or-revert inteiro se apoia nesse sinal), gate-advance (nao achava a baseline no subdiretorio e liberava o push), acceptance-gate (nao achava o artefato de aceite e liberava a transicao para In Review), loop-budget (a contagem de repeticao zerava a cada delegacao e o teto de 3 falhas iguais nunca disparava), alem de capture-build-result, session-log e session-checkpoint. A ancora e session_root e NAO main_root: estado que pertence a ESTA worktree (o log, a baseline de build) tem de seguir a worktree — ler o build de uma worktree como baseline de outra e a mesma mentira ao contrario; main_root continua ancorando o que e compartilhado (registro de sessoes, plano de execucao). Fora de um repo git cai no proprio cwd: hook nenhum morre por isto. 24 casos em tests/test_session_anchor_root.py, com prova de perturbacao um a um (reverter qualquer um dos sete para o cwd cru deixa o teste vermelho em COMPORTAMENTO, nao so na checagem estrutural) e uma guarda de deriva que fica vermelha se um hook voltar a montar `.claude/` a partir de Path(payload['cwd']). NOVO em 2.11.0 — write-mode-gate (PreToolUse Bash + Edit|Write|MultiEdit|NotebookEdit): o modo de trabalho de uma sessao era prosa. O session-mode.py injeta a cada turno 'acao fora deste modo NAO vira pergunta e NAO vira trabalho agora; registre pelo off-mode-capture e siga', e nada barrava. Na sessao session/drain-plan-speed (26/08/2026) o agente fez o oposto das duas metades sete vezes seguidas: transformou cada desvio numa pergunta fechada com 'Recomendo sim', colheu o sim, e construiu. A condicao de saida da exploracao — um documento de estrategia com 2+ caminhos passado pelo painel de advisors — foi satisfeita no PRIMEIRO dos sete commits; quatro dos seguintes eram construcao, e o off-mode-capture nao foi invocado uma vez sequer. E o padrao que o repo ja catalogou tres vezes: controle que depende do agente se comportar nao e controle. O gate e o irmao do refactor-gate: uma lista branca de DESTINOS por modo — o que aquele modo PRODUZ — declarada em _modes.py junto com o resto da tabela, e nao no hook, porque uma segunda tabela de modos e a doenca que aquele arquivo trata. exploration/documentation escrevem docs/** e .claude/**; discovery escreve docs/discovery e docs/spec; design escreve docs/design; reflection escreve .claude/reflection e docs/**; BACKLOG.md entra em todas porque e onde este repo registra card, e a condicao de saida da Reflexao e literalmente 'nenhum achado sem destino'. construction e refactor declaram 'tudo', o que nao e ausencia de cobranca: ali quem cobra sao o completion-auditor/proof-reviewer e o refactor-gate. Tres decisoes vindas de estrago ja pago: (1) cobre Bash tambem — barrar so Write deixa sed -i, cat >, tee e git mv passarem (memoria bash-pathlock-bypass, conserto em 5 topologias), e a leitura da linha de comando e a do _shellscan.py, que ganhou nesta versao a extracao de ALVOS DE ESCRITA portada do bash-path-lock em vez de uma terceira copia; (2) escrita FORA da raiz da sessao passa — a worktree de perturbacao em /tmp e o scratchpad nao pertencem a modo nenhum, e estreitar isso foi o que travou o proof-reviewer em 18/06 com 5 cards em NEEDS-HUMAN; (3) o escape nao e barato e nao e anunciado — nao existe '# modo-ok', o escape e encerrar o modo e abrir o do trabalho pretendido, e a mensagem de bloqueio nao oferece o CEPA_MODO=off para nao ensinar o agente a pedir para desligar o gate. O que ele NAO alcanca e a metade 'nao vira pergunta': isso e texto do agente, nao chamada de ferramenta — mas a trava de escrita torna a pergunta inutil. Efeito colateral consertado no motor compartilhado: a forma BSD `sed -i '' 's/a/b/' arquivo` deixava o `''` como operando e o SCRIPT do sed era contado como arquivo escrito; o filtro de token vazio entrou no molde e nas 5 copias do bash-path-lock. 60 casos em tests/test_write_mode_gate.py, com 9 perturbacoes uma a uma, todas vermelhas. NOVO em 2.12.0 — o lote da fila deixou de ser barrado por uma rota humana, a reserva ganhou dono, e a reconciliacao com o quadro virou codigo. Tres defeitos que apareceram juntos ao usar o /common:drain-plan: (1) uma `human_pending` aberta PARAVA o lote inteiro (decisao de 25/08), e quem so a limpa e o humano — um lote de 3 virava um lote de 1 toda vez que um item deixava rota para tras. Agora ela ADIA o item e o lote segue (decisao do dono, 28/08): quem depende do adiado por `blocked_by` e adiado junto EM CASCATA — sem isso, adiar B faria C parar o lote por dependencia e o adiamento nao serviria para nada — e todas as rotas abertas sao cobradas no relatorio do fim, que passa a ser o unico lugar onde o item adiado aparece. Adiar e decisao de EXECUCAO: a ordem gravada no plan.yaml nao e tocada, porque um executor que reordena o documento e exatamente o que a fila existe para impedir. (2) o `cepa-plan start` gravava so `status: in_progress` e nada mais, entao a pergunta que a propria mensagem de recusa fazia — 'outra sessao esta nele agora, ou um run morreu e deixou o status para tras?' — era INDECIDIVEL a partir do arquivo, e o lote parava nas duas. A reserva agora e assinada (`claimed_by`: session_id, pid, hostname, cwd, branch, horario), e a liveness e a `_wtlib.entry_is_live` — a MESMA funcao do sistema de worktrees, nao uma segunda copia da regra: pid vivo no mesmo host, horizonte de 24h, e de outra maquina, onde nao da para sondar pid, so a idade. Dono vivo => o item e adiado dizendo QUAL sessao esta nele e em que arvore; dono morto => reserva ORFA, devolvida como executavel com aviso e reivindicada pelo `start`, porque a alternativa era a fila travar para sempre por causa de um run que acabou; `in_progress` sem dono registrado (fila marcada antes deste campo) e adiado admitindo que nao da para saber, em vez de chutar um dos dois lados. (3) a reconciliacao plano x quadro existia so na PROSA do /common:next (a tabela 'plan says / board says'), o que dava dois problemas: um lote nao tinha como reconciliar sem virar um segundo reconciliador com a regra reescrita, e a regra em markdown nao tem teste — prova que o comando PROMETE, nunca que uma execucao cumpriu. Virou `cepa-plan reconcile`, chamado pelos DOIS (/common:next --sync e /common:drain-plan, antes de montar o lote). Ele nao fala com o Jira: quem le o quadro e o atlassian-expert, o unico agente com as ferramentas, e o resultado dele chega por --board; os nomes de status vem do `defaults.status_map` do board-flow.yaml, porque eles variam por time ('Doing', 'Code Review') e status fora do mapa nao e reconciliado, e virado aviso — adivinhar o papel dele e inventar o estado do trabalho. NUNCA fecha um `human_pending` (so o humano fecha) e NUNCA anexa card que o quadro tem e a fila nao: posicao sem `why` e a decisao que a fila existe para guardar, e quem os coloca e o /common:plan --from-jira. E o /common:drain-plan parou de ser cego para o tracker nos dois sentidos: reconcilia ANTES de montar o lote (senao executa item que alguem ja fechou em outro lugar) e transiciona o card ao fechar um item cujo id e chave de card (senao cada lote drenado PRODUZ a divergencia que a reconciliacao seguinte teria que consertar — o comando geraria a propria divida). O que ele continua nao fazendo e tirar a ORDEM do quadro: isso e o /board-flow:drain, e e o que este comando existe para substituir. 23 casos em tests/test_common_drain_plan.py. Bin: cepa-plan (reconcile, novo; start e queue reescritos). NOVO em 2.13.0 — /feedback + skill feedback-capture + hook feedback-nudge: onde registrar que o harness incomodou, no instante em que ele incomoda. O incômodo com a Cepa aparece SEMPRE no meio de outra tarefa e num repo que quase nunca é o da Cepa, então as duas saídas existentes eram largar o trabalho para abrir o BACKLOG.md de outro repositório ou seguir e esquecer — e seguir e esquecer sempre ganha. O custo não era a queixa perdida, era a queixa SOBREVIVENTE virar anedota: 'o harness pergunta demais' é verdadeiro e não é acionável, porque o episódio que o provaria (qual comando, em que repo, em que modo) não foi guardado. O ledger é ~/.claude/cepa-feedback/feedback-AAAA-MM.jsonl, GLOBAL e append-only (CEPA_FEEDBACK_DIR sobrescreve): global porque o alvo é o harness e o palco é o repo do cliente — um arquivo por projeto espalharia a mesma queixa por cinco lugares que ninguém relê; append-only porque a triagem é OUTRA linha citando o id, e o estado aberto/triado é replay do ledger, como na telemetria. O escritor é o bin cepa-feedback (add | list | triar), nunca o editor do agente: ele recusa registro vazio ou de uma palavra (queixa de uma palavra não se reconstrói meses depois), recusa triagem sem destino, id inexistente e RE-triagem (a segunda apagaria a primeira decisão em silêncio), gera o id determinístico fb-AAAAMMDD-N e captura sozinho repo, branch e modo da sessão — registro que depende do dono lembrar onde estava nasce inútil. O texto é gravado VERBATIM: resumir troca a queixa pela leitura que o agente fez dela, e é essa leitura que costuma ser o defeito reclamado. Três superfícies porque o comando sozinho não é alcançável na hora certa: /common:feedback (registra, lista, e com --triar converte os abertos em itens do BACKLOG.md dentro do repo da Cepa, marcando o destino de cada um), o skill feedback-capture (grava a queixa dita em PROSA, sem comando nenhum, e proíbe as três reações que matam o registro — perguntar se deve registrar, discutir se a queixa procede, e consertar o harness no turno alheio), e o hook feedback-nudge (UserPromptSubmit), que exige as duas condições juntas — forma de queixa E alvo do harness no texto — para injetar uma linha lembrando de gravar, UMA vez por sessão (marcador em .claude/feedback-nudge ancorado por _wtlib.session_root; repetir a linha todo turno é como se ensina a ignorá-la). A separação que o desenho protege: feedback do harness não é card do projeto, e o teste é uma pergunta — reinstalar a Cepa em outra máquina levaria o incômodo junto? Sim → ledger; não → /board-flow:capture ou .claude/deviations.md. Falha aberto em tudo (CEPA_FEEDBACK_NUDGE=off desliga o hook); telemetria emite feedback_capturado / feedback_triado. Bin: cepa-feedback. 13 casos (43 checagens) em tests/test_cepa_feedback.py, com 5 perturbações uma a uma, todas vermelhas. Hooks: no-background-build (dentro de uma janela do cepa-until, onde cada item e um `claude -p` sem turno seguinte, manda build/teste para segundo plano vira item sem desfecho — o hook bloqueia as duas vias, run_in_background e desanexacao no shell, e deixa passar servico de apoio). NOVO em 2.19.0 — o cepa-until trabalha numa branch da noite (until/<run>, worktree fora do clone): cada card comeca de onde o anterior terminou, o supervisor roda o build completo depois de cada done e tira da branch o item que ficou vermelho, e nada vai para a main nem para o origin. No fim do run, /until-review le o registro e a saida dos subprocessos pelo resumo do cepa-until-digest e grava <run>.review.md com as providencias em perguntas fechadas. O from-spec do cepa-plan passou a ler 'Depois do CS-N' como blocked_by. NOVO em 2.21.0 — jira-create-fields-gate (PreToolUse Bash + MCP de criacao de card): todo card novo no Jira tem de trazer os `required_fields` do board-flow.yaml (resolvidos com a sobrescrita por topologia) com o valor do arquivo, pela `twg jira workitem create` (--field/--fields-json/--variables-json) ou por qualquer MCP (createJiraIssue, jira_create_issue, jira_batch_create_issues). Em 14/09 e 22/09/2026 o atlassian-expert criou 35 cards WEGO sem Team e Modulo do sistema, porque a regra era so prosa no prompt dele e o Jira aceita o card sem os campos. Criacao por REST cru (`twg api` POST em /issue) e barrada quando ha required_fields; card de outro projeto passa. NOVO em 2.27.0 — /gauntlet (competicao de designs com julgamento cego: barra escrita antes, N builders isolados, 3 juizes cegos com contagem de Borda, revisao e checagem; grava docs/internals/gauntlet-<slug>.md; irmao do /advisors, que julga UM artefato por lentes).",
+   "author": {
+     "name": "alegomes"
+diff --git a/common/hooks/write-mode-gate.py b/common/hooks/write-mode-gate.py
+index e6db8a38..9417a9e7 100644
+--- a/common/hooks/write-mode-gate.py
++++ b/common/hooks/write-mode-gate.py
+@@ -90,6 +90,28 @@ Six decisions that came from damage already paid for in this repo:
+    `.git/hooks/*` and `.git/config` stay blocked (git runs code from them on the
+    next command, an indirect bypass of this gate), and `.gitignore` is versioned.
+ 
++7. **A python/node script is read, not only flagged.** Episode
++   fb-20261106-1 (2026-11-06): in an `exploration` session five files outside
++   `docs/` and `.claude/` (`common/bin/cepa-intent`, `common/hooks/_modes.py`,
++   `compass/hooks/*.tsx`...) were edited by `python3` with a heredoc, and the
++   gate only printed the warning of decision 3; the first block came on a
++   `cat >>`. Decision 3 stays for what cannot be read, but a `python3 -c`,
++   `python3 - <<PY`, `node -e` or `node <<JS` now has its script read: each
++   write call it knows (`open(..., 'w'/'a'/'x'/'+')`, `.write_text`,
++   `.write_bytes`, `shutil.copy/move`, `os.rename/remove`, `fs.writeFileSync`,
++   `fs.appendFileSync`, `fs.renameSync`...) has its path taken from the
++   argument the call WRITES (the destination of a copy, not its source), a
++   literal or a variable the script assigned with a literal (`p = Path('x')`,
++   `for f in ['a', 'b']`). A path read that way is judged like any other target:
++   outside the mode, it blocks with the same message. A script that only READS
++   outside the mode passes. A write whose path the script computes
++   (`sys.argv[1]`, a function's return) is not guessed and keeps the warning;
++   so does a script with no write call the gate knows (it may still write
++   through `subprocess`). A script whose every known write was read and
++   allowed passes without the warning: shouting there would teach people to
++   ignore the warning. `perl -e`, `ruby -e`, `ed` and `patch` stay as in
++   decision 3.
++
+ What this gate does NOT reach is the "does not become a question" half: that is
+ the agent's text, not a tool call, and no hook reads the wording of a reply. But
+ the write lock makes the question useless — there is nothing to offer when the
+@@ -134,10 +156,330 @@ def targets(tool, inp):
+         return ([t] if t else []), False
+     if tool == "Bash":
+         command = inp.get("command") or ""
+-        return bash_targets(command), S.extract_write_targets(command)[1]
++        script_targets, opaque, read_spans = interpreter_targets(command)
++        found = bash_targets(command)
++        for t in script_targets:
++            if t not in found:
++                found.append(t)
++        # The warning of decision 3 is about what the gate could NOT read: the
++        # scripts it read in full are blanked before asking `_shellscan`.
++        rest = command
++        for a, b in read_spans:
++            rest = rest[:a] + " " * (b - a) + rest[b:]
++        undecidable = opaque or S.extract_write_targets(rest)[1]
++        return found, undecidable
+     return [], False
+ 
+ 
++# ─────────────────────────────────────────────────────────────────────────────
++# Decision 7: reading the script of `python3 -c`, `python3 - <<PY`, `node -e`
++# and `node <<JS`. Best effort, by design: what this does not read keeps the
++# warning of decision 3, it never passes silently.
++# ─────────────────────────────────────────────────────────────────────────────
++
++_INTERP_NAME_RE = re.compile(r"^(?:python(?:\d+(?:\.\d+)?)?|node)$")
++_HEREDOC_OPEN_RE = re.compile(
++    r"""(?<![\w/.-])(?:\S*/)?(python(?:\d+(?:\.\d+)?)?|node)(?:\s+-[A-Za-z]*)*\s*<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\2"""
++)
++_STR_RE = re.compile(r"""([rbfuRBFU]{0,2})(['"`])((?:\\.|(?!\2).)*?)\2""", re.S)
++_IDENT_RE = re.compile(r"[A-Za-z_]\w*")
++_MODE_RE = re.compile(r"^[rbt]*[wax+][rwxabt+]*$")
++
++# Calls that write, and which arguments are the written paths. `None` stands
++# for the receiver of a method (`p.write_text(...)` writes `p`).
++_PY_FUNCS = {
++    "open": (0,), "io.open": (0,), "os.open": (0,),
++    "shutil.copy": (1,), "shutil.copy2": (1,), "shutil.copyfile": (1,),
++    "shutil.copytree": (1,), "shutil.move": (0, 1), "shutil.rmtree": (0,),
++    "os.rename": (0, 1), "os.replace": (0, 1), "os.remove": (0,),
++    "os.unlink": (0,), "os.rmdir": (0,), "os.mkdir": (0,), "os.makedirs": (0,),
++}
++_PY_METHODS = {
++    "write_text": (None,), "write_bytes": (None,), "touch": (None,),
++    "unlink": (None,), "rmdir": (None,), "mkdir": (None,),
++    "symlink_to": (None,), "rename": (None, 0), "open": (None,),
++}
++_JS_FUNCS = {}
++for _n, _a in (("writeFile", (0,)), ("appendFile", (0,)), ("truncate", (0,)),
++               ("rm", (0,)), ("rmdir", (0,)), ("mkdir", (0,)), ("unlink", (0,)),
++               ("copyFile", (1,)), ("cp", (1,)), ("rename", (0, 1)),
++               ("symlink", (1,))):
++    _JS_FUNCS[_n] = _a
++    _JS_FUNCS[_n + "Sync"] = _a
++_JS_FUNCS["createWriteStream"] = (0,)
++
++
++def _close_paren(text, i):
++    """Index of the `)` matching the `(` at `i`, skipping strings; -1 if none."""
++    depth, q, j = 0, None, i
++    while j < len(text):
++        c = text[j]
++        if q:
++            if c == "\\":
++                j += 2
++                continue
++            if c == q:
++                q = None
++        elif c in "'\"`":
++            q = c
++        elif c in "([{":
++            depth += 1
++        elif c in ")]}":
++            depth -= 1
++            if depth == 0:
++                return j
++        j += 1
++    return -1
++
++
++def _split_args(text):
++    """Top-level comma split of an argument list (without the parens)."""
++    out, depth, q, cur, j = [], 0, None, [], 0
++    while j < len(text):
++        c = text[j]
++        if q:
++            cur.append(c)
++            if c == "\\" and j + 1 < len(text):
++                cur.append(text[j + 1])
++                j += 2
++                continue
++            if c == q:
++                q = None
++        elif c in "'\"`":
++            q = c
++            cur.append(c)
++        elif c in "([{":
++            depth += 1
++            cur.append(c)
++        elif c in ")]}":
++            depth -= 1
++            cur.append(c)
++        elif c == "," and depth == 0:
++            out.append("".join(cur).strip())
++            cur = []
++        else:
++            cur.append(c)
++        j += 1
++    if "".join(cur).strip():
++        out.append("".join(cur).strip())
++    return out
++
++
++def _receiver(text, dot):
++    """The expression right before the `.` at `dot`: `p`, `Path('x')`, `(a / 'b')`."""
++    j = dot
++    if j > 0 and text[j - 1] == ")":
++        depth, q, k = 0, None, j - 1
++        while k >= 0:
++            c = text[k]
++            if q:
++                if c == q:
++                    q = None
++            elif c in "'\"`":
++                q = c
++            elif c == ")":
++                depth += 1
++            elif c == "(":
++                depth -= 1
++                if depth == 0:
++                    break
++            k -= 1
++        j = max(k, 0)
++    while j > 0 and (text[j - 1].isalnum() or text[j - 1] in "_."):
++        j -= 1
++    return text[j:dot]
++
++
++def _assignments_in(script):
++    """`name -> [expression, ...]` for the literal-ish assignments of a script.
++
++    One level of reading, and on purpose: `p = Path('x')`, `const f = 'x'`,
++    `for f in ['a', 'b']` / `for (const f of ['a', 'b'])`. Each element of a
++    loop's list becomes its own candidate, and every assignment of a name counts
++    (the union is the cautious side: a write is judged against all of them).
++    """
++    known = {}
++    for line in re.split(r"[\n;]", script):
++        line = line.strip()
++        m = (re.match(r"for\s+([A-Za-z_]\w*)\s+in\s+(.+?):?\s*$", line)
++             or re.match(r"for\s*\(\s*(?:const|let|var)?\s*([A-Za-z_]\w*)\s+of\s+(.+?)\)\s*\{?\s*$", line))
++        if m:
++            seq = m.group(2).strip()
++            if seq[:1] in "[(":
++                close = _close_paren(seq, 0)
++                inner = seq[1:close] if close > 0 else seq[1:]
++                known.setdefault(m.group(1), []).extend(_split_args(inner))
++            else:
++                known.setdefault(m.group(1), []).append(seq)
++            continue
++        m = re.match(r"(?:(?:const|let|var)\s+)?([A-Za-z_]\w*)\s*=(?!=)\s*(.+)$", line)
++        if m:
++            known.setdefault(m.group(1), []).append(m.group(2).strip())
++    return known
++
++
++def _resolve(expr, known, depth=0):
++    """The paths an expression stands for, or None when it cannot be read.
++
++    Literals inside the expression are the path (`Path('a') / 'b'` and
++    `os.path.join('a', 'b')` join their pieces with `/`). Without a literal, a
++    name the script assigned is followed. A literal with interpolation
++    (`f'{x}'`, `${x}`) is not guessed.
++    """
++    if depth > 4:
++        return None
++    lits = []
++    for m in _STR_RE.finditer(expr):
++        prefix, quote, body = m.group(1), m.group(2), m.group(3)
++        if "f" in prefix.lower() and "{" in body:
++            return None
++        if quote == "`" and "${" in body:
++            return None
++        lits.append(body)
++    stripped = _STR_RE.sub(" ", expr)
++    if lits:
++        return ["/".join(x.strip("/") if i else x.rstrip("/")
++                         for i, x in enumerate(lits) if x)] if any(lits) else None
++    out = []
++    for name in _IDENT_RE.findall(stripped):
++        for value in known.get(name, []):
++            got = _resolve(value, known, depth + 1)
++            if got is None:
++                return None
++            out.extend(got)
++    return out or None
++
++
++def _script_writes(script, lang):
++    """`(paths, unreadable)` for the write calls the gate knows in a script.
++
++    `paths` is None when the script has no write call the gate knows.
++    """
++    known = _assignments_in(script)
++    paths, unreadable, hits = [], False, 0
++    call_re = re.compile(r"(\.?)\b([A-Za-z_][\w.]*)\s*\(")
++    for m in call_re.finditer(script):
++        dotted, name = m.group(1), m.group(2)
++        open_at = m.end() - 1
++        close = _close_paren(script, open_at)
++        if close < 0:
++            continue
++        args = _split_args(script[open_at + 1:close])
++        short = name.rsplit(".", 1)[-1]
++        which = None
++        receiver = None
++        if lang == "python":
++            if dotted == "" and name in _PY_FUNCS:
++                which = _PY_FUNCS[name]
++            elif short in _PY_METHODS and ("." in name or dotted):
++                # `p.write_text(` is matched as name `p.write_text`; a chained
++                # call (`Path('x').write_text(`) as `.write_text` after `)`.
++                which = _PY_METHODS[short]
++                dot = m.start(2) + len(name) - len(short) - 1
++                receiver = _receiver(script, dot) if dot >= 0 else ""
++                if receiver in ("os", "os.path", "shutil", "io", ""):
++                    which = None
++            if which is None:
++                continue
++            if short == "open":
++                # `open(path, mode)` carries the mode second; `p.open(mode)` first.
++                margs = args if (dotted or name not in _PY_FUNCS) else args[1:]
++                modes = []
++                for a in margs:
++                    a = a.split("=", 1)[1].strip() if a.startswith("mode") else a
++                    lm = _STR_RE.fullmatch(a)
++                    if lm:
++                        modes.append(lm.group(3))
++                if name == "os.open":
++                    if not re.search(r"O_(?:WRONLY|RDWR|CREAT|APPEND|TRUNC)", script[open_at:close]):
++                        continue
++                elif not any(_MODE_RE.match(x) for x in modes):
++                    continue
++        else:
++            if short in _JS_FUNCS and (dotted or "." in name or name == short):
++                which = _JS_FUNCS[short]
++            else:
++                continue
++        hits += 1
++        for idx in which:
++            expr = receiver if idx is None else (args[idx] if idx < len(args) else None)
++            got = _resolve(expr, known) if expr else None
++            if got is None:
++                unreadable = True
++            else:
++                paths.extend(got)
++    return (paths if hits else None), unreadable
++
++
++def _interpreter_scripts(command):
++    """`[(lang, script, (start, end))]` for the scripts given inline on the line."""
++    out = []
++    mask = S._quoted_mask(command)
++    for m in _HEREDOC_OPEN_RE.finditer(command):
++        if mask[m.start()]:
++            continue
++        nl = command.find("\n", m.end())
++        if nl < 0:
++            continue
++        delim = m.group(3)
++        strip = command[m.start():m.end()].find("<<-") >= 0
++        lines, j = [], nl + 1
++        while j <= len(command):
++            end = command.find("\n", j)
++            end = len(command) if end < 0 else end
++            line = command[j:end]
++            if (line.lstrip("\t") if strip else line).strip() == delim:
++                break
++            lines.append(line)
++            j = end + 1
++        lang = "node" if m.group(1) == "node" else "python"
++        out.append((lang, "\n".join(lines), (m.start(), m.end())))
++    pos = 0
++    for seg in S._split_segments(command):
++        start = command.find(seg, pos)
++        pos = start + len(seg) if start >= 0 else pos
++        head = seg.split("\n", 1)[0] if "<<" in seg.split("\n", 1)[0] else seg
++        try:
++            argv = shlex.split(head, posix=True)
++        except ValueError:
++            continue
++        while argv and (_ASSIGN_RE.match(argv[0]) or argv[0] == "env"):
++            argv = argv[1:]
++        if not argv or not _INTERP_NAME_RE.match(os.path.basename(argv[0])):
++            continue
++        lang = "node" if os.path.basename(argv[0]) == "node" else "python"
++        flags = ("-c",) if lang == "python" else ("-e", "--eval", "-p", "--print")
++        for i, a in enumerate(argv[1:], 1):
++            if a in flags and i + 1 < len(argv):
++                span = (start, start + len(head)) if start >= 0 else (0, 0)
++                out.append((lang, argv[i + 1], span))
++                break
++    return out
++
++
++def interpreter_targets(command):
++    """`(targets, opaque, read_spans)` for the inline python/node scripts of a line.
++
++    `opaque` is True when some script wrote where the gate cannot read;
++    `read_spans` are the stretches of the line whose scripts were read in full
++    (at least one known write, every one of them read), which therefore no
++    longer feed the warning of decision 3.
++    """
++    targets, opaque, spans = [], False, []
++    for lang, script, span in _interpreter_scripts(command):
++        paths, unreadable = _script_writes(script, lang)
++        if paths is None:
++            continue
++        for t in paths:
++            if t and t not in targets:
++                targets.append(t)
++        if unreadable:
++            opaque = True
++        else:
++            spans.append(span)
++    return targets, opaque, spans
++
++
+ _VAR_RE = re.compile(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)")
+ _ASSIGN_RE = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.S)
+ 
+@@ -233,6 +575,10 @@ def relative_to(target, root):
+         path = os.path.join(root, path)
+     path = os.path.normpath(path)
+     base = os.path.normpath(root)
++    if path != base and not path.startswith(base + os.sep):
++        # `/var/...` and `/private/var/...` are the same directory on macOS,
++        # and `git rev-parse` answers with the resolved one.
++        path, base = os.path.realpath(path), os.path.realpath(base)
+     if path == base:
+         return None
+     if not path.startswith(base + os.sep):
+diff --git a/tests/test_write_mode_gate.py b/tests/test_write_mode_gate.py
+index da8e8bed..76fb15c8 100644
+--- a/tests/test_write_mode_gate.py
++++ b/tests/test_write_mode_gate.py
+@@ -22,7 +22,11 @@ Contracts guarded here:
+     bash-path-lock, which silenced perturbations for 2 months);
+   - a write OUTSIDE the session root passes — the perturbation worktree in /tmp and the
+     session's scratchpad are not governed by mode (path-lock-out-of-root);
+-  - an undecidable construct (`python3 -c`, `patch`, heredoc) does NOT block and
++  - a python/node inline script (`-c`, `-e`, heredoc) has its script read: a
++    known write call whose path is readable is judged like any target, so a
++    write outside the mode BLOCKS (fb-20261106-1); a script that only reads passes;
++  - what still cannot be read (`patch`, a computed path, a script with no
++    known write call) does NOT block and
+     WARNS — blocking would take every heredoc along, which is how this repo runs
+     scripts; the silence of before let the line break the mode without a trace;
+   - the message says what to do (record through off-mode-capture, or end the
+@@ -229,7 +233,7 @@ def test_undecidable_construct_warns_without_blocking():
+     """
+     with Repo() as r:
+         r.mode("exploration")
+-        for cmd in ('python3 -c "open(\'common/hooks/evil.py\',\'w\').write(1)"',
++        for cmd in ('python3 -c "import sys; print(sys.argv)"',
+                     'patch common/bin/cepa < /tmp/p.diff',
+                     "python3 - <<'PY'\nprint(1)\nPY"):
+             p = r.bash(cmd)
+@@ -481,6 +485,128 @@ def test_git_dir_is_checkout_preparation_in_every_mode():
+               p.returncode == 2, p.stderr[:160])
+ 
+ 
++# fb-20261106-1 (2026-11-06): in an `exploration` session five files outside
++# docs/ and .claude/ were edited by `python3` with a heredoc, and the gate only
++# warned. The shape of those edits, which is how this repo patches a file:
++INTERP_WRITES_OUTSIDE = [
++    # heredoc, the variable holding a literal path
++    "python3 - <<'PY'\nfrom pathlib import Path\np = Path('common/hooks/_modes.py')\n"
++    "s = p.read_text()\np.write_text(s.replace('a', 'b'))\nPY",
++    # heredoc without the dash, open() in write mode
++    'python3 <<EOF\nwith open("common/bin/cepa-intent", "w") as f:\n    f.write("x")\nEOF',
++    # python -c
++    'python3 -c "open(\'common/hooks/evil.py\',\'w\').write(\'1\')"',
++    # node -e and node heredoc
++    "node -e \"require('fs').writeFileSync('compass/hooks/a.tsx', 'x')\"",
++    "node <<'JS'\nconst fs = require('fs');\nfs.appendFileSync(`compass/hooks/b.ts`, 'x');\nJS",
++    # a loop over literal paths
++    "python3 - <<'PY'\nimport pathlib\nfor f in ['docs/a.md', 'common/bin/cepa-metrics']:\n"
++    "    pathlib.Path(f).write_text('x')\nPY",
++    # absolute path inside the session root is resolved like a relative one
++    "python3 - <<'PY'\nopen('{root}/tests/test_x.py', 'a').write('x')\nPY",
++]
++
++
++def test_interpreter_write_outside_mode_blocks():
++    """A python/node script that writes a readable path outside the mode BLOCKS."""
++    with Repo() as r:
++        r.mode("exploration")
++        for cmd in INTERP_WRITES_OUTSIDE:
++            cmd = cmd.replace("{root}", str(r.path))
++            p = r.bash(cmd)
++            check(f"interpretador fora do modo barra: {cmd[:40]!r}",
++                  p.returncode == 2, p.stderr[:200] or "(stderr vazio)")
++            check(f"mensagem é a de fora do modo: {cmd[:30]!r}",
++                  "outside what that mode" in p.stderr, p.stderr[:200])
++
++
++def test_interpreter_block_names_the_script_target():
++    with Repo() as r:
++        r.mode("exploration")
++        p = r.bash(INTERP_WRITES_OUTSIDE[0])
++        check("o alvo barrado é o caminho do script",
++              "common/hooks/_modes.py" in p.stderr, p.stderr[:200])
++
++
++def test_interpreter_write_inside_mode_passes():
++    """Writing what the mode produces through a script stays allowed, without noise."""
++    with Repo() as r:
++        r.mode("exploration")
++        for cmd in ("python3 - <<'PY'\nfrom pathlib import Path\n"
++                    "Path('docs/estrategia.md').write_text('x')\nPY",
++                    "python3 -c \"open('.claude/x.yaml','w').write('1')\"",
++                    "node -e \"require('fs').writeFileSync('BACKLOG.md','x')\""):
++            p = r.bash(cmd)
++            check(f"interpretador dentro do modo passa: {cmd[:36]!r}",
++                  p.returncode == 0, p.stderr[:200])
++            check(f"sem aviso quando o alvo foi lido: {cmd[:30]!r}",
++                  "WARNING" not in p.stderr, p.stderr[:200])
++
++
++def test_interpreter_reading_outside_mode_passes():
++    """Reading a file outside the mode is not writing it: the script that only reads passes."""
++    with Repo() as r:
++        r.mode("exploration")
++        for cmd in ("python3 - <<'PY'\nfrom pathlib import Path\n"
++                    "print(Path('common/hooks/_modes.py').read_text()[:10])\nPY",
++                    "python3 -c \"print(open('common/bin/cepa').read())\"",
++                    # reads outside, writes inside
++                    "python3 - <<'PY'\nfrom pathlib import Path\n"
++                    "src = Path('common/hooks/_modes.py').read_text()\n"
++                    "Path('docs/notas.md').write_text(src)\nPY"):
++            p = r.bash(cmd)
++            check(f"leitura fora do modo passa: {cmd[:40]!r}",
++                  p.returncode == 0, p.stderr[:200])
++
++
++def test_interpreter_write_outside_root_passes():
++    """Decision 2 holds for scripts too: /tmp belongs to no mode."""
++    with Repo() as r:
++        r.mode("exploration")
++        p = r.bash("python3 - <<'PY'\nopen('/tmp/cepa-scratch.txt', 'w').write('x')\nPY")
++        check("script gravando em /tmp passa", p.returncode == 0, p.stderr[:200])
++
++
++def test_interpreter_unreadable_target_still_warns():
++    """A write whose path the script computes is not guessed: warning, as before."""
++    with Repo() as r:
++        r.mode("exploration")
++        p = r.bash("python3 - <<'PY'\nimport sys\nopen(sys.argv[1], 'w').write('x')\nPY")
++        check("alvo computado não barra", p.returncode == 0, p.stderr[:200])
++        check("alvo computado avisa", "WARNING" in p.stderr, p.stderr[:200])
++
++
++def test_interpreter_in_construction_is_silent():
++    with Repo() as r:
++        r.mode("construction")
++        p = r.bash(INTERP_WRITES_OUTSIDE[0])
++        check("construction: script livre", p.returncode == 0 and not p.stderr.strip(),
++              p.stderr[:160])
++
++
++def test_interpreter_reads_which_argument_writes():
++    """The source of a copy is read, the destination is written."""
++    with Repo() as r:
++        r.mode("exploration")
++        ok = r.bash("python3 - <<'PY'\nimport shutil\n"
++                    "shutil.copy('common/hooks/_modes.py', 'docs/modes-copia.py')\nPY")
++        check("copiar DE fora para docs passa", ok.returncode == 0, ok.stderr[:200])
++        bad = r.bash("python3 - <<'PY'\nimport shutil\n"
++                     "shutil.copy('docs/a.md', 'common/hooks/a.md')\nPY")
++        check("copiar PARA fora barra", bad.returncode == 2, bad.stderr[:200])
++        env = r.bash("CEPA_X=1 python3 -c \"open('tests/t.py','w').write('x')\"")
++        check("prefixo de variável não esconde o -c", env.returncode == 2,
++              env.stderr[:200])
++
++
++def test_heredoc_to_a_script_file_is_data():
++    """`python3 tool.py <<EOF` feeds DATA to a script: the body is not the program."""
++    with Repo() as r:
++        r.mode("exploration")
++        p = r.bash("python3 tool.py <<'EOF'\nopen('common/x.py', 'w')\nEOF")
++        check("stdin de script não vira programa", p.returncode == 0, p.stderr[:200])
++
++
+ def main():
+     print("test_write_mode_gate")
+     if not GATE.exists():
+@@ -500,7 +626,16 @@ def main():
+                test_heredoc_body_is_not_a_target,
+                test_variable_of_the_command_itself_is_expanded,
+                test_unresolvable_target_does_not_blame_the_mode,
+-               test_git_dir_is_checkout_preparation_in_every_mode):
++               test_git_dir_is_checkout_preparation_in_every_mode,
++               test_interpreter_write_outside_mode_blocks,
++               test_interpreter_block_names_the_script_target,
++               test_interpreter_write_inside_mode_passes,
++               test_interpreter_reading_outside_mode_passes,
++               test_interpreter_write_outside_root_passes,
++               test_interpreter_unreadable_target_still_warns,
++               test_interpreter_in_construction_is_silent,
++               test_interpreter_reads_which_argument_writes,
++               test_heredoc_to_a_script_file_is_data):
+         fn()
+     if failures:
+         print(f"\n{len(failures)} falha(s): {', '.join(failures)}")
+-- 
+2.56.0
+
+
+From fd22d0b1c5ea2039fdb0aa62d255bc5b48d2a0a4 Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Tue, 10 Nov 2026 12:53:17 -0300
+Subject: [PATCH 2/3] test(write-mode-gate): shutil.move both ends and refactor
+ mode silence for inline scripts
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/test_write_mode_gate.py | 18 +++++++++++++-----
+ 1 file changed, 13 insertions(+), 5 deletions(-)
+
+diff --git a/tests/test_write_mode_gate.py b/tests/test_write_mode_gate.py
+index 76fb15c8..f580f494 100644
+--- a/tests/test_write_mode_gate.py
++++ b/tests/test_write_mode_gate.py
+@@ -577,11 +577,12 @@ def test_interpreter_unreadable_target_still_warns():
+ 
+ 
+ def test_interpreter_in_construction_is_silent():
+-    with Repo() as r:
+-        r.mode("construction")
+-        p = r.bash(INTERP_WRITES_OUTSIDE[0])
+-        check("construction: script livre", p.returncode == 0 and not p.stderr.strip(),
+-              p.stderr[:160])
++    for mode in ("construction", "refactor"):
++        with Repo() as r:
++            r.mode(mode)
++            p = r.bash(INTERP_WRITES_OUTSIDE[0])
++            check(f"{mode}: script livre", p.returncode == 0 and not p.stderr.strip(),
++                  p.stderr[:160])
+ 
+ 
+ def test_interpreter_reads_which_argument_writes():
+@@ -594,6 +595,13 @@ def test_interpreter_reads_which_argument_writes():
+         bad = r.bash("python3 - <<'PY'\nimport shutil\n"
+                      "shutil.copy('docs/a.md', 'common/hooks/a.md')\nPY")
+         check("copiar PARA fora barra", bad.returncode == 2, bad.stderr[:200])
++        # `move` deletes its source: both ends are writes
++        for src, dst in (("docs/a.md", "common/hooks/a.md"),
++                         ("common/hooks/a.md", "docs/a.md")):
++            mv = r.bash(f"python3 -c \"import shutil; shutil.move('{src}','{dst}')\"")
++            check(f"mover {src} -> {dst} barra", mv.returncode == 2, mv.stderr[:200])
++        mv_ok = r.bash("python3 -c \"import shutil; shutil.move('docs/a.md','docs/b.md')\"")
++        check("mover dentro de docs passa", mv_ok.returncode == 0, mv_ok.stderr[:200])
+         env = r.bash("CEPA_X=1 python3 -c \"open('tests/t.py','w').write('x')\"")
+         check("prefixo de variável não esconde o -c", env.returncode == 2,
+               env.stderr[:200])
+-- 
+2.56.0
+
+
+From 5c3c5db900a7028e21c409922baa47d5a0c05e5c Mon Sep 17 00:00:00 2001
+From: alegomes <alegomes@gmail.com>
+Date: Tue, 10 Nov 2026 12:55:46 -0300
+Subject: [PATCH 3/3] gates: acceptance COMPLETE and proof PROVEN for
+ write-mode-gate-ve-python
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../acceptance/write-mode-gate-ve-python.yaml | 79 +++++++++++++++++++
+ docs/proof/write-mode-gate-ve-python.yaml     | 45 +++++++++++
+ 2 files changed, 124 insertions(+)
+ create mode 100644 .claude/acceptance/write-mode-gate-ve-python.yaml
+ create mode 100644 docs/proof/write-mode-gate-ve-python.yaml
+
+diff --git a/.claude/acceptance/write-mode-gate-ve-python.yaml b/.claude/acceptance/write-mode-gate-ve-python.yaml
+new file mode 100644
+index 00000000..3d14439e
+--- /dev/null
++++ b/.claude/acceptance/write-mode-gate-ve-python.yaml
+@@ -0,0 +1,79 @@
++key: write-mode-gate-ve-python
++status: complete
++diff: f8ec435..fd22d0b
++audited_head: fd22d0b
++note: >
++  Reauditado em fd22d0b. Hook real como subprocesso. Rodado em primeiro plano:
++  python3 tests/test_write_mode_gate.py -> 230 linhas ok, 0 falhas, tudo verde.
++  fd22d0b cobre refactor com interpretador e shutil.move (as duas pontas sao escrita).
++criteria:
++  - id: AC1
++    text: python3 -c / python3 heredoc (python3 - <<'PY', python3 <<EOF) que escreve caminho legivel fora da allow-list do modo -> barrado (exit 2) com a mensagem de fora do modo nomeando o caminho.
++    altitude: event
++    surface: hook write-mode-gate.py (PreToolUse Bash, exit code + stderr)
++    test: tests/test_write_mode_gate.py::test_interpreter_write_outside_mode_blocks e test_interpreter_block_names_the_script_target
++    layer: subprocess (hook real)
++    evidence: verified
++    run: python3 tests/test_write_mode_gate.py -> 230 ok, 0 falhas (python3 -c, python3 - <<'PY', python3 <<EOF, loop sobre caminhos literais, caminho absoluto na raiz; returncode 2, "outside what that mode", alvo common/hooks/_modes.py no stderr)
++    status: complete
++    gap: null
++  - id: AC2
++    text: node -e / node heredoc: mesmo comportamento do AC1.
++    altitude: event
++    surface: hook write-mode-gate.py (PreToolUse Bash)
++    test: tests/test_write_mode_gate.py::test_interpreter_write_outside_mode_blocks (casos node -e e node <<'JS')
++    layer: subprocess (hook real)
++    evidence: verified
++    run: python3 tests/test_write_mode_gate.py -> 230 ok, 0 falhas (node -e writeFileSync e node heredoc appendFileSync barrados com exit 2)
++    status: complete
++    gap: null
++  - id: AC3
++    text: Escrita dentro do modo via script passa, e sem WARNING quando todo alvo conhecido foi lido.
++    altitude: event
++    surface: hook write-mode-gate.py
++    test: tests/test_write_mode_gate.py::test_interpreter_write_inside_mode_passes
++    layer: subprocess (hook real)
++    evidence: verified
++    run: python3 tests/test_write_mode_gate.py -> 230 ok, 0 falhas (python heredoc, python -c e node -e dentro de docs/.claude/BACKLOG.md: exit 0 e sem WARNING)
++    status: complete
++    gap: null
++  - id: AC4
++    text: Script que so LE fora do modo passa; em copia a origem conta como leitura e o destino como escrita.
++    altitude: event
++    surface: hook write-mode-gate.py
++    test: tests/test_write_mode_gate.py::test_interpreter_reading_outside_mode_passes e test_interpreter_reads_which_argument_writes
++    layer: subprocess (hook real)
++    evidence: verified
++    run: python3 tests/test_write_mode_gate.py -> 230 ok, 0 falhas (leitura fora passa; shutil.copy de fora para docs passa; shutil.copy de docs para fora barra com exit 2)
++    status: complete
++    gap: null
++  - id: AC5
++    text: Alvo ilegivel (caminho computado) mantem o WARNING antigo e nao barra.
++    altitude: event
++    surface: hook write-mode-gate.py
++    test: tests/test_write_mode_gate.py::test_interpreter_unreadable_target_still_warns
++    layer: subprocess (hook real)
++    evidence: verified
++    run: python3 tests/test_write_mode_gate.py -> 230 ok, 0 falhas (open(sys.argv[1],'w'): exit 0 e WARNING no stderr)
++    status: complete
++    gap: null
++  - id: AC6
++    text: Modos construction e refactor ficam mudos para script de interpretador; escrita fora da raiz (/tmp) passa.
++    altitude: event
++    surface: hook write-mode-gate.py (Bash com interpretador em construction, refactor e fora da raiz)
++    test: tests/test_write_mode_gate.py::test_interpreter_in_construction_is_silent (loop construction e refactor) e test_interpreter_write_outside_root_passes
++    layer: subprocess (hook real)
++    evidence: verified
++    run: python3 tests/test_write_mode_gate.py -> 230 ok, 0 falhas ("construction: script livre", "refactor: script livre" com exit 0 e stderr vazio; /tmp passa)
++    status: complete
++    gap: null
++  - id: AC7
++    text: python3 tool.py <<EOF (dados no stdin de um arquivo de script) nao e lido como programa.
++    altitude: event
++    surface: hook write-mode-gate.py
++    test: tests/test_write_mode_gate.py::test_heredoc_to_a_script_file_is_data
++    layer: subprocess (hook real)
++    evidence: verified
++    run: python3 tests/test_write_mode_gate.py -> 230 ok, 0 falhas (stdin de script nao vira programa: exit 0)
++    status: complete
++    gap: null
+diff --git a/docs/proof/write-mode-gate-ve-python.yaml b/docs/proof/write-mode-gate-ve-python.yaml
+new file mode 100644
+index 00000000..5fb5ad39
+--- /dev/null
++++ b/docs/proof/write-mode-gate-ve-python.yaml
+@@ -0,0 +1,45 @@
++schema_version: 2
++card: write-mode-gate-ve-python
++verdict: proven
++reviewed_at: 2026-11-10T12:30:00-03:00
++base_commit: f8ec43506aee412acd49ebff5c44c6fc9524f70f
++head_commit: fd22d0b
++issue_type: Bug
++scope:
++  changed_classes:
++    - class: "common/hooks/write-mode-gate.py (targets, interpreter_targets, _script_writes, _resolve, _assignments_in, _interpreter_scripts, relative_to realpath fallback)"
++      module: hooks
++      external_observable: true
++      substituted_by_double: null        # tests/test_write_mode_gate.py runs the real hook as a subprocess (stdin JSON, exit code)
++  base_commit_resolved: true
++levels:
++  l3_load_bearing:
++    technique: perturbation
++    pit:
++      status: n/a                        # Python repo, no PIT
++      results: []
++    perturbation:
++      status: pass
++      results:
++        - "GREEN at fd22d0b: python3 tests/test_write_mode_gate.py -> 'tudo verde' (throwaway worktree /tmp/proof-wmg-py2)"
++        - "P1 targets(): script_targets merge disabled ('if t not in found' -> 'if False') -> 19 FAIL checks (RED)"
++        - "P2 _script_writes returns (None, False) -> 22 FAIL checks (RED)"
++        - "P3 read_spans blanking disabled ('for a, b in read_spans' -> 'in []') -> 3 FAIL checks (RED)"
++        - "P4 relative_to realpath fallback disabled ('if path != base and ...' -> 'if False') -> 2 FAIL checks (RED)"
++        - "P5 shutil.copy destination index 1 -> 0 -> 2 FAIL checks (RED)"
++        - "P7a shutil.move (0, 1) -> (0,) -> 1 FAIL check (RED; previously survived at b94a4c3 with 0, closed by fd22d0b)"
++        - "P7b shutil.move (0, 1) -> (1,) -> 1 FAIL check (RED)"
++        - "P6 interpreter_targets 'opaque = True' -> 'opaque = False' -> 0 FAIL at b94a4c3 (not re-run at fd22d0b, tests-only change). Equivalent mutant, shown by reading the code, not by a test: an unreadable script is not appended to read_spans, so it is not blanked and _shellscan.extract_write_targets(rest) still flags it; the `opaque` flag is redundant with that path. No observable behavior differs."
++        - "each perturbation restored by git checkout; final run 'tudo verde', worktree clean"
++  l2_coverage:
++    status: pass
++    uncovered_lines: []
++    run: "no coverage tool in repo; the previously uncovered shutil.move destination index is now reached: P7a and P7b turn test_interpreter_reads_which_argument_writes red"
++  l4_adversarial_input:
++    status: n/a
++    reason: "NOT verified by a run in this proof. The coordinator's rule set limits runs to tests/test_write_mode_gate.py, which already carries tests for traversal, unresolved variables and /var vs /private/var. Marked n/a only because the diff touches no input-bearing api-rest module; the human may reject this."
++    findings: []
++  bugfix_regression_red_at_base:
++    status: pass
++    run: "f8ec435 hook (git checkout f8ec435 -- common/hooks) + fd22d0b tests -> 22 FAIL checks (inline python/node writes outside the mode only warned instead of blocking); fd22d0b hook -> 'tudo verde'. Also at b94a4c3 tests: 20 FAIL checks."
++routing_reason: "Regression is red at base (22 checks) and every perturbation that changes behavior turns the suite red (P1-P5, P7a, P7b), including the shutil.move destination gap that survived at b94a4c3. The only survivor, P6, is an equivalent mutant (redundant flag, same warning produced by the _shellscan path). No test double in play. L4 is marked n/a on a diff-based claim and no run, which the reviewer may overrule."
+-- 
+2.56.0
+
