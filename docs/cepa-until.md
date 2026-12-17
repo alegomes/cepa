@@ -440,6 +440,16 @@ same again). Three pieces keep the agent's result equal to the supervisor's:
   `claude` on the PATH; it unsets `CEPA_SKIP_REAL_CLAUDE` and raises the per-file
   ceiling to 2100 s (`CEPA_TEST_TIMEOUT` still wins). Run it after changing
   `common/commands/run-close.md` or the closing-session call in `cepa-run`.
+- `tests/run-all.sh` runs the files in parallel: `CEPA_TEST_JOBS` at a time
+  (default 8; `1` is the old serial run; anything that is not an integer from 1 to
+  999 exits 2 with a message, never green). The files, the verdict, the per-file
+  ceiling (`CEPA_TEST_TIMEOUT`, `[TIMEOUT Ns]`) and the `  - tests/x.py` lines under
+  "com falha:" (in selection order) are the same. Each file gets its own short
+  `TMPDIR` and, unless `CEPA_TELEMETRY_DIR` is set from outside, its own telemetry
+  ledger, both removed afterwards; killing the runner kills the running files. A
+  file that fails only in parallel and whose shared state cannot be isolated
+  carries a line starting with `# serial check: <why>` and runs alone after the
+  parallel batch. `--real-claude` stays serial.
 - A repo declares its quick check in `.claude/quick-check` (one line with the
   command; blank and `#` lines ignored). `cepa-queue finish <queue> <id>
   --status done` runs it in the session root, after the cheap refusals, without

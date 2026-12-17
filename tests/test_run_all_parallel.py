@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""tests/run-all.sh runs the test files in parallel (CEPA_TEST_JOBS, default 8).
+
+The full build ran ~312 files one at a time (4933 s on a 16-core machine). The
+runner now keeps CEPA_TEST_JOBS files in flight. What must NOT change is guarded
+here, along with what is new:
+
+  - files really overlap with the default (proved by rendezvous: each file waits
+    for the others to show up, so the proof needs no tight clock);
+  - never more than N at once; `CEPA_TEST_JOBS=1` is serial;
+  - an invalid value is exit 2 with a message, never green, nothing run;
+  - a red file among green ones is named as `  - tests/x.py` under "com falha:"
+    (cepa-run reads those lines), in selection order, exit 1;
+  - the per-file ceiling still holds, and a timeout in one file does not touch the
+    others;
+  - each file gets its own TMPDIR and telemetry ledger (removed afterwards); a
+    CEPA_TELEMETRY_DIR set from outside is still respected;
+  - a file marked `# serial check: <why>` runs alone, after the parallel batch;
+  - SIGTERM / SIGHUP / SIGINT on the runner reaches every running file (no orphan)
+    and removes the temp dirs;
+  - a file launched in the background still gets a working Ctrl-C (bash hands
+    background jobs SIGINT ignored, and a pty test that sends \\x03 hung for 10 min);
+  - a worker that dies without a verdict (SIGKILL) is red and still counted.
+
+Each case builds a scratch repo with the runner, the limiter and fake `test_*.py`
+files. No third-party deps. Run with `python3 tests/test_run_all_parallel.py`.
+"""
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from _isolated_telemetry import isolate  # noqa: E402
+
+isolate()
+
+HERE = Path(__file__).resolve().parent
+failures = []
+
+
+def check(name, cond, detail=""):
+    if cond:
+        print(f"  ok   {name}")
+    else:
+        print(f"  FAIL {name} {detail}")
+        failures.append(name)
+
+
+# Every fake file shares ONE directory, `<scratch>/shared`, found from __file__.
+PRELUDE = '''import os, sys, time, tempfile
+from pathlib import Path
+NAME = Path(__file__).stem
+S = Path(__file__).resolve().parent.parent / "shared"
+def put(sub, text=""):
+    (S / sub).mkdir(parents=True, exist_ok=True)
+    (S / sub / NAME).write_text(text)
+def wait_for(sub, count, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        if len(list((S / sub).glob("*"))) >= count:
+            return True
+        time.sleep(0.05)
+    return False
+def enter():
+    put("running")
+    put("seen", str(len(list((S / "running").glob("*")))))
+def leave():
+    (S / "running" / NAME).unlink()
+    put("done")
+'''
+
+
+def fake(body):
+    return PRELUDE + body
+
+
+# Holds the slot a moment, recording how many files were in flight with it.
+HOLD = fake("enter()\ntime.sleep(0.6)\nleave()\n")
+PASS = "print('ok')\n"
+RED = "import sys\nprint('FAIL x')\nsys.exit(1)\n"
+
+
+def rendezvous(count, seconds=6):
+    """Joins the others and only passes if `count` files are alive at once."""
+    return fake(f"enter()\nok = wait_for('running', {count}, {seconds})\n"
+                "time.sleep(0.3)\nleave()\n"
+                "print('ok' if ok else 'FAIL no rendezvous')\n"
+                "sys.exit(0 if ok else 1)\n")
+
+
+def scratch(files, limiter=None):
+    d = Path(tempfile.mkdtemp(prefix="runall-par-"))
+    (d / "tests").mkdir()
+    (d / "shared").mkdir()
+    for n in ("run-all.sh", "_run_with_timeout.py"):
+        shutil.copy(HERE / n, d / "tests" / n)
+    if limiter:
+        (d / "tests" / "_run_with_timeout.py").write_text(limiter)
+    for n, body in files.items():
+        (d / "tests" / n).write_text(body)
+    return d
+
+
+def env_for(**extra):
+    e = {k: v for k, v in os.environ.items()
+         if k not in ("COLUMNS", "LINES", "CEPA_TEST_JOBS", "CEPA_TEST_TIMEOUT",
+                      "CEPA_TELEMETRY_DIR")}
+    e["SKIP_PYTEST"] = "1"
+    e.update(extra)
+    return e
+
+
+def run(d, *args, **env):
+    r = subprocess.run(["bash", str(d / "tests" / "run-all.sh"), *args],
+                       cwd=d, env=env_for(**env), capture_output=True, text=True,
+                       timeout=240)
+    return r.returncode, r.stdout + r.stderr
+
+
+def seen(d):
+    s = d / "shared" / "seen"
+    return [int(p.read_text()) for p in s.glob("*")] if s.is_dir() else []
+
+
+def failed_list(out):
+    lines = out.splitlines()
+    if not any(l.startswith("com falha:") for l in lines):
+        return []
+    i = [n for n, l in enumerate(lines) if l.startswith("com falha:")][0]
+    return [l for l in lines[i + 1:] if l.startswith("  - ")]
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def cleanup(d):
+    shutil.rmtree(d, ignore_errors=True)
+
+
+# ── overlap with the default, and its ceiling ────────────────────────────────
+def test_default_overlaps():
+    files = {f"test_a{i:02d}.py": rendezvous(8) for i in range(8)}
+    files.update({f"test_b{i:02d}.py": HOLD for i in range(4)})
+    d = scratch(files)
+    rc, out = run(d)
+    check("default: 8 files meet at once (rendezvous)", rc == 0, out)
+    check("default: never more than 8 at once",
+          seen(d) and max(seen(d)) <= 8, str(sorted(seen(d))))
+    check("default: same verdict and count as serial",
+          out.rstrip().endswith("tudo verde") and "arquivos rodados: 12 de 12" in out, out)
+    check("default: every file has its ok line",
+          len(re.findall(r"^  ok +tests/test_", out, re.M)) == 12, out)
+    cleanup(d)
+
+
+def test_jobs_limits():
+    files = {f"test_h{i:02d}.py": HOLD for i in range(6)}
+    d = scratch(files)
+    rc, out = run(d, CEPA_TEST_JOBS="2")
+    check("JOBS=2: green", rc == 0, out)
+    check("JOBS=2: never more than 2 at once", max(seen(d)) <= 2, str(seen(d)))
+    check("JOBS=2: two really overlap", max(seen(d)) == 2, str(seen(d)))
+    cleanup(d)
+
+    d = scratch(files)
+    rc, out = run(d, CEPA_TEST_JOBS="1")
+    check("JOBS=1: green", rc == 0, out)
+    check("JOBS=1: strictly serial", seen(d) and max(seen(d)) == 1, str(seen(d)))
+    cleanup(d)
+
+
+def test_invalid_value_refused():
+    for bad in ("0", "abc", "-1", "", "2.5", "08", "1000"):
+        d = scratch({"test_x.py": fake("put('ran')\n")})
+        rc, out = run(d, CEPA_TEST_JOBS=bad)
+        check(f"CEPA_TEST_JOBS={bad!r}: exit 2 naming the variable",
+              rc == 2 and "CEPA_TEST_JOBS" in out, f"rc={rc} {out}")
+        check(f"CEPA_TEST_JOBS={bad!r}: nothing ran, nothing green",
+              not (d / "shared" / "ran").exists() and "tudo verde" not in out, out)
+        cleanup(d)
+
+
+# ── verdicts ─────────────────────────────────────────────────────────────────
+def test_red_among_green():
+    files = {
+        "test_a_slowred.py": fake("time.sleep(1.5)\nprint('FAIL slow')\nsys.exit(1)\n"),
+        "test_b_green.py": PASS,
+        "test_c_green.py": PASS,
+        "test_z_fastred.py": RED,
+    }
+    d = scratch(files)
+    rc, out = run(d)
+    check("red among greens: exit 1", rc == 1, out)
+    check("red files are named in selection order, not finishing order",
+          failed_list(out) == ["  - tests/test_a_slowred.py", "  - tests/test_z_fastred.py"],
+          str(failed_list(out)))
+    check("greens still reported ok",
+          "ok    tests/test_b_green.py" in out and "ok    tests/test_c_green.py" in out, out)
+    check("count line is complete", "arquivos rodados: 4 de 4" in out, out)
+    check("FALHA block carries the failure line",
+          re.search(r"FALHA +tests/test_z_fastred\.py +\(saída 1\)", out)
+          and "FAIL x" in out, out)
+    cleanup(d)
+
+
+def test_timeout_is_per_file():
+    files = {
+        "test_hang.py": fake("time.sleep(300)\n"),
+        "test_g1.py": fake("time.sleep(1)\nprint('ok')\n"),
+        "test_g2.py": PASS,
+    }
+    d = scratch(files)
+    rc, out = run(d, CEPA_TEST_TIMEOUT="3")
+    check("timeout: exit 1", rc == 1, out)
+    check("timeout: the hanging file is named with its ceiling",
+          failed_list(out) == ["  - tests/test_hang.py  [TIMEOUT 3s]"], str(failed_list(out)))
+    check("timeout: the others are untouched",
+          "ok    tests/test_g1.py" in out and "ok    tests/test_g2.py" in out, out)
+    check("timeout: block says TIMEOUT", re.search(r"^TIMEOUT tests/test_hang\.py", out, re.M), out)
+    cleanup(d)
+
+
+# ── isolation ────────────────────────────────────────────────────────────────
+def test_own_tmpdir_and_telemetry():
+    body = fake("import os\n"
+                "put('tmp', tempfile.gettempdir() + '\\n' + os.environ['CEPA_TELEMETRY_DIR'])\n"
+                "# stay alive until all three are here, so the dirs coexist\n"
+                "put('running'); wait_for('running', 3, 6); time.sleep(0.3)\n"
+                "assert Path(tempfile.gettempdir()).is_dir()\n")
+    d = scratch({f"test_t{i}.py": body for i in range(3)})
+    base = Path(tempfile.mkdtemp(prefix="runall-base-"))
+    rc, out = run(d, TMPDIR=str(base))
+    rows = [p.read_text().split("\n") for p in (d / "shared" / "tmp").glob("*")]
+    tmps = [r[0] for r in rows]
+    teles = [r[1] for r in rows]
+    check("own tmp: green", rc == 0, out)
+    check("own tmp: each file saw a different TMPDIR", len(set(tmps)) == 3, str(tmps))
+    check("own tmp: each file saw a different telemetry ledger", len(set(teles)) == 3, str(teles))
+    check("own tmp: telemetry sits inside the file's TMPDIR",
+          all(t.startswith(m) for t, m in zip(teles, tmps)), str(rows))
+    check("own tmp: path stays short (tests embed it in 99-column lines and unix sockets)",
+          all(len(m) <= 24 for m in tmps), str(tmps))
+    check("own tmp: removed afterwards, parent included",
+          not any(Path(m).exists() or Path(m).parent.exists() for m in tmps), str(tmps))
+    cleanup(d)
+    shutil.rmtree(base, ignore_errors=True)
+
+    d = scratch({f"test_t{i}.py": body for i in range(2)})
+    rc, out = run(d, CEPA_TELEMETRY_DIR="/preset/ledger")
+    teles = {p.read_text().split("\n")[1] for p in (d / "shared" / "tmp").glob("*")}
+    check("a CEPA_TELEMETRY_DIR set from outside is respected", teles == {"/preset/ledger"}, str(teles))
+    cleanup(d)
+
+
+def test_serial_marker_runs_alone_at_the_end():
+    alone = ("# serial check: shares a fixed port with the others\n" + PRELUDE +
+             "others = {p.name for p in (S / 'done').glob('*')}\n"
+             "enter()\n"
+             "time.sleep(0.4)\n"
+             "alone = len(list((S / 'running').glob('*'))) == 1\n"
+             "leave()\n"
+             "ok = alone and len(others) == 4\n"
+             "print('ok' if ok else f'FAIL alone={alone} others={sorted(others)}')\n"
+             "sys.exit(0 if ok else 1)\n")
+    files = {"test_0_serial.py": alone}      # first in selection order, yet runs last
+    files.update({f"test_p{i}.py": HOLD for i in range(4)})
+    d = scratch(files)
+    rc, out = run(d)
+    check("serial marker: green, alone and after the parallel batch", rc == 0, out)
+    check("serial marker: counted like any other file", "arquivos rodados: 5 de 5" in out, out)
+    lines = [l for l in out.splitlines() if "tests/test_" in l]
+    check("serial marker: its line prints last", lines and "test_0_serial" in lines[-1], str(lines))
+    cleanup(d)
+
+
+# ── signals ──────────────────────────────────────────────────────────────────
+HANGER = fake("import subprocess\n"
+              "kid = subprocess.Popen(['sleep', '300'])\n"
+              "put('pids', f'{os.getpid()} {kid.pid} {tempfile.gettempdir()}')\n"
+              "time.sleep(300)\n")
+
+
+def test_signal_leaves_no_orphan():
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        d = scratch({f"test_w{i}.py": HANGER for i in range(3)})
+        base = Path(tempfile.mkdtemp(prefix="runall-sig-"))
+        proc = subprocess.Popen(
+            ["bash", str(d / "tests" / "run-all.sh")], cwd=d,
+            env=env_for(TMPDIR=str(base), CEPA_TEST_TIMEOUT="120"),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        pids_dir = d / "shared" / "pids"
+        end = time.time() + 30
+        while time.time() < end and len(list(pids_dir.glob("*"))) < 3:
+            time.sleep(0.1)
+        rows = [p.read_text().split(None, 2) for p in pids_dir.glob("*")]
+        name = signal.Signals(sig).name
+        check(f"{name}: all three files were running", len(rows) == 3, str(rows))
+        proc.send_signal(sig)       # the runner ONLY, not its group
+        try:
+            proc.wait(timeout=20)
+            exited = True
+        except subprocess.TimeoutExpired:
+            exited = False
+            proc.kill()
+        time.sleep(0.5)
+        pids = [int(x) for r in rows for x in r[:2]]
+        check(f"{name}: runner exits non-zero", exited and proc.returncode != 0,
+              f"rc={proc.returncode}")
+        check(f"{name}: no test process or child is left",
+              not [p for p in pids if alive(p)], str([p for p in pids if alive(p)]))
+        parents = {str(Path(r[2].strip()).parent) for r in rows}
+        check(f"{name}: temp dirs are gone", not [p for p in parents if Path(p).exists()],
+              str(parents))
+        for p in pids:
+            if alive(p):
+                os.kill(p, signal.SIGKILL)
+        cleanup(d)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+# ── a worker that vanishes ───────────────────────────────────────────────────
+def test_vanished_worker_is_red():
+    real = (HERE / "_run_with_timeout.py").read_text()
+    hook = ("def main(argv):\n"
+            "    if any('vanish' in a for a in argv):\n"
+            "        os.kill(os.getpid(), signal.SIGKILL)\n")
+    assert "def main(argv):\n" in real
+    limiter = real.replace("def main(argv):\n", hook, 1)
+    files = {"test_a_ok.py": PASS, "test_b_vanish.py": PASS, "test_c_ok.py": PASS}
+    d = scratch(files, limiter=limiter)
+    rc, out = run(d)
+    check("vanished worker: exit 1, never green", rc == 1 and "tudo verde" not in out, out)
+    check("vanished worker: named under 'com falha:'",
+          any(l.startswith("  - tests/test_b_vanish.py") for l in failed_list(out)), out)
+    check("vanished worker: still counted", "arquivos rodados: 3 de 3" in out, out)
+    check("vanished worker: the others are ok",
+          "ok    tests/test_a_ok.py" in out and "ok    tests/test_c_ok.py" in out, out)
+    cleanup(d)
+
+
+def test_sigint_is_not_inherited_as_ignored():
+    body = fake("import signal\n"
+                "ok = signal.getsignal(signal.SIGINT) is not signal.SIG_IGN\n"
+                "print('ok' if ok else 'FAIL SIGINT arrives ignored')\n"
+                "sys.exit(0 if ok else 1)\n")
+    d = scratch({f"test_i{i}.py": body for i in range(3)})
+    rc, out = run(d)
+    check("a file started in the background gets a live SIGINT", rc == 0, out)
+    cleanup(d)
+
+
+def main():
+    test_default_overlaps()
+    test_jobs_limits()
+    test_invalid_value_refused()
+    test_red_among_green()
+    test_timeout_is_per_file()
+    test_own_tmpdir_and_telemetry()
+    test_serial_marker_runs_alone_at_the_end()
+    test_signal_leaves_no_orphan()
+    test_vanished_worker_is_red()
+    test_sigint_is_not_inherited_as_ignored()
+    print(f"\n{'FAIL' if failures else 'ok'}: {len(failures)} falha(s)")
+    raise SystemExit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()

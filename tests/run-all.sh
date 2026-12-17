@@ -84,6 +84,26 @@
 # bloco "mais lentos:" (os 10 mais lentos, o mais lento primeiro). As linhas
 # "  - tests/x.py" de "com falha:" não mudam: o cepa-run lê essas linhas para
 # repetir só os arquivos que falharam.
+#
+# ## Por que os arquivos rodam em paralelo (CEPA_TEST_JOBS)
+#
+# Um a um, os ~312 arquivos levavam 4933 s (82 min) numa máquina de 16 núcleos
+# quase parada. Agora rodam CEPA_TEST_JOBS por vez (padrão 8). `1` é o modo em
+# série de antes; valor que não é inteiro >= 1 é exit 2 com mensagem, nunca verde.
+# O que não muda: os mesmos arquivos, o mesmo veredito, o teto por arquivo
+# (CEPA_TEST_TIMEOUT, [TIMEOUT Ns], rc 124) e a lista "com falha:" na ordem da
+# seleção (o resultado de cada arquivo é impresso inteiro, num bloco só, quando
+# ele termina; a ordem das linhas durante a rodada é a de término). Cada arquivo
+# recebe um TMPDIR próprio e curto (removido ao fim; caminho curto porque socket
+# unix tem limite de ~104 caracteres; fica sob /tmp) e, se CEPA_TELEMETRY_DIR não veio de fora,
+# um ledger de telemetria próprio dentro dele: os testes usam caminhos fixos como
+# <tmp>/proj e <tmp>/repo, que colidiriam entre dois arquivos no mesmo TMPDIR.
+# Matar o runner (SIGTERM, SIGHUP, Ctrl-C) mata os arquivos em andamento e apaga
+# esses diretórios. Um arquivo que morre sem resultado vale como falha, e o
+# resumo ainda confere "rodados" contra "selecionados". O `--real-claude` fica em
+# série. Um arquivo que só falha em paralelo e cujo compartilhamento não dá para
+# isolar leva, no começo de uma linha, `# serial check: <por quê>`: roda sozinho,
+# depois do lote paralelo da sua família.
 
 set -uo pipefail
 
@@ -97,7 +117,25 @@ LIMITADOR="tests/_run_with_timeout.py"   # relativo à raiz, já depois do cd
 # no relatório do /common:metrics e desloca as conclusões dele — foi o que
 # aconteceu até 26/08/2026. tests/sitecustomize.py faz o mesmo para quem roda um
 # teste solto; aqui é explícito para ficar à vista de quem lê o runner.
+# Quem passou um CEPA_TELEMETRY_DIR de fora manda: ele vale para todos os arquivos.
+# Sem isso, cada arquivo ganha o seu (ver `lancar`), para não dividirem ledger.
+telemetria_de_fora=0 ; [ -n "${CEPA_TELEMETRY_DIR:-}" ] && telemetria_de_fora=1
 export CEPA_TELEMETRY_DIR="${CEPA_TELEMETRY_DIR:-${TMPDIR:-/tmp}/cepa-telemetry-tests}"
+
+# ── quantos arquivos por vez ──────────────────────────────────────────────
+# Inteiro >= 1. Vazio, zero, negativo ou texto é erro: um paralelismo que o
+# runner "corrige" em silêncio muda o que foi medido sem ninguém saber.
+JOBS="${CEPA_TEST_JOBS-8}"
+case "$JOBS" in
+  ""|*[!0-9]*|0*)
+    echo "ERRO: CEPA_TEST_JOBS='$JOBS' não é um inteiro >= 1 (sem zeros à esquerda)."
+    echo "  Use CEPA_TEST_JOBS=1 para rodar em série, ou um número como 8."
+    exit 2 ;;
+esac
+if [ "${#JOBS}" -gt 3 ]; then
+  echo "ERRO: CEPA_TEST_JOBS='$JOBS' é grande demais (máximo 999)."
+  exit 2
+fi
 
 # ── tamanho de terminal herdado não entra na suíte ────────────────────────
 # A suíte renderiza telas (cepa-until, cepa-queue) cuja largura vem de
@@ -285,60 +323,190 @@ if [ "${#pytests[@]}" -gt 0 ] && [ "$tem_pytest" -eq 0 ] && [ "${SKIP_PYTEST:-0}
 fi
 
 # ── roda ──────────────────────────────────────────────────────────────────
-falhas=() ; rodados=0
+rodados=0
 duracoes=()   # "segundos arquivo", para o bloco "mais lentos:"
 TIMEOUT_RC=124   # convenção do GNU timeout, devolvida por _run_with_timeout.py
+MARCADOR_SERIAL='^# serial check'
+# O --real-claude abre um claude de verdade: fica em série, qualquer que seja o valor.
+[ "$real" -eq 1 ] && JOBS=1
+
+# A fila plana, na ordem da seleção: primeiro a família script, depois a pytest.
+# Tudo o que o resumo imprime sai daqui por índice, nunca por ordem de término.
+fila_arq=() ; fila_tipo=()
+for t in ${scripts[@]+"${scripts[@]}"}; do fila_arq+=("$t"); fila_tipo+=("script"); done
+if [ "$tem_pytest" -eq 1 ]; then
+  for t in ${pytests[@]+"${pytests[@]}"}; do fila_arq+=("$t"); fila_tipo+=("pytest"); done
+fi
+esperados=${#fila_arq[@]}
+r_falha=() ; r_feito=() ; r_pid=() ; r_ini=()
+
+# A base é /tmp, e não o $TMPDIR do shell, de propósito: testes embutem o caminho do
+# tmp em linhas que medem largura (test_tui.py exige <= 99 colunas) e em sockets
+# unix (limite ~104). O $TMPDIR do macOS já tem 48 caracteres; mais o nosso
+# subdiretório, test_tui.py ficou vermelho só em paralelo. Aqui o caminho fica mais
+# curto que o de antes, nunca mais longo. Sem /tmp gravável, cai para o $TMPDIR.
+RES=$(mktemp -d /tmp/ra.XXXXXX 2>/dev/null || mktemp -d "${TMPDIR:-.}/ra.XXXXXX") \
+  || { echo "ERRO: sem diretório temporário."; exit 2; }
+ativos=()
+
+# Mata o que está rodando (o limitador de cada arquivo mata a sessão do teste ao
+# receber SIGTERM) e apaga os diretórios temporários. Vale para SIGTERM, SIGHUP e
+# Ctrl-C no runner: sem isto os arquivos em andamento ficariam órfãos.
+abortar() {
+  trap '' TERM HUP INT
+  local idx fim vivo
+  for idx in ${ativos[@]+"${ativos[@]}"}; do kill -TERM "${r_pid[$idx]}" 2>/dev/null; done
+  fim=$((SECONDS + 5))
+  while [ "$SECONDS" -lt "$fim" ]; do
+    vivo=0
+    for idx in ${ativos[@]+"${ativos[@]}"}; do
+      kill -0 "${r_pid[$idx]}" 2>/dev/null && vivo=1
+    done
+    [ "$vivo" -eq 0 ] && break
+    sleep 0.1
+  done
+  for idx in ${ativos[@]+"${ativos[@]}"}; do kill -KILL "${r_pid[$idx]}" 2>/dev/null; done
+  rm -rf "$RES"
+  exit "$1"
+}
+trap 'abortar 143' TERM
+trap 'abortar 129' HUP
+trap 'abortar 130' INT
+trap 'rm -rf "$RES"' EXIT
+
+# Sobe o arquivo de índice $1 em segundo plano, com TMPDIR (e telemetria) próprios.
+lancar() {
+  local idx="$1" t="${fila_arq[$1]}" d="$RES/$1" tele
+  mkdir -p "$d"
+  if [ "$telemetria_de_fora" -eq 1 ]; then tele="$CEPA_TELEMETRY_DIR"
+  else tele="$d/cepa-telemetry-tests"; fi
+  r_ini[$idx]=$SECONDS
+  if [ "${fila_tipo[$idx]}" = "pytest" ]; then
+    # Um pytest por arquivo (não uma chamada só): o teto vale por arquivo, e
+    # assim o resumo nomeia exatamente qual travou em vez de acusar todos.
+    TMPDIR="$d" CEPA_TELEMETRY_DIR="$tele" \
+      "$PYTHON" "$LIMITADOR" "$TETO" "$PYTHON" -m pytest "$t" -q \
+      >"$RES/$idx.out" 2>&1 </dev/null &
+  else
+    TMPDIR="$d" CEPA_TELEMETRY_DIR="$tele" \
+      "$PYTHON" "$LIMITADOR" "$TETO" "$PYTHON" "$t" \
+      >"$RES/$idx.out" 2>&1 </dev/null &
+  fi
+  r_pid[$idx]=$!
+  ativos+=("$idx")
+}
+
+# Arquivo de índice $1 terminou com código $2: imprime o bloco inteiro de uma vez.
+registrar() {
+  local idx="$1" rc="$2" t="${fila_arq[$1]}" seg saida
+  seg=$(( SECONDS - ${r_ini[$idx]} ))
+  saida=$(cat "$RES/$idx.out" 2>/dev/null)
+  rm -rf "$RES/$idx" "$RES/$idx.out"
+  duracoes+=("$seg $t")
+  rodados=$((rodados + 1))
+  r_feito[$idx]=1
+  if [ "${fila_tipo[$idx]}" = "pytest" ]; then
+    {
+      echo "  $t  (${seg}s)"
+      if [ "$rc" -eq "$TIMEOUT_RC" ]; then
+        printf 'TIMEOUT %s  (passou de %ss e foi morto)  (%ss)\n' "$t" "$TETO" "$seg"
+        printf '%s\n' "$saida" | tail -5 | sed 's/^/          /'
+      else
+        printf '%s\n' "$saida" | tail -3 | sed 's/^/    /'
+      fi
+    }
+  else
+    if [ "$rc" -eq 0 ]; then
+      printf '  ok    %s  (%ss)\n' "$t" "$seg"
+    elif [ "$rc" -eq "$TIMEOUT_RC" ]; then
+      printf 'TIMEOUT %s  (passou de %ss e foi morto)  (%ss)\n' "$t" "$TETO" "$seg"
+      printf '%s\n' "$saida" | tail -5 | sed 's/^/          /'
+    else
+      printf 'FALHA   %s  (saída %d)  (%ss)\n' "$t" "$rc" "$seg"
+      printf '%s\n' "$saida" | grep -E '^FAIL|failure|Error|Traceback' | sed 's/^/          /' | head -12
+    fi
+  fi
+  if [ "$rc" -eq "$TIMEOUT_RC" ]; then r_falha[$idx]="$t  [TIMEOUT ${TETO}s]"
+  elif [ "$rc" -ne 0 ]; then r_falha[$idx]="$t"
+  fi
+}
+
+# Uma passada: reaproveita quem terminou. Sem ninguém pronto, espera um pouco
+# (ou, com um só arquivo no ar, bloqueia nele: o modo em série não faz polling).
+colher() {
+  local idx rc novos=() achou=0
+  for idx in ${ativos[@]+"${ativos[@]}"}; do
+    if kill -0 "${r_pid[$idx]}" 2>/dev/null; then
+      novos+=("$idx")
+    else
+      wait "${r_pid[$idx]}" ; rc=$?
+      registrar "$idx" "$rc"
+      achou=1
+    fi
+  done
+  ativos=(${novos[@]+"${novos[@]}"})
+  [ "$achou" -eq 1 ] && return 0
+  if [ "${#ativos[@]}" -eq 1 ]; then wait "${r_pid[${ativos[0]}]}" 2>/dev/null
+  else sleep 0.1
+  fi
+  return 0
+}
+
+# Roda os índices "$@" com até $JOBS no ar.
+lote() {
+  local prox=0 n=$#
+  local pend=("$@")
+  while [ "$prox" -lt "$n" ] || [ "${#ativos[@]}" -gt 0 ]; do
+    while [ "$prox" -lt "$n" ] && [ "${#ativos[@]}" -lt "$JOBS" ]; do
+      lancar "${pend[$prox]}"
+      prox=$((prox + 1))
+    done
+    colher
+  done
+}
+
+# Roda a família que ocupa os índices de $1 a $2 (exclusive): o lote paralelo, e
+# depois, um a um, os marcados `# serial check`.
+familia() {
+  local de="$1" ate="$2" i paralelos=() seriais=()
+  for ((i = de; i < ate; i++)); do
+    if grep -qE "$MARCADOR_SERIAL" "${fila_arq[$i]}"; then seriais+=("$i"); else paralelos+=("$i"); fi
+  done
+  if [ "$JOBS" -gt 1 ]; then
+    echo "  (até $JOBS arquivos por vez)"
+    [ "${#seriais[@]}" -gt 0 ] && echo "  (${#seriais[@]} marcado(s) '# serial check' rodam sozinhos no fim)"
+  fi
+  [ "${#paralelos[@]}" -gt 0 ] && lote "${paralelos[@]}"
+  local jobs_antes="$JOBS"
+  JOBS=1
+  for i in ${seriais[@]+"${seriais[@]}"}; do lote "$i"; done
+  JOBS="$jobs_antes"
+}
 
 echo
 echo "── família script (${#scripts[@]}) ──"
-# `${arr[@]+...}` é o guarda de array vazio: o bash 3.2 que vem no macOS trata
-# "${arr[@]}" de um array vazio como variável não-definida sob `set -u` e aborta.
-for t in ${scripts[@]+"${scripts[@]}"}; do
-  inicio=$(date +%s)
-  saida=$("$PYTHON" "$LIMITADOR" "$TETO" "$PYTHON" "$t" 2>&1) ; rc=$?
-  seg=$(( $(date +%s) - inicio ))
-  duracoes+=("$seg $t")
-  rodados=$((rodados + 1))
-  if [ "$rc" -eq 0 ]; then
-    printf '  ok    %s  (%ss)\n' "$t" "$seg"
-  elif [ "$rc" -eq "$TIMEOUT_RC" ]; then
-    falhas+=("$t  [TIMEOUT ${TETO}s]")
-    printf 'TIMEOUT %s  (passou de %ss e foi morto)  (%ss)\n' "$t" "$TETO" "$seg"
-    printf '%s\n' "$saida" | tail -5 | sed 's/^/          /'
-  else
-    falhas+=("$t")
-    printf 'FALHA   %s  (saída %d)  (%ss)\n' "$t" "$rc" "$seg"
-    printf '%s\n' "$saida" | grep -E '^FAIL|failure|Error|Traceback' | sed 's/^/          /' | head -12
-  fi
-done
+familia 0 "${#scripts[@]}"
 
 pulados_pytest=0
 if [ "${#pytests[@]}" -gt 0 ]; then
   if [ "$tem_pytest" -eq 1 ]; then
     echo
     echo "── família pytest (${#pytests[@]}) ──"
-    # Um pytest por arquivo (não uma chamada só): o teto vale por arquivo, e
-    # assim o resumo nomeia exatamente qual travou em vez de acusar todos.
-    for t in "${pytests[@]}"; do
-      inicio=$(date +%s)
-      saida=$("$PYTHON" "$LIMITADOR" "$TETO" "$PYTHON" -m pytest "$t" -q 2>&1) ; rc=$?
-      seg=$(( $(date +%s) - inicio ))
-      duracoes+=("$seg $t")
-      rodados=$((rodados + 1))
-      echo "  $t  (${seg}s)"
-      if [ "$rc" -eq "$TIMEOUT_RC" ]; then
-        falhas+=("$t  [TIMEOUT ${TETO}s]")
-        printf 'TIMEOUT %s  (passou de %ss e foi morto)  (%ss)\n' "$t" "$TETO" "$seg"
-        printf '%s\n' "$saida" | tail -5 | sed 's/^/          /'
-      else
-        printf '%s\n' "$saida" | tail -3 | sed 's/^/    /'
-        [ "$rc" -ne 0 ] && falhas+=("$t")
-      fi
-    done
+    familia "${#scripts[@]}" "$esperados"
   else
     pulados_pytest=${#pytests[@]}
   fi
 fi
+
+# Na ordem da seleção, e um arquivo que não deixou resultado é falha, nunca sumiço.
+falhas=()
+for ((i = 0; i < esperados; i++)); do
+  if [ -z "${r_feito[$i]:-}" ]; then
+    falhas+=("${fila_arq[$i]}  [SEM RESULTADO]")
+  elif [ -n "${r_falha[$i]:-}" ]; then
+    falhas+=("${r_falha[$i]}")
+  fi
+done
 
 # ── resumo: o que rodou E o que não rodou ─────────────────────────────────
 echo
