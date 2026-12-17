@@ -1,0 +1,52 @@
+schema_version: 2
+card: telas-da-fila-contam-igual
+verdict: proven
+reviewed_at: 2026-12-17T10:00:00-03:00
+base_commit: 70c89d77
+head_commit: 478f0df01f7b667f5e3279c0d6df51370ab9589b
+round: 2
+round1_head_commit: "80a8ddd9 (verdict unproven: six survivors)"
+round2_scope_check: "`git diff --stat 80a8ddd9 478f0df0`: only tests/test_queue_screens_count_alike.py, 34 insertions, 0 deletions; `git diff --quiet 80a8ddd9 478f0df0 -- common` is clean, so production is byte-identical and the round 1 kills carry over"
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (batch_of, pending_count, cmd_queue call, ready_label/ready_line, owner_lines, print_status_item, cmd_status `pronto`/`pegavel`/`prontos`, ready_of_queue, ready_groups, cmd_ready, item_detail, screen_item; help text, docstrings and comments are not behavior)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the tests run the real `cepa-queue` process (ready|status|show) against scratch git repos; no double stands in for the changed code
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup (round 1): detached worktree at 80a8ddd9. GREEN first: `tests/run-all.sh queue_screens_count_alike cepa_plan_ready cepa_plan_status_code_and_epic cepa_plan_discovered_pending common_queue_status ready_and_decide_queue` -> 8 of 8 files ok, 'tudo verde'. Each perturbation = one sed substitution on one line of common/bin/cepa-queue, the same 8 files re-run, file restored with `git checkout <head> -- common/bin/cepa-queue`."
+        - "Round 1: 77 perturbations. 68 KILLED by the covering tests, 9 survived: 1 equivalent, 2 killed by a test outside the named six, 6 real survivors. Round 2 killed those 6, so 74 of 77 are killed by the covering tests, 2 by tests/test_cepa_run_block.py, 1 equivalent."
+        - "KILLED, batch_of / pending_count: cepa-queue:1848 max_items default -> 1; :1855 reservation_state -> always free; :1862 `taken` -> empty set; :1864 `status_of(it) == pending` -> False / != / `or taken` -> `or False`; :1863 `sum(1` -> `sum(2`."
+        - "KILLED, ready_label / ready_line: :2127 `if not pegavel` -> False and pegavel->pronto; :2129 sem_epic suffix removed / forced; :2130 `if pendencias` -> False; :2131 text cut, label pegavel->pronto; :2133 `+ tail` removed, label pronto->pegavel; :2138 `if label else None` -> False, separator `: ` -> ` `."
+        - "KILLED, owner_lines: :2155 `or pegavel` removed, `pending` -> `pendingx`; :2156 pegavel->pronto; :2157 sem_epic negated; :2158 pendencias negated; :2159 `{len(ready)}` -> `{len(pending)}`; :2160 `if loose` -> False; :2161 loose->ready count; :2162 `if discovered` -> False; :2163 discovered->ready count; :2164 `({len(pendencias)})` -> `(0)`; :2166 `<` -> `<=`; :2167 'os outros esperam' removed; :2177 `cepa run decide` -> `cepa-run decide`."
+        - "KILLED, print_status_item / cmd_status: :2259 `if ready_line(l)` -> False; :2260 ready_line->ready_label; :2308 batch_of -> build_batch without reservation; :2320 `and not open_points` removed; :2320 sem_epic hold re-added to `pronto`; :2322 open_points hold added to `pegavel`; :2374 `prontos` pegavel->pronto; :2345 blocos -> [] (red by crash, no FAIL line printed)."
+        - "KILLED, ready_of_queue / ready_groups / cmd_ready: :2430 batch_of->build_batch; :2432 and :2438 `block` -> None; :2443 stubs status/block -> constants; :2445 filter `is not None` removed; :2459 pending_count -> old `len(pending)`; :2460 `if blocos` -> False, ordem_blocos -> [], blocos -> []; :2485 `if not blocos` -> True; :2486 plain True->False; :2489 `str(block)==str(k)` -> True; :2490 reversed order; :2492 `if loose` -> False; :2545 `q['pendentes']` -> len(ready); :2548 ready_groups -> single plain group; :2549 `if not plain` -> False; :2550 empty-block suffix forced; :2551 `if done==total>0` -> False; :2552 'nada pronto' -> 'concluído'; :2553 `g['items']` -> ready."
+        - "KILLED, item_detail / screen_item: :2912 status suffix removed and ready_line->ready_label; :2921 SEM_EPIC_WHY -> empty; :2118 SEM_EPIC_WHY 'cepa queue add' -> 'cepa-queue add'; :3002 `if ready_label` -> False; :3003 spread of the label tuple broken."
+        - "KILLED OUTSIDE THE SIX NAMED TESTS: :1854 `block=block` -> `block=None` in batch_of, and :1897 `batch_of(root, items, max_items, block)` -> without `block` (cmd_queue). Both go RED under tests/test_cepa_run_block.py ('FAIL lote = b1, b2', 'FAIL parada end-of-block (com reason_pt)'), a pre-existing file."
+        - "EQUIVALENT MUTANT (named, not a survivor): :2445 `group_by_block(blocos, stubs, ready)` -> `(blocos, stubs, [])`. The third argument only filters which items fill each group; ready_of_queue reads just `g['id']` of the declared groups, and with filtered=False a declared group is kept even when empty, so the order list is identical."
+        - "ROUND 2 (head 478f0df0, fresh detached worktree, removed at the end). GREEN first: the same six filters -> 'arquivos rodados: 8 de 8', 'tudo verde'. The six round 1 survivors, re-run against the same 8 files: S1 KILLED :2132 `+ tail` removed -> FAIL 'no-Epic item with an open point: one plain pegável line with (sem Epic)'. S2 KILLED :2252 `cepa-queue show` -> FAIL 'annotated item points at `cepa queue show`, never `cepa-queue show`'. S3 KILLED :2491 undeclared-block clause removed -> FAIL 'ready item of an undeclared block is listed under sem bloco'. S4 KILLED :2551 `> 0` removed -> FAIL 'declared block with zero items says nada pronto, not concluído'. S5 KILLED :3003 colour always verde -> FAIL 'terminal: pronto label is green, pegável label is yellow'. S6 KILLED :3003 colour always amarelo -> same FAIL. 0 survivors remain; the file was restored after each (`git diff --quiet` clean)."
+        - "Cleanup: both throwaway worktrees (/tmp/proof-screens, /tmp/proof-screens2) removed, `git worktree list` shows no proof tree. Primary tree untouched except this file. Full suite not run: it belongs to the supervisor."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; coverage derived from perturbation: every changed behavior line was broken and turned a test red (round 1 plus the round 2 re-run of the 6 survivors: 76 of 77 mutants red, 1 equivalent at :2445); lines :1854 and :1897 are red only under the pre-existing tests/test_cepa_run_block.py"
+  l4_adversarial_input:
+    status: n/a
+    reason: "Python CLI with no HTTP surface and no api-rest module; the input of the changed code is the queue.yaml items and the flags of `cepa-queue ready|status|show|queue`, already built by the tests as fixtures (no-Epic, open point, orphan in_progress, undeclared and empty blocks). Malformed inputs outside this diff (numeric blocked_by in build_batch, non-dict item in cmd_status) are pre-existing and accepted by the owner."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Round 2, head tests at 478f0df0 against base production (`git checkout 70c89d77 -- common/bin/cepa-queue` in the throwaway tree): `python3 tests/test_queue_screens_count_alike.py` -> 23 FAIL lines, '23 falha(s)'. They are the defect: 'status --json prontos == ready's number (2, [L-1,A-1,L-2,A-2,A-3])', 'velha: ready and status --json count the same (1, 2, 2)', 'velha: ready's pendentes is status's M', 'ready text agrees: velha 2 de 2, viva 1 de 1', 'status headline says N de M', 'ready --json entries carry `block`', plus the 4 new assertions (sem Epic suffix on pegável, `cepa queue show` hint, undeclared block, empty block). Round 1 (19 FAIL lines at 80a8ddd9 tests) stays valid. Head: 'tudo verde'."
+routing_reason: "PROVEN. Round 2 added only tests (34 lines, 0 deleted; common/ byte-identical to 80a8ddd9). The six round 1 survivors (cepa-queue:2132, 2252, 2491, 2551, 3003 x2) each turn a test red when broken; the other 68 kills carry over; the :2445 mutant stays equivalent; :1854 and :1897 are pinned by the pre-existing test_cepa_run_block.py. The regression is red at base (23 failures, including the count mismatch between ready and status) and green at head. Worktrees removed, no commits, full suite left to the supervisor."

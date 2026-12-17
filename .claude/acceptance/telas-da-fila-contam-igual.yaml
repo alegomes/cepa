@@ -1,0 +1,54 @@
+schema_version: 1
+card: telas-da-fila-contam-igual
+status: complete
+audited_at: 2026-12-17T15:00:00-03:00
+base: 70c89d77
+head: 80a8ddd9
+run_all: "tests/run-all.sh queue_screens_count_alike (via --quick, 25 de 25, tudo verde, test_queue_screens_count_alike.py 2s) e tests/run-all.sh test_cepa_plan_discovered_pending test_cepa_plan_status_code_and_epic test_cepa_queue_ready_and_decide_queue test_common_queue_status -> arquivos rodados: 4 de 4; tudo verde. Os arquivos usam check() proprio e saem 1 se algo falhar."
+red_check: "o teste novo, extraido para uma copia de 70c89d77 (git archive em /tmp), falha 19 checagens (prontos 2 vs 5, sem blocos no ready --json, 'a parte', cepa-until...); no head passa tudo."
+criteria:
+  - id: AC1
+    text: "`ready` agrupa por bloco as filas que declaram `blocks:`, seu --json carrega o bloco; mostra o nome de todo bloco"
+    altitude: cli
+    surface: "`cepa queue ready` e `cepa queue ready --json` (subprocess do cepa-queue real em repo git temporario)"
+    demonstrated_by:
+      test: "tests/test_queue_screens_count_alike.py (blocos A/B/C + itens soltos)"
+      layer: "subprocess do CLI real"
+      evidence: verified
+      run: "ver run_all. Afirma cada bloco declarado no texto (inclusive vazio ' · nada pronto' e ' · concluido'), 'sem bloco' por ultimo, itens agrupados com posicao na fila; --json com `block` por item e `blocos` na fila; fila sem blocos imprime como antes."
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "`status` usa a mesma contagem do `ready` (forma 'N de M prontos, K deles sem Epic') em uma linha, sem repetir os dois avisos por item"
+    altitude: cli
+    surface: "`cepa queue status <fila>` (texto e --json)"
+    demonstrated_by:
+      test: "tests/test_queue_screens_count_alike.py; atualizados test_cepa_plan_status_code_and_epic.py, test_cepa_queue_ready_and_decide_queue.py, test_cepa_plan_discovered_pending.py"
+      layer: "subprocess do CLI real"
+      evidence: verified
+      run: "ver run_all. Linha unica '5 de 7 pendentes prontos, 2 deles sem Epic, 1 com pendencia descoberta: A-3 (1); ...'; status --json prontos == len(ready.prontos); sem 'a parte' e sem o aviso 'sem Epic' repetido por item; mesma regra de reserva (reserva velha contada, viva nao) nas duas telas. Regra do dono respeitada: item com pendencia descoberta aberta imprime 'pegavel ... mesmo com pendencia aberta', nunca 'pronto:' (assert no teste novo e no de discovered_pending). Diff dos testes antigos: so expectativas mudaram para o novo contrato do dono; nenhuma afrouxada alem disso."
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "as mensagens do `status` dizem `cepa run` e `cepa queue`, nao cepa-until/cepa-run/cepa-queue"
+    altitude: cli
+    surface: "saida de `cepa queue status` (lista e detalhe de item)"
+    demonstrated_by:
+      test: "tests/test_queue_screens_count_alike.py (status texto e detalhe); test_cepa_queue_ready_and_decide_queue.py ('cepa run decide fila'); test_common_queue_status.py"
+      layer: "subprocess do CLI real"
+      evidence: verified
+      run: "ver run_all. Afirma ausencia de 'cepa-until', 'cepa-run', 'cepa-queue' na saida do status e do detalhe. Leitura: no trecho de cmd_status/status_on_screen o que sobrou com nome antigo e so comentario/docstring e a secao `waiting` (cepa-run pending), outro comando, fora do escopo."
+    verdict: complete
+    gap: null
+    note: "A linha de `cepa queue show <fila>` (cepa-queue status/show, ~l.3117) ainda usa o nome antigo; e do `show`, nao do `status`, e o criterio nomeia so o `status`. Nao e lacuna deste criterio."
+  - id: AC4
+    text: "teste vermelho: fila com blocos e itens sem Epic em que `ready` e `status` dao o mesmo numero de prontos e `ready` mostra o nome de cada bloco"
+    altitude: cli
+    surface: "tests/test_queue_screens_count_alike.py"
+    demonstrated_by:
+      test: "tests/test_queue_screens_count_alike.py (commit aa0d6780 'red', depois verde em 80a8ddd9)"
+      layer: "subprocess do CLI real"
+      evidence: verified
+      run: "ver run_all e red_check: 19 FAIL contra 70c89d77, verde no head. O fixture tem blocos A/B/C e dois itens sem Epic (flag e frase)."
+    verdict: complete
+    gap: null
