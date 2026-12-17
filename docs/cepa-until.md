@@ -359,7 +359,9 @@ of comment is appended to all of them. Without a terminal the listing prints a g
 single entry with the count and the ids. The launch panel of a run does not group.
 `cepa-queue status` says which `pending` items are ready (the next run takes them) and which wait
 on the owner or on another item; readiness is derived from the same rule the run uses, never
-stored.
+stored. `cepa queue ready` counts with that same rule (an item with no Epic is ready, it only
+carries a note) and, for a queue that declares `blocks:`, lists its items under the block headers
+`status` uses, an empty block as just its header.
 
 ## What `cepa-until land --yes` prints
 

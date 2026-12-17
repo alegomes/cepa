@@ -1845,6 +1845,25 @@ def undeclared_block_refusal(plan, name, block):
             f"Declared blocks: {listing}")
 
 
+def batch_of(root, items, max_items=10 ** 6, block=None):
+    """The ONE way the screens ask build_batch what a run would take: the
+    reservation rule is root-aware (an item reserved from another host is judged
+    by its run's heartbeat). `queue`, `status` and `ready` all go through here,
+    so none of them can count differently (owner, 2026-12-16: "1 de 34" on one
+    screen, 34 on the other)."""
+    return build_batch(items, max_items, block=block,
+                       reservation_state=lambda it: reservation_of(it, root))
+
+
+def pending_count(items, batch):
+    """The M of "N de M pendentes prontos": the `pending` items, plus an orphan
+    `in_progress` that the batch recovered (a run takes it, so it counts as
+    waiting to be done; otherwise `ready` could say "2 de 1")."""
+    taken = {b["id"] for b in batch}
+    return sum(1 for it in items if isinstance(it, dict)
+               and (status_of(it) == "pending" or str(it.get("id")) in taken))
+
+
 def cmd_queue(root, name, max_items, as_json, block=None):
     target = queue_path(root, name)
     if not target.is_file():
@@ -1875,9 +1894,7 @@ def cmd_queue(root, name, max_items, as_json, block=None):
             return 2
 
     items = plan.get("items") or []
-    batch, stop, warnings, deferred = build_batch(
-        items, max_items,
-        reservation_state=lambda it: reservation_of(it, root), block=block)
+    batch, stop, warnings, deferred = batch_of(root, items, max_items, block)
     attach_batch_blocks(plan, items, batch)
     output = {"program": qp.queue_name_of(plan), "queue": qp.queue_name_of(plan),
              "path": str(target), "max": max_items,
@@ -2098,19 +2115,27 @@ def open_points(it):
             if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")]
 
 
-SEM_EPIC_LINE = "sem Epic: entrou por cepa-queue add, as decisões de domínio não passaram pelo /common:epic"
-PEGAVEL_LINE = "pegável: não conta como pronto, mas o próximo cepa-until pega mesmo sem Epic"
+SEM_EPIC_WHY = ("entrou por cepa queue add, as decisões de domínio não passaram "
+                "pelo /common:epic")
 
 
-def pegavel_line(l):
-    """The "pegável" line naming why the item is not ready: no Epic, an open
-    discovered pending point, or both."""
-    why = [w for w, on in (("sem Epic", l.get("sem_epic")),
-                           ("com pendência aberta", l.get("pendencias"))) if on]
-    if not why or why == ["sem Epic"]:
-        return PEGAVEL_LINE
-    return ("pegável: não conta como pronto, mas o próximo cepa-until pega "
-            "mesmo " + " e ".join(why))
+def ready_label(l):
+    """(label, text) of the ONE line a ready item prints, or None when a run
+    would not take it. No Epic is a suffix, not a second warning. An item with
+    an open discovered pending point is `pegável`, never `pronto` (owner,
+    2026-11-10, fb-20261110-1): the run that takes it resolves the points."""
+    if not l.get("pegavel"):
+        return None
+    tail = " (sem Epic)" if l.get("sem_epic") else ""
+    if l.get("pendencias"):
+        return "pegável", ("o próximo cepa run pega mesmo com pendência aberta"
+                           + tail)
+    return "pronto", "o próximo cepa run pega" + tail
+
+
+def ready_line(l):
+    label = ready_label(l)
+    return f"{label[0]}: {label[1]}" if label else None
 
 
 def first_sentence(text, limit=160):
@@ -2125,27 +2150,22 @@ def owner_lines(lines, queue):
     and what waits on the owner, split by kind. The old single line ("43 com
     ação humana aberta") mixed 6 items that hold the queue with 37 delivered
     ones carrying a leftover task, and gave no way to answer them."""
-    pending = [l for l in lines if l["status"] == "pending"]
-    ready = [l for l in pending if l["pronto"]]
-    loose = [l for l in pending if l["sem_epic"]]
-    discovered = [l for l in pending if l.get("pendencias") and l.get("pegavel")
-                  and not l["sem_epic"]]
-    out = [f"{len(ready)} de {len(pending)} pendentes prontos para o agente"
-           + (": " + ", ".join(str(l["id"]) for l in ready) if ready else "")
-           + ("; os outros esperam você ou outro item"
-              if len(ready) + len(loose) + len(discovered) < len(pending)
-              else "")]
-    if discovered:
-        out.append(f"{len(discovered)} com pendência descoberta à parte: "
-                   + ", ".join(f"{l['id']} ({len(l['pendencias'])})"
-                               for l in discovered)
-                   + " (o cepa-until pega, mas o item só fica pronto quando "
-                   "cada pendência fechar)")
+    # `pegavel` is what `ready` lists, so the two screens give the same N; the
+    # orphan `in_progress` a run recovers counts as pending, as in `ready`.
+    pending = [l for l in lines if l["status"] == "pending" or l["pegavel"]]
+    ready = [l for l in pending if l["pegavel"]]
+    loose = [l for l in ready if l["sem_epic"]]
+    discovered = [l for l in ready if l.get("pendencias")]
+    head = f"{len(ready)} de {len(pending)} pendentes prontos"
     if loose:
-        out.append(f"{len(loose)} sem Epic à parte: "
-                   + ", ".join(str(l["id"]) for l in loose)
-                   + " (entraram por cepa-queue add; o cepa-until pega os prontos, "
-                   "mas as decisões de domínio não passaram pelo /common:epic)")
+        head += f", {len(loose)} deles sem Epic"
+    if discovered:
+        head += (f", {len(discovered)} com pendência descoberta: "
+                 + ", ".join(f"{l['id']} ({len(l['pendencias'])})"
+                             for l in discovered))
+    if len(ready) < len(pending):
+        head += "; os outros esperam você ou outro item"
+    out = [head]
     holding = [l for l in lines if l["status"] not in ("done", "dropped")
                and (l["human_pending"] is not None or l["status"] == "blocked")]
     leftover = [l for l in lines if l["status"] == "done"
@@ -2154,7 +2174,7 @@ def owner_lines(lines, queue):
         out.append(f"esperam você: {len(holding)} itens parados"
                    + (f" ({', '.join(str(l['id']) for l in holding)})" if holding else "")
                    + f" e {len(leftover)} tarefas que sobraram em itens "
-                   f"concluídos. Responda uma por uma: cepa-run decide {queue}")
+                   f"concluídos. Responda uma por uma: cepa run decide {queue}")
     return out
 
 
@@ -2229,19 +2249,15 @@ def print_status_item(l, qname, status_tag=None):
         last = l["anotacoes"][-1]
         print(f"       {len(l['anotacoes'])} anotação(ões) depois da "
               f"evidência, a última em {str(last.get('em') or '?')[:10]}: "
-              f"cepa-queue show {qname} {l['id']}")
+              f"cepa queue show {qname} {l['id']}")
     if st in ("done", "dropped"):
         return
-    if l["sem_epic"]:
-        print(f"       {SEM_EPIC_LINE}")
-    if l["pegavel"] and not l["pronto"]:
-        print(f"       {pegavel_line(l)}")
     if l["claimed_by"]:
         c = l["claimed_by"]
         print(f"       reservado: sessão {c['session_id'] or '?'}"
               f" desde {c['started_at'] or '?'}")
-    if l["pronto"]:
-        print("       pronto: o próximo cepa-until pega")
+    if ready_line(l):
+        print(f"       {ready_line(l)}")
     for n, text in enumerate(l["pendencias"], 1):
         print(f"       pendência descoberta {n}: {text}")
     if l["blocked_by"]:
@@ -2289,20 +2305,19 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
     # is what `build_batch` would hand a run now, with no ceiling (owner,
     # 2026-11-02: "o cepa-until não deve perder tempo em itens que certamente
     # não irão avançar"). Derived, never stored: a stored flag goes stale.
-    ready_ids = {b["id"] for b in build_batch(
-        items, 10 ** 6,
-        reservation_state=lambda it: reservation_of(it, root))[0]}
+    ready_ids = {b["id"] for b in batch_of(root, items)[0]}
     ref = main_branch(root)
     branches = local_branches(root) if ref else []
     lines = []
     for pos, it in enumerate(items, 1):
         owner = it.get("claimed_by") or {}
         lines.append({
-            # `pronto` leaves out the items with no Epic (owner, 2026-11-10);
-            # `pegavel` is still what build_batch hands a run, Epic or not.
-            # ... nor the items with a discovered pending point still open
-            # (fb-20261110-1): a run takes them, and resolves them.
-            "pronto": (str(it.get("id")) in ready_ids and not sem_epic(it)
+            # `pegavel` is what build_batch hands a run, and what `ready`
+            # lists: the number both screens count. `pronto` is the same minus
+            # the items with a discovered pending point still open
+            # (fb-20261110-1), which a run takes and resolves. No Epic does
+            # not change either one: it is a note, not a hold.
+            "pronto": (str(it.get("id")) in ready_ids
                        and not open_points(it)),
             "pegavel": str(it.get("id")) in ready_ids,
             "sem_epic": sem_epic(it),
@@ -2356,7 +2371,7 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
                           "queue": qp.queue_name_of(plan, name),
                           "path": str(target), "total": len(lines),
                           "por_status": counts,
-                          "prontos": sum(1 for l in lines if l["pronto"]),
+                          "prontos": sum(1 for l in lines if l["pegavel"]),
                           "sem_epic": [l["id"] for l in lines if l["sem_epic"]
                                        and l["status"] == "pending"],
                           "filtro": status_filter,
@@ -2412,17 +2427,22 @@ def ready_of_queue(root, name, target=None):
     if not isinstance(plan, dict) or mode_of(plan) != MODE:
         return None, [], None
     items = [it for it in (plan.get("items") or []) if isinstance(it, dict)]
-    batch, _stop, warnings, deferred = build_batch(items, 10 ** 6)
+    batch, _stop, warnings, deferred = batch_of(root, items)
     pos = {str(it.get("id")): i for i, it in enumerate(items, 1)}
+    block_of = {str(it.get("id")): it.get("block") for it in items}
     in_batch = {b["id"] for b in batch}
     # Only a dependency that is ITSELF in this list is worth a line: one that
     # is already `done` holds nothing, and build_batch never lets a pending one
     # through.
     ready = [{"posicao": pos.get(b["id"]), "id": b["id"], "title": b["title"],
-              "why": b["why"],
+              "why": b["why"], "block": block_of.get(b["id"]),
               "blocked_by": [d for d in b["blocked_by"] if d in in_batch]}
              for b in batch]
-    pending = [it for it in items if status_of(it) == "pending"]
+    # the same blocks `status` shows (block_progress, group_by_block): the
+    # progress in declared order, plus the order the groups are listed in
+    stubs = [{"block": it.get("block"), "status": status_of(it)} for it in items]
+    blocos = block_progress(plan, stubs)
+    order = [g["id"] for g in group_by_block(blocos, stubs, ready) if g["id"] is not None]
     waiting = [str(it.get("id")) for it in items
                if status_of(it) not in ("done", "dropped")
                and (it.get("human_pending") is not None
@@ -2436,7 +2456,8 @@ def ready_of_queue(root, name, target=None):
     leftover_no = sum(1 for it in leftover
                       if _ownertext.last_owner_no(it.get("evidence")))
     return {"queue": qp.queue_name_of(plan, name), "path": str(target),
-            "prontos": ready, "pendentes": len(pending),
+            "prontos": ready, "pendentes": pending_count(items, batch),
+            **({"blocos": blocos, "ordem_blocos": order} if blocos else {}),
             "tarefas_sobrando": len(leftover) - leftover_no,
             "tarefas_respondidas_nao": leftover_no,
             # CS-4: one rule for the lists, `awaiting_archive`
@@ -2453,6 +2474,25 @@ def ready_of_queue(root, name, target=None):
             "adiados": [{"id": d["id"], "reason": reason_alias(d["reason"])}
                         for d in deferred],
             }, warnings, None
+
+
+def ready_groups(q):
+    """The ready items of one `ready_of_queue` summary as the groups `ready`
+    prints: with no declared blocks a single `plain` group (no header); with blocks,
+    every declared block in `ordem_blocos` order (an empty one is only its
+    header), then "sem bloco" when it has ready items."""
+    ready = q["prontos"]
+    if not q.get("blocos"):
+        return [{"id": None, "plain": True, "items": ready}]
+    by_id = {str(b["id"]): b for b in q["blocos"]}
+    groups = [dict(by_id[str(k)], items=[l for l in ready if l["block"] is not None
+                                          and str(l["block"]) == str(k)])
+              for k in q["ordem_blocos"]]
+    loose = [l for l in ready if l["block"] is None or str(l["block"]) not in by_id]
+    if loose:
+        groups.append({"id": None, "name": None, "done": 0, "total": 0,
+                       "items": loose})
+    return groups
 
 
 def cmd_ready(root, as_json):
@@ -2505,11 +2545,16 @@ def cmd_ready(root, as_json):
         head = f"\nfila {q['queue']} · {len(ready)} de {q['pendentes']} pendentes prontos"
         if ready:
             print(head)
-            for l in ready:
-                print(f"  {l['posicao']:>3}. {l['id']} — {l['title']}")
-                if l["blocked_by"]:
-                    print(f"       espera: {', '.join(l['blocked_by'])} (entra "
-                          "antes neste lote)")
+            for g in ready_groups(q):
+                if not g.get("plain"):
+                    print(block_header(g) + ("" if g["items"] else
+                          " · concluído" if g["done"] == g["total"] > 0
+                          else " · nada pronto"))
+                for l in g["items"]:
+                    print(f"  {l['posicao']:>3}. {l['id']} — {l['title']}")
+                    if l["blocked_by"]:
+                        print(f"       espera: {', '.join(l['blocked_by'])} (entra "
+                              "antes neste lote)")
             continue
         if q["abertos"] == 0 and q["tarefas_sobrando"]:
             n = q["tarefas_sobrando"]
@@ -2834,7 +2879,7 @@ def evidence_parts(text):
 
 def item_detail(program, target, l, as_json, plan=None, root=None,
                 archived=(False, None)):
-    """`cepa-queue show <fila> <id>`: one item, every field in full, the codes of
+    """`cepa queue show <fila> <id>`: one item, every field in full, the codes of
     the title resolved in the Epic named by the queue's `source`."""
     src = source_refs(root, plan or {}, l["title"]) if plan is not None else None
     if as_json:
@@ -2864,8 +2909,7 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
     ev = evidence_parts(l["evidence"])
     fields = [
         ("status", [f"{l['status']} ({label})"
-                    + (" · pronto: o próximo cepa-until pega" if l["pronto"]
-                       else " · " + pegavel_line(l) if l.get("pegavel") else "")]),
+                    + (" · " + ready_line(l) if ready_line(l) else "")]),
         ("título", [l["title"]]),
         ("fonte", source_lines),
         ("por que nesta posição", why_parts(l["why"])),
@@ -2874,7 +2918,7 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
         ("código", ([code_line(l["codigo"])] if code_line(l.get("codigo"))
                     else [f"no {l['codigo']['ref']}: " + ", ".join(l["codigo"]["no_main"])]
                     if l.get("codigo") else [])),
-        ("sem Epic", [SEM_EPIC_LINE.split(": ", 1)[1]] if l.get("sem_epic") else []),
+        ("sem Epic", [SEM_EPIC_WHY] if l.get("sem_epic") else []),
         ("pendências descobertas (abertas; feche com finish --resolve-open-point N)",
          [f"{n}. {text}" for n, text in enumerate(l.get("pendencias") or [], 1)]),
         ("anotações depois da evidência (a evidência abaixo ficou como foi "
@@ -2955,12 +2999,8 @@ def screen_item(t, w, l, i, col_width, with_glyph=False):
     for x in t.wrap(" ".join(str(l["title"] or "").split()), 7):
         print(x)
     details = []
-    if l["pronto"]:
-        details.append(("pronto", "o próximo cepa-until pega", "verde"))
-    if l["sem_epic"]:
-        details.append(("sem Epic", SEM_EPIC_LINE.split(": ", 1)[1], "amarelo"))
-    if l["pegavel"] and not l["pronto"]:
-        details.append(("pegável", pegavel_line(l).split(": ", 1)[1], "amarelo"))
+    if ready_label(l):
+        details.append((*ready_label(l), "amarelo" if l["pendencias"] else "verde"))
     if code_line(l["codigo"]):
         details.append(("código", code_line(l["codigo"]).split("código ", 1)[1],
                         "vermelho"))
@@ -8481,7 +8521,8 @@ def main(argv=None):
             "queue, each in its recorded order, and lists what a run would take\n"
             "now: `pending`, no open human route, no unresolved dependency, not\n"
             "reserved by a live session. A queue with nothing ready is one line\n"
-            "saying what holds it. Same rule as `queue`, with no ceiling."),
+            "saying what holds it; one with declared blocks lists its items under\n"
+            "the block headers `status` uses. Same rule as `queue`, with no ceiling."),
         examples=[("cepa queue ready", "every queue, for a human"),
                   ("cepa queue ready --json", "for code")],
         exit_codes=[(0, "shown (even with zero ready)"),

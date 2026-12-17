@@ -65,12 +65,13 @@ def test_status_tells_ready_from_pending():
                             "--repo", str(root)], capture_output=True, text=True)
         out = p.stdout
         check("o texto diz quantos pendentes estão prontos",
-              "1 de 3 pendentes prontos para o agente: p1" in out, out)
+              "1 de 3 pendentes prontos; os outros esperam você ou outro item"
+              in out and "para o agente" not in out, out)
         check("separa itens parados de tarefas em itens concluídos",
               "2 itens parados (h1, b1)" in out
               and "1 tarefas que sobraram em itens concluídos" in out, out)
         check("e aponta o comando que responde tudo",
-              "cepa-run decide fila" in out, out)
+              "cepa run decide fila" in out and "cepa-run" not in out, out)
 
 
 def test_answer_drop():

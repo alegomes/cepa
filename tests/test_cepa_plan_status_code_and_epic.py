@@ -21,11 +21,12 @@
 
 2. Items that entered by `cepa-queue add` have no Epic. `add` writes
    `sem_epic: true`; an older item whose `why` carries the phrase `add`
-   writes ("ainda não priorizado: entrou no fim da fila") counts too. The
-   status line about ready items leaves them out and counts them apart; the
-   JSON carries `prontos` without them and `sem_epic` with their ids; each
-   item says `pronto: false` and `pegavel: true` (a run still takes it), and
-   the list and `show` print "pegável", never "pronto", for it.
+   writes ("ainda não priorizado: entrou no fim da fila") counts too. No Epic
+   is a note, not a hold (owner, 2026-12-16: "34 de 34"): the headline counts
+   them as ready and adds ", K deles sem Epic"; the JSON carries `prontos`
+   with them and `sem_epic` with their ids; each item says `pronto: true` and
+   `pegavel: true`, and the list prints ONE line, "pronto: o próximo cepa run
+   pega (sem Epic)", for it; `show <id>` keeps the full "sem Epic" section.
 
 Against the real CLI, in a temporary git repo. Run with
 `python3 tests/test_cepa_plan_status_code_and_epic.py`.
@@ -291,7 +292,8 @@ def epic_checks():
 
         r = run(root, "status", "q", "--json")
         data = json.loads(r.stdout) if r.returncode == 0 else {}
-        check("prontos não conta os sem Epic", data.get("prontos") == 1, data.get("prontos"))
+        check("prontos conta os sem Epic (a run pega os quatro)",
+              data.get("prontos") == 4, data.get("prontos"))
         check("sem_epic lista os pendentes: pelo flag, pela frase do add, e não o done",
               sorted(data.get("sem_epic") or []) == ["FLAG", "NEW", "OLD"],
               data.get("sem_epic"))
@@ -299,31 +301,33 @@ def epic_checks():
         check("item marca sem_epic no JSON",
               by.get("NEW", {}).get("sem_epic") is True
               and by.get("E1", {}).get("sem_epic") is False, by)
-        check("item sem Epic não sai como pronto, sai como pegável",
-              by.get("NEW", {}).get("pronto") is False
+        check("item sem Epic sai como pronto e pegável",
+              by.get("NEW", {}).get("pronto") is True
               and by.get("NEW", {}).get("pegavel") is True
               and by.get("E1", {}).get("pronto") is True, by)
 
         out = run(root, "status", "q").stdout
-        check("linha de prontos conta só o item com Epic",
-              "1 de 4 pendentes prontos para o agente: E1\n" in out, out)
-        check("sem Epic contado à parte com os ids",
-              "3 sem Epic à parte: OLD, FLAG, NEW" in out, out)
-        check("item sem Epic marcado na lista",
-              out.count("sem Epic: entrou por cepa-queue add") == 3, out)
-        check("a lista diz 'pronto' só no item com Epic",
-              out.count("pronto: o próximo cepa-until pega") == 1
-              and out.count("pegável: não conta como pronto") == 3, out)
+        check("uma linha de prontos: conta os quatro e quantos são sem Epic",
+              "  4 de 4 pendentes prontos, 3 deles sem Epic\n" in out
+              and "à parte" not in out, out)
+        check("a lista não repete o aviso de sem Epic por item",
+              "entrou por cepa" not in out, out)
+        check("a lista diz 'pronto' uma vez por item, com (sem Epic) nos três",
+              out.count("pronto: o próximo cepa run pega\n") == 1
+              and out.count("pronto: o próximo cepa run pega (sem Epic)") == 3
+              and "pegável" not in out, out)
         screen = plain(run(root, "status", "q", screen=True).stdout)
-        check("tela marca sem Epic e pegável",
-              screen.count("↳ sem Epic: entrou por") == 3
-              and screen.count("↳ pegável: não conta") == 3, screen)
+        check("tela: uma linha 'pronto' por item, sem o aviso sem Epic repetido",
+              screen.count("↳ pronto: o próximo cepa run pega") == 4
+              and screen.count("(sem Epic)") == 3
+              and "↳ sem Epic" not in screen and "↳ pegável" not in screen, screen)
         show = run(root, "show", "q", "NEW").stdout
         detail = run(root, "status", "q", "NEW").stdout
         check("status <id> traz a linha sem Epic",
-              "sem Epic:\n  entrou por cepa-queue add, as decisões de domínio" in detail, detail)
-        check("show do item sem Epic não diz pronto",
-              "pronto:" not in show and "pegável" in show and "sem Epic" in show, show)
+              "sem Epic:\n  entrou por cepa queue add, as decisões de domínio" in detail, detail)
+        check("show do item sem Epic diz pronto (sem Epic) e traz a seção",
+              "pronto: o próximo cepa run pega (sem Epic)" in show
+              and "sem Epic:\n  entrou por cepa queue add" in show, show)
 
 
 code_checks()

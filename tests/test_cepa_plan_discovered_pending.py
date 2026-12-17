@@ -127,15 +127,15 @@ def test_point_survives_the_answer_and_item_is_not_ready():
         check("status --json: a1 continua pegável", a1["pegavel"] is True, str(a1))
         check("status --json: a1 carrega as pendências abertas",
               a1.get("pendencias") == [P1, P2], str(a1.get("pendencias")))
-        check("status --json: a contagem de prontos não conta a1",
-              data["prontos"] == 1, str(data["prontos"]))
+        check("status --json: a contagem de prontos é a do ready (a1 pegável + a2)",
+              data["prontos"] == 2, str(data["prontos"]))
         check("status --json: a2, sem pendência, segue pronto",
               by_id["a2"]["pronto"] is True and by_id["a2"].get("pendencias") == [],
               str(by_id["a2"]))
 
         text = cli(root, "status", "fila").stdout
         a1_block = text.split("a1 —", 1)[1].split("a2 —", 1)[0] if "a1 —" in text else ""
-        check("status texto: a1 não diz 'pronto: o próximo cepa-until pega'",
+        check("status texto: a1 não diz 'pronto: o próximo cepa run pega'",
               "pronto: o próximo" not in a1_block, a1_block)
         check("status texto: a1 mostra cada pendência",
               P1 in a1_block and P2 in a1_block, a1_block)
