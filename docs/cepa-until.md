@@ -112,6 +112,34 @@ keep `limite-de-uso` for this case. A run that ends on `limite-semanal` does not
 closing session, even on a terminal (with the cap hit it would have nothing to work with):
 its last line is `cepa run close <queue>/<run>`, to run once the cap resets.
 
+## The starting point is checked first
+
+Run `2026-12-05-1222` started on a `main` that was already red and only found out in the first
+item's full build: 67 minutes and one round lost (feedback `fb-20261208-1`). So before the
+first item the supervisor asks whether the clone's HEAD is known to pass the full build:
+
+- **There is a record:** the run starts at once. The record is
+  `cepa-green-builds.json`, in the clone's `.git` folder: every full build the supervisor sees
+  green (an item's, a landing's, `close-dead`'s, the starting point's) is noted there with its
+  commit and command. Commits that only add the run's own marks (`queue.yaml`, `plan.yaml` and
+  the files under `until/`, in `.claude/queues/` or `.claude/programs/`) keep it valid. Any
+  other change, or another `--verify` command, voids it.
+- **There is no record:** the full build runs once on the clone's HEAD, in a throwaway
+  worktree, before the first item. It takes as long as any full build and counts against the
+  window.
+- **It is red:** the failed tests run a second time, as they do for an item. Green then means a
+  flaky test and the run goes on. Red twice ends the run (`partida-vermelha`, exit 2) with the
+  failed tests named, no item started and no run branch left behind.
+
+A green build by hand or in an agent's session is not noted: `.claude/last-build.json` does not
+say which commit it measured. Work inherited half-done from the previous run is left out of the
+check, because finishing it is its item's job. A build cut by the end of the window is neither
+green nor red, and the run ends by its deadline. `--no-verify` skips the check, and `--dry-run`
+says whether it would run.
+
+Limit: a test that reads the repo's real `queue.yaml` and breaks because of a queue edit is not
+seen at the start, because queue marks do not void the record.
+
 ## When it stops
 
 At the first of: deadline reached, no runnable item in the queue (`end-of-queue`, `blocked`,

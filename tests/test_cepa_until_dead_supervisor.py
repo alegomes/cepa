@@ -41,7 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import (  # noqa: E402
-    CEPA_UNTIL, FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until,
+    CEPA_UNTIL, FAILURES, check, fake_claude, item, ledger_of, build_repo, known_green, run_until,
     herdr_release_env, check_released_last)
 from test_cepa_until_run_branch import (  # noqa: E402
     WORKS, VERIFY, plan_of)
@@ -320,6 +320,7 @@ def test_sigterm_on_the_full_build_ends_the_build():
         binv = fake_claude(tmp, WORKS)
         mark = Path(tmp) / "build.pid"
         build = f"echo $$ > {mark}; sleep 60"
+        known_green(root, build)  # the interrupted build is the item's, not the start's
         proc = launches(root, binv, plan_of(root), ["--for", "2h", "--verify", build],
                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:

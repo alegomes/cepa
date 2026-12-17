@@ -6194,7 +6194,7 @@ O `add` recusa id que existe em qualquer fila do repo (inclusive arquivadas), ou
 
 ## `cepa until` começa a run sem conferir se o ponto de partida está verde
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, largada da run) · **Origem:** feedback `fb-20261208-1`, 2026-12-08
+**Status:** feito em 2026-12-16 (item `run-confere-partida-verde`; sem registro de aprovação do commit, a run roda a bateria completa antes do primeiro item e para dizendo qual teste falhou) · **Lar provável:** common (`common/bin/cepa-run`, largada da run) · **Origem:** feedback `fb-20261208-1`, 2026-12-08
 
 ### Problema
 

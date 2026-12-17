@@ -159,6 +159,18 @@ over a drop that was neither the item's nor the account's. The rule:
     API while the probe can does not spin), and the `queda_de_rede` event carries
     that pause in `pausa_seg` (absent on drops 1 and 2 and in runs with a deadline).
 
+## The starting point
+
+Run 2026-12-05-1222 started on a red `main` and only found out in the first item's
+full build, 67 minutes and one round later (fb-20261208-1). Before the first item the
+supervisor now looks for a record that the clone's HEAD passed the full build, in
+`<git common dir>/cepa-green-builds.json`, where every full build it sees green (item,
+landing, `close-dead`, starting point) is noted with its commit and command. A commit that
+only adds the run's own marks (`queue.yaml`, `plan.yaml`, `until/`) keeps the record valid;
+any other change voids it. With no record, the full build runs once on the clone's HEAD, in
+a throwaway worktree; red twice ends the run (`partida-vermelha`, exit 2) naming what
+failed, with no item started. `--no-verify` skips it.
+
 ## When it stops
 
 It stops at the first of: deadline reached, queue with no executable item (the reason comes from
@@ -2267,6 +2279,10 @@ def verify_command(repo, explicit, waived):
     return "", None
 
 
+# `run_verify`'s reason for a build cut by the clock: neither green nor red.
+UNFINISHED = "did not finish within the window"
+
+
 def run_verify(command, tree, limit_sec, log, on_launch=None, on_tick=None,
                label="verify"):
     """Runs the full build on the night branch, with the output going to the run's `.log`.
@@ -2292,7 +2308,7 @@ def run_verify(command, tree, limit_sec, log, on_launch=None, on_tick=None,
             except Exception:
                 pass
             proc.wait()
-            return False, time.monotonic() - start, "did not finish within the window"
+            return False, time.monotonic() - start, UNFINISHED
     spent = time.monotonic() - start
     return code == 0, spent, (None if code == 0 else f"exited {code}")
 
@@ -2324,6 +2340,70 @@ def verify_at(repo, commit, command, limit_sec, log, on_launch=None,
     finally:
         git(["worktree", "remove", "--force", str(where)], repo)
         shutil.rmtree(base, ignore_errors=True)
+
+
+# The full builds the supervisor saw green in this clone: a list of
+# {commit, command, at, seconds}, oldest first. It lives in the common git dir:
+# shared by every worktree, never in the tree (so never dirt), and local to the
+# machine, as a build result is.
+GREEN_BUILDS = "cepa-green-builds.json"
+GREEN_BUILDS_KEPT = 100
+# What the supervisor and `cepa-queue` write by themselves, and commit on top of a
+# build: without this exception the run's own marks would void every record.
+RUN_MARKS = re.compile(
+    r"^\.claude/(?:queues|programs)/[^/]+/(?:queue\.yaml|plan\.yaml|until/.+)$")
+
+
+def _green_builds_path(repo):
+    code, out = git(["rev-parse", "--git-common-dir"], repo)
+    return (Path(repo) / out).resolve() / GREEN_BUILDS if code == 0 else None
+
+
+def _green_builds(path):
+    """The readable entries of the record; anything unreadable is no record."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (AttributeError, OSError, ValueError):
+        return []
+    return [e for e in (data if isinstance(data, list) else [])
+            if isinstance(e, dict) and isinstance(e.get("commit"), str)
+            and isinstance(e.get("command"), str)]
+
+
+def record_green(repo, commit, command, seconds):
+    """Notes that `command` passed on `commit`. A failure to write costs one
+    build at the next launch, never the run."""
+    path = _green_builds_path(repo)
+    if not path or not commit or not command:
+        return
+    kept = [e for e in _green_builds(path)
+            if (e["commit"], e["command"]) != (commit, command)]
+    kept.append({"commit": commit, "command": command, "seconds": int(seconds),
+                 "at": datetime.now().isoformat(timespec="seconds")})
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(kept[-GREEN_BUILDS_KEPT:], indent=1) + "\n",
+                       encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def green_on_record(repo, commit, command):
+    """The newest record that says `command` already passed on what `commit`
+    holds, or None. The same commit, or one that differs from it only in the
+    run's own marks (`RUN_MARKS`). `--no-renames`: a file moved into a run's
+    folder must still show up as gone from where it was."""
+    for e in reversed(_green_builds(_green_builds_path(repo))):
+        if e["command"] != command:
+            continue
+        if e["commit"] == commit:
+            return e
+        code, out = git(["diff", "--name-only", "--no-renames", e["commit"],
+                         commit, "--"], repo)
+        if code == 0 and all(RUN_MARKS.match(f) for f in out.splitlines()):
+            return e
+    return None
 
 
 def log_size(log):
@@ -3347,6 +3427,7 @@ def _cmd_land(argv, wrote):
             land_stopped_report(queue, ", build RED")
             return 5
         print(land_step(2, "full build", f"green ({step_duration(sec)}): {verify}"))
+        record_green(repo, landing_info["merge"], verify, sec)
 
     tag_landing(repo, queue, run_id, landing_info)
     record(aterrissagem=landing_info)
@@ -8166,6 +8247,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
             close_dead_report(queue, "blocked", "closing stopped, build RED")
             return 1
         print(f"green in {human(timedelta(seconds=int(sec)))}")
+        record_green(repo, head_of(tree), verify, sec)
 
     base = m.get("base")
     # The branch exists: without it the run is not `dead` and was refused above.
@@ -8965,7 +9047,8 @@ def _main(argv=None):
                 "--slack/--min-reserve/--max-failures/--max-blocked, or "
                 "--item-ceiling without --to-the-end), or a refused start: "
                 "`claude` missing, queue not executable, another live run of the "
-                "queue, dirty tree, unknown build, run branch not created"),
+                "queue, dirty tree, unknown build, run branch not created, "
+                "starting point red in the full build"),
             (130, "interrupted (Ctrl-C); the item in flight returns as an orphan "
                   "reservation"),
         ],
@@ -9437,6 +9520,13 @@ def _main(argv=None):
                                   + (f" --block {block_arg(RUN_BLOCK)}" if RUN_BLOCK is not None else "")
                                   + "`")
               + " (one fresh `claude -p`), inside `until/" + run_id + "`")
+        if verify:
+            known = green_on_record(repo, head_of(repo), verify)
+            print(lbl("  start  : ") + (
+                f"the clone's HEAD already passed `{verify}` "
+                f"({known['commit'][:10]}, {known.get('at')})" if known else
+                f"no record that the clone's HEAD passed `{verify}`: it runs "
+                "once before the first item, and a red one stops the run"))
         print("\n(--dry-run: nothing was executed)")
         return 0
     # CS-6 of pergunta-do-cepa-aparece-no-herdr.md: from here the launch questions
@@ -9792,13 +9882,16 @@ def _main(argv=None):
                   "pid_filho": child, "filho_encerrado": terminated})
         save_state("interrompido", sinal=name, item_em_voo=flight)
         print(f"\ncepa-run: interrupted by {name}"
-              + (f" with {flight['id']} in flight ({flight.get('fase')})" if flight else
+              + (f" with {flight['id']} in flight ({flight.get('fase')})"
+                 if (flight or {}).get("id") else
+                 " while checking the starting point" if flight else
                  " between items")
               + f". Recorded in {short_path(ledger, repo)}.", file=sys.stderr)
         if child:
             print(f"  the child process (pid {child}) "
-                  + ("was terminated; the next `batch` returns the item as an "
-                     "orphan reservation." if terminated else
+                  + ("was terminated" + (
+                      "; the next `batch` returns the item as an orphan "
+                      "reservation." if flight.get("id") else ".") if terminated else
                      "did NOT die, and goes on without a supervisor."), file=sys.stderr)
         print(f"  to run the missing build and leave the run ready to "
               f"land: cepa-run close-dead {a.queue}/{run_id}",
@@ -10081,6 +10174,7 @@ def _main(argv=None):
                            "motivo": reason2, "repeticao": 3, "adiado": True,
                            "cobre_o_resto": True})
         if green:
+            record_green(repo, pair["mid"], verify, sec)
             step(f"green ({human(timedelta(seconds=sec))}): {pair['ident']} stays")
             return False, None
         red_output[0] = last_build_output(log)
@@ -10131,8 +10225,69 @@ def _main(argv=None):
     # lists instead of waiting a second time), and whether there is a terminal.
     asked_mid_run, mid_run_silent = set(), False
     interactive_run = sys.stdin.isatty() and sys.stdout.isatty()
+
+    def check_start():
+        """fb-20261208-1: is the clone's HEAD green? Builds it when no record says
+        so. Returns why the run must stop, or None. Red is judged as an item's
+        build is: the failed tests (or the whole build) run a second time, and
+        only red twice counts. It checks `clone_base`, not `run_base`: work
+        inherited half-done may be red, and fixing it is what its item is for."""
+        known = green_on_record(repo, clone_base, verify)
+        if known:
+            log_event({"evento": "partida_ja_verde", "commit": clone_base,
+                       "registro": known["commit"], "conferido_em": known.get("at")})
+            return None
+        step(f"starting point {clone_base[:10]}: no record that it passed the full "
+             f"build; running {verify} before the first item")
+        in_flight["fase"] = "partida"
+
+        def build(command, n):
+            green, sec, reason = verify_at(repo, clone_base, command,
+                                           item_limit_sec(), log,
+                                           on_launch=launched, on_tick=tick)
+            in_flight.pop("pid_filho", None)
+            log_event({"evento": "partida_conferida", "commit": clone_base,
+                       "verde": green, "segundos": int(sec), "motivo": reason,
+                       "comando": command, "rodada": n})
+            return green, sec, reason
+
+        offset = log_size(log)
+        green, sec, reason = build(verify, 1)
+        failed = []
+        if not green and reason != UNFINISHED:
+            failed = failed_tests(verify, log, offset)
+            step(f"red ({reason}); running "
+                 + (f"only the {len(failed)} failed test file(s) or class(es)"
+                    if failed else "the full build") + " again, on the same code")
+            green, _sec2, reason = build(suite_repeat(failed), 2)
+            if green and failed and stops_early:
+                step(COVER)
+                offset = log_size(log)
+                green, _sec3, reason = build(verify, 3)
+                failed = [] if green else failed_tests(verify, log, offset)
+        if green:
+            record_green(repo, clone_base, verify, sec)
+            step(f"starting point green ({human(timedelta(seconds=sec))})")
+            return None
+        if reason == UNFINISHED:
+            # Not a red: nothing is known. The loop ends the run by its deadline.
+            step("the starting point's build did not finish within the window")
+            return None
+        n_failed, lines, matched = build_failures(last_build_output(log))
+        red_causes.append((None, "starting point", None, reason, n_failed, lines,
+                           matched))
+        return (f"the starting point {clone_base[:10]} is red before any item: "
+                f"`{verify}` failed twice ({reason}). Failed: "
+                + (", ".join(failed) or "; ".join(lines) or "no test name found")
+                + f". Nothing ran. Fix `{current_branch(repo)}`, commit, and start "
+                "the run again")
+
+    start_red = check_start() if verify else None
+    if start_red:
+        end_reason, end_detail = "partida-vermelha", start_red
+        step(start_red)
     print()
-    while True:
+    while not start_red:
         in_flight.clear()
         notify_hooks(ident if items else "the inheritance at the start")
         remaining = window_left()
@@ -10471,7 +10626,7 @@ def _main(argv=None):
                       "segundos": int(verify_sec), "motivo": verify_reason,
                       **({"par": pair["ident"]} if pair else {})})
             if known_build and verify_reason != \
-                    "did not finish within the window":
+                    UNFINISHED:
                 last_suite_sec = verify_sec
             failed = []
             if not green:
@@ -10521,7 +10676,9 @@ def _main(argv=None):
                     step("green on the 2nd try: flaky build, "
                           "recorded in telemetry")
                     unstable = True
-            if not green:
+            if green:
+                record_green(repo, head_of(tree), verify, verify_sec)
+            else:
                 red_output[0] = last_build_output(log)
             pair_broke = False
             if pair and green:
@@ -11365,7 +11522,8 @@ def _main(argv=None):
         # A `--all` run only LISTS at the end (CS-6): asking item by item there
         # would answer into queues that ran nothing in this run, whose queue.yaml
         # `commit_run_end` does not hold. `decide all/<run>` is where it asks.
-        silent = mid_run_silent or a.all_queues
+        # A red starting point ran nothing, so there is nothing to ask about.
+        silent = mid_run_silent or a.all_queues or bool(start_red)
         return close_with_owner(repo, a.queue, run_id, item_states, review,
                                wait=ANSWER_WAIT_SEC, already_asked=asked_mid_run,
                                interactive=False if silent else None,
@@ -11414,6 +11572,13 @@ def _main(argv=None):
         # would have nothing to work with. The last line is the command that
         # opens it once the cap resets.
         weekly = end_reason == "limite-semanal"
+        if start_red:
+            # Nothing ran: no closing session to open. The Herdr row goes to
+            # "Needs you", because only the owner can make the start green.
+            print(f"\nNot started: {start_red}")
+            _hc_waiting_owner = True
+            _hc_waiting_owner_command = "the starting point is red: fix it and start again"
+            return 2
         print()
         for line in closing_lines(a.queue, run_id, len(delivered),
                                   len(blocked_items), interactive_run, weekly):
