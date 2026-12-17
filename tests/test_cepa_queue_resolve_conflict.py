@@ -505,6 +505,249 @@ def test_every_undecidable_item_is_named_and_the_inputs_are_not_touched():
           item_of(merged, "a1") is not None)
 
 
+def test_a_status_outside_the_vocabulary_on_both_sides_stops_naming_item_and_field():
+    base = plan(it("a1"))
+    for ours_status, theirs_status in (("x1", "x2"), ("x1", "done"), ("done", "x2")):
+        res = merge(base, plan(it("a1", status=ours_status)),
+                    plan(it("a1", status=theirs_status)))
+        check(f"status {ours_status} contra {theirs_status}, nenhum do vocabulario: "
+              "para, nomeia item e campo", stops(res, "a1", "`status`"), str(res))
+
+
+def test_an_item_without_an_id_stops_on_every_side_instead_of_vanishing():
+    anonymous = [{"title": "sem id", "status": "pending"},
+                 {"id": "", "title": "id vazio", "status": "pending"}]
+    for noun, anon in zip(("sem id", "id vazio"), anonymous):
+        for side in ("base", "destino", "branch"):
+            sides = {"base": plan(it("a1")), "destino": plan(it("a1")),
+                     "branch": plan(it("a1"))}
+            sides[side] = plan(it("a1"), anon)
+            res = merge(sides["base"], sides["destino"], sides["branch"])
+            check(f"item {noun} no lado {side}: para e diz que falta o id",
+                  stops(res, side, "sem `id`"), str(res))
+
+
+def test_a_repeated_id_on_one_side_stops_naming_it():
+    for side in ("base", "destino", "branch"):
+        sides = {"base": plan(it("a1"), it("a2")), "destino": plan(it("a1"), it("a2")),
+                 "branch": plan(it("a1"), it("a2"))}
+        sides[side] = plan(it("a1"), it("a2"), it("a2", title="outro a2"))
+        res = merge(sides["base"], sides["destino"], sides["branch"])
+        check(f"id repetido no lado {side}: para e nomeia o id",
+              stops(res, side, "`a2`", "repetido"), str(res))
+
+
+def notes_of(base, ours, theirs):
+    merged, joined, reasons = merge(base, ours, theirs)
+    assert merged is not None, reasons
+    return joined
+
+
+def test_the_joined_notes_name_the_side_each_thing_came_from():
+    base = plan(it("a1"), it("a2"))
+    check("campo de um lado so, item novo de cada lado: a nota diz de que lado",
+          notes_of(base, plan(it("a1", title="n"), it("a2"), it("o1")),
+                   plan(it("a1"), it("a2", why="w"), it("t1")))
+          == ["item a1: title de destino", "item a2: why de branch",
+              "item o1: novo em destino; mantido", "item t1: novo em branch; mantido"])
+    check("status e campos de estado: a nota diz o status e quem trouxe cada campo",
+          notes_of(base, plan(it("a1", status="done", head_commit="H", evidence="e")),
+                   plan(it("a1", status="in_progress", claimed_by={"session_id": "A"})))
+          == ["item a1: status `done` (destino: 'done', branch: 'in_progress'); "
+              "evidence, head_commit de destino; claimed_by de branch"])
+    check("evidence, listas e blocked_by mudados nos dois lados",
+          notes_of(plan(it("a1", blocked_by=["x"], decisions=["d"], evidence="e0")),
+                   plan(it("a1", blocked_by=["y"], decisions=["d1"], evidence="e1")),
+                   plan(it("a1", blocked_by=["z"], decisions=["d2"], evidence="e2")))
+          == ["item a1: blocked_by juntado contra a base; evidence dos dois lados "
+              "juntas; decisions dos dois lados juntas"])
+    check("o mesmo head_commit de um done fechado nos dois lados",
+          notes_of(plan(it("a1", status="done", head_commit="H0")),
+                   plan(it("a1", status="done", head_commit="H1")),
+                   plan(it("a1", status="done", head_commit="H2")))
+          == ["item a1: head_commit 'H1' (destino) mantido; 'H2' (branch) vai para a "
+              "evidence"])
+    check("a rota para o dono vem uma vez so, com o lado",
+          notes_of(base, plan(it("a1", human_pending="r1", route_kind="k",
+                                 owner_question="q"), it("a2")),
+                   plan(it("a1"), it("a2")))
+          == ["item a1: rota para o dono de destino"])
+    check("item removido: a nota diz quem removeu (dos dois lados)",
+          notes_of(plan(it("a1"), it("a2")), plan(it("a1")), plan(it("a1"), it("a2")))
+          == ["item a2: removido em destino, igual à base aqui; removido"]
+          and notes_of(plan(it("a1"), it("a2")), plan(it("a1"), it("a2")), plan(it("a1")))
+          == ["item a2: removido em branch, igual à base aqui; removido"])
+    check("cabecalho e blocos: a nota diz de que lado vieram",
+          notes_of(plan(it("a1"), queue="q0", blocks=[{"id": "b1", "t": "1"}]),
+                   plan(it("a1"), queue="q1", blocks=[{"id": "b1", "t": "2"}]),
+                   plan(it("a1"), queue="q0", blocks=[{"id": "b1", "t": "1"},
+                                                      {"id": "b2"}]))
+          == ["cabeçalho: `queue` vindo de destino", "bloco b1: vindo de destino",
+              "bloco b2: novo em branch; mantido"])
+    check("bloco mudado so na branch: a nota diz branch",
+          notes_of(plan(it("a1"), blocks=[{"id": "b1", "t": "1"}]),
+                   plan(it("a1"), blocks=[{"id": "b1", "t": "1"}]),
+                   plan(it("a1"), blocks=[{"id": "b1", "t": "3"}]))
+          == ["bloco b1: vindo de branch"])
+    check("bloco igual nos dois lados nao gera nota",
+          notes_of(plan(it("a1"), blocks=[{"id": "b1"}]),
+                   plan(it("a1", title="d"), blocks=[{"id": "b1"}]),
+                   plan(it("a1"), blocks=[{"id": "b1"}]))
+          == ["item a1: title de destino"])
+    check("os dois lados iguais: nada a dizer",
+          notes_of(plan(it("a1")), plan(it("a1", title="x")), plan(it("a1", title="x")))
+          == [] and notes_of(plan(it("a1")), plan(it("a1")), plan(it("a1"))) == [])
+    check("mesmo status nos dois lados: a nota nao fala de status",
+          notes_of(plan(it("a1")), plan(it("a1", status="done", title="d")),
+                   plan(it("a1", status="done")))
+          == ["item a1: title de destino"])
+
+
+def test_the_reasons_name_the_side_of_each_value():
+    base = plan(it("a1"))
+    res = merge(base, plan(it("a1", status="dropped")), plan(it("a1", status="done")))
+    check("dropped: o status de cada lado",
+          stops(res, "'dropped' (destino) contra 'done' (branch)"), str(res[2]))
+    res = merge(base, plan(it("a1", why="1")), plan(it("a1", why="2")))
+    check("campo comum: o valor de cada lado",
+          stops(res, "('1' em destino, '2' em branch)"), str(res[2]))
+    res = merge(base, plan(it("a1", human_pending="r1", route_kind="k",
+                              owner_question="q")),
+                plan(it("a1", human_pending="r2", route_kind="k", owner_question="q")))
+    check("rota aberta: o valor de cada lado, e uma razao so",
+          stops(res, "('r1' em destino, 'r2' em branch)") and len(res[2]) == 1,
+          str(res[2]))
+    res = merge(plan(it("a1", status="in_progress", claimed_by="A")),
+                plan(it("a1", status="in_progress", claimed_by="B")),
+                plan(it("a1", status="in_progress", claimed_by="C")))
+    check("campo de estado com o mesmo status: o valor de cada lado",
+          stops(res, "`claimed_by`", "('B' em destino, 'C' em branch)"), str(res[2]))
+    res = merge(plan(it("a1"), queue="q0"), plan(it("a1"), queue="q1"),
+                plan(it("a1"), queue="q2"))
+    check("cabecalho: o valor de cada lado",
+          stops(res, "`queue`", "('q1' em destino, 'q2' em branch)"), str(res[2]))
+    res = merge(plan(it("a1"), it("a2")), plan(it("a1"), it("a2", why="n")), plan(it("a1")))
+    check("alterado de um lado e removido no outro: diz quem removeu",
+          stops(res, "item a2: branch removeu e o outro lado alterou"), str(res[2]))
+    res = merge(plan(it("a1"), it("a2")), plan(it("a1")), plan(it("a1"), it("a2", why="n")))
+    check("...nos dois sentidos",
+          stops(res, "item a2: destino removeu e o outro lado alterou"), str(res[2]))
+    long = "w" * 200
+    res = merge(base, plan(it("a1", why=long + "1")), plan(it("a1", why=long + "2")))
+    shown = repr(long + "1")[:67] + "..."
+    check("um valor longo e mostrado cortado em 70 caracteres",
+          stops(res, shown + " em destino") and repr(long + "1")[:68] not in res[2][0],
+          str(res[2]))
+
+
+def test_one_sided_changes_are_taken_as_they_are():
+    # evidence and lists changed on one side only are that side's value, not a join
+    merged, _, reasons = merge(
+        plan(it("a1", evidence="antigo", decisions=["a"])),
+        plan(it("a1", evidence="novo", decisions=["b"])),
+        plan(it("a1", evidence="antigo", decisions=["a"])))
+    got = item_of(merged, "a1") if merged else {}
+    check("evidence e lista trocadas so num lado ficam como esse lado", not reasons
+          and got.get("evidence") == "novo" and got.get("decisions") == ["b"], str(got))
+    check("...e a nota diz que vieram do destino",
+          notes_of(plan(it("a1", evidence="antigo", decisions=["a"])),
+                   plan(it("a1", blocked_by=["x"], evidence="novo", decisions=["b"])),
+                   plan(it("a1", evidence="antigo", decisions=["a"])))
+          == ["item a1: blocked_by, evidence, decisions de destino"])
+    # a state field changed on one side while both statuses are equal
+    merged, _, reasons = merge(
+        plan(it("a1", status="in_progress", claimed_by={"session_id": "A"})),
+        plan(it("a1", status="in_progress", claimed_by={"session_id": "B"})),
+        plan(it("a1", status="in_progress", claimed_by={"session_id": "A"})))
+    got = item_of(merged, "a1") if merged else {}
+    check("claimed_by mudado so num lado, com o mesmo status, e levado", not reasons
+          and got.get("claimed_by") == {"session_id": "B"}, str(reasons))
+    merged, _, reasons = merge(
+        plan(it("a1", status="done", head_commit="H0")),
+        plan(it("a1", status="done", head_commit="H1")),
+        plan(it("a1", status="done", head_commit="H0")))
+    got = item_of(merged, "a1") if merged else {}
+    check("head_commit de um done mudado so num lado: o dele, sem evidence nova",
+          not reasons and got.get("head_commit") == "H1"
+          and not got.get("evidence"), str(reasons) + str(got))
+
+
+def test_a_field_one_side_removed_is_removed_and_a_new_header_key_is_kept():
+    merged, _, reasons = merge(plan(it("a1", extra="x")), plan(it("a1", extra="x")),
+                               plan(it("a1")))
+    check("campo apagado so na branch some do item", not reasons
+          and "extra" not in item_of(merged, "a1"), str(reasons))
+    merged, _, reasons = merge(plan(it("a1"), nota="n"), plan(it("a1"), nota="n"),
+                               plan(it("a1")))
+    check("chave de cabecalho apagada so na branch some", not reasons
+          and "nota" not in merged, str(merged))
+    merged, _, reasons = merge(plan(it("a1")), plan(it("a1", title="d")),
+                               plan(it("a1"), extra_header="so branch"))
+    check("chave de cabecalho nova so na branch entra", not reasons
+          and merged.get("extra_header") == "so branch", str(reasons))
+    merged, _, reasons = merge(plan(it("a1")), plan(it("a1")),
+                               plan(it("a1"), extra_header="so branch"))
+    check("...e so ela entra, uma vez", not reasons and list(merged).count("extra_header")
+          == 1, str(merged))
+
+
+def test_an_item_without_a_status_is_still_merged():
+    def bare(**kw):
+        return {"id": "a1", "title": "x", **kw}
+    merged, _, reasons = merge(plan(bare()), plan(bare(title="d")), plan(bare()))
+    check("item sem status em nenhum lado e juntado, nao descartado", not reasons
+          and merged["items"] == [bare(title="d")], str(reasons) + str(merged))
+
+
+def test_texts_and_lists_that_are_not_clean_lists_are_joined_without_crashing():
+    merged, _, reasons = merge(
+        plan(it("a1", evidence="e0")),
+        plan(it("a1", evidence="  texto A \n")),
+        plan(it("a1", evidence="texto B")))
+    check("a evidence e juntada sem as bordas em branco", not reasons
+          and item_of(merged, "a1")["evidence"] == "texto A\n\ntexto B",
+          repr(item_of(merged, "a1")["evidence"]) if merged else str(reasons))
+    for label, ours, theirs in (("nulo no destino", None, ["d", "e"]),
+                                ("nulo na branch", ["d", "e"], None)):
+        merged, _, reasons = merge(plan(it("a1", decisions=["d"])),
+                                   plan(it("a1", decisions=ours)),
+                                   plan(it("a1", decisions=theirs)))
+        check(f"lista {label}: junta com a outra, sem quebrar", not reasons
+              and item_of(merged, "a1")["decisions"] == ["d", "e"], str(reasons))
+    merged, _, reasons = merge(plan(it("a1", blocked_by=["x"])),
+                               plan(it("a1", blocked_by=None)),
+                               plan(it("a1", blocked_by=["x", "y"])))
+    check("blocked_by nulo num lado: juntado contra a base, sem quebrar", not reasons
+          and item_of(merged, "a1")["blocked_by"] == ["y"], str(reasons))
+
+
+def test_pendencias_with_the_same_text_keep_one_entry_and_the_resolved_one():
+    base = plan(it("a1", pendencias=[]))
+    for label, ours, theirs, want in (
+            ("as duas resolvidas: fica a primeira",
+             [{"texto": "T", "resolvida_em": "d1"}], [{"texto": "T", "resolvida_em": "d2"}],
+             [{"texto": "T", "resolvida_em": "d1"}]),
+            ("as duas abertas: fica a primeira",
+             [{"texto": "T", "por": "a"}], [{"texto": "T", "por": "b"}],
+             [{"texto": "T", "por": "a"}]),
+            ("a branch repete o texto, aberto e depois resolvido: uma entrada, resolvida",
+             [{"texto": "A"}],
+             [{"texto": "B"}, {"texto": "B", "resolvida_em": "d"}],
+             [{"texto": "A"}, {"texto": "B", "resolvida_em": "d"}])):
+        merged, _, reasons = merge(base, plan(it("a1", pendencias=ours)),
+                                   plan(it("a1", pendencias=theirs)))
+        got = item_of(merged, "a1")["pendencias"] if merged else None
+        check(label, not reasons and got == want, str(reasons) + str(got))
+
+
+def test_new_items_of_both_sides_at_the_same_spot_go_one_after_the_other():
+    base = plan(it("a1"), it("a2"))
+    merged, _, reasons = merge(base, plan(it("a1"), it("o1"), it("a2")),
+                               plan(it("a1"), it("t1"), it("a2")))
+    check("o novo do destino e depois o novo da branch, antes do a2", not reasons
+          and ids(merged) == ["a1", "o1", "t1", "a2"], str(ids(merged)) if merged else "")
+
+
 # ── the subcommand, on a repo stopped in the middle of a merge ──────────────
 
 def git(root, *args, check_ok=True):
@@ -719,6 +962,122 @@ def test_without_a_merge_in_progress_it_says_so_and_changes_nothing():
     with tempfile.TemporaryDirectory() as plain:
         p = resolve(plain)
         check("fora de um repo git sai 2", p.returncode == 2, p.stdout + p.stderr)
+
+
+def plan_text(plan_dict, header):
+    return header + yaml.dump(plan_dict, allow_unicode=True, sort_keys=False,
+                              default_flow_style=False, width=78)
+
+
+def test_a_queue_unreadable_on_one_side_is_not_decided_and_not_touched():
+    base = plan(it("a1"))
+    good = plan(it("a1", title="valido"))
+    broken = "items: [\n  - id: a1\n\t title: quebrado\n"
+    for label, ours, theirs in (("destino", broken, good), ("branch", good, broken)):
+        tmp, root = stopped_merge({QUEUE: base}, {QUEUE: ours}, {QUEUE: theirs})
+        with tmp:
+            check(f"(preparo) {label}: o merge parou em conflito na fila",
+                  unmerged(root) == [QUEUE], str(unmerged(root)))
+            before = (root / QUEUE).read_text()
+            p = resolve(root)
+            check(f"YAML ilegivel no lado {label}: sai 3", p.returncode == 3,
+                  p.stdout + p.stderr)
+            check(f"...e diz 'ilegível em um dos lados'",
+                  "ilegível em um dos lados" in p.stderr, p.stderr)
+            check(f"...e a fila segue em conflito, intacta",
+                  unmerged(root) == [QUEUE] and (root / QUEUE).read_text() == before)
+
+
+def test_a_single_track_queue_against_another_kind_of_plan_is_left_alone():
+    waves = {"schema_version": 2, "mode": "parallel-waves", "program": "ondas",
+             "items": [it("a1")]}
+    # both sides change the title too, so that git itself stops on the file
+    queue_a = plan(it("a1", title="d", status="done", head_commit="H", evidence="e"))
+    queue_b = plan(it("a1", title="b", status="in_progress",
+                      claimed_by={"session_id": "A"}))
+    waves_a = {**waves, "items": [it("a1", title="d")]}
+    waves_b = {**waves, "items": [it("a1", title="b")]}
+    for label, ours, theirs in (("o destino e fila e a branch e outro modo",
+                                 queue_a, waves_b),
+                                ("o destino e outro modo e a branch e fila",
+                                 waves_a, queue_b)):
+        tmp, root = stopped_merge({QUEUE: plan(it("a1"))}, {QUEUE: ours},
+                                  {QUEUE: theirs})
+        with tmp:
+            before = (root / QUEUE).read_text()
+            p = resolve(root, "--json")
+            data = json.loads(p.stdout)
+            check(f"{label}: fora do escopo, listada em `others`",
+                  data["others"] == [QUEUE] and data["resolved"] == []
+                  and data["undecidable"] == [], p.stdout)
+            check(f"{label}: sai 0, segue em conflito e intacta", p.returncode == 0
+                  and unmerged(root) == [QUEUE]
+                  and (root / QUEUE).read_text() == before, p.stdout + p.stderr)
+
+
+def test_the_written_file_carries_the_header_of_our_side():
+    ours_header = "# cabecalho do destino\n# so no destino\n\n"
+    theirs_header = "# cabecalho da branch\n\n"
+    base = plan_text(plan(it("a1")), "# cabecalho antigo\n\n")
+    ours = plan_text(plan(it("a1", status="done", head_commit="H", evidence="e")),
+                     ours_header)
+    theirs = plan_text(plan(it("a1", status="in_progress", title="t2",
+                               claimed_by={"session_id": "A"})), theirs_header)
+    tmp, root = stopped_merge({QUEUE: base}, {QUEUE: ours}, {QUEUE: theirs})
+    with tmp:
+        p = resolve(root)
+        text = (root / QUEUE).read_text()
+        check("(preparo) a fila foi juntada", p.returncode == 0 and unmerged(root) == [],
+              p.stdout + p.stderr)
+        check("o cabecalho do arquivo e o do destino", text.startswith(ours_header),
+              text[:120])
+        check("...e o da branch nao esta no arquivo",
+              "cabecalho da branch" not in text and "cabecalho antigo" not in text, text[:160])
+
+
+def test_a_queue_under_a_gitignored_folder_is_still_staged():
+    # `git add` of an unmerged path that sits under an ignored folder stages it
+    # but exits 1 ("paths are ignored"); `-f` is what makes the exit 0.
+    base = {QUEUE: plan(it("a1"))}
+    ours = {QUEUE: plan(it("a1", status="done", head_commit="H", evidence="e")),
+            ".gitignore": ".claude/\n"}
+    theirs = {QUEUE: plan(it("a1", status="in_progress",
+                             claimed_by={"session_id": "A"}))}
+    tmp, root = stopped_merge(base, ours, theirs)
+    with tmp:
+        check("(preparo) a pasta esta no .gitignore e a fila em conflito",
+              git(root, "check-ignore", "-q", "--no-index", QUEUE,
+                  check_ok=False).returncode == 0
+              and unmerged(root) == [QUEUE], str(unmerged(root)))
+        p = resolve(root)
+        check("junta, sai 0 e nao diz que o git recusou",
+              p.returncode == 0 and "recusou" not in p.stderr, p.stdout + p.stderr)
+        check("a fila saiu do conflito, no indice", unmerged(root) == [] and
+              git(root, "ls-files", "-u").stdout.strip() == "", str(unmerged(root)))
+        done = git(root, "commit", "--no-edit", check_ok=False)
+        check("o merge conclui com a fila juntada", done.returncode == 0
+              and loaded(root)["items"][0]["status"] == "done",
+              done.stdout + done.stderr)
+
+
+def test_a_git_add_that_fails_is_reported_as_not_resolved():
+    base = plan(it("a1"))
+    ours = plan(it("a1", status="done", head_commit="H", evidence="e"))
+    theirs = plan(it("a1", status="in_progress", claimed_by={"session_id": "A"}))
+    tmp, root = stopped_merge({QUEUE: base}, {QUEUE: ours}, {QUEUE: theirs})
+    with tmp:
+        # another git holds the index: `git add` cannot lock it
+        (root / ".git" / "index.lock").write_text("")
+        p = resolve(root, "--json")
+        data = json.loads(p.stdout)
+        check("sai 3 em vez de dizer que resolveu", p.returncode == 3, p.stdout + p.stderr)
+        check("nada em `resolved`; a fila em `undecidable` com o motivo do git",
+              data["resolved"] == [] and [r["path"] for r in data["undecidable"]] == [QUEUE]
+              and "`git add` recusou" in " ".join(data["undecidable"][0]["reasons"]),
+              p.stdout)
+        (root / ".git" / "index.lock").unlink()
+        check("a fila segue em conflito no indice", unmerged(root) == [QUEUE],
+              str(unmerged(root)))
 
 
 def main():

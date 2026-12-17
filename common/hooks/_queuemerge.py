@@ -154,7 +154,8 @@ def merge_item(item_id, base, ours, theirs, labels, problems, notes):
     status, winner = _status_of(item_id, base, ours, theirs, labels, problems)
     if status is MISSING and "status" in {**base, **ours, **theirs}:
         return None
-    crossed = winner is not None and ours.get("status") != theirs.get("status")
+    # a side's status was taken (the other side left the base, or both changed it)
+    crossed = winner is not None
     keys = list(ours) + [k for k in theirs if k not in ours]
     merged, route_done, ok, other_sha = {}, False, True, None
     for key in keys:
@@ -165,8 +166,6 @@ def merge_item(item_id, base, ours, theirs, labels, problems, notes):
                 from_side["both"].append(
                     f"status `{status}` ({labels[0]}: {_show(o)}, "
                     f"{labels[1]}: {_show(t)})")
-            elif o != t:
-                took(key, "ours" if winner == "o" else "theirs")
         elif key in ROUTE_FIELDS:
             if route_done:
                 continue
@@ -336,12 +335,12 @@ def _merge_entries(base_list, ours_list, theirs_list, merge_one, noun, labels,
 
 
 def merge_plans(base, ours, theirs, labels=("destino", "branch")):
-    """(plan, joined, reasons). `base` may be None (add/add). With any reason the
-    plan is None and nothing was decided; `joined` is then not meaningful."""
+    """(plan, joined, reasons). `base` may be None (add/add); `ours` and `theirs`
+    are maps (`cepa-queue resolve-conflict` sets aside what is not one before
+    calling). With any reason the plan is None and nothing was decided; `joined`
+    is then not meaningful."""
     base = base if isinstance(base, dict) else {}
     problems, joined = [], []
-    if not isinstance(ours, dict) or not isinstance(theirs, dict):
-        return None, [], ["um dos lados não é um plano legível (não é um mapa YAML)"]
 
     def merge_item_of(i, b, o, t):
         return merge_item(i, b, o, t, labels, problems, joined)

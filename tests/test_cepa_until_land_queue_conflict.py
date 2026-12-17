@@ -128,6 +128,10 @@ def test_a_conflict_only_in_the_queue_is_joined_and_the_landing_goes_on():
         check("a ordem tem o item novo no fim", list(items) == ["a1", "a2", "a3"])
         check("a saída diz que juntou a fila e o que juntou",
               "joined by the landing" in out and "a1" in out and "a3" in out, out)
+        merge_line = next((l for l in out.splitlines() if "[1/3] merge" in l), "")
+        check("a linha do passo merge diz que a fila foi juntada pelo pouso",
+              "done:" in merge_line and "queue conflict joined by the landing" in merge_line,
+              merge_line or out)
         check("o merge foi concluído pelo próprio pouso, com dois pais",
               len(git(root, "rev-list", "--parents", "-1", "HEAD").split()) == 3
               and git(root, "rev-parse", "HEAD^1") == before)
@@ -340,6 +344,140 @@ def test_herdr_report_for_the_stopped_landing_is_unchanged_and_a_joined_one_is_n
               code == 0 and "landing stopped" not in out, out[-400:])
         check("...e o último título é o de pouso concluído",
               last(events(out), "title") == "fila: landed", str(events(out))[-300:])
+
+
+def land_with_env(root, run_id, **extra):
+    env = dict(os.environ)
+    env.setdefault("CEPA_WORKTREE_HOME", str(root.parent / "worktrees"))
+    env.update(extra)
+    return subprocess.run(
+        [sys.executable, str(CEPA_UNTIL), "aterrissar", f"fila/{run_id}",
+         "--repo", str(root), "--yes"],
+        capture_output=True, text=True, cwd=str(root), env=env, timeout=120)
+
+
+def broken_resolver(base_dir, how):
+    """A PYTHONPATH with a `sitecustomize` that makes ONLY `cepa-queue
+    resolve-conflict` misbehave: crash, print text that is not JSON, or print
+    JSON that is not a report. Everything else in the landing runs as it is."""
+    d = Path(base_dir) / f"broken-resolver-{how}"
+    d.mkdir()
+    action = {"crash": "sys.stderr.write('Traceback (most recent call last):\\nRuntimeError: "
+                       "the resolver crashed\\n'); sys.stderr.flush(); os._exit(1)",
+              "text": "print('this is not json'); sys.stdout.flush(); os._exit(0)",
+              "list": "print('[]'); sys.stdout.flush(); os._exit(0)"}[how]
+    (d / "sitecustomize.py").write_text(
+        "import os, sys\n"
+        "argv = getattr(sys, 'orig_argv', [])\n"
+        "if any(a.endswith('cepa-queue') for a in argv) and 'resolve-conflict' in argv:\n"
+        f"    {action}\n")
+    return str(d)
+
+
+def test_a_resolver_that_crashes_or_answers_nothing_readable_stops_as_before():
+    for how in ("crash", "text", "list"):
+        tmp, root, remote, run_id, branch, tree = repo_with_night()
+        with tmp:
+            the_branch_marks_the_queue(root, run_id, tree)
+            before = git(root, "rev-parse", "HEAD")
+            p = land_with_env(root, run_id, PYTHONPATH=broken_resolver(tmp.name, how))
+            out = p.stdout + p.stderr
+            check(f"({how}) o pouso sai 4, sem traceback do próprio pouso",
+                  p.returncode == 4 and "Traceback (most recent call last)" not in
+                  out.split("CONFLICT")[0], out)
+            check(f"({how}) o estado fica parado em conflito",
+                  (state(root).get("aterrissagem") or {}).get("parou") == "conflito"
+                  and state(root).get("estado") == "esperando-dono", str(state(root)))
+            check(f"({how}) a fila segue em conflito, com os marcadores",
+                  unmerged(root) == [PLAN] and "<<<<<<<" in (root / PLAN).read_text())
+            listed = out.split("CONFLICT", 1)[-1].split("fix the files", 1)[0]
+            check(f"({how}) a lista de arquivos traz a fila", PLAN in listed, out)
+            check(f"({how}) não diz que juntou nada",
+                  "joined by the landing" not in out, out)
+            quoted_root = str(root.resolve())
+            command = (f"git -C {quoted_root} add {PLAN} && git -C {quoted_root} commit "
+                       f"--no-edit && cepa run land fila/{run_id} --repo {quoted_root} --yes")
+            check(f"({how}) propõe o comando que adiciona a fila, conclui e retoma",
+                  command in [l.strip() for l in out.splitlines()], out[-600:])
+            check(f"({how}) o HEAD não andou", git(root, "rev-parse", "HEAD") == before)
+
+
+def test_a_refused_concluding_commit_needs_you_on_the_herdr_terminal():
+    tmp, root, remote, run_id, branch, tree = repo_with_night()
+    with tmp:
+        the_branch_marks_the_queue(root, run_id, tree)
+        hook = root / ".git" / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\n[ -f .git/MERGE_HEAD ] && "
+                        "{ echo recusado-pelo-hook >&2; exit 1; }\nexit 0\n")
+        hook.chmod(0o755)
+        code, out = land_on_hc_terminal(root, run_id)
+        check("(hook recusou) o hook recusou mesmo", "recusado-pelo-hook" in out, out[-400:])
+        check_needs_you("(hook recusou o commit)", code, out, 4,
+                        "fila: landing stopped, merge conflict")
+
+
+def test_two_sides_that_agree_item_by_item_say_so():
+    tmp, root, remote, run_id, branch, tree = repo_with_night()
+    with tmp:
+        # the branch records exactly what the clone's run marked, formatted another
+        # way: git sees a conflict, the join finds nothing to reconcile
+        clone_plan = load(root / PLAN)
+        check("(preparo) o clone tem marcas da corrida",
+              clone_plan["items"][0]["status"] == "done", str(clone_plan["items"][0]))
+
+        def backwards(d):
+            return {k: d[k] for k in reversed(list(d))}
+        reordered = backwards({**clone_plan, "items": [backwards(i) for i in
+                                                       clone_plan["items"]]})
+        path = Path(tree) / PLAN
+        path.write_text(yaml.safe_dump(reordered, allow_unicode=True, sort_keys=False))
+        git(tree, "add", PLAN)
+        git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "fila")
+        accept_branch_tip(root, run_id, git(tree, "rev-parse", "HEAD"))
+        p = land(root, run_id, "--yes")
+        out = p.stdout + p.stderr
+        check("o pouso sai 0 e aterrissa", p.returncode == 0
+              and state(root).get("estado") == "aterrissado", out)
+        check("(preparo) houve conflito na fila e o pouso a juntou",
+              "conflict only in the queue" in out, out)
+        check("a saída diz que os dois lados já concordavam item a item",
+              "both sides already agreed item by item" in out, out)
+        check("a fila final é a que os dois lados tinham",
+              {k: v["status"] for k, v in by_id(root).items()}
+              == {i["id"]: i["status"] for i in clone_plan["items"]}, str(by_id(root)))
+
+
+def test_a_branch_with_no_common_ancestor_commits_nothing_before_the_merge():
+    tmp, root, remote, run_id, branch, tree = repo_with_night()
+    with tmp:
+        def change(data):
+            for i in data["items"]:
+                if i["id"] == "a1":
+                    i["evidence"] = "nota da branch"
+        edit_queue(tree, change)
+        # the branch tip becomes a root commit of the same tree: it changed the
+        # queue and shares no history with the clone
+        orphan = git(tree, "-c", "user.email=t@t", "-c", "user.name=t", "commit-tree",
+                     "HEAD^{tree}", "-m", "sem ancestral")
+        git(tree, "update-ref", f"refs/heads/{branch}", orphan)
+        accept_branch_tip(root, run_id, orphan)
+        data = load(root / PLAN)
+        data["items"][1]["evidence"] = "marca do clone sem commit"
+        (root / PLAN).write_text(yaml.safe_dump(data, allow_unicode=True))
+        check("(preparo) a fila do clone está suja e a branch não tem ancestral comum",
+              PLAN in git(root, "status", "--porcelain")
+              and subprocess.run(["git", "merge-base", "HEAD", branch], cwd=root,
+                                 capture_output=True).returncode != 0)
+        p = land(root, run_id, "--yes")
+        out = p.stdout + p.stderr
+        check("o pouso para: o git recusa histórias sem ancestral", p.returncode != 0
+              and "unrelated histories" in out, out)
+        check("nada é commitado antes do merge",
+              "queue marks committed before the merge" not in out
+              and not git(root, "log", "--format=%s", "--grep", "queue marks before the merge"),
+              out)
+        check("a marca do clone não se perdeu",
+              "marca do clone sem commit" in (root / PLAN).read_text())
 
 
 def main():
