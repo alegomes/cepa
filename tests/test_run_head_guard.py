@@ -64,6 +64,11 @@ def make_world(tmp):
     (run_tree / "g.txt").write_text("g\n")
     git(run_tree, "add", "-A")
     git(run_tree, "commit", "-q", "-m", "c3")
+    # a second remote without `feature`: the remote-only branch is in ONE of two
+    other = tmp / "other"
+    other.mkdir()
+    git(other, "init", "-q", "-b", "main")
+    git(clone, "remote", "add", "other", str(other))
     proof = tmp / "proof-1"
     git(clone, "worktree", "add", "-q", "--detach", str(proof), base)
     plain = tmp / "plain"
@@ -72,19 +77,22 @@ def make_world(tmp):
             "plain": plain, "missing": tmp / "nope"}
 
 
-def run_hook(command, cwd, in_run=True, agent_type=None, raw=None):
+def run_hook(command, cwd, in_run=True, agent_type=None, raw=None, extra_env=None,
+             proc_cwd=None):
     env = dict(os.environ)
     env.pop("CEPA_RUN", None)
     env.pop("CEPA_UNTIL_RUN", None)
     if in_run:
         env["CEPA_RUN"] = "1"
+    env.update(extra_env or {})
     payload = {"tool_name": "Bash", "tool_input": {"command": command},
                "cwd": str(cwd)}
     if agent_type is not None:
         payload["agent_type"] = agent_type
     return subprocess.run([sys.executable, str(HOOK)],
                           input=raw if raw is not None else json.dumps(payload),
-                          capture_output=True, text=True, env=env)
+                          capture_output=True, text=True, env=env, cwd=proc_cwd,
+                          timeout=60)
 
 
 def denied(command, cwd, **kw):
@@ -260,6 +268,141 @@ def test_l4_comments_continuations_timeout_and_dash_c(w):
         check(f"l4 deixa passar `{cmd!r}`", not denied(cmd, run))
 
 
+def test_proof_gaps_verdicts(w):
+    """Each form of checkout/switch the guard reads, with the one option that
+    decides it (proof gaps G1-G15)."""
+    run, base = w["run"], w["base"]
+    for cmd in ("git checkout --orphan=foo",
+                "git checkout --track=direct origin/foo",
+                f"git checkout --conflict diff3 {base}",
+                "git checkout until/x x --",
+                "git switch --detach",
+                "git switch -d",
+                "git switch -C until/x",
+                "git switch -- main",
+                f"/usr/bin/git checkout {base} --",
+                f"git checkout {base} -- 2> /dev/null",
+                f"git checkout {base} -- >/dev/null",
+                f"git checkout {base} -- >> /dev/null",
+                f"git checkout {base} -- &>/dev/null"):
+        check(f"nega `{cmd}`", denied(cmd, run))
+    for cmd in ("git checkout @ --",
+                "git checkout @",
+                "git switch -q until/x",
+                "git switch --quiet until/x",
+                "echo checkout main",
+                "echo switch main"):
+        check(f"deixa passar `{cmd}`", not denied(cmd, run))
+    check("GIT_DIR do ambiente não troca a worktree que o hook lê",
+          denied(f"git checkout {base}", run,
+                 extra_env={"GIT_DIR": str(w["clone"] / ".git")}))
+
+
+def test_proof_gaps_separators_and_cd(w):
+    """What follows `--` through a separator, and where a `cd` leads (G16-G27)."""
+    run, base, plain, miss = w["run"], w["base"], w["plain"], w["missing"]
+    for cmd in (f"git checkout {base} -- | cat",
+                f"git checkout {base} -- & echo hi",
+                f"git checkout {base} --\necho hi",
+                f"echo $(date); git checkout {base} --",
+                f"true || cd {plain}; git checkout feature",
+                "cd ../run-tree && git checkout feature",
+                "cd -P . && git checkout feature",
+                "cd `pwd` && git checkout feature",
+                "if true; then git checkout feature; fi",
+                "{ git checkout feature; }"):
+        check(f"nega `{cmd!r}`", denied(cmd, run))
+    home = {"HOME": str(run)}
+    check("de fora, `cd` relativo para o run nega",
+          denied("cd ../run-tree && git checkout feature", plain))
+    check("de fora, `cd` sem argumento vai para o HOME",
+          denied("cd && git checkout feature", plain, extra_env=home))
+    check("de fora, `cd ~/x` expande o HOME",
+          denied("cd ~/../run-tree && git checkout feature", plain, extra_env=home))
+    for cmd in ("cd /tmp && cd / && cd - && git checkout feature",
+                f"cd {plain}; git checkout feature",
+                f"cd {miss} && (git checkout feature)"):
+        check(f"deixa passar `{cmd[:70]}`", not denied(cmd, run))
+    check("de fora, `cd <run> && cd -;` volta para fora",
+          not denied(f"cd {run} && cd -; git checkout feature", plain))
+
+
+def test_proof_gaps_preprocessing(w):
+    """Comments, quotes and heredocs before the checkout (G28-G31). The
+    apostrophe of `# don't` is the probe: a comment that is not cut opens a
+    quote and hides the command."""
+    run, base = w["run"], w["base"]
+    tail = f"git checkout {base} -- # don't"
+    for cmd in (f"echo a#b; git checkout {base} --",
+                "ls;# don't\ngit checkout feature",
+                "ls &# don't\ngit checkout feature",
+                "ls |# don't\ngit checkout feature",
+                "(# don't\ngit checkout feature)",
+                "(ls)# don't\ngit checkout feature",
+                "ls\t# don't\ngit checkout feature",
+                "ls\n# don't\ngit checkout feature",
+                f"echo 'a'; {tail}",
+                f'echo "a"; {tail}',
+                f"echo \\' ; {tail}",
+                "echo '# x'; git checkout feature",
+                'echo "# x"; git checkout feature',
+                'echo "a\\" # b"; git checkout feature',
+                "cat <<EOF\nx\nEOF\ngit checkout feature",
+                f"cat <<'EOF'\nit's\nEOF\n{tail}",
+                f'cat <<"EOF"\nit\'s\nEOF\n{tail}',
+                f"cat <<-EOF\n\tit's\n\tEOF\n{tail}",
+                f"cat << EOF\nit's\nEOF\n{tail}",
+                f"cat <<A <<B\nit's\nA\nit's\nB\n{tail}",
+                f"cat <<EOF && git checkout {base} --\nx\nEOF",
+                f"cat <<<EOF\n{tail}",
+                "cat <<<EOF\ngit checkout feature"):
+        check(f"nega `{cmd!r}`", denied(cmd, run))
+    for cmd in ("cat <<EOF\ngit checkout feature",
+                "cat <<EOF\n\tEOF\ngit checkout feature\nEOF",
+                "cat <<A <<B\nA\ngit checkout feature\nB"):
+        check(f"deixa passar (e não trava) `{cmd!r}`", not denied(cmd, run))
+
+
+def test_proof_gaps_wrappers_and_shells(w):
+    """Wrappers in front of git, `-C` behind them, `bash -c` (G32-G35)."""
+    run, base, plain, proof = w["run"], w["base"], w["plain"], w["proof"]
+    for cmd in ("timeout -s KILL 5 git checkout feature",
+                "timeout --signal KILL 5 git checkout feature",
+                "timeout --kill-after 5 10 git checkout feature",
+                "time git checkout feature",
+                "nohup git checkout feature",
+                "exec git checkout feature",
+                "sudo git checkout feature",
+                "git -C ${PWD} checkout feature",
+                "bash --norc -c 'git checkout feature'",
+                "/bin/bash -c 'git checkout feature'",
+                "bash -c; git checkout feature",
+                f'bash -c "git checkout {base} -- # x"',
+                "bash -c 'cat <<EOF\nx\nEOF\ngit checkout feature'"):
+        check(f"nega `{cmd!r}`", denied(cmd, run))
+    check("`bash -- -c ...` roda um arquivo, não a string",
+          not denied("bash -- -c 'git checkout feature'", run))
+    for wrap in ("env X=1", "timeout 5", "FOO=1", "command"):
+        check(f"de fora, `{wrap} git -C <run> checkout` nega",
+              denied(f"{wrap} git -C {run} checkout feature", plain))
+        check(f"`{wrap} git -C <descartável> checkout` passa",
+              not denied(f"{wrap} git -C {proof} checkout feature", run))
+
+
+def test_the_message_names_directory_reason_and_branch(w):
+    """G36: what the agent reads, and the payload without `cwd`."""
+    run = w["run"]
+    p = run_hook("git -C ../run-tree checkout feature", w["plain"])
+    check("a mensagem traz o diretório do `-C`, o motivo e a branch",
+          f"Diretório: {run}" in p.stderr
+          and "Motivo: `feature` só existe como branch remota" in p.stderr
+          and "`until/x`" in p.stderr, p.stderr[:500])
+    raw = json.dumps({"tool_name": "Bash",
+                      "tool_input": {"command": "git checkout feature"}})
+    check("payload sem `cwd` usa o diretório do processo",
+          run_hook("", run, raw=raw, proc_cwd=str(run)).returncode == 2)
+
+
 def _subdir(tree):
     d = tree / "sub"
     d.mkdir(exist_ok=True)
@@ -292,7 +435,8 @@ def test_fail_open(w):
           run_hook("", run, raw="{nao json").returncode == 0)
     check("payload vazio passa", run_hook("", run, raw="").returncode == 0)
     p = run_hook("", run, raw=json.dumps({"tool_name": "Edit", "cwd": str(run),
-                                          "tool_input": {"command": "git checkout x"}}))
+                                          "tool_input": {"command":
+                                                         "git checkout --detach"}}))
     check("tool que não é Bash passa", p.returncode == 0)
     p = run_hook("", run, raw=json.dumps({"tool_name": "Bash", "cwd": str(run),
                                           "tool_input": {"command": ["git"]}}))
@@ -320,6 +464,10 @@ def main():
         for fn in (test_denies_what_moves_head, test_allows_what_keeps_head,
                    test_directory_decides, test_review_gaps,
                    test_l4_comments_continuations_timeout_and_dash_c,
+                   test_proof_gaps_verdicts, test_proof_gaps_separators_and_cd,
+                   test_proof_gaps_preprocessing,
+                   test_proof_gaps_wrappers_and_shells,
+                   test_the_message_names_directory_reason_and_branch,
                    test_every_agent_and_only_in_a_run,
                    test_fail_open):
             print(fn.__name__)

@@ -8168,8 +8168,8 @@ def _cmd_close_dead(argv, wrote, reported=None):
         print(f"green in {human(timedelta(seconds=int(sec)))}")
 
     base = m.get("base")
-    tip_ref = f"refs/heads/{branch}" if branch_tip(repo, branch) else "HEAD"
-    c, n = git(["rev-list", "--count", f"{base}..{tip_ref}"], tree) \
+    # The branch exists: without it the run is not `dead` and was refused above.
+    c, n = git(["rev-list", "--count", f"{base}..refs/heads/{branch}"], tree) \
         if tree.is_dir() else (1, "")
     n = int(n) if c == 0 and n.isdigit() else -1
     if empty:

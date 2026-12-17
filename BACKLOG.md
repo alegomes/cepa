@@ -6449,3 +6449,17 @@ O teste abre um `claude` real em todo build completo e oscila: falhou em 1 de 3 
 Investigar primeiro o item que ficou travado com prova PROVEN, que pode ser defeito do comando e não do teste. Depois, tirar o teste do build do run (`CEPA_SKIP_REAL_CLAUDE=1` já existe) e rodá-lo à parte. Teste que falta: build do supervisor não depende da resposta de um modelo.
 
 ---
+
+## Os hooks que leem comando não veem o que vem depois de um heredoc
+
+**Status:** pendente · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
+
+### Problema
+
+A função que marca o que é texto entre aspas também marca a quebra de linha depois de um heredoc. O comando seguinte fica colado no anterior e nenhum hook o lê. Conferido em 2026-12-16 no `no-worktree-in-run`: `cat <<EOF`, `x`, `EOF`, `git worktree add /tmp/p` passa, e sozinho o último comando é barrado. Com `<<<` acontece o mesmo, porque os dois últimos `<` são lidos como heredoc. O `run-head-guard` já contorna isso tirando o heredoc antes de ler.
+
+### Esboço
+
+A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pulado inteiro. O conserto vale para o molde das cópias e para o `_shellscan`, que o `tests/test_lock_copies_drift.py` compara. Teste que falta: `git worktree add` na linha depois de um heredoc, e depois de um `<<<`, é barrado dentro de um run.
+
+---

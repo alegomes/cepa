@@ -668,6 +668,22 @@ def test_close_dead_counts_and_proposes_the_branch_when_head_is_detached():
               f"{acao.get('sha')} tip={branch_tip} head={detached}")
 
 
+def test_close_dead_refuses_a_run_whose_branch_vanished():
+    """No run branch, nothing to count or propose: `fecha-morto` refuses before
+    the build, and the state does not change."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, start = night_that_died(tmp)
+        tree = start["arvore"]
+        for a in (("checkout", "-q", "--detach"), ("branch", "-D", start["branch"])):
+            subprocess.run(["git", "-C", tree, *a], capture_output=True, check=True)
+        before = state(root)
+        p = closes(root, run_of(start), "--yes")
+        out = p.stdout + p.stderr
+        check("fecha-morto sem a branch do run recusa e diz que ela sumiu",
+              p.returncode != 0 and "vanished" in out and "full build" not in out, out)
+        check("...e o estado não muda", state(root) == before)
+
+
 def night_that_died_without_commits(tmp):
     """The run that died at the start of its item (kairos-etapa-1/2026-11-21-1407):
     the run branch is still at the run base, nothing was committed."""

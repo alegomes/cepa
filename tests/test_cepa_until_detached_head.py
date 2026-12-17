@@ -139,6 +139,9 @@ def test_detached_head_that_does_not_descend_stops_with_branch_changed():
         check("o detalhe diz quantos commits estão fora da branch e o sha",
               "3 commit" in end["detalhe"] and outside[:10] in end["detalhe"],
               end["detalhe"])
+        check("...e que eles não entram no resumo nem na proposta",
+              f"outside `{branch}`; they are not in the run's summary or in the "
+              "landing proposal" in end["detalhe"], end["detalhe"])
         check("o 2º item não rodou", [v["id"] for v in branches_seen(root)] == ["a1"],
               str(branches_seen(root)))
         tip = git(root, "rev-parse", branch)
@@ -147,6 +150,57 @@ def test_detached_head_that_does_not_descend_stops_with_branch_changed():
         acao = next(x for x in state(root)["acoes"] if x["id"] == "aterrissar")
         check("o sha da ação é o da branch", acao["sha"] == tip != outside,
               f"{acao['sha']} tip={tip} head={outside}")
+
+
+def test_detached_behind_the_branch_has_nothing_outside_to_count():
+    """HEAD detached at an ancestor of the branch: the run stops, and the detail
+    does not speak of commits outside the branch, because there are none."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, HEADER + (
+            "commit('a1')\n"
+            "sh('checkout', '-q', '--detach', 'HEAD~1')\n"
+            "marca(ident, status='done', evidence='ok')\n"))
+        run_until(root, binv, plan_of(root), ["--for", "2h", "--verify", VERIFY])
+        end = [e for e in ledger_of(root) if e["evento"] == "run_end"][0]
+        check("para com branch-mudou sem falar de commit fora da branch",
+              end["motivo"] == "branch-mudou"
+              and "sit on that HEAD" not in end["detalhe"], str(end))
+
+
+def test_run_whose_branch_was_deleted_falls_back_to_the_head():
+    """The agent detached HEAD and deleted the run branch: there is no branch to
+    read, so the proposal keeps the only commit known, the worktree's HEAD."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, HEADER + (
+            "branch = subprocess.check_output(['git', 'symbolic-ref', '--short', "
+            "'HEAD'], text=True).strip()\n"
+            "commit('a1')\n"
+            "sh('checkout', '-q', '--detach')\n"
+            "sh('branch', '-D', branch)\n"
+            "marca(ident, status='done', evidence='ok')\n"))
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--verify", VERIFY])
+        start = start_of(root)
+        ends = [e for e in ledger_of(root) if e["evento"] == "run_end"]
+        check("o run fecha com branch-mudou, sem estourar",
+              [e["motivo"] for e in ends] == ["branch-mudou"]
+              and "Traceback" not in p.stdout + p.stderr,
+              str(ends) + p.stdout[-800:] + p.stderr[-800:])
+        acao = next((x for x in state(root)["acoes"] if x["id"] == "aterrissar"), {})
+        check("a proposta guarda o sha do HEAD solto",
+              acao.get("sha") == git(start["arvore"], "rev-parse", "HEAD"), str(acao))
+
+
+def test_reattach_without_the_branch_does_nothing():
+    mod = _module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root, tree, tip, head = _descendant_head(tmp)
+        git(root, "branch", "-D", "until/t")
+        check("branch apagada: devolve None, sem estourar",
+              mod.reattach_run_branch(tree, "until/t") is None)
+        check("...e não recria a branch", not git(root, "branch", "--list", "until/t"))
 
 
 # The 1st item commits `a1` on the branch (a decision points at it), puts one
@@ -407,6 +461,8 @@ def test_land_ahead_and_diverged_have_their_own_texts():
         out = p.stdout + p.stderr
         check("branch À FRENTE: recusa (3) com o texto de sempre",
               p.returncode == 3 and "changed since" in out and "ahead" in out, out)
+        check("...e diz quantos commits a mais (1)",
+              "ahead of the proposal by 1 commit(s)" in out, out)
     with tempfile.TemporaryDirectory() as tmp:
         root, run_id, branch, tree, sha, base = _night_state(tmp)
         git(tree, "checkout", "-q", "--detach", base)
@@ -419,6 +475,8 @@ def test_land_ahead_and_diverged_have_their_own_texts():
         check("branch DIVERGIDA: recusa (3) e diz que divergiu",
               p.returncode == 3 and "diverged" in out
               and "behind" not in out and "changed since" not in out, out)
+        check("...e que não dá para avançar",
+              "Nothing here can be fast-forwarded" in out, out)
 
 
 def test_land_with_a_sha_absent_from_the_repository_says_so():
@@ -434,6 +492,7 @@ def test_land_with_a_sha_absent_from_the_repository_says_so():
         out = p.stdout + p.stderr
         check("sha fora do repositório: recusa (3) dizendo isso",
               p.returncode == 3 and "not in the repository" in out
+              and "it was pruned or the state file is wrong" in out
               and "diverged" not in out, out)
 
 

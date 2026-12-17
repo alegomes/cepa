@@ -33,13 +33,17 @@ Allowed: `git checkout [<ref>] -- <path>`, `git checkout <ref> <path>`,
 `git checkout <path>`, `-p`, checkout/switch to the branch already checked out,
 `git checkout HEAD`. Redirections (`2>/dev/null`) are not paths. Wrappers
 (`env`, `command`, `VAR=x`) and `bash -c "..."` are read like the sibling
-`no-worktree-in-run.py` does, through the helpers of `_shellscan`. Quoted text
-and heredocs are text. Any internal error allows the call.
+`no-worktree-in-run.py` does, through the helpers of `_shellscan`; the `-C` of a
+wrapped git (`timeout 5 git -C X`) counts too. Quoted text and heredocs are
+text. Any internal error allows the call.
 
-Before reading, the command is preprocessed once (`_preprocess`): a backslash
-followed by a newline is joined, and a `#` comment (a `#` that starts a word,
-outside quotes and heredocs) is cut, so `git checkout <sha> -- # x` and
+Before reading, the command (and the string of a `bash -c`) is preprocessed
+(`_preprocess`): a backslash followed by a newline is joined, and a `#` comment (a `#`
+that starts a word, outside quotes and heredocs) is cut, so `git checkout <sha> -- # x` and
 `git checkout <sha> -- \\<newline>2>/dev/null` are read as bash reads them.
+The body of a heredoc is dropped and a here-string (`<<<`) becomes `<`: the
+shared quote mask glues whatever follows a heredoc to it, and a `git checkout`
+on the line after the delimiter would not be seen.
 `timeout [opts] DURATION` is a wrapper like `env`, and `git -C "$PWD"` is the
 directory it already is.
 
@@ -67,11 +71,12 @@ _SWITCH_VALUE_LONG = {"--conflict", "--create", "--force-create", "--orphan"}
 
 
 def _preprocess(command):
-    """Joins `\\<newline>` and cuts `#` comments outside quotes and heredocs.
+    """Joins `\\<newline>`, cuts `#` comments outside quotes, drops heredocs.
 
     Done on the text, once, with its own scan: `_quoted_mask` would read the
     apostrophe of `# don't` as an open quote. A `#` is a comment only where a
-    word starts (`file#1.txt` and `$#` are not). A heredoc body is copied as is.
+    word starts (`file#1.txt` and `$#` are not). Of a heredoc only the line that
+    announces it stays, without the `<<EOF`: the body and the delimiter are data.
     """
     out, i, n, quote, pending = [], 0, len(command), None, []
     while i < n:
@@ -101,17 +106,19 @@ def _preprocess(command):
                     end = command.find("\n", i)
                     end = n if end == -1 else end
                     line = command[i:end]
-                    out.append(command[i:end + 1])
                     i = end + 1
-                    if (line.lstrip("\t") if strip_tabs else line).strip() == delim:
+                    if (line.lstrip("\t") if strip_tabs else line) == delim:
                         break
             pending = []
             continue
-        if command[i:i + 2] == "<<" and command[i:i + 3] != "<<<":
+        if command[i:i + 3] == "<<<":
+            out.append("< ")
+            i += 3
+            continue
+        if command[i:i + 2] == "<<":
             m = re.match(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2", command[i:])
             if m:
                 pending.append((m.group(3), bool(m.group(1))))
-                out.append(m.group(0))
                 i += m.end()
                 continue
         if c in "'\"":
@@ -248,37 +255,20 @@ def _switch_verdict(args, directory, branch):
     return "`git switch` troca o HEAD"
 
 
-def head_move(segment, directory, branch):
-    """`(segment_text, reason)` if this one segment moves HEAD, else None.
-
-    Recurses into `bash -c "..."` (the string is code), starting in `directory`.
-    """
-    seg = S._strip_group_prefix(segment).strip()
-    if not seg:
-        return None
-    try:
-        argv = shlex.split(seg, posix=True)
-    except ValueError:
-        return None
+def head_move(segment, argv, directory, branch):
+    """`(segment, reason)` if this one segment moves HEAD, else None. `argv` is
+    the segment already split, starting at the real program."""
     argv = _strip_redirects(argv)
-    i = S.skip_wrappers(argv)
-    if i >= len(argv):
+    if not argv or os.path.basename(argv[0]) != "git":
         return None
-    program = os.path.basename(argv[i])
-    if program in S.SHELLS:
-        inner = S.shell_dash_c(argv, i)
-        hit = find_head_move(inner, directory) if inner else None
-        return hit[:2] if hit else None
-    if program != "git":
-        return None
-    i += 1
+    i = 1
     while i < len(argv) and argv[i].startswith("-"):
         i += 2 if argv[i] in S.GIT_VALUE_OPTS else 1
     if i >= len(argv) or argv[i] not in ("checkout", "switch"):
         return None
     verdict = (_checkout_verdict if argv[i] == "checkout" else _switch_verdict)(
         argv[i + 1:], directory, branch)
-    return (seg, verdict) if verdict else None
+    return (segment, verdict) if verdict else None
 
 
 def _events(command):
@@ -309,8 +299,9 @@ def _events(command):
         if c in ";|&\n":
             flush(); sep = "\n" if c == "\n" else c; i += 1; start = i; continue
         if c in "()":
+            # `sep` stays: the first command of `cd X && (cmd)` follows the `&&`
             flush(); out.append(("open",) if c == "(" else ("close",))
-            sep = ""; i += 1; start = i; continue
+            i += 1; start = i; continue
         i += 1
     flush()
     return out
@@ -374,21 +365,24 @@ def _walk(command, cwd):
 
 def find_head_move(command, cwd):
     """`(segment, reason, directory, branch)` of the first segment that moves the
-    HEAD of a run branch's worktree, or None."""
-    for segment, dirs in _walk(command, cwd):
+    HEAD of a run branch's worktree, or None. Recurses into `bash -c "..."` (the
+    string is code), starting in the same directory."""
+    for segment, dirs in _walk(_preprocess(command), cwd):
         try:
             argv = shlex.split(segment)
-            k = S.skip_wrappers(argv)
-            shell = k < len(argv) and os.path.basename(argv[k]) in S.SHELLS
         except ValueError:
             continue
+        # past `env`, `timeout 5`...: `_git_dash_c` wants `git` as the first word
+        argv = argv[S.skip_wrappers(argv):]
+        shell = bool(argv) and os.path.basename(argv[0]) in S.SHELLS
+        git_part = shlex.join(argv)
         for base in dirs:
             directory = base
-            for c in S._git_dash_c(segment):
+            for c in S._git_dash_c(git_part):
                 c = c.replace("${PWD}", directory).replace("$PWD", directory)
                 directory = os.path.normpath(os.path.join(directory, c))
             if shell:
-                inner = S.shell_dash_c(argv, k)
+                inner = S.shell_dash_c(argv, 0)
                 hit = find_head_move(inner, directory) if inner else None
                 if hit:
                     return hit
@@ -396,7 +390,7 @@ def find_head_move(command, cwd):
             branch = run_branch(directory)
             if not branch:
                 continue
-            hit = head_move(segment, directory, branch)
+            hit = head_move(segment, argv, directory, branch)
             if hit:
                 return hit + (directory, branch)
     return None
@@ -414,7 +408,7 @@ def main():
         if not isinstance(command, str):
             sys.exit(0)
         cwd = payload.get("cwd") or os.getcwd()
-        found = find_head_move(_preprocess(command), cwd)
+        found = find_head_move(command, cwd)
     except SystemExit:
         raise
     except Exception:
