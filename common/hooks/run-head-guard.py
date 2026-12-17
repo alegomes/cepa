@@ -49,7 +49,8 @@ directory it already is.
 
 NOT READ: `eval`, `xargs`, backticks and `$(...)`, plumbing that moves HEAD
 (`git symbolic-ref`, `git update-ref`), `git rebase`, `git bisect`, `pushd`,
-`nice`, `time -p`, and a tree named by `--git-dir`, `GIT_DIR=` or `env -C`. For
+`nice`, `time -p`, a tree named by `--git-dir`, `GIT_DIR=` or `env -C`, long
+options cut short (`--det`), and that a `cd` before `|` or `&` is undone. For
 those the supervisor's reattachment of the branch is the net.
 
 Exit codes: 0 allowed, 2 denied (stderr reaches the agent).

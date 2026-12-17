@@ -296,6 +296,12 @@ def test_proof_gaps_verdicts(w):
                 f"git checkout {base} -->/dev/null",
                 "git checkout main2>/dev/null",
                 f">/dev/null; git checkout {base} --",
+                # the digits are the redirect's when a word starts there
+                *(f"{before}2>/dev/null git checkout feature"
+                  for before in ("", " ", "ls;", "ls&", "ls&&", "ls|", "ls\n",
+                                 "ls &&\t")),
+                "(2>/dev/null git checkout feature)",
+                "(ls)2>/dev/null; git checkout feature",
                 "git checkout; git checkout main",
                 "git --no-pager checkout feature"):
         check(f"nega `{cmd}`", denied(cmd, run))
@@ -341,6 +347,9 @@ def test_proof_gaps_separators_and_cd(w):
     home = {"HOME": str(run)}
     check("de fora, `cd` relativo para o run nega",
           denied("cd ../run-tree && git checkout feature", plain))
+    for sep in (";", "\n", " ||", " &&"):
+        check(f"de fora, `cd <run>{sep!r} git checkout` nega",
+              denied(f"cd {run}{sep} git checkout feature", plain))
     for opt in ("--", "-L", "-P"):
         check(f"de fora, `cd {opt} <run>` nega",
               denied(f"cd {opt} {run} && git checkout feature", plain))
