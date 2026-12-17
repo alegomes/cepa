@@ -1,0 +1,64 @@
+schema_version: 1
+card: retorno-vermelho-fecha-rota
+status: complete
+audited_at: 2026-12-17T14:00:00-03:00
+base: d1644b7c
+head: 18b10ee21576b80284e10436fe90475f78800845
+run_all: "tests/run-all.sh --quick test_cepa_plan_finish_route test_cepa_until_run_branch -> arquivos rodados: 26 de 26; tudo verde (until_run_branch 206s, plan_finish_route 7s). Os arquivos usam check() proprio e saem 1 se algo falhar. test_cepa_run_pair_verify nao foi rodado nesta reauditoria (limite de escopo); o ultimo verde dele esta na auditoria anterior em 6d5b13d9 e o diff desde entao nao toca common/ nem esse arquivo."
+criteria:
+  - id: AC1
+    text: "item entregue done com rota humana aberta, retorno vermelho do build completo devolve o item a fila; o proximo lote oferece ele e o que depende dele, nada adiado"
+    altitude: cli
+    surface: "processo cepa-until real com build vermelho, depois `cepa-queue batch --json`"
+    demonstrated_by:
+      test: "tests/test_cepa_until_run_branch.py::test_4b_red_return_closes_the_route_of_the_delivered_item"
+      layer: "subprocess do cepa-until real + git real; a1 fecha done com --human-pending, a2 depende de a1"
+      evidence: verified
+      run: "ver run_all. Afirma a1 pending, human_pending nulo, sem route_kind/owner_question, batch == [a1, a2] e deferred vazio, resumo sem 'human route open'."
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "a rota fecha sozinha e o texto fica na evidencia do item, dito como fechada pelo supervisor e nao respondida pelo dono"
+    altitude: cli
+    surface: "`cepa-queue finish --supervisor --status pending` e a evidencia gravada"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_finish_route.py::test_supervisor_undoing_a_done_closes_the_route_to_pending; tambem test_4b_red_return_closes_... (texto da rota na evidencia, sem 'Resposta do dono em')"
+      layer: "subprocess do cepa-queue real; e via cepa-until"
+      evidence: verified
+      run: "ver run_all. Afirma a evidencia guarda texto da rota e a pergunta, diz 'closed by the supervisor, not answered by the owner', nao se passa por resposta do dono, saida avisa, fila valida depois."
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "o mesmo quando o ultimo retorno vermelho marca blocked, e para o segundo item inocente de um par devolvido junto com o culpado"
+    altitude: cli
+    surface: "`cepa-queue finish --supervisor --status blocked --blocker`; cepa-run com par (a2 culpado, a3 inocente)"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_finish_route.py::test_supervisor_undoing_a_done_closes_the_route_to_blocked; tests/test_cepa_run_pair_verify.py::test_innocent_second_item_loses_its_open_route_when_it_goes_back_to_pending"
+      layer: "subprocess do cepa-queue real (blocked); subprocess do cepa-run/cepa-until real (par)"
+      evidence: verified
+      run: "ver run_all."
+    verdict: complete
+    gap: null
+    note: "Reauditoria em 18b10ee2: o commit so adiciona testes (+110/-0, nenhuma linha removida ou afrouxada, nada em common/). Novo teste tests/test_cepa_until_run_branch.py::test_4d_second_red_return_with_a_route_ends_blocked_without_the_route roda o cepa-until real com WORKS_WITH_ROUTE e --verify vermelho: afirma status blocked, human_pending nulo, sem route_kind e sem owner_question, e o texto da rota na evidencia. Isso fecha a lacuna de ponta a ponta apontada antes (2a volta vermelha fechando rota)."
+  - id: AC4
+    text: "fora desse caso (supervisor em item nao done; finish sem supervisor; rota nova passada) a rota nao fecha"
+    altitude: cli
+    surface: "`cepa-queue finish` nas tres variantes"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_finish_route.py::test_route_is_untouched_when_it_is_not_the_supervisor_undoing_a_done"
+      layer: "subprocess do cepa-queue real"
+      evidence: verified
+      run: "ver run_all. Afirma supervisor sobre item nao done sai 0 e a rota segue sem texto de fechamento; sem --supervisor um done terminal e recusado (exit 2) e a rota segue; com --human-pending novo a rota nova vale."
+    verdict: complete
+    gap: null
+  - id: AC5
+    text: "help e queue-run.md descrevem a excecao"
+    altitude: docs
+    surface: "`cepa queue finish --help` e common/commands/queue-run.md"
+    demonstrated_by:
+      test: "leitura do diff + execucao de `python3 common/bin/cepa-queue finish --help`"
+      layer: "texto; sem teste automatizado"
+      evidence: verified
+      run: "o help imprime 'The one exception is --supervisor taking a `done` item back to `pending` or `blocked`' e as notas de --supervisor e --human-pending; queue-run.md (+7/-1) ganhou o paragrafo da excecao junto da regra de adiamento."
+    verdict: complete
+    gap: null
