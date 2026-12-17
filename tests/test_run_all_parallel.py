@@ -24,7 +24,9 @@ here, along with what is new:
   - a file that leaves no result at all is red `[SEM RESULTADO]` (tested on a
     mutated copy of the runner: no honest run reaches that branch);
   - the pytest family goes through the same pool and ceiling (needs pytest);
-  - the test process gets SIGQUIT's default back, like SIGINT's.
+  - the test process gets SIGQUIT's default back, like SIGINT's;
+  - `--real-claude` runs the marked files one at a time, whatever the jobs;
+  - pytest-family files get their own TMPDIR and telemetry ledger too.
 
 Each case builds a scratch repo with the runner, the limiter and fake `test_*.py`
 files. No third-party deps. Run with `python3 tests/test_run_all_parallel.py`.
@@ -415,6 +417,71 @@ def test_pytest_family_in_pool():
     cleanup(d)
 
 
+# ── --real-claude stays serial ───────────────────────────────────────────────
+REAL_MARK = "# real-claude" + " check"     # never a line start in THIS file
+
+
+def test_real_claude_runs_one_at_a_time():
+    # Each marked file waits up to 1.5 s for a SECOND file to show up. Serial: the
+    # wait always runs out (so green needs no clock). If the runner let them
+    # overlap with the default jobs, they would meet and both go red.
+    body = (REAL_MARK + "\n" + fake(
+        "enter()\n"
+        "met = wait_for('running', 2, 1.5)\n"
+        "leave()\n"
+        "print('FAIL overlapped with another real-claude file' if met else 'ok')\n"
+        "sys.exit(1 if met else 0)\n"))
+    d = scratch({"test_rc1.py": body, "test_rc2.py": body})
+    bindir = d / "bin"
+    bindir.mkdir()
+    stub = bindir / "claude"
+    stub.write_text("#!/bin/sh\nexit 0\n")
+    stub.chmod(0o755)
+    rc, out = run(d, "--real-claude", PATH=f"{bindir}:{os.environ['PATH']}")
+    check("--real-claude: both marked files ran, green",
+          rc == 0 and "arquivos rodados: 2 de 2" in out, out)
+    check("--real-claude: the files never overlapped (default jobs)",
+          "overlapped" not in out and seen(d) == [1, 1], f"{seen(d)} {out}")
+    cleanup(d)
+
+
+def test_pytest_own_tmpdir_and_telemetry():
+    if importlib.util.find_spec("pytest") is None:
+        print("  skip pytest own tmp: pytest is not importable here (case did NOT run)")
+        return
+    body = ("import pytest\n"
+            "import os, tempfile, time\n"
+            "from pathlib import Path\n\n"
+            "def test_dirs():\n"
+            "    S = Path(__file__).resolve().parent.parent / 'shared'\n"
+            "    (S / 'tmp').mkdir(parents=True, exist_ok=True)\n"
+            "    (S / 'running').mkdir(exist_ok=True)\n"
+            "    n = Path(__file__).stem\n"
+            "    (S / 'tmp' / n).write_text(tempfile.gettempdir() + '\\n'"
+            " + os.environ['CEPA_TELEMETRY_DIR'])\n"
+            "    (S / 'running' / n).write_text('')\n"
+            "    end = time.time() + 6\n"
+            "    while time.time() < end and len(list((S / 'running').glob('*'))) < 3:\n"
+            "        time.sleep(0.05)\n"
+            "    time.sleep(0.3)\n")
+    d = scratch({f"test_pt{i}.py": body for i in range(3)})
+    base = Path(tempfile.mkdtemp(prefix="runall-base-"))
+    rc, out = run(d, SKIP_PYTEST="0", PYTHON=sys.executable, TMPDIR=str(base))
+    rows = [p.read_text().split("\n") for p in (d / "shared" / "tmp").glob("*")]
+    tmps = [r[0] for r in rows]
+    teles = [r[1] for r in rows]
+    check("pytest own tmp: green, all three ran", rc == 0 and len(rows) == 3, out)
+    check("pytest own tmp: each file saw a different TMPDIR", len(set(tmps)) == 3, str(tmps))
+    check("pytest own tmp: each file saw a different telemetry ledger",
+          len(set(teles)) == 3, str(teles))
+    check("pytest own tmp: telemetry sits inside the file's TMPDIR",
+          all(t.startswith(m) for t, m in zip(teles, tmps)), str(rows))
+    check("pytest own tmp: removed afterwards",
+          not any(Path(m).exists() for m in tmps), str(tmps))
+    cleanup(d)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 # ── a file that leaves no result ─────────────────────────────────────────────
 def test_no_result_is_red():
     # No honest run reaches `[SEM RESULTADO]`: every worker, even a SIGKILLed one,
@@ -450,6 +517,8 @@ def main():
     test_sigint_is_not_inherited_as_ignored()
     test_sigquit_is_not_inherited_as_ignored()
     test_pytest_family_in_pool()
+    test_pytest_own_tmpdir_and_telemetry()
+    test_real_claude_runs_one_at_a_time()
     test_no_result_is_red()
     print(f"\n{'FAIL' if failures else 'ok'}: {len(failures)} falha(s)")
     raise SystemExit(1 if failures else 0)
