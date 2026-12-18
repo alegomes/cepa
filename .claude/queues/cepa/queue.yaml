@@ -4877,3 +4877,13 @@ items:
   evidence: null
   sem_epic: true
   block: E
+- id: readme-atualizado
+  title: O README ensina `cepa-until` e para em números de setembro
+  why: 'Origem: feedback fb-20261216-3, 2026-12-16. Alocado no bloco E: documentação
+    desatualizada, não perde trabalho. (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: E
