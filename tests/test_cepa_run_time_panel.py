@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common" / "bin"))
 from test_cepa_until import (  # noqa: E402
-    FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until)
+    FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until, _until_module)
 from test_cepa_until_run_branch import WORKS, plan_of  # noqa: E402
 import _run_times  # noqa: E402
 
@@ -243,7 +243,28 @@ def test_the_launch_of_the_second_item_shows_the_time_of_the_first():
                - datetime.fromisoformat(start["quando"])).total_seconds() if build else None
         check("a duração é a do a1",
               f"({_run_times.human_duration(dur)})" in (panel[0] if panel else ""), str(panel))
+        check("a largada sem item fechado não grava aviso de painel pulado",
+              not any(e.get("evento") == "aviso" and "Time panel" in str(e.get("texto"))
+                      for e in ev_), str([e for e in ev_ if e.get("evento") == "aviso"]))
         check("o run termina bem", p.returncode == 0, out[-800:])
+
+
+def test_with_nothing_to_show_the_panel_prints_nothing_and_logs_nothing():
+    import contextlib
+    import io
+    import json
+    mod = _until_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = Path(tmp) / "run.jsonl"
+        ledger.write_text(json.dumps(ev("run_start", "2026-12-18T10:00:00")) + "\n")
+        logged = []
+        for launching in (None, "a1"):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                mod.show_time_panel(ledger, logged.append, launching=launching)
+            where = "tela final" if launching is None else "largada"
+            check(f"{where} sem item: nada impresso", buf.getvalue() == "", buf.getvalue())
+        check("...e nenhum aviso no registro", logged == [], str(logged))
 
 
 # The fake `claude` appends to the run ledger an event the Time arithmetic cannot
