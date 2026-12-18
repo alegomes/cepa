@@ -10877,7 +10877,8 @@ def _main(argv=None):
                   + (f", attempt {round_n}/{a.attempts_per_item}" if round_n > 1 else "") + ")")
         # CS-2 (tempos-do-run): the real times of the items already closed, in
         # the same `Time` panel as the final screen. Read before this attempt's
-        # `item_start` is logged; nothing closed yet (the first item) = no panel.
+        # `item_start` is logged; nothing closed yet (the first item) = a panel
+        # with the estimate line only, no item rows.
         # CS-7: the estimate of the item and of the run goes in the same panel
         # (and in the ledger, to measure its error later). Items left = the
         # queue's `pending` as just read, which counts this item (an orphan
