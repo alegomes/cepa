@@ -6844,27 +6844,58 @@ def wrap_row(segments, room):
     return rows
 
 
-def show_time_panel(ledger, log_event, launching=None):
+def forecast_of(ledger, repo, ident, fila, items_left, deadline, now=None):
+    """The completion estimate of a launch (CS-7 of tempos-do-run), from the
+    delivered items of every run record of the repo, the current run's included
+    (the second launch recalculates from the real time of the first). Returns the
+    estimate dict of `_run_times.estimate`."""
+    paths = {}
+    for _target, path in run_ledgers(main_root(repo)):
+        paths[Path(path).resolve()] = path
+    paths.setdefault(Path(ledger).resolve(), ledger)
+    runs = []
+    for path in paths.values():
+        try:
+            runs.append(_run_times.read_events(path))
+        except (OSError, UnicodeDecodeError):
+            continue  # a record that cannot be read is no history
+    return _run_times.estimate(_run_times.history_durations(runs),
+                               now or datetime.now(), items_left, deadline)
+
+
+def show_time_panel(ledger, log_event, launching=None, forecast=None):
     """The `Time` panel (CS-1/CS-2 of tempos-do-run), read back from the ledger.
     With `launching` it is the panel of an item's launch (`launch_rows`: closed
     items only); without it, the final screen's, with the run on the last line.
-    A failure to measure only skips the panel and leaves an `aviso` in the
-    ledger: it never changes the run's course nor its exit code."""
+    `forecast` (CS-7) is `(ident, fila, estimate)` of that launch: its lines go
+    under the rows and the estimate is recorded in the ledger; the final panel
+    never has one. A failure to measure only skips the panel and leaves an
+    `aviso` in the ledger: it never changes the run's course nor its exit code."""
     try:
         events = _run_times.read_events(ledger)
         if launching is None:
             trows = _run_times.time_rows(events)
             if len(trows) <= 1:
                 return
+            forecast = None
         else:
             trows = _run_times.launch_rows(events, launching)
-            if not trows:
+            if not trows and forecast is None:
                 return
-        tw = [max(len(r[k]) for r in trows) for k in range(3)]
-        report_panel("Time", [
+        tw = [max((len(r[k]) for r in trows), default=0) for k in range(3)]
+        rows = [
             [("negrito" if SCREEN.enabled else None, f"{n:<{tw[0]}}"),
              (None, f"  {sp:<{tw[1]}}   {wk:<{tw[2]}}   {bd}")]
-            for n, sp, wk, bd in trows])
+            for n, sp, wk, bd in trows]
+        if forecast is not None:
+            ident, fila, est = forecast
+            _items, run = _run_times.measure(events)
+            origin = run["start"] or est.get("now") or datetime.now()
+            rows += [[("cinza" if SCREEN.enabled else None, line)]
+                     for line in _run_times.estimate_lines(est, launching, origin)]
+        report_panel("Time", rows)
+        if forecast is not None:
+            log_event(_run_times.estimate_event(est, ident, fila))
     except Exception as exc:  # noqa: BLE001  (measuring must never break the run)
         try:
             log_event({"evento": "aviso", "texto": f"Time panel skipped: {exc}"})
@@ -10847,7 +10878,22 @@ def _main(argv=None):
         # CS-2 (tempos-do-run): the real times of the items already closed, in
         # the same `Time` panel as the final screen. Read before this attempt's
         # `item_start` is logged; nothing closed yet (the first item) = no panel.
-        show_time_panel(ledger, log_event, launching=label(key))
+        # CS-7: the estimate of the item and of the run goes in the same panel
+        # (and in the ledger, to measure its error later). Items left = the
+        # queue's `pending` as just read, which counts this item (an orphan
+        # `in_progress` the batch took counts as well); `--all` counts only the
+        # queue this item came from. Any failure here leaves the panel without
+        # the estimate: it never stops the launch.
+        try:
+            left_now = (((data.get("totals") or {}).get("por_status") or {})
+                        .get("pending") or 0)
+            if item.get("status") not in (None, "pending"):
+                left_now += 1
+            forecast = (ident, cur if a.all_queues else None,
+                        forecast_of(ledger, repo, ident, cur, left_now, deadline))
+        except Exception:  # noqa: BLE001
+            forecast = None
+        show_time_panel(ledger, log_event, launching=label(key), forecast=forecast)
         before = head_of(tree)
         first.setdefault(key, (before, len(delivered)))
         # CS-11: the item's `decisions` before the round, so the summary lists

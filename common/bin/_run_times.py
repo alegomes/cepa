@@ -22,7 +22,7 @@ Rules (the spec's "Decided without asking"):
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 MISSING = "—"
@@ -449,9 +449,8 @@ def breakdown(events, agent_lookup=None):
 # ---------------------------------------------------------------------------
 # CS-6: `cepa run times` with no target compares the latest runs of the repo.
 
-def delivered_items(events):
-    """The number of items a run delivered, from its events alone (old and
-    unfinished runs have no `run_end.entregues`): a distinct item whose LAST
+def _delivered_keys(events):
+    """The `(fila, id)` of each item a run delivered: a distinct item whose LAST
     `item_end` says `done` and whose last `verify` naming it (`id` or `par`), if
     there is one, is green."""
     current, status, green = {}, {}, {}
@@ -465,8 +464,14 @@ def delivered_items(events):
             for ident in (ev.get("id"), ev.get("par")):
                 if ident is not None:
                     green[current.get(ident, (None, ident))] = bool(ev.get("verde"))
-    return sum(1 for key, st in status.items()
-               if st == "done" and green.get(key, True))
+    return {key for key, st in status.items()
+            if st == "done" and green.get(key, True)}
+
+
+def delivered_items(events):
+    """The number of items a run delivered, from its events alone (old and
+    unfinished runs have no `run_end.entregues`); see `_delivered_keys`."""
+    return len(_delivered_keys(events))
 
 
 def _clean(v):
@@ -547,3 +552,116 @@ def compare(runs, last=10):
               for k, v in stage_sum.items()]
     stages.sort(key=lambda r: -r["seconds"])
     return {"runs": rows, "averages": averages if done else None, "stages": stages}
+
+
+# ---------------------------------------------------------------------------
+# CS-7: the completion estimate of the item in progress and of the run, in the
+# `Time` panel of each launch. Rules (the spec's "Decided without asking"):
+#   - history = the 30 latest delivered items of the repo (by the end of the
+#     item), each worth its work plus its builds, across every ledger;
+#   - item: the range between the percentiles 20 and 80 of that history, added to
+#     the launch; run: the mean of that history times the items left (the one
+#     launching included), added to the launch;
+#   - fewer than 10 items in the history: no estimate, the panel says so;
+#   - the percentile interpolates linearly between the two neighbours (position
+#     `(n - 1) * pct / 100` of the sorted values).
+# The forecast lives in the launch panel only; the final panel has real times and
+# the estimate is recorded in the ledger (`estimativa` event, built by
+# `estimate_event`) so its error can be measured later.
+
+HISTORY_ITEMS = 30
+MIN_HISTORY = 10
+
+
+def _naive(at):
+    if at is not None and at.tzinfo is not None:
+        at = at.astimezone().replace(tzinfo=None)
+    return at
+
+
+def history_durations(runs_events, limit=HISTORY_ITEMS):
+    """Seconds (work plus builds) of the `limit` latest delivered items over
+    `runs_events`, a list of event lists (one per ledger), oldest first. A shared
+    build counts in full for each item it checked."""
+    found = []
+    for events in runs_events:
+        keys = _delivered_keys(events)
+        rows, _run = measure(events)
+        for key, row in zip(_row_keys(events), rows):
+            if key in keys:
+                found.append((_naive(row["end"]) is not None,
+                              _naive(row["end"]) or datetime.min,
+                              row["work"] + (row["build"] or 0)))
+    found.sort(key=lambda f: (f[0], f[1]))
+    return [secs for _a, _b, secs in found[-limit:]]
+
+
+def _row_keys(events):
+    """The `(fila, id)` of each row `measure` returns, in the same order."""
+    keys = []
+    for ev in events:
+        if ev.get("evento") == "item_start":
+            key = (ev.get("fila"), ev.get("id"))
+            if key not in keys:
+                keys.append(key)
+    return keys
+
+
+def percentile(values, pct):
+    """The `pct`-th percentile of `values`, linear between the two neighbours."""
+    v = sorted(values)
+    pos = (len(v) - 1) * pct / 100
+    lo = int(pos)
+    hi = min(lo + 1, len(v) - 1)
+    return v[lo] + (v[hi] - v[lo]) * (pos - lo)
+
+
+def estimate(history, now, items_left, deadline=None):
+    """The estimate made at a launch at `now`. `history` is the list of seconds of
+    `history_durations`; `items_left` counts the item launching. Returns
+    `{available: False, history, needed}`, or `{available: True, history,
+    item_from, item_to, run_end, mean, items_left, deadline, misses_deadline}`."""
+    n = len(history)
+    if n < MIN_HISTORY:
+        return {"available": False, "history": n, "needed": MIN_HISTORY}
+    left = max(int(items_left or 0), 1)
+    mean = sum(history) / n
+    run_end = now + timedelta(seconds=mean * left)
+    return {"available": True, "history": n, "now": now,
+            "item_from": now + timedelta(seconds=percentile(history, 20)),
+            "item_to": now + timedelta(seconds=percentile(history, 80)),
+            "run_end": run_end, "mean": mean, "items_left": left,
+            "deadline": deadline,
+            "misses_deadline": deadline is not None and run_end > deadline}
+
+
+def estimate_lines(est, name, origin):
+    """The lines the launch panel adds under the closed items; `origin` is the
+    run's start (the `dd/mm` of `human_time` shows when the day changes)."""
+    if not est["available"]:
+        return [f"estimate  no estimate yet ({est['history']} of {est['needed']} "
+                "delivered items needed in the history of this repo)"]
+    at = lambda d: human_time(d, origin)  # noqa: E731
+    left = est["items_left"]
+    lines = [f"estimate  {name} ends between {at(est['item_from'])} and {at(est['item_to'])}",
+             f"estimate  run ends about {at(est['run_end'])} "
+             f"({left} item{'' if left == 1 else 's'} left)"]
+    if est["misses_deadline"]:
+        lines.append("estimate  the queue does not finish before the deadline "
+                     f"{at(est['deadline'])}")
+    return lines
+
+
+def estimate_event(est, ident, fila=None):
+    """The `estimativa` event a launch records in the ledger (no `quando`: the
+    ledger writer stamps it). `agora` is the launch time the estimate used."""
+    iso = lambda d: None if d is None else d.isoformat(timespec="seconds")  # noqa: E731
+    if not est["available"]:
+        return {"evento": "estimativa", "id": ident, **({"fila": fila} if fila else {}),
+                "disponivel": False, "historico": est["history"]}
+    return {"evento": "estimativa", "id": ident, **({"fila": fila} if fila else {}),
+            "disponivel": True, "historico": est["history"],
+            "agora": iso(est["now"]), "itens_restantes": est["items_left"],
+            "item_de": iso(est["item_from"]), "item_ate": iso(est["item_to"]),
+            "run_fim": iso(est["run_end"]), "media_seg": round(est["mean"], 1),
+            "prazo": iso(est["deadline"]), "perde_prazo": est["misses_deadline"]}

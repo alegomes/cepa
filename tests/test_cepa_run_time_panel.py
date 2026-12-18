@@ -217,8 +217,16 @@ def test_the_launch_of_the_second_item_shows_the_time_of_the_first():
         if len(launch) != 2:
             return
         first_block = "\n".join(lines[launch[0]:launch[1]])
-        check("a largada do primeiro item não tem painel Time (nada fechou)",
-              "── Time" not in first_block, first_block)
+        # CS-7: the first launch's panel exists for the estimate, but with no
+        # item row (nothing closed); this repo has no history: no estimate yet.
+        rest = first_block[first_block.find("── Time"):].splitlines()[1:]
+        panel1 = "\n".join(
+            l for l in __import__("itertools").takewhile(
+                lambda l: l.startswith("   ") and not l.strip().startswith("→"), rest))
+        check("a largada do primeiro item não traz linha de item (nada fechou)",
+              "── Time" in first_block and "→" not in panel1, first_block)
+        check("...só a linha da estimativa, que ainda não existe",
+              "no estimate yet" in panel1, first_block)
         second = lines[launch[1]:]
         check("a largada do segundo item traz o painel Time",
               any(l.startswith("── Time") for l in second[:3]), "\n".join(second[:8]))
