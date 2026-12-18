@@ -4477,6 +4477,19 @@ items:
   evidence: null
   sem_epic: true
   block: A
+- id: herdr-needs-you-instavel
+  title: tests/test_herdr_needs_you.py falha no build completo e passa sozinho
+  why: 'Falhou uma vez no build completo de 2026-12-18 (311 s, saída 1, sem linha
+    FAIL no resumo) na ponta 3b1ae129 do run tempos-do-run/2026-12-18-0821, sem
+    que o run tocasse no arquivo; sozinho, logo depois, deu 557 ok. Suspeita: esperas
+    de 3 s em lsof sob carga. Registrado a pedido do dono no fechamento do run.
+    (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
