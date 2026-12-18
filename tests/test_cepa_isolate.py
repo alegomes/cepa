@@ -18,7 +18,12 @@ launcher):
   5. a detached grandchild (fork, setsid, fork) is still confined; a nonexistent
      command exits 71 (sandbox-exec's own error);
   6. usage errors exit 2 with a line starting `✗ cepa isolate`;
-  7. with sandbox-exec missing from PATH it exits 127 and the command does not run.
+  7. with sandbox-exec missing from PATH it exits 127, says why (it refuses to run
+     the command unprotected, naming the command) and the command does not run;
+     plausible override env vars change nothing (there is no override);
+  8. with a sandbox-exec on PATH that is not executable it exits 126 with a
+     `✗ cepa isolate` line and the command does not run;
+  9. the same refusal (127, command not run) through the `cepa isolate` launcher.
 
 Never sends a real `kill -- -1` / os.kill(-1, ...): only signal 0 and a decoy.
 `sandbox-exec` missing from PATH is a FAILURE, never a skip.
@@ -189,16 +194,65 @@ def test_usage():
           f"rc={r.returncode} out={r.stdout!r}")
 
 
+def run_no_sandbox(path_dir, marker, *, env_extra=None, via_launcher=False):
+    env = {"PATH": path_dir}
+    env.update(env_extra or {})
+    cmd = ([LAUNCHER, "isolate"] if via_launcher else [sys.executable, WRAPPER])
+    cmd += ["--", "/usr/bin/touch", str(marker)]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
+
+
 def test_sandbox_exec_missing():
     with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as work:
         marker = Path(work) / "must-not-exist"
-        r = subprocess.run([sys.executable, WRAPPER, "--", "/usr/bin/touch", str(marker)],
-                           capture_output=True, text=True, timeout=60, env={"PATH": empty})
+        r = run_no_sandbox(empty, marker)
         check("sandbox-exec missing from PATH: exit 127", r.returncode == 127,
               f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
         check("sandbox-exec missing: stderr says `sandbox-exec not found`",
               "✗ cepa isolate: sandbox-exec not found" in r.stderr, f"err={r.stderr!r}")
+        check("sandbox-exec missing: stderr says it refuses to run it `unprotected`",
+              "unprotected" in r.stderr, f"err={r.stderr!r}")
+        check("sandbox-exec missing: stderr names the command (`/usr/bin/touch`)",
+              "/usr/bin/touch" in r.stderr, f"err={r.stderr!r}")
         check("sandbox-exec missing: the command did NOT run unprotected", not marker.exists())
+
+        overrides = {"CEPA_ISOLATE_UNSAFE": "1", "CEPA_ISOLATE_ALLOW_UNPROTECTED": "1",
+                     "CEPA_NO_ISOLATE": "1"}
+        r = run_no_sandbox(empty, marker, env_extra=overrides)
+        check("sandbox-exec missing + override env vars set: still exit 127 (no override)",
+              r.returncode == 127, f"rc={r.returncode} err={r.stderr!r}")
+        check("sandbox-exec missing + override env vars set: the command did NOT run",
+              not marker.exists())
+
+
+def test_sandbox_exec_not_executable():
+    with tempfile.TemporaryDirectory() as bad, tempfile.TemporaryDirectory() as work:
+        fake = Path(bad) / "sandbox-exec"
+        fake.write_text("#!/bin/sh\ntouch \"$0.ran\"\n")
+        fake.chmod(0o644)
+        marker = Path(work) / "must-not-exist"
+        r = run_no_sandbox(bad, marker)
+        check("sandbox-exec not executable: exit 126", r.returncode == 126,
+              f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+        check("sandbox-exec not executable: stderr starts with `✗ cepa isolate`",
+              r.stderr.startswith("✗ cepa isolate"), f"err={r.stderr!r}")
+        check("sandbox-exec not executable: no traceback", "Traceback" not in r.stderr,
+              f"err={r.stderr!r}")
+        check("sandbox-exec not executable: the command did NOT run", not marker.exists())
+
+
+def test_launcher_without_sandbox_exec():
+    # The launcher is a sh script that needs a few basic tools; give it a PATH
+    # with symlinks to exactly those (and python3), but not sandbox-exec.
+    with tempfile.TemporaryDirectory() as bindir, tempfile.TemporaryDirectory() as work:
+        for tool in ("dirname", "basename", "tr", "sed", "cat"):
+            os.symlink(f"/usr/bin/{tool}", os.path.join(bindir, tool))
+        os.symlink(sys.executable, os.path.join(bindir, "python3"))
+        marker = Path(work) / "must-not-exist"
+        r = run_no_sandbox(bindir, marker, via_launcher=True)
+        check("launcher, sandbox-exec missing: exit 127", r.returncode == 127,
+              f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+        check("launcher, sandbox-exec missing: the command did NOT run", not marker.exists())
 
 
 def main():
@@ -214,6 +268,8 @@ def main():
     test_detached_grandchild()
     test_usage()
     test_sandbox_exec_missing()
+    test_sandbox_exec_not_executable()
+    test_launcher_without_sandbox_exec()
     if FAILURES:
         print(f"\n{len(FAILURES)} failure(s): {', '.join(FAILURES)}")
         sys.exit(1)

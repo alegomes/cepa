@@ -41,8 +41,15 @@ the sandbox would be a way around it.
 The exit code is the command's, with three exceptions that come from
 `sandbox-exec` itself: a command that does not exist exits 71, an invalid option
 after `--` (such as `-- -x`) exits 64, and 127 is only for `sandbox-exec` missing
-from PATH. Only on macOS: `sandbox-exec` is the mechanism
-(a machine without it is the next item of the queue mutacao-nao-mata-processos).
+from PATH.
+
+## Where isolation is not available
+
+Only on macOS: `sandbox-exec` is the mechanism. Without it (missing from PATH
+-> exit 127; present but not executable or otherwise unusable -> exit 126) the
+wrapper REFUSES to run the command, says why on stderr, and never runs it
+unprotected. There is no override (no flag, no environment variable): an
+override would be one more way for the `kill -- -1` incident to happen again.
 """
 from __future__ import annotations
 
@@ -78,7 +85,8 @@ def parser():
             "refuses setuid programs inside it); other setuid programs stay refused.\n"
             "\n"
             "Use it for anything that runs code broken on purpose (mutation, proof\n"
-            "perturbation). The exit code is the command's."),
+            "perturbation). The exit code is the command's. Without sandbox-exec it\n"
+            "refuses to run the command; there is no override."),
         examples=[
             ("cepa isolate ./mvnw -q test -Dtest=FooIT", "a test run that cannot kill outside"),
             ("cepa isolate sh -c 'bin/smoke.sh'", "a broken script's kill reaches only its own children"),
@@ -88,7 +96,8 @@ def parser():
             (2, "invalid usage (no command, unknown option)"),
             (64, "sandbox-exec rejected an option after `--` (e.g. `-- -x`)"),
             (71, "the command does not exist (sandbox-exec's own error)"),
-            (127, "sandbox-exec itself was not found on PATH"),
+            (126, "sandbox-exec exists but could not be run (e.g. not executable); command refused"),
+            (127, "sandbox-exec itself was not found on PATH; command refused"),
         ],
         see_also=["fb-20261213-1, fb-20261213-2: the two incidents that created it"])
 
@@ -112,8 +121,19 @@ def main(argv=None):
     try:
         os.execvp(SANDBOX_EXEC, [SANDBOX_EXEC, "-p", PROFILE, *argv])
     except FileNotFoundError:
-        sys.stderr.write(f"✗ cepa isolate: {SANDBOX_EXEC} not found\n")
+        sys.stderr.write(
+            f"✗ cepa isolate: {SANDBOX_EXEC} not found on PATH\n"
+            f"  refusing to run `{argv[0]}` unprotected: without the sandbox it could signal processes\n"
+            "  outside it (e.g. `kill -- -1` would reach every process of the user)\n"
+            "  cepa isolate needs macOS sandbox-exec; there is no override\n")
         return 127
+    except OSError as e:
+        sys.stderr.write(
+            f"✗ cepa isolate: cannot run {SANDBOX_EXEC}: {e.strerror or e}\n"
+            f"  refusing to run `{argv[0]}` unprotected: without the sandbox it could signal processes\n"
+            "  outside it (e.g. `kill -- -1` would reach every process of the user)\n"
+            "  cepa isolate needs macOS sandbox-exec; there is no override\n")
+        return 126
 
 
 if __name__ == "__main__":

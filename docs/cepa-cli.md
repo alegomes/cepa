@@ -322,8 +322,10 @@ not permitted", so a broken `kill -- -1` cannot reach your other sessions
 (fb-20261213-1, fb-20261213-2). `/bin/ps` runs outside the sandbox, because
 macOS refuses setuid programs inside it. The exit code is the command's, except
 2 (invalid usage), 64 (an option after `--` that `sandbox-exec` rejects, e.g.
-`-- -x`), 71 (the command does not exist) and 127 (`sandbox-exec` missing from
-PATH).
+`-- -x`), 71 (the command does not exist), 126 (`sandbox-exec` exists but cannot
+be run, e.g. not executable) and 127 (`sandbox-exec` missing from PATH). On 126
+and 127 the wrapper refuses to run the command and says why on stderr: it never
+runs it unprotected, and there is no override (no flag, no environment variable).
 
 ```
 cepa-isolate [--] <command> [args...]
