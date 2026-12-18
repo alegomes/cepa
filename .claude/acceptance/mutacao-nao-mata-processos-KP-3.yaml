@@ -1,0 +1,19 @@
+schema_version: 1
+card: mutacao-nao-mata-processos-KP-3
+status: complete
+audited_at: 2026-12-18T00:00:00-03:00
+base: 46719ba3
+head: f15cfcf8
+criteria:
+  - id: AC1
+    text: "The agents that break code on purpose (proof-reviewer, ui-proof-reviewer and any other found) run every broken version through the wrapper. Red test declarado: o texto de cada agente que quebra codigo manda usar o isolador, com o comando literal; antes, nenhum mandava."
+    altitude: cli
+    surface: "texto dos agentes (build-hex/agents/proof-reviewer.md, common/agents/ui-proof-reviewer.md): regra de seguranca com o comando literal `cepa-isolate -- <comando>`, exemplos concretos e comandos dos blocos ja embrulhados; wrapper real common/bin/cepa-isolate (KP-1/KP-2) e trava build-hex/hooks/bash-path-lock.py"
+    demonstrated_by:
+      test: "tests/test_proof_agents_isolate.py (descoberta dos agentes que quebram codigo, regra com comando+incidente+recusa, ./mvnw embrulhado, sh -c para build:/serve:, exemplos passam pela bash-path-lock real e a raiz do projeto nega)"
+      layer: "texto real dos agentes lido do disco + hook bash-path-lock.py real rodado em subprocess com payload; sem mock"
+      evidence: verified
+      run: "tests/run-all.sh --quick proof_agents_isolate bash_path_lock_exec cepa_isolate -> 'ok tests/test_proof_agents_isolate.py (1s)', 'ok tests/test_bash_path_lock_exec.py (20s)', 'ok tests/test_cepa_isolate.py (1s)', 'arquivos rodados: 27 de 27', 'tudo verde'. python3 tests/test_proof_agents_isolate.py -> 29 linhas 'ok', 0 FAIL, 'tudo ok' (N=29 checagens, o arquivo roda inteiro, sem filtro que case zero)."
+    verdict: complete
+    note: "Agentes que quebram codigo: busquei em */agents/*.md por perturb/mutat/revert/checkout; so proof-reviewer e ui-proof-reviewer tem `Writes` com 'transient source perturbations'. qa-engineer (build-hex e build-team) menciona perturbacao so para proibir; pair-reviewer, domain-dev, backend-dev, frontend-dev, engineering-lead, completion-auditor, design-critic nao quebram codigo. O teste descobre agentes pelo marcador 'transient source perturbations', entao um terceiro agente futuro falha ate ter a regra. Antes (46719ba3) nenhum dos dois arquivos citava cepa-isolate. Excecao declarada: o navegador do ui-proof-reviewer (Chromium) fica fora do wrapper; o texto diz por que (sandbox initialization failed: Operation not permitted, medido pelo implementador em 2026-12-18; nao reproduzi) e embrulha build: e serve: via sh -c, que e onde o codigo quebrado roda como processo. Isso e decisao de desenho do texto; o humano pode rever no review. Limite: o teste prova o texto (o red declarado), nao que um agente real obedece; isso e do KP-4 (hook), fora de escopo."
+    gap: null
