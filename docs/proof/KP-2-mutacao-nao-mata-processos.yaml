@@ -1,0 +1,50 @@
+schema_version: 2
+card: KP-2-mutacao-nao-mata-processos
+verdict: proven
+reviewed_at: 2026-12-18T20:00:00-03:00
+base_commit: a087a7dff6994341a88253f42e60f3586177d09e
+head_commit: 4e092430
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-isolate", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_isolate.py", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "docs/cepa-cli.md", module: docs, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "Python/shell repo, no PIT; perturbation in throwaway detached worktree /tmp/proof-KP-2c at 4e092430 (removed)"
+    perturbation:
+      status: pass
+      results:
+        - "baseline 4e092430: python3 tests/test_cepa_isolate.py -> 'all ok'"
+        - "A drop 127 reason lines -> RED, 4 FAIL"
+        - "B 127 branch -> os.execvp(argv[0], argv) (unprotected /usr/bin/touch) -> RED (exit 127, command did NOT run, override case, launcher)"
+        - "C 127 -> 0 -> RED, 3 FAIL"
+        - "D 126 -> 0 -> RED, 1 FAIL"
+        - "E remove OSError branch -> RED, 4 FAIL (traceback)"
+        - "F 126 branch -> os.execvp unprotected -> RED (exit 126, command did NOT run)"
+        - "G drop `unprotected` from 127 message -> RED, 2 FAIL"
+        - "H 127 -> 126 -> RED, 3 FAIL"
+        - "I drop 126 reason lines -> RED, 3 FAIL (starts with ✗ cepa isolate, carries the OS error, unprotected)"
+        - "J drop `unprotected` from 126 message -> RED, 1 FAIL (previously survived, now killed by 4e092430)"
+        - "K drop OS error text from 126 message -> RED, 1 FAIL 'stderr carries the OS error' (previously survived, now killed)"
+        - "safety: no mutant sent a signal; B and F only exec the test's own /usr/bin/touch marker command; worktree removed, original file restored after each mutant (git status clean, final run 'all ok')"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "both new branches (127 and 126), their return codes and message content broken by A-K and turned tests red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "local CLI wrapper whose only input is argv from the caller; no network parsing, no api-rest class changed"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug card"
+routing_reason: "Every changed behavior of the refusal (never run unprotected, 127/126, reason text including the OS error and the `unprotected` explanation) turns tests/test_cepa_isolate.py red when broken from a green baseline at 4e092430. The two survivors of the previous round (J, K) are now killed."
