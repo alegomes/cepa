@@ -324,3 +324,123 @@ def slowest_tests(text):
             break
         files.append({"arquivo": m.group(2), "segundos": int(m.group(1))})
     return files or None
+
+
+# ---------------------------------------------------------------------------
+# CS-5: `cepa run times <queue>/<run>`, where the time of one run went, read from
+# its ledger alone (so it works for runs recorded before CS-1..CS-4: what the
+# ledger lacks is absent, never estimated).
+
+# event -> stage name. Waits (quota, network) are stages of their own, never
+# added to the work or to the build.
+_STAGE_OF = {
+    "verify": "build",
+    "item_end": "item sessions",
+    "partida_conferida": "starting-point build",
+    "largada": "launch",
+    "leitura_previa": "pre-read",
+    "hooks_reinstalados": "hooks reinstall",
+    "rede_voltou": "network wait",
+    "pausa_de_cota": "quota wait",
+    "instalado_no_pouso": "landing install",
+}
+
+
+def _wait_seconds(ev):
+    """Seconds of one event for its stage: `segundos`, except the quota pause, which
+    lasts from `quando` to `acorda`."""
+    if ev.get("evento") == "pausa_de_cota":
+        try:
+            start = datetime.fromisoformat(ev["quando"])
+            wake = datetime.fromisoformat(ev["acorda"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return max((wake - start).total_seconds(), 0)
+    return _secs(ev)
+
+
+def breakdown(events, agent_lookup=None):
+    """Where the time of a run went. A dict:
+      run     {start, end, seconds, finished} (ISO strings; `seconds` may be None)
+      stages  [{stage, seconds, count, percent}] largest first; a stage the ledger
+              never recorded is not there; `percent` is of the run duration
+      unmeasured  seconds of the run no stage accounts for (only when > 0), else None
+      after_run   [{stage, seconds, count}]: events stamped after `run_end` (the
+              landing install); not part of the run, so not in `stages`
+      items   [{name, span, work, build, agents}] one per item, `agents` a short
+              text (`main 30s, qa 4m; union 7m` or `—`)
+    `agent_lookup(session_id)` (optional) gives the `agent_times` fields for an
+    `item_end` that has a session id but no `agentes`. Never raises on odd events."""
+    rows, run = measure(events)
+    start, end = run["start"], run["end"]
+    seconds = (max((end - start).total_seconds(), 0)
+               if start is not None and end is not None else None)
+    stages, after = {}, {}
+    for ev in events:
+        stage = _STAGE_OF.get(ev.get("evento"))
+        secs = _wait_seconds(ev) if stage else None
+        if secs is None:
+            continue
+        at = _when(ev)
+        target = after if (run["finished"] and at is not None and end is not None
+                           and at > end) else stages
+        slot = target.setdefault(stage, [0, 0])
+        slot[0] += secs
+        slot[1] += 1
+
+    def listed(table, pct=False):
+        out = [{"stage": k, "seconds": round(v[0], 1) if v[0] % 1 else int(v[0]),
+                "count": v[1]} for k, v in table.items()]
+        out.sort(key=lambda r: -r["seconds"])
+        if pct:
+            for r in out:
+                r["percent"] = (round(100 * r["seconds"] / seconds)
+                                if seconds else None)
+        return out
+
+    stage_rows = listed(stages, pct=True)
+    gap = (seconds - sum(r["seconds"] for r in stage_rows)) if seconds else 0
+    origin = start or next((r["start"] for r in rows if r["start"]), None)
+
+    # the agents of each item: `agentes` of its item_end, else the transcript
+    agents, current = {}, {}
+    for ev in events:
+        kind = ev.get("evento")
+        if kind == "item_start":
+            current[ev.get("id")] = f"{ev.get('fila')}/{ev.get('id')}" if ev.get("fila") \
+                else str(ev.get("id"))
+        elif kind == "item_end":
+            name = current.get(ev.get("id"))
+            got = None
+            try:
+                if isinstance(ev.get("agentes"), list):
+                    got = {"agentes": ev["agentes"], "agentes_seg": ev.get("agentes_seg")}
+                elif ev.get("session_id") and agent_lookup is not None:
+                    got = agent_lookup(ev["session_id"])
+            except Exception:  # noqa: BLE001  (the agents are optional here)
+                got = None
+            agents.setdefault(name, []).append(got)
+    items = []
+    for r in rows:
+        by_name, union = {}, 0
+        for got in agents.get(r["name"], []):
+            for ag in (got or {}).get("agentes") or []:
+                by_name[ag.get("nome", "?")] = (by_name.get(ag.get("nome", "?"), 0)
+                                                + (ag.get("segundos") or 0))
+            union += (got or {}).get("agentes_seg") or 0
+        parts = [f"{n} {human_duration(v)}" for n, v in by_name.items()]
+        text = MISSING
+        if parts:
+            text = ", ".join(parts) + f"; union {human_duration(union)}"
+        items.append({"name": r["name"],
+                      "span": span_text(r["start"], r["end"], origin),
+                      "work": r["work"], "build": r["build"], "shared": r["shared"],
+                      "agents": text})
+    iso = lambda d: d.isoformat(timespec="seconds") if d is not None else None  # noqa: E731
+    return {"run": {"start": iso(start), "end": iso(end), "seconds": seconds,
+                    "finished": run["finished"],
+                    "span": span_text(start, end, origin)},
+            "stages": stage_rows,
+            "unmeasured": gap if gap and gap > 0 else None,
+            "after_run": listed(after),
+            "items": items}

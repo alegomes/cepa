@@ -2983,6 +2983,88 @@ def close_pending(repo, queue, run_id, item_states):
     return reasons
 
 
+def times_parser():
+    ap = _clihelp.Parser(
+        prog="cepa run times",
+        summary=_sub_summary("times"),
+        description=(
+            "Where the time of one run went, read from its record (<run>.jsonl)\n"
+            "alone, so runs recorded before the Time panel work too: what the\n"
+            "record lacks is shown as missing, never estimated. Prints the run's\n"
+            "duration, its stages largest first (build, item sessions, launch,\n"
+            "waits, ...) with their share of the run, and one line per item.\n"
+            "Waits for quota and network are stages of their own. Reads only; the\n"
+            "record is never written."),
+        examples=[
+            ("cepa run times wego/2026-11-03-2210", "the time breakdown of a run"),
+            ("cepa run times wego/2026-11-03-2210 --json", "the same, for a program"),
+        ],
+        exit_codes=[
+            (0, "the breakdown was printed"),
+            (2, "invalid usage, target not <queue>/<run>, or no such run"),
+        ],
+        see_also=["cepa run digest: the summary of a finished run"])
+    ap.add_argument("target", metavar="QUEUE/RUN", nargs="?",
+                    help="the run to detail, as the end of the run prints it")
+    ap.add_argument("--repo", default=".", metavar="DIR",
+                    help="repository root (default: the current directory)")
+    ap.add_argument("--json", action="store_true",
+                    help="print the same content as JSON")
+    return ap
+
+
+def cmd_times(argv):
+    """`cepa run times <queue>/<run>` (CS-5 of tempos-do-run): where the time of a
+    run went, from its ledger. Reads only."""
+    a = times_parser().parse_args(argv)
+    if not a.target or "/" not in a.target:
+        print("cepa run times: the target is <queue>/<run> (e.g. "
+              "cepa/2026-09-28-2137)", file=sys.stderr)
+        return 2
+    queue, run_id = a.target.split("/", 1)
+    repo = main_root(Path(a.repo).resolve())
+    path = until_dir(repo, queue) / f"{run_id}.jsonl"
+    if not path.exists():
+        print(f"cepa run times: there is no run {queue}/{run_id} "
+              f"(no {short_path(path, repo)})", file=sys.stderr)
+        return 2
+    try:
+        events = _run_times.read_events(path)
+    except OSError as e:
+        print(f"cepa run times: could not read {short_path(path, repo)} ({e})",
+              file=sys.stderr)
+        return 2
+    data = _run_times.breakdown(events, agent_lookup=_run_times.agent_times)
+    data["target"] = f"{queue}/{run_id}"
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    run = data["run"]
+    dur = _run_times.human_duration(run["seconds"])
+    secs = "" if run["seconds"] is None else f", {run['seconds']:g} s"
+    print(f"run {data['target']}: {run['span']}" +
+          ("" if run["finished"] else " not finished") + secs)
+    print("\nwhere the time went (share of the run):")
+    for r in data["stages"]:
+        pct = "" if r.get("percent") is None else f"  {r['percent']}%"
+        print(f"  {r['stage']:<22} {r['seconds']:>7g} s  "
+              f"{_run_times.human_duration(r['seconds']):>6}{pct}  x{r['count']}")
+    if data["unmeasured"]:
+        print(f"  {'unmeasured':<22} {data['unmeasured']:>7g} s  "
+              f"{_run_times.human_duration(data['unmeasured']):>6}")
+    if data["after_run"]:
+        print("after the run (not in the shares): " + ", ".join(
+            f"{r['stage']} {r['seconds']:g} s" for r in data["after_run"]))
+    if data["items"]:
+        print("\nitems:")
+        for it in data["items"]:
+            sh = " shared" if it["shared"] and it["build"] is not None else ""
+            print(f"  {it['name']}  {it['span']}  work "
+                  f"{_run_times.human_duration(it['work'])}  build "
+                  f"{_run_times.human_duration(it['build'])}{sh}  agents: {it['agents']}")
+    return 0
+
+
 def close_parser():
     ap = _clihelp.Parser(
         prog="cepa run close",
@@ -3078,6 +3160,8 @@ SUBCOMMANDS = [
                     "died and leaves it ready to land"),
     ("close", "opens the closing session of a run (`claude \"/common:run-close "
               "<queue>/<run>\"`), unless nothing is pending"),
+    ("times", "where the time of a run went: build, item sessions, waits, "
+              "per item"),
     ("digest", "the mechanical summary of a finished run, from its <run>.jsonl"),
 ]
 
@@ -9204,6 +9288,8 @@ def _main(argv=None):
         return cmd_decide(argv[1:])
     if argv and argv[0] in ("close", "fechar"):
         return cmd_close(argv[1:])
+    if argv and argv[0] in ("times", "tempos"):
+        return cmd_times(argv[1:])
     ap = _clihelp.Parser(
         prog="cepa run",
         usage="cepa run <queue> (--for DURATION | --until HH:MM | --to-the-end) [options]\n"
