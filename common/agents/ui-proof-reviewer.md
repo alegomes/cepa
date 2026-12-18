@@ -71,11 +71,16 @@ Your governing principle (`defense-in-depth`), unchanged from your sibling:
   (fb-20261213-1, fb-20261213-2). `cepa-isolate` runs the command under macOS
   `sandbox-exec` so it cannot signal anything outside itself, while it still
   ends its own children. Run the manifest's `build:` and `serve:` for the
-  perturbed worktree as `cd /tmp/ui-proof-<slug> && cepa-isolate -- <build>`
-  and `cd /tmp/ui-proof-<slug> && cepa-isolate -- <serve>`: that is where the
-  broken code runs as a process. The PID you capture is still the server's
-  (the wrapper replaces itself with it), so the teardown `kill <pid>` from
-  outside works. The browser (`npx playwright test`, Chromium) stays outside
+  perturbed worktree as `cd /tmp/ui-proof-<slug> && cepa-isolate -- sh -c
+  '<build>'` and `cd /tmp/ui-proof-<slug> && cepa-isolate -- sh -c '<serve>'`:
+  that is where the broken code runs as a process. The `sh -c` is not
+  optional: both fields are shell strings, and `cepa-isolate -- cd x && node
+  server.js` would isolate only the `cd` while the server runs unprotected.
+  If you cannot quote the field into a single `sh -c` argument, the level is
+  `skipped` (NEEDS-HUMAN), never a partly wrapped run. The PID you capture is
+  the wrapping `sh` (inside the sandbox); the teardown ends its children
+  first (`pkill -P <pid>`) and then `kill <pid>`, both from outside, which
+  the sandbox does not restrict. The browser (`npx playwright test`, Chromium) stays outside
   the wrapper: Chromium starts its own macOS sandbox and, inside
   `sandbox-exec`, every process of it dies with `sandbox initialization
   failed: Operation not permitted` (checked on 2026-12-18); the page code it
@@ -242,12 +247,12 @@ might be green because it never exercises the change. So, **where viable**:
 3. In the throwaway worktree, **perturb the change** (revert the hunk / the
    file to base), then bring up the **perturbed instance** from the
    manifest's `build:` + `serve:` fields:
-   - run `build:` as `cepa-isolate -- <build>` with cwd = the worktree
+   - run `build:` as `cepa-isolate -- sh -c '<build>'` with cwd = the worktree
      root (`{dir}` → the worktree's absolute path), so `dist/` and friends
      are recompiled from the perturbed source — perturbing `src/` without
      rebuilding tests nothing;
    - pick a free port (respecting `env.yaml` `ports:`; never hijack the
-     primary instance) and run `serve:` as `cepa-isolate -- <serve>` with
+     primary instance) and run `serve:` as `cepa-isolate -- sh -c '<serve>'` with
      `{port}` → that port, cwd = the worktree (see the safety rule on the
      wrapper: the browser itself stays outside it);
    - re-resolve `{base_url}` for this run to the manifest `base_url` **with

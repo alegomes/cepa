@@ -19,14 +19,17 @@ Checked here:
      prefix, the incident (fb-20261213) and what to do when the wrapper
      refuses (never run unprotected: the level is `skipped` -> NEEDS-HUMAN);
   3. proof-reviewer: every `./mvnw` line of its fenced command blocks starts
-     with `cepa-isolate -- `, so a copied command is already wrapped;
+     with `cd /tmp/proof-<KEY> && cepa-isolate -- `, so a copied command is
+     already wrapped and passes the lock; the Bug section's red-at-base run
+     names the wrapper too;
+  4. ui-proof-reviewer: the perturbed instance's `build:` and `serve:` run
+     through the wrapper as `sh -c '<field>'` (they are shell strings), and
+     the text says the browser stays outside and why (Chromium's own sandbox
+     cannot start inside sandbox-exec);
   5. every concrete example of the rule is written as
      `cd /tmp/<tree> && cepa-isolate -- ...` and the build-hex bash-path-lock
      lets it through for the proof-reviewer (from the project root the same
-     command is denied, so an example without the `cd` would cost a denial);
-  4. ui-proof-reviewer: the perturbed instance's `build:` and `serve:` run
-     through the wrapper, and the text says the browser stays outside and why
-     (Chromium's own sandbox cannot start inside sandbox-exec).
+     command is denied, so an example without the `cd` would cost a denial).
 
 No dependencies — run with `python3 tests/test_proof_agents_isolate.py`.
 """
@@ -102,7 +105,9 @@ def test_every_perturbing_agent_is_found():
 
 
 def test_safety_rule_names_command_incident_and_refusal():
-    for rel in (PROOF, UI_PROOF):
+    # Every agent that breaks code, not only the two known ones: a third one
+    # that mentions the wrapper in passing, without the rule, fails here.
+    for rel in sorted(set(perturbing_agents()) | {PROOF, UI_PROOF}):
         rule = safety_rule(read(rel))
         check(f"{rel}: há uma regra de segurança sobre o isolador", bool(rule))
         check(f"{rel}: a regra traz o comando literal `{PREFIX}<comando>`",
@@ -120,11 +125,14 @@ def test_proof_reviewer_commands_are_wrapped():
     mvnw = [ln.strip() for ln in fenced_lines(txt) if "./mvnw" in ln]
     check("proof-reviewer tem comandos ./mvnw em bloco", bool(mvnw))
     for ln in mvnw:
-        check(f"proof-reviewer: bloco embrulhado: {ln[:70]}",
-              ln.startswith(PREFIX + "./mvnw"))
+        check(f"proof-reviewer: bloco entra na cópia e embrulha: {ln[:70]}",
+              ln.startswith("cd /tmp/proof-<KEY> && " + PREFIX + "./mvnw"))
+    # Anchored on the Bug section itself: the description and the safety
+    # rule also say "regression-red-at-base" and "cepa-isolate".
+    m = re.search(r"^### Bug cards.*?(?=^## |^### )", txt, re.S | re.M)
     check("proof-reviewer: o vermelho na base também passa pelo isolador",
-          re.search(r"regression-red-at-base.*?cepa-isolate", txt, re.S)
-          is not None)
+          m is not None and PREFIX in m.group(0),
+          m.group(0)[:400] if m else "seção Bug cards não achada")
 
 
 def test_ui_proof_reviewer_wraps_build_and_serve():
@@ -132,12 +140,22 @@ def test_ui_proof_reviewer_wraps_build_and_serve():
     m = re.search(r"### 3\. Green→red→green.*?(?=^### |^## )", txt, re.S | re.M)
     section = m.group(0) if m else ""
     check("ui-proof-reviewer: a seção de perturbação existe", bool(section))
-    check("ui-proof-reviewer: build: da instância quebrada pelo isolador",
-          re.search(r"`build:`[^\n]*\n?[^\n]*`cepa-isolate -- ", section)
-          is not None or "`cepa-isolate -- <build>`" in section, section[:400])
-    check("ui-proof-reviewer: serve: da instância quebrada pelo isolador",
-          "`cepa-isolate -- <serve>`" in section)
+    # build:/serve: are shell strings: only `sh -c '<field>'` puts the whole
+    # string inside the wrapper (`cepa-isolate -- cd x && node s.js` would
+    # isolate the `cd` alone).
+    flat = " ".join(section.split())
+    check("ui-proof-reviewer: build: da instância quebrada pelo isolador, via sh -c",
+          "`cepa-isolate -- sh -c '<build>'`" in flat, section[:400])
+    check("ui-proof-reviewer: serve: da instância quebrada pelo isolador, via sh -c",
+          "`cepa-isolate -- sh -c '<serve>'`" in flat)
     rule = safety_rule(txt)
+    check("ui-proof-reviewer: a regra exige sh -c e diz por quê",
+          "cepa-isolate -- sh -c '<build>'" in rule
+          and "cepa-isolate -- sh -c '<serve>'" in rule
+          and "would isolate only the `cd`" in rule, rule[:600])
+    check("ui-proof-reviewer: a regra não traz a forma sem sh -c",
+          "cepa-isolate -- <build>" not in rule
+          and "cepa-isolate -- <serve>" not in rule)
     check("ui-proof-reviewer: diz que o navegador fica fora e por quê",
           "browser" in rule.lower() and "sandbox initialization failed" in rule,
           rule[:600])

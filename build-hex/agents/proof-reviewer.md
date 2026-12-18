@@ -157,7 +157,7 @@ and `log` what was sampled (no silent caps). For an externally-observable H the
 guarding test is the `@QuarkusTest` for the endpoint:
 
 ```
-cepa-isolate -- ./mvnw -pl bootstrap -am test -Dtest=<TheQuarkusTest> -Dsurefire.failIfNoSpecifiedTests=false
+cd /tmp/proof-<KEY> && cepa-isolate -- ./mvnw -pl bootstrap -am test -Dtest=<TheQuarkusTest> -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 `-am` recompiles the reverted upstream module from source; `-Dsurefire.
@@ -190,7 +190,7 @@ non-Quarkus tests, PIT is a faster, more exhaustive perturbation. If `pitest` is
 in the project's pluginManagement (the repo may ship it), run it diff-scoped:
 
 ```
-cepa-isolate -- ./mvnw -pl <module> -am test-compile org.pitest:pitest-maven:mutationCoverage \
+cd /tmp/proof-<KEY> && cepa-isolate -- ./mvnw -pl <module> -am test-compile org.pitest:pitest-maven:mutationCoverage \
   -DtargetClasses="<changed FQCNs in that module>" \
   -DtargetTests="<the covering non-Quarkus test classes>" \
   -DfailWhenNoMutations=false
