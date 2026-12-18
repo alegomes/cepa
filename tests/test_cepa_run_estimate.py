@@ -288,6 +288,301 @@ def test_the_final_panel_has_no_forecast_only_real_times():
               end[end.find("── Time"):][:800])
 
 
+# ---------------------------------------------------------------------------
+# Closing the proof survivors (docs/proof/CS-7): irregular histories, the whole
+# `estimativa` event, the boundary of the deadline and the wiring in cepa-run.
+
+IRREGULAR = [37, 120, 4100, 95, 880, 15, 2600, 310, 7300, 51, 1999, 640]
+
+
+def _items_done(secs_list, at="2026-01-05T08:00:00", prefix="s", fila=None):
+    """One ledger whose delivered items all END at the same instant `at`
+    (item_end only, so work = the seconds), one per entry of `secs_list`."""
+    events = []
+    for i, secs in enumerate(secs_list, 1):
+        ident = f"{prefix}{i}"
+        extra = {"fila": fila} if fila else {}
+        events.append(ev("item_start", at, id=ident, **extra))
+        events.append(ev("item_end", at, id=ident, status="done", segundos=secs,
+                         **extra))
+    return events
+
+
+def test_the_history_breaks_a_tie_of_end_times_by_the_order_of_the_record():
+    # 31 items ending at the same instant: the oldest by the record's order (the
+    # first, 1 s) is the one that falls out, not the largest or the smallest.
+    secs = [1] + [1000 + 7 * i for i in range(30)]
+    got = t.history_durations([_items_done(secs)])
+    check("the 30 kept are the last 30 of the record, in its order",
+          got == secs[1:], str(got))
+
+
+def test_an_item_with_no_end_time_is_the_oldest_of_the_history():
+    undated = [ev("item_start", "2026-01-05T08:00:00", id="u1"),
+               {"evento": "item_end", "id": "u1", "status": "done", "segundos": 5}]
+    dated = _items_done([100 + i for i in range(30)], at="2026-01-06T08:00:00")
+    got = t.history_durations([undated, dated])
+    check("30 dated items push the undated one out", got == [100 + i for i in range(30)],
+          str(got))
+    few = t.history_durations([undated, _items_done([100, 200])])
+    check("with room, the undated one is kept, before the dated ones",
+          few == [5, 100, 200], str(few))
+
+
+def test_stamps_with_an_offset_are_compared_as_local_wall_time():
+    import os
+    import time
+    old = os.environ.get("TZ")
+    os.environ["TZ"] = "Etc/GMT+3"  # UTC-3, a fixed offset
+    time.tzset()
+    try:
+        # 12:00+00:00 is 09:00 local: older than the naive 10:00, newer than 08:00.
+        aware = _items_done([111], at="2026-01-05T12:00:00+00:00", prefix="a")
+        naive = _items_done([222], at="2026-01-05T10:00:00", prefix="n")
+        early = _items_done([333], at="2026-01-05T08:00:00", prefix="e")
+        got = t.history_durations([naive, aware, early])
+        check("mixed offset and naive stamps sort without error, by local time",
+              got == [333, 111, 222], str(got))
+        check("one slot keeps the newest by local time",
+              t.history_durations([naive, aware, early], limit=1) == [222])
+    finally:
+        if old is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old
+        time.tzset()
+
+
+def test_a_retried_item_keeps_the_rows_and_their_keys_in_step():
+    events = [
+        ev("run_start", "2026-01-05T08:00:00"),
+        ev("item_start", "2026-01-05T08:00:00", id="a1"),
+        ev("item_end", "2026-01-05T08:10:00", id="a1", status="done", segundos=600),
+        ev("verify", "2026-01-05T08:20:00", id="a1", verde=False, segundos=600),
+        ev("item_start", "2026-01-05T08:21:00", id="a1"),  # second attempt
+        ev("item_end", "2026-01-05T08:31:00", id="a1", status="blocked", segundos=600),
+        ev("item_start", "2026-01-05T08:32:00", id="a2"),
+        ev("item_end", "2026-01-05T08:42:00", id="a2", status="done", segundos=420),
+        ev("verify", "2026-01-05T08:44:00", id="a2", verde=True, segundos=80),
+    ]
+    got = t.history_durations([events])
+    check("only a2 was delivered, worth 420 + 80", got == [500], str(got))
+
+
+def test_the_percentile_of_an_irregular_history_interpolates():
+    seven = [1000, 20, 300, 10, 200, 90, 50]  # sorted: 10 20 50 90 200 300 1000
+    check("p20 sits at position 1.2: 20 + 0.2 x 30 = 26",
+          abs(t.percentile(seven, 20) - 26) < 1e-9, str(t.percentile(seven, 20)))
+    check("p80 sits at position 4.8: 200 + 0.8 x 100 = 280",
+          abs(t.percentile(seven, 80) - 280) < 1e-9, str(t.percentile(seven, 80)))
+
+
+def test_the_run_estimate_uses_the_mean_not_the_median_and_the_deadline_is_exact():
+    now = datetime(2026, 12, 18, 10, 0)
+    hist = [100] * 9 + [10000]  # mean 1090, median 100
+    est = t.estimate(hist, now, 2)
+    check("run end = now + mean (1090) x 2", est["run_end"] == now + timedelta(seconds=2180)
+          and est["mean"] == 1090, str(est))
+    end = est["run_end"]
+    check("a deadline exactly at the predicted end is met",
+          t.estimate(hist, now, 2, deadline=end)["misses_deadline"] is False)
+    check("a deadline one second before it is missed",
+          t.estimate(hist, now, 2, deadline=end - timedelta(seconds=1))["misses_deadline"]
+          is True)
+    check("a deadline one second after it is met",
+          t.estimate(hist, now, 2, deadline=end + timedelta(seconds=1))["misses_deadline"]
+          is False)
+
+
+def test_the_no_estimate_line_is_exact_and_the_dates_follow_the_run_start():
+    now = datetime(2026, 12, 18, 10, 0)
+    nine = t.estimate_lines(t.estimate(TEN[:9], now, 3), "a1", now)
+    check("the no-estimate line says 9 of 10", nine == [
+        "estimate  no estimate yet (9 of 10 delivered items needed in the history "
+        "of this repo)"], str(nine))
+    origin = datetime(2026, 12, 17, 22, 0)  # the run started the day before
+    lines = t.estimate_lines(
+        t.estimate(TEN, now, 3, deadline=now + timedelta(hours=2)), "a1", origin)
+    check("every time of the estimate carries the date when the day differs",
+          lines == ["estimate  a1 ends between 18/12 10:28 and 18/12 11:22",
+                    "estimate  run ends about 18/12 12:45 (3 items left)",
+                    "estimate  the queue does not finish before the deadline 18/12 12:00"],
+          str(lines))
+
+
+def test_the_whole_estimativa_event_is_pinned():
+    now = datetime(2026, 12, 18, 10, 0, 0)
+    hist = [100, 250, 1000] * 3 + [7]  # mean 2757 / 10 = 275.7 ... see below
+    est = t.estimate(hist, now, 3, deadline=datetime(2026, 12, 18, 10, 5))
+    mean = sum(hist) / 10
+    want = {"evento": "estimativa", "id": "a1", "disponivel": True, "historico": 10,
+            "agora": "2026-12-18T10:00:00", "itens_restantes": 3,
+            "item_de": (now + timedelta(seconds=t.percentile(hist, 20))
+                        ).isoformat(timespec="seconds"),
+            "item_ate": (now + timedelta(seconds=t.percentile(hist, 80))
+                         ).isoformat(timespec="seconds"),
+            "run_fim": (now + timedelta(seconds=mean * 3)).isoformat(timespec="seconds"),
+            "media_seg": round(mean, 1),
+            "prazo": "2026-12-18T10:05:00", "perde_prazo": True}
+    check("the event has exactly these fields", t.estimate_event(est, "a1") == want,
+          f"{t.estimate_event(est, 'a1')} vs {want}")
+    hist2 = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1013]  # mean 555.8
+    est2 = t.estimate(hist2, now, 1)
+    ev2 = t.estimate_event(est2, "a1", fila="q")
+    check("media_seg is rounded to one decimal", ev2["media_seg"] == 555.8
+          and ev2["fila"] == "q" and ev2["disponivel"] is True
+          and ev2["prazo"] is None and ev2["perde_prazo"] is False, str(ev2))
+    off = t.estimate_event(t.estimate(hist2[:4], now, 1), "a1", fila="q")
+    check("unavailable: only the identity, the verdict and the history size",
+          off == {"evento": "estimativa", "id": "a1", "fila": "q",
+                  "disponivel": False, "historico": 4}, str(off))
+    off2 = t.estimate_event(t.estimate(hist2[:4], now, 1), "a1")
+    check("no fila in a single-queue run", off2 == {
+        "evento": "estimativa", "id": "a1", "disponivel": False, "historico": 4},
+          str(off2))
+
+
+def _repo_with_history(tmp, durations, name="repo"):
+    import json
+    root = build_repo(tmp, [item("a1")], name=name)
+    d = root / ".claude" / "programs" / "fila" / "until"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "2026-01-05-0800.jsonl").write_text(
+        "".join(json.dumps(e) + "\n" for e in delivered_history(durations)))
+    return root, d
+
+
+def test_the_forecast_adds_the_current_ledger_and_skips_an_unreadable_record():
+    import json
+    from test_cepa_until import _until_module
+    mod = _until_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root, d = _repo_with_history(tmp, TEN)
+        (d / "2026-01-06-0800.jsonl").write_bytes(b"\xff\xfe not utf-8 \xff\n")
+        # The current ledger lives outside every folder `run_ledgers` lists.
+        cur = Path(tmp) / "elsewhere.jsonl"
+        cur.write_text("".join(json.dumps(e) + "\n" for e in
+                               delivered_history([555], start=datetime(2026, 12, 1, 8, 0),
+                                                 prefix="c")))
+        now = datetime(2026, 12, 18, 10, 0)
+        est = mod.forecast_of(cur, root, "a2", None, 2, None, now=now)
+        check("the unreadable record is skipped and the current ledger is in: 11 items",
+              est["available"] and est["history"] == 11, str(est))
+        check("...and the arithmetic is over those 11 durations",
+              est["mean"] == (sum(TEN) + 555) / 11, str(est))
+        missing = Path(tmp) / "not-written-yet.jsonl"
+        est2 = mod.forecast_of(missing, root, "a1", None, 2, None, now=now)
+        check("a current ledger that does not exist yet is no history, not an error",
+              est2["history"] == 10, str(est2))
+
+
+def test_the_panel_reads_its_dates_from_the_run_start_and_records_the_fila():
+    import contextlib
+    import io
+    import json
+    from test_cepa_until import _until_module
+    mod = _until_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = Path(tmp) / "run.jsonl"
+        ledger.write_text("".join(json.dumps(e) + "\n" for e in [
+            ev("run_start", "2026-12-17T23:50:00"),
+            ev("item_start", "2026-12-17T23:51:00", id="a1", fila="q"),
+            ev("item_end", "2026-12-17T23:55:00", id="a1", status="done", segundos=240),
+            ev("verify", "2026-12-17T23:58:00", id="a1", verde=True, segundos=180)]))
+        now = datetime(2026, 12, 18, 0, 10)
+        est = t.estimate(TEN, now, 3)
+        logged = []
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            mod.show_time_panel(ledger, logged.append, launching="a2",
+                                forecast=("a2", "q", est))
+        out = buf.getvalue()
+        check("the times of the day after the run start carry their date",
+              "estimate  a2 ends between 18/12 00:38 and 18/12 01:32" in out
+              and "estimate  run ends about 18/12 02:55 (3 items left)" in out, out)
+        check("the event recorded is the whole one, with the fila",
+              logged == [t.estimate_event(est, "a2", "q")]
+              and logged[0]["fila"] == "q", str(logged))
+
+
+def _estimates(events):
+    return [e for e in events if e["evento"] == "estimativa"]
+
+
+def test_an_orphan_in_progress_item_counts_as_left():
+    with tempfile.TemporaryDirectory() as tmp:
+        orphan = dict(item("a1", status="in_progress"),
+                      claimed_by={"session_id": "morta", "pid": 1,
+                                  "hostname": "outra-maquina", "cwd": "/nao/existe",
+                                  "branch": "until/old",
+                                  "started_at": "2026-01-01T00:00:00+00:00"})
+        root = build_repo(tmp, [orphan, item("a2"), item("a3")])
+        _seed(root, TEN)
+        binv = fake_claude(tmp, WORKS)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "12h", "--verify", "true", "--no-analysis"],
+                         extra_env={"COLUMNS": "100"})
+        d = root / ".claude" / "programs" / "fila" / "until"
+        events = t.read_events(sorted(d.glob("*.jsonl"))[-1])
+        est = _estimates(events)
+        check("the run took the orphan first", est and est[0]["id"] == "a1",
+              str(est[:1]) + (p.stdout + p.stderr)[-600:])
+        check("2 pending + the orphan = 3 items left at its launch",
+              bool(est) and est[0]["itens_restantes"] == 3, str(est[:1]))
+
+
+def test_an_estimate_that_fails_never_stops_the_launch():
+    import json
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("a2")])
+        _seed(root, TEN)
+        d = root / ".claude" / "programs" / "fila" / "until"
+        # valid JSON the arithmetic cannot take: an id that is a list
+        (d / "2026-01-04-0800.jsonl").write_text(json.dumps(
+            ev("item_start", "2026-01-04T08:00:00", id=["x"])) + "\n")
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "bad record"], cwd=root, check=True)
+        binv = fake_claude(tmp, WORKS)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "12h", "--verify", "true", "--no-analysis"],
+                         extra_env={"COLUMNS": "100"})
+        out = ANSI.sub("", p.stdout + p.stderr)
+        events = t.read_events(sorted(d.glob("*.jsonl"))[-1])
+        check("the run ends well anyway", p.returncode == 0, out[-1200:])
+        check("both items were delivered",
+              len([e for e in events if e["evento"] == "item_end"
+                   and e.get("status") == "done"]) == 2, str(events)[-800:])
+        check("no estimate was recorded and no estimate line printed",
+              _estimates(events) == [] and "estimate  " not in out, out[-1200:])
+
+
+def test_under_all_the_estimate_records_the_queue_of_the_item():
+    import json
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = al._repo(tmp, {"a": [item("a1")], "b": [item("b1")]})
+        d = root / ".claude" / "queues" / "a" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        p, _ = al._run(tmp, root, ["--all", "--for", "12h", "--no-verify",
+                                   "--no-analysis"], via_launcher=False,
+                       claude_body=al.DONE_IN_ITS_QUEUE)
+        ledgers = sorted((root / ".claude" / "queues" / "_all" / "until").glob("*.jsonl"))
+        events = t.read_events(ledgers[-1]) if ledgers else []
+        est = _estimates(events)
+        check("one estimate per launch, each naming its queue",
+              [(e["id"], e.get("fila")) for e in est] == [("a1", "a"), ("b1", "b")],
+              str(est) + (p.stdout + p.stderr)[-800:])
+        check("the history had the 10 seeded items (+ a1 for the second)",
+              [e["historico"] for e in est] == [10, 11], str(est))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

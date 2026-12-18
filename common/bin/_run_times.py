@@ -589,11 +589,11 @@ def history_durations(runs_events, limit=HISTORY_ITEMS):
         rows, _run = measure(events)
         for key, row in zip(_row_keys(events), rows):
             if key in keys:
-                found.append((_naive(row["end"]) is not None,
-                              _naive(row["end"]) or datetime.min,
+                # an item with no end time sorts first (`datetime.min`): oldest
+                found.append((_naive(row["end"]) or datetime.min,
                               row["work"] + (row["build"] or 0)))
-    found.sort(key=lambda f: (f[0], f[1]))
-    return [secs for _a, _b, secs in found[-limit:]]
+    found.sort(key=lambda f: f[0])  # stable: ties keep the record's order
+    return [secs for _end, secs in found[-limit:]]
 
 
 def _row_keys(events):

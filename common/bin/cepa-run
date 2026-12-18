@@ -10888,7 +10888,9 @@ def _main(argv=None):
         try:
             left_now = (((data.get("totals") or {}).get("por_status") or {})
                         .get("pending") or 0)
-            if item.get("status") not in (None, "pending"):
+            # The batch entry carries no status: read it from the plan.
+            on_disk = read_item(data.get("path"), ident)[0] or {}
+            if str(on_disk.get("status") or "pending") != "pending":
                 left_now += 1
             forecast = (ident, cur if a.all_queues else None,
                         forecast_of(ledger, repo, ident, cur, left_now, deadline))
