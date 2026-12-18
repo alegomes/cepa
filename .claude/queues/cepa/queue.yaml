@@ -4910,3 +4910,15 @@ items:
   evidence: null
   sem_epic: true
   block: E
+- id: run-all-filhos-morrem-junto
+  title: Com o build em paralelo, um `kill -9` no `tests/run-all.sh` deixa até 8
+    testes rodando soltos
+  why: 'Origem: feedback fb-20261217-5, 2026-12-17. Alocado no bloco E: caso raro
+    (só com kill -9), não perde trabalho. (ainda não priorizado: entrou no fim da
+    fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: E
