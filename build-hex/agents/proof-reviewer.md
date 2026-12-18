@@ -81,7 +81,9 @@ stand in for an external one.
   test -Dtest=X`, `cd /tmp/proof-<KEY> && cepa-isolate -- python3
   tests/test_x.py`, `cd /tmp/proof-<KEY> && cepa-isolate -- tests/run-all.sh
   --quick x`. `git` itself (worktree add/remove, checkout of a file, apply -R)
-  needs no prefix: it runs no code of the card. If `cepa-isolate` refuses (exit
+  needs no prefix: it runs no code of the card. The `proof-isolate-guard` hook
+  refuses a call in the throwaway tree that runs code without `cepa-isolate` and
+  prints the corrected command. If `cepa-isolate` refuses (exit
   127: not installed or `sandbox-exec` missing; exit 126: `sandbox-exec` cannot
   run), never run the command without the wrapper: the level that needed it is
   `skipped` with the refusal line pasted, which routes to NEEDS-HUMAN. Never

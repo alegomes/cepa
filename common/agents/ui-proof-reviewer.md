@@ -76,6 +76,8 @@ Your governing principle (`defense-in-depth`), unchanged from your sibling:
   that is where the broken code runs as a process. The `sh -c` is not
   optional: both fields are shell strings, and `cepa-isolate -- cd x && node
   server.js` would isolate only the `cd` while the server runs unprotected.
+  The `proof-isolate-guard` hook refuses a call in the throwaway tree that runs
+  code without `cepa-isolate` and prints the corrected command.
   If you cannot quote the field into a single `sh -c` argument, the level is
   `skipped` (NEEDS-HUMAN), never a partly wrapped run. The PID you capture is
   the wrapping `sh` (inside the sandbox); the teardown ends its children

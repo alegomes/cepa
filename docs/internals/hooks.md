@@ -172,6 +172,40 @@ internal error allows the call. The denial (pt-BR) says to prove red by ordering
 (test before fix) or to leave it to `proof-reviewer`. Test:
 `tests/test_no_worktree_in_run.py`.
 
+### proof-isolate-guard.py (PreToolUse, matcher `Bash`)
+
+Owner: `common/hooks/`.
+
+For any caller (no `agent_type` exemption, no `CEPA_RUN` requirement: the
+2026-12-13 incidents, where broken code run in a proof worktree executed
+`kill -- -1`, also happened in interactive sessions), denies a Bash call that
+runs code in a throwaway proof worktree without `cepa-isolate`. A throwaway
+proof worktree is a path under `/tmp`, `/private/tmp` or `$TMPDIR` whose first
+component below the root starts with `proof-` or `ui-proof-`. A segment acts in
+one when its directory (payload `cwd`, moved by `cd` and `git -C`) is one, or an
+argument of it is a path inside one. It passes when its real program (past `env`,
+`timeout`, `VAR=x`) is `cepa-isolate` or `cepa isolate`, or is on the allowlist of
+programs that run no code of the card (git, ls, cat, sed, rm, find without
+`-exec`...); everything else (`./mvnw`, `python3`, `npm`, `sh -c`...) is denied. The one
+exemption is the browser: `playwright` (also `node_modules/.bin/playwright`) or
+`npx [flags] playwright` passes without the wrapper, because Chromium dies inside
+`sandbox-exec` and the page code cannot signal OS processes (the KP-3 decision);
+`ui-proof-reviewer` also passes `extension_dir` from the throwaway tree there.
+The denial (English) names the segment, says why, prints the corrected command
+(the original line with each offending segment prefixed by `cepa-isolate -- `, placed after
+any leading `VAR=x` assignments; a segment whose program is the builtin `source`, `.`
+or `exec` becomes `cepa-isolate -- sh -c '<segment>'`) and
+says that a refusal of `cepa-isolate` (exit 126/127) skips the level, verdict
+NEEDS-HUMAN. Outside a proof tree nothing changes; quoted text and heredocs are
+not read as calls (`_shellscan`). It does not read `$(...)`, backticks, `eval`, a
+tree reached through a variable or symlink. An internal error allows the call.
+Known limits, all deliberate-bypass gaps and not the normal proof flow, which is
+what the hook covers: `git` is on the safe list although `git rebase -x`,
+`git bisect run`, `-c core.pager=...` and repo hooks can run code; `awk` with
+`system()` passes; a `bash -c '...'` started OUTSIDE the tree with a `cd` into it
+inside the quotes is not read; `$(...)` and `pushd` are not read.
+Test: `tests/test_proof_isolate_guard.py`.
+
 ### run-head-guard.py (PreToolUse, matcher `Bash`)
 
 Owner: `common/hooks/`.
