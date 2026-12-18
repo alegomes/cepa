@@ -1,0 +1,39 @@
+schema_version: 2
+card: CS-6-tempos-do-run
+verdict: proven
+reviewed_at: 2026-12-18T16:05:00-03:00
+base_commit: 6f28dbaa
+head_commit: 46517ddb
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py delivered_items, _clean, _mean, _pooled_per_item, run_order_key, compare", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run times_parser --last, run_ledgers, times_compare, cmd_times dispatch, SUBCOMMANDS entry", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "baseline at 46517ddb (detached worktree /tmp/proof-CS6): tests/run-all.sh --quick test_cepa_run_times test_cepa_run_times_compare -> 'tudo verde'"
+        - "previous run (7067f70f): base 6f28dbaa + the test file -> 'com falha: 1' (RED at base); 37 of 63 perturbations RED, 26 survived"
+        - "re-run at 46517ddb, one perturbation at a time, each restored with git checkout -- <file>, same command: 25 of the 26 previous survivors now 'com falha: 1' (only tests/test_cepa_run_times_compare.py RED, each by assertions named for the behavior): K19 excluded below; RED: T2, T3, T13, T15, T17, T19, T21, T22, L1, L3, L4, D3, D6, C1, C2, M1, PP2, PP3, O1, O2, O4, O5, K13, K16, K17"
+        - "K19 (`ordered[-last:] if last else ordered` -> `ordered[-last:]`): stays green and is EQUIVALENT, not a gap. For every int last, `x[-0:]` is `x[0:]`, the whole list, which is what the original returns for last=0; for last>0 both slice identically. Only last=None would differ (TypeError) and no caller passes None (argparse default 10, compare default 10, and times_compare rejects < 1 before calling). The user-visible --last 0 behavior is guarded separately: T2/T3 (guard removed / exit code changed) are RED"
+        - "regression sample of the previously killed set (new perturbations of the same hunks, all RED): R1 no sort in compare; R2 last slice from the front; R3 mean -> sum; R4 delivered ignores the green verify; R5 unfinished runs enter stage sums; R6 work/build swapped in the row"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken and turned tests/test_cepa_run_times_compare.py red (25 of the 26 old survivors plus 6 regression samples); the 26th (K19) is an equivalent mutant, so it is no uncovered behavior"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the command reads local run records of the repo and prints; --last is validated and unreadable records are skipped with a message; no api-rest module is touched"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "All 26 earlier survivors were re-applied at 46517ddb. 25 now turn the compare test red. The 26th (K19, `-0` slice) is equivalent in Python and cannot be killed by any test; the visible --last 0 behavior is guarded through the --last < 1 guard (T2, T3 RED). A sample of the earlier killed set stays red. The real cepa-run and _run_times run in the tests; no double stands in for the changed code. Criterion proven earlier (RED at base 6f28dbaa)."

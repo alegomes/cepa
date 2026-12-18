@@ -1,0 +1,62 @@
+key: tempos-do-run-CS-6
+status: complete
+diff_range: 6f28dbaa..HEAD
+criteria:
+  - id: AC1
+    criterion: >
+      `cepa run times` compara os últimos runs do repo e ordena as etapas pelo
+      que mais pesa. Red test: num repo temporário com três registros, um deles
+      sem `run_end`, o comando imprime uma linha por run com duração total,
+      trabalho, build e tempo médio por item entregue, marca o terceiro como
+      `not finished` e o deixa fora das médias; `--json` devolve os mesmos
+      números (docs/spec/tempos-do-run.md, CS-6).
+    altitude: cli
+    surface: >
+      subprocesso `cepa-run times --repo <tmp>` sem alvo, sobre repo git
+      temporário com três <run>.jsonl; stdout e `--json`.
+    test: >
+      tests/test_cepa_run_times_compare.py::test_one_line_per_run_with_the_exact_numbers_and_the_unfinished_apart
+      + test_json_has_the_same_numbers
+    layer: cli (subprocesso, registros sintéticos de A, B e C sem run_end)
+    evidence: verified
+    run: >
+      tests/run-all.sh --quick test_cepa_run_times test_cepa_run_times_compare
+      -> "ok tests/test_cepa_run_times_compare.py (1s)", "ok
+      tests/test_cepa_run_times.py (3s)", "arquivos rodados: 26 de 26", "tudo
+      verde". O runner não imprime a contagem de checks; o arquivo tem 29
+      chamadas check() e a execução direta do arquivo mostrou 30 linhas de ok,
+      então N > 0.
+    outermost_layer: >
+      common/bin/cepa-run mudou no diff (times_compare, --last, run_ledgers) e
+      é exercido pelo subprocesso; a lógica em _run_times.compare.
+    gap: null
+  - id: AC2
+    criterion: >
+      Linhas "Decided without asking": sem argumento compara os 10 últimos;
+      `--json` mesmo conteúdo; run sem fim mostra horário do último evento,
+      `not finished`, fora das médias; esperas são etapa própria; registro
+      antigo nunca reescrito.
+    altitude: cli
+    surface: stdout, stderr, `--json`, exit code e sha256 dos registros.
+    test: >
+      test_one_line_per_run... (sha256 antes/depois, C termina no último evento,
+      média só dos finalizados, etapas em ordem decrescente), test_last_keeps_the_latest_runs,
+      test_order_is_by_run_start_not_by_file_name, test_no_ledger_and_unreadable_ledger,
+      test_delivered_counts_the_last_attempt_and_the_last_build,
+      test_order_mixes_stamps_with_and_without_offset; esperas como etapa
+      própria herdadas de test_waits_are_their_own_stage (CS-5), pois compare
+      soma as mesmas etapas de breakdown().
+    layer: cli (+ unidade para delivered_items e ordenação)
+    evidence: verified
+    run: mesma execução acima (ambos os arquivos ok, tudo verde).
+    outermost_layer: times_compare em cepa-run
+    gap: null
+notes: >
+  Observações não bloqueantes: (1) o padrão de 10 runs é só o default de --last;
+  nenhum teste cria mais de 10 registros, então o valor 10 em si não é
+  demonstrado (--last 2 prova o corte). (2) Nenhuma etapa de espera aparece nos
+  registros sintéticos da comparação; a regra é demonstrada no teste do CS-5 e
+  o compare reutiliza breakdown(). (3) Rodei também o arquivo de teste direto
+  com python3 para contar as linhas ok (leitura, sem editar); a evidência
+  oficial é a do runner. Suíte completa não rodada, conforme instrução. CS-7 e
+  CS-8 fora de escopo.
