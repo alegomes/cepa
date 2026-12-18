@@ -34,9 +34,33 @@ items:
     ela tests/test_herdr_needs_you.py teve 47 falhas falsas, com ela deu 280 ok
     e o sinal para fora continuou negado. Conferir outros programas com setuid que
     os testes usem.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits f5c25222 (common/bin/cepa-isolate: exec sandbox-exec with (allow
+    default)(deny signal)(allow signal (target same-sandbox))(allow process-exec
+    (literal "/bin/ps") (with no-sandbox)); tests/test_cepa_isolate.py; docs/cepa-cli.md),
+    cf8d6f3b (test: missing sandbox-exec exits 127 without running the command;
+    own-children case kills its wrapper group on timeout), a087a7df (proof+acceptance).
+    Gates: pair-reviewer OK-WITH-NOTES (exit codes text fixed: 64/71/127; detached
+    setsid grandchild test added), completion-auditor COMPLETE (.claude/acceptance/mutacao-nao-mata-processos-KP-1.yaml),
+    proof-reviewer PROVEN at cf8d6f3b (docs/proof/KP-1-mutacao-nao-mata-processos.yaml;
+    9 perturbations, all red). Tests run: tests/run-all.sh --quick cepa_isolate
+    help_layout, green. Setuid check: of the macOS setuid programs only /bin/ps
+    is executed by the repo''s tests; sudo/su/top/crontab/at stay refused inside
+    the sandbox. Incidents: (1) pair-reviewer ran kill -s TERM -- -1 INSIDE cepa
+    isolate despite the brief forbidding it; contained, killed only its own sh (rc
+    143), nothing outside died. (2) a proof mutant leaked two tail -f /dev/null
+    decoys (pids 20241, 50047), killed by pid by the orchestrator. Deviation: the
+    orchestrator wrote the first draft of cepa-isolate itself instead of pair-dev;
+    pair-dev reviewed it and wrote the tests. Out of scope, left for the next items:
+    KP-2 (refusal message/contract), KP-3, KP-4. Code is on the run branch until/2026-12-18-1758.'
+  head_commit: a087a7dff6994341a88253f42e60f3586177d09e
+  decisions:
+  - texto: 'Quando o sandbox-exec falta, o cepa isolate já recusa rodar: sai com
+      127, diz ''sandbox-exec not found'' e não executa o comando; o KP-2 começa
+      daí e só confirma ou ajusta a mensagem'
+    commit: cf8d6f3bdf4357f9a21b6560301ef7a56a67eab0
 - id: KP-2
   title: Where isolation is not available, the wrapper refuses to run the command
     and says why, instead of running it unprotected
@@ -44,10 +68,40 @@ items:
     não a ordem): sem isto, uma máquina sem `sandbox-exec` volta ao risco em silêncio.
     Superfície: cli. Teste vermelho: com o isolador ausente do PATH, o comando sai
     com código diferente de zero, com o motivo, e o comando pedido não roda.'
-  status: pending
+  status: done
   blocked_by:
   - KP-1
   human_pending: null
+  evidence: 'Commits 53090e5b (common/bin/cepa-isolate: sandbox-exec missing from
+    PATH -> exit 127 with the reason: refuses to run <argv0> unprotected, why, no
+    override; sandbox-exec present but unusable -> exit 126 with the OS error and
+    the same reason, instead of a traceback; docs/cepa-cli.md and --help updated;
+    tests for override-looking env vars, non-executable fake sandbox-exec, launcher
+    path), 22421505 and 4e092430 (tests: launcher stderr reason; 126 stderr carries
+    OS error and ''unprotected''), 46719ba3 (proof+acceptance). Followed the launch
+    pre-read for KP-2: always refuse, no override (no flag, no env var). Gates:
+    pair-reviewer OK-WITH-NOTES; completion-auditor COMPLETE (.claude/acceptance/mutacao-nao-mata-processos-KP-2.yaml,
+    audited at 22421505; 4e092430 only adds assertions); proof-reviewer UNPROVEN
+    at 22421505 (mutants J,K survived on the 126 message), fixed by 4e092430, then
+    PROVEN at 4e092430 (docs/proof/KP-2-mutacao-nao-mata-processos.yaml, 11 mutants
+    all red, none sends a signal). Tests run: tests/run-all.sh --quick cepa_isolate
+    help_layout, green. Out of scope, pre-existing (pair-reviewer note 1): sandbox-exec
+    is resolved through PATH, so a fake sandbox-exec earlier in PATH would run instead
+    of /usr/bin/sandbox-exec; pinning the absolute path was not done. Housekeeping:
+    an empty untracked file ''x'' left by pair-dev''s ad-hoc command was removed
+    before commit. Code is on the run branch until/2026-12-18-1758.'
+  pendencias:
+  - texto: 'O isolador é procurado pelo caminho de busca do sistema: um programa
+      falso com o mesmo nome, colocado antes, rodaria no lugar do verdadeiro. Fixar
+      o caminho /usr/bin/sandbox-exec fecharia isso'
+    aberta_em: '2026-12-18'
+    resolvida_em: null
+  head_commit: 46719ba35df630decbe2b10d6879fadf4039218f
+  decisions:
+  - texto: Sem o isolador, o comando é sempre recusado e não existe forma de liberar
+      (nem opção, nem variável de ambiente); se o isolador existe mas não pode ser
+      executado, também recusa, com código 126
+    commit: 53090e5be320052ece8b9a82b79b934dc9164d77
 - id: KP-3
   title: The agents that break code on purpose (proof-reviewer, ui-proof-reviewer
     and any other found) run every broken version through the wrapper
@@ -56,11 +110,44 @@ items:
     numa worktree e não isola processos. Superfície: cli. Teste vermelho: o texto
     de cada agente que quebra código manda usar o isolador, com o comando literal;
     hoje nenhum manda.'
-  status: pending
+  status: done
   blocked_by:
   - KP-1
   - KP-2
   human_pending: null
+  evidence: 'Commits 4cabc8d5 (build-hex/agents/proof-reviewer.md: hard safety rule,
+    every command running code in the throwaway worktree goes through ''cd /tmp/proof-<KEY>
+    && cepa-isolate -- ...'' incl. GREEN baseline, perturbations, PIT, regression-red-at-base;
+    the two ./mvnw blocks prefixed; incident fb-20261213-1/-2; wrapper refusal 126/127
+    -> level skipped -> NEEDS-HUMAN, never unprotected. common/agents/ui-proof-reviewer.md:
+    perturbed instance build:/serve: wrapped, browser stays outside because Chromium''s
+    own sandbox dies inside sandbox-exec, reproduced 2026-12-18 with Playwright
+    chrome-headless-shell: ''sandbox initialization failed: Operation not permitted''.
+    tests/test_proof_agents_isolate.py), f15cfcf8 (pair-reviewer CHANGES-REQUESTED
+    fixed: build:/serve: as ''cepa-isolate -- sh -c <field>'' because they are shell
+    strings, mvnw blocks start with the cd, test anchored on the Bug section and
+    full rule check on every agent whose Writes row allows transient source perturbations),
+    983b90bb (test: refusal sentence itself must carry skipped/126/127, closes proof-reviewer
+    weak point; mutant checked red), cdce8658 (proof+acceptance). Gates: pair-reviewer
+    CHANGES-REQUESTED -> all 4 findings fixed; completion-auditor COMPLETE (.claude/acceptance/mutacao-nao-mata-processos-KP-3.yaml);
+    proof-reviewer PROVEN at f15cfcf8 (docs/proof/KP-3-mutacao-nao-mata-processos.yaml;
+    ~20 perturbations all red, every run through cepa-isolate, wrapper never refused).
+    Literal used is cepa-isolate, not ''cepa isolate'': a launcher that predates
+    the subcommand falls through to starting a claude session (seen here: main clone
+    launcher printed the mode refusal), a missing cepa-isolate exits 127 and runs
+    nothing. Bash-path-lock checked: the cd form passes for build-hex:proof-reviewer,
+    from the root cepa-isolate is denied (pinned in the test). Only these two agents
+    break code on purpose (qa-engineers forbid it; board-flow prove/prove-drain
+    only delegate). Tests run: tests/run-all.sh --quick proof_agents_isolate bash_path_lock_exec
+    green_without_test cepa_isolate component_headers (+ neighbors), green. Out
+    of scope: KP-4 (hook enforcing the wrapper). Code is on the run branch until/2026-12-18-1758.'
+  head_commit: cdce86586e177bcf67440eb3005cee356105fac7
+  decisions:
+  - texto: 'Numa máquina sem o isolador (Linux, nuvem), os agentes de prova não
+      rodam a versão quebrada: a prova fica pendente com o dono em vez de rodar
+      sem proteção. O navegador da prova de tela fica fora do isolador, que protege
+      o build e o servidor da versão quebrada'
+    commit: 4cabc8d515eb0fb9f99329054e0d015391ddb148
 - id: KP-4
   title: A hook refuses a Bash call of those agents that runs a test in a throwaway
     proof worktree without the wrapper
@@ -70,7 +157,35 @@ items:
     prosa não basta. Superfície: cli. Teste vermelho: a chamada sem o isolador é
     recusada com o comando corrigido na mensagem; com o isolador passa; fora de
     worktree de prova nada muda.'
-  status: pending
+  status: done
   blocked_by:
   - KP-3
   human_pending: null
+  evidence: 'Commits 75e59de5 (common/hooks/proof-isolate-guard.py: PreToolUse Bash
+    hook, any caller, in or out of a run; a segment acting in /tmp|/private/tmp|$TMPDIR
+    proof-* or ui-proof-* (by cd, git -C or a path argument) must run through cepa-isolate
+    unless its program is on the safe allowlist (git, file/text tools, find without
+    -exec) or is playwright/npx playwright; denial prints the full corrected command
+    line, wrapper after leading VAR=x assignments, builtins source/./exec as cepa-isolate
+    -- sh -c ''...''; fail open; registered after run-head-guard.py because test_run_head_guard
+    pins that one right after no-worktree-in-run; tests/test_proof_isolate_guard.py;
+    docs/internals/hooks.md incl. known deliberate-bypass limits: git rebase -x/bisect
+    run/core.pager, awk system(), bash -c from outside the tree, $(...), pushd;
+    one sentence in build-hex/agents/proof-reviewer.md and common/agents/ui-proof-reviewer.md),
+    5314263c (proof+acceptance). Gates: pair-reviewer OK-WITH-NOTES (finding 1,
+    wrong correction after VAR=x and for builtins, fixed by pair-dev; the orchestrator
+    fixed a leftover 2> inside the sh -c quotes and its test, red without the fix,
+    green with it; findings 2-5 documented as limits), completion-auditor COMPLETE
+    (.claude/acceptance/mutacao-nao-mata-processos-KP-4.yaml), proof-reviewer PROVEN
+    at 75e59de5 (docs/proof/KP-4-mutacao-nao-mata-processos.yaml; 15 mutants all
+    red, every run through cepa-isolate, wrapper never refused; weak point M16:
+    the agent-file sentences are unguarded prose). Tests run: tests/run-all.sh --quick
+    proof_isolate_guard proof_agents_isolate no_worktree_in_run run_head_guard component_headers
+    help_layout run_all_quick, green. Deviation: the orchestrator edited the hook
+    for the 2> fix instead of pair-dev. Code is on the run branch until/2026-12-18-1758.'
+  head_commit: 5314263c43078c7624e1e3aa994e20d3444e7919
+  decisions:
+  - texto: O bloqueio vale para qualquer sessão ou agente, dentro ou fora de um
+      run, e não só para os agentes de prova; o navegador da prova de tela (Playwright)
+      passa sem o isolador, como o KP-3 decidiu
+    commit: 75e59de5dafa6b67f66dd2fa47fde1ed508f5f31
