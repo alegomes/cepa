@@ -3,7 +3,8 @@
 docs/spec/tempos-do-run.md): start, end, duration, work and build of each item
 and of the whole run, computed from the events of the ledger (`<run>.jsonl`).
 
-It is a module of pure functions (no I/O besides `read_events`, no clock) so the
+It is a module of pure functions (no I/O besides `read_events` and the transcript
+reading of `agent_times`, CS-3; no clock) so the
 panel at each item launch (CS-2) and the comparison command (CS-5, CS-6) reuse the
 same numbers. cepa-run imports it; it is not a command of its own.
 
@@ -19,6 +20,7 @@ Rules (the spec's "Decided without asking"):
 """
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -185,3 +187,112 @@ def launch_rows(events, launching=None):
     run is still going) and without `launching`, the item starting now (a new
     attempt of an item is not closed). Empty when nothing closed yet."""
     return [r for r in time_rows(events)[:-1] if r[0] != launching]
+
+
+# ---------------------------------------------------------------------------
+# CS-3: the time of each agent that worked on an item, read from the transcript
+# Claude Code writes for the item's session (`claude --session-id <uuid>`) and
+# recorded in the item's `item_end`, because the transcript lives outside the
+# repo and expires. Layout: `<config>/projects/<slug>/<session>.jsonl` for the
+# main agent, `<config>/projects/<slug>/<session>/subagents/agent-*.jsonl` (+
+# `.meta.json` with `agentType`) for each subagent. `<config>` is
+# `$CLAUDE_CONFIG_DIR`, else `~/.claude`, the same directory Claude Code uses.
+# The session id is a fresh uuid, so it is looked up in every project slug
+# instead of rebuilding the slug from the tree path.
+#
+# Fields added to `item_end`:
+#   agentes      list of {nome, inicio, fim, segundos}, one per transcript file
+#                (the main agent is `main`), or None when the time is missing
+#   agentes_seg  seconds of the UNION of the agents' intervals: a minute in which
+#                two agents ran in parallel counts once (as `cepa clock` does)
+#   agentes_ausente  why the time is missing (`transcript missing`,
+#                `transcript unreadable: ...`); only present when it is
+# Measuring never raises: a failure becomes `agentes_ausente`.
+
+
+def projects_dir():
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
+    return Path(base) / "projects"
+
+
+def _transcript_span(path):
+    """(first, last) timestamp of a transcript file, aware datetimes, or None."""
+    first = last = None
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            ts = rec.get("timestamp") if isinstance(rec, dict) else None
+            if not isinstance(ts, str):
+                continue
+            try:
+                at = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if at.tzinfo is None:
+                at = at.astimezone()
+            if first is None or at < first:
+                first = at
+            if last is None or at > last:
+                last = at
+    return (first, last) if first is not None else None
+
+
+def _agent_name(transcript):
+    meta = Path(str(transcript)[:-len(".jsonl")] + ".meta.json")
+    try:
+        name = json.loads(meta.read_text(encoding="utf-8")).get("agentType")
+    except (OSError, ValueError, AttributeError):
+        name = None
+    return name or "?"
+
+
+def union_seconds(intervals):
+    """Seconds covered by the intervals, overlaps counted once."""
+    merged = []
+    for a, b in sorted(intervals):
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return int(sum((b - a).total_seconds() for a, b in merged))
+
+
+def _local(at):
+    return at.astimezone().replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+def agent_times(session_id, root=None):
+    """The fields CS-3 adds to `item_end` for the session `session_id`."""
+    try:
+        root = Path(root) if root is not None else projects_dir()
+        if not session_id:
+            return {"agentes": None, "agentes_ausente": "transcript missing"}
+        found = sorted(root.glob(f"*/{session_id}.jsonl")) if root.is_dir() else []
+        if not found:
+            return {"agentes": None, "agentes_ausente": "transcript missing"}
+        main = found[0]
+        files = [(main, "main")] + [
+            (f, _agent_name(f)) for f in sorted(
+                (main.parent / session_id / "subagents").glob("agent-*.jsonl"))]
+        agents, spans = [], []
+        for path, name in files:
+            span = _transcript_span(path)
+            if span is None:
+                continue
+            a, b = span
+            spans.append((a, b))
+            agents.append({"nome": name, "inicio": _local(a), "fim": _local(b),
+                           "segundos": int((b - a).total_seconds())})
+        if not agents:
+            return {"agentes": None,
+                    "agentes_ausente": "transcript unreadable: no timestamp"}
+        return {"agentes": agents, "agentes_seg": union_seconds(spans)}
+    except Exception as exc:  # noqa: BLE001  (measuring must never break the run)
+        return {"agentes": None,
+                "agentes_ausente": f"transcript unreadable: {type(exc).__name__}: {exc}"}

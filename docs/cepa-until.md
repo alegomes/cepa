@@ -196,6 +196,14 @@ O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato a
   `rede` (o `claude` não alcançou a API), `contexto` (o `result` final fala de contexto
   estourado), `hook` (o `result` final é erro e cita um hook que bloqueou), `ok` (saída 0),
   `desconhecido` (o resto).
+- **`agentes`** e **`agentes_seg`** em `item_end` (tempos-do-run CS-3): o tempo de cada agente
+  que trabalhou na tentativa, lido da transcrição da sessão (`<config>/projects/*/<session_id>.jsonl`
+  e `<session_id>/subagents/agent-*.jsonl`, onde `<config>` é `$CLAUDE_CONFIG_DIR` ou
+  `~/.claude`). Cada entrada traz `nome` (`main` para o agente principal, o `agentType` do
+  `.meta.json` para os subagentes), `inicio`, `fim` (hora local) e `segundos`; `agentes_seg` é a
+  união dos intervalos, então um minuto em que dois agentes rodaram juntos conta uma vez. Com a
+  transcrição ausente ou ilegível, `agentes` é `null` e `agentes_ausente` diz por quê; o run
+  segue com o mesmo código de saída.
 - **`heartbeat`** em `<run>.estado.json`, gravado com o deslocamento de fuso (ex.: `-03:00`, para quem lê de outro host) e regravado a cada `CEPA_RUN_HEARTBEAT` segundos
   (padrão 60) enquanto o `claude`, o build ou uma espera (reset de cota, sonda de rede)
   estão em andamento, com `item`, `tentativa`, `session_id` e `fase` do que está em voo. O

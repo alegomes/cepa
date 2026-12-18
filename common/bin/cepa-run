@@ -192,7 +192,9 @@ group, `claude` runs in its own session and survives, the supervisor doesn't.
     item, phase and child pid) and leave `<run>.estado.json` as
     `interrompido`.
   - `run_start` says `versao_registro: 2`; `item_start`/`item_end` record the
-    `session_id` given to `claude --session-id`, `item_end` the closed-set `motivo_fim`,
+    `session_id` given to `claude --session-id`, `item_end` the closed-set `motivo_fim`
+    and each agent's time read from the session transcript (`agentes`, `agentes_seg`,
+    or `agentes_ausente` when it is missing; tempos-do-run CS-3),
     the state file a `heartbeat`, and `item_pulado` an item skipped for a reservation
     held elsewhere (see docs/cepa-until.md).
   - `run_start` and the state record the supervisor's **pid and host**. The
@@ -10760,7 +10762,10 @@ def _main(argv=None):
                   "tentativa": round_n, "progresso": progress,
                   "commits": n_commits,
                   "cota_5h": ([readings[0][0], readings[-1][0]]
-                              if readings else None)})
+                              if readings else None),
+                  # CS-3 (tempos-do-run): each agent's time, read from the
+                  # session's transcript; missing = `agentes_ausente`, never a crash.
+                  **_run_times.agent_times(session_id)})
 
         back_now = False
         pair_back = False  # O1: the red return was the previous item's
