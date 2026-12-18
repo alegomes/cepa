@@ -4454,6 +4454,17 @@ items:
       em vez de ficar dentro da pasta temporária do macOS, porque o caminho longo
       quebrava um teste de largura de tela
     commit: f9a74c3fc12e21b3db4d21aa642931cba7fc5129
+- id: run-mantem-mac-acordado
+  title: O `cepa run` deixa o Mac dormir e não avisa que está na bateria
+  why: 'Origem: feedback fb-20261217-3, 2026-12-17. Alocado no bloco A: o build
+    do run levou 13502 s de relógio contra 5088 s contados. (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
