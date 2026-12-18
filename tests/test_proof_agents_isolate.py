@@ -114,10 +114,14 @@ def test_safety_rule_names_command_incident_and_refusal():
               f"`{PREFIX}" in rule, rule[:300])
         check(f"{rel}: a regra cita o incidente fb-20261213",
               "fb-20261213" in rule)
+        # The refusal sentence itself, not the whole rule: the rule says
+        # `skipped` elsewhere too (ui-proof-reviewer, the sh -c clause).
+        m = re.search(r"If `cepa-isolate` refuses.*?NEEDS-HUMAN\.", rule)
+        refusal = m.group(0) if m else ""
         check(f"{rel}: a regra proíbe rodar sem proteção quando o isolador recusa",
-              re.search(r"never (run|re-run) .*without", rule, re.I | re.S)
-              is not None and "skipped" in rule and "NEEDS-HUMAN" in rule,
-              rule[:600])
+              re.search(r"never (run|re-run) .*without", refusal, re.I)
+              is not None and "skipped" in refusal and "127" in refusal
+              and "126" in refusal, refusal or rule[:600])
 
 
 def test_proof_reviewer_commands_are_wrapped():
