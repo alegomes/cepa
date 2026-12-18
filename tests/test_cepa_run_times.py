@@ -173,6 +173,21 @@ def test_bad_target_and_unknown_run_exit_2():
         check("sem alvo sai 2", p.returncode == 2 and "<queue>/<run>" in p.stderr, p.stderr)
 
 
+def test_unreadable_ledger_and_path_escaping_targets_exit_2_without_traceback():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, path = temp_repo(tmp)
+        path.write_bytes(b"\xff\xfe\n")
+        p = times(root, f"{QUEUE}/{RUN}")
+        check("ledger com bytes inválidos sai 2", p.returncode == 2, p.stdout + p.stderr)
+        check("...dizendo could not read, sem traceback",
+              "could not read" in p.stderr and "Traceback" not in p.stderr, p.stderr)
+        for bad in (f"../{RUN}", f"{QUEUE}/..", f"{QUEUE}/../x", "/x", f"{QUEUE}/",
+                    f"{QUEUE}/a/b"):
+            p = times(root, bad)
+            check(f"alvo {bad!r} sai 2", p.returncode == 2
+                  and "<queue>/<run>" in p.stderr, p.stdout + p.stderr)
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

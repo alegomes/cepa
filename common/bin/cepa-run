@@ -3017,11 +3017,12 @@ def cmd_times(argv):
     """`cepa run times <queue>/<run>` (CS-5 of tempos-do-run): where the time of a
     run went, from its ledger. Reads only."""
     a = times_parser().parse_args(argv)
-    if not a.target or "/" not in a.target:
+    queue, _, run_id = (a.target or "").partition("/")
+    if (not queue or not run_id or ".." in queue or ".." in run_id
+            or "/" in run_id):
         print("cepa run times: the target is <queue>/<run> (e.g. "
               "cepa/2026-09-28-2137)", file=sys.stderr)
         return 2
-    queue, run_id = a.target.split("/", 1)
     repo = main_root(Path(a.repo).resolve())
     path = until_dir(repo, queue) / f"{run_id}.jsonl"
     if not path.exists():
@@ -3030,7 +3031,7 @@ def cmd_times(argv):
         return 2
     try:
         events = _run_times.read_events(path)
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print(f"cepa run times: could not read {short_path(path, repo)} ({e})",
               file=sys.stderr)
         return 2
