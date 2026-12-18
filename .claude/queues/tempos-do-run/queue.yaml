@@ -240,16 +240,45 @@ items:
     do primeiro. Com 9 itens no histórico, o painel diz `no estimate yet`. Com prazo
     menor que o previsto, diz que a fila não termina antes do prazo. Hoje não há
     estimativa nenhuma.'
-  status: in_progress
+  status: done
   blocked_by: []
   human_pending: null
-  claimed_by:
-    session_id: f1e6d11f-9a15-499f-b062-103d4ae56b0f
-    pid: 44709
-    hostname: Alexandres-MacBook-Pro.local
-    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-18-0821
-    branch: until/2026-12-18-0821
-    started_at: '2026-12-18T15:58:42+00:00'
+  evidence: 'Commits 07967b93 (estimate in the launch Time panel: pure history_durations/percentile/estimate/estimate_lines/estimate_event
+    in common/bin/_run_times.py, forecast_of + show_time_panel(forecast=) in common/bin/cepa-run,
+    estimativa event documented in docs/cepa-until.md), 89f8fae7 (stale comment),
+    0b3b15b1 (tests closing 21 proof survivors + real fix: an orphan in_progress
+    item was not counted in items left, the batch entry has no status; now read
+    from the plan via read_item; history sort simplified), 3e7dd6ac (tests closing
+    the last 4 survivors), b81c1a9b (gates). Red first: tests/test_cepa_run_estimate.py
+    red at base 68f68301 (no _run_times.estimate). pair-reviewer OK-WITH-NOTES twice
+    (note fixed in 89f8fae7; second pass on 0b3b15b1 no fix needed); completion-auditor
+    COMPLETE (.claude/acceptance/tempos-do-run-CS-7.yaml, audited at 89f8fae7; 0b3b15b1
+    adds the orphan fix + tests, 3e7dd6ac only tests); proof-reviewer PROVEN at
+    3e7dd6ac after UNPROVEN at 89f8fae7 (21 survivors) and 0b3b15b1 (4 survivors)
+    (docs/proof/CS-7-tempos-do-run.yaml; 80 perturbations, 3 equivalent). Quick:
+    tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_time_panel test_cepa_run_times_compare
+    test_cepa_run_times test_cepa_until_final_report test_env_names_in_english test_pt_names_to_english
+    test_cepa_until_screen_english green. Left out: 30-item cut proven only by unit
+    test; read_item failure path covered by reading only; items left counts deferred
+    items and under --all only the item''s queue (estimate tends high). tests/test_cepa_run_estimate.py
+    takes ~62s+. Code is on the run branch until/2026-12-18-0821.'
+  head_commit: b81c1a9b8d683cfbf735c8edcb24f7704f0712ef
+  decisions:
+  - texto: A faixa do item usa percentil com interpolação linear entre os dois vizinhos;
+      o histórico são os 30 itens entregues mais recentes do repo pelo horário de
+      fim, incluindo os já fechados deste run
+    commit: 07967b9376e3b3002695acdcead17ba667903d4f
+  - texto: Itens que faltam = itens pendentes da fila na largada (já inclui o item
+      que começa), mais 1 se o item veio de uma reserva órfã; com --all conta só
+      a fila do item
+    commit: 07967b9376e3b3002695acdcead17ba667903d4f
+  - texto: Na largada do primeiro item, sem nada fechado, agora sai um painel Time
+      só com a linha de estimativa (antes não saía painel)
+    commit: 07967b9376e3b3002695acdcead17ba667903d4f
+  - texto: O registro ganha um evento estimativa por largada (inclusive em nova
+      tentativa), com faixa do item, fim previsto do run, média, prazo e se perde
+      o prazo
+    commit: 07967b9376e3b3002695acdcead17ba667903d4f
 - id: CS-8
   title: A comparação entre runs mostra os sinais de qualidade ao lado do tempo
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -260,6 +289,13 @@ items:
     novas tentativas e travados, conta 1 conserto posterior no primeiro e 0 no segundo,
     e mostra há quantos dias cada run terminou. Um `fix` feito dentro do próprio
     run não conta. Hoje o subcomando não existe.'
-  status: pending
+  status: in_progress
   blocked_by: []
   human_pending: null
+  claimed_by:
+    session_id: 8f4d7c3f-84ba-46d0-b194-574e1d8af7ba
+    pid: 36873
+    hostname: Alexandres-MacBook-Pro.local
+    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-18-0821
+    branch: until/2026-12-18-0821
+    started_at: '2026-12-18T17:41:45+00:00'
