@@ -9,6 +9,7 @@ Run with `python3 tests/test_cepa_run_time_panel.py`.
 import re
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common" / "bin"))
 from test_cepa_until import (  # noqa: E402
     FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until)
 from test_cepa_until_run_branch import WORKS, plan_of  # noqa: E402
+import _run_times  # noqa: E402
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -67,6 +69,24 @@ def test_the_arithmetic_adds_attempts_ends_at_the_build_and_counts_a_shared_buil
           open_run[-1][1] == "23:50 → 18/12 00:09 (19m) not finished", open_run[-1][1])
 
 
+
+def test_a_new_attempt_without_a_build_ends_at_its_session_not_at_the_old_build():
+    import _run_times as t
+    events = [
+        ev("run_start", "2026-12-18T10:00:00"),
+        ev("item_start", "2026-12-18T10:01:00", id="a1", tentativa=1),
+        ev("item_end", "2026-12-18T10:05:00", id="a1", segundos=240, tentativa=1),
+        ev("verify", "2026-12-18T10:08:00", id="a1", verde=False, segundos=180),
+        ev("item_start", "2026-12-18T10:09:00", id="a1", tentativa=2),
+        ev("item_end", "2026-12-18T10:20:00", id="a1", segundos=660, tentativa=2,
+           status="blocked"),
+        ev("run_end", "2026-12-18T10:21:00"),
+    ]
+    a1 = t.measure(events)[0][0]
+    check("a segunda tentativa travou sem build: o fim é o fim da sessão dela",
+          a1["end"].isoformat() == "2026-12-18T10:20:00", str(a1))
+    check("...e o build da primeira tentativa continua somado", a1["build"] == 180, str(a1))
+
 def test_durations_are_human():
     import _run_times as t
     got = [t.human_duration(s) for s in (45, 720, 12480, None)]
@@ -107,6 +127,27 @@ def test_the_final_screen_has_a_time_panel_of_three_lines_after_items():
         span = re.compile(r"^\S+\s+\d\d:\d\d → \d\d:\d\d \(\d+[smh]\d*\)\s+work \S+\s+build \S+")
         check("cada linha traz início → fim (duração), work e build",
               all(span.match(l) for l in panel), str(panel))
+        ev = ledger_of(root)
+        a1_builds = [e for e in ev if e["evento"] == "verify"
+                     and "a1" in (e.get("id"), e.get("par"))]
+        check("o a1 teve um build vermelho", any(e.get("verde") is False for e in a1_builds),
+              str(a1_builds))
+        a1_row = next(l for l in panel if l.split()[0] == "a1")
+        last_build = datetime.fromisoformat(a1_builds[-1]["quando"]).strftime("%H:%M")
+        check("o fim do a1 é o fim do último build dele",
+              a1_row.split()[3] == last_build, f"{a1_row} vs {last_build}")
+        work = sum(e["segundos"] for e in ev if e["evento"] == "item_end" and e["id"] == "a1")
+        check("o trabalho do a1 soma as duas tentativas",
+              f"work {_run_times.human_duration(work)}" in a1_row, f"{a1_row} vs {work}s")
+        rows, _ = _run_times.measure(ev)
+        a1 = next(r for r in rows if r["name"] == "a1")
+        check("a conta soma os segundos das duas sessões", a1["work"] == work, str(a1))
+        check("a conta soma os builds do a1",
+              a1["build"] == sum(e.get("segundos") or 0 for e in a1_builds), str(a1))
+        run_row = panel[-1].split()
+        hm = lambda k: datetime.fromisoformat(next(e for e in ev if e["evento"] == k)["quando"]).strftime("%H:%M")
+        check("a última linha traz início e fim do run",
+              run_row[1] == hm("run_start") and run_row[3] == hm("run_end"), str(run_row))
         check("cabe em 100 colunas", all(len(l) <= 100 for l in end.splitlines()), end[-800:])
         check("o run termina bem", p.returncode == 0, out[-800:])
 

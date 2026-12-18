@@ -87,6 +87,10 @@ def measure(events):
                 items[key] = {"name": f"{fila}/{ident}" if fila else str(ident),
                               "start": at, "end": None, "work": 0, "build": None,
                               "shared": False}
+            else:
+                # A new attempt: until it has a build of its own, its end is the
+                # end of its session, never the build of the previous attempt.
+                items[key]["_built"] = False
         elif kind == "item_end":
             row = row_of(ev.get("id"))
             secs = _secs(ev)
