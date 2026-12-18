@@ -15,8 +15,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common" / "bin"))
 from test_cepa_until import (  # noqa: E402
-    FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until)
+    FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until,
+    _until_module)
 from test_cepa_until_run_branch import WORKS, plan_of  # noqa: E402
+import test_cepa_until_dead_supervisor as dead  # noqa: E402
 import _run_times  # noqa: E402
 
 # The tail of a real `tests/run-all.sh` summary (tests/run-all.sh, "mais lentos:").
@@ -96,6 +98,55 @@ def test_the_block_of_an_earlier_build_never_goes_to_a_later_one():
                   str(builds[0]))
             check("a repetição, sem bloco, não herda o do build anterior",
                   "mais_lentos" not in builds[1], str(builds[1]))
+
+
+def test_the_closing_build_of_a_dead_run_also_records_the_slowest_files():
+    # `cepa run close-dead` runs the full build in its own command and writes its
+    # own `verify` event (`fechamento`): it must carry the block too.
+    with tempfile.TemporaryDirectory() as tmp:
+        summary = Path(tmp) / "summary.txt"
+        summary.write_text(SUMMARY, encoding="utf-8")
+        saved = dead.VERIFY
+        dead.VERIFY = f"cat {summary}"
+        try:
+            root, start = dead.night_that_died(tmp)
+        finally:
+            dead.VERIFY = saved
+        p = dead.closes(root, dead.run_of(start), "--yes")
+        check("o close-dead sai 0 com o build verde", p.returncode == 0,
+              p.stdout + p.stderr)
+        closing = [e for e in ledger_of(root)
+                   if e.get("evento") == "verify" and e.get("fechamento")]
+        check("um build de fechamento no registro", len(closing) == 1, str(closing))
+        check("...com os arquivos mais lentos e os segundos",
+              bool(closing) and closing[0].get("mais_lentos") == _run_times.slowest_tests(SUMMARY),
+              str(closing))
+
+
+def test_the_slowest_files_go_to_one_event_and_a_build_that_never_ran_reports_none():
+    run = _until_module()
+    run._LAST_BUILD["mais_lentos"] = [{"arquivo": "tests/a.py", "segundos": 5}]
+    first = run.take_slowest({"evento": "verify", "segundos": 5})
+    second = run.take_slowest({"evento": "verify", "segundos": 5})
+    check("o primeiro evento do build leva os arquivos",
+          first.get("mais_lentos") == [{"arquivo": "tests/a.py", "segundos": 5}], str(first))
+    check("um segundo evento não leva os mesmos arquivos de novo",
+          "mais_lentos" not in second, str(second))
+    run._LAST_BUILD["mais_lentos"] = [{"arquivo": "tests/a.py", "segundos": 5}]
+    nobuild = run.take_slowest({"evento": "verify", "verde": True, "par": "a2"})
+    check("um evento sem `segundos` (não rodou build) não leva arquivos",
+          "mais_lentos" not in nobuild, str(nobuild))
+    with tempfile.TemporaryDirectory() as tmp:
+        # A build left its files unclaimed; then a pair check cannot even open its
+        # worktree (not a git repo): its event must not report the old files.
+        run._LAST_BUILD["mais_lentos"] = [{"arquivo": "tests/old.py", "segundos": 9}]
+        green, sec, reason = run.verify_at(tmp, "deadbeef", "true", 60,
+                                           str(Path(tmp) / "x.log"))
+        ev = run.take_slowest({"evento": "verify", "segundos": int(sec)})
+        check("o build que nem abriu a árvore não rodou", green is False
+              and run.NO_WORKTREE in (reason or ""), str((green, reason)))
+        check("...e não herda os arquivos do build anterior",
+              "mais_lentos" not in ev, str(ev))
 
 
 if __name__ == "__main__":
