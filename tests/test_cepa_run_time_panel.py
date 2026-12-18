@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""CS-1 of docs/spec/tempos-do-run.md: the final screen of `cepa run` has a `Time`
+"""CS-1 and CS-2 of docs/spec/tempos-do-run.md: the final screen of `cepa run` has a `Time`
 panel, right after `Items`, with start, end, duration, work and build of each item
-and the whole run on the last line. The arithmetic lives in common/bin/_run_times.py.
+and the whole run on the last line (CS-1); the launch of each item shows the same
+panel with the real times of the items already closed (CS-2). The arithmetic lives in common/bin/_run_times.py.
 
 Run with `python3 tests/test_cepa_run_time_panel.py`.
 """
@@ -180,6 +181,69 @@ def test_the_final_screen_has_a_time_panel_of_three_lines_after_items():
         check("cabe em 100 colunas", all(len(l) <= 100 for l in end.splitlines()), end[-800:])
         check("o run termina bem", p.returncode == 0, out[-800:])
 
+
+
+def test_the_launch_panel_lists_only_closed_items_and_never_the_one_starting():
+    import _run_times as t
+    events = [
+        ev("run_start", "2026-12-18T10:00:00"),
+        ev("item_start", "2026-12-18T10:01:00", id="a1", tentativa=1),
+        ev("item_end", "2026-12-18T10:05:00", id="a1", segundos=240, tentativa=1),
+        ev("verify", "2026-12-18T10:08:00", id="a1", verde=False, segundos=180),
+    ]
+    check("nada fechado ainda: painel vazio",
+          t.launch_rows(events[:1], "a1") == [], str(t.launch_rows(events[:1], "a1")))
+    check("a nova tentativa do a1 não aparece: ele não fechou",
+          t.launch_rows(events, "a1") == [], str(t.launch_rows(events, "a1")))
+    rows = t.launch_rows(events, "a2")
+    check("na largada do a2: só a linha do a1, sem a linha do run",
+          [r[0] for r in rows] == ["a1"], str(rows))
+    check("...no mesmo formato do painel final",
+          rows == t.time_rows(events)[:1], str(rows))
+
+
+def test_the_launch_of_the_second_item_shows_the_time_of_the_first():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("a2")])
+        binv = fake_claude(tmp, WORKS)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--verify", "true", "--no-analysis"],
+                         extra_env={"COLUMNS": "100"})
+        out = ANSI.sub("", p.stdout + p.stderr)
+        during = out[:out.find("ended at")]
+        lines = during.splitlines()
+        launch = [i for i, l in enumerate(lines) if re.match(r"^\[\d\d:\d\d\] a[12] ", l)]
+        check("duas largadas na saída", len(launch) == 2, during[-2000:])
+        if len(launch) != 2:
+            return
+        first_block = "\n".join(lines[launch[0]:launch[1]])
+        check("a largada do primeiro item não tem painel Time (nada fechou)",
+              "── Time" not in first_block, first_block)
+        second = lines[launch[1]:]
+        check("a largada do segundo item traz o painel Time",
+              any(l.startswith("── Time") for l in second[:3]), "\n".join(second[:8]))
+        at = next((i for i, l in enumerate(second) if l.startswith("── Time")), None)
+        panel = []
+        row_re = re.compile(r"^\S+\s+(\d\d/\d\d )?\d\d:\d\d → ")
+        for l in second[at + 1:] if at is not None else []:
+            if not row_re.match(l.strip()):
+                break
+            panel.append(l.strip())
+        check("o painel da largada tem só a linha do a1", [l.split()[0] for l in panel] == ["a1"],
+              str(panel))
+        ev_ = ledger_of(root)
+        hm = lambda e: datetime.fromisoformat(e["quando"]).strftime("%H:%M")
+        start = next(e for e in ev_ if e["evento"] == "item_start" and e["id"] == "a1")
+        build = [e for e in ev_ if e["evento"] == "verify" and "a1" in (e.get("id"), e.get("par"))]
+        row = panel[0].split() if panel else []
+        check("início do a1 = a largada dele", row[1:2] == [hm(start)], f"{row} vs {hm(start)}")
+        check("fim do a1 = o fim do build dele", bool(build) and row[3:4] == [hm(build[-1])],
+              f"{row} vs {build}")
+        dur = (datetime.fromisoformat(build[-1]["quando"])
+               - datetime.fromisoformat(start["quando"])).total_seconds() if build else None
+        check("a duração é a do a1",
+              f"({_run_times.human_duration(dur)})" in (panel[0] if panel else ""), str(panel))
+        check("o run termina bem", p.returncode == 0, out[-800:])
 
 
 # The fake `claude` appends to the run ledger an event the Time arithmetic cannot

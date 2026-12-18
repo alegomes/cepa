@@ -6650,6 +6650,34 @@ def wrap_row(segments, room):
     return rows
 
 
+def show_time_panel(ledger, log_event, launching=None):
+    """The `Time` panel (CS-1/CS-2 of tempos-do-run), read back from the ledger.
+    With `launching` it is the panel of an item's launch (`launch_rows`: closed
+    items only); without it, the final screen's, with the run on the last line.
+    A failure to measure only skips the panel and leaves an `aviso` in the
+    ledger: it never changes the run's course nor its exit code."""
+    try:
+        events = _run_times.read_events(ledger)
+        if launching is None:
+            trows = _run_times.time_rows(events)
+            if len(trows) <= 1:
+                return
+        else:
+            trows = _run_times.launch_rows(events, launching)
+            if not trows:
+                return
+        tw = [max(len(r[k]) for r in trows) for k in range(3)]
+        report_panel("Time", [
+            [("negrito" if SCREEN.enabled else None, f"{n:<{tw[0]}}"),
+             (None, f"  {sp:<{tw[1]}}   {wk:<{tw[2]}}   {bd}")]
+            for n, sp, wk, bd in trows])
+    except Exception as exc:  # noqa: BLE001  (measuring must never break the run)
+        try:
+            log_event({"evento": "aviso", "texto": f"Time panel skipped: {exc}"})
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def report_panel(title, rows, out=print, wrap=False):
     """One panel of the final report; `rows` is a list of rows (see `fit_row`).
     `wrap` wraps each row to the width (`wrap_row`) instead of cutting it."""
@@ -10618,6 +10646,10 @@ def _main(argv=None):
             print(f"[{datetime.now().strftime('%H:%M')}] {label(key)} — {item.get('title')} "
                   f"({human(datetime.now() - now) + ' elapsed' if remaining is None else human(remaining) + ' left'}"
                   + (f", attempt {round_n}/{a.attempts_per_item}" if round_n > 1 else "") + ")")
+        # CS-2 (tempos-do-run): the real times of the items already closed, in
+        # the same `Time` panel as the final screen. Read before this attempt's
+        # `item_start` is logged; nothing closed yet (the first item) = no panel.
+        show_time_panel(ledger, log_event, launching=label(key))
         before = head_of(tree)
         first.setdefault(key, (before, len(delivered)))
         # CS-11: the item's `decisions` before the round, so the summary lists
@@ -11579,19 +11611,7 @@ def _main(argv=None):
     # ── panel 2.1: the time of each item and of the run (CS-1) ───────────
     # Read back from the ledger (`run_end` is already in it). A failure to
     # measure only skips the panel: it never changes the run's exit code.
-    try:
-        trows = _run_times.time_rows(_run_times.read_events(ledger))
-        if len(trows) > 1:
-            tw = [max(len(r[k]) for r in trows) for k in range(3)]
-            report_panel("Time", [
-                [("negrito" if SCREEN.enabled else None, f"{n:<{tw[0]}}"),
-                 (None, f"  {sp:<{tw[1]}}   {wk:<{tw[2]}}   {bd}")]
-                for n, sp, wk, bd in trows])
-    except Exception as exc:  # noqa: BLE001  (measuring must never break the run)
-        try:
-            log_event({"evento": "aviso", "texto": f"Time panel skipped: {exc}"})
-        except Exception:  # noqa: BLE001
-            pass
+    show_time_panel(ledger, log_event)
 
     # ── panel 2a: what is left of the block (--block) ────────────────────
     # One panel per block named (`--block A,B`, CS-4), in queue order.

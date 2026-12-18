@@ -177,3 +177,11 @@ def time_rows(events):
     out.append(("run", span, f"work {human_duration(run['work'])}",
                 f"build {human_duration(run['build'])}"))
     return out
+
+
+def launch_rows(events, launching=None):
+    """The `Time` panel at an item's launch (CS-2): the rows of `time_rows` for the
+    items the run already closed, in the same format, without the run line (the
+    run is still going) and without `launching`, the item starting now (a new
+    attempt of an item is not closed). Empty when nothing closed yet."""
+    return [r for r in time_rows(events)[:-1] if r[0] != launching]
