@@ -298,6 +298,48 @@ def test_a_fix_over_several_lines_counts_a_run_line_that_is_not_the_first():
               fixes_of(root) == {"q/r": 1}, str(fixes_of(root)))
 
 
+def test_a_fix_over_lines_of_two_run_commits_counts_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "checkout", "-q", "-b", "until/r")
+        commit(root, "r: first", "a.txt", "one\n")
+        commit(root, "r: second", "a.txt", "one\ntwo\n")
+        git(root, "checkout", "-q", "main")
+        git(root, "merge", "-q", "--no-ff", "--no-edit", "until/r")
+        commit(root, "fix: both", "a.txt", "ONE\nTWO\n")
+        write_ledger(root, "r", ledger_of(base, "until/r", 2))
+        check("um fix sobre linhas de dois commits do run conta 1, não 2",
+              fixes_of(root) == {"q/r": 1}, str(fixes_of(root)))
+
+
+def test_a_fix_that_also_adds_a_new_file_still_counts():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "checkout", "-q", "-b", "until/r")
+        commit(root, "r: add a", "a.txt", "one\n")
+        git(root, "checkout", "-q", "main")
+        git(root, "merge", "-q", "--no-ff", "--no-edit", "until/r")
+        (root / "new.txt").write_text("brand new\n", encoding="utf-8")
+        git(root, "add", "new.txt")
+        commit(root, "fix: one, plus a new file", "a.txt", "ONE\n")
+        write_ledger(root, "r", ledger_of(base, "until/r", 2))
+        check("fix que também cria arquivo novo: conta 1 e não quebra",
+              fixes_of(root) == {"q/r": 1}, str(fixes_of(root)))
+
+
+def test_a_run_without_commits_has_zero_later_fixes():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        commit(root, "before", "a.txt", "one\n")
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "branch", "until/r")
+        commit(root, "fix: one", "a.txt", "ONE\n")
+        write_ledger(root, "r", ledger_of(base, "until/r", 2))
+        check("run ligado ao git mas sem commits: 0, não —",
+              fixes_of(root) == {"q/r": 0}, str(fixes_of(root)))
+
 def test_the_age_and_the_counts_are_worded_per_run():
     with tempfile.TemporaryDirectory() as tmp:
         root = plain_repo(tmp)
@@ -308,6 +350,8 @@ def test_the_age_and_the_counts_are_worded_per_run():
             dict(quando=stamp(0, 0), evento="verify", id="i", verde=False),
             dict(quando=stamp(0, 0), evento="item_start", id="i", fila="q",
                  tentativa=2),
+            dict(quando=stamp(0, 0), evento="item_start", id="j", fila="q"),
+            dict(quando=stamp(0, 0), evento="item_end", id="j", status="blocked"),
             dict(quando=stamp(0, 0), evento="run_end")])
         write_ledger(root, "b-yday", [
             dict(quando=stamp(1, 9), evento="run_start"),
@@ -325,6 +369,8 @@ def test_the_age_and_the_counts_are_worded_per_run():
                          ("a-today", "b-yday", "c-span", "d-open", "e-nodate"))
         check("2 builds vermelhos e 1 nova tentativa, cada um no seu lugar",
               "red builds 2" in a and "new attempts 1" in a, a)
+        check("1 travado, número próprio (nem o dos vermelhos nem o das tentativas)",
+              "stuck 1" in a, a)
         check("terminou hoje: ended today", "ended today" in a, a)
         check("ontem: ended 1 day ago", "ended 1 day ago" in b, b)
         check("começou há 6 dias, terminou há 4: conta do fim",
