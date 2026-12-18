@@ -252,6 +252,8 @@ def test_launcher_without_sandbox_exec():
         r = run_no_sandbox(bindir, marker, via_launcher=True)
         check("launcher, sandbox-exec missing: exit 127", r.returncode == 127,
               f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+        check("launcher, sandbox-exec missing: stderr gives the reason",
+              "sandbox-exec not found" in r.stderr and "unprotected" in r.stderr, f"err={r.stderr!r}")
         check("launcher, sandbox-exec missing: the command did NOT run", not marker.exists())
 
 
