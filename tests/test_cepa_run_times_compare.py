@@ -210,6 +210,52 @@ def test_no_ledger_and_unreadable_ledger():
               and "q/ok-run" in p.stdout, p.stdout + p.stderr)
 
 
+def _rt():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "rt", str(Path(CEPA_UNTIL).parent / "_run_times.py"))
+    rt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rt)
+    return rt
+
+
+def test_delivered_counts_the_last_attempt_and_the_last_build():
+    rt = _rt()
+    st = lambda i: {"evento": "item_start", "id": i, "fila": "q"}  # noqa: E731
+    end = lambda i, s: {"evento": "item_end", "id": i, "status": s}  # noqa: E731
+    ver = lambda i, v, par=None: {"evento": "verify", "id": i, "verde": v,  # noqa: E731
+                                  **({"par": par} if par else {})}
+    check("done sem build conta como entregue",
+          rt.delivered_items([st("A"), end("A", "done")]) == 1)
+    check("build vermelho e depois verde: vale o último",
+          rt.delivered_items([st("A"), end("A", "done"), ver("A", False),
+                              st("A"), end("A", "done"), ver("A", True)]) == 1)
+    check("build verde e depois vermelho: não entregue",
+          rt.delivered_items([st("A"), end("A", "done"), ver("A", True),
+                              ver("A", False)]) == 0)
+    check("done e depois failed na última tentativa: não entregue",
+          rt.delivered_items([st("A"), end("A", "done"), st("A"),
+                              end("A", "failed")]) == 0)
+    check("build de par verde entrega os dois",
+          rt.delivered_items([st("A"), end("A", "done"), st("B"), end("B", "done"),
+                              ver("B", True, par="A")]) == 2)
+    check("build de par vermelho derruba os dois",
+          rt.delivered_items([st("A"), end("A", "done"), st("B"), end("B", "done"),
+                              ver("B", False, par="A")]) == 0)
+
+
+def test_order_mixes_stamps_with_and_without_offset():
+    rt = _rt()
+    naive = [{"evento": "run_start", "quando": "2026-12-10T10:00:00"}]
+    aware = [{"evento": "run_start", "quando": "2026-12-11T10:00:00+00:00"}]
+    try:
+        out = rt.compare([("q/b", aware), ("q/a", naive)])
+        check("um horário com fuso não derruba a ordenação",
+              [r["target"] for r in out["runs"]] == ["q/a", "q/b"], str(out["runs"]))
+    except TypeError as e:
+        check("um horário com fuso não derruba a ordenação", False, repr(e))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

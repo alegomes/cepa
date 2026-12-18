@@ -3075,7 +3075,8 @@ def times_compare(a, repo):
     print("\nwhere the time went, summed over the finished runs (largest first):")
     for st in data["stages"]:
         pct = "" if st.get("percent") is None else f"  {st['percent']}%"
-        print(f"  {st['stage']:<22} {st['seconds']:>8g} s  "
+        secs = f"{st['seconds']:.1f}".rstrip("0").rstrip(".")  # never 1.2e+06
+        print(f"  {st['stage']:<22} {secs:>8} s  "
               f"{hd(st['seconds']):>6}{pct}  x{st['count']}")
     return 0
 

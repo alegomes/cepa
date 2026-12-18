@@ -494,6 +494,9 @@ def run_order_key(events, name):
     at = next((_when(e) for e in events if e.get("evento") == "run_start"
                and _when(e) is not None), None)
     at = at or next((t for t in map(_when, events) if t is not None), None)
+    if at is not None and at.tzinfo is not None:
+        # a stamp with an offset compares as local wall time, like the naive ones
+        at = at.astimezone().replace(tzinfo=None)
     return (at is not None, at or datetime.min, name)
 
 
