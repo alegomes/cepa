@@ -3,8 +3,8 @@
 comparison of runs (`cepa run times`) shows next to the time.
 
 A later fix of run R is a commit, outside R, whose subject starts with `fix`
-(the word, any case: `fix:`, `fix(x):`, `Fix the ...`; not `fixture`, `fixup!`
-or `fixes`), that changes or deletes a line whose last author, just before the
+(the word, any case: `fix:`, `fix!:`, `fix(x):`, `fix-up`, `Fix the ...`; not
+`fixture`, `fixup!` or `fixes`), that changes or deletes a line whose last author, just before the
 fix, is a commit of R. A fix that only adds lines does not count, nor a commit
 without `fix`. It is a hint, not blame: git names the last one to touch the
 line, so a run that only renamed code can take the count.
@@ -21,7 +21,7 @@ as 0). Reads git only; writes nothing.
 import re
 import subprocess
 
-FIX = re.compile(r"fix(?![\w!-])", re.I)
+FIX = re.compile(r"fix(?!\w)", re.I)
 SHA = re.compile(r"^([0-9a-f]{40}) \d+ \d+")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? ")
 
@@ -79,7 +79,8 @@ def _old_ranges(repo, sha):
     for line in out.splitlines() if code == 0 else []:
         if line.startswith("--- "):
             path = line[6:] if line.startswith("--- a/") else None
-        elif line.startswith("@@") and path:
+        elif line.startswith("@@"):
+            # a new file's hunk (`--- /dev/null`, no path) is `-0,0`: never kept
             m = HUNK.match(line)
             if m:
                 start, count = int(m.group(1)), int(m.group(2) or 1)

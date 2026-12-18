@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -196,6 +197,143 @@ def test_a_run_git_cannot_link_shows_the_fixes_as_missing():
               str(rows["q/r0"]))
 
 
+def plain_repo(tmp):
+    root = Path(tmp) / "repo"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(root)], check=True)
+    git(root, "config", "user.email", "t@t")
+    git(root, "config", "user.name", "t")
+    (root / ".gitignore").write_text(".claude/\n", encoding="utf-8")
+    git(root, "add", ".gitignore")
+    git(root, "commit", "-q", "-m", "init")
+    return root
+
+
+def ledger_of(base, branch, days, end_days=None):
+    end_days = days if end_days is None else end_days
+    return [dict(quando=stamp(days, 9), evento="run_start", base=base, branch=branch),
+            dict(quando=stamp(end_days, 10), evento="run_end", entregues=0)]
+
+
+def fixes_of(root):
+    p = run_times(root, "--json")
+    check("--json sai 0", p.returncode == 0, p.stdout + p.stderr)
+    return {r["target"]: r["later_fixes"] for r in json.loads(p.stdout)["runs"]}
+
+
+def test_a_landing_tag_on_the_merge_links_only_the_run_side():
+    """The tag of a `--no-ff` landing is the merge: the run is its second parent,
+    so a commit made on main during the run is not the run's."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "checkout", "-q", "-b", "until/r")
+        commit(root, "r: add a", "a.txt", "one\n")
+        git(root, "checkout", "-q", "main")
+        commit(root, "other work on main", "c.txt", "main line\n")
+        git(root, "merge", "-q", "--no-ff", "--no-edit", "until/r")
+        git(root, "tag", "landed/q/r", "HEAD")
+        git(root, "branch", "-q", "-D", "until/r")
+        commit(root, "fix: main line", "c.txt", "MAIN LINE\n")
+        write_ledger(root, "r", ledger_of(base, "until/r", 2))
+        check("um fix numa linha que o main escreveu durante o run não conta",
+              fixes_of(root) == {"q/r": 0}, str(fixes_of(root)))
+
+
+def test_a_landing_tag_on_a_plain_commit_is_the_tip_itself():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "checkout", "-q", "-b", "until/r")
+        commit(root, "r: add a", "a.txt", "one\n")
+        git(root, "checkout", "-q", "main")
+        git(root, "merge", "-q", "--ff-only", "until/r")
+        git(root, "tag", "landed/q/r", "HEAD")
+        git(root, "branch", "-q", "-D", "until/r")
+        commit(root, "fix: one", "a.txt", "ONE\n")
+        write_ledger(root, "r", ledger_of(base, "until/r", 2))
+        check("tag num commit comum (pouso fast-forward): o próprio commit é a ponta",
+              fixes_of(root) == {"q/r": 1}, str(fixes_of(root)))
+
+
+def test_a_merge_subject_naming_the_destination_links_the_run():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "checkout", "-q", "-b", "until/r")
+        commit(root, "r: add a", "a.txt", "one\n")
+        git(root, "checkout", "-q", "main")
+        commit(root, "other work on main", "c.txt", "x\n")
+        git(root, "merge", "-q", "--no-ff", "-m", "Merge branch 'until/r' into trunk",
+            "until/r")
+        git(root, "branch", "-q", "-D", "until/r")
+        commit(root, "fix: one", "a.txt", "ONE\n")
+        write_ledger(root, "r", ledger_of(base, "until/r", 2))
+        check("merge `Merge branch '<branch>' into <destino>` também liga o run",
+              fixes_of(root) == {"q/r": 1}, str(fixes_of(root)))
+
+
+def test_a_base_git_does_not_know_shows_missing():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        git(root, "checkout", "-q", "-b", "until/r")
+        commit(root, "r: add a", "a.txt", "one\n")
+        git(root, "checkout", "-q", "main")
+        write_ledger(root, "r", ledger_of("0" * 40, "until/r", 2))
+        check("base desconhecida do git: — (null), nunca 0",
+              fixes_of(root) == {"q/r": None}, str(fixes_of(root)))
+
+
+def test_a_fix_over_several_lines_counts_a_run_line_that_is_not_the_first():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        commit(root, "before the run", "d.txt", "old\n")
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "checkout", "-q", "-b", "until/r")
+        commit(root, "r: second line", "d.txt", "old\nnew\n")
+        git(root, "checkout", "-q", "main")
+        git(root, "merge", "-q", "--no-ff", "--no-edit", "until/r")
+        commit(root, "fix: both lines", "d.txt", "OLD\nNEW\n")
+        write_ledger(root, "r", ledger_of(base, "until/r", 2))
+        check("o fix muda 2 linhas e só a segunda é do run: conta 1",
+              fixes_of(root) == {"q/r": 1}, str(fixes_of(root)))
+
+
+def test_the_age_and_the_counts_are_worded_per_run():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = plain_repo(tmp)
+        write_ledger(root, "a-today", [
+            dict(quando=stamp(0, 0), evento="run_start"),
+            dict(quando=stamp(0, 0), evento="item_start", id="i", fila="q"),
+            dict(quando=stamp(0, 0), evento="verify", id="i", verde=False),
+            dict(quando=stamp(0, 0), evento="verify", id="i", verde=False),
+            dict(quando=stamp(0, 0), evento="item_start", id="i", fila="q",
+                 tentativa=2),
+            dict(quando=stamp(0, 0), evento="run_end")])
+        write_ledger(root, "b-yday", [
+            dict(quando=stamp(1, 9), evento="run_start"),
+            dict(quando=stamp(1, 10), evento="run_end")])
+        write_ledger(root, "c-span", [
+            dict(quando=stamp(6, 9), evento="run_start"),
+            dict(quando=stamp(4, 10), evento="run_end")])
+        write_ledger(root, "d-open", [
+            dict(quando=stamp(3, 9), evento="run_start"),
+            dict(quando=stamp(3, 10), evento="item_start", id="i", fila="q")])
+        write_ledger(root, "e-nodate", [dict(evento="run_start"),
+                                        dict(evento="run_end")])
+        out = run_times(root).stdout
+        a, b, c, d, e = (block_of(out, f"q/{n}") for n in
+                         ("a-today", "b-yday", "c-span", "d-open", "e-nodate"))
+        check("2 builds vermelhos e 1 nova tentativa, cada um no seu lugar",
+              "red builds 2" in a and "new attempts 1" in a, a)
+        check("terminou hoje: ended today", "ended today" in a, a)
+        check("ontem: ended 1 day ago", "ended 1 day ago" in b, b)
+        check("começou há 6 dias, terminou há 4: conta do fim",
+              "ended 4 days ago" in c, c)
+        check("não terminado: last event 3 days ago",
+              "last event 3 days ago" in d, d)
+        check("sem horário nenhum (fica not finished): last event —",
+              "last event —" in e, e)
+
 def test_signals_from_events():
     ev = [
         {"evento": "item_start", "id": "a", "fila": "q", "tentativa": 1},
@@ -211,15 +349,30 @@ def test_signals_from_events():
         {"evento": "verify", "id": "b", "par": "c", "verde": False},
         {"evento": "verify", "id": "b", "verde": True},
     ]
+    ev += [
+        {"evento": "verify", "id": "b"},
+        {"evento": "item_start", "id": "d", "fila": "q1"},
+        {"evento": "item_end", "id": "d", "status": "blocked"},
+        {"evento": "item_start", "id": "d", "fila": "q2"},
+        {"evento": "item_end", "id": "d", "status": "done"},
+        {"evento": "item_start", "id": "e", "fila": "q"},
+        {"evento": "esgotado", "id": "e"},
+        {"evento": "item_start", "id": "f", "fila": "q"},
+        {"evento": "item_end", "id": "f", "status": "pending"},
+        {"evento": "item_start", "id": "g", "fila": "q"},
+        {"evento": "item_end", "id": "g", "status": "failed"},
+    ]
     s = _run_times.quality(ev)
     check("2 builds vermelhos (um por evento verify)", s["red_builds"] == 2, str(s))
     check("2 novas tentativas (b na 2ª, c na 3ª)", s["new_attempts"] == 2, str(s))
-    check("travados: a (volta vermelha) e c (esgotado); b fechou done",
-          s["stuck"] == 2, str(s))
+    check("travados: a (volta vermelha), c (esgotado) e d da fila q1; b fechou "
+          "done, d de q2 é outro item, e (esgotado sem bloqueado), f e g não",
+          s["stuck"] == 3, str(s))
 
 
 def test_fix_subjects():
-    yes = ["fix: x", "Fix the typo", "fix(cepa-run): y", "FIX x", "fix"]
+    yes = ["fix: x", "Fix the typo", "fix(cepa-run): y", "FIX x", "fix",
+           "fix!: breaking", "fix-up the panel"]
     no = ["fixture: x", "fixup! x", "prefix: fix x", "tests: fix x", "fixes x"]
     check("assuntos que contam como fix",
           all(_run_fixes.is_fix(s) for s in yes), str(yes))
@@ -233,6 +386,18 @@ def test_days_ago():
     check("ontem à noite: 1",
           _run_times.days_ago("2026-12-17T23:00:00", now) == 1)
     check("sem horário: None", _run_times.days_ago(None, now) is None)
+    tz = os.environ.get("TZ")
+    os.environ["TZ"] = "America/Sao_Paulo"
+    time.tzset()
+    try:
+        check("carimbo com fuso vira hora local antes da conta",
+              _run_times.days_ago("2026-12-18T01:00:00+00:00", now) == 1)
+    finally:
+        if tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = tz
+        time.tzset()
 
 
 if __name__ == "__main__":
