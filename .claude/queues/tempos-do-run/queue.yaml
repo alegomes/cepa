@@ -24,9 +24,35 @@ items:
     tentativa, termina com um painel `Time` de três linhas; o fim de cada item é
     o fim do último build dele, as duas tentativas somam na mesma linha, e a última
     linha traz início, fim e duração do run. Hoje o painel não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 1254a41f (Time panel in common/bin/cepa-run after Items + pure
+    module common/bin/_run_times.py), 7e130982 (review fix: a new attempt resets
+    end-of-item; e2e asserts end = last build and summed work against the ledger),
+    077be6c8 (tests: shared/par build, duration limits, failure to measure skips
+    the panel with exit 0 + aviso event), b49cad84 (gates). pair-reviewer APPROVE;
+    completion-auditor COMPLETE (.claude/acceptance/tempos-do-run-CS-1.yaml); proof-reviewer
+    PROVEN at 077be6c8 (docs/proof/CS-1-tempos-do-run.yaml; docs/proof/CS-1.yaml
+    belongs to another queue). Quick check: tests/run-all.sh --quick test_cepa_run_time_panel
+    test_cepa_until_final_report green. Left out (later items): panel at each launch
+    (CS-2), per-agent times, estimates, cepa run times. Not covered end to end:
+    a run crossing midnight and a deferred pair build (pure-function tests only).
+    Code is on the run branch until/2026-12-18-0821.'
+  head_commit: b49cad840d3dab50a99b9b79bcd500bf573f1880
+  decisions:
+  - texto: 'O painel Time não tem linha de cabeçalho: cada linha diz ''work'' e
+      ''build'' no próprio texto, assim dois itens dão exatamente três linhas'
+    commit: 7e130982740c82717c2eb6de27d61a99b4f95e64
+  - texto: 'Durações curtas: menos de 1 minuto sai como ''45s'', menos de 1 hora
+      como ''12m'', acima disso ''3h28'''
+    commit: 7e130982740c82717c2eb6de27d61a99b4f95e64
+  - texto: Um run sem nenhum item largado não mostra o painel Time, para não sair
+      um painel só com a linha do run
+    commit: 7e130982740c82717c2eb6de27d61a99b4f95e64
+  - texto: Uma tentativa nova que termina sem build tem fim no fim da sessão dela,
+      não no build da tentativa anterior
+    commit: 7e130982740c82717c2eb6de27d61a99b4f95e64
 - id: CS-2
   title: Durante o run, o painel `Time` sai na largada de cada item, com os horários
     reais dos itens já fechados
@@ -34,9 +60,32 @@ items:
     entre si · superfície onde se observa: cli · teste vermelho declarado: no mesmo
     run, a saída da largada do segundo item traz o painel `Time` com início, fim
     e duração do primeiro. Hoje só há o horário de largada.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 91540756 (Time panel at each item launch: _run_times.launch_rows
+    + shared helper show_time_panel in common/bin/cepa-run, also used by the final
+    screen), b4fca2be (tests closing the two proof survivors: empty-panel guards
+    at launch and final screen), 50134e6d (gates). Red first: the e2e test test_the_launch_of_the_second_item_shows_the_time_of_the_first
+    failed without the code (no Time panel at the launch of a2). pair-reviewer APPROVE;
+    completion-auditor COMPLETE (.claude/acceptance/tempos-do-run-CS-2.yaml, audited
+    at 91540756; b4fca2be only adds tests); proof-reviewer PROVEN at b4fca2be after
+    a first UNPROVEN at 91540756 (docs/proof/CS-2-tempos-do-run.yaml, 7 perturbations
+    all RED). Quick check green: tests/run-all.sh --quick test_cepa_run_time_panel
+    test_cepa_until_final_report, plus 27 neighbor cepa_until/cepa_run test files
+    green. Not covered by a test: SCREEN (tty) mode of the launch panel (same report_panel
+    as the final screen) and --all naming (verified by reading). Left out: estimates
+    (CS-7), per-agent times (CS-3). Code is on the run branch until/2026-12-18-0821.'
+  head_commit: 50134e6d41a122ba1e9cb8a687d2ba33690abd4d
+  decisions:
+  - texto: Na largada, o painel Time mostra só os itens já fechados, sem a linha
+      do run inteiro (o run ainda está correndo)
+    commit: 915407563682ec9ba48d2e9e71fd76835e1c9e3d
+  - texto: Um item que volta para nova tentativa não aparece no painel da própria
+      largada, porque ainda não fechou
+    commit: 915407563682ec9ba48d2e9e71fd76835e1c9e3d
+  - texto: Na largada do primeiro item, sem nada fechado, não sai painel nenhum
+    commit: 915407563682ec9ba48d2e9e71fd76835e1c9e3d
 - id: CS-3
   title: O registro do run guarda o tempo de cada agente que trabalhou no item
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -46,9 +95,24 @@ items:
     sobreposto uma vez. Com a transcrição ausente ou ilegível, o run termina com
     o mesmo código de saída e o tempo fica marcado como ausente. Hoje o registro
     não tem nada por agente.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'commits 349d9e77 (agent_times em _run_times.py + item_end em cepa-run
+    + docs/cepa-until.md), 86b2f21f (teste de leitura que lança exceção), 459fc947
+    (prova+aceite). pair-reviewer APPROVE; completion-auditor COMPLETE (.claude/acceptance/tempos-do-run-CS-3.yaml);
+    proof-reviewer PROVEN em 86b2f21f (docs/proof/CS-3-tempos-do-run.yaml; P3 sobreviveu
+    em 349d9e77 e foi fechado em 86b2f21f; P10 mutante equivalente). tests/run-all.sh
+    --quick test_cepa_run_agent_times test_env_names_in_english test_cepa_run_time_panel
+    test_cepa_until_digest: tudo verde. Código na branch do run until/2026-12-18-0821;
+    build completo fica com o supervisor. Fora: runs antigos (CS-5), arquivos de
+    teste lentos (CS-4).'
+  head_commit: 459fc947b36598683663d68de3228b942c13f087
+  decisions:
+  - texto: O agente principal da sessão entra na lista como 'main', ao lado dos
+      subagentes, e o total do item é a união dos intervalos de todos eles; transcrição
+      ausente ou ilegível vira agentes null com o motivo em agentes_ausente
+    commit: 349d9e778366f1a42f29709f8fac1dc6964a6eb5
 - id: CS-4
   title: O registro do run guarda os arquivos de teste mais lentos de cada build,
     quando o build os informa
@@ -57,9 +121,32 @@ items:
     que imprime o bloco `mais lentos:` de `tests/run-all.sh` deixa no `<run>.jsonl`
     os arquivos e os segundos de cada um; um build sem esse bloco deixa o campo
     ausente e o run segue. Hoje essa informação fica só no `.log`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 7eed6adb (_run_times.slowest_tests reads the last ''mais lentos:''
+    block of tests/run-all.sh; cepa-run run_verify reads only its own stretch of
+    the .log, take_slowest() in both log_event adds mais_lentos [{arquivo, segundos}]
+    to verify/partida_conferida events that ran a build, once; verify_at clears
+    it; docs/cepa-until.md documents the field), 31e085f2 (tests for close-dead''s
+    closing build, one-event pop, verify_at no-worktree clear, after proof found
+    P6-P8 survivors), 5b9954cc (gates). pair-reviewer APPROVE; completion-auditor
+    COMPLETE (.claude/acceptance/tempos-do-run-CS-4.yaml); proof-reviewer PROVEN
+    at 31e085f2 (docs/proof/CS-4-tempos-do-run.yaml; only equivalent survivor: break->continue
+    in slowest_tests). Quick check: tests/run-all.sh --quick test_cepa_run_slowest_tests
+    test_cepa_run_pair_verify test_cepa_run_start_point test_cepa_until_final_report
+    test_cepa_until_run_branch test_cepa_run_time_panel green. Left out: Maven/Gradle
+    per-test times (spec says only the run-all.sh format); no test for an unreadable
+    .log in _read_slowest (code returns without error). Code is on the run branch
+    until/2026-12-18-0821.'
+  head_commit: 5b9954cc7b8959a4dee1a17d653ead2e618f3d78
+  decisions:
+  - texto: O campo no registro se chama mais_lentos e cada entrada traz arquivo
+      e segundos, no mesmo idioma dos outros campos do registro
+    commit: 7eed6adbed0bbc5eab0e383471b32e09a88b1dad
+  - texto: 'Um build vermelho que imprimiu o bloco também grava os arquivos mais
+      lentos: o build informou, então o registro guarda'
+    commit: 7eed6adbed0bbc5eab0e383471b32e09a88b1dad
 - id: CS-5
   title: '`cepa run times <fila>/<run>` detalha para onde foi o tempo de um run,
     inclusive antigo'
@@ -70,9 +157,36 @@ items:
     build (58%) e 23.049 s de sessões dos itens (42%), as etapas em ordem do que
     mais pesa, e o registro continua idêntico byte a byte. Hoje o subcomando não
     existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits ba266285 (cepa run times <queue>/<run>: pure _run_times.breakdown
+    + times_parser/cmd_times + SUBCOMMANDS + alias tempos in common/bin/cepa-run;
+    docs/cepa-until.md), 13def837 (review fix: non-UTF-8 ledger and path-escaping
+    targets exit 2), b0b4a11d (tests closing proof survivors P12/P14/P24), 6f28dbaa
+    (gates). pair-reviewer OK-WITH-NOTES (note 1 fixed in 13def837); completion-auditor
+    COMPLETE (.claude/acceptance/tempos-do-run-CS-5.yaml, audited at 13def837; b0b4a11d
+    only adds tests); proof-reviewer PROVEN at b0b4a11d after a first UNPROVEN at
+    13def837 (docs/proof/CS-5-tempos-do-run.yaml; 27 perturbations, all RED after
+    b0b4a11d; RED at base 5b9954cc: subcommand missing). Over a copy of run-termina-em-done-no-herdr/2026-12-14-1050:
+    run 15h07 (54426 s), build 31309 s (58%), item sessions 23049 s (42%), stages
+    largest first, sha256 unchanged. Quick check: tests/run-all.sh --quick test_cepa_run_times
+    test_cepa_run_time_panel test_cepa_run_agent_times test_pt_names_to_english
+    test_cepa_until_screen_english green. Left out: no-argument comparison of runs
+    (CS-6), quality signals (CS-8). Code is on the run branch until/2026-12-18-0821.'
+  head_commit: 6f28dbaa934eca9345181c6ea12070d4cee840c5
+  decisions:
+  - texto: Eventos gravados depois do fim do run (a instalação no pouso) ficam fora
+      das etapas e aparecem numa linha 'after the run', para os percentuais serem
+      sobre a duração do run
+    commit: ba2662850f178be6592a0bd89b0ff7257796311d
+  - texto: Espera por cota e espera por rede são etapas próprias, nunca somadas
+      a trabalho nem a build; a parte do run que nenhuma etapa cobre aparece como
+      'unmeasured' só quando passa de zero
+    commit: ba2662850f178be6592a0bd89b0ff7257796311d
+  - texto: Sem argumento, 'cepa run times' por enquanto recusa com código 2; a comparação
+      entre runs é do item seguinte
+    commit: ba2662850f178be6592a0bd89b0ff7257796311d
 - id: CS-6
   title: '`cepa run times` compara os últimos runs do repo e ordena as etapas pelo
     que mais pesa'
@@ -82,9 +196,38 @@ items:
     linha por run com duração total, trabalho, build e tempo médio por item entregue,
     marca o terceiro como `not finished` e o deixa fora das médias; `--json` devolve
     os mesmos números. Hoje o subcomando não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 513d9d3f (cepa run times without a target: pure _run_times.compare/delivered_items/_pooled_per_item/run_order_key
+    + run_ledgers/times_compare/--last in common/bin/cepa-run; docs/cepa-until.md;
+    tests/test_cepa_run_times_compare.py), 7067f70f (review fixes: stage seconds
+    never in e-notation, offset stamps sort with naive ones; delivered_items branch
+    tests), 46517ddb (tests closing 26 proof survivors), 68f68301 (gates). pair-reviewer
+    OK-WITH-NOTES (notes 1-2 fixed in 7067f70f); completion-auditor COMPLETE (.claude/acceptance/tempos-do-run-CS-6.yaml,
+    audited at 7067f70f; 46517ddb only adds tests); proof-reviewer PROVEN at 46517ddb
+    after a first UNPROVEN at 7067f70f (docs/proof/CS-6-tempos-do-run.yaml; 25 of
+    26 previous survivors RED, K19 equivalent; RED at base 6f28dbaa: no-target form
+    exited 2). Over the 47 real ledgers: 46 finished runs averaged, build 53% and
+    item sessions 42% of the summed time. Quick check: tests/run-all.sh --quick
+    test_cepa_run_times test_cepa_run_times_compare test_cepa_run_time_panel green.
+    Left out: quality signals (CS-8), ETA (CS-7); the 10-run default is not exercised
+    with more than 10 ledgers. Code is on the run branch until/2026-12-18-0821.'
+  head_commit: 68f68301e4defe4312d10b39ddd545d5bb6e70f9
+  decisions:
+  - texto: Um item conta como entregue quando a última sessão dele terminou 'done'
+      e o último build que o confere, se houver, ficou verde
+    commit: 513d9d3f6aff799c0f64349004f4e2f24c806822
+  - texto: O tempo por item entregue de um run é a duração do run dividida pelos
+      itens entregues; na média dos runs, é a soma das durações dividida pela soma
+      das entregas, para um run de um item não pesar como um de dez
+    commit: 513d9d3f6aff799c0f64349004f4e2f24c806822
+  - texto: Os runs saem do mais antigo para o mais novo; repo sem nenhum registro
+      imprime 'no runs recorded in this repo' e sai 0; registro ilegível é pulado
+      com aviso
+    commit: 513d9d3f6aff799c0f64349004f4e2f24c806822
+  - texto: --last menor que 1 é recusado com código 2
+    commit: 513d9d3f6aff799c0f64349004f4e2f24c806822
 - id: CS-7
   title: Durante o run, o painel `Time` mostra a estimativa de conclusão do item
     em curso e do run inteiro
@@ -97,9 +240,16 @@ items:
     do primeiro. Com 9 itens no histórico, o painel diz `no estimate yet`. Com prazo
     menor que o previsto, diz que a fila não termina antes do prazo. Hoje não há
     estimativa nenhuma.'
-  status: pending
+  status: in_progress
   blocked_by: []
   human_pending: null
+  claimed_by:
+    session_id: f1e6d11f-9a15-499f-b062-103d4ae56b0f
+    pid: 44709
+    hostname: Alexandres-MacBook-Pro.local
+    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-18-0821
+    branch: until/2026-12-18-0821
+    started_at: '2026-12-18T15:58:42+00:00'
 - id: CS-8
   title: A comparação entre runs mostra os sinais de qualidade ao lado do tempo
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
