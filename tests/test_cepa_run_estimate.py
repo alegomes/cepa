@@ -190,6 +190,8 @@ def test_the_launch_of_the_first_item_prints_the_range_and_the_run_end_of_the_hi
         now = _at(first["agora"])
         within = lambda a, b: abs((a - b).total_seconds()) <= 1  # noqa: E731
         check("recorded: the history had 10 items", first["historico"] == 10, str(first))
+        check("a single-queue run records no `fila` in any estimate",
+              all("fila" not in e for e in est), str(est))
         check("recorded: three items left", first["itens_restantes"] == 3, str(first))
         check("recorded: item from = launch + p20 (1680 s)",
               within(_at(first["item_de"]), now + timedelta(seconds=1680)), str(first))
@@ -429,6 +431,11 @@ def test_the_whole_estimativa_event_is_pinned():
     hist2 = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1013]  # mean 555.8
     est2 = t.estimate(hist2, now, 1)
     ev2 = t.estimate_event(est2, "a1", fila="q")
+    odd = t.estimate([101, 202, 303, 404, 505, 606, 707, 808, 909, 1012.5], now, 1)
+    check("a mean of 555.75 is written as 555.8 (one decimal), not as is",
+          odd["mean"] == 555.75
+          and t.estimate_event(odd, "a1")["media_seg"] == 555.8,
+          str(t.estimate_event(odd, "a1")))
     check("media_seg is rounded to one decimal", ev2["media_seg"] == 555.8
           and ev2["fila"] == "q" and ev2["disponivel"] is True
           and ev2["prazo"] is None and ev2["perde_prazo"] is False, str(ev2))
@@ -531,6 +538,22 @@ def test_an_orphan_in_progress_item_counts_as_left():
               bool(est) and est[0]["itens_restantes"] == 3, str(est[:1]))
 
 
+def test_a_plan_item_with_no_status_is_pending_not_an_orphan():
+    with tempfile.TemporaryDirectory() as tmp:
+        bare = item("a1")
+        del bare["status"]
+        root = build_repo(tmp, [bare])
+        _seed(root, TEN)
+        binv = fake_claude(tmp, WORKS)
+        run_until(root, binv, plan_of(root),
+                  ["--for", "12h", "--verify", "true", "--no-analysis"],
+                  extra_env={"COLUMNS": "100"})
+        d = root / ".claude" / "programs" / "fila" / "until"
+        est = _estimates(t.read_events(sorted(d.glob("*.jsonl"))[-1]))
+        check("one pending item, nothing added for it: 1 item left",
+              bool(est) and est[0]["itens_restantes"] == 1, str(est[:1]))
+
+
 def test_an_estimate_that_fails_never_stops_the_launch():
     import json
     with tempfile.TemporaryDirectory() as tmp:
@@ -579,6 +602,10 @@ def test_under_all_the_estimate_records_the_queue_of_the_item():
         check("one estimate per launch, each naming its queue",
               [(e["id"], e.get("fila")) for e in est] == [("a1", "a"), ("b1", "b")],
               str(est) + (p.stdout + p.stderr)[-800:])
+        shown = ANSI.sub("", p.stdout)
+        check("the panel names the item as queue/id under --all",
+              "estimate  a/a1 ends between" in shown
+              and "estimate  b/b1 ends between" in shown, shown[-1500:])
         check("the history had the 10 seeded items (+ a1 for the second)",
               [e["historico"] for e in est] == [10, 11], str(est))
 
