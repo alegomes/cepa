@@ -35,6 +35,9 @@ def write_transcript(projects, sid, mode="ok"):
     d = Path(projects) / "-some-project-slug"
     d.mkdir(parents=True, exist_ok=True)
     main = d / f"{sid}.jsonl"
+    if mode == "raises":   # reading it raises (IsADirectoryError)
+        main.mkdir()
+        return main
     if mode == "garbage":
         main.write_text("not json\n{\"type\": \"user\"}\n", encoding="utf-8")
         return main
@@ -85,6 +88,14 @@ def test_a_missing_or_unreadable_transcript_is_marked_missing_and_never_raises()
         check("sem diretório de projetos: ausente, sem exceção",
               nodir.get("agentes") is None, str(nodir))
         check("sem session_id: ausente", _run_times.agent_times(None, root=tmp)["agentes"] is None)
+        # A read that RAISES (the transcript path is a directory): the safety net,
+        # not the "no timestamp" path, turns it into a missing time.
+        (Path(tmp) / "-slug" / "sid-dir.jsonl").mkdir(parents=True)
+        raised = _run_times.agent_times("sid-dir", root=tmp)
+        check("leitura que lança exceção: ausente, sem derrubar quem chama",
+              raised.get("agentes") is None
+              and str(raised.get("agentes_ausente")).startswith("transcript unreadable:")
+              and "no timestamp" not in str(raised.get("agentes_ausente")), str(raised))
 
 
 # The fake `claude` writes its session transcript where Claude Code would, keyed by
@@ -130,7 +141,7 @@ def test_the_run_ledger_keeps_each_agents_time_of_the_item():
 
 def test_without_a_readable_transcript_the_run_ends_the_same_and_the_time_is_missing():
     codes = {}
-    for mode in ("ok", "none", "garbage"):
+    for mode in ("ok", "none", "garbage", "raises"):
         with tempfile.TemporaryDirectory() as tmp:
             p, ends = run_with(tmp, mode)
             codes[mode] = p.returncode
