@@ -2988,24 +2988,36 @@ def times_parser():
         prog="cepa run times",
         summary=_sub_summary("times"),
         description=(
-            "Where the time of one run went, read from its record (<run>.jsonl)\n"
-            "alone, so runs recorded before the Time panel work too: what the\n"
-            "record lacks is shown as missing, never estimated. Prints the run's\n"
-            "duration, its stages largest first (build, item sessions, launch,\n"
-            "waits, ...) with their share of the run, and one line per item.\n"
-            "Waits for quota and network are stages of their own. Reads only; the\n"
-            "record is never written."),
+            "With a target (<queue>/<run>): where the time of one run went, read\n"
+            "from its record (<run>.jsonl) alone, so runs recorded before the Time\n"
+            "panel work too: what the record lacks is shown as missing, never\n"
+            "estimated. Prints the run's duration, its stages largest first (build,\n"
+            "item sessions, launch, waits, ...) with their share of the run, and one\n"
+            "line per item. Waits for quota and network are stages of their own.\n"
+            "\n"
+            "Without a target: compares the latest runs of this repository (10, or\n"
+            "--last N), one line per run with its total duration, work, build and\n"
+            "average time per delivered item, then the average over the finished\n"
+            "runs and the stages largest first, summed over them. A run with no\n"
+            "run_end shows the time of its last event, is marked `not finished` and\n"
+            "stays out of the averages. Reads only; the records are never written."),
         examples=[
+            ("cepa run times", "compare the 10 latest runs of this repo"),
+            ("cepa run times --last 3 --json", "the 3 latest, for a program"),
             ("cepa run times wego/2026-11-03-2210", "the time breakdown of a run"),
             ("cepa run times wego/2026-11-03-2210 --json", "the same, for a program"),
         ],
         exit_codes=[
-            (0, "the breakdown was printed"),
+            (0, "the breakdown or the comparison was printed (also when the repo "
+                "has no run recorded)"),
             (2, "invalid usage, target not <queue>/<run>, or no such run"),
         ],
         see_also=["cepa run digest: the summary of a finished run"])
     ap.add_argument("target", metavar="QUEUE/RUN", nargs="?",
-                    help="the run to detail, as the end of the run prints it")
+                    help="the run to detail, as the end of the run prints it "
+                         "(omit it to compare the latest runs)")
+    ap.add_argument("--last", type=int, default=10, metavar="N",
+                    help="how many of the latest runs to compare (default: 10)")
     ap.add_argument("--repo", default=".", metavar="DIR",
                     help="repository root (default: the current directory)")
     ap.add_argument("--json", action="store_true",
@@ -3013,10 +3025,67 @@ def times_parser():
     return ap
 
 
+def run_ledgers(repo):
+    """Every run record of the repo as `(<queue>/<run>, path)`, in both layouts
+    (a `--all` run, kept under `_all`, is labelled `all/<run>`)."""
+    found = {}
+    for base in (qp.LEGACY_DIR, qp.NEW_DIR):
+        for path in sorted((Path(repo) / base).glob("*/until/*.jsonl")):
+            queue = path.parent.parent.name
+            queue = ALL_QUEUE if queue == ALL_DIR else queue
+            found.setdefault(f"{queue}/{path.stem}", path)
+    return sorted(found.items())
+
+
+def times_compare(a, repo):
+    """`cepa run times` without a target: the latest runs of the repo side by side."""
+    if a.last < 1:
+        print("cepa run times: --last must be 1 or more", file=sys.stderr)
+        return 2
+    runs = []
+    for target, path in run_ledgers(repo):
+        try:
+            runs.append((target, _run_times.read_events(path)))
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"cepa run times: skipped {short_path(path, repo)} "
+                  f"(could not read: {e})", file=sys.stderr)
+    data = _run_times.compare(runs, last=a.last)
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    if not data["runs"]:
+        print("no runs recorded in this repo")
+        return 0
+    hd = _run_times.human_duration
+    width = max(len(r["target"]) for r in data["runs"])
+    print(f"the {len(data['runs'])} latest run(s) of this repo "
+          "(per item = run duration / items delivered):")
+    for r in data["runs"]:
+        print(f"  {r['target']:<{width}}  {r['span']}  work {hd(r['work'])}  "
+              f"build {hd(r['build'])}  delivered {r['delivered']}  "
+              f"per item {hd(r['per_item'])}" +
+              ("" if r["finished"] else "  not finished"))
+    av = data["averages"]
+    if av is None:
+        print("\naverage: no finished run to average")
+        return 0
+    print(f"\naverage of the {av['runs']} finished run(s) (not finished ones left out): "
+          f"total {hd(av['seconds'])}  work {hd(av['work'])}  "
+          f"build {hd(av['build'])}  per item {hd(av['per_item'])}")
+    print("\nwhere the time went, summed over the finished runs (largest first):")
+    for st in data["stages"]:
+        pct = "" if st.get("percent") is None else f"  {st['percent']}%"
+        print(f"  {st['stage']:<22} {st['seconds']:>8g} s  "
+              f"{hd(st['seconds']):>6}{pct}  x{st['count']}")
+    return 0
+
+
 def cmd_times(argv):
-    """`cepa run times <queue>/<run>` (CS-5 of tempos-do-run): where the time of a
-    run went, from its ledger. Reads only."""
+    """`cepa run times [<queue>/<run>]` (CS-5, CS-6 of tempos-do-run): where the
+    time of a run went, or the comparison of the latest runs. Reads only."""
     a = times_parser().parse_args(argv)
+    if a.target is None:
+        return times_compare(a, main_root(Path(a.repo).resolve()))
     queue, _, run_id = (a.target or "").partition("/")
     if (not queue or not run_id or ".." in queue or ".." in run_id
             or "/" in run_id):
@@ -3161,8 +3230,8 @@ SUBCOMMANDS = [
                     "died and leaves it ready to land"),
     ("close", "opens the closing session of a run (`claude \"/common:run-close "
               "<queue>/<run>\"`), unless nothing is pending"),
-    ("times", "where the time of a run went: build, item sessions, waits, "
-              "per item"),
+    ("times", "where the time of a run went (build, item sessions, waits, per "
+              "item), or, without a target, the latest runs of the repo compared"),
     ("digest", "the mechanical summary of a finished run, from its <run>.jsonl"),
 ]
 

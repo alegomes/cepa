@@ -169,9 +169,9 @@ def test_bad_target_and_unknown_run_exit_2():
         p = times(root, f"{QUEUE}/1999-01-01-0000")
         check("run inexistente sai 2 e diz que não existe",
               p.returncode == 2 and "there is no run" in p.stderr, p.stderr)
-        p = subprocess.run([sys.executable, str(CEPA_UNTIL), "times", "--repo", str(root)],
-                           capture_output=True, text=True, timeout=60)
-        check("sem alvo sai 2", p.returncode == 2 and "<queue>/<run>" in p.stderr, p.stderr)
+        p = times(root, "q/")
+        check("alvo sem run sai 2", p.returncode == 2 and "<queue>/<run>" in p.stderr,
+              p.stderr)
 
 
 def test_unreadable_ledger_and_path_escaping_targets_exit_2_without_traceback():

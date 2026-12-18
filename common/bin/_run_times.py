@@ -444,3 +444,103 @@ def breakdown(events, agent_lookup=None):
             "unmeasured": gap if gap and gap > 0 else None,
             "after_run": listed(after),
             "items": items}
+
+
+# ---------------------------------------------------------------------------
+# CS-6: `cepa run times` with no target compares the latest runs of the repo.
+
+def delivered_items(events):
+    """The number of items a run delivered, from its events alone (old and
+    unfinished runs have no `run_end.entregues`): a distinct item whose LAST
+    `item_end` says `done` and whose last `verify` naming it (`id` or `par`), if
+    there is one, is green."""
+    current, status, green = {}, {}, {}
+    for ev in events:
+        kind = ev.get("evento")
+        if kind == "item_start":
+            current[ev.get("id")] = (ev.get("fila"), ev.get("id"))
+        elif kind == "item_end":
+            status[current.get(ev.get("id"), (None, ev.get("id")))] = ev.get("status")
+        elif kind == "verify":
+            for ident in (ev.get("id"), ev.get("par")):
+                if ident is not None:
+                    green[current.get(ident, (None, ident))] = bool(ev.get("verde"))
+    return sum(1 for key, st in status.items()
+               if st == "done" and green.get(key, True))
+
+
+def _clean(v):
+    return round(v, 1) if isinstance(v, float) and v % 1 else (
+        int(v) if isinstance(v, float) else v)
+
+
+def _mean(values):
+    values = [v for v in values if v is not None]
+    return _clean(sum(values) / len(values)) if values else None
+
+
+def _pooled_per_item(rows):
+    """Average time per delivered item over `rows`: their summed durations over
+    their summed deliveries, so a run that delivered nothing still weighs in with
+    its time, and a one-item run does not count as much as a ten-item one."""
+    secs = [r["seconds"] for r in rows if r["seconds"] is not None]
+    n = sum(r["delivered"] for r in rows if r["seconds"] is not None)
+    return _clean(sum(secs) / n) if n else None
+
+
+def run_order_key(events, name):
+    """Sort key of a run: its `run_start` time, else its first event's time,
+    else (no time at all) before every dated run, by file name."""
+    at = next((_when(e) for e in events if e.get("evento") == "run_start"
+               and _when(e) is not None), None)
+    at = at or next((t for t in map(_when, events) if t is not None), None)
+    return (at is not None, at or datetime.min, name)
+
+
+def compare(runs, last=10):
+    """Compare runs. `runs` is a list of `(target, events)`. Returns a dict:
+      runs      [{target, start, end, span, seconds, work, build, delivered,
+                per_item, finished}] oldest first, the `last` latest only;
+                `build` / `per_item` / `seconds` are None when missing
+      averages  {runs, seconds, work, build, per_item} over the FINISHED runs
+                (`per_item` = their summed durations / their summed deliveries)
+                (a run without `run_end` is left out); None when no run counts
+      stages    [{stage, seconds, count, percent}] summed over the finished
+                runs, largest first; `percent` is of the summed durations
+    Waits (quota, network) are stages of their own, never part of work or build."""
+    ordered = sorted(runs, key=lambda r: run_order_key(r[1], r[0]))
+    rows, stage_sum, stage_n, total = [], {}, {}, 0
+    for target, events in ordered[-last:] if last else ordered:
+        items, run = measure(events)
+        data = breakdown(events)
+        seconds = data["run"]["seconds"]
+        origin = run["start"] or next((r["start"] for r in items if r["start"]), None)
+        delivered = delivered_items(events)
+        row = {"target": target,
+               "start": data["run"]["start"], "end": data["run"]["end"],
+               "span": span_text(run["start"], run["end"], origin),
+               "seconds": _clean(seconds) if seconds is not None else None,
+               "work": _clean(run["work"]), "build": _clean(run["build"])
+               if run["build"] is not None else None,
+               "delivered": delivered,
+               "per_item": (_clean(seconds / delivered)
+                            if seconds is not None and delivered else None),
+               "finished": run["finished"]}
+        rows.append(row)
+        if run["finished"]:
+            if seconds is not None:
+                total += seconds
+            for st in data["stages"]:
+                stage_sum[st["stage"]] = stage_sum.get(st["stage"], 0) + st["seconds"]
+                stage_n[st["stage"]] = stage_n.get(st["stage"], 0) + st["count"]
+    done = [r for r in rows if r["finished"]]
+    averages = {"runs": len(done),
+                "seconds": _mean([r["seconds"] for r in done]),
+                "work": _mean([r["work"] for r in done]),
+                "build": _mean([r["build"] for r in done]),
+                "per_item": _pooled_per_item(done)}
+    stages = [{"stage": k, "seconds": _clean(v), "count": stage_n[k],
+               "percent": round(100 * v / total) if total else None}
+              for k, v in stage_sum.items()]
+    stages.sort(key=lambda r: -r["seconds"])
+    return {"runs": rows, "averages": averages if done else None, "stages": stages}
