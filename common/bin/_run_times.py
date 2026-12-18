@@ -505,7 +505,45 @@ def run_order_key(events, name):
     return (at is not None, at or datetime.min, name)
 
 
-def compare(runs, last=10):
+# ---------------------------------------------------------------------------
+# CS-8: the quality signals shown next to the time in the comparison.
+
+def quality(events):
+    """The quality signals of a run, from its events alone:
+      red_builds    `verify` events that came out red (each build counts once);
+      new_attempts  `item_start` events with `tentativa` above 1;
+      stuck         distinct items whose LAST state in the run is blocked: an
+                    `item_end` with status `blocked`, a red return
+                    (`volta_vermelha`) to `blocked`, or `esgotado` with
+                    `bloqueado`; a later `item_end` with another status clears it."""
+    red = sum(1 for e in events
+              if e.get("evento") == "verify" and e.get("verde") is False)
+    retries = sum(1 for e in events if e.get("evento") == "item_start"
+                  and isinstance(e.get("tentativa"), int) and e["tentativa"] > 1)
+    current, state = {}, {}
+    for e in events:
+        kind, ident = e.get("evento"), e.get("id")
+        key = current.get(ident, (e.get("fila"), ident))
+        if kind == "item_start":
+            current[ident] = (e.get("fila"), ident)
+        elif kind in ("item_end", "volta_vermelha"):
+            state[key] = e.get("status")
+        elif kind == "esgotado" and e.get("bloqueado"):
+            state[key] = "blocked"
+    return {"red_builds": red, "new_attempts": retries,
+            "stuck": sum(1 for st in state.values() if st == "blocked")}
+
+
+def days_ago(at, now):
+    """Calendar days between `at` (ISO text) and `now`; None without `at`."""
+    try:
+        when = _naive(datetime.fromisoformat(at))
+    except (TypeError, ValueError):
+        return None
+    return (_naive(now).date() - when.date()).days
+
+
+def compare(runs, last=10, now=None, later_fixes=None):
     """Compare runs. `runs` is a list of `(target, events)`. Returns a dict:
       runs      [{target, start, end, span, seconds, work, build, delivered,
                 per_item, finished}] oldest first, the `last` latest only;
@@ -515,10 +553,17 @@ def compare(runs, last=10):
                 (a run without `run_end` is left out); None when no run counts
       stages    [{stage, seconds, count, percent}] summed over the finished
                 runs, largest first; `percent` is of the summed durations
-    Waits (quota, network) are stages of their own, never part of work or build."""
+    Waits (quota, network) are stages of their own, never part of work or build.
+    Each run row also carries its quality (CS-8): `red_builds`, `new_attempts`,
+    `stuck` (see `quality`), `ended_days_ago` (from its end, or its last event
+    when not finished, to `now`; None without `now`) and `later_fixes`, the
+    count `later_fixes(selected runs)` returns for it (None when it cannot be
+    linked to git, or no `later_fixes` is given)."""
     ordered = sorted(runs, key=lambda r: run_order_key(r[1], r[0]))
+    selected = ordered[-last:] if last else ordered
+    fixes = later_fixes(selected) if later_fixes else {}
     rows, stage_sum, stage_n, total = [], {}, {}, 0
-    for target, events in ordered[-last:] if last else ordered:
+    for target, events in selected:
         items, run = measure(events)
         data = breakdown(events)
         seconds = data["run"]["seconds"]
@@ -533,7 +578,11 @@ def compare(runs, last=10):
                "delivered": delivered,
                "per_item": (_clean(seconds / delivered)
                             if seconds is not None and delivered else None),
-               "finished": run["finished"]}
+               "finished": run["finished"],
+               **quality(events),
+               "later_fixes": fixes.get(target),
+               "ended_days_ago": (days_ago(data["run"]["end"], now)
+                                  if now is not None else None)}
         rows.append(row)
         if run["finished"]:
             if seconds is not None:

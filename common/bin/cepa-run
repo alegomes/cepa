@@ -313,6 +313,7 @@ import _clonecheck  # noqa: E402  (missing git objects: doctor and launch share 
 import _cepaenv as E  # noqa: E402  (the CEPA_ environment names; the old ones still read)
 sys.path.insert(0, str(HERE))
 import _run_times  # noqa: E402  (the arithmetic of the `Time` panel)
+import _run_fixes  # noqa: E402  (the later fixes of a run, from git: CS-8)
 
 CEPA_PLAN = HERE / "cepa-queue"
 RUN_DIGEST = HERE / "_run_digest.py"
@@ -3000,7 +3001,12 @@ def times_parser():
             "average time per delivered item, then the average over the finished\n"
             "runs and the stages largest first, summed over them. A run with no\n"
             "run_end shows the time of its last event, is marked `not finished` and\n"
-            "stays out of the averages. Reads only; the records are never written."),
+            "stays out of the averages. Under each run, its quality: red builds, new\n"
+            "attempts, stuck items, how many days ago it ended, and its later fixes:\n"
+            "commits outside the run whose subject starts with `fix` and that change\n"
+            "or delete a line last written by the run (a hint from git blame, not\n"
+            "blame; `—` when git cannot link the run). Reads only; the records are\n"
+            "never written."),
         examples=[
             ("cepa run times", "compare the 10 latest runs of this repo"),
             ("cepa run times --last 3 --json", "the 3 latest, for a program"),
@@ -3037,6 +3043,18 @@ def run_ledgers(repo):
     return sorted(found.items())
 
 
+def quality_text(r):
+    """The quality line under a run of the comparison (CS-8 of tempos-do-run)."""
+    fixes = _run_times.MISSING if r["later_fixes"] is None else r["later_fixes"]
+    days = r["ended_days_ago"]
+    word = "ended" if r["finished"] else "last event"
+    age = (f"{word} {_run_times.MISSING}" if days is None else
+           f"{word} today" if days <= 0 else
+           f"{word} 1 day ago" if days == 1 else f"{word} {days} days ago")
+    return (f"red builds {r['red_builds']}  new attempts {r['new_attempts']}  "
+            f"stuck {r['stuck']}  later fixes (hint) {fixes}  {age}")
+
+
 def times_compare(a, repo):
     """`cepa run times` without a target: the latest runs of the repo side by side."""
     if a.last < 1:
@@ -3049,7 +3067,9 @@ def times_compare(a, repo):
         except (OSError, UnicodeDecodeError) as e:
             print(f"cepa run times: skipped {short_path(path, repo)} "
                   f"(could not read: {e})", file=sys.stderr)
-    data = _run_times.compare(runs, last=a.last)
+    data = _run_times.compare(
+        runs, last=a.last, now=datetime.now(),
+        later_fixes=lambda sel: _run_fixes.later_fixes(repo, sel))
     if a.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return 0
@@ -3065,6 +3085,7 @@ def times_compare(a, repo):
               f"build {hd(r['build'])}  delivered {r['delivered']}  "
               f"per item {hd(r['per_item'])}" +
               ("" if r["finished"] else "  not finished"))
+        print(f"  {'':<{width}}  {quality_text(r)}")
     av = data["averages"]
     if av is None:
         print("\naverage: no finished run to average")
