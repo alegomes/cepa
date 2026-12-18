@@ -4465,6 +4465,18 @@ items:
   evidence: null
   sem_epic: true
   block: A
+- id: verify-em-repos-irmaos
+  title: 'O run de código em repositórios irmãos grava `verify: null` e ninguém
+    roda o build completo'
+  why: 'Origem: feedback fb-20261217-4, 2026-12-17. Alocado no bloco A: o run fecha
+    itens sem build completo, dois runs seguidos. (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
