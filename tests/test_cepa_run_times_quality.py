@@ -165,6 +165,21 @@ def test_the_run_branch_still_there_links_the_run_the_same_way():
               rows["q/r1"]["later_fixes"] == 1, str(rows["q/r1"]))
 
 
+def test_a_fix_that_only_deletes_a_line_of_the_run_counts():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = landed_repo(tmp)
+        commit(root, "fix: drop alpha", "b.txt", "BETA\ngamma\n")
+        rows = {r["target"]: r for r in
+                json.loads(run_times(root, "--json").stdout)["runs"]}
+        check("apagar uma linha de r2 conta 1 conserto para r2",
+              rows["q/r2"]["later_fixes"] == 1, str(rows["q/r2"]))
+        check("r1 continua com 1", rows["q/r1"]["later_fixes"] == 1,
+              str(rows["q/r1"]))
+        line = block_of(run_times(root).stdout, "q/r2")
+        check("a tela mostra o conserto de r2", "later fixes (hint) 1" in line,
+              line)
+
+
 def test_a_run_git_cannot_link_shows_the_fixes_as_missing():
     with tempfile.TemporaryDirectory() as tmp:
         root = landed_repo(tmp)
