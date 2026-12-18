@@ -21,6 +21,7 @@ Rules (the spec's "Decided without asking"):
 
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -296,3 +297,30 @@ def agent_times(session_id, root=None):
     except Exception as exc:  # noqa: BLE001  (measuring must never break the run)
         return {"agentes": None,
                 "agentes_ausente": f"transcript unreadable: {type(exc).__name__}: {exc}"}
+
+
+# One line of the "mais lentos:" block of `tests/run-all.sh`: "  412s  tests/x.py".
+_SLOW_LINE = re.compile(r"^  (\d+)s  (\S.*?)\s*$")
+
+
+def slowest_tests(text):
+    """The slowest test files a build reported (CS-4), from its output: the LAST
+    "mais lentos:" block `tests/run-all.sh` prints in its summary, as a list of
+    {arquivo, segundos}, slowest first. None when the build printed no such block
+    (a Maven build, a suite cut before its summary): the field is then left out
+    of the ledger, never estimated. Never raises."""
+    try:
+        lines = text.splitlines()
+    except AttributeError:
+        return None
+    start = max((i for i, l in enumerate(lines) if l.rstrip() == "mais lentos:"),
+                default=None)
+    if start is None:
+        return None
+    files = []
+    for line in lines[start + 1:]:
+        m = _SLOW_LINE.match(line)
+        if not m:
+            break
+        files.append({"arquivo": m.group(2), "segundos": int(m.group(1))})
+    return files or None

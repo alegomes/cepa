@@ -2289,10 +2289,45 @@ UNFINISHED = "did not finish within the window"
 NO_WORKTREE = "could not open a worktree"
 
 
+# The slowest test files the last finished build reported (tempos-do-run CS-4),
+# read by `run_verify` from its own stretch of the `.log` and taken (once) by the
+# ledger event of that build: `take_slowest`. Every build passes through
+# `run_verify`, so this is the one place that knows where its output starts.
+_LAST_BUILD = {}
+# The ledger events that record one build that ran (they carry `segundos`).
+BUILD_EVENTS = ("verify", "partida_conferida")
+
+
+def take_slowest(event):
+    """Adds `mais_lentos` to `event` when it records a build that ran and that
+    build printed the `mais lentos:` block; otherwise leaves the field out. The
+    files are taken, so a later event never inherits an earlier build's."""
+    if event.get("evento") in BUILD_EVENTS and "segundos" in event:
+        files = _LAST_BUILD.pop("mais_lentos", None)
+        if files:
+            event["mais_lentos"] = files
+    return event
+
+
+def _read_slowest(log, offset):
+    try:
+        with open(log, "rb") as f:
+            f.seek(offset)
+            text = f.read().decode("utf-8", "replace")
+    except OSError:
+        return
+    files = _run_times.slowest_tests(text)
+    if files:
+        _LAST_BUILD["mais_lentos"] = files
+
+
 def run_verify(command, tree, limit_sec, log, on_launch=None, on_tick=None,
                label="verify"):
     """Runs the full build on the night branch, with the output going to the run's `.log`.
-    Returns (green, seconds, reason)."""
+    Returns (green, seconds, reason). The slowest test files it reported are
+    left for `take_slowest`."""
+    _LAST_BUILD.clear()
+    offset = log_size(log)
     start = time.monotonic()
     with open(log, "ab", buffering=0) as output:
         output.write(f"\n===== {datetime.now().isoformat(timespec='seconds')} "
@@ -2316,6 +2351,7 @@ def run_verify(command, tree, limit_sec, log, on_launch=None, on_tick=None,
             proc.wait()
             return False, time.monotonic() - start, UNFINISHED
     spent = time.monotonic() - start
+    _read_slowest(log, offset)
     return code == 0, spent, (None if code == 0 else f"exited {code}")
 
 
@@ -2331,6 +2367,7 @@ def verify_at(repo, commit, command, limit_sec, log, on_launch=None,
     called from a temporary directory, so from /var/folders the four doctor
     tests that expect the reinstall went red on every deferred build (run
     filas-fechadas/2026-12-08-1024, CS-10 taken off for a red not its own)."""
+    _LAST_BUILD.clear()   # a build that never ran reports no slow files
     home = Path(E.get(ENV_WORKTREE_HOME) or Path.home() / "cepa-worktrees")
     try:
         home.mkdir(parents=True, exist_ok=True)
@@ -8390,6 +8427,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
     wrote.update(repo=repo, queue=queue, run=run_id)
 
     def log_event(event):
+        take_slowest(event)
         event["quando"] = datetime.now().isoformat(timespec="seconds")
         with record_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")
@@ -9871,6 +9909,7 @@ def _main(argv=None):
     pid, host = os.getpid(), socket.gethostname()
 
     def log_event(event):
+        take_slowest(event)
         event["quando"] = datetime.now().isoformat(timespec="seconds")
         with ledger.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")

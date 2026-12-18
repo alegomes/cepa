@@ -204,6 +204,12 @@ O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato a
   união dos intervalos, então um minuto em que dois agentes rodaram juntos conta uma vez. Com a
   transcrição ausente ou ilegível, `agentes` é `null` e `agentes_ausente` diz por quê; o run
   segue com o mesmo código de saída.
+- **`mais_lentos`** em `verify` e `partida_conferida` (tempos-do-run CS-4): os arquivos de teste
+  mais lentos daquele build, lidos do bloco `mais lentos:` que `tests/run-all.sh` imprime no
+  resumo, na ordem em que ele imprime (o mais lento primeiro). Cada entrada traz `arquivo` e
+  `segundos`. Só o trecho do `.log` escrito por aquele build é lido, então um build sem o bloco
+  (Maven, Gradle, suíte cortada antes do resumo) deixa o campo ausente, nunca herda o de um
+  build anterior, e o run segue.
 - **`heartbeat`** em `<run>.estado.json`, gravado com o deslocamento de fuso (ex.: `-03:00`, para quem lê de outro host) e regravado a cada `CEPA_RUN_HEARTBEAT` segundos
   (padrão 60) enquanto o `claude`, o build ou uma espera (reset de cota, sonda de rede)
   estão em andamento, com `item`, `tentativa`, `session_id` e `fase` do que está em voo. O
