@@ -238,6 +238,10 @@ def test_sandbox_exec_not_executable():
               r.stderr.startswith("✗ cepa isolate"), f"err={r.stderr!r}")
         check("sandbox-exec not executable: no traceback", "Traceback" not in r.stderr,
               f"err={r.stderr!r}")
+        check("sandbox-exec not executable: stderr carries the OS error",
+              "Permission denied" in r.stderr, f"err={r.stderr!r}")
+        check("sandbox-exec not executable: stderr says it refuses to run it unprotected",
+              "unprotected" in r.stderr and "/usr/bin/touch" in r.stderr, f"err={r.stderr!r}")
         check("sandbox-exec not executable: the command did NOT run", not marker.exists())
 
 
