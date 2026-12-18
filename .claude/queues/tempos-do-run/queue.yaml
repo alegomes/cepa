@@ -289,13 +289,38 @@ items:
     novas tentativas e travados, conta 1 conserto posterior no primeiro e 0 no segundo,
     e mostra há quantos dias cada run terminou. Um `fix` feito dentro do próprio
     run não conta. Hoje o subcomando não existe.'
-  status: in_progress
+  status: done
   blocked_by: []
   human_pending: null
-  claimed_by:
-    session_id: 8f4d7c3f-84ba-46d0-b194-574e1d8af7ba
-    pid: 36873
-    hostname: Alexandres-MacBook-Pro.local
-    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-18-0821
-    branch: until/2026-12-18-0821
-    started_at: '2026-12-18T17:41:45+00:00'
+  evidence: 'Commits 50051366 (cepa run times comparison: quality line under each
+    run with red builds, new attempts, stuck, later fixes (hint), ended N days ago;
+    new module common/bin/_run_fixes.py; _run_times.quality/days_ago; --json fields
+    red_builds/new_attempts/stuck/later_fixes/ended_days_ago; help + docs/cepa-until.md),
+    82697108 (test: deletion-only fix), 684d633d (tests closing proof pass-1 survivors;
+    fix regex now fix(?!\w) so fix!: and fix-up count; dead path guard removed),
+    4d915e7a (tests closing pass-2 survivors), e6f42b77 (gates). Red first: tests/test_cepa_run_times_quality.py
+    failed before the code (no _run_fixes module). pair-reviewer APPROVE at 50051366;
+    completion-auditor COMPLETE (.claude/acceptance/tempos-do-run-CS-8.yaml, after
+    INCOMPLETE on the delete case fixed by 82697108; later commits are tests plus
+    the regex widening); proof-reviewer PROVEN at 4d915e7a after two UNPROVEN passes
+    (docs/proof/CS-8-tempos-do-run.yaml). Quick check green: tests/run-all.sh --quick
+    test_cepa_run_times_quality test_cepa_run_times_compare test_cepa_run_times.
+    Checked on the real repo: 10 runs compared in 0.7 s. Not covered: file paths
+    with spaces in the blame step (could undercount, hint only). Code is on the
+    run branch until/2026-12-18-0821.'
+  head_commit: e6f42b77d762ee58ddf7b2479a8a5b554342d868
+  decisions:
+  - texto: 'Conserto posterior: assunto que começa com a palavra fix (fix:, fix!:,
+      fix(x):, fix-up, Fix ...), não fixture, fixup! nem fixes'
+    commit: 684d633dee66b9f605cf99715c56380751f8a3f1
+  - texto: Os commits de um run vão da base dele até a ponta da branch; sem a branch,
+      a tag de pouso ou o merge com o nome da branch. Sem ligação com o git, a tela
+      mostra — e não 0
+    commit: 684d633dee66b9f605cf99715c56380751f8a3f1
+  - texto: Travado é o item cujo último estado no run é bloqueado (fim bloqueado,
+      volta vermelha para bloqueado ou esgotado); um conserto que toca várias linhas
+      do run conta 1
+    commit: 684d633dee66b9f605cf99715c56380751f8a3f1
+  - texto: A idade do run é contada em dias de calendário a partir do fim; run não
+      terminado diz last event em vez de ended
+    commit: 684d633dee66b9f605cf99715c56380751f8a3f1
