@@ -1,0 +1,47 @@
+schema_version: 2
+card: CS-1-tempos-do-run
+verdict: proven
+reviewed_at: 2026-12-18T09:40:00-03:00
+base_commit: a514e8d8
+head_commit: 077be6c8
+issue_type: Story
+queue: tempos-do-run
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py (measure, human_duration, human_time, span_text, time_rows)", module: common-bin, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run Time panel call + try/except after Items", module: common-bin, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Quarkus/PIT. Perturbations in a detached worktree in /tmp (removed).
+    No double replaces a changed class: the only fake is `claude` at the far boundary;
+    cepa-run and _run_times run for real. docs/proof/CS-1.yaml already belongs to another
+    CS-1 (queue teclas-em-ingles), so this artifact is named CS-1-tempos-do-run.yaml.
+    Re-proof of the earlier UNPROVEN at 7e130982 after commit 077be6c8 added tests for
+    the three survivors.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    perturbation:
+      status: pass
+      results:
+        - "GREEN baseline 077be6c8: python3 tests/test_cepa_run_time_panel.py rc=0"
+        - "KILLED (rc=1), previously surviving: `for ident in (id, par)` reduced to `(id,)` in _run_times.py (14 non-ok lines, e.g. test_a_new_attempt_without_a_build_ends_at_its_session_not_at_the_old_build)"
+        - "KILLED (rc=1), previously surviving: cepa-run `except Exception` -> `except ZeroDivisionError` (test_a_failure_to_measure_skips_the_panel_and_the_run_ends_the_same: run exit code no longer 0)"
+        - "KILLED (rc=1), previously surviving: human_duration `seconds < 3600` -> `< 3000`"
+        - "KILLED (rc=1): human_duration `seconds < 60` -> `< 61`; `if shared:` -> `if False:`"
+        - "KILLED earlier at 7e130982 (26 perturbations: attempt summing, reset on new attempt, build sum, shared counted once, not finished, dd/mm, formats, panel call and title); tests only grew in 077be6c8"
+        - "SURVIVED (rc=0), judged equivalent: item_end override without the `_built` guard (`if True:`); in a real ledger item_end always precedes its verify and a new attempt resets `_built`, so no reachable ledger differs"
+        - "SURVIVED (rc=0), judged unspecified: panel threshold `len(trows) > 1` -> `> 0` (a run with zero items would print a Time panel with only the run row); the spec does not define that case"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "python3 tests/test_cepa_run_time_panel.py -> rc=1 under each of the 5 perturbations above (rc=0 unperturbed); the three lines of the earlier gap (par partner loop, except branch, 3000-3599s) each turned a test red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff reads only the run's own ledger written by cepa-run; no new input from outside and no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "The three behaviors that survived at 7e130982 (partner item of a shared build, the swallow of measuring errors, the 50-59 minute format) now turn the tests RED when broken, plus two more perturbations. Two survivors remain, both judged equivalent or outside the spec (late item_end guard; panel with zero items) and logged above."
