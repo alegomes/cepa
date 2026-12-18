@@ -39,11 +39,12 @@ def temp_repo(tmp, lines=None, queue=QUEUE, run=RUN):
     return root, path
 
 
-def times(root, target, *extra):
-    cfg = Path(root).parent / "claude-config"
-    cfg.mkdir(exist_ok=True)      # empty: no transcript, agents read as missing
+def times(root, target, *extra, cmd="times", cfg=None):
+    if cfg is None:
+        cfg = Path(root).parent / "claude-config"
+        cfg.mkdir(exist_ok=True)  # empty: no transcript, agents read as missing
     env = dict(os.environ, CLAUDE_CONFIG_DIR=str(cfg))
-    return subprocess.run([sys.executable, str(CEPA_UNTIL), "times", target,
+    return subprocess.run([sys.executable, str(CEPA_UNTIL), cmd, target,
                            "--repo", str(root), *extra],
                           cwd=str(root), capture_output=True, text=True,
                           timeout=120, env=env)
@@ -186,6 +187,61 @@ def test_unreadable_ledger_and_path_escaping_targets_exit_2_without_traceback():
             p = times(root, bad)
             check(f"alvo {bad!r} sai 2", p.returncode == 2
                   and "<queue>/<run>" in p.stderr, p.stdout + p.stderr)
+
+
+def one_item_lines(item_end_extra=None):
+    end = {"evento": "item_end", "id": "A", "segundos": 600,
+           "quando": "2026-12-14T10:10:00"}
+    end.update(item_end_extra or {})
+    return [
+        {"evento": "run_start", "fila": "q", "quando": "2026-12-14T10:00:00"},
+        {"evento": "item_start", "fila": "q", "id": "A", "quando": "2026-12-14T10:00:01"},
+        end,
+        {"evento": "verify", "id": "A", "segundos": 300, "quando": "2026-12-14T10:15:00"},
+        {"evento": "run_end", "quando": "2026-12-14T10:20:00"},
+    ]
+
+
+def test_item_line_keeps_work_and_build_apart():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = temp_repo(tmp, one_item_lines(), queue="q", run="r4")
+        out = times(root, "q/r4").stdout
+        check("na tela: work 10m e build 5m",
+              re.search(r"q/A .*work 10m\s+build 5m", out) is not None, out)
+        item = json.loads(times(root, "q/r4", "--json").stdout)["items"][0]
+        check("no --json: work 600 e build 300",
+              item["work"] == 600 and item["build"] == 300, str(item))
+
+
+def test_tempos_alias_prints_the_same_output():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = temp_repo(tmp)
+        a = times(root, f"{QUEUE}/{RUN}")
+        b = times(root, f"{QUEUE}/{RUN}", cmd="tempos")
+        check("tempos sai 0 com a mesma saída",
+              b.returncode == 0 and b.stdout == a.stdout and "54426 s" in b.stdout,
+              b.stdout + b.stderr)
+
+
+def test_agents_come_from_the_transcript_when_item_end_has_only_session_id():
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = Path(tmp) / "cfg"
+        proj = cfg / "projects" / "-slug"
+        sub = proj / "sid-9" / "subagents"
+        sub.mkdir(parents=True)
+        (proj / "sid-9.jsonl").write_text("".join(
+            json.dumps({"timestamp": t}) + "\n" for t in
+            ("2026-12-14T13:00:00.000Z", "2026-12-14T13:05:00.000Z")), encoding="utf-8")
+        (sub / "agent-a.jsonl").write_text("".join(
+            json.dumps({"timestamp": t}) + "\n" for t in
+            ("2026-12-14T13:01:00.000Z", "2026-12-14T13:03:00.000Z")), encoding="utf-8")
+        (sub / "agent-a.meta.json").write_text(json.dumps({"agentType": "qa"}),
+                                               encoding="utf-8")
+        root, _ = temp_repo(tmp, one_item_lines({"session_id": "sid-9"}),
+                            queue="q", run="r5")
+        out = times(root, "q/r5", cfg=cfg).stdout
+        check("main 5m e qa 2m vêm da transcrição",
+              "main 5m" in out and "qa 2m" in out and "union 5m" in out, out)
 
 
 if __name__ == "__main__":
