@@ -87,11 +87,40 @@ def test_a_new_attempt_without_a_build_ends_at_its_session_not_at_the_old_build(
           a1["end"].isoformat() == "2026-12-18T10:20:00", str(a1))
     check("...e o build da primeira tentativa continua somado", a1["build"] == 180, str(a1))
 
+
+def test_a_shared_build_ends_and_marks_both_items_and_counts_once():
+    import _run_times as t
+    events = [
+        ev("run_start", "2026-12-18T10:00:00"),
+        ev("item_start", "2026-12-18T10:01:00", id="a2", tentativa=1),
+        ev("item_end", "2026-12-18T10:05:00", id="a2", segundos=240, tentativa=1),
+        ev("verify_adiado", "2026-12-18T10:05:01", id="a2"),
+        ev("item_start", "2026-12-18T10:06:00", id="a3", tentativa=1),
+        ev("item_end", "2026-12-18T10:10:00", id="a3", segundos=240, tentativa=1),
+        # The real ledger: the build of a3 checks a2 too (`par`), then the
+        # pair's green event, with no seconds, names a2 with `par` a3.
+        ev("verify", "2026-12-18T10:14:00", id="a3", verde=True, segundos=240, par="a2"),
+        ev("verify", "2026-12-18T10:14:00", id="a2", verde=True, par="a3"),
+        ev("run_end", "2026-12-18T10:15:00"),
+    ]
+    (a2, a3), run = t.measure(events)
+    for r in (a2, a3):
+        check(f"{r['name']}: termina no fim do build compartilhado",
+              r["end"].isoformat() == "2026-12-18T10:14:00", str(r))
+        check(f"{r['name']}: o build compartilhado entra na linha dele", r["build"] == 240, str(r))
+        check(f"{r['name']}: marcado como shared", r["shared"] is True, str(r))
+    check("no total do run o build compartilhado conta uma vez", run["build"] == 240, str(run))
+    rows = t.time_rows(events)
+    check("as duas linhas mostram build 4m shared",
+          [r[3] for r in rows[:2]] == ["build 4m shared"] * 2, str(rows))
+
 def test_durations_are_human():
     import _run_times as t
     got = [t.human_duration(s) for s in (45, 720, 12480, None)]
     check("45s, 12m, 3h28 e — para ausente", got == ["45s", "12m", "3h28", "—"], str(got))
     check("minutos com zero à esquerda", t.human_duration(3600 + 5 * 60) == "1h05")
+    check("os limites: 59s, 1m, 59m e 1h00",
+          [t.human_duration(s) for s in (59, 60, 3599, 3600)] == ["59s", "1m", "59m", "1h00"])
 
 
 def test_the_final_screen_has_a_time_panel_of_three_lines_after_items():
@@ -151,6 +180,32 @@ def test_the_final_screen_has_a_time_panel_of_three_lines_after_items():
         check("cabe em 100 colunas", all(len(l) <= 100 for l in end.splitlines()), end[-800:])
         check("o run termina bem", p.returncode == 0, out[-800:])
 
+
+
+# The fake `claude` appends to the run ledger an event the Time arithmetic cannot
+# take (an `item_start` whose id is a list, not hashable): measuring fails.
+BREAKS_THE_LEDGER = WORKS + (
+    "import glob\n"
+    "_led = sorted(glob.glob(os.path.join(os.path.dirname(PLANO), 'until', '*.jsonl')))[-1]\n"
+    "open(_led, 'a').write(json.dumps({'evento': 'item_start', 'id': ['x'],"
+    " 'quando': '2026-12-18T10:00:00'}) + '\\n')\n")
+
+
+def test_a_failure_to_measure_skips_the_panel_and_the_run_ends_the_same():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, BREAKS_THE_LEDGER)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--verify", "true", "--no-analysis"],
+                         extra_env={"COLUMNS": "100"})
+        out = ANSI.sub("", p.stdout + p.stderr)
+        end = out[out.find("ended at"):]
+        check("o run termina com saída 0", p.returncode == 0, out[-1500:])
+        check("o painel Items continua lá", "── Items" in end, end[-1500:])
+        check("o painel Time é pulado", "── Time" not in end, end[-1500:])
+        check("o registro guarda o aviso de que o painel foi pulado",
+              any(e.get("evento") == "aviso" and "Time panel skipped" in str(e.get("texto"))
+                  for e in ledger_of(root)), str(ledger_of(root))[-1500:])
 
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
