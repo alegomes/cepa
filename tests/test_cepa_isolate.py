@@ -17,7 +17,8 @@ launcher):
   4. the command's exit code propagates;
   5. a detached grandchild (fork, setsid, fork) is still confined; a nonexistent
      command exits 71 (sandbox-exec's own error);
-  6. usage errors exit 2 with a line starting `✗ cepa isolate`.
+  6. usage errors exit 2 with a line starting `✗ cepa isolate`;
+  7. with sandbox-exec missing from PATH it exits 127 and the command does not run.
 
 Never sends a real `kill -- -1` / os.kill(-1, ...): only signal 0 and a decoy.
 `sandbox-exec` missing from PATH is a FAILURE, never a skip.
@@ -25,9 +26,12 @@ Never sends a real `kill -- -1` / os.kill(-1, ...): only signal 0 and a decoy.
 No dependencies — run with `python3 tests/test_cepa_isolate.py`.
 """
 
+import os
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -97,7 +101,18 @@ print(rc1, rc2)
 
 
 def test_own_children():
-    r = py(OWN_CHILDREN)
+    # The wrapper runs in its own session/process group so that, if the command
+    # hangs (e.g. a mutant of the profile denies signals to its own children),
+    # only that group is killed and no `tail -f` child is left orphaned.
+    p = subprocess.Popen([WRAPPER, "--", sys.executable, "-c", OWN_CHILDREN],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=20)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)  # p.pid is the group id of THIS wrapper only
+        out, err = p.communicate()
+    r = subprocess.CompletedProcess(p.args, p.returncode, out, err)
     check("own children: signal 0 allowed, SIGTERM ends child, killpg ends a new session's group",
           r.returncode == 0 and r.stdout.split() == ["-15", "-15"],
           f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
@@ -174,6 +189,18 @@ def test_usage():
           f"rc={r.returncode} out={r.stdout!r}")
 
 
+def test_sandbox_exec_missing():
+    with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as work:
+        marker = Path(work) / "must-not-exist"
+        r = subprocess.run([sys.executable, WRAPPER, "--", "/usr/bin/touch", str(marker)],
+                           capture_output=True, text=True, timeout=60, env={"PATH": empty})
+        check("sandbox-exec missing from PATH: exit 127", r.returncode == 127,
+              f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+        check("sandbox-exec missing: stderr says `sandbox-exec not found`",
+              "✗ cepa isolate: sandbox-exec not found" in r.stderr, f"err={r.stderr!r}")
+        check("sandbox-exec missing: the command did NOT run unprotected", not marker.exists())
+
+
 def main():
     if shutil.which("sandbox-exec") is None:
         check("sandbox-exec is on PATH", False, "sandbox-exec not found (absence is an error, not a skip)")
@@ -186,6 +213,7 @@ def main():
     test_missing_command()
     test_detached_grandchild()
     test_usage()
+    test_sandbox_exec_missing()
     if FAILURES:
         print(f"\n{len(FAILURES)} failure(s): {', '.join(FAILURES)}")
         sys.exit(1)
