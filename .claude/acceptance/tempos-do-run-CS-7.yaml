@@ -1,0 +1,68 @@
+key: tempos-do-run-CS-7
+status: complete
+diff_range: 68f68301..89f8fae7
+criteria:
+  - id: AC1
+    criterion: >
+      CS-7: num repo temporário com 10 itens entregues de durações conhecidas,
+      a largada do primeiro de três itens imprime a faixa de horário do fim do
+      item e o horário do fim do run, iguais à conta sobre o histórico; a
+      largada do segundo recalcula a partir do horário real do primeiro
+      (docs/spec/tempos-do-run.md, CS-7).
+    altitude: cli
+    surface: >
+      subprocesso `cepa-run` com claude falso sobre repo git temporário com 10
+      itens entregues semeados; stdout (painel Time na largada) e eventos
+      `estimativa` no <run>.jsonl.
+    test: >
+      tests/test_cepa_run_estimate.py::test_the_launch_of_the_first_item_prints_the_range_and_the_run_end_of_the_history
+      + test_the_launch_of_the_second_item_recalculates_from_the_real_time_of_the_first
+      (unitários: test_the_percentile_..., test_the_history_keeps_only_delivered_..., test_the_estimate_is_the_range_p20_p80_...)
+    layer: cli e2e (subprocesso, claude falso); confere tela e registro contra p20=1680, p80=4920, média 3300 x 3 itens, e contra p20/p80/média de 11 durações na segunda largada
+    evidence: verified
+    run: >
+      tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_time_panel
+      -> "ok" para ambos, "arquivos rodados: 26 de 26", "tudo verde". Execução
+      direta do arquivo de teste: 50 linhas ok, 0 falhas (N > 0).
+    outermost_layer: >
+      common/bin/cepa-run mudou (forecast na largada, evento `estimativa`) e é
+      exercido pelo subprocesso; lógica em _run_times.estimate/estimate_lines.
+    gap: null
+  - id: AC2
+    criterion: >
+      Com 9 itens no histórico o painel diz `no estimate yet`; com prazo menor
+      que o previsto diz que a fila não termina antes do prazo.
+    altitude: cli
+    surface: stdout do painel Time na largada e evento `estimativa` (disponivel, perde_prazo).
+    test: >
+      test_with_nine_items_in_the_history_the_panel_says_no_estimate_yet
+      + test_a_deadline_before_the_predicted_end_says_the_queue_does_not_finish
+      (+ tests/test_cepa_run_time_panel.py ajustado: primeira largada sem linha de item e com `no estimate yet`)
+    layer: cli e2e (subprocesso, claude falso; --for 2h contra 2h45 previstas)
+    evidence: verified
+    run: mesma execução acima (tudo verde).
+    outermost_layer: cepa-run, painel na largada.
+    gap: null
+  - id: AC3
+    criterion: >
+      "Decided without asking": estimativa do item = faixa p20-p80 dos 30
+      últimos entregues somada ao início; do run = média x itens que faltam
+      somada à hora atual, recalculada a cada largada; menos de 10 itens: `no
+      estimate yet`; no painel final não há previsão e a estimativa da largada
+      fica gravada no registro.
+    altitude: cli
+    surface: tela final, estimativas gravadas no <run>.jsonl, e funções de estimativa.
+    test: >
+      test_the_history_keeps_only_delivered_items_the_30_latest_and_counts_work_plus_build,
+      test_the_estimate_is_the_range_p20_p80_and_the_mean_times_the_items_left,
+      test_the_estimate_lines_say_the_range_the_run_end_and_the_deadline,
+      test_the_final_panel_has_no_forecast_only_real_times; evento `estimativa`
+      verificado nos testes e2e (um por largada, com histórico, restantes, item_de/ate, run_fim).
+    layer: unidade (corte de 30, só entregues, trabalho+build) + cli e2e (painel final sem estimativa, registro)
+    evidence: verified
+    run: mesma execução acima (tudo verde).
+    outermost_layer: cepa-run (final panel e ledger).
+    gap: null
+notes: >
+  Não bloqueante: o corte de 30 itens é demonstrado só em unidade (8 antigos
+  caem), não no e2e. Suíte completa não rodada, conforme instrução.

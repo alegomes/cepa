@@ -1,0 +1,46 @@
+schema_version: 2
+card: CS-3-tempos-do-run
+verdict: proven
+reviewed_at: 2026-12-18T11:30:00-03:00
+base_commit: 50134e6d98
+head_commit: 86b2f21f3c86359839e2024327684c7d11785283
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py agent_times, union_seconds, _transcript_span, _agent_name, projects_dir", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run item_end (**agent_times(session_id))", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "P1 union_seconds sums instead of merging overlap (merged -> intervals): RED (at 349d9e77 and re-run at 86b2f21f)"
+        - "P2 `**_run_times.agent_times(session_id)` dropped from item_end: RED (both heads)"
+        - "P3 try/except of agent_times (`except Exception` -> `except ZeroDivisionError`): SURVIVED at 349d9e77 (the except handler was never executed); RED at 86b2f21f (com falha: 1) after the new unit check (transcript path is a directory, read raises IsADirectoryError, asserts agentes null + `transcript unreadable:` and not the no-timestamp path) and the end-to-end mode `raises`"
+        - "P3b except message `transcript unreadable: Type: msg` emptied: RED at 86b2f21f"
+        - "P4 subagent lookup dropped (glob agent-*.jsonl -> zzz-*.jsonl): RED at 349d9e77 (head 86b2f21f only added tests)"
+        - "P5 meta agentType name dropped: RED at 349d9e77"
+        - "P6 missing-transcript return removed: RED (both heads)"
+        - "P7 no-timestamp unreadable message emptied: RED (both heads)"
+        - "P8 overlap merge disabled: RED at 349d9e77"
+        - "P9 span end never advances: RED at 349d9e77"
+        - "P10 `if not session_id` early return removed: green, equivalent mutant (glob of '*/None.jsonl' finds nothing and returns the same value); not counted as a gap"
+        - "P11 main agent name changed: RED at 349d9e77"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "tests/run-all.sh --quick test_cepa_run_agent_times.py in detached worktrees: at 349d9e77 baseline 'ok ... (8s)' + 'tudo verde', P1,P2,P4-P9,P11 -> 'com falha: 1', P3 -> 'tudo verde'; at 86b2f21f baseline 'ok tests/test_cepa_run_agent_times.py (10s)' + 'tudo verde', P1,P2,P3,P3b,P6,P7 -> 'com falha: 1' each; tree restored after each (git checkout --); every changed behavior hunk, including the except handler, was broken and turned a test red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff reads the run's own Claude transcript files and writes to its own ledger; it takes no input from outside and touches no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "At 349d9e77 P3 (the except Exception safety net) survived; commit 86b2f21f added a unit check where the transcript path is a directory and an end-to-end mode `raises`. Re-run at 86b2f21f: baseline green with the file executing, P3 and P1, P2, P3b, P6, P7 all RED. P4, P5, P8, P9, P11 were RED at 349d9e77 and 86b2f21f only changed tests. P10 is an equivalent mutant. The real cepa-run and _run_times run in the tests; only the claude binary is faked, at the far boundary."

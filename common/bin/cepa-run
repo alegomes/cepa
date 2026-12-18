@@ -192,7 +192,9 @@ group, `claude` runs in its own session and survives, the supervisor doesn't.
     item, phase and child pid) and leave `<run>.estado.json` as
     `interrompido`.
   - `run_start` says `versao_registro: 2`; `item_start`/`item_end` record the
-    `session_id` given to `claude --session-id`, `item_end` the closed-set `motivo_fim`,
+    `session_id` given to `claude --session-id`, `item_end` the closed-set `motivo_fim`
+    and each agent's time read from the session transcript (`agentes`, `agentes_seg`,
+    or `agentes_ausente` when it is missing; tempos-do-run CS-3),
     the state file a `heartbeat`, and `item_pulado` an item skipped for a reservation
     held elsewhere (see docs/cepa-until.md).
   - `run_start` and the state record the supervisor's **pid and host**. The
@@ -309,6 +311,9 @@ import _clihelp  # noqa: E402
 import _dirt  # noqa: E402  (single definition of "dirty clone")
 import _clonecheck  # noqa: E402  (missing git objects: doctor and launch share it)
 import _cepaenv as E  # noqa: E402  (the CEPA_ environment names; the old ones still read)
+sys.path.insert(0, str(HERE))
+import _run_times  # noqa: E402  (the arithmetic of the `Time` panel)
+import _run_fixes  # noqa: E402  (the later fixes of a run, from git: CS-8)
 
 CEPA_PLAN = HERE / "cepa-queue"
 RUN_DIGEST = HERE / "_run_digest.py"
@@ -2285,10 +2290,45 @@ UNFINISHED = "did not finish within the window"
 NO_WORKTREE = "could not open a worktree"
 
 
+# The slowest test files the last finished build reported (tempos-do-run CS-4),
+# read by `run_verify` from its own stretch of the `.log` and taken (once) by the
+# ledger event of that build: `take_slowest`. Every build passes through
+# `run_verify`, so this is the one place that knows where its output starts.
+_LAST_BUILD = {}
+# The ledger events that record one build that ran (they carry `segundos`).
+BUILD_EVENTS = ("verify", "partida_conferida")
+
+
+def take_slowest(event):
+    """Adds `mais_lentos` to `event` when it records a build that ran and that
+    build printed the `mais lentos:` block; otherwise leaves the field out. The
+    files are taken, so a later event never inherits an earlier build's."""
+    if event.get("evento") in BUILD_EVENTS and "segundos" in event:
+        files = _LAST_BUILD.pop("mais_lentos", None)
+        if files:
+            event["mais_lentos"] = files
+    return event
+
+
+def _read_slowest(log, offset):
+    try:
+        with open(log, "rb") as f:
+            f.seek(offset)
+            text = f.read().decode("utf-8", "replace")
+    except OSError:
+        return
+    files = _run_times.slowest_tests(text)
+    if files:
+        _LAST_BUILD["mais_lentos"] = files
+
+
 def run_verify(command, tree, limit_sec, log, on_launch=None, on_tick=None,
                label="verify"):
     """Runs the full build on the night branch, with the output going to the run's `.log`.
-    Returns (green, seconds, reason)."""
+    Returns (green, seconds, reason). The slowest test files it reported are
+    left for `take_slowest`."""
+    _LAST_BUILD.clear()
+    offset = log_size(log)
     start = time.monotonic()
     with open(log, "ab", buffering=0) as output:
         output.write(f"\n===== {datetime.now().isoformat(timespec='seconds')} "
@@ -2312,6 +2352,7 @@ def run_verify(command, tree, limit_sec, log, on_launch=None, on_tick=None,
             proc.wait()
             return False, time.monotonic() - start, UNFINISHED
     spent = time.monotonic() - start
+    _read_slowest(log, offset)
     return code == 0, spent, (None if code == 0 else f"exited {code}")
 
 
@@ -2327,6 +2368,7 @@ def verify_at(repo, commit, command, limit_sec, log, on_launch=None,
     called from a temporary directory, so from /var/folders the four doctor
     tests that expect the reinstall went red on every deferred build (run
     filas-fechadas/2026-12-08-1024, CS-10 taken off for a red not its own)."""
+    _LAST_BUILD.clear()   # a build that never ran reports no slow files
     home = Path(E.get(ENV_WORKTREE_HOME) or Path.home() / "cepa-worktrees")
     try:
         home.mkdir(parents=True, exist_ok=True)
@@ -2942,6 +2984,179 @@ def close_pending(repo, queue, run_id, item_states):
     return reasons
 
 
+def times_parser():
+    ap = _clihelp.Parser(
+        prog="cepa run times",
+        summary=_sub_summary("times"),
+        description=(
+            "With a target (<queue>/<run>): where the time of one run went, read\n"
+            "from its record (<run>.jsonl) alone, so runs recorded before the Time\n"
+            "panel work too: what the record lacks is shown as missing, never\n"
+            "estimated. Prints the run's duration, its stages largest first (build,\n"
+            "item sessions, launch, waits, ...) with their share of the run, and one\n"
+            "line per item. Waits for quota and network are stages of their own.\n"
+            "\n"
+            "Without a target: compares the latest runs of this repository (10, or\n"
+            "--last N), one line per run with its total duration, work, build and\n"
+            "average time per delivered item, then the average over the finished\n"
+            "runs and the stages largest first, summed over them. A run with no\n"
+            "run_end shows the time of its last event, is marked `not finished` and\n"
+            "stays out of the averages. Under each run, its quality: red builds, new\n"
+            "attempts, stuck items, how many days ago it ended, and its later fixes:\n"
+            "commits outside the run whose subject starts with `fix` and that change\n"
+            "or delete a line last written by the run (a hint from git blame, not\n"
+            "blame; `—` when git cannot link the run). Reads only; the records are\n"
+            "never written."),
+        examples=[
+            ("cepa run times", "compare the 10 latest runs of this repo"),
+            ("cepa run times --last 3 --json", "the 3 latest, for a program"),
+            ("cepa run times wego/2026-11-03-2210", "the time breakdown of a run"),
+            ("cepa run times wego/2026-11-03-2210 --json", "the same, for a program"),
+        ],
+        exit_codes=[
+            (0, "the breakdown or the comparison was printed (also when the repo "
+                "has no run recorded)"),
+            (2, "invalid usage, target not <queue>/<run>, or no such run"),
+        ],
+        see_also=["cepa run digest: the summary of a finished run"])
+    ap.add_argument("target", metavar="QUEUE/RUN", nargs="?",
+                    help="the run to detail, as the end of the run prints it "
+                         "(omit it to compare the latest runs)")
+    ap.add_argument("--last", type=int, default=10, metavar="N",
+                    help="how many of the latest runs to compare (default: 10)")
+    ap.add_argument("--repo", default=".", metavar="DIR",
+                    help="repository root (default: the current directory)")
+    ap.add_argument("--json", action="store_true",
+                    help="print the same content as JSON")
+    return ap
+
+
+def run_ledgers(repo):
+    """Every run record of the repo as `(<queue>/<run>, path)`, in both layouts
+    (a `--all` run, kept under `_all`, is labelled `all/<run>`)."""
+    found = {}
+    for base in (qp.LEGACY_DIR, qp.NEW_DIR):
+        for path in sorted((Path(repo) / base).glob("*/until/*.jsonl")):
+            queue = path.parent.parent.name
+            queue = ALL_QUEUE if queue == ALL_DIR else queue
+            found.setdefault(f"{queue}/{path.stem}", path)
+    return sorted(found.items())
+
+
+def quality_text(r):
+    """The quality line under a run of the comparison (CS-8 of tempos-do-run)."""
+    fixes = _run_times.MISSING if r["later_fixes"] is None else r["later_fixes"]
+    days = r["ended_days_ago"]
+    word = "ended" if r["finished"] else "last event"
+    age = (f"{word} {_run_times.MISSING}" if days is None else
+           f"{word} today" if days <= 0 else
+           f"{word} 1 day ago" if days == 1 else f"{word} {days} days ago")
+    return (f"red builds {r['red_builds']}  new attempts {r['new_attempts']}  "
+            f"stuck {r['stuck']}  later fixes (hint) {fixes}  {age}")
+
+
+def times_compare(a, repo):
+    """`cepa run times` without a target: the latest runs of the repo side by side."""
+    if a.last < 1:
+        print("cepa run times: --last must be 1 or more", file=sys.stderr)
+        return 2
+    runs = []
+    for target, path in run_ledgers(repo):
+        try:
+            runs.append((target, _run_times.read_events(path)))
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"cepa run times: skipped {short_path(path, repo)} "
+                  f"(could not read: {e})", file=sys.stderr)
+    data = _run_times.compare(
+        runs, last=a.last, now=datetime.now(),
+        later_fixes=lambda sel: _run_fixes.later_fixes(repo, sel))
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    if not data["runs"]:
+        print("no runs recorded in this repo")
+        return 0
+    hd = _run_times.human_duration
+    width = max(len(r["target"]) for r in data["runs"])
+    print(f"the {len(data['runs'])} latest run(s) of this repo "
+          "(per item = run duration / items delivered):")
+    for r in data["runs"]:
+        print(f"  {r['target']:<{width}}  {r['span']}  work {hd(r['work'])}  "
+              f"build {hd(r['build'])}  delivered {r['delivered']}  "
+              f"per item {hd(r['per_item'])}" +
+              ("" if r["finished"] else "  not finished"))
+        print(f"  {'':<{width}}  {quality_text(r)}")
+    av = data["averages"]
+    if av is None:
+        print("\naverage: no finished run to average")
+        return 0
+    print(f"\naverage of the {av['runs']} finished run(s) (not finished ones left out): "
+          f"total {hd(av['seconds'])}  work {hd(av['work'])}  "
+          f"build {hd(av['build'])}  per item {hd(av['per_item'])}")
+    print("\nwhere the time went, summed over the finished runs (largest first):")
+    for st in data["stages"]:
+        pct = "" if st.get("percent") is None else f"  {st['percent']}%"
+        secs = f"{st['seconds']:.1f}".rstrip("0").rstrip(".")  # never 1.2e+06
+        print(f"  {st['stage']:<22} {secs:>8} s  "
+              f"{hd(st['seconds']):>6}{pct}  x{st['count']}")
+    return 0
+
+
+def cmd_times(argv):
+    """`cepa run times [<queue>/<run>]` (CS-5, CS-6 of tempos-do-run): where the
+    time of a run went, or the comparison of the latest runs. Reads only."""
+    a = times_parser().parse_args(argv)
+    if a.target is None:
+        return times_compare(a, main_root(Path(a.repo).resolve()))
+    queue, _, run_id = (a.target or "").partition("/")
+    if (not queue or not run_id or ".." in queue or ".." in run_id
+            or "/" in run_id):
+        print("cepa run times: the target is <queue>/<run> (e.g. "
+              "cepa/2026-09-28-2137)", file=sys.stderr)
+        return 2
+    repo = main_root(Path(a.repo).resolve())
+    path = until_dir(repo, queue) / f"{run_id}.jsonl"
+    if not path.exists():
+        print(f"cepa run times: there is no run {queue}/{run_id} "
+              f"(no {short_path(path, repo)})", file=sys.stderr)
+        return 2
+    try:
+        events = _run_times.read_events(path)
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"cepa run times: could not read {short_path(path, repo)} ({e})",
+              file=sys.stderr)
+        return 2
+    data = _run_times.breakdown(events, agent_lookup=_run_times.agent_times)
+    data["target"] = f"{queue}/{run_id}"
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    run = data["run"]
+    dur = _run_times.human_duration(run["seconds"])
+    secs = "" if run["seconds"] is None else f", {run['seconds']:g} s"
+    print(f"run {data['target']}: {run['span']}" +
+          ("" if run["finished"] else " not finished") + secs)
+    print("\nwhere the time went (share of the run):")
+    for r in data["stages"]:
+        pct = "" if r.get("percent") is None else f"  {r['percent']}%"
+        print(f"  {r['stage']:<22} {r['seconds']:>7g} s  "
+              f"{_run_times.human_duration(r['seconds']):>6}{pct}  x{r['count']}")
+    if data["unmeasured"]:
+        print(f"  {'unmeasured':<22} {data['unmeasured']:>7g} s  "
+              f"{_run_times.human_duration(data['unmeasured']):>6}")
+    if data["after_run"]:
+        print("after the run (not in the shares): " + ", ".join(
+            f"{r['stage']} {r['seconds']:g} s" for r in data["after_run"]))
+    if data["items"]:
+        print("\nitems:")
+        for it in data["items"]:
+            sh = " shared" if it["shared"] and it["build"] is not None else ""
+            print(f"  {it['name']}  {it['span']}  work "
+                  f"{_run_times.human_duration(it['work'])}  build "
+                  f"{_run_times.human_duration(it['build'])}{sh}  agents: {it['agents']}")
+    return 0
+
+
 def close_parser():
     ap = _clihelp.Parser(
         prog="cepa run close",
@@ -3037,6 +3252,8 @@ SUBCOMMANDS = [
                     "died and leaves it ready to land"),
     ("close", "opens the closing session of a run (`claude \"/common:run-close "
               "<queue>/<run>\"`), unless nothing is pending"),
+    ("times", "where the time of a run went (build, item sessions, waits, per "
+              "item), or, without a target, the latest runs of the repo compared"),
     ("digest", "the mechanical summary of a finished run, from its <run>.jsonl"),
 ]
 
@@ -6648,6 +6865,65 @@ def wrap_row(segments, room):
     return rows
 
 
+def forecast_of(ledger, repo, ident, fila, items_left, deadline, now=None):
+    """The completion estimate of a launch (CS-7 of tempos-do-run), from the
+    delivered items of every run record of the repo, the current run's included
+    (the second launch recalculates from the real time of the first). Returns the
+    estimate dict of `_run_times.estimate`."""
+    paths = {}
+    for _target, path in run_ledgers(main_root(repo)):
+        paths[Path(path).resolve()] = path
+    paths.setdefault(Path(ledger).resolve(), ledger)
+    runs = []
+    for path in paths.values():
+        try:
+            runs.append(_run_times.read_events(path))
+        except (OSError, UnicodeDecodeError):
+            continue  # a record that cannot be read is no history
+    return _run_times.estimate(_run_times.history_durations(runs),
+                               now or datetime.now(), items_left, deadline)
+
+
+def show_time_panel(ledger, log_event, launching=None, forecast=None):
+    """The `Time` panel (CS-1/CS-2 of tempos-do-run), read back from the ledger.
+    With `launching` it is the panel of an item's launch (`launch_rows`: closed
+    items only); without it, the final screen's, with the run on the last line.
+    `forecast` (CS-7) is `(ident, fila, estimate)` of that launch: its lines go
+    under the rows and the estimate is recorded in the ledger; the final panel
+    never has one. A failure to measure only skips the panel and leaves an
+    `aviso` in the ledger: it never changes the run's course nor its exit code."""
+    try:
+        events = _run_times.read_events(ledger)
+        if launching is None:
+            trows = _run_times.time_rows(events)
+            if len(trows) <= 1:
+                return
+            forecast = None
+        else:
+            trows = _run_times.launch_rows(events, launching)
+            if not trows and forecast is None:
+                return
+        tw = [max((len(r[k]) for r in trows), default=0) for k in range(3)]
+        rows = [
+            [("negrito" if SCREEN.enabled else None, f"{n:<{tw[0]}}"),
+             (None, f"  {sp:<{tw[1]}}   {wk:<{tw[2]}}   {bd}")]
+            for n, sp, wk, bd in trows]
+        if forecast is not None:
+            ident, fila, est = forecast
+            _items, run = _run_times.measure(events)
+            origin = run["start"] or est.get("now") or datetime.now()
+            rows += [[("cinza" if SCREEN.enabled else None, line)]
+                     for line in _run_times.estimate_lines(est, launching, origin)]
+        report_panel("Time", rows)
+        if forecast is not None:
+            log_event(_run_times.estimate_event(est, ident, fila))
+    except Exception as exc:  # noqa: BLE001  (measuring must never break the run)
+        try:
+            log_event({"evento": "aviso", "texto": f"Time panel skipped: {exc}"})
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def report_panel(title, rows, out=print, wrap=False):
     """One panel of the final report; `rows` is a list of rows (see `fit_row`).
     `wrap` wraps each row to the width (`wrap_row`) instead of cutting it."""
@@ -8358,6 +8634,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
     wrote.update(repo=repo, queue=queue, run=run_id)
 
     def log_event(event):
+        take_slowest(event)
         event["quando"] = datetime.now().isoformat(timespec="seconds")
         with record_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")
@@ -9134,6 +9411,8 @@ def _main(argv=None):
         return cmd_decide(argv[1:])
     if argv and argv[0] in ("close", "fechar"):
         return cmd_close(argv[1:])
+    if argv and argv[0] in ("times", "tempos"):
+        return cmd_times(argv[1:])
     ap = _clihelp.Parser(
         prog="cepa run",
         usage="cepa run <queue> (--for DURATION | --until HH:MM | --to-the-end) [options]\n"
@@ -9839,6 +10118,7 @@ def _main(argv=None):
     pid, host = os.getpid(), socket.gethostname()
 
     def log_event(event):
+        take_slowest(event)
         event["quando"] = datetime.now().isoformat(timespec="seconds")
         with ledger.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")
@@ -10616,6 +10896,28 @@ def _main(argv=None):
             print(f"[{datetime.now().strftime('%H:%M')}] {label(key)} — {item.get('title')} "
                   f"({human(datetime.now() - now) + ' elapsed' if remaining is None else human(remaining) + ' left'}"
                   + (f", attempt {round_n}/{a.attempts_per_item}" if round_n > 1 else "") + ")")
+        # CS-2 (tempos-do-run): the real times of the items already closed, in
+        # the same `Time` panel as the final screen. Read before this attempt's
+        # `item_start` is logged; nothing closed yet (the first item) = a panel
+        # with the estimate line only, no item rows.
+        # CS-7: the estimate of the item and of the run goes in the same panel
+        # (and in the ledger, to measure its error later). Items left = the
+        # queue's `pending` as just read, which counts this item (an orphan
+        # `in_progress` the batch took counts as well); `--all` counts only the
+        # queue this item came from. Any failure here leaves the panel without
+        # the estimate: it never stops the launch.
+        try:
+            left_now = (((data.get("totals") or {}).get("por_status") or {})
+                        .get("pending") or 0)
+            # The batch entry carries no status: read it from the plan.
+            on_disk = read_item(data.get("path"), ident)[0] or {}
+            if str(on_disk.get("status") or "pending") != "pending":
+                left_now += 1
+            forecast = (ident, cur if a.all_queues else None,
+                        forecast_of(ledger, repo, ident, cur, left_now, deadline))
+        except Exception:  # noqa: BLE001
+            forecast = None
+        show_time_panel(ledger, log_event, launching=label(key), forecast=forecast)
         before = head_of(tree)
         first.setdefault(key, (before, len(delivered)))
         # CS-11: the item's `decisions` before the round, so the summary lists
@@ -10726,7 +11028,10 @@ def _main(argv=None):
                   "tentativa": round_n, "progresso": progress,
                   "commits": n_commits,
                   "cota_5h": ([readings[0][0], readings[-1][0]]
-                              if readings else None)})
+                              if readings else None),
+                  # CS-3 (tempos-do-run): each agent's time, read from the
+                  # session's transcript; missing = `agentes_ausente`, never a crash.
+                  **_run_times.agent_times(session_id)})
 
         back_now = False
         pair_back = False  # O1: the red return was the previous item's
@@ -11573,6 +11878,11 @@ def _main(argv=None):
                 lead = [(None, f"- {ident + ':':<{width + 1}} ")]
             rows.append(lead + [("cinza" if SCREEN.enabled else None, text, True)])
         report_panel(f"Items ({len(outcomes)})", rows)
+
+    # ── panel 2.1: the time of each item and of the run (CS-1) ───────────
+    # Read back from the ledger (`run_end` is already in it). A failure to
+    # measure only skips the panel: it never changes the run's exit code.
+    show_time_panel(ledger, log_event)
 
     # ── panel 2a: what is left of the block (--block) ────────────────────
     # One panel per block named (`--block A,B`, CS-4), in queue order.

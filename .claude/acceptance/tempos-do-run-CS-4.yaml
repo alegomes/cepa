@@ -1,0 +1,54 @@
+key: tempos-do-run-CS-4
+status: complete
+diff_range: 459fc947..7eed6adb
+criteria:
+  - id: AC1
+    criterion: >
+      O registro do run guarda os arquivos de teste mais lentos de cada build,
+      quando o build os informa: um build que imprime o bloco `mais lentos:` de
+      `tests/run-all.sh` deixa no `<run>.jsonl` os arquivos e os segundos de
+      cada um; um build sem esse bloco deixa o campo ausente e o run segue
+      (docs/spec/tempos-do-run.md, CS-4).
+    altitude: cli
+    surface: >
+      `<run>.jsonl` de um run real do cepa-run (subprocesso, --verify com
+      comando que imprime o bloco): evento `verify` traz `mais_lentos`
+      [{arquivo, segundos}]; sem o bloco o campo não existe e a saída é 0.
+    test: >
+      tests/test_cepa_run_slowest_tests.py::test_a_build_with_the_block_leaves_the_files_and_seconds_in_the_ledger
+      + test_a_build_without_the_block_leaves_the_field_absent_and_the_run_goes_on
+      + test_the_block_of_an_earlier_build_never_goes_to_a_later_one
+      + test_the_block_is_read_into_files_and_seconds_in_order (unidade do parser)
+    layer: cli (subprocesso cepa-run) + unidade de _run_times.slowest_tests
+    evidence: verified
+    run: >
+      tests/run-all.sh --quick test_cepa_run_slowest_tests -> "ok
+      tests/test_cepa_run_slowest_tests.py (5s)", "arquivos rodados: 25 de 25",
+      "tudo verde". Direto (python3 tests/test_cepa_run_slowest_tests.py): 15
+      checks ok, 0 falhas. O formato do bloco no teste confere com a saída real
+      do run-all.sh vista nesta execução ("  19s  tests/...").
+    outermost_layer: >
+      common/bin/cepa-run mudou no diff (run_verify lê o trecho do .log do build;
+      log_event chama take_slowest) e é exercido pelo e2e.
+    gap: null
+  - id: AC2
+    criterion: >
+      Falha ao medir nunca derruba o run: o tempo fica ausente e o run segue
+      (spec, "Decided without asking").
+    altitude: cli
+    surface: >
+      Saída e `verify` do run real sem o bloco; parser com entrada inválida.
+    test: >
+      test_a_build_without_the_block_leaves_the_field_absent_and_the_run_goes_on
+      (run termina 0, campo ausente) + checagem "texto que não é texto: nada,
+      sem exceção" em test_the_block_is_read_into_files_and_seconds_in_order
+    layer: cli + unidade
+    evidence: verified
+    run: Mesma execução do AC1 (tudo verde).
+    outermost_layer: cepa-run exercido pelo e2e.
+    gap: null
+    note: >
+      O ramo OSError de _read_slowest (log ilegível) é coberto só por leitura
+      de código (except OSError -> return), sem teste próprio. Não bloqueia: o
+      critério e o red test estão demonstrados; se o dono quiser, vira card
+      de teste.

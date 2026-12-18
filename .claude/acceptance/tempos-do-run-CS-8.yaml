@@ -1,0 +1,60 @@
+key: tempos-do-run-CS-8
+status: complete
+diff_range: b81c1a9b..82697108
+criteria:
+  - id: AC1
+    criterion: >
+      CS-8 red test: num repo git temporário com dois runs pousados (um com build
+      vermelho, segunda tentativa e item travado) e um commit `fix` posterior que
+      altera linha escrita pelo primeiro, `cepa run times` mostra por run as
+      contagens de builds vermelhos, novas tentativas e travados, 1 conserto
+      posterior no primeiro e 0 no segundo, e há quantos dias cada run terminou;
+      um `fix` dentro do próprio run não conta.
+    altitude: cli
+    surface: subprocesso `common/bin/cepa-run times --repo <tmp>` sobre repo git temporário; stdout e --json.
+    test: >
+      tests/test_cepa_run_times_quality.py::test_each_run_shows_its_quality_next_to_its_time
+      + test_json_carries_the_same_signals (r1: 1/1/1, later fixes 1, 5 dias; r2: 0/0/0, 0, 2 dias;
+      fix da própria r1 e fix só-adiciona e commit sem fix em r2 não contam)
+    layer: cli e2e (subprocesso, git real)
+    evidence: verified
+    run: >
+      tests/run-all.sh --quick test_cepa_run_times_quality -> "arquivos rodados: 25 de 25",
+      "tudo verde", test_cepa_run_times_quality.py 4s. Execução direta do arquivo: 19 linhas ok, 0 falhas (N > 0).
+    outermost_layer: common/bin/cepa-run (quality_text, times_compare) mudou e é exercido pelo subprocesso.
+    gap: null
+  - id: AC2
+    criterion: >
+      Q6: sinal = builds vermelhos, novas tentativas, travados, mais consertos posteriores
+      ligados ao run pelo git, como pista; ninguém precisa apontar o run num relato de bug.
+    altitude: cli
+    surface: mesma saída de `cepa run times` (texto e --json), ligação run->commits só pelo git.
+    test: >
+      test_the_run_branch_still_there_links_the_run_the_same_way (branch viva),
+      test_each_run_... (branch removida, merge; tag landed/q/r2),
+      test_a_run_git_cannot_link_shows_the_fixes_as_missing (sem base: `—` e null, nunca 0),
+      test_signals_from_events (esgotado, volta vermelha)
+    layer: cli e2e
+    evidence: verified
+    run: mesma execução do AC1 (tudo verde, 19 ok, 0 falhas)
+    outermost_layer: cepa-run times
+    gap: null
+    - id: AC3
+    criterion: >
+      "Conserto posterior é um commit com mensagem iniciada por `fix`, fora do run, que
+      altera ou apaga linha cuja última autoria é de um commit do run."
+    altitude: cli
+    surface: contagem `later fixes (hint)` de `cepa run times` (texto e --json) para um fix que APAGA linha do run.
+    test: >
+      tests/test_cepa_run_times_quality.py::test_a_fix_that_only_deletes_a_line_of_the_run_counts
+      (commit `fix: drop alpha` reescreve b.txt de "alpha\nBETA\ngamma" para "BETA\ngamma": hunk so de remocao
+      da linha "alpha", escrita por r2; r2 later_fixes==1, r1 continua 1, tela mostra "later fixes (hint) 1").
+      O caso "altera" segue coberto por test_each_run_shows_its_quality_next_to_its_time.
+    layer: cli e2e (subprocesso, git real)
+    evidence: verified
+    run: >
+      tests/run-all.sh --quick test_cepa_run_times_quality.py -> "arquivos rodados: 25 de 25", "tudo verde",
+      test_cepa_run_times_quality.py 5s. Execucao direta do arquivo: 22 linhas ok, incluindo
+      "apagar uma linha de r2 conta 1 conserto para r2" e "a tela mostra o conserto de r2"; 0 falhas (N > 0).
+    outermost_layer: common/bin/cepa-run times exercido por subprocesso; _run_fixes._old_ranges/blamed cobertos.
+    gap: null

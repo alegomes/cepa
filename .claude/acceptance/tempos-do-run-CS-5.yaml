@@ -1,0 +1,54 @@
+key: tempos-do-run-CS-5
+status: complete
+diff_range: 5b9954cc..13def837
+criteria:
+  - id: AC1
+    criterion: >
+      `cepa run times <fila>/<run>` detalha para onde foi o tempo de um run,
+      inclusive antigo. Sobre uma cópia do registro
+      run-termina-em-done-no-herdr/2026-12-14-1050 imprime o run de 15h07
+      (54.426 s), 31.309 s de build (58%) e 23.049 s de sessões dos itens (42%),
+      etapas em ordem do que mais pesa, e o registro continua idêntico byte a
+      byte (docs/spec/tempos-do-run.md, CS-5).
+    altitude: cli
+    surface: >
+      subprocesso `common/bin/cepa-run times <queue>/<run> --repo <tmp>` sobre
+      cópia do registro rastreado; stdout e sha256 do arquivo antes/depois.
+    test: >
+      tests/test_cepa_run_times.py::test_old_run_breakdown_has_the_run_build_and_item_sessions_largest_first
+      + test_json_has_the_same_numbers + test_run_without_run_end_is_marked_not_finished
+      + test_waits_are_their_own_stage + test_item_end_with_agentes_shows_them
+      + test_bad_target_and_unknown_run_exit_2
+      + test_unreadable_ledger_and_path_escaping_targets_exit_2_without_traceback
+    layer: cli (subprocesso cepa-run, registro real copiado)
+    evidence: verified
+    run: >
+      tests/run-all.sh --quick test_cepa_run_times -> "ok
+      tests/test_cepa_run_times.py (3s)", "arquivos rodados: 25 de 25",
+      "tudo verde". O runner não imprime a contagem de checks do arquivo; o
+      arquivo tem 13+ chamadas check() só nos testes após o primeiro e o teste
+      vermelho do spec afirma 54426 s, 31309 s/58%, 23049 s/42%, ordem
+      decrescente e sha256 igual.
+    outermost_layer: >
+      common/bin/cepa-run mudou no diff (cmd_times, subcomando `times` registrado
+      em SUBCOMMANDS e no despacho de _main) e é exercido pelo subprocesso.
+    gap: null
+  - id: AC2
+    criterion: >
+      Regras do spec (Estado e migração; Decided without asking): registro
+      antigo não é reescrito; tempo de agente vem da transcrição quando há
+      session_id e transcrição; esperas são etapa própria; run sem run_end sai
+      `not finished`; `--json` com o mesmo conteúdo.
+    altitude: cli
+    surface: stdout e `--json` do mesmo subprocesso, registros sintéticos e o copiado.
+    test: >
+      test_json_has_the_same_numbers, test_run_without_run_end_is_marked_not_finished,
+      test_waits_are_their_own_stage, test_item_end_with_agentes_shows_them
+    layer: cli
+    evidence: verified
+    run: mesma execução acima (arquivo ok, tudo verde).
+    outermost_layer: cmd_times / _run_times.py
+    gap: null
+notes: >
+  CS-6 (comparação sem argumento) fora de escopo. Não rodei a suíte completa,
+  conforme a instrução.

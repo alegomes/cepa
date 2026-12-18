@@ -1,0 +1,46 @@
+schema_version: 2
+card: CS-7-tempos-do-run
+verdict: proven
+reviewed_at: 2026-12-18T20:00:00-03:00
+base_commit: 68f68301
+head_commit: 3e7dd6ac
+issue_type: Task
+history:
+  - "pass 1 at 89f8fae7: UNPROVEN, 21 counting survivors (sort order, offset stamps, duplicate keys, percentile rounding, mean vs median, deadline boundary, needed count, fila in the event, origin of the times, orphan in_progress, unreadable-record skip, current-ledger fallback, forecast guard)"
+  - "pass 2 at 0b3b15b1: UNPROVEN, 4 counting survivors (V3 media_seg rounding, C11b item name in --all panel, C15 fila only under --all, C21 plan item without status is pending); 73 of 80 perturbations RED, 3 equivalent (C4, C5, C9b)"
+  - "pass 3 at 3e7dd6ac: PROVEN; commit 3e7dd6ac changes only tests/test_cepa_run_estimate.py (+27 lines, git diff --stat 0b3b15b1 3e7dd6ac), so production code is identical to 0b3b15b1 and the 73 RED perturbations of pass 2 stay valid; the 4 survivors were re-applied and are now RED"
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py history_durations, _naive, _row_keys, percentile, estimate, estimate_lines, estimate_event, _delivered_keys", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run forecast_of, show_time_panel (forecast), _main launch (items left via read_item, forecast wiring)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "baseline at 3e7dd6ac (detached worktree /tmp/proof-cs7): tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_time_panel -> 'tudo verde' (before and after the perturbations)"
+        - "V3 (_run_times.py:666 round(est['mean'], 1) -> est['mean']): same command -> 'com falha: 1 - tests/test_cepa_run_estimate.py' RED"
+        - "C11b (cepa-run:6895 estimate_lines(est, launching, origin) -> (est, ident, origin)): 'com falha: 1 - tests/test_cepa_run_estimate.py' RED"
+        - "C15 (cepa-run:10895 cur if a.all_queues else None -> cur): 'com falha: 1 - tests/test_cepa_run_estimate.py' RED"
+        - "C21 (cepa-run:10893 or 'pending' -> or 'in_progress'): 'com falha: 1 - tests/test_cepa_run_estimate.py' RED"
+        - "73 other perturbations RED at 0b3b15b1 (valid at 3e7dd6ac, production identical): H7 H8n H10 H10b H11 H12a H12b H12c H12d H12e H1 H2 H3 H4 H5 H6 H6b H9 H13 H13b E1 E2 E3 E4 E6 E6b E7 E9 E9b L1 L2 L3 L4 L5 L6 L7 V1 V2 V3b V4 V5 V6 V7 V8 V9 V10 V11 V12 D1 D2 C1 C2 C3 C3b C4b C4c C7 C8 C9 C10 C11 C12 C13 C19 C20 C22 C23 C24 C25 C26 C27"
+        - "EQUIVALENT, not counted: C4 (now or datetime.now(), no caller passes now), C5 (final panel never gets a forecast), C9b (est['now'] fallback only matters when the ledger has no run_start)"
+        - "RED at base: base 68f68301 + the two test files from 0b3b15b1 -> 'com falha: 2'"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken and turned a test red (77 RED across passes 2 and 3, 3 equivalent documented); the former uncovered V3, C11b, C15, C21 are RED at 3e7dd6ac"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the launch panel reads local run records of the repo and prints; no api-rest module is touched and nothing from outside is parsed"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "The 4 survivors of the previous pass (rounding of media_seg, item name in the --all panel, fila only under --all, pending default of a plan item with no status) are now RED when broken; unperturbed head is green; the real cepa-run and _run_times run with no double on the changed code. PROVEN."

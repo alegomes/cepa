@@ -1,0 +1,52 @@
+key: tempos-do-run-CS-3
+status: complete
+diff_range: 50134e6d..349d9e77
+criteria:
+  - id: AC1
+    criterion: >
+      O registro do run guarda o tempo de cada agente que trabalhou no item:
+      transcrição com dois agentes de horários sobrepostos deixa no
+      `<run>.jsonl` nome, início, fim e segundos de cada um e um total que
+      conta o trecho sobreposto uma vez (docs/spec/tempos-do-run.md, CS-3).
+    altitude: cli
+    surface: >
+      `<run>.jsonl` de um run real do cepa-run com `claude` falso que grava a
+      transcrição (main + 2 subagentes sobrepostos): `item_end` traz `agentes`
+      (nome, inicio, fim, segundos) e `agentes_seg`.
+    test: >
+      tests/test_cepa_run_agent_times.py::test_the_run_ledger_keeps_each_agents_time_of_the_item
+      (e2e pelo processo cepa-run) + test_two_overlapping_agents_each_show_their_time_and_the_total_counts_the_overlap_once
+      (regra da união: 30+240+300=570 somado, total 450)
+    layer: cli (subprocesso cepa-run com claude falso)
+    evidence: verified
+    run: >
+      tests/run-all.sh --quick test_cepa_run_agent_times -> "arquivos rodados:
+      25 de 25", "8s tests/test_cepa_run_agent_times.py", "tudo verde". Rodado
+      também direto (python3 tests/test_cepa_run_agent_times.py): 19 checks ok,
+      nenhuma falha. Asserts do e2e: 1 item_end; 3 agentes por nome; cada um com
+      nome/inicio/fim/segundos; agentes_seg == 450; saída 0.
+    outermost_layer: >
+      common/bin/cepa-run mudou no diff (item_end recebe agent_times(session_id))
+      e é exercido pelo e2e; o cálculo está em common/bin/_run_times.py.
+    gap: null
+  - id: AC2
+    criterion: >
+      Com a transcrição ausente ou ilegível, o run termina com o mesmo código
+      de saída e o tempo fica marcado como ausente; falha ao medir nunca
+      derruba o run.
+    altitude: cli
+    surface: >
+      Código de saída e `item_end` do run real com transcrição ok, ausente
+      (none) e ilegível (garbage).
+    test: >
+      tests/test_cepa_run_agent_times.py::test_without_a_readable_transcript_the_run_ends_the_same_and_the_time_is_missing
+      + test_a_missing_or_unreadable_transcript_is_marked_missing_and_never_raises
+    layer: cli (três runs e2e) + unidade da função de medição
+    evidence: verified
+    run: >
+      Mesma execução do AC1 (tudo verde). Asserts: nos modos none e garbage o
+      item_end existe com status done, `agentes` é null e `agentes_ausente`
+      preenchido; os três códigos de saída são iguais. agent_times tem
+      `except Exception` que devolve ausente.
+    outermost_layer: cepa-run exercido pelo e2e.
+    gap: null

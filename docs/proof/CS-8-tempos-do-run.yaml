@@ -1,0 +1,47 @@
+schema_version: 2
+card: CS-8-tempos-do-run
+verdict: proven
+reviewed_at: 2026-12-18T23:00:00-03:00
+base_commit: b81c1a9b
+head_commit: 4d915e7a
+issue_type: Task
+history:
+  - "pass 1 at 82697108: UNPROVEN, counting survivors Q1, Q3/Q3b, Q5, Q6, D3, C4, T2-T6, T8, F12a, F1c/F1d, F7b, F9a, F10, F5, F11d"
+  - "pass 2 at 684d633d: all pass-1 counting survivors RED; 3 new counting survivors (T9, F15, F11a) plus F20 (minor). UNPROVEN again. 61 perturbations, 28 new ones RED (Q3c Q5b Q7-Q12 D5 C7 T2b T7 T10 F12c F1e-F1g F7c F5b F11f-F11h F14 F16 F19 F21-F23)"
+  - "pass 3 at 4d915e7a: commit 4d915e7a changes only tests/test_cepa_run_times_quality.py (git diff --stat 684d633d 4d915e7a: 1 file, 46 insertions), so production code is identical to pass 2 and the pass-2 RED perturbations stay valid. The 4 survivors were re-applied and are now RED. PROVEN."
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_fixes.py is_fix, run_tip, run_commits, _old_ranges, blamed, later_fixes", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/_run_times.py quality, days_ago, compare (new fields)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run quality_text, times_compare wiring, times_parser help", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "baseline at 4d915e7a in detached worktree /tmp/proof-cs8c (removed afterwards): python3 tests/test_cepa_run_times_quality.py -> rc=0, all checks ok (real cepa-run via subprocess, real git repo, no double)"
+        - "T9 (cepa-run:3055 `{r['stuck']}` -> `{r['red_builds']}`): RED rc=1, 'FAIL 1 travado, número próprio ... stuck 2' (expected 1)"
+        - "F15 (_run_fixes.py:126 `bool(cache[sha] & mine)` -> `len(cache[sha] & mine)`): RED rc=1, 'FAIL um fix sobre linhas de dois commits do run conta 1, não 2 {q/r: 2}'"
+        - "F11a (_run_fixes.py:87 `if count:` -> `if True:`): RED rc=1, 'FAIL --json sai 0 ... TypeError: expected str, bytes or os.PathLike object, not NoneType' (fix commit that adds a new file)"
+        - "F20 (_run_fixes.py:114 `if mine is None:` -> `if not mine:`): RED rc=1, 'FAIL run ligado ao git mas sem commits: 0, não — {q/r: None}'"
+        - "RED from pass 2 (production unchanged, still valid): Q1 Q3 Q3b Q3c Q5 Q5b Q6 Q7 Q8 Q9 Q10 Q11 Q12 D3 D5 C4 C7 T2 T2b T3 T5 T6 T7 T8 T10 F12a F12c F1c F1d F1e F1f F1g F7b F7c F9a F10 F5 F5b F11f F11g F11h F14 F16 F19 F21 F22 F23"
+        - "equivalent at the CLI surface (listed, not counted): D3b, D6, C8, C9, T4, F9b, F11e, F17, F18, F24 (reasons in the pass-2 record: the CLI always passes naive now / parsed stamps / every selected target; days<=0 caught earlier; 2-parent merge; zero-count /dev/null never reaches blame; older commits cannot blame run lines; rev-parse resolves the branch name)"
+        - "post-run check: tests/run-all.sh --quick test_cepa_run_times_quality test_cepa_run_times_compare -> 'tudo verde'; primary tree HEAD still 4d915e7a, throwaway worktree removed"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken by perturbation and turned a test RED (pass 2 set plus T9, F15, F11a, F20 in pass 3); no coverage tool wired"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the comparison reads local run records and git history of the repo and prints; no api-rest module is touched and nothing from outside is parsed"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "The 4 behaviors left unguarded in pass 2 (the stuck number apart from red builds, a fix touching two run commits counted once, a fix that adds a new file not crashing, a run with no commits showing 0) now each have a test, and breaking each one turns the suite red. Production code is identical to pass 2, whose other perturbations were all red. PROVEN."

@@ -1,0 +1,63 @@
+schema_version: 2
+card: CS-5-tempos-do-run
+verdict: proven
+reviewed_at: 2026-12-18T13:40:00-03:00
+base_commit: 5b9954cc
+head_commit: b0b4a11d
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py breakdown, _wait_seconds, _STAGE_OF", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run times_parser, cmd_times, SUBCOMMANDS entry, dispatch in _main", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "baseline at 13def837 and at b0b4a11d: tests/run-all.sh --quick test_cepa_run_times -> 'ok tests/test_cepa_run_times.py' + 'tudo verde'"
+        - "P1 verify->build stage removed: RED (com falha: 1)"
+        - "P2 item_end->item sessions stage removed: RED"
+        - "P3 sort largest first -> smallest first: RED"
+        - "P4 percent denominator doubled: RED"
+        - "P5 after_run split (events after run_end) disabled: RED"
+        - "P6 quota wait (acorda - quando) -> 0: RED"
+        - "P7 unmeasured always None: RED"
+        - "P8 agentes of item_end ignored: RED"
+        - "P9 union text dropped: RED"
+        - "P10 run seconds always None: RED"
+        - "P11 finished forced True in breakdown: RED"
+        - "P13 dispatch of times in _main removed: RED"
+        - "P15 '..' guard of queue/run removed: RED"
+        - "P16 '/' guard of run_id removed: RED"
+        - "P17 empty-queue guard removed: RED"
+        - "P18 missing run exit 2 -> 0: RED"
+        - "P19 UnicodeDecodeError handler removed: RED"
+        - "P20 --json branch removed: RED"
+        - "P21 'not finished' mark removed: RED"
+        - "P22 'after the run' line removed: RED"
+        - "P23 items block removed: RED"
+        - "P25 stage line prints count instead of seconds: RED"
+        - "P26 run line seconds dropped: RED"
+        - "P27 SUBCOMMANDS entry removed: RED"
+        - "P12 work/build swapped in the item line: survived at 13def837; RED at b0b4a11d (test_item_line_keeps_work_and_build_apart), com falha: 1"
+        - "P14 alias tempos removed from the dispatch: survived at 13def837; RED at b0b4a11d (test_tempos_alias_prints_the_same_output), com falha: 1"
+        - "P24 agent_lookup=_run_times.agent_times -> None: survived at 13def837; RED at b0b4a11d (test_agents_come_from_the_transcript_when_item_end_has_only_session_id), com falha: 1"
+        - "P1-P11, P13, P15-P27 were run at 13def837; b0b4a11d changed only tests/test_cepa_run_times.py (60 insertions, 4 deletions), so production code is identical and those results stand"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "tests/run-all.sh --quick test_cepa_run_times in detached worktrees (13def837, b0b4a11d): 27 of 27 perturbations turned the file red (24 at 13def837, P12/P14/P24 at b0b4a11d); each file restored with git checkout -- <file> after each; worktrees removed"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the command reads one local ledger named on the command line and prints; the target is validated against path escape (P15-P17 RED) and no api-rest module is touched"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "The criterion is proven: over a copy of the record of 2026-12-14-1050 the command prints 54426 s, 31309 s build (58%), 23049 s item sessions (42%), stages largest first, record byte-identical. At base 5b9954cc the test is RED (times falls into the `cepa run` parser: 'one of the arguments --for --until --to-the-end is required'). The three behaviors that survived at 13def837 (item work/build numbers, tempos alias, transcript lookup) are closed by the tests of b0b4a11d and go RED when broken. The real cepa-run and _run_times run in the tests; no double stands in for the changed code."
