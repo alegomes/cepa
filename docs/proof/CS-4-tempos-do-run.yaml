@@ -1,0 +1,46 @@
+schema_version: 2
+card: CS-4-tempos-do-run
+verdict: proven
+reviewed_at: 2026-12-18T12:40:00-03:00
+base_commit: 459fc947
+head_commit: 31e085f2
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py slowest_tests", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run _LAST_BUILD, take_slowest, _read_slowest, run_verify (offset + _read_slowest), verify_at (_LAST_BUILD.clear()), log_event in _main and in _cmd_close_dead", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "P1 `_read_slowest(log, offset)` call removed from run_verify: RED (com falha: 1)"
+        - "P2 `offset = log_size(log)` -> `offset = 0`: RED"
+        - "P3 first `mais lentos:` block instead of the last (max -> min): RED"
+        - "P4 `segundos` kept as string instead of int: RED"
+        - "P5 take_slowest removed from the log_event of _main (line 9912): RED"
+        - "P6 take_slowest removed from the log_event of _cmd_close_dead (line 8430): SURVIVED at 7eed6adb; RED at 31e085f2 after the close-dead e2e test"
+        - "P7 `_LAST_BUILD.clear()` removed from verify_at (line 2370): SURVIVED at 7eed6adb; RED at 31e085f2 after the unit test"
+        - "P8 `_LAST_BUILD.pop(...)` -> `.get(...)` (line 2306): SURVIVED at 7eed6adb; RED at 31e085f2 after the unit test"
+        - "B2 `and \"segundos\" in event` guard removed from take_slowest: RED"
+        - "B3 `return files or None` -> `return files` (empty block gives [] instead of absent): RED"
+        - "B1 `break` -> `continue` in slowest_tests: green, equivalent mutant for the real producer. After the `mais lentos:` block tests/run-all.sh (lines 519-535) prints only `NAO rodados`, `  - file` and `com falha:`/`tudo verde` lines, none matching `  <N>s  <file>`, so stopping or continuing reads the same list; not counted as a gap"
+        - "P1-P5 re-checked one at a time at 31e085f2: all RED. (A first batch of P6-P8 ran in parallel on one tree and was discarded; all results above are from sequential runs.)"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "tests/run-all.sh --quick test_cepa_run_slowest_tests in a detached worktree at 31e085f2 (only tests/test_cepa_run_slowest_tests.py changed since 7eed6adb): baseline 'ok tests/test_cepa_run_slowest_tests.py (8s)' + 'tudo verde'; P1-P8, B2, B3 -> 'com falha: 1' each; B1 -> 'tudo verde' (equivalent); file restored with git checkout -- <file> after each; every changed behavior hunk was broken and turned a test red, except the equivalent B1"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff reads the build's own output in the run's own .log and writes to its own ledger; it takes no input from outside and touches no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "At 7eed6adb P6, P7 and P8 survived (close-dead path and the guards that keep one build's slow files off a later event). Commit 31e085f2 added a close-dead e2e test and a unit test for the take and the clear; at 31e085f2 all three are RED, as are P1-P5 and the boundaries B2 and B3. B1 (break -> continue) is an equivalent mutant given what run-all.sh prints after the block. The real cepa-run and _run_times run in the tests; only the claude binary and the build command are at the far boundary."
