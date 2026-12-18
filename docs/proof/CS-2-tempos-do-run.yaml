@@ -1,0 +1,41 @@
+schema_version: 2
+card: CS-2-tempos-do-run
+verdict: proven
+reviewed_at: 2026-12-18T10:10:00-03:00
+base_commit: b49cad840d3dab50a99b9b79bcd500bf573f1880
+head_commit: b4fca2be3c89be7b92a4a68070f5d87e25b10e57
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py launch_rows", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-run show_time_panel + call site at item launch", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "P1 launch_rows keeps the run line ([:-1] removed): RED (com falha: 1, tests/test_cepa_run_time_panel.py)"
+        - "P2 launch_rows no longer excludes the launching item (`!= launching` -> True): RED"
+        - "P3 call site removed (show_time_panel not called at launch): RED"
+        - "P4 call site passes launching=None (final-screen style): RED"
+        - "P5 show_time_panel launch branch `if not trows: return` -> `if False:`: RED (was survived at 91540756, closed by b4fca2be)"
+        - "P6 show_time_panel final branch `if len(trows) <= 1: return` -> `if False:`: RED (was survived at 91540756, closed by b4fca2be)"
+        - "P7 aviso text dropped from failure path (texto emptied): RED"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "tests/run-all.sh --quick test_cepa_run_time_panel in a detached worktree at b4fca2be: baseline 'ok tests/test_cepa_run_time_panel.py (8s)', 'tudo verde' (25 files); each of P1..P7 -> 'com falha: 1 - tests/test_cepa_run_time_panel.py'; tree restored after each (git checkout -- common/bin)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only prints a panel from the run's own ledger; it parses nothing coming from outside and touches no api-rest module"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "All seven perturbations (P1..P7) went RED against tests/test_cepa_run_time_panel.py after a green baseline; P5 and P6, which survived at 91540756, are now killed by the tests added in b4fca2be. The real cepa-run and _run_times run in the tests; only the claude binary is faked, at the far boundary, which is not a class this card changed. Every run shows the test file executing (not an empty filter)."

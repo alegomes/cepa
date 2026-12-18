@@ -1,0 +1,31 @@
+key: tempos-do-run-CS-2
+status: complete
+diff_range: b49cad84..91540756
+criteria:
+  - id: AC1
+    criterion: >
+      Durante o run, o painel `Time` sai na largada de cada item, com os
+      horários reais dos itens já fechados (docs/spec/tempos-do-run.md, CS-2).
+    altitude: cli
+    surface: >
+      Saída (stdout/stderr) do `cepa-run` em um run real com dois itens e um
+      `claude` falso: a largada do segundo item traz o painel `Time` com a
+      linha do primeiro (início, fim, duração); a do primeiro não traz painel.
+    test: >
+      tests/test_cepa_run_time_panel.py::test_the_launch_of_the_second_item_shows_the_time_of_the_first
+      (e2e pelo processo cepa-run) + test_the_launch_panel_lists_only_closed_items_and_never_the_one_starting
+      (regra de quem entra: só fechados, nunca o item que está largando)
+    layer: cli (subprocesso cepa-run com claude falso)
+    evidence: verified
+    run: >
+      tests/run-all.sh --quick test_cepa_run_time_panel -> "ok
+      tests/test_cepa_run_time_panel.py (8s)", "tudo verde". O runner não
+      imprime contagem por teste; o arquivo é de checks e o e2e leva segundos
+      de run real. Asserts do e2e: duas largadas na saída; sem "── Time" na
+      largada do 1o; "── Time" nas 3 primeiras linhas da largada do 2o; só a
+      linha do a1; início = item_start do a1; fim = fim do build; duração
+      igual à do ledger; exit 0.
+    outermost_layer: >
+      common/bin/cepa-run mudou no diff (show_time_panel chamado na largada,
+      antes do item_start da tentativa) e é exercido pelo e2e.
+    gap: null
