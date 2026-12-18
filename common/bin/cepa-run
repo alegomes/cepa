@@ -309,6 +309,8 @@ import _clihelp  # noqa: E402
 import _dirt  # noqa: E402  (single definition of "dirty clone")
 import _clonecheck  # noqa: E402  (missing git objects: doctor and launch share it)
 import _cepaenv as E  # noqa: E402  (the CEPA_ environment names; the old ones still read)
+sys.path.insert(0, str(HERE))
+import _run_times  # noqa: E402  (the arithmetic of the `Time` panel)
 
 CEPA_PLAN = HERE / "cepa-queue"
 RUN_DIGEST = HERE / "_run_digest.py"
@@ -11573,6 +11575,23 @@ def _main(argv=None):
                 lead = [(None, f"- {ident + ':':<{width + 1}} ")]
             rows.append(lead + [("cinza" if SCREEN.enabled else None, text, True)])
         report_panel(f"Items ({len(outcomes)})", rows)
+
+    # ── panel 2.1: the time of each item and of the run (CS-1) ───────────
+    # Read back from the ledger (`run_end` is already in it). A failure to
+    # measure only skips the panel: it never changes the run's exit code.
+    try:
+        trows = _run_times.time_rows(_run_times.read_events(ledger))
+        if len(trows) > 1:
+            tw = [max(len(r[k]) for r in trows) for k in range(3)]
+            report_panel("Time", [
+                [("negrito" if SCREEN.enabled else None, f"{n:<{tw[0]}}"),
+                 (None, f"  {sp:<{tw[1]}}   {wk:<{tw[2]}}   {bd}")]
+                for n, sp, wk, bd in trows])
+    except Exception as exc:  # noqa: BLE001  (measuring must never break the run)
+        try:
+            log_event({"evento": "aviso", "texto": f"Time panel skipped: {exc}"})
+        except Exception:  # noqa: BLE001
+            pass
 
     # ── panel 2a: what is left of the block (--block) ────────────────────
     # One panel per block named (`--block A,B`, CS-4), in queue order.

@@ -78,15 +78,15 @@ def test_panels_come_in_order_and_the_paths_line_closes_the_report():
     with tempfile.TemporaryDirectory() as tmp:
         _, p, out = stuck_run(tmp)
         end = end_of(out)
-        marks = [end.find(m) for m in ("── ended at", "── Items (2)")]
-        check("sem terminal: cabeçalho e Items, nessa ordem",
+        marks = [end.find(m) for m in ("── ended at", "── Items (2)", "── Time")]
+        check("sem terminal: cabeçalho, Items e Time, nessa ordem",
               all(m >= 0 for m in marks) and marks == sorted(marks), end)
         lines = [l for l in end.splitlines() if l.strip()]
         check("a última linha traz os caminhos do registro e do log",
               "{jsonl,log}" in lines[-1] and lines[-1].lstrip().startswith("record, log:"),
               lines[-1])
-        check("...e o painel Items é o último painel, sem Next",
-              end.rfind("── ") == end.find("── Items") and "── Next" not in out, end)
+        check("...e o painel Time é o último painel, sem Next",
+              end.rfind("── ") == end.find("── Time") and "── Next" not in out, end)
         tail = [l.strip() for l in out.splitlines() if l.strip()][-3:]
         check("...e depois dela vêm as três linhas do fim",
               len(tail) == 3 and tail[0] == "Delivered: 1 item(s)"
@@ -143,7 +143,7 @@ def test_borders_exist_with_color_always_and_not_with_no_color():
             check(f"com cor sempre: {title}", title in end, end[-1500:])
         check("...e não há cartão Next", "┌─ Next" not in out, end[-1500:])
         check("...com a base └─ e a borda │",
-              end.count("└─") == 2 and "│ " in end, end[-1500:])
+              end.count("└─") == 3 and "│ " in end, end[-1500:])
         check("...e a cor está na saída crua", "\x1b[" in p.stdout[p.stdout.find(
             "ended at") - 30:], p.stdout[-300:])
         wide = [l for l in end.splitlines() if len(l) > 100]
