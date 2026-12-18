@@ -5243,6 +5243,14 @@ A isenção do esboço depende do `kind` do `last-build.json`, e os dois episód
 
 Teste que falta, além do do esboço: saída Maven com `Tests run: N, Failures: 8` e `BUILD FAILURE` grava `kind` de falha de teste, e a recusa do gate diz "teste falhando", com o nome da classe.
 
+### Episódio `fb-20261218-1` (triagem 2026-12-18): Maven com `-am` esconde o resumo do surefire
+
+Outra forma do mesmo defeito: o gate só aceita o vermelho test-first quando as últimas 12 linhas do build mostram falha de teste, e o Maven com `-am` termina com as linhas de ajuda (`[Help 1]`, `-rf`), deixando o resumo do surefire acima da janela. O estado do build também não foi regravado nas tentativas seguintes. No DF-23 o gate recusou três vezes e o teste entrou depois da produção, o que apaga a prova de vermelho na base. Teste que falta: saída Maven com `-am`, resumo do surefire seguido das linhas de ajuda, é lida como falha de teste; um segundo build regrava o `last-build.json`.
+
+> No DF-23 (run until/2026-12-18-0611) o hook gate-advance recusou três vezes o commit do teste vermelho antes da correção: ele só aceita teste vermelho se as últimas 12 linhas do build mostrarem falha de teste, mas o Maven com -am termina com as linhas de ajuda ([Help 1], -rf) e o resumo do surefire fica acima. Além disso o estado do build não foi regravado nas tentativas seguintes. Resultado: a regra da rodada (provar vermelho por ordem de commit) ficou impossível de cumprir e o teste entrou depois da produção.
+>
+> `fb-20261218-1`, 2026-12-18 · wego-digitacao-backend · until/2026-12-18-0611 · `gate-advance`
+
 ---
 
 ## A triagem de feedback termina no `BACKLOG.md` e não cria item de fila
@@ -6050,6 +6058,18 @@ Quarto tipo: a pergunta se contradiz. O texto da pergunta traz a recomendação 
 >
 > `fb-20261209-1`, 2026-12-09 · wego-faturamento-backend · main · construction · `cepa decide (tela de perguntas da fila)`
 
+### Episódios `fb-20261217-1` e `fb-20261217-2` (triagem 2026-12-18)
+
+O mesmo item recebeu as duas: primeiro a reserva fixa "Does this exist now?" (tipo 1), e a pergunta reescrita em seguida pressupôs o que o dono não sabe (tipo 3), sem dizer de qual nuvem, de qual serviço nem de qual acesso se trata. Reescrever a pergunta não basta se o texto novo continua sem o nome da coisa. Teste que falta, além dos do esboço: a pergunta reescrita de uma pré-condição sobre acesso nomeia o sistema e quem provê o acesso.
+
+> pergunta mal escrita no painel do cepa-run (fila wego-documentos, item CS-11): Does this exist now? | dúvida do dono: De qual acesso exatamente estamos falando? Quem deve provê-lo? Como?
+>
+> `fb-20261217-1`, 2026-12-17 · wego-product · main · construction · `cepa-until`
+
+> pergunta mal escrita no painel do cepa-run (fila wego-documentos, item CS-11): Você já criou, na conta de nuvem que hospeda o WeGo Documentos, um usuário que só consulta configurações e o deixou conectado neste computador? | dúvida do dono: A pergunta ficou ainda pior. Criação de usuário na conta de nuvem que hospeda o WeGo Documentos? Do quena conta de nuvem que hospeda o WeGo Documentos? Do que você está falando? Da OCI? Do keycloak? Do bucket de objetos?
+>
+> `fb-20261217-2`, 2026-12-17 · wego-product · main · construction · `cepa-until`
+
 ---
 
 ## O cartão da pergunta do `cepa run decide` mostra o contexto por último
@@ -6461,5 +6481,85 @@ A função que marca o que é texto entre aspas também marca a quebra de linha 
 ### Esboço
 
 A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pulado inteiro. O conserto vale para o molde das cópias e para o `_shellscan`, que o `tests/test_lock_copies_drift.py` compara. Teste que falta: `git worktree add` na linha depois de um heredoc, e depois de um `<<<`, é barrado dentro de um run.
+
+---
+
+## O README ensina `cepa-until` e para em números de setembro
+
+**Status:** pendente · **Lar provável:** raiz do repo (`README.md`, `docs/assets/flow-data.csv`) · **Origem:** feedback `fb-20261216-3`, 2026-12-16
+
+### Problema
+
+O `README.md` não muda desde 2026-11-25 (commit `45c9ba53`) e ainda cita `cepa-until` 14 vezes (conferido em 2026-12-18), comando substituído por `cepa run`: quem segue o README digita um comando recusado. Também não cita o plugin `compass`, e os números do projeto real param em 2026-09-18 e só contam cards do Jira.
+
+### Palavras do dono
+
+> Registrado por um agente a pedido do dono em 2026-12-16, a partir de uma conferência do README contra o repositório. O README (última edição em 2026-11-25) está desatualizado em três pontos: (1) ensina cepa-until em 14 menções, e o comando foi substituído por cepa run; quem segue o README digita um comando que é recusado; (2) não cita o plugin compass (0.9.0); (3) os números do projeto real param em 2026-09-18 e só contam cards do Jira; o registro de eventos tem mais três meses e os itens de fila. Diferenças menores: o texto diz 269 cards e a recontagem pelo registro dá 273 na mesma janela; o gráfico diz que parte de 5 cards prontos e docs/assets/flow-data.csv dá 6. Pedido: atualizar o README nesses pontos.
+>
+> `fb-20261216-3`, 2026-12-16 · cepa · main · construction · `README.md`
+
+### Esboço
+
+Trocar as 14 menções por `cepa run` (forma `cepa <sub>`), acrescentar o `compass` à lista de plugins e refazer os números a partir do registro de eventos e das filas, com a conta escrita. Teste que falta: um teste que falha quando o `README.md` cita um comando que o lançador `cepa` recusa.
+
+---
+
+## O `cepa run` deixa o Mac dormir e não avisa que está na bateria
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `common/bin/cepa-until`, início e fim do run) · **Origem:** feedback `fb-20261217-3`, 2026-12-17
+
+### Problema
+
+No run `cepa/2026-12-16-0639` o Mac dormiu na bateria: o build completo levou 13502 s de relógio contra 5088 s contados, e 3 arquivos de teste falharam e passaram na repetição. Nada em `common/bin` segura o Mac acordado (nenhuma menção a `caffeinate` ou `pmset`, conferido em 2026-12-18).
+
+### Palavras do dono
+
+> O Mac dormiu na bateria durante o run cepa/2026-12-16-0639: o build completo levou 13502 s de relógio e 5088 s contados, e 3 arquivos de teste falharam e passaram na repetição. O cepa run devia manter o Mac acordado enquanto trabalha e avisar quando ele está na bateria. (Registrado pela sessão de fechamento, a partir da análise do run.)
+>
+> `fb-20261217-3`, 2026-12-17 · cepa · main · construction · `cepa-run`
+
+### Esboço
+
+O run se põe sob `caffeinate -i` (só no macOS) enquanto trabalha, e na abertura lê `pmset -g batt`: na bateria, avisa na tela e grava o aviso no registro do run. Teste que falta: com um `caffeinate` falso no PATH, o run o chama com o pid do supervisor; com `pmset` falso dizendo bateria, a tela traz o aviso.
+
+---
+
+## O run de código em repositórios irmãos grava `verify: null` e ninguém roda o build completo
+
+**Status:** pendente · **Lar provável:** common (`common/bin/cepa-until`, `comando_de_verify`; `common/bin/cepa-queue answer`) · **Origem:** feedback `fb-20261217-4`, 2026-12-17
+
+### Problema
+
+Quando a fila mora num repo e o código em repositórios irmãos, o supervisor não acha comando de build, grava `verify: null`, e as rodadas deixam o build completo para ele, que não roda nada. Aconteceu nos runs `wego-documentos/2026-12-11-2229` e `wego-documentos/2026-12-17-0942`. É o mesmo efeito do item feito em 2026-09-27 ("`cepa-until` pula a suíte do cepa por causa do `.claude/no-build`"), por outra causa. A segunda parte do feedback, o sim do dono à CS-2 que prometeu um item próprio para o limite de links sem que nada o criasse, é parente da seção sobre o `item_se_nao` (o "não" do dono que não cria o item declarado) e fica neste item até a causa ser lida no registro do run.
+
+### Palavras do dono
+
+> Run wego-documentos/2026-12-17-0942: (1) o código mora em repositórios irmãos, o supervisor gravou verify null e as rodadas deixaram o build completo para ele, igual ao run 2026-12-11-2229; (2) o sim do dono à CS-2 prometeu um item próprio para o limite de links e nada o criou. (Registrado pela sessão de fechamento, a partir da análise do run.)
+>
+> `fb-20261217-4`, 2026-12-17 · wego-product · main · construction · `cepa-run`
+
+### Esboço
+
+(1) A fila declara o build de cada repo irmão (ou o `comando_de_verify` o acha pelo caminho do código que o item toca), e com `verify: null` o run recusa começar em vez de seguir sem build. (2) Ler no `.jsonl` do run como o sim da CS-2 foi gravado e por que nenhum item nasceu. Teste que falta: fila com código só num repo irmão começa com o build desse repo no `run_start`, ou não começa.
+
+---
+
+## Com o build em paralelo, um `kill -9` no `tests/run-all.sh` deixa até 8 testes rodando soltos
+
+**Status:** pendente · **Lar provável:** cepa (`tests/run-all.sh`) · **Origem:** feedback `fb-20261217-5`, 2026-12-17
+
+### Problema
+
+Desde o item `build-completo-em-paralelo` (run `cepa/2026-12-17-1625`), o `tests/run-all.sh` roda até 8 arquivos de teste ao mesmo tempo. Se ele morre por `kill -9`, os filhos seguem rodando sem dono; em série sobrava no máximo 1. A limitação só estava escrita na evidência do item.
+
+### Palavras do dono
+
+> Run cepa/2026-12-17-1625 (item build-completo-em-paralelo): o tests/run-all.sh agora roda até 8 arquivos de teste ao mesmo tempo. Se o executor for morto com kill -9, esses até 8 processos de teste continuam rodando soltos, sem ninguém para encerrá-los; antes, em série, sobrava no máximo 1. A limitação só estava escrita na evidência do item (queue.yaml). Pedido: o run-all.sh fazer os filhos morrerem junto quando ele morre de forma abrupta, por exemplo pondo-os num grupo de processos próprio e encerrando-os pelo processo pai, sem nunca usar kill -- -1. (Registrado pela sessão de fechamento a pedido do dono, em 2026-12-17.)
+>
+> `fb-20261217-5`, 2026-12-17 · cepa · main · construction · `tests/run-all.sh`
+
+### Esboço
+
+Os filhos nascem num grupo de processos próprio e cada um vigia o pai (sai quando o pai some), já que `kill -9` não deixa o pai limpar nada. Nunca `kill -- -1`: o risco é o mesmo que a fila `mutacao-nao-mata-processos` trata. Teste que falta: `kill -9` no `run-all.sh` com 8 testes lentos, e depois de alguns segundos nenhum deles segue vivo, sem tocar em processo de fora do grupo.
 
 ---
