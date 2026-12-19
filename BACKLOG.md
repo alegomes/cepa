@@ -6439,7 +6439,7 @@ Antes de construir, o `plan-build-validate` conta as entregas independentes do p
 
 ## A prova não tem como registrar achado adversarial que o dono já aceitou ou encaminhou
 
-**Status:** pendente · **Lar provável:** build-hex (`build-hex/hooks/proof-verdict-guard.py`, `l4_adversarial_input`; `build-hex/agents/proof-reviewer.md`) · **Origem:** feedback `fb-20261212-1`, 2026-12-12
+**Status:** feito em 2026-12-19 (`l4_adversarial_input.status: waived` com dispensa `achado-decidido` por achado em `build-hex/hooks/proof-verdict-guard.py`, teste `tests/test_proof_l4_owner_decision.py`) · **Lar provável:** build-hex (`build-hex/hooks/proof-verdict-guard.py`, `l4_adversarial_input`; `build-hex/agents/proof-reviewer.md`) · **Origem:** feedback `fb-20261212-1`, 2026-12-12
 
 ### Problema
 
