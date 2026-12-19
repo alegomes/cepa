@@ -1,0 +1,51 @@
+schema_version: 2
+card: run-mantem-mac-acordado
+verdict: proven
+reviewed_at: 2026-12-19T00:00:00-03:00
+base_commit: bdc4b63d
+head_commit: e4faf5be
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (keep_awake, on_battery, BATTERY_WARNING, _main energia block)"
+      module: common
+      external_observable: true
+      substituted_by_double: null   # real cepa-run supervisor runs end to end; only the far boundary (caffeinate, pmset, claude) is faked on PATH
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN baseline at e4faf5be: tests/run-all.sh --quick test_cepa_run_keep_awake -> ok tests/test_cepa_run_keep_awake.py, tudo verde"
+        - "P1 caffeinate flag -i -> -u: RED (com falha: tests/test_cepa_run_keep_awake.py)"
+        - "P2 drop -w: RED"
+        - "P3 -w pid -> literal 1: RED"
+        - "P4 keep_awake never finds caffeinate (exe = None): RED"
+        - "P5 on_battery 'Battery Power' returns False: RED"
+        - "P6 on_battery 'AC Power' returns True: RED"
+        - "P7 energia.acordado hardcoded True: RED"
+        - "P8 energia.bateria hardcoded None: RED"
+        - "P9 BATTERY_WARNING print removed: RED"
+        - "P10 warning printed unconditionally (if True): RED"
+        - "P11 on_battery never finds pmset: RED"
+        - "P12 keep_awake call removed (awake = None): RED"
+        - "Not perturbed (sampled out, logged): except OSError branches of keep_awake/on_battery and the 10 s pmset timeout; defensive fallbacks with no test."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior hunk (keep_awake args and pid, on_battery both branches and missing pmset, energia event fields, warning print and its condition, call site) was broken and turned tests/test_cepa_run_keep_awake.py RED (P1-P12)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff adds no endpoint or user/network input; it only reads the output of the local `pmset -g batt`, and any text that matches neither power source yields None (covered by the no-tools test)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base bdc4b63d common/bin/cepa-run + new test from HEAD: tests/run-all.sh --quick test_cepa_run_keep_awake -> com falha: tests/test_cepa_run_keep_awake.py (RED); head e4faf5be -> tudo verde"
+routing_reason: "Feature card. Test runs the real cepa-run supervisor with fake claude/caffeinate/pmset at the boundary, no double for the changed code. Red at base, green at head, and 12 perturbations of the changed lines all went red."
