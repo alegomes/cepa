@@ -48,6 +48,7 @@ silent preflight: nothing is printed unless something needs you.
 | Complain about the harness without leaving the task | `cepa feedback add "..."` |
 | See the harness's own numbers | `cepa metrics`, `cepa metrics scorecard` |
 | See where a session's time or tokens went | `cepa clock`, `cepa tokens` |
+| Run code broken on purpose without it being able to kill other processes | `cepa isolate <command>` |
 | Ask the autonomy file whether an action asks or does | `cepa autonomy classify ...` |
 | Measure test coverage of a conversational command | `cepa promptcov <cmd.md> <test.py>` |
 
@@ -309,6 +310,25 @@ tool results are also sized in characters so you can see what entered.
 
 ```
 cepa-tokens [--file FILE.jsonl] [--all] [--days N] [--emit] [--json]
+```
+
+### `cepa-isolate`
+
+Runs a command under macOS `sandbox-exec` with a profile that allows everything
+except signalling a process outside the sandbox. The command and its
+descendants can still end each other (its own children, its own process
+groups); a signal to any outside pid, signal 0 included, fails with "Operation
+not permitted", so a broken `kill -- -1` cannot reach your other sessions
+(fb-20261213-1, fb-20261213-2). `/bin/ps` runs outside the sandbox, because
+macOS refuses setuid programs inside it. The exit code is the command's, except
+2 (invalid usage), 64 (an option after `--` that `sandbox-exec` rejects, e.g.
+`-- -x`), 71 (the command does not exist), 126 (`sandbox-exec` exists but cannot
+be run, e.g. not executable) and 127 (`sandbox-exec` missing from PATH). On 126
+and 127 the wrapper refuses to run the command and says why on stderr: it never
+runs it unprotected, and there is no override (no flag, no environment variable).
+
+```
+cepa-isolate [--] <command> [args...]
 ```
 
 ### `cepa-run`

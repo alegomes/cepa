@@ -1,0 +1,19 @@
+schema_version: 1
+card: mutacao-nao-mata-processos-KP-1
+status: complete
+audited_at: 2026-12-18T00:00:00-03:00
+base: 619e69e8
+head: f5c25222
+criteria:
+  - id: AC1
+    text: "Um comando rodado pelo wrapper de isolamento do Cepa nao consegue sinalizar processo de fora: sinal a pid externo e recusado e o processo externo continua vivo, enquanto o comando ainda encerra seus proprios filhos"
+    altitude: cli
+    surface: "common/bin/cepa-isolate e launcher `cepa isolate` (subprocess), exit code, stdout, PermissionError, vivacidade do decoy"
+    demonstrated_by:
+      test: "tests/test_cepa_isolate.py (test_decoy wrapper+launcher, test_own_children, test_detached_grandchild, test_ps)"
+      layer: "subprocess do wrapper real sob sandbox-exec real, com decoy externo (tail -f) criado pelo teste"
+      evidence: verified
+      run: "tests/run-all.sh --quick cepa_isolate -> 'ok tests/test_cepa_isolate.py (0s)', tudo verde; python3 tests/test_cepa_isolate.py -> 14 linhas ok, 'all ok', 0 FAIL"
+    verdict: complete
+    note: "Sinal 0 e SIGTERM a pid externo recusados e decoy vivo; filho proprio recebe sinal 0 permitido e SIGTERM, killpg de nova sessao funciona; neto destacado (fork/setsid/fork) segue confinado; /bin/ps roda dentro. Nenhum kill -1 real e enviado. A contagem N e o numero de linhas ok do proprio script (o runner nao imprime N por teste). Fora de escopo: sandbox-exec ausente (KP-2), agentes (KP-3), hook (KP-4)."
+    gap: null

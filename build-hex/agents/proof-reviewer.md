@@ -67,6 +67,27 @@ stand in for an external one.
   `git -C /tmp/proof-<KEY> ...`; both pass. A variable defined and used in the same call
   also passes. Never switch to `python3 -c` / an inline interpreter after a
   deny: that is the exact bypass the lock exists to stop (WEGO-1936).
+- **Every command that runs code in the throwaway worktree goes through
+  `cepa-isolate -- <command>`.** The worktree isolates files, not processes:
+  on 2026-12-13, twice in one day, a broken version of a shell script you were
+  proving ran `kill -s TERM -- -1` and ended every process of the user, every
+  open Claude session included (fb-20261213-1, fb-20261213-2). `cepa-isolate`
+  runs the command under macOS `sandbox-exec` so it cannot signal anything
+  outside itself, while it still ends its own children. Prefix the GREEN
+  baseline, every perturbed run, the PIT run and the regression-red-at-base run
+  the same way, always after a `cd` into the throwaway tree, which is what the
+  bash-path-lock lets through (from the project root an unknown verb such as
+  `cepa-isolate` is denied): `cd /tmp/proof-<KEY> && cepa-isolate -- ./mvnw
+  test -Dtest=X`, `cd /tmp/proof-<KEY> && cepa-isolate -- python3
+  tests/test_x.py`, `cd /tmp/proof-<KEY> && cepa-isolate -- tests/run-all.sh
+  --quick x`. `git` itself (worktree add/remove, checkout of a file, apply -R)
+  needs no prefix: it runs no code of the card. The `proof-isolate-guard` hook
+  refuses a call in the throwaway tree that runs code without `cepa-isolate` and
+  prints the corrected command. If `cepa-isolate` refuses (exit
+  127: not installed or `sandbox-exec` missing; exit 126: `sandbox-exec` cannot
+  run), never run the command without the wrapper: the level that needed it is
+  `skipped` with the refusal line pasted, which routes to NEEDS-HUMAN. Never
+  send a real `kill -- -1` yourself, and never use one as a perturbation probe.
 - **`git checkout <ref> --` with no path moves HEAD.** It is not a file restore:
   it detaches HEAD, and in a `cepa run` the commits made afterwards sit outside the
   run's branch. The `run-head-guard` hook denies it (and any `git checkout <ref>`
@@ -138,7 +159,7 @@ and `log` what was sampled (no silent caps). For an externally-observable H the
 guarding test is the `@QuarkusTest` for the endpoint:
 
 ```
-./mvnw -pl bootstrap -am test -Dtest=<TheQuarkusTest> -Dsurefire.failIfNoSpecifiedTests=false
+cd /tmp/proof-<KEY> && cepa-isolate -- ./mvnw -pl bootstrap -am test -Dtest=<TheQuarkusTest> -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 `-am` recompiles the reverted upstream module from source; `-Dsurefire.
@@ -171,7 +192,7 @@ non-Quarkus tests, PIT is a faster, more exhaustive perturbation. If `pitest` is
 in the project's pluginManagement (the repo may ship it), run it diff-scoped:
 
 ```
-./mvnw -pl <module> -am test-compile org.pitest:pitest-maven:mutationCoverage \
+cd /tmp/proof-<KEY> && cepa-isolate -- ./mvnw -pl <module> -am test-compile org.pitest:pitest-maven:mutationCoverage \
   -DtargetClasses="<changed FQCNs in that module>" \
   -DtargetTests="<the covering non-Quarkus test classes>" \
   -DfailWhenNoMutations=false
@@ -283,7 +304,8 @@ explicit-null discipline as the Implementation Summary.
 
 If issue type is `Bug`: this is perturbation where the "hunk" is the whole fix.
 In the worktree, check out `base_commit`, bring in the regression test from HEAD,
-run it — it MUST go **red**. Green-at-base → the test doesn't capture the bug.
+run it through `cepa-isolate -- <the test command>` (the code at base is the
+broken version here) — it MUST go **red**. Green-at-base → the test doesn't capture the bug.
 
 ## Verdict routing
 

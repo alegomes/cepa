@@ -1,0 +1,19 @@
+schema_version: 1
+card: mutacao-nao-mata-processos-KP-2
+status: complete
+audited_at: 2026-12-18T00:00:00-03:00
+base: a087a7df
+head: 22421505
+criteria:
+  - id: AC1
+    text: "Onde o isolamento nao esta disponivel, o wrapper se recusa a rodar o comando e diz por que, em vez de rodar sem protecao"
+    altitude: cli
+    surface: "common/bin/cepa-isolate e launcher `cepa isolate` (subprocess) com PATH sem sandbox-exec: exit code, stderr, e o comando pedido nao roda (marcador nao criado)"
+    demonstrated_by:
+      test: "tests/test_cepa_isolate.py (test_sandbox_exec_missing, test_sandbox_exec_not_executable, test_launcher_without_sandbox_exec)"
+      layer: "subprocess do wrapper real e do launcher real com PATH controlado; comando pedido e /usr/bin/touch num marcador que nao pode existir"
+      evidence: verified
+      run: "tests/run-all.sh --quick cepa_isolate -> 'ok tests/test_cepa_isolate.py (1s)', 'arquivos rodados: 25 de 25', 'tudo verde'. O runner nao imprime N por teste; o arquivo e rodado inteiro (24 marcados + o termo cepa_isolate) e as checagens KP-2 sao check() do proprio script, sem filtro que possa casar zero."
+    verdict: complete
+    note: "Sem sandbox-exec no PATH: exit 127, stderr com 'sandbox-exec not found', 'unprotected' e o nome do comando, marcador nao criado. Variaveis de override plausiveis (CEPA_ISOLATE_UNSAFE etc.) nao mudam nada. sandbox-exec nao executavel: exit 126, linha comecando com '✗ cepa isolate', sem traceback, comando nao rodou (o falso sandbox-exec nao foi executado). Mesmo 127 pelo launcher. Decisao registrada 'sempre recusar, sem override' confirmada no codigo: nenhum flag nem env var lido; docs/cepa-cli.md documenta 126/127 e a ausencia de override. Limite: 'sem override' e provado por tres nomes de env var, nao por ausencia universal (mas o codigo nao le ambiente)."
+    gap: null

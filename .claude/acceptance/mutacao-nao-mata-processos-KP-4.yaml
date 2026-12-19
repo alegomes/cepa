@@ -1,0 +1,41 @@
+schema_version: 1
+card: mutacao-nao-mata-processos-KP-4
+status: complete
+audited_at: 2026-12-18T00:00:00-03:00
+base: cdce8658
+head: 75e59de5
+criteria:
+  - id: AC1
+    text: "Uma chamada sem o isolador e recusada com o comando corrigido na mensagem."
+    altitude: cli
+    surface: "common/hooks/proof-isolate-guard.py: payload JSON PreToolUse (Bash) em stdin, exit 2 e stderr com o comando corrigido; registrado em common/.claude-plugin/plugin.json"
+    demonstrated_by:
+      test: "tests/test_proof_isolate_guard.py::test_refused (14 comandos recusados com exit 2; mensagem comeca com [proof-isolate-guard] BLOCKED, traz 'cd /tmp/proof-KP-4 && cepa-isolate -- ./mvnw test -Dtest=X' exato, kill -- -1, NEEDS-HUMAN, 126/127; casos de pipe, subshell, while, VAR=x, source) e test_registered (hook no bloco PreToolUse Bash)"
+      layer: "hook real rodado em subprocess com payload JSON, sem mock; plugin.json lido do disco"
+      evidence: verified
+      run: "tests/run-all.sh --quick proof_isolate_guard run_head_guard -> 'ok tests/test_proof_isolate_guard.py (2s)', 'ok tests/test_run_head_guard.py (12s)', 'arquivos rodados: 26 de 26', 'tudo verde'. O arquivo roda inteiro, sem filtro por nome de teste; o runner nao imprime contagem de checagens, mas o arquivo tem dezenas de check() e o exit 0 exige zero FAIL."
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "Com o isolador a chamada passa."
+    altitude: cli
+    surface: "mesmo hook: exit 0 para comandos com cepa-isolate / cepa isolate"
+    demonstrated_by:
+      test: "tests/test_proof_isolate_guard.py::test_allowed_with_the_wrapper (11 formas: cepa-isolate, cepa isolate, caminho absoluto, timeout, pipe, subshell, sh -c, find -exec, for) e test_allowed_safe_programs / test_playwright_is_exempt (excecoes ja decididas)"
+      layer: "hook real em subprocess"
+      evidence: verified
+      run: "mesma execucao do AC1: 'ok tests/test_proof_isolate_guard.py (2s)', 'tudo verde'"
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "Fora de um worktree de prova nada muda."
+    altitude: cli
+    surface: "mesmo hook: exit 0 fora de /tmp/proof-* e /tmp/ui-proof-*; fail-open em erro"
+    demonstrated_by:
+      test: "tests/test_proof_isolate_guard.py::test_nothing_changes_outside_a_proof_tree (9 casos: repo comum, /tmp/other, /tmp/x/proof-1, /Users/x/proof-1, caminho so em echo/heredoc/commit), test_is_proof_tree (negativos) e test_fail_open"
+      layer: "hook real em subprocess"
+      evidence: verified
+      run: "mesma execucao do AC1: 'ok tests/test_proof_isolate_guard.py (2s)', 'tudo verde'"
+    verdict: complete
+    gap: null
+note: "Decisoes ja tomadas e nao tratadas como lacuna: vale para qualquer chamador; playwright isento por decisao do KP-3; limites de bypass deliberado documentados em docs/internals/hooks.md. Limite desta auditoria: o teste alimenta JSON ao hook, nao prova o harness real invocando o hook registrado (o registro e conferido so por leitura do plugin.json). Nenhum sinal enviado, nenhum worktree criado."

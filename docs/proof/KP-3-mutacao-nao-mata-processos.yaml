@@ -1,0 +1,45 @@
+schema_version: 2
+card: KP-3-mutacao-nao-mata-processos
+verdict: proven
+reviewed_at: 2026-12-18T21:00:00-03:00
+base_commit: 46719ba35df630decbe2b10d6879fadf4039218f
+head_commit: f15cfcf8
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "build-hex/agents/proof-reviewer.md", module: build-hex, external_observable: true, substituted_by_double: null }
+    - { class: "common/agents/ui-proof-reviewer.md", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_proof_agents_isolate.py", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "Python/markdown repo, no PIT; perturbation in throwaway detached worktree /tmp/proof-KP-3 at f15cfcf8 (removed). Every run went through: cd /tmp/proof-KP-3 && cepa-isolate -- (python3 tests/test_proof_agents_isolate.py); the wrapper never refused."
+    perturbation:
+      status: pass
+      results:
+        - "baseline f15cfcf8: cepa-isolate -- python3 tests/test_proof_agents_isolate.py -> 'tudo ok'"
+        - "proof-reviewer: A drop incident id in rule, B drop NEEDS-HUMAN in refusal clause, C drop 'never run ... without the wrapper', D un-wrap bootstrap mvnw block, E un-wrap PIT mvnw block, F Bug section without wrapper, G mvnw block without cd, H rule example without cd -> all RED (1-2 FAIL each)"
+        - "ui-proof-reviewer: I build: without sh -c, J serve: without sh -c, K drop 'would isolate only the cd', L drop browser reason, M drop incident, N drop 'never run without wrapper', O2 `skipped` -> `ok` everywhere in file -> all RED (1 FAIL each)"
+        - "detection: P/Q drop the 'transient source perturbations' marker from either agent -> RED; R safety_rule() returns '' -> RED (11 FAIL); S detection regex never matches -> RED; U3 example with cd /etc -> RED; example with an unknown verb (denied by build-hex bash-path-lock) -> RED"
+        - "survived, weak spot (not gating): O removing `skipped` only in the ui refusal sentence stays green because the same rule also says `skipped` in the sh -c quoting clause; the test checks the word anywhere in the rule, not in the refusal clause"
+        - "not detectable by design: example with `> /etc/zz`, `curl`, `rm -rf` after run-all.sh passes the lock (the lock does not police those); T/U weakening the test's own checks stays green on correct files, expected"
+        - "safety: no signal sent, no kill used as perturbation; files restored with git checkout f15cfcf8 -- <file>; worktree removed, primary tree untouched"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed hunk (safety-rule bullets in both agents, two mvnw blocks, Bug section, ui build/serve lines, browser reason) broken by A-N and turned the test red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "markdown agent instructions and a local test; no input parsed from outside, no api-rest class changed"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug card"
+build: delegated-to-supervisor
+routing_reason: "Every changed instruction of both agents (literal wrapper command, incident, refusal -> skipped -> NEEDS-HUMAN, cd prefix on mvnw blocks, Bug section, sh -c for build/serve, browser outside with reason, bash-path-lock-compatible examples) turns tests/test_proof_agents_isolate.py red when broken from a green baseline. One non-gating weak spot (O) is reported."

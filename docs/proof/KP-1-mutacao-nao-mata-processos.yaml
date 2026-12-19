@@ -1,0 +1,48 @@
+schema_version: 2
+card: KP-1-mutacao-nao-mata-processos
+verdict: proven
+reviewed_at: 2026-12-18T19:00:00-03:00
+base_commit: 619e69e85a35ac590bd1450a3eb567157da3c636
+head_commit: cf8d6f3b
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-isolate", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_isolate.py", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "docs/cepa-cli.md", module: docs, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "Python/shell repo, no PIT; perturbation of the wrapper in throwaway worktrees (/tmp/proof-KP-1, /tmp/proof-KP-1b, both removed)"
+    perturbation:
+      status: pass
+      results:
+        - "baseline cf8d6f3b: python3 tests/test_cepa_isolate.py -> 17 ok, 'all ok'; tests/test_cepa_help_layout.py -> 'all green'"
+        - "M1 drop '(deny signal)' -> RED, 5 FAIL (outside pid allowed, decoy killed, launcher same, detached grandchild allowed) [run at f5c25222, wrapper unchanged since]"
+        - "M2 drop '(allow signal (target same-sandbox))' -> RED (own-children check hangs, TimeoutExpired) [run at f5c25222; cf8d6f3b now kills the wrapper group on timeout]"
+        - "M3 drop '/bin/ps' no-sandbox exec -> RED, 1 FAIL (ps rc=71)"
+        - "M4 exec -> subprocess.run + return 0 -> RED, 2 FAIL (exit code 7 lost, missing command not 71)"
+        - "M5 drop unknown-leading-option check -> RED, 1 FAIL (--bogus exits 64)"
+        - "M6 no-args error -> return 0 -> RED, 1 FAIL (no args exits 0)"
+        - "M7 (cf8d6f3b) `return 127` -> `return 0` -> RED, 1 FAIL 'sandbox-exec missing from PATH: exit 127' rc=0"
+        - "M8 (cf8d6f3b) `ap.error(no command after --)` -> pass -> RED, 1 FAIL '`--` with no command: exit 2' rc=64"
+        - "M9 (cf8d6f3b) help branch (line 101) -> if False -> RED in tests/test_cepa_help_layout.py, 5 FAIL (cepa isolate: --help exits 0, -h/help same as --help, usage, examples, exit codes)"
+        - "no mutant sent a signal to anything but the test's own decoy / own children; no kill -1, pid 1, foreign group or by-name signal was written or run; M7-M9 mutants cannot signal anything (they only exec sandbox-exec with bad args or return early)"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk of common/bin/cepa-isolate (4 profile lines, exec/exit path, lines 101, 107, 114-116, no-args and unknown-option checks) broken by M1-M9 and turned a test red; orphan tails 20241/50047 confirmed gone (ps -p empty)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff adds a local CLI wrapper whose only input is argv from the caller; no network/HTTP parsing, no changed class in api-rest. Usage-error inputs are asserted by the test itself."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug card"
+routing_reason: "All changed behavior is load-bearing: breaking each profile line, the exit-code path, the 127 branch, the `--` empty check, the help branch and the usage checks turns tests/test_cepa_isolate.py (or tests/test_cepa_help_layout.py for help) red from a green baseline at cf8d6f3b. The two gaps of the previous round are closed."

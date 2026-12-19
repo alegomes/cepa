@@ -1,0 +1,56 @@
+schema_version: 2
+card: KP-4-mutacao-nao-mata-processos
+verdict: proven
+reviewed_at: 2026-12-18T22:00:00-03:00
+base_commit: cdce86586e177bcf67440eb3005cee356105fac7
+head_commit: 75e59de5
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/hooks/proof-isolate-guard.py", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/.claude-plugin/plugin.json", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_proof_isolate_guard.py", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "docs/internals/hooks.md", module: docs, external_observable: false, substituted_by_double: null }
+    - { class: "build-hex/agents/proof-reviewer.md", module: build-hex, external_observable: false, substituted_by_double: null }
+    - { class: "common/agents/ui-proof-reviewer.md", module: common, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "Python repo, no PIT; perturbation in throwaway detached worktree /tmp/proof-KP-4 at 75e59de5 (removed). The test drives the real hook as a subprocess with JSON on stdin; no double stands in for the hook."
+        - "Every run went through: cd /tmp/proof-KP-4 && cepa-isolate -- tests/run-all.sh --quick proof_isolate_guard. The new hook did not refuse any call and cepa-isolate never refused (no 126/127). Honest note: the hook seen live in this session is the installed copy under ~/.claude/cepa-live, so whether it would have refused an unwrapped call was not observed here; the unwrapped refusal is proven by the test's own refused cases."
+    perturbation:
+      status: pass
+      results:
+        - "baseline 75e59de5: cepa-isolate -- tests/run-all.sh --quick proof_isolate_guard -> 'tudo verde' (test_proof_isolate_guard.py ok)"
+        - "M1 refuse path exits 0 instead of 2 -> RED (rc=1, FALHA test_proof_isolate_guard.py)"
+        - "M2 corrected_command drops the 'cepa-isolate -- ' prefix -> RED"
+        - "M3 leading-assignment skip removed (skip = 0) -> RED"
+        - "M4a is_proof_tree accepts any /tmp path (if True) -> RED; M4b PROOF_PREFIXES without 'ui-proof-' -> RED"
+        - "M5 SAFE_PROGRAMS gains python3 -> RED"
+        - "M6 cepa-isolate/cepa isolate check removed -> RED"
+        - "M7 playwright exemption widened to any npx command -> RED"
+        - "M8 fail-open turned fail-closed (exit 2 on internal error) -> RED"
+        - "M9 registration removed from plugin.json (path renamed) -> RED"
+        - "M10 builtin trailing-redirection strip removed -> RED"
+        - "M11 BUILTIN_PROGRAMS loses source and '.' -> RED; M12 TMPDIR temp root disabled -> RED; M13 FIND_EXEC emptied (find -exec treated as safe) -> RED; M14 argument-inside-proof-tree detection disabled -> RED; M15 git refused as if unsafe -> RED"
+        - "safety: no signal sent, no kill, no mutant introduces a signal-sending call; each file restored with git checkout 75e59de5 -- <file>; worktree removed, primary tree untouched"
+        - "survived, non-gating weak spot (M16): deleting the one-sentence mention of the hook from common/agents/ui-proof-reviewer.md stays green (tests/test_proof_agents_isolate.py + test_proof_isolate_guard.py, 'tudo verde'); the same applies to the sentence in build-hex/agents/proof-reviewer.md and to docs/internals/hooks.md. These are explanatory prose, no behavior; nothing tests them."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every behavior hunk of proof-isolate-guard.py (is_proof_tree, allowlist, wrapper check, playwright exemption, assignment skip, builtin wrapping, fail-open, exit code) and the plugin.json registration was broken by M1-M15 and turned the test red; prose-only hunks (hooks.md, two agent sentences) are not behavior and are reported as M16"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the hook reads a JSON command from the harness, not input from an outside user; no api-rest class changed, and the test already feeds malformed JSON, empty stdin and non-text commands"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a Bug card"
+build: delegated-to-supervisor
+routing_reason: "Every behavior hunk of the new hook and its registration turns tests/test_proof_isolate_guard.py red when broken from a green baseline (15 mutants, all RED), covering the three criteria: refused with the corrected command, passes with the wrapper, nothing changes outside a proof tree. One non-gating weak spot (M16): the explanatory sentences in the docs and the two agent files are not tested."
