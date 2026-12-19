@@ -222,6 +222,21 @@ check("two findings with the same `id` are refused", r.returncode == 2, r.stderr
 check("the refusal names the repeated id", IDS[0] in r.stderr and "repeated" in r.stderr,
       r.stderr)
 
+# 15. `findings` with a repeated id is not steered to `waived` (it would be refused)
+r = run(rdup, artifact("needs-human", "findings", fs))
+check("`findings` with a repeated id + needs-human is allowed (no steering to waived)",
+      r.returncode == 0, r.stderr)
+
+# 16. a refused decision (status: recusada) does not count
+rr = make_repo("refused")
+for i in IDS[:7]:
+    sign(rr, i)
+sign(rr, IDS[7], status="recusada")
+r = run(rr, artifact("proven", "waived", all_findings()))
+check("a refused decision (status: recusada) does not count", r.returncode == 2, r.stderr)
+check("the refusal names the finding whose decision was refused", IDS[7] in r.stderr,
+      r.stderr)
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} failure(s): {FAILURES}")
