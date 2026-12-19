@@ -1,0 +1,48 @@
+schema_version: 2
+card: prova-l4-aceita-decisao-do-dono
+verdict: proven
+reviewed_at: 2026-12-19T16:40:00-03:00
+base_commit: bf3baa75
+head_commit: 4c69fb84
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "build-hex/hooks/proof-verdict-guard.py (L4 enum + waived, l4_facts, applicable_waiver(reason=), unsigned/missing id/missing destination/repeated ids refusals, findings-already-decided steering, _wkey comparison of ids)", module: hooks, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Quarkus/PIT. Surface = the hook run as a subprocess fed a
+    PreToolUse JSON on stdin; no double replaces the guard. Perturbations in
+    a throwaway worktree (/tmp/proof-l4b, removed), under cepa-isolate,
+    file restored with git checkout between runs. Only named test files run.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 4c69fb84: `python3 tests/test_proof_l4_owner_decision.py` -> all ok ('all proof L4 owner-decision tests passed'); `tests/run-all.sh --quick test_proof_l4_owner_decision` -> tudo verde."
+        - "RED: steering clause at proof-verdict-guard.py:653 reverted to `len(set(ids)) == len(ids)` -> `python3 tests/test_proof_l4_owner_decision.py` 1 failure (case 18: `findings` with colliding ids + needs-human is allowed); `tests/run-all.sh --quick test_proof_l4_owner_decision` -> 'com falha: 1'. Restored via git checkout, green again."
+        - "No guard code changed between eaa2a2b8 and 4c69fb84 (git diff --stat: only tests/test_proof_l4_owner_decision.py, +5 lines), so the earlier RED perturbations stay valid: waived enum, waived block, no-findings, repeated ids (raw strings, RED via case 17), no_id, no_dest, unsigned, reason=L4_WAIVER_REASON, steering disabled, steering without `not unsigned`, clause len(set(ids)) removed (case 15)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed hunk, including line 653 (_wkey form), was broken and turned test_proof_l4_owner_decision red (see L3)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    adversarial_probes_clean: >
+      Probes from the eaa2a2b8 round (key collisions by case/punctuation/
+      whitespace, one signature over several ids, distinct signed ids,
+      findings + collapsing ids not steered) found nothing introduced by this
+      diff; the 4c69fb84 delta is test-only. Two observations predate the
+      diff and are not exposed by it: (a) an absent/non-string L4 status with
+      an unsigned finding and proven is accepted, same as `clean`; (b)
+      `destination` is str-coerced and only checked non-empty (agent record,
+      not a signed field). Both were already accepted by the coordinator.
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: ""
+routing_reason: "PROVEN: a unica lacuna da rodada anterior (clausula de steering, linha 653) agora e morta pelo caso 18 (RED ao reverter para len(set(ids)), verde ao restaurar). Nenhum codigo do guard mudou desde eaa2a2b8. A L4 nao achou nada introduzido por este diff; duas observacoes anteriores ao diff ficam registradas, sem bloquear."
