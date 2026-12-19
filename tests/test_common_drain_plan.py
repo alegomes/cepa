@@ -966,9 +966,31 @@ def test_finish_done_requires_the_validation_lead_verdict(base):
         r = run(d4, "finish", "fila", evil_id, "--status", "done",
                 "--evidence", "commit abc", "--repo", ".")
         check(f"id {evil_id!r}: done RECUSADO mesmo com READY-TO-SHIP em {rel}",
-              r.returncode == 2 and "validation-lead" in r.stderr
+              r.returncode == 2 and "aponta o veredito do `validation-lead`" in r.stderr
               and "Traceback" not in r.stderr, r.stdout + r.stderr)
         shutil.rmtree(d4)
+
+    # A clean id whose verdict FILE is a symlink out of its directory: only the
+    # is_relative_to clauses catch it (no separator, no `..` in the id).
+    for sym_id, link_rel, target_rel in (
+            ("x", "docs/validation/x.yaml", "docs/evil.yaml"),
+            ("y", ".claude/validation/y.yaml", ".claude/evil.yaml")):
+        d5 = git_repo(base, "validacao-symlink")
+        write_queue(d5, [item(sym_id)])
+        (d5 / ".claude" / "topology").write_text("build-hex\n", encoding="utf-8")
+        (d5 / "docs" / "validation").mkdir(parents=True)
+        (d5 / ".claude" / "validation").mkdir(parents=True, exist_ok=True)
+        tgt = d5 / target_rel
+        tgt.write_text("verdict: READY-TO-SHIP\n", encoding="utf-8")
+        (d5 / link_rel).symlink_to(tgt)
+        subprocess.run(["git", "add", "-A", "-f"], cwd=d5, check=True)
+        commit_all(d5)
+        r = run(d5, "finish", "fila", sym_id, "--status", "done",
+                "--evidence", "commit abc", "--repo", ".")
+        check(f"id {sym_id!r}: veredito {link_rel} é link para fora, done RECUSADO",
+              r.returncode == 2 and "aponta o veredito do `validation-lead`" in r.stderr
+              and "Traceback" not in r.stderr, r.stdout + r.stderr)
+        shutil.rmtree(d5)
 
     d2 = git_repo(base, "validacao-solo")
     write_queue(d2, [item("A")])

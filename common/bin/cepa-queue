@@ -4038,9 +4038,10 @@ def missing_validation(repo, ident):
     if ("/" in str(ident) or "\\" in str(ident) or ".." in str(ident)
             or not p.resolve().is_relative_to(verdict_dir.resolve())
             or not legacy.resolve().is_relative_to(legacy_dir.resolve())):
-        return (f"o id `{ident}` tem separador de caminho ou `..`, e o veredito "
-                f"do `validation-lead` só vale em {verdict_dir}/<id>.yaml dentro "
-                "dele. Use um id simples, ou feche como `blocked`/`pending`.")
+        return (f"o id `{ident}` aponta o veredito do `validation-lead` para "
+                f"fora de {verdict_dir}/ (separador de caminho, `..` ou link "
+                "simbólico), e ele só vale em <id>.yaml dentro desse diretório. "
+                "Use um id simples, ou feche como `blocked`/`pending`.")
     if not p.exists() and legacy.exists():
         p = legacy
     try:
