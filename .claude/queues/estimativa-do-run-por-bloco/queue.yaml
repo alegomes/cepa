@@ -1,0 +1,76 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/estimativa-do-run-por-bloco.md (6 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-19
+
+schema_version: 2
+mode: single-track
+queue: estimativa-do-run-por-bloco
+source: docs/spec/estimativa-do-run-por-bloco.md (6 critérios de sucesso; ordem
+  herdada do texto)
+items:
+- id: CS-1
+  title: Com `--block`, a linha do fim do run conta só os itens em aberto do bloco
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    run --block B` numa fila com 30 pendentes, dos quais 4 no bloco B, mostra na
+    largada do primeiro item `estimate run ends about HH:MM (4 items left)`, com
+    HH:MM = largada + média × 4; hoje mostra `(30 items left)`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-2
+  title: Com `--block A,B`, os itens que faltam são a soma dos blocos nomeados
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    run --block A,B` numa fila com 3 em aberto no bloco A, 2 no B e 10 fora deles
+    mostra `(5 items left)`; hoje mostra `(15 items left)`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-3
+  title: Com `--block`, a linha de largada mostra o bloco e não a fila inteira
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    run --block B` com 4 pendentes de 4 no bloco B imprime no cabeçalho `block B:
+    4 pending of 4`; hoje imprime `queue: 30 pending, 154 done`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-4
+  title: A estimativa do item é um horário único com o erro típico ao lado
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: num repo
+    com histórico de duração conhecida (mediana 92 min, erro típico 59 min), a largada
+    às 13:53 mostra `estimate a1 ends about 15:25 (typical error 59min, last 30
+    items)` e nenhuma linha `ends between`; hoje mostra `ends between`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-5
+  title: A conta da mediana e do erro típico está em `_run_times.estimate`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: domain · teste vermelho declarado: `estimate(history,
+    now, 3)` com um histórico de 10 valores conhecidos devolve `item_at == now +
+    mediana` e `typical_error == mediana(|v − mediana|)`; hoje a função não devolve
+    essas chaves.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-6
+  title: O evento `estimativa` grava o horário previsto e o erro típico
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: event · teste vermelho declarado: depois
+    da largada, o ledger tem um evento `estimativa` com `item_previsto` e `erro_tipico_seg`
+    iguais aos do painel e `itens_restantes` igual aos itens do bloco; hoje o evento
+    traz `item_de`/`item_ate` e `itens_restantes` da fila inteira.'
+  status: pending
+  blocked_by: []
+  human_pending: null
