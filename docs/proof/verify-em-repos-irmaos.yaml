@@ -1,0 +1,55 @@
+schema_version: 2
+card: verify-em-repos-irmaos
+verdict: unproven
+reviewed_at: 2026-12-19T00:00:00-03:00
+base_commit: c3e57f47
+head_commit: a5db67ce
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (sibling_verify, siblings_named_by_queue, _own_build, _main block after verify_command)"
+      module: common
+      external_observable: true
+      substituted_by_double: null   # real cepa-run supervisor launched as a subprocess; only the far boundary (claude) is faked
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "GREEN baseline at a5db67ce: tests/run-all.sh --quick test_cepa_run_sibling_repos -> ok tests/test_cepa_run_sibling_repos.py (11s), tudo verde"
+        - "P1 main block gate `verify_origin == .claude/no-build and not all_queues` -> False: RED (repo irmão declarado: run_start sem o build)"
+        - "P2 refusal `return 2` -> `return 0`: RED (os dois testes de recusa)"
+        - "P3 chained sibling build not assigned to verify (`verify, verify_origin = sib_cmd, sib_origin` -> pass): RED"
+        - "P4 `(cd <sibling> && cmd)` -> `(cmd)`: RED (build roda fora do irmão)"
+        - "P5 declared `verify:` ignored (always _own_build): RED"
+        - "P6 `if missing:` -> `if False:` (sibling without known build no longer refuses): RED"
+        - "P7 _own_build never finds a build file: RED"
+        - "SURVIVED P8 siblings_named_by_queue whole-word regex -> `if True:` (every sibling git repo counts as named): tudo verde. No test has a sibling git repo whose name the queue does NOT cite, so the word-boundary matching is not guarded at the CLI."
+        - "SURVIVED P9 `if not where.is_dir():` -> `if False:` (declared path that is not a directory no longer gets its own refusal): tudo verde. The case has no test; only the exit-2 message differs but the behavior is unguarded."
+        - "SURVIVED P10 `\" && \".join(parts)` -> `parts[0]` (only the first declared sibling is built): tudo verde. Every test declares a single sibling, so chaining two or more is unguarded."
+    gaps:
+      - "common/bin/cepa-run siblings_named_by_queue: add a test with a git repo next to the queue repo that the queue does not name (and a name that is only a substring, e.g. `svc-backend-old` vs `svc-backend`), expecting no refusal."
+      - "common/bin/cepa-run sibling_verify: add a test declaring two siblings in code-repos.yaml where the second fails its build, expecting the run's verify to fail (proves both are chained)."
+      - "common/bin/cepa-run sibling_verify: add a test declaring a path that does not exist, expecting exit 2 and the `is not a directory` text."
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-run:siblings_named_by_queue regex condition"
+      - "common/bin/cepa-run:sibling_verify `not where.is_dir()` refusal"
+      - "common/bin/cepa-run:sibling_verify `\" && \".join(parts)` with 2+ siblings"
+    waivers: []
+    run: "P8, P9 and P10 of the changed hunks did not turn tests/test_cepa_run_sibling_repos.py red (tudo verde); the other 7 perturbations did."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff adds no endpoint or network input; it reads a local YAML file next to the queue and the names of directories next to the repo. Malformed YAML and non-list content are refused with exit 2 by the new code itself."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue_type is Story (feature), not Bug."
+routing_reason: "The core behavior (refuse when a named sibling has no declared build, chain the declared sibling builds into run_start verify, explicit verify per entry, cd into the sibling) is load-bearing at the CLI: 7 perturbations went red. But three changed hunks survive: the whole-word sibling-name match, the not-a-directory refusal, and chaining of more than one sibling. They are real behavior with no guarding test, so UNPROVEN."
