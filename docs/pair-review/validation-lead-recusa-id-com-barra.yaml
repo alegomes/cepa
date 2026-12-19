@@ -1,0 +1,16 @@
+id: validation-lead-recusa-id-com-barra
+verdict: OK-WITH-NOTES
+reviewed_commit: working tree on top of 789e29a7 (uncommitted diff of common/bin/cepa-queue and tests/test_common_drain_plan.py)
+notes: |
+  Correcao espelha a de aabd4232 (missing_pair_review) e cobre tambem o
+  caminho legado .claude/validation/. Nenhum id com separador, `..` ou
+  escape por resolve() chega a ler veredito fora dos dois diretorios.
+  Ids legitimos (WEGO-2318, v1.2) passam; so recusa `..` como substring
+  (ex. `v1..2`), irrelevante na pratica.
+  Teste: o laco dos quatro ids so passa com a correcao (pair-dev mostrou RED
+  antes). A checagem `validation-lead in stderr` e fraca (a mensagem de
+  "veredito ausente" tambem a contem), mas returncode == 2 mais o arquivo
+  READY-TO-SHIP presente ja distingue do defeito. Nota, nao bloqueia.
+  Outros chamadores: `finish --status pending` so grava a pendencia com a
+  frase nova (inofensivo); `landed` falha fechado. Sem scope creep.
+  Rodei tests/run-all.sh --quick test_common_drain_plan: tudo verde.

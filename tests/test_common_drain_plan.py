@@ -946,6 +946,30 @@ def test_finish_done_requires_the_validation_lead_verdict(base):
             "--evidence", "commit ghi", "--repo", ".")
     check("READY-TO-SHIP fecha done", r.returncode == 0, r.stderr)
 
+    # An id that climbs out of docs/validation/ (or the legacy
+    # .claude/validation/) must not borrow another file's READY-TO-SHIP.
+    for evil_id, rel in (("../evil", "docs/evil.yaml"),
+                         ("../evil2", ".claude/evil2.yaml"),
+                         ("a/b", "docs/validation/a/b.yaml"),
+                         ("a\\b", "docs/validation/a\\b.yaml")):
+        d4 = git_repo(base, "validacao-evil")
+        write_queue(d4, [item(evil_id)])
+        (d4 / ".claude" / "topology").write_text("build-hex\n", encoding="utf-8")
+        # The OS only normalizes `validation/../x` when validation/ exists.
+        (d4 / "docs" / "validation").mkdir(parents=True)
+        (d4 / ".claude" / "validation").mkdir(parents=True, exist_ok=True)
+        ev = d4 / rel
+        ev.parent.mkdir(parents=True, exist_ok=True)
+        ev.write_text("verdict: READY-TO-SHIP\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A", "-f"], cwd=d4, check=True)
+        commit_all(d4)
+        r = run(d4, "finish", "fila", evil_id, "--status", "done",
+                "--evidence", "commit abc", "--repo", ".")
+        check(f"id {evil_id!r}: done RECUSADO mesmo com READY-TO-SHIP em {rel}",
+              r.returncode == 2 and "validation-lead" in r.stderr
+              and "Traceback" not in r.stderr, r.stdout + r.stderr)
+        shutil.rmtree(d4)
+
     d2 = git_repo(base, "validacao-solo")
     write_queue(d2, [item("A")])
     (d2 / ".claude" / "topology").write_text("build-solo\n", encoding="utf-8")
