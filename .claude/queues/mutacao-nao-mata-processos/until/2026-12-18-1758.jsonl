@@ -24,3 +24,4 @@
 {"evento": "hooks_reinstalados", "id": "KP-4", "arquivos": ["common/hooks/proof-isolate-guard.py"], "sha_antes": "7a8dfaed9693", "sha_depois": "ef9f6b7d0870", "ok": true, "segundos": 17, "motivo": null, "quando": "2026-12-18T19:57:47"}
 {"evento": "run_end", "motivo": "end-of-queue", "detalhe": "the queue is finished: no pending item is left", "itens": 4, "com_progresso": 4, "sem_progresso": 0, "esgotados": 0, "limite_de_uso": 0, "esperas_de_cota": 0, "quedas_de_rede": 0, "cota_apertada": 0, "entregues": 4, "travados": 0, "verify_vermelho": 0, "done_sem_commit": 0, "filas_fora": [], "quando": "2026-12-18T19:57:47"}
 {"evento": "analise", "feita": true, "arquivo": "/Users/alegomes/coding/cepa/.claude/queues/mutacao-nao-mata-processos/until/2026-12-18-1758.review.md", "erro": null, "quando": "2026-12-18T19:59:07"}
+{"evento": "instalado_no_pouso", "repo": "/Users/alegomes/coding/cepa", "ok": true, "segundos": 10, "motivo": null, "quando": "2026-12-19T06:21:24"}
