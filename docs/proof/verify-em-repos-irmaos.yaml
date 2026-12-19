@@ -1,9 +1,9 @@
 schema_version: 2
 card: verify-em-repos-irmaos
-verdict: unproven
+verdict: proven
 reviewed_at: 2026-12-19T00:00:00-03:00
 base_commit: c3e57f47
-head_commit: a5db67ce
+head_commit: dc25692a
 issue_type: Story
 scope:
   changed_classes:
@@ -19,32 +19,22 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "GREEN baseline at a5db67ce: tests/run-all.sh --quick test_cepa_run_sibling_repos -> ok tests/test_cepa_run_sibling_repos.py (11s), tudo verde"
-        - "P1 main block gate `verify_origin == .claude/no-build and not all_queues` -> False: RED (repo irmão declarado: run_start sem o build)"
-        - "P2 refusal `return 2` -> `return 0`: RED (os dois testes de recusa)"
-        - "P3 chained sibling build not assigned to verify (`verify, verify_origin = sib_cmd, sib_origin` -> pass): RED"
-        - "P4 `(cd <sibling> && cmd)` -> `(cmd)`: RED (build roda fora do irmão)"
-        - "P5 declared `verify:` ignored (always _own_build): RED"
-        - "P6 `if missing:` -> `if False:` (sibling without known build no longer refuses): RED"
-        - "P7 _own_build never finds a build file: RED"
-        - "SURVIVED P8 siblings_named_by_queue whole-word regex -> `if True:` (every sibling git repo counts as named): tudo verde. No test has a sibling git repo whose name the queue does NOT cite, so the word-boundary matching is not guarded at the CLI."
-        - "SURVIVED P9 `if not where.is_dir():` -> `if False:` (declared path that is not a directory no longer gets its own refusal): tudo verde. The case has no test; only the exit-2 message differs but the behavior is unguarded."
-        - "SURVIVED P10 `\" && \".join(parts)` -> `parts[0]` (only the first declared sibling is built): tudo verde. Every test declares a single sibling, so chaining two or more is unguarded."
-    gaps:
-      - "common/bin/cepa-run siblings_named_by_queue: add a test with a git repo next to the queue repo that the queue does not name (and a name that is only a substring, e.g. `svc-backend-old` vs `svc-backend`), expecting no refusal."
-      - "common/bin/cepa-run sibling_verify: add a test declaring two siblings in code-repos.yaml where the second fails its build, expecting the run's verify to fail (proves both are chained)."
-      - "common/bin/cepa-run sibling_verify: add a test declaring a path that does not exist, expecting exit 2 and the `is not a directory` text."
+        - "1st pass at a5db67ce (UNPROVEN): P1-P7 RED; P8 regex, P9 is_dir, P10 join survived (tudo verde)."
+        - "2nd pass at dc25692a (adds test_unnamed_sibling_and_substring_name_do_not_refuse, test_two_declared_siblings_are_both_built, test_declared_path_that_does_not_exist_refuses)."
+        - "GREEN baseline at dc25692a: tests/run-all.sh --quick test_cepa_run_sibling_repos -> ok tests/test_cepa_run_sibling_repos.py (16s), tudo verde"
+        - "P8 siblings_named_by_queue regex -> `if True:`: RED (repo vizinho não citado, nem por substring, não trava o run)"
+        - "P9 `if not where.is_dir():` -> `if False:`: RED (caminho declarado que não existe: o run não começa)"
+        - "P10 `\" && \".join(parts)` -> `parts[0]`: RED (dois irmãos declarados: os dois builds rodam; o vermelho do segundo conta)"
+        - "Sanity re-check P6 `if missing:` -> `if False:`: RED"
+        - "First-pass perturbations P1-P7 (gate, return 2, verify assignment, cd into sibling, explicit verify, missing build, _own_build) were not re-run; the test file only gained tests and cepa-run is unchanged between a5db67ce and dc25692a (diff touches tests and docs only)."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "common/bin/cepa-run:siblings_named_by_queue regex condition"
-      - "common/bin/cepa-run:sibling_verify `not where.is_dir()` refusal"
-      - "common/bin/cepa-run:sibling_verify `\" && \".join(parts)` with 2+ siblings"
+    uncovered_lines: []
     waivers: []
-    run: "P8, P9 and P10 of the changed hunks did not turn tests/test_cepa_run_sibling_repos.py red (tudo verde); the other 7 perturbations did."
+    run: "Every changed behavior hunk (gate, refusal exit, verify assignment, cd, explicit verify, missing build, _own_build, name regex, is_dir, join) was broken and turned tests/test_cepa_run_sibling_repos.py RED (first pass P1-P7, second pass P8-P10 plus P6 sanity)."
   l4_adversarial_input:
     status: n/a
     reason: "The diff adds no endpoint or network input; it reads a local YAML file next to the queue and the names of directories next to the repo. Malformed YAML and non-list content are refused with exit 2 by the new code itself."
@@ -52,4 +42,4 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue_type is Story (feature), not Bug."
-routing_reason: "The core behavior (refuse when a named sibling has no declared build, chain the declared sibling builds into run_start verify, explicit verify per entry, cd into the sibling) is load-bearing at the CLI: 7 perturbations went red. But three changed hunks survive: the whole-word sibling-name match, the not-a-directory refusal, and chaining of more than one sibling. They are real behavior with no guarding test, so UNPROVEN."
+routing_reason: "Second pass. The three survivors of the first pass (name regex, not-a-directory refusal, chaining of several siblings) now each turn the CLI test RED when broken, together with the seven that already did. The real cepa-run runs end to end with no double for the changed code. PROVEN."
