@@ -83,7 +83,7 @@ Medição de partida, pelos registros dos 34 runs concluídos desde 2026-11-15:
 - Espera por cota, por rede ou por resposta do dono é uma etapa à parte, nunca somada a trabalho nem a build. Vete aqui se discordar.
 - Run sem evento de fim (processo morto) mostra o horário do último evento e a marca `not finished`, e fica fora das médias. Vete aqui se discordar.
 - Falha ao medir nunca derruba o run: o tempo fica ausente e o run segue. Vete aqui se discordar.
-- Estimativa do item: faixa entre os percentis 20 e 80 da duração (trabalho mais builds) dos 30 últimos itens entregues do repo, somada ao início do item. Faixa, e não horário único, porque o erro por item é grande. Vete aqui se discordar.
+- Estimativa do item: faixa entre os percentis 20 e 80 da duração (trabalho mais builds) dos 30 últimos itens entregues do repo, somada ao início do item. Faixa, e não horário único, porque o erro por item é grande. Vete aqui se discordar. · vetada em 2026-12-19: faixa p20-p80 de 35 min a 3h03 não serve de estimativa; substituída por horário único (mediana) com erro medido, em docs/spec/estimativa-do-run-por-bloco.md
 - Estimativa do run: média desses mesmos 30 itens vezes os itens que faltam, somada à hora atual, recalculada a cada largada. Vete aqui se discordar.
 - Com menos de 10 itens no histórico do repo, o painel diz `no estimate yet` em vez de chutar. Vete aqui se discordar.
 - No painel final não há previsão, só horários reais; a estimativa feita na largada fica gravada no registro, para medir o quanto ela erra. Vete aqui se discordar.
