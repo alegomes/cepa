@@ -1,0 +1,46 @@
+schema_version: 2
+card: dispensa-escrita-pelo-agente
+verdict: proven
+reviewed_at: 2026-12-19T18:10:00-03:00
+base_commit: f02b019c
+head_commit: 1082ec19
+issue_type: Bug
+scope:
+  base_commit_resolved: true
+  changed_classes:
+    - { class: "common/hooks/waiver-write-guard.py (in_waivers, _hits, inline_forges, shell_write_hit, main)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/.claude-plugin/plugin.json (registro PreToolUse Bash e Edit|Write|MultiEdit|NotebookEdit)", module: common, external_observable: true, substituted_by_double: null }
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+      results:
+        - "repo Python/shell, sem PIT/mvn; prova por quebra manual em worktree descartavel, cada comando sob cepa-isolate"
+    perturbation:
+      status: pass
+      results:
+        - "baseline @1082ec19: tests/run-all.sh --quick test_waiver_write_guard -> 'arquivos rodados: 25 de 25 ... tudo verde'; python3 tests/test_waiver_write_guard.py -> 78 ok, 0 falha(s)"
+        - "in_waivers -> return False: 34 falha(s) (RED)"
+        - "shell_write_hit sem varrer S.edited_paths: 20 falha(s) (RED)"
+        - "olhar dentro de bash -c desligado (depth<3 -> False): 3 falha(s) (RED)"
+        - "inline_forges desligado (interpretador inline): 8 falha(s) (RED)"
+        - "_GATED_FILE_TOOLS sem Write/NotebookEdit: 8 falha(s) (RED)"
+        - "saida de payload ilegivel/outra ferramenta 0 -> 2 (fail-open quebrado): 1 falha(s) (RED)"
+        - "atalho 'waivers not in command' forcado a sair 0 (Bash nunca varrido): 28 falha(s) (RED)"
+        - "plugin.json do base (hook nao registrado): 2 falha(s) 'registrado no PreToolUse Bash' e 'Edit|Write|MultiEdit|NotebookEdit' (RED)"
+        - "cada perturbacao restaurada com git checkout HEAD -- common; limite: o ramo de symlink de _hits (realpath) nao tem caso proprio nos testes e nao foi perturbado"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "sem ferramenta de cobertura; cada comportamento alterado (caminho, shell, bash -c, interpretador inline, ferramentas de arquivo, fail-open, atalho, registro) ficou RED quando quebrado, listado em L3"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "o proprio teste cobre 25 formas de forja pelo Bash (redirecao, heredoc, tee, cp/mv, install, sed -i, dd, touch, cd+caminho relativo, bash -c aninhado, python/perl/ruby/node inline) e 20 comandos de leitura/API que devem passar; limites conhecidos (caminho montado em runtime, script escrito noutro lugar, rm, bash -c com mais de 3 niveis) estao declarados no docstring do hook"
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "worktree em f02b019c com tests/test_waiver_write_guard.py do head: hook inexistente, 32 falha(s), nenhum Write/Bash negado; no mesmo teste 'o mesmo conteudo, se escrito, o proof-verdict-guard aceita (o buraco)' ok: o arquivo forjado e aceito pelo build-hex/hooks/proof-verdict-guard.py (load_waivers retorna 1). No head: 0 falha(s), o Write forjado e negado (exit 2) e o arquivo nao existe."
+routing_reason: "O buraco e real no base (nada nega a escrita e o proof-verdict-guard aceita a dispensa forjada) e fechado no head; todo comportamento do hook ficou RED quando quebrado e GREEN restaurado, sem double. Unica lacuna anotada: o ramo de symlink nao tem teste proprio (nao muda o veredito, o caminho literal e o que importa)."

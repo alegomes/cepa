@@ -1,0 +1,63 @@
+schema_version: 1
+card: dispensa-escrita-pelo-agente
+status: complete
+audited_at: 2026-12-19T00:00:00-03:00
+base: 1082ec19~1
+head: 1082ec19
+criteria:
+  - id: AC1
+    text: "Write/Edit/MultiEdit/NotebookEdit por qualquer agente em .claude/waivers/ e negado, com mensagem dizendo quem registra dispensas"
+    altitude: event
+    surface: "hook PreToolUse waiver-write-guard.py: JSON no stdin, exit 2 + stderr"
+    demonstrated_by:
+      test: "tests/test_waiver_write_guard.py::test_file_tools"
+      layer: "subprocess do hook real"
+      evidence: verified
+      run: "tests/run-all.sh --quick test_waiver_write_guard -> ok test_waiver_write_guard.py (2s), tudo verde; python3 tests/test_waiver_write_guard.py -> 78 checks ok, 0 falha(s)"
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "Escritas via Bash (redirecao, tee, cp/mv, sed -i, python inline, bash -c) negadas"
+    altitude: event
+    surface: "hook PreToolUse Bash, exit 2"
+    demonstrated_by:
+      test: "tests/test_waiver_write_guard.py::test_bash_writes"
+      layer: "subprocess do hook real"
+      evidence: verified
+      run: "mesma execucao: 78 checks ok, 0 falha(s)"
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "Leituras/mencoes e waivers.write via API Python continuam permitidos"
+    altitude: event
+    surface: "hook PreToolUse Bash, exit 0"
+    demonstrated_by:
+      test: "tests/test_waiver_write_guard.py::test_bash_allowed, test_fail_open"
+      layer: "subprocess do hook real"
+      evidence: verified
+      run: "mesma execucao: 78 checks ok, 0 falha(s)"
+    verdict: complete
+    gap: null
+  - id: AC4
+    text: "Ponta a ponta: o arquivo forjado que o proof-verdict-guard aceitaria e exatamente o que o hook nega"
+    altitude: event
+    surface: "waiver-write-guard (Write negado) + proof-verdict-guard.load_waivers"
+    demonstrated_by:
+      test: "tests/test_waiver_write_guard.py::test_end_to_end"
+      layer: "hook real + load_waivers real do build-hex"
+      evidence: verified
+      run: "mesma execucao: 78 checks ok, 0 falha(s)"
+    verdict: complete
+    note: "Teste pula (skip) sem PyYAML; neste ambiente rodou, nao pulou."
+    gap: null
+  - id: AC5
+    text: "Hook registrado em common/.claude-plugin/plugin.json nos dois matchers"
+    altitude: persistence
+    surface: "plugin.json hooks.PreToolUse"
+    demonstrated_by:
+      test: "tests/test_waiver_write_guard.py::test_registered"
+      layer: "leitura do plugin.json real; conferi tambem por script proprio: matchers Bash e Edit|Write|MultiEdit|NotebookEdit"
+      evidence: verified
+      run: "mesma execucao: 78 checks ok, 0 falha(s)"
+    verdict: complete
+    gap: null
