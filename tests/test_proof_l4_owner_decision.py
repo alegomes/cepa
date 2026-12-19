@@ -247,6 +247,11 @@ r = run(rk, artifact("proven", "waived", fs))
 check("ids that collapse to the same key (CLI-WEGO/f1, cli wego f1) are refused",
       r.returncode == 2, r.stderr)
 
+# 18. `findings` with ids that collapse to one key is not steered to `waived`
+r = run(rk, artifact("needs-human", "findings", fs))
+check("`findings` with colliding ids + needs-human is allowed (no steering to waived)",
+      r.returncode == 0, r.stderr)
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} failure(s): {FAILURES}")
