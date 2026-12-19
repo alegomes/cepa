@@ -4551,22 +4551,75 @@ items:
   title: An agent can write a waiver file itself with the author filled in, and
     the proof hook accepts it
   why: 'ainda não priorizado: entrou no fim da fila'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Followed the launch pre-read: block agent writes to the waivers folder
+    (not per-waiver signatures). Commit 1082ec19: new PreToolUse hook common/hooks/waiver-write-guard.py,
+    registered in common/.claude-plugin/plugin.json (Bash and Edit|Write|MultiEdit|NotebookEdit),
+    docs/internals/hooks.md section; denies every agent (main session included)
+    writing into .claude/waivers/ via file tools and Bash (redirection, tee, cp,
+    mv, install, sed -i, dd, touch, cd+write, inline python/perl/ruby/node citing
+    the path, also inside bash -c up to 3 levels). Legit writers (waivers.py API,
+    cepa queue answer, /board-flow:decide) stay allowed. Test tests/test_waiver_write_guard.py,
+    78 checks, incl. end-to-end with the real proof-verdict-guard. pair-reviewer:
+    NEEDS-FIX (bash -c bypass) -> fixed -> OK. completion-auditor COMPLETE (.claude/acceptance/dispensa-escrita-pelo-agente.yaml),
+    proof-reviewer PROVEN (docs/proof/dispensa-escrita-pelo-agente.yaml, base f02b019c
+    RED 32 failures, 8 perturbations all RED), commit fda6b042. Quick check + touched
+    test green. Full build left to the supervisor. Code is on the run branch until/2026-12-19-1720.
+    Known limits declared in the hook docstring: path built at runtime, script written
+    elsewhere then executed, rm, nesting deeper than 3 bash -c levels.'
   sem_epic: true
   block: A
+  pendencias:
+  - texto: O caminho do bloqueio que segue atalhos de pasta (um link apontando para
+      a pasta de dispensas) não tem teste próprio; falta um caso que prove que ele
+      barra a escrita por esse atalho
+    aberta_em: '2026-12-19'
+    resolvida_em: null
+  head_commit: fda6b042632490c9ef1cb90a9734a6cf23c331e5
+  decisions:
+  - texto: Para impedir dispensa forjada, um bloqueio impede qualquer agente de
+      escrever na pasta de dispensas; só os comandos do dono gravam lá
+    commit: 1082ec19919a200090f18f77d8badd79c5c4914e
 - id: build-solo-exige-pair-reviewer
   title: In a build-solo repo, an item that changes code cannot close done without
     a pair-reviewer verdict
   why: 'ainda não priorizado: entrou no fim da fila'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 65263561 (cmd_start grava claimed_by.base_commit; missing_pair_review
+    em cmd_finish: build-solo + código mudado em base..HEAD fora de docs/, .claude/queues/
+    e *.md de topo exige docs/pair-review/<id>.yaml com OK/OK-WITH-NOTES; pula sem
+    base_commit e com --supervisor; pair-reviewer.md ganha Write só para o veredito;
+    build-solo commands passam o id), 80a8bcbd (testes: outra topologia, --supervisor,
+    reserva sem base), c1fe6628 (veredito ilegível/diretório vira recusa legível,
+    F2 do L4), aabd4232 (id com / \ .. recusado, F1 do L4), 8237d140 (fixture do
+    ../evil), commit de gates. Vereditos: pair-reviewer OK-WITH-NOTES (docs/pair-review/build-solo-exige-pair-reviewer.yaml,
+    revisou 65263561; as correções seguintes foram cobertas pelo proof-reviewer);
+    completion-auditor COMPLETE (.claude/acceptance/build-solo-exige-pair-reviewer.yaml);
+    proof-reviewer PROVEN em 8237d140 (docs/proof/build-solo-exige-pair-reviewer.yaml;
+    L3/L2 pass, L4 clean, regressão red no base fda6b042). Teste: tests/test_common_drain_plan.py::test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo,
+    quick verde. Fora: o agente pair-reviewer instalado (cache do plugin) ainda
+    não tem Write até o plugin ser atualizado, então nesta rodada gravou o veredito
+    via Bash; .md aninhado conta como código por desenho. Código no branch until/2026-12-19-1720.'
   sem_epic: true
   block: A
+  pendencias:
+  - texto: O portão do validation-lead monta o caminho do veredito direto do id
+      do item, sem recusar id com barra ou '..', o mesmo furo que foi fechado no
+      portão novo do pair-reviewer
+    aberta_em: '2026-12-19'
+    resolvida_em: null
+  head_commit: ee7f00d3e6d77029e53027c18d59ce1be8421e5b
+  decisions:
+  - texto: Mudança só em docs/, na fila e em arquivos .md da raiz não exige revisão
+      do pair-reviewer; um .md dentro de pasta de plugin conta como código
+    commit: 652635614538f8c625588b1d96a0b5931c08d61d
+  - texto: Reserva antiga, sem o commit de partida gravado, fecha sem exigir a revisão,
+      porque não há como saber se o código mudou
+    commit: 652635614538f8c625588b1d96a0b5931c08d61d
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
