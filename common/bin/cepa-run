@@ -1389,6 +1389,47 @@ def network_reachable(target=None, timeout=5):
         return False
 
 
+def keep_awake(pid):
+    """Puts the run under `caffeinate -i -w <pid>` (fb-20261217-3): in run
+    cepa/2026-12-16-0639 the Mac slept on battery and the full build took 13502 s
+    of wall clock for 5088 s counted. `-i` stops idle sleep, `-w` ends caffeinate
+    when the supervisor exits, so a run that dies leaves nothing behind. No
+    `caffeinate` on the PATH (anything but macOS): returns None and the run goes
+    on as before."""
+    exe = shutil.which("caffeinate")
+    if not exe:
+        return None
+    try:
+        return subprocess.Popen([exe, "-i", "-w", str(pid)],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        return None
+
+
+def on_battery():
+    """True when `pmset -g batt` says the Mac draws from the battery, False on AC,
+    None when there is no `pmset` or its output says neither."""
+    exe = shutil.which("pmset")
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "-g", "batt"], capture_output=True, text=True,
+                             timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if "'Battery Power'" in out:
+        return True
+    if "'AC Power'" in out:
+        return False
+    return None
+
+
+BATTERY_WARNING = ("cepa-run: WARNING: the Mac is on battery. The run keeps it awake "
+                   "while it works, but plug it in: on battery macOS may still sleep "
+                   "or slow down, and the build takes longer.")
+
+
 def wait_for_network(until_at, probe=network_reachable, interval=None, on_tick=None):
     """Probes until the network is back or until `until_at` (wall clock). Returns True
     if it came back. `on_tick` runs before each probe (the heartbeat of the wait)."""
@@ -2282,6 +2323,99 @@ def verify_command(repo, explicit, waived):
     if js:
         return js
     return "", None
+
+
+# The queue's code in sibling repos (fb-20261217-4): a product repo with
+# `.claude/no-build` keeps the queue and the code lives in clones next to it
+# (`../wego-documentos-backend`). Without this, the supervisor recorded
+# `verify: null` and nobody ran a full build in runs wego-documentos/2026-12-11-2229
+# and 2026-12-17-0942. The file sits next to the queue (not inside `queue.yaml`,
+# which `/common:queue` rewrites with a fixed set of keys) and lists each
+# sibling: `- path: ../x` and, optionally, `verify: <command>`.
+CODE_REPOS_FILE = "code-repos.yaml"
+
+
+def _own_build(path):
+    """The build a repo declares by its files, or None. Same rules as the
+    queue repo: `mvnw`, `gradlew`, `tests/run-all.sh`, `package.json`."""
+    for file_path, command in VERIFY_BY_FILE:
+        if (path / file_path).exists():
+            return command
+    js = javascript_verify(path)
+    return js[0] if js else None
+
+
+def siblings_named_by_queue(repo, queue_path):
+    """Git repos next to `repo` whose directory name appears in the queue file
+    as a whole word. Used only to refuse a no-build run: the check is cheap and
+    `--verify`/`--no-verify` always decide over it."""
+    try:
+        text = Path(queue_path).read_text(encoding="utf-8")
+        parent = repo.resolve().parent
+        candidates = [d for d in parent.iterdir()
+                      if d.is_dir() and d.resolve() != repo.resolve()
+                      and (d / ".git").exists()]
+    except (OSError, TypeError):
+        return []
+    found = []
+    for d in sorted(candidates, key=lambda d: d.name):
+        if re.search(rf"(?<![\w.-]){re.escape(d.name)}(?![\w-])", text):
+            found.append(d)
+    return found
+
+
+def sibling_verify(repo, queue_dir, queue_path):
+    """(command, origin, refusal) for a queue repo whose own build was waived by
+    `.claude/no-build`. command None with no refusal = nothing to add (keep the
+    waiver). A refusal is the text the launch prints before exiting 2."""
+    declared = Path(queue_dir) / CODE_REPOS_FILE
+    try:
+        shown = declared.relative_to(repo)
+    except ValueError:
+        shown = declared
+    if declared.exists():
+        try:
+            entries = yaml.safe_load(declared.read_text(encoding="utf-8")) or []
+        except (OSError, yaml.YAMLError) as e:
+            return None, None, f"could not read `{shown}`: {e}"
+        if not isinstance(entries, list):
+            return None, None, f"`{shown}` must be a list of `- path: ...` entries"
+        parts, missing = [], []
+        for entry in entries:
+            entry = entry if isinstance(entry, dict) else {"path": entry}
+            raw = str(entry.get("path") or "").strip()
+            if not raw:
+                return None, None, f"`{shown}` has an entry without `path:`"
+            where = (repo / raw).resolve()
+            if not where.is_dir():
+                return None, None, (f"`{shown}` declares `{raw}`, which is not a "
+                                    f"directory ({where})")
+            cmd = (entry.get("verify") or "").strip() or _own_build(where)
+            if not cmd:
+                missing.append(raw)
+                continue
+            parts.append(f"(cd {shlex.quote(str(where))} && {cmd})")
+        if missing:
+            return None, None, (
+                "the build of sibling repo(s) " + ", ".join(f"`{m}`" for m in missing)
+                + f" declared in `{shown}` is unknown (no `mvnw`, `gradlew`, "
+                "`tests/run-all.sh` or `package.json` with `build`/`test`). Add "
+                "`verify: <command>` to its entry.")
+        if not parts:
+            return None, None, None
+        return " && ".join(parts), f"sibling repos declared in `{shown}`", None
+    named = siblings_named_by_queue(repo, queue_path)
+    if not named:
+        return None, None, None
+    names = ", ".join(f"`{d.name}`" for d in named)
+    example = "\n".join(f"      - path: ../{d.name}" for d in named)
+    return None, None, (
+        f"this repo has `.claude/no-build` and the queue names the sibling "
+        f"repo(s) {names}, whose full build nobody would run. Declare the "
+        f"build of each one in `{shown}`:\n{example}\n"
+        "    (add `verify: <command>` when it has no `mvnw`, `gradlew`, "
+        "`tests/run-all.sh` or `package.json`), or pass `--verify '<command>'`, "
+        "or `--no-verify` if none of them holds code to build.")
 
 
 # `run_verify`'s reason for a build cut by the clock: neither green nor red.
@@ -9819,6 +9953,14 @@ def _main(argv=None):
         return 2
 
     verify, verify_origin = verify_command(repo, a.verify, a.no_verify)
+    if verify is None and verify_origin == ".claude/no-build" and not a.all_queues:
+        sib_cmd, sib_origin, refusal = sibling_verify(
+            repo, qp.queue_dir(repo, a.queue), data.get("path"))
+        if refusal:
+            print(f"cepa-run: {refusal}", file=sys.stderr)
+            return 2
+        if sib_cmd:
+            verify, verify_origin = sib_cmd, sib_origin
     if verify == "":
         print("cepa-run: unknown full build for this repo (no `mvnw` "
               "or `gradlew` at the root, no `tests/run-all.sh`, no `package.json` with "
@@ -10149,6 +10291,15 @@ def _main(argv=None):
         log_event(pre_read_event)
     if rewrite_event:
         log_event(rewrite_event)
+    # fb-20261217-3: keep the Mac awake while the run works, and say so when it is
+    # on battery, on the screen and in the record.
+    awake = keep_awake(pid)
+    battery = on_battery()
+    log_event({"evento": "energia",
+               "acordado": awake is not None,
+               "bateria": battery})
+    if battery:
+        print(BATTERY_WARNING, flush=True)
     # CS-13: the launch's measurement. No numeric goal (spec): the event is what lets a
     # later run be compared with the 31% of items that got stuck in the middle.
     found = {kind: sum(1 for r in rows or [] if r.get("tipo") == kind)

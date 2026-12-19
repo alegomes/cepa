@@ -1,0 +1,45 @@
+schema_version: 2
+card: verify-em-repos-irmaos
+verdict: proven
+reviewed_at: 2026-12-19T00:00:00-03:00
+base_commit: c3e57f47
+head_commit: dc25692a
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (sibling_verify, siblings_named_by_queue, _own_build, _main block after verify_command)"
+      module: common
+      external_observable: true
+      substituted_by_double: null   # real cepa-run supervisor launched as a subprocess; only the far boundary (claude) is faked
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "1st pass at a5db67ce (UNPROVEN): P1-P7 RED; P8 regex, P9 is_dir, P10 join survived (tudo verde)."
+        - "2nd pass at dc25692a (adds test_unnamed_sibling_and_substring_name_do_not_refuse, test_two_declared_siblings_are_both_built, test_declared_path_that_does_not_exist_refuses)."
+        - "GREEN baseline at dc25692a: tests/run-all.sh --quick test_cepa_run_sibling_repos -> ok tests/test_cepa_run_sibling_repos.py (16s), tudo verde"
+        - "P8 siblings_named_by_queue regex -> `if True:`: RED (repo vizinho não citado, nem por substring, não trava o run)"
+        - "P9 `if not where.is_dir():` -> `if False:`: RED (caminho declarado que não existe: o run não começa)"
+        - "P10 `\" && \".join(parts)` -> `parts[0]`: RED (dois irmãos declarados: os dois builds rodam; o vermelho do segundo conta)"
+        - "Sanity re-check P6 `if missing:` -> `if False:`: RED"
+        - "First-pass perturbations P1-P7 (gate, return 2, verify assignment, cd into sibling, explicit verify, missing build, _own_build) were not re-run; the test file only gained tests and cepa-run is unchanged between a5db67ce and dc25692a (diff touches tests and docs only)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior hunk (gate, refusal exit, verify assignment, cd, explicit verify, missing build, _own_build, name regex, is_dir, join) was broken and turned tests/test_cepa_run_sibling_repos.py RED (first pass P1-P7, second pass P8-P10 plus P6 sanity)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff adds no endpoint or network input; it reads a local YAML file next to the queue and the names of directories next to the repo. Malformed YAML and non-list content are refused with exit 2 by the new code itself."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue_type is Story (feature), not Bug."
+routing_reason: "Second pass. The three survivors of the first pass (name regex, not-a-directory refusal, chaining of several siblings) now each turn the CLI test RED when broken, together with the seven that already did. The real cepa-run runs end to end with no double for the changed code. PROVEN."

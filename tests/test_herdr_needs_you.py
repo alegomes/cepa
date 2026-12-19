@@ -146,6 +146,34 @@ def read_until(fd, seconds, stop_after_osc=False):
     return data, first
 
 
+def watcher_pids(tty_name):
+    """Pids of the hook's detached watchers (`herdr-needs-you.py --watch`) aimed at
+    `tty_name`."""
+    out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True,
+                         text=True).stdout
+    return [int(ln.split(None, 1)[0]) for ln in out.splitlines()
+            if HOOK.name in ln and " --watch " in ln and f" {tty_name} " in ln]
+
+
+def reap_watchers(tty_name):
+    """Kill the watchers a case left behind, and wait until they are gone.
+
+    A watcher polls for up to WATCH_SECONDS (5 s) and is detached, so it outlives a
+    case that reads for less than that (`mode="working"`, `wait=1.5`). Left alive it
+    keeps calling the fake `herdr-core` of the SAME folder, whose `calls.log` the next
+    case has just emptied: that case then sees calls it never made, and a counting
+    mode (`fail_then_done:3`) reaches `done` early. A full build, with many files at
+    once, makes the overlap wider (item herdr-needs-you-instavel, 2026-12-19)."""
+    for pid in watcher_pids(tty_name):
+        try:
+            os.kill(pid, 9)
+        except ProcessLookupError:
+            pass
+    end = time.time() + 5
+    while watcher_pids(tty_name) and time.time() < end:
+        time.sleep(0.05)
+
+
 def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
              drop=(), stop_after_osc=False, raw_stdin=None, wrap=False, second=None):
     """Run the hook under a shell with a pty as controlling terminal.
@@ -190,6 +218,7 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     # process that owns the terminal: macOS hangs the terminal up when its session
     # leader exits, and the detached watcher still has to write to it.
     master, slave = pty.openpty()
+    tty_name = os.ttyname(slave)
     proc = subprocess.Popen(
         ["/bin/sh", "-c", script], env=env, stdin=slave, stdout=slave, stderr=slave,
         start_new_session=True,
@@ -199,6 +228,7 @@ def run_case(tmp, payload, *, mode="working", wait=1.5, env_extra=None,
     finally:
         proc.kill()
         proc.wait(timeout=10)
+        reap_watchers(tty_name)
         os.close(master)
         os.close(slave)
     rc = (tmp / "rc").read_text().strip() if (tmp / "rc").exists() else None
@@ -509,6 +539,16 @@ def test_detached(tmp):
         check("detached: the watcher is its own session leader", wsid == wpid, str(r["sids"][0]))
         check("detached: not in the session of the shell that owns the pty",
               wsid != r["shell_pid"], f"sid={wsid} shell={r['shell_pid']}")
+    # The watcher of a `working` case is still inside its 5 s window when the case ends
+    # at 1.5 s: run_case reaps it, so it writes nothing into the next case's calls.log.
+    calls_log = Path(tmp) / "calls.log"
+    calls_log.write_text("")
+    time.sleep(0.6)   # three polls of a watcher that survived (POLL_SECONDS = 0.2)
+    alive = [p for p, _ in r["sids"] if subprocess.run(["kill", "-0", str(p)],
+                                                        capture_output=True).returncode == 0]
+    check("detached: no watcher of the case is alive after run_case returns", not alive, str(alive))
+    check("detached: ...and none calls herdr-core after the case", calls_log.read_text() == "",
+          calls_log.read_text())
 
 
 def test_hostile(tmp):
@@ -1617,6 +1657,10 @@ def test_registered():
 
 
 if __name__ == "__main__":
+    # One write per line: under tests/run-all.sh stdout is a file (block-buffered) shared
+    # with stderr, and a red full build of 2026-12-18 came back with exit 1 and no FAIL
+    # line the runner could show.
+    sys.stdout.reconfigure(line_buffering=True)
     test_registered()
     if not HOOK.exists():
         check("hook file exists", False, str(HOOK))
@@ -1632,6 +1676,7 @@ if __name__ == "__main__":
             sub.mkdir()
             fn(sub)
     if FAILURES:
-        print(f"\n{len(FAILURES)} FAILED: {FAILURES}")
+        # Starts with FAIL so the runner's summary (it keeps the lines that do) names them.
+        print(f"\nFAIL  {len(FAILURES)} check(s) failed: {FAILURES}")
         sys.exit(1)
     print("\nall ok")

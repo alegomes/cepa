@@ -499,6 +499,24 @@ O estado vive em cinco depósitos, e só neles: a fila (`queue.yaml`, ou `plan.y
 - **Permissions are off by default** (decision 4 above). The gates still apply inside each
   subprocess: red build blocks commit, cards need acceptance evidence, verdicts are computed.
 - **Use `--dry-run` first.** It prints the schedule of the run and exits.
+- **The Mac stays awake, and the run says when it is on battery** (fb-20261217-3). Right
+  after `run_start` the run puts itself under `caffeinate -i -w <supervisor pid>`, which ends
+  with the run, and reads `pmset -g batt`. On battery it prints a warning; either way the
+  record gets an `energia` event (`acordado`: caffeinate started; `bateria`: true, false, or
+  null when `pmset` is missing or unclear). Off macOS neither tool exists and nothing changes.
+  In run cepa/2026-12-16-0639 the Mac slept on battery and the full build took 13502 s of
+  wall clock for 5088 s counted.
+- **Code in sibling repos needs its build declared** (fb-20261217-4). A queue repo with
+  `.claude/no-build` and no `tests/run-all.sh` whose queue names a git repo next to it
+  (`../wego-documentos-backend`) refuses to start, naming the sibling, until its build is
+  declared in `code-repos.yaml` beside the queue (`- path: ../x`, plus `verify: <command>`
+  when the sibling has no `mvnw`, `gradlew`, `tests/run-all.sh` or `package.json`). Declared,
+  the run builds each sibling in its own clone (`(cd <path> && <build>)`, chained with `&&`)
+  after every `done` item, and `run_start` records that command. `--verify` and `--no-verify`
+  still decide over the refusal. Limits: the sibling is built as its clone stands, so a red
+  build takes the item's commits off the run branch but not off the sibling; and a `--all`
+  run does not read `code-repos.yaml`. Runs wego-documentos/2026-12-11-2229 and
+  2026-12-17-0942 recorded `verify: null` and nobody ran a full build.
 - **On a terminal the output is decorated**: colour, one block per item with a bar of the
   window spent so far, a line that redraws every 30 s while the `claude` subprocess runs, and
   the item title cut to the terminal width (`--full-title` keeps it whole; the `.jsonl`

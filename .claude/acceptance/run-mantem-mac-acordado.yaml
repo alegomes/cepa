@@ -1,0 +1,42 @@
+schema_version: 1
+card: run-mantem-mac-acordado
+status: complete
+audited_at: 2026-12-19T00:00:00-03:00
+base: bdc4b63d
+head: e4faf5be
+criteria:
+  - id: AC1
+    text: "o run se coloca sob caffeinate -i (so macOS) enquanto trabalha, amarrado ao pid do supervisor"
+    altitude: cli
+    surface: "cepa-run supervisor de ponta a ponta (subprocess via run_until) com caffeinate falso no PATH"
+    demonstrated_by:
+      test: "tests/test_cepa_run_keep_awake.py::test_on_battery_keeps_awake_with_the_supervisor_pid_and_warns, test_on_ac_keeps_awake_without_warning, test_without_the_tools_the_run_goes_on"
+      layer: "subprocess do supervisor real com claude, caffeinate e pmset falsos; afirma argv == ['-i','-w',<pid de run_start>]"
+      evidence: verified
+      run: "tests/run-all.sh --quick test_cepa_run_keep_awake -> 'ok tests/test_cepa_run_keep_awake.py (6s)', arquivos rodados: 25 de 25, tudo verde"
+    verdict: complete
+    note: "O runner so imprime ok/falha por arquivo, nao a contagem de checks; o arquivo foi selecionado e rodou 6s com 3 testes e ~9 checks (lidos no fonte). Sem caffeinate/pmset o run segue (acordado false, bateria null), tambem coberto."
+    gap: null
+  - id: AC2
+    text: "no inicio le pmset -g batt; na bateria avisa na tela e grava o aviso no registro (.jsonl)"
+    altitude: cli
+    surface: "stdout do supervisor + evento energia no ledger do run"
+    demonstrated_by:
+      test: "tests/test_cepa_run_keep_awake.py::test_on_battery_keeps_awake_with_the_supervisor_pid_and_warns (e test_on_ac... para o caso sem aviso)"
+      layer: "subprocess do supervisor real; afirma 'the Mac is on battery' em p.stdout e evento energia com bateria: true no ledger"
+      evidence: verified
+      run: "mesma execucao do AC1, tudo verde"
+    verdict: complete
+    note: "O registro guarda o fato (evento energia, bateria: true), nao o texto do aviso; entendi como atendendo 'grava o aviso no registro'."
+    gap: null
+  - id: AC3
+    text: "teste nomeado pelo cartao: caffeinate falso e chamado com o pid do supervisor; pmset falso dizendo bateria faz a tela trazer o aviso"
+    altitude: cli
+    surface: "idem AC1/AC2"
+    demonstrated_by:
+      test: "tests/test_cepa_run_keep_awake.py"
+      layer: "subprocess"
+      evidence: verified
+      run: "ver AC1"
+    verdict: complete
+    gap: null

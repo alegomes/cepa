@@ -1,0 +1,43 @@
+schema_version: 2
+card: herdr-needs-you-instavel
+verdict: proven
+reviewed_at: 2026-12-19T00:00:00-03:00
+base_commit: 96803518
+head_commit: 021d8270
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "tests/test_herdr_needs_you.py (run_case -> reap_watchers; test_detached checks; stdout line-buffering; final FAIL line)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null   # test-only diff; the real hook herdr-needs-you.py runs as a subprocess; only herdr-core (far boundary) is faked
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN baseline at 0c8bb485 (throwaway worktree, cepa-isolate): env -u CEPA_RUN -u CLAUDECODE python3 tests/test_herdr_needs_you.py -> `all ok` (5:33 total)."
+        - "(a) tests/test_herdr_needs_you.py:231 `reap_watchers(tty_name)` -> `pass`: RED, exit 1, `FAIL  2 check(s) failed: ['detached: no watcher of the case is alive after run_case returns', 'detached: ...and none calls herdr-core after the case']`. Exactly the two new covering checks went red; nothing else."
+        - "(b) old final line (`N FAILED: [...]`) with (a) as the natural failure, through tests/run-all.sh herdr_needs_you: FALHA block shows the two per-check `FAIL  detached: ...` lines and an unrelated `ok CS-5 ... OSError` line (matches `Error`), but NOT the closing summary line. Note: per-check lines already start with FAIL, so the checks were named even before; what the change adds is the closing line with the count and the list."
+        - "(b) with the change (`FAIL  2 check(s) failed: [...]`), same run-all.sh: the FALHA block additionally shows `FAIL  2 check(s) failed: ['detached: no watcher ...', 'detached: ...and none calls herdr-core after the case']`. Positive case confirmed."
+        - "Line-buffering of stdout was not perturbed separately (not asserted by any check); it is a diagnostic-ordering aid, not a behavior with a guard."
+        - "AC1 (reap_watchers is the cause of the 2026-12-18 red) is NOT reproduced: owner accepted it as not reproducible. The proof is that the reap is load-bearing for the new checks, not that it fixes that specific red."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Behavior hunks changed: the reap_watchers call in run_case (broken in (a), 2 checks RED) and the final FAIL line (broken in (b), summary line absent). The helper body of reap_watchers is exercised through the same (a) run (with the call kept, `all ok`)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "Test-only diff in tests/; it parses nothing from outside and touches no input-bearing module."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "The change is a flakiness hardening of the test harness, not a product fix: at base there is no test that could be red by design. The equivalent is (a): removing the reap makes the new checks red."
+routing_reason: "Disabling the reap turns exactly the two new test_detached checks red (and the full file is `all ok` with the change), and the new final line shows up in run-all.sh's FALHA summary where the old one did not. AC1 causal link accepted by the owner as not reproducible. PROVEN."

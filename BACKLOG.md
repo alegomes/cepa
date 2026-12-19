@@ -6506,7 +6506,7 @@ Trocar as 14 menções por `cepa run` (forma `cepa <sub>`), acrescentar o `compa
 
 ## O `cepa run` deixa o Mac dormir e não avisa que está na bateria
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `common/bin/cepa-until`, início e fim do run) · **Origem:** feedback `fb-20261217-3`, 2026-12-17
+**Status:** feito em 2026-12-19 (`keep_awake`/`on_battery` em `common/bin/cepa-run`, teste `tests/test_cepa_run_keep_awake.py`) · **Lar:** common (`common/bin/cepa-run`) · **Origem:** feedback `fb-20261217-3`, 2026-12-17
 
 ### Problema
 
@@ -6526,7 +6526,7 @@ O run se põe sob `caffeinate -i` (só no macOS) enquanto trabalha, e na abertur
 
 ## O run de código em repositórios irmãos grava `verify: null` e ninguém roda o build completo
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-until`, `comando_de_verify`; `common/bin/cepa-queue answer`) · **Origem:** feedback `fb-20261217-4`, 2026-12-17
+**Status:** feito em 2026-12-19, parte (1) (`sibling_verify` em `common/bin/cepa-run`, arquivo `code-repos.yaml` ao lado da fila, teste `tests/test_cepa_run_sibling_repos.py`); parte (2) lida no registro: o sim a um item travado só o devolve à fila e não cria item, e o `limite-de-links` foi posto na fila à mão depois do run · **Lar:** common (`common/bin/cepa-run`) · **Origem:** feedback `fb-20261217-4`, 2026-12-17
 
 ### Problema
 

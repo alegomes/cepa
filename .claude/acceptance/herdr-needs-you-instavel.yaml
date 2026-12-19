@@ -1,0 +1,41 @@
+key: herdr-needs-you-instavel
+status: complete
+diff_range: 96803518..021d8270
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      Um build completo (tests/run-all.sh) que roda tests/test_herdr_needs_you.py
+      deixa de ficar vermelho de forma intermitente; a causa da instabilidade
+      de 2026-12-18 e identificada com evidencia e removida.
+    test: tests/test_herdr_needs_you.py::test_detached (prova o vazamento; o vermelho original nunca foi reproduzido)
+    layer: cli/subprocess (pty + hook real)
+    evidence: verified
+    run: "Vazamento real e removido (AC2). Build completo tests/run-all.sh em 0c8bb485: verde, 325/325 (reportado pelo coordenador; nao reexecutado por mim, suite longa demais para primeiro plano)."
+    waiver: >
+      Decisao do dono (digitada na sessao de fechamento, 2026-12-19): o elo entre
+      o vazamento corrigido e o vermelho de 2026-12-18 e aceito como nao
+      reproduzivel; o item fecha com a correcao do vazamento. A parte de
+      causalidade esta dispensada pelo dono, nao e lacuna. A parte "instabilidade
+      removida" se apoia no vazamento real e corrigido (AC2).
+  - id: AC2
+    altitude: cli
+    surface: >
+      Uma checagem no proprio arquivo demonstra o conserto (vermelha sem ele,
+      verde com ele): test_detached, checagens "no watcher of the case is alive
+      after run_case returns" e "none calls herdr-core after the case".
+    test: tests/test_herdr_needs_you.py::test_detached
+    layer: cli/subprocess (pty real, ps real)
+    evidence: verified
+    run: "env -u CEPA_RUN -u CLAUDECODE python3 /tmp/herdr-probe/red.py tests/test_herdr_needs_you.py off -> FAIL x2 (watcher pids vivos [46886 x6]; calls.log com 'get t99 --json'); ... on -> ok x4, 'failures: []'. tests/run-all.sh --quick test_herdr_needs_you -> 'tudo verde'."
+  - id: AC3
+    altitude: cli
+    surface: >
+      Um vermelho futuro do arquivo e nomeado no resumo do runner: a linha final
+      de falha comeca com FAIL (o runner filtra por ^FAIL|failure|Error|Traceback)
+      e stdout e line-buffered.
+    test: tests/run-all.sh test_herdr_needs_you contra o arquivo com uma checagem vermelha injetada (worktree descartavel em 0c8bb485)
+    layer: cli (runner real)
+    evidence: verified
+    run: "Reproduzido por mim: tests/run-all.sh test_herdr_needs_you -> exit=1; resumo: 'FALHA   tests/test_herdr_needs_you.py  (saída 1)' seguido de 'FAIL  deliberately red probe (AC3)  probe' e \"FAIL  1 check(s) failed: ['deliberately red probe (AC3)']\"; 'com falha: 1'. Worktree removido."
+    note: "Vermelho por TIMEOUT/sinal (sem check) nao e coberto por esta mudanca; fora do criterio escrito."
