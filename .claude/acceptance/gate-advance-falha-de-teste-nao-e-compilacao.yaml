@@ -1,0 +1,47 @@
+key: gate-advance-falha-de-teste-nao-e-compilacao
+status: complete
+diff_range: cf5a4442..HEAD
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      common/hooks/gate-advance.py como subprocesso (payload PreToolUse na
+      stdin, exit code + stderr) sobre baseline FAILURE de teste gravada pelo
+      capture-build-result: commit só de teste liberado com aviso; commit com
+      produção recusado; push/PR continuam exigindo verde.
+    test: tests/test_gate_advance_failure_kind.py blocos b e c (commit so de teste exit 0 + ALLOWED WITH WARNING; commit com producao exit 2); tests/test_gate_advance_red_test_commit.py blocos d e ak (git push / gh pr create / gh pr merge exit 2)
+    layer: cli/subprocess em repo git real temporario
+    evidence: verified
+    run: "tests/run-all.sh --quick test_gate_advance test_capture_build -> 'ok tests/test_gate_advance_red_test_commit.py (10s)' ... 'tudo verde' (35 de 35 arquivos); rodada isolada por arquivo: 'ok tests/test_gate_advance_failure_kind.py (2s)' e 'ok tests/test_gate_advance_red_test_commit.py (11s)'; as linhas 'ok  b: exit 0', 'ok  c: exit 2' sao impressas por check() e o arquivo so passa se todas passarem"
+  - id: AC2
+    altitude: cli
+    surface: >
+      capture-build-result.py como subprocesso com saída Maven 'Tests run: 9,
+      Failures: 8' + BUILD FAILURE grava failure_kind=test e failing_tests em
+      .claude/last-build.json; a recusa do gate diz "failing test" e o nome da
+      classe e não diz "compilation".
+    test: tests/test_gate_advance_failure_kind.py bloco a (failure_kind == test, failing_tests nomeia a classe) e bloco c (stderr contem 'failing test' e 'TransicoesAuditadasDoLoteTest', sem 'compilation')
+    layer: cli/subprocess, dois hooks encadeados
+    evidence: verified
+    run: "tests/run-all.sh --quick test_gate_advance_failure_kind -> 'ok tests/test_gate_advance_failure_kind.py (2s)' ... 'tudo verde'"
+  - id: AC3
+    altitude: cli
+    surface: >
+      Saída Maven com -am (resumo surefire seguido do bloco de ajuda
+      [Help 1] / -rf, empurrando o resumo para fora da janela de 12 linhas)
+      é lida como falha de teste; erro de compilação real com o mesmo bloco
+      de ajuda continua sendo compile; mensagem de asserção com cara de erro
+      de compilação continua sendo teste; saída sem marcador não inventa causa.
+    test: tests/test_gate_advance_failure_kind.py blocos a, d, e, f (MVN_AM_TEST_FAILURE com HELP_BLOCK no fim)
+    layer: cli/subprocess
+    evidence: verified
+    run: "tests/run-all.sh --quick test_gate_advance_failure_kind -> 'ok tests/test_gate_advance_failure_kind.py (2s)' ... 'tudo verde'"
+  - id: AC4
+    altitude: cli
+    surface: >
+      Um segundo build (capture-build-result invocado de novo no mesmo repo)
+      regrava .claude/last-build.json.
+    test: tests/test_gate_advance_failure_kind.py bloco g (failure_kind passa de compile para test); tests/test_capture_build_background.py cobre o caminho de build redirecionado
+    layer: cli/subprocess
+    evidence: verified
+    run: "tests/run-all.sh --quick test_gate_advance test_capture_build -> 'ok tests/test_capture_build_background.py (9s)' ... 'tudo verde'"
