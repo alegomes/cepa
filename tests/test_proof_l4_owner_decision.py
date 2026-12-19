@@ -211,6 +211,17 @@ r = run(wt, artifact("proven", "waived", all_findings()))
 check("decisions signed in the main clone count inside a linked worktree",
       r.returncode == 0, r.stderr)
 
+# 14. two findings with the same id would share one signature
+rdup = make_repo("dup-id")
+for i in IDS:
+    sign(rdup, i)
+fs = all_findings()
+fs[7] = {"id": IDS[0], "destination": "aceito"}
+r = run(rdup, artifact("proven", "waived", fs))
+check("two findings with the same `id` are refused", r.returncode == 2, r.stderr)
+check("the refusal names the repeated id", IDS[0] in r.stderr and "repeated" in r.stderr,
+      r.stderr)
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} failure(s): {FAILURES}")
