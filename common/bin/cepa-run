@@ -2325,6 +2325,99 @@ def verify_command(repo, explicit, waived):
     return "", None
 
 
+# The queue's code in sibling repos (fb-20261217-4): a product repo with
+# `.claude/no-build` keeps the queue and the code lives in clones next to it
+# (`../wego-documentos-backend`). Without this, the supervisor recorded
+# `verify: null` and nobody ran a full build in runs wego-documentos/2026-12-11-2229
+# and 2026-12-17-0942. The file sits next to the queue (not inside `queue.yaml`,
+# which `/common:queue` rewrites with a fixed set of keys) and lists each
+# sibling: `- path: ../x` and, optionally, `verify: <command>`.
+CODE_REPOS_FILE = "code-repos.yaml"
+
+
+def _own_build(path):
+    """The build a repo declares by its files, or None. Same rules as the
+    queue repo: `mvnw`, `gradlew`, `tests/run-all.sh`, `package.json`."""
+    for file_path, command in VERIFY_BY_FILE:
+        if (path / file_path).exists():
+            return command
+    js = javascript_verify(path)
+    return js[0] if js else None
+
+
+def siblings_named_by_queue(repo, queue_path):
+    """Git repos next to `repo` whose directory name appears in the queue file
+    as a whole word. Used only to refuse a no-build run: the check is cheap and
+    `--verify`/`--no-verify` always decide over it."""
+    try:
+        text = Path(queue_path).read_text(encoding="utf-8")
+        parent = repo.resolve().parent
+        candidates = [d for d in parent.iterdir()
+                      if d.is_dir() and d.resolve() != repo.resolve()
+                      and (d / ".git").exists()]
+    except (OSError, TypeError):
+        return []
+    found = []
+    for d in sorted(candidates, key=lambda d: d.name):
+        if re.search(rf"(?<![\w.-]){re.escape(d.name)}(?![\w-])", text):
+            found.append(d)
+    return found
+
+
+def sibling_verify(repo, queue_dir, queue_path):
+    """(command, origin, refusal) for a queue repo whose own build was waived by
+    `.claude/no-build`. command None with no refusal = nothing to add (keep the
+    waiver). A refusal is the text the launch prints before exiting 2."""
+    declared = Path(queue_dir) / CODE_REPOS_FILE
+    try:
+        shown = declared.relative_to(repo)
+    except ValueError:
+        shown = declared
+    if declared.exists():
+        try:
+            entries = yaml.safe_load(declared.read_text(encoding="utf-8")) or []
+        except (OSError, yaml.YAMLError) as e:
+            return None, None, f"could not read `{shown}`: {e}"
+        if not isinstance(entries, list):
+            return None, None, f"`{shown}` must be a list of `- path: ...` entries"
+        parts, missing = [], []
+        for entry in entries:
+            entry = entry if isinstance(entry, dict) else {"path": entry}
+            raw = str(entry.get("path") or "").strip()
+            if not raw:
+                return None, None, f"`{shown}` has an entry without `path:`"
+            where = (repo / raw).resolve()
+            if not where.is_dir():
+                return None, None, (f"`{shown}` declares `{raw}`, which is not a "
+                                    f"directory ({where})")
+            cmd = (entry.get("verify") or "").strip() or _own_build(where)
+            if not cmd:
+                missing.append(raw)
+                continue
+            parts.append(f"(cd {shlex.quote(str(where))} && {cmd})")
+        if missing:
+            return None, None, (
+                "the build of sibling repo(s) " + ", ".join(f"`{m}`" for m in missing)
+                + f" declared in `{shown}` is unknown (no `mvnw`, `gradlew`, "
+                "`tests/run-all.sh` or `package.json` with `build`/`test`). Add "
+                "`verify: <command>` to its entry.")
+        if not parts:
+            return None, None, None
+        return " && ".join(parts), f"sibling repos declared in `{shown}`", None
+    named = siblings_named_by_queue(repo, queue_path)
+    if not named:
+        return None, None, None
+    names = ", ".join(f"`{d.name}`" for d in named)
+    example = "\n".join(f"      - path: ../{d.name}" for d in named)
+    return None, None, (
+        f"this repo has `.claude/no-build` and the queue names the sibling "
+        f"repo(s) {names}, whose full build nobody would run. Declare the "
+        f"build of each one in `{shown}`:\n{example}\n"
+        "    (add `verify: <command>` when it has no `mvnw`, `gradlew`, "
+        "`tests/run-all.sh` or `package.json`), or pass `--verify '<command>'`, "
+        "or `--no-verify` if none of them holds code to build.")
+
+
 # `run_verify`'s reason for a build cut by the clock: neither green nor red.
 UNFINISHED = "did not finish within the window"
 # `verify_at`'s: the build never ran, so this says nothing about the code either.
@@ -9860,6 +9953,14 @@ def _main(argv=None):
         return 2
 
     verify, verify_origin = verify_command(repo, a.verify, a.no_verify)
+    if verify is None and verify_origin == ".claude/no-build" and not a.all_queues:
+        sib_cmd, sib_origin, refusal = sibling_verify(
+            repo, qp.queue_dir(repo, a.queue), data.get("path"))
+        if refusal:
+            print(f"cepa-run: {refusal}", file=sys.stderr)
+            return 2
+        if sib_cmd:
+            verify, verify_origin = sib_cmd, sib_origin
     if verify == "":
         print("cepa-run: unknown full build for this repo (no `mvnw` "
               "or `gradlew` at the root, no `tests/run-all.sh`, no `package.json` with "

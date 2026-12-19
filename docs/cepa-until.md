@@ -506,6 +506,17 @@ O estado vive em cinco depósitos, e só neles: a fila (`queue.yaml`, ou `plan.y
   null when `pmset` is missing or unclear). Off macOS neither tool exists and nothing changes.
   In run cepa/2026-12-16-0639 the Mac slept on battery and the full build took 13502 s of
   wall clock for 5088 s counted.
+- **Code in sibling repos needs its build declared** (fb-20261217-4). A queue repo with
+  `.claude/no-build` and no `tests/run-all.sh` whose queue names a git repo next to it
+  (`../wego-documentos-backend`) refuses to start, naming the sibling, until its build is
+  declared in `code-repos.yaml` beside the queue (`- path: ../x`, plus `verify: <command>`
+  when the sibling has no `mvnw`, `gradlew`, `tests/run-all.sh` or `package.json`). Declared,
+  the run builds each sibling in its own clone (`(cd <path> && <build>)`, chained with `&&`)
+  after every `done` item, and `run_start` records that command. `--verify` and `--no-verify`
+  still decide over the refusal. Limits: the sibling is built as its clone stands, so a red
+  build takes the item's commits off the run branch but not off the sibling; and a `--all`
+  run does not read `code-repos.yaml`. Runs wego-documentos/2026-12-11-2229 and
+  2026-12-17-0942 recorded `verify: null` and nobody ran a full build.
 - **On a terminal the output is decorated**: colour, one block per item with a bar of the
   window spent so far, a line that redraws every 30 s while the `claude` subprocess runs, and
   the item title cut to the terminal width (`--full-title` keeps it whole; the `.jsonl`
