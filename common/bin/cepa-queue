@@ -4089,7 +4089,13 @@ def missing_pair_review(repo, ident, base_commit):
     p = sess_root / "docs" / "pair-review" / f"{ident}.yaml"
     try:
         text = p.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, ValueError):
+        # ValueError covers UnicodeDecodeError (a binary verdict file).
+        if p.exists():
+            what = "não é um arquivo" if not p.is_file() else "não pôde ser lido como texto UTF-8"
+            return (f"o veredito do `pair-reviewer` para {ident} ({p}) {what}. "
+                    "Peça nova revisão ao pair-reviewer, que regrava o arquivo, "
+                    "ou feche como `blocked` com o motivo.")
         shown = ", ".join(code[:3]) + (", ..." if len(code) > 3 else "")
         return (f"a topologia `{topology}` revisa com o `pair-reviewer`, e {ident} "
                 f"mudou código ({shown}) sem veredito dele ({p} não existe). "

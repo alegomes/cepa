@@ -19,6 +19,7 @@ topology's flow, and only a real run tells.
 import json
 import os
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1028,6 +1029,24 @@ def test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo(base):
     r = done(d)
     check("NEEDS-FIX: done RECUSADO e o veredito aparece",
           r.returncode == 2 and "NEEDS-FIX" in r.stderr, r.stderr)
+
+    (d / "docs" / "pair-review" / "A.yaml").write_bytes(b"\xff\xfe\x00verdict: OK\x80")
+    commit_all(d)
+    r = done(d)
+    check("veredito binário: done RECUSADO sem traceback, nomeando o arquivo",
+          r.returncode == 2 and "Traceback" not in r.stderr
+          and "pair-reviewer" in r.stderr and "docs/pair-review/A.yaml" in r.stderr
+          and "não existe" not in r.stderr, r.stderr)
+    (d / "docs" / "pair-review" / "A.yaml").unlink()
+    (d / "docs" / "pair-review" / "A.yaml").mkdir()
+    (d / "docs" / "pair-review" / "A.yaml" / "keep").write_text("x", encoding="utf-8")
+    commit_all(d)
+    r = done(d)
+    check("veredito que é diretório: RECUSADO dizendo que não é arquivo",
+          r.returncode == 2 and "Traceback" not in r.stderr
+          and "não é um arquivo" in r.stderr and "não existe" not in r.stderr,
+          r.stderr)
+    shutil.rmtree(d / "docs" / "pair-review" / "A.yaml")
 
     r = run(d, "finish", "fila", "A", "--status", "blocked",
             "--evidence", "revisão pediu correção",
