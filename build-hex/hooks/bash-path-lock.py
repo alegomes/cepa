@@ -920,7 +920,7 @@ def _cd_cannot_fail(ctx, d):
     With `;`/newline the lock assumes a `cd` may have failed and keeps judging
     the next segments in the session root, by the session's lanes. That is the
     owner's design (2026-08-15) and it stays for /tmp and for worktrees of this
-    same repo (the perturbation copy). Incident fb-20261110-6: a session in
+    same repo, except the proof-reviewer's own copy (see _is_proof_copy). Incident fb-20261110-6: a session in
     repo A, a worker writing in a sibling repo B (`cd <B> && cat > X <<EOF`,
     then `cat > Y` on the next line) was denied by A's lanes for a file that
     was in B. A `cd` into a directory that exists now, belongs to ANOTHER git
@@ -950,7 +950,27 @@ def _cd_cannot_fail(ctx, d):
     ours = _git_common_dir(ctx.root)
     if theirs is None or ours is None:
         return False
-    return theirs != ours
+    return theirs != ours or _is_proof_copy(ctx, d)
+
+
+def _is_proof_copy(ctx, d):
+    """Is `d` the proof-reviewer's disposable worktree of THIS repository?
+
+    Incident fb-20261211-1: 18 denials to the proof-reviewer in one run, for
+    a revert (`git checkout -- .`, `sed -i`) after a `cd` into its own
+    perturbation copy followed by `;` or a newline. The copy is a worktree of
+    the same repository, so the other-repo rule above never held, and the
+    line was judged in the root too. The proof-reviewer is the one agent
+    allowed to open that copy (the no-worktree-in-run hook), so for it a
+    first-segment `cd` into a REGISTERED worktree outside the root is as
+    certain as one into another repository. Every other agent keeps the
+    conservative reading: a worktree it opened itself is the bypass that
+    hook exists to stop.
+    """
+    if ctx.agent.rsplit(":", 1)[-1] != "proof-reviewer":
+        return False
+    return any(d == w or _inside(d, w) for w in _worktrees(ctx)
+               if not _inside(w, ctx.root))
 
 
 def _worktrees(ctx):
@@ -2515,7 +2535,11 @@ def main():
         sys.exit(0)
 
     pl = _load_pathlock_module()
-    project_root = Path(payload.get("cwd") or os.getcwd()).resolve()
+    # The shell may sit in a subfolder of the project (fb-20261123-2): the root
+    # is the git toplevel of that directory, and the line is read from where
+    # the shell really is, so relative paths resolve as the shell runs them.
+    shell_cwd = Path(payload.get("cwd") or os.getcwd()).resolve()
+    project_root = pl.project_root_from(shell_cwd)
     roles, extra = pl.load_config(project_root)
     allowed_writes = pl.build_allowed_writes(roles, extra)
     agent = pl.detect_agent(payload)
@@ -2526,7 +2550,7 @@ def main():
     cwd_s = str(project_root)
     try:
         try:
-            _classify(ctx, command, [project_root])
+            _classify(ctx, command, [shell_cwd])
         except _Denied:
             raise
         except Exception as e:  # noqa: BLE001

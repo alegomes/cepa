@@ -91,7 +91,8 @@ ALLOWED_STATUSES = {
     "l3_load_bearing.pit.status": {"ran", "absent", "n/a"},
     "l3_load_bearing.perturbation.status": {"pass", "survived", "skipped"},
     "l2_coverage.status": {"pass", "gap", "assumed", "waived"},
-    "l4_adversarial_input.status": {"clean", "findings", "skipped", "n/a"},
+    "l4_adversarial_input.status": {"clean", "findings", "skipped", "n/a",
+                                    "waived"},
     "bugfix_regression_red_at_base.status": {"pass", "green-at-base",
                                              "green_at_base", "n/a"},
 }
@@ -324,10 +325,10 @@ def _waiver_expired(w, today=None) -> bool:
     return (today or date.today()).isoformat() > m.group(0)
 
 
-def applicable_waiver(waivers, scope, today=None):
-    """Twin of waivers.applicable(waivers, "nada-a-provar", scope)."""
+def applicable_waiver(waivers, scope, today=None, reason=WAIVER_REASON):
+    """Twin of waivers.applicable(waivers, reason, scope)."""
     for w in waivers:
-        if (w.get("motivo") == WAIVER_REASON
+        if (w.get("motivo") == reason
                 and _wkey(str(w.get("escopo"))) == _wkey(scope)
                 and not _waiver_expired(w, today)):
             return w
@@ -402,6 +403,38 @@ def l2_facts(data):
                            if isinstance(c, dict) and c.get("class")}
                           ) if isinstance(classes, list) else []
     return status, technique, uncovered, pert_ok, to_cover
+
+
+# ── L4 adversarial input: findings whose destination the owner signed ─────────
+# `findings` meant NEEDS-HUMAN forever, even after the owner decided where each
+# finding goes (fb-20261212-1: CLI-WEGO, 8 findings, 5 to the queue, 3 accepted),
+# so construction mode never closed. `status: waived` lets the proof close when
+# EVERY finding has an `id`, a `destination`, and an owner-signed waiver with
+# `motivo: achado-decidido` and `escopo: <finding id>`. The agent only cites.
+L4_WAIVER_REASON = "achado-decidido"
+
+
+def l4_facts(data):
+    """(status, findings list, [ids without signed decision], [ids/indexes with
+    no destination], [indexes with no id]) or None without an L4 mapping. The
+    signed-decision list is filled later, once waivers are loaded."""
+    levels = data.get("levels") if isinstance(data, dict) else None
+    l4 = levels.get("l4_adversarial_input") if isinstance(levels, dict) else None
+    if not isinstance(l4, dict):
+        return None
+    status = str(l4.get("status", "")).strip().lower()
+    raw = l4.get("findings")
+    findings = raw if isinstance(raw, list) else ([] if raw in (None, "") else [raw])
+    no_id, no_dest, ids = [], [], []
+    for n, f in enumerate(findings, 1):
+        fid = str(f.get("id") or "").strip() if isinstance(f, dict) else ""
+        if not fid:
+            no_id.append(f"#{n}")
+            continue
+        ids.append(fid)
+        if not str(f.get("destination") or "").strip():
+            no_dest.append(fid)
+    return status, ids, no_id, no_dest
 
 
 def _warn_no_yaml(exc) -> None:
@@ -594,6 +627,69 @@ def main():
                      "waiving on its own. Write `status: assumed` (and propose with "
                      "`waivers.propose` in an autonomous run).")
 
+    # L4 rules (owner-decided findings). Under ANY verdict, like L2.
+    l4 = None
+    if not fallback:
+        try:
+            import yaml
+            l4 = l4_facts(yaml.safe_load(content))
+        except Exception:
+            l4 = None
+    if l4 and l4[0] in ("findings", "waived"):
+        l4_status, ids, no_id, no_dest = l4
+        l4_wvs = load_waivers(waiver_dirs(file_path, hook_cwd)) if ids else []
+        unsigned = [i for i in ids
+                    if not applicable_waiver(l4_wvs, i, reason=L4_WAIVER_REASON)]
+
+        def l4_block(tag, body):
+            print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} "
+                  f"(verdict: {declared}) l4_adversarial_input: {body}",
+                  file=sys.stderr)
+            _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared,
+                    blocked=tag)
+            sys.exit(2)
+
+        if l4_status == "findings" and ids and not no_id and not no_dest \
+                and not unsigned and len({_wkey(i) for i in ids}) == len(ids):
+            l4_block("l4_findings_but_decided",
+                     "`status: findings`, but the owner already signed the "
+                     "destination of every finding (" + ", ".join(ids) + ").\n"
+                     "  Write `status: waived` and cite the decisions in "
+                     "`waivers:` (`.claude/waivers/achado-decidido--<id>.yaml`). "
+                     "The owner already answered; do not ask again.")
+        if l4_status == "waived":
+            if not ids and not no_id:
+                l4_block("l4_waived_unbacked",
+                         "`status: waived` with no findings. Nothing to waive: "
+                         "write `clean`.")
+            problems = []
+            # compared by the matching key: ids that differ only in case or
+            # punctuation would be covered by ONE signature.
+            keys = [_wkey(i) for i in ids]
+            repeated = sorted({i for i, k in zip(ids, keys) if keys.count(k) > 1})
+            if repeated:
+                problems.append("repeated finding ids (" + ", ".join(repeated)
+                                + "): each finding needs its own decision")
+            if no_id:
+                problems.append("findings without `id` (" + ", ".join(no_id)
+                                + "): a decision matches a finding by its id")
+            if no_dest:
+                problems.append("findings without `destination` ("
+                                + ", ".join(no_dest) + "): say where the owner "
+                                "sent each one (a queue item, or accepted)")
+            if unsigned:
+                problems.append("no owner-signed decision for: "
+                                + ", ".join(unsigned))
+            if problems:
+                l4_block("l4_waived_unbacked",
+                         "`status: waived` but:\n    - " + "\n    - ".join(problems)
+                         + "\n  A decision is a waiver in `.claude/waivers/` with "
+                         "`motivo: achado-decidido`, `escopo: <finding id>`, every "
+                         "required field (autor, criado_em, revisit_trigger, ...), no "
+                         "`status: proposta`/`recusada` and an unexpired date. The "
+                         "agent never signs one; write `status: findings` and "
+                         "`verdict: needs-human` (propose with `waivers.propose` in "
+                         "an autonomous run).")
 
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":
         _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared)

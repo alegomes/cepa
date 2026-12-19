@@ -35,6 +35,12 @@ Guards the contract:
     gate-advance blocks stating the reason and suggests a `timeout` that fits;
     `[killed]` in the middle of the output does not count; an edit after the launch discards
     the result as in any other end.
+  - background build with its output redirected to a file (fb-20261211-3, DF-19):
+    `./mvnw ... verify > log 2>&1; echo done` leaves only "done" in CC's `.output`.
+    The harvest reads the redirect target as the foreground path does: green log
+    records SUCCESS (not EMPTY), red log records FAILURE (not SUCCESS, which the
+    `; echo done` exit 0 would give), relative paths resolve against the build
+    dir, and gate-advance releases the commit.
 """
 
 import json
@@ -456,6 +462,48 @@ def main():
         check("continuada sem .output em lugar nenhum: avisa que não vai gravar",
               "will NOT be recorded" in res.stderr, res.stderr)
         check("continuada sem .output em lugar nenhum: sem registro", not s.pending("bcso0001"))
+
+        # ── background build with output redirected to a file (fb-20261211-3) ──
+        # DF-19 (run dados-para-faturamento/2026-12-11-0644): the qa-engineer ran
+        # `./mvnw ... clean verify > /tmp/df19-qa-full.log 2>&1; echo done` with
+        # run_in_background. CC's `.output` held only "done"; BUILD SUCCESS was in
+        # the log file, which the harvest never opened, so no baseline was written
+        # and the build had to run again (~30 min). The foreground path already
+        # reads the redirect target; the harvest must too.
+        s = Session(base, "redirect-verde")
+        log = s.root / "qa-full.log"
+        cmd = (f"./mvnw -o -B -pl bootstrap -am -Dtest='ATest,BTest' "
+               f"-Dsurefire.failIfNoSpecifiedTests=false clean verify > {log} 2>&1; echo done")
+        s.raises(cmd, "bredir01")
+        log.write_text("[INFO] Building...\n" + MVN_OK + "\n")
+        s.finishes("bredir01", "done", 0)
+        s.other_bash()
+        b = s.baseline() or {}
+        check("build de fundo com saída redirecionada grava SUCCESS lendo o arquivo",
+              b.get("status") == "SUCCESS" and b.get("background_task") == "bredir01", str(b))
+        check("build de fundo redirecionado: registro pendente some", not s.pending("bredir01"))
+
+        s = Session(base, "redirect-vermelho")
+        cmd = "./mvnw -B clean verify > logs/full.log 2>&1; echo done"
+        s.raises(cmd, "bredir02")
+        (s.root / "logs").mkdir()
+        (s.root / "logs" / "full.log").write_text(MVN_FAIL + "\n")
+        s.finishes("bredir02", "done", 0)  # `; echo done` hides Maven's exit code
+        s.other_bash()
+        check("build de fundo redirecionado (caminho relativo) com BUILD FAILURE no arquivo grava FAILURE",
+              (s.baseline() or {}).get("status") == "FAILURE", str(s.baseline()))
+
+        s = Session(base, "redirect-gate")
+        s.write_baseline({"status": "STALE", "since": iso(-3600), "after_edit_to": "src/A.java"})
+        log = s.root / "gate.log"
+        # With -Dtest the unfixed harvest records EMPTY ("done" shows no test count)
+        # and gate-advance refuses: this check fails without the fix.
+        s.raises(f"./mvnw -B -Dtest='ATest' verify > {log} 2>&1; echo done", "bredir03")
+        log.write_text(MVN_OK + "\n")
+        s.finishes("bredir03", "done", 0)
+        res = s.commit()
+        check("gate-advance libera o commit depois de build de fundo redirecionado verde",
+              res.returncode == 0, res.stderr[-400:])
 
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")

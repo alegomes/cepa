@@ -258,6 +258,18 @@ is a check you couldn't run. Never use one for the other — the divergence
 between WEGO-1779 (`n/a`, PROVEN) and WEGO-1962 (`skipped`, NEEDS-HUMAN) on the
 same scenario is exactly what this distinction exists to stop.
 
+**When the owner already decided every finding** — sent it to the queue or
+accepted it — the honest encoding is `waived`, not `findings`. Each finding is
+then a mapping with an `id` (unique, e.g. `<KEY>/<slug>`) and a `destination`
+(`fila: <item id>` or `aceito`), and each `id` has an owner-signed waiver in
+`.claude/waivers/` with `motivo: achado-decidido` and `escopo: <the id>`. You
+only CITE those files in `waivers:`; you never sign one (in an autonomous run,
+`waivers.propose` writes a proposal the owner converts with `cepa-queue
+answer`). The guard checks every id: one finding without a signed decision, an
+`id` or a `destination` blocks the write. And a `findings` whose every finding
+already has its signed decision is blocked too: the owner answered, write
+`waived`.
+
 ### The double-substitution check (do this BEFORE believing any green)
 
 A test double at the **far boundary** — WireMock standing in for PlugSign — is
@@ -396,10 +408,11 @@ levels:
     waivers: []                 # only with `waived`: paths in .claude/waivers/ signed by the owner
     run: "no quarkus-jacoco; changed lines reached only by surefire unit tests, not by @QuarkusTest"
   l4_adversarial_input:
-    status: skipped             # clean | findings | skipped | n/a
+    status: skipped             # clean | findings | skipped | n/a | waived
     reason: ""                  # obrigatório quando n/a: por que o diff não
                                 # abre superfície de entrada
-    findings: []
+    findings: []                # with `waived`: [{id, summary, destination}]
+    waivers: []                 # only with `waived`: achado-decidido files signed by the owner
   bugfix_regression_red_at_base:
     status: pass                # pass | green-at-base | n/a
     run: "base a47c52f → 5+5 RED (blank message to PlugSign); fix dd37ae6 → 0 failures"
@@ -412,9 +425,9 @@ verdict** (a low kill ratio is a finding worth surfacing). **The `verdict` you
 write here MUST be the verdict you report to the orchestrator** — a `proven`
 artifact sitting next to an `assumed`/`skipped`/`gap`/`survived` level is a
 protocol violation, never a "waiver." Nothing in this schema overrides the
-computed verdict; the one thing you may write is `l2_coverage.status: waived`
-citing a waiver the owner already signed in `.claude/waivers/`, and the guard
-verifies the file. If you want to waive on your own, you've misunderstood your job.
+computed verdict; the only things you may write are `l2_coverage.status: waived`
+and `l4_adversarial_input.status: waived`, each citing waivers the owner already
+signed in `.claude/waivers/`, and the guard verifies the files. If you want to waive on your own, you've misunderstood your job.
 
 **A skipped check surfaces as its own level status — never averaged into a
 parent `pass`.** If one perturbation in a level passes and another is skipped,

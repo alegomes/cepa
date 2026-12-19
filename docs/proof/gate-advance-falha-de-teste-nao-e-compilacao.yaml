@@ -1,0 +1,49 @@
+schema_version: 2
+card: gate-advance-falha-de-teste-nao-e-compilacao
+verdict: proven
+reviewed_at: 2026-12-19T15:45:00-03:00
+base_commit: cf5a4442
+head_commit: f2aea4f0
+issue_type: Bug
+scope:
+  changed_classes:
+    - { class: "common/hooks/_failkind.py (classify: Maven decided by the plugin of 'Failed to execute goal'; failing_tests extraction)", module: hooks, external_observable: true, substituted_by_double: null }
+    - { class: "common/hooks/capture-build-result.py (record: writes failure_kind / failing_tests on FAILURE)", module: hooks, external_observable: true, substituted_by_double: null }
+    - { class: "common/hooks/gate-advance.py (failure_kind trusts the field; 'could not tell' branch; compile note; failing-tests note)", module: hooks, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Quarkus/PIT. Surface = the two hooks run as subprocesses by
+    tests/test_gate_advance_failure_kind.py (JSON on stdin -> exit code, stderr,
+    .claude/last-build.json). No double replaces a changed hook. Perturbations in
+    throwaway detached worktrees (/tmp/proof-gafk at 343ad8a5, /tmp/proof-gafk2 at
+    f2aea4f0, both removed), under cepa-isolate, restored with git checkout HEAD --
+    common/hooks between runs. Only the quick runner with the named test files ran
+    (never the full suite). First round (343ad8a5) found P3, P4, P9, P10 surviving;
+    f2aea4f0 tightened the test and this round re-ran them.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at f2aea4f0: `tests/run-all.sh --quick test_gate_advance test_capture_build` -> 35 of 35 files, 'tudo verde'."
+        - "RED P9 at f2aea4f0 (_failing_tests_note returns ''): 1 failure (c: nomeia TransicoesAuditadasDoLoteTest pela lista de testes que falharam). Survived at 343ad8a5."
+        - "RED P10 at f2aea4f0 (compile note branch kind_ == compile -> never): 1 failure (d: diz que é erro de compilação, não 'could not tell'). Survived at 343ad8a5."
+        - "RED P3 at f2aea4f0 (_MVN_FAILED_CLASS regex broken): 1 failure (h: linha '<<< FAILURE! -- in' sozinha). Survived at 343ad8a5."
+        - "RED P4 at f2aea4f0 (_MVN_RESULTS_LINE regex broken): 1 failure (h: linha do resumo 'Failures:' sozinha). Survived at 343ad8a5."
+        - "RED at 343ad8a5 (hunks unchanged by f2aea4f0, so still valid): P1 maven-compiler branch 4 failures; P2 maven test branch 7; P5 failure_kind write 7; P6 failing_tests write 1; P7 gate stops trusting field 3; P8 'could not tell' branch 1; P11 capture FAILURE guard 8; P12 legacy tail fallback red in test_gate_advance_red_test_commit (12 failures)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior hunk (classify branches, both failing_tests regexes, failure_kind/failing_tests writes, capture guard, gate trust of the field, could-not-tell, compile note, failing-tests note, legacy fallback) was broken and turned a test red (see L3)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only reads a build log and last-build.json that the harness itself recorded; it opens no input surface from outside and touches no api-rest module."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "hooks from cf5a4442 (_failkind.py absent) + new test (at 343ad8a5): `tests/run-all.sh --quick test_gate_advance_failure_kind` -> FALHA, 8 failing checks (a failure_kind==test, a failing_tests, b exit 0, b ALLOWED WITH WARNING, c, d failure_kind==compile, e, f); with fixed hooks -> tudo verde."
+routing_reason: "PROVEN: the regression is red at base, and every changed hunk, including the four that survived in the first round (failing-tests note, compile note, each failing_tests regex), now turns the tightened test red."

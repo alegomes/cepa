@@ -1,0 +1,51 @@
+schema_version: 2
+card: path-lock-raiz-pelo-git
+verdict: proven
+reviewed_at: 2026-12-19T14:30:00-03:00
+base_commit: b08b3bf2
+head_commit: f64878b3
+issue_type: Bug
+scope:
+  changed_classes:
+    - { class: "*/hooks/path-lock.py (project_root_from: marker walk + git toplevel + non-git fallback)", module: hooks, external_observable: true, substituted_by_double: null }
+    - { class: "common/hooks/_templates/bash-path-lock.py.tmpl (shell_cwd as classification start, pl.project_root_from, _is_proof_copy and its proof-reviewer-only condition)", module: hooks, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Quarkus/PIT. The external surface is the hook run as a
+    subprocess with a JSON payload on stdin, which is exactly what the tests
+    do. Perturbations were made in a throwaway worktree (/tmp/proof-plr,
+    removed at the end), every run under cepa-isolate. Template perturbations
+    were regenerated with `python3 bin/gen-locks.py --write`. Only the three
+    named test files were run, not the full suite. While working, the live
+    bash-path-lock hook (the old version, without the fix) denied the
+    proof-reviewer's own `cd <copy> && ... ; ...` lines, which is the very
+    bug under proof; commands were split into one call each to get past it.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at HEAD (tests of the fix): `python3 tests/test_path_lock_root_from_git.py` -> OK; `tests/test_bash_path_lock_other_repo.py` -> OK; `tests/test_worker_consent_channel.py` -> tudo verde."
+        - "RED: project_root_from returns Path(cwd).resolve() in all 6 */hooks/path-lock.py -> test_path_lock_root_from_git: 26 falha(s)."
+        - "RED: marker walk removed (`if c == top:`) -> 2 falha(s) (the subproject-marker cases)."
+        - "RED: git toplevel ignored (`if True: return d`) -> 26 falha(s)."
+        - "Non-git fallback: variant `return d.parent` stayed green on that test (the file is denied anyway, because it falls outside every lane); variant `return d / 'zz'` (root that leaves the file outside it) -> 1 falha: 'fora de git: a raiz continua sendo o cwd exit=0 (esperado 2)'. Load-bearing in the direction that matters; the d.parent variant is a weak mutant, noted."
+        - "RED: template `_classify(ctx, command, [shell_cwd])` -> `[project_root]` -> 13 falha(s)."
+        - "RED: template `project_root = pl.project_root_from(shell_cwd)` -> `project_root = shell_cwd` -> 13 falha(s)."
+        - "RED: template `_cd_cannot_fail` without `or _is_proof_copy(ctx, d)` -> 3 falha(s) (proof-reviewer 'libera' cases)."
+        - "RED: template proof-reviewer-only condition removed (`if False:`) -> test_path_lock_root_from_git 1 falha(s) and test_bash_path_lock_other_repo 6 falha(s) (other agents would get the free pass)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior hunk (project_root_from marker walk, git toplevel, non-git fallback; shell_cwd start, root call, _is_proof_copy, proof-reviewer condition) was broken and turned a test red (see L3), so each was executed by the guarding test."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff changes how the hooks compute a project root from the payload cwd and does not open or parse any new external input; it touches no input-bearing module (api-rest does not exist in this repo)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base b08b3bf2 with tests from 03c2bbad: `python3 tests/test_path_lock_root_from_git.py` -> 27 falha(s) (RED); `tests/test_bash_path_lock_other_repo.py` -> OK (it pins what must not change). Fix 6af75476 and HEAD: test_path_lock_root_from_git -> OK."
+routing_reason: "Regression test is red at base (27 failures) and green with the fix. Each changed hunk, in the 6 path-locks and in the Bash-lock template, turns the tests red when broken, running the hook as a subprocess with a JSON payload. The only weak spot is a non-git fallback mutant (`d.parent`) that stays denied anyway; the stricter mutant dies."

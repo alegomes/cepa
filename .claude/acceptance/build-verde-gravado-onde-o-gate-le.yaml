@@ -1,0 +1,66 @@
+schema_version: 1
+card: build-verde-gravado-onde-o-gate-le
+status: complete
+audited_at: 2026-12-19T00:00:00-03:00
+base: 467c7a5e
+head: 5ffa455d
+note: "Criterios derivados do item da fila (sem criterios explicitos): causa achada em BACKLOG fb-20261211-3."
+criteria:
+  - id: AC1
+    text: "build Maven de fundo com saida redirecionada para arquivo (com -Dtest e failIfNoSpecifiedTests=false), marcadores verdes no arquivo, grava SUCCESS em last-build.json ao colher"
+    altitude: cli
+    surface: "hook capture-build-result.py como subprocesso com payload JSON (raise + finish + proximo Bash) e .claude/last-build.json"
+    demonstrated_by:
+      test: "tests/test_capture_build_background.py: 'build de fundo com saida redirecionada grava SUCCESS lendo o arquivo' e 'registro pendente some'"
+      layer: "subprocesso dos hooks reais, repo descartavel"
+      evidence: verified
+      run: "tests/run-all.sh --quick test_capture_build_background -> 25 de 25 arquivos, tudo verde; arquivo isolado (env sem CEPA_RUN/CLAUDECODE/CLAUDE_SESSION_ID) imprime 'ok' nesses checks, 'todos ok', exit=0"
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "BUILD FAILURE no arquivo redirecionado com exit 0 (de '; echo done') grava FAILURE"
+    altitude: cli
+    surface: "idem AC1"
+    demonstrated_by:
+      test: "tests/test_capture_build_background.py: 'build de fundo redirecionado (caminho relativo) com BUILD FAILURE no arquivo grava FAILURE'"
+      layer: "subprocesso dos hooks reais"
+      evidence: verified
+      run: "mesma execucao do AC1, check ok"
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "caminho de redirect relativo resolve contra o build dir"
+    altitude: cli
+    surface: "idem AC1"
+    demonstrated_by:
+      test: "mesmo check do AC2 (> logs/full.log, arquivo criado em s.root/logs)"
+      layer: "subprocesso dos hooks reais"
+      evidence: verified
+      run: "mesma execucao, check ok"
+    verdict: complete
+    gap: null
+  - id: AC4
+    text: "gate-advance libera o commit depois de build de fundo redirecionado verde"
+    altitude: cli
+    surface: "git commit via hook gate-advance.py (colheita propria antes de julgar), baseline previo STALE"
+    demonstrated_by:
+      test: "tests/test_capture_build_background.py: 'gate-advance libera o commit depois de build de fundo redirecionado verde'"
+      layer: "subprocesso do gate real"
+      evidence: verified
+      run: "mesma execucao, check ok; vizinho tests/run-all.sh --quick test_gate_advance -> tudo verde"
+    verdict: complete
+    gap: null
+  - id: AC5
+    text: "comportamentos de fundo existentes inalterados"
+    altitude: cli
+    surface: "restante de test_capture_build_background.py"
+    demonstrated_by:
+      test: "demais checks do mesmo arquivo (killed, timeout, sem .output, gate barra enquanto roda, etc.)"
+      layer: "subprocesso dos hooks reais"
+      evidence: verified
+      run: "exit=0, 'todos ok'; --quick: tudo verde"
+    verdict: complete
+    gap: null
+caveats:
+  - "Nao rodei o teste contra o hook antigo para ver os checks novos falharem (nao-regressao provada so no sentido de passar com a correcao)."
+  - "Suite completa (run-all.sh sem --quick) nao rodada por instrucao; fica com o supervisor."

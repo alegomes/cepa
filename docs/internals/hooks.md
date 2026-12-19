@@ -919,7 +919,11 @@ the verdict mechanically from the level statuses, and blocks the write
 when a declared `verdict: proven` contradicts a level marked `skipped` /
 `assumed` / `survived` / `gap` (or an `l4_adversarial_input` with
 findings), the same integrity gap `ui-proof-verdict-guard.py` closes for
-UI proofs, one topology down.
+UI proofs, one topology down. An `l4_adversarial_input.status: waived` stands
+only when every finding has an `id`, a `destination` and an owner-signed
+`achado-decidido` waiver whose `escopo` is that id; a `findings` whose every
+finding is already signed is blocked so the owner is not asked again
+(`tests/test_proof_l4_owner_decision.py`).
 
 ### no-direct-main.py (PreToolUse, matcher `Bash`)
 

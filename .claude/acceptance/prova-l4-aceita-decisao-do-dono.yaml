@@ -1,0 +1,44 @@
+key: prova-l4-aceita-decisao-do-dono
+status: complete
+diff_range: af2b7b80~1..de125547
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      build-hex/hooks/proof-verdict-guard.py (PreToolUse em Write de
+      docs/proof/<KEY>.yaml) aceita l4_adversarial_input.status: waived e
+      confere o destino de cada achado.
+    test: tests/test_proof_l4_owner_decision.py (hook como subprocesso; casos
+      "8 findings + 8 signed", "without destination", "without id", "waived
+      with no findings", "findings with every decision signed")
+    layer: cli/subprocess
+    evidence: verified
+    run: "tests/run-all.sh --quick test_proof_l4_owner_decision -> 'ok
+      tests/test_proof_l4_owner_decision.py (1s)' ... 'tudo verde'. O runner
+      nao imprime contagem de checks; o arquivo tem 19 chamadas check() no
+      fonte e o caso 8/8 exige exit 0 do hook real."
+  - id: AC2
+    altitude: cli
+    surface: >
+      O guard so aceita dispensa assinada pelo dono: proposta, recusada e
+      vencida nao contam; proof-reviewer.md diz que o agente so cita.
+    test: tests/test_proof_l4_owner_decision.py (casos "proposed decision",
+      "expired decision", "refused decision (status: recusada)" com 7 assinados
+      + 1 recusado -> exit 2 nomeando o achado, "nada-a-provar does not sign");
+      doc em build-hex/agents/proof-reviewer.md
+    layer: cli/subprocess
+    evidence: verified
+    run: "tests/run-all.sh --quick test_proof_l4_owner_decision -> ok
+      tests/test_proof_l4_owner_decision.py (1s), tudo verde. Runner sem
+      contagem; o arquivo tem 21 check() e o caso 16 exige exit 2 do hook real."
+    gap: none
+  - id: AC3
+    altitude: cli
+    surface: >
+      Prova com 8 achados e 8 destinos assinados aceita PROVEN; com 7, recusa.
+    test: tests/test_proof_l4_owner_decision.py (blocos 1 e 2: r8 exit 0; r7
+      exit 2 nomeando o achado sem decisao)
+    layer: cli/subprocess
+    evidence: verified
+    run: "tests/run-all.sh --quick test_proof_l4_owner_decision -> 'ok
+      tests/test_proof_l4_owner_decision.py (1s)', 'tudo verde' (re-run em de125547)"

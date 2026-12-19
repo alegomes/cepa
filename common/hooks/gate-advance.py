@@ -50,6 +50,12 @@ What does NOT get gated:
     --amend / command substitution / any other git command before the commit
     keep the block, as do a production file, an unknown file list, STALE/EMPTY,
     a compile failure and every SHARING operation (push / PR / deploy).
+    Test vs compile is `failure_kind` in last-build.json, which
+    capture-build-result classifies over the WHOLE build output (Maven -am's
+    help block hid the surefire summary from the old 12-line tail,
+    fb-20261218-1); a refusal on a red test names the failing classes, and
+    an output that says neither is reported as "could not tell", never as a
+    compilation error (fb-20261207-1).
 
 A green that ran only some tests (fb-20261109-2, 2026-11-21): when the SUCCESS
 baseline carries `test_filter` (capture-build-result records the Maven
@@ -86,6 +92,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _wtlib as L  # noqa: E402
+import _failkind as F  # noqa: E402
 import _shellscan as S  # noqa: E402
 
 
@@ -215,36 +222,12 @@ def target_dir(command: str, cwd: str):
 
 
 # ─── Red-test-only commit (test-first) ───────────────────────────────────
-# capture-build-result's `kind` is the build TOOL, not the failure type, so the
-# test-vs-compile distinction is read from the state's `tail` (last 12 lines).
-COMPILE_MARKERS = [re.compile(p, re.M) for p in (
-    # maven
-    r"COMPILATION ERROR", r"Compilation failure", r"maven-compiler-plugin",
-    r"cannot find symbol",
-    # pytest collection
-    r"errors? during collection", r"ImportError", r"ModuleNotFoundError",
-    r"SyntaxError", r"IndentationError",
-    # js
-    r"Failed to compile", r"Cannot find module", r"\bTS\d{4}\b",
-    # go
-    r"\[build failed\]", r"undefined:", r"cannot use", r"syntax error",
-    # cargo
-    r"error\[E\d+\]", r"could not compile",
-)]
-TEST_MARKERS = [re.compile(p, re.M) for p in (
-    # maven
-    r"Tests run: \d+, Failures: [1-9]", r"Tests run: \d+, Failures: \d+, Errors: [1-9]",
-    r"There (?:are|were) test failures", r"<<< FAILURE!", r"<<< ERROR!",
-    r"maven-surefire-plugin", r"maven-failsafe-plugin",
-    # pytest
-    r"\b\d+ failed\b",
-    # jest / vitest
-    r"Tests:?\s+.*\b\d+ failed", r"✕", r"^FAIL ",
-    # go (also covers the repo's script-style `FAIL  name`)
-    r"--- FAIL:", r"^FAIL\s",
-    # cargo
-    r"test result: FAILED", r"panicked at",
-)]
+# capture-build-result's `kind` is the build TOOL, not the failure type. The
+# failure type is `failure_kind`, which capture-build-result classifies over the
+# whole build output (common/hooks/_failkind.py). A state written before that
+# field existed falls back to the markers of its `tail` (last 12 lines).
+COMPILE_MARKERS = F.COMPILE_MARKERS
+TEST_MARKERS = F.TEST_MARKERS
 
 TEST_DIR_SEGMENTS = {"test", "tests", "__tests__", "spec", "specs", "testing"}
 TEST_BASENAME = re.compile(
@@ -254,23 +237,32 @@ TEST_BASENAME = re.compile(
 )
 
 
+def failure_kind(state: dict):
+    """'test' | 'compile' | None for a FAILURE baseline; None also for a stopped build."""
+    try:
+        if state.get("stopped_by") == "claude-code":
+            return None
+        recorded = state.get("failure_kind")
+        if recorded in ("test", "compile"):
+            return recorded
+        text = "\n".join(str(state.get(k) or "") for k in ("tail", "reason"))
+        return F.classify(text, window=text)
+    except Exception:
+        return None
+
+
 def failure_is_test_failure(state: dict) -> bool:
     """True only when the FAILURE baseline is positively a failing TEST.
 
-    Fail-closed: no tail, no marker, or any compile/collection marker -> False.
-    A build stopped by Claude Code did not fail at all -> False.
+    Fail-closed: no marker, a compile/collection marker, or a build stopped by
+    Claude Code (it did not fail at all) -> False.
     """
-    try:
-        if state.get("stopped_by") == "claude-code":
-            return False
-        text = "\n".join(str(state.get(k) or "") for k in ("tail", "reason"))
-        if not text.strip():
-            return False
-        if any(m.search(text) for m in COMPILE_MARKERS):
-            return False
-        return any(m.search(text) for m in TEST_MARKERS)
-    except Exception:
-        return False
+    return failure_kind(state) == "test"
+
+
+def _failing_tests_note(state: dict) -> str:
+    names = [str(n) for n in (state.get("failing_tests") or []) if n]
+    return f" ({', '.join(names[:5])})" if names else ""
 
 
 def is_test_path(path: str) -> bool:
@@ -769,11 +761,19 @@ def main():
             reason += f": {state['reason']}"
         suggestion = "Fix the failing tests / build errors, re-run the verify command, and try again. Don't proceed with broken state."
         if tier == "local":
-            if not failure_is_test_failure(state):
-                if state.get("stopped_by") != "claude-code":
+            kind_ = failure_kind(state)
+            if kind_ != "test":
+                if kind_ == "compile":
                     extra_note = (
                         "\n  the failure is a compilation/collection error, not a red test "
                         "— the tests-only exemption does not apply"
+                    )
+                elif state.get("stopped_by") != "claude-code":
+                    extra_note = (
+                        "\n  could not tell from the recorded build output whether this is a "
+                        "failing test or a compilation error, so the tests-only exemption "
+                        "does not apply; re-run the tests (without -q) so the output shows "
+                        "the test summary, then commit again"
                     )
             else:
                 files = commit_files(command, str(cwd), session_cwd)
@@ -803,7 +803,11 @@ def main():
                     )
                 if files:
                     prod = next(f for f in files if not is_test_path(f))
-                    extra_note = f"\n  not a tests-only commit: {prod}"
+                    extra_note = (
+                        f"\n  the baseline is a failing test{_failing_tests_note(state)}; "
+                        f"the tests-only exemption does not apply because this is not a "
+                        f"tests-only commit: {prod}"
+                    )
         if state.get("stopped_by") == "claude-code":
             suggestion = (
                 "The build did not fail — it was stopped before it ended. Re-run it with a "
