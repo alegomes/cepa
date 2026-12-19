@@ -4555,12 +4555,36 @@ items:
     (2026-11-23) prova que path-lock-le-regras-do-repo-do-arquivo (done) não cobriu
     o caso; BACKLOG.md § A trava de caminhos aplica as regras do repo da sessão
     a um arquivo de outro repo'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Reproduzido red em 03c2bbad (tests/test_path_lock_root_from_git.py,
+    27 falhas: raiz tirada da subpasta nas 6 topologias, Write e Bash, mais o buraco
+    de escrita acima do cwd passando sem julgamento; e a cópia de prova do proof-reviewer
+    negada após ;/newline). Fix 6af75476: project_root_from nas 6 */hooks/path-lock.py
+    (pasta mais próxima com build-hex.yaml ou .claude/topology, até o topo do git;
+    sem marcador, o topo; fora de git, o cwd); bash-path-lock.py.tmpl usa pl.project_root_from,
+    classifica a partir do cwd real e ganhou _is_proof_copy (só proof-reviewer,
+    worktree registrada fora da raiz); 6 cópias regeneradas (gen-locks --check ok).
+    Gates: pair-reviewer APPROVE; completion-auditor COMPLETE (.claude/acceptance/path-lock-raiz-pelo-git.yaml,
+    f64878b3); proof-reviewer PROVEN (docs/proof/path-lock-raiz-pelo-git.yaml, bf3baa75;
+    8 perturbações vermelhas, sobreviveu só return d.parent no fallback fora de
+    git, baixo risco). tests/run-all.sh --quick com 20 termos vizinhos: tudo verde
+    (40 arquivos). O código está na branch do run until/2026-12-19-1335. Fora do
+    escopo, como já decidido em 2026-11-21: aplicar as regras do build-hex.yaml
+    de outro repo.'
   sem_epic: true
   block: B
+  head_commit: bf3baa753a03c5f6a60bd6ca33cbf3fc3200ee5b
+  decisions:
+  - texto: A raiz do projeto é a pasta mais próxima, subindo da pasta atual até
+      o topo do git, que tem build-hex.yaml ou .claude/topology; sem nenhuma, o
+      topo do git. Assim um monorepo com o projeto numa subpasta continua funcionando.
+    commit: 6af75476be9e56caa72eb01dcd3d759efe65a645
+  - texto: Só o agente de prova pode tratar a cópia descartável dele como lugar
+      certo depois de ponto e vírgula ou quebra de linha; os outros agentes seguem
+      com a leitura cautelosa.
+    commit: 6af75476be9e56caa72eb01dcd3d759efe65a645
 - id: prova-l4-aceita-decisao-do-dono
   title: A prova não tem como registrar achado adversarial que o dono já aceitou
     ou encaminhou
@@ -4570,12 +4594,29 @@ items:
     adversarial que o dono já aceitou ou encaminhou · alocado no bloco E: o modo
     construction não fecha mesmo com tudo decidido (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits af2b7b80 (red test), f4d34ad8 (fix: l4_adversarial_input.status
+    waived + achado-decidido waivers per finding id, findings-already-decided steering),
+    7f7db652 (repeated ids), de125547 + 4c69fb84 (tests: recusada, no steering on
+    repeated/colliding ids), eaa2a2b8 (repeated-id check by _wkey), 3b3fd959 acceptance
+    COMPLETE, 467c7a5e proof PROVEN at 4c69fb84 (all guard hunks perturbed red;
+    L4 clean). pair-reviewer: REJECT on first pass; its findings 2 (dup ids) fixed,
+    3 (destination not signed) recorded as decision, 1 (nothing mechanically stops
+    an agent writing a .claude/waivers file itself) is pre-existing and shared with
+    L2, left out of scope. Docs: build-hex/agents/proof-reviewer.md, docs/internals/hooks.md,
+    BACKLOG.md status. Quick check: tests/run-all.sh --quick test_proof_l4_owner_decision
+    test_proof_status_enum test_proof_coverage_by_perturbation green. Code is on
+    the run branch until/2026-12-19-1335.'
   sem_epic: true
   block: B
+  head_commit: 467c7a5ebf2890c2306ce3fdc3555dcf34ec138d
+  decisions:
+  - texto: a decisão do dono sobre cada achado é uma dispensa com motivo achado-decidido
+      e escopo igual ao id do achado; o destino escrito na prova é registro do agente,
+      não campo assinado
+    commit: f4d34ad88f54df799144c73bf76b66405f878c8c
 - id: build-verde-gravado-onde-o-gate-le
   title: O build verde do DF-19 foi gravado num arquivo que o `gate-advance` não
     lê, e rodou de novo
@@ -4585,12 +4626,33 @@ items:
     BACKLOG.md § `gate-advance` classifica `grep` com a palavra `verify` como build
     Maven, e não registra `./mvnw -q ... > log` · alocado no bloco E: a trava recusou
     um commit com build verde (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Cause found in the .log of run dados-para-faturamento/2026-12-11-0644:
+    qa-engineer ran in background `./mvnw ... -Dtest=''<36 classes>'' clean verify
+    > /tmp/df19-qa-full.log 2>&1; echo done`; CC''s .output held only ''done'' and
+    _harvest_one (common/hooks/capture-build-result.py) never read the redirect
+    target, unlike the foreground path. Green with -Dtest became EMPTY (gate-advance
+    refused); red behind ''; echo done'' became SUCCESS. Fix 632fb882: harvest appends
+    redirected_output() before classify/refine_empty. Tests: 4 new checks in tests/test_capture_build_background.py;
+    cf5a4442 made the gate-advance check discriminating (proof-reviewer found it
+    green at base); all 3 discriminating checks red against 467c7a5e hook, green
+    now. BACKLOG fb-20261211-3 marked done (5ffa455d). Gates: completion-auditor
+    COMPLETE (.claude/acceptance/build-verde-gravado-onde-o-gate-le.yaml, 1afc3e92);
+    proof-reviewer PROVEN (docs/proof/build-verde-gravado-onde-o-gate-le.yaml, ecdc6e1e,
+    P1-P5 red; its caveat about the gate check was fixed in cf5a4442 after the proof).
+    Quick check: tests/run-all.sh --quick test_capture_build_background and test_gate_advance
+    green. Code is on the run branch until/2026-12-19-1335; full build left to the
+    supervisor.'
   sem_epic: true
   block: B
+  head_commit: cf5a4442c733c7ca80b2cf68563570dae556843f
+  decisions:
+  - texto: a coleta do build em segundo plano passa a ler também o arquivo para
+      onde a saída do build foi mandada, do mesmo jeito que o build em primeiro
+      plano já fazia
+    commit: 632fb8825086e204c7fad069ee3aae7d1d9cfffe
 - id: gate-advance-falha-de-teste-nao-e-compilacao
   title: O `gate-advance` recusa o commit do teste vermelho que a regra test-first
     manda fazer antes da corre
@@ -4598,12 +4660,27 @@ items:
     agente em 2026-12-16, a pedido do dono · origem: Origem: feedback fb-20261207-1
     (2026-12-07); BACKLOG.md § O `gate-advance` recusa o commit do teste vermelho
     que a regra test-first manda fazer antes da correção'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits on until/2026-12-19-1335: 7c0ac57b red regression test (tests/test_gate_advance_failure_kind.py),
+    343ad8a5 fix (new common/hooks/_failkind.py classifies FAILURE over the whole
+    output, Maven by the plugin in ''Failed to execute goal''; capture-build-result
+    records failure_kind + failing_tests; gate-advance trusts the field, names failing
+    classes on refusal, says ''could not tell'' with no marker; docs/internals/build-state.md),
+    f2aea4f0 tightened asserts after first UNPROVEN (P9/P10/P3/P4). Gates: completion-auditor
+    COMPLETE (.claude/acceptance/gate-advance-falha-de-teste-nao-e-compilacao.yaml),
+    proof-reviewer PROVEN at f2aea4f0 (docs/proof/gate-advance-falha-de-teste-nao-e-compilacao.yaml,
+    48f790d2), regression red at cf5a4442. Quick: tests/run-all.sh --quick test_gate_advance
+    test_capture_build 35/35 green. Covers fb-20261205-7, fb-20261207-1, fb-20261218-1.
+    Full build left to the supervisor; code is on the run branch.'
   sem_epic: true
   block: B
+  head_commit: 48f790d20568106202a73d5df3990a288c2522dd
+  decisions:
+  - texto: Quando a saída do build não mostra se a falha é de teste ou de compilação,
+      o gate recusa o commit e diz que não deu para saber, em vez de culpar a compilação
+    commit: 343ad8a560851f3b95404772511454a06508c340
 - id: dependencia-nao-vira-pergunta
   title: O run pergunta ao dono o que é dependência entre itens e deixa decisões
     reais sem pergunta
