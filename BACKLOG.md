@@ -4504,6 +4504,8 @@ Episódio novo, depois do status feito: o mesmo falso build vermelho voltou num 
 
 ### Episódio `fb-20261211-3`
 
+**Status:** feito em 2026-12-19 (commit 632fb882, na branch `until/2026-12-19-1335`), fila `cepa`, item `build-verde-gravado-onde-o-gate-le`. O comando achado no `.log` da run: o `qa-engineer` rodou em segundo plano (`run_in_background`) `./mvnw ... -Dtest='<36 classes>' clean verify > /tmp/df19-qa-full.log 2>&1; echo done`. O `.output` do CC ficou só com `done`; a coleta do build de fundo (`_harvest_one`) não abria o arquivo redirecionado, que o caminho em primeiro plano já lia desde outubro. Com `-Dtest`, o verde virava EMPTY e o `gate-advance` recusava o commit; um vermelho atrás de `; echo done` virava SUCCESS. Agora a coleta junta o fim do arquivo redirecionado, como o primeiro plano; quatro casos novos em `tests/test_capture_build_background.py`.
+
 Caso novo depois do conserto de outubro: o registro do primeiro build foi para um arquivo que o `gate-advance` não lê, e o build rodou de novo (cerca de 30 min). O comando exato não está no feedback; a análise está em `.claude/queues/dados-para-faturamento/until/2026-12-11-0644.review.md` do wego-digitacao-backend. Primeiro passo: achar o comando no `.log` dessa run e reproduzir. Esta é a seção que o feedback não encontrou.
 
 > gate-advance: in run dados-para-faturamento/2026-12-11-0644 (DF-19) the first build record went to a file the hook does not read and the build had to be run again (~30 min). Related to fb-20261008-1, whose BACKLOG section can no longer be found.
