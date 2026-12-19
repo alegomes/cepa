@@ -237,6 +237,16 @@ check("a refused decision (status: recusada) does not count", r.returncode == 2,
 check("the refusal names the finding whose decision was refused", IDS[7] in r.stderr,
       r.stderr)
 
+# 17. ids that differ only in case/punctuation match the same signature: refused
+rk = make_repo("key-collide")
+for i in IDS:
+    sign(rk, i)
+fs = all_findings()
+fs[7] = {"id": "cli wego f1", "destination": "aceito"}
+r = run(rk, artifact("proven", "waived", fs))
+check("ids that collapse to the same key (CLI-WEGO/f1, cli wego f1) are refused",
+      r.returncode == 2, r.stderr)
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} failure(s): {FAILURES}")

@@ -650,7 +650,7 @@ def main():
             sys.exit(2)
 
         if l4_status == "findings" and ids and not no_id and not no_dest \
-                and not unsigned and len(set(ids)) == len(ids):
+                and not unsigned and len({_wkey(i) for i in ids}) == len(ids):
             l4_block("l4_findings_but_decided",
                      "`status: findings`, but the owner already signed the "
                      "destination of every finding (" + ", ".join(ids) + ").\n"
@@ -663,7 +663,10 @@ def main():
                          "`status: waived` with no findings. Nothing to waive: "
                          "write `clean`.")
             problems = []
-            repeated = sorted({i for i in ids if ids.count(i) > 1})
+            # compared by the matching key: ids that differ only in case or
+            # punctuation would be covered by ONE signature.
+            keys = [_wkey(i) for i in ids]
+            repeated = sorted({i for i, k in zip(ids, keys) if keys.count(k) > 1})
             if repeated:
                 problems.append("repeated finding ids (" + ", ".join(repeated)
                                 + "): each finding needs its own decision")
