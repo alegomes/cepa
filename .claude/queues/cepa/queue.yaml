@@ -4620,6 +4620,39 @@ items:
   - texto: Reserva antiga, sem o commit de partida gravado, fecha sem exigir a revisão,
       porque não há como saber se o código mudou
     commit: 652635614538f8c625588b1d96a0b5931c08d61d
+- id: trava-de-dispensa-testa-atalho-de-pasta
+  title: 'Waiver write lock: test that a write through a folder link is refused'
+  why: 'open point of dispensa-escrita-pelo-agente, run 2026-12-19-1720 (ainda não
+    priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
+- id: validation-lead-recusa-id-com-barra
+  title: validation-lead gate refuses an item id with a slash or .., like the pair-reviewer
+    gate
+  why: 'open point of build-solo-exige-pair-reviewer, run 2026-12-19-1720; the fix
+    exists in aabd4232 (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
+- id: teste-route-rewrite-teto-de-2s-falha-sob-carga
+  title: 'test_cepa_until_route_rewrite: the 2s ceiling case fails under full-build
+    load (reader not reached)'
+  why: 'made the land build of run 2026-12-19-1720 red once (''ceiling: the route
+    job reached the reader'', calls empty); green alone twice and in 4 other full
+    builds (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
