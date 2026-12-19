@@ -4086,7 +4086,15 @@ def missing_pair_review(repo, ident, base_commit):
             and not ("/" not in f and f.endswith(".md"))]
     if not code:
         return None
-    p = sess_root / "docs" / "pair-review" / f"{ident}.yaml"
+    review_dir = sess_root / "docs" / "pair-review"
+    p = review_dir / f"{ident}.yaml"
+    # An id with a separator or `..` would point the verdict outside
+    # docs/pair-review/ (an OK in docs/evil.yaml for id `../evil`).
+    if ("/" in str(ident) or "\\" in str(ident) or ".." in str(ident)
+            or not p.resolve().is_relative_to(review_dir.resolve())):
+        return (f"o id `{ident}` tem separador de caminho ou `..`, e o veredito "
+                f"do `pair-reviewer` só vale em {review_dir}/<id>.yaml dentro "
+                "dele. Use um id simples, ou feche como `blocked` com o motivo.")
     try:
         text = p.read_text(encoding="utf-8")
     except (OSError, ValueError):

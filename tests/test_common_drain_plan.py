@@ -1111,6 +1111,24 @@ def test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo(base):
     check("reserva sem base_commit: done sem veredito mesmo com código mudado",
           r.returncode == 0 and "pair-reviewer" not in r.stderr, r.stderr)
 
+    # An id that climbs out of docs/pair-review/ must not borrow another file's OK.
+    d = git_repo(base, "pair-evil")
+    target = write_queue(d, [item("../evil")])
+    (d / ".claude" / "topology").write_text("build-solo\n", encoding="utf-8")
+    commit_all(d)
+    r = run(d, "start", "fila", "../evil", "--repo", ".")
+    check("fixture: a fila aceita o id ../evil", r.returncode == 0, r.stderr)
+    commit_all(d)
+    change_code(d)
+    (d / "docs").mkdir(exist_ok=True)
+    (d / "docs" / "evil.yaml").write_text("verdict: OK\n", encoding="utf-8")
+    commit_all(d)
+    r = run(d, "finish", "fila", "../evil", "--status", "done",
+            "--evidence", "commit abc", "--repo", ".")
+    check("id com ..: done RECUSADO mesmo com OK em docs/evil.yaml",
+          r.returncode == 2 and "pair-reviewer" in r.stderr
+          and "Traceback" not in r.stderr, r.stdout + r.stderr)
+
     d, target = solo("pair-hex", "build-hex")
     change_code(d)
     commit_all(d)

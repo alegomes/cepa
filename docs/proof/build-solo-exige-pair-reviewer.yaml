@@ -1,9 +1,9 @@
 schema_version: 2
 card: build-solo-exige-pair-reviewer
 verdict: needs-human
-reviewed_at: 2026-12-19T19:40:00-03:00
+reviewed_at: 2026-12-19T20:10:00-03:00
 base_commit: fda6b042
-head_commit: 80a8bcbd
+head_commit: c1fe6628
 issue_type: Bug
 scope:
   base_commit_resolved: true
@@ -19,7 +19,7 @@ levels:
     perturbation:
       status: pass
       results:
-        - "baseline @65263561 e @80a8bcbd: 'ok tests/test_common_drain_plan.py', tudo verde (o teste dirige o CLI cepa-queue como subprocesso, sem double)"
+        - "baseline @65263561, @80a8bcbd e @c1fe6628: 'ok tests/test_common_drain_plan.py', tudo verde (o teste dirige o CLI cepa-queue como subprocesso, sem double)"
         - "[@65263561] cmd_start sem gravar base_commit (if False and rc_head == 0): RED, 5 checks falham"
         - "[@65263561] TOPOLOGIES_WITH_PAIR_REVIEW = () (build-solo fora da lista): RED, 3 checks"
         - "[@65263561] excecao docs/ removida: RED"
@@ -30,39 +30,40 @@ levels:
         - "[@65263561] so OK aceito (OK-WITH-NOTES recusado): RED"
         - "[@65263561] condicao do veredito invertida (not in): RED"
         - "[@65263561] chamada em cmd_finish desligada (if False): RED, 3 checks"
-        - "[@65263561, valem em 80a8bcbd: cepa-queue nao mudou entre os dois commits] a regra completa"
-        - "[@80a8bcbd] filtro de topologia removido (cepa-queue:4079 if False): RED, 'topologia sem pair-reviewer nem validation-lead: done sem veredito' falha (topologia investigate recusada)"
-        - "[@80a8bcbd] ramo --supervisor (cepa-queue:4752 'and not supervisor' removido): RED, '--supervisor nao exige o veredito do pair-reviewer' falha"
-        - "[@80a8bcbd] guarda 'if not base_commit: return None' (cepa-queue:4071 if False): RED, 'reserva sem base_commit: done sem veredito mesmo com codigo mudado' falha (o caso usa uma tag git chamada None para o diff resolver)"
+        - "[@80a8bcbd] filtro de topologia removido (cepa-queue:4079 if False): RED, 'topologia sem pair-reviewer nem validation-lead: done sem veredito' falha (investigate recusada)"
+        - "[@80a8bcbd] ramo --supervisor ('and not supervisor' removido): RED, '--supervisor nao exige o veredito do pair-reviewer' falha"
+        - "[@80a8bcbd] guarda 'if not base_commit: return None' (if False): RED, 'reserva sem base_commit: done sem veredito mesmo com codigo mudado' falha"
+        - "[@c1fe6628] captura estreitada de volta a 'except OSError:' (cepa-queue:4092): RED, 'veredito binario: done RECUSADO sem traceback, nomeando o arquivo' falha com UnicodeDecodeError"
+        - "[@c1fe6628] 'if p.exists():' trocado por 'if False:' (volta a mensagem 'nao existe'): RED, falham 'veredito binario...' e 'veredito que e diretorio: RECUSADO dizendo que nao e arquivo'"
+        - "as quebras de 65263561 e 80a8bcbd valem em c1fe6628 nas linhas que a correcao nao tocou: o diff 80a8bcbd..c1fe6628 em cepa-queue so altera o except/mensagem de missing_pair_review"
         - "cada perturbacao restaurada com git checkout <commit> -- common/bin/cepa-queue; worktrees descartaveis removidos"
         - "limite: .md aninhado (sub/x.md) conta como codigo por desenho ('/' not in f), sem caso de teste; nao perturbado"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "sem ferramenta de cobertura; cada comportamento alterado (base_commit, topologia, tres excecoes de caminho, arquivo ausente, veredito OK/OK-WITH-NOTES/NEEDS-FIX, chamada em cmd_finish, ramo --supervisor, guarda de base_commit) ficou RED quando quebrado, listado em L3"
+    run: "sem ferramenta de cobertura; cada comportamento alterado (base_commit, topologia, tres excecoes de caminho, arquivo ausente, arquivo ilegivel, diretorio, veredito OK/OK-WITH-NOTES/NEEDS-FIX, chamada em cmd_finish, ramo --supervisor, guarda de base_commit) ficou RED quando quebrado, listado em L3"
   l4_adversarial_input:
     status: findings
     reason: ""
     findings:
-      - "F1 id com '../': item de id '../evil' fechou done com o veredito OK em docs/evil.yaml, FORA de docs/pair-review/ (caminho docs/pair-review/../evil.yaml normalizado pelo SO). Esperado: recusar, ja que o veredito nao esta em docs/pair-review/. Observado: done aceito. Risco real baixo (o id vem da propria fila), mas o gate aceita um arquivo de veredito fora do diretorio dele (cepa-queue:~4088, p = sess_root/docs/pair-review/<ident>.yaml sem validar o id). missing_validation tem o mesmo padrao."
-      - "F2 arquivo de veredito nao-UTF8: o finish estoura com traceback (UnicodeDecodeError em missing_pair_review, p.read_text, cepa-queue:4091, exit 1) em vez de recusar com mensagem. Esperado: recusa legivel. Observado: done NAO fecha (falha fechada), mas sem mensagem; so OSError e capturado, UnicodeDecodeError e ValueError."
+      - "F1 (pre-existente, fora do escopo deste item) id com '../': item de id '../evil' fechou done com OK em docs/evil.yaml, fora de docs/pair-review/ (caminho docs/pair-review/../evil.yaml). A construcao do caminho sem validar o id ja existe em missing_validation e o cepa-queue nao valida id em lugar nenhum; este diff apenas espelha o gate existente. Decisao do coordenador: registrado como ponto em aberto no item e follow-up separado, nao corrigido aqui. Sem destino assinado pelo dono (nem waiver 'achado-decidido' em .claude/waivers/), por isso continua como finding e o veredito segue needs-human."
     waivers: []
     run: |
-      Ambiente: worktree descartavel /tmp/proof-l4 em 80a8bcbd; repos temporarios /tmp/l4/c1..c3 (git init, topologia build-solo, fila com 2 itens A e ../evil, 'start' do item, commit, src/x.py de codigo mudado commitado). Cada caso: escrever docs/pair-review/A.yaml, commitar, e 'cd /tmp/l4/cN && cepa-isolate -- /tmp/proof-l4/common/bin/cepa-queue finish fila A --status done --evidence "commit abc" --repo /tmp/l4/cN'. Tudo removido ao fim.
-      caso | esperado | observado
-      verdict: ok (minusculo) | aceitar (o codigo faz .upper(), como no validation-lead) | ACEITO, 'A -> done' (comportamento por desenho)
-      verdict: "OK" (aspas) | aceitar (YAML equivalente) | ACEITO, 'A -> done'
-      verdict: OKAY | recusar | RECUSADO 'o veredito do pair-reviewer para A e OKAY'
-      verdict: OK-WITH-NOTES-BUT-FIX | recusar | RECUSADO, veredito OK-WITH-NOTES-BUT-FIX
-      verdict: NEEDS-FIX seguido de '  verdict: OK' indentado | recusar | RECUSADO, veredito NEEDS-FIX (a linha indentada nao casa o ^verdict:)
-      arquivo so com '# verdict: OK' | recusar | RECUSADO, veredito <ausente>
-      arquivo vazio | recusar | RECUSADO, veredito <ausente>
-      diretorio chamado A.yaml | recusar | RECUSADO (mensagem diz 'nao existe', imprecisa mas fail-closed)
-      arquivo binario/nao-UTF8 | recusar com mensagem | exit 1 com traceback UnicodeDecodeError em missing_pair_review; done nao fecha (F2)
-      id '../evil' com OK em docs/evil.yaml | recusar | ACEITO, '../evil -> done' (F1)
-      veredito OK presente mas sem commit (arvore suja) | recusar | RECUSADO pela regra de arvore limpa ('done exige a arvore limpa e ha 3 caminho(s) sem commit'); o gate do pair-reviewer em si aceitou o OK
+      Entradas rodadas em 80a8bcbd, repos temporarios com topologia build-solo, start, codigo mudado commitado, cada uma por 'cd <repo> && cepa-isolate -- <worktree>/common/bin/cepa-queue finish fila A --status done --evidence "commit abc" --repo <repo>':
+      verdict: ok (minusculo) | esperado aceitar (.upper(), por desenho) | ACEITO
+      verdict: "OK" | aceitar | ACEITO
+      verdict: OKAY | recusar | RECUSADO
+      verdict: OK-WITH-NOTES-BUT-FIX | recusar | RECUSADO
+      NEEDS-FIX + '  verdict: OK' indentado | recusar | RECUSADO (vale NEEDS-FIX)
+      so '# verdict: OK' | recusar | RECUSADO (<ausente>)
+      arquivo vazio | recusar | RECUSADO (<ausente>)
+      OK nao commitado (arvore suja) | recusar | RECUSADO pela regra de arvore limpa (gate do pair-reviewer aceitou o OK)
+      id '../evil' com OK em docs/evil.yaml | recusar | ACEITO (F1)
+      Reexecutados em c1fe6628 apos a correcao do F2:
+      arquivo binario/nao-UTF8 | recusar com mensagem | RECUSADO: "o veredito do pair-reviewer para A (.../docs/pair-review/A.yaml) nao pode ser lido como texto UTF-8. Peca nova revisao ... ou feche como blocked"; item continua in_progress, sem traceback (F2 fechado; antes: UnicodeDecodeError, exit 1)
+      diretorio chamado A.yaml | recusar com mensagem exata | RECUSADO: "... (.../A.yaml) nao e um arquivo. Peca nova revisao ..."; item continua in_progress
   bugfix_regression_red_at_base:
     status: n/a
-    run: "nao executado: o gate e o teste novo nao existem no base (fda6b042), entao seria vermelho trivialmente; os testes-guarda ficaram RED quando o gate foi quebrado no head, que e a prova que importa"
-routing_reason: "L3 e L2 completos: nenhuma perturbacao sobrevive em 80a8bcbd. L4 rodado com 11 entradas: nove se comportaram como esperado (incluindo as duas aceitacoes por desenho); duas sao achados: F1 (id com '../' faz o veredito valer fora de docs/pair-review/) e F2 (arquivo nao-UTF8 derruba o finish com traceback, sem fechar done). Achado de L4 nunca decide sozinho, entao NEEDS-HUMAN. Nenhum waiver foi proposto ou citado."
+    run: "nao executado: o gate e os testes novos nao existem no base (fda6b042), entao seria vermelho trivialmente; os testes-guarda ficaram RED quando o gate foi quebrado no head, que e a prova que importa"
+routing_reason: "L3 e L2 completos em c1fe6628: nenhuma perturbacao sobrevive, incluindo a captura nova do arquivo ilegivel/diretorio. F2 (traceback com arquivo nao-UTF8) foi corrigido e reverificado. Resta o F1 (id com '../'), pre-existente e fora do escopo por decisao do coordenador, mas ainda um finding de L4 sem destino assinado pelo dono; o roteamento manda NEEDS-HUMAN ate o dono assinar o destino (fila ou aceito) em .claude/waivers/ com motivo achado-decidido. Eu nao assino nem proponho waiver."
