@@ -1,0 +1,45 @@
+schema_version: 2
+card: build-verde-gravado-onde-o-gate-le
+verdict: proven
+reviewed_at: 2026-12-19T15:10:00-03:00
+base_commit: 467c7a5e
+head_commit: 632fb882
+issue_type: Bug
+scope:
+  changed_classes:
+    - { class: "common/hooks/capture-build-result.py (_harvest_one: logged = redirected_output(...) if '>' in command; body and text get the log appended before classify/refine_empty)", module: hooks, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Quarkus/PIT. Surface = the hook run as a subprocess by
+    tests/test_capture_build_background.py (Session fixture feeds hook JSON on
+    stdin). No double replaces the hook. Perturbations in a throwaway worktree
+    (/tmp/proof-bvg, removed), under cepa-isolate, file restored with git
+    checkout between runs. Only the named test file and the quick runner ran.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 632fb882: `python3 tests/test_capture_build_background.py` -> 'todos ok'; `tests/run-all.sh --quick test_capture_build_background` -> 'tudo verde'."
+        - "RED P1 (logged = \"\"): 2 falha(s) - redirect-verde got EMPTY, redirect-vermelho got SUCCESS."
+        - "RED P2 (body not appended before classify): 1 falha(s) - redirect-vermelho (relative path, BUILD FAILURE in file) recorded SUCCESS."
+        - "RED P3 (text not appended before refine_empty): 1 falha(s) - redirect-verde recorded EMPTY (filter present, no test count seen)."
+        - "RED P4 (guard inverted to '>' not in command): 2 falha(s)."
+        - "RED P5 (build_dir replaced by /nonexistent): 1 falha(s) - relative path no longer resolves, SUCCESS instead of FAILURE."
+        - "Observation: check 'gate-advance libera o commit...' stayed green under every perturbation and at base (it does not discriminate); the other three checks carry the proof."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed hunk (logged line, body append, text append, '>' guard, build_dir) was broken and turned test_capture_build_background red (see L3)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only reads a log file named by the build command the harness itself recorded; it opens no input surface from outside and touches no api-rest module."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "hook from 467c7a5e + new tests: `python3 tests/test_capture_build_background.py` -> 2 falha(s) (redirect-verde EMPTY, redirect-vermelho SUCCESS); with 632fb882 hook -> todos ok."
+routing_reason: "PROVEN: the fix is load-bearing. Reverting any changed line turns at least one of the new checks red, and the new checks are red against the base hook. Only caveat: the gate-advance check is non-discriminating."
