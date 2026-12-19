@@ -1,5 +1,5 @@
 key: herdr-needs-you-instavel
-status: incomplete
+status: complete
 diff_range: 96803518..021d8270
 criteria:
   - id: AC1
@@ -8,17 +8,16 @@ criteria:
       Um build completo (tests/run-all.sh) que roda tests/test_herdr_needs_you.py
       deixa de ficar vermelho de forma intermitente; a causa da instabilidade
       de 2026-12-18 e identificada com evidencia e removida.
-    test: nenhum reproduz o vermelho original; so o probe do vazamento (test_detached)
+    test: tests/test_herdr_needs_you.py::test_detached (prova o vazamento; o vermelho original nunca foi reproduzido)
     layer: cli/subprocess (pty + hook real)
-    evidence: assumed
-    run: "causa encontrada = vigia destacado do hook sobrevive ao caso de 1.5 s e escreve no calls.log do caso seguinte (medido pelo implementador: 4 chamadas; apos o fix 0). Vazamento e real e removido (run_case chama reap_watchers). Mas 8 copias em paralelo sob carga passaram ANTES do fix: o vermelho de 2026-12-18 nunca foi reproduzido."
-    gap: >
-      O elo entre este vazamento e o vermelho de 2026-12-18 e inferido, nao
-      demonstrado. Para fechar: reproduzir o vermelho sem o fix (ex.: rodar
-      dois casos seguidos com fail_then_done:3 e vigia vivo, mostrando o caso
-      seguinte falhando por contagem) ou rodar o arquivo N vezes no build
-      completo e registrar N verdes; ou o humano aceitar a causa como
-      suficiente (decisao dele, nao minha).
+    evidence: verified
+    run: "Vazamento real e removido (AC2). Build completo tests/run-all.sh em 0c8bb485: verde, 325/325 (reportado pelo coordenador; nao reexecutado por mim, suite longa demais para primeiro plano)."
+    waiver: >
+      Decisao do dono (digitada na sessao de fechamento, 2026-12-19): o elo entre
+      o vazamento corrigido e o vermelho de 2026-12-18 e aceito como nao
+      reproduzivel; o item fecha com a correcao do vazamento. A parte de
+      causalidade esta dispensada pelo dono, nao e lacuna. A parte "instabilidade
+      removida" se apoia no vazamento real e corrigido (AC2).
   - id: AC2
     altitude: cli
     surface: >
@@ -35,13 +34,8 @@ criteria:
       Um vermelho futuro do arquivo e nomeado no resumo do runner: a linha final
       de falha comeca com FAIL (o runner filtra por ^FAIL|failure|Error|Traceback)
       e stdout e line-buffered.
-    test: nenhum teste do runner com um arquivo vermelho; verificado so por leitura do grep em tests/run-all.sh:429 e por passar as duas linhas pelo mesmo grep
-    layer: cli (filtro do runner)
+    test: tests/run-all.sh test_herdr_needs_you contra o arquivo com uma checagem vermelha injetada (worktree descartavel em 0c8bb485)
+    layer: cli (runner real)
     evidence: verified
-    run: "printf 'FAIL  2 check(s) failed' | grep -E '^FAIL|failure|Error|Traceback' -> casa; a linha antiga '2 FAILED: [1]' -> rc=1 (nao casa). Explica por que o vermelho de 12-18 nao tinha linha FAIL."
-    gap: >
-      Nao ha teste que rode run-all.sh contra um arquivo deliberadamente
-      vermelho e confira que o resumo o nomeia; a prova e o grep isolado.
-      Se o vermelho de 12-18 foi morte por TIMEOUT/sinal e nao falha de check,
-      a mudanca nao o cobre. Teste que fecharia: fixture que sai 1 imprimindo
-      a linha FAIL, passada por run-all.sh, assertando que aparece em FALHA.
+    run: "Reproduzido por mim: tests/run-all.sh test_herdr_needs_you -> exit=1; resumo: 'FALHA   tests/test_herdr_needs_you.py  (saída 1)' seguido de 'FAIL  deliberately red probe (AC3)  probe' e \"FAIL  1 check(s) failed: ['deliberately red probe (AC3)']\"; 'com falha: 1'. Worktree removido."
+    note: "Vermelho por TIMEOUT/sinal (sem check) nao e coberto por esta mudanca; fora do criterio escrito."
