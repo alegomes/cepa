@@ -173,8 +173,10 @@ with tempfile.TemporaryDirectory() as tmp:
     r = gate('git commit -m "fix"', ra)
     check("c: exit 2", r.returncode == 2, f"exit={r.returncode} {r.stderr[:300]}")
     check("c: diz failing test", "failing test" in r.stderr, r.stderr[:600])
-    check("c: nomeia TransicoesAuditadasDoLoteTest",
-          "TransicoesAuditadasDoLoteTest" in r.stderr, r.stderr[:600])
+    # The command echoed in the refusal also carries -Dtest=<class>: require the
+    # note that only failing_tests produces.
+    check("c: nomeia TransicoesAuditadasDoLoteTest pela lista de testes que falharam",
+          "failing test (TransicoesAuditadasDoLoteTest)" in r.stderr, r.stderr[:600])
     check("c: não fala em compilation", "compilation" not in r.stderr.lower(), r.stderr[:600])
 
     print("\n# d. Maven -am, erro de compilação real: failure_kind=compile e recusa fala em compilação")
@@ -185,7 +187,9 @@ with tempfile.TemporaryDirectory() as tmp:
     stage(rd, TEST_FILE)
     r = gate('git commit -m "test"', rd)
     check("d: exit 2", r.returncode == 2, f"exit={r.returncode} {r.stderr[:300]}")
-    check("d: menciona compilation", "compilation" in r.stderr, r.stderr[:500])
+    check("d: diz que é erro de compilação (não 'could not tell')",
+          "is a compilation/collection error" in r.stderr
+          and "could not tell" not in r.stderr, r.stderr[:500])
 
     print("\n# e. mensagem de asserção com cara de erro de compilação continua sendo teste")
     re_ = make_repo(tmp / "e")
@@ -216,6 +220,19 @@ with tempfile.TemporaryDirectory() as tmp:
     check("g: failure_kind passou de compile para test",
           (first.get("failure_kind"), second.get("failure_kind")) == ("compile", "test"),
           f"{first.get('failure_kind')} -> {second.get('failure_kind')}")
+
+print("\n# h. cada forma de linha do Maven basta sozinha para nomear a classe")
+sys.path.insert(0, str(HOOKS))
+import _failkind as F  # noqa: E402
+only_in_line = ("[ERROR] Tests run: 2, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.1 s "
+                "<<< FAILURE! -- in com.x.SoNaLinhaDoRunnerTest\n")
+only_results = "[ERROR] Failures: \n[ERROR]   SoNoResumoTest.deveX:17 expected: <1> but was: <2>\n"
+check("h: linha '<<< FAILURE! -- in' sozinha",
+      F.failing_tests(only_in_line) == ["SoNaLinhaDoRunnerTest"], F.failing_tests(only_in_line))
+check("h: linha do resumo 'Failures:' sozinha",
+      F.failing_tests(only_results) == ["SoNoResumoTest"], F.failing_tests(only_results))
+check("h: pytest FAILED path::name",
+      F.failing_tests("FAILED tests/test_x.py::test_a - assert 1 == 2\n") == ["tests/test_x.py"])
 
 print()
 if FAILURES:
