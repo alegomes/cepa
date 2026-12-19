@@ -970,6 +970,98 @@ def test_finish_done_requires_the_validation_lead_verdict(base):
           r.returncode == 0, r.stderr)
 
 
+def test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo(base):
+    """Item `done-sem-pair-reviewer-no-build-solo` (fb-20261209-6): CS-13 changed
+    common/bin/cepa-run and closed `done` without pair-dev or pair-reviewer. In
+    build-solo, an item that changed code since its `start` needs
+    docs/pair-review/<id>.yaml with OK or OK-WITH-NOTES."""
+    def solo(given_name, topology="build-solo"):
+        d = git_repo(base, given_name)
+        target = write_queue(d, [item("A")])
+        (d / ".claude" / "topology").write_text(topology + "\n", encoding="utf-8")
+        commit_all(d)
+        r = run(d, "start", "fila", "A", "--repo", ".")
+        assert r.returncode == 0, r.stderr
+        commit_all(d)
+        return d, target
+
+    def head(d):
+        return subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"],
+                              capture_output=True, text=True).stdout.strip()
+
+    def change_code(d):
+        (d / "src").mkdir(exist_ok=True)
+        (d / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+
+    def verdict(d, text):
+        v = d / "docs" / "pair-review"
+        v.mkdir(parents=True, exist_ok=True)
+        (v / "A.yaml").write_text(text, encoding="utf-8")
+
+    def done(d):
+        return run(d, "finish", "fila", "A", "--status", "done",
+                   "--evidence", "commit abc", "--repo", ".")
+
+    d = git_repo(base, "pair-start-probe")
+    target = write_queue(d, [item("A")])
+    commit_all(d)
+    at = head(d)
+    r = run(d, "start", "fila", "A", "--repo", ".")
+    check("start grava o base_commit (HEAD da reserva) no claimed_by",
+          r.returncode == 0 and (by_id(plan_of(target))["A"].get("claimed_by")
+                                 or {}).get("base_commit") == at, r.stderr)
+
+    d, target = solo("pair-sem-veredito")
+    change_code(d)
+    commit_all(d)
+    r = done(d)
+    check("build-solo com código mudado e sem veredito: done RECUSADO",
+          r.returncode == 2, r.stdout + r.stderr)
+    check("a recusa nomeia o pair-reviewer, o arquivo e o código mudado",
+          "pair-reviewer" in r.stderr and "docs/pair-review/A.yaml" in r.stderr
+          and "src/x.py" in r.stderr, r.stderr)
+    check("nada mudou no disco na recusa",
+          by_id(plan_of(target))["A"]["status"] == "in_progress")
+
+    verdict(d, "id: A\nverdict: NEEDS-FIX\nnotes: x\n")
+    commit_all(d)
+    r = done(d)
+    check("NEEDS-FIX: done RECUSADO e o veredito aparece",
+          r.returncode == 2 and "NEEDS-FIX" in r.stderr, r.stderr)
+
+    r = run(d, "finish", "fila", "A", "--status", "blocked",
+            "--evidence", "revisão pediu correção",
+            "--impede", "o reviewer pediu correção", "--repo", ".")
+    check("blocked continua aceito sem veredito OK", r.returncode == 0, r.stderr)
+
+    for given_name, text, label in (
+            ("pair-ok", "id: A\nverdict: OK\n", "OK"),
+            ("pair-notes", "id: A\nverdict: OK-WITH-NOTES\n", "OK-WITH-NOTES")):
+        d, target = solo(given_name)
+        change_code(d)
+        verdict(d, text)
+        commit_all(d)
+        r = done(d)
+        check(f"veredito {label} fecha done", r.returncode == 0, r.stderr)
+
+    d, target = solo("pair-docs")
+    (d / "docs").mkdir(exist_ok=True)
+    (d / "docs" / "x.md").write_text("nota\n", encoding="utf-8")
+    (d / "BACKLOG.md").write_text("# backlog\n", encoding="utf-8")
+    commit_all(d)
+    r = done(d)
+    check("só docs/ e *.md de topo mudaram: done sem veredito",
+          r.returncode == 0, r.stderr)
+
+    d, target = solo("pair-hex", "build-hex")
+    change_code(d)
+    commit_all(d)
+    r = done(d)
+    check("build-hex não exige pair-reviewer (só o arquivo do validation-lead)",
+          r.returncode == 2 and "pair-reviewer" not in r.stderr
+          and "validation-lead" in r.stderr, r.stderr)
+
+
 def test_topologies_with_validation_match_the_agents(base):
     """The cepa-queue list is a copy of what is on disk; without this
     check, a new topology with a validation-lead would close without it."""
@@ -1084,6 +1176,7 @@ def main():
                    test_finish_requires_evidence,
                    test_finish_opens_debt_but_never_closes,
                    test_finish_done_requires_the_validation_lead_verdict,
+                   test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo,
                    test_topologies_with_validation_match_the_agents,
                    test_marking_preserves_header_and_extra_fields,
                    test_on_the_night_branch,

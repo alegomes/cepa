@@ -47,6 +47,11 @@ Delegate to `pair-reviewer`, passing `pair-dev`'s report. `NEEDS-FIX` goes
 back to `pair-dev` once; a second `NEEDS-FIX` is `BLOCKED` with the
 disagreement named. `OK-WITH-NOTES` whose notes are fixes goes back too.
 
+Pass the item id (queue item id or card key) too, so `pair-reviewer` writes
+`docs/pair-review/<id>.yaml`; commit that file with the change.
+`cepa-queue finish --status done` refuses a build-solo item that changed
+code without it (verdict `OK` or `OK-WITH-NOTES`).
+
 ### 3. Validate
 
 Run the project's full test suite yourself, in the foreground, and read the

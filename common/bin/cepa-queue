@@ -3923,6 +3923,11 @@ def cmd_start(root, name, ident, cwd=".", commit=False):
     # caller's tree (DUR-2), a "." stored here would match every tree, and a
     # `finish` run from a subdirectory must still match the owner.
     it["claimed_by"] = current_owner(root, session_root(cwd))
+    # The HEAD at reservation is the baseline `finish` diffs against to tell
+    # whether the item changed code (see missing_pair_review). No git, no key.
+    rc_head, base_head, _ = _git(session_root(cwd), "rev-parse", "HEAD")
+    if rc_head == 0 and base_head.strip():
+        it["claimed_by"]["base_commit"] = base_head.strip()
     write_body(target, plan, plan.get("items") or [])
     print(f"{ident} reservado (`in_progress`) em {target}")
     if recovered:
@@ -4042,6 +4047,63 @@ def missing_validation(repo, ident):
             f"`{verdict or '<ausente>'}` ({p}), e só "
             f"{' ou '.join(SHIP_VERDICTS)} fecha `done`. Resolva o que "
             "ele nomeou, ou feche como `blocked` com o motivo.")
+
+
+TOPOLOGIES_WITH_PAIR_REVIEW = ("build-solo",)
+
+
+def missing_pair_review(repo, ident, base_commit):
+    """None when the item may close `done`; otherwise, the refusal sentence.
+
+    Only applies to a topology whose review step is the `pair-reviewer`
+    (build-solo). In a run, CS-13 changed `common/bin/cepa-run` and closed `done`
+    with neither pair-dev nor pair-reviewer (fb-20261209-6).
+
+    `base_commit` is the HEAD recorded by `start` in `claimed_by`. Without it
+    (an old reservation, or a `finish` without `start`) there is no way to tell
+    whether code changed, so nothing is demanded. "Changed code" is any path in
+    `git diff --name-only <base>..HEAD` that is neither under `docs/` (nor
+    `.claude/queues/`, the queue's own bookkeeping commits) nor a top-level
+    `*.md`. The artifact is the `docs/pair-review/<id>.yaml` that pair-reviewer
+    writes, at the session root, with `verdict: OK` or
+    `verdict: OK-WITH-NOTES`.
+    """
+    if not base_commit:
+        return None
+    sess_root = session_root(repo)
+    try:
+        topology = (sess_root / ".claude" / "topology").read_text(
+            encoding="utf-8").strip()
+    except OSError:
+        return None
+    if topology not in TOPOLOGIES_WITH_PAIR_REVIEW:
+        return None
+    rc, out, _ = _git(sess_root, "diff", "--name-only", f"{base_commit}..HEAD")
+    if rc != 0:
+        return None
+    code = [f for f in out.splitlines()
+            if f.strip() and not f.startswith(("docs/", ".claude/queues/"))
+            and not ("/" not in f and f.endswith(".md"))]
+    if not code:
+        return None
+    p = sess_root / "docs" / "pair-review" / f"{ident}.yaml"
+    try:
+        text = p.read_text(encoding="utf-8")
+    except OSError:
+        shown = ", ".join(code[:3]) + (", ..." if len(code) > 3 else "")
+        return (f"a topologia `{topology}` revisa com o `pair-reviewer`, e {ident} "
+                f"mudou código ({shown}) sem veredito dele ({p} não existe). "
+                "Delegue ao pair-reviewer passando o id do item, que grava o "
+                "arquivo; commite o arquivo junto da mudança. `blocked`/`pending` "
+                "continuam aceitos.")
+    m = VERDICT_RE.search(text)
+    verdict = m.group(1).upper() if m else None
+    if verdict in ("OK", "OK-WITH-NOTES"):
+        return None
+    return (f"o veredito do `pair-reviewer` para {ident} é "
+            f"`{verdict or '<ausente>'}` ({p}), e só OK ou OK-WITH-NOTES fecha "
+            "`done`. Resolva o que ele nomeou e peça nova revisão, ou feche como "
+            "`blocked` com o motivo.")
 
 
 # ── validation owed: built, not validated, session ending ───────────────────
@@ -4687,6 +4749,12 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
     if it is None:
         print(f"a fila {name} não tem item '{ident}'", file=sys.stderr)
         return 2
+    if status == "done" and not supervisor:
+        gap = missing_pair_review(
+            repo, ident, (it.get("claimed_by") or {}).get("base_commit"))
+        if gap is not None:
+            print(f"`done` recusado para {ident}: {gap}", file=sys.stderr)
+            return 2
     reason = finish_gate(root, target, it, ident, status, repo, supervisor)
     if reason:
         print(f"`{status}` recusado para {ident}: {reason}", file=sys.stderr)
@@ -8797,6 +8865,10 @@ def main(argv=None):
             "  - the session topology has validation-lead (build-hex, build-team)\n"
             "    and there is no docs/validation/<id>.yaml with verdict\n"
             "    READY-TO-SHIP or READY-WITH-CAVEATS\n"
+            "  - the session topology is build-solo, the item changed code since its\n"
+            "    `start` (any path outside docs/ and top-level *.md) and there is no\n"
+            "    docs/pair-review/<id>.yaml with verdict OK or OK-WITH-NOTES\n"
+            "    (skipped for a reservation without base_commit, and for --supervisor)\n"
             "  - the --repo tree has changes not committed (only the queue file and\n"
             "    its .yaml.bak are tolerated): commit first; disabling a test is no fix\n"
             "  - the tree is not a git repo (the HEAD sha cannot be recorded)\n"

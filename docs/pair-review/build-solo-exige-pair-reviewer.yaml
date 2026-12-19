@@ -1,0 +1,10 @@
+id: build-solo-exige-pair-reviewer
+verdict: OK-WITH-NOTES
+reviewed_commit: fda6b042632490c9ef1cb90a9734a6cf23c331e5  # change is uncommitted on top of this commit
+notes:
+  - "tests/run-all.sh --quick test_common_drain_plan: all green (25 of 25 files)."
+  - "common/bin/cepa-queue (cmd_finish): the guard runs after the item lookup and before finish_gate, only for status done without --supervisor. Position is fine."
+  - "Minor: (it.get('claimed_by') or {}).get(...) raises AttributeError if claimed_by is a non-dict truthy value (e.g. a string from a hand-edited queue). cmd_start always writes a dict, so this is theoretical."
+  - "Fail-open on git diff failure and on a missing .claude/topology or missing base_commit is as specified; it is a known gap, not a bug."
+  - "The .claude/queues/ and top-level *.md exclusions and the git-root vs session-root prefix are consistent: git diff --name-only paths are relative to the worktree top-level, which is what session_root returns."
+  - "Scope stayed tight: 5 files, all named in the design (cmd_start, finish guard, help text, agent Write permission, two command docs, one test)."
