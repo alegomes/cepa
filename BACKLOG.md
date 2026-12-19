@@ -6506,7 +6506,7 @@ Trocar as 14 menções por `cepa run` (forma `cepa <sub>`), acrescentar o `compa
 
 ## O `cepa run` deixa o Mac dormir e não avisa que está na bateria
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `common/bin/cepa-until`, início e fim do run) · **Origem:** feedback `fb-20261217-3`, 2026-12-17
+**Status:** feito em 2026-12-19 (`keep_awake`/`on_battery` em `common/bin/cepa-run`, teste `tests/test_cepa_run_keep_awake.py`) · **Lar:** common (`common/bin/cepa-run`) · **Origem:** feedback `fb-20261217-3`, 2026-12-17
 
 ### Problema
 
