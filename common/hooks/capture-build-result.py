@@ -1147,6 +1147,11 @@ def _harvest_one(pending: Path, now):
         return
 
     text = output.read_text(encoding="utf-8", errors="replace")
+    # Same rule as the foreground path (fb-20261211-3): with `> log`, CC's
+    # `.output` holds only what came after the redirect (an `echo done`), and the
+    # build's markers live in the log file. Without reading it, a green build with
+    # a test filter became EMPTY and a red one behind `; echo done` became SUCCESS.
+    logged = redirected_output(command, Path(entry["build_dir"])) if ">" in command else ""
     if killed:
         # No exit code to read: CC stopped the command. Silence here was the
         # blind baseline of BACKLOG "Build em segundo plano morre aos 30 min".
@@ -1166,8 +1171,12 @@ def _harvest_one(pending: Path, now):
     else:
         # Without CC's "[exited with code 0]" trailer: a declared check script is judged by
         # its LAST line, and the trailer would always be it.
-        status, kind, _ = classify(command, _EXIT_LINE.sub("", text.rstrip()), exit_code,
-                                   root=entry.get("cwd"))
+        body = _EXIT_LINE.sub("", text.rstrip())
+        if logged:
+            body = f"{body}\n{logged}" if body else logged
+        status, kind, _ = classify(command, body, exit_code, root=entry.get("cwd"))
+    if logged:
+        text = f"{text}\n{logged}"
     status, tests_run, empty_reason = refine_empty(command, kind, status, text)
     if status is None:
         return
