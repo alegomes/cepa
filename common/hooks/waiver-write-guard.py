@@ -40,14 +40,21 @@ WHAT IT BLOCKS
 Read-only commands (`cat`, `ls`, `grep`, `git diff`...) that mention the path
 stay allowed.
 
-KNOWN LIMITS (a guardrail, not a sandbox): a path assembled at run time
+A write through a folder link (`atalho -> .claude/waivers`, then `atalho/x.yaml`)
+is denied too, for file tools and for shell write targets: the target is
+resolved with `os.path.realpath`, whatever words the command line holds.
+
+KNOWN LIMITS (a guardrail, not a sandbox): an inline interpreter that reaches
+the folder through a link (`python -c "open('atalho/x.yaml','w')"`) is not seen,
+because its check reads only the literal path; a path assembled at run time
 (a name built from string pieces), a script file written elsewhere and
 then run, and `rm` are not seen. The look inside `bash -c '...'` stops at 3
 nested levels: a write wrapped deeper than that is not seen. The common hand-forgery, the one that
 happened, is.
 
 Exit codes:
-  0 — allowed (not a waiver path, or could not read the payload: fail open)
+  0 — allowed (not a waiver path, or could not read the payload, or the Bash
+      scan raised an internal error: fail open, one line on stderr)
   2 — blocked
 """
 
@@ -204,14 +211,23 @@ def main():
         command = tool_input.get("command") or ""
         if not command:
             sys.exit(0)
-        # Fast path: nothing mentions the folder and no `cd` could hide it.
-        # (`cd .claude && ... waivers/x` is the split form: keep scanning.)
-        if "waivers" not in command:
+        # No fast path on the word "waivers": a write through a folder link
+        # (`atalho -> .claude/waivers`, then `echo x > atalho/x.yaml`) has no
+        # such word on the line; only the resolved target shows where it lands.
+        # The scan runs on every Bash command, so an internal error in it fails
+        # open (one line, exit 0) instead of a traceback with exit 1. `deny` stays
+        # outside the `try`: its exit 2 can never be swallowed here.
+        try:
+            target = shell_write_hit(command, base)
+            # The inline-interpreter check reads the literal text only (KNOWN LIMITS).
+            forges = False if target else inline_forges(command)
+        except Exception as exc:
+            print(f"[waiver-write-guard] internal scan error "
+                  f"({type(exc).__name__}); allowing", file=sys.stderr)
             sys.exit(0)
-        target = shell_write_hit(command, base)
         if target:
             deny("comando de shell que escreve na pasta de dispensas", target)
-        if inline_forges(command):
+        if forges:
             deny("interpretador inline (python/perl/ruby/node) que cita a pasta "
                  "de dispensas", _LITERAL)
     sys.exit(0)
