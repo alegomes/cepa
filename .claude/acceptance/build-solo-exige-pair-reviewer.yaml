@@ -1,0 +1,21 @@
+schema_version: 1
+card: build-solo-exige-pair-reviewer
+status: complete
+audited_at: 2026-12-19T00:00:00-03:00
+base: fda6b042
+head: 65263561
+criteria:
+  - id: AC1
+    text: "In a build-solo repo, an item that changes code cannot close done without a pair-reviewer verdict (fb-20261209-6)"
+    altitude: cli
+    surface: "cepa-queue start (grava base_commit) e cepa-queue finish --status done (recusa, exit 2)"
+    demonstrated_by:
+      test: "tests/test_common_drain_plan.py::test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo"
+      layer: "subprocess do cepa-queue real em repo git temporario (start e finish via CLI)"
+      evidence: verified
+      run: "tests/run-all.sh --quick test_common_drain_plan -> 'ok tests/test_common_drain_plan.py (20s)', 'arquivos rodados: 25 de 25', tudo verde. O runner nao imprime contagem de checks por caso; a funcao esta registrada em main() (diff) e cobre: start grava base_commit; codigo mudado sem veredito = exit 2 nomeando pair-reviewer/arquivo/codigo; NEEDS-FIX = exit 2; blocked aceito; OK e OK-WITH-NOTES fecham; so docs/ e *.md de topo fecham sem veredito; build-hex nao exige pair-reviewer"
+    verdict: complete
+    gap: null
+notes:
+  - "Fail-open conhecido e declarado no codigo: sem base_commit (reserva antiga ou finish sem start), sem .claude/topology ou com git diff falhando, nada e exigido; --supervisor pula a checagem. Nao e o criterio literal."
+  - "O pair-reviewer ganhou Write restrito a docs/pair-review/<id>.yaml e os dois comandos de build-solo passam o id; coberto so por documentacao, sem teste."

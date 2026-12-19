@@ -159,6 +159,20 @@ invariant: **no plugin subagent writes the enforcement surface, anywhere.**
    dir stays writable (its legitimate mental-model home, even in the cache).
 ```
 
+### waiver-write-guard.py (PreToolUse, matcher `Bash` + `Edit\|Write\|MultiEdit\|NotebookEdit`)
+
+Owner: `common/hooks/`.
+
+`proof-verdict-guard` accepts any `.claude/waivers/*.yaml` whose required
+fields are filled, so an agent that writes one by hand with `autor: alegomes`
+forges the owner's decision. This guard denies, for **every** agent (main
+session included, unlike `enforcement-guard`), a file-tool write, a shell write
+target (`_shellscan`) or an inline interpreter (`python`/`perl`/`ruby`/`node`
+with `-c`/`-e`, or a heredoc) whose text names `.claude/waivers`. Reads stay
+allowed. The legitimate writers never put the literal path on the call:
+`waivers.write` (a proposal inside a run), `cepa queue answer` (the owner's
+terminal command) and `/board-flow:decide`. Limit: the look inside `bash -c '...'` stops at 3 nested levels, so a write wrapped deeper than that is not seen. Test: `tests/test_waiver_write_guard.py`.
+
 ### no-worktree-in-run.py (PreToolUse, matcher `Bash`)
 
 Owner: `common/hooks/`.

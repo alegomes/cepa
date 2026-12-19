@@ -19,6 +19,7 @@ topology's flow, and only a real run tells.
 import json
 import os
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -970,6 +971,174 @@ def test_finish_done_requires_the_validation_lead_verdict(base):
           r.returncode == 0, r.stderr)
 
 
+def test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo(base):
+    """Item `done-sem-pair-reviewer-no-build-solo` (fb-20261209-6): CS-13 changed
+    common/bin/cepa-run and closed `done` without pair-dev or pair-reviewer. In
+    build-solo, an item that changed code since its `start` needs
+    docs/pair-review/<id>.yaml with OK or OK-WITH-NOTES."""
+    def solo(given_name, topology="build-solo"):
+        d = git_repo(base, given_name)
+        target = write_queue(d, [item("A")])
+        (d / ".claude" / "topology").write_text(topology + "\n", encoding="utf-8")
+        commit_all(d)
+        r = run(d, "start", "fila", "A", "--repo", ".")
+        assert r.returncode == 0, r.stderr
+        commit_all(d)
+        return d, target
+
+    def head(d):
+        return subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"],
+                              capture_output=True, text=True).stdout.strip()
+
+    def change_code(d):
+        (d / "src").mkdir(exist_ok=True)
+        (d / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+
+    def verdict(d, text):
+        v = d / "docs" / "pair-review"
+        v.mkdir(parents=True, exist_ok=True)
+        (v / "A.yaml").write_text(text, encoding="utf-8")
+
+    def done(d):
+        return run(d, "finish", "fila", "A", "--status", "done",
+                   "--evidence", "commit abc", "--repo", ".")
+
+    d = git_repo(base, "pair-start-probe")
+    target = write_queue(d, [item("A")])
+    commit_all(d)
+    at = head(d)
+    r = run(d, "start", "fila", "A", "--repo", ".")
+    check("start grava o base_commit (HEAD da reserva) no claimed_by",
+          r.returncode == 0 and (by_id(plan_of(target))["A"].get("claimed_by")
+                                 or {}).get("base_commit") == at, r.stderr)
+
+    d, target = solo("pair-sem-veredito")
+    change_code(d)
+    commit_all(d)
+    r = done(d)
+    check("build-solo com código mudado e sem veredito: done RECUSADO",
+          r.returncode == 2, r.stdout + r.stderr)
+    check("a recusa nomeia o pair-reviewer, o arquivo e o código mudado",
+          "pair-reviewer" in r.stderr and "docs/pair-review/A.yaml" in r.stderr
+          and "src/x.py" in r.stderr, r.stderr)
+    check("nada mudou no disco na recusa",
+          by_id(plan_of(target))["A"]["status"] == "in_progress")
+
+    verdict(d, "id: A\nverdict: NEEDS-FIX\nnotes: x\n")
+    commit_all(d)
+    r = done(d)
+    check("NEEDS-FIX: done RECUSADO e o veredito aparece",
+          r.returncode == 2 and "NEEDS-FIX" in r.stderr, r.stderr)
+
+    (d / "docs" / "pair-review" / "A.yaml").write_bytes(b"\xff\xfe\x00verdict: OK\x80")
+    commit_all(d)
+    r = done(d)
+    check("veredito binário: done RECUSADO sem traceback, nomeando o arquivo",
+          r.returncode == 2 and "Traceback" not in r.stderr
+          and "pair-reviewer" in r.stderr and "docs/pair-review/A.yaml" in r.stderr
+          and "não existe" not in r.stderr, r.stderr)
+    (d / "docs" / "pair-review" / "A.yaml").unlink()
+    (d / "docs" / "pair-review" / "A.yaml").mkdir()
+    (d / "docs" / "pair-review" / "A.yaml" / "keep").write_text("x", encoding="utf-8")
+    commit_all(d)
+    r = done(d)
+    check("veredito que é diretório: RECUSADO dizendo que não é arquivo",
+          r.returncode == 2 and "Traceback" not in r.stderr
+          and "não é um arquivo" in r.stderr and "não existe" not in r.stderr,
+          r.stderr)
+    shutil.rmtree(d / "docs" / "pair-review" / "A.yaml")
+
+    r = run(d, "finish", "fila", "A", "--status", "blocked",
+            "--evidence", "revisão pediu correção",
+            "--impede", "o reviewer pediu correção", "--repo", ".")
+    check("blocked continua aceito sem veredito OK", r.returncode == 0, r.stderr)
+
+    for given_name, text, label in (
+            ("pair-ok", "id: A\nverdict: OK\n", "OK"),
+            ("pair-notes", "id: A\nverdict: OK-WITH-NOTES\n", "OK-WITH-NOTES")):
+        d, target = solo(given_name)
+        change_code(d)
+        verdict(d, text)
+        commit_all(d)
+        r = done(d)
+        check(f"veredito {label} fecha done", r.returncode == 0, r.stderr)
+
+    d, target = solo("pair-docs")
+    (d / "docs").mkdir(exist_ok=True)
+    (d / "docs" / "x.md").write_text("nota\n", encoding="utf-8")
+    (d / "BACKLOG.md").write_text("# backlog\n", encoding="utf-8")
+    commit_all(d)
+    r = done(d)
+    check("só docs/ e *.md de topo mudaram: done sem veredito",
+          r.returncode == 0, r.stderr)
+
+    # A topology with neither pair-reviewer nor validation-lead: the topology
+    # filter alone must let a code change close without any verdict.
+    d, target = solo("pair-outra", "investigate")
+    change_code(d)
+    commit_all(d)
+    r = done(d)
+    check("topologia sem pair-reviewer nem validation-lead: done sem veredito",
+          r.returncode == 0, r.stderr)
+
+    # The supervisor's finish re-closes after its own build: not a new delivery.
+    d, target = solo("pair-supervisor")
+    change_code(d)
+    commit_all(d)
+    r = run(d, "finish", "fila", "A", "--status", "done", "--supervisor",
+            "--evidence", "commit abc", "--repo", ".")
+    check("--supervisor não exige o veredito do pair-reviewer",
+          r.returncode == 0 and "pair-reviewer" not in r.stderr
+          and "docs/pair-review" not in r.stderr, r.stderr)
+
+    # A reservation without base_commit cannot tell whether code changed. A git
+    # tag named `None` makes the guard observable: without the early return the
+    # diff `None..HEAD` would resolve to the init commit and see the code change.
+    d, target = solo("pair-sem-base")
+    text = target.read_text(encoding="utf-8")
+    kept = [ln for ln in text.splitlines(keepends=True)
+            if "base_commit" not in ln]
+    check("fixture: a linha base_commit existia e foi removida",
+          len(kept) == len(text.splitlines(keepends=True)) - 1)
+    target.write_text("".join(kept), encoding="utf-8")
+    check("fixture: claimed_by sem base_commit",
+          "base_commit" not in (by_id(plan_of(target))["A"].get("claimed_by")
+                                or {}))
+    subprocess.run(["git", "-C", str(d), "tag", "None", "HEAD~1"], check=True)
+    change_code(d)
+    commit_all(d)
+    r = done(d)
+    check("reserva sem base_commit: done sem veredito mesmo com código mudado",
+          r.returncode == 0 and "pair-reviewer" not in r.stderr, r.stderr)
+
+    # An id that climbs out of docs/pair-review/ must not borrow another file's OK.
+    d = git_repo(base, "pair-evil")
+    target = write_queue(d, [item("../evil")])
+    (d / ".claude" / "topology").write_text("build-solo\n", encoding="utf-8")
+    commit_all(d)
+    r = run(d, "start", "fila", "../evil", "--repo", ".")
+    check("fixture: a fila aceita o id ../evil", r.returncode == 0, r.stderr)
+    commit_all(d)
+    change_code(d)
+    (d / "docs" / "pair-review").mkdir(parents=True, exist_ok=True)
+    (d / "docs" / "pair-review" / ".keep").write_text("", encoding="utf-8")
+    (d / "docs" / "evil.yaml").write_text("verdict: OK\n", encoding="utf-8")
+    commit_all(d)
+    r = run(d, "finish", "fila", "../evil", "--status", "done",
+            "--evidence", "commit abc", "--repo", ".")
+    check("id com ..: done RECUSADO mesmo com OK em docs/evil.yaml",
+          r.returncode == 2 and "separador de caminho" in r.stderr
+          and "Traceback" not in r.stderr, r.stdout + r.stderr)
+
+    d, target = solo("pair-hex", "build-hex")
+    change_code(d)
+    commit_all(d)
+    r = done(d)
+    check("build-hex não exige pair-reviewer (só o arquivo do validation-lead)",
+          r.returncode == 2 and "pair-reviewer" not in r.stderr
+          and "validation-lead" in r.stderr, r.stderr)
+
+
 def test_topologies_with_validation_match_the_agents(base):
     """The cepa-queue list is a copy of what is on disk; without this
     check, a new topology with a validation-lead would close without it."""
@@ -1084,6 +1253,7 @@ def main():
                    test_finish_requires_evidence,
                    test_finish_opens_debt_but_never_closes,
                    test_finish_done_requires_the_validation_lead_verdict,
+                   test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo,
                    test_topologies_with_validation_match_the_agents,
                    test_marking_preserves_header_and_extra_fields,
                    test_on_the_night_branch,

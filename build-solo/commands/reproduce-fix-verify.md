@@ -49,6 +49,11 @@ Delegate to `pair-reviewer`, passing both reports. Same loop as
 `/build-solo:plan-build-validate`: one round back on `NEEDS-FIX`, then
 `BLOCKED`.
 
+Pass the item id (queue item id or card key) too, so `pair-reviewer` writes
+`docs/pair-review/<id>.yaml`; commit that file with the change.
+`cepa-queue finish --status done` refuses a build-solo item that changed
+code without it (verdict `OK` or `OK-WITH-NOTES`).
+
 ### 4. Verify
 
 Run the project's full test suite yourself, in the foreground, and read the
