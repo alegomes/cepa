@@ -4547,6 +4547,26 @@ items:
   sem_epic: true
   block: A
   head_commit: cda226ea3c9b427bf60f8be1456dae70a618ff8d
+- id: dispensa-escrita-pelo-agente
+  title: An agent can write a waiver file itself with the author filled in, and
+    the proof hook accepts it
+  why: 'ainda não priorizado: entrou no fim da fila'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
+- id: build-solo-exige-pair-reviewer
+  title: In a build-solo repo, an item that changes code cannot close done without
+    a pair-reviewer verdict
+  why: 'ainda não priorizado: entrou no fim da fila'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
