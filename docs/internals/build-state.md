@@ -46,7 +46,21 @@ state, since the fix is unproven until a new verify lands.
 ### FAILURE
 
 Same shape as SUCCESS, with `status: FAILURE`. `tail` will include the
-failure surface.
+failure surface. Two more fields, classified over the WHOLE output (not
+the tail) by `common/hooks/_failkind.py`:
+
+| Field | Meaning |
+|---|---|
+| `failure_kind` | `test` (a test ran and failed) or `compile` (compilation or test collection failed). Absent when the output says neither, and for a build Claude Code stopped. Maven is decided by the plugin named in its `Failed to execute goal` line |
+| `failing_tests` | Simple names of the failing test classes (Maven) or files (pytest), only when `failure_kind` is `test` |
+
+`gate-advance` reads `failure_kind` to let the test-first red commit
+through (a local commit of test files only on a `test` failure) and to
+name the real cause when it refuses. Maven with `-am` ends with a
+13-line help block that hid the surefire summary from the 12-line
+`tail`, and the gate used to call that a compilation error
+(fb-20261218-1). A state written before the field existed falls back
+to the markers in `tail`.
 
 ### EMPTY
 

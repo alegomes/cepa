@@ -138,6 +138,7 @@ import _wtlib as L  # noqa: E402
 import _cepaenv as E  # noqa: E402
 import _shellscan as S  # noqa: E402
 import _mvnscan as M  # noqa: E402
+import _failkind as F  # noqa: E402
 
 
 # Shared markers for the JS/Node toolchain (npm/yarn/pnpm). CC's Bash
@@ -927,6 +928,16 @@ def record(command, kind, status, text, tests_run, empty_reason,
         if status == "EMPTY":
             print(f"[capture-build-result] EMPTY, not green: {empty_reason}", file=sys.stderr)
     new_state.update(extra or {})
+    if status == "FAILURE" and not new_state.get("stopped_by"):
+        # Over the WHOLE output, not the tail: Maven -am's help block hides the
+        # surefire summary from a 12-line window (fb-20261218-1). gate-advance
+        # reads this to tell the test-first red commit from a broken build.
+        failure_kind = F.classify(text)
+        if failure_kind:
+            new_state["failure_kind"] = failure_kind
+        names = F.failing_tests(text) if failure_kind == "test" else []
+        if names:
+            new_state["failing_tests"] = names
 
     try:
         state_path.parent.mkdir(parents=True, exist_ok=True)
