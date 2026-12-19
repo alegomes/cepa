@@ -1,0 +1,54 @@
+schema_version: 2
+card: build-solo-exige-pair-reviewer
+verdict: unproven
+reviewed_at: 2026-12-19T18:40:00-03:00
+base_commit: fda6b042
+head_commit: 65263561
+issue_type: Bug
+scope:
+  base_commit_resolved: true
+  changed_classes:
+    - { class: "common/bin/cepa-queue (cmd_start grava claimed_by.base_commit; missing_pair_review; TOPOLOGIES_WITH_PAIR_REVIEW; chamada em cmd_finish)", module: common, external_observable: true, substituted_by_double: null }
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+      results:
+        - "repo Python/shell, sem PIT/mvn; prova por quebra manual em worktree descartavel (git worktree add --detach /tmp/proof-bspr 65263561), cada comando sob cepa-isolate"
+    perturbation:
+      status: survived
+      results:
+        - "baseline @65263561: tests/run-all.sh --quick test_common_drain_plan -> 'ok tests/test_common_drain_plan.py', 'arquivos rodados: 25 de 25', tudo verde (o teste dirige o CLI cepa-queue como subprocesso, sem double)"
+        - "cmd_start sem gravar base_commit (if False and rc_head == 0): RED, 'start grava o base_commit' e 4 outros checks falham"
+        - "TOPOLOGIES_WITH_PAIR_REVIEW = () (build-solo fora da lista): RED, 3 checks de build-solo falham"
+        - "filtro de topologia removido (if topology not in ... -> if False): SOBREVIVEU, tudo verde. O caso build-hex do teste e recusado antes, pelo missing_validation (cepa-queue:4724), que roda antes da chamada nova (4752); a mensagem do pair-reviewer nunca chega a ser avaliada. Nenhuma topologia fora de build-solo/build-hex/build-team e testada"
+        - "excecao docs/ removida: RED (done recusado com docs/x.md como codigo)"
+        - "excecao .claude/queues/ removida: RED (done recusado com queue.yaml como codigo)"
+        - "excecao *.md de topo removida (and True): RED (BACKLOG.md contado como codigo)"
+        - "arquivo ausente deixa passar (except OSError: return None): RED, 3 checks"
+        - "veredito qualquer nao-nulo aceito (NEEDS-FIX passa): RED"
+        - "so OK aceito (OK-WITH-NOTES recusado): RED"
+        - "condicao do veredito invertida (not in): RED"
+        - "chamada em cmd_finish desligada (if False): RED, 3 checks"
+        - "ramo --supervisor: 'if status == \"done\" and not supervisor' trocado por 'if status == \"done\"' (supervisor tambem passa pelo gate): SOBREVIVEU, tudo verde. Nenhum caso de teste usa --supervisor no pair-reviewer (grep 'supervisor' em tests/test_common_drain_plan.py so acha outros testes)"
+        - "'if not base_commit: return None' desligado (reserva antiga sem base_commit): SOBREVIVEU, tudo verde. O ramo cai em 'git diff None..HEAD', rc != 0, e retorna None por outro caminho, entao o teste nao o distingue; alem disso nenhum caso exercita start-ausente/reserva antiga"
+        - "cada perturbacao restaurada com git checkout 65263561 -- common/bin/cepa-queue; worktree removido ao fim"
+        - "nota: uma checagem exploratoria rodou 'python3 tests/test_common_drain_plan.py' avulso (sob cepa-isolate) para depurar o caso build-hex, fora do runner; nao e usada como evidencia de verde"
+  l2_coverage:
+    status: assumed
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-queue:4079 (filtro de topologia: ramo 'topologia sem pair-review -> None' so exercitado indiretamente)"
+      - "common/bin/cepa-queue:4752 (ramo 'not supervisor' do cmd_finish)"
+      - "common/bin/cepa-queue:4071 (reserva sem base_commit)"
+    run: "sem ferramenta de cobertura; as tres linhas acima foram quebradas e nenhum teste ficou RED (L3). Sem waiver assinado em .claude/waivers/"
+  l4_adversarial_input:
+    status: skipped
+    reason: ""
+    findings: []
+    run: "nao rodei entrada adversarial sobre o arquivo docs/pair-review/<id>.yaml (YAML malformado, 'verdict:' repetido, caixa); VERDICT_RE e reaproveitada do validation-lead. Nao decide o veredito, que ja e unproven"
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "nao executado: o veredito ja e unproven pelos ramos sobreviventes; o teste novo nao existe no base, o gate tambem nao (fda6b042), logo seria vermelho trivialmente"
+routing_reason: "O nucleo e real e bem provado: base_commit, build-solo, excecoes docs/.claude-queues/*.md de topo, arquivo ausente, OK/OK-WITH-NOTES vs NEEDS-FIX e a chamada em cmd_finish ficaram RED quando quebrados. Mas tres ramos que o help e o docstring prometem sobreviveram verdes: outras topologias nao exigem pair-reviewer (mascarado pelo gate do validation-lead), --supervisor pula o gate, e reserva sem base_commit nao exige nada. UNPROVEN: faltam testes para esses tres."

@@ -1053,6 +1053,45 @@ def test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo(base):
     check("só docs/ e *.md de topo mudaram: done sem veredito",
           r.returncode == 0, r.stderr)
 
+    # A topology with neither pair-reviewer nor validation-lead: the topology
+    # filter alone must let a code change close without any verdict.
+    d, target = solo("pair-outra", "investigate")
+    change_code(d)
+    commit_all(d)
+    r = done(d)
+    check("topologia sem pair-reviewer nem validation-lead: done sem veredito",
+          r.returncode == 0, r.stderr)
+
+    # The supervisor's finish re-closes after its own build: not a new delivery.
+    d, target = solo("pair-supervisor")
+    change_code(d)
+    commit_all(d)
+    r = run(d, "finish", "fila", "A", "--status", "done", "--supervisor",
+            "--evidence", "commit abc", "--repo", ".")
+    check("--supervisor não exige o veredito do pair-reviewer",
+          r.returncode == 0 and "pair-reviewer" not in r.stderr
+          and "docs/pair-review" not in r.stderr, r.stderr)
+
+    # A reservation without base_commit cannot tell whether code changed. A git
+    # tag named `None` makes the guard observable: without the early return the
+    # diff `None..HEAD` would resolve to the init commit and see the code change.
+    d, target = solo("pair-sem-base")
+    text = target.read_text(encoding="utf-8")
+    kept = [ln for ln in text.splitlines(keepends=True)
+            if "base_commit" not in ln]
+    check("fixture: a linha base_commit existia e foi removida",
+          len(kept) == len(text.splitlines(keepends=True)) - 1)
+    target.write_text("".join(kept), encoding="utf-8")
+    check("fixture: claimed_by sem base_commit",
+          "base_commit" not in (by_id(plan_of(target))["A"].get("claimed_by")
+                                or {}))
+    subprocess.run(["git", "-C", str(d), "tag", "None", "HEAD~1"], check=True)
+    change_code(d)
+    commit_all(d)
+    r = done(d)
+    check("reserva sem base_commit: done sem veredito mesmo com código mudado",
+          r.returncode == 0 and "pair-reviewer" not in r.stderr, r.stderr)
+
     d, target = solo("pair-hex", "build-hex")
     change_code(d)
     commit_all(d)
