@@ -1,0 +1,47 @@
+key: herdr-needs-you-instavel
+status: incomplete
+diff_range: 96803518..021d8270
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      Um build completo (tests/run-all.sh) que roda tests/test_herdr_needs_you.py
+      deixa de ficar vermelho de forma intermitente; a causa da instabilidade
+      de 2026-12-18 e identificada com evidencia e removida.
+    test: nenhum reproduz o vermelho original; so o probe do vazamento (test_detached)
+    layer: cli/subprocess (pty + hook real)
+    evidence: assumed
+    run: "causa encontrada = vigia destacado do hook sobrevive ao caso de 1.5 s e escreve no calls.log do caso seguinte (medido pelo implementador: 4 chamadas; apos o fix 0). Vazamento e real e removido (run_case chama reap_watchers). Mas 8 copias em paralelo sob carga passaram ANTES do fix: o vermelho de 2026-12-18 nunca foi reproduzido."
+    gap: >
+      O elo entre este vazamento e o vermelho de 2026-12-18 e inferido, nao
+      demonstrado. Para fechar: reproduzir o vermelho sem o fix (ex.: rodar
+      dois casos seguidos com fail_then_done:3 e vigia vivo, mostrando o caso
+      seguinte falhando por contagem) ou rodar o arquivo N vezes no build
+      completo e registrar N verdes; ou o humano aceitar a causa como
+      suficiente (decisao dele, nao minha).
+  - id: AC2
+    altitude: cli
+    surface: >
+      Uma checagem no proprio arquivo demonstra o conserto (vermelha sem ele,
+      verde com ele): test_detached, checagens "no watcher of the case is alive
+      after run_case returns" e "none calls herdr-core after the case".
+    test: tests/test_herdr_needs_you.py::test_detached
+    layer: cli/subprocess (pty real, ps real)
+    evidence: verified
+    run: "env -u CEPA_RUN -u CLAUDECODE python3 /tmp/herdr-probe/red.py tests/test_herdr_needs_you.py off -> FAIL x2 (watcher pids vivos [46886 x6]; calls.log com 'get t99 --json'); ... on -> ok x4, 'failures: []'. tests/run-all.sh --quick test_herdr_needs_you -> 'tudo verde'."
+  - id: AC3
+    altitude: cli
+    surface: >
+      Um vermelho futuro do arquivo e nomeado no resumo do runner: a linha final
+      de falha comeca com FAIL (o runner filtra por ^FAIL|failure|Error|Traceback)
+      e stdout e line-buffered.
+    test: nenhum teste do runner com um arquivo vermelho; verificado so por leitura do grep em tests/run-all.sh:429 e por passar as duas linhas pelo mesmo grep
+    layer: cli (filtro do runner)
+    evidence: verified
+    run: "printf 'FAIL  2 check(s) failed' | grep -E '^FAIL|failure|Error|Traceback' -> casa; a linha antiga '2 FAILED: [1]' -> rc=1 (nao casa). Explica por que o vermelho de 12-18 nao tinha linha FAIL."
+    gap: >
+      Nao ha teste que rode run-all.sh contra um arquivo deliberadamente
+      vermelho e confira que o resumo o nomeia; a prova e o grep isolado.
+      Se o vermelho de 12-18 foi morte por TIMEOUT/sinal e nao falha de check,
+      a mudanca nao o cobre. Teste que fecharia: fixture que sai 1 imprimindo
+      a linha FAIL, passada por run-all.sh, assertando que aparece em FALHA.
