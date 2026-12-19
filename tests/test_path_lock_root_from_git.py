@@ -148,6 +148,22 @@ def check_subfolder_cwd(a):
             topo, agent, f"cat > {lane} <<'EOF'\nx\nEOF", a), 0)
 
 
+def check_monorepo_subproject():
+    """A project in a subfolder of the git repo, declared by its own marker:
+    from a folder below it, the root is the subproject, not the git toplevel
+    (the layout test_worker_consent_channel.py pins for build-hex.yaml)."""
+    m = make_repo("plr-mono-")
+    svc = m / "svc"
+    (svc / ".claude").mkdir(parents=True)
+    (svc / ".claude" / "topology").write_text("build-hex\n", encoding="utf-8")
+    (svc / "docs").mkdir()
+    expect("[build-hex    ] monorepo: pasta abaixo do subprojeto, pista do subprojeto",
+           bash("build-hex", "proof-reviewer",
+                "cat > proof/X.yaml <<'EOF'\nx\nEOF", svc / "docs"), 0)
+    expect("[build-hex    ] monorepo: Write na pista do subprojeto",
+           write("build-hex", "proof-reviewer", svc / "docs" / "proof" / "X.yaml",
+                 svc / "docs"), 0)
+
 def check_non_git_cwd():
     """Outside git the root is the cwd, as before (nothing to ask git)."""
     plain = Path(tempfile.mkdtemp(prefix="plr-plain-")).resolve()
@@ -191,6 +207,7 @@ def check_proof_copy(a):
 def main():
     a = make_repo("plr-repo-")
     check_subfolder_cwd(a)
+    check_monorepo_subproject()
     check_non_git_cwd()
     check_proof_copy(a)
     if FAILURES:

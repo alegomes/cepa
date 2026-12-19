@@ -111,6 +111,44 @@ def path_matches(file_path: str, globs: list[str], project_root: Path) -> bool:
     return False
 
 
+# Files that declare "a project starts here": the topology config and the
+# file `cepa install` writes. A monorepo may hold the project in a subfolder of
+# the git repository, with its own build-hex.yaml (test_worker_consent_channel).
+PROJECT_MARKERS = ("build-hex.yaml", ".claude/topology")
+
+
+def project_root_from(cwd) -> Path:
+    """The project root for a payload `cwd`.
+
+    Claude Code keeps the shell's directory between Bash calls, so after a
+    `cd` into a subfolder the payload `cwd` IS that subfolder. Taken as the
+    root, it made every lane relative to the subfolder (`docs/proof/X` written
+    from `docs/` became `proof/X`, outside the lane) and left everything above
+    it unjudged (fb-20261123-2).
+
+    The root is the nearest directory, from the cwd up to the git toplevel,
+    that holds a PROJECT_MARKERS file; with none, the git toplevel. Outside
+    git, or on any git error, the cwd itself, as before.
+    """
+    d = Path(cwd).resolve()
+    top = d if (d / ".git").exists() else None
+    if top is None:
+        try:
+            import subprocess
+            out = subprocess.run(["git", "-C", str(d), "rev-parse", "--show-toplevel"],
+                                 capture_output=True, text=True, timeout=5)
+            if out.returncode == 0 and out.stdout.strip():
+                top = Path(out.stdout.strip()).resolve()
+        except Exception:
+            top = None
+    if top is None or (top != d and top not in d.parents):
+        return d
+    for c in [d, *d.parents]:
+        if any((c / m).exists() for m in PROJECT_MARKERS) or c == top:
+            return c
+    return top
+
+
 def main():
     raw = sys.stdin.read()
     try:
@@ -146,7 +184,7 @@ def main():
     # already applies; without it, relative_to() raises ValueError and the write
     # is falsely BLOCKED.) The enforcement-guard hook still blocks subagent writes
     # to plugins/hooks/settings regardless of location.
-    project_root = Path(payload.get("cwd") or os.getcwd()).resolve()
+    project_root = project_root_from(payload.get("cwd") or os.getcwd())
     try:
         Path(file_path).resolve().relative_to(project_root)
     except ValueError:

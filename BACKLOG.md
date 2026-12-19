@@ -5509,6 +5509,13 @@ Caso novo, depois do conserto de 2026-11-21: a trava tira a raiz do `cwd` da ses
 Outra forma do mesmo erro de raiz: 18 recusas ao `proof-reviewer` numa run só, em comandos que rodavam na cópia descartável dele em `/tmp`. O conserto de 2026-11-21 deixou de fora, de propósito, o `cd` para uma worktree do mesmo repo. Teste que falta: `cd /tmp/proof-X` seguido de `git checkout -- .` ou `sed -i` passa quando a cópia é uma worktree descartável, e continua barrado na raiz.
 
 > bash-path-lock refused the proof-reviewer 18 times in run blocos-de-fila/2026-12-10-1944: after 'cd /tmp/proof-...' the hook still treats 'git checkout -- .' and sed -i as writes inside the project root. Related to fb-20261123-2 (root taken from the session cwd).
+
+### O que foi feito nos dois episódios (2026-12-19, run `until/2026-12-19-1335`)
+
+Os dois foram reproduzidos em `tests/test_path_lock_root_from_git.py` (27 casos vermelhos antes do conserto), inclusive um buraco que o episódio não citava: com o shell em `docs/`, uma escrita em `../src/...` ficava "fora da raiz" e passava sem julgamento, nas duas travas.
+
+- **Raiz (fb-20261123-2):** as seis cópias do `path-lock.py` ganharam `project_root_from`. A raiz é a pasta mais próxima, subindo do `cwd` até o topo do git, que tem `build-hex.yaml` ou `.claude/topology`; sem nenhuma, o topo do git; fora de git, o próprio `cwd`, como antes. O marcador existe porque um monorepo pode ter o projeto numa subpasta do git com o próprio `build-hex.yaml` (`test_worker_consent_channel.py`, casos i1/i2). A trava do Bash usa a mesma função e passa a ler a linha a partir do diretório real do shell.
+- **Cópia de prova (fb-20261211-1):** para o `proof-reviewer`, e só para ele, um `cd` no primeiro trecho para uma worktree registrada deste repo, fora da raiz, conta como certo, como o `cd` para outro repo. Os outros agentes seguem conservadores (a worktree aberta por eles é o desvio que o `no-worktree-in-run` barra), e linha que cita a raiz continua julgada.
 >
 > `fb-20261211-1`, 2026-12-11 · cepa · main · construction
 
