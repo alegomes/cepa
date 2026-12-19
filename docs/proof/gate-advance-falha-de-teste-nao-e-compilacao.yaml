@@ -1,0 +1,58 @@
+schema_version: 2
+card: gate-advance-falha-de-teste-nao-e-compilacao
+verdict: unproven
+reviewed_at: 2026-12-19T15:28:00-03:00
+base_commit: cf5a4442
+head_commit: 343ad8a5
+issue_type: Bug
+scope:
+  changed_classes:
+    - { class: "common/hooks/_failkind.py (classify: Maven decided by the plugin of 'Failed to execute goal'; failing_tests extraction)", module: hooks, external_observable: true, substituted_by_double: null }
+    - { class: "common/hooks/capture-build-result.py (record: writes failure_kind / failing_tests on FAILURE)", module: hooks, external_observable: true, substituted_by_double: null }
+    - { class: "common/hooks/gate-advance.py (failure_kind trusts the field; 'could not tell' branch; compile note; failing-tests note)", module: hooks, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: >
+    Python repo, no Quarkus/PIT. Surface = the two hooks run as subprocesses by
+    tests/test_gate_advance_failure_kind.py (JSON on stdin -> exit code, stderr,
+    .claude/last-build.json). No double replaces a changed hook. Perturbations in
+    a throwaway worktree (/tmp/proof-gafk, removed), under cepa-isolate, restored
+    with git checkout HEAD -- common/hooks between runs. Only the quick runner
+    with the named test files ran (never the full suite).
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    perturbation:
+      status: survived
+      results:
+        - "GREEN at 343ad8a5: `tests/run-all.sh --quick test_gate_advance test_capture_build` -> 35 of 35 files, 'tudo verde'."
+        - "RED P1 (maven-compiler-plugin branch -> if False): 4 failures (d: failure_kind compile, exit 2, mentions compilation; g)."
+        - "RED P2 (maven 'if goals' test branch -> if False): 7 failures (a, b, c, e, g)."
+        - "RED P5 (failure_kind write removed in capture-build-result): 7 failures (a, b, c, d, e, g)."
+        - "RED P6 (failing_tests write removed): 1 failure (a: failing_tests names the class)."
+        - "RED P7 (gate stops trusting the recorded failure_kind): 3 failures (b, c)."
+        - "RED P8 ('could not tell' branch -> elif False): 1 failure (f: says it could not tell)."
+        - "RED P11 (capture FAILURE guard -> if False, nothing recorded): 8 failures."
+        - "RED P12 (legacy tail fallback F.classify(text, window=text) -> None): test_gate_advance_red_test_commit.py red, 12 failures (a, b, f, g, i, m, o, p, r, s...)."
+        - "RED P3+P4 together (both failing_tests regexes for Maven broken): 1 failure (a: failing_tests names the class)."
+        - "SURVIVED P3 alone (_MVN_FAILED_CLASS regex broken): tudo verde. Redundant with _MVN_RESULTS_LINE on the fixture, which carries both forms."
+        - "SURVIVED P4 alone (_MVN_RESULTS_LINE regex broken): tudo verde. Same redundancy as P3."
+        - "SURVIVED P9 (_failing_tests_note returns ''): tudo verde. Check c 'nomeia TransicoesAuditadasDoLoteTest' is satisfied by the command text echoed in the refusal (-Dtest=TransicoesAuditadasDoLoteTest) and 'failing test' by the fixed wording; the names from failing_tests are never asserted in stderr."
+        - "SURVIVED P10 (compile note branch 'kind_ == compile' -> never): tudo verde. A compile baseline falls to the 'could not tell' text, which also contains 'compilation', so check d 'menciona compilation' cannot tell the two apart."
+  l2_coverage:
+    status: assumed
+    technique: perturbation
+    uncovered_lines:
+      - "common/hooks/gate-advance.py:_failing_tests_note (the names list in the refusal)"
+      - "common/hooks/gate-advance.py: 'is a compilation/collection error' note for failure_kind == compile"
+      - "common/hooks/_failkind.py: _MVN_FAILED_CLASS and _MVN_RESULTS_LINE individually (only their union is guarded)"
+    waivers: []
+    run: "P9, P10, P3 and P4 each turned nothing red in tests/run-all.sh --quick test_gate_advance_failure_kind (see L3)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "The diff only reads a build log and last-build.json that the harness itself recorded; it opens no input surface from outside and touches no api-rest module."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "hooks from cf5a4442 (_failkind.py absent) + new test: `tests/run-all.sh --quick test_gate_advance_failure_kind` -> FALHA, 8 failing checks (a failure_kind==test, a failing_tests, b exit 0, b ALLOWED WITH WARNING, c, d failure_kind==compile, e, f); with 343ad8a5 hooks -> tudo verde."
+routing_reason: "UNPROVEN: the fix itself is load-bearing (regression red at base; the classification, the field write, the gate trusting the field and the 'could not tell' branch each turn the new test red). But two user-visible messages in the refusal are not guarded: the list of failing classes (P9) and the compilation note for a real compile error (P10) can be removed with the suite staying green; the new test passes them only by coincidence of echoed text. Close with asserts that discriminate."
