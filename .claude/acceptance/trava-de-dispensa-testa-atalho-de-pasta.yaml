@@ -1,0 +1,34 @@
+schema_version: 1
+card: trava-de-dispensa-testa-atalho-de-pasta
+status: complete
+audited_at: 2026-12-19T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "Waiver write lock: test that a write through a folder link is refused (a case that proves the lock refuses a write through a link pointing at the waivers folder)."
+    altitude: cli
+    surface: "processo do hook common/hooks/waiver-write-guard.py: payload JSON no stdin, exit 2 = negado; escrita por file tools (Write/Edit/MultiEdit/NotebookEdit) e por Bash através de um link de pasta atalho -> .claude/waivers (e atalho2 -> .claude)"
+    demonstrated_by:
+      test: "tests/test_waiver_write_guard.py::test_symlink_to_waivers (16 casos de file tool + 11 comandos Bash negados; negativos: link para outra pasta e leituras passam)"
+      layer: "subprocess do hook real (sys.executable HOOK) com link simbólico real em diretório temporário"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_waiver_write_guard
+          ok    tests/test_waiver_write_guard.py  (4s)
+          tudo verde
+    verdict: complete
+    gap: null
+    note: "O runner imprime só ok por arquivo, sem contagem por caso; N>0 vem da fonte (check() por caso, script sai não-zero em falha). A afirmação de que 9 casos Bash estavam vermelhos antes da correção vem do commit/pair-review, não reproduzi. A mudança do hook (remoção do fast path) é parte do commit e é coberta pelos casos Bash de link. Limite já documentado: interpretador inline por link não é visto (sem teste, fora do critério)."
+  - id: AC2
+    text: "Implícito na mudança: o novo caminho de varredura Bash em todo comando não pode quebrar comando comum (erro interno falha aberto) nem engolir um deny."
+    altitude: cli
+    surface: "processo do hook, Bash com varredura forçada a levantar exceção; exit code e stderr"
+    demonstrated_by:
+      test: "tests/test_waiver_write_guard.py::test_scan_error_fails_open"
+      layer: "subprocess python que carrega o hook e quebra edited_paths / inline_forges, depois roda main()"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_waiver_write_guard
+          ok    tests/test_waiver_write_guard.py  (4s)
+          tudo verde
+    verdict: complete
+    gap: null
