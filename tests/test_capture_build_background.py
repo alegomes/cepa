@@ -496,7 +496,9 @@ def main():
         s = Session(base, "redirect-gate")
         s.write_baseline({"status": "STALE", "since": iso(-3600), "after_edit_to": "src/A.java"})
         log = s.root / "gate.log"
-        s.raises(f"./mvnw -B verify > {log} 2>&1; echo done", "bredir03")
+        # With -Dtest the unfixed harvest records EMPTY ("done" shows no test count)
+        # and gate-advance refuses: this check fails without the fix.
+        s.raises(f"./mvnw -B -Dtest='ATest' verify > {log} 2>&1; echo done", "bredir03")
         log.write_text(MVN_OK + "\n")
         s.finishes("bredir03", "done", 0)
         res = s.commit()
