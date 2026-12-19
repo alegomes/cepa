@@ -1,0 +1,53 @@
+schema_version: 1
+card: verify-em-repos-irmaos
+status: complete
+audited_at: 2026-12-19T00:00:00-03:00
+base: c3e57f47
+head: a5db67ce
+criteria:
+  - id: AC1
+    text: "fila com codigo so num repo irmao comeca com o build desse repo no run_start (campo verify) e o build roda apos cada item done"
+    altitude: cli
+    surface: "cepa-run (subprocess) + registro .jsonl run_start"
+    demonstrated_by:
+      test: "tests/test_cepa_run_sibling_repos.py::test_declared_sibling_build_is_found_and_runs, test_declared_sibling_with_explicit_verify"
+      layer: "subprocess do cepa-run real em repo git descartavel com irmao git real; le run_start do ledger e a marca que o build do irmao deixou"
+      evidence: verified
+      run: "tests/run-all.sh --quick test_cepa_run_sibling_repos -> 'ok tests/test_cepa_run_sibling_repos.py (11s)', arquivos rodados 25 de 25, tudo verde. O arquivo tem 6 funcoes test_ e 11 check(); main() as roda todas e sai 1 se alguma falhar."
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "sem build achavel para irmao, o run recusa (exit 2, sem run_start) e diz na tela qual build falta declarar"
+    altitude: cli
+    surface: "exit code e stderr do cepa-run; ausencia de run_start"
+    demonstrated_by:
+      test: "test_undeclared_sibling_refuses_and_names_the_missing_build, test_declared_sibling_without_known_build_refuses_naming_it, test_a_name_that_is_not_a_sibling_repo_does_not_refuse (contraprova)"
+      layer: "subprocess"
+      evidence: verified
+      run: "mesma execucao do AC1 (ok, 11s, tudo verde)"
+    verdict: complete
+    note: "A deteccao do irmao nao declarado e por nome do diretorio como palavra inteira no texto da fila; um irmao citado por outra grafia nao dispara a recusa. Heuristica, nao lacuna do criterio."
+    gap: null
+  - id: AC3
+    text: "--verify e --no-verify continuam mandando"
+    altitude: cli
+    surface: "flags do cepa-run e run_start.verify"
+    demonstrated_by:
+      test: "test_no_verify_and_verify_still_decide"
+      layer: "subprocess"
+      evidence: verified
+      run: "mesma execucao do AC1 (ok, 11s, tudo verde)"
+    verdict: complete
+    note: "O override sobre irmao declarado em code-repos.yaml nao tem teste proprio; o codigo so consulta os irmaos quando verify e None com origem .claude/no-build, entao a flag vence por construcao."
+    gap: null
+  - id: AC4
+    text: "parte (2): leitura do registro, causa gravada na linha de status do BACKLOG, sem mudanca de codigo"
+    altitude: domain
+    surface: "BACKLOG.md (linha Status) vs registro do run wego-documentos/2026-12-17-0942.jsonl e cepa-queue answer_creates"
+    demonstrated_by:
+      test: "leitura: o .jsonl real (evento retomada_pelo_dono: 'CS-2 -> pending ... rota humana fechada', nenhum item criado) e common/bin/cepa-queue answer_creates (so o sim de rota aberta em item done cria item; sim em pending/blocked devolve o item a fila)"
+      layer: "investigacao somente leitura"
+      evidence: verified
+      run: "grep no .jsonl em /Users/alegomes/coding/wego/wego-product/.claude/queues/wego-documentos/until/2026-12-17-0942.jsonl; sed em cepa-queue:4994-5004; git diff de BACKLOG.md mostra a causa na linha Status"
+    verdict: complete
+    gap: null
