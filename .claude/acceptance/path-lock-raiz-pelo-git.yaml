@@ -1,0 +1,32 @@
+key: path-lock-raiz-pelo-git
+status: complete
+diff_range: b08b3bf2..HEAD
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      path-lock.py (Write/Edit) e bash-path-lock.py (Bash) das seis topologias,
+      como subprocesso com payload JSON no stdin e código de saída, com o cwd
+      em <raiz>/docs.
+    test: tests/test_path_lock_root_from_git.py::check_subfolder_cwd (6 topologias x Write/Bash dentro da pista = 0, fora da pista acima do cwd = 2)
+    layer: cli/subprocess sobre repo git real
+    evidence: verified
+    run: "tests/run-all.sh --quick path_lock_root_from_git -> 'ok tests/test_path_lock_root_from_git.py (2s)', 'tudo verde'; execução direta: 42 checks ok, 'OK'"
+  - id: AC2
+    altitude: cli
+    surface: >
+      bash-path-lock.py do proof-reviewer com `cd <worktree descartável>;` ou
+      newline seguido de git checkout -- . / sed -i.
+    test: tests/test_path_lock_root_from_git.py::check_proof_copy (worktree real via git worktree add; libera 3 casos, nega 5 incluindo sem cd, citando a raiz, /tmp, cd não primeiro; qa-engineer segue conservador)
+    layer: cli/subprocess sobre git worktree real
+    evidence: verified
+    run: "tests/run-all.sh --quick path_lock_root_from_git -> 'ok tests/test_path_lock_root_from_git.py (2s)', 'tudo verde'"
+  - id: AC3
+    altitude: cli
+    surface: >
+      Monorepo com subprojeto próprio continua sendo a raiz; fora de git a raiz
+      é o cwd; outros agentes conservadores em worktree do mesmo repo.
+    test: tests/test_path_lock_root_from_git.py (check_monorepo_subproject, check_non_git_cwd, qa-engineer), tests/test_worker_consent_channel.py i1/i2, tests/test_bash_path_lock_other_repo.py
+    layer: cli/subprocess
+    evidence: verified
+    run: "tests/run-all.sh --quick worker_consent_channel -> 'ok tests/test_worker_consent_channel.py (1s)' (i1, i2 ok), tests/run-all.sh --quick bash_path_lock_other_repo -> 'ok tests/test_bash_path_lock_other_repo.py (14s)'; ambos 'tudo verde'"
