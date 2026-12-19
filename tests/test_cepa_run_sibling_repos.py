@@ -175,6 +175,57 @@ def test_declared_sibling_without_known_build_refuses_naming_it():
               p.stderr[-600:])
 
 
+def test_unnamed_sibling_and_substring_name_do_not_refuse():
+    # A git repo next door that the queue does not cite is not the queue's
+    # code; and `svc-backend-old` does not cite `svc-backend`.
+    with tempfile.TemporaryDirectory() as tmp:
+        _sibling(tmp, "outro-repo")
+        _sibling(tmp, "svc-backend")
+        root = _product_repo(tmp, "svc-backend-old")
+        p = _run(tmp, root, fake_claude(tmp, WORKS))
+        check("repo vizinho não citado (nem por substring) não trava o run",
+              p.returncode == 0 and _starts(root)
+              and _starts(root)[0].get("verify") is None,
+              f"saiu {p.returncode}: {p.stderr[-300:]}")
+
+
+def test_two_declared_siblings_are_both_built():
+    with tempfile.TemporaryDirectory() as tmp:
+        mark = Path(tmp) / "builds"
+        _sibling(tmp, "svc-a", suite_mark=mark)
+        _sibling(tmp, "svc-b", suite_mark=mark)
+        root = _product_repo(tmp, "svc-a")
+        _declare(root, [{"path": "../svc-a"}, {"path": "../svc-b"}])
+        p = _run(tmp, root, fake_claude(tmp, WORKS))
+        built = set(mark.read_text().split()) if mark.exists() else set()
+        check("dois irmãos declarados: os dois builds rodam",
+              p.returncode == 0 and built == {"svc-a", "svc-b"},
+              f"saiu {p.returncode}: {built} {p.stderr[-300:]}")
+    with tempfile.TemporaryDirectory() as tmp:
+        _sibling(tmp, "svc-a")
+        _sibling(tmp, "svc-b")
+        root = _product_repo(tmp, "svc-a")
+        _declare(root, [{"path": "../svc-a", "verify": "true"},
+                        {"path": "../svc-b", "verify": "false"}])
+        p = _run(tmp, root, fake_claude(tmp, WORKS))
+        verdicts = [e for e in ledger_of(root)
+                    if e["evento"] in ("verify", "partida_conferida")]
+        check("...e o vermelho do segundo irmão conta como build vermelho",
+              verdicts and not any(e.get("verde") for e in verdicts),
+              f"saiu {p.returncode}: {verdicts}")
+
+
+def test_declared_path_that_does_not_exist_refuses():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _product_repo(tmp, "svc-backend")
+        _declare(root, [{"path": "../nao-existe", "verify": "true"}])
+        p = _run(tmp, root, fake_claude(tmp, WORKS))
+        check("caminho declarado que não existe: o run não começa",
+              p.returncode == 2 and not _starts(root)
+              and "nao-existe" in p.stderr,
+              f"saiu {p.returncode}: {p.stderr[-300:]}")
+
+
 def main():
     print("cepa-run — build dos repositórios irmãos\n")
     for given_name, fn in sorted(globals().items()):
