@@ -4459,24 +4459,74 @@ items:
   why: 'Origem: feedback fb-20261217-3, 2026-12-17. Alocado no bloco A: o build
     do run levou 13502 s de relógio contra 5088 s contados. (ainda não priorizado:
     entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'commits e4faf5be (keep_awake/on_battery/BATTERY_WARNING + evento energia
+    em common/bin/cepa-run, tests/test_cepa_run_keep_awake.py, docs/cepa-until.md,
+    BACKLOG.md) e c3e57f47 (proof+acceptance). completion-auditor COMPLETE (.claude/acceptance/run-mantem-mac-acordado.yaml);
+    proof-reviewer PROVEN (docs/proof/run-mantem-mac-acordado.yaml, 12 perturbações
+    todas vermelhas, teste vermelho na base). Vizinhos verdes: tests/run-all.sh
+    --quick test_cepa_until test_cepa_until_decide test_cepa_until_launch_measure
+    test_cepa_run_start_point (83 arquivos). Ajuste: evento energia grava acordado
+    bool em vez do pid do caffeinate, porque test_cepa_until compara registros entre
+    runs. Fora: ramos except OSError e timeout do pmset sem teste (fallbacks). Código
+    na branch do run until/2026-12-19-0648.'
   sem_epic: true
   block: A
+  head_commit: c3e57f475ca59ad1d4e4b984afd5551231e28fa6
+  decisions:
+  - texto: o aviso de bateria aparece na tela e o registro do run grava se o Mac
+      estava na bateria (não o texto do aviso); na tomada o Mac também fica acordado,
+      sem aviso
+    commit: e4faf5be56687d097a509a7f6f66a0a6ad5b5ff2
 - id: verify-em-repos-irmaos
   title: 'O run de código em repositórios irmãos grava `verify: null` e ninguém
     roda o build completo'
   why: 'Origem: feedback fb-20261217-4, 2026-12-17. Alocado no bloco A: o run fecha
     itens sem build completo, dois runs seguidos. (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Parte (1) feita em a5db67ce (common/bin/cepa-run: sibling_verify, siblings_named_by_queue,
+    _own_build, CODE_REPOS_FILE; chamada logo após verify_command no main) + testes
+    em dc25692a (tests/test_cepa_run_sibling_repos.py, 9 funções). SEGUI o padrão
+    da leitura prévia da largada: recusar começar e dizer na tela qual build falta
+    declarar. Repo com .claude/no-build sem tests/run-all.sh cuja fila cita um repo
+    git vizinho: sem .claude/queues/<fila>/code-repos.yaml sai 2 nomeando o irmão
+    e o arquivo; declarado, encadeia (cd <irmão> && <build>) como verify e grava
+    no run_start; irmão sem build conhecido ou caminho inexistente também sai 2.
+    --verify/--no-verify continuam decidindo. Parte (2) só leitura: wego-documentos/2026-12-17-0942.jsonl,
+    evento retomada_pelo_dono, o sim à CS-2 (item blocked) só o devolveu a pending;
+    answer_creates só cria item no sim de rota de item done; o limite-de-links entrou
+    à mão depois do run (sem commit no wego-product). Causa no status do BACKLOG.
+    Gates: completion-auditor COMPLETE (.claude/acceptance/verify-em-repos-irmaos.yaml),
+    proof-reviewer UNPROVEN na 1a passada (3 sobreviventes) e PROVEN na 2a (docs/proof/verify-em-repos-irmaos.yaml).
+    Testes: tests/run-all.sh --quick test_cepa_run_sibling_repos test_cepa_until_run_branch
+    e --quick test_cepa_until.py, verdes. Build completo é do supervisor. Docs:
+    docs/cepa-until.md. Código está na branch do run until/2026-12-19-0648.'
   sem_epic: true
   block: A
+  pendencias:
+  - texto: Quando o build de um repositório vizinho fica vermelho, o run tira os
+      commits do item da própria branch, mas não os do vizinho
+    aberta_em: '2026-12-19'
+    resolvida_em: null
+  - texto: Um run com todas as filas de uma vez não lê a declaração dos repositórios
+      vizinhos
+    aberta_em: '2026-12-19'
+    resolvida_em: null
+  - texto: A fila do WeGo Documentos ainda precisa declarar o build dos seus repositórios
+      vizinhos; o próximo run dela vai recusar começar e dizer quais
+    aberta_em: '2026-12-19'
+    resolvida_em: null
+  head_commit: 968035185fe4849e6d4a0dc76ac512cd51022ea5
+  decisions:
+  - texto: Quando a fila cita um repositório vizinho e o repo da fila não tem build,
+      o run se recusa a começar e diz qual build declarar; o build de cada vizinho
+      é declarado num arquivo ao lado da fila
+    commit: a5db67cea04defb5abf2b42f32091dc43681ef4e
 - id: herdr-needs-you-instavel
   title: tests/test_herdr_needs_you.py falha no build completo e passa sozinho
   why: 'Falhou uma vez no build completo de 2026-12-18 (311 s, saída 1, sem linha
@@ -4484,12 +4534,41 @@ items:
     que o run tocasse no arquivo; sozinho, logo depois, deu 557 ok. Suspeita: esperas
     de 3 s em lsof sob carga. Registrado a pedido do dono no fechamento do run.
     (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commit 021d8270 (tests/test_herdr_needs_you.py only): run_case now
+    kills the hook''s detached --watch processes aimed at its pty (reap_watchers)
+    — measured before: watcher alive after a 1.5 s case and 4 calls into the next
+    case''s emptied calls.log in 1 s; after: 0. test_detached gained 2 checks, RED
+    with reap disabled (/tmp/herdr-probe/red.py off), GREEN with it. stdout line-buffered;
+    failure summary now ''FAIL  N check(s) failed'' (old ''N FAILED'' did not match
+    run-all.sh line 429 grep). tests/run-all.sh --quick test_herdr_needs_you green
+    (337 s). NOT reproduced: the 2026-12-18 red (exit 1, no FAIL, no Traceback).
+    8 parallel copies under CPU load all green before the fix; 3 full runs with
+    reap disabled: only the 2 new checks fail, all pre-existing checks pass, so
+    the leak is not shown to be the 12-18 cause. Gates: pair-reviewer APPROVE; completion-auditor
+    INCOMPLETE (.claude/acceptance/herdr-needs-you-instavel.yaml: AC1 cause link
+    assumed, AC3 not exercised through run-all.sh with a red file). proof-reviewer
+    not run: test-only change, no product behavior changed. Code is on the run branch
+    until/2026-12-19-0648. [supervisor] The item''s commits, which did not go through
+    the supervisor''s build (it only runs after `done`), are in `until/2026-12-19-0648-travado-herdr-needs-you-instavel`;
+    the run branch went back to 968035185f.'
   sem_epic: true
   block: A
+  owner_question: 'Fecho o item com o vazamento corrigido, sem ter reproduzido a
+    falha de 18/12? Recomendo sim: a próxima falha já diz o nome da checagem'
+  owner_summary:
+    pedido: descobrir por que um teste do aviso do Herdr falhou uma vez no build
+      completo e passa sozinho
+    pronto: achei e corrigi um vazamento real entre casos do teste, e uma falha
+      futura agora diz o nome da checagem
+    impede: não consegui reproduzir a falha de 18/12, então não dá para afirmar
+      que o vazamento corrigido era a causa dela
+    se_sim: o item fecha com a correção; se o build voltar a falhar nesse teste,
+      abre-se um item novo com o nome da checagem
+    se_nao: o item fica parado até o teste falhar de novo no build e mostrar qual
+      checagem caiu
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
