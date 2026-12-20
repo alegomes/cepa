@@ -16,6 +16,8 @@ Run with `python3 tests/test_cepa_decide_run_asks_delivered_leftovers.py`.
 """
 import contextlib
 import io
+import json
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -23,6 +25,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_cepa_until as base  # noqa: E402
 import test_cepa_until_decide as dec  # noqa: E402
+import test_cepa_until_all as al  # noqa: E402
+import test_cepa_until_clean_tree as ct  # noqa: E402
 
 check = dec.check
 FAILURES = dec.FAILURES
@@ -73,6 +77,107 @@ def test_all_run_names_the_leftover_queue_slash_id():
     ids = sorted(str(ad.get("id")) for ad in report.get("deferred") or [])
     check("an all/<run> run asks `queue/id` of the delivered item",
           ids == ["fila/d1"], str(ids))
+
+
+# --- the real command, in a subprocess, off a terminal -----------------------------
+
+WAIVER_ROUTE = "Aceitar ou recusar a dispensa de teste-cego"
+WAIVER_Q = "Aceito a dispensa de teste-cego?"
+TASK_ROUTE = "crie o papel no cofre"
+OTHER_ROUTE = "valide a mao no outro run"
+NO_ROUTE = "ligue a flag"
+
+
+def _owner_done(ident, route, question, kind):
+    it = base.item(ident, status="done", human_pending=route)
+    it["route_kind"] = kind
+    it["owner_question"] = question
+    return it
+
+
+def _cli_items():
+    waiver = _owner_done("w1", WAIVER_ROUTE, WAIVER_Q, "open-question")
+    task = _owner_done("t1", TASK_ROUTE, "Criei o papel no cofre?", "owner-task")
+    other = _owner_done("o1", OTHER_ROUTE, "Validei a mao?", "owner-task")
+    said_no = _owner_done("n1", NO_ROUTE, "Liguei a flag?", "owner-task")
+    said_no["evidence"] = dec._answered("2026-12-01", "n\u00e3o: Liguei a flag?")
+    return [waiver, task, other, said_no]
+
+
+def _cli_repo(tmp, state_ids, queue="fila"):
+    """A real repo with queue `fila`, a proposed waiver of `w1` and the run state
+    where `cepa run` writes it (`<queue>/until/<run>.estado.json`), committed."""
+    root, _ = al._repo(tmp, {queue: _cli_items()})
+    ct._proposed_waiver(root, queue=queue, item="w1")
+    m = dec.load_module()
+    folder = m.until_dir(root, queue)
+    folder.mkdir(parents=True, exist_ok=True)
+    state = {"run": RUN, "fila": queue, "estado": "concluido",
+             "itens": [{"id": i, "status": "done"} for i in state_ids]}
+    (folder / f"{RUN}.estado.json").write_text(json.dumps(state), encoding="utf-8")
+    al._git(root, "add", "-A", "-f")
+    al._git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "run")
+    return root
+
+
+def _decide(root, target):
+    p = subprocess.run([sys.executable, str(al.CEPA_UNTIL), "decide", target,
+                        "--repo", str(root)], capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL, timeout=120)
+    return p.returncode, p.stdout + p.stderr
+
+
+def test_cli_run_decide_lists_the_waiver_and_the_task_of_the_run_only():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _cli_repo(tmp, ["w1", "t1", "n1"])
+        head = al._git(root, "rev-parse", "HEAD").strip()
+        rc, out = _decide(root, f"fila/{RUN}")
+        same_head = al._git(root, "rev-parse", "HEAD").strip() == head
+    check("cli run decide: exits 0 and commits nothing off a terminal",
+          rc == 0 and same_head, out[-1200:])
+    check("cli run decide: lists the proposed waiver of the delivered item w1",
+          "w1" in out and WAIVER_Q in out, out[-1500:])
+    check("cli run decide: lists the owner task of the delivered item t1",
+          "t1" in out and "Criei o papel no cofre?" in out, out[-1500:])
+    check("cli run decide: leaves out the item of ANOTHER run (o1)",
+          "o1" not in out and "Validei a mao?" not in out, out[-1500:])
+    check("cli run decide: does not ask the route answered no (n1) and says so",
+          "Liguei a flag?" not in out and NO_ROUTE not in out
+          and len([l for l in out.splitlines() if "already answered" in l]) == 1
+          and "1 route(s)" in out, out[-1500:])
+
+
+def test_cli_queue_decide_goes_over_the_whole_queue():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _cli_repo(tmp, ["w1", "t1", "n1"])
+        rc, out = _decide(root, "fila")
+    check("cli queue decide: exits 0", rc == 0, out[-1200:])
+    check("cli queue decide: lists the waiver, the task and the other run's item",
+          WAIVER_Q in out and "Criei o papel no cofre?" in out
+          and "Validei a mao?" in out, out[-1800:])
+
+
+def test_cli_all_run_decide_names_the_leftovers_queue_slash_id():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = al._repo(tmp, {"fila": _cli_items()})
+        ct._proposed_waiver(root, queue="fila", item="w1")
+        m = dec.load_module()
+        folder = m.until_dir(root, "all")
+        folder.mkdir(parents=True, exist_ok=True)
+        state = {"run": RUN, "fila": "all", "estado": "concluido",
+                 "itens": [{"id": f"fila/{i}", "status": "done"}
+                           for i in ("w1", "t1", "n1")]}
+        (folder / f"{RUN}.estado.json").write_text(json.dumps(state),
+                                                   encoding="utf-8")
+        al._git(root, "add", "-A", "-f")
+        al._git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit",
+                "-qm", "run")
+        rc, out = _decide(root, f"all/{RUN}")
+    check("cli all/<run> decide: exits 0", rc == 0, out[-1200:])
+    check("cli all/<run> decide: names the waiver and the task `fila/<id>`",
+          "fila/w1" in out and "fila/t1" in out, out[-1800:])
+    check("cli all/<run> decide: not the other run's item, not the answered no",
+          "fila/o1" not in out and "Liguei a flag?" not in out, out[-1800:])
 
 
 def main():
