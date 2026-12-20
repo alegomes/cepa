@@ -6015,7 +6015,7 @@ Quando o pouso automático não é recomendado, a tela diz o porquê e o que faz
 
 ## As perguntas do painel do `cepa run decide` saem mal escritas
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, pergunta de pré-condição com a reserva fixa "Does this exist now?"; `cepa-queue finish`, validação da pergunta) · **Origem:** feedbacks `fb-20261126-5`, `fb-20261203-1`, `fb-20261205-1`, `fb-20261205-2`, `fb-20261205-3`, `fb-20261205-8`, `fb-20261208-3`
+**Status:** resolvido em 2026-12-20 (tipos 1, 3 e 4 corrigidos em `common/bin/cepa-run`: reserva em pt-BR montada com o texto da pré-condição, a recomendação escrita na pergunta vence a da análise, e os prompts do leitor mandam nomear o sistema; o tipo 2 já é coberto pelo agrupamento por texto igual e por `finish --wait-for`) · **Lar provável:** common (`common/bin/cepa-run`, pergunta de pré-condição com a reserva fixa "Does this exist now?"; `cepa-queue finish`, validação da pergunta) · **Origem:** feedbacks `fb-20261126-5`, `fb-20261203-1`, `fb-20261205-1`, `fb-20261205-2`, `fb-20261205-3`, `fb-20261205-8`, `fb-20261208-3`
 
 ### Problema
 
