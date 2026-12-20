@@ -208,7 +208,7 @@ MUST_REFUSE = [
     # English
     "Do we need a waiver? Recomendo sim.",
     "Is the waiver ok? Recomendo sim.",
-    "Two waivers pending. Recomendo sim.",
+    "Two waivers pending? Recomendo sim.",
     "Waived already? Recomendo sim.",
     "He waives it? Recomendo sim.",
     # upper case

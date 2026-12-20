@@ -4334,10 +4334,21 @@ def route_refusal(human_pending, route_kind, question, owner, status=None,
 # de <escopo>", "Aceito a dispensa de ...?") is only worth opening when a
 # proposal is on disk: `answer` converts proposals, so a "sim" with none converts
 # nothing and the next round pays to write it (fb-20261204-5).
-# The noun needs an article before it ("a dispensa de", "uma dispensa", "da
-# dispensa"): "dispensa" is also a verb ("isso dispensa de rodar o teste").
+# Trade-off: "dispensa" is also a verb ("isso dispensa de rodar o teste"), so the
+# noun is only taken when a determiner or a verb of asking/accepting precedes it,
+# or when it is followed by "de/da/das prova(s)"; "dispensar (a) prova(s)" and the
+# English waive/waiver/waived/waives/waivers are caught too. A wording outside
+# these shapes slips through (false negative); a verb with "prova" right after it
+# ("isso dispensa de prova") is refused (false positive). Every token is pinned by
+# a case in tests/test_cepa_finish_waiver_needs_proposal.py.
 WAIVER_ROUTE_RE = re.compile(
-    r"\b(?:a|uma|essa|esta|dessa|desta|da|na|pela|sua)\s+dispensa\b|\bwaiver\b",
+    r"\b(?:"
+    r"(?:as?|uma|da|na|pela|sua|d?(?:ess|est)a)\s+dispensas?"
+    r"|(?:aceit|recus|ped|conced)\w*\s+dispensas?"
+    r"|dispensas?\s+d[ea]s?\s+provas?"
+    r"|dispensar\s+(?:as?\s+)?provas?"
+    r"|waive[rd]?s?"
+    r")\b",
     re.IGNORECASE)
 
 
