@@ -610,6 +610,55 @@ def test_under_all_the_estimate_records_the_queue_of_the_item():
               [e["historico"] for e in est] == [10, 11], str(est))
 
 
+def test_with_block_the_run_end_counts_only_the_open_items_of_the_block():
+    """CS-1 of docs/spec/estimativa-do-run-por-bloco.md: `cepa run --block B` on a
+    queue of 30 pending items, 4 of them in block B, says `(4 items left)` at the
+    first launch, with the run end = launch + mean x 4. Before, it counted the 30
+    pending items of the whole queue."""
+    import json
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 27)]
+                  + [(f"b{i}", "B") for i in range(1, 5)])
+        root, _path = rb._repo(tmp, layout)
+        d = root / ".claude" / "queues" / "fila" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        body = rb.DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'B'")
+        p, _calls = al._run(tmp, root, ["fila", "--block", "B", "--for", "12h",
+                                        "--no-verify", "--no-analysis"],
+                            claude_body=body)
+        out = ANSI.sub("", p.stdout + p.stderr)
+        ledgers = sorted(d.glob("*.jsonl"))
+        events = t.read_events(ledgers[-1]) if ledgers else []
+        est = _estimates(events)
+        check("the run launched the 4 items of block B, b1 first",
+              [e["id"] for e in est] == ["b1", "b2", "b3", "b4"],
+              str(est) + out[-1200:])
+        if not est:
+            return
+        first = est[0]
+        check("recorded: 4 items left at the first launch, not 30",
+              first["itens_restantes"] == 4, str(first))
+        now = _at(first["agora"])
+        check("recorded: run end = launch + mean (3300) x 4",
+              abs((_at(first["run_fim"]) - (now + timedelta(seconds=13200)))
+                  .total_seconds()) <= 1, str(first))
+        run_start = _at(next(e for e in events if e["evento"] == "run_start")["quando"])
+        end = t.human_time(_at(first["run_fim"]), run_start)
+        check("the first launch prints the run end with 4 items left",
+              f"estimate  run ends about {end} (4 items left)" in out, out[-2000:])
+        check("no launch counts the whole queue", "(30 items left)" not in out
+              and "(29 items left)" not in out, out[-2000:])
+        check("the items left go down with the block: 4, 3, 2, 1",
+              [e["itens_restantes"] for e in est] == [4, 3, 2, 1], str(est))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
