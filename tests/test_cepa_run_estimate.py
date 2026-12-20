@@ -126,8 +126,9 @@ def test_the_estimate_is_the_range_p20_p80_and_the_mean_times_the_items_left():
 def test_the_estimate_lines_say_the_range_the_run_end_and_the_deadline():
     now = datetime(2026, 12, 18, 10, 0)
     lines = t.estimate_lines(t.estimate(TEN, now, 3), "a1", now)
-    check("the item line carries the range",
-          lines[0] == "estimate  a1 ends between 10:28 and 11:22", str(lines))
+    check("the item line carries the median time and the typical error",
+          lines[0] == "estimate  a1 ends about 10:55 (typical error 25min, last 10 items)",
+          str(lines))
     check("the run line carries the end and the items left",
           lines[1] == "estimate  run ends about 12:45 (3 items left)", str(lines))
     check("no deadline line when it is met", len(lines) == 2, str(lines))
@@ -204,12 +205,12 @@ def test_the_launch_of_the_first_item_prints_the_range_and_the_run_end_of_the_hi
         if len(blocks) != 3:
             return
         run_start = _at(next(e for e in events if e["evento"] == "run_start")["quando"])
-        lo = t.human_time(_at(first["item_de"]), run_start)
-        hi = t.human_time(_at(first["item_ate"]), run_start)
+        at = t.human_time(now + timedelta(seconds=3300), run_start)
         end = t.human_time(_at(first["run_fim"]), run_start)
         check("the first launch has a Time panel", "── Time" in blocks[0], blocks[0])
-        check("it prints the item range",
-              f"estimate  a1 ends between {lo} and {hi}" in blocks[0], blocks[0])
+        check("it prints the item time and the typical error",
+              f"estimate  a1 ends about {at} (typical error 25min, last 10 items)"
+              in blocks[0], blocks[0])
         check("it prints the run end",
               f"estimate  run ends about {end} (3 items left)" in blocks[0], blocks[0])
         check("12h of window: no deadline warning",
@@ -248,7 +249,7 @@ def test_the_launch_of_the_second_item_recalculates_from_the_real_time_of_the_fi
         blocks = _launch_blocks(out)
         if len(blocks) == 3:
             check("the second launch shows the real a1 and the new estimate",
-                  "a1" in blocks[1] and "estimate  a2 ends between" in blocks[1]
+                  "a1" in blocks[1] and "estimate  a2 ends about" in blocks[1]
                   and "(2 items left)" in blocks[1], blocks[1])
 
 
@@ -258,7 +259,7 @@ def test_with_nine_items_in_the_history_the_panel_says_no_estimate_yet():
         blocks = _launch_blocks(out)
         check("the first launch says no estimate yet",
               bool(blocks) and "no estimate yet" in blocks[0], str(blocks[:1]))
-        check("...and prints no range", "ends between" not in out.split("ended at")[0]
+        check("...and prints no item line", "ends about" not in out.split("ended at")[0]
               .split("a2")[0], out[:1500])
         est = [e for e in events if e["evento"] == "estimativa"]
         check("the record says it was not available",
@@ -406,7 +407,7 @@ def test_the_no_estimate_line_is_exact_and_the_dates_follow_the_run_start():
     lines = t.estimate_lines(
         t.estimate(TEN, now, 3, deadline=now + timedelta(hours=2)), "a1", origin)
     check("every time of the estimate carries the date when the day differs",
-          lines == ["estimate  a1 ends between 18/12 10:28 and 18/12 11:22",
+          lines == ["estimate  a1 ends about 18/12 10:55 (typical error 25min, last 10 items)",
                     "estimate  run ends about 18/12 12:45 (3 items left)",
                     "estimate  the queue does not finish before the deadline 18/12 12:00"],
           str(lines))
@@ -505,7 +506,7 @@ def test_the_panel_reads_its_dates_from_the_run_start_and_records_the_fila():
                                 forecast=("a2", "q", est))
         out = buf.getvalue()
         check("the times of the day after the run start carry their date",
-              "estimate  a2 ends between 18/12 00:38 and 18/12 01:32" in out
+              "estimate  a2 ends about 18/12 01:05 (typical error 25min, last 10 items)" in out
               and "estimate  run ends about 18/12 02:55 (3 items left)" in out, out)
         check("the event recorded is the whole one, with the fila",
               logged == [t.estimate_event(est, "a2", "q")]
@@ -604,8 +605,8 @@ def test_under_all_the_estimate_records_the_queue_of_the_item():
               str(est) + (p.stdout + p.stderr)[-800:])
         shown = ANSI.sub("", p.stdout)
         check("the panel names the item as queue/id under --all",
-              "estimate  a/a1 ends between" in shown
-              and "estimate  b/b1 ends between" in shown, shown[-1500:])
+              "estimate  a/a1 ends about" in shown
+              and "estimate  b/b1 ends about" in shown, shown[-1500:])
         check("the history had the 10 seeded items (+ a1 for the second)",
               [e["historico"] for e in est] == [10, 11], str(est))
 
@@ -839,7 +840,7 @@ def test_the_item_estimate_is_one_time_with_the_typical_error_beside_it():
         h = _history_of(200 * 60, error_min * 60, 10)
         got = t.estimate_lines(t.estimate(h, now, 3), "a1", now)[0]
         check(f"typical error of {error_min} min reads `{shown}`",
-              got == f"estimate  a1 ends about 16:13 (typical error {shown}, "
+              got == f"estimate  a1 ends about 17:13 (typical error {shown}, "
                      "last 10 items)", got)
 
     # The real launcher: the clock is the machine's, so the expected time comes

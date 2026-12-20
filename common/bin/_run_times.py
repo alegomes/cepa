@@ -608,11 +608,12 @@ def compare(runs, last=10, now=None, later_fixes=None):
 # `Time` panel of each launch. Rules (the spec's "Decided without asking"):
 #   - history = the 30 latest delivered items of the repo (by the end of the
 #     item), each worth its work plus its builds, across every ledger;
-#   - item: the range between the percentiles 20 and 80 of that history, added to
-#     the launch; run: the mean of that history times the items left (the one
+#   - item: the median of that history added to the launch, with the typical error
+#     beside it (the median of |duration - median| over the same items, shown
+#     as `59min`, or `1h05` above 60 minutes); run: the mean of that history times the items left (the one
 #     launching included), added to the launch;
 #   - fewer than 10 items in the history: no estimate, the panel says so;
-#   - the percentile interpolates linearly between the two neighbours (position
+#   - the percentile (still here, no longer used by the item) interpolates linearly between the two neighbours (position
 #     `(n - 1) * pct / 100` of the sorted values).
 # The forecast lives in the launch panel only; the final panel has real times and
 # the estimate is recorded in the ledger (`estimativa` event, built by
@@ -668,20 +669,33 @@ def percentile(values, pct):
 def estimate(history, now, items_left, deadline=None):
     """The estimate made at a launch at `now`. `history` is the list of seconds of
     `history_durations`; `items_left` counts the item launching. Returns
-    `{available: False, history, needed}`, or `{available: True, history,
-    item_from, item_to, run_end, mean, items_left, deadline, misses_deadline}`."""
+    `{available: False, history, needed}`, or `{available: True, history, item_at,
+    typical_error, run_end, mean, items_left, deadline, misses_deadline, ...}`:
+    `item_at` is `now` plus the median of the history, `typical_error` the median
+    of |duration - median| in seconds. `item_from`/`item_to` (the old p20/p80
+    range) stay only while the ledger event still reads them."""
     n = len(history)
     if n < MIN_HISTORY:
         return {"available": False, "history": n, "needed": MIN_HISTORY}
     left = max(int(items_left or 0), 1)
     mean = sum(history) / n
+    median = percentile(history, 50)
+    typical_error = percentile([abs(v - median) for v in history], 50)
     run_end = now + timedelta(seconds=mean * left)
     return {"available": True, "history": n, "now": now,
+            "item_at": now + timedelta(seconds=median),
+            "typical_error": typical_error,
             "item_from": now + timedelta(seconds=percentile(history, 20)),
             "item_to": now + timedelta(seconds=percentile(history, 80)),
             "run_end": run_end, "mean": mean, "items_left": left,
             "deadline": deadline,
             "misses_deadline": deadline is not None and run_end > deadline}
+
+
+def _error_text(seconds):
+    """`59min`; above 60 minutes the `1h05` form (rounded to the minute)."""
+    minutes = round(seconds / 60)
+    return f"{minutes}min" if minutes <= 60 else f"{minutes // 60}h{minutes % 60:02d}"
 
 
 def estimate_lines(est, name, origin):
@@ -692,7 +706,9 @@ def estimate_lines(est, name, origin):
                 "delivered items needed in the history of this repo)"]
     at = lambda d: human_time(d, origin)  # noqa: E731
     left = est["items_left"]
-    lines = [f"estimate  {name} ends between {at(est['item_from'])} and {at(est['item_to'])}",
+    lines = [f"estimate  {name} ends about {at(est['item_at'])} "
+             f"(typical error {_error_text(est['typical_error'])}, "
+             f"last {est['history']} items)",
              f"estimate  run ends about {at(est['run_end'])} "
              f"({left} item{'' if left == 1 else 's'} left)"]
     if est["misses_deadline"]:
