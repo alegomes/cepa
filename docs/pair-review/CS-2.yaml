@@ -1,0 +1,17 @@
+id: estimativa-do-run-por-bloco-CS-2
+verdict: OK
+reviewed_commit: f98b6409..113820e3
+notes: |
+  CS-2 of docs/spec/estimativa-do-run-por-bloco.md. Test-only diff (new test in
+  tests/test_cepa_run_estimate.py), no production change; items_left_of already
+  sums block_reports[*].open. Test runs the real CLI (`--block A,B`) on a queue
+  with 10 C items first, then 3 A and 2 B; asserts the 5 launched ids in queue
+  order, itens_restantes 5 at the first launch (then 5,4,3,2,1), run_fim =
+  launch + 3300s x 5, "(5 items left)" printed, and no "(15 ...)" / "(14 ...)".
+  Matches the criterion. No double count: cepa-queue batch emits one
+  block_report per distinct named block (dedup via `order`) and an item belongs
+  to a single block; `open` excludes done/dropped and items_left_of keeps only
+  pending/in_progress. No miss: a named block absent from the plan yields an
+  empty report. Only residual: an item counted by a named block that is blocked
+  is excluded by design (CS-1). No scope creep. Ran
+  tests/run-all.sh --quick test_cepa_run_estimate: all green (25 of 25).

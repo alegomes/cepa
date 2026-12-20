@@ -1,0 +1,47 @@
+schema_version: 2
+card: estimativa-do-run-por-bloco-CS-6
+verdict: proven
+reviewed_at: 2026-12-20T09:12:00-03:00
+base_commit: e2f1749f
+head_commit: eaf010dc
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py (estimate_event: item_previsto, erro_tipico_seg replace item_de/item_ate; estimate: item_from/item_to removed)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_cepa_run_estimate.py runs the real common/bin/cepa-run as a subprocess (`cepa run --block B`; only the claude body is faked, far boundary), reads the real ledger and the panel, and calls estimate()/estimate_event() directly. Perturbation only (Python repo, no PIT), in throwaway detached worktrees /tmp/proof-cs6-{a,base,p1..p8} under cepa-isolate, removed afterwards (git worktree list shows none). The only production file changed is _run_times.py; the docs/cepa-until.md line is documentation."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at eaf010dc: cd /tmp/proof-cs6-a && cepa-isolate -- tests/run-all.sh --quick test_cepa_run_estimate -> 'ok tests/test_cepa_run_estimate.py (58s)', 'arquivos rodados: 25 de 25', 'tudo verde'"
+        - "P1 item_previsto from run_end instead of item_at (:728): RED, FAIL 'item_previsto = launch + median (3300 s)', 'the panel prints the same time and the same error as the event', 'the event has exactly these fields'"
+        - "P2 rounding dropped, erro_tipico_seg = typical_error raw (:729): RED, FAIL 'erro_tipico_seg is written to one decimal, like media_seg' (0.2600000000000051 vs 0.3)"
+        - "P3 round(.., 0) instead of 1 (:729): RED, same FAIL (0.0 vs 0.3)"
+        - "P4 round(.., 2) instead of 1 (:729): RED, same FAIL (0.26 vs 0.3)"
+        - "P5 erro_tipico_seg from the mean instead of the typical error (:729): RED, FAIL 'erro_tipico_seg = the typical error in seconds (1500)', 'recorded: typical error = 1500 s', 'typical error = median of |duration - median|...', 'the event has exactly these fields'"
+        - "P6 item_previsto = now instead of now + median (:728): RED, FAIL 'item_previsto = launch + median (3300 s)', 'recorded: item predicted...', 'item predicted = launch + median of the 11 durations', 'the event has exactly these fields'"
+        - "P7 old key kept next to the new ones (item_de added, :728): RED, FAIL 'no event keeps the old p20/p80 keys' and 'the event has exactly these fields'"
+        - "P8 wrong key name (erro_tipico_min instead of erro_tipico_seg, :729): RED, FAIL 'the first event has the predicted time and the typical error'"
+        - "Regression at the base's production code: cd /tmp/proof-cs6-base (e2f1749f + tests/test_cepa_run_estimate.py from eaf010dc) && cepa-isolate -- tests/run-all.sh --quick test_cepa_run_estimate -> 'FALHA tests/test_cepa_run_estimate.py (saida 1)', FAIL 'the old p20/p80 range is gone' (estimate() still returns item_from/item_to), 'no event keeps the old p20/p80 keys', 'the first event has the predicted time and the typical error'. This also shows that bringing item_from/item_to back into estimate() is caught."
+        - "Considered and not run: the `iso(...)` timespec of item_previsto is the same helper already pinned for item_de/agora/run_fim; a different timespec would alter the whole-event comparison 'the event has exactly these fields' (compared with isoformat(timespec='seconds'))."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk (item_previsto source, erro_tipico_seg source, rounding precision, key names, old keys gone, item_from/item_to removed from estimate) was broken by perturbation P1-P8 or by the base-code run and turned test_cepa_run_estimate RED; e.g. P5: cepa-isolate -- tests/run-all.sh --quick test_cepa_run_estimate -> FALHA, FAIL 'erro_tipico_seg = the typical error in seconds (1500)'"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only changes which fields the run writes in its own ledger from numbers computed on the repo's own history; it parses nothing that comes from outside, and there is no api-rest module."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug (the new test was nevertheless shown RED at the base production code, see perturbation results)"
+routing_reason: "All eight perturbations of the changed lines turn the real-subprocess test RED at eaf010dc, and the new tests are RED at the base's production code (e2f1749f). No double replaces the changed class (real cepa-run, real ledger and panel). PROVEN for CS-6."

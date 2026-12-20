@@ -1,0 +1,14 @@
+key: estimativa-do-run-por-bloco-CS-3
+status: complete
+criteria:
+  - id: AC1
+    text: "cepa run --block B com 4 pendentes de 4 no bloco B imprime no cabecalho 'block B: 4 pending of 4'; antes imprimia 'queue: 30 pending, 154 done'. Decisao relacionada: 'block B: 3 pending of 4' com um item do bloco feito"
+    altitude: cli
+    surface: "cepa run --block B (launcher real, --dry-run), linha de largada com '1st item:' na saida impressa"
+    test: tests/test_cepa_run_estimate.py::test_with_block_the_launch_line_shows_the_block_not_the_whole_queue
+    layer: cli (launcher real cepa run, saida impressa)
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_run_estimate -> 'arquivos rodados: 25 de 25', '56s tests/test_cepa_run_estimate.py', 'tudo verde'; o teste checa 'block B: 4 pending of 4' (fila 26 em A + 4 em B), ausencia de 'queue: 30 pending', '--block A,B' nomeia cada bloco, sem --block segue 'queue: 30 pending, 0 done', e com b1 done 'block B: 3 pending of 4'"
+    status: complete
+    gap: ""
+notes: "Correcao em common/bin/cepa-run queue_count_of (a74722bb), usada na linha de largada. O runner imprime so por arquivo, sem contagem por teste; o teste esta no loop de __main__ do arquivo e falha por check se a linha de largada nao for achada. RED/GREEN do implementador nao reexecutado por mim."

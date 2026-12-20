@@ -1,0 +1,16 @@
+id: estimativa-do-run-por-bloco-CS-3
+verdict: OK
+reviewed_commit: 96006df8..a74722bb
+notes: |
+  CS-3 of docs/spec/estimativa-do-run-por-bloco.md. New queue_count_of in
+  common/bin/cepa-run builds the launch-line count: with --block it prints one
+  `block X: P pending of T` per block_reports entry (P = pending + in_progress
+  of `open`, the items_left_of rule, so blocked/dropped are not counted; T =
+  cepa-queue block_report `total`, which already excludes dropped). Without
+  --block, or with no reports, it keeps `queue: N pending, M done`. The only
+  production change is the `1st item:` line now calling it. Test (red 01f5a823,
+  green a74722bb) runs the real CLI: 4 of 4 in B with 26 in A, A,B named, no
+  --block, and one done item (3 pending of 4). No bug found, no scope creep.
+  Ran tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_block: all
+  green. Verdict written at docs/pair-review/CS-3.yaml (the path of CS-1/CS-2
+  that finish reads); .claude/pair-review/ does not exist in this repo.

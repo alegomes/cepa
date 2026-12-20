@@ -6999,6 +6999,39 @@ def wrap_row(segments, room):
     return rows
 
 
+def items_left_of(data):
+    """The items left that the run estimate multiplies, from a `cepa-queue batch`
+    output. Without `--block`, the queue's `pending` (the caller adds the item
+    being launched when it is an orphan `in_progress`). With `--block` (CS-1 of
+    docs/spec/estimativa-do-run-por-bloco.md), the open items of the named
+    blocks only, `pending` and `in_progress`, read from `block_reports`: a
+    `blocked` item is not counted, the same rule as the whole queue's."""
+    if RUN_BLOCK is not None:
+        reports = (data or {}).get("block_reports") or []
+        return sum(1 for rep in reports for it in (rep.get("open") or [])
+                   if it.get("status") in ("pending", "in_progress"))
+    return (((data or {}).get("totals") or {}).get("por_status") or {}
+            ).get("pending") or 0
+
+
+def queue_count_of(data):
+    """The count on the launch line. Without `--block`, the whole queue's
+    `queue: N pending, M done`. With `--block` (CS-3 of
+    docs/spec/estimativa-do-run-por-bloco.md), one `block X: P pending of T` per
+    named block, read from `block_reports`: P counts `pending` and
+    `in_progress`, the rule of `items_left_of`, and T is the block's total
+    without the dropped items."""
+    if RUN_BLOCK is not None:
+        reports = (data or {}).get("block_reports") or []
+        if reports:
+            return ", ".join(
+                f"block {rep.get('id')}: "
+                f"{sum(1 for it in (rep.get('open') or []) if it.get('status') in ('pending', 'in_progress'))}"
+                f" pending of {rep.get('total', 0)}" for rep in reports)
+    st = (((data or {}).get("totals") or {}).get("por_status") or {})
+    return f"queue: {st.get('pending', 0)} pending, {st.get('done', 0)} done"
+
+
 def forecast_of(ledger, repo, ident, fila, items_left, deadline, now=None):
     """The completion estimate of a launch (CS-7 of tempos-do-run), from the
     delivered items of every run record of the repo, the current run's included
@@ -10054,8 +10087,7 @@ def _main(argv=None):
           + SCREEN.c("negrito", nxt.get('id', '(none — queue has no executable item)'))
           + (SCREEN.c("cinza", SCREEN.truncate(f" — {nxt.get('title')}", slack=40))
              if nxt.get("id") else "")
-          + f" · queue: {t.get('por_status', {}).get('pending', 0)} "
-            f"pending, {t.get('por_status', {}).get('done', 0)} done"
+          + f" · {queue_count_of(data)}"
           + forecast)
     inheritance = ([] if a.all_queues else
                    inheritance_from_previous_run(repo, a.queue, data.get("path")))
@@ -11055,15 +11087,16 @@ def _main(argv=None):
         # (and in the ledger, to measure its error later). Items left = the
         # queue's `pending` as just read, which counts this item (an orphan
         # `in_progress` the batch took counts as well); `--all` counts only the
-        # queue this item came from. Any failure here leaves the panel without
+        # queue this item came from; `--block` counts only the open items of the
+        # named blocks (`items_left_of`). Any failure here leaves the panel without
         # the estimate: it never stops the launch.
         try:
-            left_now = (((data.get("totals") or {}).get("por_status") or {})
-                        .get("pending") or 0)
-            # The batch entry carries no status: read it from the plan.
-            on_disk = read_item(data.get("path"), ident)[0] or {}
-            if str(on_disk.get("status") or "pending") != "pending":
-                left_now += 1
+            left_now = items_left_of(data)
+            if RUN_BLOCK is None:
+                # The batch entry carries no status: read it from the plan.
+                on_disk = read_item(data.get("path"), ident)[0] or {}
+                if str(on_disk.get("status") or "pending") != "pending":
+                    left_now += 1
             forecast = (ident, cur if a.all_queues else None,
                         forecast_of(ledger, repo, ident, cur, left_now, deadline))
         except Exception:  # noqa: BLE001

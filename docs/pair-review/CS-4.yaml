@@ -1,0 +1,28 @@
+id: estimativa-do-run-por-bloco-CS-4
+verdict: OK-WITH-NOTES
+reviewed_commit: 5a167ba1..fae5cfc0
+notes: |
+  CS-4 de docs/spec/estimativa-do-run-por-bloco.md. estimate() agora devolve
+  item_at (agora + mediana, percentile 50 com interpolacao, correto para
+  historico de tamanho par) e typical_error (mediana de |v - mediana|, mesma
+  funcao percentile). estimate_lines imprime
+  `estimate  a1 ends about HH:MM (typical error Xmin, last N items)` e nao
+  imprime mais `ends between`. A linha do run (media x itens restantes) e a
+  regra de menos de 10 itens ficam intactas. item_from/item_to continuam so
+  para o evento do ledger (CS-6), como combinado.
+  Testes: o novo test_the_item_estimate_is_one_time_with_the_typical_error_beside_it
+  cobre o caso literal 13:53 -> 15:25 / 59min / 30 itens, a fronteira 60min vs
+  1h01/1h05/2h05 e o launcher real (`cepa run`), com tolerancia de 1s no horario
+  porque o relogio e o da maquina. Nenhuma asserção foi enfraquecida: a checagem
+  dos 9 itens ("ends about" ausente antes de a2) ficou mais forte, pois tambem
+  pegaria a linha do run, que sem estimativa tambem nao e impressa. Rodado:
+  tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_block, tudo verde.
+  Notas menores, sem bloquear:
+  1. common/bin/_run_times.py:696-699 _error_text usa round() do Python
+     (arredonda .5 para par: 30s de 60,5min vira 60min); irrelevante na pratica.
+  2. human_time (_run_times.py:146-153, ja existia) trunca os segundos em vez de
+     arredondar ao minuto; o spec diz "arredondado ao minuto" para X. O
+     comportamento e o mesmo do resto do painel; so vale mexer se o dono notar.
+  3. tests/test_cepa_run_estimate.py:262 a mensagem ainda diz "no item line" mas
+     o grep tambem cobre a linha do run; correto, so o rotulo e estreito.
+  Sem scope creep: dois arquivos, so o necessario.

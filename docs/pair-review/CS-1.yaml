@@ -1,0 +1,15 @@
+id: CS-1
+verdict: OK
+reviewed_commit: 66c1c012..ade0385c
+notes: |
+  Item CS-1 of docs/spec/estimativa-do-run-por-bloco.md. With --block, the run
+  estimate and the `estimativa` event's itens_restantes count only the open
+  items (pending + in_progress) of the named block(s), read from block_reports.
+  Every `data` in that path comes from query_queue, which passes --block, so
+  block_reports is always present when RUN_BLOCK is set. The launched item is
+  counted once (it is already in `open`; the orphan +1 is skipped under --block).
+  blocked/dropped are not counted. Without --block nothing changes. No scope
+  creep: only items_left_of, the call site, and tests. ade0385c adds a test only
+  (orphan in_progress + 3 pending = 4; blocked and dropped left out), no
+  production change. Ran tests/run-all.sh --quick test_cepa_run_estimate
+  test_cepa_run_block on 0440fab7: all green.

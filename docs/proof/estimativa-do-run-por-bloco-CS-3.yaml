@@ -1,0 +1,44 @@
+schema_version: 2
+card: estimativa-do-run-por-bloco-CS-3
+verdict: proven
+reviewed_at: 2026-12-20T08:10:00-03:00
+base_commit: 96006df8
+head_commit: 2e33cc69
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (new queue_count_of; the `1st item:` launch line prints `block X: P pending of T` per named block with --block, `queue: N pending, M done` without)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_cepa_run_estimate.py::test_with_block_the_launch_line_shows_the_block_not_the_whole_queue runs the real common/bin/cepa-run as a subprocess; only the claude body is faked (far boundary). Perturbation only (Python CLI, no PIT), in throwaway detached worktrees /tmp/proof-cs3 under cepa-isolate, removed afterwards; primary tree untouched. Production code is identical between a74722bb and 2e33cc69; the new commit only adds 19 test lines (block with b1 orphan in_progress, b2 blocked, b3/b4 pending, expecting `block B: 3 pending of 4`)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 2e33cc69: cepa-isolate -- tests/run-all.sh --quick test_cepa_run_estimate -> 'ok tests/test_cepa_run_estimate.py', 'arquivos rodados: 25 de 25', 'tudo verde'"
+        - "P1 block branch disabled (cepa-run:7024 'if RUN_BLOCK is not None' -> 'if False'): RED at a74722bb, 4 FAILs, line showed 'queue: 30 pending, 0 done'; production code unchanged at 2e33cc69"
+        - "P2 total zeroed (cepa-run:7030 rep.get('total', 0) -> 0): RED at a74722bb, 3 FAILs 'block B: 4 pending of 0'"
+        - "P3 no-block line text changed (cepa-run:7032 'pending' -> 'open'): RED at a74722bb, FAIL 'without --block the launch line is the whole queue's'"
+        - "P4 'done' counted (cepa-run:7029): equivalent mutant, block_report `open` never holds done items (cepa-queue:1791-1811)"
+        - "P5 blocked counted (cepa-run:7029 -> ('pending','in_progress','blocked')) at 2e33cc69: RED, 'com falha: 1', FAIL 'in_progress counts, blocked does not: `block B: 3 pending of 4`' (line showed 4 pending of 4)"
+        - "P6 in_progress dropped (cepa-run:7029 -> ('pending',)) at 2e33cc69: RED, 'com falha: 1', same FAIL (line showed 2 pending of 4)"
+        - "Unperturbed file restored after each run (git checkout 2e33cc69 -- common/bin/cepa-run); worktree /tmp/proof-cs3 removed."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken and turned the estimate test RED: block branch (7024, P1), total (7030, P2), no-block line (7032, P3), status filter (7029, P5 and P6); each run from tests/run-all.sh --quick test_cepa_run_estimate shows FAIL lines and 'com falha: 1'"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff reads the cepa-queue batch output (block_reports) produced by the harness itself and adds no parsing of outside input; no api-rest module."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "The gap from a74722bb is closed: the new block (b1 orphan in_progress, b2 blocked, b3/b4 pending, expecting `block B: 3 pending of 4`) turns RED when blocked is counted (P5) and when in_progress is dropped (P6), on top of P1-P3 already RED, on a green baseline of 25 of 25 files. PROVEN."

@@ -2,8 +2,8 @@
 """CS-7 of docs/spec/tempos-do-run.md: during the run, the `Time` panel shows the
 completion estimate of the item in progress and of the whole run.
 
-  - item: the range between the percentiles 20 and 80 of the duration (work plus
-    builds) of the 30 latest delivered items of the repo, added to the launch;
+  - item: the median of the duration (work plus builds) of the 30 latest delivered
+    items of the repo, added to the launch, with the typical error beside it;
   - run: the mean of those same items times the items left, added to the launch;
   - fewer than 10 delivered items in the history: `no estimate yet`;
   - a deadline before the predicted end: the panel says the queue does not finish
@@ -66,7 +66,7 @@ def quantile(values, pct):
     return v[lo] + (v[hi] - v[lo]) * (pos - lo)
 
 
-TEN = [600 * i for i in range(1, 11)]  # 600 .. 6000 s; p20 = 1680, p80 = 4920, mean 3300
+TEN = [600 * i for i in range(1, 11)]  # 600 .. 6000 s; median 3300, typical error 1500, p20 = 1680, p80 = 4920, mean 3300
 
 
 def test_the_percentile_interpolates_between_the_neighbours():
@@ -102,13 +102,15 @@ def test_the_history_keeps_only_delivered_items_the_30_latest_and_counts_work_pl
           got == [100] * 30, str(got))
 
 
-def test_the_estimate_is_the_range_p20_p80_and_the_mean_times_the_items_left():
+def test_the_estimate_is_the_median_with_its_error_and_the_mean_times_the_items_left():
     now = datetime(2026, 12, 18, 10, 0)
     est = t.estimate(TEN, now, items_left=3)
     check("available with 10 items", est["available"], str(est))
-    check("the item ends between now + p20 and now + p80",
-          est["item_from"] == now + timedelta(seconds=1680)
-          and est["item_to"] == now + timedelta(seconds=4920), str(est))
+    check("the item ends at now + median (3300), typical error 1500 s",
+          est["item_at"] == now + timedelta(seconds=3300)
+          and est["typical_error"] == 1500, str(est))
+    check("the old p20/p80 range is gone",
+          "item_from" not in est and "item_to" not in est, str(est))
     check("the run ends at now + mean (3300) x 3 items left",
           est["run_end"] == now + timedelta(seconds=9900), str(est))
     check("no deadline: it does not miss one", est["misses_deadline"] is False, str(est))
@@ -123,11 +125,58 @@ def test_the_estimate_is_the_range_p20_p80_and_the_mean_times_the_items_left():
           t.estimate(TEN, now, 0)["run_end"] == now + timedelta(seconds=3300))
 
 
+def test_the_estimate_computes_the_median_and_the_typical_error_of_the_history():
+    """CS-5 of docs/spec/estimativa-do-run-por-bloco.md: `_run_times.estimate`
+    holds the arithmetic: `item_at` is now plus the median of the history and
+    `typical_error` is the median of |duration - median|, in seconds.
+
+    The history is lopsided and unsorted so near-misses fail. Worked by hand,
+    sorted: 300 420 480 900 1500 1620 2400 3000 5400 24360 (ten values).
+      median = (1500 + 1620) / 2 = 1560 (the mean, 4038, is far above it)
+      |v - 1560| sorted: 60 60 660 840 1080 1140 1260 1440 3840 22800
+      typical error = (1080 + 1140) / 2 = 1110
+      the median of |v - mean| is (2538 + 3138) / 2 = 2838, not 1110; the mean
+      absolute deviation and the p80 - p20 spread differ from it too.
+    """
+    now = datetime(2026, 12, 18, 10, 0)
+    history = [2400, 300, 24360, 1620, 900, 5400, 480, 3000, 1500, 420]
+    mean = sum(history) / len(history)
+    est = t.estimate(history, now, 3)
+    check("the history is the ten known values, mean 4038 (not the median)",
+          len(history) == 10 and mean == 4038 and est["mean"] == 4038, str(est))
+    check("the item ends at now + the median (1560 s)",
+          est["item_at"] == now + timedelta(seconds=1560), str(est["item_at"]))
+    check("the item does not end at now + the mean",
+          est["item_at"] != now + timedelta(seconds=mean))
+    check("the typical error is the median of |v - median|: 1110 s",
+          est["typical_error"] == 1110, str(est["typical_error"]))
+    check("the typical error is a number of seconds, not a timedelta",
+          isinstance(est["typical_error"], (int, float))
+          and not isinstance(est["typical_error"], timedelta))
+    around_mean = quantile([abs(v - mean) for v in history], 50)
+    check("it is not the median of |v - mean| (2838 s)",
+          around_mean == 2838 and est["typical_error"] != around_mean)
+    mad = sum(abs(v - mean) for v in history) / len(history)
+    check("it is not the mean absolute deviation",
+          est["typical_error"] != mad, str(mad))
+    check("it is not the p80 - p20 spread",
+          est["typical_error"] != quantile(history, 80) - quantile(history, 20))
+    check("the history order does not change it",
+          t.estimate(sorted(history), now, 3)["typical_error"] == 1110
+          and t.estimate(sorted(history), now, 3)["item_at"] == est["item_at"])
+    sym = t.estimate(TEN, now, 3)
+    check("symmetric ten: the item ends at now + 3300 s",
+          sym["item_at"] == now + timedelta(seconds=3300), str(sym["item_at"]))
+    check("symmetric ten: the typical error is 1500 s",
+          sym["typical_error"] == 1500, str(sym["typical_error"]))
+
+
 def test_the_estimate_lines_say_the_range_the_run_end_and_the_deadline():
     now = datetime(2026, 12, 18, 10, 0)
     lines = t.estimate_lines(t.estimate(TEN, now, 3), "a1", now)
-    check("the item line carries the range",
-          lines[0] == "estimate  a1 ends between 10:28 and 11:22", str(lines))
+    check("the item line carries the median time and the typical error",
+          lines[0] == "estimate  a1 ends about 10:55 (typical error 25min, last 10 items)",
+          str(lines))
     check("the run line carries the end and the items left",
           lines[1] == "estimate  run ends about 12:45 (3 items left)", str(lines))
     check("no deadline line when it is met", len(lines) == 2, str(lines))
@@ -193,10 +242,10 @@ def test_the_launch_of_the_first_item_prints_the_range_and_the_run_end_of_the_hi
         check("a single-queue run records no `fila` in any estimate",
               all("fila" not in e for e in est), str(est))
         check("recorded: three items left", first["itens_restantes"] == 3, str(first))
-        check("recorded: item from = launch + p20 (1680 s)",
-              within(_at(first["item_de"]), now + timedelta(seconds=1680)), str(first))
-        check("recorded: item to = launch + p80 (4920 s)",
-              within(_at(first["item_ate"]), now + timedelta(seconds=4920)), str(first))
+        check("recorded: item predicted = launch + median (3300 s)",
+              within(_at(first["item_previsto"]), now + timedelta(seconds=3300)), str(first))
+        check("recorded: typical error = 1500 s",
+              first["erro_tipico_seg"] == 1500, str(first))
         check("recorded: run end = launch + 3300 x 3",
               within(_at(first["run_fim"]), now + timedelta(seconds=9900)), str(first))
         blocks = _launch_blocks(out)
@@ -204,12 +253,12 @@ def test_the_launch_of_the_first_item_prints_the_range_and_the_run_end_of_the_hi
         if len(blocks) != 3:
             return
         run_start = _at(next(e for e in events if e["evento"] == "run_start")["quando"])
-        lo = t.human_time(_at(first["item_de"]), run_start)
-        hi = t.human_time(_at(first["item_ate"]), run_start)
+        at = t.human_time(now + timedelta(seconds=3300), run_start)
         end = t.human_time(_at(first["run_fim"]), run_start)
         check("the first launch has a Time panel", "── Time" in blocks[0], blocks[0])
-        check("it prints the item range",
-              f"estimate  a1 ends between {lo} and {hi}" in blocks[0], blocks[0])
+        check("it prints the item time and the typical error",
+              f"estimate  a1 ends about {at} (typical error 25min, last 10 items)"
+              in blocks[0], blocks[0])
         check("it prints the run end",
               f"estimate  run ends about {end} (3 items left)" in blocks[0], blocks[0])
         check("12h of window: no deadline warning",
@@ -234,21 +283,22 @@ def test_the_launch_of_the_second_item_recalculates_from_the_real_time_of_the_fi
         check("the history now has 11 items (a1 closed)", second["historico"] == 11,
               str(second))
         check("two items left", second["itens_restantes"] == 2, str(second))
-        check("item from = launch + p20 of the 11 durations",
-              within(_at(second["item_de"]), now + timedelta(seconds=quantile(durations, 20))),
+        median = quantile(durations, 50)
+        error = quantile([abs(v - median) for v in durations], 50)
+        check("item predicted = launch + median of the 11 durations",
+              within(_at(second["item_previsto"]), now + timedelta(seconds=median)),
               f"{second} real={real}")
-        check("item to = launch + p80 of the 11 durations",
-              within(_at(second["item_ate"]), now + timedelta(seconds=quantile(durations, 80))),
-              str(second))
+        check("typical error = median of |duration - median| of the 11 durations",
+              abs(second["erro_tipico_seg"] - error) <= 0.05, f"{second} want {error}")
         mean = sum(durations) / len(durations)
         check("run end = launch + mean of the 11 x 2 items left",
               within(_at(second["run_fim"]), now + timedelta(seconds=mean * 2)), str(second))
         check("the estimate changed with the first item's real time",
-              second["item_de"] != est[0]["item_de"] or second["run_fim"] != est[0]["run_fim"])
+              second["erro_tipico_seg"] != est[0]["erro_tipico_seg"] or second["run_fim"] != est[0]["run_fim"])
         blocks = _launch_blocks(out)
         if len(blocks) == 3:
             check("the second launch shows the real a1 and the new estimate",
-                  "a1" in blocks[1] and "estimate  a2 ends between" in blocks[1]
+                  "a1" in blocks[1] and "estimate  a2 ends about" in blocks[1]
                   and "(2 items left)" in blocks[1], blocks[1])
 
 
@@ -258,7 +308,7 @@ def test_with_nine_items_in_the_history_the_panel_says_no_estimate_yet():
         blocks = _launch_blocks(out)
         check("the first launch says no estimate yet",
               bool(blocks) and "no estimate yet" in blocks[0], str(blocks[:1]))
-        check("...and prints no range", "ends between" not in out.split("ended at")[0]
+        check("...and prints no item line", "ends about" not in out.split("ended at")[0]
               .split("a2")[0], out[:1500])
         est = [e for e in events if e["evento"] == "estimativa"]
         check("the record says it was not available",
@@ -406,7 +456,7 @@ def test_the_no_estimate_line_is_exact_and_the_dates_follow_the_run_start():
     lines = t.estimate_lines(
         t.estimate(TEN, now, 3, deadline=now + timedelta(hours=2)), "a1", origin)
     check("every time of the estimate carries the date when the day differs",
-          lines == ["estimate  a1 ends between 18/12 10:28 and 18/12 11:22",
+          lines == ["estimate  a1 ends about 18/12 10:55 (typical error 25min, last 10 items)",
                     "estimate  run ends about 18/12 12:45 (3 items left)",
                     "estimate  the queue does not finish before the deadline 18/12 12:00"],
           str(lines))
@@ -419,15 +469,18 @@ def test_the_whole_estimativa_event_is_pinned():
     mean = sum(hist) / 10
     want = {"evento": "estimativa", "id": "a1", "disponivel": True, "historico": 10,
             "agora": "2026-12-18T10:00:00", "itens_restantes": 3,
-            "item_de": (now + timedelta(seconds=t.percentile(hist, 20))
-                        ).isoformat(timespec="seconds"),
-            "item_ate": (now + timedelta(seconds=t.percentile(hist, 80))
-                         ).isoformat(timespec="seconds"),
+            "item_previsto": (now + timedelta(seconds=t.percentile(hist, 50))
+                              ).isoformat(timespec="seconds"),
+            "erro_tipico_seg": round(t.percentile(
+                [abs(v - t.percentile(hist, 50)) for v in hist], 50), 1),
             "run_fim": (now + timedelta(seconds=mean * 3)).isoformat(timespec="seconds"),
             "media_seg": round(mean, 1),
             "prazo": "2026-12-18T10:05:00", "perde_prazo": True}
     check("the event has exactly these fields", t.estimate_event(est, "a1") == want,
           f"{t.estimate_event(est, 'a1')} vs {want}")
+    frac = t.estimate_event(t.estimate([99.74] * 4 + [100] * 2 + [100.26] * 4, now, 1), "a1")
+    check("erro_tipico_seg is written to one decimal, like media_seg",
+          frac["erro_tipico_seg"] == 0.3, str(frac))
     hist2 = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1013]  # mean 555.8
     est2 = t.estimate(hist2, now, 1)
     ev2 = t.estimate_event(est2, "a1", fila="q")
@@ -505,7 +558,7 @@ def test_the_panel_reads_its_dates_from_the_run_start_and_records_the_fila():
                                 forecast=("a2", "q", est))
         out = buf.getvalue()
         check("the times of the day after the run start carry their date",
-              "estimate  a2 ends between 18/12 00:38 and 18/12 01:32" in out
+              "estimate  a2 ends about 18/12 01:05 (typical error 25min, last 10 items)" in out
               and "estimate  run ends about 18/12 02:55 (3 items left)" in out, out)
         check("the event recorded is the whole one, with the fila",
               logged == [t.estimate_event(est, "a2", "q")]
@@ -604,10 +657,341 @@ def test_under_all_the_estimate_records_the_queue_of_the_item():
               str(est) + (p.stdout + p.stderr)[-800:])
         shown = ANSI.sub("", p.stdout)
         check("the panel names the item as queue/id under --all",
-              "estimate  a/a1 ends between" in shown
-              and "estimate  b/b1 ends between" in shown, shown[-1500:])
+              "estimate  a/a1 ends about" in shown
+              and "estimate  b/b1 ends about" in shown, shown[-1500:])
         check("the history had the 10 seeded items (+ a1 for the second)",
               [e["historico"] for e in est] == [10, 11], str(est))
+
+
+def test_with_block_the_run_end_counts_only_the_open_items_of_the_block():
+    """CS-1 of docs/spec/estimativa-do-run-por-bloco.md: `cepa run --block B` on a
+    queue of 30 pending items, 4 of them in block B, says `(4 items left)` at the
+    first launch, with the run end = launch + mean x 4. Before, it counted the 30
+    pending items of the whole queue."""
+    import json
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 27)]
+                  + [(f"b{i}", "B") for i in range(1, 5)])
+        root, _path = rb._repo(tmp, layout)
+        d = root / ".claude" / "queues" / "fila" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        body = rb.DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'B'")
+        p, _calls = al._run(tmp, root, ["fila", "--block", "B", "--for", "12h",
+                                        "--no-verify", "--no-analysis"],
+                            claude_body=body)
+        out = ANSI.sub("", p.stdout + p.stderr)
+        ledgers = sorted(d.glob("*.jsonl"))
+        events = t.read_events(ledgers[-1]) if ledgers else []
+        est = _estimates(events)
+        check("the run launched the 4 items of block B, b1 first",
+              [e["id"] for e in est] == ["b1", "b2", "b3", "b4"],
+              str(est) + out[-1200:])
+        if not est:
+            return
+        first = est[0]
+        check("recorded: 4 items left at the first launch, not 30",
+              first["itens_restantes"] == 4, str(first))
+        now = _at(first["agora"])
+        check("recorded: run end = launch + mean (3300) x 4",
+              abs((_at(first["run_fim"]) - (now + timedelta(seconds=13200)))
+                  .total_seconds()) <= 1, str(first))
+        run_start = _at(next(e for e in events if e["evento"] == "run_start")["quando"])
+        end = t.human_time(_at(first["run_fim"]), run_start)
+        check("the first launch prints the run end with 4 items left",
+              f"estimate  run ends about {end} (4 items left)" in out, out[-2000:])
+        check("no launch counts the whole queue", "(30 items left)" not in out
+              and "(29 items left)" not in out, out[-2000:])
+        check("the items left go down with the block: 4, 3, 2, 1",
+              [e["itens_restantes"] for e in est] == [4, 3, 2, 1], str(est))
+
+
+def test_with_block_the_items_left_are_pending_and_in_progress_not_blocked_nor_dropped():
+    """CS-1, the rule of the spec's 'Decided without asking': with `--block`, the
+    items left count the block's `pending` and `in_progress` (an orphan the run
+    takes counts once), not `blocked` nor `dropped`. Block B: b1 orphan
+    `in_progress`, b2..b4 pending, b5 blocked, b6 dropped = 4 items left."""
+    import json
+    import yaml
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 4)]
+                  + [(f"b{i}", "B") for i in range(1, 7)])
+        root, path = rb._repo(tmp, layout)
+        plan = yaml.safe_load(path.read_text())
+        by_id = {it["id"]: it for it in plan["items"]}
+        by_id["b1"].update(status="in_progress", claimed_by={
+            "session_id": "morta", "pid": 1, "hostname": "outra-maquina",
+            "cwd": "/nao/existe", "branch": "until/old",
+            "started_at": "2026-01-01T00:00:00+00:00"})
+        by_id["b5"].update(status="blocked", evidence="travado de antes")
+        by_id["b6"].update(status="dropped", evidence="não será feito")
+        path.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
+        d = root / ".claude" / "queues" / "fila" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        body = rb.DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'B'")
+        p, _calls = al._run(tmp, root, ["fila", "--block", "B", "--for", "12h",
+                                        "--no-verify", "--no-analysis"],
+                            claude_body=body)
+        out = ANSI.sub("", p.stdout + p.stderr)
+        ledgers = sorted(d.glob("*.jsonl"))
+        est = _estimates(t.read_events(ledgers[-1]) if ledgers else [])
+        check("the run took the orphan b1 first",
+              bool(est) and est[0]["id"] == "b1", str(est[:1]) + out[-1200:])
+        check("orphan + 3 pending = 4 items left; blocked and dropped not counted",
+              bool(est) and est[0]["itens_restantes"] == 4, str(est[:1]))
+        check("the screen says (4 items left) at the first launch",
+              "(4 items left)" in out, out[-2000:])
+
+
+def test_with_two_blocks_the_items_left_are_the_sum_of_the_named_blocks():
+    """CS-2 of docs/spec/estimativa-do-run-por-bloco.md: `cepa run --block A,B` on
+    a queue with 3 open items in block A, 2 in B and 10 outside them (block C,
+    first in queue order) says `(5 items left)` at the first launch: the sum of
+    the named blocks, not the 15 pending items of the whole queue."""
+    import json
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"c{i}", "C") for i in range(1, 11)]
+                  + [(f"a{i}", "A") for i in range(1, 4)]
+                  + [(f"b{i}", "B") for i in range(1, 3)])
+        root, _path = rb._repo(tmp, layout, blocks=rb.BLOCKS_ABC)
+        d = root / ".claude" / "queues" / "fila" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        body = rb.DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'A,B'")
+        p, _calls = al._run(tmp, root, ["fila", "--block", "A,B", "--for", "12h",
+                                        "--no-verify", "--no-analysis"],
+                            claude_body=body)
+        out = ANSI.sub("", p.stdout + p.stderr)
+        ledgers = sorted(d.glob("*.jsonl"))
+        events = t.read_events(ledgers[-1]) if ledgers else []
+        est = _estimates(events)
+        check("the run launched the 5 items of blocks A and B, in queue order",
+              [e["id"] for e in est] == ["a1", "a2", "a3", "b1", "b2"],
+              str(est) + out[-1200:])
+        if not est:
+            return
+        first = est[0]
+        check("recorded: 5 items left at the first launch, not 15",
+              first["itens_restantes"] == 5, str(first))
+        now = _at(first["agora"])
+        check("recorded: run end = launch + mean (3300) x 5",
+              abs((_at(first["run_fim"]) - (now + timedelta(seconds=16500)))
+                  .total_seconds()) <= 1, str(first))
+        check("the first launch prints (5 items left)",
+              "(5 items left)" in out, out[-2000:])
+        check("no launch counts the whole queue",
+              "(15 items left)" not in out and "(14 items left)" not in out,
+              out[-2000:])
+        check("the items left go down across both blocks: 5, 4, 3, 2, 1",
+              [e["itens_restantes"] for e in est] == [5, 4, 3, 2, 1], str(est))
+
+
+def test_with_block_the_launch_line_shows_the_block_not_the_whole_queue():
+    """CS-3 of docs/spec/estimativa-do-run-por-bloco.md: `cepa run --block B` with
+    4 pending of 4 in block B (and 26 more outside it) prints `block B: 4 pending
+    of 4` on the launch line, not `queue: 30 pending, 0 done`. A done item of
+    the block counts in the total only (`3 pending of 4`); `--block A,B` names
+    each block; without `--block` the line stays the whole queue's."""
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+
+    def launch_line(out):
+        return next((ln for ln in out.splitlines() if "1st item:" in ln), "")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 27)]
+                  + [(f"b{i}", "B") for i in range(1, 5)])
+        root, path = rb._repo(tmp, layout)
+        args = ["--for", "12h", "--dry-run", "--no-verify", "--no-analysis"]
+        p, _ = al._run(tmp, root, ["fila", "--block", "B", *args])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("--block B: the launch line says `block B: 4 pending of 4`",
+              "block B: 4 pending of 4" in line, line or p.stdout[-1200:])
+        check("--block B: the launch line does not count the whole queue",
+              "queue: 30 pending" not in line, line)
+        p, _ = al._run(tmp, root, ["fila", "--block", "A,B", *args])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("--block A,B: each named block on the launch line",
+              "block A: 26 pending of 26" in line
+              and "block B: 4 pending of 4" in line, line)
+        p, _ = al._run(tmp, root, ["fila", *args])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("without --block the launch line is the whole queue's",
+              "queue: 30 pending, 0 done" in line and "block " not in line, line)
+        rb._edit_plan(root, path, lambda it: it["b1"].update(
+            status="done", evidence="feito"))
+        p, _ = al._run(tmp, root, ["fila", "--block", "B", *args])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("a done item of the block: `block B: 3 pending of 4`",
+              "block B: 3 pending of 4" in line, line)
+
+    # The count rule of the spec: `pending` and `in_progress` count, `blocked`
+    # does not (but stays in the total). Block B: b1 orphan `in_progress`,
+    # b2 blocked, b3 and b4 pending = `3 pending of 4`.
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 4)]
+                  + [(f"b{i}", "B") for i in range(1, 5)])
+        root, path = rb._repo(tmp, layout)
+        rb._edit_plan(root, path, lambda it: (
+            it["b1"].update(status="in_progress", claimed_by={
+                "session_id": "morta", "pid": 1, "hostname": "outra-maquina",
+                "cwd": "/nao/existe", "branch": "until/old",
+                "started_at": "2026-01-01T00:00:00+00:00"}),
+            it["b2"].update(status="blocked", evidence="travado de antes")))
+        p, _ = al._run(tmp, root, ["fila", "--block", "B", "--for", "12h",
+                                   "--dry-run", "--no-verify", "--no-analysis"])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("in_progress counts, blocked does not: `block B: 3 pending of 4`",
+              "block B: 3 pending of 4" in line, line or p.stdout[-1200:])
+
+
+def test_the_estimativa_event_records_the_predicted_time_and_the_typical_error():
+    """CS-6 of docs/spec/estimativa-do-run-por-bloco.md: after a `--block B` launch
+    (4 open items in B, 26 outside) the ledger's `estimativa` event carries
+    `item_previsto` (launch + median, the HH:MM the panel prints), `erro_tipico_seg`
+    (the typical error in seconds, the panel's `typical error` before its rounding
+    to the minute) and `itens_restantes` = the block's 4, and no `item_de` /
+    `item_ate` (the old p20/p80 range)."""
+    import json
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 27)]
+                  + [(f"b{i}", "B") for i in range(1, 5)])
+        root, _path = rb._repo(tmp, layout)
+        d = root / ".claude" / "queues" / "fila" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        body = rb.DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'B'")
+        p, _calls = al._run(tmp, root, ["fila", "--block", "B", "--for", "12h",
+                                        "--no-verify", "--no-analysis"],
+                            claude_body=body)
+        out = ANSI.sub("", p.stdout + p.stderr)
+        ledgers = sorted(d.glob("*.jsonl"))
+        events = t.read_events(ledgers[-1]) if ledgers else []
+        est = _estimates(events)
+        check("the run launched the 4 items of block B",
+              [e["id"] for e in est] == ["b1", "b2", "b3", "b4"],
+              str(est) + out[-1200:])
+        if not est:
+            return
+        first = est[0]
+        check("no event keeps the old p20/p80 keys",
+              all("item_de" not in e and "item_ate" not in e for e in est), str(est))
+        check("the first event has the predicted time and the typical error",
+              "item_previsto" in first and "erro_tipico_seg" in first, str(first))
+        if "item_previsto" not in first or "erro_tipico_seg" not in first:
+            return
+        now = _at(first["agora"])
+        check("item_previsto = launch + median (3300 s)",
+              abs((_at(first["item_previsto"]) - (now + timedelta(seconds=3300)))
+                  .total_seconds()) <= 1, str(first))
+        check("erro_tipico_seg = the typical error in seconds (1500)",
+              first["erro_tipico_seg"] == 1500, str(first))
+        check("itens_restantes is the block's 4, not the queue's 30",
+              first["itens_restantes"] == 4, str(first))
+        run_start = _at(next(e for e in events if e["evento"] == "run_start")["quando"])
+        at = t.human_time(_at(first["item_previsto"]), run_start)
+        minutes = round(first["erro_tipico_seg"] / 60)
+        check("the panel prints the same time and the same error as the event",
+              f"estimate  b1 ends about {at} (typical error {minutes}min, last 10 items)"
+              in out, out[-2000:])
+
+
+def _history_of(median, error, n=10):
+    """`n` durations (n a multiple of 10 plus the shape below) whose median is
+    `median` and whose typical error (median of |v - median|) is `error`: 40% at
+    median - error, 20% at the median, 40% at median + error."""
+    k = n // 10
+    return [median - error] * (4 * k) + [median] * (2 * k) + [median + error] * (4 * k)
+
+
+def test_the_item_estimate_is_one_time_with_the_typical_error_beside_it():
+    """CS-4 of docs/spec/estimativa-do-run-por-bloco.md: a repo whose 30-item
+    history has median 92 min and typical error 59 min, launched at 13:53, prints
+    `estimate  a1 ends about 15:25 (typical error 59min, last 30 items)` and no
+    `ends between` line."""
+    # The literal 13:53 case, through the estimate and its lines.
+    now = datetime(2026, 12, 18, 13, 53)
+    hist = _history_of(92 * 60, 59 * 60, 30)
+    lines = t.estimate_lines(t.estimate(hist, now, 3), "a1", now)
+    check("13:53 + median 92 min = 15:25, typical error 59min, last 30 items",
+          lines[0] == "estimate  a1 ends about 15:25 (typical error 59min, last 30 items)",
+          str(lines))
+    check("no `ends between` line", not any("ends between" in l for l in lines),
+          str(lines))
+
+    # The error reads as minutes up to 60, as `1h05` above it.
+    for error_min, shown in ((60, "60min"), (61, "1h01"), (65, "1h05"), (125, "2h05")):
+        h = _history_of(200 * 60, error_min * 60, 10)
+        got = t.estimate_lines(t.estimate(h, now, 3), "a1", now)[0]
+        check(f"typical error of {error_min} min reads `{shown}`",
+              got == f"estimate  a1 ends about 17:13 (typical error {shown}, "
+                     "last 10 items)", got)
+
+    # The error is rounded to the minute, not cut: 29.6 min reads 30, and the
+    # `1h05` form starts from the rounded value (59.6 min is still `60min`).
+    # Nor rounded up: 30.02 min reads 30, and 60.02 min is still `60min`.
+    for error_sec, shown in ((1776, "30min"), (1801, "30min"), (3575, "60min"),
+                             (3601, "60min"), (3640, "1h01")):
+        h = _history_of(200 * 60, error_sec, 10)
+        got = t.estimate_lines(t.estimate(h, now, 3), "a1", now)[0]
+        check(f"typical error of {error_sec} s rounds to `{shown}`",
+              got == f"estimate  a1 ends about 17:13 (typical error {shown}, "
+                     "last 10 items)", got)
+
+    # A lopsided history, where the mean (87 min) is far from the median (30 min):
+    # the item's time is the median's, and one very long item does not move the
+    # typical error (10 min).
+    lopsided = [1200] * 3 + [1800] * 3 + [2400] * 3 + [36000]
+    got = t.estimate_lines(t.estimate(lopsided, now, 3), "a1", now)[0]
+    check("with one very long item, the time is the median's, not the mean's",
+          got == "estimate  a1 ends about 14:23 (typical error 10min, last 10 items)",
+          got)
+
+    # The real launcher: the clock is the machine's, so the expected time comes
+    # from the launch time the ledger records.
+    with tempfile.TemporaryDirectory() as tmp:
+        p, out, events = _run(tmp, _history_of(92 * 60, 59 * 60, 30), ["--for", "12h"])
+        est = [e for e in events if e["evento"] == "estimativa"]
+        blocks = _launch_blocks(out)
+        if not est or not blocks:
+            check("the run launched with an estimate", False, out[-1500:])
+            return
+        run_start = _at(next(e for e in events if e["evento"] == "run_start")["quando"])
+        base = _at(est[0]["agora"])  # recorded to the second
+        wanted = {f"estimate  a1 ends about "
+                  f"{t.human_time(base + timedelta(seconds=5520 + extra), run_start)} "
+                  "(typical error 59min, last 30 items)" for extra in (0, 1)}
+        check("the first launch prints one time with the typical error beside it",
+              any(w in blocks[0] for w in wanted), f"{sorted(wanted)}\n{blocks[0]}")
+        check("...and no `ends between` line", "ends between" not in out, out[-1500:])
+        check("the run line is the same as before (mean x items left)",
+              "estimate  run ends about" in blocks[0] and "(3 items left)" in blocks[0],
+              blocks[0])
 
 
 if __name__ == "__main__":

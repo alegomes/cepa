@@ -1,0 +1,14 @@
+key: estimativa-do-run-por-bloco-CS-4
+status: complete
+criteria:
+  - id: AC1
+    text: "A estimativa do item e um horario unico com o erro tipico ao lado. Num repo com historico de mediana 92 min e erro tipico 59 min, a largada as 13:53 mostra 'estimate  a1 ends about 15:25 (typical error 59min, last 30 items)' e nenhuma linha 'ends between'. Decisoes relacionadas: erro tipico = mediana de |duracao - mediana|; formato 'ends about HH:MM (typical error Xmin, last N items)', X arredondado ao minuto, forma '1h05' acima de 60 min"
+    altitude: cli
+    surface: "cepa run (launcher real), painel Time da largada do primeiro item na saida impressa: linha 'estimate  a1 ends about ...' e ausencia de 'ends between'"
+    test: tests/test_cepa_run_estimate.py::test_the_item_estimate_is_one_time_with_the_typical_error_beside_it
+    layer: "cli (launcher real via _run, saida impressa) + estimate()/estimate_lines() para o caso literal 13:53 -> 15:25 e para o formato do erro"
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_run_estimate -> 'ok tests/test_cepa_run_estimate.py (62s)', 'arquivos rodados: 25 de 25', 'tudo verde'. Verifiquei no codigo do teste: ele esta no loop de __main__ (sorted globals test_*), usa historico 30 itens (12 em 33min, 6 em 92min, 12 em 151min; mediana 92, erro tipico 59 conferido a mao) e falha por check se a largada nao for achada. O runner nao imprime contagem por teste; a execucao do teste em si e inferida do loop de __main__ e do exit verde do arquivo."
+    status: complete
+    gap: ""
+notes: "Confirmado: o launcher real usa o relogio da maquina, entao o teste cli deriva o horario esperado do 'agora' gravado no ledger (+5520 s, tolerancia de 1 s por arredondamento) e exige 'ends about <hh:mm> (typical error 59min, last 30 items)' na saida real e nenhum 'ends between' em toda a saida. O caso literal 13:53 -> 15:25 so e fixado via estimate()+estimate_lines() (abaixo do cli, mas o cli prova a mesma formula no launcher real). Formato 60min/1h01/1h05/2h05 pinado em estimate_lines, nao na saida do cli. Testes antigos que checavam 'ends between' foram atualizados (--all, bloco de painel, 9 itens). Fora do escopo por decisao: CS-5 (conta da mediana no dominio, remocao de item_from/item_to) e CS-6 (campos do evento estimativa). RED do implementador (commit 4bd6d7a2) nao reexecutado por mim."
