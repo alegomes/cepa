@@ -2126,6 +2126,13 @@ def sem_epic(it):
     return it.get("sem_epic") is True or NOT_PRIORITIZED_PHRASE in str(it.get("why") or "")
 
 
+def owner_answers_of(it):
+    """The item's recorded owner answers, oldest first: only the dict entries of
+    a list. Any other shape (a number, a string) counts as no answers."""
+    got = it.get("owner_answers")
+    return [a for a in got if isinstance(a, dict)] if isinstance(got, list) else []
+
+
 def open_points(it):
     """The texts of the item's discovered pending points still open, in the
     order they were recorded (owner, 2026-11-10, fb-20261110-1: C1-18 went back
@@ -2356,8 +2363,7 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
             "question": it.get("owner_question"),
             "evidence": it.get("evidence"),
             "anotacoes": annotations_of(it),
-            "owner_answers": [a for a in (it.get("owner_answers") or [])
-                              if isinstance(a, dict)],
+            "owner_answers": owner_answers_of(it),
             "owner_summary": it.get("owner_summary"),
             "claimed_by": ({"session_id": owner.get("session_id"),
                             "branch": owner.get("branch"),
@@ -4782,6 +4788,9 @@ def finish_wait_for_refusal(ident, status, wait_for, question, human_pending):
 
 def wait_for_gaps(ident, ids, it, plan, by_id):
     """What stops this item from waiting for `ids` (ids, plan already read), or None."""
+    if it.get("blocked_by") is not None and not isinstance(it.get("blocked_by"), list):
+        return (f"o `blocked_by` de {ident} não é uma lista "
+                f"({type(it.get('blocked_by')).__name__}); conserte a fila antes")
     for wid in ids:
         if wid == str(ident):
             return f"{ident} não pode esperar por ele mesmo"
@@ -5642,8 +5651,7 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
              "answer": answer,
              "if_yes": summary.get("se_sim"), "if_no": summary.get("se_nao"),
              "outcome": status_of(it), "kept": True if keep else None}
-    it["owner_answers"] = [a for a in (it.get("owner_answers") or [])
-                           if isinstance(a, dict)] + [
+    it["owner_answers"] = owner_answers_of(it) + [
         {k: v for k, v in entry.items() if v not in (None, "")}]
     if not keep:
         # Kept, the question stays open and the next `cepa-run decide` redoes it.
@@ -9140,8 +9148,8 @@ def main(argv=None):
                          "--evidence as how it was resolved. Repeatable; a "
                          "number that does not exist is refused and nothing is "
                          "written")
-    fi.add_argument("--wait-for", dest="wait_for", metavar="ID[,ID]",
-                    help="this item waits for another item of THIS queue: it ends "
+    fi.add_argument("--wait-for", dest="wait_for", metavar="ID[,ID]", action="append",
+                    help="(repeatable, or comma-separated) this item waits for another item of THIS queue: it ends "
                          "`pending` with each ID appended to `blocked_by`, the "
                          "reservation is released and nothing is asked of the "
                          "owner (it runs by itself after the waited item closes "
@@ -9666,7 +9674,8 @@ def main(argv=None):
                            for key, _, _ in _ownertext.FIELDS},
                           a.supervisor, a.decision, a.decision_commit,
                           a.route_kind, _cli_items(a), a.points,
-                          a.resolve_points, a.wait_for)
+                          a.resolve_points,
+                          None if a.wait_for is None else ",".join(a.wait_for))
     if a.cmd == "annotate":
         return cmd_annotate(root, a.name, a.id, a.note, a.author)
     if a.cmd == "reword-route":
