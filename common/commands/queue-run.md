@@ -505,6 +505,14 @@ For each item of the batch, in order:
      `in_progress` forever and blocks the next batch. Don't ask anything now:
      the user already answered that at the start.
 
+     **An item that waits for another item of the same queue is not a stuck
+     item, and it is not a question.** It is a dependency you record: close it
+     with `cepa-queue finish <queue> <id> --status pending --wait-for <other-id>
+     --evidence "<what you found>"`. It goes back to `pending` with `blocked_by`
+     filled, runs by itself once the other item closes `done`, and the owner is
+     asked nothing. Keep `--question` for what only the owner decides; a real
+     owner decision goes in a separate `finish` without `--wait-for`.
+
      **Two sections, two readers.** A blocked item is read by the next agent
      and by the owner, who never opened the card. Write each one separately:
 

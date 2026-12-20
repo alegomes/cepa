@@ -144,7 +144,7 @@ Subcommands:
 
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
                    [--human-pending ROTA] [--decision TEXTO [--decision-commit SHA]]
-                   [--open-point TEXTO] [--resolve-open-point N]
+                   [--open-point TEXTO] [--resolve-open-point N] [--wait-for ID[,ID]]
       Records the outcome. `--evidence` is mandatory: `done` without what
       happened is just a word, and this repo's queue keeps the evidence of each
       closed item. `--human-pending` OPENS a route only the human closes;
@@ -152,6 +152,10 @@ Subcommands:
       knows whether it passed. The one exception: `--supervisor` taking a `done`
       item back to `pending`/`blocked` closes its route (the delivery it referred
       to was undone) and keeps the route text in the evidence.
+      `--wait-for ID[,ID]` (with `pending` or `blocked`) records that the item
+      waits for other items of the queue: it ends `pending` with the IDs in
+      `blocked_by`, no owner question, and runs by itself after they close `done`.
+      A dependency is not a question for the owner (fb-20261209-3).
       `--decision` records a behavior choice the agent ALREADY committed on the
       branch (item key `decisions`: text + commit, default HEAD, refused when the
       commit is not on the branch). It opens no route: the run summary lists it
@@ -4726,10 +4730,56 @@ def resolve_points(it, new_texts, resolve_numbers, evidence, today):
     return points, opened, closed, None
 
 
+def finish_wait_for_refusal(ident, status, wait_for, question, human_pending):
+    """`finish --wait-for`, first checks (no queue needed): (ids, refusal or None).
+
+    Waiting for another queue item is a dependency the run records in
+    `blocked_by`, not a question for the owner (fb-20261209-3: 9 of 14 questions
+    of one `decide` asked "do I return it to the queue after X is ready?")."""
+    if wait_for is None:
+        return [], None
+    ids = list(dict.fromkeys(x.strip() for x in str(wait_for).split(",")
+                             if x.strip()))
+    if not ids:
+        return [], "`--wait-for` sem id: diga o item da fila que este espera"
+    if status == "done":
+        return [], ("`--wait-for` não combina com `--status done`: um item "
+                    "entregue não espera por outro")
+    if question is not None or human_pending is not None:
+        return [], ("esperar por um item da fila é uma dependência que o run "
+                    "grava, não uma pergunta para o dono: tire `--question` e "
+                    "`--human-pending`. Se há também uma decisão que só o dono "
+                    "toma, ela vai em outro `finish`, sem `--wait-for`")
+    return ids, None
+
+
+def wait_for_gaps(ident, ids, it, plan, by_id):
+    """What stops this item from waiting for `ids` (ids, plan already read), or None."""
+    for wid in ids:
+        if wid == str(ident):
+            return f"{ident} não pode esperar por ele mesmo"
+        other = by_id.get(wid)
+        if other is None:
+            return f"a fila não tem item '{wid}'"
+        if status_of(other) in ("done", "dropped"):
+            return (f"{wid} já está `{status_of(other)}`: não há o que esperar")
+    return None
+
+
 def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
                question=None, commit=False, owner=None, supervisor=False,
                decisions=None, decision_commit=None, route_kind=None, items=None,
-               points=None, resolve_points_n=None):
+               points=None, resolve_points_n=None, wait_for=None):
+    waited, why_not = finish_wait_for_refusal(ident, status, wait_for, question,
+                                              human_pending)
+    if why_not:
+        print(f"`--wait-for` recusado para {ident}: {why_not}; nada foi gravado.",
+              file=sys.stderr)
+        return 2
+    if waited:
+        # The item goes back behind the waited ones, not to the owner: no human
+        # section, no question. What the call carried for the owner is dropped.
+        status, owner, items, question = "pending", {}, None, None
     owner = {k: " ".join(str(v).split()) for k, v in (owner or {}).items()
              if v is not None and str(v).strip()}
     declared, item_errors = declared_items(items)
@@ -4775,6 +4825,12 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
     if it is None:
         print(f"a fila {name} não tem item '{ident}'", file=sys.stderr)
         return 2
+    if waited:
+        why_not = wait_for_gaps(ident, waited, it, plan, by_id)
+        if why_not:
+            print(f"`--wait-for` recusado para {ident}: {why_not}; nada foi "
+                  "gravado.", file=sys.stderr)
+            return 2
     if status == "done" and not supervisor:
         gap = missing_pair_review(
             repo, ident, (it.get("claimed_by") or {}).get("base_commit"))
@@ -4844,6 +4900,14 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
                     f"was undone. Route text: \"{closed_route}\"."
                     + (f" Its question was: \"{old_question}\"." if old_question else "")
                     + " If it still applies, the next attempt must open it again.")
+    if waited:
+        evidence = (f"{str(evidence).rstrip()} Espera por {', '.join(waited)}: o "
+                    "item voltou para `pending` atrás dele e roda sozinho depois "
+                    "que fechar `done`; nada foi perguntado ao dono.")
+        it["blocked_by"] = list(dict.fromkeys(
+            [str(b) for b in (it.get("blocked_by") or [])] + waited))
+        it.pop("owner_question", None)
+        it.pop("owner_summary", None)
     it["status"] = status
     it["evidence"] = evidence
     if new_points:
@@ -4876,8 +4940,27 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
             if d not in kept:
                 kept.append(d)
         it["decisions"] = kept
+    if waited:
+        # A wait may close a cycle (a waited item already waits on this one).
+        gaps = validate_plan(plan)
+        if gaps:
+            print(f"{ident} não pode esperar por {', '.join(waited)}: {len(gaps)} "
+                  "lacuna(s) no resultado; nada foi gravado.", file=sys.stderr)
+            for g in gaps:
+                print(f"  - {g}", file=sys.stderr)
+            return 2
     write_body(target, plan, plan.get("items") or [])
     print(f"{ident} → `{status}` em {target}")
+    if waited:
+        print(f"  espera {', '.join(waited)}: roda sozinho depois que "
+              f"{'ele fechar' if len(waited) == 1 else 'eles fecharem'} `done`, "
+              "sem perguntar ao dono")
+        order = [str(x.get("id")) for x in plan.get("items") or []]
+        later = [w for w in waited if order.index(w) > order.index(str(ident))]
+        if later:
+            print(f"  atenção: {', '.join(later)} vem depois de {ident} na fila, e "
+                  f"o lote para em {ident} até fechar; para o lote seguir, "
+                  f"{ident} precisa ficar depois dele na ordem")
     for d in new_decisions:
         print(f"  decisão registrada, sem rota para o dono: {d['texto']} "
               f"(commit {d['commit'][:10]})")
@@ -8899,6 +8982,10 @@ def main(argv=None):
             "    its .yaml.bak are tolerated): commit first; disabling a test is no fix\n"
             "  - the tree is not a git repo (the HEAD sha cannot be recorded)\n"
             "`--status done` records `head_commit`: the HEAD of the --repo tree.\n"
+            "--wait-for ID[,ID] is the agent's door for a dependency: the item waits\n"
+            "for another item of the queue, ends `pending` with `blocked_by` filled and\n"
+            "is never a question for the owner (a real owner decision goes in a\n"
+            "separate `finish` with --question).\n"
             "Any status is refused when the item is already done/blocked/dropped\n"
             "(a second finish would erase the first one's evidence), or when the item\n"
             "is reserved (`claimed_by`) by another session. Each refusal is kept on\n"
@@ -8909,7 +8996,10 @@ def main(argv=None):
                    '--blocker "the test server is down"',
                    "stuck, with the reason in plain words"),
                   ('cepa queue finish wego WEGO-125 --status pending --evidence "split in two" --commit',
-                   "back to the queue, committed")],
+                   "back to the queue, committed"),
+                  ('cepa queue finish wego WEGO-126 --status pending --wait-for WEGO-125 '
+                   '--evidence "needs the split of WEGO-125 first"',
+                   "waits for another item, no question for the owner")],
         exit_codes=[(0, "recorded"),
                     (2, f"invalid usage, {not_git}, {no_queue}, unknown item id, "
                         "empty --evidence or --human-pending, missing human section, "
@@ -9011,6 +9101,16 @@ def main(argv=None):
                          "--evidence as how it was resolved. Repeatable; a "
                          "number that does not exist is refused and nothing is "
                          "written")
+    fi.add_argument("--wait-for", dest="wait_for", metavar="ID[,ID]",
+                    help="this item waits for another item of THIS queue: it ends "
+                         "`pending` with each ID appended to `blocked_by`, the "
+                         "reservation is released and nothing is asked of the "
+                         "owner (it runs by itself after the waited item closes "
+                         "`done`). Use with `--status pending` or `blocked`; "
+                         "`--blocker` is not required. Refused (nothing written) "
+                         "with `done`, `--question` or `--human-pending`, for an "
+                         "ID the queue lacks, the item itself, a `done` or "
+                         "`dropped` item, or a wait that closes a cycle")
     fi.add_argument("--commit", action="store_true", help=commit_help)
     fi.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
 
@@ -9527,7 +9627,7 @@ def main(argv=None):
                            for key, _, _ in _ownertext.FIELDS},
                           a.supervisor, a.decision, a.decision_commit,
                           a.route_kind, _cli_items(a), a.points,
-                          a.resolve_points)
+                          a.resolve_points, a.wait_for)
     if a.cmd == "annotate":
         return cmd_annotate(root, a.name, a.id, a.note, a.author)
     if a.cmd == "reword-route":

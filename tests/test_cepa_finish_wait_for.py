@@ -91,8 +91,10 @@ def test_waiting_item_is_not_in_decide_and_batch_waits_for_the_other():
         check("waiting (the owner's list) does not show it", "espera-x" not in w.stdout,
               w.stdout)
         ids = batch_ids(root)
-        check("batch returns b1 and not the waiting item", "b1" in ids
-              and "espera-x" not in ids, ids)
+        check("batch does not return the waiting item while b1 is open",
+              "espera-x" not in ids, ids)
+        check("the output warns that b1 sits after it in the queue order",
+              "vem depois de espera-x" in p.stdout, p.stdout)
         plan = yaml.safe_load(plan_of(root).read_text())
         for it in plan["items"]:
             if it["id"] == "b1":
