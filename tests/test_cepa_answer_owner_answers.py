@@ -105,6 +105,19 @@ def test_show_prints_the_answers():
               and QUESTION in flat and datetime.now().strftime("%Y-%m-%d") in flat, p.stdout)
 
 
+def test_show_prints_the_question_and_the_kept_marker():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [stuck("a1")])
+        rc, _ = answer(root, "a1", "não: seguem falhando", "--keep")
+        p = subprocess.run([sys.executable, str(CEPA_PLAN), "show", "fila", "a1",
+                            "--repo", str(root)], capture_output=True, text=True)
+        flat = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", p.stdout).split())
+        check("show: `pergunta: <the question>` for the entry",
+              rc == 0 and f"pergunta: {QUESTION}" in flat, flat)
+        check("show: a --keep answer is marked as kept",
+              "resposta: não: seguem falhando (manteve o item como estava)" in flat, flat)
+
+
 def test_a_merge_unites_the_answers_of_both_sides():
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common" / "hooks"))
     import _queuemerge

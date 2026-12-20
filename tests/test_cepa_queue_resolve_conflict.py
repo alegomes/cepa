@@ -1324,6 +1324,23 @@ def test_the_plain_output_says_what_it_did():
               p.stdout + p.stderr)
 
 
+def test_the_subcommand_unites_the_owner_answers_of_both_sides():
+    shared = {"date": "2026-12-01", "question": "q0?", "answer": "sim"}
+    mine = {"date": "2026-12-02", "question": "q1?", "answer": "não"}
+    theirs_a = {"date": "2026-12-03", "question": "q2?", "answer": "sim: segue"}
+    base = plan(it("a1", owner_answers=[shared]), queue="fila")
+    ours = plan(it("a1", owner_answers=[shared, mine]), queue="fila")
+    theirs = plan(it("a1", owner_answers=[shared, theirs_a]), queue="fila")
+    tmp, root = stopped_merge({QUEUE: base}, {QUEUE: ours}, {QUEUE: theirs})
+    with tmp:
+        p = resolve(root)
+        check("owner_answers: sai 0", p.returncode == 0, p.stdout + p.stderr)
+        got = {i["id"]: i for i in loaded(root)["items"]}["a1"].get("owner_answers") or []
+        check("owner_answers: as entradas dos dois lados, a comum uma vez",
+              sorted(x["answer"] for x in got) == sorted(["sim", "não", "sim: segue"])
+              and len(got) == 3, str(got))
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

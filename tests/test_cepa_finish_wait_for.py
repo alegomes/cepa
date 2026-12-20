@@ -181,6 +181,52 @@ def test_keeps_existing_blocked_by_and_dedupes():
               items_of(root)["a1"]["blocked_by"] == ["b1", "c1"], items_of(root)["a1"])
 
 
+def test_keeps_an_existing_blocked_by_that_is_not_in_wait_for():
+    with tempfile.TemporaryDirectory() as tmp:
+        a1 = item("a1")
+        a1["blocked_by"] = ["x"]
+        root = build_repo(tmp, [a1, item("b1"), item("x", status="done")])
+        p = finish(root, "a1", "--wait-for", "b1")
+        check("exits 0", p.returncode == 0, p.stderr)
+        check("the entry outside --wait-for stays, the waited one is appended",
+              items_of(root)["a1"]["blocked_by"] == ["x", "b1"], items_of(root)["a1"])
+
+
+def test_owner_summary_flags_with_wait_for_write_no_owner_summary():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("b1")])
+        p = finish(root, "a1", "--wait-for", "b1", "--asked", "devolvo?",
+                   "--ready", "b1 pronto", "--blocker", "falta o b1",
+                   "--if-yes", "volta", "--if-no", "fica")
+        a1 = items_of(root)["a1"]
+        check("exits 0 and the item waits", p.returncode == 0
+              and a1["blocked_by"] == ["b1"], p.stdout + p.stderr)
+        check("no owner_summary even with the summary flags", "owner_summary" not in a1, a1)
+
+
+def test_a_comma_alone_is_refused_for_the_missing_id():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("b1")])
+        before = plan_of(root).read_bytes()
+        p = finish(root, "a1", "--wait-for", ",")
+        check("exits 2 saying the id is missing", p.returncode == 2
+              and "sem id" in p.stderr, f"{p.returncode} {p.stderr}")
+        check("queue file untouched", plan_of(root).read_bytes() == before)
+
+
+def test_the_line_about_a_waited_item_that_comes_later_is_printed_only_then():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a"), item("b")])
+        p = finish(root, "a", "--wait-for", "b")
+        check("waited item later: says it comes after", "b vem depois de a na fila" in p.stdout,
+              p.stdout)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a"), item("b")])
+        p = finish(root, "b", "--wait-for", "a")
+        check("waited item earlier: no such line", p.returncode == 0
+              and "vem depois de" not in p.stdout, p.stdout + p.stderr)
+
+
 def test_refusals_write_nothing():
     q = ["--question", "Devolvo à fila depois do b1? Recomendo sim."]
     b1_blocked = item("b1")
@@ -189,7 +235,7 @@ def test_refusals_write_nothing():
         ("with done", dict(status="done"), ["--wait-for", "b1"], "done", [item("a1"), item("b1")]),
         ("with --question", {}, ["--wait-for", "b1", *q], "pergunta", [item("a1"), item("b1")]),
         ("with --human-pending", {}, ["--wait-for", "b1", "--human-pending", "validar"],
-         "pergunta", [item("a1"), item("b1")]),
+         "`--wait-for` recusado para a1", [item("a1"), item("b1")]),
         ("unknown id", {}, ["--wait-for", "nada"], "nada", [item("a1"), item("b1")]),
         ("itself", {}, ["--wait-for", "a1"], "ele mesmo", [item("a1"), item("b1")]),
         ("done target", {}, ["--wait-for", "b1"], "`done`",
