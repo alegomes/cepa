@@ -254,6 +254,54 @@ def test_refusals_write_nothing():
             check(f"{label}: queue file untouched", plan_of(root).read_bytes() == before)
 
 
+def test_wait_for_on_a_non_list_blocked_by_is_a_clean_refusal():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("b1")])
+        text = plan_of(root).read_text().replace("blocked_by: []", "blocked_by: 5", 1)
+        plan_of(root).write_text(text)
+        before = plan_of(root).read_bytes()
+        check("fixture has the number", b"blocked_by: 5" in before)
+        p = finish(root, "a1", "--wait-for", "b1")
+        check("blocked_by 5: exits 2 and says it is not a list",
+              p.returncode == 2 and "`--wait-for` recusado para a1" in p.stderr
+              and "blocked_by" in p.stderr and "lista" in p.stderr
+              and "nada foi gravado" in p.stderr, f"{p.returncode} {p.stderr}")
+        check("blocked_by 5: no traceback", "Traceback" not in p.stderr, p.stderr)
+        check("blocked_by 5: queue file byte-identical", plan_of(root).read_bytes() == before)
+    for shape in ('"b1"', "{x: 1}"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = build_repo(tmp, [item("a1"), item("b1")])
+            plan_of(root).write_text(
+                plan_of(root).read_text().replace("blocked_by: []", f"blocked_by: {shape}", 1))
+            before = plan_of(root).read_bytes()
+            p = finish(root, "a1", "--wait-for", "b1")
+            check(f"blocked_by {shape}: exits 2, no traceback, file untouched",
+                  p.returncode == 2 and "Traceback" not in p.stderr
+                  and plan_of(root).read_bytes() == before, f"{p.returncode} {p.stderr}")
+    with tempfile.TemporaryDirectory() as tmp:
+        a1 = item("a1")
+        a1["blocked_by"] = None
+        root = build_repo(tmp, [a1, item("b1")])
+        p = finish(root, "a1", "--wait-for", "b1")
+        check("blocked_by null stays accepted",
+              p.returncode == 0 and items_of(root)["a1"]["blocked_by"] == ["b1"], p.stderr)
+
+
+def test_wait_for_given_twice_waits_for_both():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("b1"), item("c1")])
+        p = finish(root, "a1", "--wait-for", "b1", "--wait-for", "c1")
+        check("repeated flag: exits 0", p.returncode == 0, p.stderr)
+        check("repeated flag: both ids in blocked_by",
+              items_of(root)["a1"].get("blocked_by") == ["b1", "c1"], items_of(root)["a1"])
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("b1"), item("c1")])
+        p = finish(root, "a1", "--wait-for", "b1,c1")
+        check("comma form still waits for both",
+              p.returncode == 0 and items_of(root)["a1"].get("blocked_by") == ["b1", "c1"],
+              p.stderr)
+
+
 def main():
     print("cepa-queue finish --wait-for: dependência é gravada, não perguntada\n")
     for name, fn in sorted(globals().items()):

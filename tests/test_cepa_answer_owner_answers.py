@@ -125,6 +125,32 @@ def test_a_merge_unites_the_answers_of_both_sides():
           "owner_answers" in _queuemerge.UNION_LISTS, _queuemerge.UNION_LISTS)
 
 
+def repo_with_owner_answers_7(tmp, it):
+    root = build_repo(tmp, [it])
+    d = root / ".claude" / "programs" / "fila" / "plan.yaml"
+    d.write_text(d.read_text().replace("  id: a1\n", "  id: a1\n  owner_answers: 7\n", 1))
+    assert "owner_answers: 7" in d.read_text()
+    return root
+
+
+def test_owner_answers_not_a_list_does_not_crash_status_show_or_answer():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = repo_with_owner_answers_7(tmp, stuck("a1"))
+        for argv in (["status", "fila"], ["status", "fila", "--json"],
+                     ["show", "fila", "a1"]):
+            p = subprocess.run([sys.executable, str(CEPA_PLAN), *argv, "--repo", str(root)],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            check(f"{' '.join(argv)}: exits 0 without traceback",
+                  p.returncode == 0 and "Traceback" not in p.stderr,
+                  f"{p.returncode} {p.stderr[-300:]}")
+            check(f"{' '.join(argv)}: the item is still shown", "a1" in p.stdout, p.stdout)
+        rc, out = answer(root, "a1", "sim: pode reaplicar")
+        got = items_of(root)["a1"].get("owner_answers")
+        check("answer over owner_answers: 7 exits 0 and records one entry",
+              rc == 0 and isinstance(got, list) and len(got) == 1
+              and got[0].get("answer") == "sim: pode reaplicar", (rc, out, got))
+
+
 def main():
     print("cepa-queue answer: a resposta e a pergunta ficam em owner_answers\n")
     for name, fn in sorted(globals().items()):
