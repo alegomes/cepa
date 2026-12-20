@@ -659,6 +659,50 @@ def test_with_block_the_run_end_counts_only_the_open_items_of_the_block():
               [e["itens_restantes"] for e in est] == [4, 3, 2, 1], str(est))
 
 
+def test_with_block_the_items_left_are_pending_and_in_progress_not_blocked_nor_dropped():
+    """CS-1, the rule of the spec's 'Decided without asking': with `--block`, the
+    items left count the block's `pending` and `in_progress` (an orphan the run
+    takes counts once), not `blocked` nor `dropped`. Block B: b1 orphan
+    `in_progress`, b2..b4 pending, b5 blocked, b6 dropped = 4 items left."""
+    import json
+    import yaml
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 4)]
+                  + [(f"b{i}", "B") for i in range(1, 7)])
+        root, path = rb._repo(tmp, layout)
+        plan = yaml.safe_load(path.read_text())
+        by_id = {it["id"]: it for it in plan["items"]}
+        by_id["b1"].update(status="in_progress", claimed_by={
+            "session_id": "morta", "pid": 1, "hostname": "outra-maquina",
+            "cwd": "/nao/existe", "branch": "until/old",
+            "started_at": "2026-01-01T00:00:00+00:00"})
+        by_id["b5"].update(status="blocked", evidence="travado de antes")
+        by_id["b6"].update(status="dropped", evidence="não será feito")
+        path.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
+        d = root / ".claude" / "queues" / "fila" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        body = rb.DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'B'")
+        p, _calls = al._run(tmp, root, ["fila", "--block", "B", "--for", "12h",
+                                        "--no-verify", "--no-analysis"],
+                            claude_body=body)
+        out = ANSI.sub("", p.stdout + p.stderr)
+        ledgers = sorted(d.glob("*.jsonl"))
+        est = _estimates(t.read_events(ledgers[-1]) if ledgers else [])
+        check("the run took the orphan b1 first",
+              bool(est) and est[0]["id"] == "b1", str(est[:1]) + out[-1200:])
+        check("orphan + 3 pending = 4 items left; blocked and dropped not counted",
+              bool(est) and est[0]["itens_restantes"] == 4, str(est[:1]))
+        check("the screen says (4 items left) at the first launch",
+              "(4 items left)" in out, out[-2000:])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
