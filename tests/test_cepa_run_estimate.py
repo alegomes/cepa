@@ -66,7 +66,7 @@ def quantile(values, pct):
     return v[lo] + (v[hi] - v[lo]) * (pos - lo)
 
 
-TEN = [600 * i for i in range(1, 11)]  # 600 .. 6000 s; p20 = 1680, p80 = 4920, mean 3300
+TEN = [600 * i for i in range(1, 11)]  # 600 .. 6000 s; median 3300, typical error 1500, p20 = 1680, p80 = 4920, mean 3300
 
 
 def test_the_percentile_interpolates_between_the_neighbours():
@@ -102,13 +102,15 @@ def test_the_history_keeps_only_delivered_items_the_30_latest_and_counts_work_pl
           got == [100] * 30, str(got))
 
 
-def test_the_estimate_is_the_range_p20_p80_and_the_mean_times_the_items_left():
+def test_the_estimate_is_the_median_with_its_error_and_the_mean_times_the_items_left():
     now = datetime(2026, 12, 18, 10, 0)
     est = t.estimate(TEN, now, items_left=3)
     check("available with 10 items", est["available"], str(est))
-    check("the item ends between now + p20 and now + p80",
-          est["item_from"] == now + timedelta(seconds=1680)
-          and est["item_to"] == now + timedelta(seconds=4920), str(est))
+    check("the item ends at now + median (3300), typical error 1500 s",
+          est["item_at"] == now + timedelta(seconds=3300)
+          and est["typical_error"] == 1500, str(est))
+    check("the old p20/p80 range is gone",
+          "item_from" not in est and "item_to" not in est, str(est))
     check("the run ends at now + mean (3300) x 3 items left",
           est["run_end"] == now + timedelta(seconds=9900), str(est))
     check("no deadline: it does not miss one", est["misses_deadline"] is False, str(est))
@@ -240,10 +242,10 @@ def test_the_launch_of_the_first_item_prints_the_range_and_the_run_end_of_the_hi
         check("a single-queue run records no `fila` in any estimate",
               all("fila" not in e for e in est), str(est))
         check("recorded: three items left", first["itens_restantes"] == 3, str(first))
-        check("recorded: item from = launch + p20 (1680 s)",
-              within(_at(first["item_de"]), now + timedelta(seconds=1680)), str(first))
-        check("recorded: item to = launch + p80 (4920 s)",
-              within(_at(first["item_ate"]), now + timedelta(seconds=4920)), str(first))
+        check("recorded: item predicted = launch + median (3300 s)",
+              within(_at(first["item_previsto"]), now + timedelta(seconds=3300)), str(first))
+        check("recorded: typical error = 1500 s",
+              first["erro_tipico_seg"] == 1500, str(first))
         check("recorded: run end = launch + 3300 x 3",
               within(_at(first["run_fim"]), now + timedelta(seconds=9900)), str(first))
         blocks = _launch_blocks(out)
@@ -281,17 +283,18 @@ def test_the_launch_of_the_second_item_recalculates_from_the_real_time_of_the_fi
         check("the history now has 11 items (a1 closed)", second["historico"] == 11,
               str(second))
         check("two items left", second["itens_restantes"] == 2, str(second))
-        check("item from = launch + p20 of the 11 durations",
-              within(_at(second["item_de"]), now + timedelta(seconds=quantile(durations, 20))),
+        median = quantile(durations, 50)
+        error = quantile([abs(v - median) for v in durations], 50)
+        check("item predicted = launch + median of the 11 durations",
+              within(_at(second["item_previsto"]), now + timedelta(seconds=median)),
               f"{second} real={real}")
-        check("item to = launch + p80 of the 11 durations",
-              within(_at(second["item_ate"]), now + timedelta(seconds=quantile(durations, 80))),
-              str(second))
+        check("typical error = median of |duration - median| of the 11 durations",
+              abs(second["erro_tipico_seg"] - error) <= 0.05, f"{second} want {error}")
         mean = sum(durations) / len(durations)
         check("run end = launch + mean of the 11 x 2 items left",
               within(_at(second["run_fim"]), now + timedelta(seconds=mean * 2)), str(second))
         check("the estimate changed with the first item's real time",
-              second["item_de"] != est[0]["item_de"] or second["run_fim"] != est[0]["run_fim"])
+              second["erro_tipico_seg"] != est[0]["erro_tipico_seg"] or second["run_fim"] != est[0]["run_fim"])
         blocks = _launch_blocks(out)
         if len(blocks) == 3:
             check("the second launch shows the real a1 and the new estimate",
@@ -466,15 +469,18 @@ def test_the_whole_estimativa_event_is_pinned():
     mean = sum(hist) / 10
     want = {"evento": "estimativa", "id": "a1", "disponivel": True, "historico": 10,
             "agora": "2026-12-18T10:00:00", "itens_restantes": 3,
-            "item_de": (now + timedelta(seconds=t.percentile(hist, 20))
-                        ).isoformat(timespec="seconds"),
-            "item_ate": (now + timedelta(seconds=t.percentile(hist, 80))
-                         ).isoformat(timespec="seconds"),
+            "item_previsto": (now + timedelta(seconds=t.percentile(hist, 50))
+                              ).isoformat(timespec="seconds"),
+            "erro_tipico_seg": round(t.percentile(
+                [abs(v - t.percentile(hist, 50)) for v in hist], 50), 1),
             "run_fim": (now + timedelta(seconds=mean * 3)).isoformat(timespec="seconds"),
             "media_seg": round(mean, 1),
             "prazo": "2026-12-18T10:05:00", "perde_prazo": True}
     check("the event has exactly these fields", t.estimate_event(est, "a1") == want,
           f"{t.estimate_event(est, 'a1')} vs {want}")
+    frac = t.estimate_event(t.estimate([99.74] * 4 + [100] * 2 + [100.26] * 4, now, 1), "a1")
+    check("erro_tipico_seg is written to one decimal, like media_seg",
+          frac["erro_tipico_seg"] == 0.3, str(frac))
     hist2 = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1013]  # mean 555.8
     est2 = t.estimate(hist2, now, 1)
     ev2 = t.estimate_event(est2, "a1", fila="q")

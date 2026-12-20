@@ -673,8 +673,7 @@ def estimate(history, now, items_left, deadline=None):
     `{available: False, history, needed}`, or `{available: True, history, item_at,
     typical_error, run_end, mean, items_left, deadline, misses_deadline, ...}`:
     `item_at` is `now` plus the median of the history, `typical_error` the median
-    of |duration - median| in seconds. `item_from`/`item_to` (the old p20/p80
-    range) stay only while the ledger event still reads them."""
+    of |duration - median| in seconds."""
     n = len(history)
     if n < MIN_HISTORY:
         return {"available": False, "history": n, "needed": MIN_HISTORY}
@@ -686,8 +685,6 @@ def estimate(history, now, items_left, deadline=None):
     return {"available": True, "history": n, "now": now,
             "item_at": now + timedelta(seconds=median),
             "typical_error": typical_error,
-            "item_from": now + timedelta(seconds=percentile(history, 20)),
-            "item_to": now + timedelta(seconds=percentile(history, 80)),
             "run_end": run_end, "mean": mean, "items_left": left,
             "deadline": deadline,
             "misses_deadline": deadline is not None and run_end > deadline}
@@ -728,6 +725,7 @@ def estimate_event(est, ident, fila=None):
     return {"evento": "estimativa", "id": ident, **({"fila": fila} if fila else {}),
             "disponivel": True, "historico": est["history"],
             "agora": iso(est["now"]), "itens_restantes": est["items_left"],
-            "item_de": iso(est["item_from"]), "item_ate": iso(est["item_to"]),
+            "item_previsto": iso(est["item_at"]),
+            "erro_tipico_seg": round(est["typical_error"], 1),
             "run_fim": iso(est["run_end"]), "media_seg": round(est["mean"], 1),
             "prazo": iso(est["deadline"]), "perde_prazo": est["misses_deadline"]}
