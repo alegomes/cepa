@@ -158,12 +158,11 @@ def test_all_names_each_item_under_its_own_queue_with_its_own_command():
                   for it in __import__("yaml").safe_load(p.read_text())["items"]), out[-1500:])
         check("the offer exists", HEADER in closing, closing)
         lines = ["fila1/df10 · lote um", "fila1/df11 · lote dois",
-                 "cepa run fila1 --for 2h", "fila2/df10 · lote tres",
-                 "cepa run fila2 --for 2h"]
-        check("each item and each command appears exactly once",
+                 "fila2/df10 · lote tres", "cepa run --all --for 2h"]
+        check("each item and the one command appears exactly once",
               all(offered.count(l) == 1 for l in lines), offered)
         pos = [offered.find(l) for l in lines]
-        check("order: queue 1 items, its command, queue 2 item, its command",
+        check("order: queue 1 items, queue 2 item, then the one command",
               all(p >= 0 for p in pos) and pos == sorted(pos), (pos, offered))
         check("the label carries the queue, not the bare id",
               " df10 · lote tres" not in offered.replace("fila2/df10", ""), offered)

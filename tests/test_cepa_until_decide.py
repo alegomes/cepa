@@ -141,7 +141,7 @@ def test_decide_on_terminal_draws_one_card_per_question():
     check("fecho com placar e o comando de volta",
           "── closing ─" in plain_text and "answered now 2" in plain_text
           and "for later 1" in plain_text
-          and "cepa-run decide fila/run1" in plain_text, plain_text)
+          and "cepa run decide fila/run1" in plain_text, plain_text)
     triggers = ("Land now? [y/N/q] ", "[w] I write the answer",
                 "Anything to add, in one line? [Enter skips, v opens the editor] ")
     all_ = raw + "\n".join(prompts)
@@ -640,7 +640,7 @@ def test_decide_asks_and_applies_each_answer():
     check("cascata não vira pergunta, só aparece como não sendo do dono",
           "W-4 (depends on a deferred item" in plain_text, plain_text)
     check("o fecho diz como voltar",
-          "cepa-run decide fila/run1" in plain_text, plain_text)
+          "cepa run decide fila/run1" in plain_text, plain_text)
     check("aplicados listam aterrissar e W-1",
           applied == ["merge into the clone's branch", "W-1: W-1 ok"], applied)
 

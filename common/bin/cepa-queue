@@ -1670,11 +1670,14 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     deferred_ids = set()
     blocks = block_ids(block)
 
-    def defer(ident, it, reason, detail):
+    def defer(ident, it, reason, detail, held_by=()):
         deferred_ids.add(ident)
         deferred.append({"id": ident, "title": it.get("title"),
                         "reason": reason, "reason_pt": reason_pt(reason),
                         "detail": detail,
+                        # The items that hold this one (decide-fecha-com-respostas):
+                        # the closing of `cepa run decide` names them.
+                        "held_by": [str(b) for b in held_by],
                         "question": it.get("owner_question"),
                         "owner_summary": it.get("owner_summary"),
                         "human_pending": it.get("human_pending"),
@@ -1724,7 +1727,7 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
             defer(ident, it, "depends-on-deferred",
                  f"{ident} depende de {', '.join(waiting)}, que ficou de fora "
                  "deste lote — executá-lo agora seria construir sobre o que não "
-                 "fechou")
+                 "fechou", held_by=waiting)
             continue
         pending_deps = [b for b in (it.get("blocked_by") or [])
                      if str(b) not in resolved
@@ -1734,7 +1737,8 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
             defer(ident, it, "waits-for-later",
                  f"{ident} espera por {', '.join(later_deps)}, que vem depois "
                  "na fila: o lote segue sem ele e ele volta sozinho no próximo "
-                 f"lote, depois que {', '.join(later_deps)} fechar `done`")
+                 f"lote, depois que {', '.join(later_deps)} fechar `done`",
+                 held_by=later_deps)
             continue
         if pending_deps:
             stop = {"reason": "blocked", "reason_pt": "bloqueado",

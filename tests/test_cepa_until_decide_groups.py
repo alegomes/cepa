@@ -465,7 +465,7 @@ def test_all_panel_y_and_for_later_and_failure():
           and "not recorded: b/b1 — item b1: refused" in out
           and "for later: 3" in out, out)
     check("the back-command names the queues that still hold questions",
-          "cepa-run decide b" in out, out)
+          "cepa run decide b" in out, out)
 
 
 def test_all_panel_o_and_enter_and_q():
