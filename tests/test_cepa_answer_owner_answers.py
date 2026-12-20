@@ -105,6 +105,13 @@ def test_show_prints_the_answers():
               and QUESTION in flat and datetime.now().strftime("%Y-%m-%d") in flat, p.stdout)
 
 
+def test_a_merge_unites_the_answers_of_both_sides():
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common" / "hooks"))
+    import _queuemerge
+    check("resolve-conflict unites owner_answers like decisions",
+          "owner_answers" in _queuemerge.UNION_LISTS, _queuemerge.UNION_LISTS)
+
+
 def main():
     print("cepa-queue answer: a resposta e a pergunta ficam em owner_answers\n")
     for name, fn in sorted(globals().items()):

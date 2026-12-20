@@ -26,9 +26,9 @@ The rules, per item (matched by `id`):
         ends in another state than `done` no `head_commit`, as `cepa-queue
         finish` leaves it.
       - `evidence`: both texts kept, the winner's first.
-      - `decisions`, `pendencias`, `finish_recusado`, `anotacoes`: union; a
-        `pendencias` entry resolved on one side is resolved (matched by
-        `texto`).
+      - `decisions`, `pendencias`, `finish_recusado`, `anotacoes`,
+        `owner_answers`: union; a `pendencias` entry resolved on one side is
+        resolved (matched by `texto`).
       - `blocked_by`: a set merge against the base.
       - `human_pending` with `route_kind`, `owner_question`, `owner_summary`
         move as ONE group; two different routes, or one open against one
@@ -48,7 +48,8 @@ MISSING = object()
 RANK = {"pending": 0, "in_progress": 1, "blocked": 2, "done": 3}
 STATE_FIELDS = ("claimed_by", "head_commit")
 ROUTE_FIELDS = ("human_pending", "route_kind", "owner_question", "owner_summary")
-UNION_LISTS = ("decisions", "pendencias", "finish_recusado", "anotacoes")
+UNION_LISTS = ("decisions", "pendencias", "finish_recusado", "anotacoes",
+               "owner_answers")
 
 
 def _show(value, limit=70):

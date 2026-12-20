@@ -6341,7 +6341,7 @@ O fechamento traz, por item, a pergunta curta, a resposta gravada e o efeito del
 
 ## O run pergunta ao dono o que é dependência entre itens e deixa decisões reais sem pergunta
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `finish` e `answer`; `common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261209-3`, 2026-12-09
+**Status:** parcial (2026-12-20: partes 1 e 2 do esboço feitas em 7bcbb065 e no commit seguinte, `owner_answers`; a parte 3, decisão do dono em aberto virar pergunta antes de o item voltar à fila, segue pendente) · **Lar provável:** common (`common/bin/cepa-queue`, `finish` e `answer`; `common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261209-3`, 2026-12-09
 
 ### Problema
 

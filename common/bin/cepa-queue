@@ -2337,6 +2337,8 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
             "question": it.get("owner_question"),
             "evidence": it.get("evidence"),
             "anotacoes": annotations_of(it),
+            "owner_answers": [a for a in (it.get("owner_answers") or [])
+                              if isinstance(a, dict)],
             "owner_summary": it.get("owner_summary"),
             "claimed_by": ({"session_id": owner.get("session_id"),
                             "branch": owner.get("branch"),
@@ -2929,6 +2931,12 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
          "escrita; vale o que a anotação corrige)",
          [f"{str(n.get('em') or '?')[:10]} · {n.get('autor') or '?'}: {n['texto']}"
           for n in l.get("anotacoes") or []]),
+        ("respostas do dono (mais antiga primeiro)",
+         [f"{a.get('date') or '?'}"
+          + (f" · pergunta: {a['question']}" if a.get("question") else "")
+          + f" · resposta: {a.get('answer')}"
+          + (" (manteve o item como estava)" if a.get("kept") else "")
+          for a in l.get("owner_answers") or []]),
         ("evidência" + (" (mais recente primeiro)" if len(ev) > 1 else ""), ev),
         ("resumo para o dono", [l["owner_summary"]] if l["owner_summary"] else []),
         ("reservado", [f"sessão {c['session_id'] or '?'} na branch "
@@ -5606,6 +5614,18 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
     if previous:
         parts.append(f"Evidência anterior: {previous}")
     it["evidence"] = " ".join(parts)
+    # The question and what each answer would do are popped just below; the item
+    # keeps them next to the answer (fb-20261209-3, point G). Additive: the
+    # evidence prefix above is what `last_owner_no` and `cepa-run` read.
+    summary = it.get("owner_summary") if isinstance(it.get("owner_summary"), dict) else {}
+    entry = {"date": today,
+             "question": " ".join(str(route_question).split()) if route_question else None,
+             "answer": answer,
+             "if_yes": summary.get("se_sim"), "if_no": summary.get("se_nao"),
+             "outcome": status_of(it), "kept": True if keep else None}
+    it["owner_answers"] = [a for a in (it.get("owner_answers") or [])
+                           if isinstance(a, dict)] + [
+        {k: v for k, v in entry.items() if v not in (None, "")}]
     if not keep:
         # Kept, the question stays open and the next `cepa-run decide` redoes it.
         it.pop("owner_question", None)
@@ -8566,7 +8586,7 @@ def main(argv=None):
             "(base, ours, theirs) and joined by item id: a field one side left as in\n"
             "the base takes the other side's value; the most advanced state wins\n"
             "(pending < in_progress < blocked < done); the evidence of both is kept;\n"
-            "decisions, pendencias and refusals are united; blocked_by is merged\n"
+            "decisions, pendencias, owner_answers and refusals are united; blocked_by is merged\n"
             "against the base. The result is validated like any queue, written like\n"
             "`finish` writes it and staged with `git add -f`; the output says what\n"
             "was joined.\n"
