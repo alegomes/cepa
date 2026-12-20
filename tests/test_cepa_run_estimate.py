@@ -858,6 +858,63 @@ def test_with_block_the_launch_line_shows_the_block_not_the_whole_queue():
               "block B: 3 pending of 4" in line, line or p.stdout[-1200:])
 
 
+def test_the_estimativa_event_records_the_predicted_time_and_the_typical_error():
+    """CS-6 of docs/spec/estimativa-do-run-por-bloco.md: after a `--block B` launch
+    (4 open items in B, 26 outside) the ledger's `estimativa` event carries
+    `item_previsto` (launch + median, the HH:MM the panel prints), `erro_tipico_seg`
+    (the typical error in seconds, the panel's `typical error` before its rounding
+    to the minute) and `itens_restantes` = the block's 4, and no `item_de` /
+    `item_ate` (the old p20/p80 range)."""
+    import json
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 27)]
+                  + [(f"b{i}", "B") for i in range(1, 5)])
+        root, _path = rb._repo(tmp, layout)
+        d = root / ".claude" / "queues" / "fila" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        body = rb.DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'B'")
+        p, _calls = al._run(tmp, root, ["fila", "--block", "B", "--for", "12h",
+                                        "--no-verify", "--no-analysis"],
+                            claude_body=body)
+        out = ANSI.sub("", p.stdout + p.stderr)
+        ledgers = sorted(d.glob("*.jsonl"))
+        events = t.read_events(ledgers[-1]) if ledgers else []
+        est = _estimates(events)
+        check("the run launched the 4 items of block B",
+              [e["id"] for e in est] == ["b1", "b2", "b3", "b4"],
+              str(est) + out[-1200:])
+        if not est:
+            return
+        first = est[0]
+        check("no event keeps the old p20/p80 keys",
+              all("item_de" not in e and "item_ate" not in e for e in est), str(est))
+        check("the first event has the predicted time and the typical error",
+              "item_previsto" in first and "erro_tipico_seg" in first, str(first))
+        if "item_previsto" not in first or "erro_tipico_seg" not in first:
+            return
+        now = _at(first["agora"])
+        check("item_previsto = launch + median (3300 s)",
+              abs((_at(first["item_previsto"]) - (now + timedelta(seconds=3300)))
+                  .total_seconds()) <= 1, str(first))
+        check("erro_tipico_seg = the typical error in seconds (1500)",
+              first["erro_tipico_seg"] == 1500, str(first))
+        check("itens_restantes is the block's 4, not the queue's 30",
+              first["itens_restantes"] == 4, str(first))
+        run_start = _at(next(e for e in events if e["evento"] == "run_start")["quando"])
+        at = t.human_time(_at(first["item_previsto"]), run_start)
+        minutes = round(first["erro_tipico_seg"] / 60)
+        check("the panel prints the same time and the same error as the event",
+              f"estimate  b1 ends about {at} (typical error {minutes}min, last 10 items)"
+              in out, out[-2000:])
+
+
 def _history_of(median, error, n=10):
     """`n` durations (n a multiple of 10 plus the shape below) whose median is
     `median` and whose typical error (median of |v - median|) is `error`: 40% at
