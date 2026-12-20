@@ -1,0 +1,54 @@
+schema_version: 2
+card: estimativa-do-run-por-bloco-CS-4
+verdict: proven
+reviewed_at: 2026-12-20T11:00:00-03:00
+base_commit: 5a167ba1
+head_commit: 6da428e3
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/_run_times.py (estimate: item_at, typical_error; new _error_text; estimate_lines: `ends about HH:MM (typical error X, last N items)`)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_cepa_run_estimate.py runs the real common/bin/cepa-run as a subprocess (only the claude body is faked, far boundary) and calls estimate()/estimate_lines() directly. Perturbation only (Python CLI, no PIT), in a throwaway detached worktree (/tmp/proof-cs4, /tmp/proof-cs4b, /tmp/proof-cs4c in passes 1-3) under cepa-isolate; patches restored with git checkout <head> -- common/bin/_run_times.py; worktrees removed afterwards. Production code is identical between fae5cfc0 and 6da428e3 (git diff fae5cfc0..6da428e3 --stat: only tests/test_cepa_run_estimate.py, 20 insertions), so the earlier RED results (P1-P12, P14, P15) still hold at 6da428e3. Out of scope on purpose: CS-5 (domain test of the maths, removal of item_from/item_to) and CS-6 (estimativa ledger event)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at 6da428e3 (pass 3): cd /tmp/proof-cs4c && cepa-isolate -- tests/run-all.sh --quick test_cepa_run_estimate -> 'ok tests/test_cepa_run_estimate.py (55s)', 'arquivos rodados: 25 de 25', 'tudo verde'"
+        - "P13 round(seconds / 60) -> ceil to the minute, -(-int(seconds) // 60) (_run_times.py:698), re-applied at 6da428e3: RED, 'FALHA tests/test_cepa_run_estimate.py (saida 1)', FAIL 'typical error of 1801 s rounds to `30min`' (got 31min) and FAIL 'typical error of 3601 s rounds to `60min`' (got 1h01). Closed by 6da428e3 (was SURVIVED at c9c81503)."
+        - "Considered and not run: round-half-up (int(seconds/60 + 0.5)) differs from Python round() only on an exact 30-second tie (half-to-even), which the spec does not define: equivalent / out of contract, argued and not counted as a gap."
+        - "P1 median = mean (:683): RED at c9c81503 (was SURVIVED at fae5cfc0), FAIL 'with one very long item, the time is the median's, not the mean's'. Production unchanged since."
+        - "P6 round -> floor int(seconds // 60) (:698): RED at c9c81503 (was SURVIVED at fae5cfc0), FAIL 'typical error of 1776 s rounds to `30min`', '3575 s ... `60min`', '3640 s ... `1h01`'."
+        - "P14 median = percentile 40 (:683): RED, FAIL 'the item line carries the median time and the typical error' and '13:53 + median 92 min = 15:25...'"
+        - "P15 median = percentile 60 (:683): RED, same two tests"
+        - "P2 median = percentile 20 (:683), pass 1: RED"
+        - "P3 typical error = mean of |deviations| (:684), pass 1: RED"
+        - "P4 abs dropped (:684), pass 1: RED"
+        - "P5 typical error = standard deviation (:684), pass 1: RED"
+        - "P7 boundary `<= 60` -> `< 60` (:699), pass 1: RED"
+        - "P8 padding `:02d` dropped (:699), pass 1: RED"
+        - "P9 `last {est['history']} items` -> constant 10 (:712), pass 1: RED"
+        - "P10 item_at -> item_from in the line (:710), pass 1: RED"
+        - "P11 human_time without the run origin in the item line (:710), pass 1: RED"
+        - "P12 item_at = now + median + 60 s (:687), pass 1: RED"
+        - "Restored after each run (git checkout 6da428e3 -- common/bin/_run_times.py; worktree git status clean); /tmp/proof-cs4c removed (git worktree list shows none)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken by perturbation (P1-P15) and turned test_cepa_run_estimate RED; last one, P13 at 6da428e3: cepa-isolate -- tests/run-all.sh --quick test_cepa_run_estimate -> FAIL 'typical error of 1801 s rounds to `30min`' (31min)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only formats numbers computed from the repo's own ledger history for the launch panel; it parses nothing that comes from outside, and there is no api-rest module."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "Every perturbation of the changed lines (P1-P15) turns the real-subprocess test RED at 6da428e3; the last survivor, P13 (ceil instead of round), is now killed by the 1801 s and 3601 s cases. No double replaces the changed class. The only unexplored mutant, half-to-even vs half-up on an exact 30-second tie, is not defined by the spec (out of contract). PROVEN for CS-4; CS-5 and CS-6 are separate queue items."
