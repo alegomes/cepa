@@ -1,0 +1,28 @@
+id: finish-exige-proposta-de-dispensa
+verdict: OK-WITH-NOTES
+reviewed_commit: c2f589d5..9e5fb9a8
+notes: |
+  Item finish-exige-proposta-de-dispensa (fb-20261204-5). A recusa fica em
+  cmd_finish (common/bin/cepa-queue:4870), depois das recusas de texto/rota e
+  antes de qualquer leitura ou gravacao da fila, de gate ou de reserva: sai com 2
+  e nada e gravado (os testes comparam a fila byte a byte). Cobre blocked, pending
+  e done, com ou sem --human-pending (a pergunta sozinha tambem dispara). Com
+  --wait-for o texto ao dono e descartado antes, entao nao dispara (correto).
+  --supervisor nao e isento, o que e coerente: abrir rota de dispensa sem
+  proposta e o mesmo defeito. item_proposals e a mesma funcao que cmd_answer usa
+  (status proposta, item igual, fila vazia ou igual, dirs raiz + repo-local),
+  entao finish aceita exatamente o que answer converte. Sem escopo extra: so
+  o detector, a recusa, o help, uma frase no queue-run.md e o teste novo.
+  Rodei tests/run-all.sh --quick test_cepa_finish_waiver_needs_proposal: tudo verde.
+  Ressalvas (nao bloqueiam):
+  1. WAIVER_ROUTE_RE (cepa-queue:4339) tem falso negativo em redacao real sem
+     artigo: "Dispensa de prova para X?", "Aceito dispensa de prova?", "dispensas",
+     "dispensar a prova", "waive". Nesses casos o bug antigo volta em silencio.
+     O trade-off (exigir artigo para nao pegar o verbo "dispensa") e razoavel e
+     o texto padrao do queue-run.md ("a dispensa de <escopo>") casa. Melhoria
+     barata opcional: aceitar tambem "dispensa de" logo depois de "aceit\w*|recus\w*"
+     e o plural "dispensas".
+  2. cmd_reword_route (cepa-queue:4643) reescreve a pergunta de rota ja aberta
+     sem passar pela checagem; so e relevante para rota antiga, risco baixo.
+  3. A recusa nao grava finish_recusado no log, igual as demais recusas
+     de finish vizinhas (consistente).
