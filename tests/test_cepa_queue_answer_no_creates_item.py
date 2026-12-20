@@ -18,7 +18,7 @@ Against the real CLI, in a real git repo, in a PTY:
     `--drop`, and a "sim" on a route with only `item_se_nao` create nothing;
   - `precisa_do_dono` -> born with the owner route; the queue still validates.
 """
-import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -42,6 +42,12 @@ def check(name, cond, detail=""):
     else:
         print(f"FAIL  {name}  {detail}")
         FAILURES.append(name)
+
+
+def flat(text):
+    """The pty wraps long lines (the temp repo path is long): drop colour codes
+    and compare the words, not the physical lines."""
+    return " ".join(re.sub(r"\x1b\[[0-9;]*m", "", text).split())
 
 
 def ids(root):
@@ -75,9 +81,9 @@ def test_red_test_no_keep_on_blocked_creates_the_item():
               "ainda não priorizado" in str(new.get("why")), new)
         check("marca de item sem Epic", new.get("sem_epic") is True, new)
         check("a saída imprime a linha do item criado",
-              f"item novo criado pela resposta: {new['id']}" in out, out)
-        check("a saída não diz que nada foi criado", "nada foi criado" not in out, out)
-        check("sem aviso de resposta sem trabalho", "não cria trabalho" not in out, out)
+              f"item novo criado pela resposta: {new['id']}" in flat(out), out)
+        check("a saída não diz que nada foi criado", "nada foi criado" not in flat(out), out)
+        check("sem aviso de resposta sem trabalho", "não cria trabalho" not in flat(out), out)
         origin = items_of(root)["a1"]
         check("a origem segue `blocked` com a rota aberta",
               origin["status"] == "blocked" and origin["human_pending"], origin)
@@ -96,13 +102,13 @@ def test_asked_again_creates_once():
         check("segundo não: sai 0", rc == 0, out)
         check("segundo não: nada a mais na fila", ids(root) == first, ids(root))
         check("segundo não: diz que o item já foi criado",
-              first[-1] in out and "já foi criado" in out, out)
+              first[-1] in flat(out) and "já foi criado" in flat(out), out)
         check("segundo não: não repete a linha de item criado",
-              "item novo criado pela resposta" not in out, out)
-        result = [l for l in out.splitlines() if l.strip().startswith("a1 continua")]
-        check("segundo não: a linha do --keep existe", len(result) == 1, out)
+              "item novo criado pela resposta" not in flat(out), out)
+        text = flat(out)
+        check("segundo não: a linha do --keep existe", "a1 continua" in text, out)
         check("segundo não: a linha do --keep não diz que nada foi criado",
-              bool(result) and "e nada foi criado" not in result[0], result)
+              "a1 continua" in text and "e nada foi criado" not in text, text)
         evidence = str(items_of(root)["a1"].get("evidence") or "")
         check("segundo não: a evidência da origem nomeia o item já criado",
               f'O item {first[-1]}, que este "não" criaria, já foi criado por um '
@@ -221,7 +227,7 @@ def test_owner_task_route():
         new = ordered(root)[-1]
         check("precisa_do_dono: item nasce com rota humana",
               rc == 0 and new.get("human_pending") and new.get("status") == "pending", new)
-        check("precisa_do_dono: a linha diz que espera o dono", "esperando você" in out, out)
+        check("precisa_do_dono: a linha diz que espera o dono", "esperando você" in flat(out), out)
         ok, err = valid(root)
         check("a fila continua válida", ok, err)
 
