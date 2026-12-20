@@ -610,11 +610,12 @@ def compare(runs, last=10, now=None, later_fixes=None):
 #     item), each worth its work plus its builds, across every ledger;
 #   - item: the median of that history added to the launch, with the typical error
 #     beside it (the median of |duration - median| over the same items, shown
-#     as `59min`, or `1h05` above 60 minutes); run: the mean of that history times the items left (the one
-#     launching included), added to the launch;
+#     as `59min`, or `1h05` above 60 minutes);
+#   - run: the mean of that history times the items left (the one launching
+#     included), added to the launch;
 #   - fewer than 10 items in the history: no estimate, the panel says so;
-#   - the percentile (still here, no longer used by the item) interpolates linearly between the two neighbours (position
-#     `(n - 1) * pct / 100` of the sorted values).
+#   - the median is the percentile 50, which interpolates linearly between the
+#     two neighbours (position `(n - 1) * pct / 100` of the sorted values).
 # The forecast lives in the launch panel only; the final panel has real times and
 # the estimate is recorded in the ledger (`estimativa` event, built by
 # `estimate_event`) so its error can be measured later.
