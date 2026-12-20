@@ -5502,7 +5502,7 @@ class Panel:
         self.output("")
         self.output(self.t.rule(text))
 
-    def close_panel(self, without_owner, applied, for_later, back):
+    def close_panel(self, without_owner, applied, for_later, back, runnable=()):
         t = self.t
         if not self.enabled:
             if without_owner:
@@ -5517,6 +5517,7 @@ class Panel:
             if for_later:
                 self.output(f"   To come back to these questions: {back}")
             self._created(applied)
+            self._runnable(runnable)
             return
         self.output("")
         self.output(t.rule("closing"))
@@ -5538,6 +5539,22 @@ class Panel:
             self.output("   " + t.c("cinza", "to come back to these questions: ")
                        + t.c("ciano", back))
         self._created(applied)
+        self._runnable(runnable)
+
+    def _runnable(self, runnable):
+        """fb-20261210-1: the closing ends naming each item the answers made runnable
+        now and the command that runs it, one command per queue (the same one the
+        end-of-run "Next" panel prints). It only names and shows: nothing starts."""
+        if not runnable:
+            return
+        several = len({q for q, _, _ in runnable}) > 1
+        self.output("   " + self.t.c("verde", RUNNABLE_HEADER))
+        for q in dict.fromkeys(q for q, _, _ in runnable):
+            for name, ident, title in runnable:
+                if name == q:
+                    label = f"{name}/{ident}" if several else ident
+                    self.output(f"     {label} · {title}" if title else f"     {label}")
+            self.output("     para rodar: " + self.t.c("ciano", f"cepa run {q} --for 2h"))
 
     def _created(self, applied):
         """CS-7 (resposta-do-decide-vira-trabalho): the closing ends with the items
@@ -5776,6 +5793,38 @@ def created_items(applied):
                 found.append(f"{prefix}{m.group(1)} — {m.group(2)}"
                              + (" (esperando você)" if m.group(3) else ""))
     return found
+
+
+RUNNABLE_HEADER = "prontos para rodar agora:"
+# The line `cepa-queue answer` prints when an item goes back to the queue.
+BACK_TO_PENDING = re.compile(r"→ `pending`")
+
+
+def runnable_after(repo, applied, queue):
+    """fb-20261210-1: the items the owner's answers sent back to `pending` that are
+    runnable NOW, as `[(queue, id, title)]` in answer order. "Runnable" is what
+    `cepa-queue ready` says (the same batch rule `cepa run` uses), read after the
+    answers: an item still held by an unmet `blocked_by`, another open route or an
+    open point is not in it, so the closing never promises a run that would skip it.
+    `applied` entries are `<id>: <output>` (`<queue>/<id>` in `--all`)."""
+    back = []
+    for entry in applied:
+        head, _, body = str(entry).partition(":")
+        if not BACK_TO_PENDING.search(body):
+            continue
+        name, ident = (head.split("/", 1) if "/" in head else (queue, head))
+        back.append((name, ident.strip()))
+    if not back:
+        return []
+    data, error = query_ready(repo)
+    if error:
+        return []
+    ready = {}
+    for q in data.get("filas") or []:
+        name = Path(str(q.get("path") or "")).parent.name or str(q.get("queue"))
+        for r in q.get("prontos") or []:
+            ready[(name, str(r.get("id")))] = r.get("title") or ""
+    return [(n, i, ready[(n, i)]) for n, i in dict.fromkeys(back) if (n, i) in ready]
 
 
 # ── groups of equal questions (decide-agrupa-perguntas-iguais) ──────────────
@@ -6626,7 +6675,8 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
     if close:
         screen.close_panel([f"{ad.get('id')} "
                             f"({NO_OWNER_REASON[reason_alias(ad['reason'])]})"
-                            for ad in without_owner], applied, for_later, back)
+                            for ad in without_owner], applied, for_later, back,
+                           runnable_after(repo, applied, queue))
     return applied, for_later
 
 
@@ -8497,7 +8547,8 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
     if cut:
         print(f"\n   {cut} To answer later: {back}")
         return
-    screen.close_panel([], applied, for_later, back)
+    screen.close_panel([], applied, for_later, back,
+                       runnable_after(repo, applied, ALL_QUEUE))
 
 
 def cmd_decide(argv):

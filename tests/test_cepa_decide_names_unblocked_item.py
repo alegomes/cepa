@@ -48,21 +48,23 @@ def flat(text):
     return " ".join(re.sub(r"\x1b\[[0-9;]*m", "", text).replace("│", " ").split())
 
 
-def waiting(ident, blocked_by=()):
+def waiting(ident, blocked_by=(), question=QUESTION):
     """An item stuck on a precondition only the owner can confirm."""
     it = item(ident, status="blocked")
     it["blocked_by"] = list(blocked_by)
     it["evidence"] = "espera o lote chegar"
-    it["owner_question"] = f"{QUESTION} Recomendo sim: ele chegou"
+    it["owner_question"] = f"{question} Recomendo sim: ele chegou"
     it["owner_summary"] = {"impede": "o lote ainda não chegou",
                            "se_sim": "o item volta à fila e pode rodar",
                            "se_nao": "o item fica parado"}
     return it
 
 
-def decide_with(root, key):
+def decide_with(root, *keys):
+    """`cepa run decide fila` on a pty, one key per card, in queue order."""
+    inputs = [x for key in keys for x in (("[n] ", key), ("Anything to add", ""))]
     return on_tty([sys.executable, str(CEPA_UNTIL), "decide", "fila", "--repo", str(root)],
-                  str(root), inputs=[("[n] ", key), ("Anything to add", "")], env=ENV, timeout=90)
+                  str(root), inputs=inputs, env=ENV, timeout=90)
 
 
 def closing_of(out):
@@ -92,12 +94,13 @@ def test_sim_to_a_precondition_names_the_item_and_the_command():
 
 def test_sim_to_an_item_still_held_does_not_promise_it_runs():
     with tempfile.TemporaryDirectory() as tmp:
-        root = build_repo(tmp, [item("antes"), waiting("df10", blocked_by=["antes"])])
-        rc, out = decide_with(root, "y")
+        root = build_repo(tmp, [waiting("antes", question="O contrato foi assinado?"),
+                                waiting("df10", blocked_by=["antes"])])
+        rc, out = decide_with(root, "n", "y")
         closing = closing_of(out)
         check("decide exits 0 and the item is pending",
               rc == 0 and items_of(root)["df10"]["status"] == "pending", out[-1500:])
-        check("no offer: the item still waits for `antes`",
+        check("no offer: `antes` stays stuck, so the run would skip df10",
               HEADER not in closing and "cepa run fila" not in closing, closing)
 
 
