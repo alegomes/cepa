@@ -845,7 +845,9 @@ def test_the_item_estimate_is_one_time_with_the_typical_error_beside_it():
 
     # The error is rounded to the minute, not cut: 29.6 min reads 30, and the
     # `1h05` form starts from the rounded value (59.6 min is still `60min`).
-    for error_sec, shown in ((1776, "30min"), (3575, "60min"), (3640, "1h01")):
+    # Nor rounded up: 30.02 min reads 30, and 60.02 min is still `60min`.
+    for error_sec, shown in ((1776, "30min"), (1801, "30min"), (3575, "60min"),
+                             (3601, "60min"), (3640, "1h01")):
         h = _history_of(200 * 60, error_sec, 10)
         got = t.estimate_lines(t.estimate(h, now, 3), "a1", now)[0]
         check(f"typical error of {error_sec} s rounds to `{shown}`",
