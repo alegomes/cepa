@@ -1,0 +1,32 @@
+id: estimativa-do-run-por-bloco-CS-6
+verdict: OK-WITH-NOTES
+reviewed_commit: e2f1749f..eaf010dc
+notes: |
+  CS-6 de docs/spec/estimativa-do-run-por-bloco.md. Pedido atendido: estimate()
+  deixa de devolver item_from/item_to; estimate_event grava item_previsto
+  (ISO de item_at) e erro_tipico_seg (round(typical_error, 1), como media_seg)
+  no lugar de item_de/item_ate. itens_restantes por bloco ja vinha de
+  items_left_of (cepa-run), por isso cepa-run nao mudou; o teste novo roda um
+  `cepa run --block B` real (4 em B, 26 fora) e confere 4.
+  grep de item_de/item_ate/item_from/item_to em common, tests, docs (fora de
+  docs/pair-review e docs/proof): nenhum leitor de producao. Sobram so a spec,
+  a doc que diz "ainda presentes em ledgers antigos" e asserções negativas do
+  teste. Tudo certo.
+  Conta refeita: historico 99.74 x4, 100 x2, 100.26 x4, mediana 100, desvios
+  0 0 e 0.26 x8, mediana 0.26, arredondado 0.3; sem round o teste de
+  arredondamento falharia, entao protege.
+  Asserções convertidas mantem a forca: p20/p80 viraram mediana e erro tipico
+  com valores exatos (3300 e 1500; 11 duracoes recalculadas pelo quantile do
+  teste). O evento inteiro continua fixado por igualdade de dicionario.
+  Rodado: tests/run-all.sh --quick test_cepa_run_estimate, "tudo verde".
+  Notas, nenhuma bloqueia nem precisa voltar ao pair-dev:
+  1. A checagem "the estimate changed" (tests/test_cepa_run_estimate.py, no
+     teste do segundo item) usa `erro_tipico_seg != ... or run_fim != ...`. O
+     run_fim muda sempre (o launch e posterior), entao o OU e quase sempre
+     verdadeiro; ja era assim com item_de. Fraca, mas nao mais fraca que antes.
+  2. O teste novo confere o painel pela linha "estimate  b1 ends about ..."
+     com minutos = round(erro/60): acopla ao formato do painel, aceitavel
+     porque e justamente a igualdade que o criterio pede.
+  Escopo: contido (_run_times.py, o teste, uma linha de docs/cepa-until.md);
+  sem refatoracao de carona. Registros historicos em docs/pair-review e
+  docs/proof deixados como estao: correto.

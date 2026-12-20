@@ -1,0 +1,24 @@
+key: estimativa-do-run-por-bloco-CS-6
+status: complete
+criteria:
+  - id: AC1
+    text: "Surface: event. Depois da largada, o ledger tem um evento `estimativa` com `item_previsto` e `erro_tipico_seg` iguais aos do painel e `itens_restantes` igual aos itens do bloco; hoje o evento traz `item_de`/`item_ate` e `itens_restantes` da fila inteira."
+    altitude: event
+    surface: "evento `estimativa` no ledger <run>.jsonl de um `cepa run fila --block B` real: campos item_previsto, erro_tipico_seg, itens_restantes, ausencia de item_de/item_ate, e a linha `estimate` do painel"
+    test: tests/test_cepa_run_estimate.py::test_the_estimativa_event_records_the_predicted_time_and_the_typical_error
+    layer: "e2e (cepa run --block B de verdade com claude falso, repo git temporario com 4 itens em B e 26 fora, historico de 10 itens entregues; le o ledger gravado e o stdout do painel)"
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_run_estimate -> 'arquivos rodados: 25 de 25', 'tudo verde' (test_cepa_run_estimate.py 70s). O runner nao imprime contagem por teste; a execucao e inferida do loop de __main__ que roda todo test_* de globals(), com falha virando exit 1. Li o teste: afirma ids lancados == b1..b4 (se vazio, falha explicita), nenhum evento com item_de/item_ate, item_previsto == agora + 3300 s, erro_tipico_seg == 1500, itens_restantes == 4 (nao 30), e que o painel imprime a mesma hora e o mesmo erro (em minutos) que o evento. Nao rodei o teste no estado vermelho (9e1f6ac6 foi commitado vermelho antes do fix, segundo o git log)."
+    status: complete
+    gap: ""
+  - id: AC2
+    text: "Migracao (secao Estado e migracao): o evento novo grava item_previsto/erro_tipico_seg no lugar de item_de/item_ate; `_run_times.estimate()` nao devolve mais item_from/item_to."
+    altitude: domain
+    surface: "estimate_event() e estimate() em common/bin/_run_times.py"
+    test: "tests/test_cepa_run_estimate.py::test_the_whole_estimativa_event_is_pinned e ::test_the_estimate_is_the_median_with_its_error_and_the_mean_times_the_items_left"
+    layer: "domain (chamada direta, sem mocks) mais o teste e2e do AC1 para o evento no ledger"
+    evidence: verified
+    run: "mesma execucao do AC1 (tudo verde, test_cepa_run_estimate.py 70s). O primeiro teste fixa o dicionario inteiro do evento (chaves exatas, sem item_de/item_ate, erro_tipico_seg em 1 casa decimal); o segundo afirma 'item_from' not in est e 'item_to' not in est. Diff de producao conferido: item_from/item_to removidos de estimate(); estimate_event grava item_previsto e erro_tipico_seg. grep em common/ nao acha mais leitor de item_from/item_to. docs/cepa-until.md atualizado (campos novos; item_de/item_ate ainda existem em ledgers antigos)."
+    status: complete
+    gap: ""
+notes: "O criterio nomeia o evento como superficie; o teste e2e le o ledger real gravado por um run real, nao so a funcao. Limite: o runner nao reporta N de testes por funcao; a evidencia de execucao vem do arquivo inteiro verde e da leitura do loop de __main__."
