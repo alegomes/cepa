@@ -180,6 +180,59 @@ def test_cli_all_run_decide_names_the_leftovers_queue_slash_id():
           "fila/o1" not in out and "Liguei a flag?" not in out, out[-1800:])
 
 
+# --- proof survivors P5 / P7 / P8 -----------------------------------------------------
+
+def test_close_pending_all_run_holds_the_delivered_leftover_of_the_run():
+    m = dec.load_module()
+    over = {"estado": "aterrissado", "fica_com_voce": []}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = fixture(tmp)
+        mine = m.close_pending(root, "all", RUN,
+                               dict(over, itens=[{"id": "fila/d1"}]))
+        other = m.close_pending(root, "all", RUN,
+                                dict(over, itens=[{"id": "fila/zz"}]))
+    check("all/<run>: the run's delivered item with a leftover keeps it open",
+          mine == ["still open in the queue: fila/d1"], str(mine))
+    check("all/<run>: a leftover of an item NOT in the run's state is no reason",
+          other == [], str(other))
+
+
+def test_run_end_hands_back_the_unanswered_leftover_interactive_and_not():
+    m = dec.load_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = fixture(tmp)
+        real = m.decide
+        m.decide = lambda *a, **k: None  # the owner answers nothing
+        try:
+            rep_i = {}
+            with contextlib.redirect_stdout(io.StringIO()):
+                m.close_with_owner(root, "fila", RUN, STATE, interactive=True,
+                                   ask_land=False, report=rep_i)
+        finally:
+            m.decide = real
+        rep_n = {}
+        with contextlib.redirect_stdout(io.StringIO()):
+            m.close_with_owner(root, "fila", RUN, STATE, interactive=False,
+                               report=rep_n)
+    ids_i = sorted(str(ad.get("id")) for ad in rep_i.get("deferred") or [])
+    ids_n = sorted(str(ad.get("id")) for ad in rep_n.get("deferred") or [])
+    check("interactive run end: the unanswered leftover of d1 is handed back",
+          ids_i == ["d1"], str(ids_i))
+    check("non-interactive run end: the leftover of d1 is handed back",
+          ids_n == ["d1"], str(ids_n))
+
+
+def test_owner_deferred_skips_non_dict_entries_in_the_run_items():
+    m = dec.load_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = fixture(tmp)
+        got = m.owner_deferred(root, "fila", RUN, quiet=True,
+                               item_states={"itens": ["x", None, {"id": "d1"}]})
+    ids = sorted(str(ad.get("id")) for ad in got)
+    check("non-dict entries in `itens` do not crash and d1 keeps its leftover",
+          ids == ["d1"], str(ids))
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
