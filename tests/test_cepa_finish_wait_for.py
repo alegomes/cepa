@@ -44,10 +44,22 @@ def finish(root, ident, *extra, status="pending"):
          *extra], capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
 
-def batch_ids(root):
+def batch_json(root, *extra):
     p = subprocess.run([sys.executable, str(CEPA_PLAN), "batch", "fila", "--json",
-                        "--repo", str(root)], capture_output=True, text=True)
-    return [str(x.get("id")) for x in json.loads(p.stdout).get("batch") or []]
+                        "--repo", str(root), *extra], capture_output=True, text=True)
+    return json.loads(p.stdout)
+
+
+def batch_ids(root):
+    return [str(x.get("id")) for x in batch_json(root).get("batch") or []]
+
+
+def mark_done(root, ident):
+    plan = yaml.safe_load(plan_of(root).read_text())
+    for it in plan["items"]:
+        if it["id"] == ident:
+            it["status"] = "done"
+    plan_of(root).write_text(yaml.safe_dump(plan, allow_unicode=True))
 
 
 def with_question(it):
@@ -93,8 +105,8 @@ def test_waiting_item_is_not_in_decide_and_batch_waits_for_the_other():
         ids = batch_ids(root)
         check("batch does not return the waiting item while b1 is open",
               "espera-x" not in ids, ids)
-        check("the output warns that b1 sits after it in the queue order",
-              "vem depois de espera-x" in p.stdout, p.stdout)
+        check("the output no longer warns that the batch stops at the waiter",
+              "o lote para" not in p.stdout, p.stdout)
         plan = yaml.safe_load(plan_of(root).read_text())
         for it in plan["items"]:
             if it["id"] == "b1":
@@ -102,6 +114,56 @@ def test_waiting_item_is_not_in_decide_and_batch_waits_for_the_other():
         plan_of(root).write_text(yaml.safe_dump(plan, allow_unicode=True))
         check("once b1 is done the batch returns the waiting item",
               "espera-x" in batch_ids(root), batch_ids(root))
+
+
+def deferred_of(out):
+    return {d["id"]: d for d in out.get("deferred") or []}
+
+
+def test_waiter_before_the_waited_item_is_deferred_and_the_batch_goes_on():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a"), item("b"), item("c")])
+        p = finish(root, "a", "--wait-for", "b")
+        check("finish exits 0", p.returncode == 0, p.stderr)
+        out = batch_json(root, "--max", "3")
+        ids = [x["id"] for x in out["batch"]]
+        check("B and C run, A does not", ids == ["b", "c"], out)
+        d = deferred_of(out).get("a") or {}
+        check("A is deferred as waits-for-later", d.get("reason") == "waits-for-later", out)
+        check("pt alias carried", d.get("reason_pt") == "espera-item-posterior", d)
+        check("detail names b and says it comes back by itself",
+              "b" in (d.get("detail") or "") and "próximo lote" in (d.get("detail") or ""), d)
+        check("the stop is not blocked", out["stop"]["reason"] != "blocked", out["stop"])
+        mark_done(root, "b")
+        check("once b is done the next batch returns A first",
+              batch_ids(root)[:1] == ["a"], batch_ids(root))
+
+
+def test_dependents_of_the_deferred_waiter_cascade():
+    with tempfile.TemporaryDirectory() as tmp:
+        d_item = item("d")
+        d_item["blocked_by"] = ["a"]
+        root = build_repo(tmp, [item("a"), d_item, item("b"), item("c")])
+        finish(root, "a", "--wait-for", "b")
+        out = batch_json(root, "--max", "5")
+        check("rest still runs", [x["id"] for x in out["batch"]] == ["b", "c"], out)
+        dd = deferred_of(out)
+        check("A waits-for-later", (dd.get("a") or {}).get("reason") == "waits-for-later", dd)
+        check("D is depends-on-deferred",
+              (dd.get("d") or {}).get("reason") == "depends-on-deferred", dd)
+
+
+def test_earlier_unresolved_dependency_outside_the_batch_still_stops():
+    with tempfile.TemporaryDirectory() as tmp:
+        a, b = item("a"), item("b")
+        a["block"], b["block"] = "X", "Y"
+        b["blocked_by"] = ["a"]
+        root = build_repo(tmp, [a, b, item("c")])
+        out = batch_json(root, "--block", "Y")
+        check("stop is blocked at b", out["stop"]["reason"] == "blocked"
+              and out["stop"]["item"] == "b", out["stop"])
+        check("nothing deferred as waits-for-later",
+              "waits-for-later" not in [d["reason"] for d in out.get("deferred") or []], out)
 
 
 def test_keeps_existing_blocked_by_and_dedupes():

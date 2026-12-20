@@ -217,15 +217,16 @@ def test_block_stops_the_batch_but_internal_dependency_does_not(base):
     check("com o bloqueador fora do lote, o teto é quem para",
           out["stop"]["reason"] == "cap", out["stop"])
 
+    # A dependency that sits LATER in the queue defers the item (it does not stop).
     d2 = git_repo(base, "bloqueio2")
     write_queue(d2, [item("A", blocked_by=["Z"]), item("Z"), item("C")])
     _, out = queue(d2)
-    check("para no primeiro item bloqueado por algo que vem DEPOIS",
-          out["stop"]["reason"] == "blocked" and out["stop"]["item"] == "A",
-          out["stop"])
-    check("nomeia o bloqueador", "Z" in out["stop"]["detail"], out["stop"])
-    check("não pula o bloqueado para alcançar o de baixo — isso reordenaria "
-          "a fila em silêncio", out["batch"] == [], out["batch"])
+    check("item bloqueado por algo que vem DEPOIS é adiado, não para o lote",
+          out["stop"]["reason"] != "blocked"
+          and [a["reason"] for a in out["deferred"] if a["id"] == "A"]
+          == ["waits-for-later"], out)
+    check("o lote segue: Z e C rodam", [i["id"] for i in out["batch"]] == ["Z", "C"],
+          out["batch"])
 
 
 def test_dropped_blocker_warns_instead_of_holding_forever(base):
