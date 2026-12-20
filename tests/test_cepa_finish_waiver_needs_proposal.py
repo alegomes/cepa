@@ -121,6 +121,56 @@ def test_already_decided_waiver_does_not_count():
         check("dispensa já decidida: recusa", r.returncode == 2, r.stderr)
 
 
+def finish_q_only(d, status, question, route=None):
+    """`finish` with a --question and NO --human-pending (the bug's own shape)."""
+    extra = ["--if-yes", "o item volta", "--if-no", "o item fica parado"]
+    return run(d, "finish", "fila", "A", "--status", status, "--question", question,
+               "--evidence", "x", "--repo", ".", *extra, *HUMAN[status if status != "done" else "pending"])
+
+
+def test_waiver_asked_by_question_alone_is_refused():
+    with tempfile.TemporaryDirectory() as base:
+        for status in ("blocked", "pending"):
+            d = make_repo(base, f"qa-{status}")
+            before = queue_file(d).read_bytes()
+            r = finish_q_only(d, status, WAIVER_Q)
+            check(f"{status} sem --human-pending: sai com 2", r.returncode == 2,
+                  f"{r.returncode} {r.stdout} {r.stderr}")
+            check(f"{status} sem --human-pending: manda gravar a proposta",
+                  "waivers.write" in r.stderr, r.stderr)
+            check(f"{status} sem --human-pending: fila intacta",
+                  queue_file(d).read_bytes() == before)
+
+
+def test_waiver_asked_by_question_alone_with_proposal_is_accepted():
+    with tempfile.TemporaryDirectory() as base:
+        for status in ("blocked", "pending"):
+            d = make_repo(base, f"qp-{status}")
+            propose(d)
+            r = finish_q_only(d, status, WAIVER_Q)
+            check(f"{status} sem --human-pending, com proposta: sai com 0",
+                  r.returncode == 0, r.stderr)
+
+
+def test_plain_question_without_route_is_accepted():
+    with tempfile.TemporaryDirectory() as base:
+        for status in ("blocked", "pending"):
+            d = make_repo(base, f"qn-{status}")
+            r = finish_q_only(d, status, PLAIN_Q)
+            check(f"{status}: pergunta comum sem rota: sai com 0", r.returncode == 0, r.stderr)
+
+
+def test_verb_dispensa_is_not_a_waiver():
+    with tempfile.TemporaryDirectory() as base:
+        d = make_repo(base, "verb")
+        r = finish(d, "blocked", "o item dispensa da fila a revisão",
+                   "Isso dispensa de rodar o teste cego? Recomendo sim.")
+        check("verbo 'dispensa' sem proposta: sai com 0", r.returncode == 0, r.stderr)
+        d = make_repo(base, "verb-q")
+        r = finish_q_only(d, "blocked", "O item dispensa da fila a etapa de revisão? Recomendo sim.")
+        check("verbo 'dispensa' só na pergunta: sai com 0", r.returncode == 0, r.stderr)
+
+
 def main():
     print("cepa-queue finish: rota de dispensa exige proposta gravada\n")
     for name, fn in sorted(globals().items()):
