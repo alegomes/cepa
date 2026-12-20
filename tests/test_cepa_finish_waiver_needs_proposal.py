@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""`cepa-queue finish` refuses to OPEN a route that asks the owner for a proof
+waiver when no waiver proposal is tied to the item.
+
+Origin (BACKLOG.md, fb-20261204-5): item DF-4 was closed `blocked` asking for a
+proof waiver with no proposal in `.claude/waivers`. The owner's "sim" converted
+nothing (`answer` converts proposals only), the item went back to `pending`, and
+the next round paid to write the proposal and ask again.
+
+Rule: a route whose text or question asks for a waiver needs a file with
+`status: proposta` and the same `fila` + `item`. Another item, another queue or
+an already decided waiver does not count. A refusal exits 2 and writes nothing.
+
+Run with `python3 tests/test_cepa_finish_waiver_needs_proposal.py` (or the
+runner). Subprocess against the real CLI in temporary git repos.
+"""
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board-flow" / "bin"))
+from test_cepa_plan_finish_route import (  # noqa: E402
+    check, FAILURES, make_repo, queue_file, item_a, run)
+import waivers  # noqa: E402
+import yaml  # noqa: E402
+
+SCOPE = "PlugSignAdapter"
+WAIVER_ROUTE = f"Aceitar ou recusar a dispensa de {SCOPE} (teste-cego)"
+WAIVER_Q = f"Aceito a dispensa de {SCOPE} por prova interna? Recomendo sim."
+PLAIN_ROUTE = "falta o acesso"
+PLAIN_Q = "O acesso ao servidor já existe? Recomendo sim."
+EXTRA = ["--route-kind", "open-question", "--if-yes", "o item volta para a fila",
+         "--if-no", "o item continua parado", "--if-no-item", "nenhum"]
+
+
+HUMAN = {"blocked": ["--blocker", "o fornecedor não é alcançável",
+                     "--asked", "provar o adapter", "--ready", "o resto do código"],
+         "done": ["--if-yes-item", "nenhum"], "pending": []}
+
+
+def finish(d, status, route, question):
+    return run(d, "finish", "fila", "A", "--status", status, "--human-pending",
+               route, "--question", question, "--evidence", "x", "--repo", ".",
+               *EXTRA, *HUMAN[status])
+
+
+def propose(d, queue="fila", item="A"):
+    before = os.environ.get("CEPA_RUN")
+    os.environ["CEPA_RUN"] = "1"
+    try:
+        return Path(waivers.write(str(d), "teste-cego", SCOPE, "fornecedor fora de alcance",
+                                  "alegomes", "quando o adapter mudar",
+                                  queue=queue, item=item))
+    finally:
+        if before is None:
+            os.environ.pop("CEPA_RUN")
+        else:
+            os.environ["CEPA_RUN"] = before
+
+
+def test_waiver_route_without_proposal_is_refused():
+    with tempfile.TemporaryDirectory() as base:
+        for status in ("blocked", "pending", "done"):
+            d = make_repo(base, f"n-{status}")
+            before = queue_file(d).read_bytes()
+            r = finish(d, status, WAIVER_ROUTE, WAIVER_Q)
+            check(f"{status}: sai com 2", r.returncode == 2, f"{r.returncode} {r.stdout} {r.stderr}")
+            check(f"{status}: manda gravar a proposta", "waivers.write" in r.stderr, r.stderr)
+            check(f"{status}: fila intacta", queue_file(d).read_bytes() == before)
+
+
+def test_waiver_only_in_question_is_also_detected():
+    with tempfile.TemporaryDirectory() as base:
+        d = make_repo(base, "q")
+        r = finish(d, "blocked", "decisão sobre a prova", WAIVER_Q)
+        check("pergunta de dispensa sem proposta: recusa", r.returncode == 2, r.stderr)
+
+
+def test_waiver_route_with_proposal_is_accepted():
+    with tempfile.TemporaryDirectory() as base:
+        for status in ("blocked", "pending"):
+            d = make_repo(base, f"p-{status}")
+            propose(d)
+            r = finish(d, status, WAIVER_ROUTE, WAIVER_Q)
+            check(f"{status}: com proposta, sai com 0", r.returncode == 0, r.stderr)
+            check(f"{status}: rota gravada", item_a(d).get("human_pending") == WAIVER_ROUTE)
+
+
+def test_route_that_is_not_a_waiver_is_accepted():
+    with tempfile.TemporaryDirectory() as base:
+        d = make_repo(base, "plain")
+        r = finish(d, "blocked", PLAIN_ROUTE, PLAIN_Q)
+        check("rota comum sem proposta: sai com 0", r.returncode == 0, r.stderr)
+
+
+def test_proposal_of_another_item_or_queue_does_not_count():
+    with tempfile.TemporaryDirectory() as base:
+        d = make_repo(base, "other-item")
+        propose(d, item="B")
+        before = queue_file(d).read_bytes()
+        r = finish(d, "blocked", WAIVER_ROUTE, WAIVER_Q)
+        check("proposta de outro item: recusa", r.returncode == 2, r.stderr)
+        check("proposta de outro item: fila intacta", queue_file(d).read_bytes() == before)
+        d = make_repo(base, "other-queue")
+        propose(d, queue="outra")
+        r = finish(d, "blocked", WAIVER_ROUTE, WAIVER_Q)
+        check("proposta de outra fila: recusa", r.returncode == 2, r.stderr)
+
+
+def test_already_decided_waiver_does_not_count():
+    with tempfile.TemporaryDirectory() as base:
+        d = make_repo(base, "decided")
+        path = propose(d)
+        data = yaml.safe_load(path.read_text())
+        data["status"] = "recusada"
+        path.write_text(yaml.safe_dump(data, allow_unicode=True))
+        r = finish(d, "blocked", WAIVER_ROUTE, WAIVER_Q)
+        check("dispensa já decidida: recusa", r.returncode == 2, r.stderr)
+
+
+def main():
+    print("cepa-queue finish: rota de dispensa exige proposta gravada\n")
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            print(f"{name}:")
+            fn()
+    print()
+    if FAILURES:
+        print(f"✗ {len(FAILURES)} falha(s): {', '.join(FAILURES)}")
+        return 1
+    print("✓ tudo verde")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
