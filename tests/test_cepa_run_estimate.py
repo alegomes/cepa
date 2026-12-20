@@ -2,8 +2,8 @@
 """CS-7 of docs/spec/tempos-do-run.md: during the run, the `Time` panel shows the
 completion estimate of the item in progress and of the whole run.
 
-  - item: the range between the percentiles 20 and 80 of the duration (work plus
-    builds) of the 30 latest delivered items of the repo, added to the launch;
+  - item: the median of the duration (work plus builds) of the 30 latest delivered
+    items of the repo, added to the launch, with the typical error beside it;
   - run: the mean of those same items times the items left, added to the launch;
   - fewer than 10 delivered items in the history: `no estimate yet`;
   - a deadline before the predicted end: the panel says the queue does not finish
@@ -121,6 +121,52 @@ def test_the_estimate_is_the_range_p20_p80_and_the_mean_times_the_items_left():
     check("nine items: no estimate", t.estimate(TEN[:9], now, 3)["available"] is False)
     check("the last item left counts at least one",
           t.estimate(TEN, now, 0)["run_end"] == now + timedelta(seconds=3300))
+
+
+def test_the_estimate_computes_the_median_and_the_typical_error_of_the_history():
+    """CS-5 of docs/spec/estimativa-do-run-por-bloco.md: `_run_times.estimate`
+    holds the arithmetic: `item_at` is now plus the median of the history and
+    `typical_error` is the median of |duration - median|, in seconds.
+
+    The history is lopsided and unsorted so near-misses fail. Worked by hand,
+    sorted: 300 420 480 900 1500 1620 2400 3000 5400 24360 (ten values).
+      median = (1500 + 1620) / 2 = 1560 (the mean, 4038, is far above it)
+      |v - 1560| sorted: 60 60 660 840 1080 1140 1260 1440 3840 22800
+      typical error = (1080 + 1140) / 2 = 1110
+      the median of |v - mean| is (2538 + 3138) / 2 = 2838, not 1110; the mean
+      absolute deviation and the p80 - p20 spread differ from it too.
+    """
+    now = datetime(2026, 12, 18, 10, 0)
+    history = [2400, 300, 24360, 1620, 900, 5400, 480, 3000, 1500, 420]
+    mean = sum(history) / len(history)
+    est = t.estimate(history, now, 3)
+    check("the history is the ten known values, mean 4038 (not the median)",
+          len(history) == 10 and mean == 4038 and est["mean"] == 4038, str(est))
+    check("the item ends at now + the median (1560 s)",
+          est["item_at"] == now + timedelta(seconds=1560), str(est["item_at"]))
+    check("the item does not end at now + the mean",
+          est["item_at"] != now + timedelta(seconds=mean))
+    check("the typical error is the median of |v - median|: 1110 s",
+          est["typical_error"] == 1110, str(est["typical_error"]))
+    check("the typical error is a number of seconds, not a timedelta",
+          isinstance(est["typical_error"], (int, float))
+          and not isinstance(est["typical_error"], timedelta))
+    around_mean = quantile([abs(v - mean) for v in history], 50)
+    check("it is not the median of |v - mean| (2838 s)",
+          around_mean == 2838 and est["typical_error"] != around_mean)
+    mad = sum(abs(v - mean) for v in history) / len(history)
+    check("it is not the mean absolute deviation",
+          est["typical_error"] != mad, str(mad))
+    check("it is not the p80 - p20 spread",
+          est["typical_error"] != quantile(history, 80) - quantile(history, 20))
+    check("the history order does not change it",
+          t.estimate(sorted(history), now, 3)["typical_error"] == 1110
+          and t.estimate(sorted(history), now, 3)["item_at"] == est["item_at"])
+    sym = t.estimate(TEN, now, 3)
+    check("symmetric ten: the item ends at now + 3300 s",
+          sym["item_at"] == now + timedelta(seconds=3300), str(sym["item_at"]))
+    check("symmetric ten: the typical error is 1500 s",
+          sym["typical_error"] == 1500, str(sym["typical_error"]))
 
 
 def test_the_estimate_lines_say_the_range_the_run_end_and_the_deadline():
