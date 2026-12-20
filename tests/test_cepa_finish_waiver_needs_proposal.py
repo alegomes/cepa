@@ -205,6 +205,13 @@ MUST_REFUSE = [
     # "dispensar (a|as) prova(s)"
     "Posso dispensar prova? Recomendo sim.",
     "Posso dispensar as provas? Recomendo sim.",
+    # two spaces (on purpose) pin `\s+` (a run of whitespace) at each position of the regex
+    "Valida a  dispensa de PlugSignAdapter? Recomendo sim.",
+    "Aceito  dispensa de PlugSignAdapter? Recomendo sim.",
+    "Dispensa  de prova de PlugSignAdapter? Recomendo sim.",
+    "Dispensa de  prova de PlugSignAdapter? Recomendo sim.",
+    "Posso dispensar  prova? Recomendo sim.",
+    "Posso dispensar a  prova? Recomendo sim.",
     # English
     "Do we need a waiver? Recomendo sim.",
     "Is the waiver ok? Recomendo sim.",
