@@ -1,0 +1,39 @@
+key: decide-ve-tudo-que-espera
+status: complete
+diff_range: 0d53adb1..HEAD
+criteria_source: "Sem card. Derivados de BACKLOG.md linhas 5008-5026 (secao 'cepa-until decide diz nada espera por voce com itens esperando o dono', incluindo o episodio fb-20261209-4). Derivacao feita pelo auditor."
+run_command: "tests/run-all.sh --quick decide_sees_all_waiting cepa_plan_waiting"
+run_result: "arquivos rodados: 30 de 30, 'tudo verde'; ok tests/test_cepa_decide_sees_all_waiting.py (3s), tests/test_cepa_plan_waiting.py (5s), test_cepa_plan_waiting_nothing (5s), test_cepa_plan_waiting_answered_no (5s), test_cepa_plan_waiting_runs (8s). Cada arquivo imprime ok por check (N > 0)."
+criteria:
+  - id: AC1
+    text: "Pergunta gravada direto na fila, com itens pendentes no topo, aparece no `cepa run decide <fila>`."
+    altitude: cli
+    surface: "cepa run decide <fila> (common/bin/cepa-run, subprocesso)"
+    test: "tests/test_cepa_decide_sees_all_waiting.py test_decide_queue_lists_questions_after_two_pending_items (fila p1, p2 pendentes, depois h1 com human_pending+owner_question e b1 blocked; exige ausencia de 'nothing is waiting' e presenca de h1, b1 e do texto da pergunta)"
+    layer: subprocesso sobre o cepa-run real e repo git temporario
+    evidence: verified
+    run: "tests/run-all.sh --quick decide_sees_all_waiting cepa_plan_waiting -> 'ok tests/test_cepa_decide_sees_all_waiting.py (3s)'; tudo verde"
+    status: complete
+  - id: AC2
+    text: "O fechamento de todo run (close_with_owner) devolve as mesmas perguntas, sem o teto do lote."
+    altitude: cli
+    surface: "close_with_owner / owner_deferred em common/bin/cepa-run (fechamento do run)"
+    test: "tests/test_cepa_decide_sees_all_waiting.py test_closing_of_a_run_hands_back_the_questions (mesma fila; report['deferred'] == [b1, h1])"
+    layer: funcao real carregada do cepa-run (load_module), que chama o cepa-queue batch por subprocesso; nao e o main/CLI inteiro do fechamento, mas e a unica rota de leitura (owner_deferred) que o diff alterou
+    evidence: verified
+    run: "mesmo comando -> 'ok tests/test_cepa_decide_sees_all_waiting.py (3s)'"
+    status: complete
+    note: "Altitude um degrau abaixo do processo inteiro (chama close_with_owner direto, nao um run ate o fim). Aceito porque o closing nao e invocavel sem rodada; registrado, nao e gap."
+  - id: AC3
+    text: "`cepa queue waiting` lista as perguntas e diz com que comando se responde."
+    altitude: cli
+    surface: "cepa queue waiting (texto e --json)"
+    test: "tests/test_cepa_decide_sees_all_waiting.py test_waiting_names_the_command_that_answers (lista h1 e b1; texto traz 'cepa run decide fila' e 'cepa queue answer'; nunca cita cepa-run/cepa-queue; --json traz responder == 'cepa run decide fila' por fila). Regressao da listagem: tests/test_cepa_plan_waiting*.py"
+    layer: subprocesso sobre o cepa-queue real
+    evidence: verified
+    run: "mesmo comando -> 'ok tests/test_cepa_decide_sees_all_waiting.py (3s)', 'ok tests/test_cepa_plan_waiting.py (5s)' e demais waiting_*; tudo verde"
+    status: complete
+gaps: []
+notes:
+  - "Nao rodei o teste contra o commit anterior (sem checkout/worktree por regra do run), entao 'o teste falha sem a correcao' nao foi demonstrado por execucao; a leitura do diff mostra que a fixture (dois itens pendentes antes da pergunta) reproduz o mecanismo descrito (teto --max 1)."
+  - "O caso exato do episodio (human_pending + owner_question em dois itens, 'waiting' e 'decide' concordando) esta coberto por h1 (human_pending+owner_question) e b1 (blocked+owner_question) na mesma fila."

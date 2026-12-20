@@ -1,0 +1,38 @@
+id: decide-ve-tudo-que-espera
+verdict: OK-WITH-NOTES
+reviewed_commit: 0d53adb1..f65e8259
+notes: |
+  Causa raiz confirmada: owner_deferred chamava query_queue com batch --max 1, e
+  build_batch (common/bin/cepa-queue ~1591-1774) so lista como adiado o que
+  percorre antes do teto. O fix (max_items=10**6 nos dois ramos de
+  owner_deferred, common/bin/cepa-run ~6720 e ~6729) cobre decide <fila> e
+  close_with_owner (ambos passam por owner_deferred). cmd_waiting imprime o
+  comando de resposta e o JSON ganha `responder`. Escopo enxuto: so 2 arquivos
+  de codigo + 1 teste. Rodei tests/run-all.sh --quick decide_sees_all_waiting
+  cepa_plan_waiting: tudo verde.
+
+  Caminhos em que decide ainda poderia dizer "nada espera" enquanto waiting lista:
+  - Item `done` com human_pending (pos-entrega): batch nao o reporta, mas
+    owner_deferred sem run_id soma delivered_leftovers. Rodei: decide lista d1.
+    Coberto.
+  - Parada `blocked` (dependencia nao cumprida, build_batch ~1737 `break`):
+    para a caminhada e esconderia o que vem depois. Pelo codigo, uma dependencia
+    anterior so fica "nao resolvida e fora do lote" se vier de outro bloco
+    (RUN_BLOCK/--block) ou nao existir. Dependencia inexistente: a fila e
+    recusada como invalida antes (rodei: decide imprime a lacuna "blocked_by cita
+    'ghost'", sem a frase "nada espera"). Dependencia em outro bloco: nao
+    consegui montar a fila (blocks: precisa estar declarado) a tempo de
+    demonstrar; fica como risco nao provado, so com --block.
+  - Com --block, query_queue filtra pelo bloco, e waiting nao filtra: decide
+    --block A nao mostra perguntas do bloco B. Parece intencional (decide do
+    bloco), mas e uma diferenca entre os dois comandos.
+
+  Notas menores, nao bloqueiam:
+  - cepa-run ~4964 (motivo de parada "quem espera por voce") continua com
+    query_queue de teto 1: pode devolver None e a frase de parada nao nomear
+    quem espera. Mesma classe do bug, so afeta o texto do motivo de parada,
+    nao decide nem o fechamento. Sugiro card proprio (o pair-dev ja sinalizou).
+  - cepa-run ~3109 (is-the-run-closed) tambem usa teto 1, mas filtra pelos ids
+    dos itens do proprio run, entao o teto quase nao importa. Sem acao.
+  - Custo: 10**6 so afrouxa o teto, nao muda a complexidade (batch ja varre a
+    fila toda). OK.
