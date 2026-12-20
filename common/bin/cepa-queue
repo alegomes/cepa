@@ -2679,7 +2679,8 @@ def waiting_of_queue(root, name, target=None):
     no = ({"total": len(answered_no), "ultima": max(answered_no),
            "comando": f"cepa run decide {queue}"} if answered_no else None)
     return {"queue": queue, "path": str(target), "itens": rows,
-            "respondidas_nao": no}, None
+            "respondidas_nao": no,
+            "responder": f"cepa run decide {queue}"}, None
 
 
 def waiting_runs_of(root):
@@ -2772,6 +2773,11 @@ def cmd_waiting(root, as_json):
             last = no["ultima"]
             print(f"  {no['total']} que você já respondeu \"não\" (última em "
                   f"{last[8:10]}/{last[5:7]}): para revisitar, {no['comando']}")
+    if total:
+        # fb-20261209-4: the list said what waits, not which command answers it.
+        print("\npara responder: " + " · ".join(q["responder"] for q in shown
+                                                 if q["itens"])
+              + " (a resposta é gravada por cepa queue answer)")
     if runs:
         print(f"\nruns que esperam você · {len(runs)}")
         for r in runs:

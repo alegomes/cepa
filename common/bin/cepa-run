@@ -6706,7 +6706,10 @@ def ask_mid_run(stop_reason, remaining, reserve, interactive, disabled, question
 
 
 def owner_deferred(repo, queue, run_id, quiet=False):
-    """The deferred items of the queue now (its state, not the launch one). An
+    """The deferred items of the queue now (its state, not the launch one), read
+    without the batch cap: the batch lists as deferred only the items it walks
+    before the cap, so with two runnable items at the top the questions that come
+    after never showed (decide-ve-tudo-que-espera). An
     `all/<run>` run gathers EVERY queue's items, each named `queue/id` (two queues
     share ids) and answered in its own queue. Without `run_id` the leftover tasks
     of the delivered items come along. `quiet` leaves the read errors unprinted
@@ -6714,7 +6717,7 @@ def owner_deferred(repo, queue, run_id, quiet=False):
     if is_all_run(repo, queue) and run_id:
         deferred = []
         for name in all_queue_names(repo):
-            data, error = query_queue(name, repo)
+            data, error = query_queue(name, repo, max_items=10 ** 6)
             if error:
                 if not quiet:
                     print(f"\n── could not list the deferred items of queue {name} "
@@ -6723,7 +6726,7 @@ def owner_deferred(repo, queue, run_id, quiet=False):
             deferred += [dict(ad, id=f"{name}/{ad.get('id')}", fila=name)
                          for ad in (data or {}).get("deferred") or []]
         return deferred
-    data, error = query_queue(queue, repo)
+    data, error = query_queue(queue, repo, max_items=10 ** 6)
     if error:
         if not quiet:
             print(f"\n── could not list the deferred items ({error})")
