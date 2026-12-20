@@ -811,6 +811,59 @@ def test_with_block_the_launch_line_shows_the_block_not_the_whole_queue():
               "block B: 3 pending of 4" in line, line or p.stdout[-1200:])
 
 
+def _history_of(median, error, n=10):
+    """`n` durations (n a multiple of 10 plus the shape below) whose median is
+    `median` and whose typical error (median of |v - median|) is `error`: 40% at
+    median - error, 20% at the median, 40% at median + error."""
+    k = n // 10
+    return [median - error] * (4 * k) + [median] * (2 * k) + [median + error] * (4 * k)
+
+
+def test_the_item_estimate_is_one_time_with_the_typical_error_beside_it():
+    """CS-4 of docs/spec/estimativa-do-run-por-bloco.md: a repo whose 30-item
+    history has median 92 min and typical error 59 min, launched at 13:53, prints
+    `estimate  a1 ends about 15:25 (typical error 59min, last 30 items)` and no
+    `ends between` line."""
+    # The literal 13:53 case, through the estimate and its lines.
+    now = datetime(2026, 12, 18, 13, 53)
+    hist = _history_of(92 * 60, 59 * 60, 30)
+    lines = t.estimate_lines(t.estimate(hist, now, 3), "a1", now)
+    check("13:53 + median 92 min = 15:25, typical error 59min, last 30 items",
+          lines[0] == "estimate  a1 ends about 15:25 (typical error 59min, last 30 items)",
+          str(lines))
+    check("no `ends between` line", not any("ends between" in l for l in lines),
+          str(lines))
+
+    # The error reads as minutes up to 60, as `1h05` above it.
+    for error_min, shown in ((60, "60min"), (61, "1h01"), (65, "1h05"), (125, "2h05")):
+        h = _history_of(200 * 60, error_min * 60, 10)
+        got = t.estimate_lines(t.estimate(h, now, 3), "a1", now)[0]
+        check(f"typical error of {error_min} min reads `{shown}`",
+              got == f"estimate  a1 ends about 16:13 (typical error {shown}, "
+                     "last 10 items)", got)
+
+    # The real launcher: the clock is the machine's, so the expected time comes
+    # from the launch time the ledger records.
+    with tempfile.TemporaryDirectory() as tmp:
+        p, out, events = _run(tmp, _history_of(92 * 60, 59 * 60, 30), ["--for", "12h"])
+        est = [e for e in events if e["evento"] == "estimativa"]
+        blocks = _launch_blocks(out)
+        if not est or not blocks:
+            check("the run launched with an estimate", False, out[-1500:])
+            return
+        run_start = _at(next(e for e in events if e["evento"] == "run_start")["quando"])
+        base = _at(est[0]["agora"])  # recorded to the second
+        wanted = {f"estimate  a1 ends about "
+                  f"{t.human_time(base + timedelta(seconds=5520 + extra), run_start)} "
+                  "(typical error 59min, last 30 items)" for extra in (0, 1)}
+        check("the first launch prints one time with the typical error beside it",
+              any(w in blocks[0] for w in wanted), f"{sorted(wanted)}\n{blocks[0]}")
+        check("...and no `ends between` line", "ends between" not in out, out[-1500:])
+        check("the run line is the same as before (mean x items left)",
+              "estimate  run ends about" in blocks[0] and "(3 items left)" in blocks[0],
+              blocks[0])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
