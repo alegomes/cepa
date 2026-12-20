@@ -1546,10 +1546,11 @@ def cmd_from_triage(path, as_json=True):
 # ── the batch: what /common:queue-run can execute NOW ───────────────────────
 
 # What STOPS the batch. `human_pending`, `in_progress` and `blocked-before`
-# left here: all three DEFER the item and let the following ones run.
+# left here: all three DEFER the item and let the following ones run, and so
+# does `waits-for-later` (the dependency sits later in the queue order).
 STOPS = ("end-of-queue", "cap", "blocked")
 DEFERRALS = ("human_pending", "reserved", "depends-on-deferred",
-              "blocked-before")
+              "blocked-before", "waits-for-later")
 
 # Transition window (same method as f26a765/84fde4d): the English value is what
 # is emitted; the old Portuguese spelling is accepted by readers and still
@@ -1561,6 +1562,7 @@ REASON_ALIASES = {
     "reservado": "reserved",
     "depende-de-adiado": "depends-on-deferred",
     "bloqueado-antes": "blocked-before",
+    "espera-item-posterior": "waits-for-later",
 }
 REASON_PT = {new: old for old, new in REASON_ALIASES.items()}
 
@@ -1601,9 +1603,10 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
 
     `stop["reason"]` and each `deferred[]["reason"]` carry the ENGLISH value
     (end-of-queue, cap, blocked / reserved, depends-on-deferred, blocked-before,
-    human_pending). During the transition window both also carry `reason_pt`,
-    the old Portuguese spelling (fim-da-fila, teto, bloqueado, reservado,
-    depende-de-adiado, bloqueado-antes), for readers not yet updated.
+    waits-for-later, human_pending). During the transition window both also
+    carry `reason_pt`, the Portuguese spelling (fim-da-fila, teto, bloqueado,
+    reservado, depende-de-adiado, bloqueado-antes, espera-item-posterior), for
+    readers not yet updated.
 
     The order is the document's data, so this function never reorders and never
     promotes an item ahead of another. What it does, since 2026-08-28, is
@@ -1634,11 +1637,18 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
       - item that depends (`blocked_by`) on an item DEFERRED in this pass — the
         cascade. Without it, deferring B would make C stop the batch because
         of the dependency, and the deferral would have served no purpose.
+      - item whose unresolved dependency sits LATER in the queue order than the
+        item itself (`waits-for-later`), e.g. what `finish --wait-for` records.
+        Stopping there would cost the whole window: the waited item, which
+        comes after, would never run. The item is deferred and comes back by
+        itself in the next batch, once the dependency closes `done`. Being
+        deferred, it also cascades (`depends-on-deferred`) to its dependents.
 
     What still STOPS:
 
-      - `blocked` by an item that is neither done nor in the batch — copied
-        from `/board-flow:drain`: stuck work is not pushed.
+      - `blocked` by an item that is neither done nor in the batch, when that
+        item sits EARLIER in the queue (left out by `--block`, over the cap...)
+        — copied from `/board-flow:drain`: stuck work is not pushed.
       - `cap` — the `--max`. Each item here is a whole build with an
         acceptance and proof gate.
 
@@ -1674,7 +1684,9 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     batch, stop = [], {"reason": "end-of-queue", "reason_pt": "fim-da-fila",
                         "item": None, "detail":
                         "the queue is finished: no pending item is left"}
-    for it in items:
+    order_of = {str(it.get("id")): n for n, it in enumerate(items)
+                if isinstance(it, dict)}
+    for pos, it in enumerate(items):
         if not isinstance(it, dict):
             continue
         ident, st = str(it.get("id")), status_of(it)
@@ -1717,6 +1729,13 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
         pending_deps = [b for b in (it.get("blocked_by") or [])
                      if str(b) not in resolved
                      and str(b) not in {x["id"] for x in batch}]
+        later_deps = [str(b) for b in pending_deps if order_of.get(str(b), -1) > pos]
+        if later_deps:
+            defer(ident, it, "waits-for-later",
+                 f"{ident} espera por {', '.join(later_deps)}, que vem depois "
+                 "na fila: o lote segue sem ele e ele volta sozinho no próximo "
+                 f"lote, depois que {', '.join(later_deps)} fechar `done`")
+            continue
         if pending_deps:
             stop = {"reason": "blocked", "reason_pt": "bloqueado",
                     "item": ident, "detail":
@@ -4966,9 +4985,9 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
         order = [str(x.get("id")) for x in plan.get("items") or []]
         later = [w for w in waited if order.index(w) > order.index(str(ident))]
         if later:
-            print(f"  atenção: {', '.join(later)} vem depois de {ident} na fila, e "
-                  f"o lote para em {ident} até fechar; para o lote seguir, "
-                  f"{ident} precisa ficar depois dele na ordem")
+            print(f"  {', '.join(later)} vem depois de {ident} na fila: {ident} "
+                  "fica adiado e o lote segue, e ele volta no próximo lote "
+                  "depois que fechar `done`")
     for d in new_decisions:
         print(f"  decisão registrada, sem rota para o dono: {d['texto']} "
               f"(commit {d['commit'][:10]})")

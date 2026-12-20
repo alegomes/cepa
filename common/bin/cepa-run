@@ -5032,6 +5032,7 @@ REASON_ALIASES = {
     "reservado": "reserved",
     "depende-de-adiado": "depends-on-deferred",
     "bloqueado-antes": "blocked-before",
+    "espera-item-posterior": "waits-for-later",
 }
 
 
@@ -5048,6 +5049,7 @@ OWNER_REASON = {
 NO_OWNER_REASON = {
     "reserved": "another session is on it right now",
     "depends-on-deferred": "depends on a deferred item and moves with it",
+    "waits-for-later": "waits for an item later in the queue and comes back by itself",
 }
 DECISIONS_BLOCK = re.compile(r"```json cepa-decisoes\s*\n(.*?)\n```", re.S)
 
@@ -6685,7 +6687,7 @@ def delivered_leftovers(queue, repo):
 
 def owner_questions(deferred, asked=()):
     """The deferred items only the owner unblocks and that this run has not
-    asked about yet. `reserved` and `depends-on-deferred` are nobody's question."""
+    asked about yet. `reserved`, `depends-on-deferred` and `waits-for-later` are nobody's question."""
     asked = {str(x) for x in asked}
     return [ad for ad in deferred or []
             if reason_alias(ad.get("reason")) in OWNER_REASON

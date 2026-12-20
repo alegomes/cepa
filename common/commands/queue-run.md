@@ -212,18 +212,19 @@ The stop reasons, and what each one wants from you:
 | `end-of-block` | with `--block`: no runnable item left in those blocks. Say so; do not take an item from outside them. |
 | `blocked` | the item depends on something that is neither done nor in this batch. |
 
-(Transition window: the reasons used to be written in Portuguese — `teto`, `fim-da-fila`, `bloqueado`, `reservado`, `depende-de-adiado`, `bloqueado-antes`. The JSON still carries the old spelling in `reason_pt` next to `reason`, and readers accept both.)
+(Transition window: the reasons used to be written in Portuguese — `teto`, `fim-da-fila`, `bloqueado`, `reservado`, `depende-de-adiado`, `bloqueado-antes`, and the newer one `espera-item-posterior`. The JSON still carries the old spelling in `reason_pt` next to `reason`, and readers accept both.)
 
 And `batch` also returns `deferred` — the **deferred** items, which don't run
 now and **don't stop the batch**. Deferring is an execution decision: the item
 leaves this batch and comes back in the next `batch`, and the order recorded in
-`queue.yaml` does not change. The four reasons:
+`queue.yaml` does not change. The five reasons:
 
 | deferral reason | what happened |
 |---|---|
 | `human_pending` | the item has a route that **only you** close. Owner decision (2026-08-28, revisiting the one of 08-25): the route no longer blocks the flow — locking the queue until the human came back turned a batch of 3 into a batch of 1. The debt does not vanish: it is collected in the final report. |
 | `reserved` | another **live** session is on the item right now — the deferral says which session, in which tree, since when. |
 | `depends-on-deferred` | the item depends (`blocked_by`) on one that was left out. The cascade is what makes deferral work: without it, deferring B would make C stop the batch. |
+| `waits-for-later` | the item depends (`blocked_by`) on one that is neither done nor dropped and sits **later** in the queue order (typically what `finish --wait-for` records). Stopping there would keep the waited item, and everything after it, from ever running. The item is deferred, its dependents follow by cascade (`depends-on-deferred`), and it comes back by itself in the next `batch` after the waited item closes `done`. An unmet dependency that sits **earlier** in the queue still stops the batch (`blocked`). |
 | `blocked-before` | the item came out `blocked` from a previous run and the outside condition did not change. It is not re-run — it would be the same block — but since 2026-08-30 it also does not block the ones after it. Owner decision, revisiting what was inherited from `/board-flow:drain`: in an unattended window (`cepa-until`), an item stuck at the head of the queue cost the whole night. |
 
 A fourth situation is neither deferral nor stop: an `in_progress` whose owning
@@ -636,8 +637,11 @@ A single report, in the `plain-report` format, written in Brazilian Portuguese
 
 - **Default `--max 3`.** Each item is the whole flow plus two gates; high values
   risk an expensive run nobody follows.
-- **Only one thing still stops the batch: an unmet dependency** (`bloqueado`)
-  — you don't push work that depends on what has not closed.
+- **Only one thing still stops the batch: an unmet dependency** (`blocked`)
+  that sits EARLIER in the queue and is not in the batch (left out by `--block`,
+  over the cap...) — you don't push work that depends on what has not closed. A
+  dependency that sits LATER in the queue only DEFERS the item
+  (`waits-for-later`): the waited item must still get its turn.
 - **An open `human_pending` DEFERS the item; it does not stop the batch.** Owner
   decision on 2026-08-28, revisiting the one of 08-25. Whatever depends on the
   deferred item is deferred along with it, in cascade, and every open route is

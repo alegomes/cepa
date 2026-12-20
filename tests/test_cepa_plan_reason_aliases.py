@@ -21,6 +21,8 @@ import os
 import socket
 import sys
 import tempfile
+
+import yaml
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -40,6 +42,7 @@ PAIRS = {
     "reserved": "reservado",
     "depends-on-deferred": "depende-de-adiado",
     "blocked-before": "bloqueado-antes",
+    "waits-for-later": "espera-item-posterior",
 }
 check = T.check
 
@@ -64,8 +67,16 @@ def test_cepa_plan_emits_english_and_keeps_the_old_in_reason_pt(base):
     seen["end-of-queue"] = T.queue(d)[1]["stop"]
 
     d = T.git_repo(base, "bloq")
+    # Z sits EARLIER and outside the `--block` cut: that still stops the batch.
+    qf = T.write_queue(d, [T.item("Z", block="X"), T.item("A", blocked_by=["Z"], block="Y")])
+    plan = yaml.safe_load(qf.read_text())
+    plan["blocks"] = [{"id": b, "name": b, "objective": b} for b in ("X", "Y")]
+    qf.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
+    seen["blocked"] = T.queue(d, "fila", "--block", "Y")[1]["stop"]
+
+    d = T.git_repo(base, "later")
     T.write_queue(d, [T.item("A", blocked_by=["Z"]), T.item("Z")])
-    seen["blocked"] = T.queue(d)[1]["stop"]
+    seen["waits-for-later"] = T.queue(d)[1]["deferred"][0]
 
     d = T.git_repo(base, "res")
     owner = {"session_id": "viva", "pid": os.getpid(),

@@ -97,7 +97,7 @@ def build(tmp):
         item("G-1", human_pending="aprove o PR"),
     ])
     write_queue(root, "delta", [
-        item("D-1", blocked_by=["D-2"]),          # waits on a pending item below
+        item("D-1", blocked_by=["D-2"]),          # waits on a pending item below: deferred, D-2 runs
         item("D-2"),
     ])
     write_queue(root, "waves", [item("W-1")], mode="parallel-waves")
@@ -130,7 +130,7 @@ def main():
               beta["pendentes"] == 5, beta["pendentes"])
         check("items that wait on the owner are named",
               beta["esperam_dono"] == ["B-2", "B-3"], beta["esperam_dono"])
-        check("total across queues", data["total_prontos"] == 3,
+        check("total across queues", data["total_prontos"] == 4,
               data["total_prontos"])
         check("every ready item carries its why",
               all(p["why"] == "porque" for p in beta["prontos"]))
@@ -143,13 +143,13 @@ def main():
         via_launcher = json.loads(r.stdout)
         check("cepa queue ready lists the same queues and total",
               [q["queue"] for q in via_launcher["filas"]] == ["alpha", "beta", "delta", "gamma"]
-              and via_launcher["total_prontos"] == 3, r.stdout[:300])
+              and via_launcher["total_prontos"] == 4, r.stdout[:300])
 
         r = run(root, "ready")
         check("ready (text) exit 0", r.returncode == 0, r.stderr)
         out = r.stdout
         check("text header counts queues and items",
-              "3 filas · 3 itens" in out, out.splitlines()[0])
+              "3 filas · 4 itens" in out, out.splitlines()[0])
         check("text lists the ready items with position",
               "    5. B-5 — item B-5" in out and "    6. B-6 — item B-6" in out
               and "    7. B-7 — item B-7" in out, out)
@@ -168,11 +168,11 @@ def main():
               "(cepa run decide gamma)" in out, out)
         check("beta header counts ready over pending",
               "fila beta · 3 de 5 pendentes prontos" in out, out)
-        check("queue stuck on a pending dependency says so",
-              "fila delta · 0 de 2 pendentes prontos — nada pronto: os abertos "
-              "esperam outro item ou estão reservados" in out, out)
-        check("text does not list items stuck on a pending dependency",
-              "D-1 — item" not in out and "D-2 — item" not in out, out)
+        check("a waiter whose dependency comes later is deferred; the dependency is ready",
+              "fila delta · 1 de 2 pendentes prontos" in out
+              and "    2. D-2 — item D-2" in out, out)
+        check("text does not list the item waiting on a later dependency",
+              "D-1 — item" not in out, out)
 
         # A broken queue is warned and skipped, the others still show.
         (root / ".claude" / "queues" / "gamma" / "queue.yaml").write_text(

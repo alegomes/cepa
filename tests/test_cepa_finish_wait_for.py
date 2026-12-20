@@ -159,6 +159,10 @@ def test_earlier_unresolved_dependency_outside_the_batch_still_stops():
         a["block"], b["block"] = "X", "Y"
         b["blocked_by"] = ["a"]
         root = build_repo(tmp, [a, b, item("c")])
+        plan = yaml.safe_load(plan_of(root).read_text())
+        plan["blocks"] = [{"id": "X", "name": "x", "objective": "x"},
+                          {"id": "Y", "name": "y", "objective": "y"}]
+        plan_of(root).write_text(yaml.safe_dump(plan, allow_unicode=True))
         out = batch_json(root, "--block", "Y")
         check("stop is blocked at b", out["stop"]["reason"] == "blocked"
               and out["stop"]["item"] == "b", out["stop"])
