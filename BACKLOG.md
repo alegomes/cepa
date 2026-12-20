@@ -6401,7 +6401,7 @@ Resolver pendência de item `done` grava só a pendência e como ela fechou. Tes
 
 ## O sim do dono a "isso já chegou?" só devolve o item à fila, e nada começa
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261210-1`, 2026-12-10
+**Status:** resolvido em 2026-12-20 (o fecho do `decide` nomeia cada item que as respostas devolveram à fila e que já pode rodar, e mostra o `cepa run <fila> --for 2h` que o executa, sem começar nada; teste em `tests/test_cepa_decide_names_unblocked_item.py`) · **Lar provável:** common (`common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261210-1`, 2026-12-10
 
 ### Problema
 
