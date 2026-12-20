@@ -5810,7 +5810,7 @@ Antes de citar uma run em andamento, o relatório consulta `cepa run pending` ou
 
 ## `cepa run decide <fila>/<run>` não pergunta as tarefas de itens entregues que o relatório da run conta como "for you"
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `owner_deferred`) · **Origem:** feedback `fb-20261126-1`, 2026-11-26
+**Status:** feito em 2026-12-20 (item `decide-da-run-pergunta-sobras` da fila `cepa`): com o nome da run, `owner_deferred` junta as tarefas deixadas nos itens `done` que a própria run entregou (os `itens` do estado da run), não as da fila inteira; numa run `all/<run>` elas saem como `fila/id`; o que o dono já respondeu "não" continua fora (`split_answered_no`). `cepa run decide <fila>` sem run segue com a fila toda. Teste: `tests/test_cepa_decide_run_asks_delivered_leftovers.py` · **Lar provável:** common (`common/bin/cepa-run`, `owner_deferred`) · **Origem:** feedback `fb-20261126-1`, 2026-11-26
 
 ### Problema
 
