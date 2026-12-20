@@ -1,0 +1,48 @@
+schema_version: 2
+card: decide-da-run-pergunta-sobras
+verdict: proven
+reviewed_at: 2026-12-20T15:00:00-03:00
+base_commit: 34c635bb
+head_commit: 88fd5d88a3194d59afce60ce8b064e3398b34056
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (owner_deferred: item_states param, `mine` scoping, delivered_leftovers in the single-queue and all/<run> branches, pos-entrega filter; callers close_with_owner x2 and close_pending pass item_states)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # test_cepa_decide_run_asks_delivered_leftovers runs the real `cepa run decide` as a subprocess (plus the real function) against a temp git repo
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "ROUND 2 at 88fd5d88 in throwaway worktree /tmp/proof-ddr-a (git worktree add --detach, removed at the end). GREEN unperturbed: cepa-isolate -- tests/run-all.sh test_cepa_decide_run_asks_delivered_leftovers -> 'arquivos rodados: 1 de 1 ... tudo verde'. `git diff e630f714 HEAD --stat` = 1 file (the test), 53 insertions: no production line moved since round 1."
+        - "Each perturbation: one sed on one line, confirmed with git diff -U0, ONE foreground run of the covering test, restored with git checkout HEAD -- common/bin/cepa-run; one at a time."
+        - "P5 cepa-run:3108 close_pending all/<run> call, item_states=item_states -> item_states=None -> RED 'all/<run>: the run's delivered item with a leftover keeps it open' (1 failure) -> KILLED (round 1: survived)"
+        - "P7 cepa-run:6855 close_with_owner hand_back(owner_deferred(...)), item_states=None -> RED 'interactive run end: the unanswered leftover of d1 is handed back' (1 failure) -> KILLED (round 1: survived)"
+        - "P8 cepa-run:6724 drop only ` if isinstance(i, dict)` (the line becomes `}` closing the set comprehension; ast.parse through cepa-isolate printed PARSE_OK, so it is not a syntax error) -> RED, the test file exits 1 with 'AttributeError: str object has no attribute get' raised in owner_deferred, fed by the new check at tests/test_cepa_decide_run_asks_delivered_leftovers.py:230 (item_states itens ['x', None, {'id': 'd1'}], 'non-dict entries in `itens` do not crash and d1 keeps its leftover') -> KILLED (round 1: survived)"
+        - "Headline H1 cepa-run:6752 single-queue `elif mine is not None:` -> `elif False:` (leftovers dropped in the run's branch) -> RED 7 FAIL (waiver w1, task t1, route n1, non-dict d1, run's decide d1, both run-end hand-backs) -> KILLED"
+        - "Headline H2 cepa-run:6754 drop the `in mine` scoping (`if True]`) -> RED 5 FAIL ('cli run decide: leaves out the item of ANOTHER run (o1)', run's decide asks d1 not d2/d3 got ['d1','d2'], both run-end hand-backs, non-dict check) -> KILLED"
+        - "CARRIED from round 1 (e630f714; only test lines were added since and no production line moved, so the kills hold; not re-run): P1 (same line as H2), P2 (same as H1), P3 cepa-run:6736 all/<run> leftovers dropped -> RED; P4 cepa-run:6741 filter removed -> RED; P4b filter keeps only non-pos-entrega -> RED 2 FAIL; P4c filter keeps only `in mine` -> killed by neighbors test_cepa_decide_sees_all_waiting / until_decide_all / close_session / answered_no, not by the card's own test; P6 cepa-run:6794 close_with_owner first call, drop item_states= -> RED 6 FAIL"
+        - "Not run, equivalent: dropping `run_id and` from cepa-run:6722 (the single branch tests `not run_id` first and the all branch requires run_id), no observable behavior."
+        - "Tally: 10 perturbations (P1, P2, P3, P4, P4b, P4c, P5, P6, P7, P8) = 10 killed, 0 survivors. Re-run at 88fd5d88: P5, P7, P8 plus H1 and H2 (the same lines as P2 and P1). Carried: P3, P4, P4b, P4c, P6. P4c is killed only by neighbor tests."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; derived from perturbation: every changed hunk of common/bin/cepa-run (3108, 6724, 6736, 6741, 6752, 6754, 6794, 6855) was broken and turned a test red; e.g. cepa-isolate -- tests/run-all.sh test_cepa_decide_run_asks_delivered_leftovers after P5 -> 'FAIL all/<run>: the run's delivered item with a leftover keeps it open'"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes which of the owner's pending items are listed by `cepa run decide <queue>/<run>`; no new parsing of outside input and no api-rest module"
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "in /tmp/proof-ddr-a: git checkout 34c635bb -- common/bin/cepa-run (diff vs HEAD: 8 insertions, 26 deletions); cepa-isolate -- tests/run-all.sh test_cepa_decide_run_asks_delivered_leftovers (test file of 88fd5d88) -> 6 FAIL (an all/<run> run asks queue/id of the delivered item; cli all/<run> decide names the waiver and the task; cli run decide lists waiver w1; lists task t1; does not ask route n1; all/<run> delivered item with a leftover keeps it open), 'com falha: 1'; restored -> 'tudo verde'"
+routing_reason: "The bug fix is load-bearing end to end: the test file of HEAD is red at base for the reported reason, and all 10 perturbations of the fix go red. The three round 1 survivors (close_pending 3108, run-end hand-back 6855, isinstance guard 6724) now die by assertions about that exact behavior; P8 dies from the missing guard, not from a syntax error. The test runs the real `cepa run decide` as a subprocess (substituted_by_double null)."
