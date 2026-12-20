@@ -23,27 +23,71 @@ items:
     run --block B` numa fila com 30 pendentes, dos quais 4 no bloco B, mostra na
     largada do primeiro item `estimate run ends about HH:MM (4 items left)`, com
     HH:MM = largada + média × 4; hoje mostra `(30 items left)`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 0440fab7 (items_left_of in common/bin/cepa-run: with --block
+    the run estimate''s items left = pending+in_progress of block_reports[*].open;
+    orphan +1 only without --block; test test_with_block_the_run_end_counts_only_the_open_items_of_the_block,
+    red before: 30 items left), ade0385c (test for the status rule: orphan in_progress,
+    blocked, dropped in block B -> 4), 5f759f17 + pair-review commit (gate records).
+    pair-reviewer OK (docs/pair-review/CS-1.yaml); completion-auditor COMPLETE (.claude/acceptance/estimativa-do-run-por-bloco-CS-1.yaml);
+    proof-reviewer PROVEN at ade0385c (docs/proof/estimativa-do-run-por-bloco-CS-1.yaml;
+    P1-P4 perturbations all red; first pass was UNPROVEN, closed by ade0385c). Quick
+    check: tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_block green.
+    The sum over block_reports also covers several blocks, but CS-2''s own test
+    (--block A,B -> 5) is left to CS-2. Header line (CS-3) and median/typical error
+    (CS-4..6) untouched. Code is on the run branch until/2026-12-20-0625; full build
+    belongs to the supervisor.'
+  head_commit: f98b640931980668a07f27468d0e73a0be131013
+  decisions:
+  - texto: Com --block, o item que já estava em andamento (de um run que morreu)
+      conta uma vez só nos itens que faltam, porque a lista do bloco já o inclui
+    commit: 0440fab74583660c2287f489f6d6e1cef65fbdb5
 - id: CS-2
   title: Com `--block A,B`, os itens que faltam são a soma dos blocos nomeados
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
     entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
     run --block A,B` numa fila com 3 em aberto no bloco A, 2 no B e 10 fora deles
     mostra `(5 items left)`; hoje mostra `(15 items left)`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits 113820e3 (test test_with_two_blocks_the_items_left_are_the_sum_of_the_named_blocks
+    in tests/test_cepa_run_estimate.py: real cepa run --block A,B, queue 10 in C
+    + 3 in A + 2 in B -> itens_restantes 5,4,3,2,1, screen ''(5 items left)'', run
+    end = launch + 3300s x 5), b9bde9e3 + HEAD (gate records). No production change:
+    items_left_of in common/bin/cepa-run (CS-1, 0440fab7) already sums block_reports[*].open.
+    RED verified by swapping in 0440fab7^:common/bin/cepa-run -> itens_restantes
+    15, ''(15 items left)''; GREEN on HEAD. pair-reviewer OK (docs/pair-review/CS-2.yaml);
+    completion-auditor COMPLETE (.claude/acceptance/estimativa-do-run-por-bloco-CS-2.yaml).
+    proof-reviewer not run: the item''s diff changes no behavior (test only). Quick
+    check: tests/run-all.sh --quick test_cepa_run_estimate green. Code is on the
+    run branch until/2026-12-20-0625; full build belongs to the supervisor.'
+  head_commit: 96006df82747785b20e1d492331828fcd80f63d6
 - id: CS-3
   title: Com `--block`, a linha de largada mostra o bloco e não a fila inteira
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
     entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
     run --block B` com 4 pendentes de 4 no bloco B imprime no cabeçalho `block B:
     4 pending of 4`; hoje imprime `queue: 30 pending, 154 done`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: '01f5a823 red test test_with_block_the_launch_line_shows_the_block_not_the_whole_queue
+    (failed: ''queue: 30 pending, 0 done''); a74722bb fix common/bin/cepa-run queue_count_of
+    on the ''1st item:'' launch line; 2e33cc69 test adds in_progress/blocked case
+    after proof survivors P5/P6; 5a167ba1 records. Gates: pair-review APPROVE (docs/pair-review/CS-3.yaml),
+    completion-auditor COMPLETE (.claude/acceptance/estimativa-do-run-por-bloco-CS-3.yaml),
+    proof-reviewer PROVEN at 2e33cc69 (docs/proof/estimativa-do-run-por-bloco-CS-3.yaml).
+    Quick check: tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_block
+    + 5 neighbors green. Code is on the run branch until/2026-12-20-0625; full build
+    left to the supervisor.'
+  head_commit: 5a167ba166ab7b5484b90b130938f81d6223c3a7
+  decisions:
+  - texto: 'Com --block A,B, a linha de largada mostra um trecho por bloco, separados
+      por vírgula: ''block A: 26 pending of 26, block B: 4 pending of 4'''
+    commit: a74722bbfd014ead7405a2d1de3be292418f675b
 - id: CS-4
   title: A estimativa do item é um horário único com o erro típico ao lado
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -51,9 +95,34 @@ items:
     com histórico de duração conhecida (mediana 92 min, erro típico 59 min), a largada
     às 13:53 mostra `estimate a1 ends about 15:25 (typical error 59min, last 30
     items)` e nenhuma linha `ends between`; hoje mostra `ends between`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'CS-4 na branch until/2026-12-20-0625 (sem merge, sem push; o build
+    completo é do supervisor). Commits: 4bd6d7a2 (teste vermelho), 7512514c (common/bin/_run_times.py:
+    estimate() devolve item_at e typical_error; estimate_lines imprime ''ends about
+    HH:MM (typical error Xmin, last N items)''; _error_text), fae5cfc0 (comentário
+    da regra), c9c81503 e 6da428e3 (testes que fecham os sobreviventes P1, P6 e
+    P13 da prova), c0b33b91 (registros). Vereditos: pair-reviewer OK-WITH-NOTES
+    (docs/pair-review/CS-4.yaml), completion-auditor COMPLETE (.claude/acceptance/estimativa-do-run-por-bloco-CS-4.yaml),
+    proof-reviewer PROVEN na terceira passada, 15 perturbações vermelhas, head 6da428e3
+    (docs/proof/estimativa-do-run-por-bloco-CS-4.yaml). Rodado: tests/run-all.sh
+    --quick test_cepa_run_estimate test_cepa_run_block, tudo verde. Ficou de fora
+    de propósito: o evento estimativa ainda grava item_de/item_ate (CS-6); estimate()
+    ainda devolve item_from/item_to e o teste test_the_estimate_is_the_range_p20_p80
+    ainda os confere e tem nome antigo (CS-5/CS-6). Como estimate() já devolve item_at
+    e typical_error, o teste vermelho declarado do CS-5 nasce verde: o CS-5 fica
+    sendo o teste de domínio da conta. Notas do revisor sem ação: round() do Python
+    arredonda empate exato de 30 s para o par; human_time corta os segundos do horário.'
+  head_commit: c0b33b911ee299d0d07b397478765681d9cdf34d
+  decisions:
+  - texto: O erro típico de exatamente 60 minutos aparece como 60min; a forma 1h01
+      começa em 61 minutos
+    commit: 7512514cab3725bd7e26c8c8a6c465681e6401f7
+  - texto: A função da estimativa já devolve o horário único e o erro típico neste
+      item, e continua devolvendo a faixa antiga só porque o registro gravado no
+      ledger ainda a lê; a faixa sai quando esse registro mudar
+    commit: 7512514cab3725bd7e26c8c8a6c465681e6401f7
 - id: CS-5
   title: A conta da mediana e do erro típico está em `_run_times.estimate`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -61,9 +130,29 @@ items:
     now, 3)` com um histórico de 10 valores conhecidos devolve `item_at == now +
     mediana` e `typical_error == mediana(|v − mediana|)`; hoje a função não devolve
     essas chaves.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-20-0625: f18a2328 (test-only: tests/test_cepa_run_estimate.py::test_the_estimate_computes_the_median_and_the_typical_error_of_the_history,
+    estimate(history, now, 3) on 10 unsorted lopsided values: item_at == now + 1560
+    s, typical_error == 1110 s, mean 4038 rejected; symmetric TEN 3300/1500) and
+    e2f1749f (records). No production change: estimate() in common/bin/_run_times.py
+    already returned item_at/typical_error since CS-4 (7512514c). pair-reviewer:
+    OK-WITH-NOTES (docs/pair-review/CS-5.yaml). completion-auditor: COMPLETE (.claude/acceptance/estimativa-do-run-por-bloco-CS-5.yaml).
+    proof-reviewer not run: the item changed no behavior (test-only diff). tests/run-all.sh
+    --quick test_cepa_run_estimate: all green (run by pair-dev, pair-reviewer and
+    completion-auditor). pair-dev perturbed estimate() in place (median->mean, error
+    around the mean, p80 for p50): the test file went red each time, file restored;
+    the runner names only the file, so red of the NEW test is by the exact asserted
+    values, not observed per test. Left for CS-6: item_from/item_to still returned
+    by estimate() (estimate_event reads them), stale p20/p80 wording in the neighbour
+    test name and the TEN comment. Full build: delegated to the supervisor.'
+  head_commit: e2f1749f3d9cd99a89e35bc8c85e8b92332149b5
+  decisions:
+  - texto: estimate() continua devolvendo também item_from/item_to (a faixa antiga
+      p20 a p80) neste item, porque o evento estimativa do ledger ainda lê os dois;
+      a remoção fica para o CS-6, que troca os campos do evento
+    commit: f18a2328eccbf15f9575c15101abbd5e9262f35f
 - id: CS-6
   title: O evento `estimativa` grava o horário previsto e o erro típico
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -71,6 +160,21 @@ items:
     da largada, o ledger tem um evento `estimativa` com `item_previsto` e `erro_tipico_seg`
     iguais aos do painel e `itens_restantes` igual aos itens do bloco; hoje o evento
     traz `item_de`/`item_ate` e `itens_restantes` da fila inteira.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
+  evidence: 'Commits on until/2026-12-20-0625: 9e1f6ac6 (red test), eaf010dc (estimate_event
+    writes item_previsto/erro_tipico_seg instead of item_de/item_ate; estimate()
+    drops item_from/item_to; docs/cepa-until.md field list), 79a1f8fc (gate records).
+    pair-reviewer OK-WITH-NOTES (docs/pair-review/CS-6.yaml, no note asks for a
+    fix); completion-auditor COMPLETE (.claude/acceptance/estimativa-do-run-por-bloco-CS-6.yaml);
+    proof-reviewer PROVEN, 8 perturbations all red, no survivor, test red on base
+    production code (docs/proof/estimativa-do-run-por-bloco-CS-6.yaml). tests/run-all.sh
+    --quick test_cepa_run_estimate: tudo verde. Full build left to the supervisor;
+    no push, no merge. itens_restantes per block already came from CS-1/CS-2, only
+    pinned by the new test. Old ledgers keep item_de/item_ate untouched.'
+  head_commit: 79a1f8fc84403b32fa4066f418b0bb9fd79d9293
+  decisions:
+  - texto: O erro típico vai para o registro do run em segundos com uma casa decimal,
+      igual à média; o painel continua mostrando em minutos
+    commit: eaf010dcb287b48a821cc319711ff6b9f5688bc1
