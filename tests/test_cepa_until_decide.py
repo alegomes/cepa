@@ -2501,8 +2501,9 @@ def test_pre_read_cs5_question_refused_by_cepa_plan_still_opens_the_route():
           "token" in str(items["x1"].get("human_pending")), str(items["x1"]))
     check("cs5 long question: x1 has no item_start", "x1" not in _started(events), out[-800:])
     summary = items["x1"].get("owner_summary") or {}
-    check("cs5 long question CS-1: the fixed question took its place",
-          items["x1"].get("owner_question") == "Does this exist now?", str(items["x1"]))
+    check("cs5 long question CS-1: the question built from the pre-condition took its place",
+          "token de acesso do ambiente de homologação" in str(items["x1"].get("owner_question"))
+          and items["x1"].get("owner_question") != "Does this exist now?", str(items["x1"]))
     check("cs5 long question CS-1: kind and yes/no filled",
           items["x1"].get("route_kind") == "external-block"
           and str(summary.get("se_sim") or "").strip()

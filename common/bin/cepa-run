@@ -6378,8 +6378,11 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                 screen.question(shown_question)
             if instruction:
                 screen.note(f"If yes, the next run receives: {instruction}")
+            # The written question's own "Recomendo sim/não" wins: the analysis line
+            # is not printed when it says the opposite (fb-20261209-1).
+            own_rec = own_recommendation(ad, d)
             rec = recommendation_line(d)
-            if rec:
+            if rec and own_rec == recommended_letter(d):
                 screen.recommend(rec)
             show = bool(ad.get("evidence"))
             delivered = ad.get("reason") == "pos-entrega"
@@ -6402,7 +6405,7 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
             own_queue, own_ident = split_label(repo, queue, ident)
             screen.legend(legend_lines(chips, summary, delivered,
                                        queue=own_queue, ident=own_ident))
-            prompt = screen.menu(chips, recommended_letter(d))
+            prompt = screen.menu(chips, own_recommendation(ad, d))
             valid = ({"y", "n", "w", "v", "d", "", "q", "?"}
                      | ({"e"} if show else set()) | ({"i"} if can_wait else set()))
             doubt = ""
@@ -7518,6 +7521,13 @@ owner can answer>", "padrao": "<only for preferencia: the choice you would make,
 a few words of Brazilian Portuguese>"}}
 Use {{"tipo": null}} when nothing is missing and there is no choice worth asking.
 
+Naming rule for every question: name the system or service by its proper name (not \
+"the cloud account" or "the access"), say who provides what is missing and, when it \
+is about local configuration, say where to record it (if that does not fit in 25 \
+words, put it in the text or in what a "yes" does, never as a file name in the \
+question). Never assume a choice or a fact the owner has not seen: do not ask "was \
+variant O chosen?" without saying what the variants are.
+
 Item:
 {item}
 """
@@ -7550,6 +7560,13 @@ words>", "precisa_do_dono": false}}, or "nenhum" when a "no" creates no work.
 Answer with ONLY one JSON object, no prose, no code fence:
 {{"route_kind": "...", "question": "...", "if_yes": "...", "if_no": "...", \
 "item_se_nao": "nenhum"}}
+
+Naming rule for every question: name the system or service by its proper name (not \
+"the cloud account" or "the access"), say who provides what is missing and, when it \
+is about local configuration, say where to record it (if that does not fit in 25 \
+words, put it in the text or in what a "yes" does, never as a file name in the \
+question). Never assume a choice or a fact the owner has not seen: do not ask "was \
+variant O chosen?" without saying what the variants are.
 
 Item:
 {item}
@@ -7585,6 +7602,13 @@ words>", "precisa_do_dono": false}}, or "nenhum" when a "no" creates no work.
 Answer with ONLY one JSON object, no prose, no code fence:
 {{"route_kind": "...", "question": "...", "if_yes": "...", "if_no": "...", \
 "item_se_nao": "nenhum"}}
+
+Naming rule for every question: name the system or service by its proper name (not \
+"the cloud account" or "the access"), say who provides what is missing and, when it \
+is about local configuration, say where to record it (if that does not fit in 25 \
+words, put it in the text or in what a "yes" does, never as a file name in the \
+question). Never assume a choice or a fact the owner has not seen: do not ask "was \
+variant O chosen?" without saying what the variants are.
 
 Item:
 {item}
@@ -8064,7 +8088,9 @@ def open_precondition_route(queue, repo, row):
     build leaves the side branch and commits in that evidence). `finish` requires a
     kind, a closed question and what yes and no do: the kind is always
     `external-block`; the question is the pre-read's (`row["pergunta"]`) and, if
-    `finish` refuses it, the fixed "Does this exist now?"; `--if-yes`/`--if-no` get a
+    `finish` refuses it, one built from the pre-condition text ("Isto já está
+    resolvido: <texto>?") and, if that is refused too, a last resort that points to
+    the route text the card prints as "Blocked outside"; `--if-yes`/`--if-no` get a
     plain default when the carried-over summary has none. Returns None or the error
     as text."""
     previous = current_item(queue, repo, row["id"])
@@ -8096,7 +8122,12 @@ def open_precondition_route(queue, repo, row):
     env = {k: v for k, v in os.environ.items()
            if k not in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
     attempts = [cmd + ["--question", row["pergunta"]]] if row.get("pergunta") else []
-    attempts.append(cmd + ["--question", "Does this exist now?"])
+    texto = " ".join(str(row["texto"]).split()).rstrip(".!?: ")
+    if texto:
+        attempts.append(cmd + ["--question", f"Isto já está resolvido: {texto}?"])
+    attempts.append(cmd + ["--question",
+                           'O que falta para este item, descrito em "Blocked outside" '
+                           'acima, já existe?'])
     error = None
     for attempt in attempts:
         try:
