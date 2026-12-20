@@ -791,6 +791,25 @@ def test_with_block_the_launch_line_shows_the_block_not_the_whole_queue():
         check("a done item of the block: `block B: 3 pending of 4`",
               "block B: 3 pending of 4" in line, line)
 
+    # The count rule of the spec: `pending` and `in_progress` count, `blocked`
+    # does not (but stays in the total). Block B: b1 orphan `in_progress`,
+    # b2 blocked, b3 and b4 pending = `3 pending of 4`.
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 4)]
+                  + [(f"b{i}", "B") for i in range(1, 5)])
+        root, path = rb._repo(tmp, layout)
+        rb._edit_plan(root, path, lambda it: (
+            it["b1"].update(status="in_progress", claimed_by={
+                "session_id": "morta", "pid": 1, "hostname": "outra-maquina",
+                "cwd": "/nao/existe", "branch": "until/old",
+                "started_at": "2026-01-01T00:00:00+00:00"}),
+            it["b2"].update(status="blocked", evidence="travado de antes")))
+        p, _ = al._run(tmp, root, ["fila", "--block", "B", "--for", "12h",
+                                   "--dry-run", "--no-verify", "--no-analysis"])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("in_progress counts, blocked does not: `block B: 3 pending of 4`",
+              "block B: 3 pending of 4" in line, line or p.stdout[-1200:])
+
 
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
