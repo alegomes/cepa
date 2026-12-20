@@ -10,12 +10,15 @@ D3: the prompts that make the reader write questions tell it to name the thing.
 
 Run with `python3 tests/test_cepa_decide_questions_well_written.py`.
 """
+import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_cepa_until as base  # noqa: E402
+import test_cepa_until_all as al  # noqa: E402
 import test_cepa_until_decide as dec  # noqa: E402
 
 check = dec.check
@@ -124,6 +127,162 @@ def test_d3_reader_prompts_tell_it_to_name_the_thing():
               "where to record" in prompt, name)
         check(f"d3: {name} forbids presupposing what the owner has not seen",
               "has not seen" in prompt, name)
+
+
+JARGON_TEXT = "Falta o arquivo `config.yaml` do ambiente de homologação."
+
+
+def test_d1_last_resort_when_the_text_carries_jargon():
+    out, events, items, calls = _launch(JARGON_TEXT)
+    q = str(items["x1"].get("owner_question"))
+    check("d1 jargon: the route opened", items["x1"].get("route_kind") == "external-block",
+          str(items["x1"]))
+    check("d1 jargon: the last resort is recorded, with no backtick",
+          "Blocked outside" in q and "`" not in q and q.endswith("?"), q)
+
+
+def _decide_one(analysis, question, extra=None):
+    m = dec.load_module()
+    ad = [{"id": "W-1", "title": "t", "reason": "human_pending", "question": question,
+           "human_pending": "rodar no cofre", "evidence": ""}]
+    prompts, screen = [], []
+
+    def question_text(p_):
+        prompts.append(p_)
+        return ""
+    m.decide(Path("/nao/existe"), "fila", "run1", {}, ad, analysis,
+             question=question_text, output=screen.append,
+             answer=lambda i, t, keep=False: (0, "ok"))
+    return "\n".join(screen), prompts
+
+
+def test_d2_only_the_question_recommends():
+    text, prompts = _decide_one({}, "Mantenho? Recomendo não: duplica.")
+    check("d2 only question: n is recommended",
+          any("[n] no (recommended)" in p_ for p_ in prompts), str(prompts))
+    check("d2 only question: no analysis line", "Recommend " not in text, text)
+
+
+def test_d2_only_the_analysis_recommends():
+    text, prompts = _decide_one(
+        {"itens": {"W-1": {"recomendo": "não", "porque": "duplica"}}}, "Mantenho?")
+    check("d2 only analysis: the line shows", "Recommend no: duplica" in text, text)
+    check("d2 only analysis: n is recommended",
+          any("[n] no (recommended)" in p_ for p_ in prompts), str(prompts))
+
+
+def _blocked(ident, question, kind="external-block"):
+    it = base.item(ident, human_pending=f"route of {ident}")
+    it["route_kind"] = kind
+    it["owner_question"] = question
+    return it
+
+
+def _cli_decide(root, target):
+    p = subprocess.run([sys.executable, str(al.CEPA_UNTIL), "decide", target,
+                        "--repo", str(root)], capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL, timeout=120)
+    return p.returncode, p.stdout + p.stderr
+
+
+def test_d2_cli_run_decide_without_a_terminal_does_not_recommend_against_the_question():
+    run = "2026-12-20-1019"
+    q = "Mantenho o reenvio? Recomendo não: duplica o envio."
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = al._repo(tmp, {"fila": [_blocked("a1", q)]})
+        m = dec.load_module()
+        folder = m.until_dir(root, "fila")
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{run}.estado.json").write_text(json.dumps(
+            {"run": run, "fila": "fila", "estado": "concluido",
+             "itens": [{"id": "a1", "status": "blocked"}]}), encoding="utf-8")
+        block = json.dumps({"itens": [{"id": "a1", "recomendo": "sim",
+                                       "porque": "build verde"}]})
+        (folder / f"{run}.review.md").write_text(
+            f"texto\n```json cepa-decisoes\n{block}\n```\n", encoding="utf-8")
+        rc, out = _cli_decide(root, f"fila/{run}")
+    check("d2 cli: exits 0 and lists the written question", rc == 0 and q in out, out)
+    check("d2 cli: no 'Recommend yes' and no 'recommended' mark",
+          "Recommend yes" not in out and "(recommended)" not in out, out)
+
+
+# --- grouping on the closing question (BACKLOG type 2) --------------------------------
+
+PRE3 = "O código do menu não chegou da outra máquina. "
+PRE4 = "O código do menu ainda não chegou da outra máquina. "
+CLOSE = "Refaço o menu aqui do zero? "
+Q3 = PRE3 + CLOSE + "Recomendo sim: três itens já travaram esperando por ele."
+Q4 = PRE4 + CLOSE + "Recomendo sim: quatro itens já travaram esperando por ele."
+
+
+def _member(queue, ident, question, kind="external-block", delivered=False):
+    ad = {"id": ident, "title": f"title {ident}", "reason": "pos-entrega" if delivered
+          else "human_pending", "question": question, "human_pending": f"route {ident}",
+          "route_kind": kind, "evidence": ""}
+    return {"queue": queue, "ad": ad, "d": {}, "label": f"{queue}/{ident}", "bare": ident}
+
+
+def _group(members):
+    m = dec.load_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        groups, singles = m.group_owner_items(Path(tmp), members)
+    return m, groups, singles
+
+
+def test_closing_question_groups_items_worded_differently():
+    m, groups, singles = _group([_member("fila", "a1", Q3), _member("fila", "a2", Q4),
+                                 _member("fila", "a3", "Outra pergunta aqui? Recomendo sim: x.")])
+    check("closing: the two texts are one group", len(groups) == 1
+          and [x["bare"] for x in groups[0]["members"]] == ["a1", "a2"], str(groups))
+    check("closing: the third item stays single", [x["bare"] for x in singles] == ["a3"],
+          str(singles))
+    check("closing: the group text is the closing question, original casing",
+          groups and groups[0].get("text") == "Refaço o menu aqui do zero?"
+          and groups[0].get("worded_differently") is True, str(groups))
+    listing = m.group_as_text(groups[0], False) if groups else ""
+    check("closing: the listing says they word it differently",
+          "worded differently" in listing, listing)
+
+
+def test_closing_question_does_not_cross_queues_or_route_kinds():
+    _, g1, s1 = _group([_member("fila1", "a1", Q3), _member("fila2", "a2", Q4)])
+    check("closing: different queues are not grouped", not g1 and len(s1) == 2, str(g1))
+    _, g2, s2 = _group([_member("fila", "a1", Q3), _member("fila", "a2", Q4, kind="owner-task")])
+    check("closing: different route kinds are not grouped", not g2 and len(s2) == 2, str(g2))
+    _, g3, s3 = _group([_member("fila", "a1", "Sem pergunta de fechamento. Recomendo sim: x"),
+                        _member("fila", "a2", "Sem pergunta de fechamento. Recomendo sim: y")])
+    check("closing: no sentence ending in ? means no group by this pass",
+          not g3 and len(s3) == 2, str(g3))
+
+
+def test_closing_question_card_warns_and_menu_is_the_group_menu():
+    m = dec.load_module()
+    ads = [_member("fila", "a1", Q3)["ad"], _member("fila", "a2", Q4)["ad"]]
+    prompts, screen = [], []
+
+    def question_text(p_):
+        prompts.append(p_)
+        return "q"
+    with tempfile.TemporaryDirectory() as tmp:
+        m.decide(Path(tmp), "fila", "run1", {}, ads, {}, question=question_text,
+                 output=screen.append, answer=lambda i, t, keep=False: (0, "ok"))
+    text = "\n".join(screen)
+    check("closing card: one card for the two items", "2 share this question" in text, text)
+    check("closing card: the warning says they word it differently and `o` shows each",
+          "worded differently" in text and "`o` shows each" in text, text)
+    check("closing card: a is recommended (both recommend yes)",
+          any("[a]" in p_ for p_ in prompts), str(prompts))
+
+
+def test_closing_question_cli_listing_shows_one_entry():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = al._repo(tmp, {"fila": [_blocked("a1", Q3), _blocked("a2", Q4)]})
+        rc, out = _cli_decide(root, "fila")
+    check("closing cli: exits 0", rc == 0, out)
+    check("closing cli: one 'N items, same question' entry",
+          "2 items, same question (a1, a2)" in out and "- a1 (" not in out, out)
+    check("closing cli: the entry says they word it differently",
+          "worded differently" in out, out)
 
 
 def main():
