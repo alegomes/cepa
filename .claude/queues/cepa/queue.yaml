@@ -4624,35 +4624,97 @@ items:
   title: 'Waiver write lock: test that a write through a folder link is refused'
   why: 'open point of dispensa-escrita-pelo-agente, run 2026-12-19-1720 (ainda não
     priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commit f4fb822c: tests/test_waiver_write_guard.py gains test_symlink_to_waivers
+    (real symlinks atalho -> .claude/waivers, atalho2 -> .claude, atalho_outro ->
+    outra; file tools relative and absolute, 11 Bash writes, negative controls)
+    and test_scan_error_fails_open. Red first: 9 Bash writes through the link passed
+    the old hook, because main() left early when the command had no ''waivers''
+    word. Fix in common/hooks/waiver-write-guard.py: fast path removed, the resolved
+    write target decides; scan error fails open (one stderr line, exit 0), deny
+    stays outside the try. docs/internals/hooks.md updated. pair-reviewer: OK-WITH-NOTES
+    (fail-open note sent back to pair-dev, applied, second pass OK-WITH-NOTES with
+    no required fix; docs/pair-review/trava-de-dispensa-testa-atalho-de-pasta.yaml).
+    completion-auditor COMPLETE (.claude/acceptance/trava-de-dispensa-testa-atalho-de-pasta.yaml).
+    proof-reviewer PROVEN (docs/proof/trava-de-dispensa-testa-atalho-de-pasta.yaml:
+    117 checks green at head, 3 perturbations RED with 27, 11 and 2 failures, new
+    tests RED at base 8d95d424 with 11 failures), records in commit 789e29a7. tests/run-all.sh
+    --quick test_waiver_write_guard green (25 files). Full build left to the supervisor.
+    Code is on the run branch until/2026-12-19-2015. Declared limit, in the hook
+    docstring: an inline interpreter reaching the folder through a link (python
+    -c open(''atalho/x.yaml'',''w'')) is not seen. This item closes open point 1
+    of dispensa-escrita-pelo-agente, which is still marked open on that item.'
   sem_epic: true
   block: A
+  head_commit: 789e29a78e72ba0095a0ed5b2c1415b26c8ee06f
+  decisions:
+  - texto: A trava de dispensas passou a examinar todo comando de shell, não só
+      os que trazem a palavra waivers, para barrar a escrita por atalho de pasta;
+      se o exame der erro interno, o comando passa com um aviso de uma linha
+    commit: f4fb822c511bfeffd50867c7256ea318425c4889
 - id: validation-lead-recusa-id-com-barra
   title: validation-lead gate refuses an item id with a slash or .., like the pair-reviewer
     gate
   why: 'open point of build-solo-exige-pair-reviewer, run 2026-12-19-1720; the fix
     exists in aabd4232 (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'commits 5983dacb (fix + 4 id cases), 31442e28 (symlink cases + reworded
+    refusal), 7b4feacb (records). missing_validation in common/bin/cepa-queue refuses
+    ids with /, backslash or .., and a verdict file resolving outside docs/validation/
+    or legacy .claude/validation/. pair-reviewer OK (docs/pair-review/validation-lead-recusa-id-com-barra.yaml);
+    completion-auditor COMPLETE (.claude/acceptance/..., audited at 5983dacb, criterion
+    unchanged by 31442e28); proof-reviewer PROVEN at 31442e28 after a first round
+    UNPROVEN on 5983dacb (the two is_relative_to clauses had no test): red-at-base
+    6 FAIL, clauses /, backslash and both is_relative_to go RED when removed, the
+    ''..'' clause survives as an equivalent mutant. Proof note: P1,P2,P4,P5 were
+    launched in parallel in one throwaway tree; pair-dev had already shown P4 and
+    P5 red one at a time in place. tests/run-all.sh --quick test_common_drain_plan
+    green. Left out: no id validation at queue entry (start/finish still accept
+    ../evil as an id); the refusal block is duplicated between missing_pair_review
+    and missing_validation; full build is the supervisor''s.'
   sem_epic: true
   block: A
+  head_commit: 7b4feacbd52c75fab53091da295e0ab4e2fd57c4
+  decisions:
+  - texto: A verdict file that is a symlink pointing outside its folder is refused
+      too, and the redundant '..' check on the id stays as extra defense
+    commit: 31442e28c2756c9f411122c37bb36cfc4ed5fb2b
 - id: teste-route-rewrite-teto-de-2s-falha-sob-carga
   title: 'test_cepa_until_route_rewrite: the 2s ceiling case fails under full-build
     load (reader not reached)'
   why: 'made the land build of run 2026-12-19-1720 red once (''ceiling: the route
     job reached the reader'', calls empty); green alone twice and in 4 other full
     builds (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Fix 68baa054 (tests/test_cepa_until_route_rewrite.py only; common/bin/cepa-run
+    untouched), records 4e0da1a3. The ceiling test now retries the launch with reader
+    ceilings 2, 8, 30 s until the fake reader logged ''r1 reescrever-rota'' (_launch_until_the_reader_is_reached);
+    if none reaches it the last result is returned and the ''reached the reader''
+    check still fails. Stub test covers the helper''s three paths; start_delay knob
+    on the fake reader reproduces the slow start. Gates: pair-reviewer OK-WITH-NOTES
+    (docs/pair-review), completion-auditor COMPLETE (.claude/acceptance), proof-reviewer
+    PROVEN (docs/proof): red at base 7b4feacb with a 3 s slow start (''reached the
+    reader'', calls []), green at HEAD through the retry; helper perturbed -> stub
+    test red; product perturbed (old_routes always empty) -> ceiling test still
+    red. tests/run-all.sh --quick test_cepa_until_route_rewrite: tudo verde (25
+    files, test file 92 s). Left out: no end-to-end test with start_delay in the
+    suite (26 s per build); the original full-build load was simulated, not reproduced;
+    full build is the supervisor''s, code is on the run branch.'
   sem_epic: true
   block: A
+  head_commit: 4e0da1a39e4c3a4e131316525616e152b03cd04c
+  decisions:
+  - texto: O teste do teto repete a largada com teto de 2, 8 e 30 segundos quando
+      o leitor falso nem chegou a iniciar, em vez de subir o teto fixo; o teste
+      de ponta a ponta com partida lenta ficou fora da suíte por custar 26 s por
+      build
+    commit: 68baa054b41da6673cef2af36b6dfae4bfefd3aa
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
