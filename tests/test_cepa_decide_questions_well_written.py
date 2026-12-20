@@ -292,6 +292,117 @@ def test_closing_question_cli_listing_shows_one_entry():
           "worded differently" in out, out)
 
 
+# --- survivors of the proof gate (S1, S2, S3) and the card on a real terminal ---------
+
+def test_s1_closing_questions_differing_only_in_case_are_one_group():
+    upper = PRE3 + "Refaço o menu aqui do zero? Recomendo sim: x."
+    lower = PRE4 + "refaço o menu aqui do zero? Recomendo sim: y."
+    _, groups, singles = _group([_member("fila", "a1", upper), _member("fila", "a2", lower)])
+    check("s1: one group with both, no single", len(groups) == 1 and not singles
+          and [x["bare"] for x in groups[0]["members"]] == ["a1", "a2"],
+          str((groups, singles)))
+
+
+def _delivered_pair():
+    return [_member("fila", "a1", Q3, delivered=True), _member("fila", "a2", Q4, delivered=True)]
+
+
+def test_s2_delivered_group_is_flagged_delivered_and_its_card_has_no_wait_key():
+    m, groups, _ = _group(_delivered_pair())
+    check("s2: the two delivered items form one group flagged delivered",
+          len(groups) == 1 and groups[0]["delivered"] is True, str(groups))
+    for delivered, members in ((True, _delivered_pair()),
+                               (False, [_member("fila", "a1", Q3), _member("fila", "a2", Q4)])):
+        prompts, screen = [], []
+
+        def question_text(p_):
+            prompts.append(p_)
+            return "q"
+        with tempfile.TemporaryDirectory() as tmp:
+            m.decide(Path(tmp), "fila", "run1", {}, [x["ad"] for x in members], {},
+                     question=question_text, output=screen.append,
+                     answer=lambda i, t, keep=False: (0, "ok"),
+                     wait_item=lambda label, text, target: (0, "ok"))
+        text = "\n".join(screen)
+        offers_wait = any("[i]" in p_ for p_ in prompts)
+        if delivered:
+            check("s2: delivered card: no [i] option", not offers_wait, str(prompts))
+            check("s2: delivered card: the delivered legend",
+                  "the task closes; the delivered work stays as it is" in text, text)
+        else:
+            check("s2: control, not delivered: [i] is offered with a wait callback",
+                  offers_wait, str(prompts))
+            check("s2: control, not delivered: the item legend",
+                  "the item goes back to the queue with your answer" in text, text)
+
+
+def test_s2_delivered_and_not_delivered_with_the_same_closing_question_stay_apart():
+    _, groups, singles = _group([_member("fila", "a1", Q3, delivered=True),
+                                 _member("fila", "a2", Q4)])
+    check("s2: delivered and not delivered are not grouped", not groups and len(singles) == 2,
+          str(groups))
+
+
+def test_s2_an_item_in_an_equal_text_group_is_not_taken_by_the_closing_pass():
+    # a1 and a2 carry the very same text (equal-text pass); a3 only shares the closing
+    # question with them. a3 must stay single: a1/a2 are already grouped.
+    _, groups, singles = _group([_member("fila", "a1", Q3), _member("fila", "a2", Q3),
+                                 _member("fila", "a3", Q4)])
+    check("s2: one group, a1 and a2", len(groups) == 1
+          and [x["bare"] for x in groups[0]["members"]] == ["a1", "a2"], str(groups))
+    check("s2: the equal-text group is not 'worded differently'",
+          not groups[0].get("worded_differently"), str(groups))
+    check("s2: a3 stays single", [x["bare"] for x in singles] == ["a3"], str(singles))
+
+
+def test_s3_empty_precondition_text_goes_straight_to_the_last_resort_question():
+    # The reader's parser keeps a text of "." (non-empty), which the route reduces to
+    # "" after stripping punctuation: reachable through the real launch.
+    out, events, items, calls = _launch(".")
+    q = str(items["x1"].get("owner_question"))
+    check("s3: the route opened", items["x1"].get("route_kind") == "external-block",
+          str(items["x1"]))
+    check("s3: the last resort is recorded", "Blocked outside" in q and q.endswith("?"), q)
+    check("s3: nothing is recorded as an empty 'Isto já está resolvido: ?'",
+          "Isto já está resolvido" not in q, q)
+
+
+def _decide_on_a_terminal(analysis_says, question):
+    run = "2026-12-20-1019"
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = al._repo(tmp, {"fila": [_blocked("a1", question)]})
+        m = dec.load_module()
+        folder = m.until_dir(root, "fila")
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{run}.estado.json").write_text(json.dumps(
+            {"run": run, "fila": "fila", "estado": "concluido",
+             "itens": [{"id": "a1", "status": "blocked"}]}), encoding="utf-8")
+        block = json.dumps({"itens": [{"id": "a1", "recomendo": analysis_says,
+                                       "porque": "build verde"}]})
+        (folder / f"{run}.review.md").write_text(
+            f"texto\n```json cepa-decisoes\n{block}\n```\n", encoding="utf-8")
+        return dec.on_tty([sys.executable, str(al.CEPA_UNTIL), "decide",
+                           f"fila/{run}", "--repo", str(root)], str(root),
+                          inputs=[(dec.AT_THE_PROMPT, "q")], timeout=90)
+
+
+def test_pty_card_follows_the_question_when_the_analysis_says_the_opposite():
+    rc, out = _decide_on_a_terminal(
+        "sim", "Mantenho o reenvio? Recomendo não: duplica o envio.")
+    check("pty disagree: the card was shown", "Mantenho o reenvio?" in out, out[-1500:])
+    check("pty disagree: no 'Recommend yes' line", "Recommend yes" not in out, out[-1500:])
+    check("pty disagree: the menu marks n", "[n] no (recommended)" in out, out[-1500:])
+    check("pty disagree: y is not marked", "[y] yes (recommended)" not in out, out[-1500:])
+
+
+def test_pty_card_shows_the_analysis_line_when_the_question_agrees():
+    rc, out = _decide_on_a_terminal(
+        "sim", "Mantenho o reenvio? Recomendo sim: evita retrabalho.")
+    check("pty agree: the card was shown", "Mantenho o reenvio?" in out, out[-1500:])
+    check("pty agree: the 'Recommend yes' line shows", "Recommend yes" in out, out[-1500:])
+    check("pty agree: the menu marks y", "[y] yes (recommended)" in out, out[-1500:])
+
+
 def main():
     print("perguntas do painel bem escritas\n")
     for given_name, fn in sorted(globals().items()):
