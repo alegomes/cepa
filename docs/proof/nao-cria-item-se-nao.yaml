@@ -1,0 +1,52 @@
+schema_version: 2
+card: nao-cria-item-se-nao
+verdict: proven
+reviewed_at: 2026-12-20T21:40:00-03:00
+base_commit: 6491b2f1
+head_commit: 42e9c5472b92eae5b977598a6bc2dcd2b289b949
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (answer_creates, earlier_no_item, answer_item_id, cmd_answer: is_no/already/entry.update(created, created_title)/keep output line/already line)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_queue_answer_no_creates_item.py runs the real `cepa-queue answer` CLI in a pty on a throwaway git repo; no double for the changed code.
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "ROUND 1 (head 21be9f99, /tmp/proof-ncisn): GREEN unperturbed; 24 effective perturbations of common/bin/cepa-queue, one edit + one foreground runner run each: 18 killed, 6 survived (drop guard, id kind nao/sim, unaccented nao, word boundary, 'nada foi criado' on the repeated nao, duplicated 'ja foi criado' sentence). UNPROVEN, sent back; the dev added cases in 897d4db5."
+        - "KILLED in round 1 (stand, common/ did not move): nao branch off; blocked without --keep creates; keep on blocked does not create; done without --keep does not create; key item_se_nao -> item_se_sim; earlier_no_item returns None / ignores title / always differs; is_no forced False; dedup branch off; dedup keeps decl; entry.update off; created_title not recorded; created id not recorded; keep line always says 'nada foi criado'; keep line ignores created; 'ja foi criado' verbatim line off."
+        - "ROUND 2 at 897d4db5 (/tmp/proof-ncisn2): GREEN 'arquivos rodados: 1 de 1 ... tudo verde'. KILLED 1 (5270) drop guard `if drop or route is None` -> `if route is None`: FAIL '--drop em done: a fila fica com os mesmos itens'. KILLED 2 (5704) `'nao' if is_no else 'sim'` -> `'sim'`: FAIL 'o id criado e <origem>-nao' and 3 more. KILLED 3 (5276) regex `n(a-til|a)o` -> `na-til`: FAIL 'a fila ganha um item' and more. KILLED 5 (5276) `\\b` removed: FAIL 'naofoi: nao cria item'. KILLED 6 (5700) `parts.append(...)` -> `pass`: FAIL 'segundo nao: a evidencia da origem nomeia o item ja criado'. KILLED extra 7 (5696) is_no regex -> `na-til` only: FAIL 'segundo nao: nada a mais na fila' and more. KILLED extra 9 (5787) `if already:` -> `if False:`: FAIL 'segundo nao: diz que o item ja foi criado'. EQUIVALENT extra 8 (5696) is_no regex without `\\b`: is_no is read only after answer_creates already matched `n(a-til|a)o\\b`, so a looser is_no cannot change any output."
+        - "ROUND 2 SURVIVED 4 (5775, `or already` removed from the keep line): green because the old check read only the first wrapped physical line of the pty output; vacuous at this path length. Sent back; the dev fixed it in 42e9c547 (flat() helper)."
+        - "ROUND 3 at 42e9c547, throwaway worktree /tmp/proof-ncisn3 (git worktree add --detach HEAD; status clean and removed at the end). Diff claim verified: `git diff 897d4db5 HEAD --stat` = 1 file, tests/test_cepa_queue_answer_no_creates_item.py, 16 insertions, 10 deletions; `git diff 897d4db5 HEAD --stat -- common` printed nothing. common/ did not move, so the kills of rounds 1 and 2 still apply to the same code."
+        - "Diff of the test read in full: only the new `flat(text)` helper (strips ANSI, collapses whitespace), `import json` -> `import re`, and output assertions moved to `flat(out)`. The queue-content and evidence assertions (ids, new item fields, origin status, evidence text, valid()) are untouched, so the kills that depend only on queue contents stand."
+        - "GREEN unperturbed at HEAD: cd /tmp/proof-ncisn3 && cepa-isolate -- tests/run-all.sh test_cepa_queue_answer_no_creates_item -> 'arquivos rodados: 1 de 1 ... tudo verde'."
+        - "Each round 3 perturbation: one exact-text edit of common/bin/cepa-queue (match count == 1 asserted), ONE foreground runner run via cepa-isolate, file restored before the next; counted only with 'arquivos rodados: 1 de 1'."
+        - "KILLED 4 (5775) `created is not None or already` -> `created is not None`: rc 1, FAIL 'segundo nao: a linha do --keep nao diz que nada foi criado'; the flattened output shows 'nenhum run toca nele e nada foi criado' next to 'o item a1-nao ja foi criado'. Round 2 survivor closed."
+        - "KILLED a (5775) `created is not None or already` -> `already`: rc 1, FAIL 'a saida nao diz que nada foi criado' (first nao)."
+        - "KILLED b (5787) verbatim `if already:` -> `if False:`: rc 1, FAIL 'segundo nao: diz que o item ja foi criado'."
+        - "KILLED c (5747) `if created is not None:` item-created verbatim line -> `if False:`: rc 1, FAIL 'a saida imprime a linha do item criado' and 'precisa_do_dono: a linha diz que espera o dono'."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; derived from perturbation: every changed behavior hunk (drop guard 5270, regex 5276, dedup 5697-5701, id kind 5704, entry.update, keep line 5775, item-created line 5747, already line 5787) was broken and turned the test red in round 1, 2 or 3; round 3 killed 4, a, b, c, each rc 1 with 'arquivos rodados: 1 de 1'."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "adversarial answers (unaccented 'nao', word prefix 'naofoi', --drop on done, second 'nao' on a kept question) were exercised in round 1, found gaps, and are now cases in the test; each was killed under perturbation in round 2 (kills 1, 2, 3, 5, 7) and the output ones again in round 3. No new adversarial pass was run in round 3, the diff of this round touches only test assertions."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Kept from round 1 (the test file only gained cases since, so base stays red): cd /tmp/proof-ncisn && git checkout 6491b2f1 -- common/bin/cepa-queue && cepa-isolate -- tests/run-all.sh test_cepa_queue_answer_no_creates_item -> RED: FAIL 'a fila ganha um item', 'a saida imprime a linha do item criado', 'a saida nao diz que nada foi criado', 'segundo nao: diz que o item ja foi criado'; restored with git checkout HEAD -- common/bin/cepa-queue; HEAD GREEN 'tudo verde'. Round 3 GREEN at 42e9c547: 'arquivos rodados: 1 de 1 ... tudo verde'."
+routing_reason: "Todos os sobreviventes das rodadas anteriores agora deixam o teste vermelho. O ultimo (a frase 'e nada foi criado' no segundo 'nao', escondida porque a tela quebrava a linha) e pego porque o teste passou a ler a saida sem quebras de linha. Os cortes de saida refeitos (linha de continuacao so com 'already', linha do item ja criado desligada, linha do item criado desligada) tambem ficam vermelhos, nenhum teste foi enfraquecido, e common/ nao mudou desde a rodada 1. PROVEN."
