@@ -6123,7 +6123,7 @@ Toda menção a branch lateral no fechamento vem com o destino dele e um comando
 
 ## `cepa queue finish` aceita bloquear item pedindo dispensa de prova sem proposta gravada
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `finish` com rota de dispensa; `answer`) · **Origem:** feedback `fb-20261204-5`, 2026-12-04
+**Status:** resolvido em 2026-12-20 (`finish` recusa a rota ou a pergunta que pede dispensa de prova quando não há proposta gravada para a fila e o item, e manda gravar a proposta antes; teste em `tests/test_cepa_finish_waiver_needs_proposal.py`) · **Lar provável:** common (`common/bin/cepa-queue`, `finish` com rota de dispensa; `answer`) · **Origem:** feedback `fb-20261204-5`, 2026-12-04
 
 ### Problema
 
