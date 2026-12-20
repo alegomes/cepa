@@ -752,6 +752,46 @@ def test_with_two_blocks_the_items_left_are_the_sum_of_the_named_blocks():
               [e["itens_restantes"] for e in est] == [5, 4, 3, 2, 1], str(est))
 
 
+def test_with_block_the_launch_line_shows_the_block_not_the_whole_queue():
+    """CS-3 of docs/spec/estimativa-do-run-por-bloco.md: `cepa run --block B` with
+    4 pending of 4 in block B (and 26 more outside it) prints `block B: 4 pending
+    of 4` on the launch line, not `queue: 30 pending, 0 done`. A done item of
+    the block counts in the total only (`3 pending of 4`); `--block A,B` names
+    each block; without `--block` the line stays the whole queue's."""
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+
+    def launch_line(out):
+        return next((ln for ln in out.splitlines() if "1st item:" in ln), "")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"a{i}", "A") for i in range(1, 27)]
+                  + [(f"b{i}", "B") for i in range(1, 5)])
+        root, path = rb._repo(tmp, layout)
+        args = ["--for", "12h", "--dry-run", "--no-verify", "--no-analysis"]
+        p, _ = al._run(tmp, root, ["fila", "--block", "B", *args])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("--block B: the launch line says `block B: 4 pending of 4`",
+              "block B: 4 pending of 4" in line, line or p.stdout[-1200:])
+        check("--block B: the launch line does not count the whole queue",
+              "queue: 30 pending" not in line, line)
+        p, _ = al._run(tmp, root, ["fila", "--block", "A,B", *args])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("--block A,B: each named block on the launch line",
+              "block A: 26 pending of 26" in line
+              and "block B: 4 pending of 4" in line, line)
+        p, _ = al._run(tmp, root, ["fila", *args])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("without --block the launch line is the whole queue's",
+              "queue: 30 pending, 0 done" in line and "block " not in line, line)
+        rb._edit_plan(root, path, lambda it: it["b1"].update(
+            status="done", evidence="feito"))
+        p, _ = al._run(tmp, root, ["fila", "--block", "B", *args])
+        line = launch_line(ANSI.sub("", p.stdout + p.stderr))
+        check("a done item of the block: `block B: 3 pending of 4`",
+              "block B: 3 pending of 4" in line, line)
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
