@@ -6321,7 +6321,7 @@ Ao escrever a fila, o `/common:queue` lê cada item à procura de decisão que s
 
 ## O fechamento do `cepa run decide` não mostra o que o dono respondeu nem o que vem depois
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `close_panel`) · **Origem:** feedback `fb-20261209-2`, 2026-12-09
+**Status:** parcial (2026-12-20: o esboço está feito na branch `until/2026-12-20-1019`, item `decide-fecha-com-respostas`: o fechamento traz pergunta, resposta e efeito por item, o assunto do que ficou para depois, o item que segura cada "Not on you" e um comando só no fim. Seguem abertas as lacunas 5, 6, 7 e 9 do feedback: qual rota humana fechou, a palavra "clone" na linha do commit, os registros do run fora do commit, o caminho absoluto repetido e a mistura pt-BR com inglês) · **Lar provável:** common (`common/bin/cepa-run`, `close_panel`) · **Origem:** feedback `fb-20261209-2`, 2026-12-09
 
 ### Problema
 
