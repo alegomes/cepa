@@ -703,6 +703,55 @@ def test_with_block_the_items_left_are_pending_and_in_progress_not_blocked_nor_d
               "(4 items left)" in out, out[-2000:])
 
 
+def test_with_two_blocks_the_items_left_are_the_sum_of_the_named_blocks():
+    """CS-2 of docs/spec/estimativa-do-run-por-bloco.md: `cepa run --block A,B` on
+    a queue with 3 open items in block A, 2 in B and 10 outside them (block C,
+    first in queue order) says `(5 items left)` at the first launch: the sum of
+    the named blocks, not the 15 pending items of the whole queue."""
+    import json
+    import test_cepa_run_block as rb
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        layout = ([(f"c{i}", "C") for i in range(1, 11)]
+                  + [(f"a{i}", "A") for i in range(1, 4)]
+                  + [(f"b{i}", "B") for i in range(1, 3)])
+        root, _path = rb._repo(tmp, layout, blocks=rb.BLOCKS_ABC)
+        d = root / ".claude" / "queues" / "fila" / "until"
+        d.mkdir(parents=True)
+        (d / "2026-01-05-0800.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in delivered_history(TEN)))
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "history"], cwd=root, check=True)
+        body = rb.DONE_IN_BLOCK_A.replace("'--block', 'A'", "'--block', 'A,B'")
+        p, _calls = al._run(tmp, root, ["fila", "--block", "A,B", "--for", "12h",
+                                        "--no-verify", "--no-analysis"],
+                            claude_body=body)
+        out = ANSI.sub("", p.stdout + p.stderr)
+        ledgers = sorted(d.glob("*.jsonl"))
+        events = t.read_events(ledgers[-1]) if ledgers else []
+        est = _estimates(events)
+        check("the run launched the 5 items of blocks A and B, in queue order",
+              [e["id"] for e in est] == ["a1", "a2", "a3", "b1", "b2"],
+              str(est) + out[-1200:])
+        if not est:
+            return
+        first = est[0]
+        check("recorded: 5 items left at the first launch, not 15",
+              first["itens_restantes"] == 5, str(first))
+        now = _at(first["agora"])
+        check("recorded: run end = launch + mean (3300) x 5",
+              abs((_at(first["run_fim"]) - (now + timedelta(seconds=16500)))
+                  .total_seconds()) <= 1, str(first))
+        check("the first launch prints (5 items left)",
+              "(5 items left)" in out, out[-2000:])
+        check("no launch counts the whole queue",
+              "(15 items left)" not in out and "(14 items left)" not in out,
+              out[-2000:])
+        check("the items left go down across both blocks: 5, 4, 3, 2, 1",
+              [e["itens_restantes"] for e in est] == [5, 4, 3, 2, 1], str(est))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
