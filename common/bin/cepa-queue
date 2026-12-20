@@ -4330,6 +4330,32 @@ def route_refusal(human_pending, route_kind, question, owner, status=None,
             "e chame de novo; nada foi gravado.")
 
 
+# A route that asks the owner for a proof waiver ("Aceitar ou recusar a dispensa
+# de <escopo>", "Aceito a dispensa de ...?") is only worth opening when a
+# proposal is on disk: `answer` converts proposals, so a "sim" with none converts
+# nothing and the next round pays to write it (fb-20261204-5).
+WAIVER_ROUTE_RE = re.compile(r"\bdispensa\s+d[aeo]s?\b|\bwaiver\b", re.IGNORECASE)
+
+
+def waiver_proposal_refusal(root, repo, name, ident, human_pending, question):
+    """Why `finish` refuses a route asking for a proof waiver with no proposal
+    tied to the item (`status: proposta`, same queue and item), or None."""
+    if human_pending is None or not str(human_pending).strip():
+        return None
+    if not WAIVER_ROUTE_RE.search(f"{human_pending} {question or ''}"):
+        return None
+    if item_proposals(root, repo, name, ident):
+        return None
+    return ("a rota pede ao dono a dispensa de uma prova, mas não há proposta de "
+            f"dispensa gravada para o item {ident} da fila {name} (um arquivo de "
+            "dispensa com `status: proposta`, `fila` e `item` deste item): o "
+            "\"sim\" do dono não teria o que converter. Grave a proposta antes, "
+            "com `waivers.write(repo, motivo, escopo, justificativa, autor, "
+            "gatilho_de_revisao, queue=<fila>, item=<id>)` "
+            "(board-flow/bin/waivers.py; numa run autônoma ela grava a proposta), "
+            "e chame `finish` de novo; nada foi gravado.")
+
+
 # ── finish: who may close the item, and on what commit (DUR-2) ───────────────
 #
 # 2026-11-05, docs/estrategia-durabilidade.md O1 item 1. `finish` used to
@@ -4835,6 +4861,11 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
         return 2
     refusal = route_refusal(human_pending, route_kind, question, owner, status,
                             declared)
+    if refusal:
+        print(f"`{status}` recusado para {ident}: {refusal}", file=sys.stderr)
+        return 2
+    refusal = waiver_proposal_refusal(root, repo, name, ident, human_pending,
+                                      question)
     if refusal:
         print(f"`{status}` recusado para {ident}: {refusal}", file=sys.stderr)
         return 2
@@ -9081,7 +9112,10 @@ def main(argv=None):
     fi.add_argument("--human-pending", dest="human_pending", metavar="ROUTE",
                     help="OPENS a route only a human closes (validate by hand, "
                          "approve a PR). Never closes one: only the human does "
-                         "(except --supervisor undoing a `done`)")
+                         "(except --supervisor undoing a `done`). A route asking "
+                         "for a proof waiver (\"dispensa de ...\") is refused "
+                         "unless a waiver proposal for this queue and item is "
+                         "already recorded (waivers.write)")
     fi.add_argument("--route-kind", dest="route_kind", choices=ROUTE_KINDS,
                     help="required with `--human-pending`. owner-task = a task only "
                          "the owner does, outside the repo; external-block = "

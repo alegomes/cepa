@@ -488,7 +488,8 @@ For each item of the batch, in order:
      (<reason>)" / "Do I accept the waiver of <scope> for <reason>? I recommend
      <yes/no>: <why>"). The owner's `cepa-queue answer ... "sim: ..."` turns
      the proposal into a waiver (fb-20261014-3); the agent never records a waiver
-     on the owner's behalf.
+     on the owner's behalf. `finish` refuses such a route when no proposal for
+     this queue and item is recorded yet: write it first, then open the route.
 
      **Atualizar o Jira (grava no quadro).** If the `id` is a card key and the repo has a board (and
      `--offline` was not passed), transition the card right after, delegating to
