@@ -1,0 +1,52 @@
+schema_version: 2
+card: finish-exige-proposta-de-dispensa
+verdict: proven
+reviewed_at: 2026-12-20T18:20:00-03:00
+base_commit: c2f589d5
+head_commit: 9a41844e17b9f7724891955f0cc5ddd9d36c0fde
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (WAIVER_ROUTE_RE; waiver_proposal_refusal; its call in cmd_finish right after route_refusal, exit 2)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_finish_waiver_needs_proposal.py runs the real `cepa-queue finish` as a subprocess in temporary git repos; the real item_proposals reads real waiver files written by the real waivers.write. No double of the changed code.
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "ROUND 1 (d40319f5): 22 perturbations, 9 killed, 13 survived. Sent back; the dev reworked WAIVER_ROUTE_RE (778bc860) and made the test table-driven (91d514c8)."
+        - "ROUND 2 (778bc860, /tmp/proof-fepd2): 58 perturbations, 52 killed, 6 survivors (each `\\s+` -> `\\s` in WAIVER_ROUTE_RE, common/bin/cepa-queue 4346-4349: no case had a run of two spaces). Sent back; the dev added six double-space cases to MUST_REFUSE (9a41844e)."
+        - "ROUND 3 at 9a41844e in throwaway worktree /tmp/proof-fepd3 (git worktree add --detach HEAD, removed at the end). Diff claim verified: `git diff 778bc860 HEAD --stat` = 1 file, tests/test_cepa_finish_waiver_needs_proposal.py, 7 insertions; `git diff 778bc860 HEAD --stat -- common` printed no file (0 lines). No line of common/ moved since round 2, and the test only gained cases, so the 52 round 2 kills stand and were NOT redone (a test that only gains cases still fails wherever it failed before)."
+        - "GREEN unperturbed: cd /tmp/proof-fepd3 && cepa-isolate -- tests/run-all.sh test_cepa_finish_waiver_needs_proposal -> 'arquivos rodados: 1 de 1 ... tudo verde' (19 s)."
+        - "Each of the six: one edit of one line of common/bin/cepa-queue, confirmed with git diff -U0, ONE foreground run of the runner through cepa-isolate (driver script /tmp/fepd3-driver/driver.py, run under cepa-isolate), restored with git checkout HEAD -- common/bin/cepa-queue before the next. A result counted only with 'arquivos rodados: 1 de 1'. All six runs showed 'arquivos rodados: 1 de 1; com falha: 1'."
+        - "KILLED 4346 `\\s+dispensas?` -> `\\sdispensas?`: 2 FAIL, 'recusa [Valida a  dispensa de PlugSignAdapter? R...]' and 'fila intacta [Valida a  dispensa ...]'"
+        - "KILLED 4347 `\\w*\\s+dispensas?` -> `\\w*\\sdispensas?`: 2 FAIL, 'recusa [Aceito  dispensa de PlugSignAdapter? Rec...]' and 'fila intacta [...]'"
+        - "KILLED 4348 first `\\s+` (`dispensas?\\s+d[ea]s?` -> `\\s`): 2 FAIL, 'recusa [Dispensa  de prova de PlugSignAdapter? R...]' and 'fila intacta [...]'"
+        - "KILLED 4348 second `\\s+` (`d[ea]s?\\s+provas?` -> `\\s`): 2 FAIL, 'recusa [Dispensa de  prova de PlugSignAdapter? R...]' and 'fila intacta [...]'"
+        - "KILLED 4349 `dispensar\\s+` -> `dispensar\\s`: 2 FAIL, 'recusa [Posso dispensar  prova? Recomendo sim.]' and 'fila intacta [...]'"
+        - "KILLED 4349 inner `(?:as?\\s+)?` -> `(?:as?\\s)?`: 2 FAIL, 'recusa [Posso dispensar a  prova? Recomendo sim.]' and 'fila intacta [...]'"
+        - "Tally across rounds at the final code: 58 perturbations of round 2 = 52 killed in round 2 + 6 killed now = 58 killed, 0 survivors, 0 equivalent. The six round 3 kills are the exact cases the round 2 record named as killing."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; derived from perturbation: every changed behavior hunk (4344-4352 regex, 4359-4362, 4881-4885) was broken and turned test_cepa_finish_waiver_needs_proposal red (round 2: e.g. `return 2` -> `return 0` -> 'com falha: 1', 12 FAIL; round 3: the six whitespace tokens on 4346-4349, 'arquivos rodados: 1 de 1; com falha: 1' each)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "cd /tmp/proof-fepd3 && cepa-isolate -- python3 /tmp/fepd3-driver/l4.py (the real `cepa-queue finish` as a subprocess, fresh temporary git repo per call, each text run twice, refusals re-run with a real waiver proposal on disk). 20 inputs: empty route and question; whitespace-only; empty route with a waiver question; accented 'dispensá' (not a waiver word: accepted, rc 0); UPPERCASE; newline inside 'a\\ndispensa'; newline inside 'dispensar\\nprova'; a tab run; NBSP; ideographic space; emoji plus accents; regex metacharacters ((.*)[ + ? \\ | $ ^) in a plain text (accepted) and around a waiver phrase (refused); a lone backslash; the verb 'isso dispensa de rodar o teste' (accepted); 100000-space runs with and without a waiver phrase. Result: 0 tracebacks; every input gave the same result in both runs; every waiver refusal exits 2, names `waivers.write`, leaves queue.yaml byte-identical, and the same text is accepted once a proposal exists; accepted texts exit 0. Empty and whitespace-only inputs exit 2 by the older human-section rule, not by the waiver rule, with no traceback. Two oracle mistakes of mine, not defects: 25000-word texts exit 2 by the pre-existing 25-word cap on --question ('25003 palavras, o limite é 25') before the waiver check runs (l4b.py confirmed the message). Observation, not a finding: `aceit` followed by one 50000-character word takes 6.1 s (0.3 s at 5000, 1.2 s at 20000) because `(?:aceit|...)\\w*\\s+dispensas?` backtracks quadratically; the owner-facing fields are capped at 25 words and no real question is a single word of thousands of characters."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Kept from round 2 (the test file only gained cases since, so base stays red): in /tmp/proof-fepd2, git checkout c2f589d5 -- common/bin/cepa-queue (diff vs HEAD: 1 insertion, 49 deletions), cepa-isolate -- tests/run-all.sh test_cepa_finish_waiver_needs_proposal -> RED (FAIL 'dispensa já decidida: recusa', 'blocked: só a rota pede: sai com 2', 'pending: só a rota pede: sai com 2', ...); restored with git checkout HEAD -- common/bin/cepa-queue, then 'tudo verde' at HEAD. Round 3 GREEN at 9a41844e: 'arquivos rodados: 1 de 1 ... tudo verde'."
+routing_reason: "O defeito está provado e o teste agora segura cada detalhe. Contra o código de base c2f589d5 o teste fica vermelho; no HEAD 9a41844e fica verde. Das 58 mudanças de propósito no detector de dispensa, as 52 da rodada 2 continuam valendo (nenhuma linha de common/ mudou desde 778bc860, só o teste ganhou casos) e as 6 que sobreviviam, todas de espaço duplo entre palavras, agora ficam vermelhas, cada uma no caso que a rodada 2 apontou. Na entrada hostil (vazio, só espaços, quebra de linha dentro do texto, tab, espaço não separável, acento, emoji, símbolos de regex, texto enorme) o comando não quebra, dá a mesma resposta nas duas execuções, recusa com saída 2 sem tocar a fila e aceita o mesmo texto quando a proposta existe. Uma observação, sem ação: uma única palavra de 50 mil caracteres começando com `aceit` leva 6 s para ser analisada; nenhuma pergunta real é assim. A suíte completa não foi rodada aqui, por instrução; o supervisor roda."

@@ -1,0 +1,54 @@
+schema_version: 1
+card: finish-exige-proposta-de-dispensa
+status: complete
+audited_at: 2026-12-20T00:00:00-03:00
+audited_head: 778bc860
+round: 2
+criteria:
+  - id: AC1
+    text: "O `finish` recusa uma rota humana que pede dispensa de prova quando não há proposta de dispensa ligada ao item (BACKLOG.md, Esboço, 1a frase)."
+    altitude: cli
+    surface: "`common/bin/cepa-queue finish --status blocked|pending|done` com `--human-pending` e/ou `--question` pedindo dispensa; exit code 2, stderr e fila intacta"
+    demonstrated_by:
+      test: "tests/test_cepa_finish_waiver_needs_proposal.py::test_waiver_route_without_proposal_is_refused, ::test_waiver_only_in_question_is_also_detected, ::test_waiver_asked_by_question_alone_is_refused, ::test_only_the_route_asks_for_the_waiver, ::test_table_must_refuse_without_proposal (33 redações, incluindo as da rodada 1: 'Dispensa de prova para X?', 'Aceito dispensa de prova?', plural, 'dispensar a prova', 'waive'); negativos ::test_table_must_accept_without_proposal, ::test_route_that_is_not_a_waiver_is_accepted, ::test_verb_dispensa_is_not_a_waiver, ::test_plain_question_without_route_is_accepted"
+      layer: "subprocess da CLI real (common/bin/cepa-queue) em repo git descartável; compara a fila byte a byte; um repo por redação da tabela"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_finish_waiver_needs_proposal.py
+          ok    tests/test_cepa_finish_waiver_needs_proposal.py  (23s)
+          arquivos rodados: 25 de 25 ... tudo verde
+        python3 tests/test_cepa_finish_waiver_needs_proposal.py
+          106 linhas "ok" de checagem, 0 falhas, "✓ tudo verde" (13 funções test_*, N > 0)
+    verdict: complete
+    gap: null
+    note: |
+      Gap da rodada 1 fechado: as redações sem artigo agora são recusadas (tabela MUST_REFUSE, commit 91d514c8 red + 778bc860 fix) e a fronteira oposta está fixada em MUST_ACCEPT.
+      Resíduo declarado pelo dev, julgado de forma independente: fica de fora do detector a redação sem 'prova', sem artigo e sem verbo de pedir ('Dispensa de teste cego'), e também formas conjugadas de 'dispensar' com 'prova' ('Dispenso a prova?', 'Dispense a prova?', 'Dispensamos a prova?'; verificado por regex contra WAIVER_ROUTE_RE: não casam). Julgamento: é fronteira de um detector de texto, não critério não atendido. 'dispensa de <X>' sem 'prova' é indistinguível, por texto, de 'dispensa de revisão' (que o teste fixa como aceita em MUST_ACCEPT); recusar tudo travaria rotas legítimas. O critério é sobre rota que pede dispensa de PROVA, e a redação-padrão (queue-run.md: 'a dispensa de <escopo>') e as variantes com 'prova' no substantivo e no infinitivo estão cobertas e testadas no CLI. Ressalva para o review do dono: as formas conjugadas com 'prova' acima poderiam entrar no detector a baixo custo (card futuro, não bloqueia).
+  - id: AC2
+    text: "Proposta 'ligada ao item' = arquivo com `fila` e `item` do item; outra fila, outro item ou dispensa já decidida não conta, e com proposta ligada o `finish` segue."
+    altitude: cli
+    surface: "`cepa-queue finish` com e sem arquivo de dispensa gravado por `waivers.write(queue=, item=)`; exit code 0 vs 2"
+    demonstrated_by:
+      test: "tests/test_cepa_finish_waiver_needs_proposal.py::test_waiver_route_with_proposal_is_accepted, ::test_proposal_of_another_item_or_queue_does_not_count, ::test_already_decided_waiver_does_not_count, ::test_waiver_asked_by_question_alone_with_proposal_is_accepted"
+      layer: "subprocess da CLI real + proposta gravada pelo `waivers.write` real"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_finish_waiver_needs_proposal.py
+          ok    tests/test_cepa_finish_waiver_needs_proposal.py  (23s)  -> tudo verde
+        python3 tests/test_cepa_finish_waiver_needs_proposal.py -> 106 ok, 0 falhas
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "Teste que falta: `finish --status blocked` com pergunta de dispensa e nenhuma proposta sai com erro que manda gravar a proposta antes."
+    altitude: cli
+    surface: "`cepa-queue finish fila A --status blocked --question <dispensa>` sem proposta: exit 2, stderr com `waivers.write` e 'Grave a proposta antes'"
+    demonstrated_by:
+      test: "tests/test_cepa_finish_waiver_needs_proposal.py::test_waiver_route_without_proposal_is_refused (blocked), ::test_waiver_asked_by_question_alone_is_refused (blocked, só --question), ::test_table_must_refuse_without_proposal (blocked, só pergunta, asserta 'waivers.write' no stderr)"
+      layer: "subprocess da CLI real em repo git descartável"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_finish_waiver_needs_proposal.py
+          ok    tests/test_cepa_finish_waiver_needs_proposal.py  (23s)  -> tudo verde
+        (o teste importa `run` de test_cepa_plan_finish_route, que chama common/bin/cepa-queue por subprocess)
+    verdict: complete
+    gap: null
