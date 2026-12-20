@@ -1,0 +1,26 @@
+id: teste-route-rewrite-teto-de-2s-falha-sob-carga
+verdict: OK-WITH-NOTES
+reviewed_commit: working tree sobre 7b4feacb (diff nao commitado em tests/test_cepa_until_route_rewrite.py)
+notes: |
+  Revisao do diff inteiro; so o arquivo de teste mudou, nenhum codigo de produto.
+  1. Faz o pedido: o teste do teto usa o helper _launch_until_the_reader_is_reached,
+     que tenta tetos 2, 8, 30 ate o leitor falso registrar "r1 reescrever-rota".
+  2. Nao esconde defeito do produto. O leitor falso grava o log antes de pendurar
+     (modo hang), entao "chegou ao leitor" so e falso quando o processo nem
+     iniciou antes do teto. Se o produto nunca chamar o leitor de rota, os tres
+     lancamentos falham e o helper devolve o ultimo resultado: o check "the route
+     job reached the reader" continua vermelho (so mais lento, ate ~40 s).
+     Se o leitor foi alcancado, esse lancamento e o devolvido e todos os checks
+     da pergunta neutra rodam nele; nenhum lancamento com leitor alcancado e
+     descartado. Cada tentativa usa repo e diretorio temporarios novos.
+  3. Sem bug obvio: o closure JOB do teste stub e definido antes das chamadas;
+     start_delay!r gera literal valido; a ordem dos retornos do helper esta certa.
+  4. Escopo: so o arquivo de teste, o helper, o knob e o teste stub instantaneo.
+  Notas menores, nao bloqueiam:
+  - start_delay fica sem chamador no repo (o teste ponta a ponta custava 26 s por
+    build e foi descartado). Aceitavel: tem docstring e e o gancho de reproducao
+    do defeito; se incomodar, remover depois. O helper em si tem cobertura
+    instantanea dos tres caminhos.
+  - Em maquina sob carga extrema, ate 30 s ainda pode nao bastar; ai o teste fica
+    vermelho com mensagem clara, que e o comportamento desejado.
+  Rodei tests/run-all.sh --quick test_cepa_until_route_rewrite: tudo verde.

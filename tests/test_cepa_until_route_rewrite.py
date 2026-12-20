@@ -45,14 +45,17 @@ def old_route(ident="r1"):
     return it
 
 
-def _route_reader(tmp, mode="ok"):
+def _route_reader(tmp, mode="ok", start_delay=0):
     """A fake reader: for the route job (`tarefa` = reescrever-rota) it answers by `mode`;
-    for the item job it answers no finding. Every call is logged as `id tarefa`."""
+    for the item job it answers no finding. Every call is logged as `id tarefa`.
+    `start_delay` seconds are slept before it reads stdin and logs, to simulate a
+    process that starts slowly on a loaded machine."""
     script = Path(tmp) / "leitor-rota.py"
     log = Path(tmp) / "leitor-rota-chamadas.txt"
     script.write_text(
         f"#!{sys.executable}\n"
         "import json, sys\n"
+        f"import time; time.sleep({start_delay!r})\n"
         "it = json.load(sys.stdin)\n"
         f"open({str(log)!r}, 'a').write(it['id'] + ' ' + str(it.get('tarefa')) + '\\n')\n"
         f"mode = {mode!r}\n"
@@ -91,12 +94,12 @@ def _route_reader(tmp, mode="ok"):
     return script, log
 
 
-def _launch(items, mode="ok", tty=True, inputs=(), ceiling=None):
+def _launch(items, mode="ok", tty=True, inputs=(), ceiling=None, start_delay=0):
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, items)
         before = {k: dict(v) for k, v in items_of(root).items()}
         binv = fake_claude(tmp, "marca(primeiro_pendente(), status='done')")
-        reader, log = _route_reader(tmp, mode)
+        reader, log = _route_reader(tmp, mode, start_delay)
         env = env_do_run(tmp, root, binv)
         env["CEPA_RUN_READER"] = str(reader)
         env["CEPA_RUN_ANSWER_WAIT"] = "5"
@@ -218,14 +221,30 @@ def test_a_reader_that_fails_on_a_terminal_leaves_todays_question():
           str(after["r1"]))
 
 
+def _launch_until_the_reader_is_reached(launch, ceilings=(2, 8, 30), job="r1 reescrever-rota"):
+    """Call `launch(ceiling)` for each ceiling in order and return the first result whose
+    `calls` (last element) holds `job`; if none does, return the last result, so the
+    caller's "reached the reader" check still fails loudly. Why: a launch whose fake
+    reader never started (a loaded machine killed it at the ceiling before it could log)
+    is a scenario that was not set up, not a product answer, so retrying with a longer
+    ceiling is legitimate. On a healthy machine the first launch is the one used."""
+    result = None
+    for ceiling in ceilings:
+        result = launch(ceiling)
+        if job in result[-1]:
+            return result
+    return result
+
+
 def test_a_route_the_reader_does_not_rewrite_within_the_ceiling_gets_the_neutral_question():
     """CS-5: the CS-4 scenario with a reader that does not answer within the ceiling.
     The old route is still asked at the launch, with the neutral question and the
     "Left for you" label (it has no kind, so no kind label applies); never with
     "done already?". The item is left exactly as it was."""
-    rc, out, before, after, calls = _launch(
-        [old_route(), item("y1")], mode="hang", tty=True, ceiling=2,
-        inputs=[("Send this item back", "")])
+    rc, out, before, after, calls = _launch_until_the_reader_is_reached(
+        lambda ceiling: _launch(
+            [old_route(), item("y1")], mode="hang", tty=True, ceiling=ceiling,
+            inputs=[("Send this item back", "")]))
     # on_tty wraps the trigger it answered in <>; colours are stripped to read the labels.
     screen = re.sub(r"\x1b\[[0-9;]*m", "", out).replace("<Send this item back>",
                                                          "Send this item back")
@@ -244,6 +263,31 @@ def test_a_route_the_reader_does_not_rewrite_within_the_ceiling_gets_the_neutral
           f"{before['r1']} -> {after['r1']}")
     check("ceiling: the other item still ran", after["y1"]["status"] == "done",
           str(after["y1"]))
+
+
+def test_the_retry_helper_stops_at_the_first_launch_that_reached_the_reader():
+    """Instant (stub launches, no subprocess): the helper's three paths."""
+    used = []
+
+    def stub(reached_at):
+        def launch(ceiling):
+            used.append(ceiling)
+            return ("res", ceiling, [JOB] if ceiling in reached_at else [])
+        return launch
+
+    JOB = "r1 reescrever-rota"
+    got = _launch_until_the_reader_is_reached(stub({8}))
+    check("retry: the second launch is returned", got[1] == 8, str(got))
+    check("retry: the third ceiling was never used", used == [2, 8], str(used))
+    used.clear()
+    got = _launch_until_the_reader_is_reached(stub({2}))
+    check("retry: a first launch that reached the reader is the only one",
+          got[1] == 2 and used == [2], f"{got} {used}")
+    used.clear()
+    got = _launch_until_the_reader_is_reached(stub(set()))
+    check("retry: when none reached it, the last result comes back (the check fails loudly)",
+          got[1] == 30 and JOB not in got[2], str(got))
+    check("retry: every ceiling was tried, in order", used == [2, 8, 30], str(used))
 
 
 def test_a_route_that_already_has_question_and_kind_is_not_read():
