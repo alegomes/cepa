@@ -1,0 +1,64 @@
+schema_version: 1
+card: teste-route-rewrite-teto-de-2s-falha-sob-carga
+status: complete
+audited_at: 2026-12-19T00:00:00-03:00
+criteria:
+  - id: AC1
+    text: "O teste do teto (test_a_route_the_reader_does_not_rewrite_within_the_ceiling_gets_the_neutral_question) não fica vermelho só porque o leitor falso não subiu dentro do teto de 2 s."
+    altitude: cli
+    surface: "tests/test_cepa_until_route_rewrite.py: o teste lança cepa run por subprocesso com leitor falso; a mudança é o auxiliar _launch_until_the_reader_is_reached (tetos 2, 8, 30) e start_delay no leitor falso"
+    demonstrated_by:
+      test: "tests/test_cepa_until_route_rewrite.py::test_the_retry_helper_stops_at_the_first_launch_that_reached_the_reader (caminhos: alcança no 2o teto, alcança no 1o, nenhum alcança) + o teste do teto usando o auxiliar"
+      layer: "stub instantâneo para o auxiliar; subprocesso real do cepa run para o teste do teto"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_until_route_rewrite
+          ok    tests/test_cepa_until_route_rewrite.py  (92s)
+          tudo verde
+    verdict: complete
+    gap: null
+    note: "O runner não imprime contagem por caso; N>0 vem da fonte (check() por caso, arquivo sai não-zero em falha) e do tempo de 92s, que mostra que os subprocessos rodaram. Não reproduzi a carga que causou a falha original; o start_delay do leitor falso existe no código mas nenhum teste o usa num lançamento real, só os stubs cobrem o auxiliar. A cobertura da robustez sob carga é, portanto, por stub, não por lançamento lento real."
+  - id: AC2
+    text: "O teste ainda falha quando o produto nunca entrega o job de rota ao leitor (a checagem 'reached the reader' não foi removida nem enfraquecida)."
+    altitude: cli
+    surface: "check('ceiling: the route job reached the reader', 'r1 reescrever-rota' in calls) mantido; o auxiliar devolve o último resultado se nenhum teto alcançou o leitor"
+    demonstrated_by:
+      test: "tests/test_cepa_until_route_rewrite.py::test_the_retry_helper_stops_at_the_first_launch_that_reached_the_reader (caso 'none reached': devolve o último resultado, JOB ausente, todos os tetos tentados em ordem)"
+      layer: "stub + leitura do diff (linha do check intacta no teste do teto)"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_until_route_rewrite
+          ok    tests/test_cepa_until_route_rewrite.py  (92s)
+          tudo verde
+    verdict: complete
+    gap: null
+    note: "Li o diff: a linha do check está inalterada. Não fiz mutação do produto para ver o teste ficar vermelho; a garantia vem do stub do caminho 'nenhum alcançou' mais o check intacto."
+  - id: AC3
+    text: "Todas as asserções de produto do teste (exit 0, pergunta neutra, rótulo 'Left for you', sem rótulo 'Task', sem 'done already?', item inalterado, outro item rodou) continuam feitas, num lançamento em que o leitor foi alcançado."
+    altitude: cli
+    surface: "tela e estado do subprocesso cepa run no lançamento devolvido pelo auxiliar"
+    demonstrated_by:
+      test: "tests/test_cepa_until_route_rewrite.py::test_a_route_the_reader_does_not_rewrite_within_the_ceiling_gets_the_neutral_question"
+      layer: "subprocesso real do cepa run em tty simulado"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_until_route_rewrite
+          ok    tests/test_cepa_until_route_rewrite.py  (92s)
+          tudo verde
+    verdict: complete
+    gap: null
+    note: "As 8 asserções (rc 0, alcançou o leitor, pergunta neutra, Left for you, sem Task, sem done already, item igual, y1 done) seguem no teste, fora do diff, aplicadas ao resultado do auxiliar. Ressalva: o 'Left for you' e o teto do produto são exercidos no teto que alcançou o leitor (pode ser 8 ou 30 s, não 2 s); o comportamento 'leitor não responde dentro do teto' continua válido em qualquer teto porque o modo hang nunca responde."
+  - id: AC4
+    text: "Nenhum código de produto mudou (common/bin/cepa-run intacto)."
+    altitude: domain
+    surface: "git show 68baa054 --name-only"
+    demonstrated_by:
+      test: "git show 68baa054 --name-only: apenas docs/pair-review/teste-route-rewrite-teto-de-2s-falha-sob-carga.yaml e tests/test_cepa_until_route_rewrite.py; git diff main...HEAD -- common/bin/cepa-run vazio"
+      layer: "inspeção do diff"
+      evidence: verified
+      run: |
+        git show 68baa054 --name-only --format=
+          docs/pair-review/teste-route-rewrite-teto-de-2s-falha-sob-carga.yaml
+          tests/test_cepa_until_route_rewrite.py
+    verdict: complete
+    gap: null

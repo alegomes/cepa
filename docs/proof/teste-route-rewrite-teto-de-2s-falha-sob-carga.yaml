@@ -1,0 +1,43 @@
+schema_version: 2
+card: teste-route-rewrite-teto-de-2s-falha-sob-carga
+verdict: proven
+reviewed_at: 2026-12-19T23:50:00-03:00
+base_commit: 7b4feacb
+head_commit: 68baa054
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "tests/test_cepa_until_route_rewrite.py (_launch_until_the_reader_is_reached, start_delay knob, ceiling test, stub test of the helper)"
+      module: tests
+      external_observable: false         # test-only diff; no product file changed
+      substituted_by_double: null        # the ceiling test drives the real cepa-run; only the far boundary (the route reader process) is a fake, by design
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 68baa054 (throwaway worktree /tmp/proof-rr-head): cepa-isolate -- tests/run-all.sh --quick test_cepa_until_route_rewrite -> 'tudo verde' (90s)"
+        - "(b1) HEAD + ceiling test given start_delay=3 (fake reader sleeps 3 s before logging, so the 2 s ceiling kills it): GREEN, 'tudo verde' (104s). The retry reached the reader at the 8 s ceiling."
+        - "(b2) helper perturbed: 'if job in result[-1]:' -> 'if True:': RED, 4 FAIL in the stub test: 'retry: the second launch is returned', 'retry: the third ceiling was never used', 'retry: when none reached it...', 'retry: every ceiling was tried, in order' (com falha: 1)"
+        - "(c1) product perturbed in cepa-run: 'if reader_on else []' -> 'if False else []' (old_routes always empty, so the route is never handed to the reader): RED even after all three retries, FAIL 'ceiling: the route job reached the reader  [y1 None]' (plus the other route-reader checks of the file). The retry does not hide a product defect."
+        - "Each perturbation ran in its own detached worktree; all five worktrees removed. The primary tree was not touched."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "changed behavior = the helper's three paths (first reached, second reached, none reached) and the start_delay knob. Helper broken (b2) -> stub test RED; knob exercised by the base slow-start run and b1; ceiling test broken at the product (c1) -> RED. Nothing changed is left unbroken."
+  l4_adversarial_input:
+    status: n/a
+    reason: "test-only diff (tests/test_cepa_until_route_rewrite.py plus a review record); it parses nothing from outside and opens no input surface"
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base 7b4feacb with the fake reader sleeping 3 s at the top of its script (what start_delay=3 does at HEAD): cepa-isolate -- tests/run-all.sh --quick test_cepa_until_route_rewrite -> 'com falha: 1'; probe with bare python3 shows 'FAIL ceiling: the route job reached the reader  []' (calls empty), the exact symptom of the defect. HEAD with the same slow start -> 'tudo verde' (b1)."
+routing_reason: "The defect is reproduced red at base (slow reader, 2 s ceiling, calls empty) and green at head through the retry. The helper is load-bearing (always-return-first-result goes RED in the stub test). The retry cannot mask a real product failure: with the route never handed to the reader the ceiling test stays red after the 2, 8 and 30 s attempts. Soft spots: (1) at the 30 s last ceiling a machine slower than that still reds the test, which is the loud failure intended; (2) the base reproduction injects the delay by editing the base test (the base has no knob), so it is a faithful simulation, not the original load."
