@@ -4582,6 +4582,25 @@ items:
   - texto: Para impedir dispensa forjada, um bloqueio impede qualquer agente de
       escrever na pasta de dispensas; só os comandos do dono gravam lá
     commit: 1082ec19919a200090f18f77d8badd79c5c4914e
+  finish_recusado:
+  - quando: '2026-12-20T01:12:21+00:00'
+    quem:
+      session_id: a76f6daa-5a0f-456b-9d81-cb7f9baaa401
+      hostname: Alexandres-MacBook-Pro.local
+      pid: 76538
+    status_pedido: done
+    motivo: 'dispensa-escrita-pelo-agente já está `done`: um segundo `finish` apagaria
+      a evidência de quem fechou. Primeira linha dela: "Followed the launch pre-read:
+      block agent writes to the waivers folder (not per-waiver signatures). Commit
+      1082ec19: new PreToolUse hook common/hooks/waiver-write-guard.py, reg'
+  anotacoes:
+  - texto: 'Open point 1 (no test for the folder-link path) is resolved: item trava-de-dispensa-testa-atalho-de-pasta,
+      commit f4fb822c on main, tests/test_waiver_write_guard.py test_symlink_to_waivers,
+      proof-reviewer PROVEN (docs/proof/trava-de-dispensa-testa-atalho-de-pasta.yaml).
+      The point still shows as open because finish --resolve-open-point is refused
+      on a done item.'
+    em: '2026-12-20T01:12:43+00:00'
+    autor: a76f6daa-5a0f-456b-9d81-cb7f9baaa401
 - id: build-solo-exige-pair-reviewer
   title: In a build-solo repo, an item that changes code cannot close done without
     a pair-reviewer verdict
@@ -5231,6 +5250,18 @@ items:
   why: 'Origem: feedback fb-20261217-5, 2026-12-17. Alocado no bloco E: caso raro
     (só com kill -9), não perde trabalho. (ainda não priorizado: entrou no fim da
     fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: E
+- id: queue-recusa-id-com-barra-na-entrada
+  title: cepa queue add and start refuse an item id with a slash or .., as finish
+    already does
+  why: 'left out of validation-lead-recusa-id-com-barra, run 2026-12-19-2015; closing
+    already refuses, so this is defense in depth (ainda não priorizado: entrou no
+    fim da fila)'
   status: pending
   blocked_by: []
   human_pending: null
