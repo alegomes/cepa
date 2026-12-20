@@ -1,0 +1,37 @@
+id: perguntas-do-painel-mal-escritas
+verdict: OK-WITH-NOTES
+reviewed_commit: 5d713b63..793e7eeb
+notes: |
+  Os tres defeitos estao corrigidos em common/bin/cepa-run, sem desvio de escopo
+  (cepa-run, 1 teste novo, 1 ajuste de teste existente, BACKLOG).
+
+  D1 (open_precondition_route, ~8124-8130): ordem certa (pergunta do leitor, depois
+  "Isto já está resolvido: <texto>?", depois ultimo recurso em pt-BR). Texto vazio
+  pula a tentativa do meio; rstrip(".!?: ") evita ".?" e "??". O ultimo recurso
+  tem 14 palavras, sem crase, codigo ou nome de verificador, tem "?", entao passa
+  nas regras de human_section_refusal e route_refusal do cepa-queue. O texto
+  longo (>25 palavras) ou com jargao cai no ultimo recurso, como o teste cobre
+  (LONG_TEXT). Caminho do jargao nao tem teste proprio, mesma saida do longo.
+  row["texto"] nunca e None aqui (o parser em 7701 exige texto), entao nao ha
+  "None?" na pergunta.
+
+  D2 (decide, ~6381-6408): casos conferidos. Pergunta com "Recomendo não" e
+  analise "sim": linha suprimida, menu marca n. Concordam: linha fica, y marcado.
+  Pergunta sem recomendacao e analise com: own_recommendation cai em
+  recommended_letter(d), linha impressa como antes. Pergunta com recomendacao e
+  analise sem: nada impresso (rec None), menu passa a marcar a letra da pergunta
+  (mudanca intencional). Nenhuma das duas: igual a antes. Apos reescrita (w/v),
+  ad e question_text sao atualizados juntos, entao own_recommendation le o texto
+  novo. Nota menor: os testes novos cobrem discordancia e concordancia, nao os
+  casos "so pergunta" e "so analise"; leitura do codigo mostra que se comportam
+  como antes/previsto.
+
+  D3: o paragrafo "Naming rule" e identico nos tres prompts, sem chaves (nao
+  quebra .format). Teste afirma so palavras-chave do prompt (limitacao ja dita
+  pelo pair-dev); nao prova comportamento do leitor.
+
+  Testes: o teste novo falha pelo motivo declarado (strings "Does this exist now?",
+  "Recommend yes", prompts sem a regra; o ajuste em test_cepa_until_decide.py
+  troca a expectativa da string fixa). Rodei
+  tests/run-all.sh --quick test_cepa_decide_questions_well_written: tudo verde.
+  Nao rodei a suite inteira.

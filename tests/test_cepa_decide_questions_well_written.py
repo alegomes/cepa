@@ -255,6 +255,13 @@ def test_closing_question_does_not_cross_queues_or_route_kinds():
           not g3 and len(s3) == 2, str(g3))
 
 
+def test_closing_question_needs_the_text_to_end_with_the_question():
+    _, g, s_ = _group([_member("fila", "a1", "Refaço o menu? (a1)"),
+                       _member("fila", "a2", "Refaço o menu? (a2)")])
+    check("closing: an id after the question keeps the items apart",
+          not g and len(s_) == 2, str(g))
+
+
 def test_closing_question_card_warns_and_menu_is_the_group_menu():
     m = dec.load_module()
     ads = [_member("fila", "a1", Q3)["ad"], _member("fila", "a2", Q4)["ad"]]

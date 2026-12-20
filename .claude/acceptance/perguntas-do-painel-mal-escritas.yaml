@@ -1,0 +1,57 @@
+key: perguntas-do-painel-mal-escritas
+status: incomplete
+diff_range: 5d713b63..HEAD
+audit_round: 1
+criteria_source: "BACKLOG.md (commit 5d713b63), secao 'As perguntas do painel do `cepa run decide` saem mal escritas': Esboco, episodio fb-20261209-1 e episodios fb-20261217-1/-2, cada um com sua linha 'Teste que falta'. Sem card; AC1-AC3 sao os criterios que a entrega declara, AC4 e o criterio da secao que a entrega declara nao cumprir."
+run_command: "tests/run-all.sh --quick test_cepa_decide_questions_well_written"
+run_result: "arquivos rodados: 25 de 25, 'tudo verde'; tests/test_cepa_decide_questions_well_written.py aparece em 8s (executou). O runner nao imprime a contagem de check(); N>0 apoiado pelo tempo (8s, 2 lancamentos de subprocesso de cepa-until) e pela leitura do arquivo (6 funcoes de teste)."
+mutation_check: "nao feito (arvore auditada e somente leitura para mim; sem copia revertida). Evidencia de que os testes sao vermelhos sem a correcao: apenas o commit 5a86b49f 'tests (red)', nao reexecutado por mim."
+criteria:
+  - id: AC1
+    text: "Pre-condicao cuja pergunta o `cepa-queue finish` recusa gera pergunta gravada, em pt-BR, com o texto da pre-condicao; a fixa 'Does this exist now?' nunca e gravada."
+    altitude: cli
+    surface: "rota gravada na fila pela pre-leitura do lancamento (cepa-until <fila> -> open_precondition_route -> cepa-queue finish; items_of(root)[x1].owner_question)"
+    test: "tests/test_cepa_decide_questions_well_written.py test_d1_fallback_question_is_built_from_the_precondition_text e test_d1_last_resort_question_when_the_text_is_too_long (+ cs5 long question em tests/test_cepa_until_decide.py)"
+    layer: "subprocesso do comando real (cepa-until fila --repo ... stdin=DEVNULL) com leitor falso em CEPA_RUN_READER, finish real recusando a pergunta longa; le a fila gravada"
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_decide_questions_well_written -> 'tudo verde'"
+    status: complete
+    gap: ""
+  - id: AC2
+    text: "Pergunta cujo texto recomenda 'nao' com analise 'recomendo: sim' nao chega ao painel do `decide` com as duas recomendacoes; vale a da pergunta."
+    altitude: cli
+    surface: "texto do painel do `cepa run decide` (cartao + menu '(recommended)')"
+    test: "test_d2_question_recommending_no_beats_analysis_yes e test_d2_agreeing_recommendation_still_shows_the_line"
+    layer: "chamada de funcao em processo: load_module().decide(Path('/nao/existe'), ..., output=screen.append). Nao ha subprocesso de `cepa run decide`; nenhum teste de CLI contem 'Recomendo' na pergunta com analise oposta (grep em tests/test_cepa_until_decide*.py)."
+    evidence: verified
+    run: "mesmo comando -> 'tudo verde' (a funcao decide(), que e a que imprime o cartao, e exercida de verdade; so a camada de comando fica de fora)"
+    status: incomplete
+    gap: "Altitude cli declarada, camada testada e funcao. Falta um teste de subprocesso `cepa run decide <fila>` (sem tty, fila real com item human_pending cuja pergunta diz 'Recomendo nao' e analise 'recomendo: sim') que afirme que a saida nao tem 'Recommend yes' e que o menu marca [n]. Mesmo criterio que a rodada 1 de decide-da-run-pergunta-sobras exigiu. Lacuna pequena: o caminho de codigo e o mesmo, mas a regra de altitude nao admite a troca."
+  - id: AC3
+    text: "Os prompts do leitor que escrevem as perguntas exigem o nome proprio do sistema, quem provê o que falta, onde gravar configuracao local e nenhuma escolha pressuposta."
+    altitude: domain
+    surface: "texto dos tres prompts enviados ao leitor (READER_PROMPT, ROUTE_READER_PROMPT, UNCLEAR_READER_PROMPT em common/bin/cepa-run)"
+    test: "test_d3_reader_prompts_tell_it_to_name_the_thing"
+    layer: "unidade: afirma por substring ('proper name', 'who provides', 'where to record', 'has not seen') nos tres prompts; sao os tres unicos prompts de leitor do arquivo"
+    evidence: verified
+    run: "mesmo comando -> 'tudo verde'"
+    status: complete
+    gap: ""
+    limit: "Declarado: o teste prova que a instrucao esta no prompt, nao que o modelo a obedece. O 'Teste que falta' dos episodios fb-20261217 ('a pergunta reescrita de uma pre-condicao sobre acesso nomeia o sistema e quem provê') nao e demonstravel sem modelo; fica coberto so no nivel da instrucao."
+  - id: AC4
+    text: "Dois itens bloqueados pelo mesmo motivo aparecem como uma pergunta so no painel (Esboco (2) e primeiro 'Teste que falta' da secao; BACKLOG tipo 2: CS-3/4/5 repetindo CS-2)."
+    altitude: cli
+    surface: "painel de `cepa run decide` com dois itens bloqueados pela mesma causa, redacao diferente"
+    test: ""
+    layer: ""
+    evidence: missing
+    run: ""
+    status: incomplete
+    gap: "Declarado nao entregue. O agrupamento existente (group_owner_items, tests/test_cepa_until_decide_groups.py) junta so texto escrito igual; o episodio CS-3/4/5 tinha a mesma causa com redacao e contagem diferentes ('ainda nao chegou', 'tres itens ja travaram', 'quatro itens') e continua sem agrupar. O --wait-for evita a pergunta so para item que espera por OUTRO ITEM; nao cobre bloqueio externo comum redigido de formas diferentes. O criterio e explicito na secao (tipo 2 e 'Teste que falta'), e o item nao pode ser dado como feito nele. Fechar exige: teste de subprocesso `cepa run decide <fila>` com dois itens de mesma causa e textos diferentes que afirme uma unica pergunta, mais a regra de agrupamento por causa (chave de causa gravada no finish, ou comparacao feita pelo leitor), ou a secao ser dividida e o tipo 2 virar item proprio por decisao do dono."
+gaps:
+  - "AC2 [cli] - `cepa run decide` como comando - subprocesso sem tty com pergunta 'Recomendo nao' e analise 'recomendo: sim'; afirma ausencia de 'Recommend yes' e menu '[n] no (recommended)'."
+  - "AC4 [cli] - dois itens bloqueados pela mesma causa com redacao diferente aparecem como uma pergunta no painel - teste de subprocesso de `decide` mais a regra de agrupamento por causa; declarado nao entregue."
+notes:
+  - "Veredito do ponto pedido: a exclusao do tipo 2 deixa o item INCOMPLETO. A secao lista o tipo 2 no Problema, no Esboco (2) e na linha 'Teste que falta'; a entrega que o omite resolve os tipos 1, 3 (so no prompt) e o episodio fb-20261209-1, nao a secao inteira. Registrar como ponto aberto, nao como item feito."
+  - "BACKLOG.md foi alterado em 793e7eeb (1 linha, marca resolvido); isso nao e evidencia, so o rotulo. Nao li o rotulo como prova."
+  - "Nao rodei o teste de CLI de AC2 nem reversao por mutacao; o runner nao imprime a contagem de checks."

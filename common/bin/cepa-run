@@ -5878,12 +5878,32 @@ def is_delivered(ad):
     return ad.get("reason") == "pos-entrega"
 
 
+def closing_question_of(written):
+    """The CLOSING question of a written question: the text before the first
+    "Recomendo", then only the sentences that end in "?". `None` when none does or
+    when the text does not END with a question (an id or a note after it keeps the
+    item apart, as the fixtures that make equal questions distinct rely on).
+    Two items that word the lead-in differently ("não chegou" / "ainda não chegou")
+    but close with the same question share it."""
+    text = str(written or "")
+    cut = RECOMMENDS.search(text)
+    if cut:
+        text = text[:cut.start()]
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+    if not sentences[-1].endswith("?"):
+        return None  # something follows the question ("(a1)"): not a shared closing
+    asking = [x for x in sentences if x.endswith("?")]
+    return " ".join(asking) or None
+
+
 def group_owner_items(repo, members):
     """`(groups, singles)` of the owner items. `members` are dicts with `queue`, `ad`,
     `d` (the analysis of the item, maybe empty), `label` and `bare` (the id inside its
     queue). A group has 2+ members that share (a) a proposed waiver with the same
     `motivo` or, among the rest, (b) the same WRITTEN question text (whitespace and
-    case collapsed) and the same route kind; delivered and not delivered items never share a
+    case collapsed) and the same route kind or, among those still alone, (c) the same
+    CLOSING question (`closing_question_of`), the same queue and route kind (group
+    flagged `worded_differently`); delivered and not delivered items never share a
     group (`y` means something else for each); an item with no written question is never
     grouped by text. An item is in at most one group; groups come in
     the order of their first member."""
@@ -5917,6 +5937,24 @@ def group_owner_items(repo, members):
                                                                 members[idx[0]]["d"]),
                                     "members": [members[i] for i in idx]}))
             grouped.update(idx)
+    by_closing = {}
+    for i, m in enumerate(members):
+        if i in grouped:
+            continue
+        closing = closing_question_of(written_question_of(m["ad"], m["d"]))
+        if closing:
+            by_closing.setdefault((closing.casefold(), m["queue"],
+                                   m["ad"].get("route_kind"), is_delivered(m["ad"])),
+                                  []).append(i)
+    for idx in by_closing.values():
+        if len(idx) > 1:
+            first = members[idx[0]]
+            groups.append((idx[0], {"kind": "text", "worded_differently": True,
+                                    "delivered": is_delivered(first["ad"]),
+                                    "text": closing_question_of(
+                                        written_question_of(first["ad"], first["d"])),
+                                    "members": [members[i] for i in idx]}))
+            grouped.update(idx)
     groups.sort(key=lambda x: x[0])
     return ([g for _, g in groups],
             [m for i, m in enumerate(members) if i not in grouped])
@@ -5941,7 +5979,8 @@ def group_as_text(g, with_queue):
                     for m in g["members"])
     what = (f"proof waiver, reason \"{g['motivo'].replace('-', ' ')}\"" if g["kind"] == "waiver"
             else g["text"])
-    return f"{len(g['members'])} items, same question ({ids}): {what}"
+    worded = ", worded differently" if g.get("worded_differently") else ""
+    return f"{len(g['members'])} items, same question ({ids}){worded}: {what}"
 
 
 def ask_group(screen, g, i, n, question, apply, progress, with_queue=False,
@@ -5971,6 +6010,9 @@ def ask_group(screen, g, i, n, question, apply, progress, with_queue=False,
         screen.label("In common", common)
     else:
         screen.question(g["text"])
+        if g.get("worded_differently"):
+            screen.warning("these items are worded differently before this question; "
+                           "`o` shows each one in full")
     screen.label("Items", f"{count} share this question:")
     screen.members([member_line(m, with_queue) for m in members])
     screen.blank()
