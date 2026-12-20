@@ -1,0 +1,42 @@
+schema_version: 2
+card: estimativa-do-run-por-bloco-CS-1
+verdict: proven
+reviewed_at: 2026-12-20T07:05:00-03:00
+base_commit: 66c1c012418a1040d2ac13cb00a9d88d95d75c98
+head_commit: ade0385c
+issue_type: Task
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (new items_left_of; item launch uses it for the run estimate's items left; the on-disk +1 for a non-pending launched item now only without --block)", module: common, external_observable: true, substituted_by_double: null }
+  base_commit_resolved: true
+  notes: "tests/test_cepa_run_estimate.py runs the real common/bin/cepa-run as a subprocess (cepa run fila --block B); the only fake is the claude body, the far boundary. Plain-script tests, perturbation only (no PIT in a Python CLI). Perturbations applied in a throwaway detached worktree /tmp/proof-cs1 under cepa-isolate, removed afterwards; primary tree untouched, HEAD unmoved. No production code changed between 0440fab7 and ade0385c; the new commit only adds the test test_with_block_the_items_left_are_pending_and_in_progress_not_blocked_nor_dropped (block B: b1 orphan in_progress, b2..b4 pending, b5 blocked, b6 dropped; expects 4 items left)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN first at ade0385c: cepa-isolate -- tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_block -> 'ok tests/test_cepa_run_estimate.py', 'ok tests/test_cepa_run_block.py', 'arquivos rodados: 26 de 26', 'tudo verde'"
+        - "P1 block branch disabled (cepa-run:7009 'if RUN_BLOCK is not None' -> 'if False', counts the whole queue): RED, 'com falha: 1' (the estimate file); 6 FAILs, itens_restantes 30 instead of 4, run_fim, screen '(4 items left)', series 4,3,2,1"
+        - "P2 status filter dropped (cepa-run:7012 'if it.get(status) in (pending, in_progress)' -> 'if True', blocked and dropped counted): RED, 'com falha: 1', FAIL 'orphan + 3 pending = 4 items left; blocked and dropped not counted' (itens_restantes 6 instead of 4)"
+        - "P3 filter narrowed to pending only (cepa-run:7012 -> '== pending', in_progress not counted): RED, 'com falha: 1', FAILs 'orphan + 3 pending = 4 items left...' and 'the screen says (4 items left) at the first launch' (screen showed 3)"
+        - "P4 on-disk +1 no longer guarded by --block (cepa-run:11078 'if RUN_BLOCK is None' -> 'if True'): RED, 'com falha: 1', FAILs 'orphan + 3 pending = 4 items left...' and 'the screen says (4 items left)' (screen showed 5)"
+        - "Unperturbed file restored after each run (git checkout ade0385c -- common/bin/cepa-run); worktree /tmp/proof-cs1 removed."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken and turned the estimate test RED: block branch (7009, P1), status filter (7012, P2 and P3), +1 guard (11078, P4); each run shows 'com falha: 1' from tests/run-all.sh --quick test_cepa_run_estimate"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff reads the cepa-queue batch output (block_reports) produced by the harness itself and adds no parsing of outside input; no api-rest module."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Task, not a bug"
+routing_reason: "The previous gap is closed: the new test puts an orphan in_progress, three pending, one blocked and one dropped item in block B, and each of the four perturbations (whole queue, no status filter, pending only, unguarded +1) now turns the real CLI test RED, on a green baseline of 26 of 26 files. PROVEN."

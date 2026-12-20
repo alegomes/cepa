@@ -1,0 +1,14 @@
+key: estimativa-do-run-por-bloco-CS-1
+status: complete
+criteria:
+  - id: AC1
+    text: "Com --block, a linha do fim do run conta so os itens em aberto do bloco (30 pendentes, 4 no bloco B => '(4 items left)', HH:MM = largada + media x 4)"
+    altitude: cli
+    surface: "cepa run --block B, linha 'estimate  run ends about HH:MM (N items left)' na largada"
+    test: tests/test_cepa_run_estimate.py::test_with_block_the_run_end_counts_only_the_open_items_of_the_block
+    layer: cli (launcher real + claude falso, ledger e saida do painel)
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_run_estimate -> 'ok tests/test_cepa_run_estimate.py (60s)', 'tudo verde'; o teste checa a linha impressa '(4 items left)', itens_restantes 4,3,2,1 e run_fim = largada + 3300s x 4"
+    status: complete
+    gap: ""
+notes: "Regra pending+in_progress do bloco, sem blocked/dropped, implementada em items_left_of (common/bin/cepa-run) lendo block_reports[].open. Nao ha teste dedicado a in_progress/blocked dentro do bloco; o criterio literal nao exige. Runner imprime so ok por arquivo, sem contagem por teste; os checks do teste falhariam se nao rodasse (lista de largadas vazia falha)."
