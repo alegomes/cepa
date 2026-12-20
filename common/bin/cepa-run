@@ -3104,7 +3104,8 @@ def close_pending(repo, queue, run_id, item_states):
     ids = {str(i.get("id")) for i in item_states.get("itens") or []
            if isinstance(i, dict)}
     if is_all_run(repo, queue):
-        held = owner_deferred(repo, queue, run_id, quiet=True)
+        held = owner_deferred(repo, queue, run_id, quiet=True,
+                              item_states=item_states)
     else:
         data, error = query_queue(queue, repo)
         if error:
@@ -6705,15 +6706,22 @@ def ask_mid_run(stop_reason, remaining, reserve, interactive, disabled, question
             and (remaining is None or remaining >= reserve) and bool(questions))
 
 
-def owner_deferred(repo, queue, run_id, quiet=False):
+def owner_deferred(repo, queue, run_id, quiet=False, item_states=None):
     """The deferred items of the queue now (its state, not the launch one), read
     without the batch cap: the batch lists as deferred only the items it walks
     before the cap, so with two runnable items at the top the questions that come
     after never showed (decide-ve-tudo-que-espera). An
     `all/<run>` run gathers EVERY queue's items, each named `queue/id` (two queues
-    share ids) and answered in its own queue. Without `run_id` the leftover tasks
-    of the delivered items come along. `quiet` leaves the read errors unprinted
-    (the final report asks a second time, after the questions)."""
+    share ids) and answered in its own queue. The leftover tasks of the delivered
+    items come along: all of the queue without `run_id`; with one, only those of
+    the items the run itself carries (`item_states["itens"]`, as the final report
+    counts them), so `cepa run decide <queue>/<run>` asks all that the report
+    counted for the owner. `quiet` leaves the read errors unprinted (the final
+    report asks a second time, after the questions)."""
+    mine = None
+    if run_id and item_states is not None:
+        mine = {str(i.get("id")) for i in item_states.get("itens") or []
+                if isinstance(i, dict)}
     if is_all_run(repo, queue) and run_id:
         deferred = []
         for name in all_queue_names(repo):
@@ -6723,8 +6731,14 @@ def owner_deferred(repo, queue, run_id, quiet=False):
                     print(f"\n── could not list the deferred items of queue {name} "
                           f"({error})")
                 continue
+            held = (data or {}).get("deferred") or []
+            if mine is not None:
+                held = held + delivered_leftovers(name, repo)
             deferred += [dict(ad, id=f"{name}/{ad.get('id')}", fila=name)
-                         for ad in (data or {}).get("deferred") or []]
+                         for ad in held]
+        if mine is not None:
+            deferred = [ad for ad in deferred
+                        if ad.get("reason") != "pos-entrega" or str(ad.get("id")) in mine]
         return deferred
     data, error = query_queue(queue, repo, max_items=10 ** 6)
     if error:
@@ -6735,6 +6749,9 @@ def owner_deferred(repo, queue, run_id, quiet=False):
         deferred = (data or {}).get("deferred") or []
     if not run_id:
         deferred = deferred + delivered_leftovers(queue, repo)
+    elif mine is not None:
+        deferred = deferred + [ad for ad in delivered_leftovers(queue, repo)
+                               if str(ad.get("id")) in mine]
     return deferred
 
 
@@ -6774,7 +6791,7 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
     `report` (a dict) is the run end's: the questions are not printed here, they
     are handed back in `report["deferred"]` (the owner items still open after the
     questions) and `report["asked"]` for the "Next" panel of the final report."""
-    deferred = owner_deferred(repo, queue, run_id)
+    deferred = owner_deferred(repo, queue, run_id, item_states=item_states)
     if is_all_run(repo, queue) and run_id:
         already_asked = ()
     # The decide of ONE run does not ask again what the owner already answered "no"
@@ -6834,7 +6851,8 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
               f"{queue}" + (f"/{run_id}" if run_id else ""))
     if report is not None:
         # What the questions left open, read from the queue again.
-        hand_back(owner_deferred(repo, queue, run_id, quiet=True))
+        hand_back(owner_deferred(repo, queue, run_id, quiet=True,
+                                 item_states=item_states))
     return 0
 
 
