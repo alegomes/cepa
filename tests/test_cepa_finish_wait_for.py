@@ -278,6 +278,19 @@ def test_wait_for_on_a_non_list_blocked_by_is_a_clean_refusal():
             check(f"blocked_by {shape}: exits 2, no traceback, file untouched",
                   p.returncode == 2 and "Traceback" not in p.stderr
                   and plan_of(root).read_bytes() == before, f"{p.returncode} {p.stderr}")
+    for shape in ("0", "false", "''"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = build_repo(tmp, [item("a1"), item("b1")])
+            plan_of(root).write_text(
+                plan_of(root).read_text().replace("blocked_by: []", f"blocked_by: {shape}", 1))
+            before = plan_of(root).read_bytes()
+            check(f"blocked_by {shape}: fixture has the falsy value",
+                  f"blocked_by: {shape}".encode() in before)
+            p = finish(root, "a1", "--wait-for", "b1")
+            check(f"blocked_by {shape}: exits 2, refused as not a list, file untouched",
+                  p.returncode == 2 and "`--wait-for` recusado" in p.stderr
+                  and "lista" in p.stderr and "Traceback" not in p.stderr
+                  and plan_of(root).read_bytes() == before, f"{p.returncode} {p.stderr}")
     with tempfile.TemporaryDirectory() as tmp:
         a1 = item("a1")
         a1["blocked_by"] = None

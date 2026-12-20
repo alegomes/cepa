@@ -151,6 +151,32 @@ def test_owner_answers_not_a_list_does_not_crash_status_show_or_answer():
               and got[0].get("answer") == "sim: pode reaplicar", (rc, out, got))
 
 
+def test_owner_answers_with_non_dict_entries_does_not_crash():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [stuck("a1")])
+        d = root / ".claude" / "programs" / "fila" / "plan.yaml"
+        d.write_text(d.read_text().replace(
+            "  id: a1\n",
+            "  id: a1\n  owner_answers: [7, \"a\", null, {date: \"2026-12-01\", answer: \"sim\"}]\n", 1))
+        assert "owner_answers: [7," in d.read_text()
+        for argv in (["status", "fila"], ["status", "fila", "--json"],
+                     ["show", "fila", "a1"]):
+            p = subprocess.run([sys.executable, str(CEPA_PLAN), *argv, "--repo", str(root)],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            check(f"{' '.join(argv)}: exits 0 without traceback",
+                  p.returncode == 0 and "Traceback" not in p.stderr,
+                  f"{p.returncode} {p.stderr[-300:]}")
+            if argv[0] == "show":
+                flat = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", p.stdout).split())
+                check("show prints the valid entry", "resposta: sim" in flat, flat)
+        rc, out = answer(root, "a1", "sim: pode reaplicar")
+        got = items_of(root)["a1"].get("owner_answers")
+        check("answer appends after the valid entry",
+              rc == 0 and isinstance(got, list) and len(got) >= 2
+              and [x.get("answer") for x in got if isinstance(x, dict)][-2:]
+              == ["sim", "sim: pode reaplicar"], (rc, out, got))
+
+
 def main():
     print("cepa-queue answer: a resposta e a pergunta ficam em owner_answers\n")
     for name, fn in sorted(globals().items()):
