@@ -1,0 +1,50 @@
+schema_version: 1
+card: sim-do-dono-oferece-rodar
+status: complete
+audited_at: 2026-12-20T00:00:00-03:00
+audited_head: 89f84658
+round: 1
+criteria:
+  - id: AC1
+    text: "Quando uma resposta do dono no `cepa run decide` deixa um item pronto para rodar agora, o fecho das respostas nomeia o item destravado e mostra o comando `cepa run` que o executa (BACKLOG.md, fb-20261210-1: 'sim a uma pré-condição termina nomeando o item destravado e o `cepa run` que o executa')."
+    altitude: cli
+    surface: "saída real de `cepa run decide fila --repo <repo>` num pty: bloco de fecho com 'prontos para rodar agora:', o id do item e 'cepa run fila --for 2h'"
+    demonstrated_by:
+      test: "tests/test_cepa_decide_names_unblocked_item.py::test_sim_to_a_precondition_names_the_item_and_the_command"
+      layer: "subprocess da CLI real (common/bin/cepa-run decide) num pty, repo git descartável; asserta exit 0, item de volta a pending, cabeçalho + id + comando no fecho, e que não escreve 'cepa-run fila' com hífen"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_decide_names_unblocked
+          ok    tests/test_cepa_decide_names_unblocked_item.py  (4s)
+          arquivos rodados: 25 de 25 ... tudo verde
+        (o runner só imprime ok/FAIL por arquivo; o arquivo roda 3 funções test_* com 13 checagens, N > 0)
+    verdict: complete
+    gap: null
+    note: "O caminho `--all` (ask_at_launch_all) também passa a chamar runnable_after, mas nenhum teste o exercita; o critério e o teste citam `decide fila`. Fica como ressalva para o review, não como critério não atendido."
+  - id: AC2
+    text: "Decisão do dono: o fecho só nomeia o item e mostra o comando; NÃO começa o trabalho sozinho (e não pede para começar)."
+    altitude: cli
+    surface: "mesma saída de `cepa run decide fila`: sem pergunta no bloco de oferta, sem 'rodo agora', item segue `pending`"
+    demonstrated_by:
+      test: "tests/test_cepa_decide_names_unblocked_item.py::test_sim_to_a_precondition_names_the_item_and_the_command (checagem 'it only offers: no question, nothing started')"
+      layer: "subprocess da CLI real num pty; confere ausência de '?' após o cabeçalho, ausência de 'rodo agora' e status pending no arquivo da fila"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_decide_names_unblocked
+          ok    tests/test_cepa_decide_names_unblocked_item.py  (4s) -> tudo verde
+    verdict: complete
+    gap: null
+    note: "O docstring promete também 'nenhuma pasta de run', mas a checagem real é só status pending e ausência de pergunta. Suficiente para o critério; a implementação (_runnable) só chama self.output."
+  - id: AC3
+    text: "Resposta que não deixa nada rodável (um 'não', ou um sim cujo item ainda está retido) não imprime oferta."
+    altitude: cli
+    surface: "saída real de `cepa run decide fila`: ausência de 'prontos para rodar agora:' e de 'cepa run fila' no fecho"
+    demonstrated_by:
+      test: "tests/test_cepa_decide_names_unblocked_item.py::test_a_nao_does_not_offer_anything, ::test_sim_to_an_item_still_held_does_not_promise_it_runs (df10 bloqueado por `antes`, que segue parado)"
+      layer: "subprocess da CLI real num pty, repo git descartável; usa `cepa-queue ready` real via query_ready"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_decide_names_unblocked
+          ok    tests/test_cepa_decide_names_unblocked_item.py  (4s) -> tudo verde
+    verdict: complete
+    gap: null
