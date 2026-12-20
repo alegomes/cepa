@@ -94,6 +94,48 @@ def test_waiting_names_the_command_that_answers():
               for q in data.get("filas") or [{}]), j.stdout)
 
 
+def test_all_run_hands_back_questions_after_two_pending_items():
+    m = dec.load_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = fixture(tmp)
+        got = m.owner_deferred(root, "all", RUN, quiet=True)
+    ids = sorted(str(ad.get("id")) for ad in got)
+    check("an all/<run> run names the questions `queue/id`, past the two pending items",
+          ids == ["fila/b1", "fila/h1"], str(ids))
+
+
+def test_waiting_with_only_a_run_waiting_prints_no_answer_line():
+    import test_cepa_plan_waiting_runs as wr  # noqa: E402
+    with tempfile.TemporaryDirectory() as tmp:
+        root = wr.repo_with_night(tmp)
+        wr.write_state(root, **wr.LAND)
+        p = wr.run(root, "waiting")
+    check("the run is listed (fixture is valid)",
+          "runs que esperam você" in p.stdout, p.stdout + p.stderr)
+    check("no item waits, so no `para responder:` line",
+          "para responder" not in p.stdout, p.stdout)
+
+
+def test_waiting_names_only_the_queues_with_open_items():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = fixture(tmp)
+        d = root / ".claude" / "programs" / "so-nao"
+        d.mkdir(parents=True)
+        no = base.item("n1", status="blocked")
+        no["evidence"] = "Resposta do dono em 2026-12-01: NAO: x"
+        no["owner_question"] = "Faco o que? Recomendo sim"
+        (d / "plan.yaml").write_text(json.dumps(
+            {"schema_version": 2, "mode": "single-track", "program": "so-nao",
+             "source": "teste", "items": [no]}), encoding="utf-8")
+        p = subprocess.run([sys.executable, str(CEPA_PLAN), "waiting",
+                            "--repo", str(root)], capture_output=True, text=True)
+    line = next((ln for ln in p.stdout.splitlines()
+                 if ln.startswith("para responder:")), "")
+    check("the answer line names fila", "cepa run decide fila" in line, p.stdout)
+    check("...and not the queue that only holds answered-no items",
+          "so-nao" not in line, p.stdout)
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
