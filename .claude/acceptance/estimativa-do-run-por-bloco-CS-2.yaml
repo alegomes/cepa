@@ -1,0 +1,14 @@
+key: estimativa-do-run-por-bloco-CS-2
+status: complete
+criteria:
+  - id: AC1
+    text: "cepa run --block A,B numa fila com 3 em aberto no bloco A, 2 no B e 10 fora deles mostra '(5 items left)'; antes mostrava '(15 items left)'"
+    altitude: cli
+    surface: "cepa run --block A,B, linha 'estimate  run ends about HH:MM (N items left)' na largada, saida do launcher"
+    test: tests/test_cepa_run_estimate.py::test_with_two_blocks_the_items_left_are_the_sum_of_the_named_blocks
+    layer: cli (launcher real cepa run + claude falso, ledger e saida do painel)
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_run_estimate -> 'ok tests/test_cepa_run_estimate.py (53s)', 'arquivos rodados: 25 de 25', 'tudo verde'; o teste checa a saida impressa '(5 items left)', ausencia de '(15 items left)', itens_restantes 5,4,3,2,1 e run_fim = largada + 3300s x 5"
+    status: complete
+    gap: ""
+notes: "Layout 10 em C (primeiros na fila), 3 em A, 2 em B: 15 pendentes no total. Comportamento em items_left_of (common/bin/cepa-run), soma block_reports[].open pending+in_progress. RED/GREEN do implementador (15 em 0440fab7^) nao reexecutado por mim; o diff so adiciona teste. Runner imprime so ok por arquivo, sem contagem por teste; o teste falha se nenhuma largada for registrada (lista vazia reprova o primeiro check)."
