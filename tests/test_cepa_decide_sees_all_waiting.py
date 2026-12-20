@@ -136,6 +136,23 @@ def test_waiting_names_only_the_queues_with_open_items():
           "so-nao" not in line, p.stdout)
 
 
+def test_waiting_joins_the_commands_of_two_queues_with_a_middle_dot():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = fixture(tmp)
+        d = root / ".claude" / "programs" / "outra"
+        d.mkdir(parents=True)
+        (d / "plan.yaml").write_text(json.dumps(
+            {"schema_version": 2, "mode": "single-track", "program": "outra",
+             "source": "teste",
+             "items": [asked("o1", "Confirmo o texto novo")]}), encoding="utf-8")
+        p = subprocess.run([sys.executable, str(CEPA_PLAN), "waiting",
+                            "--repo", str(root)], capture_output=True, text=True)
+    line = next((ln for ln in p.stdout.splitlines()
+                 if ln.startswith("para responder:")), "")
+    check("two queues with open items: both commands, joined by ` · ` exactly",
+          "cepa run decide fila · cepa run decide outra" in line, p.stdout)
+
+
 def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
