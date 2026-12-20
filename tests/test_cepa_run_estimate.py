@@ -843,6 +843,24 @@ def test_the_item_estimate_is_one_time_with_the_typical_error_beside_it():
               got == f"estimate  a1 ends about 17:13 (typical error {shown}, "
                      "last 10 items)", got)
 
+    # The error is rounded to the minute, not cut: 29.6 min reads 30, and the
+    # `1h05` form starts from the rounded value (59.6 min is still `60min`).
+    for error_sec, shown in ((1776, "30min"), (3575, "60min"), (3640, "1h01")):
+        h = _history_of(200 * 60, error_sec, 10)
+        got = t.estimate_lines(t.estimate(h, now, 3), "a1", now)[0]
+        check(f"typical error of {error_sec} s rounds to `{shown}`",
+              got == f"estimate  a1 ends about 17:13 (typical error {shown}, "
+                     "last 10 items)", got)
+
+    # A lopsided history, where the mean (87 min) is far from the median (30 min):
+    # the item's time is the median's, and one very long item does not move the
+    # typical error (10 min).
+    lopsided = [1200] * 3 + [1800] * 3 + [2400] * 3 + [36000]
+    got = t.estimate_lines(t.estimate(lopsided, now, 3), "a1", now)[0]
+    check("with one very long item, the time is the median's, not the mean's",
+          got == "estimate  a1 ends about 14:23 (typical error 10min, last 10 items)",
+          got)
+
     # The real launcher: the clock is the machine's, so the expected time comes
     # from the launch time the ledger records.
     with tempfile.TemporaryDirectory() as tmp:
