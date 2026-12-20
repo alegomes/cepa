@@ -4337,7 +4337,7 @@ def route_refusal(human_pending, route_kind, question, owner, status=None,
 # The noun needs an article before it ("a dispensa de", "uma dispensa", "da
 # dispensa"): "dispensa" is also a verb ("isso dispensa de rodar o teste").
 WAIVER_ROUTE_RE = re.compile(
-    r"\b(?:a|uma|essa|esta|dessa|desta|da|na|pela|sua|esta)\s+dispensa\b|\bwaiver\b",
+    r"\b(?:a|uma|essa|esta|dessa|desta|da|na|pela|sua)\s+dispensa\b|\bwaiver\b",
     re.IGNORECASE)
 
 
