@@ -5258,20 +5258,42 @@ def decide_waivers(proposals, answer, keep, today, author):
 def answer_creates(it, st, route, answer, keep, drop):
     """The declaration the owner's answer turns into a new queue item, or None.
 
-    CS-2 of docs/spec/resposta-do-decide-vira-trabalho.md: only the "sim" of an
-    open route on a `done` item. The "sim" of a `pending`/`blocked` item returns
-    the item itself to the queue, `--keep` leaves the route open (the question is
-    asked again) and `--drop` gives the leftover task up. The "não" reaches
-    `answer` as `--keep` from `cepa-run decide`, so creating its item here would
-    create it again at every re-ask; it stays out of this item."""
-    if keep or drop or route is None or st != "done":
+    CS-2 of docs/spec/_archive/resposta-do-decide-vira-trabalho.md: an answer
+    that leaves the item as it is (a "resposta sem retorno") creates the item
+    its route declared. The "sim" (`item_se_sim`) does it only on a `done` item
+    with the route closed: on `pending`/`blocked` the "sim" returns the item
+    itself to the queue, `--keep` leaves the route open and `--drop` gives the
+    leftover task up. The "não" (`item_se_nao`) never returns the item to the
+    queue when it is kept, so it creates with `--keep` on any status (the path
+    of `cepa run decide`) and, without `--keep`, on a `done` item. A kept "não"
+    is asked again, so the caller creates it once (`earlier_no_item`)."""
+    if drop or route is None:
         return None
-    if not re.match(r"^sim\b", answer, re.IGNORECASE):
+    if re.match(r"^sim\b", answer, re.IGNORECASE):
+        if keep or st != "done":
+            return None
+        key = "item_se_sim"
+    elif re.match(r"^n(ã|a)o\b", answer, re.IGNORECASE):
+        if not keep and st != "done":
+            return None
+        key = "item_se_nao"
+    else:
         return None
     summary = it.get("owner_summary")
-    decl = summary.get("item_se_sim") if isinstance(summary, dict) else None
+    decl = summary.get(key) if isinstance(summary, dict) else None
     if isinstance(decl, dict) and str(decl.get("titulo") or "").strip():
         return decl
+    return None
+
+
+def earlier_no_item(it, title):
+    """The id of the item an earlier "não" of this item already created for the
+    same declared title, or None. `answer` records it in the `owner_answers`
+    entry (`created`, `created_title`); a route reworded with another declared
+    title is another item."""
+    for a in owner_answers_of(it):
+        if a.get("created") and a.get("created_title") == title:
+            return str(a["created"])
     return None
 
 
@@ -5418,9 +5440,10 @@ def no_work_add_command(name, ident, route, by_id):
         "--why", f"pedido pela resposta do dono a {ident}")))
 
 
-def answer_item_id(ident, by_id):
-    """`<origin>-sim`, then `<origin>-sim-2`, ...: never an id the queue has."""
-    base = f"{ident}-sim"
+def answer_item_id(ident, by_id, kind="sim"):
+    """`<origin>-sim` (or `-nao`), then `<origin>-sim-2`, ...: never an id the
+    queue has."""
+    base = f"{ident}-{kind}"
     new, n = base, 2
     while new in by_id:
         new, n = f"{base}-{n}", n + 1
@@ -5668,9 +5691,17 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         if promises:
             parts.append(promises)
     created = None
+    already = None
     decl = answer_creates(it, st, route, answer, keep, drop)
+    is_no = bool(re.match(r"^n(ã|a)o\b", answer, re.IGNORECASE))
+    if decl is not None and is_no:
+        already = earlier_no_item(it, " ".join(str(decl["titulo"]).split()))
+        if already:
+            decl = None
+            parts.append(f"O item {already}, que este \"não\" criaria, já foi "
+                         "criado por um \"não\" anterior.")
     if decl is not None:
-        new_id = answer_item_id(str(ident), by_id)
+        new_id = answer_item_id(str(ident), by_id, "nao" if is_no else "sim")
         title = " ".join(str(decl["titulo"]).split())
         created = normalize({
             "id": new_id, "title": title,
@@ -5702,6 +5733,9 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
              "answer": answer,
              "if_yes": summary.get("se_sim"), "if_no": summary.get("se_nao"),
              "outcome": status_of(it), "kept": True if keep else None}
+    if created is not None and is_no:
+        # What makes a later, kept "não" find the item already made.
+        entry.update(created=created["id"], created_title=created["title"])
     it["owner_answers"] = owner_answers_of(it) + [
         {k: v for k, v in entry.items() if v not in (None, "")}]
     if not keep:
@@ -5737,7 +5771,9 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         # print only "resposta gravada", and the owner asked "and then what?".
         print(f"{ident} continua `{st}` em {target} · resposta gravada · "
               + ("a tarefa segue aberta" if st == "done"
-                 else "nenhum run toca nele e nada foi criado")
+                 else "nenhum run toca nele"
+                 + ("" if created is not None or already
+                    else " e nada foi criado"))
               + "; esta pergunta volta no próximo `cepa run decide`")
     else:
         print(f"{ident} → `{status_of(it)}` em {target}"
@@ -5748,6 +5784,9 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         _tui.verbatim(f"  item novo criado pela resposta: {created['id']} — "
                       f"{created['title']} (no fim da fila, `pending`"
                       + (", esperando você)" if created.get("human_pending") else ")"))
+    if already:
+        _tui.verbatim(f"  o item {already} já foi criado por um \"não\" anterior "
+                      "a esta pergunta: nada foi criado agora")
     if no_work_cmd:
         print(f"  {NO_WORK_WARNING}: a pergunta de {ident} é de antes da regra que "
               "declara o item de cada resposta, e nenhum item foi criado. Se ela "
