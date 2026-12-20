@@ -6143,7 +6143,7 @@ O `finish` recusa uma rota humana que pede dispensa de prova quando não há pro
 
 ## O "não" do dono num item bloqueado não cria o item declarado em `item_se_nao`
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `answer_creates`) · **Origem:** feedback `fb-20261205-6`, 2026-12-05
+**Status:** resolvido em 2026-12-20 (o código estava errado, a especificação certa: o "não" que deixa o item como está cria o item declarado em `item_se_nao`, uma vez só, mesmo com a pergunta feita de novo; teste em `tests/test_cepa_queue_answer_no_creates_item.py`) · **Lar provável:** common (`common/bin/cepa-queue`, `answer_creates`) · **Origem:** feedback `fb-20261205-6`, 2026-12-05
 
 ### Problema
 
