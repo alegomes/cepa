@@ -1,0 +1,14 @@
+key: estimativa-do-run-por-bloco-CS-5
+status: complete
+criteria:
+  - id: AC1
+    text: "A conta da mediana e do erro tipico esta em `_run_times.estimate`. Surface: domain. Red test: `estimate(history, now, 3)` com um historico de 10 valores conhecidos devolve `item_at == now + mediana` e `typical_error == mediana(|v - mediana|)`; hoje a funcao nao devolve essas chaves. Decisao relacionada: erro tipico = mediana de |duracao - mediana|, nao desvio padrao."
+    altitude: domain
+    surface: "funcao `estimate(history, now, items_left)` em common/bin/_run_times.py: chaves item_at e typical_error do dicionario devolvido"
+    test: tests/test_cepa_run_estimate.py::test_the_estimate_computes_the_median_and_the_typical_error_of_the_history
+    layer: "domain (chamada direta de t.estimate, sem mocks; o criterio nomeia a funcao como superficie)"
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_run_estimate -> 'arquivos rodados: 25 de 25', 'tudo verde' (test_cepa_run_estimate.py 59s). O runner nao imprime contagem por teste; a execucao e inferida do loop de __main__ (linhas 934-939, roda todo test_* de globals(); falha vira FAILURES e exit 1). Li o teste: historico de 10 valores desordenados e assimetricos (media 4038, mediana 1560, erro tipico 1110, conferidos a mao na docstring); afirma item_at == now + 1560 s, typical_error == 1110, que nao e now + media, nem mediana de |v - media| (2838), nem desvio medio absoluto, nem p80 - p20, e que a ordem do historico nao muda o resultado; mais o caso simetrico TEN (3300 s / 1500 s). Codigo conferido: estimate() calcula median = percentile(history, 50) e typical_error = percentile(|v - median|, 50). Nao rodei o teste no estado vermelho."
+    status: complete
+    gap: ""
+notes: "Altitude domain e a do proprio criterio, entao teste unitario direto na funcao basta; nao ha superficie externa a exigir. O codigo de producao ja devolvia item_at/typical_error desde o CS-4 (commit 7512514c); o diff do CS-5 e so este teste (trava a conta com valores conhecidos), portanto 'hoje a funcao nao devolve essas chaves' descreve a main antes do run e o teste nao foi visto vermelho neste item. Sobre item_from/item_to: estimate() ainda os devolve porque estimate_event le (item_de/item_ate) ate o CS-6. Julgo aceitavel para o CS-5: o criterio exige que a conta da mediana e do erro tipico esteja em estimate e devolva essas chaves; nao exige remover as chaves antigas, e nenhuma delas e usada no calculo de item_at/typical_error nem no texto do painel. A remocao pertence ao CS-6 (evento estimativa); se o CS-6 nao a fizer, vira divida. Decisao registrada (mediana de |v - mediana|, nao desvio padrao) esta pinada no teste, que reprova desvio medio e a mediana em torno da media."
