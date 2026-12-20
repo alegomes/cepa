@@ -171,6 +171,88 @@ def test_verb_dispensa_is_not_a_waiver():
         check("verbo 'dispensa' só na pergunta: sai com 0", r.returncode == 0, r.stderr)
 
 
+# One wording per token of WAIVER_ROUTE_RE: deleting any single alternative,
+# article, verb, character class or anchor turns at least one case red.
+MUST_REFUSE = [
+    # the wordings the first gate found passing with no proposal
+    "Dispensa de prova para PlugSignAdapter? Recomendo sim.",
+    "Aceito dispensa de prova? Recomendo sim.",
+    "Valida as dispensas de PlugSignAdapter? Recomendo sim.",
+    "Posso dispensar a prova? Recomendo sim.",
+    "Vamos waive o teste cego? Recomendo sim.",
+    # determiners before "dispensa"
+    "Valida a dispensa de PlugSignAdapter? Recomendo sim.",
+    "Valida uma dispensa de PlugSignAdapter? Recomendo sim.",
+    "Falta decidir da dispensa de PlugSignAdapter? Recomendo sim.",
+    "Falta decidir na dispensa de PlugSignAdapter? Recomendo sim.",
+    "Valida pela dispensa de PlugSignAdapter? Recomendo sim.",
+    "Valida sua dispensa de PlugSignAdapter? Recomendo sim.",
+    "Valida essa dispensa de PlugSignAdapter? Recomendo sim.",
+    "Valida esta dispensa de PlugSignAdapter? Recomendo sim.",
+    "Falta decidir dessa dispensa de PlugSignAdapter? Recomendo sim.",
+    "Falta decidir desta dispensa de PlugSignAdapter? Recomendo sim.",
+    # verbs of asking/accepting followed by the bare noun
+    "Aceito dispensa de PlugSignAdapter? Recomendo sim.",
+    "Recuso dispensa de PlugSignAdapter? Recomendo sim.",
+    "Pedimos dispensa de PlugSignAdapter? Recomendo sim.",
+    "Concedo dispensa de PlugSignAdapter? Recomendo sim.",
+    "Aceito dispensas de PlugSignAdapter? Recomendo sim.",
+    # "dispensa de/da/das prova(s)"
+    "Dispensa da prova de PlugSignAdapter? Recomendo sim.",
+    "Dispensa das provas de PlugSignAdapter? Recomendo sim.",
+    "Dispensa de provas de PlugSignAdapter? Recomendo sim.",
+    "Dispensas de prova de PlugSignAdapter? Recomendo sim.",
+    # "dispensar (a|as) prova(s)"
+    "Posso dispensar prova? Recomendo sim.",
+    "Posso dispensar as provas? Recomendo sim.",
+    # English
+    "Do we need a waiver? Recomendo sim.",
+    "Is the waiver ok? Recomendo sim.",
+    "Two waivers pending. Recomendo sim.",
+    "Waived already? Recomendo sim.",
+    "He waives it? Recomendo sim.",
+    # upper case
+    "A DISPENSA DE PLUGSIGNADAPTER? RECOMENDO SIM.",
+    "WAIVER? RECOMENDO SIM.",
+]
+MUST_ACCEPT = [
+    "Isso dispensa de rodar o teste cego? Recomendo sim.",
+    "O item dispensa da fila a etapa de revisão? Recomendo sim.",
+    "Vale para dispensa de revisão? Recomendo sim.",
+    "O item passou a dispensar a revisão? Recomendo sim.",
+    PLAIN_Q,
+]
+
+
+def test_table_must_refuse_without_proposal():
+    with tempfile.TemporaryDirectory() as base:
+        for i, text in enumerate(MUST_REFUSE):
+            d = make_repo(base, f"r{i}")
+            before = queue_file(d).read_bytes()
+            r = finish(d, "blocked", PLAIN_ROUTE, text)
+            check(f"recusa [{text[:40]}]", r.returncode == 2 and "waivers.write" in r.stderr,
+                  f"{r.returncode} {r.stderr}")
+            check(f"fila intacta [{text[:40]}]", queue_file(d).read_bytes() == before)
+
+
+def test_table_must_accept_without_proposal():
+    with tempfile.TemporaryDirectory() as base:
+        for i, text in enumerate(MUST_ACCEPT):
+            d = make_repo(base, f"a{i}")
+            r = finish(d, "blocked", PLAIN_ROUTE, text)
+            check(f"aceita [{text[:40]}]", r.returncode == 0, f"{r.returncode} {r.stderr}")
+
+
+def test_only_the_route_asks_for_the_waiver():
+    with tempfile.TemporaryDirectory() as base:
+        for status in ("blocked", "pending"):
+            d = make_repo(base, f"ro-{status}")
+            before = queue_file(d).read_bytes()
+            r = finish(d, status, WAIVER_ROUTE, PLAIN_Q)
+            check(f"{status}: só a rota pede: sai com 2", r.returncode == 2, f"{r.returncode} {r.stderr}")
+            check(f"{status}: só a rota pede: fila intacta", queue_file(d).read_bytes() == before)
+
+
 def main():
     print("cepa-queue finish: rota de dispensa exige proposta gravada\n")
     for name, fn in sorted(globals().items()):
