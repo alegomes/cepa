@@ -171,7 +171,7 @@ target (`_shellscan`) or an inline interpreter (`python`/`perl`/`ruby`/`node`
 with `-c`/`-e`, or a heredoc) whose text names `.claude/waivers`. Reads stay
 allowed. The legitimate writers never put the literal path on the call:
 `waivers.write` (a proposal inside a run), `cepa queue answer` (the owner's
-terminal command) and `/board-flow:decide`. Limit: the look inside `bash -c '...'` stops at 3 nested levels, so a write wrapped deeper than that is not seen. Test: `tests/test_waiver_write_guard.py`.
+terminal command) and `/board-flow:decide`. A target that reaches the folder through a symlink is resolved and denied too (file tools and shell write targets). Limits: an inline interpreter that reaches the folder through a link is not seen (its check reads the literal path only); the look inside `bash -c '...'` stops at 3 nested levels, so a write wrapped deeper than that is not seen. The Bash scan runs on every command, so an internal error in it fails open (one stderr line, exit 0); a deny always exits 2. Test: `tests/test_waiver_write_guard.py`.
 
 ### no-worktree-in-run.py (PreToolUse, matcher `Bash`)
 

@@ -1,0 +1,28 @@
+id: validation-lead-recusa-id-com-barra
+verdict: OK
+reviewed_commit: 789e29a7..31442e28
+notes: |
+  Revisao do item inteiro (common/bin/cepa-queue e tests/test_common_drain_plan.py).
+  Id com separador, `..` ou veredito que resolve para fora do diretorio e
+  recusado em docs/validation/ e no legado .claude/validation/.
+  Recusar veredito que e link simbolico para fora: comportamento correto.
+  Os dois lados sao resolvidos (p.resolve() contra verdict_dir.resolve()),
+  entao docs/validation ou .claude/validation serem eles mesmos links para
+  outro lugar continua funcionando. Link de arquivo dentro do mesmo diretorio
+  tambem passa. Verifiquei: nenhum link simbolico versionado no repo
+  (git ls-files -s sem modo 120000) e nenhum codigo em common/bin ou
+  common/hooks cria esses diretorios como link. Nao achei setup legitimo
+  quebrado.
+  Frase de recusa: agora verdadeira para os tres casos (separador, `..`, link
+  simbolico). Aponta o diretorio esperado e a saida (id simples ou
+  blocked/pending).
+  Testes: os dois casos novos de link (ids x e y) cobrem exatamente as duas
+  clausulas is_relative_to, que nao tem separador nem `..` no id. Os seis
+  casos agora assertam "aponta o veredito do `validation-lead`", o que fecha
+  a nota da rodada anterior (assercao fraca).
+  Notas menores, nao bloqueiam: `..` como substring recusa ids como `v1..2`
+  (irrelevante na pratica); resolve() em link quebrado nao levanta excecao
+  (strict=False), e o caso cai no fluxo normal de veredito ausente.
+  Scope creep: nenhum; a refatoracao para verdict_dir/legacy_dir existe so
+  para a checagem.
+  Rodei tests/run-all.sh --quick test_common_drain_plan: tudo verde.

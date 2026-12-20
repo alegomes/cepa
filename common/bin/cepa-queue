@@ -4028,8 +4028,20 @@ def missing_validation(repo, ident):
         return None
     if topology not in TOPOLOGIES_WITH_VALIDATION:
         return None
-    p = sess_root / "docs" / "validation" / f"{ident}.yaml"
-    legacy = sess_root / ".claude" / "validation" / f"{ident}.yaml"
+    verdict_dir = sess_root / "docs" / "validation"
+    legacy_dir = sess_root / ".claude" / "validation"
+    p = verdict_dir / f"{ident}.yaml"
+    legacy = legacy_dir / f"{ident}.yaml"
+    # An id with a separator or `..` would point the verdict outside
+    # docs/validation/ (a READY-TO-SHIP in docs/evil.yaml for id `../evil`),
+    # in either the current or the legacy directory.
+    if ("/" in str(ident) or "\\" in str(ident) or ".." in str(ident)
+            or not p.resolve().is_relative_to(verdict_dir.resolve())
+            or not legacy.resolve().is_relative_to(legacy_dir.resolve())):
+        return (f"o id `{ident}` aponta o veredito do `validation-lead` para "
+                f"fora de {verdict_dir}/ (separador de caminho, `..` ou link "
+                "simbólico), e ele só vale em <id>.yaml dentro desse diretório. "
+                "Use um id simples, ou feche como `blocked`/`pending`.")
     if not p.exists() and legacy.exists():
         p = legacy
     try:

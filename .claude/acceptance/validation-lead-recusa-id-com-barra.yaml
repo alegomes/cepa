@@ -1,0 +1,31 @@
+key: validation-lead-recusa-id-com-barra
+status: complete
+diff: 789e29a7..5983dacb
+audited_head: 5983dacb
+note: >
+  Auditado em 5983dacb. O runner (tests/run-all.sh) so imprime a saida do arquivo
+  quando ele falha, entao nao ha contagem "N passed" por caso: o que se verifica e
+  que o arquivo rodou e saiu verde, e que o laco novo itera sobre uma tupla literal
+  de 4 ids (nao pode ser vazio). Nenhuma execucao em background, nenhum arquivo de
+  producao ou teste tocado pelo auditor.
+criteria:
+  - id: AC1
+    text: validation-lead gate refuses an item id with a slash or .., like the pair-reviewer gate
+    altitude: cli
+    surface: cepa-queue finish <fila> <id> --status done, em repo com .claude/topology build-hex (exit 2 + stderr nomeando validation-lead)
+    test: tests/test_common_drain_plan.py::test_finish_done_requires_the_validation_lead_verdict (laco novo sobre ../evil, ../evil2, a/b, a\b, cada um com READY-TO-SHIP no caminho que o id alcancaria em docs/ ou .claude/)
+    layer: subprocess (CLI real em repo git temporario)
+    evidence: verified
+    run: tests/run-all.sh --quick test_common_drain_plan -> "ok tests/test_common_drain_plan.py (21s)", "arquivos rodados: 25 de 25", "tudo verde" (contagem por caso nao exposta pelo runner; 4 iteracoes literais do laco, cada uma exige returncode 2, "validation-lead" no stderr e sem Traceback)
+    status: complete
+    gap: null
+  - id: AC2
+    text: ids legitimos continuam fechando done; blocked/pending continuam aceitos (nao regride)
+    altitude: cli
+    surface: cepa-queue finish <fila> <id> --status done|blocked
+    test: tests/test_common_drain_plan.py::test_finish_done_requires_the_validation_lead_verdict (casos pre-existentes "READY-TO-SHIP fecha done", "READY-WITH-CAVEATS fecha done", "blocked continua aceito")
+    layer: subprocess (CLI real)
+    evidence: verified
+    run: tests/run-all.sh --quick test_common_drain_plan -> "ok tests/test_common_drain_plan.py (21s)", "tudo verde"
+    status: complete
+    gap: null

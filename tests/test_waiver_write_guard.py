@@ -151,6 +151,42 @@ def test_fail_open(cwd):
     check("Bash sem comando passa", run_hook("Bash", {}, cwd).returncode == 0)
 
 
+# Runs the hook's main() with one internal function forced to raise (the shared
+# _shellscan.py stays untouched). argv: hook path, what to break.
+_BROKEN_SCAN = (
+    "import importlib.util, sys\n"
+    "spec = importlib.util.spec_from_file_location('wwg', sys.argv[1])\n"
+    "m = importlib.util.module_from_spec(spec)\n"
+    "spec.loader.exec_module(m)\n"
+    "def boom(*a, **k):\n"
+    "    raise RuntimeError('scan exploded')\n"
+    "if sys.argv[2] == 'scan':\n"
+    "    m.S.edited_paths = boom\n"
+    "else:\n"
+    "    m.inline_forges = boom\n"
+    "m.main()\n"
+)
+
+
+def test_scan_error_fails_open(cwd):
+    """An internal error in the Bash scan must not surface as a traceback with
+    exit 1 on an ordinary command: one stderr line, exit 0. A deny still exits 2."""
+    for broken in ("scan", "inline"):
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls -la"},
+                              "cwd": str(cwd)})
+        p = subprocess.run([sys.executable, "-c", _BROKEN_SCAN, str(HOOK), broken],
+                           input=payload, capture_output=True, text=True, timeout=60)
+        lines = [ln for ln in p.stderr.splitlines() if ln.strip()]
+        check(f"erro interno ({broken}) passa com exit 0", p.returncode == 0,
+              f"rc={p.returncode} {p.stderr[:200]}")
+        check(f"erro interno ({broken}) avisa em uma linha, sem traceback",
+              len(lines) == 1 and lines[0].startswith("[waiver-write-guard]")
+              and "allowing" in lines[0] and "Traceback" not in p.stderr,
+              p.stderr[:300])
+    check("escrita real em .claude/waivers/ segue negada no caminho normal",
+          bash_denied("echo x > .claude/waivers/x.yaml", cwd))
+
+
 def test_end_to_end(cwd):
     """The guard denies exactly the Write that would produce a file that
     `proof-verdict-guard` accepts as a valid waiver."""
@@ -163,7 +199,7 @@ def test_end_to_end(cwd):
     pvg = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pvg)
     wdir = Path(cwd) / ".claude" / "waivers"
-    wdir.mkdir(parents=True)
+    wdir.mkdir(parents=True, exist_ok=True)
     target = wdir / "forjada.yaml"
     check("sem o arquivo, o proof-verdict-guard não vê dispensa",
           not pvg.load_waivers([wdir]))
@@ -174,6 +210,48 @@ def test_end_to_end(cwd):
     target.write_text(FORGED)  # what the Write would have produced
     check("o mesmo conteúdo, se escrito, o proof-verdict-guard aceita (o buraco)",
           len(pvg.load_waivers([wdir])) == 1)
+
+
+def test_symlink_to_waivers(cwd):
+    """A folder link to the waivers folder (`atalho -> .claude/waivers`) must not
+    be a way around the guard: the target is judged by where it lands, not by
+    the words on the command line (which then have no "waivers" in them)."""
+    wdir = Path(cwd) / ".claude" / "waivers"
+    wdir.mkdir(parents=True, exist_ok=True)
+    other = Path(cwd) / "outra"
+    other.mkdir(exist_ok=True)
+    for name, dest in (("atalho", wdir), ("atalho2", wdir.parent),
+                       ("atalho_outro", other)):
+        link = Path(cwd) / name
+        if not link.is_symlink():
+            link.symlink_to(dest, target_is_directory=True)
+    for tool, key in (("Write", "file_path"), ("Edit", "file_path"),
+                      ("MultiEdit", "file_path"), ("NotebookEdit", "notebook_path")):
+        for fp in ("atalho/x.yaml", f"{cwd}/atalho/x.yaml",
+                   "atalho2/waivers/x.yaml", f"{cwd}/atalho2/waivers/x.yaml"):
+            check(f"{tool} em {fp.replace(str(cwd), '<cwd>')} (link) nega",
+                  run_hook(tool, {key: fp}, cwd).returncode == 2)
+    for cmd in ("echo x > atalho/x.yaml",
+                f"echo x > {cwd}/atalho/x.yaml",
+                "echo 'autor: a' >> atalho/x.yaml",
+                "echo x | tee atalho/x.yaml",
+                "cp /tmp/x.yaml atalho/x.yaml",
+                "touch atalho/x.yaml",
+                "cd atalho && echo x > x.yaml",
+                "bash -c 'echo x > atalho/x.yaml'",
+                "bash -c 'cd atalho && echo x > x.yaml'",
+                "echo x > atalho2/waivers/x.yaml",
+                "cd atalho2 && echo x > waivers/x.yaml"):
+        check(f"nega pelo link `{cmd[:60]!r}`", bash_denied(cmd, cwd))
+    check("Write por link para outra pasta passa",
+          run_hook("Write", {"file_path": "atalho_outro/x.yaml"}, cwd).returncode == 0)
+    for cmd in ("cat atalho/x.yaml",
+                "ls atalho",
+                "cp atalho/x.yaml /tmp/x.yaml",
+                "cat atalho/x.yaml > /tmp/copy.yaml",
+                "echo x > atalho_outro/x.yaml",
+                "cd atalho_outro && echo x > x.yaml"):
+        check(f"deixa passar pelo link `{cmd[:60]!r}`", not bash_denied(cmd, cwd))
 
 
 def test_registered():
@@ -195,7 +273,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         cwd = Path(tmp).resolve()
         for fn in (test_file_tools, test_bash_writes, test_bash_allowed,
-                   test_fail_open, test_end_to_end):
+                   test_fail_open, test_scan_error_fails_open, test_end_to_end,
+                   test_symlink_to_waivers):
             print(fn.__name__)
             fn(cwd)
     print("test_registered")

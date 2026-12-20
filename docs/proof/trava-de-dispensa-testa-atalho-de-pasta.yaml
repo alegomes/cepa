@@ -1,0 +1,42 @@
+schema_version: 2
+card: trava-de-dispensa-testa-atalho-de-pasta
+verdict: proven
+reviewed_at: 2026-12-19T20:40:00-03:00
+base_commit: 8d95d424
+head_commit: f4fb822c
+issue_type: Task
+scope:
+  base_commit_resolved: true
+  changed_classes:
+    - { class: "common/hooks/waiver-write-guard.py (main: fast path on the word 'waivers' removed; try/except fail-open around shell_write_hit and inline_forges; _hits realpath branch now exercised)", module: common, external_observable: true, substituted_by_double: null }
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+      results:
+        - "Python/shell repo, no PIT; proof by breaking the changed line in a throwaway detached worktree (/tmp/proof-wwg, removed), every run under cepa-isolate"
+    perturbation:
+      status: pass
+      results:
+        - "baseline @f4fb822c: cepa-isolate -- python3 tests/test_waiver_write_guard.py -> 117 ok, 0 falha(s); tests/run-all.sh --quick test_waiver_write_guard in the primary tree -> 'tudo verde'"
+        - "_hits: realpath branch -> return False: 27 falha(s) (RED), the link tests for file tools and Bash"
+        - "main: fast path 'if waivers not in command: exit 0' put back: 11 falha(s) (RED), the Bash-through-link denials"
+        - "main: fail-open exit 0 -> 1 in the except branch: 2 falha(s) (RED), 'erro interno (scan/inline) passa com exit 0'"
+        - "each perturbation restored with git checkout f4fb822c -- <file>, run one at a time (an earlier pair ran in parallel on the same tree; both were redone sequentially with the same counts)"
+        - "limit: the 'deny stays outside the try' claim is covered only by the normal-path deny check, not by a perturbation moving deny() inside the try"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; the three changed behaviors (realpath resolution, no fast path, fail-open) each turned the covering test RED when broken (see L3)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff opens no new input surface: it adds tests and a hook that only reads its own PreToolUse payload; no api-rest module is touched"
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "base 8d95d424 hook + head tests (git checkout 8d95d424 -- common/hooks/waiver-write-guard.py in the throwaway tree): cepa-isolate -- python3 tests/test_waiver_write_guard.py -> 11 falha(s) (RED): 2 in test_scan_error_fails_open, 9 in test_symlink_to_waivers (every Bash write through the link). File-tool link cases already passed at base (realpath existed in _hits), so they pin existing behavior. Head -> 0 falha(s)."
+routing_reason: "The new tests go RED when the hook is broken on each changed line and RED against the base hook, GREEN at head; no double stands in for the hook (the test runs it as a subprocess). Note: the file-tool link cases are green at base too (regression pins, not a new fix), and the inline-interpreter-through-link gap is a declared limit of the hook."
