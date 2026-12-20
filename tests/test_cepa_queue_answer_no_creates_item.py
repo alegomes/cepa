@@ -99,6 +99,14 @@ def test_asked_again_creates_once():
               first[-1] in out and "já foi criado" in out, out)
         check("segundo não: não repete a linha de item criado",
               "item novo criado pela resposta" not in out, out)
+        result = [l for l in out.splitlines() if l.strip().startswith("a1 continua")]
+        check("segundo não: a linha do --keep existe", len(result) == 1, out)
+        check("segundo não: a linha do --keep não diz que nada foi criado",
+              bool(result) and "e nada foi criado" not in result[0], result)
+        evidence = str(items_of(root)["a1"].get("evidence") or "")
+        check("segundo não: a evidência da origem nomeia o item já criado",
+              f'O item {first[-1]}, que este "não" criaria, já foi criado por um '
+              '"não" anterior.' in evidence, evidence)
         ok, err = valid(root)
         check("a fila continua válida", ok, err)
 
@@ -157,6 +165,54 @@ def test_creates_nothing():
                     routed("a1", status="done", no_item=DECL), "sim: pode")
 
 
+def test_created_id_is_origin_nao_then_numbered():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [routed("a1", status="blocked", no_item=DECL), item("a2")])
+        answer(root, "a1", "não", "--keep")
+        check("o id criado é <origem>-nao", ids(root)[-1] == "a1-nao", ids(root))
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [routed("a1", status="blocked", no_item=DECL)])
+        answer(root, "a1", "não", "--keep")
+        plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
+        d = yaml.safe_load(plan.read_text())
+        for i in d["items"]:
+            if i["id"] == "a1":
+                i["owner_summary"]["item_se_nao"] = {"titulo": "outra coisa",
+                                                      "precisa_do_dono": False}
+        plan.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False))
+        answer(root, "a1", "não", "--keep")
+        check("a segunda criação distinta é <origem>-nao-2",
+              ids(root) == ["a1", "a1-nao", "a1-nao-2"], ids(root))
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [routed("a1", status="blocked", no_item=DECL),
+                                item("a1-nao")])
+        answer(root, "a1", "não", "--keep")
+        check("com a1-nao já na fila, o novo é a1-nao-2",
+              ids(root) == ["a1", "a1-nao", "a1-nao-2"], ids(root))
+
+
+def test_unaccented_nao_creates():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [routed("a1", status="blocked", no_item=DECL), item("a2")])
+        rc, out = answer(root, "a1", "nao: deixa pra depois", "--keep")
+        check("nao sem acento: sai 0", rc == 0, out)
+        check("nao sem acento: cria o item", ids(root) == ["a1", "a2", "a1-nao"], ids(root))
+
+
+def test_word_boundary_naofoi_creates_nothing():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [routed("a1", status="blocked", no_item=DECL), item("a2")])
+        rc, out = answer(root, "a1", "naofoi isso", "--keep")
+        check("naofoi: answer sai 0", rc == 0, out)
+        check("naofoi: não cria item", ids(root) == ["a1", "a2"], ids(root))
+
+
+def test_drop_on_done_creates_nothing():
+    origin = creates_nothing("--drop em done", routed("a1", status="done", no_item=DECL),
+                             "não, encerra", "--drop")
+    check("--drop em done: segue done", origin["status"] == "done", origin)
+
+
 def test_owner_task_route():
     with tempfile.TemporaryDirectory() as tmp:
         decl = {"titulo": "decidir o limite de X", "precisa_do_dono": True}
@@ -177,6 +233,10 @@ def main():
     test_done_creates_with_and_without_keep()
     test_creates_nothing()
     test_owner_task_route()
+    test_created_id_is_origin_nao_then_numbered()
+    test_unaccented_nao_creates()
+    test_word_boundary_naofoi_creates_nothing()
+    test_drop_on_done_creates_nothing()
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
         return 1
