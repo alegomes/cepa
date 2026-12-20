@@ -1,0 +1,29 @@
+id: nao-cria-item-se-nao
+verdict: OK-WITH-NOTES
+reviewed_commit: 6491b2f1..c8dbfdfa
+notes: |
+  Arquivos: common/bin/cepa-queue, tests/test_cepa_queue_answer_no_creates_item.py, BACKLOG.md.
+  1. Faz o pedido: o "não" com --keep (caminho do `cepa run decide`) em qualquer
+     status, e sem --keep num item `done`, cria o item de `item_se_nao` com id
+     <origem>-nao. Não cria com --drop, com "nenhum", nem sem --keep em
+     blocked/pending (o próprio item volta à fila). O "sim" ficou igual (mesma
+     condição: sem --keep e só em `done`).
+  2. Uma vez só: o entry de owner_answers grava created/created_title e
+     earlier_no_item pula a segunda criação para o mesmo título; título
+     reescrito vira outro item (testado). Sem buraco de dedup encontrado.
+  3. cepa-run: CREATED_LINE (cepa-run:5776) casa "item novo criado pela resposta:
+     <id> — ", e a linha impressa mantém esse formato; no segundo "não" a linha
+     não é repetida (testado), então o decide não conta item duplicado.
+  4. Escopo: só answer_creates, earlier_no_item, answer_item_id (parâmetro kind),
+     cmd_answer e as linhas de saída. Nenhuma mudança fora do item. BACKLOG só
+     troca o status.
+  5. Testes: rodei `tests/run-all.sh --quick test_cepa_queue_answer_no_creates_item
+     test_cepa_plan_answer_creates_item test_cepa_until_decide_created_items`:
+     27 arquivos, tudo verde. O teste fixa criação, evidência, origem intacta,
+     segundo "não", título reescrito, done com/sem --keep, e os casos que não
+     criam. Não reproduzi o vermelho (sem checkout de ref); confio no relato.
+  Notas menores, não bloqueiam:
+  - A dedup é só por título declarado: se o item criado for apagado da fila, um
+    novo "não" não o recria. Coerente com "uma vez só".
+  - Interações com --from-chat, waivers e --wait-for não têm teste próprio; o
+    diff não toca esses ramos.
