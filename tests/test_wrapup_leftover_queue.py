@@ -146,7 +146,14 @@ rule("decision-word titles are refused", l2b, "A title that opens with a decisio
 rule("... and the way out", l2b, "`--answer` and `--question`")
 rule("10+ open items need blocks or --no-blocks", l2b, "10 or more open items")
 rule("... the md picks --no-blocks", l2b, "`--no-blocks`")
-rule("exit 4 is fine", l2b, "Exit 4 (the id is already queued) is fine")
+rule("ids: read the ids already queued, slug or next free id", l2b,
+     "read the ids already in the queue; take a short descriptive slug or the next free id")
+rule("add exit 4: compare, same work skips, different work retries", l2b,
+     "On `add` exit 4 (the id is already queued), compare with the queued item: same work "
+     "-> skip; different work -> retry with a free id.")
+rule("exit 4 of write means something else", l2b,
+     "`write` exit 4 means something else; a new queue never hits it")
+check("the old blanket 'exit 4 is fine: skip' is gone", "is fine: skip" not in l2b)
 rule("session text is never pasted into the shell", l2b,
      "never inside `$(...)`, backticks or a double-quoted string")
 rule("a failure is one L8 line and never stops the wrap-up", l2b,
@@ -161,6 +168,11 @@ print("text: discard path, summary, L8, plain-report")
 rule("discard path queues them before dropping the branch", discard,
      "1b. **Queue the leftover proposals** exactly as L2b")
 rule("they outlive the thrown-away branch", discard, "the proposals outlive the branch")
+rule("discard: an L2b failure forces the handoff with the proposals", discard,
+     "A failure is one line in the report and forces writing the handoff (step 2) with "
+     "the proposals in it, so nothing is lost.")
+rule("discard report carries the queue line of L8", discard,
+     "the `queue: <name> (new | existing): <id> <title>, ...` line of L8")
 rule("the purpose says both paths queue the leftovers", purpose,
      "Both paths also queue the proposals the session left over (L2b)")
 rule("L8: a queue line, information not a question", l8,
@@ -270,6 +282,18 @@ with tempfile.TemporaryDirectory() as tmp:
     p = cq(wt, "add", "sobra", "sobra-3", "--title", "Third proposal", "--why", "because",
            "--repo", ".")
     check("add of an id already queued exits 4", p.returncode == 4, f"{p.returncode} {p.stdout}")
+
+    p = cq(wt, "add", "sobra", "sobra-3", "--title", "Another, different work", "--why", "w",
+           "--repo", ".")
+    check("add of a colliding id with a different title exits 4",
+          p.returncode == 4, f"{p.returncode} {p.stdout}")
+    check("... and leaves the old item untouched",
+          "Third proposal" in q.read_text(encoding="utf-8")
+          and "Another, different work" not in q.read_text(encoding="utf-8"))
+    p = cq(wt, "add", "sobra", "sobra-3b", "--title", "Another, different work", "--why", "w",
+           "--repo", ".")
+    check("a free id then adds the new one", p.returncode == 0
+          and "Another, different work" in q.read_text(encoding="utf-8"), p.stdout + p.stderr)
 
     p = cq(wt, "add", "sobra", "sobra-4", "--title", "Decidir o formato", "--why", "w", "--repo", ".")
     check("add refuses a title that opens with a decision word", p.returncode == 2

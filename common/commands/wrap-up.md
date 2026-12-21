@@ -252,8 +252,8 @@ re-show the plan.
   that branch is `<base>`; otherwise this wrap-up does not push it. This worktree stays
   untouched and `<root>` stays clean for the check of L4. Name that branch in the L8 line
   when it is not `<base>`.
-- Ids: a free id per proposal (`<name>-1`, ...). A proposal that already is a card uses
-  its key as the id.
+- Ids: read the ids already in the queue; take a short descriptive slug or the next free
+  id, never `<name>-1` blindly. A proposal that already is a card uses its key as the id.
 - Never create, or offer to create, Jira cards for leftovers, even with `board-flow.yaml`
   present (fb-20261208-5). A card exists only when the owner asked for it in this session,
   through `/board-flow:capture`.
@@ -263,8 +263,10 @@ re-show the plan.
   (`add`), or `owner_answers` in the items file, or the closed question
   (`--human-pending`, `--question`, `--if-yes`, `--if-no`).
 - 10 or more open items in the new queue: `write` refuses without `--blocks <file>`; pass
-  `--no-blocks` (the owner did not ask for a division). Exit 4 (the id is already queued)
-  is fine: skip that proposal.
+  `--no-blocks` (the owner did not ask for a division).
+- On `add` exit 4 (the id is already queued), compare with the queued item: same work
+  -> skip; different work -> retry with a free id. `write` exit 4 means something else;
+  a new queue never hits it.
 - Session text goes into the items file or into one single-quoted argument, never inside
   `$(...)`, backticks or a double-quoted string.
 - A failure is one line in the L8 report and never stops the wrap-up; the proposals then
@@ -455,7 +457,8 @@ Mirror `/common:worktree-discard`:
    This was already in the plan; the confirmation covers it.
 1b. **Queue the leftover proposals** exactly as L2b (same plan line, same yes): the
    proposals outlive the branch, so they are queued before the worktree is thrown away.
-   A failure is one line in the report.
+   A failure is one line in the report and forces writing the handoff (step 2) with
+   the proposals in it, so nothing is lost.
 2. Optional handoff (default skip for a dead end; write it if the user asked or
    if there's a lesson worth keeping). 
 3. **Defer the removal the same way the land path does** — never delete your own
@@ -475,7 +478,8 @@ Mirror `/common:worktree-discard`:
 4. Report what *will* be removed on `exit`. Close with **"Safe to `exit`."**
    This report is the session's last, same as L8: `**For you:** nothing`, final list
    "Nothing pending. Próxima sessão começa por <o que o handoff diz>", and it
-   offers nothing (no `/common:metrics`, no closed question). The
+   offers nothing (no `/common:metrics`, no closed question). It carries
+   the `queue: <name> (new | existing): <id> <title>, ...` line of L8 when L2b queued something. The
    `report-style-lint.py` blocks a closed question after "Safe to `exit`"
    (category `pergunta-pos-wrap-up`).
 
