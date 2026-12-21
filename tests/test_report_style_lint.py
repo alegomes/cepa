@@ -1444,6 +1444,127 @@ for _i, _txt in enumerate([
     check(f"(R16-block{_i}) afirmação sobre run com estado → bloqueia: {_txt}",
           claimed(stop_in(DEAD, claim_report(_txt))))
 
+# Survivors of the proof (round 3): U5 the generic-plural exemption anchors at the noun
+# phrase, not at the start of the sentence; G9 only the plural `runs` is exempt;
+# N4/N8/N9 the state must sit within _STATE_REACH (80) characters after the noun.
+check("(U5) \"Hoje, os runs em andamento aparecem na tela.\" (plural genérico no meio da frase) → passa",
+      stop_in(DEAD, claim_report("Hoje, os runs em andamento aparecem na tela.")) == "")
+check("(G9) \"The run in progress ends today.\" (singular com artigo) → bloqueia",
+      claimed(stop_in(DEAD, claim_report("The run in progress ends today."))))
+
+# The regexes themselves, through the module (the subprocess cases above stay the
+# end-to-end cover); loaded once, called as a function.
+import importlib.util
+_spec = importlib.util.spec_from_file_location("report_style_lint_mod", HOOK)
+RSL = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(RSL)
+_REACH = RSL._STATE_REACH
+
+
+def _state_gap(n):
+    """\"O seu run\" + filler + \"rodando\" where `rodando` ENDS n characters after the noun."""
+    k = n - len(" ") - len(" rodando")
+    s = "O seu run " + "x" * k + " rodando."
+    noun_end = s.index("run") + len("run")
+    return s, s.index("rodando") + len("rodando") - noun_end
+
+
+_s80, _g80 = _state_gap(_REACH)
+_s81, _g81 = _state_gap(_REACH + 1)
+check("(N4/N8/N9) estado terminando a exatamente 80 caracteres do substantivo → bloqueia",
+      _REACH == 80 and _g80 == 80 and bool(RSL.run_claims(_s80)), repr((_g80, _s80)))
+check("(N4/N8/N9) estado terminando a 81 caracteres do substantivo → passa",
+      _g81 == 81 and RSL.run_claims(_s81) == [], repr((_g81, _s81)))
+check("(N8/N9 e2e) estado a 80 caracteres bloqueia, a 81 passa, no hook inteiro",
+      claimed(stop_in(DEAD, claim_report(_s80))) and stop_in(DEAD, claim_report(_s81)) == "")
+
+
+# The two `.{0,60}?` windows of CLAIM_PRESUPPOSED. The gap counts the characters
+# strictly between the end of the previous token and the start of the next one
+# (the single separating space included); `\b` and `_LEAD` add nothing, because the
+# lead starts at the determiner itself and the window ends right after the noun.
+def _presup(k1, k2, conn="quando"):
+    s = f"A fila segue {conn} " + "x" * k1 + (" " if k1 else "") + "seu run " \
+        + "y" * k2 + (" " if k2 else "") + "terminar."
+    g1 = s.index("seu run") - (s.index(conn) + len(conn))
+    g2 = s.index("terminar") - (s.index("run") + len("run"))
+    return s, g1, g2
+
+
+_a, _g1, _g2 = _presup(58, 0)       # first gap 1 + 58 + 1 = 60, second gap 1
+_b, _h1, _h2 = _presup(59, 0)       # first gap 61
+_c, _i1, _i2 = _presup(0, 58)       # first gap 1, second gap 1 + 58 + 1 = 60
+_d, _j1, _j2 = _presup(0, 59)       # second gap 61
+check("(P1) conector a exatamente 60 caracteres do sintagma → bloqueia",
+      _g1 == 60 and bool(RSL.run_claims(_a)), repr((_g1, _a)))
+check("(P1) conector a 61 caracteres do sintagma → passa",
+      _h1 == 61 and RSL.run_claims(_b) == [], repr((_h1, _b)))
+# `ate que` is the one alternative a shorter one (`ate`) almost covers: with `ate`
+# alone the ` que` eats 4 characters of the 60, so only the boundary tells them apart.
+_e, _k1, _ = _presup(58, 0, "ate que")
+check("(P1) \"ate que\" a exatamente 60 caracteres do sintagma → bloqueia",
+      _k1 == 60 and bool(RSL.run_claims(_e)), repr((_k1, _e)))
+check("(P2) verbo de término a exatamente 60 caracteres do substantivo → bloqueia",
+      _i2 == 60 and bool(RSL.run_claims(_c)), repr((_i2, _c)))
+check("(P2) verbo de término a 61 caracteres do substantivo → passa",
+      _j2 == 61 and RSL.run_claims(_d) == [], repr((_j2, _d)))
+
+# One sentence per vocabulary alternative, so dropping any one of them goes red.
+# (sentence, is it a claim?). `ja ha`, `ainda ha`, `ate que` and the `a` of _THERE
+# are covered by a shorter alternative that is always tried first/at the same start
+# (`ha`, `ate`, the `a` of _DET), so dropping them changes nothing: equivalent.
+VOCAB = []
+for _w in ("o", "a", "seu", "sua", "este", "esta", "esse", "essa", "aquele", "aquela",
+           "nosso", "nossa"):
+    VOCAB.append((f"det {_w}", f"{_w.capitalize()} run segue rodando.", True))
+for _w in ("os", "as", "seus", "suas"):
+    VOCAB.append((f"det {_w}", f"{_w.capitalize()} runs seguem rodando.", True))
+for _w in ("the", "your", "this", "that", "its", "my", "our"):
+    VOCAB.append((f"det {_w}", f"{_w.capitalize()} run is running.", True))
+for _w, _t in (("ha", "Ha um run rodando."), ("existe", "Existe um run rodando."),
+               ("existem", "Existem 2 runs rodando."), ("tem", "Tem um run rodando."),
+               ("temos", "Temos um run rodando."),
+               ("you have", "You have one run in progress."),
+               ("there is", "There is one run in progress."),
+               ("there's", "There's one run in progress."),
+               ("there are", "There are 2 runs in progress."),
+               ("there + um", "Ha um run rodando."), ("there + uma", "Ha uma run rodando."),
+               ("there + an", "There is an old run in progress."),
+               ("there + one", "There is one run in progress."),
+               ("there + digits", "Ha 3 runs rodando.")):
+    VOCAB.append((f"there {_w}", _t, True))
+for _w in ("pending", "decide", "show", "list", "ls", "status", "digest", "review",
+           "start", "stop", "resume", "abort", "kill", "log", "logs", "stats", "land",
+           "close", "prove"):
+    VOCAB.append((f"subcmd {_w}", f"O `cepa run {_w}` mostra o que esta em andamento.",
+                  False))
+for _w, _t in (("rodando", "O seu run segue rodando."),
+               ("em andamento", "O seu run segue em andamento."),
+               ("em curso", "O seu run segue em curso."),
+               ("em execucao", "O seu run segue em execucao."),
+               ("is running", "Your run is running."),
+               ("are running", "Your runs are running."),
+               ("still running", "Your run, still running, ends soon."),
+               ("currently running", "Your run, currently running, ends soon."),
+               ("already running", "Your run, already running, ends soon."),
+               ("in progress", "Your run is in progress.")):
+    VOCAB.append((f"state {_w}", _t, True))
+for _w in ("depois que", "depois de", "apos", "quando", "assim que", "ate", "after",
+           "once", "when", "until", "as soon as"):
+    VOCAB.append((f"connector {_w}", f"A fila segue {_w} seu run terminar.", True))
+for _w in ("terminar", "termine", "acabar", "acabe", "finalizar", "encerrar", "concluir",
+           "finishes", "ends", "completes"):
+    VOCAB.append((f"finish {_w}", f"A fila segue quando seu run {_w}.", True))
+for _w, _t in (("desatendida", "A rodada desatendida segue rodando."),
+               ("automatica", "A rodada automatica segue rodando."),
+               ("do cepa until", "A rodada do cepa until segue rodando."),
+               ("desatendidas", "As rodadas desatendidas seguem rodando."),
+               ("automaticas", "As rodadas automaticas seguem rodando.")):
+    VOCAB.append((f"rodadas {_w}", _t, True))
+_bad = [n for n, t, c in VOCAB if bool(RSL.run_claims(t)) != c]
+check(f"(V) {len(VOCAB)} frases de vocabulário, uma por alternativa, se comportam como esperado",
+      not _bad, repr(_bad))
+
 # Boundary of the 140-character cut: 140 is shown whole, 141 is cut to 137 + `...`.
 _BASE = "O seu run está rodando agora e "
 _S140 = _BASE + "x" * (140 - len(_BASE) - 1) + "."

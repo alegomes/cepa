@@ -149,7 +149,9 @@ run of ANOTHER repo is not seen, so the claim is blocked once and the anti-loop
 lock then lets the rewrite through; a definite-noun sentence that describes the
 behaviour of runs in general can still match when it carries a possessive or a
 run id; in the presupposing form plain `run` with a mere article ("até o run
-acabar") is not a claim, while `cepa until`/`cepa run` with an article is. A
+acabar") is not a claim, while `cepa until`/`cepa run` with an article is;
+"os runs em andamento ..." right after a mere article is read as a general
+description whatever follows. A
 past-tense or negation word anywhere exempts the whole sentence, and "espera o
 seu `cepa until` terminar" without a connector ("até", "depois que") is not caught.
 
