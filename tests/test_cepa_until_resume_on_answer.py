@@ -116,7 +116,7 @@ def test_yes_in_the_panel_resumes_the_same_run():
         check("a pergunta é feita uma vez só (o fim não repete)",
               times_asked(out) == 1, (times_asked(out), out.count(QUESTION)))
         check("o fecho repete a pergunta uma vez, ao lado da resposta",
-              times_recorded(out) == 1, out.count(QUESTION))
+              times_recorded(out) == 1, times_recorded(out))
         end = [e for e in events if e.get("evento") == "run_end"][0]
         check("o run termina pela fila vazia, sem nada adiado",
               end.get("motivo") in ("end-of-queue", "fim-da-fila"), end)
@@ -135,7 +135,7 @@ def test_no_does_not_resume_and_is_not_asked_again():
         check("a pergunta é feita uma vez só", times_asked(out) == 1,
               (times_asked(out), out.count(QUESTION)))
         check("o fecho repete a pergunta uma vez, ao lado da resposta",
-              times_recorded(out) == 1, out.count(QUESTION))
+              times_recorded(out) == 1, times_recorded(out))
 
 
 def test_switch_off_keeps_the_old_end():
