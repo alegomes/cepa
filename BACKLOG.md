@@ -6205,7 +6205,7 @@ Commit citado na evidência que nenhuma ref alcança (`git branch -a --contains`
 
 ## `cepa queue add` aceita id que já existe em outra fila, e os arquivos por id colidem
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `add` e `finish`; caminhos `docs/validation`, `docs/proof`, `.claude/acceptance`) · **Origem:** feedback `fb-20261206-1`, 2026-12-06
+**Status:** feito em 2026-12-21 (item `queue-add-recusa-id-de-outra-fila`; o `add` recusa id que já existe em outra fila, viva ou arquivada, nomeando a fila, e os ids que o `answer` inventa pulam os ocupados) · **Lar provável:** common (`common/bin/cepa-queue`, `add` e `finish`; caminhos `docs/validation`, `docs/proof`, `.claude/acceptance`) · **Origem:** feedback `fb-20261206-1`, 2026-12-06
 
 ### Problema
 

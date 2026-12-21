@@ -354,6 +354,7 @@ repo's `cepa` plan has several, with the evidence of each `done`). Before
 overwriting, the previous file is copied to `<arquivo>.bak` and the path comes
 out in the report.
 """
+import functools
 import json
 import os
 import re
@@ -5721,8 +5722,46 @@ def answer_promises(it, answer):
     return " ".join(parts) or None
 
 
+# docs/validation, docs/proof, docs/pair-review and .claude/acceptance files are
+# named by item id only, so two queues with the same id overwrite each other.
+# `add` and the ids `answer` creates avoid that; `write` does NOT refuse, because
+# `--from-spec` repeats `CS-1`, `CS-2`, ... across queues by construction.
+def ids_in_other_queues(root, target):
+    """{id: (queue name, archived)} of every live and archived queue but the file
+    `target`; a live queue wins. An unreadable one is named on stderr, not fatal."""
+    arch_dir = Path(root) / qp.NEW_DIR / ARCHIVE_DIR
+    files = [(n, f, False) for n, f in qp.queue_files(root)]
+    files += [(f.parent.name, f, True)
+              for f in sorted(arch_dir.glob(f"*/{qp.NEW_FILE}"))]
+    found = {}
+    for name, qfile, archived in files:
+        if Path(qfile) == Path(target):
+            continue
+        try:
+            plan, error = read_plan(qfile)
+        except ValueError as e:  # e.g. an impossible date in the YAML
+            plan, error = None, str(e)
+        if not error and isinstance(plan, dict):
+            if mode_of(plan) != MODE:
+                continue
+            items = plan.get("items") or []
+            if isinstance(items, list):
+                for it in items:
+                    if isinstance(it, dict):
+                        found.setdefault(str(it.get("id")), (name, archived))
+                continue
+        print(f"aviso: não consegui conferir os ids de {qfile} (ilegível ou fora "
+              "do formato de fila)", file=sys.stderr)
+    return found
+
+
+def queue_label(where):
+    name, archived = where
+    return f"'{name}'" + (" (arquivada)" if archived else "")
+
+
 def wait_for_target(name, ident, it, st, by_id, wait_for, wait_title, keep, drop,
-                    route_question):
+                    route_question, elsewhere):
     """`answer --wait-for`: (waited id, new item or None, refusal or None).
 
     The owner's "not yet" used to be a dead end: `--keep` left the item `blocked`,
@@ -5735,11 +5774,7 @@ def wait_for_target(name, ident, it, st, by_id, wait_for, wait_title, keep, drop
     title alone the new item is called `<id>-antes`."""
     wid = " ".join(str(wait_for or "").split())
     title = " ".join(str(wait_title or "").split())
-    if not wid and title:
-        wid, n = f"{ident}-antes", 2
-        while wid in by_id:
-            wid, n = f"{ident}-antes-{n}", n + 1
-    if not wid:
+    if not wid and not title:
         return None, None, ("`--wait-for` sem id e sem `--wait-for-title`: diga o "
                             "item da fila que este espera, ou o título do item novo")
     if keep or drop:
@@ -5764,6 +5799,15 @@ def wait_for_target(name, ident, it, st, by_id, wait_for, wait_title, keep, drop
     if not title:
         return None, None, (f"a fila {name} não tem item '{wid}'; para criá-lo, "
                             "junte `--wait-for-title \"<o que precisa ser feito>\"`")
+    if not wid:
+        wid, n = f"{ident}-antes", 2
+        while wid in by_id or wid in elsewhere():
+            wid, n = f"{ident}-antes-{n}", n + 1
+    elif wid in elsewhere():
+        return None, None, (f"'{wid}' já é id de item na fila "
+                            f"{queue_label(elsewhere()[wid])}: os arquivos por id "
+                            "de um sobrescreveriam os do outro; crie o item com "
+                            "outro id")
     today = datetime.now().strftime("%Y-%m-%d")
     reason = " ".join(str((it.get("owner_summary") or {}).get("impede")
                           or route_question or "").split())
@@ -5803,14 +5847,15 @@ def answer_without_work(it, st, route, answer, keep, drop):
     return str(decl or "").strip().lower() != _ownertext.NONE_VALUE
 
 
-def no_work_add_command(name, ident, route, by_id, answer=None):
+def no_work_add_command(name, ident, route, by_id, elsewhere, answer=None):
     """The `cepa-queue add` line the warning prints, ready to copy: the next free
     `<id>-sim`, the route text as title (the owner edits it if the work is other)
     and a `why` naming the answered item. A route often opens with "decidir se
     ...", and `add` refuses a title like that without the owner's answer, so the
     line then carries `--answer` with the answer just given (the decision WAS taken)."""
     title = " ".join(str(route or "").split()) or f"trabalho pedido pela resposta a {ident}"
-    argv = [name, answer_item_id(str(ident), by_id), "--title", title,
+    argv = [name, answer_item_id(str(ident), by_id, elsewhere=elsewhere()),
+            "--title", title,
             "--why", f"pedido pela resposta do dono a {ident}"]
     given = " ".join(str(answer or "").split())
     if given and title_asks_owner_decision(title):
@@ -5818,12 +5863,12 @@ def no_work_add_command(name, ident, route, by_id, answer=None):
     return "cepa-queue add " + " ".join(shlex.quote(x) for x in argv)
 
 
-def answer_item_id(ident, by_id, kind="sim"):
+def answer_item_id(ident, by_id, kind="sim", elsewhere=()):
     """`<origin>-sim` (or `-nao`), then `<origin>-sim-2`, ...: never an id the
-    queue has."""
+    queue has, nor one in `elsewhere` (`ids_in_other_queues`)."""
     base = f"{ident}-{kind}"
     new, n = base, 2
-    while new in by_id:
+    while new in by_id or new in elsewhere:
         new, n = f"{base}-{n}", n + 1
     return new
 
@@ -5981,11 +6026,13 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
             print(line, file=sys.stderr)
         return 2
     route_question = it.get("owner_question") or route
+    # Read only if an item is going to be created or its `add` line printed.
+    elsewhere = functools.cache(lambda: ids_in_other_queues(root, target))
     waited = new_waited = None
     if wait_for is not None or wait_title is not None:
         waited, new_waited, refusal = wait_for_target(
             name, ident, it, st, by_id, wait_for, wait_title, keep, drop,
-            route_question)
+            route_question, elsewhere)
         if refusal:
             print(f"{refusal}; nada foi gravado.", file=sys.stderr)
             return 2
@@ -6108,7 +6155,8 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
             parts.append(f"O item {already}, que este \"não\" criaria, já foi "
                          "criado por um \"não\" anterior.")
     if decl is not None:
-        new_id = answer_item_id(str(ident), by_id, "nao" if is_no else "sim")
+        new_id = answer_item_id(str(ident), by_id, "nao" if is_no else "sim",
+                                elsewhere())
         title = " ".join(str(decl["titulo"]).split())
         created = normalize({
             "id": new_id, "title": title,
@@ -6122,7 +6170,8 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         parts.append(f"A resposta criou o item {new_id} no fim da fila: {title}"
                      + (", esperando o dono." if decl.get("precisa_do_dono") else "."))
     # Decided before `owner_summary` is dropped below: the declaration lives there.
-    no_work_cmd = (no_work_add_command(name, ident, route, by_id, answer)
+    no_work_cmd = (no_work_add_command(name, ident, route, by_id, elsewhere,
+                                       answer)
                    if answer_without_work(it, st, route, answer, keep, drop)
                    else None)
     if no_work_cmd:
@@ -6328,6 +6377,15 @@ def cmd_add(root, name, ident, a):
         print(f"{name} já tem o item '{ident}' (status: {status_of(it)}) — "
               "nada foi gravado", file=sys.stderr)
         return 4
+    where = ids_in_other_queues(root, target).get(str(ident))
+    if where:
+        # exit 2, not 4: `cepa-feedback` reads 4 as "already in this queue" and
+        # for any other code shows the last stderr line, so it is one line.
+        print(f"'{ident}' já é id de item na fila {queue_label(where)}: os arquivos "
+              "por id (docs/validation, docs/proof, .claude/acceptance) de um "
+              "sobrescreveriam os do outro; use outro id, por exemplo "
+              f"'{name}-{ident}'. nada foi gravado", file=sys.stderr)
+        return 2
 
     items = list(plan.get("items") or [])
 
@@ -10073,7 +10131,8 @@ def main(argv=None):
                   ('cepa queue add wego WEGO-131 --title "Audit log" --blocked-by WEGO-130 --no-commit',
                    "blocked by another item, no commit")],
         exit_codes=[(0, "added"),
-                    (2, f"invalid usage, {not_git}, {no_queue}, --before or "
+                    (2, f"invalid usage, {not_git}, {no_queue}, an id another "
+                        "queue (live or archived) already has, --before or "
                         "--blocked-by naming an id not in the queue, --before without "
                         "--why, the result does not validate"),
                     (3, waves),

@@ -386,6 +386,12 @@ a NEW open item whose title opens with a decision word and that carries neither
 the answer nor the closed question. Items already on disk are not checked, so
 rewriting an existing queue never fails because of this.
 
+`cepa queue add` also refuses (exit 2, nothing written) an id that another queue
+of the repo, live or archived, already has: the files named by item id
+(`docs/validation`, `docs/proof`, `docs/pair-review`, `.claude/acceptance`) would
+overwrite each other. `write` does not refuse, since `--from-spec` repeats
+`CS-1`, `CS-2` across queues.
+
 ### 3. Show the queue before writing
 
 Always. Run with `--dry-run` and show the queue in three columns — position,
