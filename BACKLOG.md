@@ -6083,7 +6083,7 @@ O mesmo item recebeu as duas: primeiro a reserva fixa "Does this exist now?" (ti
 
 ## O cartão da pergunta do `cepa run decide` mostra o contexto por último
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, cartão da pergunta no `decide`) · **Origem:** feedback `fb-20261126-3`, 2026-11-26
+**Status:** resolvido em 2026-12-20 ("Context" é o primeiro rótulo do cartão, logo abaixo do id e do título e antes de "Stopped because", nas duas renderizações; o resto mantém a ordem; teste em `tests/test_cepa_decide_card_context_first.py`) · **Lar provável:** common (`common/bin/cepa-run`, cartão da pergunta no `decide`) · **Origem:** feedback `fb-20261126-3`, 2026-11-26
 
 ### Problema
 
