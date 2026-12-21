@@ -5255,12 +5255,41 @@ items:
     run vai fazer ao dono · alocado no bloco C: pergunta feita na escrita da fila
     chega com contexto e não sobra para o fim do run (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Second attempt. Reused the 3 commits of the side branch (1c69643b,
+    0bbca754, 9d15778c, fast-forward) and fixed the red build in cbf31756: the new
+    check in cepa-queue had the same name as owner_decision_refusal, which cmd_finish
+    uses, so finish --owner-decision stopped refusing bad questions (tests/test_cepa_owner_decision_point.py).
+    Renamed to undecided_title_refusal; new test forbids duplicate top-level names
+    in cepa-queue. That test file was not changed and is green. Gates at cbf31756:
+    pair-reviewer OK, completion-auditor COMPLETE, proof-reviewer PROVEN. Code is
+    on the run branch. Full build left to the supervisor. Limits: the check reads
+    only how the title opens; whether the agent really asks in step 2b of /common:queue
+    is covered only by a test of the command text.'
   sem_epic: true
   block: D
+  decisions:
+  - texto: A fila só olha o começo do título para reconhecer um pedido de decisão
+      do dono (decidir, decisão, escolher, definir se/qual e equivalentes em inglês);
+      título que cita decisão no meio passa
+    commit: 1c69643b6de35ac2551cc452377b760570f48f47
+  - texto: A recusa vale só para item novo e aberto; item que já está na fila continua
+      aceito na reescrita, para as filas de hoje não começarem a falhar
+    commit: 1c69643b6de35ac2551cc452377b760570f48f47
+  - texto: 'Pergunta fechada gravada na escrita da fila usa o mesmo formato da pergunta
+      aberta no fim de um item: o lote adia o item e o cepa run decide mostra a
+      pergunta'
+    commit: 1c69643b6de35ac2551cc452377b760570f48f47
+  - texto: O comando add que o answer imprime leva a resposta que o dono acabou
+      de dar quando o título é um pedido de decisão
+    commit: 1c69643b6de35ac2551cc452377b760570f48f47
+  - texto: A fila recusa só item novo cujo título começa pedindo uma decisão (decidir,
+      escolher, definir se...) sem a resposta do dono nem a pergunta fechada; itens
+      que já estavam na fila não são recusados
+    commit: 1c69643b6de35ac2551cc452377b760570f48f47
+  head_commit: f28048152717ccd7834f9799b9cfcc064d830fad
 - id: pbv-propoe-fila-para-muitas-entregas
   title: O `plan-build-validate` trata muitos comandos independentes como um item
     só
@@ -5269,12 +5298,37 @@ items:
     § O `plan-build-validate` trata muitos comandos independentes como um item só
     · alocado no bloco A: um comando travado segura os outros e a construção perde
     tempo (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits fe52c14f (split + passo 0), 0d5131d4 e b5580aed (testes), mais
+    o commit dos registros, na branch until/2026-12-21-0828. Segui a resposta do
+    dono no lancamento: propor fila a partir de 4 entregas independentes (SPLIT_THRESHOLD=4
+    em common/bin/cepa-queue). `cepa-queue split` conta as entregas independentes
+    (cadeia de dependencias conta como uma); o passo 0 dos tres plan-build-validate
+    (hex, team, solo) usa a contagem: run aberto pelo dono faz uma pergunta fechada,
+    run desatendido ou chamado por outro comando nunca pergunta e poe a proposta
+    no relatorio. Gates: pair-reviewer OK-WITH-NOTES, completion-auditor COMPLETE,
+    proof-reviewer PROVEN em b5580aed (terceira passada; as duas primeiras acharam
+    8 e 1 trechos sem teste, cobertos). Testes: tests/run-all.sh --quick com 44
+    de 44 arquivos verdes em fe52c14f; pbv_proposes verde em b5580aed. Fora: medicao
+    de custo e tempo do caso dos 16 comandos nas duas formas (o dono fixou o limite
+    direto); nenhum teste prova que o agente de fato lista as entregas, so o texto
+    do passo e o contador; board-flow:execute e plan-track-build-validate nao ganharam
+    o passo. Build completo e do supervisor.'
   sem_epic: true
   block: D
+  head_commit: de54443262ac769891dcbcf7c61604a5e997c0e8
+  decisions:
+  - texto: A partir de 4 entregas independentes o plan-build-validate propõe fila;
+      entregas em cadeia contam como uma só
+    commit: fe52c14fb9a61572db3bd7a5c0fa00661ac722be
+  - texto: 'Em run desatendido ou chamado por outro comando ele não pergunta: constrói
+      como um item e deixa a proposta no relatório'
+    commit: fe52c14fb9a61572db3bd7a5c0fa00661ac722be
+  - texto: A fila criada por essa proposta sai como lista única, sem divisão em
+      blocos
+    commit: fe52c14fb9a61572db3bd7a5c0fa00661ac722be
 - id: sobra-da-sessao-vira-fila
   title: O agente propõe cards no Jira para o que sobrou da sessão, e o dono quer
     uma fila do Cepa
@@ -5284,35 +5338,81 @@ items:
     dono quer uma fila do Cepa · sem bloco: é o fechamento da sessão interativa,
     e nenhum objetivo dos blocos A-F trata dele (ainda não priorizado: entrou no
     fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 44d67d1d (mudança), 51d6a840 (correções da revisão), 7ab822c0
+    (testes) na branch until/2026-12-21-0828, mais os registros. pair-reviewer OK,
+    completion-auditor COMPLETE, proof-reviewer PROVEN em 7ab822c0 (a primeira prova
+    deu UNPROVEN com 34 trechos sem teste; todos agora ficam vermelhos quando quebrados).
+    Teste: tests/test_wrapup_leftover_queue.py. Limite: o teste fixa o texto do
+    comando e o cepa-queue real, não um agente executando o wrap-up. Fora do escopo
+    e não tocado: off-mode-capture segue registrando desvio de sessão com modo ativo
+    como card quando há board-flow.yaml. Suíte completa é do supervisor.'
   sem_epic: true
   block: D
+  head_commit: 93eee51b87a14c27dde16535106c297ae2b23bcf
+  decisions:
+  - texto: 'No fim da sessão, o que foi proposto e não construído entra numa fila
+      só do Cepa: a fila aberta que combina ou uma nova criada na hora, mostrada
+      no plano e coberta pelo mesmo sim. Card no Jira só se o dono pedir. Vale também
+      fora de worktree e ao descartar a sessão.'
+    commit: 51d6a84055faad5c5572091bb3eb1826c0457e9e
 - id: notificacao-nao-reabre-sessao
   title: Depois do `wrap-up`, o relatório seguinte reabre uma frente nova
   why: 'frente nova depois do wrap-up, incômodo sem perda · ordem revista pelo agente
     em 2026-12-16, a pedido do dono · origem: Episódio fb-20261122-1 (2026-11-22)
     prova que report-style-lint-reabre-apos-pedido-novo (done) não cobriu o caso;
     BACKLOG.md § Depois do `wrap-up`, o relatório seguinte reabre uma frente nova'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commit 367d4e9f na branch until/2026-12-21-0828: session_closed (common/hooks/report-style-lint.py)
+    decide a reabertura com _is_owner_prompt; linha task-notification, system-reminder
+    ou mensagem de outra sessao depois de Safe to exit nao reabre mais. Testes (u),
+    (u2), (u3) vermelhos antes e verdes depois, (u4) controle. pair-reviewer OK;
+    completion-auditor COMPLETE; proof-reviewer PROVEN (7 perturbacoes, todas vermelhas).
+    Medido em transcripts reais de 30 dias: 846 linhas task-notification, nenhuma
+    com texto do dono junto. Build completo fica com o supervisor. Fora: nada.'
   sem_epic: true
   block: D
+  head_commit: 8e1f0fec230e8e7ed4cba31782a2647af96f301a
+  decisions:
+  - texto: Depois do wrap-up, lembretes do sistema e mensagens de outra sessão também
+      deixam de reabrir a sessão, não só as notificações de tarefa
+    commit: 367d4e9f1e225024c72cfcb889e1ba7b14d4f64f
 - id: relatorio-confere-run-rodando
   title: Relatório do agente diz que há run rodando sem conferir
   why: 'afirmação não conferida, um registro · ordem revista pelo agente em 2026-12-16,
     a pedido do dono · origem: Origem: feedback fb-20261124-2 (2026-11-24); BACKLOG.md
     § Relatório do agente diz que há run rodando sem conferir'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits d39bafbd, 7eb6348f, 5bd29a80, cce7c1c7, 6bbd325b e os registros
+    no commit seguinte. O hook report-style-lint ganhou a categoria run-citada-sem-registro.
+    Gates em 6bbd325b: proof-reviewer PROVEN (docs/proof, rodada 5; vermelho com
+    o hook da base, 273 perturbacoes proprias vermelhas), completion-auditor COMPLETE
+    (AC1 a AC3), pair-reviewer OK-WITH-NOTES. Quick check com test_report_style_lint
+    e test_state_deposits verde antes do commit. Suite completa nao rodada: e do
+    supervisor. A tentativa 1 parou no teto de 3 h; as sobras dela, no stash 25259156,
+    foram aplicadas e commitadas, e o stash ficou onde estava. Limites aceitos:
+    run de outro repositorio nao e visto (barra uma vez, a reescrita passa); ''four
+    run'' e ''enemy run'' na forma ''until ... finishes'' contam como afirmacao;
+    ''os runs em andamento estao rodando agora'' passa; 6bbd325b mudou o resultado
+    so de frases sem sentido como ''after <50 a 58 caracteres> there is a cepa until
+    finishes''.'
   sem_epic: true
   block: D
+  head_commit: 4c625bd743a41bd060639272f10fa0f60407fc31
+  decisions:
+  - texto: Quando o relatório diz que há um run em andamento e nenhum run deste
+      repositório está vivo, a frase é barrada uma vez; run de outro repositório
+      não é visto, e a reescrita passa.
+    commit: d39bafbda43820e9895dbc0f89fc32b7220eff35
+  - texto: A palavra run sozinha só é conferida em repositório que já teve algum
+      run do Cepa; cepa until e cepa run são conferidos sempre.
+    commit: d39bafbda43820e9895dbc0f89fc32b7220eff35
 - id: resolve-pendencia-preserva-evidencia
   title: '`cepa queue finish --resolve-open-point` reescreve a evidência de um item
     done'
