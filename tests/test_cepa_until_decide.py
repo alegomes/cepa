@@ -755,20 +755,20 @@ def test_decide_shows_context_instruction_and_warns_question_outside_the_rules()
     block_s5 = plain_text.split("━━ [1/2] S5")[1].split("━━ [2/2] S6")[0]
     check("cada item abre com separador e id em linha própria",
           "━━ [1/2] S5\n" in plain_text and "━━ [2/2] S6\n" in plain_text, plain_text)
-    check("o bloco tem Parou porque / Tarefa / Contexto / Pergunta / "
+    check("o bloco tem Contexto / Parou porque / Tarefa / Pergunta / "
           "Se sim / Recomendo, nesta ordem",
           [block_s5.find(r) for r in (
+              "Context: O código está pronto numa branch lateral",
               "Stopped because: a task only you can do was left",
               "Left for you: rodar os 20 lotes",
-              "Context: O código está pronto numa branch lateral",
               "Question: Deixo a rodada dos 20 lotes",
               "If yes, the next run receives: retomar de until/",
               "Recommend yes: a rodada só é possível")]
           == sorted(i for i in (block_s5.find(r) for r in (
-              "Stopped because:", "Left for you", "Context:",
+              "Context:", "Stopped because:", "Left for you",
               "Question:", "If yes,", "Recommend yes")))
           and all(r in block_s5 for r in (
-              "Stopped because:", "Left for you", "Context:",
+              "Context:", "Stopped because:", "Left for you",
               "Question:", "If yes,", "Recommend yes")), block_s5)
     check("linha em branco antes da pergunta e antes da legenda do menu",
           "\n\n       Question:" in block_s5

@@ -6587,8 +6587,13 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
         if id(ad) not in counted:
             progress["asked"] = progress.get("asked", 0) + 1
         # The human section first, in the order a person reads a story:
-        # what stopped, what was asked, what is already done. The agent
-        # section (the evidence, with its codes) only on `[e]`.
+        # what the item is about (context), what stopped, what was asked,
+        # what is already done. Context comes first because the owner read
+        # why it stopped and the question before knowing what the item was
+        # about (feedback fb-20261126-3, 2026-11-26). The agent section (the
+        # evidence, with its codes) only on `[e]`.
+        if context:
+            screen.label("Context", context)
         screen.label("Stopped because", summary.get("impede")
                      or f"{OWNER_REASON[reason_alias(ad['reason'])]}.")
         if summary.get("pedido"):
@@ -6605,8 +6610,6 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                 # item, which is never rewritten). "Task" assumed it was a task of
                 # the owner; "Left for you" claims only what is known.
                 screen.label("Left for you", route)
-        if context:
-            screen.label("Context", context)
         # A single question, and `sim` always means the same thing: the item
         # goes back to the queue. The old menu ([r]/[f]/[m]) had no "sim",
         # even though the question ended in "Recomendo sim" (feedback of
