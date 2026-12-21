@@ -5207,6 +5207,17 @@ items:
       a primeira linha, logo abaixo do título e antes do motivo da parada; o resto
       do cartão mantém a ordem
     commit: f6f4833381b43ba56e020110d07f342092b22a5f
+- id: decisao-aberta-vira-pergunta
+  title: An owner decision left open on an item becomes a question before the item
+    returns to the queue
+  why: 'part 3 of dependencia-nao-vira-pergunta, left out in run cepa/2026-12-20-1019;
+    BACKLOG.md line 6344 (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: C
 - id: fila-antecipa-perguntas
   title: A escrita da fila não antecipa as perguntas que o run vai fazer ao dono
   why: 'decisão tomada na escrita da fila não trava o run depois · ordem revista
