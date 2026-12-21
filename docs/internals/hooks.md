@@ -924,6 +924,10 @@ something pending while the final list is "Nothing pending." or has no numbered
 item (`pra-voce-sem-lista`), and a "Você ..." list item that carries no command,
 file path or "Done when" line (`tarefa-sem-passo`), after the owner's
 "O que, afinal, que eu tenho que fazer?" feedback of 2026-10-14.
+Since 2026-12-21 it also blocks, in a turn that changed something, a sentence
+that says a run is in progress now ("o seu `cepa until` ...", "há um run
+rodando") when no run record of the repo is alive by the single liveness rule
+of `_state.runs` (`run-citada-sem-registro`, feedback `fb-20261124-2`).
 
 ### proof-verdict-guard.py (PreToolUse, matcher `Edit\|Write\|MultiEdit\|NotebookEdit`)
 

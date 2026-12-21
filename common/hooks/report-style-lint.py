@@ -128,6 +128,29 @@ the rewrite"), provided nothing else that is not the owner arrived in between.
 Applies in the list-only turn too (no edit, no commit), not when the session is
 closed.
 
+Run cited as in progress with no live record (2026-12-21, feedback
+fb-20261124-2). On 2026-11-24 the closing report of a `/common:spec` turn said
+the build queue waited "until your `cepa until --all` finishes" and no run
+existed; the owner answered "Não tem cepa until rodando". Nothing checked the
+claim. New category `run-citada-sem-registro`, measured when the turn changed
+something (same scope as `measure`, also when the session is closed): a
+sentence that says a run is going on NOW -- a run noun (`cepa until`, `cepa
+run`, or plain `run` after an article, a possessive or "há/tem/there is a") with
+a state (rodando, em andamento, still running, in progress), or the
+presupposing form "depois que o seu `cepa until` terminar" -- must be backed by
+a record `_state.runs` calls `vivo` (the one liveness rule; dead, unknown and
+`esperando-dono` do not back it). A sentence that names a run id needs THAT run
+live; otherwise any live run of the repo does. Not a claim: negated,
+conditional, past, generic (indefinite or bare noun), a record described as
+dead, text in fences, blockquotes or quotation marks, and CI runs. Plain "run"
+only counts in a repo that has at least one run record. `_state` is imported
+only once a claim was found and any error means no deviation. Known limit: a
+run of ANOTHER repo is not seen, so the claim is blocked once and the anti-loop
+lock then lets the rewrite through; a definite-noun sentence that describes the
+behaviour of runs in general can still match when it carries a possessive or a
+run id; in the presupposing form plain `run` with a mere article ("até o run
+acabar") is not a claim, while `cepa until`/`cepa run` with an article is.
+
 Output: always exit 0. The block travels in the stdout JSON, not in the exit
 code -- the hook never takes the turn down over its own error.
 """
@@ -911,6 +934,116 @@ def replaced_list_deviation(rows, report: str):
             "valem, para o dono responder uma numeração só")
 
 
+# ── run cited as in progress (2026-12-21, fb-20261124-2) ───────────────────────
+RUN_ID = re.compile(r"\b\d{4}-\d{2}-\d{2}-\d{4}\b")
+_FENCE = re.compile(r"^[ \t]*```.*?(?:^[ \t]*```|\Z)", re.S | re.M)
+_QUOTE_LINE = re.compile(r"^[ \t]*>.*$", re.M)
+_QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u00ab[^\u00bb\n]*\u00bb')
+_DET = (r"(?:o|a|os|as|seu|sua|seus|suas|este|esta|esse|essa|aquele|aquela|nosso|"
+        r"nossa|the|your|this|that|its|my|our)")
+_OWNED = re.compile(r"(?:seu|sua|seus|suas|este|esta|esse|essa|aquele|aquela|nosso|"
+                    r"nossa|your|this|that|my|our)\s")
+_THERE = (r"(?:ha|ja ha|ainda ha|existe|existem|tem|temos|you have|there is|"
+          r"there's|there are)\s+(?:um|uma|a|an|one|\d+)")
+_SUBCMD = (r"(?!\s+(?:pending|decide|show|list|ls|status|digest|review|start|stop|"
+           r"resume|abort|kill|log|logs|stats|land|close|prove)\b)")
+_NOUN = (r"(?:cepa[ -](?:until|run)\b" + _SUBCMD +
+         r"|rodadas?\s+(?:desatendidas?|automaticas?|do\s+cepa[ -]until)\b"
+         r"|runs?\b(?![\'\u2019]))")
+_LEAD = r"(?:" + _DET + r"|" + _THERE + r")\s+(?:[\w-]+\s+)?`?"
+CLAIM_NOUN = re.compile(r"\b" + _LEAD + r"(" + _NOUN + r")")
+# A state word counts only right after the noun, and not as a quoted value
+# (`rodando` in backticks is a field of a record, not a claim).
+CLAIM_STATE = re.compile(
+    r"(?<!`)\b(?:rodando|em andamento|em curso|em execucao|(?:is|are|still|currently|already)"
+    r"\s+running|in progress)\b(?!`)")
+_STATE_REACH = 80
+CLAIM_PRESUPPOSED = re.compile(
+    r"\b(?:depois que|depois de|apos|quando|assim que|ate que|ate|after|once|"
+    r"when|until|as soon as)\b.{0,60}?\b" + _LEAD + _NOUN +
+    r".{0,60}?\b(?:terminar|termine|acabar|acabe|finalizar|encerrar|concluir|"
+    r"finishes|ends|completes)\b")
+_NOT_CLAIM = re.compile(
+    r"\b(?:nao|nenhum|nenhuma|nunca|sem|not|never|none|nobody)\b|n't"
+    r"|\bno\s+(?:live\s+|active\s+|cepa\s+)?(?:runs?|until)\b"      # negated
+    r"|\bse\s+(?:houver|existir|tiver|estiver|algum|alguma|um|uma|o|a|os|as|"
+    r"voce|ele|ela|ja|ha|quiser|precisar)\b"                              # conditional
+    r"|\b(?:caso|if|unless|whether|houver|existir|estiver|estejam|tiver|"
+    r"sempre que|whenever|every time|cada vez que)\b"
+    r"|\b(?:estava|estavam|esteve|estiveram|was|were|had|rodou|rodaram|terminou|"
+    r"terminaram|acabou|finished|ended|completed|concluiu)\b"             # past
+    r"|\b(?:morreu|morto|morta|mortos|dead|died|orfao|stale|marcad[oa]s?|marked)\b"  # record of a dead run
+    r"|\b(?:que|that|which|where|onde)\s+(?:tem|ha|existe|has|have)\b"  # generic relative clause
+    r"|\b(?:ci|github|actions|pipeline|workflow|workflows)\b")           # a CI run
+
+
+def run_claims(report: str) -> list:
+    """Sentences that say a run is in progress NOW: [(sentence, explicit)].
+
+    `explicit` is True when the noun is `cepa until` / `cepa run` / a qualified
+    "rodada"; plain `run` is False (it only counts in a repo with run records).
+    Inline code is kept on purpose: `cepa until --all` is the noun itself."""
+    text = _QUOTE_LINE.sub(" ", _FENCE.sub(" ", report))
+    text = _QUOTED.sub(" ", text)
+    found = []
+    for line in text.splitlines():
+        for sentence in re.split(r"(?<=[.!?\u2026])\s+", line.strip()):
+            plain = _plain(sentence)
+            if not plain.strip() or _NOT_CLAIM.search(plain):
+                continue
+            nouns = [m for m in CLAIM_NOUN.finditer(plain)
+                     if CLAIM_STATE.search(plain, m.end(), m.end() + _STATE_REACH)]
+            if not nouns and CLAIM_PRESUPPOSED.search(plain):
+                # "quando o run terminar" with a mere article is usually how a
+                # behaviour is described: plain `run` needs a possessive, a
+                # demonstrative or a run id; `cepa until`/`cepa run`/rodada do not.
+                nouns = [m for m in CLAIM_NOUN.finditer(plain)
+                         if not m.group(1).startswith("run")
+                         or _OWNED.search(m.group(0)) or RUN_ID.search(plain)]
+            if nouns:
+                explicit = any(not m.group(1).startswith("run") for m in nouns)
+                found.append((sentence.strip(), explicit))
+    return found
+
+
+def run_claim_deviation(report: str, cwd: str):
+    """(category, message) when the report claims a run in progress and no live
+    run record backs it; else None. Never raises."""
+    try:
+        claims = run_claims(report)
+        if not claims:
+            return None
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import _state
+        root = _state.main_root(cwd)
+        if not root or not (Path(root) / ".git").exists():
+            return None
+        records = _state.runs(root)
+        live = [r for r in records if r["liveness"][0] == "vivo"]
+        for sentence, explicit in claims:
+            if not explicit and not records:
+                continue
+            ids = RUN_ID.findall(sentence)
+            if ids:
+                backed = any(
+                    i in (r["estado"].get("run"), r["path"].name.split(".")[0])
+                    for r in live for i in ids)
+            else:
+                backed = bool(live)
+            if not backed:
+                shown = sentence if len(sentence) <= 140 else sentence[:137] + "..."
+                return ("run-citada-sem-registro",
+                        f"o relatório diz que há um run em andamento "
+                        f"(\"{shown}\"), mas nenhum registro de run deste "
+                        f"repositório está vivo (conferi "
+                        f".claude/queues/*/until/*.estado.json do clone "
+                        f"principal) — tire ou corrija a frase; se o run é de "
+                        f"outro repositório, diga qual")
+    except Exception:
+        return None
+    return None
+
+
 # ── pending item between turns ──────────────────────────────────────────────────
 def pending_path(session_id: str) -> Path:
     slug = re.sub(r"[^A-Za-z0-9_-]", "_", session_id or "sem-sessao")
@@ -955,12 +1088,16 @@ def on_stop(payload):
         d = replaced_list_deviation(rows, report)
         if d:
             deviations.append(d)
+    cwd = payload.get("cwd") or os.getcwd()
+    if changed:
+        d = run_claim_deviation(report, cwd)
+        if d:
+            deviations.append(d)
     if not changed and not closed and not listed and not deviations:
         # A list without a recommendation was never measured before this
         # rule: no telemetry event for it either, or the count of measured
         # reports in /common:metrics would grow.
         return None
-    cwd = payload.get("cwd") or os.getcwd()
 
     # Anti-loop lock: this stop is already the consequence of a block by this hook.
     # Blocking again would trap the session in an endless rewrite-block pair.

@@ -5794,7 +5794,7 @@ Mesma família: item fechado sem a checagem que o fluxo exige, aqui a revisão. 
 
 ## Relatório do agente diz que há run rodando sem conferir
 
-**Status:** pendente · **Lar provável:** common (relatório do `/common:spec`) · **Origem:** feedback `fb-20261124-2`, 2026-11-24
+**Status:** feito em 2026-12-21 (item `relatorio-confere-run-rodando` da fila `cepa`): o `report-style-lint.py` ganhou a categoria `run-citada-sem-registro`; num turno que alterou algo, a frase que diz que há run em andamento agora (`cepa until`, `cepa run` ou "run" depois de artigo, "há um", "tem um"; ou "depois que o seu `cepa until` terminar") só passa se a regra única de vida de `_state.runs` achar um run `vivo` (com id na frase, aquele run; sem id, qualquer run vivo do repo); negação, condicional, passado, CI e texto em bloco de código ou citação ficam de fora, e "run" solto só conta em repo que tem registro de run (na forma "quando/até o run terminar", "run" solto exige possessivo, demonstrativo ou id de run). Limite aceito: run de OUTRO repo não é visto, então a frase é barrada uma vez e a reescrita passa pela trava anti-laço. Testes (R0 a R13): `tests/test_report_style_lint.py` · **Lar provável:** common (relatório do `/common:spec`) · **Origem:** feedback `fb-20261124-2`, 2026-11-24
 
 ### Problema
 
@@ -5808,7 +5808,7 @@ O relatório do `/common:spec` afirmou que havia uma run em andamento e o dono c
 
 ### Esboço
 
-Antes de citar uma run em andamento, o relatório consulta `cepa run pending` ou o estado da run. Teste que falta: relatório com run citada sem estado `running` é barrado.
+Antes de citar uma run em andamento, o relatório consulta o estado da run (`.claude/queues/*/until/*.estado.json` do clone principal; nenhum comando lista runs vivas). Teste que falta: relatório com run citada sem estado `running` é barrado.
 
 ## `cepa run decide <fila>/<run>` não pergunta as tarefas de itens entregues que o relatório da run conta como "for you"
 

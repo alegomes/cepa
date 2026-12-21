@@ -1248,6 +1248,165 @@ check("(X3) primeira lista seguida de chamada de ferramenta → não pede a linh
 check("(X3b) lista sem resposta, lista, chamada de ferramenta → bloqueia",
       has_subst(subst(text(GOOD), NOTIF, text(GOOD), TOOL_ONLY, session="s-sub-x3b")))
 
+# ── a run cited as in progress with no live record (fb-20261124-2) ────────────
+# 2026-11-24: the report of a /common:spec turn said the queue waited for "o seu
+# `cepa until --all`" to finish, and no run existed. The hook now compares the
+# claim with the run records (`_state.runs`, the one liveness rule).
+import socket
+from datetime import datetime, timedelta, timezone
+
+REAL_LINE = ("A fila de construção fica para depois que o seu `cepa until --all` "
+             "terminar. O comando será `/common:queue proximo-passo-sem-fila "
+             "--from-spec`.")
+
+
+def claim_report(line):
+    """GOOD (no other deviation) with `line` as the first sentence of the technical detail."""
+    return GOOD.replace("### Detalhe técnico\n", "### Detalhe técnico\n" + line + " ", 1)
+
+
+def run_repo(*records):
+    """A temp git repo with one real `<run>.estado.json` per record dict."""
+    repo = Path(tempfile.mkdtemp(prefix="repo-", dir=TMP))
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+    d = repo / ".claude" / "queues" / "q" / "until"
+    d.mkdir(parents=True)
+    for r in records:
+        est = {"run": r["run"], "estado": r.get("estado", "rodando"),
+               "host": r.get("host", socket.gethostname()),
+               "pid": r.get("pid", os.getpid()),
+               "heartbeat": (datetime.now(timezone.utc)
+                             - timedelta(seconds=r.get("age", 5))).isoformat()}
+        if r.get("no_heartbeat"):
+            del est["heartbeat"]
+        (d / f"{r['run']}.estado.json").write_text(json.dumps(est), encoding="utf-8")
+    return repo
+
+
+def stop_in(repo, report, changed=True, active=False, session="s-run", tpath=None):
+    payload = json.dumps({"hook_event_name": "Stop", "session_id": session,
+                          "transcript_path": tpath or turn(report, changed=changed),
+                          "cwd": str(repo), "stop_hook_active": active})
+    env = dict(os.environ, CEPA_REPORT_STYLE_DIR=str(STATE),
+               CEPA_TELEMETRY_DIR=str(TELEM))
+    r = subprocess.run([sys.executable, str(HOOK)], input=payload,
+                       capture_output=True, text=True, env=env)
+    return block_reason(r.stdout)
+
+
+def claimed(reason):
+    return "nenhum registro de run deste repositório está vivo" in reason
+
+
+NO_RECORD = run_repo()
+LIVE = run_repo({"run": "2026-12-01-0900"})
+check("(R0) relatório sem citar run, repo sem registro → não bloqueia",
+      stop_in(NO_RECORD, GOOD) == "")
+reason_r1 = stop_in(NO_RECORD, claim_report(REAL_LINE))
+check("(R1) a frase real de 2026-11-24, sem registro de run → bloqueia",
+      claimed(reason_r1) and "depois que o seu" in reason_r1, repr(reason_r1[:400]))
+check("(R2) a mesma frase com run vivo (pid do teste, heartbeat fresco) → passa",
+      stop_in(LIVE, claim_report(REAL_LINE)) == "")
+check("(R3) pid morto → bloqueia",
+      claimed(stop_in(run_repo({"run": "2026-12-01-0900", "pid": 99999999}),
+                      claim_report(REAL_LINE))))
+check("(R4) heartbeat velho → bloqueia",
+      claimed(stop_in(run_repo({"run": "2026-12-01-0900", "age": 7200}),
+                      claim_report(REAL_LINE))))
+check("(R5) esperando-dono não sustenta a frase → bloqueia",
+      claimed(stop_in(run_repo({"run": "2026-12-01-0900", "estado": "esperando-dono"}),
+                      claim_report(REAL_LINE))))
+two = run_repo({"run": "2026-12-01-0900"}, {"run": "2026-12-02-1000", "pid": 99999999})
+check("(R6) a frase cita a run 2026-12-02-1000 (morta) e outra está viva → bloqueia",
+      claimed(stop_in(two, claim_report(
+          "A run 2026-12-02-1000 está rodando e termina logo."))))
+check("(R6b) a frase cita a run 2026-12-01-0900 (viva) → passa",
+      stop_in(two, claim_report("A run 2026-12-01-0900 está rodando e termina logo.")) == "")
+check("(R7) \"há um run rodando\" sem registro vivo → bloqueia",
+      claimed(stop_in(run_repo({"run": "2026-12-02-1000", "pid": 99999999}),
+                      claim_report("Há um run rodando neste repositório agora."))))
+check("(R8) forma em inglês sem registro vivo → bloqueia",
+      claimed(stop_in(NO_RECORD, claim_report(
+          "Your `cepa until` is still running, so the queue waits."))))
+check("(R8b) \"there is a run in progress\" com registro vivo → passa",
+      stop_in(LIVE, claim_report("There is a run in progress for this repo.")) == "")
+
+DEAD = run_repo({"run": "2026-12-02-1000", "pid": 99999999})
+# Each pair is (blocked sentence, same sentence without the blocking words). The
+# twin must block in a repo holding only a dead record, so the quiet sentence
+# passing proves the blocking family (not the missing record) did the work.
+NOT_CLAIMS = {
+    "negação (nao)": ("O seu run não está rodando agora.",
+                      "O seu run está rodando agora."),
+    "negação (no run)": ("Your run is running with no run queued behind it.",
+                         "Your run is running with one run queued behind it."),
+    "negação em inglês (not)": ("Your run is not running now.",
+                                "Your run is running now."),
+    "condicional (se)": ("Se o seu run está rodando agora, espere.",
+                         "O seu run está rodando agora, espere."),
+    "condicional (caso/if)": ("If your run is running now, wait.",
+                              "Your run is running now, wait."),
+    "passado": ("O seu run estava rodando agora cedo.",
+                "O seu run está rodando agora cedo."),
+    "passado em inglês": ("Your run was running when I started.",
+                          "Your run is running while I write."),
+    "registro de run morto": ("O seu run está rodando no registro, mas o processo morreu.",
+                              "O seu run está rodando no registro, e o processo segue."),
+    "oração relativa genérica": ("A fila que tem o seu run em andamento fica de fora.",
+                                 "A fila tem o seu run em andamento e fica de fora."),
+    "CI": ("O seu run do GitHub Actions está em andamento.",
+           "O seu run do Cepa está em andamento."),
+    "pipeline": ("The pipeline run is still running on the workflow.",
+                 "The run is still running on the machine."),
+    "aspas retas": ('O dono escreveu "o seu `cepa until` está rodando" e eu confirmei.',
+                    'O dono escreveu o seu `cepa until` está rodando e eu confirmei.'),
+    "aspas curvas": ("O dono escreveu \u201co seu `cepa until` está rodando\u201d e eu confirmei.",
+                     "O dono escreveu o seu `cepa until` está rodando e eu confirmei."),
+    "aspas francesas": ("O dono escreveu \u00abo seu `cepa until` está rodando\u00bb e eu confirmei.",
+                        "O dono escreveu o seu `cepa until` está rodando e eu confirmei."),
+    "bloco de código": ("Veja o que sobrou:\n```\no seu `cepa until` está rodando\n```\nFim.",
+                        "Veja o que sobrou:\no seu `cepa until` está rodando\nFim."),
+    "citação em bloco (>)": ("O dono disse:\n> o seu `cepa until --all` está rodando\nFim.",
+                             "O dono disse:\no seu `cepa until --all` está rodando\nFim."),
+}
+for label, (quiet, twin) in NOT_CLAIMS.items():
+    check(f"(R9) não é afirmação ({label}) → passa com só um registro morto",
+          stop_in(DEAD, claim_report(quiet)) == "", quiet)
+    check(f"(R9) gêmea sem o bloqueio ({label}) → bloqueia com o mesmo registro morto",
+          claimed(stop_in(DEAD, claim_report(twin))), twin)
+check("(R9d) comando citado em crase, sem estado → passa",
+      stop_in(DEAD, claim_report("Confira com `cepa run pending` o que está em andamento.")) == "")
+# Presupposing form: plain `run` with a mere article is behaviour description.
+check("(R9e) \"até o run acabar\" (artigo, run solto) → passa",
+      stop_in(DEAD, claim_report("O caffeinate impede o Mac de dormir até o run acabar.")) == "")
+check("(R9f) \"até o seu run acabar\" (possessivo) → bloqueia",
+      claimed(stop_in(DEAD, claim_report("O caffeinate segura o Mac até o seu run acabar."))))
+check("(R9g) \"until this run finishes\" (demonstrativo) → bloqueia",
+      claimed(stop_in(DEAD, claim_report("The queue waits until this run finishes."))))
+check("(R9h) \"quando o run 2026-12-02-1000 terminar\" (id, morto) → bloqueia",
+      claimed(stop_in(DEAD, claim_report("A fila segue quando o run 2026-12-02-1000 terminar."))))
+check("(R9i) \"depois que o `cepa until` terminar\" (artigo, comando) → bloqueia",
+      claimed(stop_in(DEAD, claim_report("A fila espera depois que o `cepa until` terminar."))))
+NOHB = run_repo({"run": "2026-12-03-1100", "no_heartbeat": True})
+check("(R9j) `rodando` sem heartbeat (desconhecido) não sustenta a frase → bloqueia",
+      claimed(stop_in(NOHB, claim_report(REAL_LINE))))
+closed_t = multi_turn("comando", END_WRAP, claim_report(
+    REAL_LINE).replace(STEPS, "\n\n### Decisões e próximos passos\nNada pendente.\n"),
+    changed_final=True)
+check("(R9k) turno que mudou algo com a sessão fechada pelo wrap-up → a frase é conferida",
+      claimed(stop_in(NO_RECORD, "", tpath=closed_t, session="s-run-closed")))
+check("(R10) \"run\" solta, repo sem nenhum registro de run → passa",
+      stop_in(NO_RECORD, claim_report("O seu run está rodando agora.")) == "")
+check("(R10b) \"run\" solta, repo com registros mortos → bloqueia",
+      claimed(stop_in(run_repo({"run": "2026-12-02-1000", "pid": 99999999}),
+                      claim_report("O seu run está rodando agora."))))
+check("(R11) turno que não mudou nada → não é medido",
+      stop_in(NO_RECORD, claim_report(REAL_LINE), changed=False) == "")
+check("(R12) reescrita depois do bloqueio (stop_hook_active) → não bloqueia de novo",
+      stop_in(NO_RECORD, claim_report(REAL_LINE), active=True) == "")
+check("(R13) cwd fora de um repositório git → nunca bloqueia",
+      stop_in(Path(tempfile.mkdtemp(prefix="nogit-")), claim_report(REAL_LINE)) == "")
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} failure(s): {FAILURES}")
