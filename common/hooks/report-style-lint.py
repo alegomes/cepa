@@ -88,7 +88,11 @@ prompt after "Safe to exit" that is not a mere acceptance ("sim", "ok",
 "1. sim", "(b)"; see `_is_acceptance`) reopens the session for the lint; a
 later wrap-up + "Safe to exit" closes it again. Slash commands reopen too.
 Rows flagged `isMeta` (the Stop-hook block message, the body a slash command or
-Skill injects) are not the owner talking and never reopen the session.
+Skill injects) are not the owner talking and never reopen the session. Neither
+do machine rows that arrive as plain user rows (a finished background task's
+`<task-notification>`, `<system-reminder>`, another session's message): the
+decision is `_is_owner_prompt`, the same one `replaced_list_deviation` uses
+(2026-12-21, fb-20261122-1).
 
 Reference code without a legend (2026-10-31, feedback fb-20261031-1). The
 owner read a closing list that asked "Mantenho E2 como recomendação de P1, com a
@@ -406,9 +410,11 @@ def session_closed(rows) -> bool:
     also quotes the phrase.
 
     Reopening (2026-11-05, fb-20261102-2, fb-20261104-4, fb-20261105-1): once
-    closed, a user row that is not `isMeta`, not a "Stop hook feedback:" line and
-    whose text is not an acceptance (`_is_acceptance`) is a NEW request: closed
-    and invoked go back to False. Empty text, as in a tool_result row, counts as
+    closed, a user row that `_is_owner_prompt` accepts (not `isMeta`, not a
+    "Stop hook feedback:" line, not a machine row such as `<task-notification>`,
+    `<system-reminder>` or another session's `<...-message>`) and whose text is
+    not an acceptance (`_is_acceptance`) is a NEW request: closed and invoked go
+    back to False. Empty text, as in a tool_result row, counts as
     acceptance and never reopens. A later wrap-up + "Safe to exit" closes again. A bare
     "sim"/"1. sim" accepting an offer does not reopen, nor does an `isMeta` row
     or one starting with "Stop hook feedback:" (not the owner talking).
@@ -427,9 +433,7 @@ def session_closed(rows) -> bool:
             text = _user_text(row)
             wrap = bool(WRAP_UP_INVOKED.search(text) or re.match(
                 r"\s*/(?:common:)?wrap-up\b", text))
-            human = not row.get("isMeta") \
-                and not text.lstrip().startswith("Stop hook feedback:")
-            if closed and human and not _is_acceptance(text):
+            if closed and _is_owner_prompt(row) and not _is_acceptance(text):
                 closed = False
                 invoked = False
             if wrap:

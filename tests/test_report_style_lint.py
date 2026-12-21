@@ -707,6 +707,32 @@ for _sfx, _txt in (("t", "sim - ok"), ("t2", "...")):
     check("(%s) \"%s\" (token só de pontuação) não reabre → bloqueia citando wrap-up" % (_sfx, _txt),
           "wrap-up" in block_reason(r.stdout), repr(r.stdout[:300]))
 
+# (u) machine rows landing as non-isMeta user rows with a plain-string content
+# (fb-20261122-1): a finished background task, a system reminder and another
+# session's message are not the owner talking and never reopen the session.
+TASK_NOTIF = ("<task-notification>\n<task-id>b7k2x9</task-id>\n"
+              "<tool-use-id>toolu_01Abc</tool-use-id>\n"
+              "<output-file>/tmp/tasks/b7k2x9.output</output-file>\n"
+              "<status>completed</status>\n"
+              "<summary>Background command \"run tests\" completed (exit code 0)"
+              "</summary>\n</task-notification>")
+SYS_REMINDER = ("<system-reminder>\nThe task tools haven't been used recently."
+                "\n</system-reminder>")
+AGENT_MSG = ('<agent-message from="x">\nterminei a revisao, sem achados.'
+             "\n</agent-message>")
+for _sfx, _txt in (("u", TASK_NOTIF), ("u2", SYS_REMINDER), ("u3", AGENT_MSG)):
+    r = run("Stop", after_wrap(msg("user", _txt, mtype="user"), text(GOOD)),
+            session="s-wrap-" + _sfx)
+    check("(%s) linha de máquina (%s) após Safe to exit não reabre → bloqueia citando wrap-up"
+          % (_sfx, _txt[1:14]),
+          "wrap-up" in block_reason(r.stdout), repr(r.stdout[:300]))
+
+r = run("Stop", after_wrap(msg("user", TASK_NOTIF, mtype="user"), user(NEW_ASK),
+                           EDIT, text(GOOD)), session="s-wrap-u4")
+check("(u4) notificação seguida de pedido real do dono + Edit reabre → não bloqueia",
+      block_reason(r.stdout) == "" and "wrap-up" not in r.stdout,
+      repr(r.stdout[:300]))
+
 # ── the prose that sustains the rule says what the hook charges ────────────
 def read_rel(rel):
     return (REPO / rel).read_text(encoding="utf-8")

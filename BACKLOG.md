@@ -4848,6 +4848,8 @@ O conserto de `report-style-lint-reabre-apos-pedido-novo` não cobre a notifica�
 >
 > `fb-20261122-1`, 2026-11-22 · cepa · until/2026-11-21-1244 · None · `report-style-lint.py session_closed`
 
+**Status do episódio:** feito na branch `until/2026-12-21-0828` (2026-12-21, item `notificacao-nao-reabre-sessao`, common 3.6.8): `session_closed` passou a decidir a reabertura com `_is_owner_prompt` (a mesma função que `replaced_list_deviation` já usa), em vez de uma expressão própria que só olhava `isMeta` e "Stop hook feedback:". Agora uma linha `<task-notification>`, `<system-reminder>` ou `<...-message>` de outra sessão depois de "Safe to exit" não reabre a sessão e a checagem `pergunta-pos-wrap-up` continua valendo; pedido real do dono depois da notificação ainda reabre, e o comando de barra (`<command-message>`) também, como no caso (i2). A regra de aceite e a detecção do wrap-up ficaram como estavam. Testes (u), (u2), (u3) e (u4) em `tests/test_report_style_lint.py`: os três primeiros falharam antes do conserto e passam depois; o (u4) é controle e passou nos dois estados.
+
 ## `/common:plan` aceita item de feedback sem conferir se o `BACKLOG.md` já o dá como feito
 
 **Plano:** sem item ainda (abrir na fila `cepa` quando entrar na rodada)
