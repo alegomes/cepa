@@ -267,6 +267,41 @@ def test_finish_refusals_write_nothing():
               and plan_text(root) == before, (rc, out))
 
 
+def test_a_decision_with_no_real_question_before_the_mark_is_refused():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        before = plan_text(root)
+        for bad in ("?", "  ?  ", "ok?", "Fixo isso?"):
+            rc, out = finish_blocked(root, "a1", "--owner-decision", bad)
+            check(f"refused: {bad!r}", rc == 2 and "3 palavras" in out, (rc, out))
+            check(f"refused: {bad!r}: nothing written", plan_text(root) == before)
+        rc, out = finish_blocked(root, "a1", "--owner-decision", D1)
+        pts = items_of(root)["a1"].get("pendencias") or []
+        check("a normal question is still accepted", rc == 0 and [p.get("texto") for p in pts] == [D1],
+              (rc, out, pts))
+
+
+def test_a_pendencias_that_is_not_a_list_counts_as_no_points():
+    for label, bad in (("number", 7), ("string", "um aviso")):
+        with tempfile.TemporaryDirectory() as tmp:
+            it = item("a1")
+            it["pendencias"] = bad
+            root = build_repo(tmp, [it])
+            p = subprocess.run([sys.executable, str(CEPA_PLAN), "batch", "fila", "--json",
+                                "--repo", str(root)], capture_output=True, text=True, env=ENV)
+            check(f"{label}: batch has no traceback", p.returncode == 0
+                  and "Traceback" not in p.stderr and "a1" in p.stdout, (p.returncode, p.stderr))
+            p = subprocess.run([sys.executable, str(CEPA_PLAN), "show", "fila", "a1",
+                                "--repo", str(root)], capture_output=True, text=True, env=ENV)
+            check(f"{label}: show has no traceback", p.returncode == 0
+                  and "Traceback" not in p.stderr, (p.returncode, p.stderr))
+            rc, out = finish_blocked(root, "a1", "--owner-decision", D1)
+            pts = items_of(root)["a1"].get("pendencias") or []
+            check(f"{label}: finish --owner-decision has no traceback and records the point",
+                  rc == 0 and "Traceback" not in out and [q.get("texto") for q in pts] == [D1],
+                  (rc, out, pts))
+
+
 def test_pending_with_an_open_owner_point_from_before_is_refused():
     with tempfile.TemporaryDirectory() as tmp:
         it = item("a1")

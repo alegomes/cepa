@@ -2156,6 +2156,14 @@ def owner_answers_of(it):
     return [a for a in got if isinstance(a, dict)] if isinstance(got, list) else []
 
 
+def points_of(it):
+    """The item's `pendencias` entries, only the dicts of a list. Any other shape
+    (a number, a string, from a hand edit) counts as no points, like
+    `owner_answers_of`. Every reader of `pendencias` goes through here."""
+    got = it.get("pendencias")
+    return [p for p in got if isinstance(p, dict)] if isinstance(got, list) else []
+
+
 def open_points(it):
     """The texts of the item's discovered pending points still open, in the
     order they were recorded (owner, 2026-11-10, fb-20261110-1: C1-18 went back
@@ -2164,8 +2172,8 @@ def open_points(it):
     `evidence`). `finish --open-point` opens one, `--resolve-open-point` closes
     it; an item with one open is never `pronto`, but stays `pegavel`: the run
     that takes it is the one that resolves them."""
-    return [str(p.get("texto")) for p in (it.get("pendencias") or [])
-            if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")]
+    return [str(p.get("texto")) for p in points_of(it)
+            if p.get("texto") and not p.get("resolvida_em")]
 
 
 OWNER_POINT_MARK = "(decisão do dono)"
@@ -2174,8 +2182,8 @@ OWNER_POINT_MARK = "(decisão do dono)"
 def open_point_marks(it):
     """Parallel to `open_points(it)`: True where the open point is a decision of the
     owner's (`finish --owner-decision`), so `status`/`show`/`start` can say so."""
-    return [bool(p.get("do_dono")) for p in (it.get("pendencias") or [])
-            if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")]
+    return [bool(p.get("do_dono")) for p in points_of(it)
+            if p.get("texto") and not p.get("resolvida_em")]
 
 
 def line_marks(l):
@@ -4833,7 +4841,7 @@ def resolve_points(it, new_texts, resolve_numbers, evidence, today, owner_texts=
         return None, None, None, ("`--open-point` vazio: diga o que ficou pendente "
                                   "em palavras simples")
     owned = [" ".join(str(t or "").split()) for t in (owner_texts or [])]
-    points = [dict(p) for p in (it.get("pendencias") or []) if isinstance(p, dict)]
+    points = [dict(p) for p in points_of(it)]
     open_idx = [i for i, p in enumerate(points)
                 if p.get("texto") and not p.get("resolvida_em")]
     closed = []
@@ -4870,9 +4878,11 @@ def resolve_points(it, new_texts, resolve_numbers, evidence, today, owner_texts=
 def owner_decision_points(it):
     """The open points of the item that are the OWNER's decisions (`do_dono: true`),
     in the order recorded, as the dicts of `pendencias`."""
-    return [p for p in (it.get("pendencias") or [])
-            if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")
-            and p.get("do_dono")]
+    return [p for p in points_of(it)
+            if p.get("texto") and not p.get("resolvida_em") and p.get("do_dono")]
+
+
+OWNER_DECISION_MIN_WORDS = 3
 
 
 def owner_decision_refusal(status, decisions, wait_for=None):
@@ -4893,6 +4903,9 @@ def owner_decision_refusal(status, decisions, wait_for=None):
         if "?" not in t:
             bad.append(f"\"{t}\" não tem `?`: a decisão do dono é uma pergunta "
                        "FECHADA, de sim ou não")
+        elif len(t.split("?", 1)[0].split()) < OWNER_DECISION_MIN_WORDS:
+            bad.append(f"\"{t}\" não tem pergunta de verdade: escreva pelo menos "
+                       f"{OWNER_DECISION_MIN_WORDS} palavras antes do `?`")
         found = _ownertext.problems(t, limit=25)
         if found:
             bad.append(f"\"{t}\": {'; '.join(found)}")
@@ -5074,7 +5087,7 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
         owner_decisions)
     if not why_not and not supervisor:
         why_not = owner_decision_unasked_refusal(
-            status, new_points if new_points is not None else it.get("pendencias"),
+            status, new_points if new_points is not None else points_of(it),
             question, human_pending)
     if why_not:
         print(f"`{status}` recusado para {ident}: {why_not}; nada foi gravado.",
@@ -5110,7 +5123,7 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
             datetime.now().strftime("%Y-%m-%d"), owner_decisions)
         if not why_not and not supervisor:
             why_not = owner_decision_unasked_refusal(
-                status, new_points if new_points is not None else it.get("pendencias"),
+                status, new_points if new_points is not None else points_of(it),
                 question, human_pending)
         if why_not:
             print(f"`{status}` recusado para {ident}: {why_not}", file=sys.stderr)
@@ -5797,7 +5810,7 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
     # becomes the question below, and the item stays `blocked` instead of `pending`.
     next_point = None
     if not keep and not drop:
-        points = [p for p in (it.get("pendencias") or []) if isinstance(p, dict)]
+        points = points_of(it)
         for p in points:
             if p.get("perguntada_em") and not p.get("resolvida_em"):
                 p["resolvida_em"] = today
