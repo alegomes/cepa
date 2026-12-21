@@ -30,6 +30,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import item, build_repo, CEPA_UNTIL  # noqa: E402
 from test_cepa_until_decide import CEPA_PLAN, on_tty, items_of  # noqa: E402
@@ -300,6 +302,33 @@ def test_a_pendencias_that_is_not_a_list_counts_as_no_points():
             check(f"{label}: finish --owner-decision has no traceback and records the point",
                   rc == 0 and "Traceback" not in out and [q.get("texto") for q in pts] == [D1],
                   (rc, out, pts))
+
+
+def test_answer_on_a_blocked_item_with_a_pendencias_that_is_not_a_list():
+    # `answer` reads the points twice (cmd_answer and owner_decision_points); each
+    # must go through points_of, so a hand-edited shape counts as no points.
+    for label, bad in (("number", 7), ("string", "x"), ("mapping", {"a": 1})):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = build_repo(tmp, [item("a1")])
+            rc, out = finish_blocked(root, "a1")
+            plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
+            data = yaml.safe_load(plan.read_text())
+            data["items"][0]["pendencias"] = bad
+            plan.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+            rc, out = answer(root, "a1", "sim: aprovada")
+            it = items_of(root)["a1"]
+            check(f"answer with pendencias as {label}: exits 0, no traceback, back to pending",
+                  rc == 0 and "Traceback" not in out and it["status"] == "pending", (rc, out, it))
+
+
+def test_a_question_with_exactly_three_words_is_accepted():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        q = "Fecho o item?"
+        rc, out = finish_blocked(root, "a1", "--owner-decision", q)
+        pts = items_of(root)["a1"].get("pendencias") or []
+        check("a question with exactly 3 words before the ? is accepted",
+              rc == 0 and [p.get("texto") for p in pts] == [q], (rc, out, pts))
 
 
 def test_pending_with_an_open_owner_point_from_before_is_refused():

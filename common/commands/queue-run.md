@@ -481,7 +481,8 @@ For each item of the batch, in order:
      leaves two or more owner decisions open, the first is the `--question` and
      each of the others is recorded with `--owner-decision "<closed question,
      with ?>"` (repeatable; same rules as `--question`: plain words, up to 25
-     words, no card key, commit, branch or file). Close the item `blocked` with
+     words, no card key, commit, branch or file). The question needs at least three
+     words before the `?`, or `finish` refuses it. Close the item `blocked` with
      the human section (`--blocker`, `--question`, `--if-yes`, `--if-no`). The
      owner's `answer` then keeps the item `blocked` and asks the next decision,
      and the item returns to `pending` only after the last one; a plain

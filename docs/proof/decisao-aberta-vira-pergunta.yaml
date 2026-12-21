@@ -1,13 +1,13 @@
 schema_version: 2
 card: decisao-aberta-vira-pergunta
-verdict: needs-human
-reviewed_at: 2026-12-21T08:10:00-03:00
+verdict: unproven
+reviewed_at: 2026-12-21T09:00:00-03:00
 base_commit: c36e3227
-head_commit: f0310fe09454bf8b9f1214cefc164cb33b131ae8
+head_commit: 45ba86bc76f8efd95a1976c019a64fd01117be35
 issue_type: Feature
 scope:
   changed_classes:
-    - class: "common/bin/cepa-queue (finish --owner-decision, owner_decision_refusal, owner_decision_unasked_refusal, resolve_points, answer, batch, status/show/start marks)"
+    - class: "common/bin/cepa-queue (finish --owner-decision, owner_decision_refusal, OWNER_DECISION_MIN_WORDS, points_of, owner_decision_unasked_refusal, resolve_points, answer, batch, status/show/start marks)"
       module: common/bin
       external_observable: true
       substituted_by_double: null        # the tests run the real CLI as a subprocess
@@ -23,40 +23,57 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: pass
+      status: survived
       results:
-        - "second pass, throwaway worktree /tmp/proof-decisao-aberta-2 at f0310fe0: GREEN baseline 'cepa-isolate -- tests/run-all.sh --quick owner_decision_point' -> 'tudo verde'"
-        - "all five first-pass survivors broken at once (sed in the worktree: cepa-queue:4907 'if False', :5822 '\"pending\"', :4866 'pass'; cepa-run:8794 'row.get(\"kept\")', :5624 'if False'): tests/test_cepa_owner_decision_point.py FALHA (saida 1), one distinct FAIL line each"
-        - "RED A4 (cepa-queue:4907) -> FAIL 'real --wait-for id: refused with the owner-decision message' (rc 2 with the generic 'pending recusado' message instead)"
-        - "RED C4 (cepa-queue:5822) -> FAIL 'answer --wait-for: the item stays blocked, not pending' (status came back pending)"
-        - "RED B2 (cepa-queue:4866) -> FAIL 'same text as a plain open point: finish exits 0 with one point, marked do_dono' and FAIL 'show marks it as the owner's decision'"
-        - "RED D4 (cepa-run:8794) -> FAIL 'the closing points at the queue that still holds the decision'"
-        - "RED D5 (cepa-run:5624) -> FAIL 'the closing line says 1 item still has another decision waiting, not back in the queue, and the run below does not take it'"
-        - "first pass (kept below): 13 other perturbations red, C2 equivalent; worktree restored with git checkout -- common/bin (git status clean), then removed"
+        - "third pass, throwaway worktree /tmp/proof-decisao-aberta-3 at 45ba86bc: GREEN baseline 'cepa-isolate -- tests/run-all.sh --quick owner_decision_point' -> 'tudo verde'"
+        - "RED cepa-queue:4906 min-words 'elif len(...) < OWNER_DECISION_MIN_WORDS' -> 'elif False': FAIL \"refused: '?'\" and \"refused: '  ?  '\""
+        - "RED cepa-queue:4885 OWNER_DECISION_MIN_WORDS 3 -> 2: FAIL \"refused: 'ok?'\" (a 2-word question accepted)"
+        - "RED cepa-queue:2164 points_of guard 'isinstance(got, list)' -> '(got or [])': FAIL 'number: batch/show/finish --owner-decision has no traceback' (TypeError)"
+        - "RED cepa-queue:4844 (resolve_points) back to it.get('pendencias') or []: FAIL 'number: finish --owner-decision has no traceback and records the point'"
+        - "RED cepa-queue:2185 (open_point_marks) back to the old expression: FAIL 'number: show has no traceback' and 'string: show has no traceback'"
+        - "WEAK MIN_WORDS 3 -> 4 goes red only because the refusal text says '3 palavras'; no test asserts that a 3-word question is ACCEPTED (by hand: 'a b c?' rc 0)"
+        - "SURVIVED cepa-queue:5813 (cmd_answer promotion) 'points = points_of(it)' -> 'points = [p for p in (it.get(\"pendencias\") or []) if isinstance(p, dict)]': owner_decision_point suite 'tudo verde'. Observable: finish blocked, then answer, on an item with pendencias: 7 ends in a Traceback (TypeError) and the item stays blocked"
+        - "SURVIVED cepa-queue:4881 (owner_decision_points) 'points_of(it)' -> '(it.get(\"pendencias\") or [])': suite 'tudo verde'. Observable: answer on an item with pendencias 7, 'x', {a: 1}, 1.5 or true ends in a Traceback"
+        - "EQUIVALENT cepa-queue:5090 and :5126 'new_points if new_points is not None else points_of(it)' -> it.get('pendencias'): new_points is None only when why_not is set, and the fallback runs only under 'not why_not'; unreachable"
+        - "root cause of both survivors: test_a_pendencias_that_is_not_a_list_counts_as_no_points drives batch, show and finish --owner-decision, never answer"
   l2_coverage:
-    status: pass
+    status: gap
     technique: perturbation
-    uncovered_lines: []
-    run: "every changed behaviour hunk was broken and turned a test red: 13 in the first pass, the 5 above in the second; C2 (cepa-queue:5806) is an equivalent mutant"
+    uncovered_lines:
+      - "common/bin/cepa-queue:5813"
+      - "common/bin/cepa-queue:4881"
+    run: "perturbation of the lines changed by 45ba86bc: all red except cepa-queue:5813 and :4881 (no test reaches them with a non-list pendencias through answer); :5090 and :5126 equivalent"
   l4_adversarial_input:
-    status: findings
+    status: clean
     reason: ""
-    findings:
-      - "cepa-queue finish --owner-decision '?' (a question that is only '?') is accepted: rc 0, point {texto: '?', do_dono: true} recorded as the owner's decision. The item stays blocked (not silently pending), but the owner would later be asked just '?'. The validation checks for the '?' character, not for content."
-      - "cepa-queue finish (any status) and batch --json with a hand-edited item whose pendencias is a number (pendencias: 7): Traceback TypeError 'int' object is not iterable in open_points (cepa-queue:2167 at head; the same expression is at :2148 at base c36e3227, so NOT introduced by this change). A crash instead of a clean refusal, only reachable by hand-editing plan.yaml."
+    findings: []
     waivers: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Feature, not Bug"
-l4_passes_not_findings:
-  - "--owner-decision '' and '   ': clean refusal rc 2, nothing written, item stays pending"
-  - "same decision twice in one finish: deduplicated to one open point, item blocked, batch holds it back"
-  - "decision text equal to an already resolved point: a new open do_dono point is added, the resolved one untouched, item blocked"
-  - "text with a newline collapsed to one line, item blocked"
-  - "pendencias as string, list of strings, None entry, point with do_dono and no texto, perguntada_em without owner_question: no traceback, item blocked, batch does not hand it"
-  - "answer --keep then answer x3: decisions asked one at a time, last answer returns the item to pending, a further answer refused rc 2 'nao ha o que responder'"
-  - "answer --drop on a promoted decision, and after an answer: item dropped, leaves the batch, no traceback"
-routing_reason: "Second pass: the five behaviours that survived in the first pass are now load-bearing (each broken, each red with its own FAIL line), so L3 and L2 pass. L4 ran: no crash and no item silently returned to pending with a decision un-asked in any input driven through the new surface. Two findings remain for the owner: a decision made only of '?' is accepted, and a hand-edited numeric pendencias crashes with a traceback (pre-existing at base, not from this change). L4 findings route to NEEDS-HUMAN."
+l4_pass3_inputs:
+  - "driven by hand at 45ba86bc, CEPA_RUN/CLAUDECODE/CLAUDE_SESSION_ID unset, temp queue"
+  - "--owner-decision '?', 'a b?', '? a b c', '  a   b  ?': rc 2, nothing written, item stays pending (pass-2 finding closed)"
+  - "'a b c?', 'a b c d?', 'a b c ? d', 'Fixo isso hoje?', 'a b<newline>c?': rc 0, one open point, item blocked. The rule is a floor on words, not on meaning: any 3 words before the '?' pass"
+  - "pendencias 7, 'x', {a: 1}, 1.5, true through batch --json, show, finish blocked --owner-decision, finish pending, finish pending --owner-decision (rc 2, refused as designed), finish blocked then answer: no traceback, item never returned to pending with a decision un-asked (pass-2 finding closed)"
+routing_reason: "Third pass. Both findings of the second pass are closed at 45ba86bc and the adversarial inputs show no traceback and no silent return to pending. But two changed lines are not load-bearing: cepa-queue:5813 (answer) and :4881 (owner_decision_points) were rewritten to read pendencias through points_of, and breaking them back to the old expression leaves the suite green while answer crashes with a Traceback on a non-list pendencias. The new test never calls answer. A changed, externally observable line that survives its perturbation is UNPROVEN. Close it by extending test_a_pendencias_that_is_not_a_list_counts_as_no_points with finish blocked then answer (number, string, dict) asserting rc 0 and no Traceback; optionally add a test that a 3-word question is accepted."
+second_pass:
+  verdict: needs-human
+  reviewed_at: 2026-12-21T08:10:00-03:00
+  head_commit: f0310fe09454bf8b9f1214cefc164cb33b131ae8
+  l3_perturbation: "all five first-pass survivors red at f0310fe0 (cepa-queue:4907, :5822, :4866; cepa-run:8794, :5624), each with its own FAIL line; GREEN baseline 'tudo verde'"
+  l2_coverage: "pass by perturbation; C2 (cepa-queue:5806) equivalent"
+  l4_findings:
+    - "cepa-queue finish --owner-decision '?' accepted and recorded (closed at 45ba86bc by OWNER_DECISION_MIN_WORDS)"
+    - "pendencias: 7 crashed finish/batch/show with TypeError in open_points (closed at 45ba86bc by points_of)"
+  l4_passes_not_findings:
+    - "--owner-decision '' and '   ': clean refusal rc 2, nothing written"
+    - "same decision twice in one finish: deduplicated, item blocked, batch holds it back"
+    - "decision text equal to an already resolved point: new open do_dono point, resolved one untouched"
+    - "text with a newline collapsed to one line, item blocked"
+    - "pendencias as string, list of strings, None entry, point with do_dono and no texto, perguntada_em without owner_question: no traceback, batch does not hand it"
+    - "answer --keep then answer x3: decisions asked one at a time, last answer returns to pending, a further answer refused rc 2"
+    - "answer --drop on a promoted decision and after an answer: item dropped, no traceback"
 first_pass:
   verdict: unproven
   reviewed_at: 2026-12-21T07:30:00-03:00
