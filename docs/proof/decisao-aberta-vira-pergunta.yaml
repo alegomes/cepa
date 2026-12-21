@@ -1,9 +1,9 @@
 schema_version: 2
 card: decisao-aberta-vira-pergunta
-verdict: unproven
-reviewed_at: 2026-12-21T09:00:00-03:00
+verdict: proven
+reviewed_at: 2026-12-21T10:00:00-03:00
 base_commit: c36e3227
-head_commit: 45ba86bc76f8efd95a1976c019a64fd01117be35
+head_commit: 7586f726e92a2bf7befff82f685e277adc49f1ba
 issue_type: Feature
 scope:
   changed_classes:
@@ -23,26 +23,19 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "third pass, throwaway worktree /tmp/proof-decisao-aberta-3 at 45ba86bc: GREEN baseline 'cepa-isolate -- tests/run-all.sh --quick owner_decision_point' -> 'tudo verde'"
-        - "RED cepa-queue:4906 min-words 'elif len(...) < OWNER_DECISION_MIN_WORDS' -> 'elif False': FAIL \"refused: '?'\" and \"refused: '  ?  '\""
-        - "RED cepa-queue:4885 OWNER_DECISION_MIN_WORDS 3 -> 2: FAIL \"refused: 'ok?'\" (a 2-word question accepted)"
-        - "RED cepa-queue:2164 points_of guard 'isinstance(got, list)' -> '(got or [])': FAIL 'number: batch/show/finish --owner-decision has no traceback' (TypeError)"
-        - "RED cepa-queue:4844 (resolve_points) back to it.get('pendencias') or []: FAIL 'number: finish --owner-decision has no traceback and records the point'"
-        - "RED cepa-queue:2185 (open_point_marks) back to the old expression: FAIL 'number: show has no traceback' and 'string: show has no traceback'"
-        - "WEAK MIN_WORDS 3 -> 4 goes red only because the refusal text says '3 palavras'; no test asserts that a 3-word question is ACCEPTED (by hand: 'a b c?' rc 0)"
-        - "SURVIVED cepa-queue:5813 (cmd_answer promotion) 'points = points_of(it)' -> 'points = [p for p in (it.get(\"pendencias\") or []) if isinstance(p, dict)]': owner_decision_point suite 'tudo verde'. Observable: finish blocked, then answer, on an item with pendencias: 7 ends in a Traceback (TypeError) and the item stays blocked"
-        - "SURVIVED cepa-queue:4881 (owner_decision_points) 'points_of(it)' -> '(it.get(\"pendencias\") or [])': suite 'tudo verde'. Observable: answer on an item with pendencias 7, 'x', {a: 1}, 1.5 or true ends in a Traceback"
-        - "EQUIVALENT cepa-queue:5090 and :5126 'new_points if new_points is not None else points_of(it)' -> it.get('pendencias'): new_points is None only when why_not is set, and the fallback runs only under 'not why_not'; unreachable"
-        - "root cause of both survivors: test_a_pendencias_that_is_not_a_list_counts_as_no_points drives batch, show and finish --owner-decision, never answer"
+        - "fourth pass, throwaway worktree /tmp/proof-decisao-aberta-4 at 7586f726 (git diff 45ba86bc 7586f726 -- common/bin is empty): GREEN baseline 'cepa-isolate -- tests/run-all.sh --quick owner_decision_point' -> 'tudo verde'"
+        - "RED cepa-queue:5813 'points = points_of(it)' -> '[p for p in (it.get(\"pendencias\") or []) if isinstance(p, dict)]': FAIL 'answer with pendencias as number: exits 0, no traceback, back to pending' (TypeError: int object is not iterable)"
+        - "RED cepa-queue:4881 'points_of(it)' -> '(it.get(\"pendencias\") or [])': FAIL 'answer with pendencias as number', 'as string' and 'as mapping: exits 0, no traceback, back to pending'"
+        - "RED cepa-queue:4885 OWNER_DECISION_MIN_WORDS 3 -> 4: FAIL 'a question with exactly 3 words before the ? is accepted' (refused 'Fecho o item?'), besides the refusal-text asserts"
+        - "stand from passes 1-3 (common/bin unchanged since 45ba86bc): min-words check off, MIN_WORDS 3->2, points_of guard, resolve_points, open_point_marks, and the pass-1 red set; cepa-queue:5090, :5126 and C2 equivalent"
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "common/bin/cepa-queue:5813"
-      - "common/bin/cepa-queue:4881"
-    run: "perturbation of the lines changed by 45ba86bc: all red except cepa-queue:5813 and :4881 (no test reaches them with a non-list pendencias through answer); :5090 and :5126 equivalent"
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behaviour line perturbed and red, including cepa-queue:5813 and :4881 in pass 4 (tests/run-all.sh --quick owner_decision_point FAIL lines above); equivalents named in pass 3"
   l4_adversarial_input:
     status: clean
     reason: ""
@@ -51,12 +44,21 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Feature, not Bug"
-l4_pass3_inputs:
-  - "driven by hand at 45ba86bc, CEPA_RUN/CLAUDECODE/CLAUDE_SESSION_ID unset, temp queue"
-  - "--owner-decision '?', 'a b?', '? a b c', '  a   b  ?': rc 2, nothing written, item stays pending (pass-2 finding closed)"
-  - "'a b c?', 'a b c d?', 'a b c ? d', 'Fixo isso hoje?', 'a b<newline>c?': rc 0, one open point, item blocked. The rule is a floor on words, not on meaning: any 3 words before the '?' pass"
-  - "pendencias 7, 'x', {a: 1}, 1.5, true through batch --json, show, finish blocked --owner-decision, finish pending, finish pending --owner-decision (rc 2, refused as designed), finish blocked then answer: no traceback, item never returned to pending with a decision un-asked (pass-2 finding closed)"
-routing_reason: "Third pass. Both findings of the second pass are closed at 45ba86bc and the adversarial inputs show no traceback and no silent return to pending. But two changed lines are not load-bearing: cepa-queue:5813 (answer) and :4881 (owner_decision_points) were rewritten to read pendencias through points_of, and breaking them back to the old expression leaves the suite green while answer crashes with a Traceback on a non-list pendencias. The new test never calls answer. A changed, externally observable line that survives its perturbation is UNPROVEN. Close it by extending test_a_pendencias_that_is_not_a_list_counts_as_no_points with finish blocked then answer (number, string, dict) asserting rc 0 and no Traceback; optionally add a test that a 3-word question is accepted."
+routing_reason: "Fourth pass. Source under common/bin is identical to 45ba86bc; 7586f726 adds tests. The two survivors of pass 3 (cepa-queue:5813 and :4881) now go red when broken, MIN_WORDS 3->4 goes red on a behaviour assertion (a 3-word question is accepted), baseline green, L4 clean from pass 3 stands. PROVEN."
+third_pass:
+  verdict: unproven
+  reviewed_at: 2026-12-21T09:00:00-03:00
+  head_commit: 45ba86bc76f8efd95a1976c019a64fd01117be35
+  summary: "two survivors (cepa-queue:5813 and :4881, answer on a non-list pendencias not covered) and one weakness (3-word question acceptance not asserted); L4 clean. Closed at 7586f726."
+  perturbation_results:
+    - "RED cepa-queue:2164 points_of guard 'isinstance(got, list)' -> '(got or [])': FAIL 'number: batch/show/finish --owner-decision has no traceback'"
+    - "RED cepa-queue:4906 min-words check -> 'elif False': FAIL \"refused: '?'\""
+    - "RED cepa-queue:4885 MIN_WORDS 3 -> 2: FAIL \"refused: 'ok?'\""
+    - "RED cepa-queue:4844 resolve_points and :2185 open_point_marks back to the old expression"
+    - "EQUIVALENT cepa-queue:5090 and :5126 (new_points None only when why_not is set)"
+  l4_pass3_inputs:
+    - "driven by hand at 45ba86bc, temp queue: '?', 'a b?', '? a b c', '  a   b  ?' rc 2, nothing written; 'a b c?', 'a b c d?', 'Fixo isso hoje?' rc 0, one open point, item blocked"
+    - "pendencias 7, 'x', {a: 1}, 1.5, true through batch --json, show, finish --owner-decision: no traceback, item never returned to pending with a decision un-asked"
 second_pass:
   verdict: needs-human
   reviewed_at: 2026-12-21T08:10:00-03:00
