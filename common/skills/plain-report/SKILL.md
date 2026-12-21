@@ -285,6 +285,23 @@ fb-20261110-2). Does not apply to the rewrite you make after the lint's own
 block, nor to a list the owner already answered. `report-style-lint.py` checks
 this with the category `lista-substituida-sem-aviso`.
 
+## Do not say a run is in progress without checking
+
+Before you write that a run is going on now ("your `cepa until` is running",
+"the queue waits until the run finishes", "há um run rodando"), check it.
+No command lists live runs; look at `.claude/queues/*/until/*.estado.json` in
+the main clone: a live run has `"estado": "rodando"`, a pid that exists and a
+recent `heartbeat`. If none is alive, take the sentence out or say what you know ("the last run of this queue ended on
+<date>"). On 2026-11-24 a `/common:spec` report said the build queue waited for
+the owner's `cepa until --all` to finish, and the owner answered "Não tem cepa
+until rodando" (feedback fb-20261124-2). `report-style-lint.py` checks this in
+every turn that changed something, with the category
+`run-citada-sem-registro`: a record that is dead, of unknown state or waiting
+for the owner does not back the sentence. A sentence that names a run id needs
+that run alive. Does not apply to negations, conditions ("if a run is in
+progress"), the past, a CI run or text inside code fences and quotes. A run of
+another repo is not seen by the check: it blocks once and the rewrite passes.
+
 ## O teste do "e daí?"
 
 Um relatório pode passar em tudo acima — frases curtas, zero jargão, cada coisa

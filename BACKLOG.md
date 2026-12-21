@@ -4848,6 +4848,8 @@ O conserto de `report-style-lint-reabre-apos-pedido-novo` não cobre a notifica�
 >
 > `fb-20261122-1`, 2026-11-22 · cepa · until/2026-11-21-1244 · None · `report-style-lint.py session_closed`
 
+**Status do episódio:** feito na branch `until/2026-12-21-0828` (2026-12-21, item `notificacao-nao-reabre-sessao`, common 3.6.8): `session_closed` passou a decidir a reabertura com `_is_owner_prompt` (a mesma função que `replaced_list_deviation` já usa), em vez de uma expressão própria que só olhava `isMeta` e "Stop hook feedback:". Agora uma linha `<task-notification>`, `<system-reminder>` ou `<...-message>` de outra sessão depois de "Safe to exit" não reabre a sessão e a checagem `pergunta-pos-wrap-up` continua valendo; pedido real do dono depois da notificação ainda reabre, e o comando de barra (`<command-message>`) também, como no caso (i2). A regra de aceite e a detecção do wrap-up ficaram como estavam. Testes (u), (u2), (u3) e (u4) em `tests/test_report_style_lint.py`: os três primeiros falharam antes do conserto e passam depois; o (u4) é controle e passou nos dois estados.
+
 ## `/common:plan` aceita item de feedback sem conferir se o `BACKLOG.md` já o dá como feito
 
 **Plano:** sem item ainda (abrir na fila `cepa` quando entrar na rodada)
@@ -5792,7 +5794,7 @@ Mesma família: item fechado sem a checagem que o fluxo exige, aqui a revisão. 
 
 ## Relatório do agente diz que há run rodando sem conferir
 
-**Status:** pendente · **Lar provável:** common (relatório do `/common:spec`) · **Origem:** feedback `fb-20261124-2`, 2026-11-24
+**Status:** feito em 2026-12-21 (item `relatorio-confere-run-rodando` da fila `cepa`): o `report-style-lint.py` ganhou a categoria `run-citada-sem-registro`; num turno que alterou algo, a frase que diz que há run em andamento agora (`cepa until`, `cepa run` ou "run" depois de artigo, "há um", "tem um"; ou "depois que o seu `cepa until` terminar") só passa se a regra única de vida de `_state.runs` achar um run `vivo` (com id na frase, aquele run; sem id, qualquer run vivo do repo); negação, condicional, passado, CI e texto em bloco de código ou citação ficam de fora, e "run" solto só conta em repo que tem registro de run (na forma "quando/até o run terminar", "run" solto exige possessivo, demonstrativo ou id de run). Limite aceito: run de OUTRO repo não é visto, então a frase é barrada uma vez e a reescrita passa pela trava anti-laço. Testes (R0 a R16 e a varredura do detector): `tests/test_report_style_lint.py` · **Lar provável:** common (relatório do `/common:spec`) · **Origem:** feedback `fb-20261124-2`, 2026-11-24
 
 ### Problema
 
@@ -5806,7 +5808,7 @@ O relatório do `/common:spec` afirmou que havia uma run em andamento e o dono c
 
 ### Esboço
 
-Antes de citar uma run em andamento, o relatório consulta `cepa run pending` ou o estado da run. Teste que falta: relatório com run citada sem estado `running` é barrado.
+Antes de citar uma run em andamento, o relatório consulta o estado da run (`.claude/queues/*/until/*.estado.json` do clone principal; nenhum comando lista runs vivas). Teste que falta: relatório com run citada sem estado `running` é barrado.
 
 ## `cepa run decide <fila>/<run>` não pergunta as tarefas de itens entregues que o relatório da run conta como "for you"
 
@@ -6281,7 +6283,7 @@ Lista `blocks:` no topo do `queue.yaml` (id, nome, objetivo) e campo `block:` em
 
 ## O agente propõe cards no Jira para o que sobrou da sessão, e o dono quer uma fila do Cepa
 
-**Status:** pendente · **Lar provável:** common (`common/commands/wrap-up.md`, relatório final da sessão) · **Origem:** feedback `fb-20261208-5`, 2026-12-08
+**Status:** resolvido em 2026-12-21 (o `wrap-up` ganhou o passo L2b: o que sobrou da sessão para implementar vira itens de UMA fila do Cepa, `cepa-queue add` na fila aberta do repo ou `write` + commit numa fila nova, nunca card no Jira, mesmo com `board-flow.yaml`; a fila entra no plano com o mesmo sim, roda também fora de `session/*` e no `--discard`, e vai numa linha `queue:` do L8; teste `tests/test_wrapup_leftover_queue.py`) · **Lar provável:** common (`common/commands/wrap-up.md`, relatório final da sessão) · **Origem:** feedback `fb-20261208-5`, 2026-12-08
 
 ### Problema
 
@@ -6301,7 +6303,7 @@ O `wrap-up` diz que proposta a implementar vira item de fila (`cepa queue add`, 
 
 ## A escrita da fila não antecipa as perguntas que o run vai fazer ao dono
 
-**Status:** pendente · **Lar provável:** common (`common/commands/queue.md`) · **Origem:** feedback `fb-20261208-6`, 2026-12-08
+**Status:** resolvido em 2026-12-21 (`cepa-queue write` e `add` recusam item novo e aberto cujo título abre com palavra de decisão (decidir, decisão, escolher, definir se/qual, decide, choose...) sem a resposta do dono em `owner_answers` ou sem a pergunta fechada (`human_pending`, `route_kind: open-question`, `owner_question`, `owner_summary`), e o `batch` adia o item com a pergunta; item já no disco não é recusado; `add` ganhou `--answer`, `--question`, `--human-pending`, `--if-yes`, `--if-no`; o passo 2b do `/common:queue` pergunta tudo numa mensagem antes de gravar; teste em `tests/test_queue_anticipates_owner_questions.py`) · **Lar provável:** common (`common/commands/queue.md`, `common/bin/cepa-queue`) · **Origem:** feedback `fb-20261208-6`, 2026-12-08
 
 ### Problema
 
@@ -6421,7 +6423,7 @@ Quando uma resposta deixa item pronto, o `decide` termina oferecendo rodar esses
 
 ## O `plan-build-validate` trata muitos comandos independentes como um item só
 
-**Status:** pendente · **Lar provável:** build-hex (`build-hex/commands/plan-build-validate.md`) e common (`/common:queue`) · **Origem:** feedback `fb-20261211-4`, 2026-12-11
+**Status:** feito em 2026-12-21 (`cepa-queue split` em `common/bin/cepa-queue` conta as entregas independentes e propõe fila a partir de 4, o número do dono; passo 0 em `build-hex`, `build-team` e `build-solo` `commands/plan-build-validate.md`, com o atalho `bin/cepa-queue` em cada plugin; teste `tests/test_pbv_proposes_queue.py`). A medição de custo e tempo que o esboço pedia NÃO foi feita: o dono fixou o limite direto. · **Lar provável:** build-hex (`build-hex/commands/plan-build-validate.md`) e common (`/common:queue`) · **Origem:** feedback `fb-20261211-4`, 2026-12-11
 
 ### Problema
 

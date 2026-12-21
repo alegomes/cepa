@@ -1,0 +1,45 @@
+schema_version: 1
+card: notificacao-nao-reabre-sessao
+status: complete
+audited_at: 2026-12-21T00:00:00-03:00
+base: 93eee51b
+head: 367d4e9f
+audit: 1
+source: "BACKLOG.md, secao 'Depois do `wrap-up`, o relatorio seguinte reabre uma frente nova', episodio fb-20261122-1 (a secao nao tem lista explicita; criterios derivados do episodio e do status registrado)"
+criteria:
+  - id: AC1
+    text: "Uma linha <task-notification> (nao-isMeta) depois de 'Safe to exit' nao reabre a sessao: um relatorio com pergunta fechada continua barrado por pergunta-pos-wrap-up"
+    altitude: cli
+    surface: "common/hooks/report-style-lint.py rodado como processo no evento Stop com transcript (session_closed -> _is_owner_prompt); saida do Stop bloqueia citando wrap-up"
+    demonstrated_by:
+      test: "tests/test_report_style_lint.py, caso (u): after_wrap(<task-notification> como linha user de conteudo string, relatorio GOOD com pergunta fechada na lista do fim) -> block_reason cita 'wrap-up'"
+      layer: "subprocess do hook real (subprocess.run([sys.executable, HOOK]) com payload JSON de Stop e transcript em arquivo), sem mock"
+      evidence: verified
+      run: "tests/run-all.sh --quick report_style_lint -> 'ok    tests/test_report_style_lint.py  (9s)', 'arquivos rodados: 25 de 25', 'tudo verde'. O runner nao imprime contagem de checagens; N>0 vem do arquivo: 173 chamadas check(, o caso (u) executa 3 checagens, e o arquivo sai com exit 1 em qualquer FAIL. O filtro casou o arquivo certo (linha 'ok tests/test_report_style_lint.py')"
+    verdict: complete
+    note: "O GOOD traz a pergunta fechada na lista do fim (STEPS), que e o gatilho 'question' do pergunta-pos-wrap-up (linha 640 do hook); o mesmo molde ja era usado em (t)/(t2). Dos 14 testes novos do diff, o BACKLOG diz que (u),(u2),(u3) falharam antes do conserto; nao reproduzi o estado anterior (nao posso mover HEAD nem editar), entao essa parte e do registro do item, nao minha."
+    gap: null
+  - id: AC2
+    text: "Outras linhas de maquina que chegam como user nao-isMeta (<system-reminder>, <...-message> de outra sessao) tambem nao reabrem"
+    altitude: cli
+    surface: "mesmo hook como processo no Stop; MACHINE_TAG em _is_owner_prompt"
+    demonstrated_by:
+      test: "tests/test_report_style_lint.py, casos (u2) <system-reminder> e (u3) <agent-message from=...>"
+      layer: "subprocess do hook real"
+      evidence: verified
+      run: "mesma execucao: 'ok    tests/test_report_style_lint.py  (9s)', 'tudo verde'"
+    verdict: complete
+    note: "Extensao natural do episodio (o item reaproveita _is_owner_prompt, que ja tratava as tres formas); coberta por teste proprio."
+    gap: null
+  - id: AC3
+    text: "Pedido real do dono depois da notificacao ainda reabre a sessao (relatorio com Edit nao e bloqueado); comando de barra continua reabrindo"
+    altitude: cli
+    surface: "mesmo hook como processo no Stop"
+    demonstrated_by:
+      test: "tests/test_report_style_lint.py, caso (u4) notificacao + pedido real (NEW_ASK) + Edit + GOOD -> nao bloqueia e sem 'wrap-up' na saida; e caso (i2) <command-message> apos Safe to exit -> nao bloqueia (inalterado, ainda passa porque MACHINE_TAG exclui command-message)"
+      layer: "subprocess do hook real"
+      evidence: verified
+      run: "mesma execucao: 'ok    tests/test_report_style_lint.py  (9s)', 'tudo verde'"
+    verdict: complete
+    note: "(u4) e controle: segundo o BACKLOG passou nos dois estados, entao protege contra regressao no sentido oposto (fechar demais), nao prova o conserto sozinho."
+    gap: null

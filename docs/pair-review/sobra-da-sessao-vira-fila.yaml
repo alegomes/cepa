@@ -1,0 +1,20 @@
+id: sobra-da-sessao-vira-fila
+verdict: OK
+reviewed_commit: 7ab822c0bc28616a890272e99fec11a46cd8d76b
+reviewed_range: 51d6a840..7ab822c0 (terceira passada; anteriores: de544432..51d6a840 com OK em 51d6a840)
+notes: |
+  Terceira passada, so o commit de testes 7ab822c0 (55 linhas inseridas em
+  tests/test_wrapup_leftover_queue.py, nada mais tocado, nenhuma linha removida
+  ou afrouxada).
+  Escopo: cada regra nova confere a frase inteira da instrucao dentro da secao
+  certa (purpose, left0 do passo 0, plan do passo 1, l2b, l8, discard). As
+  secoes sao extraidas por section() e normalizadas; se a secao nao existir
+  vira string vazia e a regra falha, entao nenhuma passa por acaso.
+  Nenhuma vazia: todas usam a frase completa da clausula, nao uma palavra solta.
+  O check de ordem do passo 1b (depois do 1, antes do 3) mostra os indices
+  quando falha.
+  Testes: tests/run-all.sh wrapup_leftover no primeiro plano, verde (1 de 1,
+  4s).
+  Observacao menor, nao bloqueia: as frases sao literais, entao reescrever o
+  md sem mudar o sentido quebra o teste. E o custo aceito do estilo "uma
+  checagem por instrucao" ja usado no arquivo.

@@ -1,0 +1,89 @@
+id: pbv-propoe-fila-para-muitas-entregas
+verdict: OK-WITH-NOTES
+reviewed_commit: f2804815..b5580aed (código aprovado em fe52c14f; 0d5131d4 e b5580aed só acrescentam testes)
+notes: |
+  Resumo leigo: a mudança faz o que o pedido do dono diz. Antes de construir,
+  o plan-build-validate conta as entregas independentes e, de 4 para cima,
+  propõe uma fila. Os três comandos têm o mesmo passo 0, os atalhos são
+  idênticos ao do board-flow e as versões subiram juntas. Os achados abaixo
+  são pequenos e não bloqueiam. Recomendação: seguir para o fechamento.
+
+  Detalhe técnico:
+  1. Limite: SPLIT_THRESHOLD = 4 e `independent >= 4` propõe (common/bin/cepa-queue,
+     cmd_split). Cadeia conta como um (componentes conexos de `needs`). Conferi
+     com 5 entregas, uma dependendo de outra: independent=4, propose=true.
+  2. Nomes no nível superior: por AST, nenhum nome repetido no arquivo.
+     count_independent, delivery_gaps, split_items, cmd_split, SPLIT_THRESHOLD e
+     INHERITED_DELIVERY são únicos. E, UNATTENDED_ENV, find_cycles e load_items
+     existem e são reaproveitados.
+  3. Ids: `id` com espaços é aparado (" a " vira "a"), `id` inteiro vira texto
+     ("2"), e dois ids que só diferem por espaço ou tipo (`"a"` e `"a "`,
+     `true` e `"True"`) são recusados como repetidos, exit 2. `needs` com
+     espaço (" a2") não é aparado: é recusado como id desconhecido, o que é
+     estrito mas seguro e a mensagem mostra o valor.
+  4. Notas menores, sem bloquear: (a) `id: 0` cai em "sem `id`" porque o código
+     usa `d.get("id") or ""`; (b) `id` que é lista (`["x"]`) passa e vira o
+     texto "['x']". Ambos são entrada que o passo 0 não produz, já que o agente
+     escreve ids como "c1".
+  5. Passo 0 nos três comandos: o texto é o mesmo (diff dos blocos, só muda a
+     frase de "Do not write files" de cada um). Diz quando perguntar (só se o
+     dono abriu direto e `ask: true`), quando não (CEPA_RUN, CEPA_AUTONOMOUS_RUN_ID,
+     ou chamado por outro comando) e onde a proposta vai (linha **Queue
+     proposal** do relatório). Lista vai em `mktemp -d`, fora do repo.
+     Nota: o aviso de unattended depende da variável de ambiente, e o texto também
+     manda não perguntar quando chamado por outro comando, o que o script não
+     enxerga; ficou como regra do agente, é coerente.
+  6. Caminho de escrita: rodei em um repo git vazio, sem fila. `check-name`
+     saiu 0, `write <nome> --items <proposta.json> --no-blocks` gravou
+     `.claude/queues/<nome>/queue.yaml` com 5 itens (o JSON de `split` com
+     chaves extras é aceito). Funciona sem fila prévia.
+  7. Atalhos: build-solo, build-team e build-hex `bin/cepa-queue` são idênticos
+     byte a byte ao `board-flow/bin/cepa-queue` (diff vazio). O `${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue`
+     chama `split` pelo atalho, e funcionou com o de build-solo.
+  8. Versões: common 3.6.6 para 3.6.7, build-solo 0.2.0 para 0.2.1, build-team
+     0.5.4 para 0.5.5, build-hex 1.4.5 para 1.4.6. O marketplace.json não
+     guarda versão, e não achei outro lugar com a versão antiga. board-flow
+     não mudou, o atalho dele já existia.
+  9. Testes rodados (CEPA_TEST_JOBS=2: pbv_proposes, shim, marketplace,
+     version): 5 de 5 arquivos, tudo verde.
+  10. Escopo: arquivos tocados são os esperados (cepa-queue, três comandos,
+      três atalhos, quatro plugin.json, BACKLOG, dois docs e um teste). Sem
+      refatoração de passagem.
+  11. Segunda passada, 0d5131d4 (só tests/test_pbv_proposes_queue.py, +238/-1;
+      nenhum arquivo de produto mexido, no escopo). Oito testes novos cobrem
+      os oito pedaços sem vigia: eco de --request, --deliveries obrigatório,
+      entrada que não é objeto, needs que não é lista, cláusula "depende de",
+      texto humano nos dois ramos, aparo de espaço e needs nulo, bordas do
+      limite, mais o grupo do help. Em geral afirmam comportamento: exit code,
+      campos do JSON (independent, propose, blocked_by), "nada gravado",
+      "sem traceback". Run no meu ambiente, com CEPA_RUN=1 já exportado:
+      verde (1 de 1 arquivo, 12s).
+      Ambiente: env() do teste remove CEPA_RUN, CEPA_UNTIL_RUN e as duas
+      variáveis de run autônomo antes de cada chamada, então o teste não
+      depende de elas estarem ou não definidas (provei com CEPA_RUN=1). Os
+      casos do aviso "Run desatendido" injetam a variável de propósito.
+      Sem relógio, sem rede, tudo em diretório temporário: não vi risco de
+      flake.
+      Notas, sem bloquear: (a) PBV_TEST_QUEUE_BIN esquecida no ambiente de
+      alguém faz os testes de split rodarem contra outra cópia do cepa-queue
+      sem aviso; só afeta quem a exporta (env hoje vazio) e o teste dos
+      atalhos e dos comandos continua olhando o repo. Se quiser blindar,
+      imprimir uma linha quando a variável estiver ativa. (b) Parte das
+      afirmações casa com frases em português da saída ("Não propõe fila:
+      segue como um item só.", "nada foi contado", "tem que ser lista",
+      "limite para propor fila é 4"): reescrever a mensagem quebra o teste
+      mesmo sem mudar comportamento. É aceito aqui porque o texto humano é
+      o produto do comando. (c) O teste do help casa com o layout do grupo
+      "used by the commands" por regex; mudar a formatação do help quebra.
+      Verdito segue OK-WITH-NOTES.
+  12. Terceira passada, 0d5131d4..b5580aed (só tests/test_pbv_proposes_queue.py,
+      +17 linhas, nenhum arquivo de produto mexido, no escopo). Três asserções
+      novas, todas sobre comportamento: (a) `--request ""` com 4 entregas propõe
+      e a chave `request` não aparece no JSON; (b) o `why` de quem tem needs
+      termina com a cláusula inteira ("; depende de c1, c2, como o pedido diz"),
+      o que pega cauda cortada; (c) id " a" com needs ["b"] e mais quatro
+      entregas: exit 0, sem traceback, 4 independentes, propõe e a bloqueado
+      por b. Sem relógio nem rede. Rodei `CEPA_TEST_JOBS=2 tests/run-all.sh
+      pbv_proposes`: 1 de 1 arquivo, tudo verde (12s). Nota (b) da passada 11
+      continua valendo: (b) acima casa com frase em português do `why`, aceito
+      porque o texto é o produto. Veredito segue OK-WITH-NOTES.

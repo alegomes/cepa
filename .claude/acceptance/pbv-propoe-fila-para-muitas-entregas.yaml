@@ -1,0 +1,73 @@
+schema_version: 1
+card: pbv-propoe-fila-para-muitas-entregas
+status: complete
+audited_at: 2026-12-21T00:00:00-03:00
+base: f2804815
+head: b5580aed
+audit: 3
+source: "BACKLOG.md, secao 'O plan-build-validate trata muitos comandos independentes como um item so' (fb-20261211-4)"
+criteria:
+  - id: AC1
+    text: "Antes de construir, o plan-build-validate (as tres topologias) conta as entregas independentes do pedido"
+    altitude: cli
+    surface: "passo 0 de build-hex, build-team e build-solo commands/plan-build-validate.md (prompt de agente) + cepa-queue split (via shim bin/cepa-queue de cada plugin)"
+    demonstrated_by:
+      test: "tests/test_pbv_proposes_queue.py::test_command_files + test_shims + test_chain_is_one + test_components_with_a_dependency"
+      layer: "subprocess do cepa-queue real (e de cada shim, de outro cwd) + contrato de prosa sobre os tres .md (passo 0 antes da primeira delegacao, chamada pelo shim do plugin, nenhum $ARGUMENTS em linha de shell)"
+      evidence: verified
+      run: "CEPA_TEST_JOBS=2 tests/run-all.sh pbv_proposes shim -> 'ok tests/test_pbv_proposes_queue.py (13s)', '8 passed in 0.45s' (shim), 'arquivos rodados: 2 de 2', 'tudo verde'; rodada direta do arquivo termina 'OK tudo verde' (cabeca b5580aed; auditoria 3: git diff fe52c14f..b5580aed toca so tests/test_pbv_proposes_queue.py, +255 -1; a unica linha removida troca CEPA_QUEUE fixo por override PBV_TEST_QUEUE_BIN com o mesmo default common/bin/cepa-queue, variavel nao definida na rodada; corpos dos testes citados relidos, cada um aciona o cepa-queue real no alt. cli)"
+    verdict: complete
+    note: "Limite aceito, igual ao da fila-antecipa-perguntas: o agente de fato listar as entregas e chamar o split nao e executavel em teste; o verificavel e o texto do passo e o contador. Contagem = componentes conectados do grafo needs (cadeia de 5 conta como 1)."
+    gap: null
+  - id: AC2
+    text: "A partir de 4 entregas independentes (numero do dono, 2026-12-21) propoe fila em vez de um item so; abaixo disso nao"
+    altitude: cli
+    surface: "cepa-queue split --json: campos propose/threshold/items"
+    demonstrated_by:
+      test: "tests/test_pbv_proposes_queue.py::test_threshold (4 propoe, 3 nao, sem items) + test_components_with_a_dependency (5 entregas, 4 componentes: propoe) + test_chain_is_one"
+      layer: "subprocess do cepa-queue real"
+      evidence: verified
+      run: "mesma execucao: 'ok tests/test_pbv_proposes_queue.py (12s)', 'tudo verde'"
+    verdict: complete
+    note: "O limite 4 esta em SPLIT_THRESHOLD e fixado pelo teste nos dois lados (3 e 4)."
+    gap: null
+  - id: AC3
+    text: "Teste que falta: pedido com muitas entregas independentes recebe a proposta de fila"
+    altitude: cli
+    surface: "cepa-queue split com 16 entregas, e a saida salva entrando em write --items --no-blocks e batch"
+    demonstrated_by:
+      test: "tests/test_pbv_proposes_queue.py::test_sixteen_independent_become_a_queue"
+      layer: "subprocess do cepa-queue real em repo git descartavel; confere propose, 16 itens em ordem, formato aceito pelo write, recusa sem --no-blocks e batch listando os 16"
+      evidence: verified
+      run: "mesma execucao: 'ok tests/test_pbv_proposes_queue.py (12s)', 'tudo verde'"
+    verdict: complete
+    note: "Cobre o caso exato dos 16 comandos do feedback."
+    gap: null
+  - id: AC4
+    text: "Proposito da secao: na fila resultante, uma entrega travada nao impede as outras"
+    altitude: cli
+    surface: "fila gravada a partir da proposta; cepa-queue start/finish --status blocked/batch"
+    demonstrated_by:
+      test: "tests/test_pbv_proposes_queue.py::test_one_blocked_does_not_hold_the_rest"
+      layer: "subprocess do cepa-queue real: grava 16, trava c1, batch devolve c2..c16"
+      evidence: verified
+      run: "mesma execucao: 'ok tests/test_pbv_proposes_queue.py (12s)', 'tudo verde'"
+    verdict: complete
+    note: "A garantia vem do batch ja existente da fila; o teste prova que a proposta gera itens sem dependencia falsa entre si."
+    gap: null
+  - id: AC5
+    text: "Em run desatendido nao pergunta; a proposta vai no relatorio"
+    altitude: cli
+    surface: "split: campo ask (CEPA_RUN / CEPA_AUTONOMOUS_RUN_ID) + prosa do passo 0 e linha 'Queue proposal' do Report nos tres .md"
+    demonstrated_by:
+      test: "tests/test_pbv_proposes_queue.py::test_ask_follows_unattended + test_command_files (cita Queue proposal, CEPA_RUN, CEPA_AUTONOMOUS_RUN_ID)"
+      layer: "subprocess do cepa-queue real para ask; contrato de prosa para 'nao pergunta, constroi como um item e poe a proposta no Report'"
+      evidence: verified
+      run: "mesma execucao: 'ok tests/test_pbv_proposes_queue.py (12s)', 'tudo verde'"
+    verdict: complete
+    note: "Limite aceito: o caso 'chamado por outro comando' (queue-run, autonomous-start, session) so tem sinal em prosa, nao em env; o agente decide pela leitura do texto. O teste fixa o texto, nao o comportamento do agente."
+    gap: null
+measurement_not_done:
+  text: "Medir antes: custo e tempo do caso dos 16 comandos nas duas formas"
+  done: false
+  judgment: "Nao e criterio de aceitacao, e passo do esboco; o dono fixou o limite 4 direto no lancamento (2026-12-21), e o BACKLOG e o comentario de SPLIT_THRESHOLD registram a ausencia da medicao. Nao deixa criterio sem teste, entao nao torna nenhum AC incomplete. Gap real: o numero 4 nao tem lastro medido; se o custo da fila (uma auditoria e uma prova por entrega) superar o ganho para 4 a 6 entregas pequenas, o limite pode estar baixo. Reabrir se o custo real incomodar; decisao do dono."

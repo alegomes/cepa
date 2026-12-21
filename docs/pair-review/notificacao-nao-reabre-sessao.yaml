@@ -1,0 +1,14 @@
+id: notificacao-nao-reabre-sessao
+verdict: OK
+reviewed_commit: 367d4e9f1e225024c72cfcb889e1ba7b14d4f64f
+reviewed_range: 93eee51b..367d4e9f
+notes: |
+  Pedido atendido: session_closed agora usa _is_owner_prompt (common/hooks/report-style-lint.py,
+  linha ~436) no lugar da expressao propria que so olhava isMeta e "Stop hook feedback:".
+  Linhas <task-notification>, <system-reminder> e <...-message> de outra sessao nao reabrem;
+  <command-message> continua fora do MACHINE_TAG, entao o comando de barra ainda reabre; pedido
+  real do dono ainda reabre (teste u4). Regra de aceite e deteccao do wrap-up intactas.
+  Sem bug obvio. Efeito colateral aceitavel: linhas de sidechain tambem deixam de reabrir
+  (via _is_user_prompt), coerente com a intencao.
+  Escopo apertado: 1 funcao, docstrings, 4 testes (u, u2, u3, u4) e nota de status no BACKLOG.md.
+  Testes: tests/run-all.sh --quick report_style_lint no primeiro plano, tudo verde (25 de 25).

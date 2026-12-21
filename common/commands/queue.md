@@ -183,9 +183,10 @@ final result:
   returned empty and the rule was for you to add it by hand; in WEGO nobody
   did. Do not deduce dependency beyond that, such as two criteria touching the
   same file.
-- `human_pending` — `null`. At planning time there is no route to collect on
-  yet; the field is filled in later, when the item closes and the
-  Implementation Summary says what the human validation route is.
+- `human_pending` — `null`, except an item that asks the owner for a decision
+  (step 2b records the answer or the closed question on it). A validation route
+  is not known at planning time; it is filled in later, when the item closes and
+  the Implementation Summary says what the human validation route is.
 
 **Order inherited, and said so.** The criteria of a spec do not come
 prioritized among themselves. The preference recorded in the design is to
@@ -352,6 +353,38 @@ Then, in rounds of at most four questions:
 3. **the `why` of each position** — whatever you could not get from the
    source, ask. An item without a `why` cannot be written, and `cepa-queue`
    refuses the whole queue because of it.
+
+### 2b. Ask now what only the owner decides
+
+Valid for every source (spec, epic, jira, by hand). Before showing the queue,
+read each NEW item looking for a decision only the owner takes: a title that
+opens with "Decidir", "Decisão", "Escolher", "Definir se/qual", "Decide",
+"Choose"... or a criterion that cannot be built until someone picks between
+options (what to keep, generate or delete; which of two behaviours). The run
+would find it anyway, late, and ask it badly ("devolvo o item à fila?"); asked
+here, it costs one message (fb-20261208-6).
+
+- Ask ALL of them in ONE message, in Brazilian Portuguese (pt-BR), each as a
+  closed yes/no question with your recommendation and the reason in one line,
+  in plain words: no file names, branch names or codes.
+- **The owner answers:** record it on the item, in `owner_answers`:
+  `{"date": "YYYY-MM-DD", "question": "...?", "answer": "..."}`.
+- **The owner does not answer now:** record the closed question on the item:
+  `human_pending` (the decision, in one sentence), `route_kind: open-question`,
+  `owner_question` (yes/no, with `?`) and `owner_summary` with `se_sim` and
+  `se_nao` (what each answer does to the work). `cepa-queue batch` then defers
+  the item as `human_pending`, and `cepa run decide` shows the well-formed
+  question.
+- With `--items` the fields go in the JSON. `--from-spec`, `--from-epic` and
+  `--from-triage` return items without them: take the items from
+  `cepa-queue from-spec <file>` (or `from-epic`), add the fields, and write with
+  `--items`. `cepa queue add` takes `--answer`, or `--human-pending --question
+  --if-yes --if-no`.
+
+The writer enforces it: `write` and `add` **refuse** (exit 2, nothing written)
+a NEW open item whose title opens with a decision word and that carries neither
+the answer nor the closed question. Items already on disk are not checked, so
+rewriting an existing queue never fails because of this.
 
 ### 3. Show the queue before writing
 

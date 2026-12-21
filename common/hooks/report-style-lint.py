@@ -88,7 +88,11 @@ prompt after "Safe to exit" that is not a mere acceptance ("sim", "ok",
 "1. sim", "(b)"; see `_is_acceptance`) reopens the session for the lint; a
 later wrap-up + "Safe to exit" closes it again. Slash commands reopen too.
 Rows flagged `isMeta` (the Stop-hook block message, the body a slash command or
-Skill injects) are not the owner talking and never reopen the session.
+Skill injects) are not the owner talking and never reopen the session. Neither
+do machine rows that arrive as plain user rows (a finished background task's
+`<task-notification>`, `<system-reminder>`, another session's message): the
+decision is `_is_owner_prompt`, the same one `replaced_list_deviation` uses
+(2026-12-21, fb-20261122-1).
 
 Reference code without a legend (2026-10-31, feedback fb-20261031-1). The
 owner read a closing list that asked "Mantenho E2 como recomendação de P1, com a
@@ -123,6 +127,33 @@ the rewrite after this hook's own block (the block reason orders "do not explain
 the rewrite"), provided nothing else that is not the owner arrived in between.
 Applies in the list-only turn too (no edit, no commit), not when the session is
 closed.
+
+Run cited as in progress with no live record (2026-12-21, feedback
+fb-20261124-2). On 2026-11-24 the closing report of a `/common:spec` turn said
+the build queue waited "until your `cepa until --all` finishes" and no run
+existed; the owner answered "Não tem cepa until rodando". Nothing checked the
+claim. New category `run-citada-sem-registro`, measured when the turn changed
+something (same scope as `measure`, also when the session is closed): a
+sentence that says a run is going on NOW -- a run noun (`cepa until`, `cepa
+run`, or plain `run` after an article, a possessive or "há/tem/there is a") with
+a state (rodando, em andamento, still running, in progress), or the
+presupposing form "depois que o seu `cepa until` terminar" -- must be backed by
+a record `_state.runs` calls `vivo` (the one liveness rule; dead, unknown and
+`esperando-dono` do not back it). A sentence that names a run id needs THAT run
+live; otherwise any live run of the repo does. Not a claim: negated,
+conditional, past, generic (indefinite or bare noun), a record described as
+dead, text in fences, blockquotes or quotation marks, and CI runs. Plain "run"
+only counts in a repo that has at least one run record. `_state` is imported
+only once a claim was found and any error means no deviation. Known limit: a
+run of ANOTHER repo is not seen, so the claim is blocked once and the anti-loop
+lock then lets the rewrite through; a definite-noun sentence that describes the
+behaviour of runs in general can still match when it carries a possessive or a
+run id; in the presupposing form plain `run` with a mere article ("até o run
+acabar") is not a claim, while `cepa until`/`cepa run` with an article is;
+"os runs em andamento ..." right after a mere article is read as a general
+description whatever follows. A past-tense or negation word anywhere exempts
+the whole sentence, and "espera o seu `cepa until` terminar" without a connector
+("até", "depois que") is not caught.
 
 Output: always exit 0. The block travels in the stdout JSON, not in the exit
 code -- the hook never takes the turn down over its own error.
@@ -406,9 +437,11 @@ def session_closed(rows) -> bool:
     also quotes the phrase.
 
     Reopening (2026-11-05, fb-20261102-2, fb-20261104-4, fb-20261105-1): once
-    closed, a user row that is not `isMeta`, not a "Stop hook feedback:" line and
-    whose text is not an acceptance (`_is_acceptance`) is a NEW request: closed
-    and invoked go back to False. Empty text, as in a tool_result row, counts as
+    closed, a user row that `_is_owner_prompt` accepts (not `isMeta`, not a
+    "Stop hook feedback:" line, not a machine row such as `<task-notification>`,
+    `<system-reminder>` or another session's `<...-message>`) and whose text is
+    not an acceptance (`_is_acceptance`) is a NEW request: closed and invoked go
+    back to False. Empty text, as in a tool_result row, counts as
     acceptance and never reopens. A later wrap-up + "Safe to exit" closes again. A bare
     "sim"/"1. sim" accepting an offer does not reopen, nor does an `isMeta` row
     or one starting with "Stop hook feedback:" (not the owner talking).
@@ -427,9 +460,7 @@ def session_closed(rows) -> bool:
             text = _user_text(row)
             wrap = bool(WRAP_UP_INVOKED.search(text) or re.match(
                 r"\s*/(?:common:)?wrap-up\b", text))
-            human = not row.get("isMeta") \
-                and not text.lstrip().startswith("Stop hook feedback:")
-            if closed and human and not _is_acceptance(text):
+            if closed and _is_owner_prompt(row) and not _is_acceptance(text):
                 closed = False
                 invoked = False
             if wrap:
@@ -907,6 +938,122 @@ def replaced_list_deviation(rows, report: str):
             "valem, para o dono responder uma numeração só")
 
 
+# ── run cited as in progress (2026-12-21, fb-20261124-2) ───────────────────────
+RUN_ID = re.compile(r"\b\d{4}-\d{2}-\d{2}-\d{4}\b")
+_FENCE = re.compile(r"^[ \t]*```.*?(?:^[ \t]*```|\Z)", re.S | re.M)
+_QUOTE_LINE = re.compile(r"^[ \t]*>.*$", re.M)
+_QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u00ab[^\u00bb\n]*\u00bb')
+_DET = (r"(?:o|a|os|as|seu|sua|seus|suas|este|esta|esse|essa|aquele|aquela|nosso|"
+        r"nossa|the|your|this|that|its|my|our)")
+# `your` is matched through `our` (no word anchor in front).
+_OWNED = re.compile(r"(?:seu|sua|seus|suas|este|esta|esse|essa|aquele|aquela|nosso|"
+                    r"nossa|this|that|my|our)\s")
+_THERE = (r"(?:ha|existe|existem|tem|temos|you have|there is|"
+          r"there's|there are)\s+(?:um|uma|an|one|\d+)")
+_SUBCMD = (r"(?!\s+(?:pending|decide|show|list|ls|status|digest|review|start|stop|"
+           r"resume|abort|kill|log|logs|stats|land|close|prove)\b)")
+_NOUN = (r"(?:cepa[ -](?:until|run)\b" + _SUBCMD +
+         r"|rodadas?\s+(?:desatendidas?|automaticas?|do\s+cepa[ -]until)\b"
+         r"|runs?\b(?![\'\u2019]))")
+_LEAD = r"(?:" + _DET + r"|" + _THERE + r")\s+(?:[\w-]+\s+)?`?"
+CLAIM_NOUN = re.compile(r"\b" + _LEAD + r"(" + _NOUN + r")")
+# A state word counts only right after the noun, and not as a quoted value
+# (`rodando` in backticks is a field of a record, not a claim).
+CLAIM_STATE = re.compile(
+    r"(?<!`)\b(?:rodando|em andamento|em curso|em execucao|(?:is|are|still|currently|already)"
+    r"\s+running|in progress)\b(?!`)")
+_STATE_REACH = 80
+# "Os runs em andamento aparecem em ...": plural `runs` right after a mere
+# article, with the state glued to it as an adjective, describes runs in general.
+_GENERIC_PLURAL = re.compile(
+    r"(?:os|as|the)\s+runs\s+(?:em andamento|em curso|em execucao|in progress)\b")
+CLAIM_PRESUPPOSED = re.compile(
+    r"\b(?:depois que|depois de|apos|quando|assim que|ate que|ate|after|once|"
+    r"when|until|as soon as)\b.{0,60}?\b" + _LEAD + _NOUN +
+    r".{0,60}?\b(?:terminar|termine|acabar|acabe|finalizar|encerrar|concluir|"
+    r"finishes|ends|completes)\b")
+_NOT_CLAIM = re.compile(
+    r"\b(?:nao|nenhum|nenhuma|nunca|sem|not|never|none|nobody)\b|n't"
+    r"|\bno\s+(?:live\s+|active\s+|cepa\s+)?(?:runs?|until)\b"      # negated
+    r"|\bse\s+(?:algum|alguma|um|uma|o|a|os|as|"
+    r"voce|ele|ela|ja|ha|quiser|precisar)\b"                              # conditional
+    r"|\b(?:caso|if|unless|whether|houver|existir|estiver|estejam|tiver|"
+    r"sempre que|whenever|every time|cada vez que)\b"
+    r"|\b(?:estava|estavam|esteve|estiveram|was|were|had|rodou|rodaram|terminou|"
+    r"terminaram|acabou|finished|ended|completed|concluiu)\b"             # past
+    r"|\b(?:morreu|morto|morta|mortos|dead|died|orfao|stale|marcad[oa]s?|marked)\b"  # record of a dead run
+    r"|\b(?:que|that|which|where|onde)\s+(?:tem|ha|existe|has|have)\b"  # generic relative clause
+    r"|\b(?:ci|github|actions|pipeline|workflow|workflows)\b")           # a CI run
+
+
+def run_claims(report: str) -> list:
+    """Sentences that say a run is in progress NOW: [(sentence, explicit)].
+
+    `explicit` is True when the noun is `cepa until` / `cepa run` / a qualified
+    "rodada"; plain `run` is False (it only counts in a repo with run records).
+    Inline code is kept on purpose: `cepa until --all` is the noun itself."""
+    text = _QUOTE_LINE.sub(" ", _FENCE.sub(" ", report))
+    text = _QUOTED.sub(" ", text)
+    found = []
+    for line in text.splitlines():
+        for sentence in re.split(r"(?<=[.!?\u2026])\s+", line.strip()):
+            plain = _plain(sentence)
+            if _NOT_CLAIM.search(plain):
+                continue
+            nouns = [m for m in CLAIM_NOUN.finditer(plain)
+                     if CLAIM_STATE.search(plain, m.end(), m.end() + _STATE_REACH)
+                     and not _GENERIC_PLURAL.match(plain, m.start())]
+            if not nouns and CLAIM_PRESUPPOSED.search(plain):
+                # "quando o run terminar" with a mere article is usually how a
+                # behaviour is described: plain `run` needs a possessive, a
+                # demonstrative or a run id; `cepa until`/`cepa run`/rodada do not.
+                nouns = [m for m in CLAIM_NOUN.finditer(plain)
+                         if not m.group(1).startswith("run")
+                         or _OWNED.search(m.group(0)) or RUN_ID.search(plain)]
+            if nouns:
+                explicit = any(not m.group(1).startswith("run") for m in nouns)
+                found.append((sentence, explicit))
+    return found
+
+
+def run_claim_deviation(report: str, cwd: str):
+    """(category, message) when the report claims a run in progress and no live
+    run record backs it; else None. Never raises."""
+    try:
+        claims = run_claims(report)
+        if not claims:
+            return None
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import _state
+        root = _state.main_root(cwd)
+        if not root or not (Path(root) / ".git").exists():
+            return None
+        records = _state.runs(root)
+        live = [r for r in records if r["liveness"][0] == "vivo"]
+        for sentence, explicit in claims:
+            if not explicit and not records:
+                continue
+            ids = RUN_ID.findall(sentence)
+            if ids:
+                backed = any(
+                    i in (r["estado"].get("run"), r["path"].name.split(".")[0])
+                    for r in live for i in ids)
+            else:
+                backed = bool(live)
+            if not backed:
+                shown = sentence if len(sentence) <= 140 else sentence[:137] + "..."
+                return ("run-citada-sem-registro",
+                        f"o relatório diz que há um run em andamento "
+                        f"(\"{shown}\"), mas nenhum registro de run deste "
+                        f"repositório está vivo (conferi "
+                        f".claude/queues/*/until/*.estado.json do clone "
+                        f"principal) — tire ou corrija a frase; se o run é de "
+                        f"outro repositório, diga qual")
+    except Exception:
+        return None
+    return None
+
+
 # ── pending item between turns ──────────────────────────────────────────────────
 def pending_path(session_id: str) -> Path:
     slug = re.sub(r"[^A-Za-z0-9_-]", "_", session_id or "sem-sessao")
@@ -951,12 +1098,16 @@ def on_stop(payload):
         d = replaced_list_deviation(rows, report)
         if d:
             deviations.append(d)
+    cwd = payload.get("cwd") or os.getcwd()
+    if changed:
+        d = run_claim_deviation(report, cwd)
+        if d:
+            deviations.append(d)
     if not changed and not closed and not listed and not deviations:
         # A list without a recommendation was never measured before this
         # rule: no telemetry event for it either, or the count of measured
         # reports in /common:metrics would grow.
         return None
-    cwd = payload.get("cwd") or os.getcwd()
 
     # Anti-loop lock: this stop is already the consequence of a block by this hook.
     # Blocking again would trap the session in an endless rewrite-block pair.

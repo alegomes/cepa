@@ -26,6 +26,9 @@ Two terminal paths, auto-detected:
 - **Discard** (`--discard`, or when there's nothing to land) — commit-or-skip →
   optional handoff → drop the worktree + branch, after showing what's lost.
 
+Both paths also queue the proposals the session left over (L2b): work to implement
+that came up and was not built goes into a Cepa queue, never into Jira cards.
+
 ## Variables
 
 - `$ARGUMENTS`:
@@ -63,7 +66,8 @@ git constraints follow, and the whole command is built around them:
   the second bullet of L7), tell the user that's what you're
   doing, and otherwise follow the same confirm-once shape. The closed-queue sweep
   (L1b) still runs there; its moves go into the commit when `<root>` is this
-  worktree, otherwise into a commit in `<root>`. The clean-clone rule
+  worktree, otherwise into a commit in `<root>`. The leftover-proposals queue (L2b) runs there
+  too. The clean-clone rule
   of L4 still applies, to the current worktree: it IS the clone `cepa-until`
   would run in.
 - Find this worktree's registry entry and its **integration branch**: read
@@ -97,6 +101,16 @@ git constraints follow, and the whole command is built around them:
   lines), shown in the plan of step 1. `nada a arquivar` → "nothing to archive".
   Nothing is moved here; the move is L1b. A failure is ignored (the plan says
   "sweep not available"). Skip it on the `--discard` path.
+- **Leftover proposals, read-only here (never blocks):** list the work to implement
+  that came up in the session, was not implemented and that the owner did not refuse
+  (not invented by the agent for the occasion). None → "none". Pick ONE destination
+  queue: the open single-track queue of this repo the proposals belong to
+  (`<root>/.claude/queues/<name>/queue.yaml`, not `_archive`, with an item that is not
+  `done`/`dropped`); otherwise a new queue under a free name
+  (`python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue" check-name <name> --repo .`; a name
+  that already is a queue answers free, but then it is the existing-queue case; exit 3
+  is a waves plan, pick another name). Shown in the plan of step 1. Nothing is written
+  here; the write is L2b. Runs on every path, the degraded one and `--discard` included.
 - **Decide the path.** Default **land**. Switch to **discard** if `--discard`
   was passed, OR if there are 0 commits ahead of base AND nothing worth
   committing (an empty branch — landing it would be a no-op merge). If you flip
@@ -112,6 +126,7 @@ wrap-up plan — landing session/<slice> → <base>
   0. archive closed queues        <a>, <b>   (or: nothing to archive | sweep not available)
   1. commit <N> file(s)           <path-a>, <path-b>, …   msg: "<subject>"
                                   (skipping runtime noise: .claude/sessions/, …)
+  1b. leftover proposals → queue <name> (new | existing): <title-a>, <title-b>   (or: none)
   2. handoff                      → .claude/handoffs/<slug>.md
   3. merge --no-ff into <base>    (in base worktree <path>)   [green: OK | no-build]
   4. push <base>                  → origin   (or: local-only, skip)
@@ -133,8 +148,12 @@ Discard example:
 wrap-up plan — DISCARDING session/<slice>
   will permanently delete: <N> unmerged commit(s) + these untracked files: …
   (handoff: <write / skip>)
+  leftover proposals → queue <name>: <title-a>, <title-b>   (or: none)
 Proceed? This throws the work away.
 ```
+
+The leftover-proposals line is not a question. The same yes covers it, and the owner can
+strike items from that line.
 
 **Wait for an explicit yes.** Anything short of a clear yes → stop, change
 nothing. If the user wants a different message or path, take the correction and
@@ -209,6 +228,50 @@ re-show the plan.
   confirmation covers this staging — what gets committed should match that list.
 - If the tree was already clean (nothing to commit), say so and continue — the
   branch may already carry committed work to land.
+
+### L2b. Queue the leftover proposals
+
+- No proposals: nothing to do here. All proposals go into ONE queue.
+  It is the one the plan named, minus what the owner struck.
+- **Existing queue:**
+  `python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue" add <name> <id> --title '<title>' --why '<why>' --repo .`
+  per proposal. An apostrophe in the text is reworded, replaced by ’ or written as `'\''`.
+  `add` commits only the queue by itself. The item enters at the end, "ainda não priorizado".
+- **No queue:** write the items as a JSON list in a file outside the repo (`mktemp`),
+  each `{id, title, why, human_pending: null}`; every item carries `human_pending: null`
+  (the key is mandatory, `null` is the value). Then
+  `python3 "${CLAUDE_PLUGIN_ROOT}/bin/cepa-queue" write <name> --items <file> --source "wrap-up" --repo .`
+  with the file outside the repo.
+  `write` never commits, and a new queue is not even staged: it prints no commit command
+  (it prints one only when it restores an archived queue). Commit it:
+  `git -C <root> add -f -- .claude/queues/<name>/queue.yaml && git -C <root> commit -m "wrap-up: queue <name>" -- .claude/queues/<name>/queue.yaml`.
+  `-f` because host repos ignore `.claude/`. The path-limited commit takes nothing else.
+- The queue lives in the main clone: `add` and `write` act on `<root>` whatever `--repo`
+  says, so from a session worktree (or any linked one) the files and the commit are in
+  `<root>`, on whatever branch `<root>` has checked out. It goes out with the L6 push when
+  that branch is `<base>`; otherwise this wrap-up does not push it. This worktree stays
+  untouched and `<root>` stays clean for the check of L4. Name that branch in the L8 line
+  when it is not `<base>`.
+- Ids: read the ids already in the queue; take a short descriptive slug or the next free
+  id, never `<name>-1` blindly. A proposal that already is a card uses its key as the id.
+- Never create, or offer to create, Jira cards for leftovers, even with `board-flow.yaml`
+  present (fb-20261208-5). A card exists only when the owner asked for it in this session,
+  through `/board-flow:capture`.
+- A title that opens with a decision word (decidir, escolher, definir se, decide,
+  choose...) is refused by `add` and `write` without the owner's answer or the closed
+  question. Reword it as the work when it is work; otherwise `--answer` and `--question`
+  (`add`), or `owner_answers` in the items file, or the closed question
+  (`--human-pending`, `--question`, `--if-yes`, `--if-no`).
+- 10 or more open items in the new queue: `write` refuses without `--blocks <file>`; pass
+  `--no-blocks` (the owner did not ask for a division).
+- On `add` exit 4 (the id is already queued), compare with the queued item: same work
+  -> skip; different work -> retry with a free id. `write` exit 4 means something else;
+  a new queue never hits it.
+- Session text goes into the items file or into one single-quoted argument, never inside
+  `$(...)`, backticks or a double-quoted string.
+- A failure is one line in the L8 report and never stops the wrap-up; the proposals then
+  go into the handoff NOTE (L3) so nothing is lost.
+- Runs on the degraded path (branch not `session/*`) and on the `--discard` path.
 
 ### L3. Handoff
 
@@ -358,6 +421,9 @@ printed in L7, verbatim (`gravado` — recorded, or `não gravado` — not recor
 something, `archived: <a>, <b>` (plus the spec moved along or the decisions-without-a-verdict
 line the sweep printed; when the commit in `<root>` landed on a branch other than `<base>`,
 name it: `archived: <a>, <b> (committed on <branch> in <root>, not pushed by this wrap-up)`), or one line saying the sweep failed — nothing when nothing was archived.
+Also, when L2b queued something, `queue: <name> (new | existing): <id> <title>, ...`
+(branch named as in L2b when it is not `<base>`), nothing when there were no proposals;
+one line saying L2b failed.
 This is information, not a question: the shape below does not change. Close with: **"Safe to `exit`."** ONLY with the base worktree clean by
 `cepa-until`'s definition (`safe-exit-gate.py --check <base-worktree>` exits 0;
 the `until/` run records and `queue.yaml.bak` do not count, `cepa-until` ignores
@@ -372,9 +438,10 @@ sessão começa por <the Próximo passo line, or 'o que o handoff diz'>" (pt-BR:
 "Nothing pending. The next session starts with <...>", where 'o que o handoff
 diz' means "what the handoff says"). It offers
 NOTHING: no `/common:metrics`, no new front, no closed question. Anything parked
-during the session (the default-yes "assunto lateral") goes INTO the handoff
-NOTE, the BACKLOG or `cepa-feedback add` during L3, never into a question after
-the landing. `report-style-lint.py` enforces it: after "Safe to `exit`" a closed
+during the session (the default-yes "assunto lateral") goes where it belongs during
+L2b/L3, never into a question after the landing: work to implement goes to the queue
+(L2b); a loose note goes INTO the handoff NOTE or the BACKLOG; a complaint about Cepa
+goes to `cepa-feedback add`. `report-style-lint.py` enforces it: after "Safe to `exit`" a closed
 question in the final list (or a `For you:` that announces something) is blocked
 (category `pergunta-pos-wrap-up`), and so is the same in any report that follows, until the owner makes a NEW request (a prompt that is not a mere "sim"/"ok" reopens the session).
 
@@ -388,6 +455,10 @@ Mirror `/common:worktree-discard`:
    and uncommitted changes, calling out genuinely-new untracked files (`??`)
    explicitly (seeded `.env`-style files copied at creation are safe to lose).
    This was already in the plan; the confirmation covers it.
+1b. **Queue the leftover proposals** exactly as L2b (same plan line, same yes): the
+   proposals outlive the branch, so they are queued before the worktree is thrown away.
+   A failure is one line in the report and forces writing the handoff (step 2) with
+   the proposals in it, so nothing is lost.
 2. Optional handoff (default skip for a dead end; write it if the user asked or
    if there's a lesson worth keeping). 
 3. **Defer the removal the same way the land path does** — never delete your own
@@ -407,7 +478,8 @@ Mirror `/common:worktree-discard`:
 4. Report what *will* be removed on `exit`. Close with **"Safe to `exit`."**
    This report is the session's last, same as L8: `**For you:** nothing`, final list
    "Nothing pending. Próxima sessão começa por <o que o handoff diz>", and it
-   offers nothing (no `/common:metrics`, no closed question). The
+   offers nothing (no `/common:metrics`, no closed question). It carries
+   the `queue: <name> (new | existing): <id> <title>, ...` line of L8 when L2b queued something. The
    `report-style-lint.py` blocks a closed question after "Safe to `exit`"
    (category `pergunta-pos-wrap-up`).
 

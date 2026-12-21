@@ -1,0 +1,49 @@
+schema_version: 2
+card: fila-antecipa-perguntas
+verdict: proven
+reviewed_at: 2026-12-21T10:30:00-03:00
+base_commit: a7bacef2
+head_commit: cbf31756
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (title_asks_owner_decision, owner_decision_recorded, undecided_title_refusal (was owner_decision_refusal until cbf31756), cmd_write, cmd_add, no_work_add_command, cmd_answer, add flags)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null   # tests/test_queue_anticipates_owner_questions.py runs the real cepa-queue as a subprocess (exit code, stderr, queue file on disk, batch --json)
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "THIRD PASS at cbf31756 (three throwaway detached worktrees /tmp/proof-fpq-1..3, every run under cepa-isolate, CEPA_TEST_JOBS=2, removed afterwards). 'git diff 0bbca754..cbf31756' in code: common/bin/cepa-queue 3 lines (the def name and the two call names, no logic) and tests/test_queue_anticipates_owner_questions.py +14 (test_no_duplicate_top_level_names)."
+        - "GREEN at cbf31756: cd /tmp/proof-fpq-3 && cepa-isolate -- tests/run-all.sh queue_anticipates owner_decision_point -> 'arquivos rodados: 2 de 2 ... tudo verde' (test_queue_anticipates_owner_questions.py ok 12s, test_cepa_owner_decision_point.py ok 22s)"
+        - "RENAME collision restored (sed undecided_title_refusal -> owner_decision_refusal on def and both calls, 3 lines): RED, 'com falha: 2'. test_queue_anticipates_owner_questions.py: FAIL 'cepa-queue não define o mesmo nome no topo duas vezes  duplicados: [owner_decision_refusal]'. test_cepa_owner_decision_point.py: many FAILs through cmd_finish ('refused: ?', 'refused: ok?', 'refused: no question mark', 'a normal question is still accepted', ...), the same breakage the full build showed."
+        - "cmd_write call disabled ('refusal = None and undecided_title_refusal(' at cepa-queue:7461): RED, 'com falha: 1', FAILs 'sem resposta e sem pergunta: exit 2', 'recusa nomeia o item', 'recusa diz as duas saídas', 'título em inglês também é recusado', ..."
+        - "cmd_add call disabled (same edit at cepa-queue:6200): RED, 'com falha: 1', FAILs 'add sem resposta nem pergunta: exit 2', 'add recusado: nada gravado', 'add com a resposta: owner_answers gravado', ..."
+        - "cmd_add old_ids argument changed from set() to {new id} (item treated as already on disk): RED, 'com falha: 1', same add FAILs."
+        - "cmd_write old_ids argument changed from ids of old_items to ids of items (every item grandfathered): RED, FAILs 'sem resposta e sem pergunta: exit 2', 'recusa nomeia o item', ..."
+        - "Spot-check of the carried logic: detector inverted ('and not title_asks_owner_decision(...)' in undecided_title_refusal): RED, 'com falha: 1'."
+        - "CARRIED from the earlier passes (1c69643b and 0bbca754), not repeated: the 19 logic perturbations (P1 always-False, P1b, P1c match->search, P1d leading-punctuation strip, P2, P3, P4, P5a-P5f, P6, P7, P8a, P8b, P9a, P9b; 15 red in the first pass, the 4 survivors P1d/P5a/P5d/P5f red in the second). Why the evidence holds: the only change to common/bin/cepa-queue since 0bbca754 is the identifier on three lines (def line 6067 and the calls at 6200 and 7461); no function body, condition or argument changed, so every perturbed line is byte-identical to what was broken before; the tests changed only by an added function. The spot-check above and the argument perturbations re-confirm the tests still bite after the rename."
+        - "Earlier history: first pass at 1c69643b 15 of 19 RED, 4 SURVIVED (UNPROVEN); second pass at 0bbca754 the 4 survivors RED and 3 spot-checks RED; new tests red at base (a7bacef2 cepa-queue + 1c69643b tests -> 'com falha: 2')."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken by perturbation and turned a test red: the three renamed lines (collision, both calls, both old_ids arguments) in this pass, the remaining logic in the carried passes (19 perturbations); no coverage tool wired"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "carried from the 0bbca754 pass (cd /tmp/proof-fila-antecipa-2 && cepa-isolate -- python3 -I <own harness outside the tree>, real cepa-queue as subprocess): 18 'write --items' cases, 5 raw-file cases and 15 'add' cases (wrong types, empties, 200-300k characters, shell metacharacters, RTL mark, emoji); every call exit 0 or 2, no Traceback, no write on any exit 2, no shell expansion ('bad = 0'). Not rerun at cbf31756: the delta is an identifier rename on three lines, which opens no input surface and changes no parsing."
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "feature card; the new tests were red at base in the first pass (a7bacef2 cepa-queue + 1c69643b tests -> 'com falha: 2'); the collision itself is shown red above"
+routing_reason: "At cbf31756 the two target files are green (2 of 2, 'tudo verde'). Restoring the name collision turns both test_queue_anticipates_owner_questions.py (duplicate-name test) and test_cepa_owner_decision_point.py (cmd_finish refusals) red. Disabling either call, or changing its old_ids argument, turns test_queue_anticipates_owner_questions.py red, and an inverted detector is still caught. The earlier 19 logic perturbations carry over because the code delta since 0bbca754 is three identifier names. PROVEN."
