@@ -1,0 +1,51 @@
+schema_version: 2
+card: notificacao-nao-reabre-sessao
+verdict: proven
+reviewed_at: 2026-12-21T14:30:00-03:00
+base_commit: 93eee51b
+head_commit: 367d4e9f
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/hooks/report-style-lint.py (session_closed: reopen condition now calls _is_owner_prompt; docstrings)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null   # tests/test_report_style_lint.py runs the real hook as a subprocess on the Stop event with a synthetic transcript; nothing stands in for session_closed or _is_owner_prompt.
+  base_commit_resolved: true
+  not_proven_here: "BACKLOG.md status paragraph: prose only, no behavior. _is_owner_prompt itself and MACHINE_TAG are unchanged by this card; they are exercised only through session_closed."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup: detached throwaway worktree /tmp/proof-nrs at 367d4e9f, every run under cepa-isolate through 'tests/run-all.sh report_style_lint' (only tests/test_report_style_lint.py), foreground, ~9 s each. The runner prints per-case lines only for FAIL, so the count of executed cases is shown by the named FAIL lines below, not by a total."
+        - "GREEN baseline at head: rc=0, 'ok tests/test_report_style_lint.py (9s)', 'arquivos rodados: 1 de 1', 'tudo verde' (run twice, once at start and once after restoring the file)."
+        - "Perturbation of the one changed line in session_closed (the reopen condition 'if closed and _is_owner_prompt(row) and not _is_acceptance(text):'), one edit at a time, file restored from 367d4e9f between runs:"
+        - "P_noOwner (drop the owner filter, keep only the acceptance test): RED rc=1. FAIL (m) isMeta Stop-hook row, (m2) 'Stop hook feedback:' without isMeta, (q) isMeta command body, and (u)(u2)(u3): isMeta and 'Stop hook feedback:' rows would wrongly reopen."
+        - "P_never (reopening disabled: 'if False and ...'): RED rc=1. FAIL (i), (l), (i2), (i3), (o) and the new (u4): a real owner request, a slash command and the telemetry no longer reopen."
+        - "P_noMachine (owner filter without the machine-tag check, i.e. the pre-fix behavior kept as isMeta + Stop hook + non-empty): RED rc=1. FAIL (u)(u2)(u3) only."
+        - "P_noMeta (filter without the isMeta check): RED rc=1. FAIL (q)."
+        - "P_noStopHook (filter without the 'Stop hook feedback:' prefix check): RED rc=1. FAIL (m2)."
+        - "P_noAcceptance (drop 'not _is_acceptance'): RED rc=1. FAIL (a), (a2), (f), (h), (h3) and more: a bare 'sim' or an empty tool_result row would reopen."
+        - "P_base (the base inline expression 'not isMeta and not Stop hook feedback:' pasted back into the head file): RED rc=1. FAIL exactly (u), (u2), (u3)."
+        - "7 of 7 perturbations RED, 0 survived. Every behavior the card names is pinned: machine rows (u, u2, u3), a real owner request after a notification reopens (u4, plus i, i2, i3, o), isMeta rows (q) and 'Stop hook feedback:' rows (m, m2) still do not."
+      notes: "The empty-text check in _is_owner_prompt is also covered by the acceptance rule (empty text counts as acceptance), so it was not perturbed separately. _is_owner_prompt's own body is not part of this diff."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool for the hook. The only changed behavior line is session_closed's reopen condition (common/hooks/report-style-lint.py:436); it was broken in 7 ways and turned the suite red each time (see perturbation results), so it was executed and checked. The rest of the code diff is docstring text."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes how the hook classifies transcript rows that the harness itself writes (task notifications, reminders, agent messages); it opens no new parsing of outside input and touches no api-rest or other input-bearing module. The hook already treats the transcript as untrusted text through the same _is_owner_prompt."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "detached worktree at 367d4e9f, 'git checkout 93eee51b -- common/hooks/report-style-lint.py' (base hook, head tests), 'cepa-isolate -- tests/run-all.sh report_style_lint': rc=1, FAIL (u), FAIL (u2), FAIL (u3), and nothing else. (u4) did not FAIL at base: it is the control (a real owner request already reopened before the fix). Head hook restored: rc=0, 'tudo verde'."
+routing_reason: "The three regression cases (u, u2, u3) are red with the base hook and green with the fix; (u4) is green at both, as a control should be. The single changed line in session_closed is load-bearing: 7 perturbations of it, each turned the file red on the cases that guard that piece (machine rows, owner request, isMeta, 'Stop hook feedback:', acceptance). Throwaway worktree removed; primary tree untouched except this artifact. PROVEN."
