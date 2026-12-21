@@ -1,0 +1,47 @@
+schema_version: 2
+card: sobra-da-sessao-vira-fila
+verdict: proven
+reviewed_at: 2026-12-21T16:00:00-03:00
+base_commit: de544432
+head_commit: 7ab822c0
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "common/commands/wrap-up.md (Purpose paragraph, step 0 degraded-path sentence, step 0 'Leftover proposals' bullet, step 1 plan line 1b + discard example line + 'not a question' paragraph, new step L2b, L8 queue line and parked-items sentence, Discard path step 1b and report line)"
+      module: common/commands
+      external_observable: true
+      substituted_by_double: null   # prompt file: tests/test_wrapup_leftover_queue.py reads the real text (CEPA_WRAPUP_MD only points it at another copy for a proof run; unset it is common/commands/wrap-up.md) and, for the behaviour half, runs the real common/bin/cepa-queue (add, write, check-name) as a subprocess in temp git repos. No model executes the md, so the test is a text contract plus real-queue facts.
+  base_commit_resolved: true
+  not_proven_here: "common/.claude-plugin/plugin.json (version bump), docs/commands.md and BACKLOG.md are one-line metadata changes with no behavior; not perturbed."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Second pass at head 7ab822c0. 'git diff 51d6a840 HEAD' confirms the only change since the first pass is tests/test_wrapup_leftover_queue.py (+55 lines, 21 new whole-clause checks); 'git diff 51d6a840 HEAD -- common' is empty, so wrap-up.md is byte-identical to what the first pass mutated."
+        - "Method: the 34 survivors were re-derived independently from the first-pass list (not copied from the mutation files), each as one whitespace-tolerant regex edit of common/commands/wrap-up.md written to a /tmp copy; the script asserted every edit matched and changed the text (no NOMATCH or UNCHANGED left after R03 was fixed), then ran 'CEPA_WRAPUP_MD=<copy> python3 -I tests/test_wrapup_leftover_queue.py' under cepa-isolate, 4 in parallel, foreground. Temp files removed."
+        - "GREEN baseline at 7ab822c0 (CEPA_WRAPUP_MD unset): rc=0, 101 'ok' lines, 0 FAIL, last line 'todos ok'."
+        - "34 of 34 former survivors now KILLED (rc=1, at least one FAIL line naming the pinned clause): S01a/b Purpose Jira ban; S02, S03 step 0 queue filters; S04a/b, S05 exit 3 and 'Shown in the plan'; S06 'not a question'; S07a/b one queue minus struck; S08a/b end of queue; S09a/b mktemp outside repo; S10 item shape; S11 path-limited commit; S12 worktree untouched; S13a/b branch named in L8; S14 never <name>-1; S15 capture-only cards (2 FAIL lines); S16 refused by add and write; S17, S18, S19 decision-word ways out; S20 --no-blocks; S22 L8 'when L2b queued'; S23a/b parked items during L2b/L3; S24, S25a/b discard 1b wording; S26 discard 1b order swap ('discard 1b sits after step 1 and before step 3'); S27 discard report line."
+        - "Spot-check of 12 earlier reds, all still KILLED at 7ab822c0: R01 L2b heading renamed (43 FAIL lines), R02 'ONE queue' -> one per proposal, R03 'add -f' without -f (first attempt matched nothing because of a wrong anchor on my side; redone with the right one, KILLED), R04 source 'wrap-up' -> 'manual', R05 'Never create ... Jira cards' -> 'Always create', R06 'write never commits' -> 'always commits', R07 exit 4 'same work -> skip' swapped with 'different -> retry', R08 'Runs on every path' sentence deleted, R09 commit without 'git -C <root>', R10 L8 queue line deleted, R11 discard step 1b retitled, R12 'add commits only the queue by itself' -> 'never commits'. Total 46 mutations run in this pass: 46 KILLED, 0 SURVIVED."
+        - "The other 110 first-pass kills stay killed by construction: the test only gained checks since then and wrap-up.md did not move, so no red can have turned green. The 12 spot-checks above confirm it on a sample, they do not re-run all 110."
+        - "Known and not this card's: the first pass found one survivor on pre-existing text ('This is information, not a question' at wrap-up.md:427, the L1b closed-queue-sweep sentence). It is outside this diff (not added by de544432..HEAD) and was not re-run; recorded here so it is not forgotten."
+        - "Not run: the full suite (the supervisor owns it). Neighbors were green in the first pass (tests/run-all.sh wrapup, 3 of 3); this pass touched no neighbor file."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool for markdown. Coverage derived from the perturbation: every changed instruction of wrap-up.md that the first pass found unpinned (34 mutants over :30, :108-112, :155, :235-266, :424-425, :441-442, :458-461, :482) was broken in this pass and turned a check red (34 of 34 KILLED, 46 of 46 with the spot-check), so each was executed by a check."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes a prompt file and its test; nothing parses input from outside, no api-rest or other input-bearing module is touched. The one place session text reaches a shell (the add template) is already exercised by the test with $(...) and backtick payloads, which stay inert."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "feature card, not a Bug"
+routing_reason: "The first pass (51d6a840) was UNPROVEN: 34 single-edit mutations of instructions this card added left every check green. Commit 7ab822c0 changed only tests/test_wrapup_leftover_queue.py, adding one whole-clause check per instruction. Re-derived and re-run: baseline green (101 ok, 0 FAIL), the 34 former survivors are all KILLED, and a 12-mutation spot-check of earlier reds is all KILLED (46 of 46 total). The skeleton was already load-bearing in the first pass (110 of 145 killed) and the test only grew. The one pre-existing survivor at wrap-up.md:427 is not this card's text. PROVEN."

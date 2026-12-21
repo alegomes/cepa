@@ -1,0 +1,46 @@
+schema_version: 1
+card: sobra-da-sessao-vira-fila
+status: complete
+audited_at: 2026-12-21T00:00:00-03:00
+reaudit_note: "51d6a840..7ab822c0 so adiciona 55 linhas em tests/test_wrapup_leftover_queue.py (19 checagens de clausula inteira); nenhuma linha removida ou afrouxada, nenhum arquivo de producao tocado"
+base: de544432
+head: 7ab822c0
+audit: 2
+source: "BACKLOG.md, secao 'O agente propoe cards no Jira para o que sobrou da sessao, e o dono quer uma fila do Cepa' (fb-20261208-5); criterios derivados de Problema, Palavras do dono e Esboco (a secao nao tem lista explicita)"
+criteria:
+  - id: AC1
+    text: "O wrap-up diz que proposta a implementar vira item de fila: cepa queue add na fila existente, ou fila nova quando nao ha"
+    altitude: cli
+    surface: "common/commands/wrap-up.md (prompt de agente): passo 0, plano do passo 1 (linha 1b), passo L2b, caminho --discard, relatorio L8; e o cepa-queue real (add/write/check-name) a partir de worktree ligado"
+    demonstrated_by:
+      test: "tests/test_wrapup_leftover_queue.py (secoes 'text: where the step sits', 'text: step 0', 'text: the plan', 'text: L2b, the write', 'text: discard path, summary, L8' + 'behaviour: the commands the md orders, in temp repos')"
+      layer: "contrato de prosa sobre o .md (uma checagem por instrucao, 81 chamadas check/rule no arquivo) + subprocess do cepa-queue real em repo git descartavel com worktree ligado: write cai no clone principal, add commita sozinho, write de fila nova nao commita (o md manda o commit), o comando add do proprio md extraido e rodado em sh com texto hostil, colisao de id (exit 4), titulo com palavra de decisao recusado, 10+ itens exigem --no-blocks"
+      evidence: verified
+      run: "CEPA_TEST_JOBS=2 tests/run-all.sh wrapup -> 'ok tests/test_wrapup_leftover_queue.py (2s)', 'arquivos rodados: 3 de 3', 'tudo verde' (cabeca 51d6a840; reauditado em 7ab822c0: tests/run-all.sh wrapup_leftover -> 'ok tests/test_wrapup_leftover_queue.py (4s)', 'arquivos rodados: 1 de 1', 'tudo verde'). O runner nao imprime contagem de checagens; N>0 vem do arquivo: 81 chamadas check/rule, saida 'ok' por checagem, exit 1 em qualquer FAIL"
+    verdict: complete
+    note: "Limite aceito, igual ao de pbv-propoe-fila-para-muitas-entregas: o agente de fato listar as sobras e chamar add/write nao e executavel em teste; o verificavel e o texto do passo e o comportamento do cepa-queue que o texto ordena. Divergencia do esboco: o esboco cita /common:queue quando nao ha fila; a implementacao manda write + commit direto (decisao documentada no L2b e fixada pelo teste), e o resultado e o mesmo destino: uma fila do Cepa."
+    gap: null
+  - id: AC2
+    text: "Card no Jira so quando o dono pede (nunca oferecido para a sobra, mesmo com board-flow.yaml)"
+    altitude: cli
+    surface: "passo L2b de common/commands/wrap-up.md e secao 'Depois do wrap-up' de common/skills/plain-report/SKILL.md"
+    demonstrated_by:
+      test: "tests/test_wrapup_leftover_queue.py: 'never Jira cards for leftovers, never offered', 'a card only on the owner's request, through capture', 'plain-report does not say leftovers become Jira cards'"
+      layer: "contrato de prosa sobre o .md e o SKILL.md (a secao 'Depois do wrap-up' existe na linha 346, entao a checagem nao e vazia)"
+      evidence: verified
+      run: "mesma execucao: 'ok tests/test_wrapup_leftover_queue.py (2s)', 'tudo verde'"
+    verdict: complete
+    note: "Mesmo limite de prosa: o teste fixa o texto, nao o comportamento do agente."
+    gap: null
+  - id: AC3
+    text: "Teste que falta: o texto do comando nomeia a fila como destino"
+    altitude: cli
+    surface: "common/commands/wrap-up.md, nomeando a fila como destino no passo 0, plano, L2b, discard e L8"
+    demonstrated_by:
+      test: "tests/test_wrapup_leftover_queue.py (todas as checagens de texto; 'a `### L2b.` heading exists' e 'sits after L2 and before L3')"
+      layer: "contrato de prosa; CEPA_WRAPUP_MD permite rodar contra copia mutada"
+      evidence: verified
+      run: "mesma execucao: 'ok tests/test_wrapup_leftover_queue.py (2s)', 'tudo verde'"
+    verdict: complete
+    note: "Caso do dono (branch main, caminho degradado, uma fila com todas as propostas): coberto pelas checagens 'runs on the degraded path too', 'The leftover-proposals queue (L2b) runs there too' e 'All proposals go into ONE queue'; o commit de fila cai na branch que o <root> tem (main) e o L8 a nomeia quando nao e <base>."
+    gap: null
