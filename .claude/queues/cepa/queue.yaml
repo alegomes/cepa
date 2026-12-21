@@ -4877,12 +4877,44 @@ items:
     § O run pergunta ao dono o que é dependência entre itens e deixa decisões reais
     sem pergunta · alocado no bloco C: trata de quais perguntas chegam ao dono e
     do que a resposta grava (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 83dd784f..0d53adb1 on until/2026-12-20-1019 (base 4b01b474).
+    Built: (1) cepa-queue finish --wait-for ID[,ID] (repeatable): item ends pending
+    with blocked_by filled, no owner question/summary, absent from cepa-run decide
+    and waiting; refused with done/--question/--human-pending/unknown id/self/done-or-dropped
+    target/cycle/non-list blocked_by (7bcbb065, 5efb452b). (2) build_batch defers
+    with reason waits-for-later (alias espera-item-posterior) an item whose open
+    dependency sits later in the queue; an earlier unmet dependency outside the
+    batch still stops blocked (5e518962). (3) cmd_answer appends date/question/answer/if_yes/if_no/outcome/kept
+    to item field owner_answers; show prints it; _queuemerge unites it (7f9d6cfb).
+    Docs: common/commands/queue-run.md, run-review.md, docs/cepa-cli.md, docs/cepa-until.md,
+    BACKLOG status. Gates: pair-reviewer OK-WITH-NOTES (docs/pair-review/dependencia-nao-vira-pergunta.yaml,
+    over 4b01b474..5efb452b); completion-auditor COMPLETE (.claude/acceptance/dependencia-nao-vira-pergunta.yaml);
+    proof-reviewer PROVEN after 5 passes (docs/proof/dependencia-nao-vira-pergunta.yaml,
+    head 955402d5: 45+ perturbations, 0 real survivors, L4 hostile input clean after
+    fixing 2 tracebacks). Tests: tests/run-all.sh --quick with decide/answer/finish/batch
+    neighbours, 54 of 54 files green at 0d53adb1; full build delegated to the supervisor.
+    Left out: part 3 of the backlog sketch. Reviewer note not fixed: an item with
+    one earlier unmet dependency and one later is deferred as waits-for-later instead
+    of stopping blocked (cepa-queue build_batch); it does not run either way.'
   sem_epic: true
   block: C
+  pendencias:
+  - texto: 'Parte 3 do esboço não foi construída: decisão do dono que fica em aberto
+      num item ainda não vira pergunta antes de o item voltar à fila'
+    aberta_em: '2026-12-20'
+    resolvida_em: null
+  head_commit: 0d53adb1ba44bae95ed7a48723b9b754f9b76fc0
+  decisions:
+  - texto: O lote adia, em vez de parar, o item que espera um item que vem depois
+      na fila; a dependência anterior não atendida continua parando o lote
+    commit: 5e518962b9ed17b362e75109425f8952d8398064
+  - texto: A resposta do dono ganhou o campo owner_answers no item, com data e pergunta
+      original, e o prefixo 'Resposta do dono em' na evidência foi mantido porque
+      o decide e 14 testes o leem (commit 7f9d6cfb)
+    commit: 5e518962b9ed17b362e75109425f8952d8398064
 - id: decide-ve-tudo-que-espera
   title: '`cepa run decide` diz que nada espera por você com perguntas gravadas
     na fila, e o `waiting` as lista'
@@ -4891,12 +4923,36 @@ items:
     (2026-12-09); BACKLOG.md § `cepa-until decide` diz "nada espera por você" com
     itens esperando o dono · alocado no bloco C: pergunta que o decide não mostra
     nunca é respondida (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits on until/2026-12-20-1019: 69f8475c (regression tests, red),
+    f65e8259 (fix), 7540b321 and 83c680e0 (tests closing proof survivors A/E/F and
+    G/H), 34c635bb (records). Root cause confirmed: owner_deferred in common/bin/cepa-run
+    called query_queue with the default batch --max 1; the batch lists as deferred
+    only what it walks before the cap, so with two runnable items at the top the
+    questions after them never reached decide <queue> nor close_with_owner. Fix:
+    max_items=10**6 in both branches of owner_deferred; cmd_waiting prints ''para
+    responder: cepa run decide <fila> (a resposta é gravada por cepa queue answer)''
+    and waiting --json carries ''responder'' per queue. Gates: pair-reviewer OK-WITH-NOTES
+    (docs/pair-review), completion-auditor COMPLETE (.claude/acceptance), proof-reviewer
+    PROVEN at 83c680e0 on the third round (docs/proof; rounds 1 and 2 UNPROVEN,
+    survivors closed by tests). Orchestrator re-ran perturbation B on line 6729
+    alone: red. Tests run: tests/run-all.sh --quick decide_sees_all_waiting cepa_plan_waiting,
+    green; full build left to the supervisor. Left out: the stop-reason sentence
+    near cepa-run:4964 still reads the queue with the cap (same cause, other text),
+    recorded with cepa feedback; decide --block A does not show block B questions
+    while waiting shows all, by design of --block.'
   sem_epic: true
   block: C
+  head_commit: 34c635bbdb8c2a1d9ef2d35a323b48cadbce5475
+  decisions:
+  - texto: O waiting mostra uma única linha 'para responder' no fim da lista, com
+      o comando de cada fila separado por ponto médio, em vez de uma linha por fila
+    commit: f65e8259709e7bceed70a33b99a30bd1505b7015
+  - texto: O decide e o fechamento do run passam a ler a fila inteira, sem o teto
+      de um item, para listar o que espera o dono
+    commit: f65e8259709e7bceed70a33b99a30bd1505b7015
 - id: decide-da-run-pergunta-sobras
   title: '`cepa run decide <fila>/<run>` não pergunta as tarefas de itens entregues
     que o relatório da run con'
@@ -4904,24 +4960,67 @@ items:
     em 2026-12-16, a pedido do dono · origem: Origem: feedback fb-20261126-1 (2026-11-26);
     BACKLOG.md § `cepa run decide <fila>/<run>` não pergunta as tarefas de itens
     entregues que o relatório da run conta como "for you"'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Fix d90f33b0 (common/bin/cepa-run owner_deferred gains item_states;
+    close_with_owner x2 and close_pending pass it). Red test 53f13296, CLI subprocess
+    tests e630f714, proof survivors P5/P7/P8 closed in 88fd5d88, BACKLOG aee2bba3,
+    gate records 5d713b63. pair-reviewer OK-WITH-NOTES (docs/pair-review/decide-da-run-pergunta-sobras.yaml);
+    completion-auditor COMPLETE on round 2, after INCOMPLETE for test altitude (.claude/acceptance/decide-da-run-pergunta-sobras.yaml);
+    proof-reviewer PROVEN on round 2, 10 perturbations 10 killed, regression red
+    at base 34c635bb with 6 FAIL (docs/proof/decide-da-run-pergunta-sobras.yaml).
+    Tests run: tests/run-all.sh --quick test_cepa_decide_run_asks_delivered_leftovers
+    plus neighbors (decide_sees_all_waiting, until_decide_all, run_closing_screen,
+    run_end_readable, run_close_session, until_decide_run_answered_no, until_decide),
+    all green; full suite left to the supervisor. Code is on the run branch until/2026-12-20-1019.
+    Left out: no new test for the tty panel answering the waiver inside decide <queue>/<run>
+    (covered by test_cepa_until_clean_tree); perturbation P4c is killed only by
+    neighbor tests.'
   sem_epic: true
   block: C
+  head_commit: 5d713b63dc07312e01880187e58fcff7235022b2
+  decisions:
+  - texto: O decide de uma run pergunta as sobras só dos itens que aquela run entregou;
+      as sobras de runs antigas continuam no decide da fila inteira. O painel Next
+      do fim da run passa a listar essas sobras também.
+    commit: d90f33b0aa4a3e3ad30bf6e9dc14fa74b7b7f7d0
 - id: perguntas-do-painel-mal-escritas
   title: As perguntas do painel do `cepa run decide` saem mal escritas
   why: 'o incômodo mais repetido: oito registros em duas semanas · ordem revista
     pelo agente em 2026-12-16, a pedido do dono · origem: Origem: feedback fb-20261205-8
     (2026-12-05); BACKLOG.md § As perguntas do painel do `cepa run decide` saem
     mal escritas'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'On until/2026-12-20-1019 (no merge, no push; full build delegated to
+    the supervisor). Commits: 5a86b49f tests red, d4428dd4 fix (pt-BR fallback question
+    built from the pre-condition text in open_precondition_route, replacing ''Does
+    this exist now?''; decide card: the question''s own Recomendo wins over the
+    analysis line and menu mark; Naming rule paragraph in READER_PROMPT, ROUTE_READER_PROMPT,
+    UNCLEAR_READER_PROMPT), 793e7eeb BACKLOG, 708d860b tests red round 2, 89ad241f
+    fix (closing_question_of + third pass of group_owner_items, ''worded differently''
+    in group_as_text and ask_group), 68f1b2d0 tests closing proof survivors S1/S2/S3
+    + pty card, c2f589d5 gate records. Gates: pair-reviewer OK-WITH-NOTES (docs/pair-review/perguntas-do-painel-mal-escritas.yaml;
+    note: very short closing questions like ''Fecho?'' in the same queue and route
+    kind may group items that differ only in the preamble, the card warns and offers
+    o); completion-auditor COMPLETE round 3 (.claude/acceptance/perguntas-do-painel-mal-escritas.yaml),
+    with two declared limits: AC3 proves the instruction is in the prompts, not
+    that the reader model obeys; AC4 groups only items with the same closing question,
+    so same cause with different closing questions is still asked separately; proof-reviewer
+    PROVEN at 68f1b2d0 (docs/proof/perguntas-do-painel-mal-escritas.yaml): 22 of
+    22 perturbations killed, regression red at base 5d713b63. Tests run: tests/run-all.sh
+    --quick test_cepa_decide_questions_well_written and plain --quick, green; test_cepa_until_decide
+    green after d4428dd4.'
   sem_epic: true
   block: C
+  head_commit: c2f589d5a67d9be9d99e32401311d29533b75e8c
+  decisions:
+  - texto: Itens da mesma fila que terminam na mesma pergunta, mesmo com introdução
+      ou contagem diferentes, viram um cartão só no painel; o cartão avisa que a
+      redação difere e a tecla o mostra cada um por inteiro
+    commit: 89ad241f23cd099eae603b9d992f7af239fcfee0
 - id: finish-exige-proposta-de-dispensa
   title: '`cepa queue finish` aceita bloquear item pedindo dispensa de prova sem
     proposta gravada'
@@ -4930,12 +5029,33 @@ items:
     do dono · origem: Origem: feedback fb-20261204-5 (2026-12-04); BACKLOG.md §
     `cepa queue finish` aceita bloquear item pedindo dispensa de prova sem proposta
     gravada'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits on until/2026-12-20-1019 (c2f589d5..6c15ba4c): red tests db37fdd1,
+    166119e9, 91d514c8; fixes 6e23bca2, 3bb37315, 9e5fb9a8, 778bc860; test 9a41844e;
+    BACKLOG 18eeeb88; records 6c15ba4c. common/bin/cepa-queue: WAIVER_ROUTE_RE +
+    waiver_proposal_refusal called in cmd_finish after route_refusal (exit 2, nothing
+    written) for blocked/pending/done, with or without --human-pending; lookup is
+    item_proposals, the one answer uses. Gates: pair-reviewer OK-WITH-NOTES (docs/pair-review,
+    reviewed c2f589d5..778bc860; 9a41844e after it is test-only); completion-auditor
+    COMPLETE (.claude/acceptance, audited 778bc860); proof-reviewer PROVEN in round
+    3 (docs/proof: 58 perturbations, 58 killed, regression red at base c2f589d5,
+    L4 clean with 20 adversarial inputs). Tests: tests/run-all.sh --quick test_cepa_finish_waiver_needs_proposal
+    + 8 finish/answer/decide neighbours green; full build left to the supervisor.
+    Left out, by decision: wording with no article, no asking verb and no ''prova''
+    (''Dispensa de teste cego?'', ''Dispenso a prova?'') is not detected; cmd_reword_route
+    rewrites an open route''s question without this check (reviewer note, old routes
+    only).'
   sem_epic: true
   block: C
+  head_commit: 6c15ba4cebe8736f032c5eac2fccf9e1c7a5b1e7
+  decisions:
+  - texto: 'O finish reconhece o pedido de dispensa pelo texto: ''a/uma/essa dispensa'',
+      ''aceito/recuso/peço/concedo dispensa'', ''dispensa de prova'', ''dispensar
+      a prova'' ou waiver. O verbo solto (''isso dispensa de rodar'') e ''dispensa
+      de X'' sem artigo nem ''prova'' passam sem exigir proposta'
+    commit: 778bc8601ab5fa0cfd3a6e1cdfea822a9efaf4e7
 - id: sim-do-dono-oferece-rodar
   title: O sim do dono a "isso já chegou?" só devolve o item à fila, e nada começa
   why: 'o sim só devolve o item à fila · ordem revista pelo agente em 2026-12-16,
@@ -4943,23 +5063,68 @@ items:
     § O sim do dono a "isso já chegou?" só devolve o item à fila, e nada começa
     · alocado no bloco C: a resposta do dono tem de virar o trabalho prometido (ainda
     não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Segui a pré-leitura do lançamento (resposta do dono): só nomear o item
+    e mostrar o comando, sem começar o trabalho. Commits na branch until/2026-12-20-1019:
+    01225920 (teste vermelho), 6e918d2a (fix em common/bin/cepa-run: Panel._runnable,
+    runnable_after, chamadas em decide() e ask_at_launch_all), 40e39c06 (BACKLOG
+    resolvido), 89f84658 (pair-review), ef5fe550 (testes de --all, fechamento sem
+    terminal colorido, título, falha do cepa-queue ready, nome da fila pela pasta),
+    6491b2f1 (registros de prova e aceite). Vereditos: pair-reviewer OK-WITH-NOTES
+    (docs/pair-review/sim-do-dono-oferece-rodar.yaml); completion-auditor COMPLETE
+    (.claude/acceptance/sim-do-dono-oferece-rodar.yaml); proof-reviewer UNPROVEN
+    na rodada 1 (caminho --all sem teste) e PROVEN na rodada 2 em ef5fe550 (docs/proof/sim-do-dono-oferece-rodar.yaml),
+    com vermelho confirmado contra 6c15ba4c e L4 adversarial limpo. Um sobrevivente
+    julgado equivalente pela prova: o plano B do nome da fila (or str(q.get(''queue''))
+    em runnable_after), inalcançável porque cepa-queue ready sempre informa o path.
+    tests/run-all.sh --quick test_cepa_decide_names_unblocked test_cepa_until_decide_all:
+    tudo verde. Build completo fica com o supervisor. Fora do escopo e não feito:
+    o painel de largada de um run que segue rodando não mostra a oferta; itens vizinhos
+    nao-cria-item-se-nao, decide-fecha-com-respostas e cartao-contexto-primeiro.'
   sem_epic: true
   block: C
+  head_commit: 6491b2f1d276ac9a50923343e7bda1ae0080f988
+  decisions:
+  - texto: Quando o sim do dono deixa um item pronto, o fechamento do cepa run decide
+      só diz o nome do item e mostra o comando para rodá-lo; não começa o trabalho
+      sozinho nem pergunta se roda agora. Foi a resposta do dono no lançamento deste
+      run.
+    commit: 6e918d2ab6a9692d2f94b92f21ed32f7c0ac33ec
+  - texto: O comando mostrado é cepa run <fila> --for 2h, o mesmo do painel de fim
+      de run, porque cepa run sem prazo não roda. Item pronto é o que cepa queue
+      ready diz que roda agora, lido depois das respostas.
+    commit: 6e918d2ab6a9692d2f94b92f21ed32f7c0ac33ec
 - id: nao-cria-item-se-nao
   title: O "não" do dono num item bloqueado não cria o item declarado em `item_se_nao`
   why: 'o não do dono não cria o item prometido · ordem revista pelo agente em 2026-12-16,
     a pedido do dono · origem: Origem: feedback fb-20261205-6 (2026-12-05); BACKLOG.md
     § O "não" do dono num item bloqueado não cria o item declarado em `item_se_nao`'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Fix 23fdcf8e (common/bin/cepa-queue: answer_creates, earlier_no_item,
+    answer_item_id, cmd_answer); BACKLOG c8dbfdfa; tests 897d4db5 and 42e9c547 (tests/test_cepa_queue_answer_no_creates_item.py);
+    records 21be9f99 (pair-review OK-WITH-NOTES) and 69df1d54 (proof PROVEN at 42e9c547
+    after 3 rounds, acceptance COMPLETE audited at 21be9f99, before the test-only
+    commits). Red at base 6491b2f1 confirmed by proof-reviewer. Quick check through
+    the runner: tudo verde. Full build left to the supervisor; code is on the run
+    branch until/2026-12-20-1019. Left out: no test chains cepa run decide end to
+    end into the creation (the test drives cepa-queue answer --keep, the call decide
+    makes); --from-chat, waivers and --wait-for branches untouched and without new
+    tests.'
   sem_epic: true
   block: C
+  head_commit: 69df1d54db4136ccbede1c0992a11ffce8b5d729
+  decisions:
+  - texto: 'A especificação estava certa e o código errado: o "não" do dono que
+      deixa o item como está (com --keep em qualquer estado, ou fechando a rota
+      de um item já entregue) cria o item declarado para o "não", com id <origem>-nao,
+      uma vez só; a repetição do "não" à mesma pergunta avisa que o item já existe.
+      O "não" sem --keep em item travado ou pendente segue sem criar nada, porque
+      o próprio item volta à fila.'
+    commit: 23fdcf8e1f52bf6f90ee6496e3f891fbd8cbdd01
 - id: decide-fecha-com-respostas
   title: O fechamento do `cepa run decide` não mostra o que o dono respondeu nem
     o que vem depois
@@ -4969,24 +5134,79 @@ items:
     decide` não mostra o que o dono respondeu nem o que vem depois · alocado no
     bloco C: é a tela do decide, e o dono precisa ver o que a resposta dele fez
     (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Retry after red return 1 of 2. Reused the side branch until/2026-12-20-1019-vermelho-decide-fecha-com-respostas
+    by fast-forward (b76a5051, 3f8b25c6, bd45679f, 53185de7, b9d6bf18) and fixed
+    the cause of the red full build in be1d4362 and 0bf1d5ac (test-only): three
+    assertions in tests/test_cepa_until_resume_on_answer.py and tests/test_cepa_run_to_the_end_paths.py
+    counted the raw text of the question on the run-end screen, and the new closing
+    repeats it once on its ''asked:'' line; they now check the owner is asked once
+    and the closing records it once. Gates: docs/proof/decide-fecha-com-respostas.yaml
+    verdict proven (head 53185de7, code unchanged since), .claude/acceptance/decide-fecha-com-respostas.yaml
+    complete, docs/pair-review/decide-fecha-com-respostas.yaml OK, pair-reviewer
+    OK on be1d4362. Tests run through the runner: tests/run-all.sh resume_on_answer
+    to_the_end_paths green; before the fix, --quick decide resume_on_answer to_the_end
+    auto_land unclear closing ran 48 files with only those 2 red. Full build left
+    to the supervisor. Left out, recorded in BACKLOG.md (status parcial): gaps 5,
+    6, 7 and 9 of fb-20261209-2.'
   sem_epic: true
   block: C
+  decisions:
+  - texto: Quando as respostas deixam itens prontos em mais de uma fila, o fechamento
+      do decide mostra um comando só, cepa run --all --for 2h, que roda todas as
+      filas e não apenas as citadas
+    commit: bd45679fb08ff526c2b872e236de568650a44702
+  - texto: 'Quando há item pronto para rodar, o fechamento não mostra o comando
+      de voltar às perguntas: diz em frase que o run abaixo as traz de volta no
+      fim, ou que só as lista, ou que não traz as de outra fila'
+    commit: bd45679fb08ff526c2b872e236de568650a44702
+  - texto: Sem nada pronto e com perguntas em mais de uma fila, o comando de voltar
+      passa a ser um só, cepa run decide --all, no lugar da lista de comandos por
+      fila
+    commit: bd45679fb08ff526c2b872e236de568650a44702
+  - texto: O fechamento mostra sim, não, espera outro item ou descartado; o comentário
+      extra digitado junto de um sim ou não fica fora da tela, e texto livre aparece
+      entre aspas cortado em 160 caracteres
+    commit: bd45679fb08ff526c2b872e236de568650a44702
+  - texto: O fechamento do cepa run decide repete a pergunta uma vez, ao lado da
+      resposta e do efeito; os testes antigos do fim do run passam a conferir que
+      o dono é perguntado uma vez só, e não que o texto aparece uma vez só na tela
+    commit: be1d4362740122f0f973cb85b0b4aab0b302ec30
+  head_commit: 0bf1d5ac5e2a494eee92d1f04c4bf05306c86b25
 - id: cartao-contexto-primeiro
   title: O cartão da pergunta do `cepa run decide` mostra o contexto por último
   why: 'ordem do texto no cartão, mudança pequena · ordem revista pelo agente em
     2026-12-16, a pedido do dono · origem: Origem: feedback fb-20261126-3 (2026-11-26);
     BACKLOG.md § O cartão da pergunta do `cepa run decide` mostra o contexto por
     último'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits on until/2026-12-20-1019: f6f48333 (decide() in common/bin/cepa-run
+    prints the Context label first, right after screen.item, before Stopped because;
+    new tests/test_cepa_decide_card_context_first.py; order assertion updated in
+    tests/test_cepa_until_decide.py), e4c7814b (test pins the whole order down to
+    Recommend, plain and Panel), 12929262 (gate records), BACKLOG marked resolved.
+    pair-reviewer OK (docs/pair-review/cartao-contexto-primeiro.yaml). proof-reviewer
+    PROVEN by perturbation at f6f48333: red at base 0bf1d5ac, red with Context after
+    the route label, red with Context after Stopped because, green at head (docs/proof/cartao-contexto-primeiro.yaml).
+    completion-auditor COMPLETE in round 2 at e4c7814b (round 1 INCOMPLETE on AC3,
+    closed by e4c7814b; .claude/acceptance/cartao-contexto-primeiro.yaml). Tests
+    through the runner: tests/run-all.sh --quick test_cepa_decide_card_context_first
+    test_cepa_until_decide.py, 26 of 26 files green. Full build left to the supervisor.
+    ask_group (group card) prints no Context and was not touched. Left out: the
+    no-context test only checks that Stopped because is the first label, it does
+    not compare the whole card.'
   sem_epic: true
   block: C
+  head_commit: 973fccb67251339c82216542dd6fc39cd15835ed
+  decisions:
+  - texto: No cartão de cada pergunta do cepa run decide, o Contexto passa a ser
+      a primeira linha, logo abaixo do título e antes do motivo da parada; o resto
+      do cartão mantém a ordem
+    commit: f6f4833381b43ba56e020110d07f342092b22a5f
 - id: fila-antecipa-perguntas
   title: A escrita da fila não antecipa as perguntas que o run vai fazer ao dono
   why: 'decisão tomada na escrita da fila não trava o run depois · ordem revista
