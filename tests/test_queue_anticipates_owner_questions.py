@@ -17,6 +17,7 @@ Not refused: a title that only mentions "decisão" mid-sentence, and an item
 already on disk (grandfathered: rewrites of today's queues keep working).
 """
 
+import ast
 import json
 import os
 import subprocess
@@ -427,6 +428,18 @@ def test_step_2b_prose_contract(base):
           and "`human_pending` — `null`. At planning time" not in md, md[:0])
 
 
+def test_no_duplicate_top_level_names(base):
+    # A second top-level def with the same name silently shadows the first
+    # (owner_decision_refusal did, breaking cmd_finish); catch it by name.
+    tree = ast.parse(CEPA_QUEUE.read_text(encoding="utf-8"))
+    seen, dup = set(), set()
+    for n in tree.body:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            (dup if n.name in seen else seen).add(n.name)
+    check("cepa-queue não define o mesmo nome no topo duas vezes",
+          not dup, f"duplicados: {sorted(dup)}")
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_refused_without_answer_or_question(base)
@@ -441,6 +454,7 @@ def main():
         test_waiting_shows_the_closed_question(base)
         test_adversarial_shapes(base)
         test_step_2b_prose_contract(base)
+        test_no_duplicate_top_level_names(base)
     if FAILURES:
         print(f"\n✗ {len(FAILURES)} falha(s)")
         sys.exit(1)

@@ -6064,7 +6064,7 @@ def owner_decision_recorded(it):
                             if isinstance(v, str)}, question) is None)
 
 
-def owner_decision_refusal(items, old_ids, how):
+def undecided_title_refusal(items, old_ids, how):
     """Why a NEW open item asking an owner decision is refused, or None.
     `old_ids`: ids already on the queue on disk. `how`: the two ways out, in
     the words of the command that refused (`write` or `add`)."""
@@ -6197,7 +6197,7 @@ def cmd_add(root, name, ident, a):
         new["owner_summary"] = {k: " ".join(str(v).split()) for k, v in (
             ("se_sim", getattr(a, "if_yes", None)),
             ("se_nao", getattr(a, "if_no", None))) if v}
-    refusal = owner_decision_refusal(
+    refusal = undecided_title_refusal(
         [new], set(),
         "(1) repita com `--answer \"<o que o dono decidiu>\"` (e `--question` "
         "com a pergunta feita); ou (2) repita com a pergunta fechada: "
@@ -7458,7 +7458,7 @@ def cmd_write(root, a):
                   file=sys.stderr)
             return 4
 
-    refusal = owner_decision_refusal(
+    refusal = undecided_title_refusal(
         items, {str(x.get("id")) for x in old_items if isinstance(x, dict)},
         "(1) grave a resposta do dono no item, em `owner_answers` "
         "(`[{\"date\": \"AAAA-MM-DD\", \"question\": \"...?\", \"answer\": \"...\"}]`); "
