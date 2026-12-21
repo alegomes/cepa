@@ -32,6 +32,7 @@ except ImportError:
 
 REPO = Path(__file__).resolve().parent.parent
 CEPA_QUEUE = REPO / "common" / "bin" / "cepa-queue"
+QUEUE_MD = REPO / "common" / "commands" / "queue.md"
 
 FAILURES = []
 
@@ -261,6 +262,171 @@ def test_add(base):
     check("add de item comum segue igual", r4.returncode == 0, r4.stderr)
 
 
+def refused(d, items, name):
+    """`write` of `items` ends in exit 2 with the disk untouched."""
+    before = disk(d)
+    r = write(d, items, name=name)
+    return r.returncode == 2 and disk(d) == before, r.stdout + r.stderr
+
+
+def test_leading_punctuation_still_refused(base):
+    d = git_repo(base, "pontuacao")
+    for n, title in enumerate(("- Decidir o destino do arquivo",
+                               '"Decidir o destino do arquivo"',
+                               "**Decidir** o destino do arquivo",
+                               "> Decidir o destino do arquivo",
+                               "(Decidir o destino do arquivo)",
+                               "  `Decidir` o destino do arquivo")):
+        ok, out = refused(d, [item("p", title)], f"p{n}.json")
+        check(f"título aberto por pontuação é recusado: {title!r}", ok, out)
+
+
+def test_closed_question_must_be_complete(base):
+    d = git_repo(base, "incompleta")
+    ids = (f"q{n}" for n in range(99))  # a fresh id each: none is grandfathered
+    for label, mutate in (
+            ("human_pending vazio", lambda it: it.update(human_pending="")),
+            ("human_pending em branco", lambda it: it.update(human_pending="  ")),
+            ("human_pending ausente", lambda it: it.pop("human_pending")),
+            ("se_sim ausente", lambda it: it["owner_summary"].pop("se_sim")),
+            ("se_sim vazio", lambda it: it["owner_summary"].update(se_sim=" "))):
+        it = asked(next(ids))
+        mutate(it)
+        ok, out = refused(d, [it], "inc.json")
+        check(f"pergunta fechada com {label} é recusada", ok, out)
+
+
+def test_closed_question_must_be_lay_text(base):
+    d = git_repo(base, "leiga")
+    ids = (f"q{n}" for n in range(99))  # a fresh id each: none is grandfathered
+    long_q = ("Mantenho a descrição da API escrita à mão e deixo de gerá-la "
+              "agora mesmo, sem nenhuma outra alteração no resto do sistema, "
+              "mesmo que isso custe algum retrabalho depois? Recomendo sim.")
+    assert len(long_q.split()) > 25
+    cases = (
+        ("pergunta com nome de arquivo", "owner_question",
+         "Mantenho o openapi.yaml escrito à mão? Recomendo sim."),
+        ("pergunta com mais de 25 palavras", "owner_question", long_q),
+        ("pergunta com código de commit", "owner_question",
+         "Mantenho a mudança do commit 3f2a9c1 no lugar? Recomendo sim."),
+        ("pergunta com crases", "owner_question",
+         "Mantenho o `gerador` no lugar? Recomendo sim."),
+    )
+    for label, key, text in cases:
+        it = asked(next(ids))
+        it[key] = text
+        ok, out = refused(d, [it], "leiga.json")
+        check(f"{label} é recusada", ok, out)
+    for label, key in (("se_sim", "se_sim"), ("se_nao", "se_nao")):
+        it = asked(next(ids))
+        it["owner_summary"][key] = "o arquivo openapi.yaml fica como está"
+        ok, out = refused(d, [it], "leiga2.json")
+        check(f"{label} com nome de arquivo é recusado", ok, out)
+    it = asked(next(ids))
+    it["owner_summary"]["se_sim"] = " ".join(["palavra"] * 31)
+    ok, out = refused(d, [it], "leiga3.json")
+    check("se_sim com mais de 30 palavras é recusado", ok, out)
+    check("a pergunta leiga e completa segue aceita",
+          write(d, [asked("ok")], name="ok.json").returncode == 0)
+
+
+def test_waiting_shows_the_closed_question(base):
+    d = git_repo(base, "espera")
+    r = write(d, [item("a", "Fazer a coisa"), asked("b")])
+    check("waiting: preparo", r.returncode == 0, r.stderr)
+    w = run(d, "waiting", "--repo", ".")
+    check("waiting: exit 0", w.returncode == 0, w.stdout + w.stderr)
+    check("waiting lista o item com a pergunta fechada",
+          "b" in w.stdout and QUESTION.split("?")[0] + "?" in w.stdout, w.stdout)
+    check("waiting não lista o item comum", " a — " not in w.stdout, w.stdout)
+
+
+def clean(r):
+    """A refusal (2) or an accept (0), never a traceback."""
+    return r.returncode in (0, 2) and "Traceback" not in r.stderr + r.stdout
+
+
+def test_adversarial_shapes(base):
+    shapes = {
+        "owner_answers string": {"owner_answers": "sim"},
+        "owner_answers número": {"owner_answers": 5},
+        "owner_answers lista de strings": {"owner_answers": ["sim"]},
+        "owner_answers resposta numérica": {"owner_answers": [{"answer": 5}]},
+        "owner_answers dict": {"owner_answers": {"answer": "sim"}},
+        "owner_question lista": {**asked("x"), "owner_question": ["a?"]},
+        "owner_question número": {**asked("x"), "owner_question": 7},
+        "owner_summary string": {**asked("x"), "owner_summary": "sim"},
+        "owner_summary valores não texto": {
+            **asked("x"), "owner_summary": {"se_sim": 1, "se_nao": ["x"]}},
+        "human_pending número": {**asked("x"), "human_pending": 3},
+        "route_kind lista": {**asked("x"), "route_kind": ["open-question"]},
+    }
+    for n, (label, extra) in enumerate(shapes.items()):
+        d = git_repo(base, f"adv{n}")
+        extra = dict(extra)
+        extra.pop("id", None)
+        extra.pop("title", None)
+        r = write(d, [item("x", DECISION_TITLE, **extra)])
+        check(f"write com {label}: recusa ou aceita limpo", clean(r),
+              r.stdout + r.stderr)
+    for n, title in enumerate((5, ["Decidir x"], {"a": 1}, None, True)):
+        d = git_repo(base, f"advt{n}")
+        r = write(d, [item("x", title)])
+        check(f"write com título {title!r}: recusa ou aceita limpo", clean(r),
+              r.stdout + r.stderr)
+    d = git_repo(base, "advadd")
+    check("add: preparo", write(d, [item("a", "Fazer a coisa")]).returncode == 0)
+    for n, args in enumerate((["--title", "5"], ["--title", "Decidir x", "--answer", "0"],
+                              ["--title", "Decidir x", "--answer", "  "],
+                              ["--title", "Decidir x", "--question", "?"],
+                              ["--title", "Decidir x", "--human-pending", "d",
+                               "--question", "?", "--if-yes", "1", "--if-no", "2"])):
+        r = run(d, "add", "fila", f"z{n}", *args, "--no-commit", "--repo", ".")
+        check(f"add {' '.join(args)}: recusa ou aceita limpo", clean(r),
+              r.stdout + r.stderr)
+
+
+def step_2b():
+    txt = " ".join(QUEUE_MD.read_text(encoding="utf-8").split())
+    start = txt.find("### 2b.")
+    end = txt.find("### 3.", start)
+    return txt[start:end] if start != -1 and end != -1 else ""
+
+
+def test_step_2b_prose_contract(base):
+    f = step_2b()
+    md = " ".join(QUEUE_MD.read_text(encoding="utf-8").split())
+    check("queue.md tem o passo 2b", bool(f))
+    check("2b vale para toda fonte", "Valid for every source" in f
+          and "spec, epic, jira, by hand" in f, f[:200])
+    check("2b manda ler cada item NOVO atrás de decisão só do dono",
+          "read each NEW item" in f and "a decision only the owner takes" in f, f[:400])
+    check("2b faz todas as perguntas em UMA mensagem, pt-BR",
+          "Ask ALL of them in ONE message" in f and "Brazilian Portuguese" in f, f)
+    check("2b pede pergunta fechada de sim ou não com recomendação",
+          "closed yes/no question with your recommendation" in f, f)
+    check("2b grava a resposta em owner_answers",
+          "The owner answers" in f and "`owner_answers`" in f
+          and '"answer"' in f, f)
+    check("2b grava a pergunta fechada se o dono não responde agora",
+          "The owner does not answer now" in f
+          and all(k in f for k in ("`human_pending`", "`route_kind: open-question`",
+                                   "`owner_question`", "`owner_summary`",
+                                   "`se_sim`", "`se_nao`")), f)
+    check("2b diz que o lote adia o item como human_pending",
+          "defers the item as `human_pending`" in f, f)
+    check("2b leva os campos por --items para --from-spec/--from-epic",
+          "With `--items` the fields go in the JSON" in f
+          and "`--from-spec`" in f and "`--from-epic`" in f
+          and "cepa-queue from-spec" in f and "write with `--items`" in f, f)
+    check("2b diz que o escritor recusa o item sem resposta nem pergunta",
+          "refuse" in f and "exit 2" in f, f)
+    check("a linha de human_pending não diz mais que é sempre null",
+          "`human_pending` — `null`, except an item that asks the owner for a "
+          "decision (step 2b" in md
+          and "`human_pending` — `null`. At planning time" not in md, md[:0])
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         test_refused_without_answer_or_question(base)
@@ -269,6 +435,12 @@ def main():
         test_mid_sentence_not_refused(base)
         test_grandfathered(base)
         test_add(base)
+        test_leading_punctuation_still_refused(base)
+        test_closed_question_must_be_complete(base)
+        test_closed_question_must_be_lay_text(base)
+        test_waiting_shows_the_closed_question(base)
+        test_adversarial_shapes(base)
+        test_step_2b_prose_contract(base)
     if FAILURES:
         print(f"\n✗ {len(FAILURES)} falha(s)")
         sys.exit(1)
