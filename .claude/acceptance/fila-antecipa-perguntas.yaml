@@ -1,0 +1,32 @@
+schema_version: 1
+card: fila-antecipa-perguntas
+status: complete
+audited_at: 2026-12-21T00:00:00-03:00
+base: a7bacef2
+head: 0bbca754
+audit: 2
+criteria:
+  - id: AC1
+    text: "ao escrever a fila, o /common:queue le cada item a procura de decisao que so o dono toma, faz essas perguntas de uma vez e grava as respostas nos itens"
+    altitude: ui
+    surface: "comando common/commands/queue.md (prompt de agente), passo 2b; gravacao via cepa-queue write/add/batch/waiting"
+    demonstrated_by:
+      test: "tests/test_queue_anticipates_owner_questions.py::test_step_2b_prose_contract (fixa o texto do passo 2b) + test_waiting_shows_the_closed_question + test_accepted_with_answer + test_accepted_with_question_and_batch_defers"
+      layer: "contrato de prosa sobre o queue.md (mesmo estilo de tests/test_common_plan.py) e subprocess do cepa-queue real para o que o passo manda gravar"
+      evidence: verified
+      run: "tests/run-all.sh --quick queue_anticipates plan_answer -> '12s tests/test_queue_anticipates_owner_questions.py' e 'tudo verde'"
+    verdict: complete
+    note: "Li o teste de prosa: falha se o 2b perder qualquer destes: secao '### 2b.', 'Valid for every source', 'read each NEW item' + 'a decision only the owner takes', 'Ask ALL of them in ONE message' + pt-BR, 'closed yes/no question with your recommendation', owner_answers com answer, ramo 'does not answer now' com human_pending/route_kind/owner_question/owner_summary/se_sim/se_nao, 'defers the item as human_pending', rota --items para --from-spec/--from-epic, 'refuse'/'exit 2', e a linha de human_pending sem o 'sempre null'. Limite aceito: o comportamento do agente (ler e perguntar de fato) nao e executavel num teste; o que e verificavel e o texto do prompt e o que ele manda gravar, ambos fixados. Se o dono quiser prova do agente em acao, so com uma sessao interativa."
+    gap: null
+  - id: AC2
+    text: "teste que falta: item cujo titulo pede uma decisao do dono nao entra na fila sem a resposta ou sem a pergunta fechada gravada"
+    altitude: cli
+    surface: "cepa-queue write e cepa-queue add (subprocess em repo git descartavel): exit code, stderr, queue.yaml em disco, batch --json, waiting"
+    demonstrated_by:
+      test: "tests/test_queue_anticipates_owner_questions.py (refused_without_answer_or_question, accepted_with_answer, accepted_with_question_and_batch_defers, mid_sentence_not_refused, grandfathered, add, leading_punctuation_still_refused, closed_question_must_be_complete, closed_question_must_be_lay_text, waiting_shows_the_closed_question, adversarial_shapes) + tests/test_cepa_plan_answer_no_work_warning.py"
+      layer: "subprocess do cepa-queue real"
+      evidence: verified
+      run: "tests/run-all.sh --quick queue_anticipates plan_answer -> '12s tests/test_queue_anticipates_owner_questions.py', '5s tests/test_cepa_plan_answer_no_work_warning.py', 'tudo verde'"
+    verdict: complete
+    note: "Detector por abertura do titulo; falso negativo assumido e documentado no codigo. Item ja em disco nao e rechecado (teste grandfathered)."
+    gap: null

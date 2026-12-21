@@ -1,0 +1,45 @@
+schema_version: 2
+card: fila-antecipa-perguntas
+verdict: proven
+reviewed_at: 2026-12-21T09:40:00-03:00
+base_commit: a7bacef2
+head_commit: 0bbca754
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (title_asks_owner_decision, owner_decision_recorded, owner_decision_refusal, cmd_write, cmd_add, no_work_add_command, cmd_answer, add flags)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null   # tests/test_queue_anticipates_owner_questions.py runs the real cepa-queue as a subprocess (exit code, stderr, queue file on disk, batch --json)
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "SECOND PASS at 0bbca754 (throwaway detached worktree /tmp/proof-fila-antecipa-2, every run under cepa-isolate). 'git diff 1c69643b..0bbca754 --stat' lists only tests/test_queue_anticipates_owner_questions.py (+172); common/bin/cepa-queue is unchanged, so the first-pass result for it holds."
+        - "GREEN at 0bbca754: cd /tmp/proof-fila-antecipa-2 && cepa-isolate -- tests/run-all.sh --quick queue_anticipates plan_answer_no_work -> 'tudo verde' (both files ran, each listed with its time)"
+        - "The 4 survivors of the first pass, each now RED: P1d leading-punctuation strip removed (_TITLE_LEAD_RE.sub -> raw title) -> 'com falha: 1', six FAIL lines 'título aberto por pontuação é recusado' ('- Decidir...', '\"Decidir...\"', '**Decidir**...', '> Decidir...', '(Decidir...)', '`Decidir`...'); P5a human_pending non-empty replaced by True (cepa-queue:6057 only) -> 'com falha: 1', FAIL 'pergunta fechada com human_pending vazio/em branco é recusada'; P5d se_sim non-empty replaced by True -> 'com falha: 1'; P5f human_section_refusal(...) replaced by a call that returns None -> 'com falha: 1'"
+        - "Spot-check of 3 of the 15 first-pass RED perturbations at 0bbca754, all still RED ('com falha: 1'): P1b detector inverted ('and not title_asks_owner_decision(...)' in owner_decision_refusal); P3 open-status condition inverted ('== \"pending\"' -> '!= \"pending\"'); P6 call in cmd_write disabled ('refusal = None and owner_decision_refusal(...)'). The new tests masked nothing. Each file restored with 'git checkout 0bbca754 -- common/bin/cepa-queue' after its run."
+        - "FIRST PASS (1c69643b, kept as history): GREEN; 15 of 19 perturbations RED (P1 always-False, P1b always-True, P1c match->search, P2, P3, P4, P5b, P5c, P5e, P6, P7, P8a, P8b, P9a, P9b); 4 SURVIVED (P1d, P5a, P5d, P5f) -> UNPROVEN; new tests red at base (common/bin/cepa-queue at a7bacef2 + tests at 1c69643b -> 'com falha: 2')."
+        - "Note: the first sed of P5a hit two lines (cepa-queue:5137 as well as :6057), also RED; redone on :6057 alone, RED."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behavior hunk was broken by perturbation and turned a test red (19 perturbations: 15 in the first pass, red again as 3 spot-checks at 0bbca754, plus the 4 former survivors now red in the second pass); no coverage tool wired"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "cd /tmp/proof-fila-antecipa-2 && cepa-isolate -- python3 -I <own harness outside the tree> on temp git repos, real cepa-queue as subprocess. 18 'write --items' cases, each on a fresh repo: title int/None/list/empty/200k-char decision/200k-char non-decision; owner_question int; owner_summary str/list/se_sim int; owner_answers str/[None]/[{answer:int}]/empty answer; status int; id int; item as str; None entry; human_pending int. 5 raw files: not JSON, empty, null, string, dict. 15 'add' cases: decision with no answer, empty/blank answer, empty title, 300k-char answer, 300k-char title, shell metacharacters in --answer and in --title ($(touch ..), backticks, ;, |, &, >, quotes, backslash), newline/tab in --answer, title opened by '--', half-filled --question/--if-*, --human-pending alone, all closed-question fields empty, unicode (right-to-left mark, emoji). Result: every call exit 0 or 2, no Traceback, no write on any exit 2 (queue file byte-identical before and after), /tmp/PWNED_L4 never created (no shell expansion of --answer or --title). Harness error found and fixed along the way (stale 'before' snapshot and shared item id made the first run look like a write on refusal); the result above is from the corrected run, 'bad = 0'. Accepted without error, not a defect: a number as title/answer/se_sim is coerced to text."
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "feature card; the new tests were red at base in the first pass (a7bacef2 cepa-queue + 1c69643b tests -> 'com falha: 2')"
+routing_reason: "The four perturbations that survived the first pass (quote/bullet before a decision title, closed question without human_pending, without the yes-effect, and the plain-language check) now turn the tests red; common/bin/cepa-queue did not change between 1c69643b and 0bbca754, so the 15 earlier red results stand and three of them were re-checked. Adversarial input through write and add (wrong types, empties, 300 thousand characters, shell metacharacters) ended only in exit 0 or 2, with no traceback and no write on refusal. PROVEN."
