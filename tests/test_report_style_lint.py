@@ -1510,9 +1510,10 @@ check("(P2) verbo de término a 61 caracteres do substantivo → passa",
       _j2 == 61 and RSL.run_claims(_d) == [], repr((_j2, _d)))
 
 # One sentence per vocabulary alternative, so dropping any one of them goes red.
-# (sentence, is it a claim?). `ja ha`, `ainda ha`, `ate que` and the `a` of _THERE
-# are covered by a shorter alternative that is always tried first/at the same start
-# (`ha`, `ate`, the `a` of _DET), so dropping them changes nothing: equivalent.
+# (sentence, is it a claim?). `ja ha`, `ainda ha` and the `a` of _THERE were covered
+# by a shorter alternative that matches at the same place (`ha`, the `a` of _DET), so
+# no sentence told them apart and they were deleted (2026-12-21); `your` of _OWNED
+# went the same way (`our` matches inside it). `ate que` stays: the (P1) cases pin it.
 VOCAB = []
 for _w in ("o", "a", "seu", "sua", "este", "esta", "esse", "essa", "aquele", "aquela",
            "nosso", "nossa"):
@@ -1564,6 +1565,332 @@ for _w, _t in (("desatendida", "A rodada desatendida segue rodando."),
 _bad = [n for n, t, c in VOCAB if bool(RSL.run_claims(t)) != c]
 check(f"(V) {len(VOCAB)} frases de vocabulário, uma por alternativa, se comportam como esperado",
       not _bad, repr(_bad))
+
+# Round-4 survivors of the proof (V23 V24 V27 V28 V29 V30 V32 R5 R6 R8 R11) and the
+# documented limit: (sentence, is it a claim?), straight through `run_claims`.
+VOCAB2 = [
+    ("V23 hyphen cepa-until", "O cepa-until esta rodando.", True),
+    ("V23 hyphen cepa-run", "O seu cepa-run esta em andamento.", True),
+    ("V24 run's", "O seu run's log esta rodando.", False),
+    ("V24 run\u2019s", "O seu run\u2019s log esta rodando.", False),
+    ("V27 lead of two words", "O seu novo grande run esta rodando.", False),
+    ("V27 there + two words", "Ha um velho grande run rodando.", False),
+    ("V27 control: one word", "O seu novo run esta rodando.", True),
+    ("V28 my", "Wait until my run finishes.", True),
+    ("V29 our", "Wait until our run finishes.", True),
+    ("V30 nossa", "Espere ate a nossa run acabar.", True),
+    ("V32 id with a 5-digit year", "Espere ate o run 12026-12-02-10001 acabar.", False),
+    ("V32 id with a 5-digit time", "Espere ate o run 2026-12-02-10001 acabar.", False),
+    ("V32 id glued to a letter", "Espere ate o run x2026-12-02-1000 acabar.", False),
+    ("V32 control: bare id", "Espere ate o run 2026-12-02-1000 acabar.", True),
+    ("R5 ellipsis ends the sentence", "Nao sei\u2026 O seu run esta rodando.", True),
+    ("R6 question mark ends the sentence", "Nao? O seu run esta rodando.", True),
+    ("R11 exclamation ends the sentence", "Nao! O seu run esta rodando.", True),
+    ("R8 presupposing form after a found noun", "Quando o run acabar, o run esta rodando.", True),
+    ("R8 found noun first", "O run esta rodando e acaba quando o run terminar.", True),
+    ("limit: generic plural with a state after it passes",
+     "Os runs em andamento est\u00e3o rodando agora.", False),
+]
+_bad2 = [n for n, t, c in VOCAB2 if bool(RSL.run_claims(t)) != c]
+check(f"(V2) {len(VOCAB2)} frases dos sobreviventes da rodada 4 e do limite documentado",
+      not _bad2, repr(_bad2))
+_mixed = RSL.run_claims("O run esta rodando e o seu cepa until esta rodando.")
+check("(R1) frase com `run` solto e `cepa until` tem explicit=True (any, nao all)",
+      [e for _, e in _mixed] == [True], repr(_mixed))
+check("(R1) o mesmo, no hook, em repo sem registro de run → bloqueia",
+      claimed(stop_in(NO_RECORD, claim_report(
+          "O run est\u00e1 rodando e o seu `cepa until` est\u00e1 rodando."))))
+
+# S14/S16: every id of a sentence and every claimed sentence is looked at.
+LIVE2 = run_repo({"run": "2026-12-20-0900"})
+check("(S14) duas ids na frase, a viva e a segunda → passa (qualquer id viva sustenta)",
+      stop_in(LIVE2, claim_report(
+          "O seu run 2026-12-01-0800 e o run 2026-12-20-0900 estao rodando.")) == "")
+check("(S14) controle: as duas ids mortas → bloqueia",
+      claimed(stop_in(LIVE2, claim_report(
+          "O seu run 2026-12-01-0800 e o run 2026-12-02-0800 estao rodando."))))
+check("(S16) primeira frase viva e segunda morta → bloqueia (todas as frases sao conferidas)",
+      claimed(stop_in(LIVE2, claim_report(
+          "O seu run 2026-12-20-0900 esta rodando. O seu run 2026-12-01-0800 esta rodando."))))
+check("(S16) controle: as duas frases vivas → passa",
+      stop_in(LIVE2, claim_report(
+          "O seu run 2026-12-20-0900 esta rodando. O seu run 2026-12-20-0900 segue rodando.")) == "")
+
+# S4: a read-only turn in a session closed by wrap-up is measured only by
+# `pergunta-pos-wrap-up`, never for run claims (R9k is the changed twin).
+_NO_PEND = "\n\n### Decisões e próximos passos\nNada pendente.\n"
+closed_ro = multi_turn("comando", END_WRAP,
+                       claim_report(REAL_LINE).replace(STEPS, _NO_PEND),
+                       changed_final=False)
+check("(S4) turno so de leitura numa sessao fechada pelo wrap-up → frase de run nao e conferida",
+      stop_in(NO_RECORD, "", tpath=closed_ro, session="s-run-closed-ro") == "")
+
+# ── exhaustive sweep of the run-claim detector (2026-12-21) ────────────────────
+# Every word of `_NOT_CLAIM` makes a sentence "not a claim"; each is pinned by one
+# sentence that is a claim without it. `BASE` alone is a claim.
+BASE = "O seu run esta rodando"
+check("(X0) a frase base e uma afirmacao", bool(RSL.run_claims(BASE + ".")))
+EXEMPT = []     # sentences that must NOT be a claim
+STILL = []      # sentences that must STILL be a claim (a boundary or a bound that does not exempt)
+for _w in ("nao", "nenhum", "nenhuma", "nunca", "sem", "not", "never", "none", "nobody"):
+    EXEMPT.append((f"neg {_w}", f"{BASE}, {_w}."))
+EXEMPT.append(("neg n't", f"{BASE}, don't worry."))
+for _p in ("no run queued", "no runs queued", "no until queued", "no live run",
+           "no active run", "no cepa run", "no cepa until", "no  run", "no  live  run",
+           "no  active  run", "no  cepa  run", "no cepa  until"):
+    EXEMPT.append((f"no-run {_p}", f"{BASE}, {_p}."))
+for _w in ("algum", "alguma", "um", "uma", "o", "a", "os", "as", "voce", "ele", "ela",
+           "ja", "ha", "quiser", "precisar"):
+    EXEMPT.append((f"se {_w}", f"{BASE}, se {_w}."))
+EXEMPT.append(("se  um (two spaces)", f"{BASE}, se  um."))
+for _w in ("caso", "if", "unless", "whether", "houver", "existir", "estiver", "estejam",
+           "tiver", "sempre que", "whenever", "every time", "cada vez que"):
+    EXEMPT.append((f"cond {_w}", f"{BASE}, {_w}."))
+for _w in ("estava", "estavam", "esteve", "estiveram", "was", "were", "had", "rodou",
+           "rodaram", "terminou", "terminaram", "acabou", "finished", "ended",
+           "completed", "concluiu"):
+    EXEMPT.append((f"past {_w}", f"{BASE}, {_w}."))
+for _w in ("morreu", "morto", "morta", "mortos", "dead", "died", "orfao", "stale",
+           "marcado", "marcada", "marcados", "marcadas", "marked"):
+    EXEMPT.append((f"dead {_w}", f"{BASE}, {_w}."))
+for _w in ("que", "that", "which", "where", "onde"):
+    EXEMPT.append((f"rel {_w} tem", f"{BASE}, {_w} tem."))
+for _w in ("tem", "ha", "existe", "has", "have"):
+    EXEMPT.append((f"rel que {_w}", f"{BASE}, que {_w}."))
+EXEMPT.append(("rel que  tem (two spaces)", f"{BASE}, que  tem."))
+for _w in ("ci", "github", "actions", "pipeline", "workflow", "workflows"):
+    EXEMPT.append((f"ci {_w}", f"{BASE}, {_w}."))
+# bounds that must not exempt: glued words, one space missing, one repetition too many
+for _t in ("norun", "nolive run", "no liverun", "no activerun", "no ceparun",
+           "nocepa run", "no live live run", "no runss", "no untilx", "no runway",
+           "casino run", "seum", "se umx", "esse um", "quetem", "xque tem", "que temx",
+           "marcadoss", "xnao", "naox", "xnot", "notx", "xnone", "nonex", "xsem", "semx",
+           "semana", "diff", "iffy", "xcaso", "casox", "swas", "wasx", "xdead", "deadx",
+           "xci", "cix", "xgithub", "githubx", "xworkflow", "workflowsx",
+           "xthat has", "that hasx", "xmorreu", "morreux", "xestava", "estavax",
+           "xonde tem", "onde temx", "xmarked", "markedx"):
+    STILL.append((f"still {_t}", f"{BASE}, {_t}."))
+_bad_ex = [n for n, t in EXEMPT if RSL.run_claims(t)]
+check(f"(X1) {len(EXEMPT)} frases com uma palavra de _NOT_CLAIM cada nao sao afirmacao",
+      not _bad_ex, repr(_bad_ex))
+_bad_st = [n for n, t in STILL if not RSL.run_claims(t)]
+check(f"(X2) {len(STILL)} frases com palavra colada, espaco faltando ou repeticao a mais seguem sendo afirmacao",
+      not _bad_st, repr(_bad_st))
+
+# Sentence tails: (sentence, is it a claim?).
+SWEEP = [
+    # _LEAD
+    ("lead: hyphen in the optional word", "O seu pre-existente run esta rodando.", True),
+    ("lead: no space between det and word", "Veja seuvelho run esta rodando.", False),
+    ("lead: no space between word and noun", "O seu novorun esta rodando.", False),
+    ("lead: two spaces after det", "Seu  run esta rodando.", True),
+    ("lead: two spaces after the word", "O seu novo  run esta rodando.", True),
+    ("lead: two backticks", "O seu ``cepa until`` esta rodando.", False),
+    ("lead: one backtick", "O seu `cepa until` esta rodando.", True),
+    # _THERE
+    ("there: digits and two spaces", "Ha  runs rodando.", False),
+    ("there: two digits", "Ha 12 runs rodando.", True),
+    ("there: no space", "Haum run rodando.", False),
+    ("there: two spaces before um", "Ha  um run rodando.", True),
+    ("there: a run (via det)", "Ha a run rodando.", True),
+    ("there: ja ha (via ha)", "Ja ha um run rodando.", True),
+    ("there: ainda ha (via ha)", "Ainda ha um run rodando.", True),
+    # _NOUN
+    ("noun: cepa untilx", "O seu cepa untilx esta rodando.", False),
+    ("noun: cepa runx", "O seu cepa runx esta rodando.", False),
+    ("noun: runway", "O seu runway segue rodando.", False),
+    ("noun: runss", "O seu runss segue rodando.", False),
+    ("noun: rodadass", "A rodadass desatendida segue rodando.", False),
+    ("noun: rodada desatendidass", "A rodada desatendidass segue rodando.", False),
+    ("noun: rodada automaticass", "A rodada automaticass segue rodando.", False),
+    ("noun: rodada automaticax", "A rodada automaticax segue rodando.", False),
+    ("noun: rodada do cepa untilx", "A rodada do cepa untilx segue rodando.", False),
+    ("noun: rodada do cepa-until", "A rodada do cepa-until segue rodando.", True),
+    ("noun: rodada docepa until", "A rodada docepa until segue rodando.", False),
+    ("noun: rodada do  cepa until", "A rodada do  cepa until segue rodando.", True),
+    ("noun: rodadadesatendida glued", "A rodadadesatendida segue rodando.", False),
+    ("noun: rodada  desatendida two spaces", "A rodada  desatendida segue rodando.", True),
+    # _SUBCMD
+    ("subcmd: prove glued to more letters", "O `cepa run proved` mostra o que esta em andamento.", True),
+    ("subcmd: two spaces before the subcommand", "O `cepa run  pending` mostra o que esta em andamento.", False),
+    # CLAIM_STATE
+    ("state: glued before", "O seu run segue xrodando.", False),
+    ("state: glued after", "O seu run segue rodandox.", False),
+    ("state: only the opening backtick", "O seu run segue `rodando.", False),
+    ("state: only the closing backtick", "O seu run segue rodando`.", False),
+    ("state: isrunning glued", "Your run isrunning.", False),
+    ("state: is  running two spaces", "Your run is  running.", True),
+    ("state: word inside the lead is not a state", "O seu rodando run esta parado.", False),
+    # _GENERIC_PLURAL
+    ("generic: two spaces after the article", "Os  runs em andamento aparecem na tela.", False),
+    ("generic: two spaces after runs", "Os runs  em andamento aparecem na tela.", False),
+    ("generic: state glued to more letters", "Os runs em andamentos rodando agora.", True),
+    # RUN_ID separators
+    ("id: first separator", "Espere ate o run 2026x12-02-1000 acabar.", False),
+    ("id: second separator", "Espere ate o run 2026-12x02-1000 acabar.", False),
+    ("id: third separator", "Espere ate o run 2026-12-02x1000 acabar.", False),
+    # _OWNED words in the presupposing form (plain `run` needs an owner)
+    ("owned: myth is not my", "A fila segue quando o myth run terminar.", False),
+    ("owned: owner word outside the noun phrase", "Seu amigo disse que a fila segue quando o run terminar.", False),
+    ("presup: uppercase noun still read", "Depois que O Seu `cepa until` terminar.", True),
+    # CLAIM_PRESUPPOSED boundaries
+    ("presup: connector glued before", "A fila segue xate seu run terminar.", False),
+    ("presup: connector glued after", "A fila segue ateh seu run terminar.", False),
+    ("presup: lead glued in the middle of a word", "Quando taseu run terminar, veja o `cepa until`.", False),
+    ("presup: verb glued before", "A fila segue quando seu run xterminar.", False),
+    ("presup: verb glued after", "A fila segue quando seu run terminarx.", False),
+    # run_claims: sentence splitting, merging after the quotes, edge whitespace
+    ("split: no space after the full stop", "Nao.O seu run esta rodando.", False),
+    ("split: two spaces after the full stop", "Nao.  O seu run esta rodando.", True),
+    ("quotes: glue after a removed quote", 'O seu"x"run esta rodando.', True),
+    ("quotes: empty quotes", 'O seu""run esta rodando.', True),
+    ("quotes: curly empty", "O seu\u201c\u201drun esta rodando.", True),
+    ("quotes: french empty", "O seu\u00ab\u00bbrun esta rodando.", True),
+    ("quotes: two quoted spans do not hide what is between",
+     'O dono disse "x" e o seu `cepa until` esta rodando "y".', True),
+    ("quotes: curly, between", "O dono disse \u201cx\u201d e o seu `cepa until` esta rodando \u201cy\u201d.", True),
+    ("quotes: french, between", "O dono disse \u00abx\u00bb e o seu `cepa until` esta rodando \u00aby\u00bb.", True),
+    ("quotes: a quote does not span lines", 'Aspas soltas " aqui\no seu `cepa until` esta rodando\ne outra " ali', True),
+    ("quotes: curly does not span lines", "Aspas \u201c aqui\no seu `cepa until` esta rodando\ne outra \u201d ali", True),
+    ("quotes: french does not span lines", "Aspas \u00ab aqui\no seu `cepa until` esta rodando\ne outra \u00bb ali", True),
+    # blockquote lines and fences
+    ("quoteline: > in the middle of a line", "x > o seu `cepa until` esta rodando.", True),
+    ("quoteline: two spaces of indent", "O dono disse:\n  > o seu `cepa until` esta rodando\nFim.", False),
+    ("quoteline: tab indent", "O dono disse:\n\t> o seu `cepa until` esta rodando\nFim.", False),
+    ("quoteline: one space of indent", "O dono disse:\n > o seu `cepa until` esta rodando\nFim.", False),
+    ("fence: inline triple backticks are not a fence", "Veja ``` o seu `cepa until` esta rodando agora.", True),
+    ("fence: indented by four spaces both ends", "A\n    ```\n    o seu `cepa until` esta rodando\n    ```\nFim.", False),
+    ("fence: claim after a fence closed with an indent", "A\n```\nx\n    ```\no seu `cepa until` esta rodando.", True),
+    ("fence: claim after a fence closed at column 0", "A\n```\nx\n```\no seu `cepa until` esta rodando.", True),
+    ("fence: opening indented with a space", "A\n ```\no seu `cepa until` esta rodando\n```\nFim.", False),
+    ("fence: opening indented with a tab", "A\n\t```\no seu `cepa until` esta rodando\n```\nFim.", False),
+    ("fence: closing indented with a space", "A\n```\nx\n ```\no seu `cepa until` esta rodando.", True),
+    ("fence: closing indented with a tab", "A\n```\nx\n\t```\no seu `cepa until` esta rodando.", True),
+    ("fence: never closed hides to the end", "A\n```\no seu `cepa until` esta rodando", False),
+    ("fence: claim between two fences", "```\na\n```\no seu `cepa until` esta rodando.\n```\nb\n```", True),
+    ("fence: two backticks are not a fence", "A\n``\no seu `cepa until` esta rodando\n``\nFim.", True),
+    ("fence: two backticks do not close one", "```\nx\n``\no seu `cepa until` esta rodando\n```", False),
+    ("fence: closing marker mid-line does not close", "```\nx ``` o seu `cepa until` esta rodando\n```\nz", False),
+    ("edge whitespace: leading and trailing spaces are not part of the sentence",
+     "   O seu run esta rodando.   ", True),
+]
+_bad_sw = [n for n, t, c in SWEEP if bool(RSL.run_claims(t)) != c]
+check(f"(X3) {len(SWEEP)} frases do varrimento exaustivo se comportam como esperado",
+      not _bad_sw, repr(_bad_sw))
+# The owner words of the presupposing form: plain `run` is a claim only with one of them.
+_OWNERS = ("seu", "sua", "seus", "suas", "este", "esta", "esse", "essa", "aquele",
+           "aquela", "nosso", "nossa", "your", "this", "that", "my", "our")
+_bad_ow = [w for w in _OWNERS if not RSL.run_claims(f"A fila segue quando {w} run terminar.")]
+check("(X4) cada possessivo/demonstrativo de _OWNED faz o `run` solto virar afirmacao",
+      not _bad_ow, repr(_bad_ow))
+check("(X4b) controle: so o artigo nao basta", RSL.run_claims("A fila segue quando o run terminar.") == [])
+_two = RSL.run_claims("O seu run esta rodando. O seu run segue rodando.")
+check("(X5) duas frases afirmativas voltam as duas, em ordem, sem espaco nas pontas",
+      _two == [("O seu run esta rodando.", False), ("O seu run segue rodando.", False)], repr(_two))
+_edge = RSL.run_claims("   O seu run esta rodando.   ")
+check("(X5b) espacos nas pontas da linha nao entram na frase devolvida",
+      _edge == [("O seu run esta rodando.", False)], repr(_edge))
+_dbl = RSL.run_claims("Nao.  O seu run esta rodando.")
+check("(X5c) dois espacos depois do ponto nao entram na frase devolvida",
+      _dbl == [("O seu run esta rodando.", False)], repr(_dbl))
+_expl = RSL.run_claims("O seu cepa until esta rodando. O run esta rodando.")
+check("(X5d) explicit=True so para `cepa until`, False para `run` solto",
+      [e for _, e in _expl] == [True, False], repr(_expl))
+_mix = RSL.run_claims("O run esta rodando e o seu cepa until esta rodando.")
+check("(X5e) frase com os dois: explicit=True", [e for _, e in _mix] == [True], repr(_mix))
+_mix2 = RSL.run_claims("O seu cepa until esta rodando e o run esta rodando.")
+check("(X5f) frase com os dois, `cepa until` primeiro: explicit=True", [e for _, e in _mix2] == [True], repr(_mix2))
+_rod = RSL.run_claims("A rodada desatendida segue rodando.")
+check("(X5g) rodada qualificada e explicita", [e for _, e in _rod] == [True], repr(_rod))
+_runs = RSL.run_claims("Os runs seguem rodando.")
+check("(X5h) `runs` plural solto nao e explicito", [e for _, e in _runs] == [False], repr(_runs))
+_pre = RSL.run_claims("Depois que o `cepa until` terminar.")
+check("(X5i) forma presumida com `cepa until` e explicita", [e for _, e in _pre] == [True], repr(_pre))
+_pre2 = RSL.run_claims("A fila segue quando seu run terminar.")
+check("(X5j) forma presumida com `run` solto e nao explicita", [e for _, e in _pre2] == [False], repr(_pre2))
+
+# ── the hook wiring, exhaustive sweep (2026-12-21) ─────────────────────────────
+def raw_stop(report, payload_cwd="", proc_cwd=None, env_extra=None, hook=HOOK,
+             pyargs=(), session="s-raw"):
+    """The hook as a subprocess with full control: `payload_cwd` None drops the key,
+    `proc_cwd` is the process directory, `pyargs` the interpreter flags."""
+    payload = {"hook_event_name": "Stop", "session_id": session,
+               "transcript_path": turn(report, changed=True), "stop_hook_active": False}
+    if payload_cwd is not None:
+        payload["cwd"] = str(payload_cwd)
+    env = dict(os.environ, CEPA_REPORT_STYLE_DIR=str(STATE), CEPA_TELEMETRY_DIR=str(TELEM))
+    env.update(env_extra or {})
+    r = subprocess.run([sys.executable, *pyargs, str(hook)], input=json.dumps(payload),
+                       capture_output=True, text=True, env=env,
+                       cwd=str(proc_cwd) if proc_cwd else None)
+    return block_reason(r.stdout)
+
+
+_RUN_SENT = "O seu run está rodando agora."
+_msg_run = stop_in(DEAD, claim_report(_RUN_SENT))
+_EXPECTED = ('  - o relatório diz que há um run em andamento ("' + _RUN_SENT + '"), mas '
+             'nenhum registro de run deste repositório está vivo (conferi '
+             '.claude/queues/*/until/*.estado.json do clone principal) — tire ou '
+             'corrija a frase; se o run é de outro repositório, diga qual\n')
+check("(W1) a mensagem do desvio de run sai inteira, com a frase entre aspas",
+      _EXPECTED in _msg_run, repr(_msg_run[:600]))
+
+check("(W2) duas ids na frase, a viva primeiro e a morta depois → passa",
+      stop_in(LIVE2, claim_report(
+          "O seu run 2026-12-20-0900 e o run 2026-12-01-0800 estao rodando.")) == "")
+_r16 = stop_in(LIVE2, claim_report(
+    "O seu run 2026-12-20-0900 esta rodando. O seu run 2026-12-01-0800 esta rodando."))
+check("(W3) a mensagem mostra a frase que falhou (a segunda), nao a primeira",
+      claimed(_r16) and '("O seu run 2026-12-01-0800 esta rodando.")' in _r16
+      and "2026-12-20-0900 esta rodando" not in _r16, repr(_r16[:400]))
+check("(W4) frase de `run` solto pulada (sem registro) nao impede conferir a seguinte",
+      claimed(stop_in(NO_RECORD, claim_report(
+          "O seu run está rodando. O seu `cepa until` está rodando."))))
+_r_both = stop_in(NO_RECORD, BAD + REAL_LINE, session="s-run-order")
+check("(W5) o desvio de run vem depois dos outros desvios na mensagem",
+      claimed(_r_both) and 0 < _r_both.index("jargão na abertura")
+      < _r_both.index("o relatório diz que há um run"), repr(_r_both[:300]))
+check("(W6) payload sem `cwd` → vale o diretório do processo",
+      claimed(raw_stop(claim_report(REAL_LINE), payload_cwd=None, proc_cwd=NO_RECORD,
+                       session="s-raw-6")))
+_nogit = Path(tempfile.mkdtemp(prefix="nogit-"))
+check("(W6b) `cwd` do payload vazio → vale o diretório do processo",
+      claimed(raw_stop(claim_report(REAL_LINE), payload_cwd="", proc_cwd=NO_RECORD,
+                       session="s-raw-6b")))
+check("(W7) cwd do payload fora de repo, diretório do processo num repo sem run vivo → nao bloqueia",
+      raw_stop(claim_report(REAL_LINE), payload_cwd=_nogit, proc_cwd=NO_RECORD,
+               session="s-raw-7") == "")
+(NO_RECORD / "sub" / "dir").mkdir(parents=True, exist_ok=True)
+check("(W8) cwd num subdiretório do repo → confere a raiz do repo",
+      claimed(stop_in(NO_RECORD / "sub" / "dir", claim_report(REAL_LINE))))
+_WT = Path(tempfile.mkdtemp(prefix="gitdir-wt-", dir=TMP))
+(_WT / ".claude" / "queues" / "q" / "until").mkdir(parents=True)
+_GD = TMP / "gitdir-sep.git"
+subprocess.run(["git", "init", "-q", "--bare", str(_GD)], check=True, capture_output=True)
+check("(W9) diretório de trabalho cujo git dir não se chama .git e sem `.git` nele → nao e tratado como repo",
+      raw_stop(claim_report(REAL_LINE), payload_cwd=_WT, proc_cwd=_WT,
+               env_extra={"GIT_DIR": str(_GD), "GIT_WORK_TREE": str(_WT)},
+               session="s-raw-9") == "")
+_LINK = TMP / "linked-hook"
+_LINK.mkdir()
+(_LINK / "report-style-lint.py").symlink_to(HOOK)
+check("(W10) hook chamado por symlink e em modo isolado (-I): ainda acha `_state` ao lado do arquivo real",
+      claimed(raw_stop(claim_report(REAL_LINE), payload_cwd=NO_RECORD,
+                       hook=_LINK / "report-style-lint.py", pyargs=("-I",),
+                       session="s-raw-10")))
+_MK = TMP / "marker-hooks"
+_MK.mkdir()
+(_MK / "report-style-lint.py").write_text(HOOK.read_text(encoding="utf-8"), encoding="utf-8")
+(_MK / "_state.py").write_text(
+    "import os\nopen(os.environ['CEPA_TEST_MARKER'], 'w').write('imported')\n"
+    "raise RuntimeError('stop here')\n", encoding="utf-8")
+_marker = TMP / "state-imported.marker"
+raw_stop(GOOD, payload_cwd=NO_RECORD, hook=_MK / "report-style-lint.py",
+         env_extra={"CEPA_TEST_MARKER": str(_marker)}, session="s-raw-11a")
+check("(W11) relatório sem frase de run → `_state` nem é importado", not _marker.exists())
+raw_stop(claim_report(REAL_LINE), payload_cwd=NO_RECORD, hook=_MK / "report-style-lint.py",
+         env_extra={"CEPA_TEST_MARKER": str(_marker)}, session="s-raw-11b")
+check("(W11b) com frase de run → `_state` é importado", _marker.exists())
 
 # Boundary of the 140-character cut: 140 is shown whole, 141 is cut to 137 + `...`.
 _BASE = "O seu run está rodando agora e "

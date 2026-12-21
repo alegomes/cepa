@@ -151,9 +151,9 @@ behaviour of runs in general can still match when it carries a possessive or a
 run id; in the presupposing form plain `run` with a mere article ("até o run
 acabar") is not a claim, while `cepa until`/`cepa run` with an article is;
 "os runs em andamento ..." right after a mere article is read as a general
-description whatever follows. A
-past-tense or negation word anywhere exempts the whole sentence, and "espera o
-seu `cepa until` terminar" without a connector ("até", "depois que") is not caught.
+description whatever follows. A past-tense or negation word anywhere exempts
+the whole sentence, and "espera o seu `cepa until` terminar" without a connector
+("até", "depois que") is not caught.
 
 Output: always exit 0. The block travels in the stdout JSON, not in the exit
 code -- the hook never takes the turn down over its own error.
@@ -945,10 +945,11 @@ _QUOTE_LINE = re.compile(r"^[ \t]*>.*$", re.M)
 _QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u00ab[^\u00bb\n]*\u00bb')
 _DET = (r"(?:o|a|os|as|seu|sua|seus|suas|este|esta|esse|essa|aquele|aquela|nosso|"
         r"nossa|the|your|this|that|its|my|our)")
+# `your` is matched through `our` (no word anchor in front).
 _OWNED = re.compile(r"(?:seu|sua|seus|suas|este|esta|esse|essa|aquele|aquela|nosso|"
-                    r"nossa|your|this|that|my|our)\s")
-_THERE = (r"(?:ha|ja ha|ainda ha|existe|existem|tem|temos|you have|there is|"
-          r"there's|there are)\s+(?:um|uma|a|an|one|\d+)")
+                    r"nossa|this|that|my|our)\s")
+_THERE = (r"(?:ha|existe|existem|tem|temos|you have|there is|"
+          r"there's|there are)\s+(?:um|uma|an|one|\d+)")
 _SUBCMD = (r"(?!\s+(?:pending|decide|show|list|ls|status|digest|review|start|stop|"
            r"resume|abort|kill|log|logs|stats|land|close|prove)\b)")
 _NOUN = (r"(?:cepa[ -](?:until|run)\b" + _SUBCMD +
@@ -974,7 +975,7 @@ CLAIM_PRESUPPOSED = re.compile(
 _NOT_CLAIM = re.compile(
     r"\b(?:nao|nenhum|nenhuma|nunca|sem|not|never|none|nobody)\b|n't"
     r"|\bno\s+(?:live\s+|active\s+|cepa\s+)?(?:runs?|until)\b"      # negated
-    r"|\bse\s+(?:houver|existir|tiver|estiver|algum|alguma|um|uma|o|a|os|as|"
+    r"|\bse\s+(?:algum|alguma|um|uma|o|a|os|as|"
     r"voce|ele|ela|ja|ha|quiser|precisar)\b"                              # conditional
     r"|\b(?:caso|if|unless|whether|houver|existir|estiver|estejam|tiver|"
     r"sempre que|whenever|every time|cada vez que)\b"
@@ -997,7 +998,7 @@ def run_claims(report: str) -> list:
     for line in text.splitlines():
         for sentence in re.split(r"(?<=[.!?\u2026])\s+", line.strip()):
             plain = _plain(sentence)
-            if not plain.strip() or _NOT_CLAIM.search(plain):
+            if _NOT_CLAIM.search(plain):
                 continue
             nouns = [m for m in CLAIM_NOUN.finditer(plain)
                      if CLAIM_STATE.search(plain, m.end(), m.end() + _STATE_REACH)
@@ -1011,7 +1012,7 @@ def run_claims(report: str) -> list:
                          or _OWNED.search(m.group(0)) or RUN_ID.search(plain)]
             if nouns:
                 explicit = any(not m.group(1).startswith("run") for m in nouns)
-                found.append((sentence.strip(), explicit))
+                found.append((sentence, explicit))
     return found
 
 
