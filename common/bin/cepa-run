@@ -5163,7 +5163,20 @@ WAIT_PROMPT = ("It waits for which item? An id of this queue, or a title for a n
 WAITED_LINE = re.compile(r"item novo criado para destravar: (\S+) — ")
 
 
-def legend_lines(chips, summary, delivered=False, queue=None, ident=None):
+MORE_DECISIONS = ("the item has another decision of yours: it stays blocked and "
+                  "the next decision is asked at the next decide")
+
+
+def decisions_left(ad):
+    """How many owner decisions of the item no question has asked yet (the batch
+    counts them from the item's open `do_dono` points without `perguntada_em`)."""
+    try:
+        return int((ad or {}).get("owner_decisions_unasked") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def legend_lines(chips, summary, delivered=False, queue=None, ident=None, more=False):
     """One line per key of the menu, in the menu's order: what each key does.
     The mechanics never change (`y` returns the item to the queue, `n` keeps it);
     what the owner needs is what that means for the WORK, which only the agent
@@ -5172,6 +5185,8 @@ def legend_lines(chips, summary, delivered=False, queue=None, ident=None):
     line naming three of the keys, and the question described "yes" a second
     way; now only the legend says it, once per key, and "task" and "item" never
     share a line (L3).
+    `more`: the item still has an owner decision no question asked; `y` and `i` then
+    do not return it to the queue (`cepa-queue answer` asks the next decision).
     CS-11 (duvida-sobre-a-pergunta-do-decide): with the item's own `queue` and bare
     `ident`, the Enter entry also says a doubt can go to a chat session and names
     both, so the owner knows what to quote there. Without either it keeps the
@@ -5192,6 +5207,12 @@ def legend_lines(chips, summary, delivered=False, queue=None, ident=None):
                              + NO_IS_A_DEAD_END.split(", ", 1)[1]),
                   "d": "the item leaves the queue",
                   "i": WAIT_LEGEND}
+        if more:
+            effect["y"] = (f"{yes.rstrip('. ')}. {MORE_DECISIONS[0].upper()}"
+                           f"{MORE_DECISIONS[1:]}" if yes else MORE_DECISIONS)
+            effect["i"] = ("not yet: you name the queue item that clears what stops "
+                           "it, or a title for a new one. " + MORE_DECISIONS
+                           + "; it runs only after that item is done")
     effect.update({"w": "you write the answer in one line; the next run reads it",
                    "v": "you write the answer in the editor; the next run reads it",
                    "e": "shows the technical detail, written for agents",
@@ -5513,9 +5534,12 @@ class Panel:
         rows = facts.get("rows") or [None] * len(applied)
         subjects = facts.get("subjects") or [None] * len(for_later)
         kept = any(r and r.get("kept") for r in rows)
+        # Items the answers kept `blocked` because another decision of the owner's
+        # is open: asked at the next decide, not by the run below.
+        more = sum(1 for r in rows if r and r.get("next"))
         back = str(back or "").replace("cepa-run ", "cepa run ")
-        come_back = bool(back and (for_later or kept))
-        stay = self._stay_open(for_later, kept, runnable) if runnable else ""
+        come_back = bool(back and (for_later or kept or more))
+        stay = self._stay_open(for_later, kept, runnable, more) if runnable else ""
         if not self.enabled:
             if without_owner:
                 self.output(f"\n   Not on you ({len(without_owner)}): "
@@ -5562,7 +5586,7 @@ class Panel:
         self._runnable(runnable)
 
     @staticmethod
-    def _stay_open(for_later, kept, runnable):
+    def _stay_open(for_later, kept, runnable, more=0):
         """The come-back line when a run command follows (the closing ends with ONE
         command): a sentence, no command, true for the run that command starts.
         The end of a single-queue run brings back the owner items of ITS queue (asked
@@ -5597,6 +5621,12 @@ class Panel:
                          + ("them" if elsewhere != 1 else "it") + " back")
         if kept:
             parts.append('your "no" is kept; the run below does not ask it again')
+        if more:
+            parts.append(f"{more} item{'s' if more != 1 else ''} still "
+                         f"{'have' if more != 1 else 'has'} another decision of yours "
+                         "waiting and "
+                         f"{'are' if more != 1 else 'is'} not back in the queue; "
+                         f"the run below does not take {'them' if more != 1 else 'it'}")
         return "; ".join(parts)
 
     @staticmethod
@@ -5955,6 +5985,11 @@ def effect_words(it, entry, msg):
     if waited:
         return (f"back to the queue; waits for {waited.group(1)} and runs by itself "
                 "after it is done")
+    if entry.get("next_decision") and not entry.get("kept"):
+        # `cepa-queue answer` kept the item `blocked` because it still has another
+        # decision of the owner's open, and made that decision the question.
+        return ("stays blocked; it still has another decision of yours, asked at "
+                "the next decide; it is not back in the queue")
     if entry.get("kept") or outcome in ("blocked", "in_progress"):
         holders = [str(b) for b in it.get("blocked_by") or []]
         return (f"stays {outcome or 'as it is'}; "
@@ -5996,7 +6031,8 @@ def closing_facts(repo, applied, for_later, queue):
         rows.append({"question": short_question(last.get("question")),
                      "answer": answer_words(last.get("answer")),
                      "effect": effect_words(it, last, msg),
-                     "kept": bool(last.get("kept"))})
+                     "kept": bool(last.get("kept")),
+                     "next": bool(last.get("next_decision")) and not last.get("kept")})
     subjects = []
     for entry in for_later:
         name, ident = where(entry)
@@ -6244,6 +6280,11 @@ def ask_group(screen, g, i, n, question, apply, progress, with_queue=False,
                            "`o` shows each one in full")
     screen.label("Items", f"{count} share this question:")
     screen.members([member_line(m, with_queue) for m in members])
+    more_n = sum(1 for m in members if decisions_left(m["ad"]))
+    if more_n:
+        screen.warning(f"{more_n} of them still have another decision of yours: a "
+                       "yes does not return those to the queue, the next decision "
+                       "is asked at the next decide")
     screen.blank()
     recommended = None
     if not with_rec:
@@ -6640,14 +6681,22 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                 shown_question = "Is this task finished?"
             elif route is not None:
                 shown_question = ("Send this item back to the queue for the next run "
-                                  "to try again?")
+                                  "to try again?" if not decisions_left(ad) else
+                                  "Record your answer on this item? It has more "
+                                  "decisions of yours waiting.")
             elif summary.get("impede"):
-                shown_question = "unblock the item and send it back to the queue?"
+                shown_question = ("unblock the item and send it back to the queue?"
+                                  if not decisions_left(ad) else
+                                  "record your answer on this item? It has more "
+                                  "decisions of yours waiting.")
             else:
                 screen.label("The agent stopped because",
                             summarize_reason(ad.get('evidence') or ''),
                             short_path="Evidence")
-                shown_question = "unblock the item and send it back to the queue?"
+                shown_question = ("unblock the item and send it back to the queue?"
+                                  if not decisions_left(ad) else
+                                  "record your answer on this item? It has more "
+                                  "decisions of yours waiting.")
             if not question_text:
                 screen.question(shown_question)
             if instruction:
@@ -6678,7 +6727,8 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
             # run the label is `queue/id`), the same source the answer uses.
             own_queue, own_ident = split_label(repo, queue, ident)
             screen.legend(legend_lines(chips, summary, delivered,
-                                       queue=own_queue, ident=own_ident))
+                                       queue=own_queue, ident=own_ident,
+                                       more=bool(decisions_left(ad)) and not delivered))
             prompt = screen.menu(chips, own_recommendation(ad, d))
             valid = ({"y", "n", "w", "v", "d", "", "q", "?"}
                      | ({"e"} if show else set()) | ({"i"} if can_wait else set()))
@@ -6757,7 +6807,10 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                     text = typed_w
                     if text:
                         give_back = is_yes(question(screen.follow_up(
-                            "Send the item back to the queue with that answer? [y/N] ")))
+                            "Send the item back to the queue with that answer? [y/N] "
+                            if not decisions_left(ad) else
+                            "Record that as a yes? The item stays blocked: it has "
+                            "another decision of yours. [y/N] ")))
                 elif r in ("y", "n"):
                     give_back = r == "y"
                     base = question_text or route or "unblock the item"
@@ -8738,7 +8791,8 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
     # for later, or a kept "no"), else `decide --all` for several. (`back` above, the
     # list of queues, is only for the cut line.)
     kept_in = [str(x).split("/", 1)[0] for x, row in zip(applied, facts["rows"])
-               if row and row.get("kept") and "/" in str(x).split(":", 1)[0]]
+               if row and (row.get("kept") or row.get("next"))
+               and "/" in str(x).split(":", 1)[0]]
     holding = list(dict.fromkeys(list(unanswered) + kept_in))
     one = ("" if not holding else f"cepa-run decide {holding[0]}" if len(holding) == 1
            else "cepa-run decide --all")

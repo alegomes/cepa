@@ -1,0 +1,19 @@
+id: decisao-aberta-vira-pergunta
+verdict: OK-WITH-NOTES
+reviewed_commit: working tree of until/2026-12-21-0627 over c36e3227 (uncommitted diff, second review)
+notes: |
+  Second review. The earlier required fix (cepa-run legend_lines promising "goes
+  back to the queue" while a decision is un-asked) is resolved: the batch carries
+  owner_decisions_unasked per item, decisions_left reads it, legend_lines(more=)
+  swaps the y and i legends for MORE_DECISIONS, the call site passes it (not for
+  delivered cards), and the default question texts and w prompt follow.
+  The tests go through decide's screen: original question with two un-asked,
+  promoted not-last, last decision (keeps the sentence), and a plain open point
+  (keeps the sentence). tests/run-all.sh --quick owner_decision_point: all green.
+  NOTE (scope judgement): the group-card warning in cepa-run (~6283) is in scope,
+  not creep: same false promise on the same decide screen, one line, tied to
+  decisions_left. Not covered by a test; optional.
+  NOTE (carried over, not required): finish --supervisor is exempt from the
+  pending refusal, so a supervisor take-back can leave a point with perguntada_em
+  and no resolution that the next answer resolves with an unrelated answer. Low
+  risk. --drop leaving the asked point unresolved is harmless.

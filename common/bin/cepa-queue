@@ -144,7 +144,8 @@ Subcommands:
 
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
                    [--human-pending ROTA] [--decision TEXTO [--decision-commit SHA]]
-                   [--open-point TEXTO] [--resolve-open-point N] [--wait-for ID[,ID]]
+                   [--open-point TEXTO] [--owner-decision "PERGUNTA?"]
+                   [--resolve-open-point N] [--wait-for ID[,ID]]
       Records the outcome. `--evidence` is mandatory: `done` without what
       happened is just a word, and this repo's queue keeps the evidence of each
       closed item. `--human-pending` OPENS a route only the human closes;
@@ -170,6 +171,18 @@ Subcommands:
       `pronto` in `status`, and `status`, `show`, `queue` and `start` print it
       (fb-20261110-1: C1-18 went back to `pending` "pronto" with its caveats
       buried in the prose of `evidence`).
+      `--owner-decision "<closed question?>"` (repeatable) records an open point
+      that is the OWNER's decision (`do_dono: true` in `pendencias`; `status` and
+      `show` mark it "(decisão do dono)"). An item has one question slot
+      (`--question`); the decisions beyond it are asked one at a time: `answer`
+      keeps the item `blocked` and turns the next un-asked decision into its
+      question, marks the answered one resolved (`como` = the owner's answer),
+      and returns the item to `pending` only after the last (fb-20261209-3, point
+      C). Same rules as `--question`: a `?`, lay words, up to 25 words, no card
+      key, commit, branch or file. Refused, nothing written: with `--status
+      done` (use `--human-pending`), with `--wait-for`, and with `--status
+      pending` when the call opens no `--question`/`--human-pending` (and when
+      the item already has one open): close `blocked` with the human section.
       `--status done` is refused when the `.claude/last-build.json` at the
       root of the `--repo` session is EMPTY (a test filter that matched zero
       tests): green without a test does not close an item.
@@ -1680,6 +1693,12 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
                         "held_by": [str(b) for b in held_by],
                         "question": it.get("owner_question"),
                         "owner_summary": it.get("owner_summary"),
+                        # Owner decisions of the item no question has asked yet: a
+                        # "yes" does not return it to the queue while any is left
+                        # (`answer` asks the next one), and the card says so.
+                        "owner_decisions_unasked": len(
+                            [p for p in owner_decision_points(it)
+                             if not p.get("perguntada_em")]),
                         "human_pending": it.get("human_pending"),
                         "route_kind": it.get("route_kind"),
                         "evidence": it.get("evidence")})
@@ -2149,6 +2168,27 @@ def open_points(it):
             if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")]
 
 
+OWNER_POINT_MARK = "(decisão do dono)"
+
+
+def open_point_marks(it):
+    """Parallel to `open_points(it)`: True where the open point is a decision of the
+    owner's (`finish --owner-decision`), so `status`/`show`/`start` can say so."""
+    return [bool(p.get("do_dono")) for p in (it.get("pendencias") or [])
+            if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")]
+
+
+def line_marks(l):
+    """`pendencias_do_dono` of a status line, padded to `pendencias` (a line built
+    elsewhere may lack it)."""
+    marks = list(l.get("pendencias_do_dono") or [])
+    return marks + [False] * (len(l.get("pendencias") or []) - len(marks))
+
+
+def point_shown(text, mine):
+    return f"{OWNER_POINT_MARK} {text}" if mine else text
+
+
 SEM_EPIC_WHY = ("entrou por cepa queue add, as decisões de domínio não passaram "
                 "pelo /common:epic")
 
@@ -2292,8 +2332,8 @@ def print_status_item(l, qname, status_tag=None):
               f" desde {c['started_at'] or '?'}")
     if ready_line(l):
         print(f"       {ready_line(l)}")
-    for n, text in enumerate(l["pendencias"], 1):
-        print(f"       pendência descoberta {n}: {text}")
+    for n, (text, mine) in enumerate(zip(l["pendencias"], line_marks(l)), 1):
+        print(f"       pendência descoberta {n}: {point_shown(text, mine)}")
     if l["blocked_by"]:
         print(f"       espera: {', '.join(map(str, l['blocked_by']))}")
     if l["human_pending"] is not None:
@@ -2356,6 +2396,7 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
             "pegavel": str(it.get("id")) in ready_ids,
             "sem_epic": sem_epic(it),
             "pendencias": open_points(it),
+            "pendencias_do_dono": open_point_marks(it),
             "codigo": (code_location(root, it, ref, branches, name)
                        if ref and status_of(it) != "dropped" else None),
             "posicao": pos, "id": it.get("id"), "title": it.get("title"),
@@ -2961,7 +3002,8 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
                     if l.get("codigo") else [])),
         ("sem Epic", [SEM_EPIC_WHY] if l.get("sem_epic") else []),
         ("pendências descobertas (abertas; feche com finish --resolve-open-point N)",
-         [f"{n}. {text}" for n, text in enumerate(l.get("pendencias") or [], 1)]),
+         [f"{n}. {point_shown(text, mine)}" for n, (text, mine) in enumerate(
+             zip(l.get("pendencias") or [], line_marks(l)), 1)]),
         ("anotações depois da evidência (a evidência abaixo ficou como foi "
          "escrita; vale o que a anotação corrige)",
          [f"{str(n.get('em') or '?')[:10]} · {n.get('autor') or '?'}: {n['texto']}"
@@ -3055,8 +3097,8 @@ def screen_item(t, w, l, i, col_width, with_glyph=False):
         c = l["claimed_by"]
         details.append(("reservado", f"sessão {c['session_id'] or '?'}"
                          f" desde {c['started_at'] or '?'}", "ciano"))
-    for n, text in enumerate(l["pendencias"], 1):
-        details.append((f"pendência descoberta {n}", text, "amarelo"))
+    for n, (text, mine) in enumerate(zip(l["pendencias"], line_marks(l)), 1):
+        details.append((f"pendência descoberta {n}", point_shown(text, mine), "amarelo"))
     if l["blocked_by"]:
         details.append(("espera", ", ".join(map(str, l["blocked_by"])),
                          "amarelo"))
@@ -3995,8 +4037,8 @@ def cmd_start(root, name, ident, cwd=".", commit=False):
     if still:
         print("  pendências descobertas ainda abertas (feche cada uma com "
               "`finish --resolve-open-point N` ou diga por que segue aberta):")
-        for n, text in enumerate(still, 1):
-            print(f"    {n}. {text}")
+        for n, (text, mine) in enumerate(zip(still, open_point_marks(it)), 1):
+            print(f"    {n}. {point_shown(text, mine)}")
     close_write(root, target, f"queue {name}: start {ident}", commit)
     return 0
 
@@ -4778,16 +4820,19 @@ def cmd_annotate(root, name, ident, note, author=None):
     return 0
 
 
-def resolve_points(it, new_texts, resolve_numbers, evidence, today):
+def resolve_points(it, new_texts, resolve_numbers, evidence, today, owner_texts=None):
     """(pendencias, opened, closed, None) or (None, None, None, refusal).
 
     `resolve_numbers` are 1-based among the OPEN points, as `status` and `show`
     number them, and are applied before `new_texts` are appended, so a number
-    never lands on a point opened in the same call."""
+    never lands on a point opened in the same call. `owner_texts` are the
+    `--owner-decision` points: the same, marked `do_dono: true` (already
+    validated by `owner_decision_refusal`)."""
     flat = [" ".join(str(t or "").split()) for t in (new_texts or [])]
     if any(not t for t in flat):
         return None, None, None, ("`--open-point` vazio: diga o que ficou pendente "
                                   "em palavras simples")
+    owned = [" ".join(str(t or "").split()) for t in (owner_texts or [])]
     points = [dict(p) for p in (it.get("pendencias") or []) if isinstance(p, dict)]
     open_idx = [i for i, p in enumerate(points)
                 if p.get("texto") and not p.get("resolvida_em")]
@@ -4805,12 +4850,91 @@ def resolve_points(it, new_texts, resolve_numbers, evidence, today):
         closed.append(p["texto"])
     known = {p.get("texto") for p in points if not p.get("resolvida_em")}
     opened = []
-    for t in flat:
+    for t in flat + owned:
+        mine = t in owned
         if t not in known:
-            points.append({"texto": t, "aberta_em": today, "resolvida_em": None})
+            point = {"texto": t, "aberta_em": today, "resolvida_em": None}
+            if mine:
+                point["do_dono"] = True
+            points.append(point)
             known.add(t)
             opened.append(t)
+        elif mine:
+            # The same text already open as a plain point: it is the owner's now.
+            for p in points:
+                if p.get("texto") == t and not p.get("resolvida_em"):
+                    p["do_dono"] = True
     return points, opened, closed, None
+
+
+def owner_decision_points(it):
+    """The open points of the item that are the OWNER's decisions (`do_dono: true`),
+    in the order recorded, as the dicts of `pendencias`."""
+    return [p for p in (it.get("pendencias") or [])
+            if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")
+            and p.get("do_dono")]
+
+
+def owner_decision_refusal(status, decisions, wait_for=None):
+    """Why `finish --owner-decision` refuses the texts themselves, as text, or None
+    (no queue needed). The rules of the item's question: a closed question with `?`,
+    lay words, up to 25 words, no card key, commit, branch or file
+    (`_ownertext.problems`, the check `--question` goes through). The status rules
+    that need the item are `owner_decision_unasked_refusal`."""
+    if not decisions:
+        return None
+    flat = [" ".join(str(t or "").split()) for t in decisions]
+    bad = []
+    for t in flat:
+        if not t:
+            bad.append("`--owner-decision` vazio: escreva a decisão como pergunta "
+                       "fechada, com `?`")
+            continue
+        if "?" not in t:
+            bad.append(f"\"{t}\" não tem `?`: a decisão do dono é uma pergunta "
+                       "FECHADA, de sim ou não")
+        found = _ownertext.problems(t, limit=25)
+        if found:
+            bad.append(f"\"{t}\": {'; '.join(found)}")
+    if bad:
+        return ("`--owner-decision` é lido por quem nunca abriu o card: "
+                + " | ".join(bad) + ". Reescreva em palavras leigas; códigos, "
+                "commits e vereditos ficam no `--evidence`.")
+    if status == "done":
+        return ("`--owner-decision` não combina com `--status done`: um item "
+                "entregue com algo para o dono usa `--human-pending` (a rota) e "
+                "`--question`")
+    if wait_for is not None:
+        return ("`--owner-decision` não combina com `--wait-for`: esperar por outro "
+                "item devolve o item à fila sem perguntar nada, e a decisão do dono "
+                "ficaria sem pergunta. Feche com `--status blocked`, a seção humana "
+                "e `--question`; a espera vira outra chamada de `finish`")
+    return None
+
+
+def owner_decision_unasked_refusal(status, points, question, human_pending):
+    """Why `finish` cannot send the item to `pending` with an owner decision open and
+    no question or route to ask it, as text, or None. `points` is the `pendencias`
+    the call would write. An item with a decision of the owner's open must not go
+    back to the queue un-asked: the next run would take it with a decision nobody
+    asked (fb-20261209-3, C3-3). Chosen: refuse, not promote the decision to the
+    item's question, because a `pending` item has no human section to explain it."""
+    if status != "pending":
+        return None
+    open_mine = [p for p in points or []
+                 if isinstance(p, dict) and p.get("texto") and not p.get("resolvida_em")
+                 and p.get("do_dono")]
+    if not open_mine:
+        return None
+    if (question is not None and str(question).strip()) or \
+            (human_pending is not None and str(human_pending).strip()):
+        return None
+    return (f"o item tem {len(open_mine)} decisão(ões) do dono em aberto "
+            f"(\"{open_mine[0]['texto']}\") e esta chamada não abre pergunta nem rota: "
+            "ele voltaria à fila sem o dono ter sido perguntado. Feche com "
+            "`--status blocked`, a seção humana (`--blocker`, `--question`, "
+            "`--if-yes`, `--if-no`) e as decisões como `--owner-decision`; ou "
+            "resolva a decisão com `--resolve-open-point N` se ela já foi tomada")
 
 
 def finish_wait_for_refusal(ident, status, wait_for, question, human_pending):
@@ -4855,7 +4979,13 @@ def wait_for_gaps(ident, ids, it, plan, by_id):
 def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
                question=None, commit=False, owner=None, supervisor=False,
                decisions=None, decision_commit=None, route_kind=None, items=None,
-               points=None, resolve_points_n=None, wait_for=None):
+               points=None, resolve_points_n=None, wait_for=None,
+               owner_decisions=None):
+    why_not = owner_decision_refusal(status, owner_decisions, wait_for)
+    if why_not:
+        print(f"`{status}` recusado para {ident}: {why_not}; nada foi gravado.",
+              file=sys.stderr)
+        return 2
     waited, why_not = finish_wait_for_refusal(ident, status, wait_for, question,
                                               human_pending)
     if why_not:
@@ -4940,9 +5070,15 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
               "dele.", file=sys.stderr)
         return 2
     new_points, opened, closed, why_not = resolve_points(
-        it, points, resolve_points_n, evidence, datetime.now().strftime("%Y-%m-%d"))
+        it, points, resolve_points_n, evidence, datetime.now().strftime("%Y-%m-%d"),
+        owner_decisions)
+    if not why_not and not supervisor:
+        why_not = owner_decision_unasked_refusal(
+            status, new_points if new_points is not None else it.get("pendencias"),
+            question, human_pending)
     if why_not:
-        print(f"`{status}` recusado para {ident}: {why_not}", file=sys.stderr)
+        print(f"`{status}` recusado para {ident}: {why_not}; nada foi gravado.",
+              file=sys.stderr)
         return 2
     if human_pending is not None and not str(human_pending).strip():
         print("`--human-pending` vazio seria FECHAR a dívida, e só o humano "
@@ -4971,7 +5107,11 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
             return 2
         new_points, opened, closed, why_not = resolve_points(
             it, points, resolve_points_n, evidence,
-            datetime.now().strftime("%Y-%m-%d"))
+            datetime.now().strftime("%Y-%m-%d"), owner_decisions)
+        if not why_not and not supervisor:
+            why_not = owner_decision_unasked_refusal(
+                status, new_points if new_points is not None else it.get("pendencias"),
+                question, human_pending)
         if why_not:
             print(f"`{status}` recusado para {ident}: {why_not}", file=sys.stderr)
             return 2
@@ -5057,8 +5197,9 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
               f"(commit {d['commit'][:10]})")
     for t in closed:
         print(f"  pendência resolvida: {t}")
+    mine = {" ".join(str(t).split()) for t in (owner_decisions or [])}
     for t in opened:
-        print(f"  pendência descoberta registrada: {t}")
+        print(f"  {'decisão do dono registrada' if t in mine else 'pendência descoberta registrada'}: {t}")
     still = open_points(it)
     if still:
         print(f"  {len(still)} pendência(s) aberta(s): o `cepa queue status` não "
@@ -5649,6 +5790,27 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         proposals, answer, keep, today,
         owner_author(root, author) if proposals else None)
     parts.extend(waiver_sentences)
+    old_summary = it.get("owner_summary")
+    # An owner decision a run left open (`finish --owner-decision`) is asked before
+    # the item returns to the queue. The point the answered question came from is
+    # closed with this answer (`perguntada_em` marks it); the next un-asked one
+    # becomes the question below, and the item stays `blocked` instead of `pending`.
+    next_point = None
+    if not keep and not drop:
+        points = [p for p in (it.get("pendencias") or []) if isinstance(p, dict)]
+        for p in points:
+            if p.get("perguntada_em") and not p.get("resolvida_em"):
+                p["resolvida_em"] = today
+                p["como"] = answer
+        next_point = next((p for p in owner_decision_points(it)
+                           if not p.get("perguntada_em")), None)
+    returns = waited is not None or (not keep and not drop and st in ("blocked", "pending"))
+    promoted = next_point if returns else None
+    if promoted is not None:
+        promoted["perguntada_em"] = today
+        later_n = len([p for p in owner_decision_points(it)
+                       if not p.get("perguntada_em")])
+        next_question = " ".join(str(promoted["texto"]).split())
     if waited is not None:
         # Neither a yes nor a no: the condition is not met yet, and the owner
         # named the queue item that meets it. The item stops asking and comes
@@ -5657,14 +5819,17 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
             parts.append(f"Rota humana fechada pelo dono: {route}.")
             it["human_pending"] = None
             it.pop("route_kind", None)
-        it["status"] = "pending"
+        it["status"] = "blocked" if promoted else "pending"
         it["blocked_by"] = list(dict.fromkeys(
             [str(b) for b in (it.get("blocked_by") or [])] + [waited]))
         parts.append(f"O dono mandou o item esperar por {waited}"
                      + (f" ({new_waited['title']}), criado agora logo antes dele"
                         if new_waited else "")
-                     + f": o item voltou de `{st}` para `pending` e só roda "
-                       f"depois que {waited} fechar `done`.")
+                     + (f": o item continua `blocked` porque ainda tem uma decisão "
+                        f"do dono em aberto, que virou a pergunta; depois dela ele "
+                        f"só roda depois que {waited} fechar `done`." if promoted
+                        else f": o item voltou de `{st}` para `pending` e só roda "
+                             f"depois que {waited} fechar `done`."))
     elif keep:
         parts.append(f"O dono manteve o item como estava (`{st}`"
                       + (", rota humana aberta" if route is not None else "")
@@ -5686,6 +5851,11 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         elif drop:
             it["status"] = "dropped"
             parts.append(f"O dono descartou o item (estava `{st}`).")
+        elif promoted is not None and st in ("blocked", "pending"):
+            it["status"] = "blocked"
+            parts.append("O item não voltou para a fila: ainda tem uma decisão do "
+                         "dono em aberto, que virou a próxima pergunta "
+                         f"({next_question}) e continua `blocked`.")
         elif st == "blocked":
             it["status"] = "pending"
             parts.append("O item voltou de `blocked` para `pending`.")
@@ -5731,12 +5901,13 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
     # The question and what each answer would do are popped just below; the item
     # keeps them next to the answer (fb-20261209-3, point G). Additive: the
     # evidence prefix above is what `last_owner_no` and `cepa-run` read.
-    summary = it.get("owner_summary") if isinstance(it.get("owner_summary"), dict) else {}
+    summary = old_summary if isinstance(old_summary, dict) else {}
     entry = {"date": today,
              "question": " ".join(str(route_question).split()) if route_question else None,
              "answer": answer,
              "if_yes": summary.get("se_sim"), "if_no": summary.get("se_nao"),
-             "outcome": status_of(it), "kept": True if keep else None}
+             "outcome": status_of(it), "kept": True if keep else None,
+             "next_decision": True if promoted is not None else None}
     if created is not None and is_no:
         # What makes a later, kept "não" find the item already made.
         entry.update(created=created["id"], created_title=created["title"])
@@ -5746,6 +5917,17 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         # Kept, the question stays open and the next `cepa-run decide` redoes it.
         it.pop("owner_question", None)
         it.pop("owner_summary", None)
+    if promoted is not None:
+        it["owner_question"] = next_question
+        it["owner_summary"] = {
+            "impede": "o item ainda tem uma decisão sua em aberto, e ele só volta "
+                      "para a fila depois que você responder",
+            "se_sim": ("a decisão fica registrada e a próxima decisão sua em aberto "
+                       "é perguntada" if later_n else
+                       "a decisão fica registrada e o item volta para a fila com a "
+                       "sua resposta"),
+            "se_nao": "o item continua parado e esta pergunta volta no próximo "
+                      "`cepa run decide`"}
     it.pop("claimed_by", None)
     items = list(plan.get("items") or [])
     if created is not None:
@@ -5765,8 +5947,8 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
             return 2
     write_body(target, plan, items)
     if waited is not None:
-        print(f"{ident} → `pending` em {target} · espera {waited}: roda sozinho "
-              f"depois que {waited} fechar `done`, sem perguntar de novo")
+        print(f"{ident} → `{status_of(it)}` em {target} · espera {waited}: roda "
+              f"sozinho depois que {waited} fechar `done`, sem perguntar de novo")
         if new_waited is not None:
             _tui.verbatim(f"  item novo criado para destravar: {waited} — "
                           f"{new_waited['title']} (logo antes de {ident}, `pending`)")
@@ -5782,6 +5964,9 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
     else:
         print(f"{ident} → `{status_of(it)}` em {target}"
               + (" · rota humana fechada" if route is not None else ""))
+    if promoted is not None:
+        print(f"  {ident} ainda tem uma decisão do dono em aberto e não foi "
+              f"devolvido à fila; a próxima pergunta é: {next_question}")
     if created is not None:
         # One line, never wrapped: the closing of `cepa-run decide` reads it back
         # to list the items the answers created (CS-7).
@@ -9237,6 +9422,21 @@ def main(argv=None):
                          "it. Repeatable; the same text open twice is kept once. "
                          "It opens no route: an owner decision still goes in "
                          "--question / --human-pending too")
+    fi.add_argument("--owner-decision", dest="owner_decisions", action="append",
+                    metavar="QUESTION",
+                    help="a decision that is the OWNER's and is still open on this "
+                         "item, as a CLOSED question (with `?`, up to 25 words, in "
+                         "plain words: no card key, commit, branch or file). "
+                         "Recorded in `pendencias` like --open-point, marked as the "
+                         "owner's. An item has one question slot (--question); the "
+                         "decisions beyond it are asked one at a time: each `cepa "
+                         "queue answer` keeps the item `blocked` and turns the next "
+                         "one into its question, and the item returns to the queue "
+                         "only after the last. Repeatable. Refused (nothing written) "
+                         "without `?`, with codes, too long, with `--status done` "
+                         "(a delivered item uses --human-pending), with `--wait-for`, "
+                         "and with `--status pending` when the call opens no "
+                         "--question / --human-pending (close `blocked` instead)")
     fi.add_argument("--resolve-open-point", "--resolve-pendencia", "--resolve-point",
                     dest="resolve_points",
                     action="append", type=int, metavar="N",
@@ -9772,7 +9972,8 @@ def main(argv=None):
                           a.supervisor, a.decision, a.decision_commit,
                           a.route_kind, _cli_items(a), a.points,
                           a.resolve_points,
-                          None if a.wait_for is None else ",".join(a.wait_for))
+                          None if a.wait_for is None else ",".join(a.wait_for),
+                          a.owner_decisions)
     if a.cmd == "annotate":
         return cmd_annotate(root, a.name, a.id, a.note, a.author)
     if a.cmd == "reword-route":
