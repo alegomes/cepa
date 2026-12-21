@@ -5515,7 +5515,7 @@ class Panel:
         kept = any(r and r.get("kept") for r in rows)
         back = str(back or "").replace("cepa-run ", "cepa run ")
         come_back = bool(back and (for_later or kept))
-        stay = self._stay_open(len(for_later), kept) if runnable else ""
+        stay = self._stay_open(for_later, kept, runnable) if runnable else ""
         if not self.enabled:
             if without_owner:
                 self.output(f"\n   Not on you ({len(without_owner)}): "
@@ -5562,16 +5562,39 @@ class Panel:
         self._runnable(runnable)
 
     @staticmethod
-    def _stay_open(n_later, kept):
+    def _stay_open(for_later, kept, runnable):
         """The come-back line when a run command follows (the closing ends with ONE
-        command): a sentence, no command. The end of `cepa run <queue>` asks again
-        what is still deferred (`close_with_owner`), but not a route the owner
-        answered "no" with nothing changed (`split_answered_no`)."""
+        command): a sentence, no command, true for the run that command starts.
+        The end of a single-queue run brings back the owner items of ITS queue (asked
+        on a terminal, listed in the final report otherwise: `close_with_owner`); a
+        `--all` run (several queues in `runnable`) only LISTS, for every queue
+        (CS-6); a run of one queue does not touch another queue's items. An item the
+        owner answered "no" with nothing changed is not asked again by any of them
+        (`split_answered_no`)."""
+        run_queues = {q for q, _, _ in runnable}
+        all_run = len(run_queues) > 1
+
+        def queue_of(entry):
+            head = str(entry).split(":", 1)[0].strip()
+            return head.split("/", 1)[0] if "/" in head else None
+
+        here = [x for x in for_later
+                if all_run or queue_of(x) is None or queue_of(x) in run_queues]
+        elsewhere = len(for_later) - len(here)
+
+        def left(n, where=""):
+            return (f"{n} question{'s' if n != 1 else ''} left for later{where} "
+                    f"{'stay' if n != 1 else 'stays'} open")
         parts = []
-        if n_later:
-            parts.append(f"{n_later} question{'s' if n_later != 1 else ''} left for "
-                         f"later {'stay' if n_later != 1 else 'stays'} open; the run "
-                         "below asks again at its end")
+        if here:
+            them = "them" if len(here) != 1 else "it"
+            parts.append(left(len(here)) + "; the run below "
+                         + (f"lists {them}" if all_run else f"brings {them} back")
+                         + " at its end")
+        if elsewhere:
+            parts.append(left(elsewhere, " in another queue")
+                         + "; the run below does not bring "
+                         + ("them" if elsewhere != 1 else "it") + " back")
         if kept:
             parts.append('your "no" is kept; the run below does not ask it again')
         return "; ".join(parts)
@@ -8707,9 +8730,17 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
     if cut:
         print(f"\n   {cut} To answer later: {back}")
         return
-    screen.close_panel([], applied, for_later, back,
-                       runnable_after(repo, applied, ALL_QUEUE),
-                       closing_facts(repo, applied, for_later, ALL_QUEUE))
+    facts = closing_facts(repo, applied, for_later, ALL_QUEUE)
+    # The closing ends with ONE command: the queue that still holds questions (left
+    # for later, or a kept "no"), else `decide --all` for several. (`back` above, the
+    # list of queues, is only for the cut line.)
+    kept_in = [str(x).split("/", 1)[0] for x, row in zip(applied, facts["rows"])
+               if row and row.get("kept") and "/" in str(x).split(":", 1)[0]]
+    holding = list(dict.fromkeys(list(unanswered) + kept_in))
+    one = ("" if not holding else f"cepa-run decide {holding[0]}" if len(holding) == 1
+           else "cepa-run decide --all")
+    screen.close_panel([], applied, for_later, one,
+                       runnable_after(repo, applied, ALL_QUEUE), facts)
 
 
 def cmd_decide(argv):

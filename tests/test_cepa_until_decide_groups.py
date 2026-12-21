@@ -464,8 +464,11 @@ def test_all_panel_y_and_for_later_and_failure():
           [(c["queue"], c["id"]) for c in calls] == [("a", "a1"), ("b", "b1")]
           and "not recorded: b/b1 — item b1: refused" in out
           and "for later: 3" in out, out)
-    check("the back-command names the queues that still hold questions",
-          "cepa run decide b" in out, out)
+    # A2 (decide-fecha-com-respostas): the closing ends with ONE command, so with
+    # questions left in two queues it is `decide --all`, not a list of queues.
+    check("the back-command is one: questions left in two queues, `decide --all`",
+          "cepa run decide --all" in out and "cepa run decide b" not in out
+          and "cepa run decide a" not in out and " · cepa run decide" not in out, out)
 
 
 def test_all_panel_o_and_enter_and_q():
