@@ -117,6 +117,10 @@ def test_red_test_old_route_yes_warns_with_the_add_command():
               len(items) == 3 and items[-1]["status"] == "pending", items[-1:])
         check("...com o título da rota, que o dono edita se quiser",
               items[-1].get("title") == ROUTE, items[-1])
+        check("...com a resposta dada, porque o título pede uma decisão",
+              "--answer" in argv and "sim: pode calibrar" in argv
+              and (items[-1].get("owner_answers") or [{}])[0].get("answer")
+              == "sim: pode calibrar", items[-1])
         check("...e o `why` diz que veio da resposta ao item respondido",
               "pedido pela resposta do dono a a1" in str(items[-1].get("why")),
               items[-1])

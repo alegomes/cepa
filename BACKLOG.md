@@ -6301,7 +6301,7 @@ O `wrap-up` diz que proposta a implementar vira item de fila (`cepa queue add`, 
 
 ## A escrita da fila não antecipa as perguntas que o run vai fazer ao dono
 
-**Status:** pendente · **Lar provável:** common (`common/commands/queue.md`) · **Origem:** feedback `fb-20261208-6`, 2026-12-08
+**Status:** resolvido em 2026-12-21 (`cepa-queue write` e `add` recusam item novo e aberto cujo título abre com palavra de decisão (decidir, decisão, escolher, definir se/qual, decide, choose...) sem a resposta do dono em `owner_answers` ou sem a pergunta fechada (`human_pending`, `route_kind: open-question`, `owner_question`, `owner_summary`), e o `batch` adia o item com a pergunta; item já no disco não é recusado; `add` ganhou `--answer`, `--question`, `--human-pending`, `--if-yes`, `--if-no`; o passo 2b do `/common:queue` pergunta tudo numa mensagem antes de gravar; teste em `tests/test_queue_anticipates_owner_questions.py`) · **Lar provável:** common (`common/commands/queue.md`, `common/bin/cepa-queue`) · **Origem:** feedback `fb-20261208-6`, 2026-12-08
 
 ### Problema
 

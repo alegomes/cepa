@@ -5588,14 +5588,19 @@ def answer_without_work(it, st, route, answer, keep, drop):
     return str(decl or "").strip().lower() != _ownertext.NONE_VALUE
 
 
-def no_work_add_command(name, ident, route, by_id):
+def no_work_add_command(name, ident, route, by_id, answer=None):
     """The `cepa-queue add` line the warning prints, ready to copy: the next free
     `<id>-sim`, the route text as title (the owner edits it if the work is other)
-    and a `why` naming the answered item."""
+    and a `why` naming the answered item. A route often opens with "decidir se
+    ...", and `add` refuses a title like that without the owner's answer, so the
+    line then carries `--answer` with the answer just given (the decision WAS taken)."""
     title = " ".join(str(route or "").split()) or f"trabalho pedido pela resposta a {ident}"
-    return ("cepa-queue add " + " ".join(shlex.quote(x) for x in (
-        name, answer_item_id(str(ident), by_id), "--title", title,
-        "--why", f"pedido pela resposta do dono a {ident}")))
+    argv = [name, answer_item_id(str(ident), by_id), "--title", title,
+            "--why", f"pedido pela resposta do dono a {ident}"]
+    given = " ".join(str(answer or "").split())
+    if given and title_asks_owner_decision(title):
+        argv += ["--answer", given]
+    return "cepa-queue add " + " ".join(shlex.quote(x) for x in argv)
 
 
 def answer_item_id(ident, by_id, kind="sim"):
@@ -5902,7 +5907,7 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         parts.append(f"A resposta criou o item {new_id} no fim da fila: {title}"
                      + (", esperando o dono." if decl.get("precisa_do_dono") else "."))
     # Decided before `owner_summary` is dropped below: the declaration lives there.
-    no_work_cmd = (no_work_add_command(name, ident, route, by_id)
+    no_work_cmd = (no_work_add_command(name, ident, route, by_id, answer)
                    if answer_without_work(it, st, route, answer, keep, drop)
                    else None)
     if no_work_cmd:
@@ -6004,6 +6009,79 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
     return 0
 
 
+# ── an item that asks the owner for a decision enters with the answer or the question ──
+#
+# fb-20261208-6: "Decidir o destino do openapi.yaml escrito à mão" went into a
+# queue with `human_pending: null`; the run found out only when it got there
+# and asked the owner "devolvo o item à fila?". The decision was visible in
+# the title the day the queue was written. So `write` and `add` refuse a NEW
+# open item whose title asks for an owner decision, unless it carries the
+# owner's ANSWER (`owner_answers`, the field `answer` fills) or the CLOSED
+# QUESTION (the shape `finish --human-pending` records for an `open-question`
+# route, which `batch` already defers as `human_pending` and `cepa run decide`
+# already shows).
+#
+# The detector looks ONLY at how the title OPENS. Words, pt-BR and English:
+#   decidir, decida, decisão, decisões, escolher, escolha, optar,
+#   definir + (se|qual|quais|quem|quando|onde|como|o que|entre),
+#   decide, decision(s), choose, define + (whether|which|if|who|when|where|how|what)
+# "Definir" alone is not enough ("Definir o schema" is a task), nor is a
+# mention in the middle of the title ("O run pergunta ao dono o que é
+# decisão"). A decision worded some other way slips through (false negative);
+# the list stays short on purpose, and every entry is pinned by a case in
+# tests/test_queue_anticipates_owner_questions.py.
+# "New" is decided by the id: an item whose id is already on the queue on disk
+# is grandfathered, so rewriting today's queues does not start failing.
+
+DECISION_TITLE_RE = re.compile(
+    r"(?:decidir|decida|decis(?:ão|ao|ões|oes)|escolher|escolha|optar"
+    r"|definir\s+(?:se|qual|quais|quem|quando|onde|como|o\s+que|entre)"
+    r"|decide|decisions?|choose"
+    r"|define\s+(?:whether|which|if|who|when|where|how|what))\b",
+    re.IGNORECASE)
+_TITLE_LEAD_RE = re.compile(r"^[\s\"'`*_>#(\[\-–—•]+")
+
+
+def title_asks_owner_decision(title):
+    """True when the title OPENS with a decision word (list above)."""
+    return bool(DECISION_TITLE_RE.match(_TITLE_LEAD_RE.sub("", str(title or ""))))
+
+
+def owner_decision_recorded(it):
+    """True when the item carries the owner's answer or the closed question."""
+    if any(str(a.get("answer") or "").strip() for a in owner_answers_of(it)):
+        return True
+    summary = it.get("owner_summary")
+    summary = summary if isinstance(summary, dict) else {}
+    question = " ".join(str(it.get("owner_question") or "").split())
+    return (bool(str(it.get("human_pending") or "").strip())
+            and it.get("route_kind") == "open-question"
+            and "?" in question
+            and bool(str(summary.get("se_sim") or "").strip())
+            and bool(str(summary.get("se_nao") or "").strip())
+            and human_section_refusal(
+                "pending", {k: v for k, v in summary.items()
+                            if isinstance(v, str)}, question) is None)
+
+
+def owner_decision_refusal(items, old_ids, how):
+    """Why a NEW open item asking an owner decision is refused, or None.
+    `old_ids`: ids already on the queue on disk. `how`: the two ways out, in
+    the words of the command that refused (`write` or `add`)."""
+    bad = [it for it in items if isinstance(it, dict)
+           and str(it.get("id")) not in old_ids
+           and it.get("status", "pending") == "pending"
+           and title_asks_owner_decision(it.get("title"))
+           and not owner_decision_recorded(it)]
+    if not bad:
+        return None
+    named = "; ".join(f"{it.get('id')} ({str(it.get('title')).strip()})" for it in bad)
+    return (f"{len(bad)} item(ns) novo(s) pedem uma decisão que só o dono toma, e "
+            "a fila não leva nem a resposta nem a pergunta: " + named + ". Sem "
+            "isso a decisão só aparece quando o run chega no item, tarde e mal "
+            "redigida. Duas saídas: " + how + " Nada foi gravado.")
+
+
 # ── add: an entry door appends ONE item without rewriting the queue ─────────
 #
 # A1 of "Fila única, BACKLOG.md e plan.yaml convergem no plan.yaml" (owner's
@@ -6093,6 +6171,43 @@ def cmd_add(root, name, ident, a):
                       "sem_epic": True})
     if block is not None:
         new["block"] = block
+    answer = " ".join(str(getattr(a, "answer", None) or "").split())
+    question = " ".join(str(getattr(a, "question", None) or "").split())
+    route = " ".join(str(getattr(a, "human_pending", None) or "").split())
+    if (question or getattr(a, "if_yes", None) or getattr(a, "if_no", None)) \
+            and not answer and not route:
+        print("`--question`, `--if-yes` e `--if-no` só valem com `--human-pending` "
+              "(a pergunta fechada completa) ou com `--answer` (`--question` é a "
+              "pergunta que a resposta respondeu). Sozinhos gravariam campos "
+              "pela metade — nada foi gravado.", file=sys.stderr)
+        return 2
+    if route and not (question and getattr(a, "if_yes", None)
+                      and getattr(a, "if_no", None)):
+        print("`--human-pending` grava a pergunta fechada e pede `--question`, "
+              "`--if-yes` e `--if-no` juntos — nada foi gravado.", file=sys.stderr)
+        return 2
+    if answer:
+        new["owner_answers"] = [{k: v for k, v in (
+            ("date", datetime.now().strftime("%Y-%m-%d")),
+            ("question", question or None), ("answer", answer)) if v}]
+    elif route or question:
+        new["human_pending"] = route or None
+        new["route_kind"] = "open-question"
+        new["owner_question"] = question
+        new["owner_summary"] = {k: " ".join(str(v).split()) for k, v in (
+            ("se_sim", getattr(a, "if_yes", None)),
+            ("se_nao", getattr(a, "if_no", None))) if v}
+    refusal = owner_decision_refusal(
+        [new], set(),
+        "(1) repita com `--answer \"<o que o dono decidiu>\"` (e `--question` "
+        "com a pergunta feita); ou (2) repita com a pergunta fechada: "
+        "`--human-pending \"<a decisão, em uma frase>\" --question \"<pergunta "
+        "de sim ou não?>\" --if-yes \"<o que muda se sim>\" --if-no \"<o que "
+        "muda se não>\"`, e o lote adia o item até o dono responder no "
+        "`cepa run decide`.")
+    if refusal:
+        print(f"recusa: {refusal}", file=sys.stderr)
+        return 2
     new_items = list(items)
     new_items.insert(pos, new)
 
@@ -7342,6 +7457,18 @@ def cmd_write(root, a):
                   "depois da ordem da triagem.",
                   file=sys.stderr)
             return 4
+
+    refusal = owner_decision_refusal(
+        items, {str(x.get("id")) for x in old_items if isinstance(x, dict)},
+        "(1) grave a resposta do dono no item, em `owner_answers` "
+        "(`[{\"date\": \"AAAA-MM-DD\", \"question\": \"...?\", \"answer\": \"...\"}]`); "
+        "ou (2) grave a pergunta fechada, com `human_pending`, `route_kind: "
+        "open-question`, `owner_question` (de sim ou não, com `?`) e "
+        "`owner_summary` com `se_sim` e `se_nao`, e o lote adia o item até o "
+        "dono responder no `cepa run decide`.")
+    if refusal:
+        print(f"recusa: {refusal}", file=sys.stderr)
+        return 2
 
     merged, reused = merge(items, old_items)
     appended, pushed_back = [], []
@@ -9722,6 +9849,22 @@ def main(argv=None):
                          "gets `block:` and enters right after the block's "
                          "last item (or at the end, if the block is empty); "
                          "--before must then name an item of the same block")
+    ad.add_argument("--answer", metavar="TEXT",
+                    help="the owner's decision, recorded in `owner_answers`; a "
+                         "title that asks for an owner decision (\"Decidir...\") "
+                         "is refused without it or without the closed question")
+    ad.add_argument("--question", metavar="TEXT",
+                    help="the closed question (yes/no, with `?`): the one the "
+                         "--answer answers, or the one the owner still has to "
+                         "answer (with --human-pending, --if-yes, --if-no)")
+    ad.add_argument("--human-pending", dest="human_pending", metavar="ROUTE",
+                    help="the decision the owner still has to take, in one "
+                         "sentence; records the closed question so `batch` "
+                         "defers the item until `cepa run decide` answers it")
+    ad.add_argument("--if-yes", dest="if_yes", metavar="TEXT",
+                    help="what happens to the work if the owner answers yes")
+    ad.add_argument("--if-no", dest="if_no", metavar="TEXT",
+                    help="what happens to the work if the owner answers no")
     ad.add_argument("--no-commit", action="store_true", dest="no_commit",
                     help="writes the queue without committing (by default `add` "
                          "commits only the queue in the same step)")
