@@ -208,11 +208,72 @@ def test_not_done_item_keeps_the_whole_finish():
               p.stderr + str(after))
 
 
+def test_resolve_picks_the_item_by_id():
+    with tempfile.TemporaryDirectory() as tmp:
+        second = done_item()
+        second["id"] = "a2"
+        root = build_repo(tmp, [done_item(), second])
+        first_before, before = item_of(root), item_of(root, "a2")
+        p = cli(root, "finish", "fila", "a2", "--status", "done",
+                "--evidence", HOW, "--resolve-open-point", "1")
+        after = item_of(root, "a2")
+        check("second done item: its point closes",
+              p.returncode == 0 and after["pendencias"][0].get("como") == HOW,
+              p.stderr + str(after))
+        check("second done item: nothing else changed on it",
+              without_points(after) == without_points(before)
+              and after["pendencias"][1] == before["pendencias"][1], str(after))
+        check("second done item: the first one is left equal",
+              item_of(root) == first_before, str(item_of(root)))
+
+
+def test_unknown_id_and_unreadable_queue_are_refused():
+    def refused(name, p, mention):
+        check(f"{name}: exit 2", p.returncode == 2, p.stdout + p.stderr)
+        check(f"{name}: clear message, no traceback",
+              mention in p.stderr and "Traceback" not in p.stderr, p.stderr)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = repo_with_done(tmp)
+        before = plan_of(root)
+        refused("unknown id", cli(
+            root, "finish", "fila", "zz9", "--status", "done",
+            "--evidence", HOW, "--resolve-open-point", "1"), "zz9")
+        check("unknown id: nothing written", plan_of(root) == before)
+
+    # no gates armed: the validation gate would refuse before the queue is read
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [done_item()])
+        plan_file = root / ".claude" / "programs" / "fila" / "plan.yaml"
+        for label, content in (("invalid YAML", b"items: [unclosed\n"),
+                               ("not UTF-8", b"\xff\xfe\x00")):
+            plan_file.write_bytes(content)
+            refused(f"{label} queue", resolve(root), "ilegível")
+            check(f"{label} queue: file left as it was",
+                  plan_file.read_bytes() == content)
+
+
+def test_hint_only_for_done_item_asked_done():
+    for item_status, asked in (("dropped", "done"), ("done", "pending")):
+        with tempfile.TemporaryDirectory() as tmp:
+            it = done_item()
+            it["status"] = item_status
+            root = build_repo(tmp, [it])
+            p = cli(root, "finish", "fila", "a1", "--status", asked,
+                    "--evidence", "x")
+            check(f"{item_status} item, --status {asked}: refused without the hint",
+                  p.returncode == 2 and f"já está `{item_status}`" in p.stderr
+                  and "--resolve-open-point" not in p.stderr, p.stderr)
+
+
 def main():
     for t in (test_resolve_records_only_the_point, test_refusals_write_nothing,
               test_second_finish_and_other_statuses_stay,
               test_commit_flag_commits_the_queue,
-              test_not_done_item_keeps_the_whole_finish):
+              test_not_done_item_keeps_the_whole_finish,
+              test_resolve_picks_the_item_by_id,
+              test_unknown_id_and_unreadable_queue_are_refused,
+              test_hint_only_for_done_item_asked_done):
         print(t.__name__)
         t()
     if FAILURES:
