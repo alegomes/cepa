@@ -324,6 +324,19 @@ def test_all_nothing_runnable_and_items_left_in_one_queue_names_that_queue():
           command_lines(out))
 
 
+def test_all_a_dropped_item_in_another_queue_does_not_hold_that_queue_for_the_come_back():
+    # fa keeps one question for later; fb's item is dropped (answered, but NOT a kept
+    # "no"), so only fa still holds a question and the come-back command names fa.
+    rc, out = decide_all({"fa": [waiting("l1", Q_LATER)], "fb": [waiting("dr", Q_YES)]},
+                         LATER + [("[n] ", "d"), ("Why", "duplicado")])
+    check("dropped elsewhere: decide --all exits 0", rc == 0, out[-1500:])
+    check("dropped elsewhere: exactly ONE command: decide <the queue that holds a question>",
+          command_lines(out) == ["to come back to these questions: cepa run decide fa"],
+          command_lines(out))
+    check("dropped elsewhere: decide --all is not offered as a command",
+          not any("decide --all" in l for l in command_lines(out)), command_lines(out))
+
+
 def test_all_only_a_kept_no_brings_the_come_back_command_of_its_queue():
     rc, out = decide_all({"fa": [waiting("ib", Q_NO)], "fb": [item("x")]}, NO)
     check("--all kept no: exactly ONE command: decide <its queue>",
