@@ -300,6 +300,9 @@ def test_request_is_echoed(base):
     o = out_json(split(d, deliveries(2), "--request", "so dois"))
     check("--request: ecoado tambem quando nao propoe",
           o.get("request") == "so dois" and o.get("propose") is False, o)
+    o = out_json(split(d, deliveries(4), "--request", ""))
+    check("--request vazio: a chave 'request' nao aparece",
+          o.get("propose") is True and "request" not in o, o)
 
 
 def test_deliveries_is_required(base):
@@ -351,6 +354,10 @@ def test_depends_on_clause_in_why(base):
               for i in ("c1", "c4", "c5", "c6")), by)
     check("why de quem tem needs mantem a frase da ordem herdada",
           "ninguém priorizou" in by.get("c2", {}).get("why", ""), by)
+    check("why de quem tem needs termina com a clausula inteira, inclusive a cauda",
+          by.get("c3", {}).get("why", "").endswith("; depende de c1, c2, como o pedido diz")
+          and by.get("c2", {}).get("why", "").endswith("; depende de c1, como o pedido diz"),
+          by)
 
 
 def test_human_text_both_branches(base):
@@ -401,6 +408,16 @@ def test_strip_and_null_needs(base):
     check("id com espaco e needs: 4 componentes, propoe, blocked_by limpo",
           o.get("independent") == 4 and o.get("propose") is True
           and {i["id"]: i for i in o["items"]}["c2"]["blocked_by"] == ["c1"], o)
+    data = [{"id": " a", "title": "A", "needs": ["b"]}] + [
+        {"id": k, "title": k.upper()} for k in "bcde"]
+    r = split(d, data)
+    o = out_json(r)
+    a_item = {i["id"]: i for i in o.get("items") or []}.get("a", {})
+    check("id ' a' com needs ['b']: exit 0, sem traceback, 4 independentes, propoe, "
+          "a bloqueado por b",
+          r.returncode == 0 and "Traceback" not in r.stderr
+          and o.get("independent") == 4 and o.get("propose") is True
+          and a_item.get("blocked_by") == ["b"], r.stdout + r.stderr)
     r = split(d, [{"id": "a", "title": "A"}, {"id": " a ", "title": "B"}])
     check("id repetido so no espaco: exit 2, 'repetido'",
           r.returncode == 2 and "repetido" in r.stderr, r.stderr)
