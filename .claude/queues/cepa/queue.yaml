@@ -5212,12 +5212,41 @@ items:
     returns to the queue
   why: 'part 3 of dependencia-nao-vira-pergunta, left out in run cepa/2026-12-20-1019;
     BACKLOG.md line 6344 (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits on until/2026-12-21-0627: 37f04e1f (finish --owner-decision;
+    answer promotes the next un-asked owner decision and keeps the item blocked;
+    cepa run decide legend, default questions and closing), f0310fe0 (tests for
+    5 uncovered behaviours), 45ba86bc (refuse a decision with fewer than 3 words
+    before the ?; points_of guards a pendencias that is not a list), 7586f726 (tests
+    + queue-run.md sentence), 6e1dca9d (proof record). Gates: pair-reviewer OK-WITH-NOTES
+    at 45ba86bc (docs/pair-review/decisao-aberta-vira-pergunta.yaml); completion-auditor
+    COMPLETE at 37f04e1f (.claude/acceptance/decisao-aberta-vira-pergunta.yaml);
+    proof-reviewer PROVEN at 7586f726 on the 4th pass (docs/proof/decisao-aberta-vira-pergunta.yaml;
+    passes 1 and 3 UNPROVEN, pass 2 NEEDS-HUMAN, each closed by tests or the 45ba86bc
+    fix). Tests: tests/run-all.sh --quick owner_decision_point plus neighbours green;
+    full build left to the supervisor. Left out, by the reviewer''s notes (low risk,
+    not fixed): finish --supervisor is exempt from the pending refusal, so a supervisor
+    take-back may leave a point with perguntada_em and no resolution; the group-card
+    warning in decide has no test. The promoted decision is asked at the NEXT cepa
+    run decide, not in the same session.'
   sem_epic: true
   block: C
+  head_commit: 6e1dca9dc1f98fc8e27ea54d5f6684b471692f1d
+  decisions:
+  - texto: Quando um item tem mais de uma decisão sua em aberto, elas são perguntadas
+      uma por vez; o item fica travado e só volta para a fila depois da última resposta
+    commit: 45ba86bc76f8efd95a1976c019a64fd01117be35
+  - texto: A decisão seguinte é perguntada no próximo cepa run decide, não na mesma
+      sessão; o fechamento avisa que o item ainda tem decisão sua e dá o comando
+    commit: 45ba86bc76f8efd95a1976c019a64fd01117be35
+  - texto: 'O run que deixa uma decisão sua em aberto não pode devolver o item à
+      fila sem pergunta: precisa fechar o item como travado'
+    commit: 45ba86bc76f8efd95a1976c019a64fd01117be35
+  - texto: Uma decisão com menos de três palavras antes do ponto de interrogação
+      é recusada, para você nunca receber uma pergunta vazia
+    commit: 45ba86bc76f8efd95a1976c019a64fd01117be35
 - id: fila-antecipa-perguntas
   title: A escrita da fila não antecipa as perguntas que o run vai fazer ao dono
   why: 'decisão tomada na escrita da fila não trava o run depois · ordem revista
