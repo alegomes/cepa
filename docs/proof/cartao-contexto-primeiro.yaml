@@ -1,0 +1,45 @@
+schema_version: 2
+card: cartao-contexto-primeiro
+verdict: proven
+reviewed_at: 2026-12-20T12:00:00-03:00
+base_commit: 0bf1d5ac
+head_commit: f6f4833381b43ba56e020110d07f342092b22a5f
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (decide: screen.label(\"Context\") moved to first label of the per-item question card)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the new test calls the real m.decide() of cepa-run; only the keyboard (question=) and the answer writer (answer=) are injected, the card rendering is the real code.
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python/bash repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Throwaway worktree /Users/alegomes/cepa-worktrees/proof-cartao-contexto-primeiro (git worktree add --detach f6f48333, removed at the end). GREEN unperturbed: cepa-isolate -- tests/run-all.sh test_cepa_decide_card_context_first -> 'arquivos rodados: 1 de 1 ... tudo verde'."
+        - "P0 (the whole hunk back to base): git checkout 0bf1d5ac -- common/bin/cepa-run (4 insertions, 7 deletions) -> RED, 'arquivos rodados: 1 de 1', 'com falha: 1', FAIL 'plain: Context < Stopped because < route < question' and FAIL 'panel: Context < Stopped because < route < question' (positions [245,148,205,298]: Context after the others)."
+        - "P1 (Context moved after the route block, sed one hunk, diff --stat = 2 insertions, 2 deletions) -> RED, 'arquivos rodados: 1 de 1', same two FAILs (plain and panel), positions [245,148,205,298]."
+        - "P2 (Context moved after 'Stopped because' only, diff --stat = 2 insertions, 2 deletions) -> RED, 'arquivos rodados: 1 de 1', same two FAILs, positions [205,148,257,298]."
+        - "Each perturbation restored with git checkout HEAD -- common/bin/cepa-run; git status --short = 0 lines before the next run."
+        - "Order assertion in tests/test_cepa_until_decide.py (~line 758) re-checked at HEAD only (not perturbed; the new test is the one that carries the proof): cepa-isolate -- tests/run-all.sh test_cepa_until_decide -> 'arquivos rodados: 7 de 7 ... tudo verde' (test_cepa_until_decide.py 396s)."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; derived from perturbation: the only changed behavior hunk (common/bin/cepa-run decide, the Context label position) was broken three ways and turned test_cepa_decide_card_context_first red each time ('arquivos rodados: 1 de 1'). The case with no context (no label, card opens with Stopped because) is asserted in the same file at HEAD green."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff only changes the order in which labels of the question card are printed in `cepa run decide`; it parses no input from outside (the context text was already read and printed before)."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue_type Story (owner feedback fb-20261126-3), not a Bug; the base-red check P0 above is reported under perturbation."
+routing_reason: "Provado. O cartao de pergunta do `cepa run decide` agora mostra o Contexto antes de tudo. O teste novo fica vermelho se voltar ao estado antigo, se o Contexto for para depois do bloco 'Left for you' e se for so para depois de 'Stopped because', nos dois desenhos (texto simples e painel). No HEAD tudo verde. Nada pendente para o dono."

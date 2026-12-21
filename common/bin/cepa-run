@@ -3104,7 +3104,8 @@ def close_pending(repo, queue, run_id, item_states):
     ids = {str(i.get("id")) for i in item_states.get("itens") or []
            if isinstance(i, dict)}
     if is_all_run(repo, queue):
-        held = owner_deferred(repo, queue, run_id, quiet=True)
+        held = owner_deferred(repo, queue, run_id, quiet=True,
+                              item_states=item_states)
     else:
         data, error = query_queue(queue, repo)
         if error:
@@ -5032,6 +5033,7 @@ REASON_ALIASES = {
     "reservado": "reserved",
     "depende-de-adiado": "depends-on-deferred",
     "bloqueado-antes": "blocked-before",
+    "espera-item-posterior": "waits-for-later",
 }
 
 
@@ -5048,6 +5050,7 @@ OWNER_REASON = {
 NO_OWNER_REASON = {
     "reserved": "another session is on it right now",
     "depends-on-deferred": "depends on a deferred item and moves with it",
+    "waits-for-later": "waits for an item later in the queue and comes back by itself",
 }
 DECISIONS_BLOCK = re.compile(r"```json cepa-decisoes\s*\n(.*?)\n```", re.S)
 
@@ -5499,21 +5502,38 @@ class Panel:
         self.output("")
         self.output(self.t.rule(text))
 
-    def close_panel(self, without_owner, applied, for_later, back):
+    def close_panel(self, without_owner, applied, for_later, back, runnable=(),
+                    facts=None):
+        """The closing. `facts` (`closing_facts`) adds, under each answered item, its
+        question, the answer and the effect, and the subject of each item left for
+        later. The LAST command it prints is one: the run of what became runnable
+        (`cepa run <queue> --for 2h`); with nothing runnable, the come-back command."""
         t = self.t
+        facts = facts or {}
+        rows = facts.get("rows") or [None] * len(applied)
+        subjects = facts.get("subjects") or [None] * len(for_later)
+        kept = any(r and r.get("kept") for r in rows)
+        back = str(back or "").replace("cepa-run ", "cepa run ")
+        come_back = bool(back and (for_later or kept))
+        stay = self._stay_open(for_later, kept, runnable) if runnable else ""
         if not self.enabled:
             if without_owner:
                 self.output(f"\n   Not on you ({len(without_owner)}): "
                            + "; ".join(without_owner))
             self.output(f"\n   Answered now: {len(applied)} · for later: "
                        f"{len(for_later)}")
-            for x in applied:
+            for x, row in zip(applied, rows):
                 self.output(f"     ✓ {x}")
-            if for_later:
-                self.output(f"     ○ {later_names(for_later)}")
-            if for_later:
-                self.output(f"   To come back to these questions: {back}")
+                for label, text in self._row_lines(row):
+                    self.output(f"         {label}: {text}")
+            for x, subject in zip(for_later, subjects):
+                self.output(f"     ○ {self._later_line(x, subject)}")
             self._created(applied)
+            if come_back and stay:
+                self.output(f"   {stay}")
+            elif come_back:
+                self.output(f"   To come back to these questions: {back}")
+            self._runnable(runnable)
             return
         self.output("")
         self.output(t.rule("closing"))
@@ -5525,16 +5545,91 @@ class Panel:
                    + t.c("cinza", " · ")
                    + t.c("amarelo" if for_later else "cinza",
                          f"for later {len(for_later)}"))
-        for x in applied:
+        for x, row in zip(applied, rows):
             self.output("     " + t.c("verde", "✓ ") + x)
+            for label, text in self._row_lines(row):
+                self.output("         " + t.c("cinza", f"{label}: ") + text)
         # CS-8 (perguntas-da-largada-legiveis): the items left for later are named,
-        # not only counted.
-        if for_later:
-            self.output("     " + t.c("amarelo", "○ ") + later_names(for_later))
-        if for_later:
+        # not only counted; now each with its subject.
+        for x, subject in zip(for_later, subjects):
+            self.output("     " + t.c("amarelo", "○ ") + self._later_line(x, subject))
+        self._created(applied)
+        if come_back and stay:
+            self.output("   " + t.c("cinza", stay))
+        elif come_back:
             self.output("   " + t.c("cinza", "to come back to these questions: ")
                        + t.c("ciano", back))
-        self._created(applied)
+        self._runnable(runnable)
+
+    @staticmethod
+    def _stay_open(for_later, kept, runnable):
+        """The come-back line when a run command follows (the closing ends with ONE
+        command): a sentence, no command, true for the run that command starts.
+        The end of a single-queue run brings back the owner items of ITS queue (asked
+        on a terminal, listed in the final report otherwise: `close_with_owner`); a
+        `--all` run (several queues in `runnable`) only LISTS, for every queue
+        (CS-6); a run of one queue does not touch another queue's items. An item the
+        owner answered "no" with nothing changed is not asked again by any of them
+        (`split_answered_no`)."""
+        run_queues = {q for q, _, _ in runnable}
+        all_run = len(run_queues) > 1
+
+        def queue_of(entry):
+            head = str(entry).split(":", 1)[0].strip()
+            return head.split("/", 1)[0] if "/" in head else None
+
+        here = [x for x in for_later
+                if all_run or queue_of(x) is None or queue_of(x) in run_queues]
+        elsewhere = len(for_later) - len(here)
+
+        def left(n, where=""):
+            return (f"{n} question{'s' if n != 1 else ''} left for later{where} "
+                    f"{'stay' if n != 1 else 'stays'} open")
+        parts = []
+        if here:
+            them = "them" if len(here) != 1 else "it"
+            parts.append(left(len(here)) + "; the run below "
+                         + (f"lists {them}" if all_run else f"brings {them} back")
+                         + " at its end")
+        if elsewhere:
+            parts.append(left(elsewhere, " in another queue")
+                         + "; the run below does not bring "
+                         + ("them" if elsewhere != 1 else "it") + " back")
+        if kept:
+            parts.append('your "no" is kept; the run below does not ask it again')
+        return "; ".join(parts)
+
+    @staticmethod
+    def _row_lines(row):
+        """`(label, text)` lines under an answered item: asked / answer / effect."""
+        if not row:
+            return []
+        lines = [("asked", row["question"])] if row.get("question") else []
+        return lines + [("answer", row["answer"]), ("effect", row["effect"])]
+
+    @staticmethod
+    def _later_line(entry, subject):
+        """`lt · the short question`: the id and what the left-for-later item asks."""
+        ident = later_names([entry])
+        return f"{ident} · {subject}" if subject else ident
+
+    def _runnable(self, runnable):
+        """fb-20261210-1: the closing ends naming each item the answers made runnable
+        now and the ONE command that runs them: `cepa run <queue> --for 2h`, or, when
+        the items sit in several queues, `cepa run --all --for 2h` (one run over every
+        queue). It only names and shows: nothing starts."""
+        if not runnable:
+            return
+        several = len({q for q, _, _ in runnable}) > 1
+        self.output("   " + self.t.c("verde", RUNNABLE_HEADER))
+        for q in dict.fromkeys(q for q, _, _ in runnable):
+            for name, ident, title in runnable:
+                if name == q:
+                    label = f"{name}/{ident}" if several else ident
+                    self.output(f"     {label} · {title}" if title else f"     {label}")
+        queues = list(dict.fromkeys(q for q, _, _ in runnable))
+        command = "cepa run --all --for 2h" if several else f"cepa run {queues[0]} --for 2h"
+        self.output("     para rodar: " + self.t.c("ciano", command))
 
     def _created(self, applied):
         """CS-7 (resposta-do-decide-vira-trabalho): the closing ends with the items
@@ -5775,6 +5870,143 @@ def created_items(applied):
     return found
 
 
+RUNNABLE_HEADER = "prontos para rodar agora:"
+# The line `cepa-queue answer` prints when an item goes back to the queue.
+BACK_TO_PENDING = re.compile(r"→ `pending`")
+
+
+def runnable_after(repo, applied, queue):
+    """fb-20261210-1: the items the owner's answers sent back to `pending` that are
+    runnable NOW, as `[(queue, id, title)]` in answer order. "Runnable" is what
+    `cepa-queue ready` says (the same batch rule `cepa run` uses), read after the
+    answers: an item still held by an unmet `blocked_by`, another open route or an
+    open point is not in it, so the closing never promises a run that would skip it.
+    `applied` entries are `<id>: <output>` (`<queue>/<id>` in `--all`)."""
+    back = []
+    for entry in applied:
+        head, _, body = str(entry).partition(":")
+        if not BACK_TO_PENDING.search(body):
+            continue
+        name, ident = (head.split("/", 1) if "/" in head else (queue, head))
+        back.append((name, ident.strip()))
+    if not back:
+        return []
+    data, error = query_ready(repo)
+    if error:
+        return []
+    ready = {}
+    for q in data.get("filas") or []:
+        name = Path(str(q.get("path") or "")).parent.name or str(q.get("queue"))
+        for r in q.get("prontos") or []:
+            ready[(name, str(r.get("id")))] = r.get("title") or ""
+    return [(n, i, ready[(n, i)]) for n, i in dict.fromkeys(back) if (n, i) in ready]
+
+
+# decide-fecha-com-respostas (fb-20261209-2): the closing says, per answered item, the
+# short question, the answer written out and its effect, and names what holds an item
+# and what each item left for later is about.
+CLOSING_QUESTION_MAX = 120
+CLOSING_ANSWER_MAX = 160
+HELD_NAMES_SHOWN = 3
+WAITS_FOR = re.compile(r"· espera (\S+?):")
+
+
+def short_question(text, limit=CLOSING_QUESTION_MAX):
+    """The question as one short line: the text up to its first `?` (without the
+    "Recomendo sim/não" tail), or cut at `limit` characters."""
+    text = " ".join(str(text or "").split())
+    m = RECOMMENDS.search(text)
+    if m:
+        text = text[:m.start()].rstrip()
+    q = text.find("?")
+    if 0 <= q < limit:
+        return text[:q + 1]
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def held_by_text(holders):
+    """`C3-14, C3-15, C3-2 and 11 more`: the first few holders named, then the count."""
+    holders = [str(h) for h in holders or []]
+    shown = ", ".join(holders[:HELD_NAMES_SHOWN])
+    rest = len(holders) - HELD_NAMES_SHOWN
+    return shown + (f" and {rest} more" if rest > 0 else "")
+
+
+def answer_words(answer):
+    """The owner's recorded answer written out: yes, no, wait, dropped or the text."""
+    text = " ".join(str(answer or "").split())
+    low = text.lower()
+    if low.startswith("ainda não:") or low.startswith("ainda nao:"):
+        return "not yet, waits for another item"
+    if low == "sim" or low.startswith("sim:"):
+        return "yes"
+    if low in ("não", "nao") or low.startswith(("não:", "nao:")):
+        return "no"
+    if low.startswith(("descartado:", "tarefa encerrada:")):
+        return "dropped"
+    return "\"" + (text if len(text) <= CLOSING_ANSWER_MAX
+                   else text[:CLOSING_ANSWER_MAX - 1] + "…") + "\""
+
+
+def effect_words(it, entry, msg):
+    """What the recorded answer did to the item, as the queue has it now."""
+    outcome = str(entry.get("outcome") or it.get("status") or "")
+    waited = WAITS_FOR.search(msg or "")
+    if waited:
+        return (f"back to the queue; waits for {waited.group(1)} and runs by itself "
+                "after it is done")
+    if entry.get("kept") or outcome in ("blocked", "in_progress"):
+        holders = [str(b) for b in it.get("blocked_by") or []]
+        return (f"stays {outcome or 'as it is'}; "
+                + (f"held by {held_by_text(holders)}" if holders
+                   else "no item holds it")
+                + "; the question is asked again at the next decide")
+    if outcome == "dropped":
+        return "dropped; no run touches it"
+    if outcome == "done":
+        return "closed as done"
+    if outcome == "pending":
+        return "back to the queue"
+    return f"now `{outcome}`" if outcome else "recorded"
+
+
+def closing_facts(repo, applied, for_later, queue):
+    """The facts `close_panel` adds, read from the queue after the answers (the
+    `owner_answers` record `cepa-queue answer` wrote, not a re-derivation):
+    `rows[i]` is `{question, answer, effect, kept}` for `applied[i]` (None when the
+    entry is not an answered item) and `subjects[i]` the subject of `for_later[i]`
+    (the short question, else the title; None when unknown). `<queue>/<id>` labels
+    belong to a `--all` run."""
+    def where(entry):
+        head = str(entry).split(":", 1)[0].strip()
+        if "/" in head:
+            name, bare = head.split("/", 1)
+            return name, bare
+        return queue, head
+    rows = []
+    for entry in applied:
+        name, ident = where(entry)
+        it = current_item(name, repo, ident) if ident and " " not in ident else {}
+        answers = [a for a in it.get("owner_answers") or [] if isinstance(a, dict)]
+        if not answers:
+            rows.append(None)
+            continue
+        last = answers[-1]
+        msg = str(entry).split(":", 1)[1] if ":" in str(entry) else ""
+        rows.append({"question": short_question(last.get("question")),
+                     "answer": answer_words(last.get("answer")),
+                     "effect": effect_words(it, last, msg),
+                     "kept": bool(last.get("kept"))})
+    subjects = []
+    for entry in for_later:
+        name, ident = where(entry)
+        it = current_item(name, repo, ident) if ident and " " not in ident else {}
+        text = (it.get("question") or it.get("human_pending") or it.get("title")
+                if it else None)
+        subjects.append(short_question(text) if text else None)
+    return {"rows": rows, "subjects": subjects}
+
+
 # ── groups of equal questions (decide-agrupa-perguntas-iguais) ──────────────
 #
 # In the run `all/2026-11-21-1244` the owner got 26 delivered items, in 4 queues, each
@@ -5875,12 +6107,32 @@ def is_delivered(ad):
     return ad.get("reason") == "pos-entrega"
 
 
+def closing_question_of(written):
+    """The CLOSING question of a written question: the text before the first
+    "Recomendo", then only the sentences that end in "?". `None` when none does or
+    when the text does not END with a question (an id or a note after it keeps the
+    item apart, as the fixtures that make equal questions distinct rely on).
+    Two items that word the lead-in differently ("não chegou" / "ainda não chegou")
+    but close with the same question share it."""
+    text = str(written or "")
+    cut = RECOMMENDS.search(text)
+    if cut:
+        text = text[:cut.start()]
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+    if not sentences[-1].endswith("?"):
+        return None  # something follows the question ("(a1)"): not a shared closing
+    asking = [x for x in sentences if x.endswith("?")]
+    return " ".join(asking) or None
+
+
 def group_owner_items(repo, members):
     """`(groups, singles)` of the owner items. `members` are dicts with `queue`, `ad`,
     `d` (the analysis of the item, maybe empty), `label` and `bare` (the id inside its
     queue). A group has 2+ members that share (a) a proposed waiver with the same
     `motivo` or, among the rest, (b) the same WRITTEN question text (whitespace and
-    case collapsed) and the same route kind; delivered and not delivered items never share a
+    case collapsed) and the same route kind or, among those still alone, (c) the same
+    CLOSING question (`closing_question_of`), the same queue and route kind (group
+    flagged `worded_differently`); delivered and not delivered items never share a
     group (`y` means something else for each); an item with no written question is never
     grouped by text. An item is in at most one group; groups come in
     the order of their first member."""
@@ -5914,6 +6166,24 @@ def group_owner_items(repo, members):
                                                                 members[idx[0]]["d"]),
                                     "members": [members[i] for i in idx]}))
             grouped.update(idx)
+    by_closing = {}
+    for i, m in enumerate(members):
+        if i in grouped:
+            continue
+        closing = closing_question_of(written_question_of(m["ad"], m["d"]))
+        if closing:
+            by_closing.setdefault((closing.casefold(), m["queue"],
+                                   m["ad"].get("route_kind"), is_delivered(m["ad"])),
+                                  []).append(i)
+    for idx in by_closing.values():
+        if len(idx) > 1:
+            first = members[idx[0]]
+            groups.append((idx[0], {"kind": "text", "worded_differently": True,
+                                    "delivered": is_delivered(first["ad"]),
+                                    "text": closing_question_of(
+                                        written_question_of(first["ad"], first["d"])),
+                                    "members": [members[i] for i in idx]}))
+            grouped.update(idx)
     groups.sort(key=lambda x: x[0])
     return ([g for _, g in groups],
             [m for i, m in enumerate(members) if i not in grouped])
@@ -5938,7 +6208,8 @@ def group_as_text(g, with_queue):
                     for m in g["members"])
     what = (f"proof waiver, reason \"{g['motivo'].replace('-', ' ')}\"" if g["kind"] == "waiver"
             else g["text"])
-    return f"{len(g['members'])} items, same question ({ids}): {what}"
+    worded = ", worded differently" if g.get("worded_differently") else ""
+    return f"{len(g['members'])} items, same question ({ids}){worded}: {what}"
 
 
 def ask_group(screen, g, i, n, question, apply, progress, with_queue=False,
@@ -5968,6 +6239,9 @@ def ask_group(screen, g, i, n, question, apply, progress, with_queue=False,
         screen.label("In common", common)
     else:
         screen.question(g["text"])
+        if g.get("worded_differently"):
+            screen.warning("these items are worded differently before this question; "
+                           "`o` shows each one in full")
     screen.label("Items", f"{count} share this question:")
     screen.members([member_line(m, with_queue) for m in members])
     screen.blank()
@@ -6313,8 +6587,13 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
         if id(ad) not in counted:
             progress["asked"] = progress.get("asked", 0) + 1
         # The human section first, in the order a person reads a story:
-        # what stopped, what was asked, what is already done. The agent
-        # section (the evidence, with its codes) only on `[e]`.
+        # what the item is about (context), what stopped, what was asked,
+        # what is already done. Context comes first because the owner read
+        # why it stopped and the question before knowing what the item was
+        # about (feedback fb-20261126-3, 2026-11-26). The agent section (the
+        # evidence, with its codes) only on `[e]`.
+        if context:
+            screen.label("Context", context)
         screen.label("Stopped because", summary.get("impede")
                      or f"{OWNER_REASON[reason_alias(ad['reason'])]}.")
         if summary.get("pedido"):
@@ -6331,8 +6610,6 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                 # item, which is never rewritten). "Task" assumed it was a task of
                 # the owner; "Left for you" claims only what is known.
                 screen.label("Left for you", route)
-        if context:
-            screen.label("Context", context)
         # A single question, and `sim` always means the same thing: the item
         # goes back to the queue. The old menu ([r]/[f]/[m]) had no "sim",
         # even though the question ended in "Recomendo sim" (feedback of
@@ -6375,8 +6652,11 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                 screen.question(shown_question)
             if instruction:
                 screen.note(f"If yes, the next run receives: {instruction}")
+            # The written question's own "Recomendo sim/não" wins: the analysis line
+            # is not printed when it says the opposite (fb-20261209-1).
+            own_rec = own_recommendation(ad, d)
             rec = recommendation_line(d)
-            if rec:
+            if rec and own_rec == recommended_letter(d):
                 screen.recommend(rec)
             show = bool(ad.get("evidence"))
             delivered = ad.get("reason") == "pos-entrega"
@@ -6399,7 +6679,7 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
             own_queue, own_ident = split_label(repo, queue, ident)
             screen.legend(legend_lines(chips, summary, delivered,
                                        queue=own_queue, ident=own_ident))
-            prompt = screen.menu(chips, recommended_letter(d))
+            prompt = screen.menu(chips, own_recommendation(ad, d))
             valid = ({"y", "n", "w", "v", "d", "", "q", "?"}
                      | ({"e"} if show else set()) | ({"i"} if can_wait else set()))
             doubt = ""
@@ -6577,8 +6857,12 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
         progress["quit"] = True
     if close:
         screen.close_panel([f"{ad.get('id')} "
-                            f"({NO_OWNER_REASON[reason_alias(ad['reason'])]})"
-                            for ad in without_owner], applied, for_later, back)
+                            f"({NO_OWNER_REASON[reason_alias(ad['reason'])]}"
+                            + (f"; held by {held_by_text(ad['held_by'])}"
+                               if ad.get("held_by") else "") + ")"
+                            for ad in without_owner], applied, for_later, back,
+                           runnable_after(repo, applied, queue),
+                           closing_facts(repo, applied, for_later, queue))
     return applied, for_later
 
 
@@ -6685,7 +6969,7 @@ def delivered_leftovers(queue, repo):
 
 def owner_questions(deferred, asked=()):
     """The deferred items only the owner unblocks and that this run has not
-    asked about yet. `reserved` and `depends-on-deferred` are nobody's question."""
+    asked about yet. `reserved`, `depends-on-deferred` and `waits-for-later` are nobody's question."""
     asked = {str(x) for x in asked}
     return [ad for ad in deferred or []
             if reason_alias(ad.get("reason")) in OWNER_REASON
@@ -6703,25 +6987,41 @@ def ask_mid_run(stop_reason, remaining, reserve, interactive, disabled, question
             and (remaining is None or remaining >= reserve) and bool(questions))
 
 
-def owner_deferred(repo, queue, run_id, quiet=False):
-    """The deferred items of the queue now (its state, not the launch one). An
+def owner_deferred(repo, queue, run_id, quiet=False, item_states=None):
+    """The deferred items of the queue now (its state, not the launch one), read
+    without the batch cap: the batch lists as deferred only the items it walks
+    before the cap, so with two runnable items at the top the questions that come
+    after never showed (decide-ve-tudo-que-espera). An
     `all/<run>` run gathers EVERY queue's items, each named `queue/id` (two queues
-    share ids) and answered in its own queue. Without `run_id` the leftover tasks
-    of the delivered items come along. `quiet` leaves the read errors unprinted
-    (the final report asks a second time, after the questions)."""
+    share ids) and answered in its own queue. The leftover tasks of the delivered
+    items come along: all of the queue without `run_id`; with one, only those of
+    the items the run itself carries (`item_states["itens"]`, as the final report
+    counts them), so `cepa run decide <queue>/<run>` asks all that the report
+    counted for the owner. `quiet` leaves the read errors unprinted (the final
+    report asks a second time, after the questions)."""
+    mine = None
+    if run_id and item_states is not None:
+        mine = {str(i.get("id")) for i in item_states.get("itens") or []
+                if isinstance(i, dict)}
     if is_all_run(repo, queue) and run_id:
         deferred = []
         for name in all_queue_names(repo):
-            data, error = query_queue(name, repo)
+            data, error = query_queue(name, repo, max_items=10 ** 6)
             if error:
                 if not quiet:
                     print(f"\n── could not list the deferred items of queue {name} "
                           f"({error})")
                 continue
+            held = (data or {}).get("deferred") or []
+            if mine is not None:
+                held = held + delivered_leftovers(name, repo)
             deferred += [dict(ad, id=f"{name}/{ad.get('id')}", fila=name)
-                         for ad in (data or {}).get("deferred") or []]
+                         for ad in held]
+        if mine is not None:
+            deferred = [ad for ad in deferred
+                        if ad.get("reason") != "pos-entrega" or str(ad.get("id")) in mine]
         return deferred
-    data, error = query_queue(queue, repo)
+    data, error = query_queue(queue, repo, max_items=10 ** 6)
     if error:
         if not quiet:
             print(f"\n── could not list the deferred items ({error})")
@@ -6730,6 +7030,9 @@ def owner_deferred(repo, queue, run_id, quiet=False):
         deferred = (data or {}).get("deferred") or []
     if not run_id:
         deferred = deferred + delivered_leftovers(queue, repo)
+    elif mine is not None:
+        deferred = deferred + [ad for ad in delivered_leftovers(queue, repo)
+                               if str(ad.get("id")) in mine]
     return deferred
 
 
@@ -6769,7 +7072,7 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
     `report` (a dict) is the run end's: the questions are not printed here, they
     are handed back in `report["deferred"]` (the owner items still open after the
     questions) and `report["asked"]` for the "Next" panel of the final report."""
-    deferred = owner_deferred(repo, queue, run_id)
+    deferred = owner_deferred(repo, queue, run_id, item_states=item_states)
     if is_all_run(repo, queue) and run_id:
         already_asked = ()
     # The decide of ONE run does not ask again what the owner already answered "no"
@@ -6829,7 +7132,8 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
               f"{queue}" + (f"/{run_id}" if run_id else ""))
     if report is not None:
         # What the questions left open, read from the queue again.
-        hand_back(owner_deferred(repo, queue, run_id, quiet=True))
+        hand_back(owner_deferred(repo, queue, run_id, quiet=True,
+                                 item_states=item_states))
     return 0
 
 
@@ -7495,6 +7799,13 @@ owner can answer>", "padrao": "<only for preferencia: the choice you would make,
 a few words of Brazilian Portuguese>"}}
 Use {{"tipo": null}} when nothing is missing and there is no choice worth asking.
 
+Naming rule for every question: name the system or service by its proper name (not \
+"the cloud account" or "the access"), say who provides what is missing and, when it \
+is about local configuration, say where to record it (if that does not fit in 25 \
+words, put it in the text or in what a "yes" does, never as a file name in the \
+question). Never assume a choice or a fact the owner has not seen: do not ask "was \
+variant O chosen?" without saying what the variants are.
+
 Item:
 {item}
 """
@@ -7527,6 +7838,13 @@ words>", "precisa_do_dono": false}}, or "nenhum" when a "no" creates no work.
 Answer with ONLY one JSON object, no prose, no code fence:
 {{"route_kind": "...", "question": "...", "if_yes": "...", "if_no": "...", \
 "item_se_nao": "nenhum"}}
+
+Naming rule for every question: name the system or service by its proper name (not \
+"the cloud account" or "the access"), say who provides what is missing and, when it \
+is about local configuration, say where to record it (if that does not fit in 25 \
+words, put it in the text or in what a "yes" does, never as a file name in the \
+question). Never assume a choice or a fact the owner has not seen: do not ask "was \
+variant O chosen?" without saying what the variants are.
 
 Item:
 {item}
@@ -7562,6 +7880,13 @@ words>", "precisa_do_dono": false}}, or "nenhum" when a "no" creates no work.
 Answer with ONLY one JSON object, no prose, no code fence:
 {{"route_kind": "...", "question": "...", "if_yes": "...", "if_no": "...", \
 "item_se_nao": "nenhum"}}
+
+Naming rule for every question: name the system or service by its proper name (not \
+"the cloud account" or "the access"), say who provides what is missing and, when it \
+is about local configuration, say where to record it (if that does not fit in 25 \
+words, put it in the text or in what a "yes" does, never as a file name in the \
+question). Never assume a choice or a fact the owner has not seen: do not ask "was \
+variant O chosen?" without saying what the variants are.
 
 Item:
 {item}
@@ -8041,7 +8366,9 @@ def open_precondition_route(queue, repo, row):
     build leaves the side branch and commits in that evidence). `finish` requires a
     kind, a closed question and what yes and no do: the kind is always
     `external-block`; the question is the pre-read's (`row["pergunta"]`) and, if
-    `finish` refuses it, the fixed "Does this exist now?"; `--if-yes`/`--if-no` get a
+    `finish` refuses it, one built from the pre-condition text ("Isto já está
+    resolvido: <texto>?") and, if that is refused too, a last resort that points to
+    the route text the card prints as "Blocked outside"; `--if-yes`/`--if-no` get a
     plain default when the carried-over summary has none. Returns None or the error
     as text."""
     previous = current_item(queue, repo, row["id"])
@@ -8073,7 +8400,12 @@ def open_precondition_route(queue, repo, row):
     env = {k: v for k, v in os.environ.items()
            if k not in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
     attempts = [cmd + ["--question", row["pergunta"]]] if row.get("pergunta") else []
-    attempts.append(cmd + ["--question", "Does this exist now?"])
+    texto = " ".join(str(row["texto"]).split()).rstrip(".!?: ")
+    if texto:
+        attempts.append(cmd + ["--question", f"Isto já está resolvido: {texto}?"])
+    attempts.append(cmd + ["--question",
+                           'O que falta para este item, descrito em "Blocked outside" '
+                           'acima, já existe?'])
     error = None
     for attempt in attempts:
         try:
@@ -8401,7 +8733,17 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
     if cut:
         print(f"\n   {cut} To answer later: {back}")
         return
-    screen.close_panel([], applied, for_later, back)
+    facts = closing_facts(repo, applied, for_later, ALL_QUEUE)
+    # The closing ends with ONE command: the queue that still holds questions (left
+    # for later, or a kept "no"), else `decide --all` for several. (`back` above, the
+    # list of queues, is only for the cut line.)
+    kept_in = [str(x).split("/", 1)[0] for x, row in zip(applied, facts["rows"])
+               if row and row.get("kept") and "/" in str(x).split(":", 1)[0]]
+    holding = list(dict.fromkeys(list(unanswered) + kept_in))
+    one = ("" if not holding else f"cepa-run decide {holding[0]}" if len(holding) == 1
+           else "cepa-run decide --all")
+    screen.close_panel([], applied, for_later, one,
+                       runnable_after(repo, applied, ALL_QUEUE), facts)
 
 
 def cmd_decide(argv):
@@ -10257,7 +10599,9 @@ def _main(argv=None):
         if tally.get("shown", 0) and not tally.get("cut"):
             Panel(SCREEN, print).close_panel(
                 [], tally.get("applied", []), tally.get("for_later", []),
-                f"cepa-run decide {a.queue}")
+                f"cepa-run decide {a.queue}",
+                facts=closing_facts(repo, tally.get("applied", []),
+                                    tally.get("for_later", []), a.queue))
     if pre_read_event:
         for row in pre_read_event["itens"]:
             pref = preferences.get(str(row.get("id")))

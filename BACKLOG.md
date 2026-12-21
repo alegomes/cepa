@@ -5810,7 +5810,7 @@ Antes de citar uma run em andamento, o relatório consulta `cepa run pending` ou
 
 ## `cepa run decide <fila>/<run>` não pergunta as tarefas de itens entregues que o relatório da run conta como "for you"
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `owner_deferred`) · **Origem:** feedback `fb-20261126-1`, 2026-11-26
+**Status:** feito em 2026-12-20 (item `decide-da-run-pergunta-sobras` da fila `cepa`): com o nome da run, `owner_deferred` junta as tarefas deixadas nos itens `done` que a própria run entregou (os `itens` do estado da run), não as da fila inteira; numa run `all/<run>` elas saem como `fila/id`; o que o dono já respondeu "não" continua fora (`split_answered_no`). `cepa run decide <fila>` sem run segue com a fila toda. Teste: `tests/test_cepa_decide_run_asks_delivered_leftovers.py` · **Lar provável:** common (`common/bin/cepa-run`, `owner_deferred`) · **Origem:** feedback `fb-20261126-1`, 2026-11-26
 
 ### Problema
 
@@ -6015,7 +6015,7 @@ Quando o pouso automático não é recomendado, a tela diz o porquê e o que faz
 
 ## As perguntas do painel do `cepa run decide` saem mal escritas
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, pergunta de pré-condição com a reserva fixa "Does this exist now?"; `cepa-queue finish`, validação da pergunta) · **Origem:** feedbacks `fb-20261126-5`, `fb-20261203-1`, `fb-20261205-1`, `fb-20261205-2`, `fb-20261205-3`, `fb-20261205-8`, `fb-20261208-3`
+**Status:** resolvido em 2026-12-20 (tipos 1, 3 e 4 corrigidos em `common/bin/cepa-run`: reserva em pt-BR montada com o texto da pré-condição, a recomendação escrita na pergunta vence a da análise, e os prompts do leitor mandam nomear o sistema; o tipo 2 também: além do agrupamento por texto igual e de `finish --wait-for`, itens da mesma fila e do mesmo tipo de rota que fecham com a mesma pergunta viram um só cartão, mesmo com a abertura redigida de outro jeito) · **Lar provável:** common (`common/bin/cepa-run`, pergunta de pré-condição com a reserva fixa "Does this exist now?"; `cepa-queue finish`, validação da pergunta) · **Origem:** feedbacks `fb-20261126-5`, `fb-20261203-1`, `fb-20261205-1`, `fb-20261205-2`, `fb-20261205-3`, `fb-20261205-8`, `fb-20261208-3`
 
 ### Problema
 
@@ -6083,7 +6083,7 @@ O mesmo item recebeu as duas: primeiro a reserva fixa "Does this exist now?" (ti
 
 ## O cartão da pergunta do `cepa run decide` mostra o contexto por último
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, cartão da pergunta no `decide`) · **Origem:** feedback `fb-20261126-3`, 2026-11-26
+**Status:** resolvido em 2026-12-20 ("Context" é o primeiro rótulo do cartão, logo abaixo do id e do título e antes de "Stopped because", nas duas renderizações; o resto mantém a ordem; teste em `tests/test_cepa_decide_card_context_first.py`) · **Lar provável:** common (`common/bin/cepa-run`, cartão da pergunta no `decide`) · **Origem:** feedback `fb-20261126-3`, 2026-11-26
 
 ### Problema
 
@@ -6123,7 +6123,7 @@ Toda menção a branch lateral no fechamento vem com o destino dele e um comando
 
 ## `cepa queue finish` aceita bloquear item pedindo dispensa de prova sem proposta gravada
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `finish` com rota de dispensa; `answer`) · **Origem:** feedback `fb-20261204-5`, 2026-12-04
+**Status:** resolvido em 2026-12-20 (`finish` recusa a rota ou a pergunta que pede dispensa de prova quando não há proposta gravada para a fila e o item, e manda gravar a proposta antes; teste em `tests/test_cepa_finish_waiver_needs_proposal.py`) · **Lar provável:** common (`common/bin/cepa-queue`, `finish` com rota de dispensa; `answer`) · **Origem:** feedback `fb-20261204-5`, 2026-12-04
 
 ### Problema
 
@@ -6143,7 +6143,7 @@ O `finish` recusa uma rota humana que pede dispensa de prova quando não há pro
 
 ## O "não" do dono num item bloqueado não cria o item declarado em `item_se_nao`
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `answer_creates`) · **Origem:** feedback `fb-20261205-6`, 2026-12-05
+**Status:** resolvido em 2026-12-20 (o código estava errado, a especificação certa: o "não" que deixa o item como está cria o item declarado em `item_se_nao`, uma vez só, mesmo com a pergunta feita de novo; teste em `tests/test_cepa_queue_answer_no_creates_item.py`) · **Lar provável:** common (`common/bin/cepa-queue`, `answer_creates`) · **Origem:** feedback `fb-20261205-6`, 2026-12-05
 
 ### Problema
 
@@ -6321,7 +6321,7 @@ Ao escrever a fila, o `/common:queue` lê cada item à procura de decisão que s
 
 ## O fechamento do `cepa run decide` não mostra o que o dono respondeu nem o que vem depois
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `close_panel`) · **Origem:** feedback `fb-20261209-2`, 2026-12-09
+**Status:** parcial (2026-12-20: o esboço está feito na branch `until/2026-12-20-1019`, item `decide-fecha-com-respostas`: o fechamento traz pergunta, resposta e efeito por item, o assunto do que ficou para depois, o item que segura cada "Not on you" e um comando só no fim. Seguem abertas as lacunas 5, 6, 7 e 9 do feedback: qual rota humana fechou, a palavra "clone" na linha do commit, os registros do run fora do commit, o caminho absoluto repetido e a mistura pt-BR com inglês) · **Lar provável:** common (`common/bin/cepa-run`, `close_panel`) · **Origem:** feedback `fb-20261209-2`, 2026-12-09
 
 ### Problema
 
@@ -6341,7 +6341,7 @@ O fechamento traz, por item, a pergunta curta, a resposta gravada e o efeito del
 
 ## O run pergunta ao dono o que é dependência entre itens e deixa decisões reais sem pergunta
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `finish` e `answer`; `common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261209-3`, 2026-12-09
+**Status:** parcial (2026-12-20: partes 1 e 2 do esboço feitas em 7bcbb065 e 7f9d6cfb, `owner_answers`; a parte 3, decisão do dono em aberto virar pergunta antes de o item voltar à fila, segue pendente) · **Lar provável:** common (`common/bin/cepa-queue`, `finish` e `answer`; `common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261209-3`, 2026-12-09
 
 ### Problema
 
@@ -6401,7 +6401,7 @@ Resolver pendência de item `done` grava só a pendência e como ela fechou. Tes
 
 ## O sim do dono a "isso já chegou?" só devolve o item à fila, e nada começa
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261210-1`, 2026-12-10
+**Status:** resolvido em 2026-12-20 (o fecho do `decide` nomeia cada item que as respostas devolveram à fila e que já pode rodar, e mostra o `cepa run <fila> --for 2h` que o executa, sem começar nada; teste em `tests/test_cepa_decide_names_unblocked_item.py`) · **Lar provável:** common (`common/bin/cepa-run`, `decide`) · **Origem:** feedback `fb-20261210-1`, 2026-12-10
 
 ### Problema
 

@@ -1,0 +1,49 @@
+schema_version: 2
+card: perguntas-do-painel-mal-escritas
+verdict: proven
+reviewed_at: 2026-12-20T17:00:00-03:00
+base_commit: 5d713b63
+head_commit: 68f1b2d05b4c6166d917601b231448b7a022740e
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (open_precondition_route fallback chain; decide card own_rec agreement + screen.menu(own_recommendation); Naming rule in READER_PROMPT, ROUTE_READER_PROMPT, UNCLEAR_READER_PROMPT; closing_question_of; group_owner_items third pass; group_as_text and ask_group worded-differently text)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the test drives the real `cepa-queue finish` and the real `cepa run decide` as subprocesses (_cli_decide) plus the real functions; the pre-read reader is a stub script at the far boundary (the model), not the changed class
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "ROUND 2 at 68f1b2d0 in throwaway worktree /tmp/proof-ppm-b (git worktree add --detach HEAD, removed at the end). `git diff 89ad241f HEAD --stat` = 1 file (tests/test_cepa_decide_questions_well_written.py), 111 insertions; no line of common/ moved since round 1. GREEN unperturbed: cepa-isolate -- tests/run-all.sh test_cepa_decide_questions_well_written -> 'arquivos rodados: 1 de 1 ... tudo verde'."
+        - "Each perturbation: one sed on one line, confirmed with git diff -U0, ONE foreground run of the covering test, restored with git checkout HEAD -- common/bin/cepa-run; strictly one at a time. (A first S1 attempt used GNU sed syntax, failed with no change applied and printed 'tudo verde'; it was discarded and not counted, S1 was redone with the BSD form.)"
+        - "S1 cepa-run:5946 closing.casefold() -> closing -> RED 'com falha: 1', FAIL 's1: one group with both, no single' -> KILLED (round 1: survived)"
+        - "S2 cepa-run:5953 'delivered': is_delivered(first['ad']) -> False -> RED 'com falha: 1', 3 FAIL (s2: the two delivered items form one group flagged delivered; s2: delivered card: no [i] option; s2: delivered card: the delivered legend) -> KILLED (round 1: survived)"
+        - "S3 cepa-run:8168 `if texto:` -> `if True:` -> RED 'com falha: 1', 2 FAIL (s3: the last resort is recorded; s3: nothing is recorded as an empty 'Isto já está resolvido: ?') -> KILLED (round 1: survived)"
+        - "G3 cepa-run:5947 delivered term of the key -> 0 -> RED in the card's own test, 'com falha: 1', FAIL 's2: delivered and not delivered are not grouped' -> KILLED by the card's own test (round 1: only by a neighbor)"
+        - "G13 cepa-run:5942 `if i in grouped:` -> `if False:` -> RED in the card's own test, 'com falha: 1', FAIL 's2: one group, a1 and a2' and 's2: a3 stays single' -> KILLED by the card's own test (round 1: only by a neighbor)"
+        - "CARRIED from round 1 (89ad241f; only test lines were added since, so the kills hold; not re-run), 17 kills: P1 cepa-run:8169 attempt dropped; P2 8170-8172 English last resort; P2b 8167 rstrip; P3 6427 agreement condition; P4 6450 menu recommended letter; P5a/b/c 7566/7606/7648 Naming rule; G1 5946 queue term; G2 5947 route kind term; G5 5893; G6 5890; G7 5895; G9 5950; G10 5952; G11 5982; G12 6013."
+        - "Not run, equivalent: dropping `or None` at cepa-run:5896 (an empty join cannot happen after the endswith check)."
+        - "Tally: 22 perturbations = 22 killed, 0 survivors. Re-run at 68f1b2d0: S1, S2, S3, G3, G13 (5). Carried: 17. All 22 now die by the card's own test file."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; derived from perturbation: every changed behavior hunk (8167, 8169-8172, 6427, 6450, 7566-7571, 7606-7611, 7648-7653, 5890, 5893, 5895, 5942, 5946, 5947, 5950, 5952, 5953, 5982, 6013, 8168) was broken and turned a test red; e.g. cepa-isolate -- tests/run-all.sh test_cepa_decide_questions_well_written after S3 -> 'com falha: 1', FAIL s3: the last resort is recorded"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes the wording and grouping of the owner's pending questions in `cepa run decide` and the pre-condition fallback question; no new parsing of outside input and no api-rest module"
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Round 1 (kept): in a throwaway worktree git checkout 5d713b63 -- common/bin/cepa-run; cepa-isolate -- tests/run-all.sh test_cepa_decide_questions_well_written -> 'com falha: 1' (d1, closing card x3, closing cli x2, closing grouping x4 red); restored -> 'tudo verde'. Round 2, the round 1 gap closed: in /tmp/proof-ppm-b, git checkout 5d713b63 -- common/bin/cepa-run (diff vs HEAD: 6 insertions, 79 deletions), cepa-isolate -- tests/run-all.sh test_cepa_until_decide (filter ran 7 files, foreground, about 3 minutes) -> 'arquivos rodados: 7 de 7', 'com falha: 1', FAIL 'cs5 long question CS-1: the question built from the pre-condition took its place' (tests/test_cepa_until_decide.py:2504); the other 6 files ok. The updated longq assertion is RED at base; restored with git checkout HEAD -- common/bin/cepa-run, git status clean."
+routing_reason: "The fix is load-bearing for the three reported symptoms (English fallback question, 'Recommend' line against the question, unnamed system in reader prompts) and for the grouping by closing question. Round 2 at 68f1b2d0 (tests-only: the only file changed since 89ad241f is the card's test) closes the three survivors: S1 (casefold), S2 (delivered flag of the group) and S3 (empty-text guard) now go red, and the two hunks that only neighbors killed (5947, 5942) now go red in the card's own test. 22 of 22 perturbations killed; the card's test and the changed longq assertion of test_cepa_until_decide.py are red at base. The test drives the real `cepa run decide` and `cepa-queue finish` as subprocesses (substituted_by_double null). The full suite was not run here, by instruction; the supervisor runs it."

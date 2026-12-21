@@ -1,0 +1,102 @@
+schema_version: 2
+card: dependencia-nao-vira-pergunta
+verdict: proven
+reviewed_at: 2026-12-20T17:10:00-03:00
+base_commit: 4b01b474
+head_commit: 955402d5
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (cmd_finish, finish_wait_for_refusal, wait_for_gaps, build_batch waits-for-later, cmd_answer owner_answers, cmd_status/item_detail, owner_answers_of, --wait-for argparse append + join)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # tests run the real cepa-queue as a subprocess against a temp git repo
+    - class: "common/bin/cepa-run (REASON_ALIASES, NO_OWNER_REASON)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/_queuemerge.py (UNION_LISTS)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python/bash repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 93659fb7 (first pass) in throwaway worktree: tests/run-all.sh --quick test_cepa_finish_wait_for test_cepa_answer_owner test_cepa_queue_resolve_conflict test_common_drain_plan test_cepa_plan_reason_aliases test_cepa_run_block test_cepa_plan_ready -> 'tudo verde' (27 of 27 files)"
+        - "GREEN at e0ee9c23 (second pass) in throwaway worktree: cepa-isolate -- tests/run-all.sh --quick test_cepa_finish_wait_for test_cepa_answer_owner_answers test_cepa_plan_reason_aliases -> 'tudo verde'. Production code unchanged since the first pass: git diff 93659fb7..HEAD touches only tests/ (4 files, 99 insertions, 2 deletions), so the first-pass kills and equivalents stand"
+        - "GREEN at 5efb452b (fourth pass) in /tmp/proof-dnvp4-a (git worktree add --detach HEAD): cd /tmp/proof-dnvp4-a && cepa-isolate -- tests/run-all.sh --quick test_cepa_finish_wait_for test_cepa_answer_owner_answers test_cepa_plan_reason_aliases -> 'arquivos rodados: 27 de 27 ... tudo verde' (the runner's --quick set is the 25 marked files plus the matches, so 27)"
+        - "KILLED (RED), first pass: P02 queue alias dropped; P04 later-dep comparison '>' -> '<'; P06 'if later_deps' -> False; P07 deferral reason renamed; P10 wait-for with done allowed; P11 --question refusal removed; P13 self-wait; P14 unknown id; P15 done target; P16 dropped target; P17 wait_for_gaps call skipped; P18 status 'pending' -> 'blocked'; P20 evidence sentence 'Espera por'; P22 blocked_by dedupe; P25 cycle validate_plan; P28 outcome; P29/P30 kept always/never; P31 if_yes; P32 if_no; P33 date; P34 question; P35 answer; P36 previous entries dropped; P37b None/empty fields kept; P38 cmd_status owner_answers; P41 _queuemerge UNION_LISTS; P42 cepa-run alias"
+        - "KILLED (RED), second pass at e0ee9c23, each run as `cd /tmp/proof-dnvp2-a && cepa-isolate -- tests/run-all.sh --quick <covering file>` and restored with `git checkout -- <file>`:"
+        - "  P09 cepa-queue:4770 `if not ids:` -> `if False:` -> RED test_cepa_finish_wait_for.py, 'exits 2 saying the id is missing' and 'queue file untouched'"
+        - "  P12 cepa-queue:4775 `question is not None or human_pending is not None` -> `question is not None` -> RED test_cepa_finish_wait_for.py, 'with --human-pending: exits 2 and says why'"
+        - "  P19 cepa-queue:4809 owner no longer reset (`status, items, question = \"pending\", None, None`) -> RED test_cepa_finish_wait_for.py, 'no owner_summary even with the summary flags'"
+        - "  P21 cepa-queue:4935 blocked_by merge `[existing] + waited` -> `waited` -> RED test_cepa_finish_wait_for.py, 'the entry outside --wait-for stays, the waited one is appended'"
+        - "  P26 cepa-queue:4987 `if later:` -> `if False:` -> RED test_cepa_finish_wait_for.py, 'waited item later: says it comes after'"
+        - "  P27 cepa-queue:4986 `order.index(w) > ...` -> `<` -> RED test_cepa_finish_wait_for.py, 'waited item later: says it comes after' and 'waited item earlier: no such line'"
+        - "  P39 cepa-queue:2957 ' (manteve o item como estava)' dropped -> RED test_cepa_answer_owner_answers.py, 'show: a --keep answer is marked as kept'"
+        - "  P40b cepa-queue:2955 ' · pergunta: ...' part dropped -> RED test_cepa_answer_owner_answers.py, 'show: `pergunta: <the question>` for the entry'"
+        - "  P43 cepa-run:5052 NO_OWNER_REASON 'waits-for-later' entry removed -> RED test_cepa_plan_reason_aliases.py, 'waits-for-later: the panel says W-2 comes back by itself' and the same for the `espera-item-posterior` alias"
+        - "SURVIVED, equivalent (not a gap): P01 DEFERRALS tuple without 'waits-for-later' (the constant is read nowhere at runtime, only documents the set); P03 '>' -> '>=' and P05 unknown id treated as later (a self-dependency or an unknown dependency id is refused by validate_plan before build_batch, reasoned from the code, not shown by a run); P08 ids dedupe removed (the blocked_by dedupe P22 is the load-bearing one, and it is killed); P23b/P24b the two it.pop lines inside the `if waited` block (the generic `elif status in ('done','pending')` pops do the same, shown by reading)"
+        - "P23 and P24 first attempts produced an IndentationError (all files RED for the wrong reason); discarded and redone as P23b/P24b with correct edits"
+        - "Tally of passes 1-2: 43 perturbations = 28 killed (first pass) + 9 killed (second pass) + 6 equivalent; 0 real survivors at e0ee9c23"
+        - "FOURTH PASS at 5efb452b, only the lines of `git diff e0ee9c23..HEAD -- common/bin/cepa-queue`. Each perturbation: sed edit in /tmp/proof-dnvp4-a, ONE call `cd /tmp/proof-dnvp4-a && cepa-isolate -- tests/run-all.sh --quick test_cepa_finish_wait_for test_cepa_answer_owner_answers`, then `git checkout -- common/bin/cepa-queue`. A first attempt with `sed -i` without the BSD '' suffix edited nothing and printed 'tudo verde'; discarded, not counted."
+        - "  Earlier perturbations that sat on lines this fix rewrote: P38 (cmd_status owner_answers, now line 2366) and P36 (cmd_answer previous entries, now line 5654); both redone below as Q2 and Q3b. The rest of the 43 sit on lines the fix did not touch (only shifted by +7/+10 lines) and stand."
+        - "  Q1 owner_answers_of returns the raw value (`return got`) -> RED test_cepa_answer_owner_answers.py: 'answer over owner_answers: 7 exits 0 and records one entry' (TypeError in cmd_answer), plus 'show fila a1: exits 0 without traceback' -> KILLED"
+        - "  Q1b owner_answers_of keeps the list guard but drops the per-entry `isinstance(a, dict)` filter (`return got if isinstance(got, list) else []`) -> 'tudo verde' at 5efb452b -> SURVIVED in pass 4 (real: `owner_answers: [7, a]` made `show fila a1` die with AttributeError). CLOSED in pass 5 (KILLED, see below)"
+        - "  Q2 cmd_status uses `list(it.get(\"owner_answers\") or [])` instead of owner_answers_of(it) (line 2366) -> RED test_cepa_answer_owner_answers.py: 'status fila: exits 0 without traceback', 'status fila --json: ...', 'show fila a1: ...' -> KILLED"
+        - "  Q3 cmd_answer uses `(it.get(\"owner_answers\") or [])` instead of owner_answers_of(it) (line 5654) -> RED: 'answer over owner_answers: 7 exits 0 and records one entry' -> KILLED"
+        - "  Q3b cmd_answer starts from `[]` (previous entries dropped, same as P36) -> RED: 'the second answer is appended after the first' -> KILLED"
+        - "  Q4 non-list blocked_by refusal off (`if False and it.get(\"blocked_by\") ...`, line 4791) -> RED test_cepa_finish_wait_for.py: 'blocked_by 5: exits 2 and says it is not a list', 'blocked_by 5: no traceback' -> KILLED"
+        - "  Q4b refusal condition `is not None` -> truthiness -> 'tudo verde' at 5efb452b -> SURVIVED in pass 4 (weak: a stored `blocked_by: 0/false/''` was silently repaired instead of refused). CLOSED in pass 5 (KILLED, see below)"
+        - "  Q4c refusal inverted (`isinstance(..., list)` instead of `not isinstance`) -> RED test_cepa_finish_wait_for.py: 'rest still runs', 'exits 0', 'the entry outside --wait-for stays, the waited one is appended' (valid list blocked_by refused) -> KILLED"
+        - "  Q5 join of repeated --wait-for values replaced by the last one (`a.wait_for[-1]`, line 9678) -> RED: 'repeated flag: both ids in blocked_by' (blocked_by ['c1']) -> KILLED"
+        - "  Q5b same, first one only (`a.wait_for[0]`) -> RED: 'repeated flag: both ids in blocked_by' (blocked_by ['b1']) -> KILLED"
+        - "  Q5c join with empty separator (`\"\".join`) -> RED: 'repeated flag: exits 0' ('a fila não tem item b1c1') and 'both ids in blocked_by' -> KILLED"
+        - "  Q6 `action=\"append\"` removed from the finish --wait-for argparse line (9151) -> RED test_cepa_finish_wait_for.py: 'exits 0 ... a fila não tem item b' (a string argument iterated as characters by the join) and 6 more checks -> KILLED. (A first attempt left a syntax error and made every file RED for the wrong reason; discarded and redone cleanly.)"
+        - "  Q7 absent flag no longer maps to None (`\",\".join(a.wait_for or [])`, line 9678): the two gate files stayed 'tudo verde' -> out of those files only. Every plain `finish` then dies with '`--wait-for` sem id'. Confirmed by a run of the perturbed binary (rc 2) and by `cepa-isolate -- tests/run-all.sh --quick test_cepa_plan_finish_owner test_cepa_plan_finish_quick_check` -> RED (10+ FAIL, e.g. 'blocked com árvore suja: aceito', 'grava head_commit igual a git rev-parse HEAD') -> KILLED by an existing test file outside the two named ones; no new test needed"
+        - "Tally of the fourth pass: 14 perturbations of the fix = 11 killed (Q1, Q2, Q3, Q3b, Q4, Q4c, Q5, Q5b, Q5c, Q6, Q7) + 2 survivors (Q1b real, Q4b weak) + 1 discarded (first Q6 syntax error, redone)"
+        - "FIFTH (closing) PASS at 955402d5. `git diff 5efb452b..HEAD --stat`: only tests/test_cepa_answer_owner_answers.py (+26) and tests/test_cepa_finish_wait_for.py (+13); production code unchanged, so passes 1-4 stand. Throwaway worktree /tmp/proof-dnvp5-a (git worktree add --detach HEAD), removed at the end. Each step one foreground call, `cd /tmp/proof-dnvp5-a && cepa-isolate -- tests/run-all.sh --quick test_cepa_finish_wait_for test_cepa_answer_owner_answers`; perturbation by BSD `sed -i ''`, confirmed with `git diff --stat` (1 insertion, 1 deletion) before the run, restored with `git checkout -- common/bin/cepa-queue`."
+        - "  GREEN baseline at 955402d5 -> 'tudo verde' (test_cepa_answer_owner_answers.py among the files run)"
+        - "  Q1b (cepa-queue:2133, `return [a for a in got if isinstance(a, dict)] if isinstance(got, list) else []` -> `return got if isinstance(got, list) else []`) -> RED test_cepa_answer_owner_answers.py: 'show fila a1: exits 0 without traceback' and 'show prints the valid entry' -> KILLED"
+        - "  Q4b (cepa-queue:4791, `it.get(\"blocked_by\") is not None and` -> `it.get(\"blocked_by\") and`) -> RED test_cepa_finish_wait_for.py: 'blocked_by 0: exits 2, refused as not a list, file untouched', 'blocked_by false: ...', \"blocked_by '': ...\" -> KILLED"
+        - "Tally of passes 1-5: 0 open survivors; the 6 equivalents of pass 2 stand (reasoned from the code)"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool in repo; derived from perturbation: every changed behavior hunk was broken and turned a test RED (passes 1-4), and the last two lines (cepa-queue:2133 and :4791) turned RED in pass 5: cd /tmp/proof-dnvp5-a && cepa-isolate -- tests/run-all.sh --quick test_cepa_finish_wait_for test_cepa_answer_owner_answers -> FAIL lines quoted in l3"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    # Fourth pass at 5efb452b (production code unchanged through 955402d5, so it stands). Real binary
+    # common/bin/cepa-queue, every call as `cepa-isolate -- python3 <cepa-queue> ...`
+    # against a temp git repo under /tmp/dnvp4-*, session variables stripped.
+    # `answer` driven through the tests' own pty helper (on_tty) wrapping cepa-isolate.
+    # SAFE = clean refusal with the file byte-identical, or accepted with a queue that validates and `batch --json` without traceback.
+    # Prior findings, now closed: status-owner-answers-scalar and wait-for-blocked-by-scalar (both SAFE below).
+    input_table:
+      - "SAFE   owner_answers 7 / true / 1.5 / 'oops' / {date: x, answer: y} / null / [] / [7, a]  status rc0, status --json rc0 with valid JSON, show rc0, `answer --answer 'sim: pode reaplicar'` rc0 with exactly one entry recorded (the bad value replaced by a list), validate rc0, batch rc0, no Traceback (8 inputs x 5 commands = 40 runs). The 3rd-pass UNSAFE 7/true/1.5 are now SAFE"
+      - "SAFE   owner_answers via run3: string / dict / int / list of non-dicts / entries missing keys / 200 KB multi-line answer / YAML-looking text / answer as dict with date int and question a list  rc0 on status, status --json, show, ready, waiting; validate rc0 (8 inputs x 5 readers)"
+      - "SAFE   finish --wait-for b1 over stored blocked_by 5 (int)   rc2 file byte-identical, message: o `blocked_by` de a1 não é uma lista (int); conserte a fila antes. The 3rd-pass UNSAFE is now SAFE (no Traceback)"
+      - "SAFE   finish --wait-for b1 over stored blocked_by 'c1' / 'b1' (string), {x: 1} (dict), [1], [null], true, 1.5, 0, false, '' (empty string)   rc2 file byte-identical on all 9"
+      - "SAFE   finish --wait-for b1 over stored blocked_by null / [] / ['b1']   rc0, queue validates (validate rc0), batch rc0"
+      - "SAFE   flag repeated: b1 then c1 -> rc0, blocked_by [b1, c1] (the 3rd-pass note 'the first value is silently dropped' is fixed); b1 twice -> [b1]; b1,c1 then c1 -> [b1, c1]; three flags b1/c1/d1 -> [b1, c1, d1]; b1 then '' and '' then b1 -> [b1]; all validate rc0, batch rc0"
+      - "SAFE   flag repeated with a bad member: b1 then zz (unknown) -> rc2 unchanged; b1 then a1 (own id) -> rc2 unchanged"
+      - "SAFE   regression sample of the 3rd-pass inputs, full battery rerun (49 inputs): '' / '   ' / ',' rc2 unchanged; ',,b1,,' / 'b1,b1' / ' b1 ' / 'b1,c1' accepted, validate 0; 'b1,a1' (own id), 'b1,zz', 'B1', newline, 'b1: x', '- b1', '{b1}', '&x', '*', 'null', '~', '#b1', 10k chars, 'b1,'+10k, id of another queue: rc2 unchanged; numeric ids 2 and 2,3 accepted (batch defers id 1 as waits-for-later), 2.0 and 02 rc2; targets done and dropped (alone and with a valid one) rc2; targets blocked / in_progress / with open human_pending accepted, batch ok; --status blocked + b1 accepted, --status done + b1 rc2; with --question / --human-pending rc2; unknown waiter rc2; 2-cycle and 3-cycle rc2 unchanged; a waits b twice idempotent"
+      - "SAFE*  waiter already done / blocked / dropped / reserved by another session  rc2 with the file CHANGED (4 inputs, flagged 'UNSAFE' by the driver's strict rule): the same `finish_recusado` refusal-log entry of record_refusal that the third pass diffed byte for byte and found identical without --wait-for; older than this card and untouched by 5efb452b. Not a partial write of the wait; validate rc0, batch rc0"
+      - "SAFE   batch --json over another item's blocked_by null / string / int / [int] / [null]   rc2 on all 5, 'não dá para montar lote sobre uma fila inválida', no traceback"
+      - "SAFE   batch scenarios: numeric ids defer id 1 as waits-for-later; waits-blocked-later and waits-human_pending-later defer the waiter and carry question None / owner_summary None; leak check (waiter that had owner_question + owner_summary) shows question None, summary None; `waiting` does not list the waiter"
+      - "NOT RE-RUN (unchanged by the fix, third-pass result stands): _queuemerge.merge_plans with owner_answers shapes on both sides (the fix did not touch common/hooks/_queuemerge.py)"
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a                          # feature card, not a Bug
+    run: "ordering evidence (first pass): HEAD tests against common/ checked out from 4b01b474 (throwaway worktree) -> test_cepa_answer_owner_answers, test_cepa_plan_reason_aliases, test_cepa_plan_ready and test_cepa_finish_wait_for FAIL (output cut at 20 lines, so the other covering files were not individually confirmed)"
+routing_reason: "Fifth (closing) pass at 955402d5. The only commit since 5efb452b touches tests only. In an independent run the baseline is green, and both survivors of pass 4 now go RED when re-applied: Q1b (owner_answers_of without the per-entry dict filter) turns RED in test_cepa_answer_owner_answers.py and Q4b (blocked_by refusal by truthiness) turns RED in test_cepa_finish_wait_for.py. No survivor is open, L2 passes by perturbation, L4 is clean (pass 4; production code unchanged), the card is a feature (no regression-at-base level). Computed verdict: PROVEN."

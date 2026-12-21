@@ -1,0 +1,34 @@
+key: decide-da-run-pergunta-sobras
+status: complete
+diff_range: 34c635bb..HEAD
+audit_round: 2
+criteria_source: "BACKLOG.md, secao '`cepa run decide <fila>/<run>` nao pergunta as tarefas de itens entregues que o relatorio da run conta como \"for you\"' (fb-20261126-1). Criterio literal: 'O decide de uma run pergunta tudo o que o relatorio daquela run contou para o dono. Teste que falta: run com uma dispensa proposta num item entregue, decide <fila>/<run> pergunta a dispensa.'"
+run_command: "tests/run-all.sh --quick test_cepa_decide_run_asks_delivered_leftovers"
+run_result: "arquivos rodados: 25 de 25, 'tudo verde'; tests/test_cepa_decide_run_asks_delivered_leftovers.py ok (3s). O arquivo roda 3 testes de funcao + 3 testes de subprocesso, cada um com varios check()."
+mutation_check: "Copia de `git archive HEAD` em diretorio temporario, com o diff de common/bin/cepa-run (34c635bb..HEAD) revertido com patch -R; o mesmo comando do runner nessa copia -> FALHA, 6 failure(s): 2 de funcao (run's decide asks d1; all/<run> queue/id) e 4 de CLI (waiver w1, task t1, rota respondida NAO, all/<run> fila/<id>). Arvore auditada intocada."
+criteria:
+  - id: AC1
+    text: "`cepa run decide <fila>/<run>` pergunta a dispensa proposta (e as tarefas do dono) de um item entregue pela run."
+    altitude: cli
+    surface: "cepa run decide <fila>/<run> (common/bin/cepa-run, cmd_decide le <run>.estado.json e chama close_with_owner)"
+    test: "tests/test_cepa_decide_run_asks_delivered_leftovers.py test_cli_run_decide_lists_the_waiver_and_the_task_of_the_run_only"
+    layer: "subprocesso do comando real (sys.executable common/bin/cepa-run decide fila/<run> --repo <tmp>), stdin=DEVNULL (sem tty), repo git temporario com fila real (al._repo), dispensa proposta gravada por ct._proposed_waiver no item entregue w1, tarefa do dono em t1, outro run (o1) e rota respondida NAO (n1); <run>.estado.json gravado em until_dir(root, fila) e commitado, lido por cmd_decide (linha ~8535)"
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_decide_run_asks_delivered_leftovers -> 'tudo verde' (N > 0: 6 checks de CLI em 3 testes de subprocesso, mais os de funcao); revertida a correcao, os mesmos checks de CLI ficam FAIL (ver mutation_check)"
+    status: complete
+    gap: ""
+  - id: AC2
+    text: "Escopo: so os itens entregues da propria run (outra run fora); `decide <fila>` segue com a fila toda; `all/<run>` nomeia `fila/id`; rota respondida NAO nao volta."
+    altitude: cli
+    surface: "cepa run decide <fila> | <fila>/<run> | all/<run>"
+    test: "test_cli_run_decide_lists_the_waiver_and_the_task_of_the_run_only (o1 fora, n1 fora com 'already answered ... 1 route(s)'); test_cli_queue_decide_goes_over_the_whole_queue (w1, t1 e o1 listados); test_cli_all_run_decide_names_the_leftovers_queue_slash_id (fila/w1 e fila/t1; sem fila/o1 nem n1)"
+    layer: "subprocesso do comando real, sem tty, nos tres alvos"
+    evidence: verified
+    run: "mesmo comando -> 'tudo verde'; mutacao: 4 checks de CLI vermelhos sem a correcao"
+    status: complete
+    gap: ""
+gaps: []
+notes:
+  - "Gap da rodada 1 (so chamada de funcao, sem subprocesso e sem dispensa proposta) fechado: ha testes de subprocesso com dispensa proposta real num item entregue."
+  - "Observacao sem efeito no veredito: o teste 'decide <fila>' no CLI nao tem mutacao propria vermelha porque esse caminho ja funcionava antes da correcao; ele protege contra regressao do escopo."
+  - "Observacao: o filtro --quick do runner rodou 25 arquivos (24 marcados + o termo), nao so o arquivo alvo; o arquivo alvo aparece 'ok' e na reversao aparece FALHA, entao a execucao dele esta provada."

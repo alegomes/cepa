@@ -1,0 +1,50 @@
+schema_version: 1
+card: nao-cria-item-se-nao
+status: complete
+audited_at: 2026-12-20T00:00:00-03:00
+audited_head: 21be9f99
+round: 1
+criteria:
+  - id: AC1
+    text: "Decidir qual dos dois está errado, a especificação ou o código, e alinhar o outro (BACKLOG.md, fb-20261205-6). Decisão tomada: o código estava errado e passa a seguir a especificação."
+    altitude: domain
+    surface: "decisão registrada no BACKLOG.md e a regra de `answer_creates` em common/bin/cepa-queue, que passa a bater com 'Decided without asking' da especificação (o 'não' de qualquer rota deixa o item como está e cria o declarado)"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_answer_no_creates_item.py::test_red_test_no_keep_on_blocked_creates_the_item e ::test_creates_nothing (a regra alinhada, nos dois sentidos)"
+      layer: "subprocess da CLI real; o diff mostra docstring de answer_creates reescrita para citar a especificação arquivada e a seção do BACKLOG marcada como resolvida com a decisão"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_queue_answer_no_creates_item test_cepa_plan_answer_creates_item
+          arquivos rodados: 26 de 26 ... tudo verde
+          (o runner só imprime ok/FAIL por arquivo; test_cepa_queue_answer_no_creates_item.py rodou em 3s com 6 funções test_* e dezenas de checagens, N > 0)
+    verdict: complete
+    gap: null
+    note: "Critério de decisão, não de superfície: a prova é o BACKLOG (status resolvido, decisão escrita) mais o comportamento testado. A especificação não foi editada, o que é coerente com a decisão (o código é que mudou)."
+  - id: AC2
+    text: "O 'não' do dono num item `blocked` cujo route declara `item_se_nao` cria esse item na fila."
+    altitude: cli
+    surface: "`cepa-queue answer <fila> a1 --answer 'não: ...' --keep` (o caminho que `cepa run decide` usa), lido na fila real em disco"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_answer_no_creates_item.py::test_red_test_no_keep_on_blocked_creates_the_item"
+      layer: "subprocess da CLI real em repo git descartável; confere sai 0, item novo no fim, `pending`, título declarado, evidência com origem/pergunta/resposta, linha impressa, origem segue `blocked` com rota aberta, fila ainda válida via `cepa-plan batch`"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_queue_answer_no_creates_item test_cepa_plan_answer_creates_item
+          arquivos rodados: 26 de 26 ... tudo verde
+    verdict: complete
+    gap: null
+    note: "Ressalva para o review, não critério aberto: o teste chama `cepa-queue answer --keep` direto, como o critério descreve; nenhum teste neste card encadeia `cepa run decide` até a criação. O envio do 'não' como `--keep` é afirmado pela docstring antiga e pelo BACKLOG, e não foi relido aqui no código do `cepa-run`."
+  - id: AC3
+    text: "O item é criado uma vez só, mesmo com a pergunta feita de novo (um segundo 'não')."
+    altitude: cli
+    surface: "dois `cepa-queue answer ... --keep` seguidos no mesmo item; a fila em disco e a saída do segundo"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_answer_no_creates_item.py::test_asked_again_creates_once (e ::test_done_creates_with_and_without_keep para o caso done; ::test_reworded_title_creates_a_new_one para o limite da regra)"
+      layer: "subprocess da CLI real; segundo 'não' sai 0, a lista de ids não muda, a saída nomeia o item já criado ('já foi criado') e não repete 'item novo criado pela resposta'"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_queue_answer_no_creates_item test_cepa_plan_answer_creates_item
+          arquivos rodados: 26 de 26 ... tudo verde
+    verdict: complete
+    gap: null
+    note: "A idempotência depende de `created`/`created_title` gravados no `owner_answers`; um título declarado diferente cria outro item, e o teste fixa isso como regra escolhida. Prova de vermelho (o teste falha sem a mudança) não foi refeita aqui por regra da rodada sem checkout; fica para o proof-reviewer."

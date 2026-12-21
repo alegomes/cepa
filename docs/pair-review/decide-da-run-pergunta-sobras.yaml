@@ -1,0 +1,38 @@
+id: decide-da-run-pergunta-sobras
+verdict: OK-WITH-NOTES
+reviewed_commit: 34c635bb..aee2bba3
+notes: |
+  Correção certa e enxuta (cepa-run + 1 teste + BACKLOG). Causa confirmada:
+  owner_deferred (common/bin/cepa-run:6709) só somava delivered_leftovers sem
+  run id. Agora, com run id e item_states, soma os `done` com human_pending cujo
+  id está em item_states["itens"].
+
+  1. Caminho real do decide <fila>/<run>: cmd_decide (cepa-run:8535) lê
+     <run>.estado.json e passa o dict a close_with_owner, que o repassa a
+     owner_deferred (6785). Formato conferido em estados reais: fila única grava
+     itens[].id = "CS-1" (cepa/.claude/queues/*/until); run all grava
+     "kairos-etapa-1/C1-49" (wego .../_all/until/2026-11-26-0838.estado.json),
+     igual a dict(ad, id=f"{name}/{id}") do ramo all (6735-6741). O filtro casa
+     nos dois. O teste monta o estado à mão ({"itens":[{"id":"d1"}]}), mas só
+     com a chave `id`, que é a única lida; o formato é fiel ao real.
+     Nota menor: nenhum teste passa pelo cmd_decide de ponta a ponta (lê o JSON
+     do disco); a cobertura é por close_with_owner. Não bloqueia.
+  2. Relatório final: close_with_owner(report=...) entrega os pos-entrega em
+     report["deferred"]; next_rows (7440) os lista na linha de perguntas e pula
+     fica_com_voce com id já em state["itens"] (7471), então sem contagem em
+     dobro. Rótulo pos-entrega tratado em owner_item_rows (7387, sem a dica do
+     "não é beco sem saída"). split_answered_no (6758) descarta o "NÃO" já
+     respondido, como o teste cobre (d3). Run all só lista no fim (silent).
+  3. close_pending (3104): o ramo all agora recebe os leftovers filtrados por
+     `mine`; o ramo não-all soma delivered_leftovers da fila inteira e filtra por
+     `ids` logo depois (3112). Mesmo resultado efetivo, coerente. Ressalva
+     pequena: item_states {} (falha de leitura em 12179) vira mine=set() e
+     nenhum leftover entra; inofensivo, o caminho já tolera estado vazio.
+
+  Rodei tests/run-all.sh --quick test_cepa_decide_run_asks_delivered_leftovers:
+  tudo verde (25 arquivos casaram o termo). Não rodei a suíte inteira nem
+  test_cepa_until_decide.
+
+  Escopo: sem drive-by. Arquivo não rastreado
+  .claude/acceptance/decide-da-run-pergunta-sobras.yaml existe no worktree (para
+  o commit do supervisor).

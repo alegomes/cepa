@@ -1,0 +1,42 @@
+id: perguntas-do-painel-mal-escritas
+verdict: OK-WITH-NOTES
+reviewed_commit: 5d713b63..89ad241f
+notes: |
+  Entrega inteira (rodada 1 + rodada 2). Rodei
+  tests/run-all.sh --quick test_cepa_decide_questions_well_written test_cepa_until_decide_groups:
+  26 arquivos, tudo verde. Suite completa nao rodada.
+
+  Rodada 1 (D1, D2, D3): vale o veredito anterior. Os dois casos que eu tinha
+  anotado como sem teste (D1 com jargao, D2 so pergunta / so analise) agora tem
+  teste, e ha um teste de subprocesso de `cepa run decide` sem tty.
+
+  Rodada 2 (agrupar por pergunta de fechamento, common/bin/cepa-run ~5881-5960):
+  1. Agrupamento: a terceira passada so olha itens ainda soltos, entao item que ja
+     esta em grupo de dispensa ou de texto igual nunca e retomado; o comportamento
+     do texto igual nao mudou (as duas primeiras passadas estao intactas). A chave
+     inclui fila, route_kind e entregue/nao entregue, entao nao cruza fila, tipo
+     nem pos-entrega. Itens sem pergunta de fechamento (texto sem "?" final, ou
+     com sufixo depois da pergunta, ex.: "(a1)") ficam soltos.
+  2. Recomendacoes opostas no mesmo grupo: a chave nao inclui a recomendacao, mas
+     ask_group ja trata isso (conta sim/nao, "a" aplica a recomendacao propria de
+     cada um, y/n so por escolha explicita do dono); o menu recomenda "a" com a
+     contagem. Sem mudanca de semantica.
+  3. Caminhos a/y/n/i/o: inalterados, agem sobre g["members"]; "i" so com fila unica
+     (a chave ja garante) e grupo nao entregue; "o" devolve os membros para o cartao
+     individual com o texto completo, que e o que o aviso promete.
+  4. Divisao de frases: testei. Abreviacao ("dra. Silva ...?") corta a frase e
+     guarda "Silva esta pronto?": a chave ainda carrega o nome, entao nao junta
+     itens diferentes por isso. "?" dentro de aspas no meio da frase nao divide
+     (so divide em ?.! seguido de espaco); varias perguntas no texto viram a
+     concatenacao de todas, mais conservador, nao menos.
+
+  Notas (nao bloqueiam):
+  a. Risco residual de agrupar demais: "Item a1 travou. Fecho? Recomendo sim" e
+     "Item b2 travou. Fecho? Recomendo nao" viram ambos "Fecho?" (o sujeito esta na
+     frase que nao e pergunta, que e descartada) e caem no mesmo grupo se forem da
+     mesma fila e route_kind. Mitigacoes que existem: o cartao diz "worded
+     differently" e oferece `o`, e "a" respeita cada recomendacao. Perguntas
+     genericas com o sujeito so no preambulo sao raras; se aparecerem, exigir um
+     minimo de palavras na pergunta de fechamento resolve. Sem teste cobrindo isso.
+  b. Escopo: so cepa-run, o arquivo de testes e BACKLOG (mais o yaml de aceite).
+     Sem desvio.

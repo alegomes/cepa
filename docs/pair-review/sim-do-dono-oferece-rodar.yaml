@@ -1,0 +1,31 @@
+id: sim-do-dono-oferece-rodar
+verdict: OK-WITH-NOTES
+reviewed_commit: 6c15ba4c..40e39c06
+notes: |
+  Arquivos: common/bin/cepa-run, tests/test_cepa_decide_names_unblocked_item.py, BACKLOG.md.
+  1. Faz o pedido: o fecho do decide nomeia cada item devolvido a pending que
+     `cepa-queue ready --json` (query_ready, mesma regra do `cepa run`) diz que
+     roda agora, e mostra `cepa run <fila> --for 2h`. Nao inicia nada e nao
+     pergunta "rodo agora?". Sem resposta que desbloqueie, runnable_after
+     devolve [] e _runnable nao imprime nada: fecho inalterado.
+  2. Falha da consulta nao quebra nem trava o fecho: query_ready tem timeout de
+     60s, devolve (None, erro) em saida nao zero ou JSON invalido, e
+     runnable_after devolve [] nesses casos. So retorna a lista depois das
+     respostas aplicadas; nao altera applied.
+  3. Escopo: apenas close_panel/_runnable/runnable_after e dois pontos de
+     chamada (decide e ask_at_launch_all). Nenhum dos itens vizinhos
+     (nao-cria-item-se-nao, decide-fecha-com-respostas, cartao-contexto-primeiro)
+     foi implementado. BACKLOG so troca o status.
+  4. Testes: rodei tests/run-all.sh --quick test_cepa_decide_names_unblocked
+     test_cepa_until_decide test_cepa_decide_wait_for: 33 arquivos, tudo verde
+     (inclui os vizinhos que o pair-dev nao tinha rerodado). Nao reproduzi o
+     vermelho antes do fix (sem checkout de ref); confio no relato, e o texto do
+     FAIL aponta o motivo certo (fecho nao nomeia o item).
+  Notas menores, nao bloqueiam:
+  - Os ramos `--all` (ask_at_launch_all, rotulo fila/id) e de cartao agrupado
+    nao tem teste proprio. A logica de `several` e do split fila/id em
+    runnable_after so e exercitada pelo caso de fila unica.
+  - runnable_after separa `<fila>/<id>: saida` com partition(":"): ok enquanto
+    ids nao tiverem ":" (nao tem hoje).
+  - O pareamento depende de a fila ser o nome da pasta-pai do `path` do ready,
+    igual a query_next_ready; coerente, mas acopla a esse formato.

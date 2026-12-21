@@ -1,0 +1,59 @@
+schema_version: 1
+card: cartao-contexto-primeiro
+status: complete
+audited_at: 2026-12-20T00:00:00-03:00
+audited_head: e4c7814b
+round: 2
+previous_round: "round 1 (f6f48333): INCOMPLETE em AC3 (ordem ate a recomendacao nao assertada no Panel; test_cepa_until_decide sem run verde)"
+source: "BACKLOG.md, 'O cartao da pergunta do `cepa run decide` mostra o contexto por ultimo' (feedback fb-20261126-3)"
+criteria:
+  - id: AC1
+    text: "No cartao por item de `cepa run decide`, 'Context' vem antes da pergunta."
+    altitude: cli
+    surface: "texto impresso por decide() em common/bin/cepa-run, renderizacao plain e Panel"
+    demonstrated_by:
+      test: "tests/test_cepa_decide_card_context_first.py::test_context_comes_first_in_both_renderings (posicao de Context < Stopped because < Left for you < pergunta)"
+      layer: "chama decide() real com saida capturada, cor nunca/sempre; nao e subprocesso nem pty"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_decide_card_context_first
+          ok    tests/test_cepa_decide_card_context_first.py  (1s) ... tudo verde
+        (contagem das checagens: rodei o arquivo com `python3 -I` so para ver as linhas: 8 'ok', 0 FAIL, 'all green')
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "'Context' vem antes de tudo no corpo do cartao: primeiro rotulo, antes de 'Stopped because', nas duas renderizacoes."
+    altitude: cli
+    surface: "idem"
+    demonstrated_by:
+      test: "mesmo teste de AC1 (pos == sorted(pos), Context primeiro, plain e panel)"
+      layer: "idem"
+      evidence: verified
+      run: "mesma corrida de AC1, verde"
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "Depois do contexto, a pergunta e o que acontece com sim / a recomendacao (ordem inalterada)."
+    altitude: cli
+    surface: "linhas Question / If yes / Recommend yes do cartao, plain e Panel"
+    demonstrated_by:
+      test: "tests/test_cepa_decide_card_context_first.py::test_context_comes_first_in_both_renderings (e4c7814b: Context < Stopped because < Left for you < Question: ou '? Do I' < If yes, < Recommend yes; todos os marcadores exigidos presentes e pos == sorted(pos), plain e panel). Reforco: tests/test_cepa_until_decide.py ~l.758 em plain."
+      layer: "chama decide() real com saida capturada, cor nunca/sempre"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_decide_card_context_first  -> tudo verde (minha corrida, e4c7814b)
+        python3 -I tests/test_cepa_decide_card_context_first.py -> 'ok plain: ... < If yes < Recommend yes', 'ok panel: ... < If yes < Recommend yes', 8 ok, 'all green'
+        /tmp/cartao-contexto-primeiro-tests.log (corrida do coordenador, nao minha): 'ok tests/test_cepa_until_decide.py (373s)', 'arquivos rodados: 26 de 26', 'tudo verde'
+    verdict: complete
+    gap: null
+  - id: AC4
+    text: "Cartao de item sem contexto nao imprime 'Context' e fica igual no resto."
+    altitude: cli
+    surface: "idem"
+    demonstrated_by:
+      test: "tests/test_cepa_decide_card_context_first.py::test_no_context_means_no_label_and_card_opens_with_stopped_because (plain e panel)"
+      layer: "idem"
+      evidence: verified
+      run: "mesma corrida de AC1, verde"
+    verdict: complete
+    gap: "Observacao: 'o resto fica igual' so e checado ate 'Stopped because' ser o primeiro rotulo; nao compara o cartao inteiro com o anterior."

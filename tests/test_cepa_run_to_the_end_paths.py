@@ -36,7 +36,7 @@ from test_cepa_until import (  # noqa: E402
     run_until)
 from test_cepa_until_decide import env_do_run, on_tty  # noqa: E402
 from test_cepa_until_resume_on_answer import (  # noqa: E402
-    BLOCKS_THEN_CLOSES, QUESTION, items_of)
+    BLOCKS_THEN_CLOSES, QUESTION, items_of, times_asked, times_recorded)
 from test_cepa_until_run_branch import WORKS, VERIFY, git, plan_of  # noqa: E402
 from test_cepa_until_land import state, with_origin  # noqa: E402
 from test_cepa_until_hook_reinstall import (  # noqa: E402
@@ -83,8 +83,12 @@ def test_owner_panel_before_closing_runs_with_no_deadline_and_records_null():
         check("o painel antes de fechar abriu, com o a1",
               len(panel) == 1 and panel[0].get("itens") == ["a1"],
               f"{panel} {out[-1500:]}")
-        check("a pergunta aparece uma vez", out.count(QUESTION) == 1,
-              out.count(QUESTION))
+        # The closing of the panel repeats the question once on its `asked:` line,
+        # beside the answer (decide-fecha-com-respostas): a record, not a second ask.
+        check("a pergunta é feita uma vez", times_asked(out) == 1,
+              (times_asked(out), out.count(QUESTION)))
+        check("o fecho repete a pergunta uma vez, ao lado da resposta",
+              times_recorded(out) == 1, times_recorded(out))
         resumed = ev_of(root, "retomada_pelo_dono")
         check("a resposta devolve o a1 ao mesmo run",
               len(resumed) == 1 and resumed[0].get("proximo") == "a1", str(resumed))

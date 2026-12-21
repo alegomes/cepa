@@ -147,7 +147,7 @@ seen at the start, because queue marks do not void the record.
 At the first of: deadline reached, no runnable item in the queue (`end-of-queue`, `blocked`,
 `blocked-before`, as reported by `cepa-queue batch`), circuit breaker, a stuck queue, or a
 usage cap whose wait does not fit in the window. (The queue reasons used to be Portuguese —
-`fim-da-fila`, `teto`, `bloqueado`, `reservado`, `depende-de-adiado`, `bloqueado-antes`; the old
+`fim-da-fila`, `teto`, `bloqueado`, `reservado`, `depende-de-adiado`, `bloqueado-antes`, `espera-item-posterior`; the old
 spelling is still accepted during the transition.)
 
 A **stuck queue** (`fila-travada`) is N items in a row that ended `blocked` (`--max-blocked`,

@@ -21,6 +21,8 @@ import os
 import socket
 import sys
 import tempfile
+
+import yaml
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -40,6 +42,7 @@ PAIRS = {
     "reserved": "reservado",
     "depends-on-deferred": "depende-de-adiado",
     "blocked-before": "bloqueado-antes",
+    "waits-for-later": "espera-item-posterior",
 }
 check = T.check
 
@@ -64,8 +67,16 @@ def test_cepa_plan_emits_english_and_keeps_the_old_in_reason_pt(base):
     seen["end-of-queue"] = T.queue(d)[1]["stop"]
 
     d = T.git_repo(base, "bloq")
+    # Z sits EARLIER and outside the `--block` cut: that still stops the batch.
+    qf = T.write_queue(d, [T.item("Z", block="X"), T.item("A", blocked_by=["Z"], block="Y")])
+    plan = yaml.safe_load(qf.read_text())
+    plan["blocks"] = [{"id": b, "name": b, "objective": b} for b in ("X", "Y")]
+    qf.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False))
+    seen["blocked"] = T.queue(d, "fila", "--block", "Y")[1]["stop"]
+
+    d = T.git_repo(base, "later")
     T.write_queue(d, [T.item("A", blocked_by=["Z"]), T.item("Z")])
-    seen["blocked"] = T.queue(d)[1]["stop"]
+    seen["waits-for-later"] = T.queue(d)[1]["deferred"][0]
 
     d = T.git_repo(base, "res")
     owner = {"session_id": "viva", "pid": os.getpid(),
@@ -133,13 +144,34 @@ def test_cepa_until_reader_treats_old_and_new_the_same():
           m.reason_alias("fim-da-fila") == "end-of-queue")
 
 
+def test_the_run_narrative_explains_a_waits_for_later_item():
+    """`decide` closes its panel with "Not on you (...)" and the NO_OWNER_REASON
+    sentence of each deferred item that nobody has to answer."""
+    m = load(CEPA_UNTIL, "cepa_until_nobody")
+    for reason in ("waits-for-later", "espera-item-posterior"):
+        # an owner item keeps the panel open, so its closing lists the others
+        deferred = [{"id": "W-1", "title": "t", "reason": "blocked-before",
+                     "question": "Mantenho?", "human_pending": None, "evidence": "e"},
+                    {"id": "W-2", "title": "t", "reason": reason,
+                     "question": None, "human_pending": None, "evidence": "e"}]
+        screen, questions = [], []
+        m.decide(Path("/nao/existe"), "fila", "run1", {}, deferred, {},
+                 question=lambda p: questions.append(p) or "", output=screen.append,
+                 answer=lambda i, t, keep=False: (0, f"{i} ok"))
+        text = "\n".join(map(str, screen))
+        check(f"`{reason}`: the panel says W-2 comes back by itself",
+              "W-2 (waits for an item later in the queue and comes back by itself)"
+              in " ".join(text.split()), text[-400:])
+
+
 def main():
     with tempfile.TemporaryDirectory() as base:
         for fn in (test_cepa_plan_emits_english_and_keeps_the_old_in_reason_pt,):
             print(f"\n{fn.__name__}")
             fn(base)
     for fn in (test_cepa_plan_alias_helpers,
-               test_cepa_until_reader_treats_old_and_new_the_same):
+               test_cepa_until_reader_treats_old_and_new_the_same,
+               test_the_run_narrative_explains_a_waits_for_later_item):
         print(f"\n{fn.__name__}")
         fn()
     print()

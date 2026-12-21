@@ -141,7 +141,7 @@ def test_decide_on_terminal_draws_one_card_per_question():
     check("fecho com placar e o comando de volta",
           "── closing ─" in plain_text and "answered now 2" in plain_text
           and "for later 1" in plain_text
-          and "cepa-run decide fila/run1" in plain_text, plain_text)
+          and "cepa run decide fila/run1" in plain_text, plain_text)
     triggers = ("Land now? [y/N/q] ", "[w] I write the answer",
                 "Anything to add, in one line? [Enter skips, v opens the editor] ")
     all_ = raw + "\n".join(prompts)
@@ -640,7 +640,7 @@ def test_decide_asks_and_applies_each_answer():
     check("cascata não vira pergunta, só aparece como não sendo do dono",
           "W-4 (depends on a deferred item" in plain_text, plain_text)
     check("o fecho diz como voltar",
-          "cepa-run decide fila/run1" in plain_text, plain_text)
+          "cepa run decide fila/run1" in plain_text, plain_text)
     check("aplicados listam aterrissar e W-1",
           applied == ["merge into the clone's branch", "W-1: W-1 ok"], applied)
 
@@ -755,20 +755,20 @@ def test_decide_shows_context_instruction_and_warns_question_outside_the_rules()
     block_s5 = plain_text.split("━━ [1/2] S5")[1].split("━━ [2/2] S6")[0]
     check("cada item abre com separador e id em linha própria",
           "━━ [1/2] S5\n" in plain_text and "━━ [2/2] S6\n" in plain_text, plain_text)
-    check("o bloco tem Parou porque / Tarefa / Contexto / Pergunta / "
+    check("o bloco tem Contexto / Parou porque / Tarefa / Pergunta / "
           "Se sim / Recomendo, nesta ordem",
           [block_s5.find(r) for r in (
+              "Context: O código está pronto numa branch lateral",
               "Stopped because: a task only you can do was left",
               "Left for you: rodar os 20 lotes",
-              "Context: O código está pronto numa branch lateral",
               "Question: Deixo a rodada dos 20 lotes",
               "If yes, the next run receives: retomar de until/",
               "Recommend yes: a rodada só é possível")]
           == sorted(i for i in (block_s5.find(r) for r in (
-              "Stopped because:", "Left for you", "Context:",
+              "Context:", "Stopped because:", "Left for you",
               "Question:", "If yes,", "Recommend yes")))
           and all(r in block_s5 for r in (
-              "Stopped because:", "Left for you", "Context:",
+              "Context:", "Stopped because:", "Left for you",
               "Question:", "If yes,", "Recommend yes")), block_s5)
     check("linha em branco antes da pergunta e antes da legenda do menu",
           "\n\n       Question:" in block_s5
@@ -2501,8 +2501,9 @@ def test_pre_read_cs5_question_refused_by_cepa_plan_still_opens_the_route():
           "token" in str(items["x1"].get("human_pending")), str(items["x1"]))
     check("cs5 long question: x1 has no item_start", "x1" not in _started(events), out[-800:])
     summary = items["x1"].get("owner_summary") or {}
-    check("cs5 long question CS-1: the fixed question took its place",
-          items["x1"].get("owner_question") == "Does this exist now?", str(items["x1"]))
+    check("cs5 long question CS-1: the question built from the pre-condition took its place",
+          "token de acesso do ambiente de homologação" in str(items["x1"].get("owner_question"))
+          and items["x1"].get("owner_question") != "Does this exist now?", str(items["x1"]))
     check("cs5 long question CS-1: kind and yes/no filled",
           items["x1"].get("route_kind") == "external-block"
           and str(summary.get("se_sim") or "").strip()

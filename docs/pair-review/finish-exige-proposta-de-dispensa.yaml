@@ -1,0 +1,42 @@
+id: finish-exige-proposta-de-dispensa
+verdict: OK-WITH-NOTES
+reviewed_commit: c2f589d5..778bc860
+notes: |
+  Segunda rodada do item finish-exige-proposta-de-dispensa (fb-20261204-5).
+  Mudanca estrutural inalterada desde a primeira revisao: a recusa fica em
+  cmd_finish (common/bin/cepa-queue), antes de qualquer gravacao, sai com 2 e
+  a fila fica intacta; usa item_proposals, a mesma funcao que cmd_answer usa.
+  Novo desde d40319f5: WAIVER_ROUTE_RE (cepa-queue:4344) alargada e teste
+  tabelado (tests/test_cepa_finish_waiver_needs_proposal.py:176 MUST_REFUSE,
+  :218 MUST_ACCEPT, :246 test_only_the_route_asks_for_the_waiver). Rodei o
+  teste (run-all.sh --quick e direto): tudo verde. Diff total toca so 4
+  arquivos: cepa-queue, queue-run.md (uma frase), o teste e este registro.
+  Sem escopo extra.
+  (1) Falsos positivos novos: nao achei. Varri os human_pending de todas as
+  filas do clone principal (/Users/alegomes/coding/cepa/.claude/queues) e os
+  textos de --question/--human-pending em tests/ e docs: todo texto que casa
+  a regex e de fato pedido de dispensa (ex. "Aceitar ou recusar a dispensa de
+  ...", "Dispensa de prova para PlugSignAdapter?", "Aceito a dispensa de X"),
+  inclusive a redacao real que passou pelo primeiro gate. Os padroes que
+  preocupavam (ped\w*\s+dispensas? e (a|da|na|sua)\s+dispensas?) so casam
+  "pedir/pedimos dispensa" e "a dispensa", ambos pedido de dispensa neste
+  repo; "a dispensa" ja casava antes. Efeito de custo e baixo: o falso
+  positivo apenas obriga a gravar uma proposta ou reescrever a pergunta, nao
+  perde dado.
+  (2) "isso dispensa de prova" (falso positivo declarado): aceitavel, e raro
+  e a mensagem de recusa e acionavel. "Dispensa de teste cego?" sem artigo e
+  sem "prova" (falso negativo): aceitavel como trade-off, mas e a lacuna mais
+  provavel, porque "teste-cego" e o escopo mais comum de dispensa neste
+  repo. Nao bloqueia. Nenhum dos dois esta fixado no teste; se quiser
+  documentar, mova um para MUST_ACCEPT/MUST_REFUSE com comentario de limite
+  conhecido.
+  (3) Testes fixam o comportamento na CLI real (subprocess de cepa-queue
+  finish, codigo 2, "waivers.write" no stderr, fila comparada byte a byte).
+  A tabela cobre cada alternativa nova da regex, caixa alta e 5 aceitos
+  (verbo "dispensa", "dispensar a revisao").
+  (4) Sem scope creep.
+  Ressalvas herdadas, ainda validas e nao bloqueantes: cmd_reword_route
+  reescreve a pergunta de rota ja aberta sem passar pela checagem; a recusa
+  nao grava finish_recusado no log (igual as recusas vizinhas).
+  Melhoria barata opcional: acrescentar a regex "|dispensas?\s+de\s+teste"
+  para fechar o falso negativo mais provavel.

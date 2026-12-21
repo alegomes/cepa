@@ -1,0 +1,57 @@
+key: perguntas-do-painel-mal-escritas
+status: complete
+diff_range: 5d713b63..HEAD
+audit_round: 3
+criteria_source: "BACKLOG.md (commit 5d713b63), secao 'As perguntas do painel do `cepa run decide` saem mal escritas': Esboco, episodio fb-20261209-1 e episodios fb-20261217-1/-2, cada um com sua linha 'Teste que falta'. Sem card; AC1-AC4 sao os criterios literais da secao."
+run_command: "tests/run-all.sh --quick test_cepa_decide_questions_well_written"
+run_result: "arquivos rodados: 25 de 25, 'tudo verde'; tests/test_cepa_decide_questions_well_written.py ok (17s, executou). O runner nao imprime a contagem de check(); N>0 apoiado pelo tempo (17s, varios lancamentos de subprocesso e pty) e pela leitura do arquivo (21 funcoes de teste)."
+mutation_check: "nao feito por mim (arvore somente leitura). O desenvolvedor relata que os dois testes de pty ficaram VERMELHOS ao quebrar `if rec:` e `recommended_letter(d)` no menu; coerente com o codigo lido: o teste afirma 'Recommend yes' ausente e '[n] no (recommended)' presente, e sem a correcao a linha da analise e a marca [y] apareceriam."
+criteria:
+  - id: AC1
+    text: "Pre-condicao cuja pergunta o `cepa-queue finish` recusa gera pergunta gravada, em pt-BR, com o texto da pre-condicao; a fixa 'Does this exist now?' nunca e gravada."
+    altitude: cli
+    surface: "rota gravada na fila pela pre-leitura do lancamento (cepa-until <fila> -> open_precondition_route -> cepa-queue finish; items_of(root)[x1].owner_question)"
+    test: "tests/test_cepa_decide_questions_well_written.py test_d1_fallback_question_is_built_from_the_precondition_text, test_d1_last_resort_question_when_the_text_is_too_long, test_d1_last_resort_when_the_text_carries_jargon (+ cs5 long question em tests/test_cepa_until_decide.py)"
+    layer: "subprocesso do comando real (cepa-until fila --repo ... stdin=DEVNULL) com leitor falso, finish real recusando a pergunta longa; le a fila gravada"
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_decide_questions_well_written -> 'tudo verde'"
+    status: complete
+    gap: ""
+  - id: AC2
+    text: "Pergunta cujo texto recomenda 'nao' com analise 'recomendo: sim' nao chega ao painel do `decide` com as duas recomendacoes; vale a da pergunta."
+    altitude: cli
+    surface: "cartao do painel de `cepa run decide` (linha 'Recommend ...' + menu '(recommended)'), que so e desenhado com tty"
+    test: "tests/test_cepa_decide_questions_well_written.py test_pty_card_follows_the_question_when_the_analysis_says_the_opposite e test_pty_card_shows_the_analysis_line_when_the_question_agrees (via _decide_on_a_terminal); apoio: test_d2_* (funcao) e test_d2_cli_run_decide_without_a_terminal_does_not_recommend_against_the_question (sem tty, nao conta para o criterio)"
+    layer: "comando real `cepa-until decide fila/<run> --repo` em pty (dec.on_tty, mesmo padrao de tests/test_cepa_until_decide.py:223), fila com item blocked cuja pergunta diz 'Recomendo nao' e <run>.review.md com bloco cepa-decisoes 'recomendo: sim'; afirma card mostrado, sem 'Recommend yes', '[n] no (recommended)' presente, '[y] yes (recommended)' ausente; controle em que pergunta e analise concordam mostra a linha e marca y"
+    evidence: verified
+    run: "tests/run-all.sh --quick test_cepa_decide_questions_well_written -> 'tudo verde', arquivo ok (17s)"
+    status: complete
+    gap: ""
+  - id: AC3
+    text: "Os prompts do leitor que escrevem as perguntas exigem o nome proprio do sistema, quem provê o que falta, onde gravar configuracao local e nenhuma escolha pressuposta."
+    altitude: domain
+    surface: "texto dos tres prompts enviados ao leitor (READER_PROMPT, ROUTE_READER_PROMPT, UNCLEAR_READER_PROMPT em common/bin/cepa-run)"
+    test: "test_d3_reader_prompts_tell_it_to_name_the_thing"
+    layer: "unidade: afirma por substring nos tres prompts"
+    evidence: verified
+    run: "mesmo comando -> 'tudo verde'"
+    status: complete
+    gap: ""
+    limit: "Declarado: o teste prova que a instrucao esta no prompt, nao que o modelo a obedece. O 'Teste que falta' dos episodios fb-20261217 ('a pergunta reescrita de uma pre-condicao sobre acesso nomeia o sistema e quem provê') nao e demonstravel sem modelo; fica coberto so no nivel da instrucao. Decisao de aceitar isso e do dono."
+  - id: AC4
+    text: "Dois itens bloqueados pelo mesmo motivo aparecem como uma pergunta so no painel (Esboco (2); BACKLOG tipo 2: CS-3/4/5 repetindo CS-2)."
+    altitude: cli
+    surface: "painel de `cepa run decide <fila>` com dois itens bloqueados pela mesma causa, redacao diferente"
+    test: "test_closing_question_cli_listing_shows_one_entry (subprocesso); test_closing_question_groups_items_worded_differently, test_closing_question_does_not_cross_queues_or_route_kinds, test_closing_question_needs_the_text_to_end_with_the_question, test_closing_question_card_warns_and_menu_is_the_group_menu (funcao)"
+    layer: "subprocesso do comando real (`cepa-until decide fila --repo`, sem tty) sobre fila real com os dois textos reais do episodio (fb-20261205-2/-3: 'ainda nao chegou' x 'nao chegou', 'tres' x 'quatro itens'); afirma '2 items, same question (a1, a2)', 'worded differently' e que nao ha entradas '- a1 (' soltas. Esse teste falha sem a regra (a listagem traria duas entradas). Cartao agrupado (aviso + menu de grupo) testado por funcao."
+    evidence: verified
+    run: "mesmo comando -> 'tudo verde'"
+    status: complete
+    gap: ""
+    limit: "Declarado e confirmado no codigo (closing_question_of): so agrupa itens com a MESMA pergunta de fechamento, na mesma fila, mesmo route_kind e mesmo flag de entregue. Itens com a mesma causa e perguntas de fechamento diferentes (CS-3 do episodio: 'ja esta no repositorio principal?') continuam perguntados separadamente; nada mecanico os liga. O criterio literal ('mesmo motivo') fica atendido so para o caso de mesma pergunta de fechamento; aceitar esse recorte e decisao do dono. Texto que termina com algo depois da pergunta (id, nota) nao agrupa, por desenho."
+gaps: []
+notes:
+  - "Rodada 3: lacuna unica de AC2 fechada pelos dois testes de pty de 68f1b2d0 (somente testes; producao de cepa-run inalterada neste commit). AC1, AC3, AC4 conferidos em `git diff 5d713b63 HEAD`: closing_question_of e agrupamento (c), aviso 'worded differently', pergunta construida da pre-condicao, regra de nomes nos tres prompts, todos presentes e cobertos; tudo verde na mesma execucao."
+  - "Testes extras de 68f1b2d0 (fechamento sem diferenca de caixa, entregues, texto de pre-condicao vazio) lidos: afirmam comportamento, nao o defeito."
+  - "Limites declarados de AC3 e AC4 mantidos: ambos dependem da decisao do dono de aceitar o recorte."
+  - "BACKLOG.md marca resolvido em 793e7eeb; isso e rotulo, nao evidencia."

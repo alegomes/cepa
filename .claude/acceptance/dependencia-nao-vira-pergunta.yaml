@@ -1,0 +1,79 @@
+key: dependencia-nao-vira-pergunta
+status: complete
+diff_range: 4b01b474..5efb452b
+scope:
+  declared_out: "Parte 3 do esboço do BACKLOG (decisão em aberto do dono vira pergunta antes de o item voltar à fila) NÃO foi construída por decisão do orquestrador; será registrada como ponto em aberto no item. Julgada como declarada-fora: não entra nos critérios abaixo e não é verificada aqui."
+run_command: "tests/run-all.sh --quick test_cepa_finish_wait_for test_cepa_answer_owner_answers test_cepa_queue_resolve_conflict test_cepa_plan_reason_aliases test_common_drain_plan test_cepa_run_block test_cepa_plan_ready"
+run_result: "HEAD 5efb452b, refeito nesta auditoria: arquivos rodados: 33 de 33, tudo verde; ok por arquivo: finish_wait_for (11s), answer_owner_answers (4s), queue_resolve_conflict (13s), plan_reason_aliases (3s), common_drain_plan (29s), run_block (53s), plan_ready; cada arquivo imprime ok por check, N > 0"
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: "cepa-queue finish <q> <id> --status pending|blocked --wait-for X --evidence ... (subprocesso em repo git temporário)"
+    test: "tests/test_cepa_finish_wait_for.py test_wait_for_records_blocked_by_and_is_not_a_question (pending e blocked, sem --blocker; sem owner_question/owner_summary/claimed_by; blocked_by == [b1]) + test_keeps_existing_blocked_by_and_dedupes (existente mantido, novo anexado, sem duplicata)"
+    layer: subprocesso sobre o cepa-queue real
+    evidence: verified
+    run: "tests/run-all.sh --quick ... -> 'ok tests/test_cepa_finish_wait_for.py (11s)' no HEAD 5efb452b; 'tudo verde'"
+    status: complete
+  - id: AC2
+    altitude: cli
+    surface: "cepa-run decide <q> e cepa-queue waiting"
+    test: "tests/test_cepa_finish_wait_for.py test_waiting_item_is_not_in_decide_and_batch_waits_for_the_other ('decide has nothing to ask about it', 'waiting (the owner's list) does not show it'); CEPA_UNTIL do teste = common/bin/cepa-run"
+    layer: subprocesso sobre cepa-run e cepa-queue reais
+    evidence: verified
+    run: "tests/run-all.sh --quick ... -> 'ok tests/test_cepa_finish_wait_for.py (11s)' no HEAD 5efb452b"
+    status: complete
+  - id: AC3
+    altitude: cli
+    surface: "cepa-queue finish --wait-for, caminhos de recusa (exit 2, arquivo da fila byte a byte igual)"
+    test: "tests/test_cepa_finish_wait_for.py test_refusals_write_nothing (com done, --question, --human-pending, id desconhecido, o próprio item, alvo done, alvo dropped, ciclo; compara bytes antes/depois)"
+    layer: subprocesso sobre o cepa-queue real
+    evidence: verified
+    run: "tests/run-all.sh --quick ... -> 'ok tests/test_cepa_finish_wait_for.py (11s)' no HEAD 5efb452b"
+    status: complete
+  - id: AC4
+    altitude: cli
+    surface: "cepa-queue batch --json (reason / reason_pt / stop) e cepa-queue plan/ready"
+    test: "tests/test_cepa_finish_wait_for.py test_waiter_before_the_waited_item_is_deferred_and_the_batch_goes_on (waits-for-later + espera-item-posterior, lote segue com b,c, volta como primeiro após b done), test_dependents_of_the_deferred_waiter_cascade (depends-on-deferred), test_earlier_unresolved_dependency_outside_the_batch_still_stops (blocked com --block Y); ajustados test_common_drain_plan, test_cepa_plan_reason_aliases, test_cepa_run_block, test_cepa_plan_ready"
+    layer: subprocesso sobre o cepa-queue real; o lado leitor (cepa-run, alias e NO_OWNER_REASON) coberto por test_cepa_plan_reason_aliases"
+    evidence: verified
+    run: "tests/run-all.sh --quick ... -> finish_wait_for, common_drain_plan, plan_reason_aliases, run_block, plan_ready todos 'ok'; 'tudo verde'"
+    status: complete
+    note: "Caso misto (dependência anterior fora do lote E dependência posterior no mesmo item) vira waits-for-later em vez de blocked (nota do pair-review, cepa-queue ~1732-1738). Não está nos critérios e não há teste; registrado, não é gap do critério."
+  - id: AC5
+    altitude: cli
+    surface: "cepa-queue answer <q> <id> --answer ... [--keep] (em pty) e o campo owner_answers do item"
+    test: "tests/test_cepa_answer_owner_answers.py test_answer_keeps_the_question_date_and_text (data, pergunta original, resposta, if_yes/if_no, outcome, owner_question removida, prefixo 'Resposta do dono em AAAA-MM-DD: ...' intacto) + test_second_answer_appends_and_keep_is_marked (kept: true, segunda entrada anexada, pergunta original preservada)"
+    layer: subprocesso sobre o cepa-queue real em pty
+    evidence: verified
+    run: "tests/run-all.sh --quick ... -> 'ok tests/test_cepa_answer_owner_answers.py (4s)' no HEAD 5efb452b"
+    status: complete
+  - id: AC6
+    altitude: cli
+    surface: "(a) cepa-queue show <q> <id>; (b) merge de fila unindo owner_answers dos dois lados (cepa-queue resolve-conflict sobre merge parado)"
+    test: "(a) tests/test_cepa_answer_owner_answers.py test_show_prints_the_answers + test_show_prints_the_question_and_the_kept_marker (pergunta e marca 'manteve o item como estava'). (b) tests/test_cepa_queue_resolve_conflict.py test_the_subcommand_unites_the_owner_answers_of_both_sides: stopped_merge cria repo git real com base/ours/theirs divergentes (comum + 1 entrada de cada lado), git merge parado, roda 'resolve-conflict' em subprocesso, afirma exit 0 e que o resultado tem as 3 entradas (sim, não, sim: segue), a comum uma só vez (len == 3)"
+    layer: subprocesso sobre o cepa-queue real, merge git real (altitude do critério)
+    evidence: verified
+    run: "tests/run-all.sh --quick ... -> tudo verde; saída do arquivo direto mostra 'ok owner_answers: sai 0' e 'ok owner_answers: as entradas dos dois lados, a comum uma vez'"
+    status: complete
+    note: "O teste antigo de constante (test_a_merge_unites_the_answers_of_both_sides) segue existindo, agora redundante."
+  - id: AC7
+    altitude: domain
+    surface: "texto: common/commands/queue-run.md, docs/cepa-cli.md, docs/cepa-until.md, common/commands/run-review.md"
+    test: "inspeção do diff 4b01b474..5efb452b (sem teste dedicado ao texto)"
+    layer: leitura do diff; texto confere com o comportamento verificado em AC1 a AC5"
+    evidence: verified
+    run: "git diff 4b01b474..5efb452b -- common/commands docs: queue-run.md ensina '--wait-for', 'is not a question' e a nova razão waits-for-later (tabela de cinco razões, alias espera-item-posterior na janela de transição); cepa-cli.md descreve finish --wait-for, waits-for-later e owner_answers; cepa-until.md lista espera-item-posterior; run-review.md lista waits-for-later entre as razões que não são pergunta do dono"
+    status: complete
+extras:
+  docs_not_test_guarded:
+    note: "Sem teste que quebre se o texto de AC7 regredir; verificação só por leitura. Não é gap do critério."
+  part_3_out_of_scope:
+    note: "Parte 3 do esboço do BACKLOG declarada fora desta passada pelo orquestrador; não construída, a registrar como ponto em aberto no item."
+  robustness_after_e0ee9c23:
+    note: "Commits 2b4c9083 (testes) e 5efb452b (correção em common/bin/cepa-queue) relidos em git diff e0ee9c23..HEAD. Os caminhos de AC1, AC3, AC5 e AC6 foram tocados e seus testes seguem verdes no HEAD. Três comportamentos de robustez, todos na altitude cli (subprocesso sobre o cepa-queue real), cada um com o teste que o mostra, verificados na mesma corrida."
+    behaviours:
+      - "owner_answers que não é lista não derruba status/show/answer (helper owner_answers_of): tests/test_cepa_answer_owner_answers.py test_owner_answers_not_a_list_does_not_crash_status_show_or_answer (sai 0 sem traceback, item mostrado, answer grava uma entrada)"
+      - "finish --wait-for sobre blocked_by que não é lista é recusa limpa (exit 2, sem traceback, fila byte a byte igual; null segue aceito): tests/test_cepa_finish_wait_for.py test_wait_for_on_a_non_list_blocked_by_is_a_clean_refusal"
+      - "--wait-for repetível (--wait-for b1 --wait-for c1 equivale a b1,c1): tests/test_cepa_finish_wait_for.py test_wait_for_given_twice_waits_for_both"
+    evidence: verified
+    run: "tests/run-all.sh --quick ... -> 'ok tests/test_cepa_finish_wait_for.py (11s)', 'ok tests/test_cepa_answer_owner_answers.py (4s)', 'tudo verde'"

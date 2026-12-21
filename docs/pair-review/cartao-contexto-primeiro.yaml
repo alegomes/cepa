@@ -1,0 +1,27 @@
+id: cartao-contexto-primeiro
+verdict: OK
+reviewed_commit: 0bf1d5ac..f6f48333
+notes: |
+  Veredito OK. Rodei tests/run-all.sh --quick test_cepa_decide_card_context_first
+  -> 25 de 25 arquivos, tudo verde (o novo teste roda, 1s). Nao rodei
+  test_cepa_until_decide (6 min, a suite e do supervisor); li o assert alterado.
+
+  (1) Faz o pedido: em cepa-run (decide, ~6587-6596) screen.label("Context")
+  agora vem logo apos screen.item (id/titulo) e antes de "Stopped because";
+  os demais rotulos mantem a ordem relativa; sem contexto, nao imprime rotulo
+  (guarda `if context`). Comentario atualizado com o feedback fb-20261126-3.
+  (2) Sem bug obvio: so moveu um bloco de 2 linhas, mesma variavel `context`
+  ja calculada antes de screen.item.
+  (3) Nenhum check enfraquecido: em test_cepa_until_decide.py o assert de
+  ordem so reordenou Context para o inicio, nas duas listas (ordenada e a de
+  presenca), entao ainda exige todos os rotulos. O novo teste cobre plain e
+  Panel (Context < Stopped because < Left for you < pergunta) e o caso sem
+  contexto (sem label, Stopped because e o primeiro). Pontos do pair-dev:
+  import de load_module de test_cepa_until_decide e aceitavel (so reuso do
+  helper; acopla ao arquivo lento apenas no import); achar a pergunta por
+  "? Do I" no Panel e frageis so se o texto de fixture mudar, mas o proprio
+  teste fixa o texto.
+  (4) Outros lugares: grep achou so uma ocorrencia de label "Context"
+  (cepa-run:6596); ask_group (cartao de grupo) nao imprime Context; nenhum
+  doc/skill fixa a ordem antiga. Escopo apertado: 3 arquivos, sem
+  refator extra.

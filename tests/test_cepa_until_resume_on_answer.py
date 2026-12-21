@@ -30,6 +30,7 @@ Run with `python3 tests/test_cepa_until_resume_on_answer.py`.
 """
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -66,6 +67,20 @@ BLOCKS_THEN_CLOSES = (
 QUESTION = "Fecho o card como medir depois do go-live?"
 
 
+def times_asked(out):
+    """How many times the owner was ASKED the question. The closing of the panel
+    repeats it once on its `asked:` line, beside the answer given
+    (decide-fecha-com-respostas); that line is a record, not a second question."""
+    return out.count(QUESTION) - times_recorded(out)
+
+
+def times_recorded(out):
+    """How many times the closing shows the question on its `asked:` line. The
+    label is dimmed on a terminal, so the colour codes come out first."""
+    plain = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", out)
+    return plain.count("asked: " + QUESTION)
+
+
 def items_of(root):
     return {it["id"]: it for it in
             yaml.safe_load(plan_of(root).read_text())["items"]}
@@ -98,8 +113,10 @@ def test_yes_in_the_panel_resumes_the_same_run():
               len(resumed) == 1 and resumed[0].get("proximo") == "a1", resumed)
         starts = [e.get("id") for e in events if e.get("evento") == "item_start"]
         check("a1 roda de novo depois de a2", starts[-1:] == ["a1"], starts)
-        check("a pergunta aparece uma vez só (o fim não repete)",
-              out.count(QUESTION) == 1, out.count(QUESTION))
+        check("a pergunta é feita uma vez só (o fim não repete)",
+              times_asked(out) == 1, (times_asked(out), out.count(QUESTION)))
+        check("o fecho repete a pergunta uma vez, ao lado da resposta",
+              times_recorded(out) == 1, times_recorded(out))
         end = [e for e in events if e.get("evento") == "run_end"][0]
         check("o run termina pela fila vazia, sem nada adiado",
               end.get("motivo") in ("end-of-queue", "fim-da-fila"), end)
@@ -115,8 +132,10 @@ def test_no_does_not_resume_and_is_not_asked_again():
         check("sem retomada", "retomada_pelo_dono" not in kinds, kinds)
         check("a1 continua travado", items_of(root)["a1"]["status"] == "blocked",
               items_of(root)["a1"])
-        check("a pergunta aparece uma vez só", out.count(QUESTION) == 1,
-              out.count(QUESTION))
+        check("a pergunta é feita uma vez só", times_asked(out) == 1,
+              (times_asked(out), out.count(QUESTION)))
+        check("o fecho repete a pergunta uma vez, ao lado da resposta",
+              times_recorded(out) == 1, times_recorded(out))
 
 
 def test_switch_off_keeps_the_old_end():

@@ -280,7 +280,9 @@ def test_block_report_deferred_item_holds_is_the_deferral_detail():
 
 def test_block_report_item_after_the_stuck_one_says_it_comes_after():
     with tempfile.TemporaryDirectory() as tmp:
-        root, path = _repo(tmp, [("a1", "A"), ("a2", "A"), ("b1", "B")])
+        # b1 sits EARLIER and outside the cut: that still stops. (A dependency
+        # that sits LATER only defers the item, see test_cepa_finish_wait_for.)
+        root, path = _repo(tmp, [("b1", "B"), ("a1", "A"), ("a2", "A")])
         _edit_plan(root, path, lambda it: it["a1"].update(blocked_by=["b1"]))
         rep, opn = _report(root)
         check("a1 depende de b1", "depends on b1" in str((opn.get("a1") or {})

@@ -1,0 +1,52 @@
+schema_version: 2
+card: decide-ve-tudo-que-espera
+verdict: proven
+reviewed_at: 2026-12-20T13:00:00-03:00
+base_commit: 0d53adb1
+head_commit: 83c680e0b980b0672c6cd6ed0e511478458ec95c
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (owner_deferred: query_queue max_items=10 ** 6, single-queue branch and all/<run> branch)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # tests run the real cepa-run / cepa-until and cepa-queue as subprocesses (or the real functions) against a temp git repo
+    - class: "common/bin/cepa-queue (waiting_of_queue `responder` field; cmd_waiting `para responder:` line with its `if total` guard, `if q[\"itens\"]` filter and ' · ' join)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "GREEN at 83c680e0 in throwaway worktree /tmp/proof-dvt-c (git worktree add --detach, removed at the end): cepa-isolate -- tests/run-all.sh test_cepa_decide_sees_all_waiting test_cepa_plan_waiting -> 'arquivos rodados: 6 de 6 ... tudo verde'"
+        - "Each perturbation: one sed on one line, confirmed with git diff -U0, ONE foreground run of the same command, restored with git checkout -- common/bin; one at a time."
+        - "G cepa-queue:2778 join separator ' · ' -> '; ' -> RED 'two queues with open items: both commands, joined by ` · ` exactly' -> KILLED"
+        - "H cepa-queue:2778 join separator ' · ' -> '' -> RED, same assertion -> KILLED"
+        - "I (new) cepa-queue:2779 drop suffix ' (a resposta é gravada por cepa queue answer)' -> RED 'waiting names `cepa queue answer`' -> KILLED"
+        - "J (new) cepa-queue:2683 `responder` field text 'cepa run decide {queue}' -> 'cepa run plan {queue}' -> RED 4 assertions (both-commands line, answer line names fila, decide fila, --json carries the command) -> KILLED"
+        - "A cepa-run:6720 drop max_items=10 ** 6 in all/<run> branch -> RED 'an all/<run> run names the questions queue/id, past the two pending items' -> KILLED (re-run: the headline fix, cheap)"
+        - "B (new this round) cepa-run:6729 drop max_items=10 ** 6 in single-queue branch (sed also hit unchanged line 8159, same call shape) -> RED 'the closing sees both items that wait for the owner', 'decide <fila> lists the route and the blocked item' -> KILLED"
+        - "E, F (cepa-queue `if total:` and `if q[\"itens\"]` filter) not re-run: 83c680e0 vs 7540b321 changes only tests/test_cepa_decide_sees_all_waiting.py (+17 lines, additions only; git diff 7540b321 HEAD --stat), no production line moved, so the assertions that killed them in round 2 are untouched"
+        - "Tally this round: 6 perturbations (G, H, I, J, A, B) = 6 killed, 0 survivors; E and F carried from round 2"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; derived from perturbation: every changed behavior hunk (both max_items branches, responder field, if total guard, itens filter, join, suffix) was broken and turned a test red (see l3 results)"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes how the owner's pending questions are read and listed (a cap on a batch read, a text line in `waiting`); no new parsing of outside input and no api-rest module"
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "round 1, in /tmp/proof-dvt-a: git checkout 0d53adb1 -- common/bin, cepa-isolate -- tests/run-all.sh --quick test_cepa_decide_sees_all_waiting -> 5 FAIL; restored -> 'tudo verde'. Not re-run: production code is unchanged since f65e8259 and the original regression tests (69f8475c) are unchanged; later commits only add tests"
+routing_reason: "Every changed line is now load-bearing: G and H on the ' · ' join of the `para responder:` line go RED on the new two-queue test, plus the suffix, the responder field text and both query_queue cap removals. No survivors."

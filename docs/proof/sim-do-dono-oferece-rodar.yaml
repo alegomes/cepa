@@ -1,0 +1,57 @@
+schema_version: 2
+card: sim-do-dono-oferece-rodar
+verdict: proven
+reviewed_at: 2026-12-20T19:40:00-03:00
+base_commit: 6c15ba4c
+head_commit: ef5fe5509ba0867728d7120eb028698ddc18a2c9
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (Panel.close_panel runnable=(), Panel._runnable, RUNNABLE_HEADER, BACK_TO_PENDING, runnable_after; call sites decide() closing and ask_at_launch_all)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_decide_names_unblocked_item.py runs the real `cepa run decide` / `decide --all` in a pty on a real git repo. The one fake is a copy of bin/ whose cepa-queue fails on `ready` (the failure path itself); the changed code is the real cepa-run.
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "ROUND 1 (89f84658, /tmp/proof-sdor): 25 effective perturbations; 9 killed (single-queue header, command, held item, nao, decide() call site, BACK_TO_PENDING) and 6 groups survived: the --all call site (8551), several/label/per-queue loop (5550-5555), `<queue>/<id>` parsing and queue name (5815, 5824), the no-terminal branch (5520), the title (5826), the `ready` failure path (5820). UNPROVEN, sent back; the dev added four cases (ef5fe550)."
+        - "ROUND 2 at ef5fe550, throwaway worktree /tmp/proof-sdor2 (git worktree add --detach HEAD, removed at the end). Diff claim verified: `git diff 89f84658 HEAD --stat` = 1 file, tests/test_cepa_decide_names_unblocked_item.py, 121 insertions; `git diff 89f84658 HEAD --stat -- common` printed nothing. common/ did not move, so the round 1 kills stand and were not redone."
+        - "GREEN unperturbed: cd /tmp/proof-sdor2 && cepa-isolate -- tests/run-all.sh test_cepa_decide_names_unblocked -> 'arquivos rodados: 1 de 1 ... tudo verde' (8 s)."
+        - "Each survivor redone independently: one text edit of common/bin/cepa-run (replace count asserted = 1), ONE foreground runner run, restored before the next (drivers /tmp/sdor2-driver/driver.py and driver2.py, run under cepa-isolate). A result counted only with 'arquivos rodados: 1 de 1'."
+        - "KILLED 1 (8551) `runnable_after(repo, applied, ALL_QUEUE)` -> `()`: FAIL 'the offer exists', 'each item and each command appears exactly once', 'order: queue 1 items...' (test_all_names_each_item_under_its_own_queue_with_its_own_command)."
+        - "KILLED 2a (5550) `several ... > 1` -> `> 0`: FAIL 'a single queue labels the item by its id alone, with the title beside it'."
+        - "KILLED 2b `> 1` -> `> 5`: FAIL 'each item and each command appears exactly once', 'order...', 'the label carries the queue, not the bare id'."
+        - "KILLED 2c (5555) label `fila/id` -> `id`: same three FAIL as 2b."
+        - "KILLED 3a (5552) loop limited to the first queue: FAIL 'each item and each command appears exactly once', 'order: ...' (second queue's command missing)."
+        - "KILLED 3b (5554) `if name == q` -> `if True`: FAIL 'each item and each command...', 'order...' (items under the wrong queue)."
+        - "KILLED 4a (5815) `head.split('/', 1) if '/' in head` -> `if False`: FAIL 'the offer exists' + the two above (no offer at all)."
+        - "KILLED 4b (5824) queue name from the ready path replaced by the `queue` field: FAIL 'the offer names the folder, not the stale field' (test_the_queue_is_named_by_its_folder_even_when_the_file_says_another_name)."
+        - "KILLED 5 (5520) no-terminal closing `self._runnable(runnable)` -> `pass` (replacement confirmed to sit inside close_panel, before _runnable): FAIL 'plain mode: the item and the command are offered'. The pty with CEPA_RUN_COLOR=never and TERM=dumb does reach line 5520: the same run's check 'plain mode: closing is the plain one' (text 'Answered now: 1', the string only the plain branch prints) passed, so the plain branch ran."
+        - "KILLED 6 (5826) title `r.get('title') or ''` -> `''`: FAIL 'each item and each command appears exactly once' (the 'fila1/df10 · lote um' lines), 'a single queue labels the item by its id alone, with the title beside it'."
+        - "KILLED 7 (5820) `if error: return []` -> `if False`: FAIL 'the sim still lands and decide exits 0', 'the closing still closes', 'no traceback' (test_a_failing_ready_query_gives_no_offer_and_no_traceback; the failing cepa-queue is a copy of bin/ that exits 3 on `ready`)."
+        - "SURVIVED, judged equivalent (4c, 5824) `or str(q.get('queue'))` -> `or 'zz'`: the fallback fires only when the `path` that `cepa-queue ready` reports has an empty parent folder name; `ready` always sets `path` (common/bin/cepa-queue sets it in every per-queue report), so the branch is unreachable from the CLI. Not a gap a test could close without faking cepa-queue; non-blocking."
+        - "Round 1 cosmetic/equivalent items kept as judged then, not redone (I do not disagree with myself): 5816 ident.strip(), 5817 `if not back` (only skips one extra `ready` call, same output), 5827 dict.fromkeys(back), 5551 colour."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; derived from perturbation: every changed behavior hunk (5520, 5542, 5548-5557, 5800-5827, 6679, 8551) was broken and turned tests/test_cepa_decide_names_unblocked_item.py red (round 1 and round 2 lists above); the only unbroken-green line is the unreachable fallback 4c, judged equivalent."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "cd /tmp/proof-sdor2 && cepa-isolate -- python3 /tmp/sdor2-driver/l4.py (real `cepa run decide` on a pty, fresh git repo per case, helpers of the test file). Item titles: ANSI colour escape, rich markup '[red]lote[/red] [bold' (printed literally, not interpreted), emoji and accents, a newline inside the title (folded to one line), a 600-character title, '100% \\ {x} %s': all rc 0, no Traceback, offer printed with the command, item pending. Answers that are neither sim nor nao ('z', '?', then n; 'z' then q): rc 0, no Traceback, no offer, item stays blocked, 'for later 1'. Sim on an item whose queue has another already-pending runnable item: only the answered item is offered. `decide --all` with the same id in two queues: each is labelled with its own queue and gets its own `cepa run <fila> --for 2h`. One 'ODD' of my driver was my oracle's mistake, not a defect: I expected the second queue's card to take my 'n', but both cards carry the same question text, so decide --all groups them and one 'y' answered both (closing 'answered now 2'); l4d.py confirmed. Observation, not a finding: with an ANSI escape in a title my output filter strips it, so I did not verify whether the raw escape reaches the terminal; titles are written by the project's own agents."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Kept from round 1 (the test file only gained cases since, so base stays red): cd /tmp/proof-sdor && git checkout 6c15ba4c -- common/bin/cepa-run && cepa-isolate -- tests/run-all.sh test_cepa_decide_names_unblocked -> 'arquivos rodados: 1 de 1; com falha: 1', FAIL 'the closing names the item that became runnable' and FAIL 'the closing shows the command that runs it'; restored with git checkout HEAD -- common/bin/cepa-run, then tudo verde at HEAD. Round 2 GREEN at ef5fe550: 'arquivos rodados: 1 de 1 ... tudo verde'."
+routing_reason: "O defeito está provado e agora o teste segura as duas chamadas alteradas. Contra o código de base 6c15ba4c o teste fica vermelho; no HEAD ef5fe550 fica verde. Nenhuma linha de common/ mudou desde a rodada 1 (só o teste ganhou quatro casos), então as quebras antigas continuam valendo, e os sobreviventes da rodada 1 foram refeitos um a um: a oferta do modo --all (linha 8551), o rótulo fila/id, o comando por fila, a leitura de fila/id, o nome da fila pela pasta, o fechamento sem terminal colorido, o título e a falha do cepa-queue ready agora deixam o teste vermelho. Resta uma única linha que ainda passa quebrada (o plano B do nome da fila, 5824), e ela não é alcançável porque o cepa-queue ready sempre informa o caminho. Em entrada hostil (títulos com cor, colchetes, emoji, quebra de linha, 600 caracteres; resposta que não é sim nem não; item com irmão já pronto; mesmo id em duas filas) nada quebra e a oferta só nomeia o que o sim liberou. A suíte completa não foi rodada, por instrução; o supervisor roda."

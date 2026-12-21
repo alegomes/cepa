@@ -144,7 +144,7 @@ Subcommands:
 
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
                    [--human-pending ROTA] [--decision TEXTO [--decision-commit SHA]]
-                   [--open-point TEXTO] [--resolve-open-point N]
+                   [--open-point TEXTO] [--resolve-open-point N] [--wait-for ID[,ID]]
       Records the outcome. `--evidence` is mandatory: `done` without what
       happened is just a word, and this repo's queue keeps the evidence of each
       closed item. `--human-pending` OPENS a route only the human closes;
@@ -152,6 +152,10 @@ Subcommands:
       knows whether it passed. The one exception: `--supervisor` taking a `done`
       item back to `pending`/`blocked` closes its route (the delivery it referred
       to was undone) and keeps the route text in the evidence.
+      `--wait-for ID[,ID]` (with `pending` or `blocked`) records that the item
+      waits for other items of the queue: it ends `pending` with the IDs in
+      `blocked_by`, no owner question, and runs by itself after they close `done`.
+      A dependency is not a question for the owner (fb-20261209-3).
       `--decision` records a behavior choice the agent ALREADY committed on the
       branch (item key `decisions`: text + commit, default HEAD, refused when the
       commit is not on the branch). It opens no route: the run summary lists it
@@ -1542,10 +1546,11 @@ def cmd_from_triage(path, as_json=True):
 # ── the batch: what /common:queue-run can execute NOW ───────────────────────
 
 # What STOPS the batch. `human_pending`, `in_progress` and `blocked-before`
-# left here: all three DEFER the item and let the following ones run.
+# left here: all three DEFER the item and let the following ones run, and so
+# does `waits-for-later` (the dependency sits later in the queue order).
 STOPS = ("end-of-queue", "cap", "blocked")
 DEFERRALS = ("human_pending", "reserved", "depends-on-deferred",
-              "blocked-before")
+              "blocked-before", "waits-for-later")
 
 # Transition window (same method as f26a765/84fde4d): the English value is what
 # is emitted; the old Portuguese spelling is accepted by readers and still
@@ -1557,6 +1562,7 @@ REASON_ALIASES = {
     "reservado": "reserved",
     "depende-de-adiado": "depends-on-deferred",
     "bloqueado-antes": "blocked-before",
+    "espera-item-posterior": "waits-for-later",
 }
 REASON_PT = {new: old for old, new in REASON_ALIASES.items()}
 
@@ -1597,9 +1603,10 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
 
     `stop["reason"]` and each `deferred[]["reason"]` carry the ENGLISH value
     (end-of-queue, cap, blocked / reserved, depends-on-deferred, blocked-before,
-    human_pending). During the transition window both also carry `reason_pt`,
-    the old Portuguese spelling (fim-da-fila, teto, bloqueado, reservado,
-    depende-de-adiado, bloqueado-antes), for readers not yet updated.
+    waits-for-later, human_pending). During the transition window both also
+    carry `reason_pt`, the Portuguese spelling (fim-da-fila, teto, bloqueado,
+    reservado, depende-de-adiado, bloqueado-antes, espera-item-posterior), for
+    readers not yet updated.
 
     The order is the document's data, so this function never reorders and never
     promotes an item ahead of another. What it does, since 2026-08-28, is
@@ -1630,11 +1637,18 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
       - item that depends (`blocked_by`) on an item DEFERRED in this pass — the
         cascade. Without it, deferring B would make C stop the batch because
         of the dependency, and the deferral would have served no purpose.
+      - item whose unresolved dependency sits LATER in the queue order than the
+        item itself (`waits-for-later`), e.g. what `finish --wait-for` records.
+        Stopping there would cost the whole window: the waited item, which
+        comes after, would never run. The item is deferred and comes back by
+        itself in the next batch, once the dependency closes `done`. Being
+        deferred, it also cascades (`depends-on-deferred`) to its dependents.
 
     What still STOPS:
 
-      - `blocked` by an item that is neither done nor in the batch — copied
-        from `/board-flow:drain`: stuck work is not pushed.
+      - `blocked` by an item that is neither done nor in the batch, when that
+        item sits EARLIER in the queue (left out by `--block`, over the cap...)
+        — copied from `/board-flow:drain`: stuck work is not pushed.
       - `cap` — the `--max`. Each item here is a whole build with an
         acceptance and proof gate.
 
@@ -1656,11 +1670,14 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     deferred_ids = set()
     blocks = block_ids(block)
 
-    def defer(ident, it, reason, detail):
+    def defer(ident, it, reason, detail, held_by=()):
         deferred_ids.add(ident)
         deferred.append({"id": ident, "title": it.get("title"),
                         "reason": reason, "reason_pt": reason_pt(reason),
                         "detail": detail,
+                        # The items that hold this one (decide-fecha-com-respostas):
+                        # the closing of `cepa run decide` names them.
+                        "held_by": [str(b) for b in held_by],
                         "question": it.get("owner_question"),
                         "owner_summary": it.get("owner_summary"),
                         "human_pending": it.get("human_pending"),
@@ -1670,7 +1687,9 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
     batch, stop = [], {"reason": "end-of-queue", "reason_pt": "fim-da-fila",
                         "item": None, "detail":
                         "the queue is finished: no pending item is left"}
-    for it in items:
+    order_of = {str(it.get("id")): n for n, it in enumerate(items)
+                if isinstance(it, dict)}
+    for pos, it in enumerate(items):
         if not isinstance(it, dict):
             continue
         ident, st = str(it.get("id")), status_of(it)
@@ -1708,11 +1727,19 @@ def build_batch(items, max_items, reservation_state=reservation_of, block=None):
             defer(ident, it, "depends-on-deferred",
                  f"{ident} depende de {', '.join(waiting)}, que ficou de fora "
                  "deste lote — executá-lo agora seria construir sobre o que não "
-                 "fechou")
+                 "fechou", held_by=waiting)
             continue
         pending_deps = [b for b in (it.get("blocked_by") or [])
                      if str(b) not in resolved
                      and str(b) not in {x["id"] for x in batch}]
+        later_deps = [str(b) for b in pending_deps if order_of.get(str(b), -1) > pos]
+        if later_deps:
+            defer(ident, it, "waits-for-later",
+                 f"{ident} espera por {', '.join(later_deps)}, que vem depois "
+                 "na fila: o lote segue sem ele e ele volta sozinho no próximo "
+                 f"lote, depois que {', '.join(later_deps)} fechar `done`",
+                 held_by=later_deps)
+            continue
         if pending_deps:
             stop = {"reason": "blocked", "reason_pt": "bloqueado",
                     "item": ident, "detail":
@@ -2103,6 +2130,13 @@ def sem_epic(it):
     return it.get("sem_epic") is True or NOT_PRIORITIZED_PHRASE in str(it.get("why") or "")
 
 
+def owner_answers_of(it):
+    """The item's recorded owner answers, oldest first: only the dict entries of
+    a list. Any other shape (a number, a string) counts as no answers."""
+    got = it.get("owner_answers")
+    return [a for a in got if isinstance(a, dict)] if isinstance(got, list) else []
+
+
 def open_points(it):
     """The texts of the item's discovered pending points still open, in the
     order they were recorded (owner, 2026-11-10, fb-20261110-1: C1-18 went back
@@ -2333,6 +2367,7 @@ def cmd_status(root, name, status_filter, as_json, item_id=None, via_show=False)
             "question": it.get("owner_question"),
             "evidence": it.get("evidence"),
             "anotacoes": annotations_of(it),
+            "owner_answers": owner_answers_of(it),
             "owner_summary": it.get("owner_summary"),
             "claimed_by": ({"session_id": owner.get("session_id"),
                             "branch": owner.get("branch"),
@@ -2648,7 +2683,8 @@ def waiting_of_queue(root, name, target=None):
     no = ({"total": len(answered_no), "ultima": max(answered_no),
            "comando": f"cepa run decide {queue}"} if answered_no else None)
     return {"queue": queue, "path": str(target), "itens": rows,
-            "respondidas_nao": no}, None
+            "respondidas_nao": no,
+            "responder": f"cepa run decide {queue}"}, None
 
 
 def waiting_runs_of(root):
@@ -2741,6 +2777,11 @@ def cmd_waiting(root, as_json):
             last = no["ultima"]
             print(f"  {no['total']} que você já respondeu \"não\" (última em "
                   f"{last[8:10]}/{last[5:7]}): para revisitar, {no['comando']}")
+    if total:
+        # fb-20261209-4: the list said what waits, not which command answers it.
+        print("\npara responder: " + " · ".join(q["responder"] for q in shown
+                                                 if q["itens"])
+              + " (a resposta é gravada por cepa queue answer)")
     if runs:
         print(f"\nruns que esperam você · {len(runs)}")
         for r in runs:
@@ -2925,6 +2966,12 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
          "escrita; vale o que a anotação corrige)",
          [f"{str(n.get('em') or '?')[:10]} · {n.get('autor') or '?'}: {n['texto']}"
           for n in l.get("anotacoes") or []]),
+        ("respostas do dono (mais antiga primeiro)",
+         [f"{a.get('date') or '?'}"
+          + (f" · pergunta: {a['question']}" if a.get("question") else "")
+          + f" · resposta: {a.get('answer')}"
+          + (" (manteve o item como estava)" if a.get("kept") else "")
+          for a in l.get("owner_answers") or []]),
         ("evidência" + (" (mais recente primeiro)" if len(ev) > 1 else ""), ev),
         ("resumo para o dono", [l["owner_summary"]] if l["owner_summary"] else []),
         ("reservado", [f"sessão {c['session_id'] or '?'} na branch "
@@ -4287,6 +4334,46 @@ def route_refusal(human_pending, route_kind, question, owner, status=None,
             "e chame de novo; nada foi gravado.")
 
 
+# A route that asks the owner for a proof waiver ("Aceitar ou recusar a dispensa
+# de <escopo>", "Aceito a dispensa de ...?") is only worth opening when a
+# proposal is on disk: `answer` converts proposals, so a "sim" with none converts
+# nothing and the next round pays to write it (fb-20261204-5).
+# Trade-off: "dispensa" is also a verb ("isso dispensa de rodar o teste"), so the
+# noun is only taken when a determiner or a verb of asking/accepting precedes it,
+# or when it is followed by "de/da/das prova(s)"; "dispensar (a) prova(s)" and the
+# English waive/waiver/waived/waives/waivers are caught too. A wording outside
+# these shapes slips through (false negative); a verb with "prova" right after it
+# ("isso dispensa de prova") is refused (false positive). Every token is pinned by
+# a case in tests/test_cepa_finish_waiver_needs_proposal.py.
+WAIVER_ROUTE_RE = re.compile(
+    r"\b(?:"
+    r"(?:as?|uma|da|na|pela|sua|d?(?:ess|est)a)\s+dispensas?"
+    r"|(?:aceit|recus|ped|conced)\w*\s+dispensas?"
+    r"|dispensas?\s+d[ea]s?\s+provas?"
+    r"|dispensar\s+(?:as?\s+)?provas?"
+    r"|waive[rd]?s?"
+    r")\b",
+    re.IGNORECASE)
+
+
+def waiver_proposal_refusal(root, repo, name, ident, human_pending, question):
+    """Why `finish` refuses a route or question asking for a proof waiver with
+    no proposal tied to the item (`status: proposta`, same queue and item), or
+    None. `--human-pending` is optional: `blocked --question` alone asks too."""
+    if not WAIVER_ROUTE_RE.search(f"{human_pending or ''} {question or ''}"):
+        return None
+    if item_proposals(root, repo, name, ident):
+        return None
+    return ("a rota ou a pergunta pede ao dono a dispensa de uma prova, mas não há proposta de "
+            f"dispensa gravada para o item {ident} da fila {name} (um arquivo de "
+            "dispensa com `status: proposta`, `fila` e `item` deste item): o "
+            "\"sim\" do dono não teria o que converter. Grave a proposta antes, "
+            "com `waivers.write(repo, motivo, escopo, justificativa, autor, "
+            "gatilho_de_revisao, queue=<fila>, item=<id>)` "
+            "(board-flow/bin/waivers.py; numa run autônoma ela grava a proposta), "
+            "e chame `finish` de novo; nada foi gravado.")
+
+
 # ── finish: who may close the item, and on what commit (DUR-2) ───────────────
 #
 # 2026-11-05, docs/estrategia-durabilidade.md O1 item 1. `finish` used to
@@ -4726,10 +4813,59 @@ def resolve_points(it, new_texts, resolve_numbers, evidence, today):
     return points, opened, closed, None
 
 
+def finish_wait_for_refusal(ident, status, wait_for, question, human_pending):
+    """`finish --wait-for`, first checks (no queue needed): (ids, refusal or None).
+
+    Waiting for another queue item is a dependency the run records in
+    `blocked_by`, not a question for the owner (fb-20261209-3: 9 of 14 questions
+    of one `decide` asked "do I return it to the queue after X is ready?")."""
+    if wait_for is None:
+        return [], None
+    ids = list(dict.fromkeys(x.strip() for x in str(wait_for).split(",")
+                             if x.strip()))
+    if not ids:
+        return [], "`--wait-for` sem id: diga o item da fila que este espera"
+    if status == "done":
+        return [], ("`--wait-for` não combina com `--status done`: um item "
+                    "entregue não espera por outro")
+    if question is not None or human_pending is not None:
+        return [], ("esperar por um item da fila é uma dependência que o run "
+                    "grava, não uma pergunta para o dono: tire `--question` e "
+                    "`--human-pending`. Se há também uma decisão que só o dono "
+                    "toma, ela vai em outro `finish`, sem `--wait-for`")
+    return ids, None
+
+
+def wait_for_gaps(ident, ids, it, plan, by_id):
+    """What stops this item from waiting for `ids` (ids, plan already read), or None."""
+    if it.get("blocked_by") is not None and not isinstance(it.get("blocked_by"), list):
+        return (f"o `blocked_by` de {ident} não é uma lista "
+                f"({type(it.get('blocked_by')).__name__}); conserte a fila antes")
+    for wid in ids:
+        if wid == str(ident):
+            return f"{ident} não pode esperar por ele mesmo"
+        other = by_id.get(wid)
+        if other is None:
+            return f"a fila não tem item '{wid}'"
+        if status_of(other) in ("done", "dropped"):
+            return (f"{wid} já está `{status_of(other)}`: não há o que esperar")
+    return None
+
+
 def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
                question=None, commit=False, owner=None, supervisor=False,
                decisions=None, decision_commit=None, route_kind=None, items=None,
-               points=None, resolve_points_n=None):
+               points=None, resolve_points_n=None, wait_for=None):
+    waited, why_not = finish_wait_for_refusal(ident, status, wait_for, question,
+                                              human_pending)
+    if why_not:
+        print(f"`--wait-for` recusado para {ident}: {why_not}; nada foi gravado.",
+              file=sys.stderr)
+        return 2
+    if waited:
+        # The item goes back behind the waited ones, not to the owner: no human
+        # section, no question. What the call carried for the owner is dropped.
+        status, owner, items, question = "pending", {}, None, None
     owner = {k: " ".join(str(v).split()) for k, v in (owner or {}).items()
              if v is not None and str(v).strip()}
     declared, item_errors = declared_items(items)
@@ -4743,6 +4879,11 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
         return 2
     refusal = route_refusal(human_pending, route_kind, question, owner, status,
                             declared)
+    if refusal:
+        print(f"`{status}` recusado para {ident}: {refusal}", file=sys.stderr)
+        return 2
+    refusal = waiver_proposal_refusal(root, repo, name, ident, human_pending,
+                                      question)
     if refusal:
         print(f"`{status}` recusado para {ident}: {refusal}", file=sys.stderr)
         return 2
@@ -4775,6 +4916,12 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
     if it is None:
         print(f"a fila {name} não tem item '{ident}'", file=sys.stderr)
         return 2
+    if waited:
+        why_not = wait_for_gaps(ident, waited, it, plan, by_id)
+        if why_not:
+            print(f"`--wait-for` recusado para {ident}: {why_not}; nada foi "
+                  "gravado.", file=sys.stderr)
+            return 2
     if status == "done" and not supervisor:
         gap = missing_pair_review(
             repo, ident, (it.get("claimed_by") or {}).get("base_commit"))
@@ -4844,6 +4991,14 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
                     f"was undone. Route text: \"{closed_route}\"."
                     + (f" Its question was: \"{old_question}\"." if old_question else "")
                     + " If it still applies, the next attempt must open it again.")
+    if waited:
+        evidence = (f"{str(evidence).rstrip()} Espera por {', '.join(waited)}: o "
+                    "item voltou para `pending` atrás dele e roda sozinho depois "
+                    "que fechar `done`; nada foi perguntado ao dono.")
+        it["blocked_by"] = list(dict.fromkeys(
+            [str(b) for b in (it.get("blocked_by") or [])] + waited))
+        it.pop("owner_question", None)
+        it.pop("owner_summary", None)
     it["status"] = status
     it["evidence"] = evidence
     if new_points:
@@ -4876,8 +5031,27 @@ def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
             if d not in kept:
                 kept.append(d)
         it["decisions"] = kept
+    if waited:
+        # A wait may close a cycle (a waited item already waits on this one).
+        gaps = validate_plan(plan)
+        if gaps:
+            print(f"{ident} não pode esperar por {', '.join(waited)}: {len(gaps)} "
+                  "lacuna(s) no resultado; nada foi gravado.", file=sys.stderr)
+            for g in gaps:
+                print(f"  - {g}", file=sys.stderr)
+            return 2
     write_body(target, plan, plan.get("items") or [])
     print(f"{ident} → `{status}` em {target}")
+    if waited:
+        print(f"  espera {', '.join(waited)}: roda sozinho depois que "
+              f"{'ele fechar' if len(waited) == 1 else 'eles fecharem'} `done`, "
+              "sem perguntar ao dono")
+        order = [str(x.get("id")) for x in plan.get("items") or []]
+        later = [w for w in waited if order.index(w) > order.index(str(ident))]
+        if later:
+            print(f"  {', '.join(later)} vem depois de {ident} na fila: {ident} "
+                  "fica adiado e o lote segue, e ele volta no próximo lote "
+                  "depois que fechar `done`")
     for d in new_decisions:
         print(f"  decisão registrada, sem rota para o dono: {d['texto']} "
               f"(commit {d['commit'][:10]})")
@@ -5088,20 +5262,42 @@ def decide_waivers(proposals, answer, keep, today, author):
 def answer_creates(it, st, route, answer, keep, drop):
     """The declaration the owner's answer turns into a new queue item, or None.
 
-    CS-2 of docs/spec/resposta-do-decide-vira-trabalho.md: only the "sim" of an
-    open route on a `done` item. The "sim" of a `pending`/`blocked` item returns
-    the item itself to the queue, `--keep` leaves the route open (the question is
-    asked again) and `--drop` gives the leftover task up. The "não" reaches
-    `answer` as `--keep` from `cepa-run decide`, so creating its item here would
-    create it again at every re-ask; it stays out of this item."""
-    if keep or drop or route is None or st != "done":
+    CS-2 of docs/spec/_archive/resposta-do-decide-vira-trabalho.md: an answer
+    that leaves the item as it is (a "resposta sem retorno") creates the item
+    its route declared. The "sim" (`item_se_sim`) does it only on a `done` item
+    with the route closed: on `pending`/`blocked` the "sim" returns the item
+    itself to the queue, `--keep` leaves the route open and `--drop` gives the
+    leftover task up. The "não" (`item_se_nao`) never returns the item to the
+    queue when it is kept, so it creates with `--keep` on any status (the path
+    of `cepa run decide`) and, without `--keep`, on a `done` item. A kept "não"
+    is asked again, so the caller creates it once (`earlier_no_item`)."""
+    if drop or route is None:
         return None
-    if not re.match(r"^sim\b", answer, re.IGNORECASE):
+    if re.match(r"^sim\b", answer, re.IGNORECASE):
+        if keep or st != "done":
+            return None
+        key = "item_se_sim"
+    elif re.match(r"^n(ã|a)o\b", answer, re.IGNORECASE):
+        if not keep and st != "done":
+            return None
+        key = "item_se_nao"
+    else:
         return None
     summary = it.get("owner_summary")
-    decl = summary.get("item_se_sim") if isinstance(summary, dict) else None
+    decl = summary.get(key) if isinstance(summary, dict) else None
     if isinstance(decl, dict) and str(decl.get("titulo") or "").strip():
         return decl
+    return None
+
+
+def earlier_no_item(it, title):
+    """The id of the item an earlier "não" of this item already created for the
+    same declared title, or None. `answer` records it in the `owner_answers`
+    entry (`created`, `created_title`); a route reworded with another declared
+    title is another item."""
+    for a in owner_answers_of(it):
+        if a.get("created") and a.get("created_title") == title:
+            return str(a["created"])
     return None
 
 
@@ -5248,9 +5444,10 @@ def no_work_add_command(name, ident, route, by_id):
         "--why", f"pedido pela resposta do dono a {ident}")))
 
 
-def answer_item_id(ident, by_id):
-    """`<origin>-sim`, then `<origin>-sim-2`, ...: never an id the queue has."""
-    base = f"{ident}-sim"
+def answer_item_id(ident, by_id, kind="sim"):
+    """`<origin>-sim` (or `-nao`), then `<origin>-sim-2`, ...: never an id the
+    queue has."""
+    base = f"{ident}-{kind}"
     new, n = base, 2
     while new in by_id:
         new, n = f"{base}-{n}", n + 1
@@ -5498,9 +5695,17 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         if promises:
             parts.append(promises)
     created = None
+    already = None
     decl = answer_creates(it, st, route, answer, keep, drop)
+    is_no = bool(re.match(r"^n(ã|a)o\b", answer, re.IGNORECASE))
+    if decl is not None and is_no:
+        already = earlier_no_item(it, " ".join(str(decl["titulo"]).split()))
+        if already:
+            decl = None
+            parts.append(f"O item {already}, que este \"não\" criaria, já foi "
+                         "criado por um \"não\" anterior.")
     if decl is not None:
-        new_id = answer_item_id(str(ident), by_id)
+        new_id = answer_item_id(str(ident), by_id, "nao" if is_no else "sim")
         title = " ".join(str(decl["titulo"]).split())
         created = normalize({
             "id": new_id, "title": title,
@@ -5523,6 +5728,20 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
     if previous:
         parts.append(f"Evidência anterior: {previous}")
     it["evidence"] = " ".join(parts)
+    # The question and what each answer would do are popped just below; the item
+    # keeps them next to the answer (fb-20261209-3, point G). Additive: the
+    # evidence prefix above is what `last_owner_no` and `cepa-run` read.
+    summary = it.get("owner_summary") if isinstance(it.get("owner_summary"), dict) else {}
+    entry = {"date": today,
+             "question": " ".join(str(route_question).split()) if route_question else None,
+             "answer": answer,
+             "if_yes": summary.get("se_sim"), "if_no": summary.get("se_nao"),
+             "outcome": status_of(it), "kept": True if keep else None}
+    if created is not None and is_no:
+        # What makes a later, kept "não" find the item already made.
+        entry.update(created=created["id"], created_title=created["title"])
+    it["owner_answers"] = owner_answers_of(it) + [
+        {k: v for k, v in entry.items() if v not in (None, "")}]
     if not keep:
         # Kept, the question stays open and the next `cepa-run decide` redoes it.
         it.pop("owner_question", None)
@@ -5556,7 +5775,9 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         # print only "resposta gravada", and the owner asked "and then what?".
         print(f"{ident} continua `{st}` em {target} · resposta gravada · "
               + ("a tarefa segue aberta" if st == "done"
-                 else "nenhum run toca nele e nada foi criado")
+                 else "nenhum run toca nele"
+                 + ("" if created is not None or already
+                    else " e nada foi criado"))
               + "; esta pergunta volta no próximo `cepa run decide`")
     else:
         print(f"{ident} → `{status_of(it)}` em {target}"
@@ -5567,6 +5788,9 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         _tui.verbatim(f"  item novo criado pela resposta: {created['id']} — "
                       f"{created['title']} (no fim da fila, `pending`"
                       + (", esperando você)" if created.get("human_pending") else ")"))
+    if already:
+        _tui.verbatim(f"  o item {already} já foi criado por um \"não\" anterior "
+                      "a esta pergunta: nada foi criado agora")
     if no_work_cmd:
         print(f"  {NO_WORK_WARNING}: a pergunta de {ident} é de antes da regra que "
               "declara o item de cada resposta, e nenhum item foi criado. Se ela "
@@ -8483,7 +8707,7 @@ def main(argv=None):
             "(base, ours, theirs) and joined by item id: a field one side left as in\n"
             "the base takes the other side's value; the most advanced state wins\n"
             "(pending < in_progress < blocked < done); the evidence of both is kept;\n"
-            "decisions, pendencias and refusals are united; blocked_by is merged\n"
+            "decisions, pendencias, owner_answers and refusals are united; blocked_by is merged\n"
             "against the base. The result is validated like any queue, written like\n"
             "`finish` writes it and staged with `git add -f`; the output says what\n"
             "was joined.\n"
@@ -8899,6 +9123,10 @@ def main(argv=None):
             "    its .yaml.bak are tolerated): commit first; disabling a test is no fix\n"
             "  - the tree is not a git repo (the HEAD sha cannot be recorded)\n"
             "`--status done` records `head_commit`: the HEAD of the --repo tree.\n"
+            "--wait-for ID[,ID] is the agent's door for a dependency: the item waits\n"
+            "for another item of the queue, ends `pending` with `blocked_by` filled and\n"
+            "is never a question for the owner (a real owner decision goes in a\n"
+            "separate `finish` with --question).\n"
             "Any status is refused when the item is already done/blocked/dropped\n"
             "(a second finish would erase the first one's evidence), or when the item\n"
             "is reserved (`claimed_by`) by another session. Each refusal is kept on\n"
@@ -8909,7 +9137,10 @@ def main(argv=None):
                    '--blocker "the test server is down"',
                    "stuck, with the reason in plain words"),
                   ('cepa queue finish wego WEGO-125 --status pending --evidence "split in two" --commit',
-                   "back to the queue, committed")],
+                   "back to the queue, committed"),
+                  ('cepa queue finish wego WEGO-126 --status pending --wait-for WEGO-125 '
+                   '--evidence "needs the split of WEGO-125 first"',
+                   "waits for another item, no question for the owner")],
         exit_codes=[(0, "recorded"),
                     (2, f"invalid usage, {not_git}, {no_queue}, unknown item id, "
                         "empty --evidence or --human-pending, missing human section, "
@@ -8938,7 +9169,10 @@ def main(argv=None):
     fi.add_argument("--human-pending", dest="human_pending", metavar="ROUTE",
                     help="OPENS a route only a human closes (validate by hand, "
                          "approve a PR). Never closes one: only the human does "
-                         "(except --supervisor undoing a `done`)")
+                         "(except --supervisor undoing a `done`). A route asking "
+                         "for a proof waiver (\"dispensa de ...\") is refused "
+                         "unless a waiver proposal for this queue and item is "
+                         "already recorded (waivers.write)")
     fi.add_argument("--route-kind", dest="route_kind", choices=ROUTE_KINDS,
                     help="required with `--human-pending`. owner-task = a task only "
                          "the owner does, outside the repo; external-block = "
@@ -9011,6 +9245,16 @@ def main(argv=None):
                          "--evidence as how it was resolved. Repeatable; a "
                          "number that does not exist is refused and nothing is "
                          "written")
+    fi.add_argument("--wait-for", dest="wait_for", metavar="ID[,ID]", action="append",
+                    help="(repeatable, or comma-separated) this item waits for another item of THIS queue: it ends "
+                         "`pending` with each ID appended to `blocked_by`, the "
+                         "reservation is released and nothing is asked of the "
+                         "owner (it runs by itself after the waited item closes "
+                         "`done`). Use with `--status pending` or `blocked`; "
+                         "`--blocker` is not required. Refused (nothing written) "
+                         "with `done`, `--question` or `--human-pending`, for an "
+                         "ID the queue lacks, the item itself, a `done` or "
+                         "`dropped` item, or a wait that closes a cycle")
     fi.add_argument("--commit", action="store_true", help=commit_help)
     fi.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
 
@@ -9527,7 +9771,8 @@ def main(argv=None):
                            for key, _, _ in _ownertext.FIELDS},
                           a.supervisor, a.decision, a.decision_commit,
                           a.route_kind, _cli_items(a), a.points,
-                          a.resolve_points)
+                          a.resolve_points,
+                          None if a.wait_for is None else ",".join(a.wait_for))
     if a.cmd == "annotate":
         return cmd_annotate(root, a.name, a.id, a.note, a.author)
     if a.cmd == "reword-route":

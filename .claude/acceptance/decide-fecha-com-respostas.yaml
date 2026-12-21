@@ -1,0 +1,93 @@
+schema_version: 1
+card: decide-fecha-com-respostas
+status: complete
+audited_at: 2026-12-20T00:00:00-03:00
+audited_head: bd45679f
+round: 2
+previous_round: "round 1 (b76a5051): INCOMPLETE em AC6 (ramo de varias filas rodaveis sem teste; --all sem nada rodavel juntava comandos com ' · ')"
+criteria:
+  - id: AC1
+    text: "Por item respondido, o fechamento mostra a pergunta curta."
+    altitude: cli
+    surface: "tela final de `cepa run decide` (Panel.close_panel), modos estilizado e plain"
+    demonstrated_by:
+      test: "tests/test_cepa_decide_closing_answers.py: assert_closing 'asked: <pergunta>' (styled, plain), test_all_path_labels_each_item..., test_typed_answers_and_the_asked_line_are_shown_whole_and_cut, test_the_launch_closing_..."
+      layer: "pty, CLI real, repo git real"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_decide_closing_answers
+          arquivos rodados: 25 de 25 ... tudo verde (test_cepa_decide_closing_answers.py 49s, 19 funcoes test_*)
+    verdict: complete
+    gap: null
+  - id: AC2
+    text: "Por item respondido, a resposta por extenso (sim / nao / espera item X / descartado / texto digitado)."
+    altitude: cli
+    surface: "linhas 'answer:'"
+    demonstrated_by:
+      test: "test_one_yes_one_no_one_later_{styled,plain}, test_the_i_key_..., test_the_d_key_..., test_typed_answers_and_the_asked_line_are_shown_whole_and_cut (texto digitado entre aspas e cortado), test_an_item_answered_twice_shows_the_last_answer"
+      layer: "pty, CLI real"
+      evidence: verified
+      run: "mesma corrida acima, tudo verde"
+    verdict: complete
+    gap: null
+    note: "A ressalva da rodada 1 (ramo de texto digitado sem teste) foi fechada."
+  - id: AC3
+    text: "Por item respondido, o efeito da resposta no item."
+    altitude: cli
+    surface: "linhas 'effect:'"
+    demonstrated_by:
+      test: "mesmos testes de AC2; test_helpers_held_by_answer_effect_and_the_stay_open_sentence"
+      layer: "pty, CLI real"
+      evidence: verified
+      run: "mesma corrida acima, tudo verde"
+    verdict: complete
+    gap: null
+  - id: AC4
+    text: "Item 'Not on you' nomeia o(s) item(ns) que o seguram."
+    altitude: cli
+    surface: "linha 'Not on you (n): dep (...; held by lt)'"
+    demonstrated_by:
+      test: "assert_closing 'the Not on you item names what holds it' (styled, plain); test_not_on_you_item_that_waits_for_a_later_item_names_it (caso waits-for-later)"
+      layer: "pty, CLI real"
+      evidence: verified
+      run: "mesma corrida acima, tudo verde"
+    verdict: complete
+    gap: null
+  - id: AC5
+    text: "Item deixado para depois mostra o assunto."
+    altitude: cli
+    surface: "linha '<item> · <pergunta curta>' do que ficou para depois"
+    demonstrated_by:
+      test: "assert_closing 'the item left for later shows its subject'; test_the_launch_closing_shows_asked_answer_effect_and_the_subject_left_for_later"
+      layer: "pty, CLI real"
+      evidence: verified
+      run: "mesma corrida acima, tudo verde"
+    verdict: complete
+    gap: null
+  - id: AC6
+    text: "O fechamento termina com um comando so: o run do que ficou rodavel ou, sem nada rodavel, o comando de volta."
+    altitude: cli
+    surface: "linhas de comando do fechamento (close_panel / _runnable / ask_at_launch_all)"
+    demonstrated_by:
+      test: "command_lines(out) == [um unico comando] em: assert_closing (uma fila), test_with_nothing_runnable_* (styled, plain), test_all_yes_in_two_queues_ends_with_one_run_all_command_and_the_all_wording ('para rodar: cepa run --all --for 2h'), test_all_the_run_of_one_queue_..._another_queue (uma fila: 'cepa run fa --for 2h'), test_all_nothing_runnable_and_items_left_in_two_queues_gives_decide_all ('cepa run decide --all'), ..._in_one_queue_names_that_queue, test_all_only_a_kept_no_..., test_only_a_kept_no_with_nothing_else_..."
+      layer: "pty, CLI real; contagem de linhas com 'cepa run'/'cepa-run' no fechamento, exceto as que comecam com 'commit' ou '✓' (registro de commit e eco da saida do cepa-queue, que nao sao o proximo passo do fechamento)"
+      evidence: verified
+      run: |
+        tests/run-all.sh --quick test_cepa_decide_closing_answers
+          tudo verde (25 de 25)
+        tests/run-all.sh --quick test_cepa_until_decide_groups
+          tudo verde (assert de test_all_panel_y_and_for_later_and_failure atualizado para 'decide --all' sem ' · ')
+    verdict: complete
+    gap: null
+    note: "Os dois gaps da rodada 1 estao fechados com teste. A escolha de que `cepa run --all` roda todas as filas de faixa unica e decisao de comportamento registrada pelo orquestrador no resumo da rodada, nao pergunta ao dono neste fluxo; o criterio esta demonstrado na superficie. As excecoes do filtro (linhas 'commit' e '✓') foram lidas: o '✓' ecoa a saida do cepa-queue answer e a linha 'commit' registra o commit; nenhuma e o comando seguinte do fechamento. Limite honesto: uma linha de comando futura que comece com '✓' ou 'commit' escaparia da contagem."
+  - id: AC7
+    text: "Existe o teste que o esboco nomeia: decide com um sim e um nao termina com as duas respostas por extenso e o comando do proximo run."
+    altitude: cli
+    surface: "tests/test_cepa_decide_closing_answers.py::test_one_yes_one_no_one_later_*"
+    demonstrated_by:
+      test: "test_one_yes_one_no_one_later_styled / _plain (assert_closing: duas respostas por extenso, perguntas, efeitos, comando unico 'cepa run fila --for 2h')"
+      layer: "pty, CLI real"
+      evidence: verified
+      run: "mesma corrida acima, tudo verde"
+    verdict: complete
+    gap: null
