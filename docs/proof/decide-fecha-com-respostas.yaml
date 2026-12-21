@@ -1,0 +1,53 @@
+schema_version: 2
+card: decide-fecha-com-respostas
+verdict: proven
+reviewed_at: 2026-12-20T23:59:00-03:00
+base_commit: 69df1d54
+head_commit: 53185de7a3da2dc5f2149509e81ff80017ac3271
+issue_type: Story
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (short_question, held_by_text, answer_words, effect_words, closing_facts, Panel.close_panel/_row_lines/_later_line/_stay_open/_runnable, three close_panel callers; round 2: _stay_open per path, ask_at_launch_all come-back choice)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # tests/test_cepa_decide_closing_answers.py drives the real `cepa run decide` on a pty in a throwaway git repo; no double for the changed code.
+    - class: "common/bin/cepa-queue (build_batch.defer held_by)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # same test, real queue code decides the "Not on you" holders. Did not move in rounds 2 or 3.
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "ROUND 1 (head b76a5051, /tmp/proof-dfcr): 22 killed, 11 survivors S1-S11, 2 equivalents. UNPROVEN, sent back; the dev answered in bd45679f (new test cases for every survivor plus code changes in common/bin/cepa-run)."
+        - "ROUND 2 at bd45679f, throwaway worktree /tmp/proof-dfcr2 (git worktree add --detach HEAD; removed at the end). GREEN unperturbed: cd /tmp/proof-dfcr2 && cepa-isolate -- tests/run-all.sh test_cepa_decide_closing_answers -> 'arquivos rodados: 1 de 1 ... tudo verde'. Each perturbation: one sed edit of one line (diff --stat = 1 insertion, 1 deletion checked), ONE foreground runner run via cepa-isolate, file restored with git checkout HEAD -- <file>; counted only with 'arquivos rodados: N de N' and a specific FAIL line."
+        - "ROUND 1 SURVIVORS, now KILLED (11 of 11): S1 held_by_text `if rest > 0` -> `if False`: FAIL 'S1: five holders name three and count the rest' (and `rest >= 0`: FAIL 'S1: three holders are all named, with no tail'). S2 drop `ainda nao:`: FAIL 'S2: the unaccented ainda nao: is the waits answer'. S3 drop bare nao/não: FAIL 'S3: a bare não / nao is no'. S4 free text answer -> constant: FAIL 'S4: free text comes back in quotes, cut at CLOSING_ANSWER_MAX'; CLOSING_ANSWER_MAX 160 -> 5: FAIL 'B3: a long typed text is cut at CLOSING_ANSWER_MAX with an ellipsis'. S5 `outcome == done` -> False: FAIL 'S5: an item that closed as done says so'. S6 `if holders` -> False: FAIL 'S6: a kept item held by another says by whom'. S7 answers[-1] -> answers[0]: FAIL 'S7: the closing shows the LAST answer (yes), not the first'. S8 come_back drops `or kept`: FAIL 'S8: only a kept no, nothing later, nothing runnable: the come-back command' and '--all kept no: exactly ONE command'. S9 plural 's' off: FAIL 'S9: two questions left for later: plural' (and 'stay'->'stays': same FAIL). S10 cepa-queue held_by=later_deps -> (): FAIL 'S10: the Not on you line names the later item that holds dep2'. S11 launch caller facts -> None: FAIL 'S11 launch: the yes shows its question, answer and effect' (+ no, + subject). Round 1 hole 'both question cuts disabled together' (`if m:` and `if 0 <= q < limit:` of short_question, lines 5914-5925 only): FAIL 'S4: the question loses its Recomendo tail and stops at the first ?' and the --all asked-line cases."
+        - "NEW round 2 hunks, KILLED: N1 `here` filter -> `if True`: FAIL 'elsewhere: the item left for later in the other queue is not promised'. N2 all_run = False: FAIL 'B1: the stay-open sentence says the --all run LISTS it'. N3 all_run = True: FAIL 'elsewhere: the item left ... is not promised' + 'S9: two questions left for later: plural'. N4 drop `queue_of(x) is None`: FAIL 'S9: two questions left for later: plural' + 'plain: what was left says it stays open, with no command'. N5 lists/brings swapped: FAIL 'B1: the stay-open sentence says the --all run LISTS it'. N6 `them` always plural: FAIL 'B1: the stay-open sentence ...' + 'plain: what was left says it stays open'. N7 `if elsewhere:` -> False: FAIL 'elsewhere: exactly ONE command' + 'elsewhere: the item left for later in the other queue is not promised'. N8 ' in another queue' dropped: same 'elsewhere: ... not promised'. N9 elsewhere `them` always: same FAIL. N10 'does not bring' -> 'brings': same FAIL. N11 kept half of the sentence off: FAIL '--all: exactly one command line, the run of the one queue' + 'plain: what was left says it stays open, with no command' (+ styled). C9 _stay_open gets [] instead of for_later: FAIL 'elsewhere: exactly ONE command' + 'B1: exactly ONE command line'. C10 run_queues = set(): FAIL 'B1: the stay-open sentence says the --all run LISTS it' + 'S9: --all run lists them'."
+        - "NEW round 2 hunks, the come-back command of decide --all (ran test_cepa_decide_closing_answers + test_cepa_until_decide_groups, 'arquivos rodados: 2 de 2'), KILLED: C1 `else decide --all` -> per-queue: FAIL 'B2: exactly ONE command: decide --all' + 'the back-command is one: questions left in two queues, `decide --all`'. C2 `len(holding) == 1` -> `>= 1`: same two FAILs. C3 kept-no queues dropped from holding: FAIL '--all kept no: exactly ONE command: decide <its queue>'. C4 unanswered dropped from holding: FAIL 'one queue left: exactly ONE command: decide <that queue>' + 'B2'. C5 kept_in forced empty: FAIL '--all kept no: exactly ONE command'. C11 kept_in uses the full label 'fa/ib' instead of the queue: FAIL '--all kept no: exactly ONE command: decide <its queue>' (output 'cepa run decide fa/ib'). C7b cut line 'To answer later: {back}' truncated: FAIL 'the closing names G2's queues first, then the handed-back ones ...' + 'EOF/NoAnswer: the line names the queues of G2 and G3 only'. C8 `back` = 'cepa-run decide --all': same FAILs."
+        - "Round 1 kills that bd45679f rewrote, re-checked and KILLED again: R1 --all caller close_panel facts -> {}: FAIL '--all: queue fa item has asked, answer yes and its effect' + '--all kept no'. R2 `stay` computed with nothing runnable: FAIL 'one queue left: exactly ONE command' + 'B2'. R3 plain stay branch `if come_back and stay` off: FAIL 'plain: what was left says it stays open, with no command'. R4 styled stay branch off: FAIL 'elsewhere: exactly ONE command' + '--all: exactly one command line'. R5 `.replace('cepa-run ', 'cepa run ')` off: FAIL 'one queue left: exactly ONE command: decide <that queue>' (output 'cepa-run decide fa'). The other round 1 kills (3, 4, 8, 10, 14, 15, 17, 19, 20, 22, 23, 30-37) hit code that did not move and stand."
+        - "NOT counted (invalid perturbations, discarded): C7 first try (bad quote escaping produced a SyntaxError: every test failed) and C12 (`facts = None` makes `facts['rows']` raise TypeError, a crash is not a kill; the equivalent edit R1 is the valid one)."
+        - "EQUIVALENT, argued (2, from round 1): `if m:` -> False alone and `if 0 <= q < limit:` -> False alone each survive alone because the two steps overlap (the first '?' always comes before the Recomendo tail); the round 1 hole was disabling both, now killed. EQUIVALENT, argued (round 2): C6 `one = (\"\" if not holding ...` -> `(\"cepa-run decide --all\" if not holding ...` stays green because `close_panel` prints the come-back command only when `come_back = back and (for_later or kept)`; an empty `holding` means nothing was left for later and no kept row, so that string is never printed."
+        - "ROUND 2 SURVIVOR (C13), now KILLED in round 3: cepa-run ask_at_launch_all `kept_in` filter `row.get(\"kept\") and` removed had stayed 'arquivos rodados: 1 de 1 ... tudo verde'."
+        - "ROUND 3 at 53185de7 (test-only commit; throwaway worktree /tmp/proof-dfcr3, git worktree add --detach HEAD, removed at the end). Claim checked: git diff bd45679f 53185de7 --stat lists only tests/test_cepa_decide_closing_answers.py (13 insertions, 0 deletions); git diff bd45679f 53185de7 --stat -- common printed nothing. The diff only ADDS test_all_a_dropped_item_in_another_queue_does_not_hold_that_queue_for_the_come_back; no existing assertion removed or weakened, so the round 1 and 2 kills stand for the unchanged code. GREEN unperturbed: cd /tmp/proof-dfcr3 && cepa-isolate -- tests/run-all.sh test_cepa_decide_closing_answers -> 'arquivos rodados: 1 de 1 ... tudo verde'. C13 (common/bin/cepa-run:8738, removed ` and row.get(\"kept\")`; sed edit matched once, diff --stat = 1 insertion, 1 deletion) -> RED, 'arquivos rodados: 1 de 1', FAIL 'dropped elsewhere: exactly ONE command: decide <the queue that holds a question>' (output 'to come back to these questions: cepa run decide --all') and FAIL 'dropped elsewhere: decide --all is not offered as a command'. Restored with git checkout HEAD -- common/bin/cepa-run (git status clean, 0 changes). C13 KILLED."
+      survivors: []
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; derived from perturbation: every changed behavior hunk of rounds 1 to 3 was broken and turned a test red (round 3 closes the last one, C13 kept_in filter: FAIL 'dropped elsewhere: exactly ONE command', arquivos rodados: 1 de 1); C6 stays argued equivalent (string never printed)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff changes how the closing screen of `cepa run decide` prints answers the owner already gave and which command it names last; it parses no new input from outside (the answer strings it reads are written earlier by `cepa-queue answer`). Free-text answer rendering and its cut are covered by the S4 kills."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue_type Story, not a Bug; no regression-at-base requirement."
+routing_reason: "Provado. A rodada 3 mudou so o arquivo de teste (13 linhas acrescentadas, nada removido, nenhuma linha de common/ mexeu), entao as quebras das rodadas 1 e 2 continuam valendo. O unico ponto que sobrava, o filtro que separa um 'nao' mantido de qualquer outra resposta na tela final de `cepa run decide --all`, agora e pego: quebrei de proposito e o teste novo ficou vermelho (o comando final virou `decide --all` em vez de `decide fa`). Total: 43 quebras de proposito, todas deixam o teste vermelho agora, mais 1 caso argumentado como equivalente (C6, um texto que nunca e impresso). Nada pendente para o dono."

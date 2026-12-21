@@ -1,0 +1,113 @@
+id: decide-fecha-com-respostas
+verdict: OK
+reviewed_commit: 69df1d54..bd45679f (terceira passada, final)
+notes: |
+  TERCEIRA PASSADA (codigo commitado bd45679f). Veredito: OK.
+  Rodei: tests/run-all.sh --quick test_cepa_decide_closing_answers
+  test_cepa_until_decide_groups -> 26 de 26 arquivos, tudo verde.
+
+  (1) Frases verdadeiras por caminho (cepa-run:5565-5600, _stay_open):
+  - uma fila: 'brings it/them back at its end'. close_with_owner (7063+) com
+    run_id le TODA a fila (query_queue, owner_deferred 7021-7032), entao traz de volta
+    tambem o que o decide adiou antes; em terminal pergunta, sem terminal lista
+    (pending_as_text). 'brings back' cobre os dois; verdadeiro.
+  - --all (runnable em mais de uma fila, mesmo criterio que _runnable usa para
+    escolher `cepa run --all --for 2h`, 5623/5631): 'lists ... at its end', coerente
+    com o fim de uma run --all que so lista.
+  - pergunta em outra fila que a do comando: 'in another queue stays open; the run
+    below does not bring it back'. Correto; entradas sem prefixo de fila (decide de
+    uma fila) contam como 'aqui'.
+  - 'no' mantido: 'does not ask it again' vale em todos (split_answered_no, e uma
+    run de outra fila nem toca nele).
+  (2) `cepa run decide --all` existe (cepa-run:8805, help 8791) e faz o que a linha
+  implica (painel unico de todas as filas). A escolha em ask_at_launch_all
+  (8731-8741) usa unanswered + filas com 'no' mantido: uma fila -> decide <fila>,
+  mais de uma -> decide --all; a lista de filas fica so na linha de corte (back).
+  (3) Assert alterado em test_cepa_until_decide_groups.py:467 e mudanca legitima de
+  contrato: pelo BACKLOG o fecho termina com UM comando, entao 'cepa run decide b'
+  (uma fila de duas) vira 'decide --all'; o novo assert exige --all e proibe
+  decide a, decide b e ' · cepa run decide'. Mais estrito, nao mais fraco.
+  (4) Fora do fecho: nada novo alem do que as passadas anteriores ja listaram (stat
+  69df1d54..bd45679f: cepa-queue held_by, cepa-run, 5 testes com troca cepa-run ->
+  cepa run). Nenhuma asserção enfraquecida; o diff do arquivo novo de teste so
+  acrescenta casos (lancamento, held_by, respostas digitadas, plurais, outra fila,
+  um comando por fecho).
+  (5) Observacoes da segunda passada: 'asks again so em terminal' RESOLVIDA (a frase
+  agora diz 'brings back', verdadeira com e sem terminal); 'teste de um comando conta
+  so duas linhas' RESOLVIDA (command_lines conta qualquer linha com cepa run/cepa-run,
+  exceto commit e check). `cepa run --all` roda todas as filas single-track, nao so
+  as nomeadas: continua observacao ja declarada, nao e conserto.
+  Sem fix pendente.
+
+  HISTORICO (rodadas anteriores, preservado):
+
+  SEGUNDA PASSADA (codigo commitado b76a5051). Veredito: NEEDS-FIX.
+  Rodei: tests/run-all.sh --quick test_cepa_decide_closing_answers
+  test_cepa_decide_names_unblocked_item -> tudo verde.
+
+  FIX 1 (deve voltar): frase _stay_open falsa no caso de varias filas.
+  cepa-run:5518 gera 'the run below asks again at its end' sempre que ha runnable,
+  mas com runnable em varias filas o comando e `cepa run --all --for 2h`
+  (cepa-run:5608), e o fim de uma run --all so LISTA, nao pergunta:
+  cepa-run:12466-12476 (`silent = mid_run_silent or a.all_queues`, interactive=False,
+  comentario 'A --all run only LISTS at the end (CS-6)'). Cenario: decide --all, uma
+  pergunta adiada em fa, runnable em fa e fb -> fecho diz 'stays open; the run below
+  asks again at its end' e manda `cepa run --all --for 2h`, que nao pergunta. Ajuste:
+  quando several, omitir/trocar a frase (ex. 'will be listed at its end') e testar
+  esse caso (hoje so ha teste de --all com UMA fila runnable, test_cepa_decide_closing_answers:215-232).
+  Observacao relacionada (nao bloqueia): mesmo no caso de uma fila, 'asks again' so
+  vale em terminal; sem tty (run desacompanhada) o fim apenas lista (close_with_owner,
+  interactive=False).
+
+  Verificado OK: `cepa run --all --for 2h` existe e parseia (queue nargs='?', --all
+  dest all_queues, --for no grupo exclusivo de janela; cepa-run:9942-9960). A frase
+  sobre o 'no' mantido e verdadeira para run de uma fila (split_answered_no em
+  close_with_owner quando run_id). O assert alterado em
+  test_cepa_decide_names_unblocked_item.py e mudanca legitima de contrato: antes exigia
+  2 linhas 'para rodar' (uma por fila) em ordem, agora exige 1 'cepa run --all --for 2h'
+  apos os itens, ainda com count==1 e ordem; nao enfraquece.
+  Observacao (nao bloqueia): `cepa run --all` roda todas as filas single-track, nao so as
+  nomeadas; limite ja declarado pelo dev. O teste de 'um comando' conta so as linhas
+  'para rodar: cepa run' e 'come back to these questions: cepa'; nao conta qualquer
+  'cepa run' no fecho, entao um comando dentro de outra frase passaria. Hoje nao ha
+  um (efeito do 'no' sem comando), mas o teste nao o garante. Fora do fecho: nada
+  alterado alem do que a primeira passada ja listou (stat: cepa-queue held_by, cepa-run,
+  testes).
+
+  PRIMEIRA PASSADA (OK-WITH-NOTES, sobre working tree):
+  Rodei: tests/run-all.sh --quick test_cepa_decide_closing_answers test_cepa_until_decide
+  test_cepa_until_decide_groups test_cepa_until_unclear_fallback test_cepa_until_all
+  test_cepa_plan_ready test_cepa_queue_ready_and_decide_queue test_cepa_run_closing_screen
+  test_cepa_until_decide_created_items test_cepa_until_decide_run_answered_no
+  test_cepa_decide_sees_all_waiting test_common_drain_plan
+  Resultado: 41 de 41 arquivos, tudo verde (o runner expandiu a lista).
+
+  1. defer() em cepa-queue: so acrescenta a chave held_by (lista de str, default vazia).
+  Os testes de ready/batch e drain-plan passaram; nenhum compara dicts de deferred por
+  igualdade exata. Sem problema.
+  2. closing_facts: current_item tem timeout de 60s e captura TimeoutExpired, OSError,
+  ValueError, AttributeError; retorna {} e a linha cai para None (fecho sem as linhas
+  extras). Entradas sem id simples (ex.: "merge into the clone's branch", rotulo de
+  land) sao puladas pelo teste de espaco. Rotulo queue/id e dividido em where(); ok.
+  Nota: um subprocesso por item respondido; num grupo de 14 sao 14 chamadas (~segundos),
+  e as 14 linhas asked/answer/effect saem repetidas. Aceitavel, so verboso.
+  3. "Um unico comando no fim": o ultimo comando impresso e sempre um so (o run quando ha
+  runnable, senao o de voltar), e nada e impresso depois. Mas com runnable E for_later/
+  kept o fecho ainda mostra DOIS comandos (come-back antes, run depois), e em --all com
+  varias filas _runnable imprime um "para rodar" por fila (ja era assim). O teste so
+  verifica qual e o ultimo, nao que exista um so. Leitura do contrato defensavel, mas
+  nao e literalmente "um comando".
+  4. effect: "back to the queue" para outcome pending mesmo com blocked_by ainda aberto
+  (item pending nao rodavel); a frase nao promete rodar, entao nao e falsa, so vaga.
+  O caso `i` usa a mensagem "· espera X:" que cepa-queue:5768 realmente imprime; `d`
+  vira "dropped". kept usa o campo kept gravado em owner_answers (cepa-queue:2973).
+  "no item holds it" so aparece com blocked_by vazio. Nenhum efeito falso achado.
+  5. Testes: os ajustes nos tres testes antigos sao so cepa-run -> cepa run e
+  "○ b1, b2" -> "○ b1" e "○ b2" (necessario porque agora cada item tem linha propria);
+  nao enfraquecem. O teste novo e load-bearing: afirma "asked:", "answer: yes/no",
+  "effect: ...", assunto do lt, "held by lt" e o ultimo comando; todos textos que nao
+  existiam antes, entao falha sem as linhas. Cobre styled, plain e o caso sem runnable.
+  Lacuna: nao cobre --all/grupos com rotulo queue/id nem o caminho `i`/`d`.
+  6. Escopo: restrito ao fecho. A unica mexida fora de close_panel e a chave held_by no
+  defer() (necessaria para nomear o que segura o item) e a troca cepa-run -> cepa run
+  no comando de volta, que e o que a memoria do dono pede. Sem creep.
