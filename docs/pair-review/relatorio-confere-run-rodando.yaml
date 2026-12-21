@@ -1,0 +1,33 @@
+id: relatorio-confere-run-rodando
+verdict: OK-WITH-NOTES
+reviewed_commit: 6bbd325b
+reviewed_range: 8e1f0fec..6bbd325b
+notes: |
+  Rodada 5 (cce7c1c7..6bbd325b). tests/run-all.sh --quick test_report_style_lint: tudo verde.
+  Reproduzi as delecoes com um diferencial das duas versoes do hook (cce7c1c7 vs 6bbd325b), sobre
+  ~25 mil frases montadas (28 aberturas x 3 substantivos x 3 estados x 12 conectores x terminacoes,
+  mais preenchimento de 40 a 69 caracteres antes da abertura, mais "se houver/tiver/existir/estiver",
+  vazio e so espacos).
+  Comportamento igual (confirmado): remover `your` de _OWNED (casa por dentro de `our`);
+  remover houver/existir/tiver/estiver da alternativa "se ..." de _NOT_CLAIM (a alternativa seguinte
+  ja os pega); remover o teste `not plain.strip()`; trocar sentence.strip() por sentence (a frase ja
+  sai sem espaco nas pontas). Zero diferenca fora do caso abaixo.
+  Comportamento diferente (nota 1, nao bloqueia): remover `a` e `ja ha`/`ainda ha` de _THERE nao e
+  neutro na forma presumida (CLAIM_PRESUPPOSED). O artigo `a` sozinho ainda casa por _DET, mas o
+  inicio do sintagma passa a ser "a" e nao "there is a"/"you have a"/"ainda ha a"/"existe a", entao a
+  janela `.{0,60}?` entre o conector e a abertura fica ate ~10 caracteres maior. Exemplo:
+  "after <49 a 58 caracteres> there is a cepa until finishes." era bloqueada em cce7c1c7 e passa em
+  6bbd325b (idem there are a / there's a / you have a / existe a / ainda ha a; com "terminar" ou
+  "finishes"). Fora da janela de 60 do conector nada muda, e as formas diretas (estado depois do
+  substantivo) nao mudam. A mensagem do commit ("behavior unchanged") e o comentario de teste que
+  declara essas alternativas equivalentes estao um pouco errados. Impacto pratico minimo (frase
+  presumida com 50+ caracteres entre conector e abertura inglesa/"existe a"); opcoes: aceitar, ou
+  restaurar `a` em _THERE. Nenhum teste fixa esse caso.
+  Testes: sao solidos e nao frageis (distancias medidas e conferidas no proprio check, pares
+  passa/bloqueia nos dois lados dos limites, varredura de vocabulario com nomes divergentes na
+  falha). Acoplamento a RSL._STATE_REACH e RSL.run_claims continua barulhento, nao silencioso.
+  Escopo: so hook, teste e uma linha do BACKLOG; a reflow do docstring e puramente estetica e
+  resolve a nota 3 da rodada 4. Docs: docstring do hook confere com o codigo; BACKLOG diz
+  "R0 a R16 e a varredura do detector", coerente com os testes; SKILL.md e docs/internals/hooks.md
+  nao citam as alternativas removidas (grep sem ocorrencias), entao nada a corrigir ali.
+  Notas anteriores: lacuna "os runs em andamento estao rodando agora" segue documentada e sem teste.

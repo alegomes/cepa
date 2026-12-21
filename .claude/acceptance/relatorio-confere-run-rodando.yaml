@@ -1,0 +1,45 @@
+schema_version: 1
+card: relatorio-confere-run-rodando
+status: complete
+audited_at: 2026-12-21T14:46:56-0300
+base: 8e1f0fec
+head: 6bbd325b
+audit: 5
+source: "BACKLOG.md, secao 'Relatorio do agente diz que ha run rodando sem conferir' (fb-20261124-2); criterios AC1 a AC3 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "Relatorio final que cita run em andamento sem registro de run vivo e barrado, inclusive a linha original 'A fila de construcao fica para depois que o seu `cepa until --all` terminar.'"
+    altitude: cli
+    surface: "common/hooks/report-style-lint.py rodado como processo no evento Stop (stdin JSON, stdout com decision/reason); categoria run-citada-sem-registro"
+    demonstrated_by:
+      test: "tests/test_report_style_lint.py, casos (R1) frase real sem registro, (R3) pid morto, (R4) heartbeat velho, (R5) esperando-dono, (R9j) rodando sem heartbeat, (R7)/(R8) formas 'ha um run' e em ingles, (R9k) sessao fechada pelo wrap-up"
+      layer: "subprocess do hook real (subprocess.run([sys.executable, HOOK]) com payload Stop, transcript em arquivo e repo git temporario com .estado.json reais), sem mock"
+      evidence: verified
+      run: "re-auditoria 5 no head 6bbd325b: tests/run-all.sh --quick test_report_style_lint -> 'ok    tests/test_report_style_lint.py  (16s)', 'arquivos rodados: 25 de 25', 'tudo verde'. O runner nao imprime contagem; N>0 vem do arquivo (267 ocorrencias de check( no arquivo, incluindo R16-pass0..3, R16-block0..8, E4b, E4c no total; rodado direto imprime 'all report-style tests passed') e o arquivo sai com exit 1 em qualquer FAIL. O filtro casou o arquivo certo."
+    verdict: complete
+    note: "(re-auditoria 5) 6bbd325b so removeu alternativas redundantes do regex (ja ha, your, a, houver/existir/tiver/estiver em se) e o .strip(); sondei no hook: a linha original, 'Ja ha um run', 'There is a run', 'You have a run', 'Your cepa until' seguem detectadas e 'Se houver um run', 'Nao ha um run' seguem quietas. (R1) afirma o texto do bloqueio ('nenhum registro de run deste repositorio esta vivo') e que cita 'depois que o seu'. Nao reproduzi o estado anterior ao conserto (nao posso mover HEAD)."
+    gap: null
+  - id: AC2
+    text: "O mesmo relatorio passa quando ha run vivo pela regra unica de vida; frase que cita id de run exige aquele run"
+    altitude: cli
+    surface: "mesmo hook como processo no Stop; _state.runs (liveness 'vivo') chamada pelo hook"
+    demonstrated_by:
+      test: "(R2) frase real com run vivo (pid do teste, heartbeat fresco) passa; (R6) cita run morto com outro vivo -> bloqueia; (R6b) cita o run vivo -> passa; (R8b) 'there is a run in progress' com vivo -> passa"
+      layer: "subprocess do hook real com registros .estado.json em repo git temporario"
+      evidence: verified
+      run: "re-auditoria 5 no head 6bbd325b: tests/run-all.sh --quick test_report_style_lint -> 'ok    tests/test_report_style_lint.py  (16s)', 'arquivos rodados: 25 de 25', 'tudo verde'; arquivo direto: 'all report-style tests passed' (267 ocorrencias de check( no arquivo, incluindo R16-pass0..3, R16-block0..8, E4b, E4c, R14-R16, D1, D9, E4, C6, C7 incluidos, 0 FAIL). Gemeas bloqueantes R14b/R15b/R16b/R16c, R16-block0..8 e D1c seguem no mesmo repo; a regex unica _GENERIC_PLURAL (5bd29a80) e coberta por 4 passes e 9 blocks."
+    verdict: complete
+    note: "A regra de vida e a de _state.runs (o hook importa _state e usa r['liveness'][0]=='vivo'), nao uma copia. Limite aceito e documentado: run de outro repo nao e visto (bloqueia uma vez, trava anti-laco libera a reescrita)."
+    gap: null
+  - id: AC3
+    text: "Frases que nao afirmam run em andamento agora nao sao barradas"
+    altitude: cli
+    surface: "mesmo hook como processo no Stop; run_claims (negacao, condicional, passado, CI, citacao, bloco de codigo)"
+    demonstrated_by:
+      test: "(R9) 17 pares frase-quieta/gemea (negacao, condicional, passado, registro morto, CI, pipeline, tres tipos de aspas, bloco de codigo, citacao >) com registro morto; (R9d) comando em crase; (R9e) 'ate o run acabar'; (R10) run solta em repo sem registro; (R0) sem citar run; (R11) turno sem alteracao; (R12) stop_hook_active; (R13) cwd fora de git"
+      layer: "subprocess do hook real"
+      evidence: verified
+      run: "re-auditoria 5 no head 6bbd325b: tests/run-all.sh --quick test_report_style_lint -> 'ok    tests/test_report_style_lint.py  (16s)', 'arquivos rodados: 25 de 25', 'tudo verde'; arquivo direto: 'all report-style tests passed' (267 ocorrencias de check( no arquivo, incluindo R16-pass0..3, R16-block0..8, E4b, E4c, R14-R16, D1, D9, E4, C6, C7 incluidos, 0 FAIL). Gemeas bloqueantes R14b/R15b/R16b/R16c, R16-block0..8 e D1c seguem no mesmo repo; a regex unica _GENERIC_PLURAL (5bd29a80) e coberta por 4 passes e 9 blocks."
+    verdict: complete
+    note: "Cada frase quieta tem gemea sem a palavra bloqueadora que bloqueia no mesmo repo, entao o teste prova que a familia de negacao, e nao a falta de registro, fez o trabalho."
+    gap: null
