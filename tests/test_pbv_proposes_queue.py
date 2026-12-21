@@ -27,7 +27,10 @@ except ImportError:
     sys.exit(2)
 
 REPO = Path(__file__).resolve().parent.parent
-CEPA_QUEUE = REPO / "common" / "bin" / "cepa-queue"
+# PBV_TEST_QUEUE_BIN points the whole file at another copy of cepa-queue (used to
+# check that each test bites against a broken scratch copy of common/).
+CEPA_QUEUE = Path(os.environ.get("PBV_TEST_QUEUE_BIN")
+                  or REPO / "common" / "bin" / "cepa-queue")
 PLUGINS = ("build-hex", "build-team", "build-solo")
 SHIM_SOURCE = REPO / "board-flow" / "bin" / "cepa-queue"
 
@@ -286,6 +289,230 @@ def test_writes_nothing(base):
     check("o help geral lista split", "split" in top.stdout, top.stdout)
 
 
+def test_request_is_echoed(base):
+    d = git_repo(base, "request")
+    o = out_json(split(d, deliveries(4), "--request", "quatro comandos do dono"))
+    check("--request: volta no JSON, igual ao texto dado",
+          o.get("request") == "quatro comandos do dono", o)
+    o = out_json(split(d, deliveries(4)))
+    check("sem --request: a chave 'request' nao aparece",
+          o.get("propose") is True and "request" not in o, o)
+    o = out_json(split(d, deliveries(2), "--request", "so dois"))
+    check("--request: ecoado tambem quando nao propoe",
+          o.get("request") == "so dois" and o.get("propose") is False, o)
+
+
+def test_deliveries_is_required(base):
+    d = git_repo(base, "sem-deliveries")
+    # valid deliveries on stdin: a `--deliveries` defaulting to `-` would answer 0
+    r = run(d, "split", "--json", stdin=json.dumps(deliveries(4)))
+    check("split sem --deliveries: exit 2 (uso)", r.returncode == 2, r.stdout + r.stderr)
+    check("split sem --deliveries: nomeia a opcao, sem traceback e sem saida",
+          "--deliveries" in r.stderr and "Traceback" not in r.stderr
+          and not r.stdout.strip(), r.stdout + r.stderr)
+    check("split sem --deliveries: nao grava nada", tree(d) == [])
+
+
+def test_non_object_entries(base):
+    d = git_repo(base, "nao-objeto")
+    for label, bad, word in (("texto", "c9", "str"), ("null", None, "NoneType"),
+                             ("numero", 5, "int"), ("lista", ["c9"], "list")):
+        r = split(d, [{"id": "a", "title": "A"}, bad, {"id": "b", "title": "B"}])
+        check(f"entrada que nao e objeto ({label}): exit 2", r.returncode == 2,
+              r.stdout + r.stderr)
+        check(f"entrada que nao e objeto ({label}): sem traceback, nomeia a entrega "
+              "2 e o tipo", "Traceback" not in r.stderr and "entrega 2" in r.stderr
+              and word in r.stderr and not r.stdout.strip(), r.stderr)
+
+
+def test_needs_not_a_list_with_a_valid_id(base):
+    d = git_repo(base, "needs-texto")
+    for label, needs in (("texto com id valido", "c1"), ("numero", 5),
+                         ("dicionario", {"c1": 1})):
+        data = deliveries(4)
+        data[1]["needs"] = needs
+        r = split(d, data)
+        check(f"needs {label}: exit 2", r.returncode == 2, r.stdout + r.stderr)
+        check(f"needs {label}: diz que tem que ser lista",
+              "tem que ser lista" in r.stderr and "entrega 2" in r.stderr
+              and "Traceback" not in r.stderr, r.stderr)
+
+
+def test_depends_on_clause_in_why(base):
+    d = git_repo(base, "depende")
+    data = deliveries(6, {"c2": ["c1"], "c3": ["c1", "c2"]})
+    o = out_json(split(d, data))
+    by = {i["id"]: i for i in o.get("items") or []}
+    check("why de quem tem needs diz 'depende de' com os ids, em ordem",
+          "depende de c1, c2" in by.get("c3", {}).get("why", "")
+          and "depende de c1" in by.get("c2", {}).get("why", ""), by)
+    check("why de quem nao tem needs nao traz 'depende'",
+          all("depende de" not in by.get(i, {}).get("why", "depende de")
+              for i in ("c1", "c4", "c5", "c6")), by)
+    check("why de quem tem needs mantem a frase da ordem herdada",
+          "ninguém priorizou" in by.get("c2", {}).get("why", ""), by)
+
+
+def test_human_text_both_branches(base):
+    d = git_repo(base, "texto")
+    p4 = save(d, deliveries(4), "quatro.json")
+    p2 = save(d, deliveries(2), "duas.json")
+    r = run(d, "split", "--deliveries", str(p4))
+    check("texto, propoe: a linha de contagem diz 4 entregas, 4 independentes e o limite",
+          r.returncode == 0 and "4 entrega(s), 4 independente(s)" in r.stdout
+          and "limite para propor fila é 4" in r.stdout, r.stdout)
+    check("texto, propoe: diz 'Propõe fila' e nao 'Não propõe'",
+          "Propõe fila:" in r.stdout and "Não propõe" not in r.stdout, r.stdout)
+    check("texto, propoe, sem env: nao traz o aviso de run desatendido",
+          "Run desatendido" not in r.stdout, r.stdout)
+    for var in ("CEPA_RUN", "CEPA_AUTONOMOUS_RUN_ID"):
+        r = run(d, "split", "--deliveries", str(p4), **{var: "x"})
+        check(f"texto, propoe, {var}: traz o aviso de run desatendido",
+              "Run desatendido" in r.stdout and "Propõe fila:" in r.stdout, r.stdout)
+    r = run(d, "split", "--deliveries", str(p2))
+    check("texto, nao propoe: 'Não propõe fila' e nao 'Propõe fila:'",
+          r.returncode == 0 and "Não propõe fila: segue como um item só." in r.stdout
+          and "Propõe fila:" not in r.stdout, r.stdout)
+    check("texto, nao propoe: 2 entregas, 2 independentes",
+          "2 entrega(s), 2 independente(s)" in r.stdout, r.stdout)
+    r = run(d, "split", "--deliveries", str(p2), CEPA_RUN="x")
+    check("texto, nao propoe com CEPA_RUN: sem aviso de run desatendido",
+          "Run desatendido" not in r.stdout and "Não propõe fila" in r.stdout, r.stdout)
+
+
+def test_strip_and_null_needs(base):
+    d = git_repo(base, "strip")
+    data = deliveries(5)
+    data[0] = {"id": "  c1 ", "title": "  Comando 1  "}
+    data[1]["needs"] = ["c1"]
+    r = split(d, data)
+    o = out_json(r)
+    by = {i["id"]: i for i in o.get("items") or []}
+    check("id e title com espaco: saem sem espaco nos itens",
+          r.returncode == 0 and "c1" in by and by["c1"]["title"] == "Comando 1"
+          and [i["id"] for i in o["items"]] == ["c1", "c2", "c3", "c4", "c5"],
+          r.stdout + r.stderr)
+    check("id com espaco e needs apontando para ele: junta (4 independentes), sem traceback",
+          o.get("independent") == 4 and "Traceback" not in r.stderr, o)
+    data = deliveries(5)
+    data[0]["id"] = " c1"
+    data[1]["needs"] = ["c1"]
+    o = out_json(split(d, data))
+    check("id com espaco e needs: 4 componentes, propoe, blocked_by limpo",
+          o.get("independent") == 4 and o.get("propose") is True
+          and {i["id"]: i for i in o["items"]}["c2"]["blocked_by"] == ["c1"], o)
+    r = split(d, [{"id": "a", "title": "A"}, {"id": " a ", "title": "B"}])
+    check("id repetido so no espaco: exit 2, 'repetido'",
+          r.returncode == 2 and "repetido" in r.stderr, r.stderr)
+    for label, bad, word in (("id so espaco", {"id": "   ", "title": "A"}, "sem `id`"),
+                             ("title so espaco", {"id": "z", "title": " \t "}, "sem `title`")):
+        r = split(d, [bad] + deliveries(3))
+        check(f"{label}: exit 2 e diz o que falta",
+              r.returncode == 2 and word in r.stderr and not r.stdout.strip(), r.stderr)
+    data = deliveries(4)
+    data[0]["needs"] = None
+    r = split(d, data)
+    plain = split(d, deliveries(4))
+    check("needs: null vale como sem needs (exit 0, mesma saida)",
+          r.returncode == 0 and r.stdout == plain.stdout and r.stdout.strip(),
+          r.stdout + r.stderr)
+    check("needs: null no 1o item: blocked_by vazio e sem 'depende'",
+          out_json(r)["items"][0]["blocked_by"] == []
+          and "depende de" not in out_json(r)["items"][0]["why"], r.stdout)
+
+
+def test_help_lists_split_in_commands_group():
+    top = subprocess.run([sys.executable, str(CEPA_QUEUE), "--help"], capture_output=True,
+                         text=True, env=env(), timeout=120).stdout
+    m = re.search(r"^  used by the commands:\n((?:    .*\n|      .*\n)+)", top, re.M)
+    group = m.group(1) if m else ""
+    check("help geral: 'split' esta no grupo 'used by the commands', com a descricao",
+          re.search(r"^    split +counts the independent deliveries", group, re.M)
+          is not None, top)
+
+
+def test_gaps_reported_together_and_load_errors(base):
+    d = git_repo(base, "juntas")
+    r = split(d, [{"title": "A"}, {"id": "b"}, {"id": "c", "title": "C"},
+                  {"id": "c", "title": "C2", "needs": ["c", "q"]},
+                  {"id": "e", "title": "E", "needs": ["x", "y"]}])
+    err = r.stderr
+    check("varias lacunas juntas: exit 2, cabecalho 'nada foi contado'",
+          r.returncode == 2 and "nada foi contado" in err and not r.stdout.strip(), err)
+    check("varias lacunas juntas: sem id, sem title, id repetido e needs a si mesmo "
+          "na mesma resposta",
+          "entrega 1: sem `id`" in err and "entrega 2 (b): sem `title`" in err
+          and "`id` repetido" in err and "própria entrega" in err, err)
+    check("varias lacunas juntas: uma linha '  - ' por lacuna",
+          len([l for l in err.splitlines() if l.startswith("  - ")]) == 4, err)
+    r = split(d, [{"id": "a", "title": "A", "needs": ["x", "y"]},
+                  {"id": "b", "title": "B", "needs": ["z"]}])
+    check("needs desconhecidos: todos listados juntos, citando cada id",
+          r.returncode == 2 and all(f"'{k}'" in r.stderr for k in "xyz")
+          and "entrega a" in r.stderr and "entrega b" in r.stderr, r.stderr)
+    r = split(d, [{"id": "a", "title": "A", "needs": ["b"]},
+                  {"id": "b", "title": "B", "needs": ["c"]},
+                  {"id": "c", "title": "C", "needs": ["a"]}])
+    check("ciclo: exit 2 e o ciclo aparece na mensagem",
+          r.returncode == 2 and "ciclo em `needs`" in r.stderr
+          and all(k in r.stderr for k in "abc"), r.stderr)
+    for label, doc in (("documento que e um dicionario sem items", {"a": 1}),
+                       ("texto solto", "so um texto"), ("numero", 7)):
+        r = split(d, doc)
+        check(f"load_items recusa ({label}): exit 2, diz LISTA, sem saida",
+              r.returncode == 2 and "LISTA" in r.stderr and not r.stdout.strip()
+              and "Traceback" not in r.stderr, r.stdout + r.stderr)
+    r = split(d, {"items": "nao e lista"})
+    check("items: que nao e lista: exit 2", r.returncode == 2 and "LISTA" in r.stderr,
+          r.stderr)
+    bad = Path(d) / "quebrado.yaml"
+    bad.write_text("a: [1, 2\n  b: : :\n", encoding="utf-8")
+    r = run(d, "split", "--deliveries", str(bad))
+    check("YAML quebrado: exit 2, sem traceback",
+          r.returncode == 2 and "Traceback" not in r.stderr and r.stderr.strip(), r.stderr)
+    r = run(d, "split", "--deliveries", str(Path(d) / "nao-existe.json"))
+    check("arquivo inexistente: exit 2 com mensagem 'não deu para ler' e sem saida",
+          r.returncode == 2 and "não deu para ler" in r.stderr and not r.stdout.strip(),
+          r.stderr)
+    r = run(d, "split", "--deliveries", "-", stdin="  \n")
+    check("stdin so de espaco: exit 2 'veio vazio'", r.returncode == 2
+          and "veio vazio" in r.stderr, r.stderr)
+
+
+def test_threshold_edges_and_ask_all_vars(base):
+    d = git_repo(base, "bordas")
+    o = out_json(split(d, deliveries(5, {"c3": ["c1", "c2"]})))
+    check("uma entrega com dois needs junta as tres (3 componentes em 5)",
+          o.get("independent") == 3 and o.get("propose") is False, o)
+    ints = [{"id": i, "title": f"T{i}"} for i in range(1, 6)]
+    ints[1]["needs"] = [1]
+    r = split(d, ints)
+    check("ids numericos e needs numerico: casam por texto (4 componentes)",
+          r.returncode == 0 and out_json(r).get("independent") == 4
+          and "Traceback" not in r.stderr, r.stdout + r.stderr)
+    r = run(d, "split", "--deliveries", str(save(d, deliveries(5, {"c2": ["c1"]}), "cinco.json")))
+    check("texto: entregas e independentes saem nos lugares certos (5 e 4)",
+          "5 entrega(s), 4 independente(s)" in r.stdout, r.stdout)
+    r = split(d, [])
+    check("lista vazia: a mensagem diz que esta vazia",
+          r.returncode == 2 and "vazia" in r.stderr, r.stderr)
+    o = out_json(split(d, deliveries(3, {"c2": ["c1"]})))
+    check("2 componentes em 3 entregas: conta 2, nao propoe",
+          o.get("deliveries") == 3 and o.get("independent") == 2
+          and o.get("propose") is False, o)
+    o = out_json(split(d, deliveries(1)))
+    check("uma entrega so: 1 independente, nao propoe",
+          o.get("independent") == 1 and o.get("propose") is False, o)
+    # a dependency pointing "forward" (c1 needs c4) still joins the two
+    o = out_json(split(d, deliveries(5, {"c1": ["c4"]})))
+    check("needs para entrega posterior tambem junta (4 componentes)",
+          o.get("independent") == 4 and o.get("propose") is True, o)
+    # two chains joined by a shared dependency are one component
+    o = out_json(split(d, deliveries(6, {"c2": ["c1"], "c3": ["c1"], "c5": ["c4"]})))
+    check("dois dependem do mesmo: 3 componentes em 6 entregas",
+          o.get("independent") == 3 and o.get("propose") is False, o)
+
+
 def test_shims(base):
     src = SHIM_SOURCE.read_bytes()
     elsewhere = Path(base) / "outro-cwd"
@@ -361,6 +588,16 @@ def main():
         test_ask_follows_unattended(base)
         test_invalid_input(base)
         test_writes_nothing(base)
+        test_request_is_echoed(base)
+        test_deliveries_is_required(base)
+        test_non_object_entries(base)
+        test_needs_not_a_list_with_a_valid_id(base)
+        test_depends_on_clause_in_why(base)
+        test_human_text_both_branches(base)
+        test_strip_and_null_needs(base)
+        test_help_lists_split_in_commands_group()
+        test_gaps_reported_together_and_load_errors(base)
+        test_threshold_edges_and_ask_all_vars(base)
         test_shims(base)
         test_command_files()
         test_no_duplicate_top_level_names()
