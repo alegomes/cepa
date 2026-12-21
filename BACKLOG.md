@@ -5926,7 +5926,7 @@ O painel `Next` usa a mesma contagem do bloco final quando a análise existe, e 
 
 ## Run interrompida por Ctrl-C ou erro fatal termina sem o bloco de três linhas
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, função `interrupt` e as saídas anteriores a `commit_records`) · **Origem:** decisão do dono em 2026-11-27 ("2. não. Anote para fazer depois"), ao receber o item `fechamento-do-run-sem-conclusao`
+**Status:** feito (2026-12-21; `tests/test_cepa_run_interrupted_end.py`; o fim da tela passou a ser as três linhas de `closing_lines`, com `cepa run close <fila>/<run>` por último) · **Lar:** common (`common/bin/cepa-run`, função `interrupt` e a guarda `__main__`) · **Origem:** decisão do dono em 2026-11-27 ("2. não. Anote para fazer depois"), ao receber o item `fechamento-do-run-sem-conclusao`
 
 ### Problema
 

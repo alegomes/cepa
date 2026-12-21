@@ -190,7 +190,10 @@ group, `claude` runs in its own session and survives, the supervisor doesn't.
     terminal (without that, the next `print` kills the run with EIO).
   - **SIGTERM and Ctrl+C** record `run_interrompido` in the `.jsonl` (signal, in-flight
     item, phase and child pid) and leave `<run>.estado.json` as
-    `interrompido`.
+    `interrompido`. The screen ends with the closing lines of a normal end
+    (`Delivered`, `Stuck`, `cepa run close <queue>/<run>`), and so does a fatal
+    error once the run is armed, after the traceback. A second signal while the
+    first is being handled is ignored.
   - `run_start` says `versao_registro: 2`; `item_start`/`item_end` record the
     `session_id` given to `claude --session-id`, `item_end` the closed-set `motivo_fim`
     and each agent's time read from the session transcript (`agentes`, `agentes_seg`,
@@ -289,6 +292,7 @@ import tempfile
 import textwrap
 import threading
 import time
+import traceback
 import unicodedata
 import uuid
 from datetime import datetime, timedelta
@@ -9916,6 +9920,11 @@ def hold_for_enter():
         pass
 
 
+# Set when the run is armed: prints the closing lines of a run that dies of an
+# uncaught exception. Used by the `__main__` guard, after the traceback.
+_fatal_closing = None
+
+
 def main(argv=None):
     """Runs the command; once the main run is armed (past preflight, signal handlers
     installed) every way out, return or exception, releases the herdr pane. The
@@ -10814,6 +10823,21 @@ def _main(argv=None):
     # `final_state` is set once the run's final state is recorded (the end
     # analysis and the owner's questions come after it).
     final_state = [False]
+    # Defined here, not with the loop's other counters: a signal or a fatal
+    # error may need the counts before the loop starts.
+    delivered, blocked_items = [], []
+    closing_printed = [False]
+
+    def print_closing_lines(session_now=False, weekly=False):
+        """The three lines that end the run's screen, flushed: with stdout and
+        stderr on one pipe they stay after what was already written."""
+        sys.stderr.flush()
+        print()
+        for line in closing_lines(a.queue, run_id, len(delivered),
+                                  len(blocked_items), session_now, weekly):
+            print(line)
+        sys.stdout.flush()
+        closing_printed[0] = True
 
     def commit_run_end():
         """The run's commit (CS-1), on every way out: the normal end, the quota
@@ -10853,15 +10877,28 @@ def _main(argv=None):
         else:
             note_left_out()
 
+    def ignore_more_signals():
+        """An impatient second Ctrl+C (or SIGTERM) would raise out of the handler
+        before the record, the commit and the closing lines, maybe with the child
+        still alive. The handler is bounded (`terminate_group` sends SIGKILL after
+        at most 10 s) and ends in SystemExit, so they stay ignored to the exit."""
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, signal.SIG_IGN)
+
     def interrupt(signum, _frame):
         name = signal.Signals(signum).name
         if closed[0]:
             # After the final state (analysis, end questions) the signal only
             # ends the run, but what the run wrote still goes into its commit.
             if final_state[0]:
+                ignore_more_signals()
                 commit_run_end()
+                # A red starting point ran nothing: there is no run to close.
+                if not closing_printed[0] and not start_red:
+                    print_closing_lines()
             raise SystemExit(128 + signum)
         closed[0] = True
+        ignore_more_signals()
         flight = dict(in_flight) or None
         child = (flight or {}).get("pid_filho")
         # The child runs in its own session and would go on by itself: a card changing
@@ -10885,16 +10922,16 @@ def _main(argv=None):
                       "; the next `batch` returns the item as an orphan "
                       "reservation." if flight.get("id") else ".") if terminated else
                      "did NOT die, and goes on without a supervisor."), file=sys.stderr)
-        print(f"  to run the missing build and leave the run ready to "
-              f"land: cepa-run close-dead {a.queue}/{run_id}",
-              file=sys.stderr)
         commit_run_end()
+        print_closing_lines()
         raise SystemExit(128 + signum)
 
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGINT, interrupt)
     _hc_launching = False
     _herdr_armed = True
+    global _fatal_closing
+    _fatal_closing = print_closing_lines
     _herdr_resume_argv = herdr_resume_argv(repo)
     _hc_label = a.queue
 
@@ -10921,7 +10958,7 @@ def _main(argv=None):
     # stalled (`blocked`). Both count as progress for the circuit breaker —
     # taking an item out of the queue with a reason is not a run failure —, but the summary
     # can't add them up: on 09/23 "25 with progress" hid 20 stalled.
-    delivered, blocked_items, reds, without_commit = [], [], [], []
+    reds, without_commit = [], []
     # Per item the supervisor's build rejected: (queue, id, side branch, reason,
     # failed-test count, lines, whether the lines are test failures), read from
     # the build output the supervisor already put in the `.log`.
@@ -12614,10 +12651,7 @@ def _main(argv=None):
             _hc_waiting_owner = True
             _hc_waiting_owner_command = "the starting point is red: fix it and start again"
             return 2
-        print()
-        for line in closing_lines(a.queue, run_id, len(delivered),
-                                  len(blocked_items), interactive_run, weekly):
-            print(line)
+        print_closing_lines(interactive_run, weekly)
         # CS-1 (fechamento-do-run-por-sessao): with a terminal, the end of the
         # run is the closing session, after everything above is printed and
         # the records are committed.
@@ -12655,6 +12689,18 @@ def _main(argv=None):
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except Exception:
+        if _fatal_closing is None:
+            raise
+        # An armed run that dies still says which command to type, AFTER the
+        # traceback; nothing here may hide the original error.
+        try:
+            sys.stdout.flush()
+            traceback.print_exc()
+            _fatal_closing()
+        except Exception:  # noqa: BLE001
+            pass
+        sys.exit(1)
     except KeyboardInterrupt:
         print("\ncepa-run: interrupted. The in-flight item may have stayed "
               "reserved — the next `batch` returns it as an orphan reservation.",
