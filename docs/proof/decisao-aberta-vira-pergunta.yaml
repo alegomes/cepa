@@ -1,0 +1,92 @@
+schema_version: 2
+card: decisao-aberta-vira-pergunta
+verdict: proven
+reviewed_at: 2026-12-21T10:00:00-03:00
+base_commit: c36e3227
+head_commit: 7586f726e92a2bf7befff82f685e277adc49f1ba
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (finish --owner-decision, owner_decision_refusal, OWNER_DECISION_MIN_WORDS, points_of, owner_decision_unasked_refusal, resolve_points, answer, batch, status/show/start marks)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the tests run the real CLI as a subprocess
+    - class: "common/bin/cepa-run (decide legend, decisions_left, _stay_open, closing_facts, decide --all holding)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "fourth pass, throwaway worktree /tmp/proof-decisao-aberta-4 at 7586f726 (git diff 45ba86bc 7586f726 -- common/bin is empty): GREEN baseline 'cepa-isolate -- tests/run-all.sh --quick owner_decision_point' -> 'tudo verde'"
+        - "RED cepa-queue:5813 'points = points_of(it)' -> '[p for p in (it.get(\"pendencias\") or []) if isinstance(p, dict)]': FAIL 'answer with pendencias as number: exits 0, no traceback, back to pending' (TypeError: int object is not iterable)"
+        - "RED cepa-queue:4881 'points_of(it)' -> '(it.get(\"pendencias\") or [])': FAIL 'answer with pendencias as number', 'as string' and 'as mapping: exits 0, no traceback, back to pending'"
+        - "RED cepa-queue:4885 OWNER_DECISION_MIN_WORDS 3 -> 4: FAIL 'a question with exactly 3 words before the ? is accepted' (refused 'Fecho o item?'), besides the refusal-text asserts"
+        - "stand from passes 1-3 (common/bin unchanged since 45ba86bc): min-words check off, MIN_WORDS 3->2, points_of guard, resolve_points, open_point_marks, and the pass-1 red set; cepa-queue:5090, :5126 and C2 equivalent"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "every changed behaviour line perturbed and red, including cepa-queue:5813 and :4881 in pass 4 (tests/run-all.sh --quick owner_decision_point FAIL lines above); equivalents named in pass 3"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Feature, not Bug"
+routing_reason: "Fourth pass. Source under common/bin is identical to 45ba86bc; 7586f726 adds tests. The two survivors of pass 3 (cepa-queue:5813 and :4881) now go red when broken, MIN_WORDS 3->4 goes red on a behaviour assertion (a 3-word question is accepted), baseline green, L4 clean from pass 3 stands. PROVEN."
+third_pass:
+  verdict: unproven
+  reviewed_at: 2026-12-21T09:00:00-03:00
+  head_commit: 45ba86bc76f8efd95a1976c019a64fd01117be35
+  summary: "two survivors (cepa-queue:5813 and :4881, answer on a non-list pendencias not covered) and one weakness (3-word question acceptance not asserted); L4 clean. Closed at 7586f726."
+  perturbation_results:
+    - "RED cepa-queue:2164 points_of guard 'isinstance(got, list)' -> '(got or [])': FAIL 'number: batch/show/finish --owner-decision has no traceback'"
+    - "RED cepa-queue:4906 min-words check -> 'elif False': FAIL \"refused: '?'\""
+    - "RED cepa-queue:4885 MIN_WORDS 3 -> 2: FAIL \"refused: 'ok?'\""
+    - "RED cepa-queue:4844 resolve_points and :2185 open_point_marks back to the old expression"
+    - "EQUIVALENT cepa-queue:5090 and :5126 (new_points None only when why_not is set)"
+  l4_pass3_inputs:
+    - "driven by hand at 45ba86bc, temp queue: '?', 'a b?', '? a b c', '  a   b  ?' rc 2, nothing written; 'a b c?', 'a b c d?', 'Fixo isso hoje?' rc 0, one open point, item blocked"
+    - "pendencias 7, 'x', {a: 1}, 1.5, true through batch --json, show, finish --owner-decision: no traceback, item never returned to pending with a decision un-asked"
+second_pass:
+  verdict: needs-human
+  reviewed_at: 2026-12-21T08:10:00-03:00
+  head_commit: f0310fe09454bf8b9f1214cefc164cb33b131ae8
+  l3_perturbation: "all five first-pass survivors red at f0310fe0 (cepa-queue:4907, :5822, :4866; cepa-run:8794, :5624), each with its own FAIL line; GREEN baseline 'tudo verde'"
+  l2_coverage: "pass by perturbation; C2 (cepa-queue:5806) equivalent"
+  l4_findings:
+    - "cepa-queue finish --owner-decision '?' accepted and recorded (closed at 45ba86bc by OWNER_DECISION_MIN_WORDS)"
+    - "pendencias: 7 crashed finish/batch/show with TypeError in open_points (closed at 45ba86bc by points_of)"
+  l4_passes_not_findings:
+    - "--owner-decision '' and '   ': clean refusal rc 2, nothing written"
+    - "same decision twice in one finish: deduplicated, item blocked, batch holds it back"
+    - "decision text equal to an already resolved point: new open do_dono point, resolved one untouched"
+    - "text with a newline collapsed to one line, item blocked"
+    - "pendencias as string, list of strings, None entry, point with do_dono and no texto, perguntada_em without owner_question: no traceback, batch does not hand it"
+    - "answer --keep then answer x3: decisions asked one at a time, last answer returns to pending, a further answer refused rc 2"
+    - "answer --drop on a promoted decision and after an answer: item dropped, no traceback"
+first_pass:
+  verdict: unproven
+  reviewed_at: 2026-12-21T07:30:00-03:00
+  head_commit: 37f04e1fa42340159fffe8dd5d63f95987584fb6
+  perturbation_results:
+    - "GREEN at 37f04e1f in throwaway worktree: tests/run-all.sh --quick owner_decision_point -> 'tudo verde' (25 of 25 files)"
+    - "RED (killed): A1 '?' check off; A2 lay-text screening off; A3 refuse --status done; A5 pending-without-question refusal; B1 do_dono flag not written; C1 answered point not resolved; C3 perguntada_em not set; C5 next_decision flag; C6 owner_decisions_unasked count; D1 decisions_left -> 0; D2 come_back ignores more; D3 row 'next'; D6 legend more"
+    - "SURVIVED A4 cepa-queue:4907 'if wait_for is not None' -> 'if False': test used --wait-for zz (nonexistent id), vacuous"
+    - "SURVIVED C4 cepa-queue:5822 '\"blocked\" if promoted else \"pending\"' -> '\"pending\"': no test for the waited branch"
+    - "SURVIVED B2 cepa-queue:4866 p['do_dono'] = True -> pass: plain point not promoted, no test"
+    - "SURVIVED D4 cepa-run:8794 'row.get(\"kept\") or row.get(\"next\")' -> 'row.get(\"kept\")': no test"
+    - "SURVIVED D5 cepa-run:5624 _stay_open 'if more:' -> 'if False:': sentence not asserted"
+    - "EQUIVALENT C2 cepa-queue:5806 'not p.get(perguntada_em)' -> 'True': redundant filter, no observable difference"
+  l4: skipped (no adversarial pass in the first run)

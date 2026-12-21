@@ -476,6 +476,23 @@ For each item of the batch, in order:
      (fb-20261110-1, C1-18). It opens no route: what only the owner decides
      still needs `--question` or `--human-pending`.
 
+     **A decision only the owner takes goes in as a question, not as an
+     `--open-point`.** An item has ONE question slot (`--question`). When the run
+     leaves two or more owner decisions open, the first is the `--question` and
+     each of the others is recorded with `--owner-decision "<closed question,
+     with ?>"` (repeatable; same rules as `--question`: plain words, up to 25
+     words, no card key, commit, branch or file). The question needs at least three
+     words before the `?`, or `finish` refuses it. Close the item `blocked` with
+     the human section (`--blocker`, `--question`, `--if-yes`, `--if-no`). The
+     owner's `answer` then keeps the item `blocked` and asks the next decision,
+     and the item returns to `pending` only after the last one; a plain
+     `--open-point` is for what the next run itself can resolve, and returns
+     with the first answer. `finish` refuses `--owner-decision` with `--status
+     done` (use `--human-pending`), with `--wait-for`, and with `--status
+     pending` when the call opens no question or route (an item with an owner
+     decision open must not go back to the queue un-asked; fb-20261209-3, point
+     C).
+
      **A waiver produced in the item is a proposal, not a waiver.** If a waiver
      came out during the item (`waivers.write` in an autonomous run records
      `status: proposta`, with `fila=`/`item=`), open it as `--human-pending

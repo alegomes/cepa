@@ -1,0 +1,70 @@
+key: decisao-aberta-vira-pergunta
+status: complete
+diff: c36e3227..37f04e1f
+audited_head: 37f04e1f
+note: >
+  Sem Epic/spec; criterios derivados do BACKLOG (ponto C, parte 3). Rodado em primeiro plano:
+  tests/run-all.sh --quick owner_decision_point -> "ok tests/test_cepa_owner_decision_point.py (14s)",
+  "tudo verde", 25 de 25 arquivos. O arquivo tem 15 funcoes test_ executadas pelo main() proprio
+  (N=15 > 0; o runner so mostra ok/falha por arquivo, nao a contagem por funcao).
+criteria:
+  - id: AC1
+    text: finish --owner-decision registra a decisao como ponto do dono; malformada ou fora de lugar e recusada sem gravar nada.
+    altitude: cli
+    surface: cepa-queue finish --owner-decision
+    test: test_finish_records_owner_decisions_as_marked_points, test_finish_refusals_write_nothing, test_pending_with_an_open_owner_point_from_before_is_refused, test_show_marks_the_owner_decision
+    layer: subprocesso real de common/bin/cepa-queue
+    evidence: verified
+    run: tests/run-all.sh --quick owner_decision_point -> ok test_cepa_owner_decision_point.py, tudo verde
+    status: complete
+    gap: null
+  - id: AC2
+    text: Item com decisao nao perguntada nao volta a fila (answer mantem blocked e promove a proxima; batch nao entrega; finish pending sem pergunta recusado).
+    altitude: cli
+    surface: cepa-queue answer / batch / finish --status pending
+    test: test_two_owner_decisions_are_asked_one_at_a_time, test_batch_does_not_hand_the_item_while_a_decision_is_unasked, test_pending_with_an_open_owner_point_from_before_is_refused, test_a_pending_item_with_a_route_asks_the_next_decision_too
+    layer: subprocesso real
+    evidence: verified
+    run: idem
+    status: complete
+    gap: null
+  - id: AC3
+    text: Uma decisao por vez; resposta guardada com a decisao (como + owner_answers); depois da ultima volta a pending.
+    altitude: cli
+    surface: cepa-queue answer
+    test: test_two_owner_decisions_are_asked_one_at_a_time
+    layer: subprocesso real
+    evidence: verified
+    run: idem
+    status: complete
+    gap: null
+  - id: AC4
+    text: cepa run decide (legenda, pergunta padrao, fechamento) nao promete a fila enquanto ha decisao nao perguntada e o fechamento nomeia o proximo comando.
+    altitude: cli
+    surface: common/bin/cepa-run decide
+    test: test_decide_closing_says_the_item_still_has_a_decision_and_gives_one_command, test_decide_closing_with_something_runnable_keeps_one_command, test_legend_does_not_promise_the_queue_while_a_decision_is_unasked, test_a_plain_open_point_keeps_the_queue_sentence_on_the_card
+    layer: subprocesso real
+    evidence: verified
+    run: idem
+    status: complete
+    gap: null
+  - id: AC5
+    text: Comportamento existente inalterado para --open-point simples, --keep (nao) e --drop.
+    altitude: cli
+    surface: cepa-queue answer / finish
+    test: test_plain_open_point_is_not_marked, test_a_plain_open_point_returns_to_pending_on_the_first_answer, test_a_kept_no_on_a_promoted_decision_leaves_the_point_open, test_drop_still_drops
+    layer: subprocesso real
+    evidence: verified
+    run: idem
+    status: complete
+    gap: null
+  - id: AC6
+    text: A documentacao para o agente diz quando usar a flag (queue-run.md e help de finish).
+    altitude: domain
+    surface: common/commands/queue-run.md; cepa-queue finish --help
+    test: leitura do diff (queue-run.md +16 linhas; help em cepa-queue linhas ~147-180); suites de drift/catalogo do --quick verdes
+    layer: documentacao
+    evidence: verified
+    run: idem (suites de catalogo e drift ok); conteudo conferido no diff
+    status: complete
+    gap: null
