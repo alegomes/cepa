@@ -1279,7 +1279,7 @@ def run_repo(*records):
                              - timedelta(seconds=r.get("age", 5))).isoformat()}
         if r.get("no_heartbeat"):
             del est["heartbeat"]
-        (d / f"{r['run']}.estado.json").write_text(json.dumps(est), encoding="utf-8")
+        (d / f"{r.get('file', r['run'])}.estado.json").write_text(json.dumps(est), encoding="utf-8")
     return repo
 
 
@@ -1406,6 +1406,77 @@ check("(R12) reescrita depois do bloqueio (stop_hook_active) → não bloqueia d
       stop_in(NO_RECORD, claim_report(REAL_LINE), active=True) == "")
 check("(R13) cwd fora de um repositório git → nunca bloqueia",
       stop_in(Path(tempfile.mkdtemp(prefix="nogit-")), claim_report(REAL_LINE)) == "")
+
+# Perturbation survivors of the proof (A6, A7, D1, D9, E4, C6, C7) and the
+# reviewer's false positive (plural `runs` with a mere article).
+check("(R14) `rodando` só como valor de campo em crase → passa",
+      stop_in(DEAD, claim_report("O seu `cepa until` fica com `rodando` no campo.")) == "")
+check("(R14b) gêmea sem as crases no valor → bloqueia",
+      claimed(stop_in(DEAD, claim_report("O seu `cepa until` fica com rodando no campo."))))
+check("(R15) \"O `cepa run pending` ... em andamento\" (subcomando) → passa",
+      stop_in(DEAD, claim_report("O `cepa run pending` mostra o que está em andamento.")) == "")
+check("(R15b) gêmea sem o subcomando → bloqueia",
+      claimed(stop_in(DEAD, claim_report("O `cepa run` mostra o que está em andamento."))))
+check("(R16) \"Os runs em andamento aparecem em `cepa until status`\" (descrição geral) → passa",
+      stop_in(DEAD, claim_report("Os runs em andamento aparecem em `cepa until status`.")) == "")
+check("(R16b) \"Os runs A e B estão rodando\" → bloqueia",
+      claimed(stop_in(DEAD, claim_report("Os runs A e B estão rodando agora."))))
+check("(R16c) \"The runs are still running\" → bloqueia",
+      claimed(stop_in(DEAD, claim_report("The runs are still running now."))))
+
+# D1: an error inside run_claim_deviation never blocks (hook copy whose
+# `_state.py` raises at import), and the other deviations keep working.
+BROKEN = TMP / "broken-hooks"
+BROKEN.mkdir()
+(BROKEN / "report-style-lint.py").write_text(HOOK.read_text(encoding="utf-8"),
+                                             encoding="utf-8")
+(BROKEN / "_state.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
+
+
+def stop_with_hook(hook, repo, report, session="s-run-broken"):
+    payload = json.dumps({"hook_event_name": "Stop", "session_id": session,
+                          "transcript_path": turn(report, changed=True),
+                          "cwd": str(repo), "stop_hook_active": False})
+    env = dict(os.environ, CEPA_REPORT_STYLE_DIR=str(STATE),
+               CEPA_TELEMETRY_DIR=str(TELEM))
+    r = subprocess.run([sys.executable, str(hook)], input=payload,
+                       capture_output=True, text=True, env=env)
+    return r.returncode, block_reason(r.stdout)
+
+
+rc_d1, out_d1 = stop_with_hook(BROKEN / "report-style-lint.py", NO_RECORD,
+                               claim_report(REAL_LINE))
+check("(D1) erro dentro da checagem de run (_state quebrado) → exit 0 e sem bloqueio",
+      rc_d1 == 0 and out_d1 == "", repr((rc_d1, out_d1[:300])))
+rc_d1b, out_d1b = stop_with_hook(BROKEN / "report-style-lint.py", NO_RECORD,
+                                 BAD + REAL_LINE, session="s-run-broken-2")
+check("(D1b) com a checagem de run quebrada, os outros desvios ainda bloqueiam",
+      rc_d1b == 0 and out_d1b != "" and not claimed(out_d1b), repr(out_d1b[:300]))
+rc_d1c, out_d1c = stop_with_hook(HOOK, NO_RECORD, BAD + REAL_LINE, session="s-run-ok-2")
+check("(D1c) controle: com o hook íntegro, o mesmo relatório bloqueia pelo run também",
+      rc_d1c == 0 and claimed(out_d1c), repr(out_d1c[:300]))
+
+# D9: the telemetry event carries the category.
+check("(D9) o evento de telemetria traz `run-citada-sem-registro` em `tipos`",
+      any("run-citada-sem-registro" in (e.get("tipos") or []) for e in report_events()))
+
+# E4: a long claim sentence is shown cut at 137 characters plus `...`.
+LONG = ("O seu run está rodando agora e a fila de trabalho segue sendo consumida "
+        "item por item pelo mesmo processo de longa duração até chegar ao fim da "
+        "lista inteira de itens.")
+reason_e4 = stop_in(DEAD, claim_report(LONG))
+check("(E4) frase de run com mais de 140 caracteres aparece cortada com `...`",
+      len(LONG) > 140 and claimed(reason_e4) and (LONG[:137] + "...") in reason_e4
+      and LONG not in reason_e4, repr(reason_e4[:500]))
+
+# C6/C7: the run id is matched against the record's `run` field or its file name.
+SPLIT = run_repo({"run": "2026-12-05-0900", "file": "2026-12-06-1000"})
+check("(C6) id igual ao campo `run` do registro vivo (arquivo com outro nome) → passa",
+      stop_in(SPLIT, claim_report("A run 2026-12-05-0900 está rodando e termina logo.")) == "")
+check("(C7) id igual ao nome do arquivo do registro vivo (campo `run` diferente) → passa",
+      stop_in(SPLIT, claim_report("A run 2026-12-06-1000 está rodando e termina logo.")) == "")
+check("(C6/C7) id que não é nem o campo nem o arquivo → bloqueia",
+      claimed(stop_in(SPLIT, claim_report("A run 2026-12-07-1100 está rodando e termina logo."))))
 
 print()
 if FAILURES:
