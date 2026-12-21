@@ -189,6 +189,24 @@ def test_unreadable(base):
             before, "m1", "'mista'")
 
 
+def test_scan_goes_past_every_skip(base):
+    """A skipped queue never ends the search: the id sits after all of them."""
+    d = git_repo(base, "pula-e-segue")
+    put(live(d, "aaa-ondas"), ["w1"], "aaa-ondas", mode="parallel-waves")
+    bad = live(d, "aab-quebrada")
+    bad.parent.mkdir(parents=True)
+    bad.write_text("items: [\n", encoding="utf-8")
+    put(live(d, "aac-sem"), ["s1"], "aac-sem")
+    target = put(live(d, "fila"), ["a1"])
+    put(live(d, "outra"), ["dois"], "outra")
+    put(archived(d, "velha"), ["z9"], "velha")
+    before = target.read_text()
+    refused("viva depois de todos os pulos", d, add(d, "fila", "dois"), target,
+            before, "dois", "'outra'")
+    refused("arquivada depois de todos os pulos", d, add(d, "fila", "z9"),
+            target, before, "z9", "'velha'", "arquivada")
+
+
 def added(label, r, target):
     check(f"{label}: o add segue",
           r.returncode == 0 and "Traceback" not in r.stderr
@@ -373,6 +391,7 @@ def main():
         test_archived_target_stays(base)
         test_waves_and_legacy(base)
         test_unreadable(base)
+        test_scan_goes_past_every_skip(base)
         test_broken_neighbour(base)
         test_precedence(base)
         test_write_does_not_refuse(base)
