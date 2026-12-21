@@ -187,6 +187,61 @@ rule("L8: a complaint about Cepa goes to cepa-feedback", l8,
 check("plain-report does not say leftovers become Jira cards",
       "card" not in section(PLAIN.read_text(encoding="utf-8"), r"^## Depois do wrap-up", r"\n## ").lower())
 
+print("text: every remaining instruction of the card, as its whole clause")
+rule("purpose: leftovers go into a queue, never into Jira cards", purpose,
+     "work to implement that came up and was not built goes into a Cepa queue, never into Jira cards.")
+rule("step 0: the queue file, not _archive, with an open item", left0,
+     "(`<root>/.claude/queues/<name>/queue.yaml`, not `_archive`, with an item that is not "
+     "`done`/`dropped`)")
+rule("step 0: exit 3 is a waves plan, and the plan shows it", left0,
+     "; exit 3 is a waves plan, pick another name). Shown in the plan of step 1.")
+rule("plan: the leftover line is not a question", plan,
+     "The leftover-proposals line is not a question. The same yes covers it, and the owner "
+     "can strike items from that line.")
+rule("L2b: the one queue is the one the plan named, minus what was struck", l2b,
+     "It is the one the plan named, minus what the owner struck.")
+rule("L2b: the item enters at the end, not prioritized", l2b,
+     'The item enters at the end, "ainda n\u00e3o priorizado".')
+rule("L2b: the items file is outside the repo (mktemp)", l2b,
+     "write the items as a JSON list in a file outside the repo (`mktemp`),")
+rule("L2b: the item shape", l2b, "each `{id, title, why, human_pending: null}`;")
+rule("L2b: the path-limited commit takes nothing else", l2b,
+     "`-f` because host repos ignore `.claude/`. The path-limited commit takes nothing else.")
+rule("L2b: this worktree stays untouched, <root> clean for L4", l2b,
+     "This worktree stays untouched and `<root>` stays clean for the check of L4.")
+rule("L2b: the branch is named in the L8 line when it is not <base>", l2b,
+     "Name that branch in the L8 line when it is not `<base>`.")
+rule("L2b: ids are never <name>-1 blindly", l2b,
+     "take a short descriptive slug or the next free id, never `<name>-1` blindly.")
+rule("L2b: a card only on request, through capture, nothing more", l2b,
+     "A card exists only when the owner asked for it in this session, through "
+     "`/board-flow:capture`.")
+rule("L2b: a decision-word title is refused by add and write", l2b,
+     "A title that opens with a decision word (decidir, escolher, definir se, decide, "
+     "choose...) is refused by `add` and `write` without the owner's answer or the closed question.")
+rule("L2b: the ways out of a decision-word refusal", l2b,
+     "Reword it as the work when it is work; otherwise `--answer` and `--question` (`add`), "
+     "or `owner_answers` in the items file, or the closed question (`--human-pending`, "
+     "`--question`, `--if-yes`, `--if-no`).")
+rule("L2b: --no-blocks because the owner asked for no division", l2b,
+     "pass `--no-blocks` (the owner did not ask for a division).")
+rule("L8: the queue line only when L2b queued, branch named, failure one line", l8,
+     "Also, when L2b queued something, `queue: <name> (new | existing): <id> <title>, ...` "
+     "(branch named as in L2b when it is not `<base>`), nothing when there were no proposals; "
+     "one line saying L2b failed.")
+rule("L8: parked items go where they belong during L2b/L3, not after the landing", l8,
+     "goes where it belongs during L2b/L3, never into a question after the landing: work to "
+     "implement goes to the queue (L2b);")
+rule("discard 1b: same plan line, same yes, queued before the worktree goes", discard,
+     "1b. **Queue the leftover proposals** exactly as L2b (same plan line, same yes): the "
+     "proposals outlive the branch, so they are queued before the worktree is thrown away.")
+d1, d1b, d3 = (discard.find(k) for k in ("1. Show what would be lost", "1b. **Queue",
+                                         "3. **Defer the removal"))
+check("discard 1b sits after step 1 and before step 3", 0 <= d1 < d1b < d3, f"{d1} {d1b} {d3}")
+rule("discard report: the queue line of L8 only when L2b queued something", discard,
+     "It carries the `queue: <name> (new | existing): <id> <title>, ...` line of L8 when L2b "
+     "queued something.")
+
 print("behaviour: the commands the md orders, in temp repos")
 
 
