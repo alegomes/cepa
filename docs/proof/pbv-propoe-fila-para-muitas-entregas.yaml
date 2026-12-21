@@ -1,0 +1,54 @@
+schema_version: 2
+card: pbv-propoe-fila-para-muitas-entregas
+verdict: proven
+reviewed_at: 2026-12-21T14:00:00-03:00
+base_commit: f2804815
+head_commit: b5580aed
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (SPLIT_THRESHOLD, INHERITED_DELIVERY, delivery_gaps, count_independent, split_items, cmd_split, the `split` subparser and dispatch, the `split` entry in the help listing)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null   # tests/test_pbv_proposes_queue.py runs the real cepa-queue as a subprocess (exit code, stdout JSON, stderr, files on disk, then `write --items` and `batch` on the output). PBV_TEST_QUEUE_BIN only points the file at another copy of the same script; unset, it is common/bin/cepa-queue.
+    - class: "build-hex/bin/cepa-queue, build-team/bin/cepa-queue, build-solo/bin/cepa-queue (shims)"
+      module: build-*/bin
+      external_observable: true
+      substituted_by_double: null   # the test runs each shim as a subprocess from another cwd, and compares bytes with board-flow/bin/cepa-queue
+    - class: "build-hex|build-team|build-solo/commands/plan-build-validate.md (step 0, Queue proposal report line)"
+      module: build-*/commands
+      external_observable: true
+      substituted_by_double: null   # prompt files: the test reads the text (order, shim call, no $ARGUMENTS in shell, required phrases); no model runs them
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "THIRD PASS at b5580aed. 'git diff --stat 0d5131d4 b5580aed' -> only tests/test_pbv_proposes_queue.py, 17 insertions, 0 deletions (three added checks: empty --request, the tail of the 'depende de' clause, a padded id that carries its own needs). common/bin/cepa-queue, the shims and the three plan-build-validate.md are byte-identical to the second pass. Method: four throwaway detached worktrees at b5580aed (/tmp/proof-pbv3-1..4), every run under cepa-isolate, CEPA_TEST_JOBS=2, foreground, one text edit per worktree run concurrently, no full suite, worktrees removed afterwards."
+        - "GREEN baseline at b5580aed: cd /tmp/proof-pbv3-1 && CEPA_TEST_JOBS=2 cepa-isolate -- python3 tests/test_pbv_proposes_queue.py -> rc=0, 'OK tudo verde', 174 ok lines (171 at 0d5131d4 + the 3 new checks), 0 FAIL lines."
+        - "S9 now RED: common/bin/cepa-queue:1100 'parent[root(str(d[\"id\"]).strip())] = root(str(t))' with the .strip() dropped -> rc=1, 1 FAIL: \"id ' a' com needs ['b']: exit 0, sem traceback, 4 independentes, propoe, a bloqueado por b\" (the KeyError traceback is captured)."
+        - "O1 now RED (was cosmetic green): line 1141 'if request:' -> 'if request is not None:' -> rc=1, 1 FAIL: \"--request vazio: a chave 'request' nao aparece\"."
+        - "O2 now RED (was cosmetic green): line 1111 trailing ', como o pedido diz' dropped from the 'depende de' clause -> rc=1, 1 FAIL: \"why de quem tem needs termina com a clausula inteira, inclusive a cauda\"."
+        - "Spot-check of earlier reds at b5580aed, both still RED: SPLIT_THRESHOLD 4 -> 5 (line 1033) -> rc=1, 24 FAIL; union-find edge removed (line 1100 replaced by 'pass') -> rc=1, 12 FAIL."
+        - "CARRIED from the second pass (0d5131d4) and the first (fe52c14f), NOT rerun, because the production code, the shims and the command files are byte-identical (the only change since is 17 added test lines): second-pass S1 to S8 (every clause RED, about 30 edits), the ~45 first-pass reds it re-ran, the equivalent mutant E1 (removing 'if gaps: return gaps' at lines 1076-1077, GREEN because the cycle pass reports the same set), and the first-pass 9 command-file perturbations x 3 plugins plus the byte-altered build-solo and build-team shims (all RED at fe52c14f; test_command_files and test_shims unchanged in every later diff)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool wired. Every changed behavior hunk was broken by perturbation and turned a test red: S1 to S8 at 0d5131d4 (carried, code unchanged), S9 (line 1100) and the two cosmetic ones (lines 1141, 1111) at b5580aed (1 FAIL each, rc=1 each). Shims and command files: carried red from the first pass."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "CARRIED from the first pass (fe52c14f), not rerun: production code unchanged at b5580aed (diff since is test-only). First-pass run: cd /tmp/proof-pbv-1 && cepa-isolate -- python3 -I /tmp/pbv-harness/l4.py /tmp/proof-pbv-1 -> 'BAD: 0' over 70 inputs, every call exit 0 or 2, no Traceback, no file written by split, split output accepted by 'write --items --no-blocks'. The padded id that carries its own needs (the input behind S9) was checked by hand at 0d5131d4 (independent 4) and is now a permanent test."
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "feature card, not a Bug"
+routing_reason: "Third pass at b5580aed. The only change since the second pass is 17 added lines of tests. The test file is green (174 checks, 0 FAIL). The single survivor of the second pass (S9, the strip on the union key at common/bin/cepa-queue:1100) and the two cosmetic greens (empty --request, the tail of the 'depende de' sentence) each turn exactly one new check RED when broken. Two earlier reds spot-checked (threshold, union edge) are still RED. Everything else is carried from the earlier passes, labelled as such, because the code is byte-identical. PROVEN."
