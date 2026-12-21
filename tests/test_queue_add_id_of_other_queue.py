@@ -189,6 +189,53 @@ def test_unreadable(base):
             before, "m1", "'mista'")
 
 
+def added(label, r, target):
+    check(f"{label}: o add segue",
+          r.returncode == 0 and "Traceback" not in r.stderr
+          and ids_of(target) == ["a1", "novo"], (r.returncode, r.stderr))
+
+
+def test_broken_neighbour(base):
+    for label, name, text in (
+            ("data impossível", "data",
+             "mode: single-track\nwhen: 2026-02-30\nitems: []\n"),
+            ("arquivo que é lista", "lista", "- solto\n")):
+        d = git_repo(base, f"vizinha-{name}")
+        target = put(live(d, "fila"), ["a1"])
+        put(live(d, name), [], name).write_text(text, encoding="utf-8")
+        r = add(d, "fila", "novo")
+        added(label, r, target)
+        check(f"{label}: avisa nomeando o arquivo",
+              f"{name}/queue.yaml" in r.stderr, r.stderr)
+    d = git_repo(base, "vizinha-vazia")
+    target = put(live(d, "fila"), ["a1"])
+    put(live(d, "vazia"), [], "vazia").write_text(
+        "mode: single-track\nitems:\n", encoding="utf-8")
+    r = add(d, "fila", "novo")
+    added("items vazio", r, target)
+    check("items vazio: sem aviso", r.stderr.strip() == "", r.stderr)
+
+
+def test_precedence(base):
+    d = git_repo(base, "precedencia")
+    target = put(live(d, "fila"), ["a1"])
+    put(live(d, "outra"), [7, "dois", "a1"], "outra")
+    put(archived(d, "velha"), ["dois"], "velha")
+    before = target.read_text()
+    refused("id inteiro em outra fila", d, add(d, "fila", "7"), target, before,
+            "'7'", "'outra'")
+    r = add(d, "fila", "dois")
+    refused("id numa viva e numa arquivada", d, r, target, before,
+            "dois", "'outra'")
+    check("id numa viva e numa arquivada: não diz arquivada",
+          "arquivada" not in r.stderr, r.stderr)
+    r = add(d, "fila", "a1")
+    check("duplicado aqui e em outra fila: exit 4", r.returncode == 4,
+          (r.returncode, r.stderr))
+    check("duplicado aqui e em outra fila: alvo intacto",
+          target.read_text() == before)
+
+
 def test_write_does_not_refuse(base):
     d = git_repo(base, "write")
     put(live(d, "outra"), ["CS-1"], "outra")
@@ -250,6 +297,40 @@ def test_wait_for_auto_id():
               rc == 0 and ids(root) == ["a1-antes-2", "a1"], (ids(root), out))
 
 
+def test_suffix_keeps_counting():
+    """`<id>-antes` / `<id>-sim` taken, in other queues or in this one."""
+    wait = ("ainda não", "--wait-for-title", "preparar Y")
+    for kind, route, args in (
+            ("antes", routed("a1", status="blocked"), wait),
+            ("sim", routed("a1", yes_item=DECL), ("sim: pode",))):
+        first = f"a1-{kind}"
+        for where, here, taken, want in (
+                ("em outra fila", [route], [first, f"{first}-2"], f"{first}-3"),
+                ("nesta fila", [route, item(first)], ["z"], f"{first}-2")):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = answer_repo(tmp, here, taken)
+                rc, out = answer(root, "a1", *args)
+                got = ids(root)
+                check(f"-{kind} ocupado {where}: cria {want}",
+                      rc == 0 and want in got and len(got) == len(set(got)),
+                      (got, out))
+
+
+def test_other_queues_read_only_to_create():
+    for label, args, want in (
+            ("--keep não lê as outras filas", ("--keep",), 0),
+            ("item criado: avisa uma vez só",
+             ("--wait-for-title", "preparar Y"), 1)):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = answer_repo(tmp, [routed("a1", status="blocked")], ["a1-antes"])
+            bad = live(root, "quebrada")
+            bad.parent.mkdir(parents=True)
+            bad.write_text("items: [\n", encoding="utf-8")
+            rc, out = answer(root, "a1", "ainda não", *args)
+            n = flat(out).count("não consegui conferir os ids")
+            check(label, rc == 0 and n == want, (rc, n, out))
+
+
 def test_wait_for_explicit_id_refused():
     with tempfile.TemporaryDirectory() as tmp:
         root = answer_repo(tmp, [routed("a1", status="blocked")], ["y1"])
@@ -292,12 +373,16 @@ def main():
         test_archived_target_stays(base)
         test_waves_and_legacy(base)
         test_unreadable(base)
+        test_broken_neighbour(base)
+        test_precedence(base)
         test_write_does_not_refuse(base)
         test_feedback_triage(base)
     test_answer_invents_free_ids()
     test_no_work_command_uses_free_id()
     test_wait_for_auto_id()
     test_wait_for_explicit_id_refused()
+    test_suffix_keeps_counting()
+    test_other_queues_read_only_to_create()
     if FAILURES:
         print(f"\n✗ {len(FAILURES)} falha(s)")
         sys.exit(1)
