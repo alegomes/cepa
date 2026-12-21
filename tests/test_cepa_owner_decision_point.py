@@ -283,6 +283,51 @@ def test_pending_with_an_open_owner_point_from_before_is_refused():
               rc == 0 and items_of(root)["a1"]["status"] == "pending", (rc, out))
 
 
+def test_owner_decision_with_wait_for_a_real_item_is_refused_by_its_own_rule():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("b1")])
+        before = plan_text(root)
+        rc, out = finish(root, "a1", "--status", "pending", "--evidence", "espera",
+                         "--wait-for", "b1", "--owner-decision", D1)
+        check("real --wait-for id: refused with the owner-decision message",
+              rc == 2 and "`--owner-decision` não combina com `--wait-for`" in out
+              and "devolve o item à fila sem perguntar nada" in out, (rc, out))
+        check("real --wait-for id: nothing recorded", plan_text(root) == before)
+
+
+def test_answer_wait_for_keeps_the_item_blocked_while_a_decision_is_unasked():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("b1")])
+        finish_blocked(root, "a1", "--owner-decision", D1)
+        rc, out = answer(root, "a1", "espera o b1", "--wait-for", "b1")
+        it = items_of(root)["a1"]
+        check("answer --wait-for exits 0", rc == 0, out)
+        check("answer --wait-for: the item stays blocked, not pending",
+              it["status"] == "blocked", it)
+        check("answer --wait-for: blocked_by records the awaited item",
+              "b1" in [str(b) for b in it.get("blocked_by") or []], it)
+        check("answer --wait-for: the decision was promoted to the question",
+              (it.get("owner_question") or "").startswith(D1), it.get("owner_question"))
+        check("answer --wait-for: the batch does not hand the item out",
+              "a1" not in batch_ids(root), batch_ids(root))
+
+
+def test_owner_decision_marks_an_existing_plain_point_as_the_owners():
+    with tempfile.TemporaryDirectory() as tmp:
+        it = item("a1")
+        it["pendencias"] = [{"texto": D1, "aberta_em": "2026-12-20", "resolvida_em": None}]
+        root = build_repo(tmp, [it])
+        rc, out = finish_blocked(root, "a1", "--owner-decision", D1)
+        pts = items_of(root)["a1"].get("pendencias") or []
+        check("same text as a plain open point: finish exits 0 with one point, marked do_dono",
+              rc == 0 and len(pts) == 1 and pts[0].get("do_dono") is True
+              and not pts[0].get("resolvida_em"), (out, pts))
+        p = subprocess.run([sys.executable, str(CEPA_PLAN), "show", "fila", "a1",
+                            "--repo", str(root)], capture_output=True, text=True, env=ENV)
+        check("show marks it as the owner's decision",
+              f"(decisão do dono) {D1}" in flat(p.stdout), flat(p.stdout))
+
+
 def test_show_marks_the_owner_decision():
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp, [item("a1")])
@@ -342,6 +387,60 @@ def test_decide_closing_with_something_runnable_keeps_one_command():
         check("the closing names the item that still has a decision and the run command",
               "still has another decision of yours" in closing
               and "cepa run fila --for 2h" in closing, closing)
+
+
+def test_decide_closing_says_the_item_with_a_decision_is_not_back_in_the_queue():
+    with tempfile.TemporaryDirectory() as tmp:
+        ya = item("ya", status="blocked")
+        ya["evidence"] = "espera algo de fora"
+        ya["owner_question"] = "O lote de faturamento já chegou?"
+        ya["owner_summary"] = {"impede": "o lote não chegou", "se_sim": "o item volta",
+                               "se_nao": "o item espera"}
+        root = build_repo(tmp, [item("a1"), ya])
+        two_decisions(root)
+        env = dict(ENV, CEPA_RUN_COLOR="never", TERM="dumb")
+        rc, out = on_tty([sys.executable, str(CEPA_UNTIL), "decide", "fila",
+                          "--repo", str(root)], str(root), env=env, timeout=90,
+                         inputs=[("[q] quit: ", "y"), ("Anything to add", ""),
+                                 ("[q] quit: ", "y"), ("Anything to add", "")])
+        text = flat(out)
+        closing = text[text.lower().rfind("answered now"):]
+        check("the closing line says 1 item still has another decision waiting, "
+              "not back in the queue, and the run below does not take it",
+              "1 item still has another decision of yours waiting and is not back "
+              "in the queue; the run below does not take it" in closing, closing)
+
+
+def test_decide_all_closing_points_at_the_queue_that_keeps_an_item_with_a_decision():
+    import test_cepa_until_all as al
+    import test_cepa_until_decide_all as da
+    with tempfile.TemporaryDirectory() as tmp:
+        ya = item("a1")
+        yb = item("b1", status="done")
+        root, paths = al._repo(tmp, {"a": [ya], "b": [yb]})
+        p = subprocess.run([sys.executable, str(CEPA_PLAN), "finish", "a", "a1",
+                            "--repo", str(root), "--status", "blocked",
+                            "--evidence", "o resto passou",
+                            "--blocker", "a aprovação da imagem depende de você",
+                            "--question", Q0, "--if-yes", "o trabalho segue",
+                            "--if-no", "o trabalho espera", "--owner-decision", D1],
+                           capture_output=True, text=True, env=ENV)
+        check("setup: finish recorded the decision in queue a", p.returncode == 0,
+              p.stdout + p.stderr)
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                        "commit", "-qm", "decision"], cwd=root, check=True)
+        rc, out = da._decide_all_on_tty(tmp, root, [
+            ("[w] I write the answer", "y"), ("Anything to add", "")])
+        got = da._item_of(paths["a"], "a1")
+        text = flat(out)
+        closing = text[text.lower().rfind("answered now"):]
+        check("decide --all: a1 stays blocked asking decision 1",
+              rc == 0 and got["status"] == "blocked"
+              and (got.get("owner_question") or "").startswith(D1), out[-1500:])
+        cmds = re.findall(r"cepa[ -]run decide \S+", closing)
+        check("the closing points at the queue that still holds the decision",
+              cmds and cmds[-1] == "cepa run decide a", closing)
 
 
 def decide_screen(root):

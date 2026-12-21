@@ -1,0 +1,53 @@
+schema_version: 2
+card: decisao-aberta-vira-pergunta
+verdict: unproven
+reviewed_at: 2026-12-21T07:30:00-03:00
+base_commit: c36e3227
+head_commit: 37f04e1fa42340159fffe8dd5d63f95987584fb6
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (finish --owner-decision, owner_decision_refusal, owner_decision_unasked_refusal, resolve_points, answer, batch, status/show/start marks)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null        # the test runs the real CLI as a subprocess
+    - class: "common/bin/cepa-run (decide legend, decisions_left, _stay_open, closing_facts, decide --all holding)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "GREEN at 37f04e1f in throwaway worktree: tests/run-all.sh --quick owner_decision_point -> 'tudo verde' (25 of 25 files)"
+        - "RED (killed): A1 '?' check off; A2 lay-text screening off; A3 refuse --status done; A5 pending-without-question refusal; B1 do_dono flag not written; C1 answered point not resolved; C3 perguntada_em not set; C5 next_decision flag; C6 owner_decisions_unasked count; D1 decisions_left -> 0; D2 come_back ignores more; D3 row 'next'; D6 legend more"
+        - "SURVIVED A4 cepa-queue:4907 'if wait_for is not None' -> 'if False': test_..:264 uses --wait-for zz (a non-existent id), so the item is refused for another reason (rc 2) and the check is vacuous. Needs --wait-for with a real, existing item id"
+        - "SURVIVED C4 cepa-queue:5822 '\"blocked\" if promoted else \"pending\"' -> '\"pending\"': no test answers an item that has a --wait-for AND another open owner decision (the waited branch)"
+        - "SURVIVED B2 cepa-queue:4866 p['do_dono'] = True -> pass: the same text already open as a plain --open-point is not promoted to owner decision; no test"
+        - "SURVIVED D4 cepa-run:8794 'row.get(\"kept\") or row.get(\"next\")' -> 'row.get(\"kept\")': decide --all closing does not name the queue holding an item kept blocked by a next decision; no test"
+        - "SURVIVED D5 cepa-run:5624 _stay_open 'if more:' -> 'if False:': the 'still has another decision of yours waiting' sentence of the closing is not asserted (the test at :343 matches a different string)"
+        - "EQUIVALENT C2 cepa-queue:5806 'not p.get(perguntada_em)' -> 'True': answered points are already resolved just above, so the filter is redundant; no observable difference"
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "common/bin/cepa-queue:4907-4912"
+      - "common/bin/cepa-queue:5822"
+      - "common/bin/cepa-queue:4866"
+      - "common/bin/cepa-run:8794"
+      - "common/bin/cepa-run:5624-5630"
+    run: "no coverage tool; five perturbations of changed behaviour stayed green (see l3)"
+  l4_adversarial_input:
+    status: skipped
+    reason: ""
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "issue type Feature, not Bug"
+routing_reason: "13 of 19 perturbations turn the covering test red, but five changed behaviours stay green when broken: the --wait-for refusal (the test uses a nonexistent id, vacuous), the waited+next-decision branch of answer, promotion of a plain open point to an owner decision, the decide --all closing naming the queue, and the closing sentence about another waiting decision. One more (C2) is an equivalent mutant. L4 not run (no adversarial input pass in this unattended run)."
