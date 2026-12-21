@@ -6281,7 +6281,7 @@ Lista `blocks:` no topo do `queue.yaml` (id, nome, objetivo) e campo `block:` em
 
 ## O agente propõe cards no Jira para o que sobrou da sessão, e o dono quer uma fila do Cepa
 
-**Status:** pendente · **Lar provável:** common (`common/commands/wrap-up.md`, relatório final da sessão) · **Origem:** feedback `fb-20261208-5`, 2026-12-08
+**Status:** resolvido em 2026-12-21 (o `wrap-up` ganhou o passo L2b: o que sobrou da sessão para implementar vira itens de UMA fila do Cepa, `cepa-queue add` na fila aberta do repo ou `write` + commit numa fila nova, nunca card no Jira, mesmo com `board-flow.yaml`; a fila entra no plano com o mesmo sim, roda também fora de `session/*` e no `--discard`, e vai numa linha `queue:` do L8; teste `tests/test_wrapup_leftover_queue.py`) · **Lar provável:** common (`common/commands/wrap-up.md`, relatório final da sessão) · **Origem:** feedback `fb-20261208-5`, 2026-12-08
 
 ### Problema
 
