@@ -49,12 +49,14 @@ def render(color, with_context=True):
 
 
 def test_context_comes_first_in_both_renderings():
-    for name, color, route in (("plain", "nunca", "Left for you"),
-                               ("panel", "sempre", "Left for you")):
+    for name, color, question in (("plain", "nunca", "Question:"),
+                                  ("panel", "sempre", "? Do I")):
         text = render(color)
-        pos = [text.find(s) for s in ("Context", "Stopped because", route,
-                                      "Question" if color == "nunca" else "? Do I")]
-        check(f"{name}: Context < Stopped because < route < question",
+        markers = ("Context", "Stopped because", "Left for you", question,
+                   "If yes,", "Recommend yes")
+        pos = [text.find(s) for s in markers]
+        check(f"{name}: Context < Stopped because < Left for you < question "
+              f"< If yes < Recommend yes",
               all(p >= 0 for p in pos) and pos == sorted(pos), (pos, text))
 
 
