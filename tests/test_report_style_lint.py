@@ -1424,6 +1424,39 @@ check("(R16b) \"Os runs A e B estão rodando\" → bloqueia",
 check("(R16c) \"The runs are still running\" → bloqueia",
       claimed(stop_in(DEAD, claim_report("The runs are still running now."))))
 
+for _i, _txt in enumerate([
+        "Os runs em andamento aparecem em `cepa until status`.",
+        "As runs em curso aparecem na tela.",
+        "The runs in progress show up on the screen.",
+        "Os runs em execução aparecem na tela."]):
+    check(f"(R16-pass{_i}) plural genérico com o estado colado → passa: {_txt}",
+          stop_in(DEAD, claim_report(_txt)) == "")
+for _i, _txt in enumerate([
+        "Os runs seguem rodando.",
+        "Os runs A e B estão rodando agora.",
+        "The runs are running now.",
+        "Os runs estão em andamento agora.",
+        "Ainda há 3 runs em andamento.",
+        "Seus runs em andamento terminam hoje.",
+        "O run em andamento termina hoje.",
+        "Os dois runs em andamento terminam hoje.",
+        "O seu run está rodando e os runs em andamento aparecem na tela."]):
+    check(f"(R16-block{_i}) afirmação sobre run com estado → bloqueia: {_txt}",
+          claimed(stop_in(DEAD, claim_report(_txt))))
+
+# Boundary of the 140-character cut: 140 is shown whole, 141 is cut to 137 + `...`.
+_BASE = "O seu run está rodando agora e "
+_S140 = _BASE + "x" * (140 - len(_BASE) - 1) + "."
+_S141 = _S140[:-1] + "x."
+r140 = stop_in(DEAD, claim_report(_S140))
+r141 = stop_in(DEAD, claim_report(_S141))
+check("(E4b) frase de exatamente 140 caracteres aparece inteira",
+      len(_S140) == 140 and claimed(r140) and _S140 in r140 and "..." not in r140.split(_S140)[1][:3],
+      repr(r140[:400]))
+check("(E4c) frase de 141 caracteres é cortada em 137 + `...`",
+      len(_S141) == 141 and claimed(r141) and (_S141[:137] + "...") in r141
+      and _S141 not in r141, repr(r141[:400]))
+
 # D1: an error inside run_claim_deviation never blocks (hook copy whose
 # `_state.py` raises at import), and the other deviations keep working.
 BROKEN = TMP / "broken-hooks"

@@ -960,8 +960,10 @@ CLAIM_STATE = re.compile(
     r"(?<!`)\b(?:rodando|em andamento|em curso|em execucao|(?:is|are|still|currently|already)"
     r"\s+running|in progress)\b(?!`)")
 _STATE_REACH = 80
-_ARTICLE = re.compile(r"(?:o|a|os|as|the)\s")
-_BEING = re.compile(r"\b(?:esta|estao|is|are)\b")
+# "Os runs em andamento aparecem em ...": plural `runs` right after a mere
+# article, with the state glued to it as an adjective, describes runs in general.
+_GENERIC_PLURAL = re.compile(
+    r"(?:os|as|the)\s+runs\s+(?:em andamento|em curso|em execucao|in progress)\b")
 CLAIM_PRESUPPOSED = re.compile(
     r"\b(?:depois que|depois de|apos|quando|assim que|ate que|ate|after|once|"
     r"when|until|as soon as)\b.{0,60}?\b" + _LEAD + _NOUN +
@@ -995,17 +997,9 @@ def run_claims(report: str) -> list:
             plain = _plain(sentence)
             if not plain.strip() or _NOT_CLAIM.search(plain):
                 continue
-            nouns = []
-            for m in CLAIM_NOUN.finditer(plain):
-                st = CLAIM_STATE.search(plain, m.end(), m.end() + _STATE_REACH)
-                if not st:
-                    continue
-                # "Os runs em andamento aparecem em ...": plural `runs` with a
-                # mere article and no verb of being is a general description.
-                if (m.group(1) == "runs" and _ARTICLE.match(m.group(0))
-                        and not _BEING.search(plain, m.end(), st.end())):
-                    continue
-                nouns.append(m)
+            nouns = [m for m in CLAIM_NOUN.finditer(plain)
+                     if CLAIM_STATE.search(plain, m.end(), m.end() + _STATE_REACH)
+                     and not _GENERIC_PLURAL.match(plain, m.start())]
             if not nouns and CLAIM_PRESUPPOSED.search(plain):
                 # "quando o run terminar" with a mere article is usually how a
                 # behaviour is described: plain `run` needs a possessive, a
