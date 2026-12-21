@@ -186,6 +186,11 @@ Subcommands:
       `pronto` in `status`, and `status`, `show`, `queue` and `start` print it
       (fb-20261110-1: C1-18 went back to `pending` "pronto" with its caveats
       buried in the prose of `evidence`).
+      On an item ALREADY `done`, `--status done --resolve-open-point N` records
+      only the point (`resolvida_em`, `como`): `evidence`, `head_commit` and the
+      rest stay, no tree, validation, pair review, build or quick check is
+      asked, and any other thing to record in the same call is refused
+      (fb-20261209-7).
       `--owner-decision "<closed question?>"` (repeatable) records an open point
       that is the OWNER's decision (`do_dono: true` in `pendencias`; `status` and
       `show` mark it "(decisão do dono)"). An item has one question slot
@@ -4647,7 +4652,10 @@ def finish_gate(root, target, it, ident, status, repo, supervisor):
         return (f"{ident} já está `{st}`: um segundo `finish` apagaria a "
                 f"evidência de quem fechou. Primeira linha dela: \"{first}\""
                 + (f". Para corrigir o que ficou falso sem apagá-la: cepa-queue "
-                   f"annotate <fila> {ident} --note \"...\"" if st != "blocked" else ""))
+                   f"annotate <fila> {ident} --note \"...\"" if st != "blocked" else "")
+                + (". Para fechar uma pendência aberta sem tocar na entrega: "
+                   "`--resolve-open-point N` junto de `--status done`"
+                   if st == status == "done" and open_points(it) else ""))
     claim = it.get("claimed_by")
     caller = current_owner(root, session_root(repo))
     if not supervisor and isinstance(claim, dict) and claim.get("session_id"):
@@ -5141,11 +5149,66 @@ def wait_for_gaps(ident, ids, it, plan, by_id):
     return None
 
 
+def resolve_on_done(root, name, ident, evidence, numbers, commit, extras):
+    """`finish --status done --resolve-open-point N` on an item ALREADY `done`:
+    records only the point (fb-20261209-7: the whole `finish` overwrote the
+    delivery's `evidence` and `head_commit`). No code is delivered, so none of
+    the delivery gates apply. `extras`: {flag: value} of everything else the call
+    could record. Returns the exit code, or None when the item is not a `done`
+    one of a readable queue: then `finish` goes on and says what it always said."""
+    target = queue_path(root, name)
+    if not target.is_file():
+        return None
+    plan, error = read_plan(target)
+    if error or mode_of(plan) != MODE:
+        return None
+    it = next((i for i in plan.get("items") or []
+               if isinstance(i, dict) and str(i.get("id")) == str(ident)), None)
+    if it is None or status_of(it) != "done":
+        return None
+    points, closed, why_not = None, [], None
+    given = [flag for flag, value in extras.items() if value is not None]
+    if given:
+        why_not = (f"{ident} já está `done` e esta chamada só fecha a pendência; "
+                   f"tire {', '.join(given)}")
+    elif not str(evidence or "").strip():
+        why_not = "`--evidence` vazio: a pendência só fecha com a evidência de como foi resolvida"
+    else:
+        points, _, closed, why_not = resolve_points(
+            it, None, numbers, evidence, datetime.now().strftime("%Y-%m-%d"))
+    if why_not:
+        print(f"`done` recusado para {ident}: {why_not}; nada foi gravado.",
+              file=sys.stderr)
+        return 2
+    it["pendencias"] = points
+    write_body(target, plan, plan.get("items") or [])
+    for t in closed:
+        print(f"  pendência resolvida: {t}")
+    print(f"{ident} segue `done` em {target}: evidência e commit da entrega "
+          f"mantidos; {len(open_points(it))} pendência(s) aberta(s)")
+    close_write(root, target, f"queue {name}: {ident} pendência resolvida", commit)
+    return 0
+
+
 def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
                question=None, commit=False, owner=None, supervisor=False,
                decisions=None, decision_commit=None, route_kind=None, items=None,
                points=None, resolve_points_n=None, wait_for=None,
                owner_decisions=None):
+    if status == "done" and resolve_points_n:
+        extras = {"--open-point": points, "--owner-decision": owner_decisions,
+                  "--decision": decisions, "--decision-commit": decision_commit,
+                  "--human-pending": human_pending, "--route-kind": route_kind,
+                  "--question": question, "--wait-for": wait_for}
+        extras.update({flag: (owner or {}).get(key)
+                       for key, flag, _ in _ownertext.FIELDS})
+        for key, flag, flag_owner, _ in _ownertext.ITEM_KEYS:
+            text, needs_owner = (items or {}).get(key) or (None, False)
+            extras[flag], extras[flag_owner] = text, needs_owner or None
+        rc = resolve_on_done(root, name, ident, evidence, resolve_points_n,
+                             commit, extras)
+        if rc is not None:
+            return rc
     why_not = owner_decision_refusal(status, owner_decisions, wait_for)
     if why_not:
         print(f"`{status}` recusado para {ident}: {why_not}; nada foi gravado.",
@@ -9631,7 +9694,9 @@ def main(argv=None):
             "Any status is refused when the item is already done/blocked/dropped\n"
             "(a second finish would erase the first one's evidence), or when the item\n"
             "is reserved (`claimed_by`) by another session. Each refusal is kept on\n"
-            "the item in `finish_recusado` (last 5)."),
+            "the item in `finish_recusado` (last 5).\n"
+            "Exception: `--status done --resolve-open-point N` on an item already\n"
+            "done records only the point; delivery evidence and commit are kept."),
         examples=[('cepa queue finish wego WEGO-123 --status done --evidence "commit abc, build green"',
                    "close the item"),
                   ('cepa queue finish wego WEGO-124 --status blocked --evidence "staging 502" '
@@ -9760,7 +9825,10 @@ def main(argv=None):
                          "ones, as `cepa queue show` numbers them), with "
                          "--evidence as how it was resolved. Repeatable; a "
                          "number that does not exist is refused and nothing is "
-                         "written")
+                         "written. With `--status done` on an item already "
+                         "`done`, records only the point and keeps the delivery's "
+                         "evidence and commit; anything else to record in the "
+                         "same call is refused")
     fi.add_argument("--wait-for", dest="wait_for", metavar="ID[,ID]", action="append",
                     help="(repeatable, or comma-separated) this item waits for another item of THIS queue: it ends "
                          "`pending` with each ID appended to `blocked_by`, the "

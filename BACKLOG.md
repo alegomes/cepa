@@ -6383,7 +6383,7 @@ Um `git checkout <commit> --` sem caminhos, rodado pelo agente de prova na workt
 
 ## `cepa queue finish --resolve-open-point` reescreve a evidência de um item done
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `cmd_finish`) · **Origem:** feedback `fb-20261209-7`, 2026-12-09
+**Status:** resolvido em 2026-12-21 (`finish --status done --resolve-open-point N` num item já `done` grava só a pendência e como ela fechou, sem tocar em `evidence` nem em `head_commit`; teste em `tests/test_cepa_queue_resolve_point_on_done.py`) · **Lar provável:** common (`common/bin/cepa-queue`, `cmd_finish`) · **Origem:** feedback `fb-20261209-7`, 2026-12-09
 
 ### Problema
 
