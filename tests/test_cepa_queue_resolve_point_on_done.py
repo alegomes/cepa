@@ -266,6 +266,38 @@ def test_hint_only_for_done_item_asked_done():
                   and "--resolve-open-point" not in p.stderr, p.stderr)
 
 
+def test_resolve_finds_an_integer_id():
+    with tempfile.TemporaryDirectory() as tmp:
+        it = done_item()
+        it["id"] = 7
+        root = build_repo(tmp, [it])
+        before = plan_of(root)["items"][0]
+        p = cli(root, "finish", "fila", "7", "--status", "done",
+                "--evidence", HOW, "--resolve-open-point", "1")
+        after = plan_of(root)["items"][0]
+        check("integer id: its point closes",
+              p.returncode == 0 and after["pendencias"][0].get("como") == HOW,
+              p.stderr + str(after))
+        check("integer id: nothing else changed on it",
+              without_points(after) == without_points(before)
+              and after["pendencias"][1] == before["pendencias"][1], str(after))
+
+
+def test_other_mode_with_items_is_refused():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [done_item()])
+        plan_file = root / ".claude" / "programs" / "fila" / "plan.yaml"
+        plan = plan_of(root)
+        plan["mode"] = "parallel-waves"
+        plan_file.write_text(yaml.safe_dump(plan, allow_unicode=True))
+        content = plan_file.read_bytes()
+        p = resolve(root)
+        check("parallel-waves with items: exit 3", p.returncode == 3,
+              p.stdout + p.stderr)
+        check("parallel-waves with items: file left as it was",
+              plan_file.read_bytes() == content, p.stdout)
+
+
 def main():
     for t in (test_resolve_records_only_the_point, test_refusals_write_nothing,
               test_second_finish_and_other_statuses_stay,
@@ -273,7 +305,9 @@ def main():
               test_not_done_item_keeps_the_whole_finish,
               test_resolve_picks_the_item_by_id,
               test_unknown_id_and_unreadable_queue_are_refused,
-              test_hint_only_for_done_item_asked_done):
+              test_hint_only_for_done_item_asked_done,
+              test_resolve_finds_an_integer_id,
+              test_other_mode_with_items_is_refused):
         print(t.__name__)
         t()
     if FAILURES:
