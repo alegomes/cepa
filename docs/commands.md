@@ -210,7 +210,7 @@ commands + four E2E spec commands.
 
 | Command | Argument | What it does |
 |---|---|---|
-| `/build-hex:plan-build-validate` | `<task description>` | Canonical feature flow. `planning-lead` writes spec; `engineering-lead` decomposes into Tasks, runs per-Task quality loop (dev → qa → refactor-advisor → code-reviewer), merges to per-Story integration branch; `validation-lead` cross-cutting verify. |
+| `/build-hex:plan-build-validate` | `<task description>` | Canonical feature flow. `planning-lead` writes spec; `engineering-lead` decomposes into Tasks, runs per-Task quality loop (dev → qa → refactor-advisor → code-reviewer), merges to per-Story integration branch; `validation-lead` cross-cutting verify. Step 0 counts the independent deliveries of the request (`cepa-queue split`): from 4 up it asks once (only in a run the owner opened directly) whether to write a queue instead of building one item; unattended or called by another command it never asks and reports a **Queue proposal** line. |
 | `/build-hex:reproduce-fix-verify` | `<bug description / error / repro steps>` | Bug-fix flow. `qa-engineer` writes failing regression test; right dev worker fixes; `qa-engineer` verifies with BUILD SUCCESS evidence; `code-reviewer` APPROVE/REJECT. No planning phase (the failing test is the spec). NOT-A-BUG is a valid outcome. |
 | `/build-hex:investigate` | `<question / hypothesis>` | Read-only analysis flow. `engineering-lead` reads (or routes to `integration-analyst` for API questions), writes findings to `docs/investigations/<slug>.md` with `file:line` citations, concludes with `NOT-AN-ISSUE` / `BUG` / `FEATURE-OR-REFACTOR` / `DESIGN-DECISION-NEEDED` + recommended next command. |
 
@@ -232,13 +232,13 @@ The generic 9-agent topology.
 
 | Command | Argument | What it does |
 |---|---|---|
-| `/build-team:plan-build-validate` | `<task description>` | Generic plan → build → validate. `planning-lead` (`product-manager` + `ux-researcher`) → `engineering-lead` (`frontend-dev` + `backend-dev`) → `validation-lead` (`qa-engineer` + `security-reviewer`). No per-Task loop. |
+| `/build-team:plan-build-validate` | `<task description>` | Generic plan → build → validate. `planning-lead` (`product-manager` + `ux-researcher`) → `engineering-lead` (`frontend-dev` + `backend-dev`) → `validation-lead` (`qa-engineer` + `security-reviewer`). No per-Task loop. Step 0 counts the independent deliveries of the request (`cepa-queue split`): from 4 up it asks once (only in a run the owner opened directly) whether to write a queue instead of building one item; unattended or called by another command it never asks and reports a **Queue proposal** line. |
 
 ## build-solo
 
 | Command | Argument | What it does |
 |---|---|---|
-| `/build-solo:plan-build-validate` | `<task description>` | One well-scoped task: `pair-dev` implements, `pair-reviewer` reviews, the orchestrator runs the project's full test suite and commits. The flow `/common:autonomous-start` and `/common:queue-run` dispatch to when `.claude/topology` says `build-solo`. |
+| `/build-solo:plan-build-validate` | `<task description>` | One well-scoped task: `pair-dev` implements, `pair-reviewer` reviews, the orchestrator runs the project's full test suite and commits. The flow `/common:autonomous-start` and `/common:queue-run` dispatch to when `.claude/topology` says `build-solo`. Step 0 counts the independent deliveries of the request (`cepa-queue split`): from 4 up it asks once (only in a run the owner opened directly) whether to write a queue instead of building one item; unattended or called by another command it never asks and reports a **Queue proposal** line. |
 | `/build-solo:reproduce-fix-verify` | `<bug description, error message, or failing test>` | Bug-fix flow: `pair-dev` writes a failing regression test first, then the fix; `pair-reviewer` reviews; the orchestrator runs the full suite and commits. Where the same two commands send defects under `build-solo`. |
 
 Outside these flows, describe the task in chat; the orchestrator dispatches

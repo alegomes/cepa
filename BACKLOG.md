@@ -6421,7 +6421,7 @@ Quando uma resposta deixa item pronto, o `decide` termina oferecendo rodar esses
 
 ## O `plan-build-validate` trata muitos comandos independentes como um item só
 
-**Status:** pendente · **Lar provável:** build-hex (`build-hex/commands/plan-build-validate.md`) e common (`/common:queue`) · **Origem:** feedback `fb-20261211-4`, 2026-12-11
+**Status:** feito em 2026-12-21 (`cepa-queue split` em `common/bin/cepa-queue` conta as entregas independentes e propõe fila a partir de 4, o número do dono; passo 0 em `build-hex`, `build-team` e `build-solo` `commands/plan-build-validate.md`, com o atalho `bin/cepa-queue` em cada plugin; teste `tests/test_pbv_proposes_queue.py`). A medição de custo e tempo que o esboço pedia NÃO foi feita: o dono fixou o limite direto. · **Lar provável:** build-hex (`build-hex/commands/plan-build-validate.md`) e common (`/common:queue`) · **Origem:** feedback `fb-20261211-4`, 2026-12-11
 
 ### Problema
 

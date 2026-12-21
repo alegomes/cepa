@@ -65,6 +65,21 @@ Subcommands:
       before the others, it carries the sentence that records the inheritance
       instead of an invented criterion. Exit 2 = the spec has no criterion.
 
+  cepa-queue split --deliveries FILE|- [--request TEXT] [--json]
+      Counts the INDEPENDENT deliveries of a request and says whether
+      `plan-build-validate` should propose a queue instead of one item. Reads
+      a JSON/YAML list of `{id, title, needs: [ids]}` (a document with
+      `items:` also works). Independent = connected components of the `needs`
+      graph, so a chain of five counts as one. From SPLIT_THRESHOLD (4, the
+      owner's number, 2026-12-21, fb-20261211-4) up, `propose` is true and
+      `items` carries the deliveries in input order in the exact shape
+      `write --items` accepts (`why` records that the order is inherited from
+      the request and nobody prioritized them). `ask` is `propose` and NOT an
+      unattended run (CEPA_RUN or CEPA_AUTONOMOUS_RUN_ID): only a run the
+      owner opened directly may ask. Writes nothing and needs no queue.
+      Exit 0 for both answers; 2 = invalid input (empty, no id or title,
+      repeated id, `needs` to an unknown id, cycle).
+
   cepa-queue from-triage <repasse.json|-> [--json]
       Reads the handoff of a /board-flow:triage triage — the classification of
       the cards into buckets, already in the execution order the owner
@@ -1005,6 +1020,143 @@ def cmd_from_spec(path, as_json=True):
               "há fila a escrever a partir dela", file=sys.stderr)
         return 2
     print(json.dumps(items, ensure_ascii=False, indent=2) if as_json else items)
+    return 0
+
+
+# ── counting the independent deliveries of a request ─────────────────────────
+
+# From this many independent deliveries up, `plan-build-validate` proposes a
+# queue instead of one item. The owner's number: the owner answered "4" on 2026-12-21
+# to the sketch of fb-20261211-4 (16 independent commands built as one item,
+# one stuck held the other 15 and the final proof covered all at once). The
+# cost/time measurement the sketch asked for was not done; the owner set the limit.
+SPLIT_THRESHOLD = 4
+
+INHERITED_DELIVERY = ("uma entrega independente do pedido; ordem herdada do "
+                      "texto do pedido, ninguém priorizou as entregas entre si")
+
+
+def delivery_gaps(deliveries):
+    """List of gaps in pt-BR for the input of `split`. Empty = valid."""
+    if not isinstance(deliveries, list) or not deliveries:
+        return ["a lista de entregas está vazia: sem entregas não há o que contar"]
+    gaps, seen = [], set()
+    for i, d in enumerate(deliveries, 1):
+        if not isinstance(d, dict):
+            gaps.append(f"entrega {i}: não é um objeto com `id` e `title`, e "
+                        f"sim {type(d).__name__}")
+            continue
+        ident = str(d.get("id") or "").strip()
+        where = f"entrega {i} ({ident})" if ident else f"entrega {i}"
+        if not ident:
+            gaps.append(f"{where}: sem `id`")
+        elif ident in seen:
+            gaps.append(f"{where}: `id` repetido")
+        seen.add(ident)
+        if not str(d.get("title") or "").strip():
+            gaps.append(f"{where}: sem `title`")
+        needs = d.get("needs", [])
+        if needs is None:
+            needs = []
+        if not isinstance(needs, list):
+            gaps.append(f"{where}: `needs` tem que ser lista de ids (veio "
+                        f"{type(needs).__name__})")
+        elif ident and ident in [str(x) for x in needs]:
+            gaps.append(f"{where}: `needs` aponta para a própria entrega")
+    if gaps:
+        return gaps
+    graph = {}
+    for d in deliveries:
+        ident = str(d["id"]).strip()
+        targets = [str(x) for x in (d.get("needs") or [])]
+        for t in targets:
+            if t not in seen:
+                gaps.append(f"entrega {ident}: `needs` cita '{t}', que não está "
+                            "na lista")
+        graph[ident] = [t for t in targets if t in seen]
+    if gaps:
+        return gaps
+    for cycle in find_cycles(graph):
+        gaps.append("ciclo em `needs`: " + " → ".join(cycle))
+    return gaps
+
+
+def count_independent(deliveries):
+    """Connected components of the `needs` graph, edges taken as undirected.
+
+    A chain of five counts as one: the last cannot be built, proven and closed
+    without the others, so it is not an independent delivery.
+    """
+    parent = {str(d["id"]).strip(): str(d["id"]).strip() for d in deliveries}
+
+    def root(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for d in deliveries:
+        for t in d.get("needs") or []:
+            parent[root(str(d["id"]).strip())] = root(str(t))
+    return len({root(x) for x in parent})
+
+
+def split_items(deliveries):
+    """The deliveries in the exact shape `write --items` accepts, input order."""
+    items = []
+    for d in deliveries:
+        needs = [str(x) for x in (d.get("needs") or [])]
+        why = INHERITED_DELIVERY
+        if needs:
+            why += "; depende de " + ", ".join(needs) + ", como o pedido diz"
+        items.append({
+            "id": str(d["id"]).strip(),
+            "title": str(d["title"]).strip(),
+            "why": why,
+            "status": "pending",
+            "blocked_by": needs,
+            "human_pending": None,
+        })
+    return items
+
+
+def cmd_split(origin, request=None, as_json=False):
+    """Read-only. Exit 0 for either answer, 2 for invalid input."""
+    deliveries, err = load_items(origin)
+    if err:
+        print(err, file=sys.stderr)
+        return 2
+    gaps = delivery_gaps(deliveries)
+    if gaps:
+        print("a lista de entregas não vale, nada foi contado:", file=sys.stderr)
+        for g in gaps:
+            print(f"  - {g}", file=sys.stderr)
+        return 2
+    independent = count_independent(deliveries)
+    propose = independent >= SPLIT_THRESHOLD
+    unattended = any(E.get(v) for v in UNATTENDED_ENV)
+    out = {"deliveries": len(deliveries), "independent": independent,
+           "threshold": SPLIT_THRESHOLD, "propose": propose,
+           "ask": propose and not unattended}
+    if request:
+        out["request"] = request
+    if propose:
+        out["items"] = split_items(deliveries)
+    if as_json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    print(f"O pedido tem {len(deliveries)} entrega(s), {independent} "
+          f"independente(s). O limite para propor fila é {SPLIT_THRESHOLD}.")
+    if propose:
+        print(f"Propõe fila: com {independent} entregas independentes, uma "
+              "travada seguraria as outras no item único, e a prova final "
+              "cobriria tudo de uma vez; na fila cada uma tem auditoria e "
+              "prova próprias.")
+        if unattended:
+            print("Run desatendido: ninguém para perguntar; segue como um item "
+                  "só e a proposta vai no relatório.")
+    else:
+        print("Não propõe fila: segue como um item só.")
     return 0
 
 
@@ -8934,7 +9086,7 @@ def main(argv=None):
             ("for you", ["status", "show", "ready", "waiting", "epics", "answer", "add", "move"]),
             ("used by the commands", [
                 "batch", "start", "finish", "write", "from-spec", "from-epic",
-                "from-triage", "propose", "verdict", "decisions", "reword-route", "annotate",
+                "from-triage", "split", "propose", "verdict", "decisions", "reword-route", "annotate",
                 "promote", "order", "reconcile", "landed", "divergence", "migrate",
                 "archive", "check-name", "validate", "resolve-conflict"]),
         ],
@@ -9067,6 +9219,30 @@ def main(argv=None):
                     (2, "invalid usage, missing file, the spec has no criterion")])
     s.add_argument("spec", metavar="FILE",
                    help="the specification (docs/spec/<slug>.md), one item per `### CS-N`")
+
+    sp_ = sub.add_parser(
+        "split", help="counts the independent deliveries of a request and says whether to propose a queue",
+        description=(
+            "Reads a list of `{id, title, needs: [ids]}` (JSON or YAML, a file or\n"
+            "`-` for stdin). Independent deliveries are the connected components of\n"
+            f"the `needs` graph: a chain of five counts as one. From {SPLIT_THRESHOLD} up\n"
+            "(the owner's number) `propose` is true and `items` holds the deliveries\n"
+            "in input order, in the shape `write --items` accepts, so the saved\n"
+            "JSON goes straight to `write <name> --items <file>`. `ask` is true when\n"
+            "it proposes and the run is NOT unattended (CEPA_RUN or\n"
+            "CEPA_AUTONOMOUS_RUN_ID unset). Writes nothing; needs no queue."),
+        examples=[("cepa queue split --deliveries entregas.json --json > proposta.json",
+                   "the count, and the items when it proposes"),
+                  ("cepa queue write cmds --items proposta.json --source \"o pedido\"",
+                   "turn the saved proposal into a queue")],
+        exit_codes=[(0, "answered (propose true or false)"),
+                    (2, "invalid usage or input: empty list, no id or title, "
+                        "repeated id, `needs` to an unknown id, cycle")])
+    sp_.add_argument("--deliveries", required=True, metavar="FILE|-",
+                     help="list of {id, title, needs} (JSON or YAML); `-` reads stdin")
+    sp_.add_argument("--request", metavar="TEXT",
+                     help="the request the deliveries came from (echoed in the JSON)")
+    sp_.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
     e = sub.add_parser(
         "from-epic", help="extracts the queue of one cycle of an Epic (JSON)",
@@ -10048,6 +10224,8 @@ def main(argv=None):
         return cmd_from_spec(a.spec)
     if a.cmd == "from-triage":
         return cmd_from_triage(a.handoff)
+    if a.cmd == "split":
+        return cmd_split(a.deliveries, a.request, a.as_json)
     if a.cmd == "from-epic":
         return cmd_from_epic(a.epic, a.cycle)
     if a.cmd == "write" and not (a.items or a.from_spec or a.from_triage
