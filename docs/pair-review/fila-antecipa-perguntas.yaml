@@ -1,31 +1,38 @@
 id: fila-antecipa-perguntas
 verdict: OK
-reviewed_commit: working tree sobre HEAD a7bacef2, segunda passada (git diff + tests/test_queue_anticipates_owner_questions.py nao rastreado)
+reviewed_commit: cbf31756 (a7bacef2..cbf31756)
 notes: |
-  Resumo leigo: os dois defeitos da primeira revisao estao consertados. O
-  comando "pronto para copiar" que o `cepa-queue answer` imprime volta a
-  funcionar, e o `add` nao grava mais campos pela metade. Nada novo quebrou.
+  Resumo leigo: o conserto do cbf31756 resolve o problema. O nome repetido
+  que fazia o `finish --owner-decision` parar de recusar foi trocado, e agora
+  nenhuma função do `cepa-queue` tem nome repetido. A fila continua recusando
+  item novo que pede decisão do dono sem resposta nem pergunta fechada, e itens
+  que já estão no disco passam como antes. Recomendação: seguir para o fechamento.
 
-  Rodei: tests/run-all.sh --quick queue_anticipates plan_answer queue_add
-  queue_write -> 35 de 35 arquivos, tudo verde.
-
-  1. Comando impresso: CONSERTADO. no_work_add_command (common/bin/cepa-queue)
-     recebe a resposta dada e, quando o titulo abre com palavra de decisao,
-     acrescenta `--answer "<resposta>"` com shlex.quote. cmd_answer passa
-     `answer`. ROUTE em tests/test_cepa_plan_answer_no_work_warning.py:46 voltou
-     a "decidir se calibra X" (o diff do teste so acrescenta um check, nao muda
-     a constante). O teste executa o comando impresso (shlex.split, cepa plan add),
-     exige exit 0, item no fim da fila pending, titulo igual a ROUTE, e
-     owner_answers[0].answer == "sim: pode calibrar".
-
-  2. Flags soltas no add: CONSERTADO. --question/--if-yes/--if-no sem
-     --human-pending e sem --answer: exit 2, nada gravado. --human-pending sem
-     os tres juntos: exit 2, nada gravado. Coberto em test_add (tres casos
-     soltos, um incompleto, e o item comum segue entrando).
-
-  3. Diff relido: sem regressao. Observacoes menores, nao bloqueiam: com
-     --answer e --human-pending juntos, o answer vence e a rota e descartada em
-     silencio (a checagem de completude ainda roda antes); e se a resposta
-     chegasse vazia o comando impresso continuaria recusado, mas cmd_answer
-     exige resposta, entao nao ocorre. Escopo segue enxuto: cepa-queue, queue.md
-     passo 2b e os dois testes.
+  Detalhe técnico:
+  1. Colisão: a função nova agora é `undecided_title_refusal`
+     (common/bin/cepa-queue:6067, chamadas em :6200 no add e em :7461 no write).
+     `owner_decision_refusal`, a que o `finish` usa, ficou intacta. Conferi por
+     AST que não há nenhum nome de nível superior (função, classe ou
+     constante) definido duas vezes no arquivo. O cbf31756 também ganhou um
+     teste que impede isso de voltar.
+  2. Nomes novos que poderiam colidir com existentes (`title_asks_owner_decision`,
+     `owner_decision_recorded`, `DECISION_TITLE_RE`, `_TITLE_LEAD_RE`): todos
+     com uma única definição. `owner_answers_of` e `human_section_refusal`
+     são reaproveitadas sem alteração.
+  3. Comando impresso por `answer` (`no_work_add_command`, :5591): leva
+     `--answer` só quando o título pede decisão. Coberto em
+     tests/test_cepa_plan_answer_no_work_warning.py, que executa o comando.
+  4. `add`: flags soltas (`--question`, `--if-yes`, `--if-no` sem
+     `--human-pending` nem `--answer`) dão exit 2 sem gravar. Itens sem palavra
+     de decisão no título seguem entrando como antes.
+  5. Nenhum outro código em common/ chama `write` ou `add` com título que abre
+     com palavra de decisão.
+  6. Testes rodados (CEPA_TEST_JOBS=4, termos: owner_decision_point,
+     queue_anticipates, plan_answer, queue_add, queue_write, queue, plan_add):
+     31 de 31 arquivos, tudo verde, incluindo
+     tests/test_cepa_owner_decision_point.py, que tinha quebrado.
+  Observações menores, sem bloquear: com `--answer` e `--human-pending`
+  juntos no `add`, a resposta vence e a rota é descartada em silêncio. A lista
+  de palavras de decisão é curta de propósito (falso negativo aceito e
+  documentado no código). Escopo enxuto: cepa-queue, passo 2b do queue.md,
+  BACKLOG.md e dois testes.
