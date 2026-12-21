@@ -1,0 +1,10 @@
+id: queue-add-recusa-id-de-outra-fila
+verdict: OK-WITH-NOTES
+reviewed_commit: 60079b96..d64ff2d2
+notes:
+  - "Faz o pedido: add recusa (exit 2, nada gravado) id de outra fila viva ou arquivada e nomeia a fila; os ids do answer (-sim, -nao, -antes, --wait-for que cria item) evitam os de outras filas; write nao recusa; finish nao foi tocado. Nenhum bug bloqueante; escopo contido."
+  - "tests/run-all.sh queue_add_id: 1 de 1 verde, rodado de novo em fc15e79f. Os demais testes de add/answer nao foram rodados nesta revisao (regra: so este filtro)."
+  - "Menor, common/bin/cepa-queue:6387: o id sugerido '<fila>-<id>' nao e conferido como livre; se ja existir, a segunda tentativa e recusada de novo, sem gravar nada."
+  - "Limite do escopo: colisoes ja existentes no disco e ids repetidos por write (CS-N) continuam sobrescrevendo arquivos por id; o finish tambem nao confere de qual fila e a validacao."
+  - "fc15e79f: so acrescenta casos em tests/test_queue_add_id_of_other_queue.py, no estilo do arquivo. As assercoes cobrem as dez lacunas (F6, F7, F9, F12, F13, C8, W3, W4, W6, I3) e os dois ruidos de stderr (A2, A3). Conferido por leitura contra o codigo; os mutantes nao foram re-executados aqui (sem edicao de fonte), e a prova ainda registra 'unproven' em 6d1df4f7."
+  - "d64ff2d2: acrescenta so test_scan_goes_past_every_skip (e a chamada em main), sem tocar fonte. Poe plano de ondas, fila ilegivel e o proprio alvo antes, na ordem de nome de qp.queue_files, da fila que tem o id; por leitura, trocar o continue de modo ou o do alvo por break, ou parar na ilegivel, deixaria o teste vermelho. Cobre a lacuna X2 da prova (feita em fc15e79f); o mutante nao foi re-executado aqui. tests/run-all.sh queue_add_id: 1 de 1 verde em d64ff2d2."

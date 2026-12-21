@@ -1,0 +1,47 @@
+schema_version: 2
+card: queue-add-recusa-id-de-outra-fila
+verdict: proven
+reviewed_at: 2026-12-21T19:40:00-03:00
+base_commit: 60079b96
+head_commit: d64ff2d2
+issue_type: Bug
+round: 3
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (ids_in_other_queues, queue_label, wait_for_target, no_work_add_command, answer_item_id, cmd_answer, cmd_add)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null   # the covering test runs the real CLI (and cepa-feedback) as a subprocess, `answer` in a PTY, against temp git repos; no double.
+  base_commit_resolved: true
+  not_proven_here: "BACKLOG.md, feedback.md, queue.md: prose only. Help, docstring and exit_codes text in cepa-queue: not perturbed. Full suite not run (the supervisor owns it). Older test files not rerun in rounds 2 and 3."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "d64ff2d2 adds only test_scan_goes_past_every_skip to tests/test_queue_add_id_of_other_queue.py; 'git diff --stat 6d1df4f7 d64ff2d2 -- common' is empty."
+        - "Setup: four detached throwaway worktrees /tmp/proof-qaid-0..3 at d64ff2d2, removed at the end. Runs under cepa-isolate through 'tests/run-all.sh queue_add_id'. Driver /tmp/proofhelp-qaid/round3.py, 4 workers, each reading the source from its own tree."
+        - "GREEN baseline at head: 'ok    tests/test_queue_add_id_of_other_queue.py  (6s)', 'arquivos rodados: 1 de 1', 'tudo verde'."
+        - "48 perturbations against the head test (40 of round 1, 6 of round 2, 2 new): 45 RED, 3 GREEN (F4, W1, C5), no driver error, every run 'arquivos rodados: 1 de 1'."
+        - "`break` in place of each of the 3 `continue` of the loop, all RED: BK1 (skip of the target file), X2 (skip of a waves plan, the round-2 gap: 'viva depois de todos os pulos: exit 2' got 0), BK3 (skip after reading the items: 'arquivada homônima de outra viva: exit 2' got 0)."
+        - "GREEN, equivalent: F4 (drop the skip of the target file): every id of the target is rejected or suffixed through `by_id` as well."
+        - "GREEN, message text only, not counted as a changed behaviour left unguarded: W1 (removes the empty-input guard: by reading the code, `--wait-for` with no id and no title is still refused further down with another message; the change this card made to that condition is guarded, W1b with the base condition is RED). C5 (the refusal no longer suggests '<queue>-<id>' as another id; the refusal, its exit code, the id and the queue named in it are guarded by C1, C2, C3)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; derived from the perturbations: each changed behaviour hunk was broken and turned 'tests/run-all.sh queue_add_id' red (e.g. F1, F2, F8, C1, W5, I1, A1, N1, BK1, X2, BK3)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "no new input surface at an HTTP or input-bearing module: the change reads local queue files of the same repo and reuses CLI arguments already parsed. Malformed neighbour files are covered under l3 (F6, F7, F9)."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "cd /tmp/proof-qaid-1 && git checkout 60079b96 -- common/bin/cepa-queue (base source, head test) && cepa-isolate -- tests/run-all.sh queue_add_id -> 'com falha: 1' (e.g. 'outra fila viva: exit 2' got 0, 'C1-10-sim inserido'). Restored with git checkout d64ff2d2 -- common/bin/cepa-queue; head run of the same command: 'tudo verde'."
+routing_reason: "The round-2 gap (a waves plan ending the search) is closed, and ending the search at either of the other two skips is caught too. Red with the base source, green at head. The 3 perturbations that stay green are one equivalent and two that change only message text."
