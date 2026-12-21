@@ -12,6 +12,7 @@ Run: tests/run-all.sh cepa_run_interrupted_end
 import os
 import pty
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -199,6 +200,10 @@ def _during_a_build(label, green_start):
         check(f"{label}: exits 143", proc.returncode == 143,
               f"{proc.returncode}: {output[-900:]}")
         check_ends_with_lines(label, root, output, 0, 0)
+        if green_start:
+            check(f"{label}: names a1 in flight",
+                  "interrupted by SIGTERM with a1 in flight (verify)" in output,
+                  output[-900:])
 
 
 def test_signal_during_the_full_build():
@@ -207,6 +212,74 @@ def test_signal_during_the_full_build():
 
 def test_signal_while_checking_the_starting_point():
     _during_a_build("signal at the starting point", False)
+
+
+def holding_git(binv, mark, release, when):
+    """A `git` first in PATH that delegates to the real one, except for the first
+    call where `when` (an expression over `args`) holds: that one marks `mark`
+    and waits for `release` (bounded)."""
+    script = binv / "git"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import glob, os, sys, time\n"
+        "args = sys.argv[1:]\n"
+        f"if not os.path.exists({str(mark)!r}) and ({when}):\n"
+        f"    open({str(mark)!r}, 'w').close()\n"
+        "    end = time.time() + 30\n"
+        f"    while not os.path.exists({str(release)!r}) and time.time() < end:\n"
+        "        time.sleep(0.1)\n"
+        f"os.execv({shutil.which('git')!r}, ['git'] + args)\n",
+        encoding="utf-8")
+    script.chmod(0o755)
+
+
+def states_of(root):
+    return str(until_dir(root) / "*.estado.json")
+
+
+def test_signal_right_after_arming():
+    """Before the item loop: the counts of the closing lines must already exist."""
+    label = "signal right after arming"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, WORKS)
+        mark = Path(tmp) / "git.held"
+        # The cleanup of side branches is the first git call once armed; the
+        # state file sets it apart from any call with these args before that.
+        holding_git(binv, mark, Path(tmp) / "segue",
+                    "args[:1] == ['for-each-ref'] "
+                    "and args[-1] == 'refs/heads/until/' "
+                    f"and glob.glob({states_of(root)!r})")
+        proc = launches(root, binv, plan_of(root),
+                        ["--for", "2h", "--verify", VERIFY], **PIPED)
+        reached, output = signal_at(proc, mark, signal.SIGTERM, tmp)
+        check(f"{label}: the call was held", reached, output[-900:])
+        check(f"{label}: exits 143", proc.returncode == 143,
+              f"{proc.returncode}: {output[-900:]}")
+        check(f"{label}: no error in the handler",
+              "NameError" not in output and "Traceback" not in output,
+              output[-1500:])
+        check_ends_with_lines(label, root, output, 0, 0)
+
+
+def test_signal_after_a_red_starting_point():
+    """Nothing ran, so a signal after the final state offers no run to close."""
+    label = "signal after a red start"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        binv = fake_claude(tmp, WORKS)
+        mark = Path(tmp) / "git.held"
+        holding_git(binv, mark, Path(tmp) / "segue",
+                    "any('\"motivo_fim\": \"partida-vermelha\"' in open(p).read() "
+                    f"for p in glob.glob({states_of(root)!r}))")
+        proc = launches(root, binv, plan_of(root),
+                        ["--for", "2h", "--verify", "false"], **PIPED)
+        reached, output = signal_at(proc, mark, signal.SIGTERM, tmp)
+        check(f"{label}: the call was held", reached, output[-900:])
+        check(f"{label}: exits 143", proc.returncode == 143,
+              f"{proc.returncode}: {output[-900:]}")
+        check(f"{label}: no closing session offered",
+              "Closing session:" not in output, output[-900:])
 
 
 def test_signal_during_the_end_analysis():
@@ -435,6 +508,18 @@ def test_fatal_error_mid_run():
         log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=root,
                              capture_output=True, text=True).stdout.strip()
         check(f"{label}: no records commit", log == "base", log)
+
+        # The printed command is accepted for this run (`rodando`, dead pid).
+        calls = Path(tmp) / "chamadas.jsonl"
+        r = cli(root, "close", f"fila/{run_id_of(root)}", extra_env={
+            "PATH": f"{binv}:{os.environ['PATH']}",
+            "FAKE_PLANO": str(plan_of(root)), "FAKE_CHAMADAS": str(calls),
+            "CEPA_WORKTREE_HOME": str(Path(tmp) / "worktrees")})
+        check(f"{label}: `cepa run close` of the run exits 0", r.returncode == 0,
+              r.stdout + r.stderr)
+        check(f"{label}: ...and calls claude with /common:run-close",
+              f"/common:run-close fila/{run_id_of(root)}"
+              in calls.read_text(encoding="utf-8"), r.stdout + r.stderr)
 
 
 def _no_lines(label, result, error):

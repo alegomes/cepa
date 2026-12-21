@@ -22,7 +22,9 @@ prompt with no deadline.
   (`cepa run close <queue>/<run>`). `<raiz>` is the main clone: the parent of the
   git common dir (`git rev-parse` with the common-dir option) without `/.git`. The run files are in
   `<raiz>/.claude/queues/<queue>/until/` (an old repo keeps them in
-  `.claude/programs/<queue>/until/`):
+  `.claude/programs/<queue>/until/`). A run of every queue (`all/<run>`) keeps them in
+  `<raiz>/.claude/queues/_all/until/`: in every path under `.claude/queues/`,
+  read `<queue>` as `_all` (the commands still take `all/<run>`):
   - `<run>.estado.json` — the run state: `estado`, `branch` (the run branch),
     `arvore` (the run worktree), `verify` (the full build), `auto_land`,
     `itens`, `acoes`, `fica_com_voce`;
@@ -169,7 +171,13 @@ question.
 supervisor is dead) never reached its end, and `cepa run land` refuses it.
 Here the full build of this step is `close-dead`, run after your own changes
 are committed, from `<raiz>` (never from inside the run worktree, which it may
-remove):
+remove).
+
+The interrupted item usually leaves uncommitted files in the run worktree, and
+`close-dead` refuses them (exit 3). Do not commit half-done work on the run
+branch: set it aside with `git -C <arvore> stash push -u -m "<run>-<item>"`,
+and record its sha (`git stash list --format='%H %gs'`) and its undo
+(`git -C <arvore> stash apply <sha>`) in step 4. The next run redoes the item.
 
 ```
 cp <raiz>/.claude/queues/<queue>/until/<run>.estado.json <raiz>/.git/<queue>-<run>.estado.json.antes-run-close
