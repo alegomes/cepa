@@ -18,6 +18,12 @@
      - a hex string that is no commit here is ignored
      - a commit brought to main by cherry-pick counts as in main, and the
        same commit cited short and as `head_commit` is listed once
+     - a cited commit that nothing holds (a dropped stash) is not "fora": it
+       goes in `codigo.orfaos`, `status` prints no code line for it and `show`
+       says "órfão, sem branch"
+     - a commit held by any stash entry (older ones too, and what they reach),
+       a local branch, a remote-tracking ref, a tag or the detached HEAD of a
+       linked worktree is still "fora"
 
 2. Items that entered by `cepa-queue add` have no Epic. `add` writes
    `sem_epic: true`; an older item whose `why` carries the phrase `add`
@@ -241,6 +247,97 @@ def code_checks():
               f"↳ código fora do main: {off_cited[:7]}" in screen, screen)
 
 
+def stash(root, text):
+    """Stash a staged change of a.txt and return the entry's commit."""
+    (root / "a.txt").write_text(text, encoding="utf-8")
+    git(root, "add", "a.txt")
+    git(root, "stash", "push", "-q")
+    return git(root, "rev-parse", "stash@{0}")
+
+
+def held_only_by(root, ref, name):
+    """A commit off main whose only holder is `ref`."""
+    sha = side_commit(root, "tmp/" + name, name)
+    git(root, "update-ref", ref, sha)
+    git(root, "branch", "-q", "-D", "tmp/" + name)
+    return sha
+
+
+def orphan_checks():
+    print("commit que nada segura")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "repo"
+        root.mkdir()
+        git(root, "init", "-q", "-b", "main", ".")
+        git(root, "config", "user.email", "t@t")
+        git(root, "config", "user.name", "t")
+        on_main = commit(root, "a.txt")
+        dropped = stash(root, "apagado")
+        git(root, "stash", "drop", "-q")
+        # a commit that only an older stash reaches: it is the stash's base
+        git(root, "checkout", "-q", "--detach")
+        under_stash = commit(root, "base.txt")
+        stash(root, "em cima da base")
+        git(root, "checkout", "-q", "main")
+        older = stash(root, "antigo")
+        stash(root, "novo")
+        check("o stash antigo do teste é o stash@{1}",
+              git(root, "rev-parse", "stash@{1}") == older)
+        local = side_commit(root, "fica/local", "l.txt")
+        remote = held_only_by(root, "refs/remotes/origin/fica", "r.txt")
+        tagged = held_only_by(root, "refs/tags/fica", "t.txt")
+        wt = Path(tmp) / "wt"
+        git(root, "worktree", "add", "-q", "--detach", str(wt), "main")
+        in_wt = commit(wt, "w.txt")
+        write_queue(root, [
+            item("O1", evidence=f"commit {dropped[:7]}"),
+            item("O2", "done", f"commit {dropped[:7]}"),
+            item("O3", evidence=f"commit {dropped[:7]}, depois {on_main[:7]}"),
+            item("O4", evidence=f"commits {dropped[:7]} e {local[:7]}"),
+            item("S1", evidence=f"commit {older[:7]}"),
+            item("S2", evidence=f"commit {under_stash[:7]}"),
+            item("L", evidence=f"commit {local[:7]}"),
+            item("R", evidence=f"commit {remote[:7]}"),
+            item("T", evidence=f"commit {tagged[:7]}"),
+            item("W", evidence=f"commit {in_wt[:7]}"),
+        ])
+        r = run(root, "status", "q", "--json")
+        check("status --json sai 0", r.returncode == 0, r.stderr)
+        data = json.loads(r.stdout) if r.returncode == 0 else {"items": []}
+        by = {i["id"]: i.get("codigo") or {} for i in data["items"]}
+        for ident in ("O1", "O2"):
+            c = by.get(ident) or {}
+            check(f"{ident}: stash apagado não é código fora do main",
+                  c.get("fora") == [] and c.get("orfaos") == [dropped[:7]], c)
+        for ident, sha, label in (
+                ("S1", older, "stash antigo"), ("S2", under_stash, "base de um stash"),
+                ("L", local, "branch local"), ("R", remote, "ref remota"),
+                ("T", tagged, "tag"), ("W", in_wt, "HEAD solto de worktree")):
+            c = by.get(ident) or {}
+            check(f"commit seguro por {label} segue fora do main",
+                  c.get("fora") == [sha[:7]] and c.get("orfaos") == [], c)
+
+        out = run(root, "status", "q").stdout
+        lines = [x for x in out.splitlines() if "código fora do" in x]
+        check("status não traz o órfão na linha de código fora do main",
+              lines and not any(dropped[:7] in x for x in lines), out)
+        screen = plain(run(root, "status", "q", screen=True).stdout)
+        check("tela não traz o órfão", "código" in screen and dropped[:7] not in screen,
+              screen)
+        show = run(root, "show", "q", "O1").stdout
+        check("show diz órfão, sem branch",
+              f"código:\n  órfão, sem branch: {dropped[:7]}\n" in show
+              and "no main:" not in show, show)
+        show = run(root, "show", "q", "O3").stdout
+        check("show junta o que está no main e o órfão",
+              f"- no main: {on_main[:7]}\n  - órfão, sem branch: {dropped[:7]}\n"
+              in show, show)
+        show = run(root, "show", "q", "O4").stdout
+        check("show junta o que está fora do main e o órfão",
+              f"- código fora do main: {local[:7]}\n  - órfão, sem branch: "
+              f"{dropped[:7]}\n" in show, show)
+
+
 def fallback_checks():
     print("qual ref é o main")
     with tempfile.TemporaryDirectory() as tmp:
@@ -331,6 +428,7 @@ def epic_checks():
 
 
 code_checks()
+orphan_checks()
 fallback_checks()
 epic_checks()
 print(f"\n{len(FAILURES)} falha(s)" if FAILURES else "\ntudo verde")

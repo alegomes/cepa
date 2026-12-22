@@ -2254,8 +2254,29 @@ def _branch_of_item(root, queue, ident, branch):
     return _id_in(ident, branch)
 
 
+def _held(root, sha):
+    """Whether git still keeps `sha` for some work: a ref of any kind, any
+    stash entry (refs/stash reaches only the newest) or the HEAD of a worktree,
+    detached included. A failed query counts as held, so a commit is never
+    called orphan on a guess."""
+    rc, out, _ = _git(root, "for-each-ref", "--contains", sha, "--count=1")
+    if rc != 0 or out.strip():
+        return True
+    rc_stash, stashes, _ = _git(root, "stash", "list", "--format=%H")
+    rc_trees, trees, _ = _git(root, "worktree", "list", "--porcelain")
+    if rc_stash != 0 or rc_trees != 0:
+        return True
+    # an unborn worktree reports an all-zero HEAD, which rev-list rejects
+    heads = stashes.split() + [
+        line[5:] for line in trees.splitlines()
+        if line.startswith("HEAD ") and line[5:].strip("0")]
+    # empty output: `sha` is reachable from one of `heads`
+    rc, out, _ = _git(root, "rev-list", "-n1", sha, "--not", *heads)
+    return rc != 0 or not out.strip()
+
+
 def code_location(root, it, ref, branches, queue=None):
-    """{"ref", "fora", "no_main"} for the commits and branches the item points
+    """{"ref", "fora", "no_main", "orfaos"} for the commits and branches the item points
     at, or None when it points at nothing that exists in this repo.
 
     Cited: a commit in `evidence`, `owner_summary` or `head_commit`; a branch
@@ -2263,7 +2284,9 @@ def code_location(root, it, ref, branches, queue=None):
     carries the item id as a whole token (the C1-18 branch the queue never
     named); a `cepa-until` side branch only when its run is this `queue`'s,
     or, with the queue in its path, when that queue is this one.
-    A branch counts as outside main when it has commits main lacks."""
+    A branch counts as outside main when it has commits main lacks. A cited
+    commit outside main that nothing holds (`_held`: a dropped stash, say) goes
+    in `orfaos` and not in `fora`."""
     text = " ".join(str(it.get(k) or "") for k in ("evidence", "owner_summary"))
     ident = str(it.get("id") or "")
     claimed = (it.get("claimed_by") or {}).get("branch")
@@ -2272,7 +2295,7 @@ def code_location(root, it, ref, branches, queue=None):
              if b not in (ref, base, "main", "master")
              and (b == claimed or _branch_of_item(root, queue, ident, b)
                   or re.search(rf"(?<![\w/.-]){re.escape(b)}(?![\w/-])", text))]
-    fora, no_main, off_branches = [], [], []
+    fora, no_main, orfaos, off_branches = [], [], [], []
     for b in cited:
         n = _unmerged(root, ref, b)
         if n:
@@ -2293,10 +2316,10 @@ def code_location(root, it, ref, branches, queue=None):
             no_main.append(sha[:12])
         elif not any(_git(root, "merge-base", "--is-ancestor", full, b)[0] == 0
                      for b in off_branches):
-            fora.append(sha[:12])
-    if not fora and not no_main:
+            (fora if _held(root, full) else orfaos).append(sha[:12])
+    if not fora and not no_main and not orfaos:
         return None
-    return {"ref": ref, "fora": fora, "no_main": no_main}
+    return {"ref": ref, "fora": fora, "no_main": no_main, "orfaos": orfaos}
 
 
 def code_line(codigo):
@@ -2304,6 +2327,21 @@ def code_line(codigo):
     if not codigo or not codigo["fora"]:
         return None
     return f"código fora do {codigo['ref']}: " + ", ".join(codigo["fora"])
+
+
+def code_field(codigo):
+    """The lines of `show`'s "código" field. Orphans are told here only, so a
+    lost commit is not hidden completely."""
+    if not codigo:
+        return []
+    lines = []
+    if code_line(codigo):
+        lines.append(code_line(codigo))
+    elif codigo["no_main"]:
+        lines.append(f"no {codigo['ref']}: " + ", ".join(codigo["no_main"]))
+    if codigo["orfaos"]:
+        lines.append("órfão, sem branch: " + ", ".join(codigo["orfaos"]))
+    return lines
 
 
 def sem_epic(it):
@@ -3169,9 +3207,7 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
         ("por que nesta posição", why_parts(l["why"])),
         ("espera", [", ".join(map(str, l["blocked_by"]))] if l["blocked_by"] else []),
         ("ação humana", [l["human_pending"]] if l["human_pending"] else []),
-        ("código", ([code_line(l["codigo"])] if code_line(l.get("codigo"))
-                    else [f"no {l['codigo']['ref']}: " + ", ".join(l["codigo"]["no_main"])]
-                    if l.get("codigo") else [])),
+        ("código", code_field(l.get("codigo"))),
         ("sem Epic", [SEM_EPIC_WHY] if l.get("sem_epic") else []),
         ("pendências descobertas (abertas; feche com finish --resolve-open-point N)",
          [f"{n}. {point_shown(text, mine)}" for n, (text, mine) in enumerate(
