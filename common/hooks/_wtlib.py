@@ -977,9 +977,22 @@ def _indexed_worktrees(root: str):
 
 
 def _within(path: str, parent: str) -> bool:
-    """`path` is `parent` or inside it, after symlink resolution."""
-    path, parent = os.path.realpath(path), os.path.realpath(parent)
-    return os.path.commonpath([path, parent]) == parent
+    """`path` is `parent` or inside it, after symlink resolution. Compared by
+    identity on disk, not only by text: on a case-insensitive filesystem two
+    spellings name the same directory. `path` itself need not exist."""
+    cur, parent = os.path.realpath(path), os.path.realpath(parent)
+    while True:
+        if cur == parent:
+            return True
+        try:
+            if os.path.samefile(cur, parent):
+                return True
+        except OSError:  # missing: an ancestor may still be `parent`
+            pass
+        up = os.path.dirname(cur)
+        if up == cur:
+            return False
+        cur = up
 
 
 def _only_old_diary(wt: str) -> bool:

@@ -46,6 +46,7 @@ for _k in list(os.environ):
 os.environ["HOME"] = str(FAKE_HOME)
 isolate()
 
+import _telemetry as T  # noqa: E402
 import _wtlib as L  # noqa: E402
 
 if not str(L._index_dir()).startswith(str(SANDBOX)):
@@ -465,10 +466,94 @@ def keep_failures():
               saved(repo, wt).is_file() and saved(repo, wt).read_bytes() == DIARY)
 
 
+def case_insensitive_fs() -> bool:
+    probe = SANDBOX / "case-probe"
+    probe.touch()
+    return (SANDBOX / "CASE-PROBE").exists()
+
+
+def keep_case():
+    print("keep: a live session registered under another letter case")
+    if not case_insensitive_fs():
+        print("  skip letter-case cases: the temp filesystem is case-sensitive")
+        return
+    for label, name, sub in (("casedir", "on the folder", ()),
+                             ("casesub", "on a subdirectory", ("src", "deep"))):
+        repo, wt = leftover(label)
+        register(repo, wt.parent.joinpath(wt.name.swapcase(), *sub))
+        expect_kept(f"live registry entry {name}, swapped case", repo, wt)
+
+
+def keep_linked_root():
+    print("keep: the repo root is passed through a symlink")
+    repo, _ = leftover("linkroot", indexed=False)
+    inside = repo / "sub"
+    (inside / ".claude").mkdir(parents=True)
+    (inside / ".claude" / "session-log.md").write_bytes(DIARY)
+    age(inside / ".claude" / "session-log.md")
+    L.index_register(str(inside), str(repo))
+    alias = repo.parent / "rootalias"
+    alias.symlink_to(repo)
+    expect_kept("folder inside the main repo, root through a symlink", alias, inside)
+
+
+def named_leftover(label: str, name: str):
+    """Like leftover(), with the folder name chosen by the caller."""
+    repo, wt = leftover(label, indexed=False)
+    wt = wt.rename(repo.parent / name)
+    L.index_register(str(wt), str(repo))
+    return repo, wt
+
+
+def remove_edges():
+    print("removal: odd names, prefix sibling, dead session, occupied destination")
+    for label, name in (("dashes", "---"), ("accent", "\u00e9")):
+        repo, wt = named_leftover(label, name)
+        clean(repo)
+        base = repo / ".claude" / "rescued"
+        check(f"folder {name!r}: the diary lands in rescued/unknown/",
+              not wt.exists() and (base / "unknown" / "session-log.md").is_file()
+              and os.listdir(base) == ["unknown"], str(rescued_listing(repo)))
+
+    repo, wt = named_leftover("prefix", "main-wt")
+    got = clean(repo)
+    check("a sibling 'main-wt' next to 'main' is removed",
+          got == [str(wt)] and not wt.exists(), str(got))
+
+    repo, wt = leftover("dead")
+    proc = subprocess.Popen([sys.executable, "-c", ""])
+    proc.wait()
+    register(repo, wt, pid=proc.pid)
+    got = clean(repo)
+    check("a dead session's registry entry does not keep the folder",
+          got == [str(wt)] and not wt.exists(), str(got))
+
+    repo, wt = leftover("destdir")
+    saved(repo, wt).mkdir(parents=True)
+    clean(repo)
+    check("a directory at the destination: the copy takes the next number",
+          not wt.exists() and saved(repo, wt, ".1").is_file()
+          and saved(repo, wt, ".1").read_bytes() == DIARY, str(rescued_listing(repo)))
+
+
+def telemetry():
+    print("telemetry")
+    repo, wt = leftover("event")
+    clean(repo)
+    events = [json.loads(line)
+              for f in T.TELEMETRY_DIR.glob("events-*.jsonl")
+              for line in f.read_text(encoding="utf-8").splitlines()]
+    got = [(e.get("path"), e.get("by_session"), e.get("copy")) for e in events
+           if e["event"] == "worktree_orphan_dir_removed" and e.get("path") == str(wt)]
+    check("the removal is recorded with path, by_session and copy",
+          got == [(str(wt), "newcomer", str(saved(repo, wt)))], str(got))
+
+
 def main():
     try:
         for part in (end_to_end, rescued_counting, slugs, removal_and_copies, keep_shape,
-                     keep_liveness, keep_ownership, keep_failures, bad_index_file):
+                     keep_liveness, keep_ownership, keep_failures, bad_index_file,
+                     keep_case, keep_linked_root, remove_edges, telemetry):
             try:
                 part()
             except Exception as e:  # noqa: BLE001
