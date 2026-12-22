@@ -1,0 +1,30 @@
+id: comando-unico-cepa-sub
+verdict: OK-WITH-NOTES
+reviewed_commit: 51af5ac8..2d2e0372
+notes: |
+  Faz o pedido: as frases impressas pelos scripts Python, hooks, lancador,
+  bin/install.sh, painel compass, as descricoes dos plugins e dos comandos e a
+  descricao da skill feedback-capture dizem `cepa <sub>`. O teste agora tambem
+  acusa a forma generica `cepa-<subcomando>` / `cepa-*` (fora de caminhos) e
+  exige descricoes de comando das onze pastas. A linha de status no BACKLOG.md
+  descreve o que o teste cobre. Sem bug obvio e sem escopo a mais.
+
+  277dff48 ja tinha OK-WITH-NOTES provisorio de outro pair-reviewer; so foi
+  conferido por amostra.
+
+  Nota 1 (tamanho do teste): mini-tokenizador de TypeScript, classificacao de
+  uso por AST e dezenas de autotestes para uma regra de redacao. Pesado, mas
+  legivel, roda em 2s e erra para o lado estrito. Nao bloqueia.
+
+  Nota 2 (limite do teste): a saida real e conferida por amostra; nomes montados
+  em tempo de execucao sao cobertos nos formatos comuns, nao todos; descricoes
+  de skills (*/skills/*/SKILL.md) e scripts de shell em */bin e */hooks alem do
+  lancador nao sao varridos.
+
+  Conhecido: a dica `cepa queue from-triage --exemplo` ja era quebrada antes
+  (feedback fb-20261222-2).
+checks: |
+  tests/run-all.sh messages_use_cepa_sub em 2d2e0372: 1 de 1 arquivo, verde. Os
+  testes do compass (compass.test.tsx) e a suite completa nao foram rodados.
+  Busca por `cepa-` em linhas `description:` de SKILL.md, agentes e comandos:
+  nenhuma frase mandando rodar `cepa-<sub>`.

@@ -1,0 +1,46 @@
+schema_version: 1
+card: comando-unico-cepa-sub
+status: complete
+audited_at: 2026-12-22T02:03:20-03:00
+base: 51af5ac8
+head: 2d2e0372
+audit: 4
+source: "BACKLOG.md, 'O Cepa manda rodar cepa-run, cepa-queue e cepa-until em vez de cepa <sub>', feedback fb-20261126-2; criterios AC1-AC3 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "as mensagens que o Cepa imprime para o dono (proximos passos, erros, titulos, campos JSON de comando, mensagens de hook, painel compass) nomeiam comandos como cepa <sub>, nunca cepa-<sub>"
+    altitude: cli
+    surface: "saida de todo script, hook e painel entregue, incluindo o instalador bin/install.sh"
+    demonstrated_by:
+      test: "tests/test_messages_use_cepa_sub.py (fontes Python de */bin e */hooks, launcher, bin/install.sh, painel compass, descriptions de plugin e de comando, saidas reais)"
+      layer: "varredura de fonte + CLI real como subprocesso"
+      evidence: verified
+      run: "em 2d2e0372: tests/run-all.sh messages_use_cepa_sub -> 'ok tests/test_messages_use_cepa_sub.py', 'arquivos rodados: 1 de 1', 'tudo verde'"
+    status: complete
+  - id: AC2
+    text: "a saida de ajuda de todo subcomando, aninhados inclusive, nao tem cepa-<sub>"
+    altitude: cli
+    surface: "cepa [sub [sub]] --help pelo launcher common/bin/cepa"
+    demonstrated_by:
+      test: "tests/test_messages_use_cepa_sub.py::test_help"
+      layer: "CLI real como subprocesso, repo git temporario"
+      evidence: verified
+      run: "em 2d2e0372: tests/run-all.sh messages_use_cepa_sub -> 'ok tests/test_messages_use_cepa_sub.py', 'arquivos rodados: 1 de 1', 'tudo verde'"
+    status: complete
+  - id: AC3
+    text: "um teste varre a ajuda e as frases de proximo passo e falha quando qualquer cepa-<sub> reaparece"
+    altitude: cli
+    surface: "tests/test_messages_use_cepa_sub.py via tests/run-all.sh"
+    demonstrated_by:
+      test: "tests/test_messages_use_cepa_sub.py"
+      layer: "teste de repositorio (repo-wide check)"
+      evidence: verified
+      run: "em 2d2e0372: tests/run-all.sh messages_use_cepa_sub -> 'ok tests/test_messages_use_cepa_sub.py', 'arquivos rodados: 1 de 1', 'tudo verde'"
+    status: complete
+observations:
+  - "Excecoes declaradas julgadas legitimas: caminhos, ps, ids de agente herdr, app=cepa-until do status herdr, tag de stash, alvo de feedback, shims, CUT_RULE, prefixo 'cepa-isolate -- ' (dirigido a agentes de prova), catalogo do _state.py e comentarios."
+  - "Gap anterior das descriptions de comando fechado em 31441c4d: o campo description do frontmatter usa cepa <sub> e o teste agora o varre."
+  - "A forma generica cepa-<subcomando> / cepa-* agora e acusada pelo teste (strings Python e shell), deixou de ser limite aceito; a mencao saiu do BACKLOG.md. O corpo de comandos e agentes segue fora."
+  - "A execucao vermelha por mutacao foi feita na auditoria 2 (322aa781) e nao foi repetida; o diff 31441c4d..2d2e0372 amplia o scanner e os casos do teste, corrige a description da skill feedback-capture e a linha do BACKLOG.md, sem mudar codigo de scripts ou hooks."
+  - "README fica com o item readme-atualizado."
+  - "A suite completa nao foi rodada (fica com o supervisor)."
