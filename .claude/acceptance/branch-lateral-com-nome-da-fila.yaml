@@ -1,0 +1,43 @@
+schema_version: 1
+card: branch-lateral-com-nome-da-fila
+status: complete
+audited_at: 2026-12-21T22:39:37-03:00
+base: 595ff2a0
+head: e9bcf3f7
+audit: 1
+source: "BACKLOG.md, 'Branch lateral de um run e casada com o item de outra fila que tem o mesmo id', episodio fb-20261209-8; criterios AC1 a AC3 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "uma branch lateral com a fila no caminho (until/<fila>/<run>-vermelho-<id>) nao aparece no item de mesmo id de outra fila"
+    altitude: cli
+    surface: "cepa queue status (common/bin/cepa-queue status), processo real"
+    demonstrated_by:
+      test: "tests/test_side_branch_belongs_to_queue.py::status_named_queue_checks ('not listed on the other queue's CS-1', para vermelho, vermelho -v2, parado, travado)"
+      layer: "CLI real como subprocesso com --json, repo git temporario"
+      evidence: verified
+      run: "tests/run-all.sh --quick side_branch_belongs -> arquivos rodados: 25 de 25, tudo verde; 'ok tests/test_side_branch_belongs_to_queue.py'; execucao direta do arquivo: 31 linhas ok, 'tudo ok'. Caso real: status blocos-de-fila --repo /Users/alegomes/coding/cepa lista until/perguntar-antes-do-run/2026-11-10-1650-vermelho-CS-1 com cepa-queue de 595ff2a0 e nao lista com o de e9bcf3f7"
+    status: complete
+  - id: AC2
+    text: "ela continua aparecendo nesse item da fila que esta no nome"
+    altitude: cli
+    surface: "cepa queue status da fila nomeada na branch"
+    demonstrated_by:
+      test: "tests/test_side_branch_belongs_to_queue.py::status_named_queue_checks ('still listed on its own queue's CS-1')"
+      layer: "CLI real como subprocesso com --json, repo git temporario"
+      evidence: verified
+      run: "mesmo run de AC1, verde. Caso real: status perguntar-antes-do-run no clone principal mostra 'codigo fora do main: until/perguntar-antes-do-run/2026-11-10-1650-vermelho-CS-1 (+1 commit)'"
+    status: complete
+  - id: AC3
+    text: "um teste cobre AC1 e fica vermelho sem a correcao"
+    altitude: cli
+    surface: "o teste de AC1 contra cepa-queue e _queuepath.py de 595ff2a0"
+    demonstrated_by:
+      test: "tests/test_side_branch_belongs_to_queue.py"
+      layer: "copia descartavel (git archive e9bcf3f7 em mktemp) com common/bin/cepa-queue e common/hooks/_queuepath.py de 595ff2a0"
+      evidence: verified
+      run: "<copia>/tests/run-all.sh --quick side_branch_belongs -> arquivos rodados: 25 de 25, com falha: 1; FAIL 'vermelho-CS-1: not listed on the other queue's CS-1' (idem -v2, parado, travado)"
+    status: complete
+observations:
+  - "Os tres criterios cobrem o que o episodio fb-20261209-8 pede (o 'teste que falta'). O restante da entrada do backlog (casar pelo run; clean_side_branches nao apagar branch de outra fila) e do item until-lateral-casa-pela-fila e segue verde no mesmo arquivo de teste; branch com a fila no caminho nao e apagada pela limpeza (clean_named_queue_checks)."
+  - "Nao bloqueia: uma branch citada por nome no evidence/owner_summary do item, ou igual a branch da reserva, continua listada mesmo sendo de outra fila (code_location, citacao explicita)."
+  - "A suite completa nao foi rodada (fica com o supervisor)."
