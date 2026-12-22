@@ -119,10 +119,10 @@ comentar, aprovar, pedir mudanças) agora tem, pela CLI oficial da Atlassian:
 
 | Preciso de | Comando |
 |---|---|
-| achar PR por branch | `twg bitbucket pull-requests query --source-branch <branch> -o json` |
+| achar PR por branch | `twg bitbucket pull-requests query --source <branch> -o json` |
 | ler um PR | `twg bitbucket pull-requests get <id> -o json` |
 | ver o diff | `twg bitbucket pull-requests diff <id>` |
-| comentar | `twg bitbucket pull-requests comment create <id> --content '<texto>'` |
+| comentar | `twg bitbucket pull-requests comment create --pull-request <id> --text '<texto>'` |
 | aprovar | `twg bitbucket pull-requests approve <id>` |
 | pedir mudanças | `twg bitbucket pull-requests request-changes <id>` |
 
