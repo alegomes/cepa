@@ -262,11 +262,13 @@ def test_drop_near_the_end_of_the_window_stops_without_probing():
               end["quedas_de_rede"] == 1, str(end))
         # Ledger stamps have 1s resolution: stopping at once reads 0 or 1 (2 on a
         # loaded machine); waiting out what is left of the 12s window reads more.
+        # Counted from `item_end`, so a wait before `queda_de_rede` shows too.
+        ended = [e for e in ledger_of(root) if e.get("evento") == "item_end"]
         gap = ((datetime.fromisoformat(end["quando"])
-                - datetime.fromisoformat(drop[0]["quando"])).total_seconds()
-               if drop else None)
+                - datetime.fromisoformat(ended[-1]["quando"])).total_seconds()
+               if ended else None)
         check("não ficou sondando", gap is not None and gap <= 2,
-              f"queda_de_rede -> run_end: {gap}s")
+              f"item_end -> run_end: {gap}s")
 
 
 # ── 4. an item that closes resets the drop count ────────────────────────────
