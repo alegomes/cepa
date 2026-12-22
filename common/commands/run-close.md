@@ -87,6 +87,18 @@ analysis listed ("Left with you"), and the `aterrissar` action.
 
 ### 2. Resolve what passes the four tests
 
+**First, on a run that was cut short** (`estado` is `interrompido`, or
+`rodando` and its supervisor is dead), before any merge or commit: the
+interrupted item usually leaves uncommitted files in the run worktree, and
+`close-dead` (step 3) refuses them (exit 3). Do not commit half-done work on the
+run branch: set it aside with `git -C <arvore> stash push -u -m "<run>-<item>"`,
+and record in step 4 its sha (`git stash list --format='%H %gs'`) and its undo
+(`git -C <arvore> stash apply <sha>`). With no commit on the run branch,
+`close-dead` removes the worktree and branch, so the undo is instead
+`git -C <raiz> worktree add --detach <arvore> <base> && git -C <arvore> stash apply <sha>`
+(`<base>`: `base` of the `run_start` event in `<run>.jsonl`). The next run redoes
+the item.
+
 Write down `git -C <arvore> rev-parse HEAD` before the first action: it is the
 point every undo goes back to.
 
@@ -173,11 +185,8 @@ Here the full build of this step is `close-dead`, run after your own changes
 are committed, from `<raiz>` (never from inside the run worktree, which it may
 remove).
 
-The interrupted item usually leaves uncommitted files in the run worktree, and
-`close-dead` refuses them (exit 3). Do not commit half-done work on the run
-branch: set it aside with `git -C <arvore> stash push -u -m "<run>-<item>"`,
-and record its sha (`git stash list --format='%H %gs'`) and its undo
-(`git -C <arvore> stash apply <sha>`) in step 4. The next run redoes the item.
+The uncommitted files of the interrupted item are already stashed (start of
+step 2).
 
 ```
 cp <raiz>/.claude/queues/<queue>/until/<run>.estado.json <raiz>/.git/<queue>-<run>.estado.json.antes-run-close

@@ -93,6 +93,11 @@ def check_ends_with_lines(label, root, output, delivered, stuck):
     check(f"{label}: the last three lines are the closing lines",
           last_three(output) == expected,
           f"expected {expected}; got {output[-900:]!r}")
+    rows = output.splitlines()
+    at = next((i for i, row in enumerate(rows)
+               if row.strip() == expected[0]), 0)
+    check(f"{label}: a blank line comes right before `Delivered:`",
+          at > 0 and not rows[at - 1].strip(), repr(rows[max(at - 3, 0):at + 1]))
     check(f"{label}: they are printed once",
           output.count("Closing session: ") == 1, output[-900:])
 
@@ -295,6 +300,64 @@ def test_signal_during_the_end_analysis():
         check(f"{label}: exits 130", proc.returncode == 130,
               f"{proc.returncode}: {output[-900:]}")
         check_ends_with_lines(label, root, output, 1, 0)
+
+
+def _second_signal_after_the_final_state(first, second):
+    """The second signal lands after `commit_run_end` gave the handlers back:
+    the records commit is refused by a hook, and the `git status` that builds
+    the command for the owner is held."""
+    label = f"{first.name} then {second.name} during the analysis"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _scenario(tmp)
+        binv = fake_claude(tmp, _WAITS_ON_A2)
+        refused = Path(tmp) / "hook.ran"
+        mark, release = Path(tmp) / "git.held", Path(tmp) / "git.release"
+        # Only after the hook ran: the first `git status` of the commit goes by.
+        holding_git(binv, mark, release,
+                    "args[:2] == ['status', '--porcelain'] "
+                    f"and os.path.exists({str(refused)!r})")
+        plan = root / ".claude" / "programs" / "fila" / "plan.yaml"
+        proc = _launch(root, binv, plan, ["--for", "2h"])
+        analysis = Path(tmp) / "segue.analise"
+        try:
+            started = waiting(
+                lambda: analysis.exists() or proc.poll() is not None, 60) \
+                and analysis.exists()
+            check(f"{label}: the analysis had started", started)
+            if started:
+                # Installed now, after the item's commits: it only refuses the
+                # records commit.
+                hook = root / ".git" / "hooks" / "pre-commit"
+                hook.write_text(f"#!/bin/sh\ntouch '{refused}'\nexit 1\n",
+                                encoding="utf-8")
+                hook.chmod(0o755)
+                os.kill(proc.pid, first)
+            held = waiting(lambda: mark.exists() or proc.poll() is not None,
+                           60) and mark.exists()
+            check(f"{label}: the call after the refusal was held", held)
+            if held:
+                os.kill(proc.pid, second)
+                time.sleep(0.5)
+            release.write_text("")
+            output = finish(proc)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            release.write_text("")
+            (Path(tmp) / "segue").write_text("")
+            time.sleep(1.0)
+        check(f"{label}: exits with the first signal's code ({128 + first})",
+              proc.returncode == 128 + first,
+              f"{proc.returncode}: {output[-900:]}")
+        check_ends_with_lines(label, root, output, 1, 0)
+
+
+def test_sigterm_after_sigint_during_the_analysis():
+    _second_signal_after_the_final_state(signal.SIGINT, signal.SIGTERM)
+
+
+def test_sigint_after_sigterm_during_the_analysis():
+    _second_signal_after_the_final_state(signal.SIGTERM, signal.SIGINT)
 
 
 def test_signal_after_the_normal_lines_does_not_repeat_them():
@@ -500,6 +563,10 @@ def test_fatal_error_mid_run():
               "Traceback (most recent call last)" in output
               and "IsADirectoryError" in output, output[-1500:])
         check_ends_with_lines(label, root, output, 1, 0)
+        check(f"{label}: the traceback comes after what the run had printed",
+              -1 < output.find("cepa-run · queue fila")
+              < output.find("a2 — item a2") < output.find("Traceback"),
+              output[:1500])
         check(f"{label}: the lines come after the traceback",
               output.rfind("Closing session:") > output.rfind("IsADirectoryError"),
               output[-1500:])
