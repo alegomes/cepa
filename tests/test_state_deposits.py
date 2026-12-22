@@ -393,6 +393,28 @@ def test_doctor_stray_is_a_warning_not_ok():
               len(lines) == 1 and lines[0].lstrip().startswith("✓"), str(lines))
 
 
+def test_doctor_knows_the_board_flow_cards():
+    # /board-flow:execute and /board-flow:fix write .claude/cards/<KEY>.yaml.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / ".claude" / "cards").mkdir(parents=True)
+        (root / ".claude" / "cards" / "X.yaml").write_text("base_commit: abc123\n")
+        (root / "README.md").write_text("x\n")
+        subprocess.run(["git", "init", "-q", "."], cwd=root, check=True)
+        out = run_doctor(root).stdout
+        lines = [ln for ln in out.splitlines() if "[estado]" in ln]
+        check("com `.claude/cards/` a linha [estado] é ✓ e não lista `cards`",
+              len(lines) == 1 and lines[0].lstrip().startswith("✓") and "cards" not in lines[0],
+              str(lines))
+        # A real stray beside `cards`: the check still runs and names only the stray.
+        (root / ".claude" / "foo.json").write_text("{}")
+        lines = [ln for ln in run_doctor(root).stdout.splitlines() if "[estado]" in ln]
+        warns = [ln for ln in lines if ln.lstrip().startswith("⚠")]
+        check("com um estranho ao lado de `cards`, o ⚠ nomeia só o estranho",
+              len(warns) == 1 and "foo.json" in warns[0] and "cards" not in warns[0],
+              str(lines))
+
+
 def test_non_dict_estado_files_are_ignored():
     with tempfile.TemporaryDirectory() as tmp:
         u = Path(tmp) / ".claude" / "queues" / "q" / "until"
@@ -461,7 +483,8 @@ for t in (test_every_writer_is_catalogued, test_segment_form_is_scanned,
           test_doctor_stray_is_a_warning_not_ok, test_liveness,
           test_non_dict_estado_files_are_ignored, test_digest_ignores_a_non_dict_estado,
           test_intent_run_lookup_by_each_key_alone,
-          test_runs_reader, test_bins_use_the_module, test_doctor_warns):
+          test_runs_reader, test_bins_use_the_module, test_doctor_warns,
+          test_doctor_knows_the_board_flow_cards):
     t()
 
 print()

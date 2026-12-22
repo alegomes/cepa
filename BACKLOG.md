@@ -6167,7 +6167,7 @@ Decidir qual dos dois está errado, a especificação ou o código, e alinhar o 
 
 ## `cepa doctor` acusa `.claude/cards/` como entrada desconhecida
 
-**Status:** pendente · **Lar provável:** common (`common/hooks/_state.py`, catálogo de entradas de estado) · **Origem:** feedback `fb-20261205-9`, 2026-12-05
+**Status:** feito em 2026-12-21 (item `doctor-conhece-claude-cards`; `cards` entrou no catálogo do `_state.py` e o `doctor` deixa de avisar sobre `.claude/cards/`) · **Lar provável:** common (`common/hooks/_state.py`, catálogo de entradas de estado) · **Origem:** feedback `fb-20261205-9`, 2026-12-05
 
 ### Problema
 

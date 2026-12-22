@@ -69,6 +69,7 @@ CATALOGUE = {
     "proof": (None, "/common:prove (artefatos de prova)"),
     "prove": (None, "/common:prove (rascunhos da prova)"),
     "ui-proof": (None, "ui-proof-reviewer (artefatos de prova de UI)"),
+    "cards": (None, "/board-flow:execute e /board-flow:fix (card e base_commit por chave; lido por /board-flow:prove, proof-reviewer e /common:prove-ui)"),
     "validation": (None, "validação de ciclo (artefatos)"),
     "external-tests": (None, "registro de testes externos (artefato)"),
     "waivers": (None, "cepa-queue (dispensas aprovadas pelo dono)"),
