@@ -193,6 +193,15 @@ def run(caption, call, cases):
     return failures
 
 
+def run_end_of_body_mask(caption, mod):
+    """A delimiter with no newline after it: nothing is left to unmask."""
+    cmd = "cat <<EOF\nx\nEOF"
+    tail = mod._quoted_mask(cmd)[cmd.index("\n"):]
+    ok = all(tail)
+    print(f"{'PASS' if ok else 'FAIL'} [{caption:17}] body masked to the end of the command -> {tail}")
+    return 0 if ok else 1
+
+
 def main():
     if not HOOKS:
         print("FAIL: nenhum */hooks/bash-path-lock.py encontrado em", REPO)
@@ -202,6 +211,7 @@ def main():
     for hook in HOOKS:
         top = hook.parent.parent.name
         mod = load(hook, f"bpl_{top}")
+        failures += run_end_of_body_mask(top, mod)
         failures += run(top, lambda c: mod.extract_write_targets(c)[0], PATHLOCK_CASES)
         failures += run(top, lambda c: mod.extract_write_targets(c)[1],
                       [(lb, cmd, (lambda e: lambda got: got is e)(want),
@@ -211,6 +221,7 @@ def main():
     failures += run("enforcement-guard", eg.extract_bash_targets, ENFORCEMENT_CASES)
 
     shellscan = load(REPO / "common" / "hooks" / "_shellscan.py", "shellscan_after_heredoc")
+    failures += run_end_of_body_mask("_shellscan", shellscan)
     failures += run("_shellscan", lambda c: shellscan.extract_write_targets(c)[0],
                     AFTER_HEREDOC_CASES)
 

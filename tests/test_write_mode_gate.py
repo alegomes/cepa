@@ -626,6 +626,20 @@ def test_heredoc_body_prose_does_not_forget_a_variable():
         check("idem com o heredoc num pipe", p.returncode == 0, p.stderr[:200])
 
 
+def test_only_a_heredoc_body_is_left_out_of_the_forget_search():
+    """`read ... D` on the second line of a segment still forgets D."""
+    read = "read -p 'a\nb' D"
+    with Repo() as r:
+        r.mode("exploration")
+        for name, middle in (
+                ("depois de um heredoc já passado", "cat <<'EOF'\nx\nEOF\n" + read),
+                ("sem heredoc nenhum", read),
+                ("`<<` entre aspas não é heredoc", "echo '<<'; " + read),
+                ("`<<<` não é heredoc", "cat <<< x\n" + read)):
+            p = r.bash(f"D=docs\n{middle}\necho x > $D/f")
+            check(f"variável esquecida: {name}", p.returncode == 2, p.stderr[:200])
+
+
 def main():
     print("test_write_mode_gate")
     if not GATE.exists():
@@ -655,7 +669,8 @@ def main():
                test_interpreter_in_construction_is_silent,
                test_interpreter_reads_which_argument_writes,
                test_heredoc_to_a_script_file_is_data,
-               test_heredoc_body_prose_does_not_forget_a_variable):
+               test_heredoc_body_prose_does_not_forget_a_variable,
+               test_only_a_heredoc_body_is_left_out_of_the_forget_search):
         fn()
     if failures:
         print(f"\n{len(failures)} falha(s): {', '.join(failures)}")

@@ -6507,7 +6507,7 @@ A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pul
 
 Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
 
-1. O `<<` de uma conta é lido como heredoc e esconde as linhas seguintes: dentro de um run, `echo $((1<<2))` seguido de `git worktree add /tmp/p` na outra linha passa. É o único dos cinco que deixa passar um comando proibido comum.
+1. O `<<` de uma conta é lido como heredoc e esconde as linhas seguintes: dentro de um run, `echo $((1<<2))` seguido de `git worktree add /tmp/p` na outra linha passa. Um comentário com `<<` faz o mesmo: `# <<Z` e, na linha de baixo, `git worktree add /tmp/p`. São os dois casos que deixam passar um comando proibido comum.
 2. `cat <<\EOF` não é reconhecido como heredoc: o corpo é lido como comando.
 3. Em `tee out.txt <<EOF`, as palavras do corpo e o `EOF` viram alvos de escrita.
 4. Num `<<EOF` sem hífen, uma linha `  EOF` com espaços fecha o corpo; no bash ela não fecha.
@@ -6515,7 +6515,7 @@ Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
 
 ### Esboço
 
-Pular `$((...))` e `((...))` ao procurar heredoc, aceitar `\` antes do delimitador e comparar a linha de fechamento sem tirar espaços. Para o 3 e o 5, o `_shellscan` informa os trechos de corpo que mascarou, e quem lê apaga só esses. Teste que falta: um caso por linha acima, no hook de verdade.
+Pular `$((...))`, `((...))` e comentários ao procurar heredoc, aceitar `\` antes do delimitador e comparar a linha de fechamento sem tirar espaços. Para o 3 e o 5, o `_shellscan` informa os trechos de corpo que mascarou, e quem lê apaga só esses. Teste que falta: um caso por linha acima, no hook de verdade.
 
 ---
 
