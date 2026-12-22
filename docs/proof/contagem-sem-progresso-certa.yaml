@@ -1,0 +1,56 @@
+schema_version: 2
+card: contagem-sem-progresso-certa
+verdict: proven
+reviewed_at: 2026-12-21T22:18:00-03:00
+base_commit: 0b140410
+head_commit: 5b911f90
+issue_type: Bug
+round: 2
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (_main: no_progress_items init, append, run_end sem_progresso, final screen count line; delete closing_block, next_rows, owner_item_rows, owner_count_text; comments and docstrings)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null   # the tests run the real cepa-run as a process against temp git repos; only `claude` and the build command (`true`, or a fake suite script) sit at the far boundary. The pty wrapper of round 2 only gives the real script a terminal.
+  base_commit_resolved: true
+  not_proven_here: "Comments and docstrings: prose, not perturbed. Full suite not run (the supervisor owns it)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Carry-over: 'git diff 913b221a..5b911f90 --stat' lists only tests/test_cepa_run_closing_screen.py (84 insertions), so the source is the one of round 1 and its source-side results below still apply."
+        - "Round 1 (913b221a), setup: four detached throwaway worktrees /tmp/proof-cs-0..3, removed at the end; every run under cepa-isolate."
+        - "Round 1, GREEN baseline: 'tests/run-all.sh --quick cepa_run_closing_screen cepa_run_end_readable cepa_until_final_report decide_run_answered_no cepa_until_done_hold cepa_run_repeat_failed' -> 'arquivos rodados: 30 de 30', 'tudo verde'."
+        - "Round 1, 'two tests' means: python3 tests/test_cepa_run_closing_screen.py test_a_green_build_after_an_item_with_no_progress_keeps_it_counted test_failed_test_files_of_a_red_build_are_not_items_with_no_progress (7 checks)."
+        - "Round 1, RED, append (common/bin/cepa-run:11985 replaced by `pass`), two tests, rc=1: 'run_end counts the item with no progress' (sem_progresso 0) and 'the screen says 1 no progress' (['0'])."
+        - "Round 1, RED, run_end read (:12068 back to len(failed)), two tests, rc=1: 'run_end counts the item with no progress' (0) and 'run_end counts no item with no progress' (2)."
+        - "Round 1, RED, screen text read (:12184 back to len(failed)), two tests, rc=1: 'the screen says 1 no progress' (['0']) and 'the screen says 0 no progress' (['2'])."
+        - "Round 1, survivor then: screen colour (:12183 -> colored(0, ...)) stayed green in cepa_run_closing_screen, cepa_run_end_readable and cepa_until_final_report ('3 de 3', 'tudo verde'). Closed in round 2 below."
+        - "Round 2 (5b911f90), setup: four detached worktrees /tmp/proof-cs2-0..3, runs side by side under cepa-isolate, removed at the end."
+        - "Round 2, GREEN baseline: 'tests/run-all.sh --quick cepa_run_closing_screen' -> 'arquivos rodados: 25 de 25', 'tudo verde', rc=0 (closing_screen file included)."
+        - "Round 2, 'colour tests' means: python3 tests/test_cepa_run_closing_screen.py test_on_a_color_terminal_an_item_with_no_progress_is_counted_in_red test_on_a_color_terminal_zero_items_with_no_progress_is_not_red."
+        - "Round 2, RED, :12183 colored(0, 'vermelho'), colour tests, rc=1: 'FAIL 1 no progress is painted red'; the zero test stays ok, as expected."
+        - "Round 2, RED, :12183 colored(1, 'vermelho'), colour tests, rc=1: 'FAIL 0 no progress is shown and is not red' [('\\x1b[31m', '0')]; the other test stays ok, as expected."
+        - "Round 2, RED, old shared list for the colour (:10722 also sets failed = [], :11985 also appends to failed, :12183 colored(len(failed), ...)), colour tests, rc=1, no crash: 'FAIL 0 no progress is shown and is not red' [('\\x1b[31m', '0')] (the red build's two failed files paint the zero) and 'FAIL 1 no progress is painted red' (a later verify empties the shared list)."
+        - "Round 1, deletion is inert: 'git grep -w closing_block|next_rows|owner_item_rows|owner_count_text' at 0b140410 outside .claude and docs finds, in code, only the definitions, one docstring, the calls among the four themselves, and tests. An AST pass over common/bin/cepa-run at base and head: names used but never bound: none, none; functions never referenced at base ['__getattr__', '__init__', 'closing_block', 'next_rows'], at head ['__getattr__', '__init__']; newly unreferenced at head: none. At head no reference to the four names remains under common, tests, bin, board-flow, build-hex, tools."
+        - "Note, not gating: close_with_owner still writes report['asked'] and report['answered_no'], whose only reader was next_rows (no caller at base either). Inert leftover."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; derived from the perturbations: init, append, run_end read, screen number (round 1) and screen colour (round 2) each turned a test red when broken."
+  l4_adversarial_input:
+    status: n/a
+    reason: "no new input surface: the change renames a list, fixes a printed count and deletes uncalled functions; nothing new is parsed and no input-bearing module is touched."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Round 1: cd /tmp/proof-cs-0 && git checkout 0b140410 -- common/bin/cepa-run (base source, head tests) && the two tests -> rc=1, four FAIL: 'run_end counts the item with no progress' (0), 'the screen says 1 no progress' (['0']), 'run_end counts no item with no progress' (2), 'the screen says 0 no progress' (['2']). Restored to head."
+routing_reason: "Count, run_end field, screen number and screen colour each turn a test red when broken; the bug was red at base; the deletion is inert. The round 1 survivor (colour at :12183) is closed by the two pty tests of 5b911f90."
