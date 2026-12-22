@@ -247,11 +247,9 @@ def test_drop_near_the_end_of_the_window_stops_without_probing():
         # 4s and drops; by then the last useful instant (deadline - reserve = 3s) has passed.
         binv = fake_claude(tmp, BODY + "time.sleep(4)\nsem_rede()\n")
         port = free_port()  # nobody listens
-        began = time.monotonic()
         p, calls = run_until(root, binv, plan_of(root),
                            ["--for", "0.2m", "--min-reserve", "0.15m"],
                            extra_env=environment(port))
-        spent = time.monotonic() - began
         end = run_end(root)
         drop = [e for e in ledger_of(root) if e.get("evento") == "queda_de_rede"]
         check("parou com `sem-rede` sem tentar esperar",
@@ -262,7 +260,15 @@ def test_drop_near_the_end_of_the_window_stops_without_probing():
               "no time is left" in end["detalhe"], end["detalhe"])
         check("run_end conta a queda mesmo sem ter esperado",
               end["quedas_de_rede"] == 1, str(end))
-        check("não ficou sondando", spent < 9, f"{spent:.1f}s")
+        # Ledger stamps have 1s resolution: stopping at once reads 0 or 1 (2 on a
+        # loaded machine); waiting out what is left of the 12s window reads more.
+        # Counted from `item_end`, so a wait before `queda_de_rede` shows too.
+        ended = [e for e in ledger_of(root) if e.get("evento") == "item_end"]
+        gap = ((datetime.fromisoformat(end["quando"])
+                - datetime.fromisoformat(ended[-1]["quando"])).total_seconds()
+               if ended else None)
+        check("não ficou sondando", gap is not None and gap <= 2,
+              f"item_end -> run_end: {gap}s")
 
 
 # ── 4. an item that closes resets the drop count ────────────────────────────

@@ -1,0 +1,43 @@
+key: queue-recusa-id-com-barra-na-entrada
+status: complete
+audited_head: 6606fee7
+diff_range: 76dc3ee8..6606fee7
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa queue add <queue> <id>` (common/bin/cepa-queue) with an id
+      containing `/`, `\` or `..`: exit 2, queue file unchanged, archived
+      queue not restored
+    test: >
+      tests/test_queue_refuses_path_id.py (test_add_refuses,
+      test_add_keeps_archived_queue)
+    layer: cli/subprocess
+    evidence: verified
+    run: >
+      tests/run-all.sh queue_refuses_path_id common_drain_plan (at 5796d248) -> "ok tests/test_queue_refuses_path_id.py (17s)", "ok tests/test_common_drain_plan.py (86s)", "arquivos rodados: 2 de 2", "tudo verde", rc=0. CLI probe in a temp repo, ids ../evil, a/b, a\b, a..b, .., /abs: rc=2 each; HEAD, git status (with ignored) and queue hash unchanged. Re-run at 6606fee7: tests/run-all.sh queue_refuses_path_id -> "ok tests/test_queue_refuses_path_id.py (12s)", "arquivos rodados: 1 de 1", "tudo verde", rc=0 (5796d248..6606fee7 changes only tests/test_cepa_until_network.py)
+  - id: AC2
+    altitude: cli
+    surface: >
+      `cepa queue start <queue> <id>` on such an id already in the queue: exit
+      5, queue file byte-identical (item stays unreserved)
+    test: tests/test_queue_refuses_path_id.py (test_start_refuses_and_way_out_works)
+    layer: cli/subprocess
+    evidence: verified
+    run: >
+      tests/run-all.sh queue_refuses_path_id common_drain_plan (at 5796d248) -> "ok tests/test_queue_refuses_path_id.py (17s)", "ok tests/test_common_drain_plan.py (86s)", "arquivos rodados: 2 de 2", "tudo verde", rc=0. CLI probe, same six ids, start --commit: rc=5 each; HEAD, git status and queue hash unchanged. Re-run at 6606fee7: tests/run-all.sh queue_refuses_path_id -> "ok tests/test_queue_refuses_path_id.py (12s)", "arquivos rodados: 1 de 1", "tudo verde", rc=0 (5796d248..6606fee7 changes only tests/test_cepa_until_network.py)
+  - id: AC3
+    altitude: cli
+    surface: >
+      `add` and `start` with ordinary ids (v1.2, plain-1); `finish --status
+      done` refusing path ids at the validation-lead gate and at the
+      pair-reviewer gate
+    test: >
+      tests/test_queue_refuses_path_id.py (test_normal_ids);
+      tests/test_common_drain_plan.py (validation gate: ../evil, ../evil2,
+      a/b, a\b; pair-review gate: ../evil, a/b, a\b, a..b with forged reservations
+      and an OK verdict planted at the path each id would reach)
+    layer: cli/subprocess
+    evidence: verified
+    run: >
+      tests/run-all.sh queue_refuses_path_id common_drain_plan (at 5796d248) -> "ok tests/test_queue_refuses_path_id.py (17s)", "ok tests/test_common_drain_plan.py (86s)", "arquivos rodados: 2 de 2", "tudo verde", rc=0. CLI probe: add/start v1.2 and plain-1 rc=0; finish --status done under topology build-hex with the six ids: rc=2 each, queue unchanged. Re-run at 6606fee7: tests/run-all.sh queue_refuses_path_id -> "ok tests/test_queue_refuses_path_id.py (12s)", "arquivos rodados: 1 de 1", "tudo verde", rc=0 (5796d248..6606fee7 changes only tests/test_cepa_until_network.py)
