@@ -565,6 +565,27 @@ def dangling_destination():
     check("...and nothing is written through the symlink", not os.path.lexists(target))
 
 
+def late_destination():
+    print("keep: the copy destination appears between the check and the write")
+    repo, wt = leftover("latedest")
+    dest = saved(repo, wt)
+    dest.parent.mkdir(parents=True)
+    dest.write_bytes(b"another diary")
+    real = os.path.lexists
+    asked = []
+
+    def blind_to_dest(p):
+        if str(p) == str(dest):
+            asked.append(p)
+            return False
+        return real(p)
+
+    with patched(os.path, "lexists", blind_to_dest):
+        expect_kept("destination taken after the check", repo, wt)
+    check("...the existence check of the destination was reached", len(asked) == 1, str(asked))
+    check("...and the other copy is intact", dest.read_bytes() == b"another diary")
+
+
 def never_raises():
     print("never raises: a step before the loop fails")
     repo, wt = leftover("prepfail")
@@ -648,7 +669,7 @@ def main():
         for part in (end_to_end, rescued_counting, slugs, removal_and_copies, keep_shape,
                      keep_liveness, keep_ownership, keep_failures, bad_index_file,
                      keep_case, keep_linked_root, remove_edges, telemetry,
-                     dangling_destination, never_raises, hook_survives_cleanup_failure,
+                     dangling_destination, late_destination, never_raises, hook_survives_cleanup_failure,
                      telemetry_failure):
             try:
                 part()
