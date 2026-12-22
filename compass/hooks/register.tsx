@@ -180,7 +180,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'compass',
-      description: 'Abre o painel de orientação: épicos, filas, intenção, modo, build, desvios e o run do cepa-until',
+      description: 'Abre o painel de orientação: épicos, filas, intenção, modo, build, desvios e o último cepa run',
     })
     await rereadExits($)
     await rereadQueues($)
@@ -343,9 +343,9 @@ export const register: Register = on => {
     const END_COLOR: Record<string, string> = { 'end-of-queue': 'green', 'fim-da-fila': 'green', interrompido: 'yellow' }
     const runLevel = card(
       'Run',
-      r === null ? 'cepa-until' : `${r.queue} · ${runTime(r, nowMs)}`,
+      r === null ? 'cepa run' : `${r.queue} · ${runTime(r, nowMs)}`,
       <Box flexDirection="column" marginTop={1}>
-        {r === null && <Text dimColor>nenhum run do cepa-until</Text>}
+        {r === null && <Text dimColor>nenhum run gravado</Text>}
         {r !== null && r.phase === 'rodando' && r.item !== null && (
           <Box flexDirection="column">
             <Text bold color="cyan" wrap="truncate-end">{`▶ ${r.item.id} · ${r.item.title}`}</Text>
@@ -388,7 +388,7 @@ export const register: Register = on => {
             'sem intenção',
             <Box flexDirection="column" marginTop={1}>
               <Text dimColor>Esta sessão ainda não tem intenção gravada.</Text>
-              <Text dimColor>Grave com cepa-intent write.</Text>
+              <Text dimColor>Grave com cepa intent write.</Text>
             </Box>,
           )}
           {modeLevel}

@@ -294,7 +294,7 @@ Next step: WEGO-1240 — "Add the human validation route"
   because: depends on the hook stabilized in 1958, which closed yesterday
   block: C · third · 1/5          (only when the candidate has a block)
 
-Closed just now (only when `cepa-until pending` printed a `closed:` line):
+Closed just now (only when `cepa run pending` printed a `closed:` line):
   closed: queue WEGO · run 2026-11-30-2210: landed
 
 Pending with you (2):

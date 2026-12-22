@@ -178,11 +178,11 @@ export const noticeFor = (before: Run | null, current: Run): string | null => {
   if (before === null || before.id !== current.id || before.phase === current.phase) return null
   if (current.phase === 'cota') {
     const when = current.quota ? timeOfDay(current.quota.resumes) : ''
-    return when === '' ? `cepa-until parado pela cota` : `cepa-until parado pela cota · retoma às ${when}`
+    return when === '' ? `cepa run parado pela cota` : `cepa run parado pela cota · retoma às ${when}`
   }
   if (current.end !== null) {
     const c = tally(current)
-    return `cepa-until ${current.queue}: ${endLabel(current.end.reason)}` + (c === '' ? '' : ` · ${c}`)
+    return `cepa run ${current.queue}: ${endLabel(current.end.reason)}` + (c === '' ? '' : ` · ${c}`)
   }
   return null
 }
