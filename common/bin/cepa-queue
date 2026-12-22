@@ -2243,7 +2243,12 @@ def _branch_of_item(root, queue, ident, branch):
     """The branch name carries the item id. A side branch of `cepa-until` is
     matched by the run that made it, because ids repeat across queues: the
     queue `until-arvore-limpa`, just born, listed the CS-1 and CS-3 red
-    branches of two other queues as its own (fb-20261120-2)."""
+    branches of two other queues as its own (fb-20261120-2). A side branch with
+    the queue in its path is matched by that name and the exact id
+    (fb-20261209-8)."""
+    named = qp.named_side_branch(branch)
+    if named:
+        return named == (queue, ident)
     if qp.SIDE_BRANCH.match(branch):
         return bool(queue) and qp.side_branch_item(root, queue, branch) == ident
     return _id_in(ident, branch)
@@ -2256,7 +2261,8 @@ def code_location(root, it, ref, branches, queue=None):
     Cited: a commit in `evidence`, `owner_summary` or `head_commit`; a branch
     named in that text, the reservation's branch, or a local branch whose name
     carries the item id as a whole token (the C1-18 branch the queue never
-    named); a `cepa-until` side branch only when its run is this `queue`'s.
+    named); a `cepa-until` side branch only when its run is this `queue`'s,
+    or, with the queue in its path, when that queue is this one.
     A branch counts as outside main when it has commits main lacks."""
     text = " ".join(str(it.get(k) or "") for k in ("evidence", "owner_summary"))
     ident = str(it.get("id") or "")

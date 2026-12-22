@@ -17,6 +17,12 @@ run writes `.claude/queues/<queue>/until/<run>.jsonl`.
      and keeps B's side branch whose id is also `done` in A.
   3. `cepa-queue status` of queue A does not list B's side branch with the same
      id as A's code outside main, and still lists A's own.
+  4. A side branch with the queue in its path,
+     `until/<queue>/<run>-vermelho-<id>` (also `parado`, `travado`, `-v<n>`),
+     is listed by `status` only on that queue's item with that exact id, with
+     no run ledger needed (fb-20261209-8).
+  5. `clean_side_branches` leaves such a branch alone, even of a `done` item:
+     these names are made by hand.
 
 Against the real code, in a temporary git repo. Run with
 `python3 tests/test_side_branch_belongs_to_queue.py`.
@@ -205,10 +211,79 @@ def status_checks():
               bool(cs3) and any("vermelho-CS-3" in f for f in cs3["fora"]), cs3)
 
 
+def status_named_queue_checks():
+    print("cepa-queue status: a side branch with the queue in its path")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = new_repo(tmp)
+        items = [{"id": i, "title": "x", "why": "y", "status": "pending"}
+                 for i in ("CS-1", "CS-2")]
+        write_queue(root, "blocos-de-fila", items)
+        write_queue(root, "perguntar-antes-do-run", items)
+        # No run ledger on purpose: the queue in the name is enough.
+        prefix = "until/perguntar-antes-do-run/2026-11-10-1650"
+        named = [f"{prefix}-vermelho-CS-1", f"{prefix}-vermelho-CS-1-v2",
+                 f"{prefix}-parado-CS-1", f"{prefix}-travado-CS-1"]
+        longer = f"{prefix}-vermelho-CS-2-b"   # item CS-2-b, not CS-2
+        for i, b in enumerate(named + [longer]):
+            side_branch(root, b, f"n{i}.txt")
+        env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+               "HOME": str(root), "NO_COLOR": "1"}
+
+        def listed(queue):
+            p = subprocess.run([sys.executable, str(CEPA_PLAN), "status", queue,
+                                "--json", "--repo", str(root)],
+                               capture_output=True, text=True, cwd=str(root),
+                               env=env)
+            check(f"status of {queue} runs", p.returncode == 0, p.stderr)
+            try:
+                data = json.loads(p.stdout)
+            except ValueError:
+                check(f"status of {queue} prints JSON", False, p.stdout[:300])
+                return None
+            # "<branch> (+1 commit)" -> "<branch>"
+            return {i["id"]: [f.split(" ")[0] for f in
+                              (i.get("codigo") or {}).get("fora") or []]
+                    for i in data.get("items") or []}
+
+        other = listed("blocos-de-fila")
+        own = listed("perguntar-antes-do-run")
+        if other is None or own is None:
+            return
+        for b in named:
+            tail = b[len(prefix) + 1:]
+            check(f"{tail}: not listed on the other queue's CS-1",
+                  b not in other["CS-1"], other["CS-1"])
+            check(f"{tail}: still listed on its own queue's CS-1",
+                  b in own["CS-1"], own["CS-1"])
+        check("a branch of CS-2-b is not listed on CS-2 of its queue",
+              longer not in own["CS-2"], own["CS-2"])
+        check("a branch of CS-2-b is not listed on CS-2 of another queue",
+              longer not in other["CS-2"], other["CS-2"])
+
+
+def clean_named_queue_checks():
+    print("clean_side_branches: a branch with the queue in its path is left alone")
+    until = load_until()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = new_repo(tmp)
+        plan = write_queue(root, "perguntar-antes-do-run", [
+            {"id": "CS-1", "title": "x", "why": "y", "status": "done"}])
+        b = "until/perguntar-antes-do-run/2026-11-10-1650-vermelho-CS-1"
+        side_branch(root, b, "a.txt")
+        ledger(root, "perguntar-antes-do-run", "2026-11-10-1650")
+        dest = root / ".claude" / "queues" / "perguntar-antes-do-run" / "until" / "run.laterais"
+        result = until.clean_side_branches(root, "perguntar-antes-do-run", plan,
+                                           dest, "main")
+        check("the hand-named branch of a done item survives",
+              b in branches(root) and not result, result)
+
+
 def main():
     item_rule()
     clean_checks()
     status_checks()
+    status_named_queue_checks()
+    clean_named_queue_checks()
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s)")
         return 1

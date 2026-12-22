@@ -75,10 +75,24 @@ SIDE_BRANCH = re.compile(
     r"^until/(\d{4}-\d{2}-\d{2}-\d{4})-(?:vermelho|parado|travado)-(.+?)"
     r"(?:-v\d+)?$")
 ALL_DIR = "_all"
+# Side branches also get made by hand with the queue in the path:
+# `until/<queue>/<run>-vermelho-<id>[-v<n>]`. `cepa-until` does not create these.
+NAMED_SIDE_BRANCH = re.compile(
+    r"^until/([^/]+)/\d{4}-\d{2}-\d{2}-\d{4}-(?:vermelho|parado|travado)-(.+?)"
+    r"(?:-v\d+)?$")
 
 
 def _run_ledger(root, queue, run):
     return queue_dir(root, queue) / "until" / f"{run}.jsonl"
+
+
+def named_side_branch(branch):
+    """(queue, id) of a side branch that carries the queue in its path, or None.
+
+    The name alone says the queue, so no run ledger is asked for. Only for
+    reading: `side_branch_item`, which decides what gets deleted, ignores these."""
+    m = NAMED_SIDE_BRANCH.match(str(branch).strip())
+    return m.groups() if m else None
 
 
 def side_branch_item(root, queue, branch):
