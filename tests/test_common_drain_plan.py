@@ -1159,32 +1159,43 @@ def test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo(base):
           r.returncode == 0 and "pair-reviewer" not in r.stderr, r.stderr)
 
     # An id that climbs out of docs/pair-review/ must not borrow another file's OK.
-    d = git_repo(base, "pair-evil")
-    target = write_queue(d, [item("../evil")])
-    (d / ".claude" / "topology").write_text("build-solo\n", encoding="utf-8")
-    commit_all(d)
-    # `start` refuses this id, so the reservation is forged in the queue file:
-    # the finish gate needs `claimed_by.base_commit` to see the code change.
-    plan = plan_of(target)
-    head = subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"], check=True,
-                          capture_output=True, text=True).stdout.strip()
-    plan["items"][0].update(status="in_progress", claimed_by={
-        "session_id": "s", "pid": os.getpid(), "hostname": socket.gethostname(),
-        "cwd": str(d.resolve()), "at": "2026-12-22T10:00:00",
-        "base_commit": head})
-    target.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False),
-                      encoding="utf-8")
-    commit_all(d)
-    change_code(d)
-    (d / "docs" / "pair-review").mkdir(parents=True, exist_ok=True)
-    (d / "docs" / "pair-review" / ".keep").write_text("", encoding="utf-8")
-    (d / "docs" / "evil.yaml").write_text("verdict: OK\n", encoding="utf-8")
-    commit_all(d)
-    r = run(d, "finish", "fila", "../evil", "--status", "done",
-            "--evidence", "commit abc", "--repo", ".")
-    check("id com ..: done RECUSADO mesmo com OK em docs/evil.yaml",
-          r.returncode == 2 and "separador de caminho" in r.stderr
-          and "Traceback" not in r.stderr, r.stdout + r.stderr)
+    # Only `../evil` resolves outside the directory; for the others the
+    # has_path_parts clause alone refuses.
+    for evil_id, rel in (("../evil", "docs/evil.yaml"),
+                         ("a/b", "docs/pair-review/a/b.yaml"),
+                         ("a\\b", "docs/pair-review/a\\b.yaml"),
+                         ("a..b", "docs/pair-review/a..b.yaml")):
+        d = git_repo(base, "pair-evil")
+        target = write_queue(d, [item(evil_id)])
+        (d / ".claude" / "topology").write_text("build-solo\n", encoding="utf-8")
+        commit_all(d)
+        # `start` refuses this id, so the reservation is forged in the queue file:
+        # the finish gate needs `claimed_by.base_commit` to see the code change.
+        plan = plan_of(target)
+        head = subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        plan["items"][0].update(status="in_progress", claimed_by={
+            "session_id": "s", "pid": os.getpid(), "hostname": socket.gethostname(),
+            "cwd": str(d.resolve()), "at": "2026-12-22T10:00:00",
+            "base_commit": head})
+        target.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False),
+                          encoding="utf-8")
+        commit_all(d)
+        change_code(d)
+        (d / "docs" / "pair-review").mkdir(parents=True, exist_ok=True)
+        (d / "docs" / "pair-review" / ".keep").write_text("", encoding="utf-8")
+        ev = d / rel
+        ev.parent.mkdir(parents=True, exist_ok=True)
+        ev.write_text("verdict: OK\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A", "-f"], cwd=d, check=True)
+        commit_all(d)
+        r = run(d, "finish", "fila", evil_id, "--status", "done",
+                "--evidence", "commit abc", "--repo", ".")
+        check(f"id {evil_id!r}: done RECUSADO mesmo com OK em {rel}",
+              r.returncode == 2 and "separador de caminho" in r.stderr
+              and "veredito do `pair-reviewer`" in r.stderr
+              and "Traceback" not in r.stderr, r.stdout + r.stderr)
+        shutil.rmtree(d)
 
     d, target = solo("pair-hex", "build-hex")
     change_code(d)
