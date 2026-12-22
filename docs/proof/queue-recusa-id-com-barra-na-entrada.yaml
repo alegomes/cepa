@@ -1,0 +1,51 @@
+schema_version: 2
+card: queue-recusa-id-com-barra-na-entrada
+verdict: proven
+reviewed_at: 2026-12-22T13:00:00-03:00
+base_commit: 76dc3ee8
+head_commit: eabb76f0
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue has_path_parts / cmd_add / cmd_start"
+      module: common/bin
+      external_observable: true          # `cepa queue add` -> exit 2; `cepa queue start` -> exit 5
+      substituted_by_double: null        # the tests drive the real CLI in temp git repos
+    - class: "common/bin/cepa-queue missing_validation / missing_pair_review (now call has_path_parts)"
+      module: common/bin
+      external_observable: true          # `cepa queue finish <queue> <id> --status done` -> exit 2
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # Python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Second round at eabb76f0. `git diff --stat 18172fb2..eabb76f0` lists only tests/test_common_drain_plan.py, so production source is byte-identical and the 18172fb2 results below for add, start and the predicate clauses stand without being rerun."
+        - "Method (eabb76f0): one detached worktree per case in /tmp/proof-qid2-{a,b,c}, under cepa-isolate, tests/run-all.sh, the three run concurrently in the foreground."
+        - "GREEN at eabb76f0, unmodified: `tests/run-all.sh queue_refuses_path_id common_drain_plan` rc=0, 'arquivos rodados: 2 de 2', 'tudo verde'."
+        - "P8 rerun, has_path_parts(ident) -> False in missing_pair_review (common/bin/cepa-queue:4419): `tests/run-all.sh common_drain_plan` rc=1, 3 FAIL, ids 'a/b', 'a\\b' and 'a..b' closed `done` with an OK under docs/pair-review/. Previously SURVIVED; now RED."
+        - "P7 rerun, has_path_parts(ident) -> False in missing_validation (common/bin/cepa-queue:4352): `tests/run-all.sh common_drain_plan` rc=1, 2 FAIL, ids 'a/b' and 'a\\b' closed `done` with READY-TO-SHIP under docs/validation/. Still RED (that test has no 'a..b' case; the '..' clause of the shared predicate is pinned by P3)."
+        - "From the 18172fb2 round (same production source), GREEN then: P1 '/' clause removed: RED in both test files. P2 backslash clause removed: RED in both files. P3 '..' clause removed: RED in test_queue_refuses_path_id (add, archived add, start of 'a..b')."
+        - "From 18172fb2: P4 call in cmd_add disabled: RED. P5 call in cmd_start disabled: RED. P6c archived queue refused only after apply_restore: RED, 8 FAIL, exactly the archived-queue cases. P9 start refusal moved before the unknown-id lookup: RED."
+        - "From 18172fb2, ordering probe that reverts no changed line, P6a refusal moved right after plan_restore: tests stayed green. plan_restore moves nothing, so the archived queue still is not restored (the claimed property, pinned by P6c); by code reading the only difference is which message wins when plan_restore itself fails. Not gating."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "Every changed behavior line was broken on purpose and turned a test red: P1-P5 and P9 (18172fb2, identical source), P7 and P8 (rerun at eabb76f0)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "Run at 18172fb2 (identical production source). Real CLI, temp git repos. add refused (exit 2, file unchanged): '/tmp/abs', '..', '...', 'a/../b', 'x/', '/', a single backslash, 'C:\\x', ' ../x', '../x ', 'a\\n../b', '-x' (argparse), '' and ' ' (queue validation). Accepted, none of them a path separator: '.', '.hidden', '~', 'a b', 'a%2Fb', unicode look-alike slashes and dots, 'a;rm', 'a*b', 'v1.2', 'a.b.c', 'a\\nb'. start with hand-edited ids 'a/b', '/abs', '..', and an orphaned in_progress 'a/b': exit 5, file unchanged; changing that orphan to dropped validates. blocked 'a/b': exit 5 by status. Note: with 'a\\n../b' the last stderr line is only the tail of the message. No id of the 533 '- id:' lines under .claude/queues carries '/', backslash or '..'."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "Run with the tests of 18172fb2: common/bin/cepa-queue from 76dc3ee8, tests/run-all.sh queue_refuses_path_id common_drain_plan -> test_queue_refuses_path_id RED (add, archived add and start of the four ids); head source -> 'tudo verde'. test_queue_refuses_path_id is unchanged in eabb76f0. The new test_common_drain_plan of eabb76f0 was not run against the base source."
+routing_reason: "The one gap of the previous round is closed: removing has_path_parts from missing_pair_review now turns test_common_drain_plan red on 'a/b', 'a\\b' and 'a..b'. add, start and both finish gates are load-bearing, and add/start are red at base."

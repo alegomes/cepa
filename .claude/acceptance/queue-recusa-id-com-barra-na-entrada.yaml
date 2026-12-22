@@ -1,0 +1,51 @@
+key: queue-recusa-id-com-barra-na-entrada
+status: complete
+audited_head: eabb76f0
+diff_range: 76dc3ee8..eabb76f0
+criteria:
+  - id: AC1
+    altitude: cli
+    surface: >
+      `cepa queue add <queue> <id>` (common/bin/cepa-queue) with an id
+      containing `/`, `\` or `..`: exit 2, queue file unchanged, archived
+      queue not restored
+    test: >
+      tests/test_queue_refuses_path_id.py (test_add_refuses,
+      test_add_keeps_archived_queue)
+    layer: cli/subprocess
+    evidence: verified
+    run: >
+      tests/run-all.sh queue_refuses_path_id -> "ok
+      tests/test_queue_refuses_path_id.py (11s)", "arquivos rodados: 1 de 1",
+      "tudo verde". Extra probe without --no-commit in a temp repo, ids
+      ../evil, a/b, a\b, a..b: rc=2 each, `git status --porcelain
+      --untracked-files=all --ignored` empty, still 1 commit
+  - id: AC2
+    altitude: cli
+    surface: >
+      `cepa queue start <queue> <id>` on such an id already in the queue: exit
+      5, queue file byte-identical (item stays unreserved)
+    test: tests/test_queue_refuses_path_id.py (test_start_refuses_and_way_out_works)
+    layer: cli/subprocess
+    evidence: verified
+    run: >
+      tests/run-all.sh queue_refuses_path_id -> "arquivos rodados: 1 de 1",
+      "tudo verde"
+  - id: AC3
+    altitude: cli
+    surface: >
+      `add` and `start` with ordinary ids (v1.2, plain-1); `finish --status
+      done` refusing path ids at the validation-lead gate and at the
+      pair-reviewer gate
+    test: >
+      tests/test_queue_refuses_path_id.py (test_normal_ids);
+      tests/test_common_drain_plan.py (validation gate: ../evil, ../evil2,
+      a/b, a\b; pair-review gate: ../evil, a/b, a\b, a..b with forged reservations
+      and an OK verdict planted at the path each id would reach)
+    layer: cli/subprocess
+    evidence: verified
+    run: >
+      tests/run-all.sh queue_refuses_path_id -> "arquivos rodados: 1 de 1",
+      "tudo verde"; tests/run-all.sh test_common_drain_plan (at eabb76f0) -> "ok
+      tests/test_common_drain_plan.py  (79s)", "arquivos rodados: 1 de 1",
+      "tudo verde", exit 0
