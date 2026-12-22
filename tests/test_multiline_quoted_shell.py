@@ -138,6 +138,17 @@ AFTER_HEREDOC_CASES = [
     ("second of two heredocs unterminated", "cat <<A <<B\nx\nA\ntee out.txt\n",
      lambda t: t == [], "masked to the end"),
 ]
+AFTER_HEREDOC_CASES += [
+    (f"write after {before!r}", f"{before}\ntee out.txt",
+     lambda t: t == ["out.txt"], "the next line is a command")
+    for before in ("echo $((1<<2))", "((n<<=1))", "# <<Z", "# don't", "true # <<Z",
+                   "cat <<\\EOF\nx\nEOF")
+] + [
+    ("body of <<\\EOF is data", "cat <<\\EOF\ntee out.txt\nEOF",
+     lambda t: t == [], "a quoted delimiter like any other"),
+    ("comment text stays visible", "true # ; tee out.txt",
+     lambda t: t == ["out.txt"], "nothing denied today may pass"),
+]
 PATHLOCK_CASES += AFTER_HEREDOC_CASES
 
 # (caption, command, expected for the "I don't know how to analyze this" signal)

@@ -79,6 +79,7 @@ def _preprocess(command):
     announces it stays, without the `<<EOF`: the body and the delimiter are data.
     """
     out, i, n, quote, pending = [], 0, len(command), None, []
+    arith_end = 0
     while i < n:
         c = command[i]
         if quote == "'":
@@ -115,7 +116,9 @@ def _preprocess(command):
             out.append(" <")
             i += 3
             continue
-        if command[i:i + 2] == "<<":
+        if command[i:i + 2] == "((":
+            arith_end = max(arith_end, S._arith_end(command, i))
+        if command[i:i + 2] == "<<" and i >= arith_end:  # else a shift
             m = re.match(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2", command[i:])
             if m:
                 pending.append((m.group(3), bool(m.group(1))))

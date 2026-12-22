@@ -104,6 +104,40 @@ def test_denies_after_a_heredoc_or_here_string():
         check(f"nega depois de {label}", denied(cmd))
 
 
+ADD = "git worktree add /tmp/p"
+
+
+def test_denies_after_a_comment_arithmetic_or_backslash_heredoc():
+    """A comment, a shift and `<<\\EOF` do not swallow the next line."""
+    for before in ("echo $((1<<2))", "((n<<=1))", "echo $(((1+2)<<3))",
+                   "((a=(1<<2), b<<=1))", "# <<Z", "# don't", "ls # <<Z",
+                   "ls\t# <<Z", "ls\n# <<Z", "ls;# <<Z", "ls&# <<Z", "ls|# <<Z",
+                   "(# <<Z\n)", "(ls)# <<Z", "# x \\",
+                   "cat <<\\EOF\nx\nEOF", "cat <<-\\EOF\n\tx\n\tEOF",
+                   # `#` that is not a comment: the quote after it still counts
+                   "echo $# 'a\nb'", "echo ${#x} 'a\nb'", "echo a#'b\nc'",
+                   "echo a\\ #'b\nc'"):
+        check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
+    for label, cmd in (
+            ("comentário com apóstrofo na própria linha", f"{ADD} # don't"),
+            ("...com aspa dupla", f'{ADD} # 6" x'),
+            ("...com barra no fim", f"{ADD} # x \\"),
+            ("dois comentários com apóstrofo", f"{ADD} # don't\n# can't"),
+            ("texto de comentário segue visível", f"echo x # ; {ADD}")):
+        check(f"nega: {label}", denied(cmd))
+
+
+def test_allows_bodies_around_comments_and_arithmetic():
+    for label, cmd in (
+            ("corpo de <<\\EOF", f"cat <<\\EOF\n{ADD}\nEOF"),
+            ("corpo de heredoc anunciado antes de um comentário",
+             f"cat <<E # don't\n{ADD}\nE"),
+            ("heredoc depois de uma conta", f"((n<<=1)); cat <<E\n{ADD}\nE"),
+            ("`((` que são dois subshells", f"((cat <<E); (true))\n{ADD}\nE\n"),
+            ("`$((` nunca fechado", f"echo $((\ncat <<E\n{ADD}\nE")):
+        check(f"deixa passar: {label}", not denied(cmd))
+
+
 def test_allows_everything_else():
     for cmd in ("git worktree list",
                 "git worktree remove /tmp/p",
@@ -170,6 +204,8 @@ def test_registered_next_to_no_background_build():
 def main():
     for fn in (test_denies_inside_a_run,
                test_denies_after_a_heredoc_or_here_string,
+               test_denies_after_a_comment_arithmetic_or_backslash_heredoc,
+               test_allows_bodies_around_comments_and_arithmetic,
                test_allows_everything_else,
                test_outside_a_run_it_never_fires,
                test_proof_reviewers_are_allowed, test_fail_open,

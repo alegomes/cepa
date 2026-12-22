@@ -6487,7 +6487,7 @@ Investigar primeiro o item que ficou travado com prova PROVEN, que pode ser defe
 
 ## Os hooks que leem comando não veem o que vem depois de um heredoc
 
-**Status:** feito em 2026-12-22 (`_quoted_mask` em `common/hooks/_shellscan.py` e no molde de `bash-path-lock.py`; a regra de esquecer variável em `common/hooks/write-mode-gate.py` passa a ignorar corpo de heredoc; testes `tests/test_no_worktree_in_run.py`, `tests/test_bash_path_lock_redir.py`, `tests/test_multiline_quoted_shell.py`, `tests/test_write_mode_gate.py`) · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
+**Status:** feito em 2026-12-22 (`_quoted_mask` em `common/hooks/_shellscan.py` e no molde de `bash-path-lock.py`; a regra de esquecer variável em `common/hooks/write-mode-gate.py` passa a ignorar corpo de heredoc; testes `tests/test_no_worktree_in_run.py`, `tests/test_bash_path_lock_redir.py`, `tests/test_multiline_quoted_shell.py`, `tests/test_write_mode_gate.py`; no mesmo dia fechados também: `<<` de conta `((...))` e de comentário não abrem heredoc, `<<\EOF` é heredoc, e o `write-mode-gate` só ignora corpo que vai para `cat`, `python` ou `node`; `run-head-guard.py` também não toma mais o `<<` de conta por heredoc, o `write-mode-gate` lê como script o corpo de `python3 <<\PY` e `node <<\JS`, e aspa em comentário não faz mais perder a posição do trecho no `write-mode-gate` nem no `proof-isolate-guard`) · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
 
 ### Problema
 
@@ -6507,15 +6507,26 @@ A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pul
 
 Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
 
-1. O `<<` de uma conta é lido como heredoc e esconde as linhas seguintes: dentro de um run, `echo $((1<<2))` seguido de `git worktree add /tmp/p` na outra linha passa. Um comentário com `<<` faz o mesmo: `# <<Z` e, na linha de baixo, `git worktree add /tmp/p`. São os dois casos que deixam passar um comando proibido comum.
-2. `cat <<\EOF` não é reconhecido como heredoc: o corpo é lido como comando.
-3. Em `tee out.txt <<EOF`, as palavras do corpo e o `EOF` viram alvos de escrita.
-4. Num `<<EOF` sem hífen, uma linha `  EOF` com espaços fecha o corpo; no bash ela não fecha.
-5. O `write-mode-gate` usa o valor antigo de uma variável quando ela é trocada dentro do corpo de `source /dev/stdin <<E`, ou por um `read` com quebra de linha entre aspas depois de `((n<<=1))` ou de `<<\EOF`. Antes de 2026-12-22 esses três casos eram barrados.
+1. Em `tee out.txt <<EOF`, as palavras do corpo e o `EOF` viram alvos de escrita.
+2. Num `<<EOF` sem hífen, uma linha `  EOF` com espaços fecha o corpo; no bash ela não fecha.
 
 ### Esboço
 
-Pular `$((...))`, `((...))` e comentários ao procurar heredoc, aceitar `\` antes do delimitador e comparar a linha de fechamento sem tirar espaços. Para o 3 e o 5, o `_shellscan` informa os trechos de corpo que mascarou, e quem lê apaga só esses. Teste que falta: um caso por linha acima, no hook de verdade.
+Para o 1, tirar dos alvos os trechos de corpo que o `_scan` do `_shellscan` já informa. Para o 2, comparar a linha de fechamento sem tirar espaços. Teste que falta: um caso por linha acima, no hook de verdade.
+
+---
+
+## Um teste do `run-head-guard` falha quando o hash curto só tem dígitos
+
+**Status:** pendente · **Lar provável:** `tests/test_run_head_guard.py` · **Origem:** achado do agente no item `hooks-leem-depois-do-heredoc`, 2026-12-22
+
+### Problema
+
+O caso `git checkout {base[:7]}>/dev/null` usa o hash de um commit criado na hora. Quando os 7 caracteres são todos dígitos (visto em 2026-12-22 com `6000390`), o número colado no `>` é lido como descritor de arquivo, como no bash, e o teste falha. Chance por rodada: (10/16)^7 = 3,7%.
+
+### Esboço
+
+Criar commits até o hash curto ter uma letra, ou usar o hash de 40 caracteres.
 
 ---
 

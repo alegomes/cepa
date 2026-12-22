@@ -122,8 +122,33 @@ _SEP_PAIRS = ("||", "&&")
 _SEP_CHARS = ";|&\n"
 
 
+def _arith_end(s: str, i: int) -> int:
+    """End of the `((...))` that starts at `i`; 0 if it is not arithmetic."""
+    depth = 0
+    for j in range(i, len(s)):
+        if s[j] == "(":
+            depth += 1
+        elif s[j] == ")":
+            depth -= 1
+            if depth == 1:  # the second `(` closed: `))` or two subshells
+                return j + 2 if s[j + 1:j + 2] == ")" else 0
+    return 0
+
+
 def _quoted_mask(s: str) -> list:
-    """One boolean per character: True where it is inside quotes or escaped.
+    """The mask of `_scan`: True where the character is data, not shell."""
+    return _scan(s)[0]
+
+
+def _scan(s: str) -> tuple:
+    """`(mask, bodies, comments)` of a command line.
+
+    `bodies` are the heredoc bodies as `(start, end, operator position)` and
+    `comments` the `#` comments as `(start, end)`.
+
+    A comment opens no quote and no heredoc, but its text stays UNMASKED: what
+    is seen there today keeps being seen, also if a `#` is taken for a comment
+    by mistake. `<<` inside `((...))` is a shift.
 
     It exists because the hook used to read quoted text as if it were shell. The
     real case (22/08/2026, WEGO-2087): `git commit -m "title\n\nbody with A -> B"`.
@@ -147,6 +172,8 @@ def _quoted_mask(s: str) -> list:
     open a body and is skipped whole.
     """
     mask = [False] * len(s)
+    bodies, comments = [], []
+    arith_end = 0
     quote = None
     pending_heredocs = []
     i = 0
@@ -159,8 +186,9 @@ def _quoted_mask(s: str) -> list:
             # shell, it is data.
             if c == "\n" and pending_heredocs:
                 j = i + 1
-                for delim, strip_tabs in pending_heredocs:
+                for delim, strip_tabs, op in pending_heredocs:
                     closed = False
+                    body_start = j
                     while j < n:
                         line_end = s.find("\n", j)
                         if line_end == -1:
@@ -170,6 +198,7 @@ def _quoted_mask(s: str) -> list:
                         if (line.lstrip("\t") if strip_tabs else line).strip() == delim:
                             closed = True
                             break
+                    bodies.append((body_start, j, op))
                 # The line break that OPENS the body goes into the mask too:
                 # it is still a command separator for `_split_segments`, and
                 # without it the whole body became a "second command", which
@@ -188,7 +217,16 @@ def _quoted_mask(s: str) -> list:
             if s[i:i + 3] == "<<<":
                 i += 3
                 continue
-            if s[i:i + 2] == "<<":
+            if c == "#" and (i == 0 or (s[i - 1] in " \t\n;&|()"
+                                       and not mask[i - 1])):
+                end = s.find("\n", i)
+                end = n if end == -1 else end
+                comments.append((i, end))
+                i = end
+                continue
+            if s[i:i + 2] == "((":
+                arith_end = max(arith_end, _arith_end(s, i))
+            if s[i:i + 2] == "<<" and i >= arith_end:
                 k = i + 2
                 strip_tabs = k < n and s[k] == "-"
                 if strip_tabs:
@@ -196,7 +234,7 @@ def _quoted_mask(s: str) -> list:
                 while k < n and s[k] in " \t":
                     k += 1
                 quoted = s[k] if k < n and s[k] in "\"'" else None
-                if quoted:
+                if quoted or s[k:k + 1] == "\\":  # `<<\EOF`
                     k += 1
                 delim_start = k
                 while k < n and (s[k].isalnum() or s[k] in "_-."):
@@ -211,7 +249,7 @@ def _quoted_mask(s: str) -> list:
                     # signal (_UNCOVERED_RE). Only the BODY is data. Masking
                     # the operator too would erase the signal and the heredoc
                     # would start writing silently.
-                    pending_heredocs.append((delim, strip_tabs))
+                    pending_heredocs.append((delim, strip_tabs, i))
                     i = k
                     continue
             if c == "\\":
@@ -234,13 +272,25 @@ def _quoted_mask(s: str) -> list:
         if c == quote:
             quote = None
         i += 1
-    return mask
+    return mask, bodies, comments
 
 
 def _split_segments(command: str) -> list:
-    """Splits into command segments, ignoring separators inside quotes."""
+    """Splits into command segments, ignoring separators inside quotes.
+
+    Quotes and backslashes of a comment come out blank: `# don't` would make
+    `shlex` give up on the whole command it follows.
+    """
+    text = command
+    for a, b in _scan(command)[2]:
+        text = text[:a] + re.sub(r"""['"\\]""", " ", text[a:b]) + text[b:]
+    return [text[a:b] for a, b in _segment_spans(command)]
+
+
+def _segment_spans(command: str) -> list:
+    """`(start, end)` of each command segment."""
     mask = _quoted_mask(command)
-    segments = []
+    spans = []
     start = i = 0
     n = len(command)
     while i < n:
@@ -248,18 +298,18 @@ def _split_segments(command: str) -> list:
             i += 1
             continue
         if command[i:i + 2] in _SEP_PAIRS:
-            segments.append(command[start:i])
+            spans.append((start, i))
             i += 2
             start = i
             continue
         if command[i] in _SEP_CHARS:
-            segments.append(command[start:i])
+            spans.append((start, i))
             i += 1
             start = i
             continue
         i += 1
-    segments.append(command[start:])
-    return segments
+    spans.append((start, n))
+    return spans
 
 
 # A whole redirection: optional descriptor (`2>`), operator, optional `&`

@@ -412,6 +412,21 @@ def test_proof_gaps_preprocessing(w):
         check(f"deixa passar (e não trava) `{cmd!r}`", not denied(cmd, run))
 
 
+def test_arithmetic_shift_is_not_a_heredoc(w):
+    """`<<` inside `((...))` is a shift: the next line is still a command."""
+    run = w["run"]
+    for head in ("echo $((1<<2))", "((n<<=1))", "((x = y << z))",
+                 "echo $(( ((1)) << 2 ))"):
+        cmd = f"{head}\ngit checkout feature"
+        check(f"nega `{cmd!r}`", denied(cmd, run))
+    for head in ("echo $((1<<2))", "((cat) )"):
+        cmd = f"{head}\ncat <<EOF\ngit checkout feature\nEOF"
+        check(f"heredoc depois continua heredoc `{cmd!r}`", not denied(cmd, run))
+    # a body left unread would open a quote and keep the comment after it
+    cmd = "echo $((1<<2))\ncat <<EOF\nit's\nEOF\ngit checkout feature -- # don't"
+    check(f"nega `{cmd!r}`", denied(cmd, run))
+
+
 def test_proof_gaps_wrappers_and_shells(w):
     """Wrappers in front of git, `-C` behind them, `bash -c` (G32-G35)."""
     run, base, plain, proof = w["run"], w["base"], w["plain"], w["proof"]
@@ -522,6 +537,7 @@ def main():
                    test_l4_comments_continuations_timeout_and_dash_c,
                    test_proof_gaps_verdicts, test_proof_gaps_separators_and_cd,
                    test_proof_gaps_preprocessing,
+                   test_arithmetic_shift_is_not_a_heredoc,
                    test_proof_gaps_wrappers_and_shells,
                    test_the_message_names_directory_reason_and_branch,
                    test_every_agent_and_only_in_a_run,

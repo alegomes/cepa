@@ -180,9 +180,11 @@ def targets(tool, inp):
 
 _INTERP_NAME_RE = re.compile(r"^(?:python(?:\d+(?:\.\d+)?)?|node)$")
 _HEREDOC_OPEN_RE = re.compile(
-    r"""(?<![\w/.-])(?:\S*/)?(python(?:\d+(?:\.\d+)?)?|node)(?:\s+-[A-Za-z]*)*\s*<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\2"""
+    r"""(?<![\w/.-])(?:\S*/)?(python(?:\d+(?:\.\d+)?)?|node)(?:\s+-[A-Za-z]*)*\s*<<-?\s*\\?(['"]?)([A-Za-z_][\w.-]*)\2"""
 )
-_HEREDOC_OP_RE = re.compile(r"(?<!<)<<(?!<)")
+# Commands whose heredoc body is data for another process. Any other receiver
+# (`source`, `.`, `}`, `done`...) may run the body in this shell.
+_DATA_READER_RE = re.compile(r"^(?:cat|python(?:\d+(?:\.\d+)?)?|node)$")
 _STR_RE = re.compile(r"""([rbfuRBFU]{0,2})(['"`])((?:\\.|(?!\2).)*?)\2""", re.S)
 _IDENT_RE = re.compile(r"[A-Za-z_]\w*")
 _MODE_RE = re.compile(r"^[rbt]*[wax+][rwxabt+]*$")
@@ -436,10 +438,8 @@ def _interpreter_scripts(command):
             j = end + 1
         lang = "node" if m.group(1) == "node" else "python"
         out.append((lang, "\n".join(lines), (m.start(), m.end())))
-    pos = 0
-    for seg in S._split_segments(command):
-        start = command.find(seg, pos)
-        pos = start + len(seg) if start >= 0 else pos
+    # by position: a segment with a quote in a comment is not found in `command`
+    for seg, (start, _) in zip(S._split_segments(command), S._segment_spans(command)):
         head = seg.split("\n", 1)[0] if "<<" in seg.split("\n", 1)[0] else seg
         try:
             argv = shlex.split(head, posix=True)
@@ -453,8 +453,7 @@ def _interpreter_scripts(command):
         flags = ("-c",) if lang == "python" else ("-e", "--eval", "-p", "--print")
         for i, a in enumerate(argv[1:], 1):
             if a in flags and i + 1 < len(argv):
-                span = (start, start + len(head)) if start >= 0 else (0, 0)
-                out.append((lang, argv[i + 1], span))
+                out.append((lang, argv[i + 1], (start, start + len(head))))
                 break
     return out
 
@@ -519,6 +518,16 @@ def _assignments(segment):
     return [(m.group(1), m.group(2)) for m in pairs]
 
 
+def _reads_data(segment):
+    """Is the command of this segment a known reader of data on stdin?"""
+    try:
+        argv = shlex.split(S._strip_group_prefix(segment), posix=True)
+    except ValueError:
+        return False
+    argv = argv[S.skip_wrappers(argv):]
+    return bool(argv) and bool(_DATA_READER_RE.match(os.path.basename(argv[0])))
+
+
 def bash_targets(command):
     """The write targets of the line, with its variables already expanded.
 
@@ -529,8 +538,13 @@ def bash_targets(command):
     """
     known = {}
     out = []
-    heredoc = False  # announced, its body not yet passed
-    for seg in S._split_segments(command):
+    spans = S._segment_spans(command)
+    data = [(a, b) for a, b, op in S._scan(command)[1]
+            if any(x <= op < y and _reads_data(command[x:y]) for x, y in spans)]
+    for seg, (start, _) in zip(S._split_segments(command), spans):
+        # the segment without the bodies that are data for another process
+        line = "".join(" " if any(a <= k < b for a, b in data) else c
+                       for k, c in enumerate(seg, start))
         seg = seg.strip()
         if not seg:
             continue
@@ -555,14 +569,8 @@ def bash_targets(command):
         # kept stopped being valid. Naming the variable without `$` is enough
         # to forget it: forgetting needlessly only leads to "unresolved", which
         # blocks; remembering needlessly would release a target the shell will
-        # not use (pair-reviewer finding). A heredoc body is data for another
-        # process: a name in its prose touches nothing.
-        mask = S._quoted_mask(seg)
-        heredoc = heredoc or any(not mask[m.start()]
-                                 for m in _HEREDOC_OP_RE.finditer(seg))
-        line = seg
-        if heredoc and "\n" in seg:
-            line, heredoc = seg.split("\n", 1)[0], False
+        # not use (pair-reviewer finding). A name in the prose of a data body
+        # touches nothing.
         for name in [n for n in known
                      if re.search(r"(?<![$\w{])" + n + r"\b", line)]:
             del known[name]
