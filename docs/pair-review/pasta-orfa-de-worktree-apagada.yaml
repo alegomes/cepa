@@ -1,0 +1,64 @@
+id: pasta-orfa-de-worktree-apagada
+verdict: OK-WITH-NOTES
+reviewed_commit: abb48fa6..5c42bc26
+notes: |
+  Faz o pedido: a abertura de sessao apaga a pasta que sobrou quando nela so
+  existe .claude/session-log.md, depois de copiar o diario para
+  .claude/rescued/<nome>/ no repositorio principal. session-log.py nao foi
+  tocado. Escopo justo: a limpeza, o aviso, o ajuste em rescued_dirs para nao
+  repetir o aviso, os testes e a documentacao.
+
+  Nao achei caminho que apague outro arquivo ou perca o diario: so entra pasta
+  registrada no indice como worktree deste repo; symlink, qualquer outro
+  arquivo, worktree ainda listada pelo git ou falha do git mantem a pasta; a
+  copia nao sobrescreve nada e e conferida byte a byte; a remocao usa unlink e
+  rmdir, sem rmtree.
+
+  c5decc74: testes para as guardas de remocao; pasta sem permissao de escrita
+  (ela, .claude/ ou a pasta-mae) fica intacta, sem copia; rescue_slug nunca
+  devolve "." nem "..". Os outros chamadores de rescue_slug (rescue_artifacts,
+  o registro da remocao automatica em _wtlib e a mensagem do
+  session-heartbeat) usam a mesma funcao e continuam coerentes entre si; para
+  qualquer outro nome o resultado nao mudou.
+
+  Nota 1 (limite, sem perda de dado): "nenhuma sessao viva usa a pasta" so vale
+  por 24h. Uma conversa aberta na pasta e parada ha mais de 24h, ou retomada e
+  ainda sem nenhum prompt, pode nao aparecer como viva. Outra sessao pode entao
+  apagar a pasta debaixo dela. O diario fica salvo (common/hooks/_wtlib.py,
+  _only_old_diary e a lista `live`).
+
+  Nota 2: entradas do indice com mais de 45 dias (TOMBSTONE_DAYS) sao apagadas
+  antes da limpeza rodar; sobras mais velhas ficam no disco. Erra para o lado
+  seguro. Nao conferi as sobras reais (nao li o HOME real).
+
+  Nota 3 (sem efeito hoje): common/bin/cepa-run, rescued_files_block, tem copia
+  propria da regex do slug, sem a regra nova. So divergiria para um nome de
+  branch como "é.é"; as branches do run sao until/<data>.
+
+  8befbfcb: _within passa a comparar as pastas pela identidade no disco
+  (samefile, subindo pelos pais), e nao so pelo texto. Corrige um defeito
+  real: sessao viva registrada com outra caixa de letras nao protegia a pasta
+  em disco que ignora maiusculas. A mudanca so amplia o que conta como "a
+  mesma pasta" e termina na raiz; caminho que nao existe continua subindo ate
+  um pai existente. Os testes novos cobrem a caixa trocada (pulados, com
+  aviso, em disco que diferencia maiusculas), raiz do repo por symlink, nomes
+  de pasta que viram "unknown", pasta vizinha com prefixo "main", sessao
+  morta, diretorio no destino da copia e o evento de telemetria. Nao achei bug
+  nem escopo a mais: o commit mexe so em _within e no arquivo de teste.
+  As demais comparacoes por texto (same_path) erram para o lado de manter a
+  pasta.
+
+  e24e6739 e 5c42bc26: so tests/test_orphan_worktree_dirs.py. Cinco casos
+  novos, e cada um confere o que o nome diz, lido contra o codigo: link
+  quebrado no destino da copia (nada e escrito atraves dele); destino que
+  aparece entre a checagem e a escrita (simulado com lexists cego, a pasta
+  fica e a outra copia intacta); falha antes do laco (devolve [] sem
+  excecao); falha da limpeza dentro do hook (o aviso de rescued continua);
+  falha da telemetria (as duas pastas saem e sao reportadas). Nao ha
+  dependencia de relogio ou de ordem que sugira oscilacao. O processo novo do
+  hook herda o HOME temporario do teste; nao achei caminho para o HOME real.
+  Sem escopo a mais.
+checks: |
+  tests/run-all.sh --quick orphan_worktree_dirs, em 5c42bc26: 25 de 25
+  arquivos, tudo verde. Uma rodada so. Build completo nao rodado (e do
+  supervisor). Nao removi guardas para ver os testes novos falharem.

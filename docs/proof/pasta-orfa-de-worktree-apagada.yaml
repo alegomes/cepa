@@ -1,0 +1,51 @@
+schema_version: 2
+card: pasta-orfa-de-worktree-apagada
+verdict: proven
+reviewed_at: 2026-12-22T00:27:00-03:00
+base_commit: abb48fa6
+head_commit: 5c42bc26
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/hooks/_wtlib.py (rescue_slug, rescued_dirs, clean_orphan_worktree_dirs, _indexed_worktrees, _within, _only_old_diary, _save_diary)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null   # the real functions run; end_to_end runs the real session-registry.py process. Failure cases replace one call (read_entries, telemetry emit, the cleanup call, or os.path.lexists for the copy destination) to force the path under test.
+    - class: "common/hooks/session-registry.py (SessionStart call, its own try, notice)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+  not_proven_here: "BACKLOG.md and docs/internals/hooks.md: prose, not perturbed. Full suite not run (the supervisor owns it). The case-sensitive-filesystem branch of the letter-case tests (they print skip) was not run."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup: one detached worktree /tmp/proof-orphan at 5c42bc26, removed at the end; each variant in its own copy of common/ and tests/ with its own temp HOME, all under cepa-isolate. 'git diff e24e6739 5c42bc26' only adds the case late_destination to tests/test_orphan_worktree_dirs.py and registers it; common/ is unchanged."
+        - "GREEN at head, run now: rc=0, 143 ok, 0 FAIL."
+        - "RED now, the survivor of e24e6739: _save_diary open(dest,'xb') -> 'wb' -> rc=1, 3 failures: 'destination taken after the check: folder kept and nothing reported', '...the diary is intact', '...and the other copy is intact'. The case also asserts the destination existence check was reached, and that assertion passes."
+        - "RED now, sample of deletion guards: diary age removed (rc=1, 3 failures); live-session check removed (18); index owner is this repo removed (33)."
+        - "CARRIED from e24e6739 (common/ byte-identical, one test case added), RED: lexists->exists; lexists->exists with 'xb'->'wb'; preparation try; hook try in session-registry.py; both tries; telemetry try; top-level listing; .claude listing; second look before deleting; copy verification; folder inside a listed worktree."
+        - "CARRIED from 8befbfcb through e24e6739 (common/ byte-identical), RED: slug fix, rescued_dirs exclusion and count rules, bad index file skip, samefile, walk up the parents, OSError handling in the walk, realpath on the path side, realpath(wt)!=wt, .claude not a symlink, regular file, lstat, dest is_symlink, dest is_file, byte compare and reuse, suffix numbering, no worktree list, unreadable recent registry, dead-session filter, live cwd and worktree_path, inside the main repo, containing a listed worktree, access check, copy destination inside folder, rmdir->rmtree, per-candidate except, telemetry emit, hook call, hook notice."
+        - "CARRIED, redundant (shown at 8befbfcb), no observable change when removed alone: 'cur == parent' with samefile; realpath on the parent side with samefile; islink(wt) with realpath(wt)!=wt; isdir with the per-candidate except; contains-root check covered by _only_old_diary; isabs, 'not same_path(t, root)' and os.X_OK by equivalence."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "the one uncovered line of e24e6739, open(dest, 'xb'), now turns 3 checks red when changed to 'wb'."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "CARRIED from 8befbfcb, production code byte-identical: letter case and NFD/NFC names, folder indexed as MAIN/sub and OTHER/n, symlinked root, 600 permissions, NUL byte in a live cwd. All kept or removed as intended. Not re-run here."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "run now: common/hooks/_wtlib.py and session-registry.py from abb48fa6 with the tests of 5c42bc26, in a copy under /tmp, cepa-isolate, temp HOME -> python3 -B tests/test_orphan_worktree_dirs.py rc=1, 73 ok, 70 failure(s), including 'the leftover folder is gone'"
+routing_reason: "Green at head, red at base, and the last surviving change (exclusive-create mode of the diary copy) is now caught by a test. Production code is unchanged since 8befbfcb, so the results carried from there and from e24e6739 are labelled as carried."
