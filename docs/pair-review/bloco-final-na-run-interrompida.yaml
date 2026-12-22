@@ -1,0 +1,10 @@
+id: bloco-final-na-run-interrompida
+verdict: OK-WITH-NOTES
+reviewed_commit: 8672aa90..832e416a
+notes:
+  - "Faz o pedido: Ctrl+C/SIGTERM e erro fatal (depois que a run arma) terminam com Delivered, Stuck e 'Closing session: cepa run close <fila>/<run>' por ultimo. Nenhum bug bloqueante; escopo contido (supervisor, run-close.md, docs, backlog e o teste novo). cddd2db3 e 832e416a so mexem em run-close.md e no teste."
+  - "tests/run-all.sh cepa_run_interrupted_end em 832e416a: 1 de 1 verde (16s). O build completo fica com o supervisor."
+  - "Notas da primeira rodada sobre sobras do item interrompido e caminhos de run all/<run>: resolvidas. Conferem com _cmd_close_dead (recusa de worktree suja com exit 3, contando untracked, antes tambem do caso sem commits) e com until_dir (_all)."
+  - "Menor, common/bin/cepa-run (guarda __main__, _fatal_closing), inalterado: nao olha closing_printed nem start_red. Excecao depois do fim normal imprime as linhas de novo; excecao numa partida vermelha sugeriria fechar uma run que nao rodou nada. Caso de borda, sem efeito em dados."
+  - "Limite, nao e desta mudanca: no erro fatal o processo filho do item, se vivo, nao e encerrado; close-dead recusa ate ele sair."
+  - "Notas da segunda rodada sobre common/commands/run-close.md (desfazer numa run sem commits; stash so no passo 3): resolvidas em 832e416a. O stash abre o passo 2 e o passo 3 so o referencia; o desfazer alternativo usa o campo base do evento run_start."

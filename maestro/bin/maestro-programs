@@ -169,7 +169,7 @@ def _new_queues(root):
         return []
     return [{"nome": d.name, "dir": str(d), "elegivel": False,
              "motivo": "fila single-track (.claude/queues) — quem executa é o "
-                       "/common:next ou o cepa-until, não o /maestro:run",
+                       "/common:next ou o cepa run, não o /maestro:run",
              "mode": "single-track", "schema_version": 2,
              "proxima_onda": None, "ondas": None}
             for d in sorted(base.iterdir()) if (d / "queue.yaml").is_file()]

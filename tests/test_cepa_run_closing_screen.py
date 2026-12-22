@@ -11,9 +11,7 @@ commit of the run records, git's generic hint instead of the cause. Contract:
     docs/spec/fechamento-do-run-por-sessao.md): delivered, stuck and the command
     that opens the closing session (`cepa run close <queue>/<run>`); the old
     "Next" panel and the `What happened:` / `Pending for you:` / `Run now:` block
-    are gone, with or without analysis. The pure functions `next_rows` and
-    `closing_block` still build the pending count from the `<run>.review.md` and
-    are tested directly below;
+    are gone, with or without analysis;
   - a build rejection shows the failed tests and the first line of each, read
     from the build output in the `.log` (Maven surefire, pytest, unittest, this
     repo's `FAIL` lines; the last lines when nothing matches);
@@ -25,6 +23,7 @@ commit of the run records, git's generic hint instead of the cause. Contract:
 Run with `python3 tests/test_cepa_run_closing_screen.py`.
 """
 
+import contextlib
 import re
 import subprocess
 import sys
@@ -263,55 +262,48 @@ def test_auto_landed_run_ends_in_three_lines_and_offers_no_land_command():
                   p.stdout.find("Delivered:"):], p.stdout[-1200:])
 
 
-def _module():
-    import importlib.machinery
-    import importlib.util
-    loader = importlib.machinery.SourceFileLoader("cepa_run_mod4", str(base.CEPA_UNTIL))
-    spec = importlib.util.spec_from_loader("cepa_run_mod4", loader)
-    mod = importlib.util.module_from_spec(spec)
-    loader.exec_module(mod)
-    return mod
+# ── the "no progress" count is about items, not about failed test files ──────
+
+def _no_progress_counts(root, p):
+    end = [e for e in ledger_of(root) if e["evento"] == "run_end"][0]
+    out = re.sub(r"\x1b\[[0-9;]*m", "", p.stdout)
+    shown = re.findall(r"(\d+) no progress ·", out)
+    return end, shown
 
 
-def _panel_and_block(for_you, questions):
-    """The `Next` panel's owner row and the block's pending/command lines for a
-    review whose `**For you:**` line is `for_you`, with `questions` open in the queue."""
-    mod = _module()
+def test_a_green_build_after_an_item_with_no_progress_keeps_it_counted():
     with tempfile.TemporaryDirectory() as tmp:
-        review = Path(tmp) / "r.review.md"
-        review.write_text(f"# review\n\n**For you:** {for_you}\n")
-        deferred = [{"id": f"a{i + 1}", "reason": "human_pending",
-                     "question": f"pergunta {i + 1}?"} for i in range(questions)]
-        rows = mod.next_rows(Path(tmp), "fila", "r1", {}, review,
-                             {"deferred": deferred}, review=review)
-        panel = [" ".join(t for _c, t, *_r in row) for row in rows]
-        block = mod.closing_block("fila", "r1", False, "until/r1", 0, 0, 0, 0, [],
-                                  0, review, None, questions, False, [], Path(tmp))
-    return panel, block
+        root = build_repo(tmp, [item("a1"), item("a2")])
+        # a1 is left untouched (one attempt, then `blocked`); a2 is delivered.
+        body = "if primeiro_pendente() == 'a1':\n    sys.exit(0)\n" + WORKS
+        binv = fake_claude(tmp, body)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--attempts-per-item", "1",
+                          "--verify", "true"], extra_env={"COLUMNS": "160"})
+        end, shown = _no_progress_counts(root, p)
+        check("a2 is delivered with a green build",
+              end["com_progresso"] == 1
+              and any(e["evento"] == "verify" and e["verde"] for e in ledger_of(root)),
+              str(end))
+        check("run_end counts the item with no progress",
+              end["sem_progresso"] == 1, str(end))
+        check("the screen says 1 no progress", shown == ["1"],
+              f"{shown} {p.stdout[-2000:]}")
 
 
-def _agree(label, for_you, questions, expected_count):
-    panel, block = _panel_and_block(for_you, questions)
-    owner_row = next((r for r in panel if r.startswith("1. ")), "")
-    pending = next((l for l in block if l.startswith("Pending for you:")), "")
-    count = pending[len("Pending for you: "):]
-    check(f"{label}: a linha do dono no painel tem a contagem esperada",
-          expected_count in owner_row, owner_row)
-    check(f"{label}: a contagem do painel é a do 'Pending for you'",
-          owner_row[len("1. "):].split(": ")[0].strip() == count.strip(),
-          f"{owner_row!r} vs {pending!r}")
-    check(f"{label}: a linha do dono não diz 'nothing'",
-          "nothing" not in owner_row and "nothing" not in pending, owner_row)
-    check(f"{label}: o comando é o decide", "Run now: cepa run decide fila/r1" in block,
-          str(block))
-
-
-def test_open_question_with_an_analysis_that_counts_no_decision():
-    _agree("análise 'nothing'", "nothing.", 1, "1 owner question(s)")
-    _agree("análise '0 decisions and 2 tasks'", "0 decisions and 2 tasks", 1,
-           "1 owner question(s) and 2 task(s)")
-    _agree("análise '3 tasks.'", "3 tasks.", 1,
-           "1 owner question(s) and 3 task(s)")
+def test_failed_test_files_of_a_red_build_are_not_items_with_no_progress():
+    import test_cepa_run_repeat_failed as rf
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen = rf.run_with_suite(
+            tmp, "com falha: 2\n  - tests/test_a.py\n  - tests/test_b.py", second_rc=1)
+        end, shown = _no_progress_counts(root, p)
+        check("the build went red naming the failed files",
+              any(e.get("arquivos") == ["tests/test_a.py", "tests/test_b.py"]
+                  for e in ledger_of(root) if e["evento"] == "verify"), str(seen))
+        check("run_end counts no item with no progress",
+              end["sem_progresso"] == 0, str(end))
+        check("the screen says 0 no progress", shown == ["0"],
+              f"{shown} {p.stdout[-2000:]}")
 
 
 def test_real_run_with_open_question_and_an_analysis_of_nothing():
@@ -326,43 +318,6 @@ def test_real_run_with_open_question_and_an_analysis_of_nothing():
                          extra_env={"FAKE_QUEBRA": LONG_ID, "COLUMNS": "80"})
         branch = [e for e in ledger_of(root) if e["evento"] == "run_start"][0]["branch"]
         check_three_lines("análise 'nothing'", p.stdout, branch.split("/", 1)[1], 0, 1)
-
-
-def test_analysis_decisions_without_a_nameable_question_still_show_row_and_command():
-    panel, block = _panel_and_block("2 decisions and 4 tasks.", 0)
-    row = next((r for r in panel if r.startswith("1. ")), "")
-    check("d: a linha existe com a frase da análise",
-          "2 decisions and 4 tasks (from the analysis)" in row, str(panel))
-    check("d: o comando decide aparece", any("cepa run decide fila/r1" in r
-                                              for r in panel), str(panel))
-    check("d: o bloco manda rodar o decide",
-          "Run now: cepa run decide fila/r1" in block, str(block))
-
-
-def test_a_review_without_a_count_is_not_called_missing():
-    import importlib.machinery
-    import importlib.util
-    loader = importlib.machinery.SourceFileLoader("cepa_run_mod2", str(base.CEPA_UNTIL))
-    spec = importlib.util.spec_from_loader("cepa_run_mod2", loader)
-    mod = importlib.util.module_from_spec(spec)
-    loader.exec_module(mod)
-    with tempfile.TemporaryDirectory() as tmp:
-        review = Path(tmp) / "r.review.md"
-        review.write_text("# review\n\nno count here\n")
-        args = ("fila", "r1", False, "until/r1", 0, 0, 0, 0,
-                [("until/r1-vermelho-x", 3), ("until/r1-travado-y", 3)], 4)
-        lines = mod.closing_block(*args, review, None, 0, False, [], Path(tmp))
-        text = " ".join(lines)
-        check("a análise existe sem contagem: o bloco diz a verdade",
-              "the analysis exists but gives no count" in text
-              and "analysis is missing" not in text, text)
-        check("o total de lateral é o informado (união), não a soma",
-              "4 commit(s) were saved" in text, text)
-        check("a frase vale para vermelho e para tentativas esgotadas",
-              "used up their attempts" in text, text)
-        lines = mod.closing_block(*args, None, "failed (x)", 0, False, [], Path(tmp))
-        check("sem arquivo de análise: diz que falta",
-              "the analysis is missing" in " ".join(lines), " ".join(lines))
 
 
 def test_left_out_note_gives_each_rule_and_prints_once():
@@ -381,6 +336,89 @@ def test_left_out_note_gives_each_rule_and_prints_once():
     check("uma nota só, com a regra de cada arquivo",
           len(said) == 1 and "a.jsonl (rule .gitignore:1: .claude/*)" in said[0]
           and "b.md (rule .git/info/exclude:2: *.md)" in said[0], str(said))
+
+
+# Stands in for `cepa-run` so that its stdout and stderr are a real terminal: the
+# color is then the one the run decides by itself. stdin stays closed, so the run
+# asks nothing. argv[1] is the real script.
+ON_TERMINAL = """\
+import os, pty, subprocess, sys
+env = dict(os.environ, TERM="xterm")
+for name in ("NO_COLOR", "CEPA_RUN_COLOR", "HC_TERMINAL_ID"):
+    env.pop(name, None)
+master, slave = pty.openpty()
+p = subprocess.Popen([sys.executable] + sys.argv[1:], stdin=subprocess.DEVNULL,
+                     stdout=slave, stderr=slave, env=env)
+os.close(slave)
+while True:
+    try:
+        chunk = os.read(master, 4096)
+    except OSError:
+        break
+    if not chunk:
+        break
+    sys.stdout.buffer.write(chunk)
+sys.exit(p.wait())
+"""
+
+
+@contextlib.contextmanager
+def on_terminal():
+    """Every `run_until` inside runs `cepa run` on a pty."""
+    real = base.CEPA_UNTIL
+    with tempfile.TemporaryDirectory() as tmp:
+        wrapper = Path(tmp) / "on_terminal.py"
+        wrapper.write_text(f"import sys\nsys.argv.insert(1, {str(real)!r})\n"
+                           + ON_TERMINAL)
+        base.CEPA_UNTIL = wrapper
+        try:
+            yield
+        finally:
+            base.CEPA_UNTIL = real
+
+
+def _no_progress_paint(out):
+    """(SGR codes right before it, number) of each `N no progress` of the header."""
+    return re.findall(r"((?:\x1b\[[0-9;]*m)*)(\d+) no progress", out)
+
+
+RED = "\x1b[31m"
+
+
+def test_on_a_color_terminal_an_item_with_no_progress_is_counted_in_red():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("a2")])
+        body = "if primeiro_pendente() == 'a1':\n    sys.exit(0)\n" + WORKS
+        binv = fake_claude(tmp, body)
+        with on_terminal():
+            p, _ = run_until(root, binv, plan_of(root),
+                             ["--for", "2h", "--attempts-per-item", "1",
+                              "--verify", "true"], extra_env={"COLUMNS": "160"})
+        end, shown = _no_progress_counts(root, p)
+        check("one item with no progress, then one delivered",
+              end["sem_progresso"] == 1 and end["com_progresso"] == 1, str(end))
+        check("1 no progress is painted red",
+              _no_progress_paint(p.stdout) == [(RED, "1")],
+              repr(p.stdout[-2000:]))
+
+
+def test_on_a_color_terminal_zero_items_with_no_progress_is_not_red():
+    import test_cepa_run_repeat_failed as rf
+    with tempfile.TemporaryDirectory() as tmp:
+        with on_terminal():
+            root, p, seen = rf.run_with_suite(
+                tmp, "com falha: 2\n  - tests/test_a.py\n  - tests/test_b.py",
+                second_rc=1)
+        end, shown = _no_progress_counts(root, p)
+        check("the build went red naming the failed files",
+              any(e.get("arquivos") == ["tests/test_a.py", "tests/test_b.py"]
+                  for e in ledger_of(root) if e["evento"] == "verify"), str(seen))
+        check("the screen has color (the stuck item is red)",
+              RED + "1 stuck" in p.stdout, repr(p.stdout[-2000:]))
+        paint = _no_progress_paint(p.stdout)
+        check("0 no progress is shown and is not red",
+              [n for _, n in paint] == ["0"] and RED not in paint[0][0],
+              f"{paint} {p.stdout[-2000:]!r}")
 
 
 def main():

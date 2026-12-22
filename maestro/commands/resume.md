@@ -1,5 +1,5 @@
 ---
-description: "[frozen since 2026-10-08: the cepa-until conductor will absorb fork and merge train (decision 1 of docs/estrategia-cepa-proximo-nivel.md); do not use for new work] Recovers an interrupted Maestro wave — rebuilds the state from .claude/programs/<name>/wave-state.yaml (live children, per-slice state, gatekeeper, pending escalations, merges already landed) and continues the event loop / merge train from where it stopped. Modeled on /common:autonomous-resume. Use after the session died, crashed or hit the token limit in the middle of a /maestro:run."
+description: "[frozen since 2026-10-08: the cepa run conductor will absorb fork and merge train (decision 1 of docs/estrategia-cepa-proximo-nivel.md); do not use for new work] Recovers an interrupted Maestro wave — rebuilds the state from .claude/programs/<name>/wave-state.yaml (live children, per-slice state, gatekeeper, pending escalations, merges already landed) and continues the event loop / merge train from where it stopped. Modeled on /common:autonomous-resume. Use after the session died, crashed or hit the token limit in the middle of a /maestro:run."
 argument-hint: <program-name>
 interaction: routine
 ---

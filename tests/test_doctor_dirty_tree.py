@@ -91,7 +91,7 @@ def test_dirty_with_pending_queue_warns():
         check("avisa quando há fila pendente E árvore suja",
               "[execucao]" in out and "⚠" in out, out[-600:])
         check("...e nomeia o comando que vai recusar",
-              "cepa-until" in out, out[-600:])
+              "o `cepa run` RECUSA" in out, out[-600:])
         check("...e nomeia o escape", "--dirty-ok" in out, out[-600:])
         check("...e nomeia a fila", "`fila`" in out, out[-600:])
 

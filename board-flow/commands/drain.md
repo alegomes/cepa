@@ -91,7 +91,7 @@ Show the user (order = the queue's, when step 2b found one; Jira's otherwise):
 ```
 Found N cards in <column> (scope: <effective scope, or "none — whole column">)<, queue: <project_key> — if a queue.yaml drove the order>:
   WEGO-1234 (P1) — <summary>
-  WEGO-1235 (P2) — <summary>  (out of the queue — only enters it with /common:queue <project_key> --from-jira or cepa-queue add)
+  WEGO-1235 (P2) — <summary>  (out of the queue — only enters it with /common:queue <project_key> --from-jira or cepa queue add)
   ...
 
 Drain these? Each card runs the full execute flow (planning audit + build + validate + Jira transitions).
@@ -167,7 +167,7 @@ A single summary message:
 
 - **Drained from column:** <column> (scope: <effective scope, or "none">)
 - **Order:** queue `<project_key>` (`<queues>/<project_key>/queue.yaml`), or "Jira priority/rank (no queue for `<project_key>`)"
-- **Out of the queue (drained in Jira order, after the queued ones):** keys, or "none" — only when a queue drove the order; name them and repeat the hint (`/common:queue <project_key> --from-jira` or `cepa-queue add`)
+- **Out of the queue (drained in Jira order, after the queued ones):** keys, or "none" — only when a queue drove the order; name them and repeat the hint (`/common:queue <project_key> --from-jira` or `cepa queue add`)
 - **Cards attempted:** N — each with its outcome terminal (`SHIPPED` / `BLOCKED` / `DEFERRED` / `DROPPED` / `ERROR`). The count of attempted cards MUST equal the count of named outcomes; if it doesn't, the drain is not finished.
 - **Moved to In Review:** M (list keys + verdicts)
 - **Blocked:** 0 or 1 (key + reason)

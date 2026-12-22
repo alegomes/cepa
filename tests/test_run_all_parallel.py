@@ -21,6 +21,12 @@ here, along with what is new:
   - a file launched in the background still gets a working Ctrl-C (bash hands
     background jobs SIGINT and SIGQUIT ignored, and a pty test that sends \\x03 hung for 10 min);
   - a worker that dies without a verdict (SIGKILL) is red and still counted;
+  - SIGINT on the limiter alone kills the test's whole group, and its group kill
+    never signals pid 0, 1 or -1;
+  - SIGKILL on the runner (its pid only, or its whole process group, as cepa-run does on a
+    build over its limit) leaves no limiter, test or test child alive, pytest family
+    included, and nobody else dies; a runner already gone means nothing is launched;
+    the runner pid variable never reaches a test, and the limiter without it is unchanged;
   - a file that leaves no result at all is red `[SEM RESULTADO]` (tested on a
     mutated copy of the runner: no honest run reaches that branch);
   - the pytest family goes through the same pool and ceiling (needs pytest);
@@ -386,6 +392,210 @@ def test_deaf_limiter_is_killed_after_grace():
     shutil.rmtree(base, ignore_errors=True)
 
 
+# ── SIGKILL: the runner cannot clean up, so the limiters must ────────────────
+# The same hanger, also recording its limiter's pid (its parent).
+ABANDONED = HANGER.replace("put('pids'", "put('limiter', str(os.getppid()))\nput('pids'")
+
+
+def sigkill_case(family, body, **env):
+    """kill -9 on a runner with 8 hanging files of one family, in both shapes."""
+    for shape in ("runner pid only", "runner process group"):
+        label = f"SIGKILL {family}{shape}"
+        d = scratch({f"test_w{i}.py": body for i in range(8)})
+        base = Path(tempfile.mkdtemp(prefix="runall-kill-"))
+        bystander = subprocess.Popen(["sleep", "300"], start_new_session=True)
+        proc = None
+        pids, tmps = [], []
+        try:
+            proc = subprocess.Popen(
+                ["bash", str(d / "tests" / "run-all.sh")], cwd=d,
+                env=env_for(TMPDIR=str(base), CEPA_TEST_TIMEOUT="120",
+                            CEPA_TEST_JOBS="8", **env),
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True)
+            rows = []
+            end = time.time() + 30
+            while time.time() < end:
+                rows = [p.read_text().split(None, 2)
+                        for p in (d / "shared" / "pids").glob("*")]
+                if len(rows) == 8 and all(len(r) == 3 for r in rows):
+                    break
+                time.sleep(0.1)
+            limiters = [int(p.read_text())
+                        for p in (d / "shared" / "limiter").glob("*")]
+            tmps = [Path(r[2].strip()) for r in rows]
+            pids = limiters + [int(x) for r in rows for x in r[:2]]
+            check(f"{label}: 8 files were running",
+                  len(rows) == 8 and len(limiters) == 8 and all(map(alive, pids)),
+                  str(rows))
+            if shape == "runner pid only":
+                proc.kill()
+            else:
+                os.killpg(proc.pid, signal.SIGKILL)   # the scratch runner's own group
+            proc.wait(timeout=20)
+            end = time.time() + 8
+            while time.time() < end and any(map(alive, pids)):
+                time.sleep(0.1)
+            left = {"limiters": [p for p in limiters if alive(p)],
+                    "tests": [int(r[0]) for r in rows if alive(int(r[0]))],
+                    "children": [int(r[1]) for r in rows if alive(int(r[1]))]}
+            for what, survivors in left.items():
+                check(f"{label}: no {what} left", pids and not survivors,
+                      str(survivors))
+            check(f"{label}: a bystander outside the run is alive",
+                  bystander.poll() is None)
+        finally:
+            for p in pids:                      # exact recorded pids only
+                if p > 1 and alive(p):
+                    os.kill(p, signal.SIGKILL)
+            for p in (proc, bystander):
+                if p is not None:
+                    p.kill()
+                    p.wait()
+            for t in tmps:                      # kill -9 also leaves the ra.* dir
+                if t.parent.name.startswith("ra."):
+                    shutil.rmtree(t.parent, ignore_errors=True)
+            cleanup(d)
+            shutil.rmtree(base, ignore_errors=True)
+
+
+def test_sigkill_leaves_no_orphan():
+    sigkill_case("", ABANDONED)
+
+
+def test_sigkill_leaves_no_pytest_orphan():
+    # The runner launches the pytest family on its own line, so it needs its own
+    # proof. find_spec for the same reason as in test_pytest_family_in_pool.
+    if importlib.util.find_spec("pytest") is None:
+        print("  skip SIGKILL pytest family: pytest is not importable here "
+              "(case did NOT run)")
+        return
+    sigkill_case("pytest family, ", "import pytest\n" + ABANDONED,
+                 SKIP_PYTEST="0", PYTHON=sys.executable)
+
+
+RUNNER_VAR = "CEPA_TEST_RUNNER_PID"
+
+
+def test_runner_pid_is_not_visible_to_tests():
+    body = fake(f"got = os.environ.get('{RUNNER_VAR}')\n"
+                "print('ok' if got is None else f'FAIL leaked {got}')\n"
+                "sys.exit(0 if got is None else 1)\n")
+    d = scratch({"test_v.py": body})
+    rc, out = run(d)
+    check("runner pid variable: not visible to the test process", rc == 0, out)
+    cleanup(d)
+
+
+LIMITER = HERE / "_run_with_timeout.py"
+
+
+def limiter_env(**extra):
+    e = {k: v for k, v in os.environ.items() if k != RUNNER_VAR}
+    e.update(extra)
+    return e
+
+
+def limit_argv(argv, **env):
+    """The repo's limiter, called directly, running `argv` under it."""
+    return subprocess.run([sys.executable, str(LIMITER), "30", *argv],
+                          env=limiter_env(**env), capture_output=True, text=True,
+                          timeout=60)
+
+
+def limit(code, **env):
+    return limit_argv([sys.executable, "-c", code], **env)
+
+
+def test_limiter_without_the_runner_is_unchanged():
+    # Same process group as the caller, so Ctrl-C on a direct run still reaches it.
+    code = "import os, sys; print(os.getpgid(os.getppid())); sys.exit(7)"
+    for label, env in [("unset", {})] + [
+            (repr(v), {RUNNER_VAR: v}) for v in ("", "0", "1", "-1", "abc")]:
+        r = limit(code, **env)
+        check(f"limiter, variable {label}: same exit code and same process group",
+              r.returncode == 7 and r.stdout.split() == [str(os.getpgrp())],
+              f"rc={r.returncode} {r.stdout} {r.stderr}")
+
+
+def test_runner_gone_before_the_start():
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    r = limit("print('ran')", **{RUNNER_VAR: str(gone.pid)})
+    check("limiter, runner already gone: the test is not started, exit non-zero",
+          r.returncode != 0 and "ran" not in r.stdout, f"rc={r.returncode} {r.stdout}")
+    # A command that does not exist tells "never launched" from "launched and
+    # killed by the polling": launching it would raise, exit 1 with a traceback.
+    r = limit_argv(["/nonexistent/cepa-no-such-command"], **{RUNNER_VAR: str(gone.pid)})
+    check("limiter, runner already gone: the command is never launched (exit 125)",
+          r.returncode == 125 and "Traceback" not in r.stderr,
+          f"rc={r.returncode} {r.stderr}")
+
+
+def test_kill_group_never_signals_0_1_or_minus_1():
+    # killpg is a recorder from before the import until the end: no real signal
+    # can leave this case, even with the guard broken.
+    calls = []
+    real_killpg = os.killpg
+    os.killpg = lambda pid, sig: calls.append((pid, sig))
+    try:
+        spec = importlib.util.spec_from_file_location("_limiter_under_test", LIMITER)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        for pid in (0, 1, -1):
+            mod.kill_group(pid)
+        refused = list(calls)
+        calls.clear()
+        mod.kill_group(4242)
+    finally:
+        os.killpg = real_killpg
+    check("kill_group: no signal for pid 0, 1 or -1", refused == [], str(refused))
+    check("kill_group: a normal pid gets one SIGKILL",
+          calls == [(4242, signal.SIGKILL)], str(calls))
+
+
+def test_sigint_on_the_limiter_alone_kills_the_group():
+    d = Path(tempfile.mkdtemp(prefix="runall-int-"))
+    pidfile = d / "pids"
+    code = ("import os, subprocess, time\n"
+            "kid = subprocess.Popen(['sleep', '300'])\n"
+            f"open({str(d / 'tmp')!r}, 'w').write(f'{{os.getpid()}} {{kid.pid}}')\n"
+            f"os.rename({str(d / 'tmp')!r}, {str(pidfile)!r})\n"
+            "time.sleep(300)\n")
+    proc = None
+    pids = []
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, str(LIMITER), "120", sys.executable, "-c", code],
+            env=limiter_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        end = time.time() + 30
+        while time.time() < end and not pidfile.exists():
+            time.sleep(0.05)
+        if pidfile.exists():
+            pids = [int(x) for x in pidfile.read_text().split()]
+        check("SIGINT on the limiter: the test and its child were running",
+              len(pids) == 2 and all(map(alive, pids)), str(pids))
+        proc.send_signal(signal.SIGINT)         # the limiter ONLY
+        proc.wait(timeout=20)
+        end = time.time() + 5
+        while time.time() < end and any(map(alive, pids)):
+            time.sleep(0.1)
+        check("SIGINT on the limiter: it exits non-zero", proc.returncode != 0,
+              f"rc={proc.returncode}")
+        check("SIGINT on the limiter: the test's child is dead",
+              pids and not alive(pids[1]), str(pids))
+    finally:
+        for p in pids:                          # exact recorded pids only
+            if p > 1 and alive(p):
+                os.kill(p, signal.SIGKILL)
+        if proc is not None:
+            proc.kill()
+            proc.wait()
+        cleanup(d)
+
+
 # ── a worker that vanishes ───────────────────────────────────────────────────
 def test_vanished_worker_is_red():
     real = (HERE / "_run_with_timeout.py").read_text()
@@ -557,6 +767,13 @@ def main():
     test_serial_marker_runs_alone_at_the_end()
     test_signal_leaves_no_orphan()
     test_deaf_limiter_is_killed_after_grace()
+    test_sigkill_leaves_no_orphan()
+    test_sigkill_leaves_no_pytest_orphan()
+    test_runner_pid_is_not_visible_to_tests()
+    test_limiter_without_the_runner_is_unchanged()
+    test_runner_gone_before_the_start()
+    test_kill_group_never_signals_0_1_or_minus_1()
+    test_sigint_on_the_limiter_alone_kills_the_group()
     test_vanished_worker_is_red()
     test_sigint_is_not_inherited_as_ignored()
     test_sigquit_is_not_inherited_as_ignored()

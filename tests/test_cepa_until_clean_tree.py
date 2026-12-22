@@ -409,7 +409,7 @@ def _cs6_checks(label, tmp, tmp_ok):
     staged = _git(root, "diff", "--cached", "--name-only")
     check(f"CS-6 {label}: nada do run foi para o índice",
           not any(x in staged for x in ("plan.yaml", ".jsonl", ".review.md")), staged)
-    lines = [l for l in out.splitlines() if "commit:" in l or "cepa-until:" in l]
+    lines = [l for l in out.splitlines() if "commit:" in l or "cepa run:" in l]
     check(f"CS-6 {label}: a tela final diz por que não commitou ({word})",
           any(word in l for l in lines), out[-800:])
     check(f"CS-6 {label}: a tela não diz que o git recusou",

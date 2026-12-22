@@ -79,6 +79,8 @@ agente pode executar e registrar. **Lar:** a definir na descoberta.
 
 ## A limpeza automática apaga o worktree de uma conversa que ainda vai ser retomada
 
+**Status:** feito em 2026-12-21 (item `pasta-orfa-de-worktree-apagada`; a abertura de sessão apaga a pasta que sobrou quando nela só há o diário `.claude/session-log.md`, parado há mais de 24h, e nenhuma sessão viva a usa, guardando antes uma cópia em `.claude/rescued/<nome>/`; `tests/test_orphan_worktree_dirs.py`)
+
 Registrado em 2026-11-10 a pedido do dono, a partir do feedback `fb-20261110-4`.
 
 ### Problema
@@ -124,6 +126,8 @@ O conserto `99690f5` impede a remoção de worktree de sessão viva, mas a sess�
 > `fb-20261124-8`, 2026-11-24 · cepa · main · discovery · `None`
 
 ## Branch lateral de um run é casada com o item de outra fila que tem o mesmo id
+
+**Status:** feito em 2026-12-21 (itens `until-lateral-casa-pela-fila` e `branch-lateral-com-nome-da-fila`; a branch com a fila no caminho, `until/<fila>/<run>-vermelho-<id>`, só aparece no item de mesmo id dessa fila; `tests/test_side_branch_belongs_to_queue.py`)
 
 Registrado em 2026-11-14 a pedido do dono, ao gerar a fila `until-arvore-limpa`.
 
@@ -5830,7 +5834,7 @@ O `decide` de uma run pergunta tudo o que o relatório daquela run contou para o
 
 ## O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez de `cepa <sub>`
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-*`, textos impressos) · **Origem:** feedback `fb-20261126-2`, 2026-11-26
+**Status:** feito em 2026-12-22 (item `comando-unico-cepa-sub`; toda frase impressa pelos scripts e hooks diz `cepa <sub>`, e `tests/test_messages_use_cepa_sub.py` varre as strings Python de `*/bin` e `*/hooks`, o lançador, o `bin/install.sh`, o painel compass, as descrições dos plugins e dos comandos (o campo `description:` que aparece no menu `/`), o `--help` de cada subcomando e algumas saídas reais; README, docs e o corpo de comandos e agentes ficam fora) · **Lar provável:** common (`common/bin/cepa-*`, textos impressos) · **Origem:** feedback `fb-20261126-2`, 2026-11-26
 
 ### Problema
 
@@ -5926,7 +5930,7 @@ O painel `Next` usa a mesma contagem do bloco final quando a análise existe, e 
 
 ## Run interrompida por Ctrl-C ou erro fatal termina sem o bloco de três linhas
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-run`, função `interrupt` e as saídas anteriores a `commit_records`) · **Origem:** decisão do dono em 2026-11-27 ("2. não. Anote para fazer depois"), ao receber o item `fechamento-do-run-sem-conclusao`
+**Status:** feito (2026-12-21; `tests/test_cepa_run_interrupted_end.py`; o fim da tela passou a ser as três linhas de `closing_lines`, com `cepa run close <fila>/<run>` por último) · **Lar:** common (`common/bin/cepa-run`, função `interrupt` e a guarda `__main__`) · **Origem:** decisão do dono em 2026-11-27 ("2. não. Anote para fazer depois"), ao receber o item `fechamento-do-run-sem-conclusao`
 
 ### Problema
 
@@ -6165,7 +6169,7 @@ Decidir qual dos dois está errado, a especificação ou o código, e alinhar o 
 
 ## `cepa doctor` acusa `.claude/cards/` como entrada desconhecida
 
-**Status:** pendente · **Lar provável:** common (`common/hooks/_state.py`, catálogo de entradas de estado) · **Origem:** feedback `fb-20261205-9`, 2026-12-05
+**Status:** feito em 2026-12-21 (item `doctor-conhece-claude-cards`; `cards` entrou no catálogo do `_state.py` e o `doctor` deixa de avisar sobre `.claude/cards/`) · **Lar provável:** common (`common/hooks/_state.py`, catálogo de entradas de estado) · **Origem:** feedback `fb-20261205-9`, 2026-12-05
 
 ### Problema
 
@@ -6185,7 +6189,7 @@ Declarar `cards` no catálogo. Teste que falta: doctor num repo com `.claude/car
 
 ## `cepa queue status` aponta commit órfão como código fora do main
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, cálculo de "código fora do main") · **Origem:** feedback `fb-20261205-10`, 2026-12-05
+**Status:** feito em 2026-12-21 (item `queue-status-ignora-commit-orfao`; commit que nenhuma ref, stash ou worktree segura sai do aviso do `status`, e o `show` diz "órfão, sem branch") · **Lar provável:** common (`common/bin/cepa-queue`, cálculo de "código fora do main") · **Origem:** feedback `fb-20261205-10`, 2026-12-05
 
 ### Problema
 
@@ -6205,7 +6209,7 @@ Commit citado na evidência que nenhuma ref alcança (`git branch -a --contains`
 
 ## `cepa queue add` aceita id que já existe em outra fila, e os arquivos por id colidem
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `add` e `finish`; caminhos `docs/validation`, `docs/proof`, `.claude/acceptance`) · **Origem:** feedback `fb-20261206-1`, 2026-12-06
+**Status:** feito em 2026-12-21 (item `queue-add-recusa-id-de-outra-fila`; o `add` recusa id que já existe em outra fila, viva ou arquivada, nomeando a fila, e os ids que o `answer` inventa pulam os ocupados) · **Lar provável:** common (`common/bin/cepa-queue`, `add` e `finish`; caminhos `docs/validation`, `docs/proof`, `.claude/acceptance`) · **Origem:** feedback `fb-20261206-1`, 2026-12-06
 
 ### Problema
 
@@ -6383,7 +6387,7 @@ Um `git checkout <commit> --` sem caminhos, rodado pelo agente de prova na workt
 
 ## `cepa queue finish --resolve-open-point` reescreve a evidência de um item done
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, `cmd_finish`) · **Origem:** feedback `fb-20261209-7`, 2026-12-09
+**Status:** resolvido em 2026-12-21 (`finish --status done --resolve-open-point N` num item já `done` grava só a pendência e como ela fechou, sem tocar em `evidence` nem em `head_commit`; teste em `tests/test_cepa_queue_resolve_point_on_done.py`) · **Lar provável:** common (`common/bin/cepa-queue`, `cmd_finish`) · **Origem:** feedback `fb-20261209-7`, 2026-12-09
 
 ### Problema
 
@@ -6483,7 +6487,7 @@ Investigar primeiro o item que ficou travado com prova PROVEN, que pode ser defe
 
 ## Os hooks que leem comando não veem o que vem depois de um heredoc
 
-**Status:** pendente · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
+**Status:** feito em 2026-12-22 (`_quoted_mask` em `common/hooks/_shellscan.py` e no molde de `bash-path-lock.py`; a regra de esquecer variável em `common/hooks/write-mode-gate.py` passa a ignorar corpo de heredoc; testes `tests/test_no_worktree_in_run.py`, `tests/test_bash_path_lock_redir.py`, `tests/test_multiline_quoted_shell.py`, `tests/test_write_mode_gate.py`; no mesmo dia fechados também: `<<` de conta `((...))` e de comentário não abrem heredoc, `<<\EOF` é heredoc, e o `write-mode-gate` só ignora corpo que vai para `cat`, `python` ou `node`; `run-head-guard.py` também não toma mais o `<<` de conta por heredoc, o `write-mode-gate` lê como script o corpo de `python3 <<\PY` e `node <<\JS`, e aspa em comentário não faz mais perder a posição do trecho no `write-mode-gate` nem no `proof-isolate-guard`; o `_shellscan` não toma mais por comentário o `#` de dentro de `${...}` nem o colado em `)`, como em `$(date)#x`, o que no `run-head-guard.py` continua errado; um `<<\E` sem linha de fechamento não é mais tomado por heredoc, no `_shellscan`, no molde e no `run-head-guard.py`; ver o item seguinte) · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
 
 ### Problema
 
@@ -6495,9 +6499,46 @@ A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pul
 
 ---
 
+## A leitura de heredoc dos hooks ainda erra em formas raras
+
+**Status:** pendente · **Lar provável:** common (`common/hooks/_shellscan.py`, `common/hooks/write-mode-gate.py`) e o molde de `bash-path-lock.py` · **Origem:** achados do agente e do revisor no item `hooks-leem-depois-do-heredoc`, 2026-12-22
+
+### Problema
+
+Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
+
+1. Em `tee out.txt <<EOF`, as palavras do corpo e o `EOF` viram alvos de escrita.
+2. Num `<<EOF` sem hífen, uma linha `  EOF` com espaços fecha o corpo; no bash ela não fecha.
+3. Em `echo $(<<E )`, sem linha `E`, o comando da linha seguinte é lido como corpo; o bash o executa. Já passava no `82afdf86`.
+4. O `run-head-guard.py` tem leitura própria de comentário: em `echo $(date)#'a`, quebra, `b'`, o `#` é cortado como comentário e o `git switch -d` da linha seguinte passa. Já passava no `82afdf86`.
+5. Formas em que a escrita da linha seguinte some, todas já passando no `82afdf86`: `case x in x)# don't`, `f()# don't` e `(ls)# <<Z` (também `((ls)# <<Z` e `((1))# <<Z`). Um `#` colado em `)` nunca é tomado por comentário, então a aspa ou o `<<` depois dele ainda conta.
+6. `<<\E` onde o bash não abre heredoc (`$(<<\E)`, `${a:-<<\E}`, crase, `(ls)#<<\E`), ou `<<\E+` (delimitador lido pela metade): se uma linha posterior é só `E`, os comandos do meio somem. O `82afdf86` os negava com a barra e já os deixava passar sem ela (`<<E`).
+7. Comentário com `<<Z` dentro de `$(...)` que está dentro de `${...}` sem aspas (`echo ${x:-$(ls # <<Z`, `)}` na outra linha) esconde a linha seguinte no `no-worktree-in-run`. Já passava no `82afdf86`; o `run-head-guard` nega.
+8. `((cat <<EOF`, corpo, `EOF`, `) )`: o corpo é lido como texto, mas o bash 3.2 do macOS o executa. Já passava no `82afdf86`.
+
+### Esboço
+
+Para o 1, tirar dos alvos os trechos de corpo que o `_scan` do `_shellscan` já informa. Para o 2, comparar a linha de fechamento sem tirar espaços. Teste que falta: um caso por linha acima, no hook de verdade.
+
+---
+
+## Um teste do `run-head-guard` falha quando o hash curto só tem dígitos
+
+**Status:** feito em 2026-12-22 (`short` em `tests/test_run_head_guard.py` estende o hash curto até conter uma letra) · **Lar provável:** `tests/test_run_head_guard.py` · **Origem:** achado do agente no item `hooks-leem-depois-do-heredoc`, 2026-12-22
+
+### Problema
+
+O caso `git checkout {base[:7]}>/dev/null` usa o hash de um commit criado na hora. Quando os 7 caracteres são todos dígitos (visto em 2026-12-22 com `6000390`), o número colado no `>` é lido como descritor de arquivo, como no bash, e o teste falha. Chance por rodada: (10/16)^7 = 3,7%.
+
+### Esboço
+
+Criar commits até o hash curto ter uma letra, ou usar o hash de 40 caracteres.
+
+---
+
 ## O README ensina `cepa-until` e para em números de setembro
 
-**Status:** pendente · **Lar provável:** raiz do repo (`README.md`, `docs/assets/flow-data.csv`) · **Origem:** feedback `fb-20261216-3`, 2026-12-16
+**Status:** feito em 2026-12-22 (`README.md` com `cepa run`, o plugin `compass` e os números até 2026-12-21 por `docs/assets/collect_numbers.py`, teste `tests/test_readme_commands.py`) · **Lar provável:** raiz do repo (`README.md`, `docs/assets/flow-data.csv`) · **Origem:** feedback `fb-20261216-3`, 2026-12-16
 
 ### Problema
 
@@ -6557,7 +6598,7 @@ Quando a fila mora num repo e o código em repositórios irmãos, o supervisor n
 
 ## Com o build em paralelo, um `kill -9` no `tests/run-all.sh` deixa até 8 testes rodando soltos
 
-**Status:** pendente · **Lar provável:** cepa (`tests/run-all.sh`) · **Origem:** feedback `fb-20261217-5`, 2026-12-17
+**Status:** resolvido em 2026-12-22 (o limitador de cada arquivo sai do grupo do runner e mata o grupo do teste quando o runner some, em `tests/run-all.sh` e `tests/_run_with_timeout.py`; teste `tests/test_run_all_parallel.py`; processo que o teste move para outro grupo não é alcançado) · **Lar:** cepa (`tests/run-all.sh`) · **Origem:** feedback `fb-20261217-5`, 2026-12-17
 
 ### Problema
 

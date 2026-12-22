@@ -1,0 +1,68 @@
+schema_version: 2
+card: hooks-leem-depois-do-heredoc
+verdict: proven
+reviewed_at: 2026-12-22T11:30:00-03:00
+base_commit: 82afdf86
+head_commit: b429eb6e                  # sources and covering tests identical to 366c154d
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/hooks/_shellscan.py (_arith_end, _scan, _split_segments, _segment_spans)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null        # tests run the real hook code
+    - class: "common/hooks/_templates/bash-path-lock.py.tmpl and the 6 */hooks/bash-path-lock.py copies"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/write-mode-gate.py (_HEREDOC_OPEN_RE, _interpreter_scripts, _reads_data, bash_targets)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/run-head-guard.py (_preprocess)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/proof-isolate-guard.py (offending_segments)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Unchanged since round 7: 'git diff 366c154d HEAD --stat -- common/hooks */hooks/bash-path-lock.py tests/test_{multiline_quoted_shell,no_worktree_in_run,write_mode_gate,run_head_guard,proof_isolate_guard,bash_path_lock_redir}.py' is empty"
+        - "Round 8, throwaway tree /tmp/proof-hooks-leem-depois-do-heredoc at b429eb6e, under cepa-isolate. GREEN first: tests/run-all.sh with the 6 files -> 'arquivos rodados: 6 de 6, tudo verde'; run directly they pass with non-zero counts (492 PASS lines in multiline_quoted_shell; lines matching 'ok': 129, 262, 297, 88, 55 in no_worktree_in_run, write_mode_gate, run_head_guard, proof_isolate_guard, bash_path_lock_redir)"
+        - "RED: _shellscan.py 'if escaped and not closed' -> 'if False' (multiline_quoted_shell and no_worktree_in_run fail, 'com falha: 2')"
+        - "RED: _shellscan.py 'and not mask[i - 1]' removed (multiline_quoted_shell, 'com falha: 1')"
+        - "RED: template 'and i >= arith_end' removed, then bin/gen-locks.py --write, 7 files changed (multiline_quoted_shell fails; bash_path_lock_redir stays green, 'com falha: 1' of 2)"
+        - "RED: run-head-guard.py 'if escaped:' on an unclosed <<\\E -> 'if False' (run_head_guard, 'com falha: 1')"
+        - "RED: write-mode-gate.py '_reads_data' condition removed (write_mode_gate, 'com falha: 1')"
+        - "RED: proof-isolate-guard.py 'seen.find' -> 'command.find' (proof_isolate_guard, 'com falha: 1')"
+        - "Earlier rounds, sources unchanged, not re-run: round 7 two round 6 survivors red plus 4 sampled; round 6 _shellscan.py 12 of 12, template 10 others, run-head-guard.py 6 of 6; rounds 3 to 5 write-mode-gate.py and proof-isolate-guard.py. Round 7 reported as equivalent mutants: 'bodies.append' removed and 'continue' of an unclosed <<\\E removed in the template"
+        - "Cleanup: throwaway worktree removed, no process from it left; no source edited in the run worktree"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in the repo; the only uncovered line of round 6 (template :252 and its 6 copies) went red under both perturbations of round 7, source unchanged since"
+  l4_adversarial_input:
+    status: waived
+    reason: ""
+    findings:
+      - id: "hooks-leem-depois-do-heredoc/barra-com-linha-de-fechamento"
+        summary: "A <<\\X that bash does not read as that heredoc ($(<<\\E), ${a:-<<\\E}, backticks, (ls)#<<\\E, <<\\E+) followed by a later line 'E' hides the commands in between. Denied at 82afdf86, passes at head; the same text without the backslash already passed at base. Recorded as item 6 of BACKLOG.md § 'A leitura de heredoc dos hooks ainda erra em formas raras'; behaviour checked in round 7, source unchanged since."
+        destination: aceito
+    waivers:
+      - ".claude/waivers/achado-decidido--hooks-leem-depois-do-heredoc-barra-com-linha-de-fechamento.yaml"
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "b429eb6e tests against 82afdf86 sources (git checkout 82afdf86 -- common/hooks '*/hooks/bash-path-lock.py'): tests/run-all.sh with the 6 files -> 'com falha: 6' (all 6 files); at head -> 'arquivos rodados: 6 de 6, tudo verde'"
+routing_reason: "PROVEN: every proof level passed at head, and the single L4 finding (a narrow loosening, recorded in the BACKLOG) was accepted by the owner in a signed achado-decidido waiver (autor alegomes, 2026-12-22, commit b429eb6e)."

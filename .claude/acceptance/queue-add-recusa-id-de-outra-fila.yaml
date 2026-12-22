@@ -1,0 +1,75 @@
+schema_version: 1
+card: queue-add-recusa-id-de-outra-fila
+status: complete
+audited_at: 2026-12-21T19:35:30-03:00
+base: 60079b96
+head: d64ff2d2
+audit: 3
+source: "BACKLOG.md, secao 'cepa queue add aceita id que ja existe em outra fila, e os arquivos por id colidem' (fb-20261206-1); primeira alternativa do esboco; criterios AC1 a AC4 dados pelo coordenador da run"
+delta_since_audit_1: "git diff --stat 6d1df4f7 fc15e79f: so tests/test_queue_add_id_of_other_queue.py, 85 insercoes, 0 remocoes. Nenhum arquivo de producao mudou."
+delta_since_audit_2: "git diff --stat fc15e79f d64ff2d2: so tests/test_queue_add_id_of_other_queue.py, 19 insercoes, 0 remocoes (funcao test_scan_goes_past_every_skip e sua chamada em main). Nenhum arquivo de producao mudou."
+criteria:
+  - id: AC1
+    text: "cepa-queue add com id presente em outra fila viva sai nao-zero, nao grava nada e nomeia a fila"
+    altitude: cli
+    surface: "common/bin/cepa-queue add <fila> <id> --title T, como processo"
+    demonstrated_by:
+      test: "tests/test_queue_add_id_of_other_queue.py::test_live_queue; ::test_waves_and_legacy (fila no layout antigo); ::test_precedence (id inteiro; id numa viva e numa arquivada); ::test_scan_goes_past_every_skip (id numa fila viva depois de uma fila de ondas, uma ilegivel e o proprio alvo); ::test_feedback_triage (cepa-feedback triage --queue, chamador do add)"
+      layer: "CLI real como processo, repo git temporario com arquivos de fila, sem mock"
+      evidence: verified
+      run: "tests/run-all.sh queue_add_id -> 'ok    tests/test_queue_add_id_of_other_queue.py  (7s)', 'arquivos rodados: 1 de 1', 'tudo verde', rc=0. O runner nao imprime contagem de casos; N>0 vem do arquivo: main() chama 16 funcoes de teste e sai com 1 em qualquer FAIL."
+    verdict: complete
+    note: "Confere exit 2, alvo byte a byte igual, id e nome da fila na ultima linha do stderr."
+    gap: null
+  - id: AC2
+    text: "o mesmo para fila arquivada, dizendo que e arquivada; fila alvo arquivada nao e restaurada pela chamada recusada"
+    altitude: cli
+    surface: "common/bin/cepa-queue add, com o id em .claude/queues/_archive/<nome>/queue.yaml"
+    demonstrated_by:
+      test: "tests/test_queue_add_id_of_other_queue.py::test_archived_queue (inclui arquivada homonima do alvo e homonima de outra viva); ::test_archived_target_stays; ::test_scan_goes_past_every_skip (id numa arquivada depois de todos os pulos)"
+      layer: "CLI real como processo, repo git temporario (alvo arquivado commitado), sem mock"
+      evidence: verified
+      run: "tests/run-all.sh queue_add_id -> mesma rodada de AC1, verde"
+    verdict: complete
+    note: "A pasta viva da fila alvo nao existe depois da recusa."
+    gap: null
+  - id: AC3
+    text: "ids criados pela ferramenta na resposta do dono (<id>-sim, <id>-nao, <id>-antes), e o comando add que ela imprime, nunca reusam id de outra fila"
+    altitude: cli
+    surface: "common/bin/cepa-queue answer (PTY) com e sem --wait-for/--wait-for-title"
+    demonstrated_by:
+      test: "tests/test_queue_add_id_of_other_queue.py::test_answer_invents_free_ids; ::test_no_work_command_uses_free_id (a linha impressa e executada e aceita); ::test_wait_for_auto_id; ::test_suffix_keeps_counting (-antes e -sim ocupados duas vezes em outra fila, ou na mesma); ::test_wait_for_explicit_id_refused; ::test_other_queues_read_only_to_create"
+      layer: "CLI real como processo em PTY, repo temporario, sem mock"
+      evidence: verified
+      run: "tests/run-all.sh queue_add_id -> mesma rodada de AC1, verde"
+    verdict: complete
+    note: "Os casos de answer usam fila viva. Id de fila arquivada em answer nao tem caso proprio; o caminho usa a mesma funcao ids_in_other_queues que AC2 exercita pelo add (lido no codigo na auditoria 1; o codigo nao mudou)."
+    gap: null
+  - id: AC4
+    text: "o que ja funcionava segue: id livre entra, duplicado na mesma fila sai 4, write com ids CS-N repetidos e aceito, outra fila ilegivel avisa sem bloquear"
+    altitude: cli
+    surface: "common/bin/cepa-queue add e write, como processo"
+    demonstrated_by:
+      test: "tests/test_queue_add_id_of_other_queue.py::test_live_queue (id livre, exit 4); ::test_precedence (duplicado aqui e em outra fila: exit 4); ::test_write_does_not_refuse; ::test_unreadable; ::test_scan_goes_past_every_skip (a busca segue depois de fila pulada); ::test_broken_neighbour (data impossivel, arquivo que e lista, items vazio)"
+      layer: "CLI real como processo, repo git temporario, sem mock"
+      evidence: verified
+      run: "tests/run-all.sh queue_add_id -> mesma rodada de AC1, verde"
+    verdict: complete
+    note: "O ramo de data impossivel no YAML, sem caso na auditoria 1, agora e coberto por test_broken_neighbour."
+    gap: null
+criteria_coverage: |
+  Os criterios cobrem o caso relatado (id escolhido a mao entrando por `add` em
+  fila de outro nome). Nao cobrem a colisao dos arquivos por id em geral. Fora
+  deles, e portanto nao contados no status:
+  1. `write` (--items, --from-spec, --from-epic, --from-triage) segue aceitando id
+     de outra fila. Neste repo CS-1 existe em dezenas de filas, e
+     .claude/acceptance tem CS-1.yaml ao lado de CS-1-<fila>.yaml (desvio por
+     convencao de nome, nao pela ferramenta).
+  2. Duplicados que ja estao em disco (o C1-10-sim do relato) continuam, sem
+     subcomando de renomear, e finish continua sem conferir a fila da validacao.
+  3. O add so enxerga filas da arvore de trabalho atual, nao de outros branches.
+  A frase do esboco "O finish confere que a validacao cita a fila do item" e uma
+  frase separada da escolha "recusa ou leva a fila no caminho"; nao e parte de
+  nenhuma das duas. E defesa adicional, que ainda teria uso por causa de 1 e 2.
+  Sugestao de follow-up: um card para os itens 1 e 2.
+  (Itens 1 a 3 vem da auditoria 1 e nao foram reconferidos nesta.)

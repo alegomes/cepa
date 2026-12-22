@@ -175,7 +175,7 @@ def main():
         check("no separate 'à parte' lines",
               "à parte" not in out, out)
         check("sem Epic line is not repeated per item",
-              "entrou por cepa-queue add" not in out and "sem Epic: entrou" not in out,
+              "entrou por cepa queue add" not in out and "sem Epic: entrou" not in out,
               out)
         check("ready no-Epic item prints one line with (sem Epic)",
               out.count("pronto: o próximo cepa run pega (sem Epic)") == 2

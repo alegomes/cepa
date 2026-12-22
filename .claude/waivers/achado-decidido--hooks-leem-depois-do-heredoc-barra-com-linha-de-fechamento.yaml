@@ -1,0 +1,21 @@
+motivo: achado-decidido
+escopo: hooks-leem-depois-do-heredoc/barra-com-linha-de-fechamento
+razao: Um <<\E onde o bash nao abre bloco de texto, seguido adiante de uma linha so
+  com E, esconde dos hooks os comandos do meio. Era barrado antes do conserto; a mesma
+  forma sem a barra ja passava. Ninguem escreve isso por acidente, e consertar pede
+  ensinar mais sintaxe do bash aos hooks. Registrado no BACKLOG.md, itens 6 e 7 das
+  formas raras de heredoc.
+revisit_trigger: se um comando proibido passar por uma dessas formas num run real
+proposto_por: agente em run autônomo, em nome de alegomes
+proposto_em: '2026-12-22'
+pergunta: 'Aceito a dispensa de hooks-leem-depois-do-heredoc/barra-com-linha-de-fechamento
+  (achado-decidido) por: Um <<\E onde o bash nao abre bloco de texto, seguido adiante
+  de uma linha so com E, esconde dos hooks os comandos do meio. Era barrado antes
+  do conserto; a mesma forma sem a barra ja passava. Ninguem escreve isso por acidente,
+  e consertar pede ensinar mais sintaxe do bash aos hooks. Registrado no BACKLOG.md,
+  itens 6 e 7 das formas raras de heredoc.?'
+fila: cepa
+item: hooks-leem-depois-do-heredoc
+autor: alegomes
+criado_em: '2026-12-22'
+resposta_do_dono: 'sim: aceito a dispensa da forma rara'

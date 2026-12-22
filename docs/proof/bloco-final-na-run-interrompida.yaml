@@ -1,0 +1,51 @@
+schema_version: 2
+card: bloco-final-na-run-interrompida
+verdict: proven
+reviewed_at: 2026-12-21T21:35:10-03:00
+base_commit: 8672aa90
+head_commit: 832e416a
+issue_type: Bug
+round: 3
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-run (_fatal_closing, _main: delivered/blocked_items/closing_printed, print_closing_lines, ignore_more_signals, interrupt, arming, commit_records normal end, __main__ guard)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null   # the covering tests run the real CLI as a process (pipe and PTY) against temp git repos; only `claude` (and, in some cases, a `git` that delegates to the real one) sit at the far boundary.
+  base_commit_resolved: true
+  not_proven_here: "BACKLOG.md, common/commands/run-close.md, docs/cepa-until.md and the module docstring: prose, not perturbed. Full suite not run (the supervisor owns it)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "'git diff --stat d457d2e4 832e416a' lists only common/commands/run-close.md and tests/test_cepa_run_interrupted_end.py: common/bin/cepa-run is the code of rounds 1 and 2. 'git diff --numstat cddd2db3 832e416a' on the test file: 67 added, 0 removed (assertions and two cases only)."
+        - "Setup: four detached throwaway worktrees /tmp/proof-bloco3-0..3 at 832e416a, removed at the end; runs under cepa-isolate."
+        - "GREEN baseline at head: 'tests/run-all.sh cepa_run_interrupted_end closing_screen dead_supervisor clean_tree run_close_session cepa_run_end_readable cepa_until_all cepa_until_auto_land' -> 'arquivos rodados: 8 de 8', 'tudo verde'; 'python3 tests/test_cepa_run_interrupted_end.py' -> 103 'ok', 0 'FAIL', rc=0."
+        - "G3 (drop sys.stdout.flush() before traceback.print_exc(), common/bin/cepa-run:12698): RED, rc=1, one failing check, 'fatal error mid run: the traceback comes after what the run had printed' (output starts with the traceback)."
+        - "P2 (drop the print() before the close lines, common/bin/cepa-run:10835): RED, rc=1, 'a blank line comes right before `Delivered:`' fails in each case that checks the close lines (e.g. 'normal end', 'SIGINT mid item', 'fatal error mid run')."
+        - "C1 (drop ignore_more_signals() in the after-final-state branch, common/bin/cepa-run:10894): RED, rc=1, two failing checks, 'SIGINT then SIGTERM during the analysis: exits with the first signal's code (130)' got 143, and the reverse order got 130: the second signal re-entered the handler. That is the reason expected."
+        - "C1 flakiness: the head test file run 5 more times in a row (with the other perturbations running in parallel): rc=0 five times, 0 'FAIL', the two new cases 'ok' in each, including 'the call after the refusal was held'."
+        - "Sample of round-2 reds re-run at head, all RED: D1 (counts defined only before the loop: 'signal right after arming' and 'signal at the starting point'), C4 ('signal after a red start: no closing session offered'), no print_closing_lines() in the mid-item interrupt ('SIGINT mid item'), no _fatal_closing() call ('fatal error mid run'), no ignore_more_signals() in the mid-item branch ('SIGINT then SIGINT: the child is dead at the end')."
+        - "Carried over from round 2, not re-run: P3, P4, P8, I1, I2, I3, C2, C3, H1, H2, H3, H4, A1, A2, N1, G1, G4, G5, G6, G7 RED (same code; the test only gained assertions and cases). P5 (drops session_now), P6 (drops weekly) and N2 (normal end without arguments) stay green in the new test file and are RED in older tests, which did not change."
+        - "STAYS GREEN, equivalent (re-run at head, rc=0): P1 (no sys.stderr.flush() in print_closing_lines, :10834): Python's stderr is line buffered, so the order does not change. P7 (no sys.stdout.flush() there, :10839): the interpreter flushes stdout at exit, and on a terminal stdout is line buffered."
+        - "STAYS GREEN, equivalent (re-run at head, rc=0): G2 (no `_fatal_closing is None: raise`, :12693): without it, calling None raises TypeError inside the inner try, and the run still prints the traceback and exits 1. G8 (no inner try around flush, traceback and close lines, :12697): defensive; TolerantOutput already swallows write and flush errors and closing_lines only formats strings, so no reachable input makes it raise (round 2 also probed it with the stdout reader gone: same output and exit code)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; derived from the perturbations: every changed behavior hunk was broken and turned a test red (G3, P2, C1 and the sample above this round, the rest in round 2). The four that stay green (P1, P7, G2, G8) are equivalent: removing them changes no reachable behavior."
+  l4_adversarial_input:
+    status: n/a
+    reason: "no new input surface at an HTTP or input-bearing module: the change only changes what the run prints and how it handles signals and exceptions; it parses nothing new. Signal timing is covered under l3."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "cd /tmp/proof-bloco3-1 && git checkout 8672aa90 -- common/bin/cepa-run (base source, head test) && cepa-isolate -- python3 tests/test_cepa_run_interrupted_end.py -> rc=1, '47 failure(s)' (e.g. 'SIGINT mid item: the last three lines are the closing lines', 'fatal error mid run: the last three lines are the closing lines', 'SIGINT then SIGINT: the child is dead at the end'); tests/run-all.sh cepa_run_interrupted_end -> 'com falha: 1'. Restored to head."
+routing_reason: "The three gaps of round 2 (G3, P2, C1) now turn the test red for the expected reason, C1 passed 5 of 5 runs, the test is red with the base source, and the only perturbations that stay green change no reachable behavior."

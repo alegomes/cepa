@@ -673,7 +673,7 @@ def post_wrap_up_deviation(report: str):
             "a sessão já foi encerrada pelo wrap-up (\"Safe to exit\"): o "
             "relatório não abre frente nova: nenhuma pergunta fechada na "
             "lista do fim, e `For you:` diz \"nothing\"; o que sobrou você "
-            "registra (seção no BACKLOG.md, item de fila ou `cepa-feedback "
+            "registra (seção no BACKLOG.md, item de fila ou `cepa feedback "
             "add`) e a lista diz \"Nothing pending. Próxima sessão começa por "
             "<o Próximo do handoff>.\"")
 
@@ -1153,7 +1153,7 @@ CLOSED_FORMAT = (
     "### Technical detail → ### Decisions and next steps contendo só "
     "\"Nothing pending. Próxima sessão começa por <o Próximo do handoff>.\", "
     "sem item numerado e sem pergunta. O que sobrou vai para registro "
-    "(BACKLOG.md, item de fila ou `cepa-feedback add`) e o relatório diz onde.")
+    "(BACKLOG.md, item de fila ou `cepa feedback add`) e o relatório diz onde.")
 
 
 CODE_CATEGORIES = ("codigo-sem-legenda", "legenda-inline")

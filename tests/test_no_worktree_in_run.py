@@ -90,6 +90,84 @@ def test_denies_inside_a_run():
           denied("git worktree add /tmp/p", old_name=True))
 
 
+def test_denies_after_a_heredoc_or_here_string():
+    """The line after a heredoc's delimiter, or after `<<<`, is a command."""
+    add = "git worktree add /tmp/p"
+    for label, cmd in (
+            ("heredoc", f"cat <<EOF\nx\nEOF\n{add}"),
+            ("<<- with a tab", f"cat <<-EOF\n\tx\n\tEOF\n{add}"),
+            ("<<'EOF'", f"cat <<'EOF'\nx\nEOF\n{add}"),
+            ("two heredocs on one line", f"cat <<A <<B\nx\nA\ny\nB\n{add}"),
+            ("<<<", f"cat <<< x\n{add}"),
+            ("<<< with a quoted word", f"cat <<< 'a b'\n{add}"),
+            ('<<< with a double-quoted word', f'cat <<<"$X"\n{add}')):
+        check(f"nega depois de {label}", denied(cmd))
+
+
+ADD = "git worktree add /tmp/p"
+
+
+def test_denies_after_a_comment_arithmetic_or_backslash_heredoc():
+    """A comment, a shift and `<<\\EOF` do not swallow the next line."""
+    for before in ("echo $((1<<2))", "((n<<=1))", "echo $(((1+2)<<3))",
+                   "((a=(1<<2), b<<=1))", "# <<Z", "# don't", "ls # <<Z",
+                   "ls\t# <<Z", "ls\n# <<Z", "ls;# <<Z", "ls&# <<Z", "ls|# <<Z",
+                   "(# <<Z\n)", "# x \\",
+                   "cat <<\\EOF\nx\nEOF", "cat <<-\\EOF\n\tx\n\tEOF",
+                   # `#` that is not a comment: the quote after it still counts
+                   "echo $# 'a\nb'", "echo ${#x} 'a\nb'", "echo a#'b\nc'",
+                   "echo a\\ #'b\nc'"):
+        check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
+    for label, cmd in (
+            ("comentário com apóstrofo na própria linha", f"{ADD} # don't"),
+            ("...com aspa dupla", f'{ADD} # 6" x'),
+            ("...com barra no fim", f"{ADD} # x \\"),
+            ("dois comentários com apóstrofo", f"{ADD} # don't\n# can't"),
+            ("texto de comentário segue visível", f"echo x # ; {ADD}")):
+        check(f"nega: {label}", denied(cmd))
+
+
+def test_denies_after_a_hash_that_is_not_a_comment():
+    """A `#` after `$(...)`, `<(...)` or inside `${...}` is part of the word, so
+    the quote after it still counts."""
+    for before in ("echo $(date)#'a\nb'", "echo $((1+1))#'a\nb'",
+                   'echo $(id -u)#"a\nb"', "cat <(true)#'a\nb'",
+                   "cat >(cat)#'a\nb'", "a=(x)#'a\nb'", "echo $( (a))#'a\nb'",
+                   "echo $(case a in a) echo;; esac)#'a\nb'",
+                   "echo ${x:- #'a\nb'}", "echo ${x// #/'a\nb'}",
+                   "{ a; }; echo ${x:- #'a\nb'}",
+                   "echo ${a:-${b} #'a\nb'}"):
+        check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
+    # ...and where it is a comment, the `<<Z` in it opens nothing
+    for before in ("echo ${x} # <<Z", "echo $${ # <<Z", "echo $(date) # <<Z"):
+        check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
+
+
+# A `<<\E` that no line closes is not taken as a heredoc.
+UNCLOSED_BACKSLASH = ("echo $(<<\\E )", "echo ${a:-<<\\E}",
+                      "case x in x)#<<\\E", "f()#<<\\E", "cat <<\\E+",
+                      "cat <<\\E+\nx\nE+", "[[ a =~ (a)#'\nb' ]]",
+                      "cat <<\\A <<B\nx\nB")
+
+
+def test_denies_after_a_backslash_that_opens_no_heredoc():
+    for before in UNCLOSED_BACKSLASH:
+        check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
+
+
+def test_allows_bodies_around_comments_and_arithmetic():
+    for label, cmd in (
+            ("corpo de <<\\EOF", f"cat <<\\EOF\n{ADD}\nEOF"),
+            ("corpo de heredoc anunciado antes de um comentário",
+             f"cat <<E # don't\n{ADD}\nE"),
+            ("heredoc depois de uma conta", f"((n<<=1)); cat <<E\n{ADD}\nE"),
+            ("`((` que são dois subshells", f"((cat <<E); (true))\n{ADD}\nE\n"),
+            ("`$((` nunca fechado", f"echo $((\ncat <<E\n{ADD}\nE"),
+            ("`<<\\A` sem fim antes de um heredoc", f"cat <<\\A <<B\n{ADD}\nB"),
+            ("`<<\\A` sem fim depois de um heredoc", f"cat <<B <<\\A\n{ADD}\nB\nls")):
+        check(f"deixa passar: {label}", not denied(cmd))
+
+
 def test_allows_everything_else():
     for cmd in ("git worktree list",
                 "git worktree remove /tmp/p",
@@ -99,6 +177,12 @@ def test_allows_everything_else():
                 'echo "git worktree add /tmp/x"',
                 "grep -n 'git worktree add' docs/x.md",
                 "cat <<'EOF'\ngit worktree add /tmp/x\nEOF",
+                "cat <<EOF\ngit worktree add /tmp/x\nEOF\necho ok",
+                "cat <<A <<B\ngit worktree add /tmp/x\nA\ngit worktree add /tmp/y\nB\nls",
+                "cat <<EOF\nx\ngit worktree add /tmp/x",
+                "cat <<EOF\ngit worktree add /tmp/x\n",
+                "cat <<A <<B\nx\nA\ngit worktree add /tmp/y",
+                "cat <<< 'git worktree add /tmp/x'\nls",
                 "git log --oneline -3",
                 "ls worktree add",
                 'bash -c "echo \'git worktree add\'"',
@@ -148,7 +232,13 @@ def test_registered_next_to_no_background_build():
 
 
 def main():
-    for fn in (test_denies_inside_a_run, test_allows_everything_else,
+    for fn in (test_denies_inside_a_run,
+               test_denies_after_a_heredoc_or_here_string,
+               test_denies_after_a_comment_arithmetic_or_backslash_heredoc,
+               test_denies_after_a_hash_that_is_not_a_comment,
+               test_denies_after_a_backslash_that_opens_no_heredoc,
+               test_allows_bodies_around_comments_and_arithmetic,
+               test_allows_everything_else,
                test_outside_a_run_it_never_fires,
                test_proof_reviewers_are_allowed, test_fail_open,
                test_registered_next_to_no_background_build):

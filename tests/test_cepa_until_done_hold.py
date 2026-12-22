@@ -35,10 +35,9 @@ SEQ_7501 = re.compile(r"\033\]7501;([^\033]*)\033\\")
 SEQ_TITLE = re.compile(r"\033\]2;([^\033]*)\033\\")
 
 
-# The spec's anchor "Run now: nothing" is no longer printed by a real run: `closing_block`
-# (the only place that writes "Run now:") has no caller since fechamento-do-run-por-sessao
-# CS-2; a run ends with "Delivered / Stuck / Closing session" lines, then the closing
-# session, then `herdr_release`. So the summary is anchored on its last line.
+# The spec's anchor "Run now: nothing" is no longer printed by a run since
+# fechamento-do-run-por-sessao CS-2; a run ends with "Delivered / Stuck / Closing
+# session" lines, then the closing session, then `herdr_release`. So the summary is anchored on its last line.
 SUMMARY = "Stuck: 0 item(s)"
 
 

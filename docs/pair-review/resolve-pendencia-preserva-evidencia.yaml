@@ -1,0 +1,30 @@
+id: resolve-pendencia-preserva-evidencia
+verdict: OK-WITH-NOTES
+reviewed_commit: d6fab4e9
+reviewed_range: a02b799d..d6fab4e9
+notes: |
+  tests/run-all.sh resolve_point_on_done em d6fab4e9: 1 de 1 arquivo, tudo verde.
+  A rodada em a63335e5 teve 27 de 27 arquivos verdes (--quick
+  resolve_point_on_done discovered_pending owner_decision_point); 0f605f62 e
+  d6fab4e9 so mudam o teste novo, entao ela nao foi repetida.
+  Pedido atendido: num item done, `--status done --resolve-open-point N` grava so
+  `pendencias`; evidence e head_commit ficam, com e sem --supervisor. Sem escopo a mais
+  (cepa-queue, teste, queue-run.md, linha do BACKLOG).
+  Caminho novo (common/bin/cepa-queue:5152): open_plan_for_marking so faz existencia,
+  leitura e modo, sem restore, migracao nem lock, entao nada se perde; arquivo ausente,
+  ilegivel ou plano de waves caem no finish antigo. A lista `extras` confere com o argparse
+  e o dispatch de finish (so ficam fora status, evidence, resolve, supervisor, repo e
+  commit). Numero inexistente e `pendencias` que nao e lista sao recusados sem gravar.
+  d6fab4e9 (so testes) acrescenta id inteiro (`id: 7`) e plano parallel-waves com
+  items. Pela leitura, o primeiro falha sem o str() na busca por id (a unica lacuna nao
+  equivalente apontada em docs/proof/resolve-pendencia-preserva-evidencia.yaml) e o
+  segundo falha sem a checagem de modo; as mutacoes nao foram reexecutadas aqui. O
+  arquivo de prova ainda descreve 0f605f62 (verdict: unproven), e o de aceitacao tambem
+  (head 0f605f62).
+  Notas, nenhuma bloqueia:
+  1. common/bin/cepa-queue:5183 - entrada de `pendencias` que nao e dict (edicao manual)
+     some na gravacao, porque resolve_points parte de points_of (:5004). O finish comum ja
+     fazia o mesmo, mas aqui a ajuda promete gravar "only the point". Lido no codigo, sem
+     reproducao.
+  2. common/bin/cepa-queue:5180 - as recusas do caminho novo nao entram em
+     `finish_recusado`, e a ajuda (:9696) diz "Each refusal is kept on the item".

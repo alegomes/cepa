@@ -1,0 +1,45 @@
+id: contagem-sem-progresso-certa
+verdict: OK-WITH-NOTES
+reviewed_commit: 0b140410..5b911f90
+notes: |
+  Faz o pedido. A lista de itens sem progresso agora se chama
+  no_progress_items (common/bin/cepa-run:10722, 11985, 12068, 12183-12184);
+  os usos de `failed` que restam em _main são todos da lista de arquivos de
+  teste do build vermelho (ou dos parâmetros de suite_repeat). Os dois testes
+  novos de test_cepa_run_closing_screen.py ficam vermelhos com o cepa-run de
+  0b140410 numa cópia descartável (contou 0 em vez de 1; contou 2 em vez de 0)
+  e verdes em 913b221a. closing_block, next_rows, owner_item_rows e
+  owner_count_text foram apagados; nenhuma referência no código ou nos testes,
+  e nenhuma outra função ou constante ficou sem uso por causa disso.
+
+  Notas, nenhuma bloqueia:
+  1. common/bin/cepa-run:7160-7164: report["answered_no"], report["asked"] e
+     report["analysis"] são escritos e nada no código os lê (quem lia era
+     next_rows, que já não tinha chamador). report["deferred"] continua lido.
+     Sobra anterior a este commit; o docstring "so that nothing asks them
+     again" descreve um leitor que não existe. O teste de
+     test_cepa_until_decide_run_answered_no.py ainda verifica
+     report["answered_no"].
+  2. Escopo justo: a reescrita do comentário dos painéis, dos docstrings e a
+     limpeza dos testes decorrem da remoção.
+  Revisão de 5b911f90 (só testes, 84 linhas em
+  tests/test_cepa_run_closing_screen.py: dois testes em pty que fixam o
+  vermelho de "N no progress"). Sem bug que bloqueie e sem escopo a mais. A
+  saída do pty é lida enquanto o filho roda, o diretório do wrapper vive até o
+  fim do bloco, base.CEPA_UNTIL é restaurado em finally (os testes rodam em
+  sequência no mesmo processo) e nada sobra em disco nem em processo.
+  3. tests/test_cepa_run_closing_screen.py:348: o wrapper remove
+     CEPA_RUN_COLOR mas não o nome antigo CEPA_UNTIL_COR, que
+     common/hooks/_cepaenv.py ainda lê. Com CEPA_UNTIL_COR=nunca no terminal de
+     quem chama, o teste do vermelho falha (reproduzido). Falha barulhenta e
+     caso raro; o conserto é incluir esse nome na tupla.
+  4. Mesmo arquivo, laço de leitura do wrapper: não tem prazo próprio; se o
+     run travar, quem corta é o timeout de 120s do run_until, que mata o
+     wrapper e não o cepa-run neto. Só em caso de travamento.
+checks: |
+  tests/run-all.sh --quick com os cinco arquivos de teste tocados: 29 de 29
+  arquivos, tudo verde. Build completo não rodado (é do supervisor).
+  Em 5b911f90: tests/run-all.sh --quick closing_screen, 25 de 25 arquivos
+  verdes. Os dois testes novos também verdes com NO_COLOR, CEPA_RUN_COLOR=never,
+  TERM=dumb, HC_TERMINAL_ID e LANG=C no chamador, com COLUMNS=30 e 80, e em 4
+  repetições seguidas. Nenhum processo on_terminal.py restou.

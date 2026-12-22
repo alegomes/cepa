@@ -1,0 +1,57 @@
+schema_version: 2
+card: queue-status-ignora-commit-orfao
+verdict: proven
+reviewed_at: 2026-12-21T23:17:00-03:00
+base_commit: 34f97a96
+head_commit: f1cddfb9
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (_held, new; code_location routing to orfaos and None guard)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null   # the real `cepa-queue status` / `show` runs against a temp git repo; a git shim only forces the failing queries
+    - class: "common/bin/cepa-queue (code_field, new; item_detail call)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+  not_proven_here: "Docstrings, comments, the test docstring and BACKLOG.md: prose, not perturbed. Full suite not run (the supervisor owns it)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Re-judged at f1cddfb9. 'git diff --quiet 291146c6 f1cddfb9 -- common' -> identical source; f1cddfb9 adds tests only. Every perturbation below was rerun with the new test file; none is carried over."
+        - "Setup: four detached worktrees /tmp/proof-orf-0..3, removed at the end; every run under cepa-isolate. Perturbed runs are 'python3 tests/test_cepa_plan_status_code_and_epic.py'."
+        - "GREEN baseline: 'tests/run-all.sh --quick status_code_and_epic' -> 'arquivos rodados: 25 de 25', 'tudo verde', rc=0; the covering file alone -> 66 ok, 'tudo verde', rc=0."
+        - "RED (was green at 291146c6), for-each-ref failure clause removed ('rc != 0 or'): 1 falha(s), '`for-each-ref --contains` falhando: o commit segue fora do main'."
+        - "RED (was green), stash list failure clause removed ('rc_stash != 0 or'): 1 falha(s), '`stash list` falhando'."
+        - "RED (was green), worktree list failure clause removed ('or rc_trees != 0'): 1 falha(s), '`worktree list` falhando'."
+        - "RED (was green), zero-HEAD filter removed: 1 falha(s), 'com worktree sem commit, o stash apagado segue órfão'."
+        - "RED, ref check removed ('or out.strip()'): 11 falha(s)."
+        - "RED, stash entries removed from heads: 2 falha(s). Worktree HEADs removed from heads: 1 falha(s)."
+        - "RED, routing to orfaos removed: 13 falha(s). 'and not orfaos' removed from the None guard: 6 falha(s)."
+        - "RED, show orphan line removed: 3. 'elif no_main' turned into 'else': 1. no_main branch of code_field deleted: 2. code_line append removed: 2. 'if not codigo: return []' removed: 2."
+        - "RED, last line of _held turned into 'return True': 8 falha(s); into 'return rc != 0': 3 falha(s)."
+        - "Equivalent mutant, one only: removing 'rc != 0 or' from that last line stays 'tudo verde' (66 ok). Not a test gap: _git returns empty stdout on OSError and timeout, and a failing 'rev-list -n1 --not' prints no commit, so 'not out.strip()' already answers True. The clause is redundant; no input makes the two versions differ (the git-failure case is read from the code and git's behavior, not forced by a test)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; every changed behavior line was broken on purpose and turned the covering test red (results above). The redundant 'rc != 0 or' sits on a line whose other perturbations are red."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "carried over from 291146c6 (source identical), not rerun: 'cepa-isolate -- python3 /tmp/proof-orf-scripts/probe.py' on the real CLI: plain fora=0 orfaos=1; each of the four git queries failing -> fora=1; unborn and prunable (deleted) worktree -> orfaos=1. All as intended. By design a commit held only by the reflog or ORIG_HEAD is called orphan."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "cd /tmp/proof-orf-N && git checkout 34f97a96 -- common && python3 tests/test_cepa_plan_status_code_and_epic.py -> rc=1, 20 falha(s), 46 ok. 8 show the bug (O1, O2: dropped stash in 'fora'; status, screen, three show checks; unborn-worktree check). The other 12 (6 'commit seguro por ...', 6 failed-query checks) are red because base has no 'orfaos' key and makes none of those queries."
+routing_reason: "The four survivors at 291146c6 (zero-HEAD filter; failed-query clauses for refs, stash list and worktree list) now turn the test red, the other changed behavior is red when broken, and the bug is red at base. The only green mutant is a redundant clause that cannot change the output."

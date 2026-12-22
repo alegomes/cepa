@@ -77,7 +77,7 @@ def _shown(paths, n=12):
 
 def build_reason(main, c):
     parts = [f"O clone principal `{main}` está sujo: dizer \"Safe to exit\" está "
-             "recusado enquanto o `cepa-until` se recusaria a largar nele "
+             "recusado enquanto o `cepa run` se recusaria a largar nele "
              "(mesma definição de sujeira)."]
     if c["tracked"]:
         paths = " ".join(shlex.quote(p) for p in c["tracked"])

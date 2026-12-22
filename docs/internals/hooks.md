@@ -492,7 +492,10 @@ Owner: `common/hooks/`. The live-session registry + worktree hygiene, plus
 **transparent handoff resume**. On start: registers the session (capturing
 `start_commit`), prunes dead entries, **warns when the repo's plugin code isn't
 what's installed** (see below), warns on same-tree overlap, auto-cleans
-finished worktrees, and — via a direct branch-keyed lookup — injects the
+finished worktrees, removes the leftover folder of a removed worktree when it holds
+nothing but `.claude/session-log.md` (listed in the home worktree index, no live
+session, diary untouched for 24h; the diary is first copied to
+`.claude/rescued/<name>/`), and — via a direct branch-keyed lookup — injects the
 previous session's handoff as background with a "don't announce, just continue"
 rule (suppressed when a live peer shares the tree or the handoff is >48h old).
 On end: WIP-autosaves a dirty `session/*` worktree and deregisters.

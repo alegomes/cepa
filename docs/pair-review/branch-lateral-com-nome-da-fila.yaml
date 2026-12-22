@@ -1,0 +1,23 @@
+id: branch-lateral-com-nome-da-fila
+verdict: OK-WITH-NOTES
+reviewed_commit: 595ff2a0..e9bcf3f7
+notes: |
+  Faz o pedido. Uma branch `until/<fila>/<run>-vermelho-<id>` (tambem
+  parado, travado, -v<n>) so aparece no item de id igual dessa fila, sem exigir
+  o ledger (registro .jsonl) do run: common/hooks/_queuepath.py:80-95 e
+  common/bin/cepa-queue:2249-2251. O unico chamador de code_location
+  (common/bin/cepa-queue:2572) passa o nome da fila. clean_side_branches
+  continua sem apagar essas branches, porque SIDE_BRANCH exige a data logo
+  depois de `until/`. Uma branch citada no texto do item ou na reserva segue
+  listada, como antes. Escopo justo: quatro arquivos, todos do pedido.
+
+  Nota, nao bloqueia:
+  1. common/hooks/_queuepath.py:80-82: um item cujo id termina em -v<n> (ex.
+     `algo-v2`) perde o sufixo na leitura do nome, e a branch feita a mao dele
+     deixa de aparecer no proprio item (antes aparecia pela busca do id no
+     nome). SIDE_BRANCH ja tem a mesma leitura. Visto por leitura, nao
+     reproduzido; caso raro.
+checks: |
+  tests/run-all.sh --quick side_branch_belongs: 25 de 25 arquivos, tudo verde.
+  O "vermelho antes" e relato do autor; nao foi reexecutado aqui. Build
+  completo nao rodado (e do supervisor).

@@ -104,6 +104,15 @@
 # série. Um arquivo que só falha em paralelo e cujo compartilhamento não dá para
 # isolar leva, no começo de uma linha, `# serial check: <por quê>`: roda sozinho,
 # depois do lote paralelo da sua família.
+#
+# No `kill -9` o runner não roda trap nenhum, então quem limpa é o limitador de
+# cada arquivo. O runner passa o próprio pid em CEPA_TEST_RUNNER_PID (o limitador
+# tira a variável do ambiente antes de subir o teste); o limitador sai do grupo de
+# processos do runner, para sobreviver quando o grupo inteiro leva SIGKILL (é o que
+# o cepa-run faz com um build que passa do limite), e olha a cada meio segundo se o
+# pai ainda é o runner. Se não é, mata o grupo do teste, e só ele. O que não é
+# alcançado: um processo que o próprio teste move para outra sessão ou grupo (como
+# já era no SIGTERM). Os diretórios /tmp/ra.* de um runner morto assim ficam.
 
 set -uo pipefail
 
@@ -387,11 +396,11 @@ lancar() {
   if [ "${fila_tipo[$idx]}" = "pytest" ]; then
     # Um pytest por arquivo (não uma chamada só): o teto vale por arquivo, e
     # assim o resumo nomeia exatamente qual travou em vez de acusar todos.
-    TMPDIR="$d" CEPA_TELEMETRY_DIR="$tele" \
+    TMPDIR="$d" CEPA_TELEMETRY_DIR="$tele" CEPA_TEST_RUNNER_PID="$$" \
       "$PYTHON" "$LIMITADOR" "$TETO" "$PYTHON" -m pytest "$t" -q \
       >"$RES/$idx.out" 2>&1 </dev/null &
   else
-    TMPDIR="$d" CEPA_TELEMETRY_DIR="$tele" \
+    TMPDIR="$d" CEPA_TELEMETRY_DIR="$tele" CEPA_TEST_RUNNER_PID="$$" \
       "$PYTHON" "$LIMITADOR" "$TETO" "$PYTHON" "$t" \
       >"$RES/$idx.out" 2>&1 </dev/null &
   fi

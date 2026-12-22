@@ -57,7 +57,7 @@ MODES = {
                     "recommended, and the pain restated with what was learned",
         "exit": "a strategy document with 2+ paths considered, "
                 "run through the /common:advisors panel with the disagreements named",
-        "gate": "mechanical: the hook and `cepa-modes --exit` check on disk the panel saved in docs/reviews, the document it evaluated and the `Decisão do dono` on each named disagreement; the write-mode-gate blocks writes outside docs/**",
+        "gate": "mechanical: the hook and `cepa modes --exit` check on disk the panel saved in docs/reviews, the document it evaluated and the `Decisão do dono` on each named disagreement; the write-mode-gate blocks writes outside docs/**",
         "write": ["docs/**", ".claude/**", "BACKLOG.md"],
         "actions": [
             {"label": "Write the strategy document with 2 or more paths (no command yet)", "command": None},
@@ -458,8 +458,8 @@ def other_session_question(intent, purpose):
     return [
         f"[intenção] Intenção de {date}, gravada em outra sessão: \"{purpose}\". "
         "Não a trate como a desta sessão.",
-        "Pergunte ao dono: continuo ou abro nova? Continuar = `cepa-intent "
-        "continue`; abrir nova = `cepa-intent write ... --reason \"...\"`.",
+        "Pergunte ao dono: continuo ou abro nova? Continuar = `cepa intent "
+        "continue`; abrir nova = `cepa intent write ... --reason \"...\"`.",
     ]
 
 
@@ -628,4 +628,4 @@ def exploration_exit_line(root, panel=None):
                 f"(`cepa --mode {v['next_mode']}` em nova sessão).")
     missing = "; ".join(f"{label} ({detail})" if detail else label
                         for label, ok_, detail in v["items"] if not ok_)
-    return f"Saída: {ok}/{done}. Falta: {missing}. Detalhe: `cepa-modes --exit`."
+    return f"Saída: {ok}/{done}. Falta: {missing}. Detalhe: `cepa modes --exit`."

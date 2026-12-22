@@ -1,0 +1,58 @@
+id: queue-recusa-id-com-barra-na-entrada
+verdict: OK-WITH-NOTES
+reviewed_commit: 76dc3ee8..6606fee7
+notes: |
+  Faz o pedido: add (exit 2, antes do plan_restore, fila arquivada nao volta)
+  e start (exit 5, nada gravado) recusam id com `/`, `\` ou `..` pelo mesmo
+  predicado has_path_parts que finish e pair-review passaram a usar. Sem scope
+  creep: cepa-queue, um teste novo e o ajuste do teste que reservava `../evil`.
+  Nenhuma correcao necessaria agora.
+
+  Observacoes, nao bloqueiam:
+  1. A saida que a mensagem do start ensina (marcar `dropped` no arquivo) nao
+     faz `validate` reclamar (reproduzido: exit 0). O efeito e outro: quem tem
+     o id em `blocked_by` passa a ser elegivel como se a dependencia estivesse
+     resolvida, so com um aviso em `cepa queue`, e o item novo nao herda a
+     dependencia. Se quiser, a mensagem pode acrescentar "e aponte para o id
+     novo o `blocked_by` de quem citava este".
+  2. A recusa do start vem depois das de status e de human_pending. Nada e
+     gravado em nenhum caminho; um item com id ruim e rota aberta so ouve
+     sobre o id depois que o dono fecha a rota.
+  3. O item recusado segue `pending` e volta a aparecer no lote ate alguem
+     editar o arquivo (queue-run registra SKIPPED no exit 5 e segue).
+  4. `answer` em item com id ruim cria `<id>-sim`/`-nao`, que herda o problema
+     sem passar por cmd_add; o start o recusa depois.
+  5. Nenhuma fila versionada no repo tem id com esses caracteres (grep por
+     linhas `id:` nos YAML de fila listados pelo git).
+
+  Rodei tests/run-all.sh queue_refuses_path_id common_drain_plan queue_add:
+  5 de 5 arquivos verdes.
+
+  Commit eabb76f0 (so teste, tests/test_common_drain_plan.py), revisado por
+  leitura, sem rodar testes: correto, sem cobertura perdida. O caso `../evil`
+  continua, e a assercao ficou mais estrita (exige "veredito do
+  `pair-reviewer`", ou seja, a recusa vem desse gate). `a/b`, `a\b` e `a..b`
+  resolvem dentro de docs/pair-review/ com OK no lugar, entao so a clausula
+  has_path_parts os recusa.
+  6. A clausula `is_relative_to` de missing_pair_review (common/bin/cepa-queue,
+     linha 4420) continua sem caso proprio: `../evil` tambem cai em
+     has_path_parts, e apagar a clausula deixaria esses 4 casos verdes. Cobriria
+     um id limpo cujo docs/pair-review/<id>.yaml e symlink para fora, como o
+     teste do validation-lead na linha 974. O titulo do commit ("a case per
+     path clause") promete um pouco mais do que entrega. Nao bloqueia.
+
+  Commits 5796d248 e 6606fee7 (so teste, tests/test_cepa_until_network.py):
+  correcao valida. O check mede de `item_end` a `run_end` no ledger, o que
+  deixa de fora a partida e o encerramento do processo e cobre uma espera
+  antes ou depois do log de queda_de_rede. No caminho deste teste, entre os
+  dois eventos (common/bin/cepa-run) ha so trabalho local: git curto, escrita
+  no ledger e na tela, e o notify_hooks antes do run_end. A leitura dos tempos
+  dos agentes roda antes do carimbo do item_end e nao conta. Como o carimbo e
+  truncado ao segundo, o limite de 2s so estoura com mais de 2s reais nesse
+  trecho; e improvavel em maquina carregada, nao impossivel. Uma regressao que
+  esperasse o resto da janela de 12s (uns 5s ou mais) ainda falha. Uma unica
+  pausa de 0,5s continua sem ser pega. 5796d248 foi rodado aqui (verde, 73s);
+  6606fee7 foi revisado so por leitura. Nada a mudar.
+  7. No mesmo arquivo, "5 <= spent <= 14" do teste da rede que nao volta
+     ainda cronometra o processo inteiro e pode oscilar do mesmo jeito em
+     maquina carregada. Fica fora deste item.

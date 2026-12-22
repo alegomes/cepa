@@ -1,0 +1,54 @@
+---
+id: run-all-filhos-morrem-junto
+verdict: OK-WITH-NOTES
+reviewed_commit: bd179808..dcef9410
+notes: |
+  Faz o que o item pede: no kill -9 do runner (só o pid ou o grupo) cada
+  limitador, já fora do grupo, mata o grupo do seu teste e nada além dele
+  (kill_group recusa pid <= 1; nenhum kill -1). Corridas cobertas: runner morto
+  antes do setpgid ou antes do Popen não deixa teste; morto logo após o Popen é
+  visto na primeira volta de wait_watching. Teto e rc 124 preservados. A
+  variável sai do ambiente antes do Popen. SIGTERM/HUP/INT/QUIT seguem pelo
+  trap do runner, e o SIGKILL que vem depois cai no vigia. O commit 5ab2e6bc
+  (25 -> 26 marcados) é escopo aceito; fora isso, nada a mais.
+
+  Nota 1 (tests/_run_with_timeout.py:92-93): com PYTHON apontando para um
+  script que chama o python sem `exec`, o pai do limitador não é o runner e
+  todo arquivo fica vermelho com "saída 125" sem nenhuma linha de explicação.
+  Falha alto, nunca verde, e shims usuais usam exec: aceitável. Vale um print
+  no stderr contendo "Error" ou começando por "FAIL", que o resumo do
+  run-all.sh mostra (run-all.sh, registrar). Lido no código, não reproduzido.
+
+  Nota 2 (tests/_run_with_timeout.py:47-48): no macOS, killpg num grupo só de
+  zumbi dá PermissionError (conferido), e só ProcessLookupError é tratado. Se o
+  teste acaba no instante em que o runner some ou o teto estoura, sai um
+  traceback com rc 1 em vez de 125/124. Não deixa processo vivo; no caminho do
+  teto o comportamento já era esse.
+
+  Nota 3 (common/bin/cepa-run:2487): os limitadores agora estão fora do grupo
+  do build, então os testes morrem até 0,5s depois de o cepa-run dar o build
+  por morto. Lido no código; não vi efeito prático.
+
+  Testes novos: não os vi oscilar numa rodada; a limpeza é por pid registrado
+  (e pelo grupo do runner de rascunho criado pelo próprio teste). Não forcei
+  carga nem repeti a rodada.
+  Delta dcef9410 (só tests/test_run_all_parallel.py): OK, sem correção pedida e
+  sem escopo a mais. Os quatro testes provam o que dizem. Nenhum sinal real
+  escapa: no teste do kill_group o os.killpg é um gravador desde antes do
+  import até o finally; os demais só sinalizam processos que o próprio teste
+  criou (ou o grupo do runner de rascunho). A limpeza é por pid registrado.
+  A janela entre o Popen e o `try` no teste do SIGINT é de microssegundos,
+  contra a partida inteira de um python no filho antes de gravar o pidfile; se
+  um dia ocorrer, o teste fica vermelho (nunca verde falso) e o finally mata os
+  dois pids. O caso da família pytest rodou aqui (pytest 9.1.1); sem pytest ele
+  é pulado e o resumo verde do run-all.sh não mostra o aviso.
+checks: |
+  tests/run-all.sh run_all: 6 de 6 arquivos, verde (test_run_all_parallel 73s;
+  test_run_all_quick já com a mudança do commit 5ab2e6bc).
+  killpg em grupo zumbi no macOS: PermissionError.
+  Suíte completa não rodada.
+  Em dcef9410: tests/run-all.sh run_all_parallel, 1 de 1, verde (80s).
+  Em cópia temporária (removida depois): guarda pid <= 1 desligada, checagem
+  antes do Popen removida e kill_group do KeyboardInterrupt removido deixam o
+  teste correspondente vermelho; teste do SIGINT repetido 40 vezes sem carga,
+  sem falha. O teste do SIGKILL na família pytest não foi mutado.

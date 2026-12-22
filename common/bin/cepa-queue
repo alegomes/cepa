@@ -186,6 +186,11 @@ Subcommands:
       `pronto` in `status`, and `status`, `show`, `queue` and `start` print it
       (fb-20261110-1: C1-18 went back to `pending` "pronto" with its caveats
       buried in the prose of `evidence`).
+      On an item ALREADY `done`, `--status done --resolve-open-point N` records
+      only the point (`resolvida_em`, `como`): `evidence`, `head_commit` and the
+      rest stay, no tree, validation, pair review, build or quick check is
+      asked, and any other thing to record in the same call is refused
+      (fb-20261209-7).
       `--owner-decision "<closed question?>"` (repeatable) records an open point
       that is the OWNER's decision (`do_dono: true` in `pendencias`; `status` and
       `show` mark it "(decisão do dono)"). An item has one question slot
@@ -349,6 +354,7 @@ repo's `cepa` plan has several, with the evidence of each `done`). Before
 overwriting, the previous file is copied to `<arquivo>.bak` and the path comes
 out in the report.
 """
+import functools
 import json
 import os
 import re
@@ -369,7 +375,7 @@ import _clihelp  # noqa: E402
 try:
     import yaml
 except ImportError:
-    print(f"cepa-queue não achou a cópia do PyYAML em {_PLUGIN / '_vendor' / 'yaml'}",
+    print(f"cepa queue não achou a cópia do PyYAML em {_PLUGIN / '_vendor' / 'yaml'}",
           file=sys.stderr)
     sys.exit(2)
 
@@ -509,7 +515,7 @@ def reservation_of(it, root=None):
             "reservado sem dono registrado — a marcação é anterior ao registro "
             "de dono, ou foi escrita à mão. Não dá para dizer se é sessão viva "
             "ou run morto; devolver para `pending` é decisão sua "
-            "(`cepa-queue finish <fila> <id> --status pending --evidence ...`)")
+            "(`cepa queue finish <fila> <id> --status pending --evidence ...`)")
     who = c.get("session_id") or "?"
     where = c.get("cwd") or "?"
     since = c.get("started_at") or "?"
@@ -1505,7 +1511,7 @@ def items_from_triage(handoff):
     warnings, errors = [], []
     if not isinstance(handoff, dict):
         return [], [], ["o repasse da triagem tem que ser um objeto JSON com "
-                        "`cards:` — veja `cepa-queue from-triage --exemplo`"]
+                        "`cards:` — veja `cepa queue from-triage --exemplo`"]
     cards = handoff.get("cards")
     if not isinstance(cards, list) or not cards:
         return [], [], ["o repasse não traz nenhum card em `cards:` — uma "
@@ -2237,21 +2243,50 @@ def _branch_of_item(root, queue, ident, branch):
     """The branch name carries the item id. A side branch of `cepa-until` is
     matched by the run that made it, because ids repeat across queues: the
     queue `until-arvore-limpa`, just born, listed the CS-1 and CS-3 red
-    branches of two other queues as its own (fb-20261120-2)."""
+    branches of two other queues as its own (fb-20261120-2). A side branch with
+    the queue in its path is matched by that name and the exact id
+    (fb-20261209-8)."""
+    named = qp.named_side_branch(branch)
+    if named:
+        return named == (queue, ident)
     if qp.SIDE_BRANCH.match(branch):
         return bool(queue) and qp.side_branch_item(root, queue, branch) == ident
     return _id_in(ident, branch)
 
 
+def _held(root, sha):
+    """Whether git still keeps `sha` for some work: a ref of any kind, any
+    stash entry (refs/stash reaches only the newest) or the HEAD of a worktree,
+    detached included. A failed query counts as held, so a commit is never
+    called orphan on a guess."""
+    rc, out, _ = _git(root, "for-each-ref", "--contains", sha, "--count=1")
+    if rc != 0 or out.strip():
+        return True
+    rc_stash, stashes, _ = _git(root, "stash", "list", "--format=%H")
+    rc_trees, trees, _ = _git(root, "worktree", "list", "--porcelain")
+    if rc_stash != 0 or rc_trees != 0:
+        return True
+    # an unborn worktree reports an all-zero HEAD, which rev-list rejects
+    heads = stashes.split() + [
+        line[5:] for line in trees.splitlines()
+        if line.startswith("HEAD ") and line[5:].strip("0")]
+    # empty output: `sha` is reachable from one of `heads`
+    rc, out, _ = _git(root, "rev-list", "-n1", sha, "--not", *heads)
+    return rc != 0 or not out.strip()
+
+
 def code_location(root, it, ref, branches, queue=None):
-    """{"ref", "fora", "no_main"} for the commits and branches the item points
+    """{"ref", "fora", "no_main", "orfaos"} for the commits and branches the item points
     at, or None when it points at nothing that exists in this repo.
 
     Cited: a commit in `evidence`, `owner_summary` or `head_commit`; a branch
     named in that text, the reservation's branch, or a local branch whose name
     carries the item id as a whole token (the C1-18 branch the queue never
-    named); a `cepa-until` side branch only when its run is this `queue`'s.
-    A branch counts as outside main when it has commits main lacks."""
+    named); a `cepa-until` side branch only when its run is this `queue`'s,
+    or, with the queue in its path, when that queue is this one.
+    A branch counts as outside main when it has commits main lacks. A cited
+    commit outside main that nothing holds (`_held`: a dropped stash, say) goes
+    in `orfaos` and not in `fora`."""
     text = " ".join(str(it.get(k) or "") for k in ("evidence", "owner_summary"))
     ident = str(it.get("id") or "")
     claimed = (it.get("claimed_by") or {}).get("branch")
@@ -2260,7 +2295,7 @@ def code_location(root, it, ref, branches, queue=None):
              if b not in (ref, base, "main", "master")
              and (b == claimed or _branch_of_item(root, queue, ident, b)
                   or re.search(rf"(?<![\w/.-]){re.escape(b)}(?![\w/-])", text))]
-    fora, no_main, off_branches = [], [], []
+    fora, no_main, orfaos, off_branches = [], [], [], []
     for b in cited:
         n = _unmerged(root, ref, b)
         if n:
@@ -2281,10 +2316,10 @@ def code_location(root, it, ref, branches, queue=None):
             no_main.append(sha[:12])
         elif not any(_git(root, "merge-base", "--is-ancestor", full, b)[0] == 0
                      for b in off_branches):
-            fora.append(sha[:12])
-    if not fora and not no_main:
+            (fora if _held(root, full) else orfaos).append(sha[:12])
+    if not fora and not no_main and not orfaos:
         return None
-    return {"ref": ref, "fora": fora, "no_main": no_main}
+    return {"ref": ref, "fora": fora, "no_main": no_main, "orfaos": orfaos}
 
 
 def code_line(codigo):
@@ -2292,6 +2327,21 @@ def code_line(codigo):
     if not codigo or not codigo["fora"]:
         return None
     return f"código fora do {codigo['ref']}: " + ", ".join(codigo["fora"])
+
+
+def code_field(codigo):
+    """The lines of `show`'s "código" field. Orphans are told here only, so a
+    lost commit is not hidden completely."""
+    if not codigo:
+        return []
+    lines = []
+    if code_line(codigo):
+        lines.append(code_line(codigo))
+    elif codigo["no_main"]:
+        lines.append(f"no {codigo['ref']}: " + ", ".join(codigo["no_main"]))
+    if codigo["orfaos"]:
+        lines.append("órfão, sem branch: " + ", ".join(codigo["orfaos"]))
+    return lines
 
 
 def sem_epic(it):
@@ -2901,9 +2951,9 @@ def waiting_runs_of(root):
                            capture_output=True, text=True, timeout=120)
         data = json.loads(p.stdout) if p.returncode == 0 else None
     except (OSError, subprocess.SubprocessError, ValueError) as e:
-        return [], f"cepa-run pending falhou ({e})"
+        return [], f"cepa run pending falhou ({e})"
     if not isinstance(data, dict):
-        return [], ("cepa-run pending falhou (saiu com "
+        return [], ("cepa run pending falhou (saiu com "
                     f"{p.returncode}): {(p.stderr or '').strip()[:200]}")
     runs = []
     for m in data.get("mortos") or []:
@@ -2916,7 +2966,7 @@ def waiting_runs_of(root):
             how = (f"a worktree `{r.get('arvore_suja')}` tem mudança sem commit "
                    f"e o run já está em `{r.get('destino')}`: commite ou "
                    "descarte lá")
-            command = "cepa-run pending"
+            command = "cepa run pending"
         elif r.get("build_vermelho"):
             how = (f"entrou em `{r.get('destino')}` com build vermelho, sem "
                    "push: commite o conserto e rode de novo")
@@ -3157,9 +3207,7 @@ def item_detail(program, target, l, as_json, plan=None, root=None,
         ("por que nesta posição", why_parts(l["why"])),
         ("espera", [", ".join(map(str, l["blocked_by"]))] if l["blocked_by"] else []),
         ("ação humana", [l["human_pending"]] if l["human_pending"] else []),
-        ("código", ([code_line(l["codigo"])] if code_line(l.get("codigo"))
-                    else [f"no {l['codigo']['ref']}: " + ", ".join(l["codigo"]["no_main"])]
-                    if l.get("codigo") else [])),
+        ("código", code_field(l.get("codigo"))),
         ("sem Epic", [SEM_EPIC_WHY] if l.get("sem_epic") else []),
         ("pendências descobertas (abertas; feche com finish --resolve-open-point N)",
          [f"{n}. {point_shown(text, mine)}" for n, (text, mine) in enumerate(
@@ -3363,8 +3411,8 @@ def cmd_show(root, name, as_json, item_id=None):
     print(f"  fonte: {plan.get('source') or '(sem `source`)'}")
     print(f"  demonstrates: {demonstrates}" if demonstrates else
           "  sem `demonstrates:` — a fila não diz o que demonstra quando acaba")
-    print(f"  {len(items)} itens · a situação de cada um: cepa-queue status {name}"
-          f" · um deles em detalhe: cepa-queue show {name} <id>")
+    print(f"  {len(items)} itens · a situação de cada um: cepa queue status {name}"
+          f" · um deles em detalhe: cepa queue show {name} <id>")
     return 0
 
 
@@ -3382,7 +3430,7 @@ DEMAND_FLOOR = 4
 OUT_OF_PROMOTION = {
     "done": "já fechou — a fila guarda a evidência, não há trabalho a forkar",
     "dropped": "descartado da fila; o `why` fica no documento, o trabalho não",
-    "in_progress": ("reservado por outra sessão (`cepa-queue start`) — forkar "
+    "in_progress": ("reservado por outra sessão (`cepa queue start`) — forkar "
                     "uma onda por cima duplica o trabalho de quem está nele"),
     "blocked": ("saiu `blocked` de um run anterior, numa condição de fora que "
                 "ninguém mexeu desde então; forkar mede o mesmo travamento"),
@@ -4106,8 +4154,8 @@ def close_write(root, target, message, commit, inside_run=None, extras=(),
     if inside_run is None:
         inside_run = E.is_set("CEPA_RUN")
     if inside_run:
-        print(f"  fila gravada sem commit ({rel}): dentro de um run do "
-              "cepa-until o clone fica assim de propósito; o dono commita "
+        print(f"  fila gravada sem commit ({rel}): dentro de um "
+              "`cepa run` o clone fica assim de propósito; o dono commita "
               "a fila depois do run")
     else:
         print(f"  fila gravada sem commit ({rel}). Falta commitar: {command} "
@@ -4166,6 +4214,15 @@ def cmd_start(root, name, ident, cwd=".", commit=False):
         print(f"{ident} tem uma rota aberta que só você fecha "
               f"({it['human_pending']}) — o lote não passa por cima dela",
               file=sys.stderr)
+        return 5
+    # An id that got in through `write` or a hand edit. No command drops one
+    # item (`finish` has no `dropped`), so the way out is editing the file.
+    if has_path_parts(ident):
+        print(f"o id '{ident}' tem separador de caminho ('/' ou '\\') ou '..' e não "
+              "é reservado, porque os arquivos por id apontariam para fora dos "
+              "diretórios deles; crie o item com um id simples (`cepa queue add`) "
+              f"e troque o status deste para `dropped` em {target}. nada foi "
+              "gravado", file=sys.stderr)
         return 5
     it["status"] = "in_progress"
     # The resolved TREE ROOT on purpose: `finish` compares this `cwd` with the
@@ -4255,6 +4312,14 @@ SHIP_VERDICTS = ("READY-TO-SHIP", "READY-WITH-CAVEATS")
 VERDICT_RE = re.compile(r"^verdict:\s*[\"']?([A-Za-z_-]+)", re.MULTILINE)
 
 
+def has_path_parts(ident):
+    """True when the id carries a path separator or `..`: the per-item files
+    (docs/validation, docs/proof, docs/pair-review, .claude/acceptance) are
+    named by id, and such an id would point them outside their directories."""
+    s = str(ident)
+    return "/" in s or "\\" in s or ".." in s
+
+
 def missing_validation(repo, ident):
     """None when the item may close `done`; otherwise, the refusal sentence.
 
@@ -4284,7 +4349,7 @@ def missing_validation(repo, ident):
     # An id with a separator or `..` would point the verdict outside
     # docs/validation/ (a READY-TO-SHIP in docs/evil.yaml for id `../evil`),
     # in either the current or the legacy directory.
-    if ("/" in str(ident) or "\\" in str(ident) or ".." in str(ident)
+    if (has_path_parts(ident)
             or not p.resolve().is_relative_to(verdict_dir.resolve())
             or not legacy.resolve().is_relative_to(legacy_dir.resolve())):
         return (f"o id `{ident}` aponta o veredito do `validation-lead` para "
@@ -4351,7 +4416,7 @@ def missing_pair_review(repo, ident, base_commit):
     p = review_dir / f"{ident}.yaml"
     # An id with a separator or `..` would point the verdict outside
     # docs/pair-review/ (an OK in docs/evil.yaml for id `../evil`).
-    if ("/" in str(ident) or "\\" in str(ident) or ".." in str(ident)
+    if (has_path_parts(ident)
             or not p.resolve().is_relative_to(review_dir.resolve())):
         return (f"o id `{ident}` tem separador de caminho ou `..`, e o veredito "
                 f"do `pair-reviewer` só vale em {review_dir}/<id>.yaml dentro "
@@ -4646,8 +4711,11 @@ def finish_gate(root, target, it, ident, status, repo, supervisor):
         first = _first_line(it.get("evidence")) or "(sem evidência)"
         return (f"{ident} já está `{st}`: um segundo `finish` apagaria a "
                 f"evidência de quem fechou. Primeira linha dela: \"{first}\""
-                + (f". Para corrigir o que ficou falso sem apagá-la: cepa-queue "
-                   f"annotate <fila> {ident} --note \"...\"" if st != "blocked" else ""))
+                + (f". Para corrigir o que ficou falso sem apagá-la: cepa queue "
+                   f"annotate <fila> {ident} --note \"...\"" if st != "blocked" else "")
+                + (". Para fechar uma pendência aberta sem tocar na entrega: "
+                   "`--resolve-open-point N` junto de `--status done`"
+                   if st == status == "done" and open_points(it) else ""))
     claim = it.get("claimed_by")
     caller = current_owner(root, session_root(repo))
     if not supervisor and isinstance(claim, dict) and claim.get("session_id"):
@@ -5141,11 +5209,66 @@ def wait_for_gaps(ident, ids, it, plan, by_id):
     return None
 
 
+def resolve_on_done(root, name, ident, evidence, numbers, commit, extras):
+    """`finish --status done --resolve-open-point N` on an item ALREADY `done`:
+    records only the point (fb-20261209-7: the whole `finish` overwrote the
+    delivery's `evidence` and `head_commit`). No code is delivered, so none of
+    the delivery gates apply. `extras`: {flag: value} of everything else the call
+    could record. Returns the exit code, or None when the item is not a `done`
+    one of a readable queue: then `finish` goes on and says what it always said."""
+    target = queue_path(root, name)
+    if not target.is_file():
+        return None
+    plan, error = read_plan(target)
+    if error or mode_of(plan) != MODE:
+        return None
+    it = next((i for i in plan.get("items") or []
+               if isinstance(i, dict) and str(i.get("id")) == str(ident)), None)
+    if it is None or status_of(it) != "done":
+        return None
+    points, closed, why_not = None, [], None
+    given = [flag for flag, value in extras.items() if value is not None]
+    if given:
+        why_not = (f"{ident} já está `done` e esta chamada só fecha a pendência; "
+                   f"tire {', '.join(given)}")
+    elif not str(evidence or "").strip():
+        why_not = "`--evidence` vazio: a pendência só fecha com a evidência de como foi resolvida"
+    else:
+        points, _, closed, why_not = resolve_points(
+            it, None, numbers, evidence, datetime.now().strftime("%Y-%m-%d"))
+    if why_not:
+        print(f"`done` recusado para {ident}: {why_not}; nada foi gravado.",
+              file=sys.stderr)
+        return 2
+    it["pendencias"] = points
+    write_body(target, plan, plan.get("items") or [])
+    for t in closed:
+        print(f"  pendência resolvida: {t}")
+    print(f"{ident} segue `done` em {target}: evidência e commit da entrega "
+          f"mantidos; {len(open_points(it))} pendência(s) aberta(s)")
+    close_write(root, target, f"queue {name}: {ident} pendência resolvida", commit)
+    return 0
+
+
 def cmd_finish(root, name, ident, status, evidence, human_pending, repo=".",
                question=None, commit=False, owner=None, supervisor=False,
                decisions=None, decision_commit=None, route_kind=None, items=None,
                points=None, resolve_points_n=None, wait_for=None,
                owner_decisions=None):
+    if status == "done" and resolve_points_n:
+        extras = {"--open-point": points, "--owner-decision": owner_decisions,
+                  "--decision": decisions, "--decision-commit": decision_commit,
+                  "--human-pending": human_pending, "--route-kind": route_kind,
+                  "--question": question, "--wait-for": wait_for}
+        extras.update({flag: (owner or {}).get(key)
+                       for key, flag, _ in _ownertext.FIELDS})
+        for key, flag, flag_owner, _ in _ownertext.ITEM_KEYS:
+            text, needs_owner = (items or {}).get(key) or (None, False)
+            extras[flag], extras[flag_owner] = text, needs_owner or None
+        rc = resolve_on_done(root, name, ident, evidence, resolve_points_n,
+                             commit, extras)
+        if rc is not None:
+            return rc
     why_not = owner_decision_refusal(status, owner_decisions, wait_for)
     if why_not:
         print(f"`{status}` recusado para {ident}: {why_not}; nada foi gravado.",
@@ -5658,8 +5781,46 @@ def answer_promises(it, answer):
     return " ".join(parts) or None
 
 
+# docs/validation, docs/proof, docs/pair-review and .claude/acceptance files are
+# named by item id only, so two queues with the same id overwrite each other.
+# `add` and the ids `answer` creates avoid that; `write` does NOT refuse, because
+# `--from-spec` repeats `CS-1`, `CS-2`, ... across queues by construction.
+def ids_in_other_queues(root, target):
+    """{id: (queue name, archived)} of every live and archived queue but the file
+    `target`; a live queue wins. An unreadable one is named on stderr, not fatal."""
+    arch_dir = Path(root) / qp.NEW_DIR / ARCHIVE_DIR
+    files = [(n, f, False) for n, f in qp.queue_files(root)]
+    files += [(f.parent.name, f, True)
+              for f in sorted(arch_dir.glob(f"*/{qp.NEW_FILE}"))]
+    found = {}
+    for name, qfile, archived in files:
+        if Path(qfile) == Path(target):
+            continue
+        try:
+            plan, error = read_plan(qfile)
+        except ValueError as e:  # e.g. an impossible date in the YAML
+            plan, error = None, str(e)
+        if not error and isinstance(plan, dict):
+            if mode_of(plan) != MODE:
+                continue
+            items = plan.get("items") or []
+            if isinstance(items, list):
+                for it in items:
+                    if isinstance(it, dict):
+                        found.setdefault(str(it.get("id")), (name, archived))
+                continue
+        print(f"aviso: não consegui conferir os ids de {qfile} (ilegível ou fora "
+              "do formato de fila)", file=sys.stderr)
+    return found
+
+
+def queue_label(where):
+    name, archived = where
+    return f"'{name}'" + (" (arquivada)" if archived else "")
+
+
 def wait_for_target(name, ident, it, st, by_id, wait_for, wait_title, keep, drop,
-                    route_question):
+                    route_question, elsewhere):
     """`answer --wait-for`: (waited id, new item or None, refusal or None).
 
     The owner's "not yet" used to be a dead end: `--keep` left the item `blocked`,
@@ -5672,11 +5833,7 @@ def wait_for_target(name, ident, it, st, by_id, wait_for, wait_title, keep, drop
     title alone the new item is called `<id>-antes`."""
     wid = " ".join(str(wait_for or "").split())
     title = " ".join(str(wait_title or "").split())
-    if not wid and title:
-        wid, n = f"{ident}-antes", 2
-        while wid in by_id:
-            wid, n = f"{ident}-antes-{n}", n + 1
-    if not wid:
+    if not wid and not title:
         return None, None, ("`--wait-for` sem id e sem `--wait-for-title`: diga o "
                             "item da fila que este espera, ou o título do item novo")
     if keep or drop:
@@ -5701,6 +5858,15 @@ def wait_for_target(name, ident, it, st, by_id, wait_for, wait_title, keep, drop
     if not title:
         return None, None, (f"a fila {name} não tem item '{wid}'; para criá-lo, "
                             "junte `--wait-for-title \"<o que precisa ser feito>\"`")
+    if not wid:
+        wid, n = f"{ident}-antes", 2
+        while wid in by_id or wid in elsewhere():
+            wid, n = f"{ident}-antes-{n}", n + 1
+    elif wid in elsewhere():
+        return None, None, (f"'{wid}' já é id de item na fila "
+                            f"{queue_label(elsewhere()[wid])}: os arquivos por id "
+                            "de um sobrescreveriam os do outro; crie o item com "
+                            "outro id")
     today = datetime.now().strftime("%Y-%m-%d")
     reason = " ".join(str((it.get("owner_summary") or {}).get("impede")
                           or route_question or "").split())
@@ -5740,27 +5906,28 @@ def answer_without_work(it, st, route, answer, keep, drop):
     return str(decl or "").strip().lower() != _ownertext.NONE_VALUE
 
 
-def no_work_add_command(name, ident, route, by_id, answer=None):
+def no_work_add_command(name, ident, route, by_id, elsewhere, answer=None):
     """The `cepa-queue add` line the warning prints, ready to copy: the next free
     `<id>-sim`, the route text as title (the owner edits it if the work is other)
     and a `why` naming the answered item. A route often opens with "decidir se
     ...", and `add` refuses a title like that without the owner's answer, so the
     line then carries `--answer` with the answer just given (the decision WAS taken)."""
     title = " ".join(str(route or "").split()) or f"trabalho pedido pela resposta a {ident}"
-    argv = [name, answer_item_id(str(ident), by_id), "--title", title,
+    argv = [name, answer_item_id(str(ident), by_id, elsewhere=elsewhere()),
+            "--title", title,
             "--why", f"pedido pela resposta do dono a {ident}"]
     given = " ".join(str(answer or "").split())
     if given and title_asks_owner_decision(title):
         argv += ["--answer", given]
-    return "cepa-queue add " + " ".join(shlex.quote(x) for x in argv)
+    return "cepa queue add " + " ".join(shlex.quote(x) for x in argv)
 
 
-def answer_item_id(ident, by_id, kind="sim"):
+def answer_item_id(ident, by_id, kind="sim", elsewhere=()):
     """`<origin>-sim` (or `-nao`), then `<origin>-sim-2`, ...: never an id the
-    queue has."""
+    queue has, nor one in `elsewhere` (`ids_in_other_queues`)."""
     base = f"{ident}-{kind}"
     new, n = base, 2
-    while new in by_id:
+    while new in by_id or new in elsewhere:
         new, n = f"{base}-{n}", n + 1
     return new
 
@@ -5863,7 +6030,7 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         if unattended:
             print(f"`--from-chat` não vale num run desatendido ({unattended[0]} "
                   "no ambiente): ninguém está no chat para ter respondido. "
-                  "Deixe a pergunta no item; o dono responde em `cepa-run "
+                  "Deixe a pergunta no item; o dono responde em `cepa run "
                   "decide`.", file=sys.stderr)
             return 2
         chat_origin, why_not = owner_said_in_chat(repo, from_chat)
@@ -5918,11 +6085,13 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
             print(line, file=sys.stderr)
         return 2
     route_question = it.get("owner_question") or route
+    # Read only if an item is going to be created or its `add` line printed.
+    elsewhere = functools.cache(lambda: ids_in_other_queues(root, target))
     waited = new_waited = None
     if wait_for is not None or wait_title is not None:
         waited, new_waited, refusal = wait_for_target(
             name, ident, it, st, by_id, wait_for, wait_title, keep, drop,
-            route_question)
+            route_question, elsewhere)
         if refusal:
             print(f"{refusal}; nada foi gravado.", file=sys.stderr)
             return 2
@@ -5936,7 +6105,7 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
                 print(f"  a rota pergunta: {route_question}", file=sys.stderr)
             if reason == CLARIFICATION_REASON:
                 # CS-11: the way out of "I did not understand" is the `?` key.
-                print(f"  se a pergunta está mal escrita, abra `cepa-run "
+                print(f"  se a pergunta está mal escrita, abra `cepa run "
                       f"decide {name}` e aperte `?`: ela é registrada como "
                       "mal escrita, nenhuma resposta é gravada no item e a "
                       "pergunta é reescrita na hora. Se o texto é mesmo a sua "
@@ -6045,7 +6214,8 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
             parts.append(f"O item {already}, que este \"não\" criaria, já foi "
                          "criado por um \"não\" anterior.")
     if decl is not None:
-        new_id = answer_item_id(str(ident), by_id, "nao" if is_no else "sim")
+        new_id = answer_item_id(str(ident), by_id, "nao" if is_no else "sim",
+                                elsewhere())
         title = " ".join(str(decl["titulo"]).split())
         created = normalize({
             "id": new_id, "title": title,
@@ -6059,7 +6229,8 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         parts.append(f"A resposta criou o item {new_id} no fim da fila: {title}"
                      + (", esperando o dono." if decl.get("precisa_do_dono") else "."))
     # Decided before `owner_summary` is dropped below: the declaration lives there.
-    no_work_cmd = (no_work_add_command(name, ident, route, by_id, answer)
+    no_work_cmd = (no_work_add_command(name, ident, route, by_id, elsewhere,
+                                       answer)
                    if answer_without_work(it, st, route, answer, keep, drop)
                    else None)
     if no_work_cmd:
@@ -6248,6 +6419,15 @@ NOT_PRIORITIZED_PHRASE = "ainda não priorizado: entrou no fim da fila"
 
 
 def cmd_add(root, name, ident, a):
+    # Before plan_restore: a refused add must not bring an archived queue back.
+    # One line, because `cepa-feedback` shows only the last stderr line.
+    if has_path_parts(ident):
+        print(f"o id '{ident}' tem separador de caminho ('/' ou '\\') ou '..', e "
+              "os arquivos por id (docs/validation, docs/proof, docs/pair-review, "
+              ".claude/acceptance) apontariam para fora dos diretórios deles; use "
+              "um id simples, por exemplo 'item-1'. nada foi gravado",
+              file=sys.stderr)
+        return 2
     rs, error = plan_restore(root, name)
     if error:
         print(error, file=sys.stderr)
@@ -6265,6 +6445,15 @@ def cmd_add(root, name, ident, a):
         print(f"{name} já tem o item '{ident}' (status: {status_of(it)}) — "
               "nada foi gravado", file=sys.stderr)
         return 4
+    where = ids_in_other_queues(root, target).get(str(ident))
+    if where:
+        # exit 2, not 4: `cepa-feedback` reads 4 as "already in this queue" and
+        # for any other code shows the last stderr line, so it is one line.
+        print(f"'{ident}' já é id de item na fila {queue_label(where)}: os arquivos "
+              "por id (docs/validation, docs/proof, .claude/acceptance) de um "
+              "sobrescreveriam os do outro; use outro id, por exemplo "
+              f"'{name}-{ident}'. nada foi gravado", file=sys.stderr)
+        return 2
 
     items = list(plan.get("items") or [])
 
@@ -7868,7 +8057,7 @@ def migrate_one(root, name, dry_run):
                                     "— nada foi movido; migre depois que ela acabar")
     live_run = _live_run(old_dir)
     if live_run:
-        return "recusada", (f"{name}: um cepa-until desta fila está rodando "
+        return "recusada", (f"{name}: um cepa run desta fila está rodando "
                             f"({live_run}) — nada foi movido; migre depois que o "
                             "run acabar")
     old_rel = _queue_rel(root, old_dir)
@@ -7913,7 +8102,7 @@ def migrate_one(root, name, dry_run):
     msg = f"{name}: movida para {new_rel}/{qp.NEW_FILE}"
     if tracked:
         _git(root, "add", "-A", "--", old_rel, new_rel)
-        message = f"queue {name}: .claude/programs → .claude/queues (cepa-queue migrate)"
+        message = f"queue {name}: .claude/programs → .claude/queues (cepa queue migrate)"
         rc, _, err = _git(root, "commit", "-q", "-m", message, "--",
                           old_rel, new_rel)
         if rc == 0:
@@ -9587,8 +9776,8 @@ def main(argv=None):
         exit_codes=[(0, "reserved (or an orphaned reservation reclaimed)"),
                     (2, f"invalid usage, {not_git}, {no_queue}, unknown item id"),
                     (3, waves),
-                    (5, "refused: reserved by a live session, not `pending`, or an "
-                        "open `human_pending`")])
+                    (5, "refused: reserved by a live session, not `pending`, an "
+                        "open `human_pending`, or an id with `/`, `\\` or `..`")])
     st.add_argument("name", metavar="name", help="queue name")
     st.add_argument("id", help="item id in the queue")
     st.add_argument("--commit", action="store_true", help=commit_help)
@@ -9631,7 +9820,9 @@ def main(argv=None):
             "Any status is refused when the item is already done/blocked/dropped\n"
             "(a second finish would erase the first one's evidence), or when the item\n"
             "is reserved (`claimed_by`) by another session. Each refusal is kept on\n"
-            "the item in `finish_recusado` (last 5)."),
+            "the item in `finish_recusado` (last 5).\n"
+            "Exception: `--status done --resolve-open-point N` on an item already\n"
+            "done records only the point; delivery evidence and commit are kept."),
         examples=[('cepa queue finish wego WEGO-123 --status done --evidence "commit abc, build green"',
                    "close the item"),
                   ('cepa queue finish wego WEGO-124 --status blocked --evidence "staging 502" '
@@ -9684,7 +9875,7 @@ def main(argv=None):
                          "words, no branch, class or file name, "
                          "with your recommendation (\"Close the card as 'measure "
                          "after go-live' and return it to the queue? I recommend yes: "
-                         "...\"). `cepa-run decide` shows it in a fixed "
+                         "...\"). `cepa run decide` shows it in a fixed "
                          "menu: yes = the item returns to the queue with this "
                          "answer, no = it stays as is. Use with `blocked` "
                          "and with `--human-pending`")
@@ -9718,7 +9909,7 @@ def main(argv=None):
                          "in plain words (\"the batch skips inactive "
                          "credentials\"). Recorded in the item's `decisions` with "
                          "its commit and listed in the run summary; it opens no "
-                         "route and `cepa-run decide` never asks about it. "
+                         "route and `cepa run decide` never asks about it. "
                          "Repeatable. NOT for a proof waiver, moving a card to "
                          "Done or a task outside the repo: those stay "
                          "--human-pending")
@@ -9760,7 +9951,10 @@ def main(argv=None):
                          "ones, as `cepa queue show` numbers them), with "
                          "--evidence as how it was resolved. Repeatable; a "
                          "number that does not exist is refused and nothing is "
-                         "written")
+                         "written. With `--status done` on an item already "
+                         "`done`, records only the point and keeps the delivery's "
+                         "evidence and commit; anything else to record in the "
+                         "same call is refused")
     fi.add_argument("--wait-for", dest="wait_for", metavar="ID[,ID]", action="append",
                     help="(repeatable, or comma-separated) this item waits for another item of THIS queue: it ends "
                          "`pending` with each ID appended to `blocked_by`, the "
@@ -9855,7 +10049,7 @@ def main(argv=None):
             "the same queue, `pending`, and prints its id; declared needs-owner,\n"
             "it is born with an open owner-task route. An old route that declares\n"
             "no item for the answer creates nothing and prints \"esta resposta não\n"
-            "cria trabalho\" with a `cepa-queue add` line ready to copy.\n"
+            "cria trabalho\" with a `cepa queue add` line ready to copy.\n"
             "Before the owner section leaves the item, the evidence keeps the\n"
             "question, what the yes and the no promised and which one was chosen.\n"
             "--keep is a dead end by itself: the item stays as it was, no run\n"
@@ -10005,7 +10199,9 @@ def main(argv=None):
                   ('cepa queue add wego WEGO-131 --title "Audit log" --blocked-by WEGO-130 --no-commit',
                    "blocked by another item, no commit")],
         exit_codes=[(0, "added"),
-                    (2, f"invalid usage, {not_git}, {no_queue}, --before or "
+                    (2, f"invalid usage, {not_git}, {no_queue}, an id with `/`, "
+                        "`\\` or `..`, an id another "
+                        "queue (live or archived) already has, --before or "
                         "--blocked-by naming an id not in the queue, --before without "
                         "--why, the result does not validate"),
                     (3, waves),
@@ -10286,7 +10482,7 @@ def main(argv=None):
         return cmd_epics(root, a.as_json, a.brief)
     if a.cmd in ("batch", "queue"):
         if a.cmd == "queue":
-            print("cepa-queue: queue is now batch (run: cepa queue batch ...)",
+            print("cepa queue: queue is now batch (run: cepa queue batch ...)",
                   file=sys.stderr)
         return cmd_queue(root, a.name, a.max_items, a.as_json, a.block)
     if a.cmd == "promote":

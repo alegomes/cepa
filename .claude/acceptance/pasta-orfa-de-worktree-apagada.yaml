@@ -1,0 +1,69 @@
+schema_version: 1
+card: pasta-orfa-de-worktree-apagada
+status: complete
+audited_at: 2026-12-22T00:13:33-03:00
+base: abb48fa6
+head: 8befbfcb
+audit: 3
+source: "cinco criterios dados pelo dono na largada da run; BACKLOG.md, 'A limpeza automatica apaga o worktree de uma conversa que ainda vai ser retomada', episodio fb-20261124-8. Fora do item: a causa em session-log.py e pastas de repos fora do indice do HOME"
+criteria:
+  - id: AC1
+    text: "quando uma sessao abre no repo (hook SessionStart), a pasta que sobrou de um worktree removido e so tem .claude/session-log.md e apagada automaticamente"
+    altitude: event
+    surface: "hook SessionStart (common/hooks/session-registry.py, registrado em common/.claude-plugin/plugin.json), processo real"
+    demonstrated_by:
+      test: "tests/test_orphan_worktree_dirs.py::end_to_end ('the leftover folder is gone')"
+      layer: "session-log.py recria a pasta e session-registry.py SessionStart como subprocessos, repos git temporarios, HOME temporario"
+      evidence: verified
+      run: "HOME=<temporario> tests/run-all.sh --quick orphan_worktree_dirs (em 8befbfcb) -> exit 0, 'arquivos rodados: 25 de 25', 'tudo verde'; saida do arquivo do item capturada via PYTHON=<wrapper com tee>: 126 ok, 0 FAIL, nenhum caso pulado, 'all ok'"
+    status: complete
+  - id: AC2
+    text: "antes de apagar, o diario e copiado para o repositorio principal; nenhum diario se perde nem e sobrescrito"
+    altitude: persistence
+    surface: "arquivos em <repo principal>/.claude/rescued/<nome>/"
+    demonstrated_by:
+      test: "tests/test_orphan_worktree_dirs.py::end_to_end ('copied byte for byte'), removal_and_copies (copias diferentes, identicas e symlink no destino), keep_failures (destino impossivel, destino dentro da propria pasta, copia divergente, tres casos sem permissao de escrita), slugs ('.' e '..' viram 'unknown'), remove_edges (nomes '---' e acentuado vao para rescued/unknown/; diretorio no destino gera o proximo numero)"
+      layer: "hook real para a copia; clean_orphan_worktree_dirs direta para colisoes e falhas"
+      evidence: verified
+      run: "mesma execucao: exit 0, 'tudo verde'; 'different copies are not overwritten; the new one gets the next number' ok, 'copy destination cannot be created: folder kept' ok"
+    status: complete
+  - id: AC3
+    text: "se houver qualquer coisa alem do diario na pasta, ela e mantida"
+    altitude: persistence
+    surface: "conteudo da pasta no disco, decisao de clean_orphan_worktree_dirs"
+    demonstrated_by:
+      test: "tests/test_orphan_worktree_dirs.py::keep_shape; keep_linked_root (raiz do repo passada por symlink); keep_failures (arquivo surgindo durante a copia e logo antes do rmdir; pasta, .claude ou pai sem escrita)"
+      layer: "clean_orphan_worktree_dirs direta (unico caminho de remocao que o hook chama)"
+      evidence: verified
+      run: "mesma execucao: exit 0; 'extra file at top level', 'extra file in .claude', 'symlinked diary/.claude/folder: folder kept' todos ok"
+    status: complete
+  - id: AC4
+    text: "se uma sessao viva usa a pasta, ela e mantida"
+    altitude: persistence
+    surface: "registro de sessoes do repo e data do diario, decisao de clean_orphan_worktree_dirs"
+    demonstrated_by:
+      test: "tests/test_orphan_worktree_dirs.py::keep_liveness (inclui entrada por symlink); keep_case (sessao viva registrada com outra caixa de letra, na pasta e em subpasta); remove_edges (sessao morta nao segura a pasta)"
+      layer: "clean_orphan_worktree_dirs direta, com entradas gravadas por _wtlib.write_entry"
+      evidence: verified
+      run: "mesma execucao: exit 0; 'live registry entry in the folder / in a subdirectory / with worktree_path', 'unreadable recent registry file', 'recent diary: folder kept', 'live registry entry on the folder / on a subdirectory, swapped case' todos ok"
+    status: complete
+  - id: AC5
+    text: "a sessao que abre e informada do que foi removido e de onde estao os diarios, e os diarios salvos nao geram aviso falso recorrente"
+    altitude: event
+    surface: "additionalContext emitido pelo hook SessionStart"
+    demonstrated_by:
+      test: "tests/test_orphan_worktree_dirs.py::end_to_end (aviso nomeia a pasta e .claude/rescued/; sem o aviso de artefatos resgatados); rescued_counting"
+      layer: "hook real como subprocesso; rescued_dirs direta para a contagem"
+      evidence: verified
+      run: "mesma execucao: exit 0; 'the notice names the folder and where the diary went' ok, 'a saved diary does not trigger the rescued-artifacts notice' ok, 'only diaries: not listed' ok"
+    status: complete
+observations:
+  - "Escolha de desenho (nota, nao lacuna): pasta que nao esta no indice do HOME e mantida; sobra real sem entrada no indice nao e apagada."
+  - "Escolha de desenho (nota, nao lacuna): o prazo de 24h protege o AC4."
+  - "8befbfcb: a comparacao de pastas passou a usar identidade no disco (samefile), nao so texto; os casos de caixa de letra rodaram de fato nesta maquina (sistema de arquivos sem distincao de caixa) e sao pulados onde ha distincao. O evento de telemetria da remocao agora tem teste."
+  - "c5decc74: pasta, .claude ou pai sem permissao de escrita e mantida antes de qualquer copia; rescue_slug nunca devolve '.' ou '..'."
+  - "AC1 tem uma condicao que o texto do criterio nao traz: a pasta so e apagada quando o diario esta parado ha mais de 24h (STALE_HOURS). Uma sobra recente fica ate a primeira abertura de sessao depois desse prazo. Serve ao AC4 (conversa retomada sem entrada no registro) e esta escrita no BACKLOG.md e em docs/internals/hooks.md."
+  - "AC4 usa a definicao de sessao viva de entry_is_live: sessao sem sinal ha mais de 24h conta como morta mesmo com o processo aberto."
+  - "Os casos de manter (AC3, AC4) chamam a funcao direta; nao ha caso de manter que passe pelo hook."
+  - "O aviso diz '.claude/rescued/<name>/'; o diretorio real e rescue_slug(nome), diferente so se o nome da pasta tiver caractere fora de A-Za-z0-9._-."
+  - "Nada foi executado contra o HOME real; as sobras reais nao foram conferidas. A suite completa nao foi rodada (fica com o supervisor). Vermelho na base nao foi conferido."

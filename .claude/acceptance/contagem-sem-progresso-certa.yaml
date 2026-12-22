@@ -1,0 +1,42 @@
+schema_version: 1
+card: contagem-sem-progresso-certa
+status: complete
+audited_at: 2026-12-21T22:11:19-03:00
+base: 0b140410
+head: 913b221a
+audit: 1
+source: ".claude/queues/cepa/queue.yaml, item contagem-sem-progresso-certa (why: 'Pronto quando' + apagar closing_block e next_rows); criterios AC1 a AC3 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "um cepa run com um item sem progresso seguido de um item com build completo termina contando 1: na linha de contagem da tela final ('1 no progress') e em sem_progresso do evento run_end no .jsonl"
+    altitude: cli
+    surface: "common/bin/cepa-run, processo real: linha de contagem na saida e evento run_end no .jsonl"
+    demonstrated_by:
+      test: "tests/test_cepa_run_closing_screen.py::test_a_green_build_after_an_item_with_no_progress_keeps_it_counted; ::test_failed_test_files_of_a_red_build_are_not_items_with_no_progress (caso irmao: build vermelho conta 0)"
+      layer: "CLI real como subprocesso, repo git temporario, so o claude e falso"
+      evidence: verified
+      run: "tests/run-all.sh --quick closing_screen end_readable decide_run_answered_no done_hold final_report -> arquivos rodados: 29 de 29, tudo verde; inclui 'ok tests/test_cepa_run_closing_screen.py (43s)'"
+    status: complete
+  - id: AC2
+    text: "ha um teste para isso que fica vermelho sem a correcao"
+    altitude: cli
+    surface: "os dois testes de AC1 contra o common/bin/cepa-run de 0b140410"
+    demonstrated_by:
+      test: "tests/test_cepa_run_closing_screen.py (os dois testes de AC1)"
+      layer: "copia descartavel (git archive 913b221a em mktemp) com common/bin/cepa-run de 0b140410; sem worktree, sem mudanca na arvore"
+      evidence: verified
+      run: "<copia>/tests/run-all.sh --quick closing_screen -> arquivos rodados: 25 de 25; 'FALHA tests/test_cepa_run_closing_screen.py (saida 1)'; FAIL 'run_end counts the item with no progress', FAIL 'the screen says 1 no progress [0]', FAIL 'run_end counts no item with no progress' (sem_progresso 2), FAIL 'the screen says 0 no progress [2]'"
+    status: complete
+  - id: AC3
+    text: "closing_block sai de common/bin/cepa-run junto com os testes que so a exercitam; next_rows tambem"
+    altitude: cli
+    surface: "common/bin/cepa-run e tests/"
+    demonstrated_by:
+      test: "grep -rnE 'closing_block|next_rows|owner_item_rows|owner_count_text' common tests bin -> nenhuma ocorrencia; suites alteradas verdes (run de AC1)"
+      layer: "busca estatica mais suite dos arquivos alterados"
+      evidence: verified
+      run: "mesmo run de AC1: 29 de 29, tudo verde"
+    status: complete
+observations:
+  - "Nao bloqueia: docs/spec/run-termina-em-done-no-herdr.md:75 ainda diz que closing_block 'has no caller' (nota datada de leitura anterior); docs/spec/fechamento-do-run-por-sessao.md:5 a cita como fonte lida. A funcao nao existe mais."
+  - "A suite completa nao foi rodada (fica com o supervisor)."

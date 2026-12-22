@@ -134,7 +134,7 @@ def test_declared_red_test():
               "rota-0" in rota and "tarefa sua" in rota, rota)
         check("red: rota is not told as a leftover point", "ponto" not in rota, rota)
         check("red: run names the run and repeats the command",
-              RUN in run and f"cepa-run land run/{RUN}" in run, run)
+              RUN in run and f"cepa run land run/{RUN}" in run, run)
         check("red: run has no age or dirty-folder reason (commit is 8 days old)",
               "último commit" not in run and "não commitadas" not in run, run)
         check("red: vazia says it has no item", "nenhum item" in vazia, vazia)

@@ -78,7 +78,7 @@ def owner_speech(prompt):
 LINE = (
     "[feedback] Este turno tem forma de queixa sobre o harness. Antes de seguir "
     "com o trabalho pedido, registre-a pelo skill `feedback-capture` "
-    "(`cepa-feedback add`), com o texto do dono verbatim e o alvo (comando, hook "
+    "(`cepa feedback add`), com o texto do dono verbatim e o alvo (comando, hook "
     "ou agente). Registre e siga — não pergunte se deve registrar, e não "
     "interrompa a tarefa do turno para discutir a queixa."
 )

@@ -122,7 +122,7 @@ def test_reader_without_item_declaration_records_nothing_and_warns():
         check("CS-1 reader: queue file unchanged, byte for byte",
               qfile.read_bytes() == before, _items(qfile))
         check("CS-1 reader: the warning names the item and the command",
-              "cepa-queue reword-route fila b1" in plain
+              "cepa queue reword-route fila b1" in plain
               and "--if-no-item" in plain and "nenhum" in plain, plain[-2000:])
         check("CS-1 reader: no silent `nenhum` was recorded",
               "item_se_nao" not in str((_items(qfile)["b1"].get("owner_summary") or {})),

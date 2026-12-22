@@ -145,7 +145,7 @@ def git(args, cwd):
 
 
 def refuse(msg, code=2):
-    print(f"cepa-intent: {msg}", file=sys.stderr)
+    print(f"cepa intent: {msg}", file=sys.stderr)
     sys.exit(code)
 
 
@@ -308,7 +308,7 @@ def _show_state(root, current):
         line = run_liveness_line(root)
         if line:
             print(line)
-        print("Rodada do cepa-until: a intenção é o item do plan.yaml; "
+        print("Rodada do cepa run: a intenção é o item do plan.yaml; "
               "rode /common:next.")
         return
     if not (current and current.get("purpose") and isinstance(plan, list) and plan):
@@ -637,7 +637,7 @@ def main():
 
     if a.plan and any(i.strip() in ACTION_NAMES for i in a.plan):
         refuse("um item do plano é exatamente um subcomando: o subcomando "
-               "vai ANTES de --plan (`cepa-intent write --plan a b ...`).")
+               "vai ANTES de --plan (`cepa intent write --plan a b ...`).")
     root = git(["rev-parse", "--show-toplevel"], os.getcwd())
     if not root:
         refuse("não estou num repositório git; a intenção vive em <repo>/.claude/.")
@@ -647,11 +647,11 @@ def main():
         if a.step is not None:
             refuse("diga o passo uma vez só: `step N` ou `--step N`.")
         if a.text is None:
-            refuse("step exige o número do passo: `cepa-intent step N`.")
+            refuse("step exige o número do passo: `cepa intent step N`.")
         try:
             a.step = int(a.text)
         except ValueError:
-            refuse(f"passo {a.text!r} não é um número; use `cepa-intent step N`.")
+            refuse(f"passo {a.text!r} não é um número; use `cepa intent step N`.")
         a.text = None
     if a.action == "edit":
         if a.step is not None:
@@ -685,7 +685,7 @@ def main():
         text = " ".join((a.text or "").split())
         if not text:
             refuse("remind exige o texto do lembrete: "
-                   "`cepa-intent remind \"<texto>\" --context \"<frase>\"`.")
+                   "`cepa intent remind \"<texto>\" --context \"<frase>\"`.")
         context = " ".join((a.context or "").split())
         if not context:
             refuse("sem a frase de contexto o dono não reconhece a decisão depois; "
@@ -758,7 +758,7 @@ def main():
 
     if not exists:
         refuse("não há intenção gravada nesta worktree; comece com "
-               "`cepa-intent write --purpose ... --by-when ... --plan ...`.", 3)
+               "`cepa intent write --purpose ... --by-when ... --plan ...`.", 3)
     if a.step is not None and (a.purpose or a.plan):
         refuse("--step não combina com --purpose/--plan; rode em dois comandos.")
 

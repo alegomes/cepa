@@ -1,0 +1,45 @@
+schema_version: 1
+card: resolve-pendencia-preserva-evidencia
+status: complete
+audited_at: 2026-12-21T18:42:00-03:00
+base: a02b799d
+head: d6fab4e9
+audit: 3
+source: "BACKLOG.md, secao 'cepa queue finish --resolve-open-point reescreve a evidencia de um item done' (fb-20261209-7); criterios AC1 a AC3 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "finish --status done --resolve-open-point N num item ja done fecha a pendencia com como ela foi fechada e deixa evidence e head_commit iguais"
+    altitude: cli
+    surface: "common/bin/cepa-queue finish <fila> <id> --status done --evidence TEXT --resolve-open-point N, como processo"
+    demonstrated_by:
+      test: "tests/test_cepa_queue_resolve_point_on_done.py::test_resolve_records_only_the_point (com e sem --supervisor); ::test_resolve_finds_an_integer_id (id inteiro na fila: a pendencia fecha e o resto do item fica igual)"
+      layer: "CLI real como processo, repo git temporario com arquivo de fila, sem mock; HEAD avancado, arvore suja e travas de entrega armadas"
+      evidence: verified
+      run: "tests/run-all.sh resolve_point_on_done -> 'ok    tests/test_cepa_queue_resolve_point_on_done.py  (8s)', 'arquivos rodados: 1 de 1', 'tudo verde', rc=0. O runner nao imprime contagem de casos; N>0 vem do arquivo: main() chama 10 funcoes de teste e sai com 1 em qualquer FAIL."
+    verdict: complete
+    note: "O teste compara o item inteiro sem pendencias (inclui evidence e head_commit) e confere resolvida_em e como."
+    gap: null
+  - id: AC2
+    text: "Grava so a pendencia: toda outra chave e item fica intacto, tambem com --supervisor; chamada que traz outra coisa para gravar, evidencia vazia ou numero inexistente e recusada sem gravar nada"
+    altitude: cli
+    surface: "mesmo comando como processo; codigo de saida 2, stderr e conteudo do arquivo de fila"
+    demonstrated_by:
+      test: "::test_resolve_records_only_the_point (chaves do item e outro item) e ::test_refusals_write_nothing (evidencia vazia e numero 3 com e sem --supervisor, numero 0, cada flag extra, duas flags juntas); ::test_commit_flag_commits_the_queue; ::test_resolve_picks_the_item_by_id (segundo item done, o primeiro fica igual); ::test_unknown_id_and_unreadable_queue_are_refused (id inexistente, fila com YAML invalido ou nao UTF-8: exit 2, nada gravado); ::test_other_mode_with_items_is_refused (plano parallel-waves com itens: exit 3, arquivo igual byte a byte)"
+      layer: "CLI real como processo, repo git temporario"
+      evidence: verified
+      run: "tests/run-all.sh resolve_point_on_done -> 'ok    tests/test_cepa_queue_resolve_point_on_done.py  (8s)', 'arquivos rodados: 1 de 1', 'tudo verde'"
+    verdict: complete
+    note: "Conferidas as flags do parser de finish contra o dicionario extras de cmd_finish: nenhuma que grave no item ficou de fora. Sonda a parte em fila temporaria (com e sem --supervisor): o diff do arquivo ao fechar uma pendencia sao so resolvida_em e como; chaves de topo iguais."
+    gap: null
+  - id: AC3
+    text: "Itens ainda nao done, e um segundo finish sem a flag, seguem como antes"
+    altitude: cli
+    surface: "mesmo comando como processo, em item pending e em item done sem a flag ou com outro status"
+    demonstrated_by:
+      test: "::test_second_finish_and_other_statuses_stay e ::test_not_done_item_keeps_the_whole_finish; ::test_hint_only_for_done_item_asked_done (dropped e done pedindo pending: recusa sem a dica)"
+      layer: "CLI real como processo, repo git temporario"
+      evidence: verified
+      run: "tests/run-all.sh resolve_point_on_done -> 'ok    tests/test_cepa_queue_resolve_point_on_done.py  (8s)', 'arquivos rodados: 1 de 1', 'tudo verde'"
+    verdict: complete
+    note: "A recusa do segundo finish continua e so ganha a dica de --resolve-open-point N quando ha pendencia aberta. A suite completa nao foi rodada (e do supervisor); regressao em outros testes de finish nao foi medida aqui."
+    gap: null

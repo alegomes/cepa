@@ -1,0 +1,53 @@
+schema_version: 1
+card: queue-status-ignora-commit-orfao
+status: complete
+audited_at: 2026-12-21T23:12:38-03:00
+base: 34f97a96
+head: f1cddfb9
+audit: 2
+source: "BACKLOG.md, '`cepa queue status` aponta commit órfão como código fora do main', feedback fb-20261205-10; criterios AC1 a AC4 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "um SHA de stash apagado citado na evidencia de um item, sem nenhuma ref que o alcance, nao produz a linha 'codigo fora do main' no cepa queue status"
+    altitude: cli
+    surface: "cepa queue status (common/bin/cepa-queue status), processo real, texto, tela e --json"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_status_code_and_epic.py::orphan_checks ('O1/O2: stash apagado não é código fora do main', 'status não traz o órfão na linha de código fora do main', 'tela não traz o órfão')"
+      layer: "CLI real como subprocesso, repo git temporario com stash criado e apagado"
+      evidence: verified
+      run: "copia descartavel (git archive f1cddfb9 em mktemp): python3 tests/test_cepa_plan_status_code_and_epic.py -> exit 0, 66 ok, 0 FAIL, 'tudo verde'; 'O1/O2: stash apagado não é código fora do main', 'status não traz o órfão' e 'tela não traz o órfão' ok. Caso real do DF-8: observado na auditoria 1 (291146c6), nao repetido; git diff 291146c6 f1cddfb9 -- common/ vazio."
+    status: complete
+  - id: AC2
+    text: "um commit fora do main ainda seguro por branch, ref remota, tag, qualquer entrada de stash ou HEAD de worktree continua produzindo a linha"
+    altitude: cli
+    surface: "cepa queue status, campo codigo.fora por tipo de detentor"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_status_code_and_epic.py::orphan_checks ('commit seguro por {stash antigo, base de um stash, branch local, ref remota, tag, HEAD solto de worktree} segue fora do main')"
+      layer: "CLI real como subprocesso com --json, repo git temporario com worktree ligada solta"
+      evidence: verified
+      run: "copia descartavel (git archive f1cddfb9 em mktemp): python3 tests/test_cepa_plan_status_code_and_epic.py -> exit 0, 66 ok, 0 FAIL, 'tudo verde'; os seis checks 'commit seguro por ... segue fora do main' ok, mais os de for-each-ref/stash list/worktree list falhando"
+    status: complete
+  - id: AC3
+    text: "o orfao nao some por completo: cepa queue show diz 'órfão, sem branch: <sha>'"
+    altitude: cli
+    surface: "cepa queue show <fila> <item>"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_status_code_and_epic.py::orphan_checks ('show diz órfão, sem branch', 'show junta o que está no main e o órfão', 'show junta o que está fora do main e o órfão')"
+      layer: "CLI real como subprocesso, saida de texto"
+      evidence: verified
+      run: "copia descartavel (git archive f1cddfb9 em mktemp): python3 tests/test_cepa_plan_status_code_and_epic.py -> exit 0, 66 ok, 0 FAIL, 'tudo verde'; 'show diz órfão, sem branch' e os dois 'show junta ...' ok. Caso real do DF-8: observado na auditoria 1 (291146c6), nao repetido; git diff 291146c6 f1cddfb9 -- common/ vazio."
+    status: complete
+  - id: AC4
+    text: "um teste cobre AC1 e fica vermelho sem a correcao"
+    altitude: cli
+    surface: "o teste de AC1 contra common/bin/cepa-queue de 34f97a96"
+    demonstrated_by:
+      test: "tests/test_cepa_plan_status_code_and_epic.py::orphan_checks"
+      layer: "copia descartavel (git archive f1cddfb9 em mktemp) com common/bin/cepa-queue de 34f97a96"
+      evidence: verified
+      run: "mesma copia de f1cddfb9 com common/bin/cepa-queue de 34f97a96 -> exit 1, 46 ok, 20 FAIL, entre eles 'O1: stash apagado não é código fora do main' (idem O2), 'status não traz o órfão na linha de código fora do main' e 'show diz órfão, sem branch'"
+    status: complete
+observations:
+  - "No vermelho da base, os seis checks de 'segue fora do main' tambem falham so porque exigem a chave nova orfaos == []; o fora deles ja estava certo. O vermelho de AC1 e real: o sha apagado aparece em fora."
+  - "Auditoria 2: f1cddfb9 so acrescenta testes em tests/test_cepa_plan_status_code_and_epic.py (71 insercoes, 3 remocoes); common/ identico a 291146c6. No vermelho da base, parte dos checks novos falha pela chave orfaos ausente ou porque o git falso nao e acionado, nao e prova de AC1."
+  - "A suite completa nao foi rodada (fica com o supervisor)."

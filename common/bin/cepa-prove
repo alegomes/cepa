@@ -431,31 +431,31 @@ def _main(argv=None):
         reserve = U.parse_duration(a.min_reserve, "--min-reserve")
         slack = U.parse_duration(a.slack, "--slack")
     except ValueError as e:
-        print(f"cepa-prove: {e}", file=sys.stderr)
+        print(f"cepa prove: {e}", file=sys.stderr)
         return 2
     if a.max_failures < 1:
-        print("cepa-prove: --max-failures precisa ser >= 1", file=sys.stderr)
+        print("cepa prove: --max-failures precisa ser >= 1", file=sys.stderr)
         return 2
     if a.max < 0:
-        print("cepa-prove: --max precisa ser >= 0", file=sys.stderr)
+        print("cepa prove: --max precisa ser >= 0", file=sys.stderr)
         return 2
     if not shutil.which("claude"):
-        print("cepa-prove: `claude` não está no PATH — sem ele não há o que "
+        print("cepa prove: `claude` não está no PATH — sem ele não há o que "
               "supervisionar", file=sys.stderr)
         return 2
     if not (repo / "board-flow.yaml").is_file():
-        print(f"cepa-prove: não há `board-flow.yaml` em {repo} — o prove-drain "
+        print(f"cepa prove: não há `board-flow.yaml` em {repo} — o prove-drain "
               "lê a coluna Review por ele; sem quadro, não há o que provar",
               file=sys.stderr)
         return 2
     code, _ = git(["rev-parse", "--is-inside-work-tree"], repo)
     if code != 0:
-        print(f"cepa-prove: {repo} não é um clone git", file=sys.stderr)
+        print(f"cepa prove: {repo} não é um clone git", file=sys.stderr)
         return 2
 
     alive = live_run(repo)
     if alive:
-        print(f"cepa-prove: já há um run em andamento neste repo (run "
+        print(f"cepa prove: já há um run em andamento neste repo (run "
               f"{alive.get('run')}, pid {alive.get('pid')}, prazo "
               f"{alive.get('prazo')}). Espere ele terminar, ou encerre-o "
               "(kill do pid) antes de largar outro.", file=sys.stderr)
@@ -463,7 +463,7 @@ def _main(argv=None):
 
     dirt = dirty_outside_proofs(repo)
     if dirt and not a.dirty_ok:
-        print(f"cepa-prove: a árvore tem {len(dirt)} arquivo(s) modificado(s) "
+        print(f"cepa prove: a árvore tem {len(dirt)} arquivo(s) modificado(s) "
               "fora de docs/proof/. Commite ou limpe antes — o run commita os "
               "artefatos de prova na branch atual, e não dá para separar o que "
               "ele fez do que já estava aqui. (--dirty-ok ignora este guarda.)",
@@ -479,7 +479,7 @@ def _main(argv=None):
     branch = current_branch(repo)
 
     lbl = lambda r: SCREEN.c("cinza", r)  # noqa: E731
-    print(SCREEN.c("negrito", "cepa-prove") + f" · {repo.name} · até "
+    print(SCREEN.c("negrito", "cepa prove") + f" · {repo.name} · até "
           + SCREEN.c("negrito", deadline.strftime('%d/%m %H:%M'))
           + f" ({U.human(deadline - now)})")
     print(lbl("  rodada : ") + "/board-flow:prove-drain --max 1, um `claude -p` por card; "
@@ -551,7 +551,7 @@ def _main(argv=None):
         log_event({"evento": "run_interrompido", "sinal": name, "rodada": rounds,
                    "pid_filho": child, "filho_encerrado": terminated})
         save_state("interrompido", sinal=name, cards=verdicts)
-        print(f"\ncepa-prove: interrompido por {name}"
+        print(f"\ncepa prove: interrompido por {name}"
               + (" com uma rodada em voo" if child else " entre rodadas")
               + f". Registrei em {ledger.relative_to(repo)}.", file=sys.stderr)
         if child:
@@ -722,5 +722,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except KeyboardInterrupt:
-        print("\ncepa-prove: interrompido.", file=sys.stderr)
+        print("\ncepa prove: interrompido.", file=sys.stderr)
         sys.exit(130)

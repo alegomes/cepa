@@ -1,6 +1,6 @@
 ---
 name: feedback-capture
-description: Use when the user complains about the harness (the command that asked too much, the gate that blocked what it should not have, the unreadable report, the agent that did what was not asked) or when they explicitly ask to record feedback about Cepa. Record the complaint verbatim through `cepa-feedback add` and carry on with the turn's work; do not ask whether to record it, do not argue whether the complaint is fair, do not fix the harness now. Do not trigger for complaints about the project's CODE (that is a card, not harness feedback).
+description: Use when the user complains about the harness (the command that asked too much, the gate that blocked what it should not have, the unreadable report, the agent that did what was not asked) or when they explicitly ask to record feedback about Cepa. Record the complaint verbatim through `cepa feedback add` and carry on with the turn's work; do not ask whether to record it, do not argue whether the complaint is fair, do not fix the harness now. Do not trigger for complaints about the project's CODE (that is a card, not harness feedback).
 ---
 
 # Harness feedback capture

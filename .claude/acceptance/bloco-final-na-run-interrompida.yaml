@@ -1,0 +1,71 @@
+schema_version: 1
+card: bloco-final-na-run-interrompida
+status: complete
+audited_at: 2026-12-21T21:25:23-03:00
+base: 8672aa90
+head: 832e416a
+audit: 3
+source: "BACKLOG.md, secao 'Run interrompida por Ctrl-C ou erro fatal termina sem o bloco de tres linhas', com o alvo atualizado pelo why da fila (a linha do cepa run close); criterios AC1 a AC4 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "run cortada por Ctrl+C ou SIGTERM no meio de um item, de um build ou da conferencia do ponto de partida: nomeia o item em andamento quando ha um e termina com as tres linhas, a ultima com cepa run close <fila>/<run>; saida 130/143 mantida; um segundo sinal nao corta isso"
+    altitude: cli
+    surface: "common/bin/cepa-run, processo real, sinalizado com SIGINT/SIGTERM"
+    demonstrated_by:
+      test: "tests/test_cepa_run_interrupted_end.py::test_sigint_mid_item; ::test_sigterm_mid_item; ::test_stuck_items_are_counted; ::test_signal_during_the_full_build; ::test_signal_while_checking_the_starting_point; ::test_second_sigint_while_the_child_is_dying; ::test_sigterm_while_the_child_is_dying; ::test_interrupted_all_run; ::test_signal_right_after_arming; ::test_signal_after_a_red_starting_point; ::test_sigterm_after_sigint_during_the_analysis; ::test_sigint_after_sigterm_during_the_analysis"
+      layer: "CLI real como processo, repo git temporario, so o claude e falso"
+      evidence: verified
+      run: "tests/run-all.sh cepa_run_interrupted_end -> 'arquivos rodados: 1 de 1', 'tudo verde', rc=0; python3 tests/test_cepa_run_interrupted_end.py -> 103 linhas ok, 0 FAIL, 'all green', rc=0 (head 832e416a)"
+    verdict: complete
+    note: "Lacuna da auditoria 1 fechada: _during_a_build(green_start=True), usado por ::test_signal_during_the_full_build, confere 'interrupted by SIGTERM with a1 in flight (verify)'; o check passou."
+    gap: null
+  - id: AC2
+    text: "sinal durante a analise do fim: as mesmas linhas, uma vez; nao repetidas se o fim normal ja as imprimiu"
+    altitude: cli
+    surface: "common/bin/cepa-run, processo real (pipe e PTY)"
+    demonstrated_by:
+      test: "tests/test_cepa_run_interrupted_end.py::test_signal_during_the_end_analysis (SIGINT); ::test_signal_after_the_normal_lines_does_not_repeat_them (SIGTERM com a sessao de fechamento aberta, PTY)"
+      layer: "CLI real como processo, so o claude e falso"
+      evidence: verified
+      run: "mesma rodada de AC1, verde"
+    verdict: complete
+    gap: null
+  - id: AC3
+    text: "erro fatal (excecao nao tratada) com a run armada: traceback mantido, saida 1, as tres linhas depois; subcomandos e falhas antes de armar nao imprimem nenhuma"
+    altitude: cli
+    surface: "common/bin/cepa-run, processo real"
+    demonstrated_by:
+      test: "tests/test_cepa_run_interrupted_end.py::test_fatal_error_mid_run; ::test_fatal_error_in_a_subcommand_prints_no_lines; ::test_fatal_error_before_arming_prints_no_lines"
+      layer: "CLI real como processo, excecao real provocada no disco"
+      evidence: verified
+      run: "mesma rodada de AC1, verde"
+    verdict: complete
+    gap: null
+  - id: AC4
+    text: "o comando impresso e aceito para uma run interrompida e abre a sessao de fechamento; o fim normal nao muda"
+    altitude: cli
+    surface: "cepa-run close <fila>/<run> e o fim normal de cepa-run, como processo"
+    demonstrated_by:
+      test: "tests/test_cepa_run_interrupted_end.py::test_sigint_mid_item; ::test_sigterm_mid_item; ::test_interrupted_all_run; ::test_fatal_error_mid_run (close sai 0 e chama claude com /common:run-close); ::test_normal_end_prints_the_lines_once"
+      layer: "CLI real como processo, so o claude e falso"
+      evidence: verified
+      run: "mesma rodada de AC1, verde"
+    verdict: complete
+    note: "'Fim normal nao muda' tambem lido no diff: mesmas closing_lines com os mesmos argumentos, acrescidas de flush. Os testes antigos da tela final nao foram rodados aqui (build completo e do supervisor)."
+    gap: null
+criteria_coverage: |
+  Fora dos criterios, nao contados no status (common/bin sem mudanca entre cddd2db3 e 832e416a; o diff so toca o teste e run-close.md):
+  1. (lido no codigo, nao rodado) A guarda de __main__ chama print_closing_lines
+     sem olhar closing_printed: excecao depois do fim normal (sessao de fechamento
+     ou run_waits_for_owner) imprime as tres linhas duas vezes.
+  2. (lido no codigo, nao rodado) Com ponto de partida vermelho, o sinal depois do
+     estado final omite as linhas (agora coberto por
+     ::test_signal_after_a_red_starting_point), mas a guarda de erro fatal nao
+     faz essa excecao.
+  3. O texto novo de common/commands/run-close.md (close-dead em run cortada,
+     caminho _all das runs all/<run>, stash das sobras do item interrompido) nao
+     foi exercitado com claude real (tests/run-all.sh --real-claude run_close).
+  4. Em 832e416a o stash das sobras passou para o inicio do passo 2 do
+     run-close.md (antes do primeiro merge); so lido, nao exercitado.
+  Saiu da lista: close de run morta por erro fatal, agora com teste
+  (::test_fatal_error_mid_run).

@@ -1,5 +1,5 @@
 ---
-description: Reads a finished `cepa-until` run (the `.jsonl` record and the `.log` output of the subprocesses) and says what the owner has to do from it, as closed questions with a recommendation. Runs by itself at the end of each run (`cepa-until` writes the result to `<run>.review.md`) and by hand for an old run or one the usage cap stopped. Does not read the whole `.log`, which passes 10 MB: reads the mechanical digest of `cepa-until-digest` and checks in git whatever it states. Read-only: does not merge, touch the queue or talk to Jira.
+description: Reads a finished `cepa run` (the `.jsonl` record and the `.log` output of the subprocesses) and says what the owner has to do from it, as closed questions with a recommendation. Runs by itself at the end of each run (`cepa run` writes the result to `<run>.review.md`) and by hand for an old run or one the usage cap stopped. Does not read the whole `.log`, which passes 10 MB: reads the mechanical digest from `cepa run digest` and checks in git whatever it states. Read-only: does not merge, touch the queue or talk to Jira.
 argument-hint: [<run>.jsonl | latest] [--queue NAME]
 interaction: routine
 ---

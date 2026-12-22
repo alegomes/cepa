@@ -1,0 +1,33 @@
+id: readme-atualizado
+verdict: OK-WITH-NOTES
+reviewed_commit: 82afdf86..93266388
+notes: |
+  Segunda passada. Os dois pontos do NEEDS-FIX anterior (82afdf86..ebffa635)
+  estão fechados, e não vi escopo a mais.
+
+  Fechado 1: eventos com `repo` vazio ou ausente são ignorados
+  (docs/assets/collect_numbers.py:166), com a regra escrita no docstring e
+  fixada em tests/test_collect_numbers.py (vazio e ausente). WEGO-2287 e
+  WEGO-2294 saem junto, como consequência da regra.
+
+  Fechado 2: a prova conta item de fila por (id, título)
+  (collect_numbers.py:129-130,171). O evento só traz (repo, id); com títulos
+  diferentes no mesmo repo, vai para o primeiro não descartado, e o docstring
+  diz isso.
+
+  Texto: README.md:97-138 bate com a saída do script (644; 218 = 34%; 141;
+  51 = 8%, "um em treze"; 470 + 143 + 31 = 644). A dispensa assinada pelo dono
+  entrou na linha "Ended proven", e "no test could detect" virou "typically".
+
+  Nota 1 (README.md:102,133-135): "typically a change no test would notice" é
+  afirmação de frequência que não conferi contra o motivo de cada `unproven`.
+
+  Nota 2: o total único mistura itens de fila e cards, que na primeira passada
+  tinham taxas de devolução bem diferentes (59% contra 23%, antes da correção).
+  É decisão do dono.
+checks: |
+  tests/run-all.sh --quick readme collect_numbers: 27 de 27 arquivos, verde.
+  collect_numbers.py contra o workspace real (somente leitura): CSV idêntico a
+  docs/assets/flow-data.csv; 644, 218, 141, 51, 470/143/31 iguais ao README.
+  Eventos de prova com `repo` wego-* no período: nenhuma rajada no mesmo segundo.
+  Suíte completa não rodada.

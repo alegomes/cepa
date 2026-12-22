@@ -1,0 +1,57 @@
+schema_version: 2
+card: readme-atualizado
+verdict: proven
+reviewed_at: 2026-12-22T05:08:11-03:00
+base_commit: 82afdf86
+head_commit: 93266388f3b18c16d0f57c0e3f6dcb0cffd1e83a
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "README.md (cepa run, compass, figures to 2026-12-21)"
+      module: docs
+      external_observable: true
+      substituted_by_double: null   # the test reads the real README and asks the real launcher
+    - class: "docs/assets/collect_numbers.py (new), docs/assets/flow-data.csv"
+      module: docs
+      external_observable: true
+      substituted_by_double: null   # the test runs the real CLI over a synthetic workspace
+    - class: "docs/assets/make_flow.py, docs/assets/flow.svg"
+      module: docs
+      external_observable: true
+      substituted_by_double: null
+    - class: "tests/test_readme_commands.py, tests/test_collect_numbers.py"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+  not_proven_here: "No test guards the README figures (644 changed to 999 stays green); they were checked by rebuilding from the real workspace. Mutant 'items of one queue file read in reverse order' stays green: it only changes a result when one queue file holds the same id twice with different titles, which cepa-queue validate refuses ('id repetido') and which occurs 0 times in the real queues. Mutant 'pick = done or copies' stays green and is equivalent (an open item has no resolved date in the result). README prose and BACKLOG.md. make_flow.py has no test, only regenerate-and-compare. Full suite not run."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup: detached worktree /tmp/proof-readme-atualizado at 93266388, one copy per variant, under cepa-isolate, removed at the end."
+        - "GREEN at head: test_readme_commands.py rc=0, 16 ok; test_collect_numbers.py rc=0, 10 ok."
+        - "Five earlier survivors, each rc=1: pick=live or copies (1 FAIL), resolved max->min (1), open keeps resolved (1), event-type filter removed (4), git log without --all (4)."
+        - "New rules, each rc=1: empty repo kept (4 FAIL), proof keyed by (repo,id) (4), dropped copy may be taken first (4), last copy wins (4), queue path order reversed (4) and unsorted (4), queue items keyed by id only (3); collect_numbers.py of ebffa635 (4)."
+        - "Other counting rules, each rc=1: card once, created min, created date, run close off/min, commit close/seen dates, failed run, plan.yaml, undated, future rows, late resolve, since, until, time order, refused, refused without verdict, bounced, last verdict, invalid verdict, discarded name, repo prefix, CSV order, off-board count, ignored ids, ledger card by prefix."
+        - "README, each rc=1: README of 82afdf86 (14 ok, 2 FAIL), 'cepa until' inline and in place, 'cepa-until' in place and in prose, 'cepa bogus', 'cepa run decidx', compass without backticks."
+        - "make_flow.py: committed CSV gives the committed flow.svg byte for byte (days_on_axis=126, done=676, done_before_start=5); base script, GAP=0 and label at done[-1] each give a different svg."
+        - "Real figures, read-only rebuild to /tmp/readme-numbers/proof2.csv: cmp-identical to flow-data.csv; proof 644 = 455 + 189, bounced 218 (34%), proven later 141, refused 51 (8%), proven 470, needs-human 143, unproven 31, done 676; all match README. 676-5=671, 671/126*7=37.3."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "every changed behaviour hunk was broken and turned test_collect_numbers.py, test_readme_commands.py or the svg comparison red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "Documentation generators run by hand over the owner's own local files; no endpoint and nothing received from outside."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "test_readme_commands.py with the README of 82afdf86: rc=1, 14 ok, 2 FAIL (every command accepted; every plugin named). At head: rc=0, 16 ok."
+routing_reason: "The documentation test goes red on the old README, the five earlier survivors and the new counting rules go red when broken, the chart regenerates identically and the real figures match the README."

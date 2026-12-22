@@ -581,14 +581,14 @@ def test_pending_and_doctor_say_to_run_close_dead():
         root, start = night_that_died(tmp)
         m = (pending_ones(root).get("mortos") or [{}])[0]
         check("pendentes traz o comando do fecha-morto",
-              m.get("fechar") == f"cepa-run close-dead fila/{run_of(start)}",
+              m.get("fechar") == f"cepa run close-dead fila/{run_of(start)}",
               str(m))
         p = subprocess.run([sys.executable, str(DOCTOR), "--projeto"],
                            cwd=str(root), capture_output=True, text=True,
                            timeout=120, env=dict(os.environ,
                                                  CEPA_DOCTOR_INSTALL="off"))
         check("...e o doctor também",
-              f"cepa-run close-dead fila/{run_of(start)}" in p.stdout,
+              f"cepa run close-dead fila/{run_of(start)}" in p.stdout,
               p.stdout[-1500:])
 
 
@@ -712,7 +712,7 @@ def test_pending_accuses_dead_run_with_no_commits():
               str(dead_ones))
         m = dead_ones[0] if dead_ones else {}
         check("...com o comando fechar", m.get("fechar")
-              == f"cepa-run close-dead fila/{run_of(start)}", str(m))
+              == f"cepa run close-dead fila/{run_of(start)}", str(m))
         check("...sem comando de build (não há o que construir)",
               not m.get("comando") and m.get("sem_commits") is True, str(m))
         p = subprocess.run([sys.executable, str(CEPA_UNTIL), "pendentes",
@@ -721,7 +721,7 @@ def test_pending_accuses_dead_run_with_no_commits():
         check("o texto diz que o run morreu e que não há nada a aterrissar",
               "died" in p.stdout and "None" not in p.stdout
               and "nothing to land" in p.stdout
-              and f"cepa-run close-dead fila/{run_of(start)}" in p.stdout,
+              and f"cepa run close-dead fila/{run_of(start)}" in p.stdout,
               p.stdout + p.stderr)
 
 
@@ -791,7 +791,7 @@ def test_doctor_says_nothing_to_land_for_a_dead_run_with_no_commits():
         check("o doctor diz que a branch não tem commit sobre a base",
               any("não tem commit sobre a base" in l for l in lines), out[-1500:])
         check("...com o comando close-dead",
-              any(f"cepa-run close-dead fila/{run_of(start)}" in l for l in lines),
+              any(f"cepa run close-dead fila/{run_of(start)}" in l for l in lines),
               "\n".join(lines))
         check("...e sem prometer build completo",
               not any("build completo que faltou" in l or "None" in l

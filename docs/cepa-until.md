@@ -112,6 +112,10 @@ keep `limite-de-uso` for this case. A run that ends on `limite-semanal` does not
 closing session, even on a terminal (with the cap hit it would have nothing to work with):
 its last line is `cepa run close <queue>/<run>`, to run once the cap resets.
 
+A run cut by Ctrl+C or SIGTERM, or killed by a fatal error once it is under way, ends with the
+same three lines (`Delivered`, `Stuck`, `cepa run close <queue>/<run>`), after the traceback in
+the fatal case; the closing session it opens runs the missed full build with `close-dead`.
+
 ## The starting point is checked first
 
 Run `2026-12-05-1222` started on a `main` that was already red and only found out in the first

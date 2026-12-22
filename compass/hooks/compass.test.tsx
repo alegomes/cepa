@@ -506,8 +506,8 @@ test('avisoDe: só na mudança de fase do mesmo run; fim e cota avisam', async (
   expect(noticeFor(null, end)).toBe(null)
   expect(noticeFor(running, running)).toBe(null)
   expect(noticeFor(end, { ...end, id: 'r2' })).toBe(null)
-  expect(noticeFor(running, end)).toBe('cepa-until cepa: prazo chegou · 1 entregue')
-  expect(noticeFor(running, quota)).toBe('cepa-until parado pela cota · retoma às 14:35')
+  expect(noticeFor(running, end)).toBe('cepa run cepa: prazo chegou · 1 entregue')
+  expect(noticeFor(running, quota)).toBe('cepa run parado pela cota · retoma às 14:35')
 })
 
 const UNTIL = (text: string) => ({ '/repo/.claude/programs/cepa/until/2026-10-19-0900.jsonl': text })
@@ -550,12 +550,12 @@ test('nível 4: parado pela cota em amarelo, com a hora de retomar', async ($, o
 
 test('sem run, o nível 4 diz isso (com e sem intenção)', async ($, on) => {
   const ui = await openPane($, on, 'sessao-a', INTENT_FILE)
-  expect(await ui.find({ type: 'Text', text: 'nenhum run do cepa-until' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'nenhum run gravado' })).toBeTruthy()
 })
 
 test('sem intenção, o nível 4 continua lá', async ($, on) => {
   const ui = await openPane($, on, 'sessao-a', null)
-  expect(await ui.find({ type: 'Text', text: 'nenhum run do cepa-until' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'nenhum run gravado' })).toBeTruthy()
 })
 
 test('o run mais recente vence entre as filas', async ($, on) => {
@@ -584,7 +584,7 @@ test('o fim do run avisa com toast e som, uma vez; a abertura com run já encerr
   expect(toasts).toEqual([])
   files[path] += CS1_GREEN + ev({ evento: 'run_end', motivo: 'limite-de-uso', detalhe: 'x', quando: LOCAL(-1) })
   await clock.advance(5000)
-  expect(toasts).toEqual(['cepa-until cepa: parou pela cota · 1 entregue'])
+  expect(toasts).toEqual(['cepa run cepa: parou pela cota · 1 entregue'])
   expect(sounds).toEqual(['sons/fim.wav'])
   await clock.advance(5000)
   expect(sounds).toEqual(['sons/fim.wav'])
@@ -607,7 +607,7 @@ test('a pausa pela cota avisa com som; a retomada não', async ($, on) => {
   const { files, clock } = await prepare($, on, 'sessao-a', INTENT_FILE, UNTIL(RUN_START + CS1_START + CS1_END + CS1_GREEN))
   files[path] += ev({ evento: 'pausa_de_cota', acorda: LOCAL(263), quando: LOCAL(-1) })
   await clock.advance(5000)
-  expect(toasts).toEqual([`cepa-until parado pela cota · retoma às ${HM(263)}`])
+  expect(toasts).toEqual([`cepa run parado pela cota · retoma às ${HM(263)}`])
   expect(sounds.length).toBe(1)
   files[path] += CS2_START
   await clock.advance(5000)
@@ -617,8 +617,8 @@ test('a pausa pela cota avisa com som; a retomada não', async ($, on) => {
   files[path] += ev({ evento: 'pausa_de_cota', acorda: LOCAL(400), quando: LOCAL(0) })
   await clock.advance(5000)
   expect(toasts).toEqual([
-    `cepa-until parado pela cota · retoma às ${HM(263)}`,
-    `cepa-until parado pela cota · retoma às ${HM(400)}`,
+    `cepa run parado pela cota · retoma às ${HM(263)}`,
+    `cepa run parado pela cota · retoma às ${HM(400)}`,
   ])
   expect(sounds.length).toBe(2)
 })
@@ -626,7 +626,7 @@ test('a pausa pela cota avisa com som; a retomada não', async ($, on) => {
 test('um run novo que começa depois da abertura é lido na próxima varredura das filas', async ($, on) => {
   const { files, clock } = await prepare($, on, 'sessao-a', INTENT_FILE)
   const ui = await mountPane($)
-  expect(await ui.find({ type: 'Text', text: 'nenhum run do cepa-until' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'nenhum run gravado' })).toBeTruthy()
   Object.assign(files, UNTIL(RUN_START + CS1_START))
   await clock.advance(30000)
   expect(await ui.find({ type: 'Text', text: '▶ CS-1 · primeiro item da fila' })).toBeTruthy()
@@ -728,9 +728,9 @@ test('avisoDe: run diferente em fase diferente não avisa; cota sem hora avisa s
   const otherEnd = parseRun(RUN_START + ev({ evento: 'run_end', motivo: 'prazo', detalhe: 'x', quando: '2026-10-19T11:00:00' }), 'cepa', 'r2')!
   expect(noticeFor(running, otherEnd)).toBe(null)
   const quotaNoTime = parseRun(RUN_START + ev({ evento: 'pausa_de_cota', quando: '2026-10-19T10:31:00' }), 'cepa', 'r1')!
-  expect(noticeFor(running, quotaNoTime)).toBe('cepa-until parado pela cota')
+  expect(noticeFor(running, quotaNoTime)).toBe('cepa run parado pela cota')
   const noDelivery = parseRun(RUN_START + ev({ evento: 'run_end', motivo: 'disjuntor', detalhe: 'x', quando: '2026-10-19T11:00:00' }), 'cepa', 'r1')!
-  expect(noticeFor(running, noDelivery)).toBe('cepa-until cepa: disjuntor')
+  expect(noticeFor(running, noDelivery)).toBe('cepa run cepa: disjuntor')
 })
 
 test('nível 4: item travado sai da tela, conta como travado e o run segue entre itens', async ($, on) => {

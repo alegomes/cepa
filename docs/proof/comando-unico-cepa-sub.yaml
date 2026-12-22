@@ -1,0 +1,55 @@
+schema_version: 2
+card: comando-unico-cepa-sub
+verdict: proven
+reviewed_at: 2026-12-22T02:15:00-03:00
+base_commit: 51af5ac8
+head_commit: 2d2e0372
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "printed strings of common/bin/cepa-*, common/hooks/*.py, build-hex/hooks/proof-verdict-guard.py, maestro/bin/maestro-programs, compass/hooks/{until.ts,register.tsx} (unchanged since 35fd94cb)"
+      module: common
+      external_observable: true
+      substituted_by_double: null
+    - class: "bin/install.sh, plugin descriptions (unchanged since 322aa781), command descriptions (unchanged since 31441c4d)"
+      module: installer
+      external_observable: true
+      substituted_by_double: null   # the test reads the real files
+    - class: "tests/test_messages_use_cepa_sub.py (generic form in HYPHENATED, 11 command folders, planted checks)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+  not_proven_here: "BACKLOG.md: prose. common/skills/feedback-capture/SKILL.md description: prose, and skill descriptions are not read by the scan. bin/install.sh was not executed, only scanned. Full suite not run."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup: detached worktrees under /tmp at 2d2e0372 and 51af5ac8, one copy per variant, only tests/test_messages_use_cepa_sub.py run, all under cepa-isolate; removed at the end."
+        - "GREEN at head: rc=0, 104 ok, 0 FAIL."
+        - "RED, the 11 survivors of the 31441c4d record: descriptions() skipping each of board-flow, build-hex, build-solo, build-team, design, discovery, docs-topology, marketing, review-gate (common and maestro too); name end lookahead losing '-'; covering_entries reading only the first match."
+        - "RED, generic forms cepa-<subcomando> and cepa-* planted in common/bin/cepa-run (source scan and real --help), common/bin/cepa, bin/install.sh and a design command description."
+        - "RED, new regex branches loosened: '<...>' alternative removed; '*' alternative removed; both removed; '<...>' narrowed to '<sub>' or to '<subcomando>'; path lookbehind losing '/'."
+        - "Green with a narrower variant, not required by the documented contract (a generic <subcommand>): '<sub\\w*>' instead of any name in angle brackets, so no assertion pins e.g. cepa-<cmd> (the head regex does flag it)."
+        - "Green with a broader variant ('<[^>]*>'), which only makes the scanner stricter."
+        - "Carried, not rerun (files unchanged): the 183 converted strings flagged when hyphenated with 25 per-file runs red (35fd94cb); bin/install.sh line restores, plugin description restores and stale allowlist entries (322aa781); hyphen restored in command descriptions (31441c4d)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "the previously uncovered rules (lookahead, covering_entries, command folders) and the new alternatives turned red when broken"
+  l4_adversarial_input:
+    status: clean
+    reason: "the generic-form finding of 31441c4d is fixed. Probed other spellings: 'cepa-{run,queue}', 'cepa-[sub]', 'cepa-SUB', 'cepa-<sub command>' are not flagged; grep found none printed in the shipped sources."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "sources of 51af5ac8 with the test of 2d2e0372, cepa-isolate -> rc=1, 92 ok, 12 FAIL (source scan, bin/install.sh and plugin descriptions among them)"
+routing_reason: "Fix red at base and green at head; all 11 survivors and the generic form now turn the test red."

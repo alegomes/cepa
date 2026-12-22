@@ -141,7 +141,8 @@ leaves it with a named destination.
    The only residual failure is `cepa-queue add` failing after the queue was found:
    the bin then warns with `⚠` on stderr and still exits 0, so check the output for
    `⚠` lines and fix each one before reporting; the acceptance holds only when
-   none appeared.
+   none appeared. One such case is an item id that another queue already has
+   (live or archived): run `cepa queue add` with another id.
 
 ## Limits
 

@@ -346,7 +346,7 @@ def test_cs7_ctrl_c_keeps_what_was_answered_and_says_where_to_answer_the_rest():
         check("...a linha diz que nada mais é perguntado",
               "questions interrupted; nothing else is asked." in out, out[-1200:])
         check("...nomeia o decide da fila que sobrou",
-              "To answer later: cepa-run decide b" in out, out[-1200:])
+              "To answer later: cepa run decide b" in out, out[-1200:])
         check("...sem falar de run", "the run goes on" not in out, out[-1200:])
         check("...sem repetir 'to answer later'",
               out.lower().count("to answer later") == 1, out[-1200:])
@@ -374,7 +374,7 @@ def test_cs7_q_stops_the_panel_and_says_nothing_else_is_asked():
         check("...a linha diz que nada mais é perguntado",
               "questions stopped with q; nothing else is asked." in out, out[-1200:])
         check("...nomeia o decide das duas filas",
-              "cepa-run decide a" in out and "cepa-run decide b" in out,
+              "cepa run decide a" in out and "cepa run decide b" in out,
               out[-1200:])
         check("...sem falar de run", "the run goes on" not in out, out[-1200:])
         check("...e não pergunta a segunda", "Liberei b?" not in out, out[-1200:])
@@ -515,7 +515,7 @@ def test_cs9_decide_all_skips_the_no_answers_and_the_queue_with_a_live_run():
         no_line = [l for l in out.splitlines() if "already answered" in l]
         check("...uma linha conta a negada de a, com a data e o comando",
               len(no_line) == 1 and "queue `a`" in no_line[0]
-              and "18/11" in no_line[0] and "cepa-run decide a" in no_line[0],
+              and "18/11" in no_line[0] and "cepa run decide a" in no_line[0],
               str(no_line) + out[-1500:])
         live_line = [l for l in out.splitlines() if "queue `c`" in l]
         check("...uma linha nomeia a fila c e o run dela",
@@ -524,7 +524,7 @@ def test_cs9_decide_all_skips_the_no_answers_and_the_queue_with_a_live_run():
               and f"pid {alive.pid}" in live_line[0],
               str(live_line) + out[-1500:])
         check("...e diz onde responder c depois que o run acabar",
-              live_line and "cepa-run decide c" in live_line[0], str(live_line))
+              live_line and "cepa run decide c" in live_line[0], str(live_line))
         c1 = _item_of(paths["c"], "c1")
         b1 = _item_of(paths["b"], "b1")
         check("c1 segue esperando, sem resposta gravada",
@@ -615,7 +615,7 @@ def test_cs10_decide_all_off_a_terminal_lists_every_question_and_commits_nothing
         check("...não pergunta nada (sem o menu de resposta)",
               "[y] yes" not in out and "questions interrupted" not in out, out)
         check("...diz onde responder, num terminal",
-              "in a terminal: cepa-run decide --all" in out, out)
+              "in a terminal: cepa run decide --all" in out, out)
         head = al._git(root, "rev-parse", "HEAD").strip()
         check("...e o git log não ganha commit", head == head_before, head)
         check("...e as filas ficam como estavam",

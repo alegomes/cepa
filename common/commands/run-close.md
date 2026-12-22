@@ -22,7 +22,9 @@ prompt with no deadline.
   (`cepa run close <queue>/<run>`). `<raiz>` is the main clone: the parent of the
   git common dir (`git rev-parse` with the common-dir option) without `/.git`. The run files are in
   `<raiz>/.claude/queues/<queue>/until/` (an old repo keeps them in
-  `.claude/programs/<queue>/until/`):
+  `.claude/programs/<queue>/until/`). A run of every queue (`all/<run>`) keeps them in
+  `<raiz>/.claude/queues/_all/until/`: in every path under `.claude/queues/`,
+  read `<queue>` as `_all` (the commands still take `all/<run>`):
   - `<run>.estado.json` — the run state: `estado`, `branch` (the run branch),
     `arvore` (the run worktree), `verify` (the full build), `auto_land`,
     `itens`, `acoes`, `fica_com_voce`;
@@ -84,6 +86,18 @@ side branch of the run (`<branch>-vermelho-<id>`, `-v2`..., and `<branch>-travad
 analysis listed ("Left with you"), and the `aterrissar` action.
 
 ### 2. Resolve what passes the four tests
+
+**First, on a run that was cut short** (`estado` is `interrompido`, or
+`rodando` and its supervisor is dead), before any merge or commit: the
+interrupted item usually leaves uncommitted files in the run worktree, and
+`close-dead` (step 3) refuses them (exit 3). Do not commit half-done work on the
+run branch: set it aside with `git -C <arvore> stash push -u -m "<run>-<item>"`,
+and record in step 4 its sha (`git stash list --format='%H %gs'`) and its undo
+(`git -C <arvore> stash apply <sha>`). With no commit on the run branch,
+`close-dead` removes the worktree and branch, so the undo is instead
+`git -C <raiz> worktree add --detach <arvore> <base> && git -C <arvore> stash apply <sha>`
+(`<base>`: `base` of the `run_start` event in `<run>.jsonl`). The next run redoes
+the item.
 
 Write down `git -C <arvore> rev-parse HEAD` before the first action: it is the
 point every undo goes back to.
@@ -165,6 +179,31 @@ the state (or the repo's known build). Wait for it in the same turn. Red: undo
 what made it red (the undo command you recorded), and the point becomes a
 question.
 
+**A run that was cut short** (`estado` is `interrompido`, or `rodando` and its
+supervisor is dead) never reached its end, and `cepa run land` refuses it.
+Here the full build of this step is `close-dead`, run after your own changes
+are committed, from `<raiz>` (never from inside the run worktree, which it may
+remove).
+
+The uncommitted files of the interrupted item are already stashed (start of
+step 2).
+
+```
+cp <raiz>/.claude/queues/<queue>/until/<run>.estado.json <raiz>/.git/<queue>-<run>.estado.json.antes-run-close
+cd <raiz> && cepa run close-dead <queue>/<run> --yes
+```
+
+It IS the one full build: do not run another. Green records `run_end` and
+leaves the run ready to land. Red (exit 1) leaves the state as it was. Exit 3
+is a refusal (supervisor or child process still alive, uncommitted changes in
+the run worktree): read the reason. It recreates a missing run worktree from
+the run branch. With no commit on the run branch it builds nothing, ends the
+run `encerrado` and removes the empty worktree and branch. A run started with
+no build gets none here either. It also commits the run's records and queue
+marks in the clone, the same commit the end of a run makes: the one allowed
+exception to "nothing on `main`". Its undo in step 4 is the state file:
+`cp <raiz>/.git/<queue>-<run>.estado.json.antes-run-close <raiz>/.claude/queues/<queue>/until/<run>.estado.json`.
+
 ### 4. Record what you did
 
 Append to `<run>.review.md` (create it if it does not exist) the section:
@@ -226,7 +265,8 @@ there is no owner to answer: end after the report.
 ## Constraints
 
 - Never `git push`, never `cepa run land` without `auto_land`, never a change
-  to `main` in the clone. A denied command is the lock working, not an obstacle.
+  to `main` in the clone (except the records commit of `close-dead`, step 3).
+  A denied command is the lock working, not an obstacle.
 - Never mark an item `done` without its `docs/proof/<item>.yaml` at PROVEN, and
   never write that file yourself: `proof-reviewer` writes it.
 - Never close a human route (`human_pending`) on the owner's behalf, never

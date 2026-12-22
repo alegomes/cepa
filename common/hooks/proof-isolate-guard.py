@@ -151,12 +151,16 @@ def _is_playwright(argv, i) -> bool:
 def offending_segments(command, cwd):
     """[(start, text)] of each segment that runs code in a proof tree unwrapped."""
     out, pos = [], 0
+    # the line as `segment_dirs` sees it (quotes in comments blanked), same length
+    seen = command
+    for seg, (a, b) in zip(S._split_segments(command), S._segment_spans(command)):
+        seen = seen[:a] + seg + seen[b:]
     for seg, directory, _explicit in S.segment_dirs(command, cwd):
         got = _analysis(seg)
         if got is None:
             continue
         text, offset = got
-        at = command.find(seg.rstrip(") }"), pos)
+        at = seen.find(seg.rstrip(") }"), pos)
         if at >= 0:
             pos = at + len(seg.rstrip(") }"))
         argv = _argv(text)
@@ -180,8 +184,10 @@ def offending_segments(command, cwd):
         if program in SAFE_PROGRAMS and not (
                 program == "find" and any(t in FIND_EXEC for t in argv)):
             continue
-        out.append(((at + offset) if at >= 0 else -1, text,
-                    program in BUILTIN_PROGRAMS))
+        start = (at + offset) if at >= 0 else -1
+        if start >= 0:
+            text = command[start:start + len(text)]  # as written
+        out.append((start, text, program in BUILTIN_PROGRAMS))
     return out
 
 
@@ -238,15 +244,15 @@ def main():
     print(
         "[proof-isolate-guard] BLOCKED: a command that runs code in a throwaway "
         "proof worktree\n"
-        "  is not wrapped in `cepa-isolate`.\n"
+        "  is not wrapped in `cepa isolate`.\n"
         f"  Segment(s):\n{named}\n\n"
         "  Why: the throwaway worktree isolates files, not processes. On\n"
         "  2026-12-13, twice, a deliberately broken version ran `kill -- -1` there\n"
-        "  and killed the owner's processes. `cepa-isolate` runs the command\n"
+        "  and killed the owner's processes. `cepa isolate` runs the command\n"
         "  unable to signal anything outside itself.\n\n"
         "  Corrected command (run this instead):\n"
         f"    {fixed}\n\n"
-        "  `git` itself needs no prefix. If `cepa-isolate` refuses (exit 126 or\n"
+        "  `git` itself needs no prefix. If `cepa isolate` refuses (exit 126 or\n"
         "  127), the level is skipped and the verdict is NEEDS-HUMAN; never run\n"
         "  the command unprotected.",
         file=sys.stderr,

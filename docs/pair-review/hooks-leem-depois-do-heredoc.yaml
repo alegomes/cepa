@@ -1,0 +1,22 @@
+id: hooks-leem-depois-do-heredoc
+verdict: OK-WITH-NOTES
+reviewed_commit: 82afdf86..366c154d
+notes: |
+  82afdf86..8db57024 aprovado em revisoes anteriores. 366c154d (so testes e
+  BACKLOG.md) revisado em 2026-12-22, sem desvio de escopo. tests/run-all.sh e
+  os testes nao foram rodados; os casos novos foram conferidos no /bin/bash
+  3.2.57 e o item 6 nos hooks de 82afdf86 e HEAD (no-worktree-in-run).
+  BACKLOG.md item 6: correto. Com a barra, 82afdf86 negava (exit 2) e HEAD
+  deixa passar; sem a barra, os dois deixam passar. Excecao coerente: em
+  `cat <<\E+` terminado em `E+` o HEAD ainda nega.
+
+  Notas, nao bloqueiam:
+  1. "heredoc in two subshells" (`((cat <<EOF ... EOF\n) )`): o /bin/bash 3.2
+     NAO abre heredoc ali; executa `tee out.txt` como comando (o zsh abre). O
+     teste afirma "body is data" sem dizer isso. 82afdf86 e HEAD deixam passar
+     um `git worktree add` nessa forma, entao nao e regressao; vale comentar o
+     caso ou somar ao item das "formas raras". bash 5 nao conferido.
+  2. `(# <<Z\n)` e erro de sintaxe no bash 3.2 e nao esta marcado (o
+     comentario de erro de sintaxe cobre so `cat <<<<x`). Os demais casos novos
+     conferem com o bash, e os outros dois erros de sintaxe (`<<<<x`, `((`
+     sem fechar) estao marcados.

@@ -379,9 +379,8 @@ def launcher_help(bin_dir):
         summary="Opens a Claude Code session in the right worktree and mode, "
                 "or runs one of the cepa subcommands",
         description=(
-            "With a subcommand, `cepa <subcommand>` runs common/bin/cepa-<subcommand>\n"
-            "(the `cepa-<subcommand>` names keep working). Without one, it opens a\n"
-            "claude session: it asks for the work mode, isolates the session in its own\n"
+            "With a subcommand, `cepa <subcommand>` runs common/bin/cepa-<subcommand>.\n"
+            "Without one, it opens a claude session: it asks for the work mode, isolates the session in its own\n"
             "worktree when another live session holds this one, runs the harness\n"
             "preflight (cepa doctor, at most every 12h) and starts in bypassPermissions\n"
             "(the harness hooks still apply)."),

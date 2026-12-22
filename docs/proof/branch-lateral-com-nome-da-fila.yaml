@@ -1,0 +1,57 @@
+schema_version: 2
+card: branch-lateral-com-nome-da-fila
+verdict: proven
+reviewed_at: 2026-12-21T22:40:00-03:00
+base_commit: 595ff2a0
+head_commit: e9bcf3f7
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/hooks/_queuepath.py (NAMED_SIDE_BRANCH, named_side_branch)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null   # the test runs the real `cepa-queue status <queue> --json` as a process against a temp git repo
+    - class: "common/bin/cepa-queue (_branch_of_item: new first branch; code_location docstring)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+  not_proven_here: "Comments, docstrings and BACKLOG.md: prose, not perturbed. Full suite not run (the supervisor owns it)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup: four detached worktrees /tmp/proof-lat-0..3 at e9bcf3f7, removed at the end; every test run under cepa-isolate."
+        - "GREEN baseline: 'tests/run-all.sh --quick side_branch_belongs' -> 'arquivos rodados: 25 de 25', 'tudo verde', rc=0 (the covering file included); the file alone -> every check ok, 'tudo ok'."
+        - "Perturbed runs are 'python3 tests/test_side_branch_belongs_to_queue.py'."
+        - "RED, queue comparison removed (cepa-queue:2251 -> named[1] == ident): '4 falha(s)', the four '... not listed on the other queue's CS-1'."
+        - "RED, id comparison removed (-> named[0] == queue): '1 falha(s)', 'a branch of CS-2-b is not listed on CS-2 of its queue'."
+        - "RED, id comparison loosened to a prefix (-> ... and named[1].startswith(ident)): '1 falha(s)', same check."
+        - "RED, whole new branch deleted (cepa-queue:2249-2251): '6 falha(s)'."
+        - "RED, 'vermelho' dropped from NAMED_SIDE_BRANCH: '4 falha(s)' (vermelho-CS-1, vermelho-CS-1-v2, both CS-2-b)."
+        - "RED, 'parado' dropped: '1 falha(s)', 'parado-CS-1: not listed on the other queue's CS-1'."
+        - "RED, 'travado' dropped: '1 falha(s)', 'travado-CS-1: not listed on the other queue's CS-1'."
+        - "RED, -v<n> suffix dropped (_queuepath.py:82 -> $): '1 falha(s)', 'vermelho-CS-1-v2: still listed on its own queue's CS-1'."
+        - "Note, not gating (extra probe below hunk level, outside the requested list): _queuepath.py:81 with the run stamp \\d{4}-\\d{2}-\\d{2}-\\d{4} loosened to .+? stayed green ('tudo ok'). No test has a queue-in-path branch without a run stamp."
+        - "Note, not gating (same kind): queue group ([^/]+) widened to (.+) stayed green ('tudo ok'). No test has a queue-in-path branch with an extra path segment."
+        - "Not perturbed: the .strip() in named_side_branch (git ref names carry no surrounding whitespace)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; derived from the perturbations: the regex, the parser's caller and both comparisons each turned a test red when broken."
+  l4_adversarial_input:
+    status: n/a
+    reason: "no new input surface: the CLI takes the same arguments; the change only narrows which existing local branch names status lists, and no input-bearing module is touched."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "cd /tmp/proof-lat-2 && git checkout 595ff2a0 -- common (base source, head test) && python3 tests/test_side_branch_belongs_to_queue.py -> '6 falha(s)': the four 'not listed on the other queue's CS-1' and both CS-2-b checks."
+routing_reason: "Queue comparison, id comparison, vermelho, parado, travado and -v<n> each turn the CLI-level test red when broken; the bug is red at base. Two looser-pattern probes (run stamp, extra path segment) stayed green; reported, not gating."

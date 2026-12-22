@@ -1,0 +1,50 @@
+schema_version: 2
+card: resolve-pendencia-preserva-evidencia
+verdict: proven
+reviewed_at: 2026-12-21T18:45:29-03:00
+base_commit: a02b799d
+head_commit: d6fab4e9
+issue_type: Bug
+round: 3                          # round 1 (a63335e5): unproven, 5 real gaps; round 2 (0f605f62): unproven, 1 gap (integer item id)
+scope:
+  changed_classes:
+    - class: "common/bin/cepa-queue (resolve_on_done, its call in cmd_finish with the extras list, the hint added to finish_gate, help texts)"
+      module: common/bin
+      external_observable: true
+      substituted_by_double: null   # the covering test runs the real CLI as a subprocess against temp git repos with real queue files; no double.
+  base_commit_resolved: true
+  source_unchanged_since_round_1: "git diff --stat a63335e5..d6fab4e9 excluding tests/: empty. d6fab4e9 changes only tests/test_cepa_queue_resolve_point_on_done.py (+35 -1 over 0f605f62)."
+  not_proven_here: "BACKLOG.md and common/commands/queue-run.md: prose only. Help and docstring text in cepa-queue: not perturbed. Only the covering test was run, not the full suite."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup: four detached throwaway worktrees /tmp/proof-rpe3-0..3 at d6fab4e9, removed at the end. Runs under cepa-isolate, only through 'tests/run-all.sh resolve_point_on_done'. Driver /tmp/proofhelp-rpe3/drive.py (53 round-1 perturbations from /tmp/proofhelp-rpe/pert.py, 5 round-2 extras, 4 new ones; one text replacement of common/bin/cepa-queue, run, restore in a finally; 4 workers)."
+        - "GREEN baseline at head: 'arquivos rodados: 1 de 1', 'tudo verde' (/tmp/proof-rpe3-0 before the perturbations, /tmp/proof-rpe3-3 after them); clean git status in the four trees."
+        - "62 perturbations: 58 RED, 4 GREEN. Every changed behaviour hunk has at least one killed perturbation."
+        - "Round-2 gap closed: X2-lookup-nostr RED ('integer id: its point closes', 'integer id: nothing else changed on it')."
+        - "T-mode, green in rounds 1 and 2, is RED now ('parallel-waves with items: exit 3', 'file left as it was')."
+        - "New extras RED: X3-rc-always ('not done: a dirty tree still refuses'), X3-rc-falsy, X3-date."
+        - "GREEN, equivalent: T-isfile (missing queue: same rc=2 and same message at head and mutant, probed with /tmp/proofhelp-rpe2/probe.py)."
+        - "GREEN, equivalent: X3-evidence-none (str(evidence or '') -> str(evidence)): --evidence is required=True in argparse and the only caller of cmd_finish in common/ is main (line 10370), so evidence is never None."
+        - "GREEN, wording inside one refusal message, not a behaviour hunk: X2-why-nopreamble (drops 'já está `done` e esta chamada só fecha a pendência') and X2-nowritten-msg (drops 'nada foi gravado'). Exit code, the named flags, the reason text for other refusals and the untouched file stay guarded."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool; derived from the killed perturbations: cd /tmp/proof-rpe3-0 && cepa-isolate -- python3 -I /tmp/proofhelp-rpe3/drive.py all -> 58 RED of 62; the 4 green ones break no uncovered hunk (see l3)."
+  l4_adversarial_input:
+    status: n/a
+    reason: "no new input surface: the change reuses the CLI arguments finish already parsed and the local queue file, and touches no api-rest or other input-bearing module."
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "git -C /tmp/proof-rpe3-2 checkout a02b799d -- common/bin/cepa-queue (base source, head test); cd /tmp/proof-rpe3-2 && cepa-isolate -- tests/run-all.sh resolve_point_on_done: rc=1, 'arquivos rodados: 1 de 1', 'com falha: 1' (e.g. 'plain: resolving the 1st point exits 0', refused for missing validation-lead verdict). Source restored with checkout d6fab4e9. Head: 'tudo verde'."
+routing_reason: "Red at base, green at head, and every changed behaviour goes red when broken, including the integer item id that kept round 2 unproven. The 4 green perturbations are two equivalent mutants and two wording fragments of a refusal message."

@@ -468,7 +468,7 @@ def test_show_queue_header(base):
     r = run(d, "show", "fila", "--repo", ".")
     check("show <fila> sem id mostra a fonte e aponta o show <id>",
           r.returncode == 0 and "fonte: docs/epics/e.md, ciclo 1" in r.stdout
-          and "cepa-queue show fila <id>" in r.stdout, r.stdout + r.stderr)
+          and "cepa queue show fila <id>" in r.stdout, r.stdout + r.stderr)
 
 
 def test_show_item_without_epic_says_so(base):

@@ -182,16 +182,16 @@ def main():
 
     repo = Path(args.repo)
     if not repo.is_dir():
-        print(f"✗ cepa-hotspots: repositório não encontrado: {repo}", file=sys.stderr)
+        print(f"✗ cepa hotspots: repositório não encontrado: {repo}", file=sys.stderr)
         sys.exit(2)
     if git(repo, ["rev-parse", "--git-dir"]).returncode != 0:
-        print(f"✗ cepa-hotspots: {repo} não é um repositório git", file=sys.stderr)
+        print(f"✗ cepa hotspots: {repo} não é um repositório git", file=sys.stderr)
         sys.exit(2)
 
     try:
         n_pairs, result = measure(repo, args.ref, args.min_pairs)
     except RuntimeError as e:
-        print(f"✗ cepa-hotspots: {e}", file=sys.stderr)
+        print(f"✗ cepa hotspots: {e}", file=sys.stderr)
         sys.exit(2)
 
     if result is None:
@@ -205,7 +205,7 @@ def main():
                 "hotspots": [],
             }, ensure_ascii=False, indent=2))
         else:
-            print(f"# cepa-hotspots @ {repo}\n")
+            print(f"# cepa hotspots @ {repo}\n")
             print(f" ⚠ {msg}")
         sys.exit(1)
 
@@ -220,7 +220,7 @@ def main():
             "hotspots": [{"path": p, "conflicting_pairs": c} for p, c in ranked],
         }, ensure_ascii=False, indent=2))
     else:
-        print(f"# cepa-hotspots @ {repo}\n")
+        print(f"# cepa hotspots @ {repo}\n")
         print(f" {n_pairs} par(es) de merge real avaliado(s), "
               f"{conflicting_pairs} conflitante(s)\n")
         if not ranked:

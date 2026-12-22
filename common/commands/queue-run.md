@@ -471,7 +471,9 @@ For each item of the batch, in order:
      (repeatable; the old `--pendencia` is still accepted). While one is open, `cepa-queue status` does not show the
      item as ready, and `start` prints it to the next run, which closes it
      with `--resolve-open-point N` (the old `--resolve-pendencia` is still accepted; N as `cepa-queue show` numbers the open
-     ones). Written only in `--evidence`, it disappears the moment the owner's
+     ones). If the item is already `done`, `--status done --resolve-open-point N`
+     records only the point and keeps the delivery's evidence and commit.
+     Written only in `--evidence`, it disappears the moment the owner's
      answer returns the item to `pending`, and `status` says "pronto"
      (fb-20261110-1, C1-18). It opens no route: what only the owner decides
      still needs `--question` or `--human-pending`.

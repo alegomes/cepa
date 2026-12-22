@@ -1,0 +1,69 @@
+schema_version: 1
+card: hooks-leem-depois-do-heredoc
+status: complete
+audited_at: 2026-12-22T11:42:00-03:00
+base: 82afdf86
+head: a3a28a03
+audit: 6
+source: "BACKLOG.md, 'Os hooks que leem comando nao veem o que vem depois de um heredoc'; criterios AC1-AC4 (auditoria 1) e AC5 (auditoria 2) dados pelo coordenador da run; AC5 restringido pelo dono em 2026-12-22"
+criteria:
+  - id: AC1
+    text: "dentro de um run, git worktree add na linha depois de um heredoc e negado pelo hook no-worktree-in-run real"
+    altitude: cli
+    surface: "processo common/hooks/no-worktree-in-run.py com payload PreToolUse no stdin e CEPA_RUN definido; exit 2"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py::test_denies_after_a_heredoc_or_here_string (heredoc, <<-, <<'EOF', dois heredocs)"
+      layer: "hook real como subprocesso"
+      evidence: verified
+      run: "em a3a28a03: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0; python3 -B tests/test_no_worktree_in_run.py -> 128 linhas ok, '0 falha(s)', exit 0"
+    status: complete
+  - id: AC2
+    text: "o mesmo depois de um <<<"
+    altitude: cli
+    surface: "processo common/hooks/no-worktree-in-run.py; exit 2"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py::test_denies_after_a_heredoc_or_here_string (<<<, <<< com palavra entre aspas simples e duplas)"
+      layer: "hook real como subprocesso"
+      evidence: verified
+      run: "em a3a28a03: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0; python3 -B tests/test_no_worktree_in_run.py -> 128 linhas ok, '0 falha(s)', exit 0"
+    status: complete
+  - id: AC3
+    text: "o conserto esta nas duas fontes do leitor (common/hooks/_shellscan.py e o molde bash-path-lock.py.tmpl), as 6 copias geradas em sincronia, e uma escrita depois de heredoc ou <<< e negada pelos hooks bash-path-lock reais"
+    altitude: cli
+    surface: "os 6 processos */hooks/bash-path-lock.py com payload no stdin; exit 2"
+    demonstrated_by:
+      test: "tests/test_bash_path_lock_redir.py::run_hooks (6 copias); tests/test_lock_copies_drift.py; tests/test_multiline_quoted_shell.py (_shellscan)"
+      layer: "hook real como subprocesso, mais comparacao de fontes"
+      evidence: verified
+      run: "em a3a28a03: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0; python3 -B tests/test_bash_path_lock_redir.py -> 'All checks passed across 6 hook copies'; python3 -B bin/gen-locks.py --check -> 'as 6 cópias são exatamente o molde renderizado', exit 0"
+    status: complete
+  - id: AC4
+    text: "texto dentro do corpo de um heredoc continua sendo dado (nao e negado)"
+    altitude: cli
+    surface: "no-worktree-in-run.py e os 6 bash-path-lock.py; exit 0"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py::test_allows_everything_else e ::test_allows_bodies_around_comments_and_arithmetic; tests/test_bash_path_lock_redir.py::run_hooks ('write inside a heredoc body')"
+      layer: "hook real como subprocesso"
+      evidence: verified
+      run: "em a3a28a03: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0"
+    status: complete
+  - id: AC5
+    text: "um comentario # que comeca a linha ou segue espaco, ou ';', '&', '|', '(', FORA de ${...}, e contem << ou apostrofo, e um deslocamento dentro de ((...)), nao escondem a linha seguinte do no-worktree-in-run nem do run-head-guard; um <<\\EOF fechado e lido como heredoc"
+    wording_change:
+      previous: "um comentario # que comeca a linha ou segue espaco, ou ';', '&', '|', '(', e contem << ou apostrofo, e um deslocamento dentro de ((...)), nao escondem a linha seguinte do no-worktree-in-run nem do run-head-guard; um <<\\EOF fechado e lido como heredoc"
+      changed_by: "o dono do repo (alegomes), em 2026-12-22, na sessao de fechamento da run cepa/2026-12-21-1820"
+      reason: "a forma que falhava (comentario com <<Z em $(...) dentro de ${...} sem aspas) ja passava em 82afdf86 e nao e o que o item pedia. Pergunta fechada relatada pelo coordenador: 'Restrinjo o quinto criterio de aceite do hooks-leem-depois-do-heredoc a comentario fora de ${...}?'; resposta '1. sim', conferida em .claude/session-log.md (entrada 14:36:27 UTC). O log registra a resposta, nao o texto da pergunta. A forma excluida e o item 7 de 'A leitura de heredoc dos hooks ainda erra em formas raras' no BACKLOG.md (conferido)."
+      history: "o texto anterior ja tinha sido estreitado pelo coordenador na auditoria 5 (de 'um comentario # com << ou apostrofo' para os precedentes listados)"
+    altitude: cli
+    surface: "processos common/hooks/no-worktree-in-run.py e common/hooks/run-head-guard.py com payload PreToolUse no stdin; exit 2"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py::test_denies_after_a_comment_arithmetic_or_backslash_heredoc; tests/test_run_head_guard.py (casos '# don't' depois de ';', '&', '|', '(', tab e quebra de linha), ::test_backslash_heredoc_is_a_heredoc e ::test_arithmetic_shift_is_not_a_heredoc"
+      layer: "hook real como subprocesso"
+      evidence: verified
+      run: "em a3a28a03: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0; python3 -B tests/test_run_head_guard.py -> 297 linhas ok, '0 falha(s)', exit 0. Sondagem com os dois hooks reais num worktree de run de teste: 292 chamadas (comentarios, ((...)), <<\\EOF) e 78 variantes de aspas e ${...} antes do comentario, todas exit 2; corpo de <<\\EOF fechado exit 0; forma excluida exit 0 no no-worktree-in-run e 2 no run-head-guard. Mais 16 variantes: 15 exit 2 e 1 exit 0 nos dois hooks (aspas ANSI-C, ver observations)"
+    status: complete
+observations:
+  - "Fora dos criterios, achado novo para o humano: aspas ANSI-C com aspa escapada (echo $'a\\'b', ou cat <<< $'a\\'b') escondem a linha seguinte nos dois hooks (exit 0); bash e zsh executam essa linha. Acontece igual sem comentario nenhum e sem <<<, entao a causa e a leitura de $'...', nao o comentario do AC5 nem o <<< do AC2. Ja acontecia em 82afdf86 (exit 0 nos dois) e nao esta no BACKLOG.md. Follow-up sugerido: mais um item nas 'formas raras', com teste que exija exit 2 nos dois hooks."
+  - "a[1<<2]=1 (deslocamento em indice de array, fora de ((...))) sai exit 0 no no-worktree-in-run; fora do texto do AC5."
+  - "Formas coladas em ')' ((ls)# <<Z) seguem fora do texto do AC5 (item 5 das 'formas raras')."
+  - "git diff 366c154d HEAD nos hooks e nos testes do item sai vazio. A suite completa nao foi rodada (fica com a sessao de fechamento)."
