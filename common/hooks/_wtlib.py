@@ -521,7 +521,9 @@ def index_lookup(path: str) -> str:
 
 
 def rescue_slug(branch: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]+", "-", branch or "unknown").strip("-") or "unknown"
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", branch or "unknown").strip("-")
+    # "." and ".." would put the rescued files outside rescued/<slug>/.
+    return "unknown" if slug in ("", ".", "..") else slug
 
 
 def same_path(a: str, b: str) -> bool:
@@ -1043,6 +1045,10 @@ def clean_orphan_worktree_dirs(root: str, by_session: str = ""):
             if any(_within(p, wt) for p in live) or not _only_old_diary(wt):
                 continue
             diary = Path(wt) / ".claude" / "session-log.md"
+            # Without write access somewhere the delete would stop halfway.
+            if not all(os.access(d, os.W_OK | os.X_OK)
+                       for d in (diary.parent, wt, os.path.dirname(wt))):
+                continue
             dest_dir = Path(root) / ".claude" / "rescued" / rescue_slug(os.path.basename(wt))
             if _within(str(dest_dir), wt):
                 continue

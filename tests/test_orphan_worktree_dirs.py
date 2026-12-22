@@ -104,10 +104,26 @@ def clean(repo: Path):
     return fn(str(repo), by_session="newcomer") if fn else None
 
 
-def expect_kept(label: str, repo: Path, wt: Path):
+def rescued_listing(repo: Path):
+    base = repo / ".claude" / "rescued"
+    return sorted(str(p) for p in base.rglob("*"))
+
+
+def expect_kept(label: str, repo: Path, wt: Path, copies=False):
+    """The folder stays, its diary (if it has one) is untouched and, unless the
+    case legitimately copies before giving up, nothing lands in rescued/."""
+    diary = wt / ".claude" / "session-log.md"
+    content = diary.read_bytes() if diary.is_file() else None
+    before = rescued_listing(repo)
     got = clean(repo)
     check(f"{label}: folder kept and nothing reported",
           got == [] and os.path.lexists(wt), f"(removed={got})")
+    if content is not None:
+        check(f"{label}: the diary is intact",
+              diary.is_file() and diary.read_bytes() == content)
+    if not copies:
+        check(f"{label}: nothing copied to rescued/", rescued_listing(repo) == before,
+              str(rescued_listing(repo)))
 
 
 def register(repo: Path, cwd: Path, **over):
@@ -180,6 +196,13 @@ def rescued_counting():
     (d / "session-log.md.bak").write_text("x")
     check("other files (and a nested session-log.md) still count",
           L.rescued_dirs(str(repo)) == [("slug", 2)], str(L.rescued_dirs(str(repo))))
+
+
+def slugs():
+    print("rescue_slug never names the current or the parent directory")
+    for name in ("-..-", "é..é", "..", ".", "-.-"):
+        check(f"slug of {name!r} is 'unknown'", L.rescue_slug(name) == "unknown",
+              repr(L.rescue_slug(name)))
 
 
 def removal_and_copies():
@@ -269,6 +292,12 @@ def keep_liveness():
     register(repo, wt / "src" / "deep")
     expect_kept("live registry entry in a subdirectory", repo, wt)
 
+    repo, wt = leftover("livelink")
+    alias = repo.parent / "alias"
+    alias.symlink_to(wt)
+    register(repo, alias)
+    expect_kept("live registry entry through a symlink to the folder", repo, wt)
+
     repo, wt = leftover("livewt")
     register(repo, repo, worktree_path=str(wt))
     expect_kept("live registry entry with worktree_path on the folder", repo, wt)
@@ -307,6 +336,33 @@ def keep_ownership():
     with patched(L, "list_worktrees", lambda root: [{"path": str(wt.parent / "wt-parent")}]):
         expect_kept("folder equal to a listed worktree", repo, wt)
 
+    repo, wt = leftover("nested", indexed=False)
+    outer = repo.parent / "outer"
+    outer.mkdir()
+    wt = wt.rename(outer / wt.name)
+    L.index_register(str(wt), str(repo))
+    with patched(L, "list_worktrees", lambda root: [{"path": str(repo)}, {"path": str(outer)}]):
+        expect_kept("folder nested inside a listed worktree", repo, wt)
+
+    repo, wt = leftover("ancestor", indexed=False)
+    box = repo.parent / "box"
+    box.mkdir()
+    wt = wt.rename(box / wt.name)
+    L.index_register(str(wt), str(repo))
+    box.rename(repo.parent / "realbox")
+    box.symlink_to(repo.parent / "realbox")
+    expect_kept("an ancestor of the indexed path is now a symlink", repo, wt)
+
+    repo, wt = leftover("noroot", indexed=False)
+    L._index_dir().mkdir(parents=True, exist_ok=True)
+    L._index_file(str(wt)).write_text(json.dumps({"worktree": str(wt), "root": ""}))
+    cwd = os.getcwd()
+    os.chdir(repo)  # an empty root resolves to the process cwd
+    try:
+        expect_kept("index entry with an empty root", repo, wt)
+    finally:
+        os.chdir(cwd)
+
     repo, wt = leftover("inroot", indexed=False)
     inside = repo / "sub"
     (inside / ".claude").mkdir(parents=True)
@@ -327,12 +383,48 @@ def keep_ownership():
         expect_kept("git failing", repo, wt)
 
 
+def bad_index_file():
+    print("a broken index file does not disable the cleanup")
+    repo, wt = leftover("goodentry")
+    broken = L._index_dir() / "0000-broken.json"
+    broken.write_text("{ nope")
+    try:
+        got = clean(repo)
+        check("the good leftover is still removed",
+              got == [str(wt)] and not wt.exists(), str(got))
+    finally:
+        broken.unlink()
+
+
 def keep_failures():
     print("keep: the copy or the delete cannot be trusted")
     repo, wt = leftover("unwritable")
     (repo / ".claude").mkdir(exist_ok=True)
     (repo / ".claude" / "rescued").write_text("a file where the directory should be")
     expect_kept("copy destination cannot be created", repo, wt)
+
+    repo, wt = leftover("selfdest")
+    saved(repo, wt).parent.parent.mkdir(parents=True)
+    saved(repo, wt).parent.symlink_to(wt / ".claude")
+    expect_kept("copy destination inside the folder itself", repo, wt)
+
+    if os.geteuid() == 0:
+        print("  skip unwritable folder cases: root ignores permissions")
+    else:
+        for label, pick in (("folder", lambda wt: wt),
+                            (".claude", lambda wt: wt / ".claude"),
+                            ("parent of the folder", lambda wt: wt.parent)):
+            repo, wt = leftover(f"ro-{len(label)}", indexed=False)
+            box = repo.parent / "box"
+            box.mkdir()
+            wt = wt.rename(box / wt.name)
+            L.index_register(str(wt), str(repo))
+            locked = pick(wt)
+            locked.chmod(0o555)
+            try:
+                expect_kept(f"{label} not writable", repo, wt)
+            finally:
+                locked.chmod(0o755)
 
     repo, wt = leftover("badcopy")
 
@@ -342,7 +434,7 @@ def keep_failures():
         return dest_dir / "session-log.md"
 
     with patched(L, "_save_diary", wrong_copy):
-        expect_kept("copy differs from the source", repo, wt)
+        expect_kept("copy differs from the source", repo, wt, copies=True)
 
     repo, wt = leftover("during")
     real = getattr(L, "_save_diary", None)
@@ -353,8 +445,7 @@ def keep_failures():
         return out
 
     with patched(L, "_save_diary", copy_then_new_file):
-        expect_kept("file appearing during the copy", repo, wt)
-    check("...and the diary stays too", (wt / ".claude" / "session-log.md").is_file())
+        expect_kept("file appearing during the copy", repo, wt, copies=True)
 
     for label, where in (("late-top", "."), ("late-inner", ".claude")):
         repo, wt = leftover(label)
@@ -376,8 +467,8 @@ def keep_failures():
 
 def main():
     try:
-        for part in (end_to_end, rescued_counting, removal_and_copies, keep_shape,
-                     keep_liveness, keep_ownership, keep_failures):
+        for part in (end_to_end, rescued_counting, slugs, removal_and_copies, keep_shape,
+                     keep_liveness, keep_ownership, keep_failures, bad_index_file):
             try:
                 part()
             except Exception as e:  # noqa: BLE001
