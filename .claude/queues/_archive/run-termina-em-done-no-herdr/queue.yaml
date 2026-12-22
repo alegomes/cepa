@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: run-termina-em-done-no-herdr
-source: docs/spec/run-termina-em-done-no-herdr.md (6 critérios de sucesso; ordem
+source: docs/spec/_archive/run-termina-em-done-no-herdr.md (6 critérios de sucesso; ordem
   herdada do texto)
 items:
 - id: CS-1
