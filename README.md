@@ -35,9 +35,9 @@ four kinds of thing:
 | **Hooks** | Scripts Claude Code runs *before* each action the agent takes, which can refuse it. These are the locks. The model cannot talk its way past them. | refusing `git commit` while the build is red |
 | **Skills** | Working habits loaded into every agent. | report in plain language, stay in scope |
 
-It also ships two terminal commands: `cepa`, a launcher you use instead of `claude` (it
+It also ships a terminal command, `cepa`. It is a launcher you use instead of `claude` (it
 declares the session's working mode and isolates parallel sessions from each other), and
-`cepa-until`, which runs a queue of work overnight.
+`cepa run` works through a queue unattended.
 
 You need Claude Code, a git repository and Python 3. A tracker such as Jira is optional.
 
@@ -53,7 +53,7 @@ does the work.
 |---|---|---|---|
 | **Epic** | A package of work worth a demonstration. Lists the invariants that must never regress and a ladder of cycles. Written by `/common:epic`. | `docs/epics/<name>.md` | Months |
 | **cycle** | One rung of the ladder. Closes when its demonstration script runs on screen and in the backend. `/common:queue --from-epic --cycle N` turns it into a queue. | A section of the Epic | Weeks, many sessions |
-| **queue** | The ordered list of items for one slice of work, with the reason each item sits where it sits. Written only by `/common:queue`. Read by `/common:next`, `/common:queue-status`, `/common:queue-run` and `cepa-until`. | `.claude/queues/<name>/queue.yaml` | Until its last item closes |
+| **queue** | The ordered list of items for one slice of work, with the reason each item sits where it sits. Written only by `/common:queue`. Read by `/common:next`, `/common:queue-status`, `/common:queue-run` and `cepa run`. | `.claude/queues/<name>/queue.yaml` | Until its last item closes |
 | **item** | One line of a queue: `id`, `title`, `why`, `status`, `blocked_by`, `human_pending`, `evidence`. In a repo with Jira its mirror on the board is a **card**. The board keeps the status. The queue keeps the order and the why. | Inside the queue | Hours to days |
 
 The session has two attributes:
@@ -62,12 +62,12 @@ The session has two attributes:
   decides where the agent may write and what must be true before the session closes. See
   [Work has modes](#work-has-modes).
 - **intent**: what this session will do inside its mode, as a purpose, a stopping point and
-  one to six **steps**. Stored in `.claude/session-intent` by `cepa-intent` and shown by
-  `/common:whereami`. An unattended session (`cepa-until`) has no intent file: its intent is
+  one to six **steps**. Stored in `.claude/session-intent` by `cepa intent` and shown by
+  `/common:whereami`. An unattended session (`cepa run`) has no intent file: its intent is
   the next item of the queue.
 
 Demands wait in **inboxes** before they get an order: `BACKLOG.md`, the feedback ledger
-(`cepa-feedback`), `.claude/deviations.md`, GitHub issues and, with Jira, the backlog column.
+(`cepa feedback`), `.claude/deviations.md`, GitHub issues and, with Jira, the backlog column.
 Nothing runs from an inbox. `/common:queue` turns what is there into items.
 
 The old slash-command names are gone (the commands are now `/common:queue`, `/common:queue-status`,
@@ -142,13 +142,13 @@ each requirement.
 the code breaks each change and re-runs the tests. Proven cards advance. Unproven cards go
 back with the gap named. `/board-flow:prove-drain` does the whole Review column.
 
-**6. Go to sleep.** `cepa-until my-queue --until 07:00` runs steps 4 and 5 for every item
+**6. Go to sleep.** `cepa run my-queue --until 07:00` runs steps 4 and 5 for every item
 in the queue, one fresh Claude process per item, until the clock runs out.
 
-**7. Come back.** When the window ends, `cepa-until` asks you in the terminal, one thing at
-a time: land the night branch? and, for every item that only you can unblock, the closed
+**7. Come back.** When the window ends, `cepa run` asks you in the terminal, one thing at
+a time: land the run branch? and, for every item that only you can unblock, the closed
 question that holds it, with a recommendation. Your answer is applied on the spot. Missed
-it? `cepa-until decide <queue>/<run>` asks again. `/board-flow:decide` reads what is sitting in Review, drops what is
+it? `cepa run decide <queue>/<run>` asks again. `/board-flow:decide` reads what is sitting in Review, drops what is
 nobody's decision (Docker was down, a tool was missing), groups the rest by reason and asks
 **one yes/no question per group**, with a recommendation. You answer "1 yes, 2 no" and it
 applies.
@@ -193,43 +193,49 @@ it, and that is all that reaches you.
 ### What the gates caught on a real project
 
 A claim like the one above is cheap, so here is what happened when it met real work: one
-engineer, one client's product (a Java backend and a browser extension), 13 Jul to
-18 Sep 2026. The numbers come from the log Cepa's own hooks keep (`/common:metrics`).
+engineer, one client's product (several backends, a browser extension and web work), 13 Jul
+to 21 Dec 2026. A **piece of work** is a tracker card or, since the work moved to queue
+files, a queue item; each is counted once, in one total. The proof figures come from the
+event log Cepa's own hooks keep (the one `/common:metrics` reads).
 
-First, what happens to a card in Review. The proof reviewer takes the card's diff. For each
-changed behaviour it deliberately breaks the code (flips a condition, removes a line) and
-runs the tests that are supposed to cover it. A test must go red. If everything stays green
-with the code broken, then either the change does nothing or nothing would notice if it
-stopped working. The reviewer records what it broke and what went red, and a hook computes
-the verdict from that record.
+First, what happens in proof. The proof reviewer takes the diff of the piece of work. For
+each changed behaviour it deliberately breaks the code (flips a condition, removes a line)
+and runs the tests that are supposed to cover it. A test must go red. If everything stays
+green with the code broken, then either the change does nothing or nothing would notice if
+it stopped working. The reviewer records what it broke and what went red, and a hook
+computes the verdict from that record.
 
-**269 cards** went through this. What came out:
+**651 pieces of work** went through this. What came out:
 
-| What happened | Cards | What it means |
+| What happened | Work items | What it means |
 |---|---|---|
-| Bounced back at least once | **54 (20%)** | The work was built, reviewed and declared done, and it contained a change no test could detect. With no proof gate these 54 would be in main today, labelled done. 32 of them were fixed and later proven. |
-| The reviewer wrote "proven" and the hook refused it | **41 (15%)** | The reviewing agent concluded the card was proven, and the evidence it had recorded itself did not support that. A hook recomputed the verdict and rejected the file. This is a model being wrong about "done" and a lock catching it. |
-| Ended proven | 194 | Every changed behaviour has a test that fails without it. |
-| Handed to the human | 63 | Things only a person can settle, delivered as grouped yes/no questions. |
-| Still unproven | 12 | Back in progress. |
+| Bounced back at least once | **218 (218/651 = 33%)** | The work was declared done, and it contained a change no test could detect. 140 of them were later proven. |
+| The reviewer wrote "proven" and the hook refused it | **53 (53/651 = 8%)** | The reviewing agent concluded the work was proven, and the evidence it had recorded itself did not support that. A hook recomputed the verdict and rejected the file. |
+| Ended proven | 473 | Every changed behaviour has a test that fails without it. |
+| Ended handed to the human | 148 | Things only a person can settle, delivered as grouped yes/no questions. |
+| Ended unproven | 30 | The last verdict still names a gap. |
 
-So what? On one card in five, a full team of agents with code review and a green build
-still shipped something unprotected. On one card in seven, the reviewing model itself said
-"proven" when it wasn't. If your process ends at "the agent says it's done and the tests
-pass", this is the share of your work that is wrong without anybody knowing. It is not a
-flaw of this project. It is the base rate of trusting a model's word.
+The last three rows are the latest verdict of each piece of work: 473 + 148 + 30 = 651.
 
-And it did not cost speed:
+So what? One piece of work in three was bounced at least once: it had been declared done
+with something in it that no test would notice breaking. And for about one in twelve, the
+reviewing model wrote "proven" and was refused, because its own record did not back the word. If
+your process ends at "the agent says it's done and the tests pass", nothing in it asks
+either question.
 
-![Cards in scope versus cards done on one project](docs/assets/flow.svg)
+Here is what got done:
 
-One board of that product. The board was created in July with a first batch of cards, but
-development only really started in mid-August, so the chart starts there (14 Aug) and runs
-to 17 Sep: from 5 cards done to **224 done**. That is 219 cards in 31 days, about 49 a week, by one engineer, with every
-one of them passing through the gates above. Four days when the engineer was travelling and
-nothing ran are cut from the axis and marked. "Done" includes cards that triage found
-already built, which still had to be proven. The chart is drawn from card dates only
-([data](docs/assets/flow-data.csv), [script](docs/assets/make_flow.py)).
+![Work in scope versus work done on one product, 14 August to 21 December 2026](docs/assets/flow.svg)
+
+The tracker board and the queue files of that product. The board was created in July with a
+first batch of cards, but development only really started in mid-August, so the chart starts
+there (14 Aug) and runs to 21 Dec: 5 done before the start, **676 done** at the end. That is
+676 − 5 = 671 pieces of work in 126 days on the axis (130 calendar days minus the 4 cut),
+671 / 126 × 7 = about 37 a week, by one engineer. Four days when the engineer was travelling
+and nothing ran are cut from the axis and marked; other idle days stay in. "Done" includes
+cards that triage found already built. The chart is drawn from dates only
+([data](docs/assets/flow-data.csv), [script that builds the data](docs/assets/collect_numbers.py),
+[script that draws the chart](docs/assets/make_flow.py)).
 
 ## Your attention is the scarce resource
 
@@ -283,10 +289,10 @@ which follows you across projects. Today's answer is one less question tomorrow.
 ## Run it with nobody awake
 
 ```sh
-~/cepa/common/bin/cepa-until my-queue --for 12h   # or --until 07:00; --dry-run shows the plan
+~/cepa/common/bin/cepa run my-queue --for 12h   # or --until 07:00; --dry-run shows the plan
 ```
 
-`cepa-until` is a terminal command, not a slash command (alias it). It runs the queue
+`cepa run` is a terminal command, not a slash command (alias `cepa`). It runs the queue
 written by `/common:queue` for a **time window**, and it starts **a new Claude Code session
 for every item**.
 
@@ -308,7 +314,7 @@ The rest is about not wasting the night: it cuts between items and never in the 
 one, stops after 3 failures in a row, and when the account's 5-hour usage cap hits it sleeps
 until the reset and resumes the same item. The gates are what make this safe to leave alone.
 
-It does not end with a count. It ends with questions: land the night branch, and one closed
+It does not end with a count. It ends with questions: land the run branch, and one closed
 question per item that only you can unblock, answered right there in the terminal.
 
 Two things to know before you use it: it runs with `--dangerously-skip-permissions` by
@@ -327,7 +333,7 @@ default (turn that off with `--with-permissions`), and it needs a queue on disk.
 | You start specifying, jump to coding, then polish docs before the code works | Modes. The session has one purpose and tangents get recorded, not followed. |
 | The agent asks something every five minutes | `/common:session`: all questions at the start, then no stops. |
 | The agent burns the clock polling in a loop | A hook blocks busy-wait commands. |
-| The 5-hour usage cap hits at 3 a.m. | `cepa-until` waits for the reset and won't start an item that doesn't fit. |
+| The 5-hour usage cap hits at 3 a.m. | `cepa run` waits for the reset and won't start an item that doesn't fit. |
 | An old backlog nobody knows is still valid | `/board-flow:triage` |
 | A Review column clogged, waiting for you | `/board-flow:decide` |
 | A tangent pollutes the main conversation | `/common:branch` forks it. `/common:return` brings back only the conclusion. |
@@ -338,12 +344,13 @@ default (turn that off with `--with-permissions`), and it needs a queue on disk.
 
 Cepa is a set of plugins made specifically for Claude Code. They use its plugin system
 (agents, slash commands, hooks, skills) and do nothing outside it. It is split into several
-plugins so you install only what your project needs. There are three kinds.
+plugins so you install only what your project needs. There are four kinds: the base, teams,
+workflows and a panel.
 
 **The base: `common`. Always installed.** It holds what is shared by everything else: the
 gates (green-or-revert, acceptance-completeness, UI proof), the hooks, the working habits,
 the modes, and the session tooling (`/common:spec`, `queue`, `next`, `session`, `wrap-up`,
-handoff, worktrees, `cepa-until`).
+handoff, worktrees, `cepa run`).
 
 **A team.** A team is a plugin that ships a group of agents plus the instructions that tell
 your Claude Code session how to delegate to them. You do not talk to the agents. You talk to
@@ -398,6 +405,12 @@ The tracker and the git host are adapters. The process is the product. Without `
 the same build, acceptance and proof steps exist, driven from a queue file instead of a
 board (`/common:queue`, `/common:queue-run`).
 
+**A panel: `compass`.** It is neither a team nor a workflow. It is a Claude Code mod, built
+on the mods API (early access): a read-only panel beside the chat with the Epics, the queues,
+the session's intent, the mode and build state, and the latest `cepa run`. `/compass`
+reopens it. `bin/install.sh` installs it with the other plugins. Its labels are in
+Portuguese.
+
 How the pieces sit together:
 
 ```mermaid
@@ -417,7 +430,7 @@ flowchart LR
 ```
 
 Frozen since 2026-10-08: **`maestro`** plans four or more demands into waves of concurrent
-sessions. It never ran end to end, and `cepa-until` is absorbing its fork and merge train.
+sessions. It never ran end to end, and `cepa run` is absorbing its fork and merge train.
 See [docs/maestro.md](docs/maestro.md).
 
 How to choose and combine: [docs/topologies.md](docs/topologies.md).
@@ -431,8 +444,8 @@ cd /path/to/your-project
 ```
 
 The installer registers the plugins with Claude Code, wires the team into your project's
-`CLAUDE.md`, writes the marker files the commands read, and tells you where the `cepa` and
-`cepa-until` commands are. Installing plugin by plugin with `/plugin install <name>@cepa`
+`CLAUDE.md`, writes the marker files the commands read, and tells you where the `cepa`
+command is. Installing plugin by plugin with `/plugin install <name>@cepa`
 also works, but leaves that project wiring to you.
 
 → **[Get started in 10 minutes](docs/getting-started.md)**

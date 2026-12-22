@@ -6501,7 +6501,7 @@ A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pul
 
 ## O README ensina `cepa-until` e para em números de setembro
 
-**Status:** pendente · **Lar provável:** raiz do repo (`README.md`, `docs/assets/flow-data.csv`) · **Origem:** feedback `fb-20261216-3`, 2026-12-16
+**Status:** feito em 2026-12-22 (`README.md` com `cepa run`, o plugin `compass` e os números até 2026-12-21 por `docs/assets/collect_numbers.py`, teste `tests/test_readme_commands.py`) · **Lar provável:** raiz do repo (`README.md`, `docs/assets/flow-data.csv`) · **Origem:** feedback `fb-20261216-3`, 2026-12-16
 
 ### Problema
 
