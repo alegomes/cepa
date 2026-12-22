@@ -41,11 +41,11 @@ SUBS = sorted({p.name[len("cepa-"):] for p in BIN.glob("cepa-*")} | OLD_NAMES,
 # Not preceded by a path, a dot or a hyphen (an ellipsis or a `\n` escape does
 # not count), not followed by more name or by a file extension. After `cepa-`, a
 # placeholder, a variable, a concatenation or the end of the string completes
-# the name.
+# the name, and so does a generic `<subcommand>` or `*`.
 HYPHENATED = re.compile(
     r"""(?:(?<![\w./-])|(?<=\.\.\.)|(?<=\\[ntr]))cepa-"""
     r"""(?:(?:%s)(?![\w-])(?!\.\w)|\{\w*\}|%%(?:\(\w+\))?[sr]|\$"""
-    r"""|(?=["'`]\s*[+$])|\Z)""" % "|".join(SUBS))
+    r"""|<[^<>\s]+>|\*|(?=["'`]\s*[+$])|\Z)""" % "|".join(SUBS))
 
 FAILURES = []
 
@@ -344,6 +344,12 @@ def test_scanner():
     check("an allowlist entry frees only the span it covers",
           len(scan("x.py", 'A = "cepa-run cepa-queue"',
                    [("x.py", "assign:A", r"^cepa-run", "w")], set())) == 1)
+    check("a name followed by a hyphen is another name",
+          not hits('print("cepa-run-x")'))
+    used = set()
+    check("a TS allowlist entry frees every occurrence on the line",
+          not scan_ts("x.ts", "g('cepa-run'); g('cepa-run')",
+                      [("x.ts", r"'cepa-run'", "w")], used) and used == {0})
     check("a TS allowlist entry frees only the span it covers",
           len(scan_ts("x.ts", "f('cepa-run cepa-queue')",
                       [("x.ts", r"'cepa-run", "w")], set())) == 1)
@@ -351,6 +357,15 @@ def test_scanner():
           len(scan_ts("x.ts", "const r = /a\\//; f('cepa-run')", [], set())) == 1)
     check("a `#` line that mentions echo is still a comment",
           not scan_shell("s", "# echo cepa-run\n"))
+    for form in ("cepa-<subcomando>", "cepa-<sub>", "cepa-*"):
+        check(f"the scanner flags the generic form {form}",
+              len(hits(f'print("use {form}")')) == 1, hits(f'print("use {form}")'))
+        check(f"the shell scan flags the generic form {form}",
+              len(scan_shell("s", f'echo "use {form}"\n')) == 1,
+              scan_shell("s", f'echo "use {form}"\n'))
+    check("the scanner accepts a generic form after a path",
+          not hits('print("common/bin/cepa-<subcommand> common/bin/cepa-*")')
+          and not scan_shell("s", 'ls "$DIR"/cepa-* common/bin/cepa-<subcommand>\n'))
     check("the Python scan reads every shipped folder",
           {"common/bin/cepa-run", "common/hooks/_modes.py", "maestro/bin/maestro-programs",
            "build-hex/hooks/proof-verdict-guard.py", "board-flow/bin/waivers.py"}
@@ -463,9 +478,14 @@ def test_sources():
     check("the scan read the plugin descriptions",
           sum(not w.endswith(" command") for w, _ in shown) > 20, len(shown))
     commands = {w.split(" ")[0]: t for w, t in shown if w.endswith(" command")}
+    expected = {"board-flow", "build-hex", "build-solo", "build-team", "common",
+                "design", "discovery", "docs-topology", "maestro", "marketing",
+                "review-gate"}
+    found_folders = {w.split("/", 1)[0] for w in commands}
     check("the scan read the command descriptions, each on one line",
-          {"common/commands/run-review.md", "common/commands/whereami.md",
-           "maestro/commands/run.md"} <= set(commands)
+          expected <= found_folders
+          and {"common/commands/run-review.md", "common/commands/whereami.md",
+               "maestro/commands/run.md"} <= set(commands)
           and all(t.strip() not in ("", "|", ">", "|-", ">-") for t in commands.values()),
           commands)
     bad = [hit for where, text in shown for hit in scan_text(where, text)]
