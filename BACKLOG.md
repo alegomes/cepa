@@ -6511,6 +6511,7 @@ Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
 2. Num `<<EOF` sem hífen, uma linha `  EOF` com espaços fecha o corpo; no bash ela não fecha.
 3. Em `echo $(<<E )`, sem linha `E`, o comando da linha seguinte é lido como corpo; o bash o executa. Com `<<\E` o `82afdf86` barrava e o conserto deixa passar.
 4. O `run-head-guard.py` tem leitura própria de comentário: em `echo $(date)#'a`, quebra, `b'`, o `#` é cortado como comentário e o `git switch -d` da linha seguinte passa. Já passava no `82afdf86`.
+5. Formas em que a escrita da linha seguinte some. O `82afdf86` barrava e o conserto deixa passar: `echo ${a:-<<\E}`, `case x in x)#<<\E`, `f()#<<\E`, `cat <<\E+` (o delimitador é lido pela metade) e `[[ a =~ (a)#'` com a aspa fechando na linha seguinte. Já passavam no `82afdf86`: `case x in x)# don't` e `f()# don't`.
 
 ### Esboço
 

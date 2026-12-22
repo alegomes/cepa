@@ -687,7 +687,8 @@ def test_a_data_body_does_not_forget_the_variable():
                 ("operador colado no nome", "cat<<'E'\nD\nE"),
                 ("redireção colada no nome", "cat>docs/o <<'E'\nD\nE"),
                 ("apóstrofo no corpo", "cat <<'E'\nD isn't\nE"),
-                ("linha de comando continuada", "cat \\\n-n <<E\nD\nE")):
+                ("linha de comando continuada", "cat \\\n-n <<E\nD\nE"),
+                ("seta entre aspas", "cat - \">\" <<E\nD\nE")):
             p = r.bash(f"D=docs\n{middle}\necho x > $D/f")
             check(f"corpo é dado: {name}", p.returncode == 0, p.stderr[:200])
 

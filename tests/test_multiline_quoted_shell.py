@@ -142,6 +142,7 @@ AFTER_HEREDOC_CASES += [
     (f"write after {before!r}", f"{before}\ntee out.txt",
      lambda t: t == ["out.txt"], "the next line is a command")
     for before in ("echo $((1<<2))", "((n<<=1))", "# <<Z", "# don't", "true # <<Z",
+                   "(ls)# <<Z", "echo $${ # <<Z", "echo ${x} # <<Z",
                    "cat <<\\EOF\nx\nEOF")
 ] + [
     (f"write after {before!r}", f"{before}\ntee out.txt",
