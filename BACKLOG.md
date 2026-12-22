@@ -6561,7 +6561,7 @@ Quando a fila mora num repo e o código em repositórios irmãos, o supervisor n
 
 ## Com o build em paralelo, um `kill -9` no `tests/run-all.sh` deixa até 8 testes rodando soltos
 
-**Status:** pendente · **Lar provável:** cepa (`tests/run-all.sh`) · **Origem:** feedback `fb-20261217-5`, 2026-12-17
+**Status:** resolvido em 2026-12-22 (o limitador de cada arquivo sai do grupo do runner e mata o grupo do teste quando o runner some, em `tests/run-all.sh` e `tests/_run_with_timeout.py`; teste `tests/test_run_all_parallel.py`; processo que o teste move para outro grupo não é alcançado) · **Lar:** cepa (`tests/run-all.sh`) · **Origem:** feedback `fb-20261217-5`, 2026-12-17
 
 ### Problema
 
