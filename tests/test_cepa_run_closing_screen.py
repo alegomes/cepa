@@ -23,6 +23,7 @@ commit of the run records, git's generic hint instead of the cause. Contract:
 Run with `python3 tests/test_cepa_run_closing_screen.py`.
 """
 
+import contextlib
 import re
 import subprocess
 import sys
@@ -335,6 +336,89 @@ def test_left_out_note_gives_each_rule_and_prints_once():
     check("uma nota só, com a regra de cada arquivo",
           len(said) == 1 and "a.jsonl (rule .gitignore:1: .claude/*)" in said[0]
           and "b.md (rule .git/info/exclude:2: *.md)" in said[0], str(said))
+
+
+# Stands in for `cepa-run` so that its stdout and stderr are a real terminal: the
+# color is then the one the run decides by itself. stdin stays closed, so the run
+# asks nothing. argv[1] is the real script.
+ON_TERMINAL = """\
+import os, pty, subprocess, sys
+env = dict(os.environ, TERM="xterm")
+for name in ("NO_COLOR", "CEPA_RUN_COLOR", "HC_TERMINAL_ID"):
+    env.pop(name, None)
+master, slave = pty.openpty()
+p = subprocess.Popen([sys.executable] + sys.argv[1:], stdin=subprocess.DEVNULL,
+                     stdout=slave, stderr=slave, env=env)
+os.close(slave)
+while True:
+    try:
+        chunk = os.read(master, 4096)
+    except OSError:
+        break
+    if not chunk:
+        break
+    sys.stdout.buffer.write(chunk)
+sys.exit(p.wait())
+"""
+
+
+@contextlib.contextmanager
+def on_terminal():
+    """Every `run_until` inside runs `cepa run` on a pty."""
+    real = base.CEPA_UNTIL
+    with tempfile.TemporaryDirectory() as tmp:
+        wrapper = Path(tmp) / "on_terminal.py"
+        wrapper.write_text(f"import sys\nsys.argv.insert(1, {str(real)!r})\n"
+                           + ON_TERMINAL)
+        base.CEPA_UNTIL = wrapper
+        try:
+            yield
+        finally:
+            base.CEPA_UNTIL = real
+
+
+def _no_progress_paint(out):
+    """(SGR codes right before it, number) of each `N no progress` of the header."""
+    return re.findall(r"((?:\x1b\[[0-9;]*m)*)(\d+) no progress", out)
+
+
+RED = "\x1b[31m"
+
+
+def test_on_a_color_terminal_an_item_with_no_progress_is_counted_in_red():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1"), item("a2")])
+        body = "if primeiro_pendente() == 'a1':\n    sys.exit(0)\n" + WORKS
+        binv = fake_claude(tmp, body)
+        with on_terminal():
+            p, _ = run_until(root, binv, plan_of(root),
+                             ["--for", "2h", "--attempts-per-item", "1",
+                              "--verify", "true"], extra_env={"COLUMNS": "160"})
+        end, shown = _no_progress_counts(root, p)
+        check("one item with no progress, then one delivered",
+              end["sem_progresso"] == 1 and end["com_progresso"] == 1, str(end))
+        check("1 no progress is painted red",
+              _no_progress_paint(p.stdout) == [(RED, "1")],
+              repr(p.stdout[-2000:]))
+
+
+def test_on_a_color_terminal_zero_items_with_no_progress_is_not_red():
+    import test_cepa_run_repeat_failed as rf
+    with tempfile.TemporaryDirectory() as tmp:
+        with on_terminal():
+            root, p, seen = rf.run_with_suite(
+                tmp, "com falha: 2\n  - tests/test_a.py\n  - tests/test_b.py",
+                second_rc=1)
+        end, shown = _no_progress_counts(root, p)
+        check("the build went red naming the failed files",
+              any(e.get("arquivos") == ["tests/test_a.py", "tests/test_b.py"]
+                  for e in ledger_of(root) if e["evento"] == "verify"), str(seen))
+        check("the screen has color (the stuck item is red)",
+              RED + "1 stuck" in p.stdout, repr(p.stdout[-2000:]))
+        paint = _no_progress_paint(p.stdout)
+        check("0 no progress is shown and is not red",
+              [n for _, n in paint] == ["0"] and RED not in paint[0][0],
+              f"{paint} {p.stdout[-2000:]!r}")
 
 
 def main():
