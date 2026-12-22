@@ -1,0 +1,21 @@
+id: queue-status-ignora-commit-orfao
+verdict: OK
+reviewed_commit: 34f97a96..f1cddfb9
+notes: |
+  Faz o pedido. Um commit citado, fora do main, que nenhuma ref, entrada de
+  stash (todas, nao so a mais nova) nem HEAD de worktree segura vai para
+  `codigo.orfaos` e sai da linha "codigo fora do main" do `status` (texto e
+  tela); o `show` diz "orfao, sem branch" nas duas saidas. Consulta de git que
+  falha mantem o aviso. Nenhum bug obvio. Escopo justo: cepa-queue, o teste
+  do proprio arquivo e o status no BACKLOG.md.
+
+  f1cddfb9 so mexe no teste e cobre o que estava sem teste: worktree sem
+  commit (HEAD zerado) e falha de `for-each-ref`, `stash list` e
+  `worktree list`. Cada caso de falha usa um commit que so a consulta
+  derrubada mostra como seguro, e confere que o git falso foi mesmo acionado.
+checks: |
+  tests/run-all.sh --quick status_code_and_epic em f1cddfb9, uma vez, sozinho
+  na arvore: 25 de 25 arquivos, tudo verde. A falha isolada de
+  tests/test_state_deposits.py vista na revisao anterior foi colisao de duas
+  execucoes simultaneas nos arquivos de sonda de nome fixo que o teste cria em
+  common/hooks (confirmado). Build completo nao rodado (e do supervisor).
