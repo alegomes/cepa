@@ -6513,6 +6513,8 @@ Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
 4. O `run-head-guard.py` tem leitura própria de comentário: em `echo $(date)#'a`, quebra, `b'`, o `#` é cortado como comentário e o `git switch -d` da linha seguinte passa. Já passava no `82afdf86`.
 5. Formas em que a escrita da linha seguinte some, todas já passando no `82afdf86`: `case x in x)# don't`, `f()# don't` e `(ls)# <<Z` (também `((ls)# <<Z` e `((1))# <<Z`). Um `#` colado em `)` nunca é tomado por comentário, então a aspa ou o `<<` depois dele ainda conta.
 6. `<<\E` onde o bash não abre heredoc (`$(<<\E)`, `${a:-<<\E}`, crase, `(ls)#<<\E`), ou `<<\E+` (delimitador lido pela metade): se uma linha posterior é só `E`, os comandos do meio somem. O `82afdf86` os negava com a barra e já os deixava passar sem ela (`<<E`).
+7. Comentário com `<<Z` dentro de `$(...)` que está dentro de `${...}` sem aspas (`echo ${x:-$(ls # <<Z`, `)}` na outra linha) esconde a linha seguinte no `no-worktree-in-run`. Já passava no `82afdf86`; o `run-head-guard` nega.
+8. `((cat <<EOF`, corpo, `EOF`, `) )`: o corpo é lido como texto, mas o bash 3.2 do macOS o executa. Já passava no `82afdf86`.
 
 ### Esboço
 
