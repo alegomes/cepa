@@ -244,36 +244,6 @@ def test_end_of_run_report_after_the_questions_leaves_the_answered_no_out():
           report.get("answered_no") == {"fila": ["2026-11-06"]}, str(report))
 
 
-def _row_text(row):
-    return "".join(str(part[1]) for part in row)
-
-
-def test_next_panel_counts_the_answered_no_and_does_not_say_nothing_left():
-    m = dec.load_module()
-    st = {"estado": "encerrado"}
-    rows = [_row_text(r) for r in m.next_rows(
-        Path("/nao/existe"), "fila", RUN, st, "/nao/existe",
-        {"deferred": [], "asked": [],
-         "answered_no": {"fila": ["2026-11-06", "2026-11-21"], "b": ["2026-11-11"]}})]
-    line = [r for r in rows if "already answered" in r]
-    check("one row per queue", len(line) == 2, str(rows))
-    check("the row has the count, the latest date and the way to revisit",
-          line and "2 route(s)" in line[0] and "21/11" in line[0]
-          and line[0].endswith("cepa run decide fila"), str(line))
-    check("the other queue's row names that queue",
-          len(line) == 2 and "1 route(s)" in line[1] and "11/11" in line[1]
-          and line[1].endswith("cepa run decide b"), str(line))
-    check("a route answered no is not 'nothing left for you'",
-          not any("nothing left for you" in r for r in rows), str(rows))
-    check("the row is not a numbered question",
-          not any(r.lstrip()[:2] in ("1.", "2.") for r in line), str(line))
-    none = [_row_text(r) for r in m.next_rows(
-        Path("/nao/existe"), "fila", RUN, st, "/nao/existe",
-        {"deferred": [], "asked": [], "answered_no": {}})]
-    check("with none, the panel still says nothing left",
-          none == ["nothing left for you"], str(none))
-
-
 def test_help_text_says_it():
     p = subprocess.run([sys.executable, str(CEPA_UNTIL), "decide", "--help"],
                        capture_output=True, text=True, timeout=60)

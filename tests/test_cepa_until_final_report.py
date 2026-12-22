@@ -225,8 +225,7 @@ def test_a_long_decision_is_cut_but_its_commit_stays_whole():
 def test_the_end_does_not_offer_or_recommend_a_merge_on_a_stuck_or_a_clean_run():
     """The merge recommendation of the old `Next` panel (`not recommended: a2 is
     stuck` / `recommended: the run is clean`) is the closing session's now; the run
-    screen only has the three closing lines (the panel's own rows stay covered
-    through `next_rows` in the tests below)."""
+    screen only has the three closing lines."""
     with tempfile.TemporaryDirectory() as tmp:
         _, _, out = stuck_run(tmp)
         check("run não limpa: nenhuma recomendação nem comando de merge na tela",
@@ -242,65 +241,6 @@ def test_the_end_does_not_offer_or_recommend_a_merge_on_a_stuck_or_a_clean_run()
               "recommended" not in p.stdout and "cepa run land" not in p.stdout
               and len(tail) == 3 and tail[0] == "Delivered: 1 item(s)"
               and tail[1] == "Stuck: 0 item(s)", "\n".join(tail))
-
-
-def test_next_is_numbered_merge_then_owner_questions_then_reinstall():
-    m = load_module()
-    m.not_clean_reason = lambda *a, **k: "a2 is stuck"
-    st = {"estado": "esperando-dono",
-          "acoes": [{"id": "aterrissar", "destino": "main", "frase": "x"}],
-          "itens": [{"id": "a2", "desfecho": "travado", "texto": "t"}],
-          "fica_com_voce": [
-              {"id": "a2", "texto": "t"},
-              {"id": "reinstalar-plugin", "texto": "the run branch changes hooks"}]}
-    report = {"deferred": [{"id": "a2", "reason": "human_pending",
-                            "question": "Libero o acesso?"}]}
-    rows = m.next_rows(Path("/nao/existe"), "fila", "r1", st, "/nao/existe", report)
-    lines = ["".join(sg[1] for sg in r) for r in rows]
-    heads = [l for l in lines if re.match(r"\d\. ", l)]
-    check("três itens numerados, na ordem merge, perguntas, reinstalação",
-          len(heads) == 3 and heads[0].startswith("1. merge into `main`: cepa run land "
-                                                  "fila/r1 --yes")
-          and heads[1].startswith("2. 1 owner question(s): a2")
-          and heads[2].startswith("3. after the merge, run `bin/install.sh`"),
-          "\n".join(lines))
-    check("a pergunta e o comando decide vêm sob o item 2",
-          lines.index("   a2: Libero o acesso?") < lines.index(
-              "   cepa run decide fila/r1 (one by one, in a terminal)")
-          and lines.index(heads[1]) < lines.index("   a2: Libero o acesso?")
-          < lines.index(heads[2]), "\n".join(lines))
-    check("o motivo de não recomendar vem sob o merge",
-          "   not recommended: a2 is stuck" in lines
-          and lines.index(heads[0]) < lines.index("   not recommended: a2 is stuck")
-          < lines.index(heads[1]), "\n".join(lines))
-    st2 = dict(st, estado="aterrissado", fica_com_voce=[])
-    lines = ["".join(sg[1] for sg in r) for r in
-             m.next_rows(Path("/nao/existe"), "fila", "r1", st2, "/nao/existe", {})]
-    check("run que fundiu sozinha diz isso e não oferece o comando",
-          lines[0].startswith("1. merged into `main` by this run")
-          and not any("cepa run land" in l for l in lines), "\n".join(lines))
-    lines = ["".join(sg[1] for sg in r) for r in
-             m.next_rows(Path("/nao/existe"), "fila", "r1",
-                         {"estado": "encerrado"}, "/nao/existe", {})]
-    check("sem nada para o dono, uma linha só",
-          lines == ["nothing left for you"], str(lines))
-
-
-def test_more_than_five_owner_questions_are_all_spelled_out():
-    """Was "counted, not spelled out" (five by extension, the rest `... and N
-    more`). Since fb-20261123-1 (item `fim-da-run-legivel-sem-print`) every item
-    that waits for the owner comes out with its question: a counted one is a
-    question the owner has to go and fetch."""
-    m = load_module()
-    report = {"deferred": [{"id": f"q{n}", "reason": "human_pending",
-                            "question": f"Pergunta {n}?"} for n in range(1, 9)]}
-    rows = m.next_rows(Path("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
-                       "/nao/existe", report)
-    lines = ["".join(sg[1] for sg in r) for r in rows]
-    check("as oito perguntas são contadas e as oito aparecem por extenso",
-          lines[0].startswith("1. 8 owner question(s): q1, q2")
-          and "   q5: Pergunta 5?" in lines and "   q8: Pergunta 8?" in lines
-          and not any("more, all in" in l for l in lines), "\n".join(lines))
 
 
 def test_auto_landed_run_ends_in_three_lines_and_names_no_merge():
@@ -352,25 +292,6 @@ def test_paths_line_is_whole_when_it_fits_and_braced_when_it_does_not():
           line == "record, log, analysis: .claude/programs/fila/until/"
                   "2026-11-19-1725.{jsonl,log,review.md}" and len(line) <= 97, line)
     check("e nunca passa da largura", len(m.paths_line(entries, 40)) <= 40)
-
-
-def test_an_item_already_asked_in_this_run_is_named_but_its_question_is_not_repeated():
-    m = load_module()
-    asked_only = {"deferred": [], "asked": ["a1"]}
-    lines = ["".join(sg[1] for sg in r) for r in
-             m.next_rows(Path("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
-                         "/nao/existe", asked_only)]
-    check("só perguntado: item numerado com o comando para responder de novo",
-          lines[0] == "1. already asked in this run, still open: a1"
-          and lines[1] == "   cepa run decide fila/r1 (to answer again)", "\n".join(lines))
-    both = {"deferred": [{"id": "b2", "reason": "human_pending", "question": "Libero?"}],
-            "asked": ["a1"]}
-    lines = ["".join(sg[1] for sg in r) for r in
-             m.next_rows(Path("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
-                         "/nao/existe", both)]
-    check("com outra pergunta aberta: uma linha a mais, sem repetir a pergunta do a1",
-          "   already asked in this run: a1" in lines
-          and lines[0].startswith("1. 1 owner question(s): b2"), "\n".join(lines))
 
 
 if __name__ == "__main__":

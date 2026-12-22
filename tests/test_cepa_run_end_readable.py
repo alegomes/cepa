@@ -9,9 +9,8 @@ to do. Contract:
     docs/spec/fechamento-do-run-por-sessao.md): delivered, stuck and the command
     that opens the closing session, each whole on a terminal of 60 or 80 columns,
     boxed or plain, with no `Next` panel; the question and the commands for the
-    owner now live in the closing session and in `next_rows`, which the tests
-    below still call directly (whole question, installed form
-    `cepa queue answer <queue> <id> --answer "sim"`, never cut);
+    owner now live in the closing session;
+  - a row that wraps (`wrap_row`) never splits a command from its flags;
   - the `<run>.review.md` cites installed commands (`cepa queue ...`), never
     `python3 <path>/common/bin/cepa-queue ...`, written mechanically by `analyze_run`;
   - `/common:run-review` tells the analyst the four things the code cannot check:
@@ -130,45 +129,20 @@ def test_end_of_run_at_60_columns_still_fits():
     check_end_is_three_lines("60 colunas, texto", 60, False)
 
 
-def test_next_without_recorded_effects_still_gives_both_commands():
-    m = load_module()
-    from pathlib import Path as P
-    report = {"deferred": [{"id": "a2", "reason": "human_pending", "question": "Libero?"}]}
-    rows = m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
-                       "/nao/existe", report)
-    lines = ["".join(sg[1] for sg in r) for r in rows]
-    check("sem se_sim/se_nao: o comando de sim e o de não, cada um no seu item",
-          any('cepa queue answer fila a2 --answer "sim"' in l for l in lines)
-          and any('cepa queue answer fila a2 --answer "não" --keep' in l for l in lines),
-          "\n".join(lines))
-
-
-def test_all_run_item_is_answered_in_its_own_queue():
-    m = load_module()
-    from pathlib import Path as P
-    report = {"deferred": [{"id": "outra/b7", "fila": "outra", "reason": "human_pending",
-                            "question": "Libero?"}]}
-    rows = m.next_rows(P("/nao/existe"), "all", "r1", {"estado": "encerrado"},
-                       "/nao/existe", report)
-    lines = ["".join(sg[1] for sg in r) for r in rows]
-    check("run de todas as filas: o comando usa a fila do item e o id sem prefixo",
-          any('cepa queue answer outra b7 --answer "sim"' in l for l in lines)
-          and not any("answer all " in l or "outra/b7 --answer" in l for l in lines),
-          "\n".join(lines))
-
-
 def test_a_command_is_never_split_from_its_flags():
     """Found in review: at 80 columns, with this item's own id, `--keep` went
     alone to a second line; the first line, pasted, returns the item to the queue."""
     m = load_module()
-    from pathlib import Path as P
     ident = "fim-da-run-legivel-sem-print"
-    report = {"deferred": [{"id": ident, "reason": "human_pending",
-                            "question": "Libero?"}]}
-    rows = m.next_rows(P("/nao/existe"), "cepa", "2026-12-01-1625",
-                       {"estado": "encerrado"}, "/nao/existe", report)
     yes = f'cepa queue answer cepa {ident} --answer "sim"'
     no = f'cepa queue answer cepa {ident} --answer "não" --keep'
+    rows = [
+        [(None, "   "), ("negrito", f"{ident}: "), ("cinza", "Libero?", True)],
+        [(None, "       "), ("negrito", "yes: "), ("ciano", yes, m.COMMAND)],
+        [(None, "       "), ("negrito", "no:  "), ("ciano", no, m.COMMAND)],
+        [(None, "   "), ("ciano", "cepa run decide cepa/2026-12-01-1625", m.COMMAND),
+         ("cinza", " (one by one, in a terminal)")],
+    ]
     for room in (117, 77, 57, 40):
         lines = ["".join(t for _c, t in ln) for r in rows for ln in m.wrap_row(r, room)]
         text = "\n".join(lines)
@@ -205,71 +179,6 @@ def test_wrapped_rows_never_pass_the_width_and_keep_every_word():
           all(l.startswith(" " * 7) for l in lines[1:]), "\n".join(lines))
     check("nenhuma palavra se perde", squash(" ".join(lines)).replace(" ", "")
           == ("a1: " + text).replace(" ", ""), "\n".join(lines))
-
-
-def test_every_owner_item_is_spelled_out_not_only_the_first_five():
-    m = load_module()
-    from pathlib import Path as P
-    report = {"deferred": [{"id": f"q{n}", "reason": "human_pending",
-                            "question": f"Pergunta {n}?"} for n in range(1, 9)]}
-    rows = m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
-                       "/nao/existe", report)
-    lines = ["".join(sg[1] for sg in r) for r in rows]
-    check("as oito perguntas saem por extenso, cada uma com seu comando",
-          all(f"   q{n}: Pergunta {n}?" in lines
-              and any(f'cepa queue answer fila q{n} --answer "sim"' in l for l in lines)
-              for n in range(1, 9)), "\n".join(lines))
-    check("nenhuma fica só contada (`... and N more`)",
-          not any("more, all in" in l for l in lines), "\n".join(lines))
-
-
-def test_item_without_a_recorded_question_is_not_abbreviated():
-    """Without a question the panel used the evidence summary, which abbreviates
-    with `[...]` above 600 characters: a cut by another name."""
-    m = load_module()
-    from pathlib import Path as P
-    evidence = "the realm refuses the token and nobody answered the ticket " * 20
-    report = {"deferred": [{"id": "a3", "reason": "blocked-before",
-                            "evidence": evidence}]}
-    rows = m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
-                       "/nao/existe", report)
-    text = "\n".join("".join(t for _c, t in ln) for r in rows
-                     for ln in m.wrap_row(r, 77))
-    check("a evidência tem mais de 600 caracteres", len(evidence) > 600)
-    check("o relato do agente sai inteiro na tela, sem o dono ir buscar",
-          squash(evidence) in squash(text), text)
-    short = {"deferred": [{"id": "a4", "reason": "blocked-before",
-                           "evidence": "the realm refuses the token"}]}
-    short_text = "\n".join(
-        "".join(t for _c, t in ln)
-        for r in m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
-                             "/nao/existe", short) for ln in m.wrap_row(r, 77))
-    check("um relato curto também aparece, com seu rótulo",
-          "what the agent recorded: the realm refuses the token" in squash(short_text),
-          short_text)
-    stops = {"deferred": [{"id": "a5", "reason": "blocked-before",
-                           "evidence": "technical account, with a branch name",
-                           "owner_summary": {
-                               "impede": "the identity team has not answered the ticket"}}]}
-    stops_text = "\n".join(
-        "".join(t for _c, t in ln)
-        for r in m.next_rows(P("/nao/existe"), "fila", "r1", {"estado": "encerrado"},
-                             "/nao/existe", stops) for ln in m.wrap_row(r, 77))
-    check("com o motivo leigo gravado, é ele que aparece (`what stops it`), e não "
-          "o relato técnico",
-          "what stops it: the identity team has not answered the ticket"
-          in squash(stops_text) and "technical account" not in stops_text
-          and pasteable(stops_text, "cepa queue show fila a5"), stops_text)
-    check("nada abreviado: nem `[...]` nem reticências",
-          "[...]" not in text and "…" not in text, text)
-    check("a pergunta é a que o `decide` faz para um item sem pergunta",
-          "Unblock the item and send it back to the queue?" in text, text)
-    check("diz que o agente não gravou pergunta e dá o comando que mostra o relato inteiro",
-          "recorded no question" in text
-          and pasteable(text, "cepa queue show fila a3"), text)
-    check("os comandos de sim e de não continuam lá",
-          pasteable(text, 'cepa queue answer fila a3 --answer "sim"')
-          and pasteable(text, 'cepa queue answer fila a3 --answer "não" --keep'), text)
 
 
 # ── a run with the analysis, end to end ─────────────────────────────────────

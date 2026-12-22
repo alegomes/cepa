@@ -7128,7 +7128,7 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
     every deferred item plus the leftover tasks of the delivered ones.
     `report` (a dict) is the run end's: the questions are not printed here, they
     are handed back in `report["deferred"]` (the owner items still open after the
-    questions) and `report["asked"]` for the "Next" panel of the final report."""
+    questions) and `report["asked"]` (those already asked in this run)."""
     deferred = owner_deferred(repo, queue, run_id, item_states=item_states)
     if is_all_run(repo, queue) and run_id:
         already_asked = ()
@@ -7156,7 +7156,7 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
             analysis = {}
     def hand_back(still_open, left_out=None):
         """The run end's report gets what is still open, the items already asked
-        in this run apart: the "Next" panel names them but does not ask again."""
+        in this run apart, so that nothing asks them again."""
         report["answered_no"] = left_out or {}
         if run_id and left_out is None:
             still_open, report["answered_no"] = split_answered_no(still_open, queue)
@@ -7196,15 +7196,14 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
 
 # ── the final report (CS-6) ─────────────────────────────────────────────────
 #
-# The end of the run is a set of panels (header, Items, Decisions, Next) and one
+# The end of the run is a set of panels (header, Items, Decisions) and one
 # dim line with the paths. The header, Items, Decisions and build-failure panels
 # do not wrap: a row is cut to the terminal width (an ellipsis in the middle), and
-# what is cut stays whole in the run state and in the `.review.md`. The Next panel
-# is what the owner acts on, so it never cuts: its rows wrap to the width, the
-# continuation lines indented under the text (`wrap_row`), and a question, what
-# each answer does and the command come out whole. On a terminal a panel is a card
-# with box-drawing borders; without one (or with NO_COLOR) it is `── title` and
-# rows indented by three spaces, the text the tests and a `nohup`'s `.log` keep.
+# what is cut stays whole in the run state and in the `.review.md`. A panel asked
+# to wrap (`report_panel(wrap=True)`) never cuts: its rows wrap to the width, the
+# continuation lines indented under the text (`wrap_row`). On a terminal a panel is
+# a card with box-drawing borders; without one (or with NO_COLOR) it is `── title`
+# and rows indented by three spaces, the text the tests and a `nohup`'s `.log` keep.
 
 def panel_room():
     """Columns left for a row's text: three are the indent (plain) or `│ `."""
@@ -7511,31 +7510,8 @@ def review_pending(review):
     return (f"{found} decision(s)", found) if found else (None, None)
 
 
-def owner_count_text(review, owner_n):
-    """(text, decide): the count of what waits for the owner, one phrase for the
-    `Next` panel and the closing block so they always agree, and whether the
-    owner has something to decide. With decisions in the analysis, its own phrase.
-    With open owner questions in the queue and no decision counted by the analysis,
-    the queue's count (plus the analysis' tasks, if it counts any): the word
-    "nothing" never sits next to a listed question. Without questions, the
-    analysis' phrase, or None when the analysis gives no count."""
-    sentence, decisions = review_pending(review) if review else (None, None)
-    if decisions:
-        return f"{sentence} (from the analysis)", True
-    if owner_n:
-        tasks = re.search(r"(\d+)\s+task", sentence or "")
-        text = f"{owner_n} owner question(s)"
-        if tasks and int(tasks.group(1)):
-            text += f" and {tasks.group(1)} task(s) (tasks from the analysis)"
-        return text, True
-    if sentence is not None:
-        return f"{sentence} (from the analysis)", False
-    return None, False
-
-
 def owner_has_pending(review, owner_count, land_pending, not_closed):
-    """Whether the end of the run leaves anything for the owner, from the values
-    `closing_block` turned into its "Pending for you" and "Run now" lines: decisions
+    """Whether the end of the run leaves anything for the owner: decisions
     or tasks the analysis counts in its `**For you:**` sentence (a sentence that
     gives no count and does not say "nothing" counts too), `owner_count` owner
     questions left open, the run branch waiting to land, and `not_closed`, the
@@ -7588,241 +7564,6 @@ def closing_lines(queue, run_id, delivered, stuck, session_now, weekly=False):
     return [f"Delivered: {delivered} item(s)",
             f"Stuck: {stuck} item(s)",
             lead + f"cepa run close {queue}/{run_id}"]
-
-
-def closing_block(queue, run_id, all_queues, start_branch, commits, delivered,
-                  stuck, no_progress, side_saved, side_total, review, review_why, owner_count,
-                  land_pending, red_ids, repo, landed=None):
-    """The last thing on the closing screen (fb-20261126-4/-6): three parts, in
-    this order. What happened (one to three sentences, with where the work is),
-    what is pending for the owner (the count the `.review.md` gives; the run's own
-    record when the analysis is missing, and it says so) and ONE command to run
-    now. Returns the lines to print; names are never cut to the terminal width."""
-    out = []
-    sides = [(n_, c_) for n_, c_ in side_saved]
-    saved = side_total
-    # 1. what happened
-    if landed:
-        first = (f"{delivered} item(s) delivered and already merged into "
-                 f"`{landed}` by this run (--auto-land).")
-    elif isinstance(commits, int) and commits > 0:
-        first = (f"{delivered} item(s) delivered, with {commits} commit(s) now on "
-                 f"the run branch `{start_branch}`, not merged yet.")
-    else:
-        first = "Nothing entered the run branch" + (
-            f" ({delivered} item(s) delivered, but they have no commit there)."
-            if delivered else ".")
-    sentences = [first]
-    if sides:
-        sentences.append(
-            f"{saved} commit(s) were saved on "
-            f"{'a side branch' if len(sides) == 1 else 'side branches'} "
-            "(items the full build rejected or that used up their attempts) "
-            "and are not on the run branch.")
-    if stuck or no_progress:
-        sentences.append(f"{stuck} item(s) stayed stuck and {no_progress} made no "
-                         "progress.")
-    width = max(SCREEN.width(), 40)
-    wrap = lambda label, text: textwrap.wrap(  # noqa: E731
-        label + text, width, subsequent_indent="   ", break_long_words=False,
-        break_on_hyphens=False)
-    out.extend(wrap("What happened: ", " ".join(sentences)))
-    for name, count in sides:
-        out.append(f"   side branch: {name}"
-                   + (f" ({count} commit(s))" if count is not None else ""))
-    # 2. what is pending
-    sentence, decisions = review_pending(review) if review else (None, None)
-    no_count = bool(review) and sentence is None
-    if sentence is not None:
-        pending, decide_now = owner_count_text(review, owner_count or 0)
-        decisions = 1 if decide_now else decisions
-    else:
-        parts = ([f"{owner_count} owner question(s)"] if owner_count else [])
-        if land_pending:
-            parts.append("the merge of the run branch")
-        if len(red_ids) + stuck:
-            parts.append(f"{len(red_ids) + stuck} item(s) stuck or sent back to "
-                         "the queue")
-        pending = (" and ".join(parts) or "nothing") + (
-            " (counted from the run's own record: "
-            + ("the analysis exists but gives no count" if no_count else
-               f"the analysis is missing, it {review_why}" if review_why else
-               "the analysis is missing") + ")")
-        decisions = owner_count
-    out.extend(wrap("Pending for you: ", pending))
-    # 3. one command
-    if decisions:
-        command, why = (f"cepa run decide {queue}/{run_id}",
-                        "answers the pending questions one by one")
-    elif land_pending:
-        command, why = (f"cepa run land {queue}/{run_id} --yes",
-                        "merges the run branch into your branch and runs the full build")
-    elif red_ids or stuck or no_progress:
-        command, why = (("cepa run --all" if all_queues else f"cepa run {queue}")
-                        + " --for 2h",
-                        "runs the queue again; the items put back are tried again")
-    else:
-        command, why = None, None
-    if command:
-        # The command on one line, never wrapped: it is what the owner copies.
-        out.append(f"Run now: {command}")
-        out.extend(textwrap.wrap(why[0].upper() + why[1:] + ".", width,
-                                 initial_indent="   ", subsequent_indent="   "))
-    else:
-        out.append("Run now: nothing; the run left no command for you")
-    return out
-
-
-def owner_item_rows(ad, by_item, queue):
-    """The rows of one owner item in the "Next" panel: the whole question (never
-    an abbreviated summary of the evidence), then one step with two outcomes. Each is `yes:` / `no:`, what the answer does when
-    the item recorded it (`se_sim`/`se_nao`, whole), and the command in its
-    installed form for THIS item (`cepa queue answer <queue> <id> --answer "sim"`;
-    a bare "sim"/"não" is an answer to `cepa queue answer`). The "no" carries
-    `--keep`, as the `decide` panel sends it: without it `answer` would return a
-    stuck item to the queue with "não" as the answer, the opposite of what the
-    `no:` line says. The item of an `all` run is named `<queue>/<id>` and
-    answered in its own queue."""
-    ident = str(ad.get("id"))
-    own = ad.get("fila") or queue
-    if ident.startswith(f"{own}/"):
-        ident = ident[len(own) + 1:]
-    d = (by_item or {}).get(str(ad.get("id"))) or {}
-    summary = owner_summary_of(ad, d)
-    # The question as written (the agent's, the analysis', else the route's text),
-    # whole. An item with none of them gets the question `decide` asks for it and
-    # the command that shows the agent's whole account: `owner_question_of` would
-    # fall back to the evidence summary, which abbreviates a long one with `[...]`.
-    question = written_question_of(ad, d) or ad.get("human_pending")
-    rows = [[(None, "   "), ("negrito", f"{ad.get('id')}: "),
-             ("cinza", question or "Unblock the item and send it back to the queue?",
-              True)]]
-    if not question:
-        # The reason is on the screen, whole: the lay one when the item has it,
-        # else the agent's own account as recorded (wrapped, never summarized).
-        account = " ".join(str(ad.get("evidence") or "").split())
-        if summary.get("impede"):
-            rows.append([(None, "       "), ("cinza", "what stops it: "),
-                         ("cinza", summary["impede"], True)])
-        elif account:
-            rows.append([(None, "       "), ("cinza", "what the agent recorded: "),
-                         ("cinza", account, True)])
-        rows.append([(None, "       "),
-                     ("cinza", "the agent recorded no question; the item as the queue "
-                               "keeps it: "),
-                     ("ciano", f"cepa queue show {own} {ident}", COMMAND)])
-    rows.append([(None, "       "), ("cinza", "one step, answer yes or no:")])
-    for label, word, key in (("yes:", "sim", "se_sim"), ("no: ", "não", "se_nao")):
-        command = (f'cepa queue answer {own} {ident} --answer "{word}"'
-                   + (" --keep" if word == "não" else ""))
-        if summary.get(key):
-            rows.append([(None, "       "), ("negrito", f"{label} "),
-                         (None, summary[key], True)])
-            rows.append([(None, "            "), ("ciano", command, COMMAND)])
-        else:
-            rows.append([(None, "       "), ("negrito", f"{label} "),
-                         ("ciano", command, COMMAND)])
-    if ad.get("reason") != "pos-entrega":
-        # What the "no" does to the ITEM, and the way out when the answer is "not
-        # yet" (owner, 2026-12-02: "suppose I answer no. And then what?").
-        rows.append([(None, "            "),
-                     ("cinza", f"a no is a dead end: {NO_IS_A_DEAD_END}", True)])
-        rows.append([(None, "       "), ("negrito", "not yet: "),
-                     (None, "give what has to be done first as the title: that item is "
-                            "created right before this one, which then runs by itself "
-                            "after it, with no question again", True)])
-        rows.append([(None, "            "),
-                     ("ciano", f'cepa queue answer {own} {ident} --answer "ainda não" '
-                               '--wait-for-title "<title>"', COMMAND)])
-    return rows
-
-
-def next_rows(repo, queue, run_id, state, ledger, report, left=None, review=None):
-    """The rows of the "Next" panel: the merge (named here and nowhere else in the
-    end of the run), the owner's questions, then what the run state leaves with the
-    owner (the plugin reinstall...). Numbered, in that order."""
-    state = state or {}
-    rows, n = [], 0
-    shown = {i.get("id") for i in state.get("itens") or []}
-    action = pending_action(state)
-    if state.get("estado") == "aterrissado":
-        landed = next((x for x in state.get("acoes") or []
-                       if isinstance(x, dict) and x.get("id") == "aterrissar"), {})
-        n += 1
-        rows.append([("negrito", f"{n}. "),
-                     ("verde", f"merged into `{landed.get('destino')}` by this run "
-                      "(--auto-land): nothing to do", True)])
-    elif action:
-        n += 1
-        dest = action.get("destino")
-        rows.append([("negrito", f"{n}. "), ("negrito", action_label(action)),
-                     (None, ": "),
-                     ("ciano", f"cepa run land {queue}/{run_id} --yes", COMMAND)])
-        rows.append([(None, "   "), ("cinza", f"build + push: takes the run branch to "
-                                        f"`{dest}`, runs the full build, pushes", True)])
-        why = not_clean_reason(repo, queue, state, ledger)
-        if not why and state_auto_land(state) and left is not None:
-            why = window_reason(left, ledger)
-        if why:
-            rows.append([(None, "   "), ("amarelo", "not recommended: "), (None, why, True)])
-        else:
-            rows.append([(None, "   "), ("verde", "recommended: "),
-                         (None, "the run is clean (fast-forward, green build, nothing "
-                          "waiting)", True)])
-    owner = owner_questions((report or {}).get("deferred"))
-    # With an analysis that gives a count, the row states THAT count (the closing
-    # block's `Pending for you` line says the same one); the questions the queue
-    # can name are listed under it. Otherwise the queue's own count.
-    counted, decisions = review_pending(review) if review else (None, None)
-    if owner or decisions:
-        n += 1
-        head = owner_count_text(review, len(owner))[0] or \
-            f"{len(owner)} owner question(s)"
-        rows.append([("negrito", f"{n}. {head}"
-                      + (": " if owner else "")),
-                     (None, ", ".join(str(ad.get("id")) for ad in owner), True)])
-        by_item = ((report or {}).get("analysis") or {}).get("itens") or {}
-        # Every one of them, not the first few: a question that is only counted
-        # is a question the owner has to go and fetch (fb-20261123-1).
-        for ad in owner:
-            rows.extend(owner_item_rows(ad, by_item, queue))
-        rows.append([(None, "   "), ("ciano", f"cepa run decide {queue}/{run_id}", COMMAND),
-                     ("cinza", " (one by one, in a terminal)")])
-    asked = (report or {}).get("asked")
-    if asked and owner:
-        rows.append([(None, "   "), ("cinza", f"already asked in this run: "
-                                      f"{', '.join(asked)}", True)])
-    elif asked:
-        n += 1
-        rows.append([("negrito", f"{n}. already asked in this run, still open: "),
-                     (None, ", ".join(asked), True)])
-        rows.append([(None, "   "), ("ciano", f"cepa run decide {queue}/{run_id}", COMMAND),
-                     ("cinza", " (to answer again)")])
-    # Routes the owner already answered "no": counted, never asked here again
-    # (decide-de-run-nao-repete-nao-respondido); the whole queue revisits them.
-    for name, dates in ((report or {}).get("answered_no") or {}).items():
-        latest = max(dates)
-        rows.append([("cinza", f"{len(dates)} route(s) you already answered \"no\" "
-                      f"(last on {latest[8:10]}/{latest[5:7]}), not asked again: "),
-                     ("ciano", f"cepa run decide {name}", COMMAND)])
-    for stay in state.get("fica_com_voce") or []:
-        if stay.get("id") in shown:
-            continue
-        n += 1
-        if stay.get("id") == "reinstalar-plugin":
-            rows.append([("negrito", f"{n}. after the merge, run `bin/install.sh` from "
-                          "the main clone"), ])
-            rows.append([(None, "   "), ("cinza", "the run branch changes plugin hooks; "
-                                        "`bin/install.sh --rollback` is the way back")])
-        elif stay.get("id") == "reinstalacao-falhou":
-            rows.append([("negrito", f"{n}. the hook reinstall failed: "),
-                         (None, stay.get("texto") or "", True)])
-        else:
-            rows.append([("negrito", f"{n}. {stay.get('id')}: "),
-                         (None, stay.get("texto") or "", True)])
-    if not rows:
-        rows.append([("verde", "nothing left for you")])
-    return rows
 
 
 # ── the pre-read (CS-5) ─────────────────────────────────────────────────────
@@ -10978,7 +10719,7 @@ def _main(argv=None):
     # list per queue and `consecutive_blocked` is unused.
     consecutive_blocked = []
     blocked_streaks = {}
-    done_items, failed, items = [], [], 0
+    done_items, no_progress_items, items = [], [], 0
     # How many times THIS window has already launched a subprocess for each item, and
     # what it took out of the way through exhaustion or the account usage ceiling.
     attempts, exhausted, limited = {}, [], []
@@ -12241,7 +11982,7 @@ def _main(argv=None):
                 break
         else:
             consecutive_failures += 1
-            failed.append((key, run_state, code, killed))
+            no_progress_items.append((key, run_state, code, killed))
             reason_text = (("killed at the item ceiling" if deadline is None
                             else "killed by timeout") if killed else
                      "could not even launch `claude`" if code == -2 else
@@ -12324,7 +12065,7 @@ def _main(argv=None):
     notify_hooks(ident if items else "the inheritance at the start")
     log_event({"evento": "run_end", "motivo": end_reason, "detalhe": end_detail,
               "itens": items, "com_progresso": len(done_items),
-              "sem_progresso": len(failed), "esgotados": len(exhausted),
+              "sem_progresso": len(no_progress_items), "esgotados": len(exhausted),
               "limite_de_uso": len(limited), "esperas_de_cota": len(waits),
               "quedas_de_rede": len(drops), "cota_apertada": len(tight),
               "entregues": len(delivered), "travados": len(blocked_items),
@@ -12439,7 +12180,8 @@ def _main(argv=None):
         (colored(len(delivered), "verde"), f"{len(delivered)} delivered"),
         (None, " · "), (colored(len(blocked_items), "vermelho"),
                         f"{len(blocked_items)} stuck"),
-        (None, " · "), (colored(len(failed), "vermelho"), f"{len(failed)} no progress"),
+        (None, " · "), (colored(len(no_progress_items), "vermelho"),
+                        f"{len(no_progress_items)} no progress"),
         (None, " · "), (colored(for_you, "amarelo"), f"{for_you} for you"),
     ] + ([(None, " · "), ("negrito", "US$ " + f"{cost:.2f}".replace(".", ","))]
          if costs else []))
@@ -12581,7 +12323,7 @@ def _main(argv=None):
     final_state[0] = True
 
     owner_report = {}
-    analysis_failure = [None]  # why the analysis is missing, for the closing block
+    analysis_failure = [None]  # why the analysis is missing
 
     def ask_owner(review=None):
         # The summary above only counts; here each pending item becomes a question (09/30).
