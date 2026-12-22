@@ -1,0 +1,43 @@
+schema_version: 2
+card: doctor-conhece-claude-cards
+verdict: proven
+reviewed_at: 2026-12-21T23:37:00-03:00
+base_commit: 374ce3f6
+head_commit: 69e5db98
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/hooks/_state.py (CATALOGUE entry 'cards')"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null   # the real `cepa-doctor --projeto` runs against a temp git repo
+  base_commit_resolved: true
+  not_proven_here: "BACKLOG.md status line and the writer/reader text inside the new entry: prose, not perturbed. Full suite not run (the supervisor owns it)."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Setup: one detached worktree /tmp/proof-doctorcards at 69e5db98, removed at the end; every run under cepa-isolate."
+        - "GREEN at head: 'cepa-isolate -- python3 tests/test_state_deposits.py' -> 'todos os testes passaram', rc=0, including the two checks of test_doctor_knows_the_board_flow_cards."
+        - "RED with the 'cards' line deleted from CATALOGUE: same command -> rc=1, '2 FAILED' ('com `.claude/cards/` a linha [estado] é ✓ e não lista `cards`' and 'com um estranho ao lado de `cards`, o ⚠ nomeia só o estranho'); the doctor printed '⚠ [estado] ... não conhece: cards'."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "the only changed behavior line was deleted and turned the covering test red"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "cepa-isolate -- python3 /tmp/proof-doctorcards-scripts/probe.py on the real CLI. Silent: dir 'cards', file 'cards', dangling symlink 'cards' (the catalogue matches by name only, for every entry; unchanged by this diff). Still reported: cards2, Cards, CARDS, card, cards.bak, 'cards ', .cards, xcards, sessions/cards, handoffs/cards."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "cd /tmp/proof-doctorcards && git checkout 374ce3f6 -- common && cepa-isolate -- python3 tests/test_state_deposits.py -> rc=1, 2 FAILED (the two new checks), 57 ok; doctor warns '⚠ [estado] ... cards'"
+routing_reason: "The new test is green at head, red when the 'cards' entry is removed and red with base common/. The probe of the real CLI shows that only the exact name 'cards' became known."

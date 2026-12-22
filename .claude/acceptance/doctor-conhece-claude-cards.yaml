@@ -1,0 +1,31 @@
+schema_version: 1
+card: doctor-conhece-claude-cards
+status: complete
+audited_at: 2026-12-21T23:37:26-03:00
+base: 374ce3f6
+head: 69e5db98
+audit: 1
+source: "BACKLOG.md, '`cepa doctor` acusa `.claude/cards/` como entrada desconhecida', feedback fb-20261205-9; criterios AC1 e AC2 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "num repo com .claude/cards/X.yaml, cepa doctor nao lista cards como entrada desconhecida na area [estado]"
+    altitude: cli
+    surface: "cepa doctor (common/bin/cepa-doctor), processo real, area [estado]"
+    demonstrated_by:
+      test: "tests/test_state_deposits.py::test_doctor_knows_the_board_flow_cards ('com `.claude/cards/` a linha [estado] é ✓ e não lista `cards`')"
+      layer: "CLI real como subprocesso, repo git temporario"
+      evidence: verified
+      run: "copia descartavel (git archive 69e5db98 em mktemp): tests/run-all.sh --quick test_state_deposits -> exit 0, 'arquivos rodados: 24 de 24', 'tudo verde'; python3 tests/test_state_deposits.py -> 'ok  com `.claude/cards/` a linha [estado] é ✓ e não lista `cards`', 'todos os testes passaram'. Sonda direta com common/bin/cepa-doctor: '✓ [estado] todas as entradas de .claude/ estão no catálogo'. Vermelho na base: teste novo sobre 374ce3f6 -> FAIL, '⚠ [estado] ... não conhece: cards'."
+    status: complete
+  - id: AC2
+    text: "uma entrada realmente desconhecida ao lado de cards continua sendo reportada, e so ela e nomeada"
+    altitude: cli
+    surface: "cepa doctor (common/bin/cepa-doctor), processo real, area [estado]"
+    demonstrated_by:
+      test: "tests/test_state_deposits.py::test_doctor_knows_the_board_flow_cards ('com um estranho ao lado de `cards`, o ⚠ nomeia só o estranho')"
+      layer: "CLI real como subprocesso, repo git temporario"
+      evidence: verified
+      run: "mesma copia de 69e5db98: tests/run-all.sh --quick test_state_deposits -> exit 0, 'tudo verde'; o check de AC2 ok. Sonda direta: '⚠ [estado] entradas em .claude/ que o catálogo não conhece: foo.json.' (na base 374ce3f6: 'cards, foo.json')."
+    status: complete
+observations:
+  - "A suite completa nao foi rodada (fica com o supervisor)."

@@ -1,0 +1,21 @@
+id: doctor-conhece-claude-cards
+verdict: OK
+reviewed_commit: 374ce3f6..69e5db98
+notes: |
+  Faz o pedido: `cards` entrou no CATALOGUE de common/hooks/_state.py e o
+  `cepa doctor` deixa de listar .claude/cards/ como entrada desconhecida. O
+  teste que faltava existe e confere tambem que um estranho ao lado continua
+  sendo avisado. Nenhum bug obvio. Escopo justo: uma linha no catalogo, o
+  teste e o status no BACKLOG.md.
+
+  Descricao do catalogo conferida: board-flow/commands/execute.md e fix.md
+  gravam .claude/cards/<KEY>.yaml com `card` e `base_commit`;
+  board-flow/commands/prove.md, build-hex/agents/proof-reviewer.md e
+  common/commands/prove-ui.md leem.
+
+  Fora do escopo, sem correcao pedida: o texto do problema no BACKLOG.md diz
+  que board-flow:prove tambem grava o arquivo; ele so le. O codigo esta certo.
+checks: |
+  Em copia `git archive 69e5db98`: tests/run-all.sh --quick
+  test_state_deposits, 24 de 24 arquivos, tudo verde. Com a linha `cards`
+  removida na copia, o teste novo falha. Build completo nao rodado.
