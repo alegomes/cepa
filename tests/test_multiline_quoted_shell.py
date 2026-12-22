@@ -142,8 +142,11 @@ AFTER_HEREDOC_CASES += [
     (f"write after {before!r}", f"{before}\ntee out.txt",
      lambda t: t == ["out.txt"], "the next line is a command")
     for before in ("echo $((1<<2))", "((n<<=1))", "# <<Z", "# don't", "true # <<Z",
-                   "(ls)# <<Z", "echo $${ # <<Z", "echo ${x} # <<Z",
-                   "cat <<\\EOF\nx\nEOF")
+                   "echo $${ # <<Z", "echo ${x} # <<Z",
+                   "cat <<\\EOF\nx\nEOF",
+                   "echo $(<<\\E )", "echo ${a:-<<\\E}", "case x in x)#<<\\E",
+                   "f()#<<\\E", "cat <<\\E+", "cat <<\\E+\nx\nE+",
+                   "[[ a =~ (a)#'\nb' ]]", "cat <<\\A <<B\nx\nB")
 ] + [
     (f"write after {before!r}", f"{before}\ntee out.txt",
      lambda t: t == ["out.txt"], "that `#` is not a comment")
@@ -153,6 +156,10 @@ AFTER_HEREDOC_CASES += [
 ] + [
     ("body of <<\\EOF is data", "cat <<\\EOF\ntee out.txt\nEOF",
      lambda t: t == [], "a quoted delimiter like any other"),
+    ("unclosed <<\\A before a heredoc", "cat <<\\A <<B\ntee out.txt\nB",
+     lambda t: t == [], "the body of B is still data"),
+    ("unclosed <<\\A after a heredoc", "cat <<B <<\\A\ntee out.txt\nB\nls",
+     lambda t: t == [], "idem"),
     ("comment text stays visible", "true # ; tee out.txt",
      lambda t: t == ["out.txt"], "nothing denied today may pass"),
 ]

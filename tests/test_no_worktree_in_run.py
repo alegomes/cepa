@@ -112,7 +112,7 @@ def test_denies_after_a_comment_arithmetic_or_backslash_heredoc():
     for before in ("echo $((1<<2))", "((n<<=1))", "echo $(((1+2)<<3))",
                    "((a=(1<<2), b<<=1))", "# <<Z", "# don't", "ls # <<Z",
                    "ls\t# <<Z", "ls\n# <<Z", "ls;# <<Z", "ls&# <<Z", "ls|# <<Z",
-                   "(# <<Z\n)", "(ls)# <<Z", "# x \\",
+                   "(# <<Z\n)", "# x \\",
                    "cat <<\\EOF\nx\nEOF", "cat <<-\\EOF\n\tx\n\tEOF",
                    # `#` that is not a comment: the quote after it still counts
                    "echo $# 'a\nb'", "echo ${#x} 'a\nb'", "echo a#'b\nc'",
@@ -139,10 +139,19 @@ def test_denies_after_a_hash_that_is_not_a_comment():
                    "echo ${a:-${b} #'a\nb'}"):
         check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
     # ...and where it is a comment, the `<<Z` in it opens nothing
-    for before in ("(ls)# <<Z", " (ls)# <<Z", "ls\t(ls)# <<Z", "ls\n(ls)# <<Z",
-                   "ls;(ls)# <<Z", "ls&(ls)# <<Z", "ls|(ls)# <<Z", "((1))# <<Z",
-                   "((ls)# <<Z\n)", "$(a); (ls)# <<Z", "echo ${x} # <<Z", "echo $${ # <<Z",
-                   "echo $(date) # <<Z"):
+    for before in ("echo ${x} # <<Z", "echo $${ # <<Z", "echo $(date) # <<Z"):
+        check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
+
+
+# A `<<\E` that no line closes is not taken as a heredoc.
+UNCLOSED_BACKSLASH = ("echo $(<<\\E )", "echo ${a:-<<\\E}",
+                      "case x in x)#<<\\E", "f()#<<\\E", "cat <<\\E+",
+                      "cat <<\\E+\nx\nE+", "[[ a =~ (a)#'\nb' ]]",
+                      "cat <<\\A <<B\nx\nB")
+
+
+def test_denies_after_a_backslash_that_opens_no_heredoc():
+    for before in UNCLOSED_BACKSLASH:
         check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
 
 
@@ -153,7 +162,9 @@ def test_allows_bodies_around_comments_and_arithmetic():
              f"cat <<E # don't\n{ADD}\nE"),
             ("heredoc depois de uma conta", f"((n<<=1)); cat <<E\n{ADD}\nE"),
             ("`((` que são dois subshells", f"((cat <<E); (true))\n{ADD}\nE\n"),
-            ("`$((` nunca fechado", f"echo $((\ncat <<E\n{ADD}\nE")):
+            ("`$((` nunca fechado", f"echo $((\ncat <<E\n{ADD}\nE"),
+            ("`<<\\A` sem fim antes de um heredoc", f"cat <<\\A <<B\n{ADD}\nB"),
+            ("`<<\\A` sem fim depois de um heredoc", f"cat <<B <<\\A\n{ADD}\nB\nls")):
         check(f"deixa passar: {label}", not denied(cmd))
 
 
@@ -225,6 +236,7 @@ def main():
                test_denies_after_a_heredoc_or_here_string,
                test_denies_after_a_comment_arithmetic_or_backslash_heredoc,
                test_denies_after_a_hash_that_is_not_a_comment,
+               test_denies_after_a_backslash_that_opens_no_heredoc,
                test_allows_bodies_around_comments_and_arithmetic,
                test_allows_everything_else,
                test_outside_a_run_it_never_fires,

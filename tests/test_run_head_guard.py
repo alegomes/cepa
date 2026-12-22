@@ -43,6 +43,12 @@ def git(cwd, *args):
         capture_output=True, text=True, check=True).stdout.strip()
 
 
+def short(rev):
+    """At least 7 chars and one letter: all digits glued to `>` is an fd."""
+    letter = next(i for i, c in enumerate(rev, 1) if c.isalpha())
+    return rev[:max(7, letter)]
+
+
 def make_world(tmp):
     """A repo with `main` (2 commits, a file), a run worktree on `until/x` (one
     more commit), a detached throwaway tree and a remote-only branch."""
@@ -292,7 +298,7 @@ def test_proof_gaps_verdicts(w):
                 "git checkout main>/dev/null",
                 "git checkout main</dev/null",
                 "git checkout main<<<x",
-                f"git checkout {base[:7]}>/dev/null",
+                f"git checkout {short(base)}>/dev/null",
                 f"git checkout {base} -->/dev/null",
                 "git checkout main2>/dev/null",
                 f">/dev/null; git checkout {base} --",
@@ -424,6 +430,19 @@ def test_backslash_heredoc_is_a_heredoc(w):
         check(f"deixa passar `{cmd!r}`", not denied(cmd, run))
 
 
+def test_unclosed_backslash_heredoc_is_not_a_heredoc(w):
+    """A `<<\\E` that no line closes drops nothing."""
+    run = w["run"]
+    for head in ("echo ${a:-<<\\E}", "cat <<\\E+", "cat <<\\E+\nx\nE+",
+                 "cat <<\\A <<B\nx\nB"):
+        cmd = f"{head}\ngit checkout feature"
+        check(f"nega `{cmd!r}`", denied(cmd, run))
+    for cmd in ("cat <<\\A <<B\ngit checkout feature\nB",
+                "cat <<B <<\\A\ngit checkout feature\nB\nls",
+                "cat <<E\ngit checkout feature"):
+        check(f"deixa passar `{cmd!r}`", not denied(cmd, run))
+
+
 def test_arithmetic_shift_is_not_a_heredoc(w):
     """`<<` inside `((...))` is a shift: the next line is still a command."""
     run = w["run"]
@@ -550,6 +569,7 @@ def main():
                    test_proof_gaps_verdicts, test_proof_gaps_separators_and_cd,
                    test_proof_gaps_preprocessing,
                    test_backslash_heredoc_is_a_heredoc,
+                   test_unclosed_backslash_heredoc_is_not_a_heredoc,
                    test_arithmetic_shift_is_not_a_heredoc,
                    test_proof_gaps_wrappers_and_shells,
                    test_the_message_names_directory_reason_and_branch,

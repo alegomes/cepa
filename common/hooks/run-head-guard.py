@@ -42,7 +42,8 @@ Before reading, the command (and the string of a `bash -c`) is preprocessed
 that starts a word, outside quotes and heredocs) is cut, so `git checkout <sha> -- # x` and
 `git checkout <sha> -- \\<newline>2>/dev/null` are read as bash reads them.
 The body of a heredoc is dropped and a here-string (`<<<`) becomes `<`: of a
-heredoc only the line that announces it is a command.
+heredoc only the line that announces it is a command. A `<<\\E` that no line
+closes drops nothing.
 `timeout [opts] DURATION` is a wrapper like `env`, and `git -C "$PWD"` is the
 directory it already is.
 
@@ -76,7 +77,8 @@ def _preprocess(command):
     Done on the text, once, with its own scan: `_quoted_mask` would read the
     apostrophe of `# don't` as an open quote. A `#` is a comment only where a
     word starts (`file#1.txt` and `$#` are not). Of a heredoc only the line that
-    announces it stays, without the `<<EOF`: the body and the delimiter are data.
+    announces it stays, without the `<<EOF`: the body and the delimiter are data
+    (with `<<\\E` only if the delimiter line exists).
     """
     out, i, n, quote, pending = [], 0, len(command), None, []
     arith_end = 0
@@ -102,7 +104,8 @@ def _preprocess(command):
         if c == "\n" and pending:
             out.append(c)
             i += 1
-            for delim, strip_tabs in pending:
+            for delim, strip_tabs, escaped in pending:
+                start = i
                 while i < n:
                     end = command.find("\n", i)
                     end = n if end == -1 else end
@@ -110,6 +113,9 @@ def _preprocess(command):
                     i = end + 1
                     if (line.lstrip("\t") if strip_tabs else line) == delim:
                         break
+                else:
+                    if escaped:  # `<<\E` never closed: not a heredoc
+                        i = start
             pending = []
             continue
         if command[i:i + 3] == "<<<":
@@ -119,9 +125,9 @@ def _preprocess(command):
         if command[i:i + 2] == "((":
             arith_end = max(arith_end, S._arith_end(command, i))
         if command[i:i + 2] == "<<" and i >= arith_end:  # else a shift
-            m = re.match(r"<<(-?)[ \t]*\\?(['\"]?)([\w.-]+)\2", command[i:])  # `<<\EOF`
+            m = re.match(r"<<(-?)[ \t]*(\\?)(['\"]?)([\w.-]+)\3", command[i:])  # `<<\EOF`
             if m:
-                pending.append((m.group(3), bool(m.group(1))))
+                pending.append((m.group(4), bool(m.group(1)), bool(m.group(2))))
                 i += m.end()
                 continue
         if c in "<>":

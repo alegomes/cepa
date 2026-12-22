@@ -75,9 +75,8 @@ def _scan(s: str) -> tuple:
 
     A comment opens no quote and no heredoc, but its text stays UNMASKED: what
     is seen there today keeps being seen, also if a `#` is taken for a comment
-    by mistake. A `#` inside `${...}`, or glued to a `)` that does not close a
-    plain subshell or `((` (`$(date)#x`), is part of a word, not a comment.
-    `<<` inside `((...))` is a shift.
+    by mistake. A `#` inside `${...}` or glued to a `)` is never taken for one:
+    in `$(date)#x` it is part of the word. `<<` inside `((...))` is a shift.
 
     It exists because the hook used to read quoted text as if it were shell. The
     real case (22/08/2026, WEGO-2087): `git commit -m "title\n\nbody with A -> B"`.
@@ -97,16 +96,16 @@ def _scan(s: str) -> tuple:
     block the commit as if it were a busy wait. The quote was inside the body,
     not on a command line. The newline that closes the last delimiter line is
     NOT masked, so the command after a heredoc is its own segment; a heredoc
-    with no delimiter line is masked to the end. A here-string (`<<<`) does not
-    open a body and is skipped whole.
+    with no delimiter line is masked to the end, except `<<\\E`, which is then
+    not taken as a heredoc at all (the scan reads delimiters only in part, as
+    in `<<\\E+`, and finds `<<\\E` in words such as `${a:-<<\\E}`). A
+    here-string (`<<<`) does not open a body and is skipped whole.
     """
     mask = [False] * len(s)
     bodies, comments = [], []
     arith_end = 0
     quote = None
     pending_heredocs = []
-    parens = []        # per open `(`: is it a plain subshell (or `((`)?
-    plain_close = -1   # position of the last `)` that closed a plain one
     braces = 0         # open `${`
     i = 0
     n = len(s)
@@ -118,7 +117,8 @@ def _scan(s: str) -> tuple:
             # shell, it is data.
             if c == "\n" and pending_heredocs:
                 j = i + 1
-                for delim, strip_tabs, op in pending_heredocs:
+                end = None  # where the last body taken stops
+                for delim, strip_tabs, op, escaped in pending_heredocs:
                     closed = False
                     body_start = j
                     while j < n:
@@ -130,20 +130,23 @@ def _scan(s: str) -> tuple:
                         if (line.lstrip("\t") if strip_tabs else line).strip() == delim:
                             closed = True
                             break
+                    if escaped and not closed:  # `<<\E`: not a heredoc
+                        j = body_start
+                        continue
                     bodies.append((body_start, j, op))
+                    end = j - (s[j - 1] == "\n")
                 # The line break that OPENS the body goes into the mask too:
                 # it is still a command separator for `_split_segments`, and
                 # without it the whole body became a "second command", which
                 # is exactly how the body's prose came to be read as shell again.
                 # The one that CLOSES the last delimiter line stays visible:
                 # what follows it is a new command.
-                if closed and s[j - 1] == "\n":
-                    j -= 1
-                for p in range(i, j):
-                    mask[p] = True
                 pending_heredocs = []
-                i = j
-                continue
+                if end is not None:
+                    for p in range(i, end):
+                        mask[p] = True
+                    i = end
+                    continue
             # A here-string is skipped whole: read one character at a time, its
             # last two `<` would announce a heredoc.
             if s[i:i + 3] == "<<<":
@@ -155,13 +158,8 @@ def _scan(s: str) -> tuple:
                 continue
             if c == "}" and braces:
                 braces -= 1
-            elif c == "(":
-                parens.append(i == 0 or s[i - 1] in " \t\n;&|(")
-            elif c == ")" and parens and parens.pop():
-                plain_close = i
             if c == "#" and not braces and (
-                    i == 0 or (s[i - 1] in " \t\n;&|()" and not mask[i - 1]
-                               and (s[i - 1] != ")" or i - 1 == plain_close))):
+                    i == 0 or (s[i - 1] in " \t\n;&|(" and not mask[i - 1])):
                 end = s.find("\n", i)
                 end = n if end == -1 else end
                 comments.append((i, end))
@@ -177,7 +175,8 @@ def _scan(s: str) -> tuple:
                 while k < n and s[k] in " \t":
                     k += 1
                 quoted = s[k] if k < n and s[k] in "\"'" else None
-                if quoted or s[k:k + 1] == "\\":  # `<<\EOF`
+                escaped = s[k:k + 1] == "\\"  # `<<\EOF`
+                if quoted or escaped:
                     k += 1
                 delim_start = k
                 while k < n and (s[k].isalnum() or s[k] in "_-."):
@@ -192,7 +191,7 @@ def _scan(s: str) -> tuple:
                     # signal (_UNCOVERED_RE). Only the BODY is data. Masking
                     # the operator too would erase the signal and the heredoc
                     # would start writing silently.
-                    pending_heredocs.append((delim, strip_tabs, i))
+                    pending_heredocs.append((delim, strip_tabs, i, escaped))
                     i = k
                     continue
             if c == "\\":
