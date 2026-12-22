@@ -90,6 +90,20 @@ def test_denies_inside_a_run():
           denied("git worktree add /tmp/p", old_name=True))
 
 
+def test_denies_after_a_heredoc_or_here_string():
+    """The line after a heredoc's delimiter, or after `<<<`, is a command."""
+    add = "git worktree add /tmp/p"
+    for label, cmd in (
+            ("heredoc", f"cat <<EOF\nx\nEOF\n{add}"),
+            ("<<- with a tab", f"cat <<-EOF\n\tx\n\tEOF\n{add}"),
+            ("<<'EOF'", f"cat <<'EOF'\nx\nEOF\n{add}"),
+            ("two heredocs on one line", f"cat <<A <<B\nx\nA\ny\nB\n{add}"),
+            ("<<<", f"cat <<< x\n{add}"),
+            ("<<< with a quoted word", f"cat <<< 'a b'\n{add}"),
+            ('<<< with a double-quoted word', f'cat <<<"$X"\n{add}')):
+        check(f"nega depois de {label}", denied(cmd))
+
+
 def test_allows_everything_else():
     for cmd in ("git worktree list",
                 "git worktree remove /tmp/p",
@@ -99,6 +113,12 @@ def test_allows_everything_else():
                 'echo "git worktree add /tmp/x"',
                 "grep -n 'git worktree add' docs/x.md",
                 "cat <<'EOF'\ngit worktree add /tmp/x\nEOF",
+                "cat <<EOF\ngit worktree add /tmp/x\nEOF\necho ok",
+                "cat <<A <<B\ngit worktree add /tmp/x\nA\ngit worktree add /tmp/y\nB\nls",
+                "cat <<EOF\nx\ngit worktree add /tmp/x",
+                "cat <<EOF\ngit worktree add /tmp/x\n",
+                "cat <<A <<B\nx\nA\ngit worktree add /tmp/y",
+                "cat <<< 'git worktree add /tmp/x'\nls",
                 "git log --oneline -3",
                 "ls worktree add",
                 'bash -c "echo \'git worktree add\'"',
@@ -148,7 +168,9 @@ def test_registered_next_to_no_background_build():
 
 
 def main():
-    for fn in (test_denies_inside_a_run, test_allows_everything_else,
+    for fn in (test_denies_inside_a_run,
+               test_denies_after_a_heredoc_or_here_string,
+               test_allows_everything_else,
                test_outside_a_run_it_never_fires,
                test_proof_reviewers_are_allowed, test_fail_open,
                test_registered_next_to_no_background_build):

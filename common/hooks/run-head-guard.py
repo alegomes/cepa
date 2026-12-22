@@ -41,9 +41,8 @@ Before reading, the command (and the string of a `bash -c`) is preprocessed
 (`_preprocess`): a backslash followed by a newline is joined, and a `#` comment (a `#`
 that starts a word, outside quotes and heredocs) is cut, so `git checkout <sha> -- # x` and
 `git checkout <sha> -- \\<newline>2>/dev/null` are read as bash reads them.
-The body of a heredoc is dropped and a here-string (`<<<`) becomes `<`: the
-shared quote mask glues whatever follows a heredoc to it, and a `git checkout`
-on the line after the delimiter would not be seen.
+The body of a heredoc is dropped and a here-string (`<<<`) becomes `<`: of a
+heredoc only the line that announces it is a command.
 `timeout [opts] DURATION` is a wrapper like `env`, and `git -C "$PWD"` is the
 directory it already is.
 

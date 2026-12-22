@@ -121,6 +121,25 @@ PATHLOCK_CASES = [
      lambda t: t == ["out.txt"], "o `> out.txt` está FORA do corpo"),
 ]
 
+# The line after a heredoc or a here-string is a command line again.
+AFTER_HEREDOC_CASES = [
+    ("write after a heredoc", "cat <<EOF\nx\nEOF\ntee out.txt",
+     lambda t: t == ["out.txt"], "the newline closing the delimiter separates"),
+    ("write after <<-EOF", "cat <<-EOF\n\tx\n\tEOF\ntee out.txt",
+     lambda t: t == ["out.txt"], "idem with a tab-indented delimiter"),
+    ("write after two heredocs", "cat <<A <<B\nx\nA\ny\nB\ntee out.txt",
+     lambda t: t == ["out.txt"], "after the LAST delimiter"),
+    ("write after <<<", "cat <<< x\ntee out.txt",
+     lambda t: t == ["out.txt"], "a here-string opens no body"),
+    ("redirect after <<< quoted", "cat <<< 'a b'\necho y > out.txt",
+     lambda t: t == ["out.txt"], "idem with a quoted word"),
+    ("unterminated body stays data", "cat <<EOF\nx\ntee out.txt",
+     lambda t: t == [], "no delimiter, everything is body"),
+    ("second of two heredocs unterminated", "cat <<A <<B\nx\nA\ntee out.txt\n",
+     lambda t: t == [], "masked to the end"),
+]
+PATHLOCK_CASES += AFTER_HEREDOC_CASES
+
 # (caption, command, expected for the "I don't know how to analyze this" signal)
 UNCOVERED_CASES = [
     ("prosa citada não é construção indecidível",
@@ -190,6 +209,10 @@ def main():
 
     eg = load(REPO / "common" / "hooks" / "enforcement-guard.py", "enforcement_guard")
     failures += run("enforcement-guard", eg.extract_bash_targets, ENFORCEMENT_CASES)
+
+    shellscan = load(REPO / "common" / "hooks" / "_shellscan.py", "shellscan_after_heredoc")
+    failures += run("_shellscan", lambda c: shellscan.extract_write_targets(c)[0],
+                    AFTER_HEREDOC_CASES)
 
     mg = load(REPO / "common" / "hooks" / "maven-reactor-guard.py", "maven_reactor_guard")
     failures += run("maven-reactor", mg.offending_segment, MAVEN_CASES)

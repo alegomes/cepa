@@ -6487,7 +6487,7 @@ Investigar primeiro o item que ficou travado com prova PROVEN, que pode ser defe
 
 ## Os hooks que leem comando não veem o que vem depois de um heredoc
 
-**Status:** pendente · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
+**Status:** feito em 2026-12-22 (`_quoted_mask` em `common/hooks/_shellscan.py` e no molde de `bash-path-lock.py`; a regra de esquecer variável em `common/hooks/write-mode-gate.py` passa a ignorar corpo de heredoc; testes `tests/test_no_worktree_in_run.py`, `tests/test_bash_path_lock_redir.py`, `tests/test_multiline_quoted_shell.py`, `tests/test_write_mode_gate.py`) · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
 
 ### Problema
 
@@ -6496,6 +6496,26 @@ A função que marca o que é texto entre aspas também marca a quebra de linha 
 ### Esboço
 
 A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pulado inteiro. O conserto vale para o molde das cópias e para o `_shellscan`, que o `tests/test_lock_copies_drift.py` compara. Teste que falta: `git worktree add` na linha depois de um heredoc, e depois de um `<<<`, é barrado dentro de um run.
+
+---
+
+## A leitura de heredoc dos hooks ainda erra em formas raras
+
+**Status:** pendente · **Lar provável:** common (`common/hooks/_shellscan.py`, `common/hooks/write-mode-gate.py`) e o molde de `bash-path-lock.py` · **Origem:** achados do agente e do revisor no item `hooks-leem-depois-do-heredoc`, 2026-12-22
+
+### Problema
+
+Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
+
+1. O `<<` de uma conta é lido como heredoc e esconde as linhas seguintes: dentro de um run, `echo $((1<<2))` seguido de `git worktree add /tmp/p` na outra linha passa. É o único dos cinco que deixa passar um comando proibido comum.
+2. `cat <<\EOF` não é reconhecido como heredoc: o corpo é lido como comando.
+3. Em `tee out.txt <<EOF`, as palavras do corpo e o `EOF` viram alvos de escrita.
+4. Num `<<EOF` sem hífen, uma linha `  EOF` com espaços fecha o corpo; no bash ela não fecha.
+5. O `write-mode-gate` usa o valor antigo de uma variável quando ela é trocada dentro do corpo de `source /dev/stdin <<E`, ou por um `read` com quebra de linha entre aspas depois de `((n<<=1))` ou de `<<\EOF`. Antes de 2026-12-22 esses três casos eram barrados.
+
+### Esboço
+
+Pular `$((...))` e `((...))` ao procurar heredoc, aceitar `\` antes do delimitador e comparar a linha de fechamento sem tirar espaços. Para o 3 e o 5, o `_shellscan` informa os trechos de corpo que mascarou, e quem lê apaga só esses. Teste que falta: um caso por linha acima, no hook de verdade.
 
 ---
 

@@ -15,8 +15,16 @@ copy — a fix that misses one topology is still a bug.
 """
 
 import importlib.util
+import json
+import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+from _isolated_telemetry import isolate
+
+isolate()
 
 REPO = Path(__file__).resolve().parent.parent
 HOOKS = sorted(REPO.glob("*/hooks/bash-path-lock.py"))
@@ -135,6 +143,54 @@ CASES = [
 ]
 
 
+# A role of each topology that may not write `evil.txt` at the project root.
+AGENTS = {
+    "build-hex": "qa-engineer",
+    "build-team": "qa-engineer",
+    "design": "ux-architect",
+    "discovery": "user-researcher",
+    "docs-topology": "doc-author",
+    "marketing": "copywriter",
+}
+
+# (label, command, expected exit code of the real hook process)
+HOOK_CASES = [
+    ("write after a heredoc", "cat <<EOF\nx\nEOF\ntee evil.txt", 2),
+    ("write after <<-EOF", "cat <<-EOF\n\tx\n\tEOF\ntee evil.txt", 2),
+    ("write after <<'EOF'", "cat <<'EOF'\nx\nEOF\ntee evil.txt", 2),
+    ("write after two heredocs", "cat <<A <<B\nx\nA\ny\nB\ntee evil.txt", 2),
+    ("write after <<<", "cat <<< x\ntee evil.txt", 2),
+    ("write after quoted <<<", "cat <<< 'a b'\ntee evil.txt", 2),
+    ("redirect after <<<", "cat <<< x\necho y > evil.txt", 2),
+    ("write inside a heredoc body", "cat <<EOF\ntee evil.txt\nEOF\nls", 0),
+    ("write inside a here-string word", "cat <<< 'tee evil.txt'\nls", 0),
+]
+
+
+def run_hooks():
+    failures = 0
+    env = dict(os.environ)
+    env.pop("CEPA_BASHLOCK_ENFORCE", None)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        for hook in HOOKS:
+            top = hook.parent.parent.name
+            plugin = json.loads((hook.parent.parent / ".claude-plugin" / "plugin.json")
+                                .read_text(encoding="utf-8"))["name"]
+            for label, cmd, want in HOOK_CASES:
+                payload = {"tool_name": "Bash", "tool_input": {"command": cmd},
+                           "agent_type": f"{plugin}:{AGENTS[top]}", "cwd": str(root)}
+                p = subprocess.run([sys.executable, str(hook)], input=json.dumps(payload),
+                                   capture_output=True, text=True, env=env, timeout=60)
+                if p.returncode == want:
+                    print(f"PASS [{top:11}] hook {label:32} -> {p.returncode}")
+                else:
+                    failures += 1
+                    print(f"FAIL [{top:11}] hook {label:32} -> {p.returncode}  (expected: {want})")
+    return failures
+
+
 def main():
     if not HOOKS:
         print("FAIL: no */hooks/bash-path-lock.py found under", REPO)
@@ -151,6 +207,8 @@ def main():
             else:
                 failures += 1
                 print(f"FAIL [{top:11}] {label:20} -> {targets}  (expected: {expect})")
+
+    failures += run_hooks()
 
     print()
     if failures:

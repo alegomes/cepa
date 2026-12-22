@@ -1,0 +1,31 @@
+id: hooks-leem-depois-do-heredoc
+verdict: OK-WITH-NOTES
+reviewed_commit: 82afdf86 + diff nao commitado (working tree)
+notes: |
+  Arquivos: common/hooks/_shellscan.py, _templates/bash-path-lock.py.tmpl e as 6 copias,
+  common/hooks/write-mode-gate.py, run-head-guard.py (so docstring), 4 testes, BACKLOG.md.
+  1. Faz o pedido: a quebra que fecha o delimitador separa comandos e `<<<` e pulado
+     inteiro. Sondado em HEAD vs diff: corpo vazio, dois heredocs, segundo sem
+     delimitador (mascara ate o fim), delimitador no fim da string, newline final e
+     `<<-` saem certos. `gen-locks.py --check` verde. Escopo contido.
+  2. Testes: run-all --quick (no_worktree_in_run, bash_path_lock, multiline_quoted,
+     write_mode_gate, lock_copies, capture_build, waiver, busy_wait, run_head,
+     proof_isolate): 45 arquivos, verde. Vermelho antes do fix nao reproduzido.
+  Notas, nao bloqueiam:
+  - write-mode-gate.py:561-566: tres casos artificiais em que HEAD barrava (alvo
+    "$D/f") e agora libera com o valor antigo (docs/f):
+    (a) `D=docs; source /dev/stdin <<E` / `D=/etc` / `E` / `true; echo x > $D/f`
+        (o corpo reatribui D no proprio shell e passou a ser ignorado);
+    (b) `D=docs; ((n<<=1)); read -p 'a<quebra>b' D; echo x > $D/f`
+    (c) `D=docs; cat <<\EOF` / `x` / `EOF` / `read "-pa<quebra>b" D` / `echo x > $D/f`
+    Em (b) e (c) o _HEREDOC_OP_RE liga a flag num `<<` que a mascara nao tratou como
+    corpo, e a flag fica ligada ate cortar um segmento com quebra entre aspas.
+    Conserto possivel: _shellscan expor os trechos de corpo que ele de fato mascarou
+    e o gate apagar so esses, sem flag propria.
+  - Em troca, HEAD liberava `read D <<EOF` e `unset D` depois de heredoc ou `<<<`;
+    agora barra.
+  - capture-build-result.py:530-531: _split_segments roda sobre a visao sem aspas,
+    onde o `<<EOF` fica sem delimitador e o resto volta a colar. Sem efeito observado
+    (o regex do check script aceita `\n`); o comando depois do heredoc classificou.
+  - Demais importadores: a separacao so acrescenta fronteiras depois de heredoc ou
+    `<<<`; o corpo continua no segmento que o anuncia. Nao vi recusa falsa nova.

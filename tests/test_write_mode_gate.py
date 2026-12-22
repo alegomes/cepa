@@ -615,6 +615,17 @@ def test_heredoc_to_a_script_file_is_data():
         check("stdin de script não vira programa", p.returncode == 0, p.stderr[:200])
 
 
+def test_heredoc_body_prose_does_not_forget_a_variable():
+    """A body that mentions a variable's name does not touch the variable."""
+    with Repo() as r:
+        r.mode("exploration")
+        p = r.bash("P=docs/a.md\ncat > $P <<'EOF'\nwhat P means\nEOF\necho x >> $P")
+        check("nome no corpo do heredoc não esquece a variável",
+              p.returncode == 0, p.stderr[:200])
+        p = r.bash("P=docs/a.md\ncat <<'EOF' | sort\nwhat P means\nEOF\necho x >> $P")
+        check("idem com o heredoc num pipe", p.returncode == 0, p.stderr[:200])
+
+
 def main():
     print("test_write_mode_gate")
     if not GATE.exists():
@@ -643,7 +654,8 @@ def main():
                test_interpreter_unreadable_target_still_warns,
                test_interpreter_in_construction_is_silent,
                test_interpreter_reads_which_argument_writes,
-               test_heredoc_to_a_script_file_is_data):
+               test_heredoc_to_a_script_file_is_data,
+               test_heredoc_body_prose_does_not_forget_a_variable):
         fn()
     if failures:
         print(f"\n{len(failures)} falha(s): {', '.join(failures)}")

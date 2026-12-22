@@ -158,8 +158,10 @@ def _quoted_mask(s: str) -> list:
     measured on 04/09/2026: a commit message passed via
     `git commit -F - <<'MSG'` that QUOTED `while true` made `no-busy-wait`
     block the commit as if it were a busy wait. The quote was inside the body,
-    not on a command line. A here-string (`<<<`) does not open a body and is
-    left out.
+    not on a command line. The newline that closes the last delimiter line is
+    NOT masked, so the command after a heredoc is its own segment; a heredoc
+    with no delimiter line is masked to the end. A here-string (`<<<`) does not
+    open a body and is skipped whole.
     """
     mask = [False] * len(s)
     quote = None
@@ -175,6 +177,7 @@ def _quoted_mask(s: str) -> list:
             if c == "\n" and pending_heredocs:
                 j = i + 1
                 for delim, strip_tabs in pending_heredocs:
+                    closed = False
                     while j < n:
                         line_end = s.find("\n", j)
                         if line_end == -1:
@@ -182,17 +185,27 @@ def _quoted_mask(s: str) -> list:
                         line = s[j:line_end]
                         j = line_end + 1 if line_end < n else n
                         if (line.lstrip("\t") if strip_tabs else line).strip() == delim:
+                            closed = True
                             break
                 # The line break that OPENS the body goes into the mask too:
                 # it is still a command separator for `_split_segments`, and
                 # without it the whole body became a "second command", which
                 # is exactly how the body's prose came to be read as shell again.
-                for p in range(i, min(j, n)):
+                # The one that CLOSES the last delimiter line stays visible:
+                # what follows it is a new command.
+                if closed and s[j - 1] == "\n":
+                    j -= 1
+                for p in range(i, j):
                     mask[p] = True
                 pending_heredocs = []
-                i = min(j, n)
+                i = j
                 continue
-            if s[i:i + 2] == "<<" and s[i:i + 3] != "<<<":
+            # A here-string is skipped whole: read one character at a time, its
+            # last two `<` would announce a heredoc.
+            if s[i:i + 3] == "<<<":
+                i += 3
+                continue
+            if s[i:i + 2] == "<<":
                 k = i + 2
                 strip_tabs = k < n and s[k] == "-"
                 if strip_tabs:

@@ -182,6 +182,7 @@ _INTERP_NAME_RE = re.compile(r"^(?:python(?:\d+(?:\.\d+)?)?|node)$")
 _HEREDOC_OPEN_RE = re.compile(
     r"""(?<![\w/.-])(?:\S*/)?(python(?:\d+(?:\.\d+)?)?|node)(?:\s+-[A-Za-z]*)*\s*<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\2"""
 )
+_HEREDOC_OP_RE = re.compile(r"(?<!<)<<(?!<)")
 _STR_RE = re.compile(r"""([rbfuRBFU]{0,2})(['"`])((?:\\.|(?!\2).)*?)\2""", re.S)
 _IDENT_RE = re.compile(r"[A-Za-z_]\w*")
 _MODE_RE = re.compile(r"^[rbt]*[wax+][rwxabt+]*$")
@@ -528,6 +529,7 @@ def bash_targets(command):
     """
     known = {}
     out = []
+    heredoc = False  # announced, its body not yet passed
     for seg in S._split_segments(command):
         seg = seg.strip()
         if not seg:
@@ -553,9 +555,16 @@ def bash_targets(command):
         # kept stopped being valid. Naming the variable without `$` is enough
         # to forget it: forgetting needlessly only leads to "unresolved", which
         # blocks; remembering needlessly would release a target the shell will
-        # not use (pair-reviewer finding).
+        # not use (pair-reviewer finding). A heredoc body is data for another
+        # process: a name in its prose touches nothing.
+        mask = S._quoted_mask(seg)
+        heredoc = heredoc or any(not mask[m.start()]
+                                 for m in _HEREDOC_OP_RE.finditer(seg))
+        line = seg
+        if heredoc and "\n" in seg:
+            line, heredoc = seg.split("\n", 1)[0], False
         for name in [n for n in known
-                     if re.search(r"(?<![$\w{])" + n + r"\b", seg)]:
+                     if re.search(r"(?<![$\w{])" + n + r"\b", line)]:
             del known[name]
     return out
 
