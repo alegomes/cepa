@@ -5631,12 +5631,39 @@ items:
     2026-12-16, a pedido do dono · origem: Episódio fb-20261124-8 (2026-11-24) prova
     que auto-clean-nao-apaga-sessao-viva (done) não cobriu o caso; BACKLOG.md §
     A limpeza automática apaga o worktree de uma conversa que ainda vai ser retomada'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Seguida a resposta do dono no lançamento (pré-leitura): apagar sozinho,
+    só quando restar apenas o diário e nenhuma sessão viva usar a pasta, guardando
+    antes uma cópia. Causa: session-log.py recria a pasta ao gravar o prompt de
+    uma conversa cuja worktree já foi removida; não alterado, por escopo. Código:
+    _wtlib.clean_orphan_worktree_dirs, chamado por session-registry.py no SessionStart.
+    Commits be07138b, c5decc74, 8befbfcb (código e testes), e24e6739, 5c42bc26 (só
+    testes), 51af5ac8 (registros). Gates: pair-reviewer OK-WITH-NOTES em 5c42bc26;
+    completion-auditor COMPLETE em 8befbfcb (depois só entraram testes); proof-reviewer
+    PROVEN em 5c42bc26, após 4 rodadas UNPROVEN que apontaram proteções sem teste.
+    Quick check verde; suíte completa fica com o supervisor. Nenhuma sobra real
+    foi apagada nesta rodada: há 14 em ~/cepa-worktrees, 12 do cepa registradas
+    no índice (saem na abertura de sessão após o código ser instalado, se o registro
+    ainda valer) e 2 de repos wego (wego-assinatura-backend-until_fup, wego-infra-pipe133)
+    sem registro, que ficam. Limite conhecido: sessão parada há mais de 24h conta
+    como morta (regra já existente do entry_is_live).'
   sem_epic: true
   block: E
+  head_commit: 51af5ac8baa0b0851578e3c71301772168452f58
+  decisions:
+  - texto: a pasta que sobrou só é apagada depois de 24 horas sem escrita no diário,
+      porque uma conversa retomada pode não aparecer na lista de sessões vivas
+    commit: be07138b49c1708c1adc1dfd5c645aa3b00acedf
+  - texto: só é apagada pasta que o Cepa registrou como cópia de trabalho deste
+      repositório; pasta sem registro, ou com registro vencido após 45 dias, fica
+      no disco
+    commit: be07138b49c1708c1adc1dfd5c645aa3b00acedf
+  - texto: a cópia do diário vai para a pasta de resgate do repositório principal
+      e não entra na contagem do aviso de artefatos resgatados, que se repetiria
+      em toda sessão
+    commit: be07138b49c1708c1adc1dfd5c645aa3b00acedf
 - id: comando-unico-cepa-sub
   title: O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez de `cepa
     <sub>`
@@ -5644,12 +5671,28 @@ items:
     mas mantém cepa-run com hífen · ordem revista pelo agente em 2026-12-16, a pedido
     do dono · origem: Origem: feedback fb-20261126-2 (2026-11-26); BACKLOG.md §
     O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez de `cepa <sub>`'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 277dff48, 35fd94cb, 322aa781, 31441c4d, 2d2e0372 (codigo e
+    teste) e 82afdf86 (registros) na branch until/2026-12-21-1820. Todo texto impresso
+    por scripts, hooks, instalador, painel compass, descricoes de plugins e de comandos
+    diz cepa <sub>; cepa-until virou cepa run. Teste novo tests/test_messages_use_cepa_sub.py
+    (repo-wide check). pair-reviewer OK-WITH-NOTES, completion-auditor COMPLETE
+    (audit 4), proof-reviewer PROVEN em 2d2e0372 (apos 3 rodadas UNPROVEN por folgas
+    do proprio teste, todas fechadas). Ultima rodada: 55 de 55 arquivos verdes.
+    Suite completa nao rodada: e do supervisor. Ficam com hifen, por serem lidos
+    por programa: caminhos, ids do herdr, busca em ps, etiqueta do stash, prefixo
+    cepa-isolate --, CUT_RULE. Fora do escopo: corpo de .md, README (item readme-atualizado).
+    Achado a parte: dica cepa queue from-triage --exemplo nao existe, feedback fb-20261222-2.'
   sem_epic: true
   block: E
+  head_commit: 82afdf860dc00842dee30a8bdf30918daa86c91b
+  decisions:
+  - texto: Os textos que ensinam comandos passaram a dizer cepa run, cepa queue
+      etc.; nomes que outro programa compara (como o identificador no Herdr) continuam
+      com hífen para não quebrar a leitura.
+    commit: 277dff48a0430acc2f8a8cf9736302429ab39973
 - id: maestro-calibrar-porteiro
   title: Calibrar as regras do porteiro do Maestro com o lote de sombra (43 escalações)
   why: 'segue blocked: calibrar só faz sentido depois do merge train · ordem decidida
@@ -5699,53 +5742,154 @@ items:
   why: 'um comando proibido passa quando vem depois de um bloco <<EOF; BACKLOG.md
     § Os hooks que leem comando não veem o que vem depois de um heredoc (ainda não
     priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
-  human_pending: null
-  evidence: null
+  human_pending: Aceitar ou recusar a dispensa da forma rara de comando que as travas
+    deixaram de ver
+  evidence: 'Codigo pronto e commitado na branch until/2026-12-21-1820 (53f659e3,
+    e12b4ada, c73ff7ca, 82949c6b, f3e25679, 8db57024, 366c154d; registros em 398625ad).
+    pair-reviewer OK-WITH-NOTES em 82afdf86..366c154d. proof-reviewer NEEDS-HUMAN
+    em 366c154d: regressao vermelha na base e verde no head, todas as perturbacoes
+    vermelhas; unico achado aberto e o L4 barra-com-linha-de-fechamento, com proposta
+    de dispensa gravada. completion-auditor INCOMPLETE em 366c154d: AC1-AC4 (os
+    que vem do BACKLOG) completos; AC5, criterio extra escrito pelo orquestrador,
+    falha so em comentario com << dentro de $(...) dentro de ${...} (item 7 das
+    formas raras do BACKLOG, ja passava na base). tests/run-all.sh --quick com vizinhos:
+    57 de 57 verdes; build completo nao rodado (e do supervisor). PROXIMA RODADA,
+    com o sim: conferir a dispensa assinada, pedir ao proof-reviewer o veredito
+    final citando-a, restringir o AC5 a comentario fora de ${...} com nova auditoria,
+    e fechar done. Nenhum codigo a escrever. [supervisor] The item''s commits, which
+    did not go through the supervisor''s build (it only runs after `done`), are
+    in `until/2026-12-21-1820-travado-hooks-leem-depois-do-heredoc`; the run branch
+    went back to 82afdf860d.'
   sem_epic: true
   block: E
+  route_kind: open-question
+  owner_question: 'Aceito a dispensa de prova para essa forma rara de comando, que
+    ninguém escreve por acidente? Recomendo sim: o uso comum ficou protegido'
+  owner_summary:
+    pedido: fazer as travas enxergarem o comando escrito logo depois de um bloco
+      de texto
+    pronto: 'o conserto está pronto e testado: as travas voltaram a barrar o comando
+      proibido nas formas de uso comum'
+    impede: um jeito muito raro de escrever o comando era barrado antes e agora
+      passa; a regra da prova só aceita isso com a sua assinatura
+    se_sim: a próxima rodada confere a sua assinatura e fecha o trabalho, sem escrever
+      código novo
+    se_nao: o trabalho fica parado até alguém ensinar as travas a ler também essa
+      forma rara
+    item_se_nao: nenhum
+  decisions:
+  - texto: Além do pedido, as travas passaram a não se confundir com comentários,
+      contas e outra forma de abrir bloco de texto, porque eram o mesmo defeito
+    commit: c73ff7ca27c9edbd0ee5fb65da409f01e3f28fb9
 - id: readme-atualizado
   title: O README ensina `cepa-until` e para em números de setembro
   why: 'Origem: feedback fb-20261216-3, 2026-12-16. Alocado no bloco E: documentação
     desatualizada, não perde trabalho. (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits ebffa635, 93266388 e registros em bd179808, na branch until/2026-12-21-1820.
+    README ensina `cepa run` (nenhum cepa-<sub>), cita o compass e traz os numeros
+    do projeto real de 13/07 a 21/12/2026. Segui a resposta do dono na largada:
+    cards do Jira e itens de fila somados em UM total, sem separar. Prova: 644 trabalhos
+    = 455 cards + 189 itens de fila; 218 devolvidos (218/644=34%), 141 provados
+    depois; 51 recusados pelo hook (51/644=8%); ultimo veredito 470+143+31=644.
+    Grafico: 797 linhas, 676 prontas, 5 antes de 14/08, 671/126*7=37 por semana.
+    Gerador novo docs/assets/collect_numbers.py; aplicado a janela antiga antes
+    dos consertos dava 273, igual a recontagem do feedback. Testes novos tests/test_readme_commands.py
+    e tests/test_collect_numbers.py. pair-reviewer OK-WITH-NOTES (NEEDS-FIX na 1a
+    passada), completion-auditor COMPLETE, proof-reviewer PROVEN em 93266388 (UNPROVEN
+    na 1a). tests/run-all.sh --quick readme collect_numbers: 27 de 27 verdes. O
+    finish recusou duas vezes porque o ultimo build gravado era EMPTY (um agente
+    rodou python -m unittest em testes que nao sao unittest) e o tests/run-all.sh
+    nao e reconhecido pelo capture-build-result (falta .claude/check-scripts.json);
+    o verde gravado em last-build.json e de um pytest real de 89 testes de dispensas
+    e motivos, nao dos testes do item. Limites: 8 ids repetidos em duas filas do
+    mesmo repo contam como um, entao 644 pode estar ate 8 abaixo; nenhum teste compara
+    os numeros escritos no README com os dados, que sao privados. Build completo
+    nao rodado: e do supervisor.'
   sem_epic: true
   block: E
+  head_commit: bd1798084293df84bdfafebb2e96318358292628
+  decisions:
+  - texto: O README passa a contar cada trabalho uma vez e ignora registros gravados
+      por programas de teste; por isso o total ficou em 644
+    commit: ebffa635802661c47683e8af263eb6d53800fb1d
+  - texto: Saiu do README a afirmação de que todo trabalho do gráfico passou pelos
+      portões e a de que isso não custou velocidade, porque os dados não mostram
+      nenhuma das duas
+    commit: ebffa635802661c47683e8af263eb6d53800fb1d
 - id: run-all-filhos-morrem-junto
   title: Com o build em paralelo, um `kill -9` no `tests/run-all.sh` deixa até 8
     testes rodando soltos
   why: 'Origem: feedback fb-20261217-5, 2026-12-17. Alocado no bloco E: caso raro
     (só com kill -9), não perde trabalho. (ainda não priorizado: entrou no fim da
     fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits na branch until/2026-12-21-1820: 65a2850b (testes vermelhos),
+    f16fc480 (conserto), 5ab2e6bc (vermelho herdado de ebffa635: test_run_all_quick
+    esperava 25 arquivos marcados e havia 26), dcef9410 (quatro testes pedidos pela
+    prova). pair-reviewer OK-WITH-NOTES, completion-auditor COMPLETE, proof-reviewer
+    PROVEN em dcef9410 (primeira rodada UNPROVEN em 5ab2e6bc, quatro lacunas fechadas).
+    tests/run-all.sh --quick run_all 32 de 32 verdes; build completo nao rodado
+    (do supervisor). Limites: processo que o teste move para outro grupo ou sessao
+    nao e alcancado; pastas /tmp/ra.* ficam apos kill -9; Ctrl-C em terminal real
+    nao testado a mao; PYTHON que seja script sem exec deixa tudo vermelho com saida
+    125; nada testado em Linux.'
   sem_epic: true
   block: E
+  head_commit: 76dc3ee868bdf1a2957c599898a85ab3c1a0a085
+  decisions:
+  - texto: O processo que vigia cada teste sai do grupo do executor e confere a
+      cada meio segundo se ele ainda existe, para funcionar também quando o supervisor
+      mata o grupo inteiro
+    commit: f16fc480053692e40eb2d296cd6771def4343021
 - id: queue-recusa-id-com-barra-na-entrada
   title: cepa queue add and start refuse an item id with a slash or .., as finish
     already does
   why: 'left out of validation-lead-recusa-id-com-barra, run 2026-12-19-2015; closing
     already refuses, so this is defense in depth (ainda não priorizado: entrou no
     fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
+    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
+    in the `.log` of run 2026-12-21-1820. The commits of every attempt are in `until/2026-12-21-1820-vermelho-queue-recusa-id-com-barra-na-entrada-v2`
+    and the run branch went back to 76dc3ee868. Marked `blocked`: the item already
+    came back with the note and went red again. The card in Jira may have moved
+    to Review before the build — check it.'
   sem_epic: true
   block: E
+  decisions:
+  - texto: Quando a fila já tem um item com barra ou .. no id, o start recusa e
+      manda criar outro com id simples e marcar o antigo como dropped no arquivo
+      da fila, porque não existe comando que descarte um item só
+    commit: 18172fb2a94d57a12adff4267ca2245e49b0fb02
+  - texto: O teste que confere se o run para sem sondar a rede passou a medir do
+      fim do item ao fim do run, em vez do tempo do processo inteiro, que falhava
+      em máquina lenta
+    commit: 6606fee7f2279b8d0d7695fa980bdf2081bcd5ee
+  owner_summary:
+    impede: the agent delivered, but the project's full test suite failed after
+      it, and failed again when the item came back to be fixed.
 - id: fb-20261218-2
   title: '`cepa doctor` acusa `.claude/cards/` como entrada desconhecida'
   why: 'Episódio fb-20261218-2 (2026-12-18) prova que doctor-conhece-claude-cards
     (done) não cobriu o caso; BACKLOG.md § `cepa doctor` acusa `.claude/cards/`
     como entrada desconhecida (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Duplicado, sem trabalho novo: aberto por engano do agente em 2026-12-21,
+    ao triar o feedback fb-20261218-2 citando doctor-conhece-claude-cards, que já
+    estava done. A frase do why (''não cobriu o caso'') é texto automático e não
+    procede: o feedback é de 2026-12-18, anterior à correção, e pede a mesma coisa.
+    Entrega e prova: item doctor-conhece-claude-cards, commit 69e5db98 (docs/proof/doctor-conhece-claude-cards.yaml,
+    PROVEN). Se aquele item voltar à fila, ele cobre este.'
   sem_epic: true
+  head_commit: abb48fa6aa321005b9c3ea026742d0de4e2e1d1e
