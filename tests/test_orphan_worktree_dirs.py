@@ -549,11 +549,107 @@ def telemetry():
           got == [(str(wt), "newcomer", str(saved(repo, wt)))], str(got))
 
 
+def dangling_destination():
+    print("removal: a dangling symlink at the destination")
+    repo, wt = leftover("dangling")
+    target = repo.parent / "outside.md"  # its directory exists: a write would land
+    saved(repo, wt).parent.mkdir(parents=True)
+    saved(repo, wt).symlink_to(target)
+    got = clean(repo)
+    check("dangling symlink: the folder is removed",
+          got == [str(wt)] and not wt.exists(), str(got))
+    copy = saved(repo, wt, ".1")
+    check("...the copy takes the next number, byte for byte",
+          copy.is_file() and not copy.is_symlink() and copy.read_bytes() == DIARY,
+          str(rescued_listing(repo)))
+    check("...and nothing is written through the symlink", not os.path.lexists(target))
+
+
+def never_raises():
+    print("never raises: a step before the loop fails")
+    repo, wt = leftover("prepfail")
+    calls = []
+
+    def boom(*a, **kw):
+        calls.append(1)
+        raise RuntimeError("boom")
+
+    with patched(L, "read_entries", boom):
+        try:
+            got = clean(repo)
+        except Exception as e:  # noqa: BLE001
+            got = e
+    check("preparation error: the failing step was reached", calls == [1], str(calls))
+    check("preparation error: returns [] instead of raising", got == [], repr(got))
+    check("...and keeps the folder and its diary",
+          (wt / ".claude" / "session-log.md").is_file()
+          and (wt / ".claude" / "session-log.md").read_bytes() == DIARY)
+
+
+def hook_survives_cleanup_failure():
+    print("hook process: a failing cleanup does not silence the rest of step 4")
+    repo = make_repo("hookfail")
+    artifact = repo / ".claude" / "rescued" / "slug" / "plan.md"
+    artifact.parent.mkdir(parents=True)
+    artifact.write_text("x")
+    script = HOOKS / "session-registry.py"
+    # The hook imports _wtlib from sys.modules, so it sees the replaced function.
+    wrapper = f"""
+import runpy, sys
+sys.path.insert(0, {str(HOOKS)!r})
+import _wtlib
+
+def boom(*a, **kw):
+    raise RuntimeError("cleanup-boom")
+
+_wtlib.clean_orphan_worktree_dirs = boom
+runpy.run_path({str(script)!r}, run_name="__main__")
+"""
+    payload = {"hook_event_name": "SessionStart", "session_id": "newcomer-hookfail",
+               "cwd": str(repo)}
+    p = subprocess.run([sys.executable, "-c", wrapper], input=json.dumps(payload),
+                       cwd=str(repo), capture_output=True, text=True, timeout=120,
+                       env=dict(os.environ))
+    check("the replaced cleanup ran and raised", "cleanup-boom" in p.stderr, p.stderr)
+    check("the hook still exits 0", p.returncode == 0, f"(rc={p.returncode}) {p.stderr}")
+    ctx = (json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
+           if p.stdout.strip() else "")
+    check("the later rescued-artifacts notice is still there",
+          "\U0001F6DF" in ctx and "slug (1)" in ctx, repr(ctx))
+
+
+def telemetry_failure():
+    print("telemetry failure does not break the cleanup")
+    repo, wt = leftover("emitfail")
+    second = repo.parent / "wt-emitfail-2"
+    (second / ".claude").mkdir(parents=True)
+    (second / ".claude" / "session-log.md").write_bytes(DIARY)
+    age(second / ".claude" / "session-log.md")
+    L.index_register(str(second), str(repo))
+    calls = []
+
+    def boom(*a, **kw):
+        calls.append(1)
+        raise RuntimeError("boom")
+
+    with patched(T, "emit", boom):
+        try:
+            got = clean(repo)
+        except Exception as e:  # noqa: BLE001
+            got = e
+    check("emit failing: it was called once per removal", len(calls) == 2, str(calls))
+    check("emit failing: both folders are reported as removed",
+          isinstance(got, list) and sorted(got) == sorted([str(wt), str(second)]), repr(got))
+    check("...and both are gone", not wt.exists() and not second.exists())
+
+
 def main():
     try:
         for part in (end_to_end, rescued_counting, slugs, removal_and_copies, keep_shape,
                      keep_liveness, keep_ownership, keep_failures, bad_index_file,
-                     keep_case, keep_linked_root, remove_edges, telemetry):
+                     keep_case, keep_linked_root, remove_edges, telemetry,
+                     dangling_destination, never_raises, hook_survives_cleanup_failure,
+                     telemetry_failure):
             try:
                 part()
             except Exception as e:  # noqa: BLE001
