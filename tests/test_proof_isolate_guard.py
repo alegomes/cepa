@@ -16,6 +16,7 @@ Run with `tests/run-all.sh --quick proof_isolate_guard`.
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -119,6 +120,18 @@ def test_refused():
              "cd /tmp/proof-K && cepa-isolate -- sh -c '. ./t.sh' 2>&1 | tail -3")):
         p = run_hook(cmd)
         check(f"corrected: {cmd}", p.returncode == 2 and f"    {want}\n" in p.stderr,
+              p.stderr)
+    for cmd, want in (
+            ("cd /tmp/proof-K && ./t.sh # don't",
+             "cd /tmp/proof-K && cepa-isolate -- ./t.sh # don't"),
+            ("cd /tmp/proof-K && ./t.sh # don't\n./t.sh # don't",
+             "cd /tmp/proof-K && cepa-isolate -- ./t.sh # don't\n"
+             "cepa-isolate -- ./t.sh # don't"),
+            ("cd /tmp/proof-K && . ./t.sh # don't",
+             "cd /tmp/proof-K && cepa-isolate -- sh -c "
+             + shlex.quote(". ./t.sh # don't"))):
+        p = run_hook(cmd)
+        check(f"corrected: {cmd!r}", p.returncode == 2 and f"    {want}\n" in p.stderr,
               p.stderr)
     p = run_hook("x", cwd="/private/tmp/ui-proof-a", env_extra={})
     check("cwd alone is enough", p.returncode == 2)

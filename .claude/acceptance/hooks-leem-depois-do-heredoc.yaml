@@ -1,0 +1,69 @@
+schema_version: 1
+card: hooks-leem-depois-do-heredoc
+status: incomplete
+audited_at: 2026-12-22T04:40:17-03:00
+base: 82afdf86
+head: 366c154d
+audit: 5
+source: "BACKLOG.md, 'Os hooks que leem comando nao veem o que vem depois de um heredoc'; criterios AC1-AC4 (auditoria 1) e AC5 (auditoria 2) dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "dentro de um run, git worktree add na linha depois de um heredoc e negado pelo hook no-worktree-in-run real"
+    altitude: cli
+    surface: "processo common/hooks/no-worktree-in-run.py com payload PreToolUse no stdin e CEPA_RUN definido; exit 2"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py::test_denies_after_a_heredoc_or_here_string (heredoc, <<-, <<'EOF', dois heredocs)"
+      layer: "hook real como subprocesso"
+      evidence: verified
+      run: "em 366c154d: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0"
+    status: complete
+  - id: AC2
+    text: "o mesmo depois de um <<<"
+    altitude: cli
+    surface: "processo common/hooks/no-worktree-in-run.py; exit 2"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py::test_denies_after_a_heredoc_or_here_string (<<<, <<< com palavra entre aspas simples e duplas)"
+      layer: "hook real como subprocesso"
+      evidence: verified
+      run: "em 366c154d: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0"
+    status: complete
+  - id: AC3
+    text: "o conserto esta nas duas fontes do leitor (common/hooks/_shellscan.py e o molde bash-path-lock.py.tmpl), as 6 copias geradas em sincronia, e uma escrita depois de heredoc ou <<< e negada pelos hooks bash-path-lock reais"
+    altitude: cli
+    surface: "os 6 processos */hooks/bash-path-lock.py com payload no stdin; exit 2"
+    demonstrated_by:
+      test: "tests/test_bash_path_lock_redir.py::run_hooks (6 copias); tests/test_lock_copies_drift.py; tests/test_multiline_quoted_shell.py (_shellscan)"
+      layer: "hook real como subprocesso, mais comparacao de fontes"
+      evidence: verified
+      run: "em 366c154d: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0; python3 -B bin/gen-locks.py --check -> 'as 6 cópias são exatamente o molde renderizado', exit 0"
+    status: complete
+  - id: AC4
+    text: "texto dentro do corpo de um heredoc continua sendo dado (nao e negado)"
+    altitude: cli
+    surface: "no-worktree-in-run.py e os 6 bash-path-lock.py; exit 0"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py::test_allows_everything_else; tests/test_bash_path_lock_redir.py::run_hooks ('write inside a heredoc body')"
+      layer: "hook real como subprocesso"
+      evidence: verified
+      run: "em 366c154d: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0"
+    status: complete
+  - id: AC5
+    text: "um comentario # que comeca a linha ou segue espaco, ou ';', '&', '|', '(', e contem << ou apostrofo, e um deslocamento dentro de ((...)), nao escondem a linha seguinte do no-worktree-in-run nem do run-head-guard; um <<\\EOF fechado e lido como heredoc"
+    wording_change:
+      previous: "um comentario # com << ou apostrofo, e um deslocamento dentro de ((...)), nao escondem a linha seguinte do no-worktree-in-run nem do run-head-guard; <<\\EOF e lido como heredoc"
+      changed_by: "coordenador da run, autor do AC5 (escopo extra dele), na auditoria 5"
+      reason: "o texto anterior era amplo demais. A fonte (BACKLOG.md) pede so o que AC1-AC4 cobrem. O # colado em ')' fica de fora: o 82afdf86 ja o deixava passar, e distinguir ali um comentario de '$(date)#x' liberou comandos que a base negava. Esta registrado como preexistente no item 5 das 'formas raras' do BACKLOG.md."
+    altitude: cli
+    surface: "processos common/hooks/no-worktree-in-run.py e common/hooks/run-head-guard.py com payload PreToolUse no stdin; exit 2"
+    demonstrated_by:
+      test: "tests/test_no_worktree_in_run.py::test_denies_after_a_comment_arithmetic_or_backslash_heredoc; tests/test_run_head_guard.py::test_backslash_heredoc_is_a_heredoc e ::test_arithmetic_shift_is_not_a_heredoc (nenhum cobre comentario em $(...) dentro de ${...} sem aspas)"
+      layer: "hook real como subprocesso"
+      evidence: verified
+      run: "em 366c154d: tests/run-all.sh no_worktree_in_run bash_path_lock_redir multiline_quoted_shell lock_copies_drift write_mode_gate run_head_guard -> 'arquivos rodados: 6 de 6', 'tudo verde', exit 0. Sondagem com os dois hooks reais: contraexemplo abaixo"
+    status: incomplete
+    gap: "no-worktree-in-run sai exit 0 em 'echo ${x:-$(ls # <<Z<newline>)}<newline>git worktree add ../y' (tambem com ';#', em 'x=${y:-$(true # see <<Z<newline>)}' e em ': ${x:=$(<newline># <<Z<newline>echo 1)}'). O # segue espaco, ';' ou comeca a linha, e o bash e o zsh executam a linha seguinte: esta dentro do texto corrigido. Sem o << ('echo ${x:-$(ls # plain<newline>)}') o hook sai 2. O run-head-guard sai 2. E preexistente (82afdf86, 82949c6b, f3e25679, 8db57024 e 366c154d saem 0) e nao esta no BACKLOG.md. Fecha com um teste que exija exit 2 no no-worktree-in-run.py para essa forma, com o conserto; ou o humano restringe o AC5 a comentario fora de ${...} e a forma entra no item 5 das 'formas raras'."
+observations:
+  - "AC1-AC4: os testes rodaram verdes em 366c154d; python3 -B bin/gen-locks.py --check sai 0. A fonte do item (BACKLOG.md) nao exige a forma colada em ')' nem a forma dentro de ${...}."
+  - "Sondagem em 366c154d, nos dois hooks: comentario no inicio da linha ou depois de espaco, tab, ';', '&', '|', '(', com << e com apostrofo, sai exit 2 (excecao: a forma do gap); deslocamentos em ((...)) e <<\\EOF fechado saem 2; corpo de heredoc fechado sai 0."
+  - "Formas coladas em ')' ((ls)# <<Z, (ls)# don't, ((1))# <<Z) seguem com exit 0 no no-worktree-in-run, fora do texto corrigido."
+  - "A suite completa nao foi rodada (fica com o supervisor)."

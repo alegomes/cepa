@@ -499,6 +499,9 @@ INTERP_WRITES_OUTSIDE = [
     # node -e and node heredoc
     "node -e \"require('fs').writeFileSync('compass/hooks/a.tsx', 'x')\"",
     "node <<'JS'\nconst fs = require('fs');\nfs.appendFileSync(`compass/hooks/b.ts`, 'x');\nJS",
+    # `<<\EOF` quotes the delimiter too
+    "python3 - <<\\PY\nopen('common/hooks/evil.py', 'w').write('1')\nPY",
+    "node <<\\JS\nrequire('fs').writeFileSync('compass/hooks/a.tsx', 'x')\nJS",
     # a loop over literal paths
     "python3 - <<'PY'\nimport pathlib\nfor f in ['docs/a.md', 'common/bin/cepa-metrics']:\n"
     "    pathlib.Path(f).write_text('x')\nPY",
@@ -541,6 +544,17 @@ def test_interpreter_write_inside_mode_passes():
                   p.returncode == 0, p.stderr[:200])
             check(f"sem aviso quando o alvo foi lido: {cmd[:30]!r}",
                   "WARNING" not in p.stderr, p.stderr[:200])
+
+
+def test_interpreter_span_survives_a_quote_in_a_comment():
+    """`# don't` must not lose the position of the script that was read."""
+    with Repo() as r:
+        r.mode("exploration")
+        cmd = "python3 -c \"open('docs/a.md','w').write('1')\" # don't"
+        p = r.bash(cmd)
+        check("comentário com aspa: passa", p.returncode == 0, p.stderr[:200])
+        check("comentário com aspa: sem aviso", "WARNING" not in p.stderr,
+              p.stderr[:200])
 
 
 def test_interpreter_reading_outside_mode_passes():
@@ -615,6 +629,70 @@ def test_heredoc_to_a_script_file_is_data():
         check("stdin de script não vira programa", p.returncode == 0, p.stderr[:200])
 
 
+def test_heredoc_body_prose_does_not_forget_a_variable():
+    """A body that mentions a variable's name does not touch the variable."""
+    with Repo() as r:
+        r.mode("exploration")
+        p = r.bash("P=docs/a.md\ncat > $P <<'EOF'\nwhat P means\nEOF\necho x >> $P")
+        check("nome no corpo do heredoc não esquece a variável",
+              p.returncode == 0, p.stderr[:200])
+        p = r.bash("P=docs/a.md\ncat <<'EOF' | sort\nwhat P means\nEOF\necho x >> $P")
+        check("idem com o heredoc num pipe", p.returncode == 0, p.stderr[:200])
+
+
+def test_only_a_heredoc_body_is_left_out_of_the_forget_search():
+    """`read ... D` on the second line of a segment still forgets D."""
+    read = "read -p 'a\nb' D"
+    with Repo() as r:
+        r.mode("exploration")
+        for name, middle in (
+                ("depois de um heredoc já passado", "cat <<'EOF'\nx\nEOF\n" + read),
+                ("sem heredoc nenhum", read),
+                ("`<<` entre aspas não é heredoc", "echo '<<'; " + read),
+                ("`<<<` não é heredoc", "cat <<< x\n" + read)):
+            p = r.bash(f"D=docs\n{middle}\necho x > $D/f")
+            check(f"variável esquecida: {name}", p.returncode == 2, p.stderr[:200])
+
+
+def test_a_body_the_shell_runs_forgets_the_variable():
+    """Bodies sourced by this shell, and lines that only look like bodies."""
+    body = "<<E\nD=/etc\nE"
+    with Repo() as r:
+        r.mode("exploration")
+        for name, middle in (
+                ("source", f"source /dev/stdin {body}\ntrue"),
+                ("ponto", f". /dev/stdin {body}\ntrue"),
+                ("source num grupo", f"{{ . /dev/stdin; }} {body}\ntrue"),
+                ("source ao lado de um cat", f"source /dev/stdin {body}\ncat <<F\nx\nF"),
+                ("source com apóstrofo no comentário da linha",
+                 "source /dev/stdin <<E # don't\nD=/etc\nE\ntrue"),
+                ("depois de ((n<<=1))", "((n<<=1))\nread -p 'a\nb' D"),
+                ("depois de <<\\EOF", 'cat <<\\EOF\nx\nEOF\nread "-pa\nb" D')):
+            p = r.bash(f"D=docs\n{middle}\necho x > $D/f")
+            check(f"variável esquecida: {name}", p.returncode == 2, p.stderr[:200])
+
+
+def test_a_data_body_does_not_forget_the_variable():
+    with Repo() as r:
+        r.mode("exploration")
+        for name, middle in (
+                ("cat", "cat <<E\nD\nE"),
+                ("caminho do binário", "/bin/cat <<E\nD\nE"),
+                ("prefixo de variável", "LC_ALL=C cat <<E\nD\nE"),
+                ("atrás de env", "env cat <<E\nD\nE"),
+                ("subshell", "(cat <<E\nD\nE\n)"),
+                ("dois heredocs", "cat <<A <<B\nD\nA\nD\nB"),
+                ("node", "node - <<E\nconsole.log('D')\nE"),
+                ("python", "python3 - <<E\nprint('D')\nE"),
+                ("operador colado no nome", "cat<<'E'\nD\nE"),
+                ("redireção colada no nome", "cat>docs/o <<'E'\nD\nE"),
+                ("apóstrofo no corpo", "cat <<'E'\nD isn't\nE"),
+                ("linha de comando continuada", "cat \\\n-n <<E\nD\nE"),
+                ("seta entre aspas", "cat - \">\" <<E\nD\nE")):
+            p = r.bash(f"D=docs\n{middle}\necho x > $D/f")
+            check(f"corpo é dado: {name}", p.returncode == 0, p.stderr[:200])
+
+
 def main():
     print("test_write_mode_gate")
     if not GATE.exists():
@@ -638,12 +716,17 @@ def main():
                test_interpreter_write_outside_mode_blocks,
                test_interpreter_block_names_the_script_target,
                test_interpreter_write_inside_mode_passes,
+               test_interpreter_span_survives_a_quote_in_a_comment,
                test_interpreter_reading_outside_mode_passes,
                test_interpreter_write_outside_root_passes,
                test_interpreter_unreadable_target_still_warns,
                test_interpreter_in_construction_is_silent,
                test_interpreter_reads_which_argument_writes,
-               test_heredoc_to_a_script_file_is_data):
+               test_heredoc_to_a_script_file_is_data,
+               test_heredoc_body_prose_does_not_forget_a_variable,
+               test_only_a_heredoc_body_is_left_out_of_the_forget_search,
+               test_a_body_the_shell_runs_forgets_the_variable,
+               test_a_data_body_does_not_forget_the_variable):
         fn()
     if failures:
         print(f"\n{len(failures)} falha(s): {', '.join(failures)}")

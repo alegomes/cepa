@@ -121,6 +121,70 @@ PATHLOCK_CASES = [
      lambda t: t == ["out.txt"], "o `> out.txt` está FORA do corpo"),
 ]
 
+# The line after a heredoc or a here-string is a command line again.
+AFTER_HEREDOC_CASES = [
+    ("write after a heredoc", "cat <<EOF\nx\nEOF\ntee out.txt",
+     lambda t: t == ["out.txt"], "the newline closing the delimiter separates"),
+    ("write after <<-EOF", "cat <<-EOF\n\tx\n\tEOF\ntee out.txt",
+     lambda t: t == ["out.txt"], "idem with a tab-indented delimiter"),
+    ("write after two heredocs", "cat <<A <<B\nx\nA\ny\nB\ntee out.txt",
+     lambda t: t == ["out.txt"], "after the LAST delimiter"),
+    ("write after <<<", "cat <<< x\ntee out.txt",
+     lambda t: t == ["out.txt"], "a here-string opens no body"),
+    ("redirect after <<< quoted", "cat <<< 'a b'\necho y > out.txt",
+     lambda t: t == ["out.txt"], "idem with a quoted word"),
+    ("unterminated body stays data", "cat <<EOF\nx\ntee out.txt",
+     lambda t: t == [], "no delimiter, everything is body"),
+    ("second of two heredocs unterminated", "cat <<A <<B\nx\nA\ntee out.txt\n",
+     lambda t: t == [], "masked to the end"),
+]
+AFTER_HEREDOC_CASES += [
+    (f"write after {before!r}", f"{before}\ntee out.txt",
+     lambda t: t == ["out.txt"], "the next line is a command")
+    for before in ("echo $((1<<2))", "((n<<=1))", "# <<Z", "# don't", "true # <<Z",
+                   "echo $${ # <<Z", "echo ${x} # <<Z",
+                   "cat <<\\EOF\nx\nEOF",
+                   "echo $(<<\\E )", "echo ${a:-<<\\E}", "case x in x)#<<\\E",
+                   "f()#<<\\E", "cat <<\\E+", "cat <<\\E+\nx\nE+",
+                   "[[ a =~ (a)#'\nb' ]]", "cat <<\\A <<B\nx\nB", "(# <<Z\n)",
+                   "true\t# <<Z", "true\n# <<Z", "true;# <<Z", "true&# <<Z",
+                   "true|# <<Z", "echo } # <<Z", "echo $(( ((1)+2)<<n ))",
+                   "cat <<EOF\ndon't\nEOF",
+                   # a syntax error in bash; pins that `<<<` is skipped whole
+                   "cat <<<<x")
+] + [
+    (f"write after {before!r}", f"{before}\ntee out.txt",
+     lambda t: t == ["out.txt"], "that `#` is not a comment")
+    for before in ("echo $(date)#'a\nb'", "echo $((1+1))#'a\nb'",
+                   'echo $(id -u)#"a\nb"', "cat <(true)#'a\nb'",
+                   "echo ${x:- #'a\nb'}", "echo ${x// #/'a\nb'}",
+                   "echo a\\ #'b\nc'")
+] + [
+    ("body of <<\\EOF is data", "cat <<\\EOF\ntee out.txt\nEOF",
+     lambda t: t == [], "a quoted delimiter like any other"),
+    ("unclosed <<\\A before a heredoc", "cat <<\\A <<B\ntee out.txt\nB",
+     lambda t: t == [], "the body of B is still data"),
+    ("unclosed <<\\A after a heredoc", "cat <<B <<\\A\ntee out.txt\nB\nls",
+     lambda t: t == [], "idem"),
+    ("body after a commented operator line", "cat <<EOF # c\ntee out.txt\nEOF",
+     lambda t: t == [], "the comment does not eat the line break"),
+    ("heredoc in two subshells", "((cat <<EOF\ntee out.txt\nEOF\n) )",
+     lambda t: t == [], "`((` closed by `) )` is not arithmetic"),
+    ("heredoc after a lone (", "(cat <<EOF; (true))\ntee out.txt\nEOF",
+     lambda t: t == [], "one `(` opens no arithmetic"),
+    # a syntax error in bash; pins that an unclosed `((` covers nothing
+    ("heredoc after an unclosed ((", "((cat <<EOF\ntee out.txt\nEOF",
+     lambda t: t == [], "no `))`, no arithmetic"),
+] + [
+    (f"write before {comment!r}", f'tee "a b.txt" {comment}',
+     lambda t: "a b.txt" in t, "a quote in a comment does not split the name")
+    for comment in ("# don't", '# a "b', "# a\\")
+] + [
+    ("comment text stays visible", "true # ; tee out.txt",
+     lambda t: t == ["out.txt"], "nothing denied today may pass"),
+]
+PATHLOCK_CASES += AFTER_HEREDOC_CASES
+
 # (caption, command, expected for the "I don't know how to analyze this" signal)
 UNCOVERED_CASES = [
     ("prosa citada não é construção indecidível",
@@ -174,6 +238,15 @@ def run(caption, call, cases):
     return failures
 
 
+def run_end_of_body_mask(caption, mod):
+    """A delimiter with no newline after it: nothing is left to unmask."""
+    cmd = "cat <<EOF\nx\nEOF"
+    tail = mod._quoted_mask(cmd)[cmd.index("\n"):]
+    ok = all(tail)
+    print(f"{'PASS' if ok else 'FAIL'} [{caption:17}] body masked to the end of the command -> {tail}")
+    return 0 if ok else 1
+
+
 def main():
     if not HOOKS:
         print("FAIL: nenhum */hooks/bash-path-lock.py encontrado em", REPO)
@@ -183,6 +256,7 @@ def main():
     for hook in HOOKS:
         top = hook.parent.parent.name
         mod = load(hook, f"bpl_{top}")
+        failures += run_end_of_body_mask(top, mod)
         failures += run(top, lambda c: mod.extract_write_targets(c)[0], PATHLOCK_CASES)
         failures += run(top, lambda c: mod.extract_write_targets(c)[1],
                       [(lb, cmd, (lambda e: lambda got: got is e)(want),
@@ -190,6 +264,11 @@ def main():
 
     eg = load(REPO / "common" / "hooks" / "enforcement-guard.py", "enforcement_guard")
     failures += run("enforcement-guard", eg.extract_bash_targets, ENFORCEMENT_CASES)
+
+    shellscan = load(REPO / "common" / "hooks" / "_shellscan.py", "shellscan_after_heredoc")
+    failures += run_end_of_body_mask("_shellscan", shellscan)
+    failures += run("_shellscan", lambda c: shellscan.extract_write_targets(c)[0],
+                    AFTER_HEREDOC_CASES)
 
     mg = load(REPO / "common" / "hooks" / "maven-reactor-guard.py", "maven_reactor_guard")
     failures += run("maven-reactor", mg.offending_segment, MAVEN_CASES)

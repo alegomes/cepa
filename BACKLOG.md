@@ -6487,7 +6487,7 @@ Investigar primeiro o item que ficou travado com prova PROVEN, que pode ser defe
 
 ## Os hooks que leem comando não veem o que vem depois de um heredoc
 
-**Status:** pendente · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
+**Status:** feito em 2026-12-22 (`_quoted_mask` em `common/hooks/_shellscan.py` e no molde de `bash-path-lock.py`; a regra de esquecer variável em `common/hooks/write-mode-gate.py` passa a ignorar corpo de heredoc; testes `tests/test_no_worktree_in_run.py`, `tests/test_bash_path_lock_redir.py`, `tests/test_multiline_quoted_shell.py`, `tests/test_write_mode_gate.py`; no mesmo dia fechados também: `<<` de conta `((...))` e de comentário não abrem heredoc, `<<\EOF` é heredoc, e o `write-mode-gate` só ignora corpo que vai para `cat`, `python` ou `node`; `run-head-guard.py` também não toma mais o `<<` de conta por heredoc, o `write-mode-gate` lê como script o corpo de `python3 <<\PY` e `node <<\JS`, e aspa em comentário não faz mais perder a posição do trecho no `write-mode-gate` nem no `proof-isolate-guard`; o `_shellscan` não toma mais por comentário o `#` de dentro de `${...}` nem o colado em `)`, como em `$(date)#x`, o que no `run-head-guard.py` continua errado; um `<<\E` sem linha de fechamento não é mais tomado por heredoc, no `_shellscan`, no molde e no `run-head-guard.py`; ver o item seguinte) · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
 
 ### Problema
 
@@ -6496,6 +6496,43 @@ A função que marca o que é texto entre aspas também marca a quebra de linha 
 ### Esboço
 
 A quebra de linha depois do delimitador volta a separar comandos, e `<<<` é pulado inteiro. O conserto vale para o molde das cópias e para o `_shellscan`, que o `tests/test_lock_copies_drift.py` compara. Teste que falta: `git worktree add` na linha depois de um heredoc, e depois de um `<<<`, é barrado dentro de um run.
+
+---
+
+## A leitura de heredoc dos hooks ainda erra em formas raras
+
+**Status:** pendente · **Lar provável:** common (`common/hooks/_shellscan.py`, `common/hooks/write-mode-gate.py`) e o molde de `bash-path-lock.py` · **Origem:** achados do agente e do revisor no item `hooks-leem-depois-do-heredoc`, 2026-12-22
+
+### Problema
+
+Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
+
+1. Em `tee out.txt <<EOF`, as palavras do corpo e o `EOF` viram alvos de escrita.
+2. Num `<<EOF` sem hífen, uma linha `  EOF` com espaços fecha o corpo; no bash ela não fecha.
+3. Em `echo $(<<E )`, sem linha `E`, o comando da linha seguinte é lido como corpo; o bash o executa. Já passava no `82afdf86`.
+4. O `run-head-guard.py` tem leitura própria de comentário: em `echo $(date)#'a`, quebra, `b'`, o `#` é cortado como comentário e o `git switch -d` da linha seguinte passa. Já passava no `82afdf86`.
+5. Formas em que a escrita da linha seguinte some, todas já passando no `82afdf86`: `case x in x)# don't`, `f()# don't` e `(ls)# <<Z` (também `((ls)# <<Z` e `((1))# <<Z`). Um `#` colado em `)` nunca é tomado por comentário, então a aspa ou o `<<` depois dele ainda conta.
+6. `<<\E` onde o bash não abre heredoc (`$(<<\E)`, `${a:-<<\E}`, crase, `(ls)#<<\E`), ou `<<\E+` (delimitador lido pela metade): se uma linha posterior é só `E`, os comandos do meio somem. O `82afdf86` os negava com a barra e já os deixava passar sem ela (`<<E`).
+7. Comentário com `<<Z` dentro de `$(...)` que está dentro de `${...}` sem aspas (`echo ${x:-$(ls # <<Z`, `)}` na outra linha) esconde a linha seguinte no `no-worktree-in-run`. Já passava no `82afdf86`; o `run-head-guard` nega.
+8. `((cat <<EOF`, corpo, `EOF`, `) )`: o corpo é lido como texto, mas o bash 3.2 do macOS o executa. Já passava no `82afdf86`.
+
+### Esboço
+
+Para o 1, tirar dos alvos os trechos de corpo que o `_scan` do `_shellscan` já informa. Para o 2, comparar a linha de fechamento sem tirar espaços. Teste que falta: um caso por linha acima, no hook de verdade.
+
+---
+
+## Um teste do `run-head-guard` falha quando o hash curto só tem dígitos
+
+**Status:** feito em 2026-12-22 (`short` em `tests/test_run_head_guard.py` estende o hash curto até conter uma letra) · **Lar provável:** `tests/test_run_head_guard.py` · **Origem:** achado do agente no item `hooks-leem-depois-do-heredoc`, 2026-12-22
+
+### Problema
+
+O caso `git checkout {base[:7]}>/dev/null` usa o hash de um commit criado na hora. Quando os 7 caracteres são todos dígitos (visto em 2026-12-22 com `6000390`), o número colado no `>` é lido como descritor de arquivo, como no bash, e o teste falha. Chance por rodada: (10/16)^7 = 3,7%.
+
+### Esboço
+
+Criar commits até o hash curto ter uma letra, ou usar o hash de 40 caracteres.
 
 ---
 

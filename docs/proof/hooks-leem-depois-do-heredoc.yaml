@@ -1,0 +1,62 @@
+schema_version: 2
+card: hooks-leem-depois-do-heredoc
+verdict: needs-human
+reviewed_at: 2026-12-22T04:41:00-03:00
+base_commit: 82afdf86
+head_commit: 366c154d
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "common/hooks/_shellscan.py (_arith_end, _scan, _split_segments, _segment_spans)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null        # tests run the real hook code
+    - class: "common/hooks/_templates/bash-path-lock.py.tmpl and the 6 */hooks/bash-path-lock.py copies"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/write-mode-gate.py (_HEREDOC_OPEN_RE, _interpreter_scripts, _reads_data, bash_targets)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/run-head-guard.py (_preprocess)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/proof-isolate-guard.py (offending_segments)"
+      module: common/hooks
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                        # python repo, no PIT
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Round 7, throwaway tree at 366c154d, every run under cepa-isolate, each template perturbation followed by bin/gen-locks.py --write (7 files changed each). GREEN first: tests/run-all.sh multiline_quoted_shell -> 'arquivos rodados: 1 de 1, tudo verde'"
+        - "RED (exit 1, 1 de 1): the two round 6 survivors, '(' out of the comment set; 'and not mask[i - 1]' removed"
+        - "RED (exit 1, 1 de 1), sample of 4: 'not braces' removed; '$$' not skipped; 'i >= arith_end' removed; '}' never closes a brace"
+        - "Equivalent, GREEN as the dev reported, not counted as gaps: 'bodies.append' removed (the template only consumes _scan()[0] and [2], lines 157 and 317); 'continue' of an unclosed <<\\E removed (j is already body_start, so end stays at the previous body end or at the newline itself: an empty mask range)"
+        - "Carried over, source unchanged since 8db57024 (the only commit after it touches tests/test_multiline_quoted_shell.py and BACKLOG.md) and not re-run: round 6 perturbations of _shellscan.py (12 of 12 red), the template (10 others red) and run-head-guard.py (6 of 6 red); rounds 3 to 5 perturbations of write-mode-gate.py and proof-isolate-guard.py"
+        - "Cleanup: throwaway tree and scripts removed; run's worktree at 366c154d, no source edited"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in the repo; the only uncovered line of round 6 (template :252 and its 6 copies) now goes red under both perturbations of round 7"
+  l4_adversarial_input:
+    status: findings
+    reason: ""
+    findings:
+      - id: "hooks-leem-depois-do-heredoc/barra-com-linha-de-fechamento"
+        summary: "A <<\\X that bash does not read as that heredoc ($(<<\\E), ${a:-<<\\E}, backticks, (ls)#<<\\E, <<\\E+) followed by a later line 'E' hides the commands in between. Denied at 82afdf86, passes at head; the same text without the backslash already passed at base. Recorded as item 6 of BACKLOG.md § 'A leitura de heredoc dos hooks ainda erra em formas raras'; text checked in round 7: for the 5 forms, bash writes the file, base sees ['out.txt'], head sees [], and the form without the backslash gives [] at both. No owner-signed decision."
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "366c154d tests against 82afdf86 sources (git checkout 82afdf86 -- common/hooks '*/hooks/bash-path-lock.py'): tests/run-all.sh with no_worktree_in_run multiline_quoted_shell write_mode_gate run_head_guard proof_isolate_guard bash_path_lock_redir -> 'com falha: 6' (all 6 files); restored to head -> 'arquivos rodados: 6 de 6, tudo verde'"
+waiver_proposal_blocked: "CEPA_RUN=1 asks for waivers.propose(achado-decidido), but the build-hex bash-path-lock denied 'python3 - <<PY' for agent proof-reviewer and .claude/waivers/ is outside its Write globs. Not written, not bypassed."
+routing_reason: "NEEDS-HUMAN: every proof level passed (the two round 6 survivors are now red, regression red at base and green at head). The only thing left is one L4 finding, a narrow loosening that is recorded in the BACKLOG and has no owner-signed decision."
