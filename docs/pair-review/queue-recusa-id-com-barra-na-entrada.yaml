@@ -1,6 +1,6 @@
 id: queue-recusa-id-com-barra-na-entrada
 verdict: OK-WITH-NOTES
-reviewed_commit: 76dc3ee8..eabb76f0
+reviewed_commit: 76dc3ee8..6606fee7
 notes: |
   Faz o pedido: add (exit 2, antes do plan_restore, fila arquivada nao volta)
   e start (exit 5, nada gravado) recusam id com `/`, `\` ou `..` pelo mesmo
@@ -40,3 +40,19 @@ notes: |
      um id limpo cujo docs/pair-review/<id>.yaml e symlink para fora, como o
      teste do validation-lead na linha 974. O titulo do commit ("a case per
      path clause") promete um pouco mais do que entrega. Nao bloqueia.
+
+  Commits 5796d248 e 6606fee7 (so teste, tests/test_cepa_until_network.py):
+  correcao valida. O check mede de `item_end` a `run_end` no ledger, o que
+  deixa de fora a partida e o encerramento do processo e cobre uma espera
+  antes ou depois do log de queda_de_rede. No caminho deste teste, entre os
+  dois eventos (common/bin/cepa-run) ha so trabalho local: git curto, escrita
+  no ledger e na tela, e o notify_hooks antes do run_end. A leitura dos tempos
+  dos agentes roda antes do carimbo do item_end e nao conta. Como o carimbo e
+  truncado ao segundo, o limite de 2s so estoura com mais de 2s reais nesse
+  trecho; e improvavel em maquina carregada, nao impossivel. Uma regressao que
+  esperasse o resto da janela de 12s (uns 5s ou mais) ainda falha. Uma unica
+  pausa de 0,5s continua sem ser pega. 5796d248 foi rodado aqui (verde, 73s);
+  6606fee7 foi revisado so por leitura. Nada a mudar.
+  7. No mesmo arquivo, "5 <= spent <= 14" do teste da rede que nao volta
+     ainda cronometra o processo inteiro e pode oscilar do mesmo jeito em
+     maquina carregada. Fica fora deste item.

@@ -1,7 +1,7 @@
 key: queue-recusa-id-com-barra-na-entrada
 status: complete
-audited_head: eabb76f0
-diff_range: 76dc3ee8..eabb76f0
+audited_head: 6606fee7
+diff_range: 76dc3ee8..6606fee7
 criteria:
   - id: AC1
     altitude: cli
@@ -15,11 +15,7 @@ criteria:
     layer: cli/subprocess
     evidence: verified
     run: >
-      tests/run-all.sh queue_refuses_path_id -> "ok
-      tests/test_queue_refuses_path_id.py (11s)", "arquivos rodados: 1 de 1",
-      "tudo verde". Extra probe without --no-commit in a temp repo, ids
-      ../evil, a/b, a\b, a..b: rc=2 each, `git status --porcelain
-      --untracked-files=all --ignored` empty, still 1 commit
+      tests/run-all.sh queue_refuses_path_id common_drain_plan (at 5796d248) -> "ok tests/test_queue_refuses_path_id.py (17s)", "ok tests/test_common_drain_plan.py (86s)", "arquivos rodados: 2 de 2", "tudo verde", rc=0. CLI probe in a temp repo, ids ../evil, a/b, a\b, a..b, .., /abs: rc=2 each; HEAD, git status (with ignored) and queue hash unchanged. Re-run at 6606fee7: tests/run-all.sh queue_refuses_path_id -> "ok tests/test_queue_refuses_path_id.py (12s)", "arquivos rodados: 1 de 1", "tudo verde", rc=0 (5796d248..6606fee7 changes only tests/test_cepa_until_network.py)
   - id: AC2
     altitude: cli
     surface: >
@@ -29,8 +25,7 @@ criteria:
     layer: cli/subprocess
     evidence: verified
     run: >
-      tests/run-all.sh queue_refuses_path_id -> "arquivos rodados: 1 de 1",
-      "tudo verde"
+      tests/run-all.sh queue_refuses_path_id common_drain_plan (at 5796d248) -> "ok tests/test_queue_refuses_path_id.py (17s)", "ok tests/test_common_drain_plan.py (86s)", "arquivos rodados: 2 de 2", "tudo verde", rc=0. CLI probe, same six ids, start --commit: rc=5 each; HEAD, git status and queue hash unchanged. Re-run at 6606fee7: tests/run-all.sh queue_refuses_path_id -> "ok tests/test_queue_refuses_path_id.py (12s)", "arquivos rodados: 1 de 1", "tudo verde", rc=0 (5796d248..6606fee7 changes only tests/test_cepa_until_network.py)
   - id: AC3
     altitude: cli
     surface: >
@@ -45,7 +40,4 @@ criteria:
     layer: cli/subprocess
     evidence: verified
     run: >
-      tests/run-all.sh queue_refuses_path_id -> "arquivos rodados: 1 de 1",
-      "tudo verde"; tests/run-all.sh test_common_drain_plan (at eabb76f0) -> "ok
-      tests/test_common_drain_plan.py  (79s)", "arquivos rodados: 1 de 1",
-      "tudo verde", exit 0
+      tests/run-all.sh queue_refuses_path_id common_drain_plan (at 5796d248) -> "ok tests/test_queue_refuses_path_id.py (17s)", "ok tests/test_common_drain_plan.py (86s)", "arquivos rodados: 2 de 2", "tudo verde", rc=0. CLI probe: add/start v1.2 and plain-1 rc=0; finish --status done under topology build-hex with the six ids: rc=2 each, queue unchanged. Re-run at 6606fee7: tests/run-all.sh queue_refuses_path_id -> "ok tests/test_queue_refuses_path_id.py (12s)", "arquivos rodados: 1 de 1", "tudo verde", rc=0 (5796d248..6606fee7 changes only tests/test_cepa_until_network.py)
