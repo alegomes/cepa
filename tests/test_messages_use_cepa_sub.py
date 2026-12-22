@@ -10,8 +10,8 @@ proofs, plus one for the scanner itself:
 
   - every string in the Python of each plugin's bin/ and hooks/ (docstrings
     aside), every line of the launcher and of bin/install.sh (comments aside),
-    the code of the compass panel (comments aside) and the plugin descriptions
-    are scanned for `cepa-<subcommand>`, including the old names plan / until /
+    the code of the compass panel (comments aside), the plugin descriptions and
+    the command descriptions of the `/` menu are scanned for `cepa-<subcommand>`, including the old names plan / until /
     until-digest and a name completed at run time (`cepa-{}`, `"cepa-" + x`);
   - the real `--help` of every subcommand, nested ones too, run through the
     launcher;
@@ -201,6 +201,8 @@ def scan(rel, source, allow, used):
     for line, usage, text in strings_of(source):
         for hit in HYPHENATED.finditer(text):
             # A bare name used as a path or compared against is never printed.
+            # Not so trusted in proof-isolate-guard.py, which tells agents what
+            # to type: each bare name there has to be justified in ALLOW.
             if usage in ("path", "match", "prefix") and hit.group() == text \
                     and rel != "common/hooks/proof-isolate-guard.py":
                 continue
@@ -239,7 +241,8 @@ def scan_shell(rel, source, allow=(), used=None):
 
 
 def descriptions():
-    """(where, text) of each `description` Claude Code's plugin screen shows."""
+    """(where, text) of each `description` Claude Code shows: the plugin screen
+    and, from the one-line frontmatter field of each command, the `/` menu."""
     def walk(rel, node):
         if isinstance(node, dict):
             for key, value in node.items():
@@ -255,6 +258,11 @@ def descriptions():
                  *sorted(REPO.glob("*/.claude-plugin/plugin.json"))]:
         yield from walk(path.relative_to(REPO).as_posix(),
                         json.loads(path.read_text(encoding="utf-8")))
+    for path in sorted(REPO.glob("*/commands/*.md")):
+        head = re.match(r"---\n(.*?)\n---\n", path.read_text(encoding="utf-8"), re.S)
+        line = head and re.search(r"^description:[ \t]*(.*)$", head.group(1), re.M)
+        if line:
+            yield f"{path.relative_to(REPO).as_posix()} command", line.group(1)
 
 
 def scan_text(where, text):
@@ -351,6 +359,46 @@ def test_scanner():
           any(r.startswith("review-gate/hooks/") for r, _ in shipped_python()))
 
 
+def test_scanner_edges():
+    def hits(source, allow=()):
+        return scan("x.py", source, list(allow), set())
+
+    def sh(source):
+        return scan_shell("s", source)
+
+    for e in ("\\t", "\\r"):
+        check(f"the shell scan flags a name after the escape {e}",
+              len(sh(f"printf '{e}cepa-run'\n")) == 1)
+    check("the scanner flags %(name)s and %r completions",
+          len(hits('x = "cepa-%(s)s" % d')) == 1 and len(hits('x = "cepa-%r" % s')) == 1)
+    check("the shell scan flags a quoted prefix followed by a variable",
+          len(sh('echo "cepa-"$sub\n')) == 1)
+    check("an allowlist entry of another file frees nothing",
+          len(scan_ts("x.ts", "f('cepa-run')", [("y.ts", "cepa-run", "w")], set())) == 1
+          and len(hits('print("cepa-run")', [("y.py", "str", "cepa-run", "w")])) == 1)
+    check("the scanner accepts the prefix given to removeprefix",
+          not hits('a = n.removeprefix("cepa-")'))
+    for opening, closing in (("<<-EOF", "\tEOF"), ("<<'EOF'", "EOF"), ('<<"EOF"', "EOF"),
+                             ("<<\\EOF", "EOF")):
+        check(f"the shell scan reads and closes a heredoc opened by {opening}",
+              len(sh(f"cat {opening}\n# cepa-run\n{closing}\n# cepa-run\n")) == 1)
+    check("a here-string does not open a heredoc",
+          not sh("read x <<<word\n# cepa-run\n"))
+    check("an indented shell line starting with `#` is a comment",
+          not sh("  # cepa-run\n"))
+    check("the Python scan reads every folder that has Python",
+          {"board-flow/bin", "build-hex/bin", "build-hex/hooks", "build-solo/bin",
+           "build-team/bin", "build-team/hooks", "common/bin", "common/hooks",
+           "design/hooks", "discovery/hooks", "docs-topology/hooks", "maestro/bin",
+           "marketing/hooks", "review-gate/hooks"}
+          <= {r.rsplit("/", 1)[0] for r, _ in shipped_python()})
+    check("the scanner accepts a longer word, a dot or hyphen before, more name after",
+          not hits('print("xcepa-run .cepa-run --cepa-run cepa-running")'))
+    for q in ("'", '"', "`"):
+        check(f"slashes inside a {q} string do not open a TS comment",
+              len(scan_ts("x.ts", f"f({q}a // b{q}, cepa-run)", [], set())) == 1)
+
+
 def test_ts_scanner():
     def hits(source, allow=()):
         return scan_ts("x.tsx", source, list(allow), set())
@@ -412,9 +460,16 @@ def test_sources():
     check("every shell allowlist entry still covers something",
           shell_used == set(range(len(SHELL_ALLOW))), shell_used)
     shown = list(descriptions())
-    check("the scan read the plugin descriptions", len(shown) > 20, len(shown))
+    check("the scan read the plugin descriptions",
+          sum(not w.endswith(" command") for w, _ in shown) > 20, len(shown))
+    commands = {w.split(" ")[0]: t for w, t in shown if w.endswith(" command")}
+    check("the scan read the command descriptions, each on one line",
+          {"common/commands/run-review.md", "common/commands/whereami.md",
+           "maestro/commands/run.md"} <= set(commands)
+          and all(t.strip() not in ("", "|", ">", "|-", ">-") for t in commands.values()),
+          commands)
     bad = [hit for where, text in shown for hit in scan_text(where, text)]
-    check("no plugin description says `cepa-<sub>`", not bad, "\n".join(bad))
+    check("no plugin or command description says `cepa-<sub>`", not bad, "\n".join(bad))
     stale = [ALLOW[i][:3] for i in range(len(ALLOW)) if i not in used]
     check("every allowlist entry still covers something", not stale, stale)
 
@@ -501,6 +556,7 @@ def test_outputs(repo, env):
 
 def main():
     test_scanner()
+    test_scanner_edges()
     test_sources()
     test_ts_scanner()
     test_compass()
