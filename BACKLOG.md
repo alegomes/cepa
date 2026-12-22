@@ -5834,7 +5834,7 @@ O `decide` de uma run pergunta tudo o que o relatório daquela run contou para o
 
 ## O Cepa manda rodar `cepa-run`, `cepa-queue` e `cepa-until` em vez de `cepa <sub>`
 
-**Status:** feito em 2026-12-22 (item `comando-unico-cepa-sub`; toda frase impressa pelos scripts e hooks diz `cepa <sub>`, e `tests/test_messages_use_cepa_sub.py` falha em qualquer `cepa-<sub>` novo) · **Lar provável:** common (`common/bin/cepa-*`, textos impressos) · **Origem:** feedback `fb-20261126-2`, 2026-11-26
+**Status:** feito em 2026-12-22 (item `comando-unico-cepa-sub`; toda frase impressa pelos scripts e hooks diz `cepa <sub>`, e `tests/test_messages_use_cepa_sub.py` varre as strings Python de `*/bin` e `*/hooks`, o lançador, o `bin/install.sh`, o painel compass, as descrições dos plugins, o `--help` de cada subcomando e algumas saídas reais; README, docs e prosa de comandos e agentes ficam fora) · **Lar provável:** common (`common/bin/cepa-*`, textos impressos) · **Origem:** feedback `fb-20261126-2`, 2026-11-26
 
 ### Problema
 

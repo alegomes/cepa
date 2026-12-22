@@ -8,9 +8,11 @@ The launcher `common/bin/cepa` is the one command the owner has to remember
 (fb-20261126-2), and the next-step sentences said `cepa-run decide`. Three
 proofs, plus one for the scanner itself:
 
-  - every string in the shipped Python (docstrings aside), every printed line
-    of the launcher and the code of the compass panel (comments aside) is scanned for `cepa-<subcommand>`, including the old names
-    plan / until / until-digest and a name completed by an f-string;
+  - every string in the Python of each plugin's bin/ and hooks/ (docstrings
+    aside), every line of the launcher and of bin/install.sh (comments aside),
+    the code of the compass panel (comments aside) and the plugin descriptions
+    are scanned for `cepa-<subcommand>`, including the old names plan / until /
+    until-digest and a name completed at run time (`cepa-{}`, `"cepa-" + x`);
   - the real `--help` of every subcommand, nested ones too, run through the
     launcher;
   - a few real next-step and error outputs.
@@ -21,6 +23,7 @@ matches nothing fails.
 """
 
 import ast
+import json
 import os
 import re
 import subprocess
@@ -35,10 +38,14 @@ CEPA = BIN / "cepa"
 OLD_NAMES = {"plan", "until", "until-digest"}  # transition shims, not commands
 SUBS = sorted({p.name[len("cepa-"):] for p in BIN.glob("cepa-*")} | OLD_NAMES,
               key=len, reverse=True)
-# Not preceded by a path, a dot or a hyphen, not followed by more name or by a
-# file extension. `{}` is a piece of an f-string that completes the name.
-HYPHENATED = re.compile(r"(?<![\w./-])cepa-(?:(?:%s)(?![\w-])(?!\.\w)|\{\})"
-                        % "|".join(SUBS))
+# Not preceded by a path, a dot or a hyphen (an ellipsis or a `\n` escape does
+# not count), not followed by more name or by a file extension. After `cepa-`, a
+# placeholder, a variable, a concatenation or the end of the string completes
+# the name.
+HYPHENATED = re.compile(
+    r"""(?:(?<![\w./-])|(?<=\.\.\.)|(?<=\\[ntr]))cepa-"""
+    r"""(?:(?:%s)(?![\w-])(?!\.\w)|\{\w*\}|%%(?:\(\w+\))?[sr]|\$"""
+    r"""|(?=["'`]\s*[+$])|\Z)""" % "|".join(SUBS))
 
 FAILURES = []
 
@@ -74,13 +81,24 @@ ALLOW = [
      "program name of the command being inspected"),
     ("common/hooks/_state.py", "dictkey", r"^cepa-feedback$",
      "name of a directory in .claude/"),
-    ("common/hooks/_state.py", "str",
-     r"^(o registro de um run do cepa-until|cepa-(queue|intent|doctor) .*"
-     r"|/common:feedback .*|o dono \(declara o comando do quick check.*"
-     r"|.*lida por cepa-doctor\))$",
-     "state catalogue: names the script that writes each deposit"),
+    # The state catalogue names the script that writes each deposit. Only these
+    # phrases, and only in a value of CATALOGUE / DEPOSITS; none is printed.
+    ("common/hooks/_state.py", "catalogue", r"^cepa-(queue|intent|doctor)(?= )",
+     "writer named first"),
+    ("common/hooks/_state.py", "catalogue", r"runs? do cepa-until(?=$|\))",
+     "writer of a run record"),
+    ("common/hooks/_state.py", "catalogue", r"`cepa-queue finish --status done`",
+     "who reads the quick check"),
+    ("common/hooks/_state.py", "catalogue", r"lida por cepa-doctor(?=\)$)",
+     "who reads the live folder"),
 ]
 
+
+# (file, pattern, reason), for the shell scripts.
+SHELL_ALLOW = [
+    ("common/bin/cepa", r's/\^cepa-\$_name ',
+     "sed expression that strips the `cepa-x —` prefix of a help line"),
+]
 
 # (file, pattern, reason), for the compass panel (TypeScript).
 TS_ALLOW = [
@@ -90,9 +108,17 @@ TS_ALLOW = [
 
 # A comment, or something that keeps `//` and `/*` from opening one: an escape
 # or a string. Quotes end with their line; a template literal may span lines.
-TS_TOKEN = re.compile(r"""(?P<comment>//[^\n]*|/\*.*?\*/)"""
+TS_TOKEN = re.compile(r"""(?P<comment>(?<!:)//[^\n]*|/\*.*?\*/)"""
                       r"""|\\.|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*\""""
                       r"""|`(?:\\.|[^`\\])*`""", re.S)
+
+
+def covering_entries(rel, line, hit, allow):
+    """Indexes of the (file, pattern, reason) entries whose match covers `hit`."""
+    return [i for i, (file, pattern, _why) in enumerate(allow)
+            if file == rel
+            and any(m.start() <= hit.start() and hit.end() <= m.end()
+                    for m in re.finditer(pattern, line))]
 
 
 def scan_ts(rel, source, allow, used):
@@ -104,11 +130,7 @@ def scan_ts(rel, source, allow, used):
     found = []
     for n, line in enumerate(code.split("\n"), 1):
         for hit in HYPHENATED.finditer(line):
-            covering = [
-                i for i, (file, pattern, _why) in enumerate(allow)
-                if file == rel
-                and any(m.start() <= hit.start() and hit.end() <= m.end()
-                        for m in re.finditer(pattern, line))]
+            covering = covering_entries(rel, line, hit, allow)
             if covering:
                 used.update(covering)
             else:
@@ -119,6 +141,15 @@ def scan_ts(rel, source, allow, used):
 def usage_of(node, parents):
     """How the program uses this string, from the node around it."""
     p = parents.get(node)
+    top = parents.get(p) if isinstance(p, ast.Tuple) else p
+    if isinstance(top, ast.Dict) and node not in top.keys:
+        owner = parents.get(top)
+        if isinstance(owner, ast.Assign) \
+                and ast.unparse(owner.targets[0]) in ("CATALOGUE", "DEPOSITS"):
+            return "catalogue"
+    if isinstance(p, ast.Call) and ast.unparse(p.func).split(".")[-1] \
+            in ("startswith", "removeprefix", "len"):
+        return "prefix"
     if isinstance(p, ast.BinOp) and isinstance(p.op, ast.Div):
         return "path"
     if isinstance(p, ast.Call) and ast.unparse(p.func) == "os.path.join":
@@ -152,10 +183,12 @@ def strings_of(source):
                 continue  # a format spec
             text = "".join(v.value if isinstance(v, ast.Constant) else "{}"
                            for v in node.values)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        elif isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
             if isinstance(parents.get(node), (ast.JoinedStr, ast.Expr)):
                 continue  # piece of an f-string, or docstring
             text = node.value
+            if isinstance(text, bytes):
+                text = text.decode("utf-8", "replace")
         else:
             continue
         yield node.lineno, usage_of(node, parents), text
@@ -168,7 +201,7 @@ def scan(rel, source, allow, used):
     for line, usage, text in strings_of(source):
         for hit in HYPHENATED.finditer(text):
             # A bare name used as a path or compared against is never printed.
-            if usage in ("path", "match") and hit.group() == text \
+            if usage in ("path", "match", "prefix") and hit.group() == text \
                     and rel != "common/hooks/proof-isolate-guard.py":
                 continue
             covering = [
@@ -184,20 +217,54 @@ def scan(rel, source, allow, used):
     return found
 
 
-def scan_shell(rel, source):
-    """Printed lines (echo / printf) of a shell script."""
-    return [f"{rel}:{n}: {line.strip()}"
-            for n, line in enumerate(source.splitlines(), 1)
-            if not line.lstrip().startswith("#")
-            and re.search(r"\b(echo|printf)\b", line) and HYPHENATED.search(line)]
+def scan_shell(rel, source, allow=(), used=None):
+    """Offending `file:line: line` of a shell script: every line that is not a
+    comment. Inside a heredoc a `#` line is text, so it counts."""
+    found, end = [], None
+    for n, line in enumerate(source.splitlines(), 1):
+        if end is None:
+            if line.lstrip().startswith("#"):
+                continue
+            opening = re.search(r"""(?<!<)<<(?!<)-?\s*\\?["']?([A-Za-z_]\w*)""", line)
+            end = opening.group(1) if opening else None
+        elif line.strip() == end:
+            end = None
+        for hit in HYPHENATED.finditer(line):
+            covering = covering_entries(rel, line, hit, allow)
+            if covering:
+                used.update(covering)
+            else:
+                found.append(f"{rel}:{n}: {line.strip()}")
+    return found
+
+
+def descriptions():
+    """(where, text) of each `description` Claude Code's plugin screen shows."""
+    def walk(rel, node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "description" and isinstance(value, str):
+                    yield f"{rel} {node.get('name', 'metadata')}", value
+                else:
+                    yield from walk(rel, value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from walk(rel, value)
+
+    for path in [REPO / ".claude-plugin" / "marketplace.json",
+                 *sorted(REPO.glob("*/.claude-plugin/plugin.json"))]:
+        yield from walk(path.relative_to(REPO).as_posix(),
+                        json.loads(path.read_text(encoding="utf-8")))
+
+
+def scan_text(where, text):
+    return [f"{where}: {text[max(0, m.start() - 40):m.end() + 40]!r}"
+            for m in HYPHENATED.finditer(text)]
 
 
 def shipped_python():
-    dirs = [BIN, REPO / "common" / "hooks", REPO / "board-flow" / "bin",
-            REPO / "maestro" / "bin",
-            *REPO.glob("build-*/bin"), *REPO.glob("build-*/hooks")]
-    for d in dirs:
-        for path in sorted(d.iterdir()) if d.is_dir() else []:
+    for d in sorted([*REPO.glob("*/bin"), *REPO.glob("*/hooks")]):
+        for path in sorted(d.iterdir()):
             if not path.is_file() or path.suffix not in ("", ".py"):
                 continue
             source = path.read_text(encoding="utf-8")
@@ -236,6 +303,52 @@ def test_scanner():
           hits('print("cepa-run")', [entry]))
     check("the shell scan flags a printed line and skips a comment",
           len(scan_shell("s", '# cepa-run\necho "run cepa-run x"\n')) == 1)
+    for label, source in [
+        ("a heredoc line, `#` included", "cat <<EOF\n# cepa-run\nEOF\n"),
+        ("a continuation line", 'echo "a" \\\n  "cepa-run x"\n'),
+        ("a variable holding a message", 'MSG="rode cepa-run"\n'),
+        ("a name after a printf escape", "printf '\\ncepa-run'\n"),
+        ("a name completed by a variable", 'echo "cepa-$sub"\n'),
+    ]:
+        check(f"the shell scan flags {label}", len(scan_shell("s", source)) == 1,
+              scan_shell("s", source))
+    check("the shell scan accepts a path and resumes comments after a heredoc",
+          not scan_shell("s", 'D="$DIR/cepa-doctor"\ncat <<EOF\nx\nEOF\n# cepa-run\n'))
+    for label, source in [
+        ("a concatenated name", 'x = "cepa-" + sub'),
+        ("a %-completed name", 'x = "cepa-%s" % sub'),
+        ("bytes", 'x = b"rode cepa-run"'),
+        ("a name after an ellipsis", 'x = "wait...cepa-run"'),
+    ]:
+        check(f"the scanner flags {label}", len(hits(source)) == 1, hits(source))
+    check("the scanner accepts the bare prefix used to cut file names",
+          not hits('a = n.startswith("cepa-")\nb = n[len("cepa-"):]'))
+    writer = ("x.py", "catalogue", r"^cepa-queue(?= )", "w")
+    check("a catalogue entry frees the writer's name, not the sentence",
+          len(hits('CATALOGUE = {"q": (None, "cepa-queue (cepa-run x)")}', [writer])) == 1
+          and len(hits('M = {"q": "cepa-queue x"}', [writer])) == 1)
+    check("the description scan flags a command and accepts a path",
+          len(scan_text("d", "run cepa-run or common/bin/cepa-dor")) == 1)
+    check("a sentence compared against is still flagged",
+          hits('a = b == "rode cepa-run"'))
+    check("a file name with an extension is accepted",
+          not hits('print("see cepa-run.py")'))
+    check("an allowlist entry frees only the span it covers",
+          len(scan("x.py", 'A = "cepa-run cepa-queue"',
+                   [("x.py", "assign:A", r"^cepa-run", "w")], set())) == 1)
+    check("a TS allowlist entry frees only the span it covers",
+          len(scan_ts("x.ts", "f('cepa-run cepa-queue')",
+                      [("x.ts", r"'cepa-run", "w")], set())) == 1)
+    check("an escaped slash does not open a TS comment",
+          len(scan_ts("x.ts", "const r = /a\\//; f('cepa-run')", [], set())) == 1)
+    check("a `#` line that mentions echo is still a comment",
+          not scan_shell("s", "# echo cepa-run\n"))
+    check("the Python scan reads every shipped folder",
+          {"common/bin/cepa-run", "common/hooks/_modes.py", "maestro/bin/maestro-programs",
+           "build-hex/hooks/proof-verdict-guard.py", "board-flow/bin/waivers.py"}
+          <= {r for r, _ in shipped_python()})
+    check("the Python scan reads the folders outside the build teams",
+          any(r.startswith("review-gate/hooks/") for r, _ in shipped_python()))
 
 
 def test_ts_scanner():
@@ -247,6 +360,10 @@ def test_ts_scanner():
         ("a template literal", "const a = `cepa-until ${q}: fim`"),
         ("JSX text", "<Text>Grave com cepa-intent write.</Text>"),
         ("text after a `//` inside a string", "open('http://x', 'cepa-run decide')"),
+        ("text after a bare URL in JSX", "<Text>http://x cepa-run</Text>"),
+        ("a name after a newline escape", r"const a = 'x\ncepa-run'"),
+        ("a template completed by a value", "const a = `cepa-${x}`"),
+        ("a concatenated name", "const a = 'cepa-' + x"),
     ]:
         check(f"the TS scanner flags {label}", len(hits(source)) == 1, hits(source))
     for label, source in [
@@ -286,8 +403,18 @@ def test_sources():
     check("the scan read the shipped Python", seen > 40, seen)
     check("no string in the shipped Python says `cepa-<sub>`", not found,
           "\n".join(found))
-    shell = scan_shell("common/bin/cepa", CEPA.read_text(encoding="utf-8"))
-    check("no printed line of the launcher says `cepa-<sub>`", not shell, shell)
+    shell_used = set()
+    for path in (CEPA, REPO / "bin" / "install.sh"):
+        rel = path.relative_to(REPO).as_posix()
+        shell = scan_shell(rel, path.read_text(encoding="utf-8"),
+                           SHELL_ALLOW, shell_used)
+        check(f"no line of {rel} says `cepa-<sub>`", not shell, "\n".join(shell))
+    check("every shell allowlist entry still covers something",
+          shell_used == set(range(len(SHELL_ALLOW))), shell_used)
+    shown = list(descriptions())
+    check("the scan read the plugin descriptions", len(shown) > 20, len(shown))
+    bad = [hit for where, text in shown for hit in scan_text(where, text)]
+    check("no plugin description says `cepa-<sub>`", not bad, "\n".join(bad))
     stale = [ALLOW[i][:3] for i in range(len(ALLOW)) if i not in used]
     check("every allowlist entry still covers something", not stale, stale)
 
