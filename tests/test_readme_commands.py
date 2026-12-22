@@ -9,6 +9,8 @@ The README kept teaching a command the launcher had already refused. Proofs:
   - every `cepa <word>` cited in inline code or in a shell block is asked to the
     real launcher as `cepa help <word>` (a stub claude binary, so no session can
     open); `cepa <flag>` is not a subcommand and is not asked;
+  - the word after `cepa run` is a subcommand that `cepa help run` lists, or the
+    placeholder queue `my-queue`;
   - no `cepa-<sub>` naming a script of common/bin appears anywhere, shims
     included, except as part of a file name (docs/cepa-until.md);
   - the two refused aliases may be cited only in a sentence that says they are
@@ -35,11 +37,12 @@ SUBS = sorted((p.name[len("cepa-"):] for p in BIN.glob("cepa-*")), key=len, reve
 # Followed by a file extension it is a file name, not a command.
 HYPHENATED = re.compile(r"(?<![\w.-])cepa-(?:%s)(?![\w-]|\.\w)" % "|".join(map(re.escape, SUBS)))
 # `cepa <word>`, also by path (~/cepa/common/bin/cepa <word>).
-CITED = re.compile(r"(?<![\w.@-])cepa[ \t]+([^\s`]+)")
-FENCE = re.compile(r"^```[ \t]*(\w*)[^\n]*\n(.*?)^```", re.M | re.S)
+CITED = re.compile(r"(?<![\w.@-])cepa[ \t]+([^\s`]+)(?=(?:[ \t]+([^\s`]+))?)")
+FENCE = re.compile(r"^[ \t]*```[ \t]*(\w*)[^\n]*\n(.*?)^[ \t]*```", re.M | re.S)
 INLINE = re.compile(r"`([^`]+)`")
 SHELL = ("sh", "bash", "shell", "zsh", "console")
 REFUSED = ("intencao", "modos")
+QUEUES = ("my-queue",)  # placeholder queue names README may use after `cepa run`
 
 FAILURES = []
 ANSWERS = {}
@@ -73,12 +76,12 @@ def code_spans(text):
 
 
 def citations(text):
-    """(offset, word) of every `cepa <word>` cited as a command."""
+    """(offset, word, next word or "") of every `cepa <word>` cited as a command."""
     for start, code in code_spans(text):
         for m in CITED.finditer(code):
             word = m.group(1).rstrip(".,;:)")
             if word and not word.startswith(("-", "#", "<")):
-                yield start + m.start(), word
+                yield start + m.start(), word, (m.group(2) or "").rstrip(".,;:)")
 
 
 def sentence_at(text, pos):
@@ -103,12 +106,19 @@ def run_cepa(args, root):
     return ANSWERS[args]
 
 
+def run_subcommands(root):
+    """The names under "subcommands:" in `cepa help run`."""
+    out = run_cepa(("help", "run"), root)[1]
+    block = out.partition("\nsubcommands:\n")[2].partition("\n\n")[0]
+    return tuple(re.findall(r"^  ([a-z][\w-]*)", block, re.M))
+
+
 def offences(text, root):
     """(how many commands were cited, ["line N: command: why"])."""
     found, total = [], 0
     for m in HYPHENATED.finditer(text):
         found.append(f"line {line_of(text, m.start())}: {m.group()}: written with a hyphen")
-    for pos, word in citations(text):
+    for pos, word, second in citations(text):
         total += 1
         where = f"line {line_of(text, pos)}: cepa {word}"
         if word in REFUSED:
@@ -118,6 +128,9 @@ def offences(text, root):
         code, out = run_cepa(("help",) if word == "help" else ("help", word), root)
         if code != 0:
             found.append(f"{where}: the launcher refuses it (exit {code}): {out.splitlines()[0] if out else ''}")
+        elif word == "run" and second and not second.startswith(("-", "#", "<", "[")):
+            if second not in QUEUES + run_subcommands(root):
+                found.append(f"{where} {second}: neither a subcommand of `cepa run` nor a placeholder queue")
     return total, found
 
 
@@ -129,14 +142,16 @@ def test_checker(root):
         "`cepa-until` by path": "```sh\n~/cepa/common/bin/cepa-until x\n```\n",
         "`cepa-until` in prose": "Then cepa-until waits.\n",
         "`cepa bogus`": "Run `cepa bogus` now.\n",
+        "`cepa run decidx`": "Run `cepa run decidx <queue>/<run>` now.\n",
+        "indented shell block": "1. Do:\n\n   ```sh\n   cepa until x\n   ```\n",
         "refused alias taught": "Run `cepa intencao` now. Others are refused.\n",
     }
     for name, text in bad.items():
         _, found = offences(text, root)
         check(f"checker catches {name}", len(found) == 1, f"got {found}")
-    good = ("`cepa run q`, `cepa --mode discovery`, [docs/cepa-until.md](docs/cepa-until.md),\n"
+    good = ("`cepa run my-queue`, `cepa --mode discovery`, [docs/cepa-until.md](docs/cepa-until.md),\n"
             "`cepa help`. The alias `cepa modos` is refused.\n\n"
-            "```sh\ngit clone x ~/cepa\n~/cepa/common/bin/cepa run q   # a comment\n```\n")
+            "```sh\ngit clone x ~/cepa\n~/cepa/common/bin/cepa run my-queue   # a comment\n```\n")
     total, found = offences(good, root)
     check("checker accepts valid text", total == 4 and not found, f"{total} cited, {found}")
 

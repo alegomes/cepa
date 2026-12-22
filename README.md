@@ -205,23 +205,23 @@ green with the code broken, then either the change does nothing or nothing would
 it stopped working. The reviewer records what it broke and what went red, and a hook
 computes the verdict from that record.
 
-**651 pieces of work** went through this. What came out:
+**644 pieces of work** went through this. What came out:
 
 | What happened | Work items | What it means |
 |---|---|---|
-| Bounced back at least once | **218 (218/651 = 33%)** | The work was declared done, and it contained a change no test could detect. 140 of them were later proven. |
-| The reviewer wrote "proven" and the hook refused it | **53 (53/651 = 8%)** | The reviewing agent concluded the work was proven, and the evidence it had recorded itself did not support that. A hook recomputed the verdict and rejected the file. |
-| Ended proven | 473 | Every changed behaviour has a test that fails without it. |
-| Ended handed to the human | 148 | Things only a person can settle, delivered as grouped yes/no questions. |
-| Ended unproven | 30 | The last verdict still names a gap. |
+| Bounced back at least once | **218 (218/644 = 34%)** | The proof found a gap in work already declared done, typically a change no test would notice. 141 of them were later proven. |
+| The reviewer wrote "proven" and the hook refused it | **51 (51/644 = 8%)** | The reviewing agent concluded the work was proven, and the evidence it had recorded itself did not support that. A hook recomputed the verdict and rejected the file. |
+| Ended proven | 470 | Every changed behaviour has a test that fails without it, or a waiver the owner signed. |
+| Ended handed to the human | 143 | Things only a person can settle, delivered as grouped yes/no questions. |
+| Ended unproven | 31 | The last verdict still names a gap. |
 
-The last three rows are the latest verdict of each piece of work: 473 + 148 + 30 = 651.
+The last three rows are the latest verdict of each piece of work: 470 + 143 + 31 = 644.
 
-So what? One piece of work in three was bounced at least once: it had been declared done
-with something in it that no test would notice breaking. And for about one in twelve, the
-reviewing model wrote "proven" and was refused, because its own record did not back the word. If
-your process ends at "the agent says it's done and the tests pass", nothing in it asks
-either question.
+So what? One piece of work in three was bounced at least once: it had been declared done,
+and the proof found a gap in it, typically a change no test would notice breaking. And for
+about one in thirteen, the reviewing model wrote "proven" and was refused, because its own
+record did not back the word. If your process ends at "the agent says it's done and the
+tests pass", nothing in it asks either question.
 
 Here is what got done:
 

@@ -20,6 +20,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "docs" / "assets" / "collect_numbers.py"
 QUEUE = ".claude/queues/main/queue.yaml"
+# same repo, sorted before and after "main"
+ALT, ZED = ".claude/queues/alt/queue.yaml", ".claude/queues/zed/queue.yaml"
 # No global or system git config, and nothing inherited that points git elsewhere.
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -78,23 +80,35 @@ def workspace(ws):
     # `old` is first shown by the plan.yaml that preceded the queue
     commit(a, "2026-03-06", {"old": "pending"}, ".claude/programs/main/plan.yaml")
     ids = ["ACME-1", "ACME-2", "ACME-50", "ACME-51", "old", "copied", "twin",
-           "runclosed", "gone", "half", "late"]
+           "runclosed", "gone", "half", "late", "both", "redo", "reopened", "branched", "dup"]
     items = {k: "pending" for k in ids}
     items["twin"] = ("pending", "Twin A")
+    items["dup"] = ("pending", "Dup B")
     commit(a, "2026-03-08", items)
+    # one id, three titles in three queues of one repo
+    queue(a, {"dup": ("dropped", "Dup A")}, ALT)
+    commit(a, "2026-03-09", {"dup": ("pending", "Dup C")}, ZED)
     items.update({"ACME-2": "done", "ACME-50": "done", "old": "done",
-                  "runclosed": "done", "gone": "dropped", "half": "dropped"})
+                  "runclosed": "done", "gone": "dropped", "half": "dropped",
+                  "both": "done", "redo": "done", "reopened": "done"})
     commit(a, "2026-03-10", items)
-    # a later commit still showing them closed does not move the closing date
+    # `branched` is closed only by a commit of another branch
+    git(a, "checkout", "-q", "-b", "side")
+    commit(a, "2026-03-11", {**items, "branched": "done"})
+    git(a, "checkout", "-q", "-")
+    # `redo` and `reopened` go back to pending; a later commit still showing the
+    # others closed does not move their closing date
+    items.update({"redo": "pending", "reopened": "pending"})
     commit(a, "2026-03-12", {**items, "ACME-1": "pending"} | {"copied": "blocked"})
     items.update({"copied": "pending", "late": "done", "future": "pending"})
     commit(a, "2026-04-05", items)
     # never committed, no run: no date anywhere
     items.update({"fresh": "pending", "ghost-done": "done", "ghost-drop": "dropped"})
-    queue(a, items)
+    queue(a, {**items, "branched": "done"})
 
     commit(b, "2026-03-09", {"ACME-51": ("done", "another title"), "copied": "done",
-                             "twin": ("done", "Twin B"), "half": "pending"})
+                             "twin": ("done", "Twin B"), "half": "pending",
+                             "both": "done", "redo": "done", "dup": ("pending", "Dup B")})
 
     log = [{"id": "runclosed", "quando": "2026-03-07T10:00:00", "evento": "item_start"},
            {"id": "runclosed", "quando": "2026-03-15T10:00:00", "evento": "item_end", "status": "done"},
@@ -142,7 +156,7 @@ def telemetry(path):
         block("03-05", "acme-a", "ACME-2"),
         # a card only the ledger knows
         event("03-06", "acme-a", "ACME-77", "needs-human"),
-        # one line per (repo, id) for queue items
+        # one line per (id, title): proven in two repos, counted once
         event("03-07", "acme-a", "copied", "proven"),
         event("03-08", "acme-b", "copied", "unproven"),
         block("03-09", "acme-b", "copied"),
@@ -165,7 +179,18 @@ def telemetry(path):
         event("03-15", "acme-a", "ACME-6", "maybe"),
         event("03-15", "acme-a", "ACME-6", "proven", kind="something_else"),
     ]
-    third = [event("03-12", "acme-a", "twin", "proven")]
+    third = [
+        event("03-12", "acme-a", "twin", "proven"),
+        # acme-a has `dup` under three titles: the first queue not dropped is "Dup B"
+        event("03-16", "acme-b", "dup", "unproven"),
+        event("03-17", "acme-a", "dup", "proven"),
+        # no repo, empty or missing: written by a test script
+        event("03-18", "", "ACME-90", "unproven"),
+        block("03-18", "", "ACME-77"),
+        {"ts": "2026-03-18T12:00:00", "event": "proof_verdict", "card": "ACME-91", "verdict": "proven"},
+        # another type of event whose text passes the '"proof_' prefilter
+        event("03-19", "acme-a", "ACME-88", "unproven", kind="proof_started"),
+    ]
     for name, events in (("events-1", first), ("events-2", second), ("events-3", third)):
         write(path / f"{name}.jsonl", "".join(json.dumps(e) + "\n" for e in events))
 
@@ -181,11 +206,18 @@ ROWS = """created,outcome,resolved
 2026-03-08,discarded,2026-03-10
 2026-03-08,done,2026-03-09
 2026-03-08,done,2026-03-09
+2026-03-08,done,2026-03-09
 2026-03-08,done,2026-03-10
+2026-03-08,done,2026-03-10
+2026-03-08,done,2026-03-11
 2026-03-08,open,
 2026-03-08,open,
 2026-03-08,open,
+2026-03-08,open,
+2026-03-08,open,
+2026-03-09,discarded,2026-03-09
 2026-03-09,done,2026-03-09
+2026-03-09,open,
 2026-03-31,open,
 """
 
@@ -212,14 +244,14 @@ def main():
 
     lines = [line.strip() for line in run.stdout.splitlines()]
     check("flow total by origin", lines[0],
-          "flow: 16 = 6 cards on the board + 2 cards seen only in a queue + 12 queue items, "
+          "flow: 23 = 6 cards on the board + 2 cards seen only in a queue + 19 queue items, "
           "minus what has no date or came after 2026-03-31")
     m = re.fullmatch(r"(\{.*?\}) undated=(\{.*\})", lines[1])
-    check("flow outcomes", ast.literal_eval(m[1]), {"done": 8, "open": 6, "discarded": 2})
+    check("flow outcomes", ast.literal_eval(m[1]), {"done": 11, "open": 9, "discarded": 3})
     check("undated by outcome", ast.literal_eval(m[2]), {"open": 1, "done": 1, "discarded": 1})
     check("proof lines", lines[2], "proof: 6 = 3 cards + 3 queue items")
     check("bounced, and proven later", lines[3],
-          "bounced at least once 4 (4/6 = 67%), of which proven later 2")
+          "bounced at least once 5 (5/6 = 83%), of which proven later 3")
     check("refused by the hook", lines[4], "'proven' refused by the hook 2 (2/6 = 33%)")
     check("last verdict", ast.literal_eval(lines[5].removeprefix("last verdict ")),
           {"proven": 3, "unproven": 2, "needs-human": 1})

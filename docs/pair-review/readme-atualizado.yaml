@@ -1,0 +1,45 @@
+id: readme-atualizado
+verdict: NEEDS-FIX
+reviewed_commit: 82afdf86..ebffa635
+notes: |
+  Faz o pedido (`cepa run`, compass, números até 21/12 em um total só, sem
+  escopo a mais). O CSV regerado é idêntico ao versionado e as contas fecham
+  com a saída do script. O problema está em dois pontos do que o script conta.
+
+  Corrigir 1 (README.md:97-107,126-132; docs/assets/collect_numbers.py:218-236):
+  o total de prova inclui eventos gerados por script de teste. WEGO-1 tem 254
+  eventos, todos sem `repo`, e entra como um "piece of work" (e como um dos 53
+  recusados). WEGO-1779 e WEGO-1726 somam 2602 eventos sem `repo`, até 23 por
+  segundo, em agosto. Descartar eventos sem `repo` tira também WEGO-2287 e
+  WEGO-2294 (um evento cada, talvez reais); decidir a regra.
+
+  Corrigir 2 (collect_numbers.py:232; README.md:81,97): o README diz que cada
+  trabalho é contado uma vez, e o fluxo junta itens de fila por (id, título),
+  mas a prova conta por (repo, id). São 193 linhas de fila para 189 (id, título).
+
+  Efeito (recalculado nesta revisão): sem WEGO-1 e com (id, título), 646 peças,
+  218 devolvidas (34%), 141 provadas depois, 52 recusadas (8%), 469/147/30.
+  Descartando também todo evento sem `repo`: 644, 218 (34%), 141, 51 (8%),
+  470/143/31. O teste tests/test_collect_numbers.py fixa a regra (repo, id) em
+  "proof lines" e precisa acompanhar.
+
+  Nota 1 (README.md:104): "Every changed behaviour has a test that fails without
+  it" vale menos do que diz: o hook aceita `proven` com dispensa assinada pelo
+  dono. Frase antiga, agora aplicada aos números novos.
+
+  Nota 2 (README.md:102,134-135): "no test could detect" supõe que todo
+  `unproven` é mutante sobrevivente; não conferi que seja. Frase antiga.
+
+  Nota 3: o salto de 20% para 33% vem dos itens de fila (113 de 193 devolvidos,
+  59%, contra 105 de 458 cards, 23%). O total único é decisão do dono; fica
+  registrado para ele saber o que o número mistura.
+
+  Nota 4 (tests/test_readme_commands.py): bloco de código indentado não é lido
+  como bloco de shell (o padrão exige ``` na coluna 0). Hoje não há caso no
+  README que dependa disso, pelo que li.
+checks: |
+  tests/run-all.sh --quick readme collect_numbers: 27 de 27 arquivos, verde.
+  collect_numbers.py contra o workspace real: CSV igual a
+  docs/assets/flow-data.csv; 651, 218, 140, 53, 473/148/30 iguais ao README.
+  `git grep -i` do nome do cliente em README.md e docs/assets: nada.
+  Suíte completa não rodada.

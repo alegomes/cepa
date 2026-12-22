@@ -1,0 +1,63 @@
+schema_version: 2
+card: readme-atualizado
+verdict: unproven
+reviewed_at: 2026-12-22T05:02:13-03:00
+base_commit: 82afdf86
+head_commit: ebffa635802661c47683e8af263eb6d53800fb1d
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "README.md (cepa run, compass, figures to 2026-12-21)"
+      module: docs
+      external_observable: true
+      substituted_by_double: null   # the test reads the real README and asks the real launcher
+    - class: "docs/assets/collect_numbers.py (new), docs/assets/flow-data.csv"
+      module: docs
+      external_observable: true
+      substituted_by_double: null   # the test runs the real CLI over a synthetic workspace
+    - class: "docs/assets/make_flow.py, docs/assets/flow.svg"
+      module: docs
+      external_observable: true
+      substituted_by_double: null
+    - class: "tests/test_readme_commands.py, tests/test_collect_numbers.py"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+  not_proven_here: "No test guards the README figures (changing 651 to 999 stays green); they were checked once by rebuild. test_readme_commands only asks the first word after cepa ('cepa run decidx' stays green); 'run decide' was read in 'cepa help run'. README prose about compass and the story around the numbers. BACKLOG.md. make_flow.py has no test, only the regenerate-and-compare below. Full suite not run."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "Setup: detached worktree /tmp/proof-readme-atualizado at ebffa635, one copy per variant, all under cepa-isolate, removed at the end."
+        - "GREEN at head: test_readme_commands.py rc=0, 14 ok; test_collect_numbers.py rc=0, 10 ok."
+        - "RED README, rc=1: inline and shell-block 'cepa until', inline and prose 'cepa-until', the run block and step 6 put back to the old command, 'cepa bogus', taught 'cepa intencao', compass unnamed."
+        - "RED collect_numbers.py (34 of 39 mutants), rc=1: card once, (id,title) key, dropped copies, created date, run close, commit close/seen dates, failed run, plan.yaml, undated, future rows, since/until, ledger keys, time order, refused, bounced, last verdict, discarded name, repo prefix, CSV order, off-board count."
+        - "SURVIVED, rc=0, 10 ok: merge() 'pick = done or live or copies' -> 'live or copies' (real CSV unchanged)."
+        - "SURVIVED: merge() 'resolved = max(...)' -> min (real data: 4 CSV rows change, printed figures unchanged)."
+        - "SURVIVED: merge() 'resolved if outcome != \"open\" else None' -> 'resolved' (real CSV unchanged)."
+        - "SURVIVED: main() event filter 'proof_verdict, proof_block' removed; the fixture's something_else line has no 'proof_' so the text prefilter drops it first (real output unchanged)."
+        - "SURVIVED: read_queue() git log without '--all' (real output unchanged)."
+        - "make_flow.py: regenerating from the committed CSV gives the committed flow.svg byte for byte and prints days_on_axis=126 done=676 done_before_start=5. Base script, GAP=0, label at done[-1] and old cut-label position each give a different svg. top step 50 gives the same svg on this data (top=800 both)."
+        - "Figures: read-only rebuild to /tmp/readme-numbers/proof.csv is identical (cmp) to flow-data.csv; 651, 218 (33%), 140, 53 (8%), 473, 148, 30 match the output; 676-5=671, 671/126*7=37.3. All CSV rows are date,outcome,date."
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "docs/assets/collect_numbers.py: merge() pick, resolved and open-date lines"
+      - "docs/assets/collect_numbers.py: main() ledger event filter"
+      - "docs/assets/collect_numbers.py: read_queue() git log --all"
+    run: "lines run by test_collect_numbers.py but no assertion turns red when broken"
+  l4_adversarial_input:
+    status: n/a
+    reason: "Documentation generators run by hand over the owner's own local files; no endpoint and nothing received from outside."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "test_readme_commands.py with the README of 82afdf86: rc=1, 12 ok, 2 FAIL (every command accepted; every plugin named). At head: rc=0, 14 ok."
+routing_reason: "The documentation defect is proven: the test goes red on the old README. Five counting rules of the new collect_numbers.py can be broken with test_collect_numbers.py green."

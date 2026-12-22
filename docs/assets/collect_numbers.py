@@ -20,7 +20,14 @@ item with no date anywhere enters on the last day; a done or dropped one with no
 date is left out (both are printed as "undated").
 --since bounds the proof figures only; the CSV keeps every row up to --until.
 Proof figures come from the ledger (proof_verdict / proof_block), one line per
-card, or per (repo, queue item id). Ids that are neither are not counted.
+card, or per queue item (id, title): the verdicts of its copies in several repos
+form one line, in time order. An event names only (repo, id); if that repo has
+the id in several queues with different titles, the event cannot tell which, and
+goes to the first one not dropped, in queue file path order (then the order
+inside the file). Events with an empty or missing repo are ignored: test scripts
+wrote them, hundreds in a burst for a made-up card. Ids that are neither card
+nor queue item are not counted. A card seen only in the ledger enters the proof
+figures, not the CSV.
 """
 import argparse
 import csv
@@ -109,17 +116,18 @@ def main():
         work[b["key"]] = (b["created"][:10], out, (b["resolutiondate"] or "")[:10] or None)
     on_board = len(work)
 
-    paths = [Path(p) for p in glob.glob(f"{ws}/{a.repo_prefix}*/.claude/queues/**/queue.yaml", recursive=True)]
+    paths = sorted(Path(p) for p in glob.glob(f"{ws}/{a.repo_prefix}*/.claude/queues/**/queue.yaml", recursive=True))
     with ThreadPoolExecutor(8) as pool:
         queued = [i for its in pool.map(lambda p: read_queue(p, ws), paths) for i in its]
-    copies, ids = defaultdict(list), set()
+    copies, ids = defaultdict(list), {}  # ids: (repo, id) -> (id, title)
     for i in queued:
         if i["id"].startswith(a.card_prefix):
             if i["id"] not in work:
                 copies[i["id"]].append(i)
         else:
             copies[(i["id"], i["title"])].append(i)
-            ids.add((i["repo"], i["id"]))
+    for i in sorted(queued, key=lambda i: i["status"] == "dropped"):  # stable sort
+        ids.setdefault((i["repo"], i["id"]), (i["id"], i["title"]))
     off_board = sum(isinstance(k, str) for k in copies)
     work.update({k: merge(v) for k, v in copies.items()})
 
@@ -155,12 +163,12 @@ def main():
                     pass
     for e in sorted((e for e in events if e.get("event") in ("proof_verdict", "proof_block")), key=lambda e: e["ts"]):
         repo, card = e.get("repo") or "", str(e.get("card"))
-        if not a.since <= e["ts"][:10] <= a.until:
+        if not repo or not a.since <= e["ts"][:10] <= a.until:
             continue
         if card.startswith(a.card_prefix):
             k = card
         elif (repo, card) in ids:
-            k = (repo, card)
+            k = ids[(repo, card)]
         else:
             if repo.startswith(a.repo_prefix):
                 ignored.add((repo, card))
