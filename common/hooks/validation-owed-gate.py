@@ -80,12 +80,12 @@ def message(entries):
         if verdict_exists(repo, i):
             lines.append(f"- {i} (fila {q}): o veredito já está em "
                          f"{repo}/docs/validation/{i}.yaml. Feche com "
-                         f"`cepa-queue finish {q} {i} --status done --evidence "
+                         f"`cepa queue finish {q} {i} --status done --evidence "
                          f"\"...\" --repo {repo} --commit`.")
         else:
             lines.append(f"- {i} (fila {q}): delegue ao validation-lead, que "
                          f"grava {repo}/docs/validation/{i}.yaml, e feche com "
-                         f"`cepa-queue finish {q} {i} --status done`. Se o "
+                         f"`cepa queue finish {q} {i} --status done`. Se o "
                          "validador não puder rodar, feche como `blocked` com "
                          "o motivo. Se o item não foi construído nesta "
                          f"sessão, apague {path}.")

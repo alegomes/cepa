@@ -238,15 +238,15 @@ def main():
     print(
         "[proof-isolate-guard] BLOCKED: a command that runs code in a throwaway "
         "proof worktree\n"
-        "  is not wrapped in `cepa-isolate`.\n"
+        "  is not wrapped in `cepa isolate`.\n"
         f"  Segment(s):\n{named}\n\n"
         "  Why: the throwaway worktree isolates files, not processes. On\n"
         "  2026-12-13, twice, a deliberately broken version ran `kill -- -1` there\n"
-        "  and killed the owner's processes. `cepa-isolate` runs the command\n"
+        "  and killed the owner's processes. `cepa isolate` runs the command\n"
         "  unable to signal anything outside itself.\n\n"
         "  Corrected command (run this instead):\n"
         f"    {fixed}\n\n"
-        "  `git` itself needs no prefix. If `cepa-isolate` refuses (exit 126 or\n"
+        "  `git` itself needs no prefix. If `cepa isolate` refuses (exit 126 or\n"
         "  127), the level is skipped and the verdict is NEEDS-HUMAN; never run\n"
         "  the command unprotected.",
         file=sys.stderr,

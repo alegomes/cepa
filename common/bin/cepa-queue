@@ -375,7 +375,7 @@ import _clihelp  # noqa: E402
 try:
     import yaml
 except ImportError:
-    print(f"cepa-queue não achou a cópia do PyYAML em {_PLUGIN / '_vendor' / 'yaml'}",
+    print(f"cepa queue não achou a cópia do PyYAML em {_PLUGIN / '_vendor' / 'yaml'}",
           file=sys.stderr)
     sys.exit(2)
 
@@ -515,7 +515,7 @@ def reservation_of(it, root=None):
             "reservado sem dono registrado — a marcação é anterior ao registro "
             "de dono, ou foi escrita à mão. Não dá para dizer se é sessão viva "
             "ou run morto; devolver para `pending` é decisão sua "
-            "(`cepa-queue finish <fila> <id> --status pending --evidence ...`)")
+            "(`cepa queue finish <fila> <id> --status pending --evidence ...`)")
     who = c.get("session_id") or "?"
     where = c.get("cwd") or "?"
     since = c.get("started_at") or "?"
@@ -1511,7 +1511,7 @@ def items_from_triage(handoff):
     warnings, errors = [], []
     if not isinstance(handoff, dict):
         return [], [], ["o repasse da triagem tem que ser um objeto JSON com "
-                        "`cards:` — veja `cepa-queue from-triage --exemplo`"]
+                        "`cards:` — veja `cepa queue from-triage --exemplo`"]
     cards = handoff.get("cards")
     if not isinstance(cards, list) or not cards:
         return [], [], ["o repasse não traz nenhum card em `cards:` — uma "
@@ -2951,9 +2951,9 @@ def waiting_runs_of(root):
                            capture_output=True, text=True, timeout=120)
         data = json.loads(p.stdout) if p.returncode == 0 else None
     except (OSError, subprocess.SubprocessError, ValueError) as e:
-        return [], f"cepa-run pending falhou ({e})"
+        return [], f"cepa run pending falhou ({e})"
     if not isinstance(data, dict):
-        return [], ("cepa-run pending falhou (saiu com "
+        return [], ("cepa run pending falhou (saiu com "
                     f"{p.returncode}): {(p.stderr or '').strip()[:200]}")
     runs = []
     for m in data.get("mortos") or []:
@@ -2966,7 +2966,7 @@ def waiting_runs_of(root):
             how = (f"a worktree `{r.get('arvore_suja')}` tem mudança sem commit "
                    f"e o run já está em `{r.get('destino')}`: commite ou "
                    "descarte lá")
-            command = "cepa-run pending"
+            command = "cepa run pending"
         elif r.get("build_vermelho"):
             how = (f"entrou em `{r.get('destino')}` com build vermelho, sem "
                    "push: commite o conserto e rode de novo")
@@ -3411,8 +3411,8 @@ def cmd_show(root, name, as_json, item_id=None):
     print(f"  fonte: {plan.get('source') or '(sem `source`)'}")
     print(f"  demonstrates: {demonstrates}" if demonstrates else
           "  sem `demonstrates:` — a fila não diz o que demonstra quando acaba")
-    print(f"  {len(items)} itens · a situação de cada um: cepa-queue status {name}"
-          f" · um deles em detalhe: cepa-queue show {name} <id>")
+    print(f"  {len(items)} itens · a situação de cada um: cepa queue status {name}"
+          f" · um deles em detalhe: cepa queue show {name} <id>")
     return 0
 
 
@@ -3430,7 +3430,7 @@ DEMAND_FLOOR = 4
 OUT_OF_PROMOTION = {
     "done": "já fechou — a fila guarda a evidência, não há trabalho a forkar",
     "dropped": "descartado da fila; o `why` fica no documento, o trabalho não",
-    "in_progress": ("reservado por outra sessão (`cepa-queue start`) — forkar "
+    "in_progress": ("reservado por outra sessão (`cepa queue start`) — forkar "
                     "uma onda por cima duplica o trabalho de quem está nele"),
     "blocked": ("saiu `blocked` de um run anterior, numa condição de fora que "
                 "ninguém mexeu desde então; forkar mede o mesmo travamento"),
@@ -4154,8 +4154,8 @@ def close_write(root, target, message, commit, inside_run=None, extras=(),
     if inside_run is None:
         inside_run = E.is_set("CEPA_RUN")
     if inside_run:
-        print(f"  fila gravada sem commit ({rel}): dentro de um run do "
-              "cepa-until o clone fica assim de propósito; o dono commita "
+        print(f"  fila gravada sem commit ({rel}): dentro de um "
+              "`cepa run` o clone fica assim de propósito; o dono commita "
               "a fila depois do run")
     else:
         print(f"  fila gravada sem commit ({rel}). Falta commitar: {command} "
@@ -4694,7 +4694,7 @@ def finish_gate(root, target, it, ident, status, repo, supervisor):
         first = _first_line(it.get("evidence")) or "(sem evidência)"
         return (f"{ident} já está `{st}`: um segundo `finish` apagaria a "
                 f"evidência de quem fechou. Primeira linha dela: \"{first}\""
-                + (f". Para corrigir o que ficou falso sem apagá-la: cepa-queue "
+                + (f". Para corrigir o que ficou falso sem apagá-la: cepa queue "
                    f"annotate <fila> {ident} --note \"...\"" if st != "blocked" else "")
                 + (". Para fechar uma pendência aberta sem tocar na entrega: "
                    "`--resolve-open-point N` junto de `--status done`"
@@ -5902,7 +5902,7 @@ def no_work_add_command(name, ident, route, by_id, elsewhere, answer=None):
     given = " ".join(str(answer or "").split())
     if given and title_asks_owner_decision(title):
         argv += ["--answer", given]
-    return "cepa-queue add " + " ".join(shlex.quote(x) for x in argv)
+    return "cepa queue add " + " ".join(shlex.quote(x) for x in argv)
 
 
 def answer_item_id(ident, by_id, kind="sim", elsewhere=()):
@@ -6013,7 +6013,7 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
         if unattended:
             print(f"`--from-chat` não vale num run desatendido ({unattended[0]} "
                   "no ambiente): ninguém está no chat para ter respondido. "
-                  "Deixe a pergunta no item; o dono responde em `cepa-run "
+                  "Deixe a pergunta no item; o dono responde em `cepa run "
                   "decide`.", file=sys.stderr)
             return 2
         chat_origin, why_not = owner_said_in_chat(repo, from_chat)
@@ -6088,7 +6088,7 @@ def cmd_answer(root, name, ident, answer, keep=False, force=False,
                 print(f"  a rota pergunta: {route_question}", file=sys.stderr)
             if reason == CLARIFICATION_REASON:
                 # CS-11: the way out of "I did not understand" is the `?` key.
-                print(f"  se a pergunta está mal escrita, abra `cepa-run "
+                print(f"  se a pergunta está mal escrita, abra `cepa run "
                       f"decide {name}` e aperte `?`: ela é registrada como "
                       "mal escrita, nenhuma resposta é gravada no item e a "
                       "pergunta é reescrita na hora. Se o texto é mesmo a sua "
@@ -8031,7 +8031,7 @@ def migrate_one(root, name, dry_run):
                                     "— nada foi movido; migre depois que ela acabar")
     live_run = _live_run(old_dir)
     if live_run:
-        return "recusada", (f"{name}: um cepa-until desta fila está rodando "
+        return "recusada", (f"{name}: um cepa run desta fila está rodando "
                             f"({live_run}) — nada foi movido; migre depois que o "
                             "run acabar")
     old_rel = _queue_rel(root, old_dir)
@@ -8076,7 +8076,7 @@ def migrate_one(root, name, dry_run):
     msg = f"{name}: movida para {new_rel}/{qp.NEW_FILE}"
     if tracked:
         _git(root, "add", "-A", "--", old_rel, new_rel)
-        message = f"queue {name}: .claude/programs → .claude/queues (cepa-queue migrate)"
+        message = f"queue {name}: .claude/programs → .claude/queues (cepa queue migrate)"
         rc, _, err = _git(root, "commit", "-q", "-m", message, "--",
                           old_rel, new_rel)
         if rc == 0:
@@ -9849,7 +9849,7 @@ def main(argv=None):
                          "words, no branch, class or file name, "
                          "with your recommendation (\"Close the card as 'measure "
                          "after go-live' and return it to the queue? I recommend yes: "
-                         "...\"). `cepa-run decide` shows it in a fixed "
+                         "...\"). `cepa run decide` shows it in a fixed "
                          "menu: yes = the item returns to the queue with this "
                          "answer, no = it stays as is. Use with `blocked` "
                          "and with `--human-pending`")
@@ -9883,7 +9883,7 @@ def main(argv=None):
                          "in plain words (\"the batch skips inactive "
                          "credentials\"). Recorded in the item's `decisions` with "
                          "its commit and listed in the run summary; it opens no "
-                         "route and `cepa-run decide` never asks about it. "
+                         "route and `cepa run decide` never asks about it. "
                          "Repeatable. NOT for a proof waiver, moving a card to "
                          "Done or a task outside the repo: those stay "
                          "--human-pending")
@@ -10023,7 +10023,7 @@ def main(argv=None):
             "the same queue, `pending`, and prints its id; declared needs-owner,\n"
             "it is born with an open owner-task route. An old route that declares\n"
             "no item for the answer creates nothing and prints \"esta resposta não\n"
-            "cria trabalho\" with a `cepa-queue add` line ready to copy.\n"
+            "cria trabalho\" with a `cepa queue add` line ready to copy.\n"
             "Before the owner section leaves the item, the evidence keeps the\n"
             "question, what the yes and the no promised and which one was chosen.\n"
             "--keep is a dead end by itself: the item stays as it was, no run\n"
@@ -10455,7 +10455,7 @@ def main(argv=None):
         return cmd_epics(root, a.as_json, a.brief)
     if a.cmd in ("batch", "queue"):
         if a.cmd == "queue":
-            print("cepa-queue: queue is now batch (run: cepa queue batch ...)",
+            print("cepa queue: queue is now batch (run: cepa queue batch ...)",
                   file=sys.stderr)
         return cmd_queue(root, a.name, a.max_items, a.as_json, a.block)
     if a.cmd == "promote":

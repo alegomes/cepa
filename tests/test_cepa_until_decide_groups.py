@@ -604,10 +604,10 @@ def test_all_panel_handed_back_items_are_named_when_the_owner_quits_or_is_cut():
         tail = out[out.rindex("To answer later"):] if "To answer later" in out else out
         check(f"{label}: nothing answered", not calls, calls)
         check(f"{label}: both queues of the handed-back items are in the closing line",
-              "cepa-run decide a" in tail and "cepa-run decide b" in tail, out)
+              "cepa run decide a" in tail and "cepa run decide b" in tail, out)
         if label == "q":
             check("q: the queue of the group never opened is named too",
-                  "cepa-run decide c" in tail, out)
+                  "cepa run decide c" in tail, out)
     m = dec.load_module()
     with tempfile.TemporaryDirectory() as tmp:
         queues, ws = _all_two_groups()
@@ -624,7 +624,7 @@ def test_all_panel_handed_back_items_are_named_when_the_owner_quits_or_is_cut():
             m.ask_at_launch_all(root, wait=60, leftovers=True)
     out = buf.getvalue()
     check("NoAnswer after o: both queues named", "nobody answered" in out
-          and "cepa-run decide a" in out and "cepa-run decide b" in out, out)
+          and "cepa run decide a" in out and "cepa run decide b" in out, out)
 
 
 def test_all_panel_handed_back_items_count_once_in_asked():
@@ -1293,7 +1293,7 @@ def _three_groups():
 
 
 def _all_back(names):
-    return " · ".join(f"cepa-run decide {n}" for n in names)
+    return " · ".join(f"cepa run decide {n}" for n in names)
 
 
 def test_all_panel_quit_or_cut_on_the_first_of_three_groups_names_every_queue_once():
@@ -1313,7 +1313,7 @@ def test_all_panel_quit_or_cut_on_the_first_of_three_groups_names_every_queue_on
         check(f"{label}: the closing line says why and names the six queues, each once, "
               "in the order of the groups",
               f"{says} To answer later: {_all_back('abcdef')}" in out
-              and out.count("cepa-run decide a") == 1, out)
+              and out.count("cepa run decide a") == 1, out)
         check(f"{label}: the card counters are 1/3 and no closing panel follows",
               "[1/3] 2 items, one question" in out and "Answered now" not in out, out)
 
@@ -1548,8 +1548,8 @@ def test_all_panel_two_members_of_one_queue_name_that_queue_once():
         root, _ = _all_repo(tmp, queues, [waiver("c", "c1"), waiver("c", "c2")])
         out, calls, _ = _panel(root, ["q"])
     check("q on a group with two members in one queue: the queue is named once",
-          "To answer later: cepa-run decide c\n" in out + "\n"
-          and out.count("cepa-run decide c") == 1, out)
+          "To answer later: cepa run decide c\n" in out + "\n"
+          and out.count("cepa run decide c") == 1, out)
 
 
 def test_all_panel_a_with_one_member_lacking_a_recommendation_keeps_the_numbering():
@@ -1700,8 +1700,8 @@ def test_all_panel_gives_its_wait_limit_to_the_group_card_through_the_real_reade
           waits == [120], waits)
     check("nobody answered the group card: the panel is cut with the wait in minutes and "
           "names the queues",
-          "nobody answered in 2 min" in out and "To answer later: cepa-run decide a "
-          "· cepa-run decide b" in out, out)
+          "nobody answered in 2 min" in out and "To answer later: cepa run decide a "
+          "· cepa run decide b" in out, out)
     waits.clear()
     m2 = dec.load_module()
     m2.input = no_keyboard

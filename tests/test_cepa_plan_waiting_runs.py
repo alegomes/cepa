@@ -125,8 +125,8 @@ def red_test():
         sec = sec or []
         check("a seção diz quantos runs", sec[:1] == ["runs que esperam você · 1"],
               sec)
-        check("a seção traz a/<run> com `cepa-run land a/<run>`",
-              any(f"a/{RUN}" in l and f"cepa-run land a/{RUN}" in l
+        check("a seção traz a/<run> com `cepa run land a/<run>`",
+              any(f"a/{RUN}" in l and f"cepa run land a/{RUN}" in l
                   and "espera aterrissar em `main`" in l for l in sec[1:]),
               p.stdout)
         check("a seção vem depois das filas, separada por linha em branco",
@@ -135,7 +135,7 @@ def red_test():
               p.stdout)
         check("a linha abre com o alvo e não diz \"Fica com você\" sem itens",
               sec[1:] == [f"  a/{RUN} — espera aterrissar em `main` — "
-                          f"cepa-run land a/{RUN}"], sec)
+                          f"cepa run land a/{RUN}"], sec)
         check("sem falha do pending, nenhum aviso de runs",
               "aviso: runs" not in p.stderr + p.stdout, p.stderr)
         j = run(root, "waiting", "--json")
@@ -143,13 +143,13 @@ def red_test():
         check("--json traz o run em `runs`, com todos os campos",
               data.get("runs") == [{"alvo": f"a/{RUN}", "fila": "a", "run": RUN,
                                     "como": "espera aterrissar em `main`",
-                                    "comando": f"cepa-run land a/{RUN}"}],
+                                    "comando": f"cepa run land a/{RUN}"}],
               j.stdout)
         write_state(root, fica_com_voce=[{"id": "a1"}, {"id": "a2"}], **LAND)
         p = run(root, "waiting")
         check("com itens em \"Fica com você\", a linha diz quantos",
               f"a/{RUN} — espera aterrissar em `main` (2 item(ns) em "
-              f"\"Fica com você\") — cepa-run land a/{RUN}" in p.stdout,
+              f"\"Fica com você\") — cepa run land a/{RUN}" in p.stdout,
               p.stdout)
 
 
@@ -166,14 +166,14 @@ def landed_red_and_dead():
         write_state(root, estado="interrompido", sinal="SIGTERM")
         p = run(root, "waiting")
         sec = runs_section(p.stdout) or []
-        check("supervisor morto: listado com `cepa-run close-dead a/<run>`",
+        check("supervisor morto: listado com `cepa run close-dead a/<run>`",
               sec[1:] == [f"  a/{RUN} — o supervisor morreu no meio do run — "
-                          f"cepa-run close-dead a/{RUN}"], p.stdout)
+                          f"cepa run close-dead a/{RUN}"], p.stdout)
         j = json.loads(run(root, "waiting", "--json").stdout)
         check("supervisor morto: campos no --json",
               j.get("runs") == [{"alvo": f"a/{RUN}", "fila": "a", "run": RUN,
                                  "como": "o supervisor morreu no meio do run",
-                                 "comando": f"cepa-run close-dead a/{RUN}"}], j)
+                                 "comando": f"cepa run close-dead a/{RUN}"}], j)
 
         # With a remote, a merge only in the local `main` is not landed (spec
         # pouso-ja-feito-sai-da-lista: the upstream decides; no upstream, the
@@ -191,7 +191,7 @@ def landed_red_and_dead():
         check("build vermelho: diz isso e oferece `land ... --yes`",
               sec[1:] == [f"  a/{RUN} — entrou em `main` com build vermelho, "
                           "sem push: commite o conserto e rode de novo — "
-                          f"cepa-run land a/{RUN} --yes"], p.stdout)
+                          f"cepa run land a/{RUN} --yes"], p.stdout)
 
         write_state(root, **LAND)
         check("já aterrissado: o `pending` não lista", pending(root)["runs"] == [])
@@ -216,11 +216,11 @@ def pending_fails():
     print("quando o `cepa run pending` falha")
     cases = [
         ("sai com 1", "import sys\nsys.stderr.write('boom')\nsys.exit(1)\n",
-         "cepa-run pending falhou (saiu com 1): boom"),
+         "cepa run pending falhou (saiu com 1): boom"),
         ("saída que não é JSON", "print('não é json')\n",
-         "cepa-run pending falhou ("),
+         "cepa run pending falhou ("),
         ("JSON que não é objeto", "print('[]')\n",
-         "cepa-run pending falhou (saiu com 0)"),
+         "cepa run pending falhou (saiu com 0)"),
     ]
     for name, body, warning in cases:
         with tempfile.TemporaryDirectory() as tmp:

@@ -83,7 +83,7 @@ def ordered(root):
 
 def add_line(out):
     lines = [l.strip() for l in out.replace("\r", "").splitlines()
-             if l.strip().startswith("cepa-queue add ")]
+             if l.strip().startswith("cepa queue add ")]
     return lines[0] if lines else None
 
 
@@ -102,12 +102,12 @@ def test_red_test_old_route_yes_warns_with_the_add_command():
               "A resposta não criou item" in str(a1.get("evidence")), a1)
         check("a saída diz que a resposta não cria trabalho", WARNING in out, out)
         line = add_line(out)
-        check("a saída traz um `cepa-queue add` da mesma fila",
-              line is not None and line.startswith("cepa-queue add fila "), out)
+        check("a saída traz um `cepa queue add` da mesma fila",
+              line is not None and line.startswith("cepa queue add fila "), out)
         if line is None:
             return
         argv = shlex.split(line)
-        p = subprocess.run([sys.executable, str(CEPA_PLAN)] + argv[1:]
+        p = subprocess.run([sys.executable, str(CEPA_PLAN)] + argv[2:]
                            + ["--repo", str(root), "--no-commit"],
                            capture_output=True, text=True, env=ENV)
         check("o comando, copiado como está, adiciona o item (sai 0)",
@@ -162,7 +162,7 @@ def test_suggested_id_skips_one_the_queue_has():
         rc, out = answer(root, "a1", "sim: pode calibrar")
         line = add_line(out) or ""
         check("com a1-sim ocupado, o comando sugere a1-sim-2",
-              rc == 0 and shlex.split(line)[3:4] == ["a1-sim-2"], out)
+              rc == 0 and shlex.split(line)[4:5] == ["a1-sim-2"], out)
 
 
 def test_blank_route_gets_a_title_that_names_the_item():
@@ -253,8 +253,8 @@ def test_decide_closing_repeats_the_warning_for_each_item():
         check("...e não para a3, que declarou `nenhum`",
               not any("a3" in l for l in warned), closing)
         adds = [l.strip() for l in closing.splitlines()
-                if l.strip().startswith("cepa-queue add fila ")]
-        check("...com um `cepa-queue add` por item", len(adds) == 2, closing)
+                if l.strip().startswith("cepa queue add fila ")]
+        check("...com um `cepa queue add` por item", len(adds) == 2, closing)
 
 
 if __name__ == "__main__":

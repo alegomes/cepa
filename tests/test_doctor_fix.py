@@ -81,7 +81,7 @@ def test_dry_run_does_not_mutate():
         check("sem --fix o handoff continua onde estava",
               (root / ".claude" / "handoffs" / "velho.md").exists())
         check("sem --fix anuncia que existe correção mecânica",
-              "cepa-doctor --fix" in out, out)
+              "cepa doctor --fix" in out, out)
 
 
 def test_fix_applies_the_mechanical():
@@ -141,7 +141,7 @@ def test_wrapper_preflight():
         check("preflight corrige o mecânico e resume em poucas linhas",
               "arquivar handoff" in out1 and len(out1.strip().splitlines()) <= 4, out1)
         check("preflight não despeja o diagnóstico inteiro",
-              "# cepa-doctor" not in out1, out1)
+              "# cepa doctor" not in out1, out1)
 
         # 2nd call within the window: total silence
         _rc2, out2 = run_doctor(root, "--fix", "--brief", "--if-stale", "12")
@@ -168,7 +168,7 @@ def test_wrapper_preflight():
         p = subprocess.run(["sh", str(wrapper), "--modo", "construcao"],
                            capture_output=True, text=True, cwd=str(root), env=env_off)
         check("CEPA_PREFLIGHT=off desliga o preflight",
-              "SESSAO-ABRIU" in p.stdout and "cepa-doctor" not in p.stderr,
+              "SESSAO-ABRIU" in p.stdout and "cepa doctor" not in p.stderr,
               p.stdout + p.stderr)
 
 

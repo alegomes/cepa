@@ -63,7 +63,7 @@ import _clihelp  # noqa: E402
 try:
     import yaml
 except ImportError:
-    print(f"✗ cepa-dor não achou a cópia do PyYAML em {_PLUGIN / '_vendor' / 'yaml'}",
+    print(f"✗ cepa dor não achou a cópia do PyYAML em {_PLUGIN / '_vendor' / 'yaml'}",
           file=sys.stderr)
     sys.exit(2)
 
@@ -186,7 +186,7 @@ def main() -> int:
     version = plan.get("schema_version") if isinstance(plan, dict) else None
     if version not in KNOWN_SCHEMA_VERSIONS:
         print(f"✗ schema_version ausente ou desconhecida ({version}) — "
-              f"cepa-dor conhece as versões {sorted(KNOWN_SCHEMA_VERSIONS)}")
+              f"cepa dor conhece as versões {sorted(KNOWN_SCHEMA_VERSIONS)}")
         return 2
 
     # v1 had no `mode`: every plan from that era is wave-based. v2 requires the
@@ -211,7 +211,7 @@ def main() -> int:
     # pending wave", which does not say what to do.
     if mode == "single-track":
         print("✗ este é um plano single-track (um item por vez, sem fork) — "
-              "cepa-dor só avalia slices de onda.\n"
+              "cepa dor só avalia slices de onda.\n"
               "  O gate de prontidão do single-track é por item, no momento em "
               "que o item entra na fila: /board-flow:triage onde há tracker; "
               "sem tracker, a revisão do dono ao aprovar a ordem.\n"
@@ -402,7 +402,7 @@ def main() -> int:
             "slices": {n: {"verdict": verdicts[n], **per_slice[n]} for n in names},
         }, ensure_ascii=False, indent=2))
     else:
-        print(f"# cepa-dor — onda {wave.get('id')} @ {args.fork_point}\n")
+        print(f"# cepa dor — onda {wave.get('id')} @ {args.fork_point}\n")
         for p in problems_global:
             print(f" ✗ [programa] {p}")
         for w in warnings_global:

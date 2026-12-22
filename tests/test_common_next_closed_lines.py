@@ -66,7 +66,7 @@ def test_closed_lines_are_reported_as_closing_outside_pending():
           "hoje o texto manda listar CADA linha sob \"Pendente com você\"")
     check("a antiga ordem de listar cada linha sob \"Pendente com você\" sumiu",
           "List each line verbatim under \"Pendente com você\", with the "
-          "`cepa-until land" not in flat)
+          "`cepa run land" not in flat)
 
 
 def test_report_places_the_block_before_pending():

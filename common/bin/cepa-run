@@ -304,7 +304,7 @@ sys.path.insert(0, str(HERE.parent / "_vendor"))
 try:
     import yaml
 except ImportError:
-    print(f"cepa-run could not find the PyYAML copy at {HERE.parent / '_vendor' / 'yaml'}",
+    print(f"cepa run could not find the PyYAML copy at {HERE.parent / '_vendor' / 'yaml'}",
           file=sys.stderr)
     sys.exit(2)
 
@@ -850,14 +850,14 @@ def query_queue(name, repo, max_items=1):
             + (["--block", RUN_BLOCK] if RUN_BLOCK is not None else []),
             capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
-        return None, "`cepa-queue batch` did not answer within 60s"
+        return None, "`cepa queue batch` did not answer within 60s"
     if p.returncode != 0:
         return None, (p.stderr or p.stdout or "").strip() or \
-            f"`cepa-queue batch` exited {p.returncode}"
+            f"`cepa queue batch` exited {p.returncode}"
     try:
         return json.loads(p.stdout), None
     except json.JSONDecodeError as e:
-        return None, f"`cepa-queue batch` did not return JSON ({e})"
+        return None, f"`cepa queue batch` did not return JSON ({e})"
 
 
 def query_ready(repo, unreadable=None):
@@ -870,7 +870,7 @@ def query_ready(repo, unreadable=None):
             [sys.executable, str(CEPA_PLAN), "ready", "--repo", str(repo),
              "--json"], capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
-        return None, "`cepa-queue ready` did not answer within 60s"
+        return None, "`cepa queue ready` did not answer within 60s"
     if unreadable is not None:
         for line in (p.stderr or "").splitlines():
             m = re.match(r"aviso: fila (\S+) ilegível", line)
@@ -878,11 +878,11 @@ def query_ready(repo, unreadable=None):
                 unreadable.append((m.group(1), line))
     if p.returncode != 0:
         return None, (p.stderr or p.stdout or "").strip() or \
-            f"`cepa-queue ready` exited {p.returncode}"
+            f"`cepa queue ready` exited {p.returncode}"
     try:
         return json.loads(p.stdout), None
     except json.JSONDecodeError as e:
-        return None, f"`cepa-queue ready` did not return JSON ({e})"
+        return None, f"`cepa queue ready` did not return JSON ({e})"
 
 
 # The name a `--all` run carries where a single-queue run carries its queue name
@@ -953,7 +953,7 @@ def query_next_ready(repo, warned=None, left=None):
         if alive:
             if name not in warned:
                 warned.add(name)
-                print(f"cepa-run: skipping queue `{name}`: it has its own run "
+                print(f"cepa run: skipping queue `{name}`: it has its own run "
                       f"in progress ({name}/{alive['run']}, pid {alive['pid']}). "
                       "The items of that queue stay out of this run.",
                       file=sys.stderr)
@@ -976,13 +976,13 @@ def all_queues_launch(a, repo, now, deadline):
     `_main`, which asks `query_next_ready` for each item."""
     data, error = query_ready(repo)
     if error:
-        print(f"cepa-run: could not read the queues — {error}", file=sys.stderr)
+        print(f"cepa run: could not read the queues — {error}", file=sys.stderr)
         return 2
     queues = data.get("filas") or []
     with_ready = [q for q in queues if q.get("prontos")]
     total = sum(len(q["prontos"]) for q in with_ready)
     lbl = lambda r: SCREEN.c("cinza", r)  # noqa: E731
-    print(SCREEN.c("negrito", "cepa-run") + " · " + SCREEN.c("ciano", "--all")
+    print(SCREEN.c("negrito", "cepa run") + " · " + SCREEN.c("ciano", "--all")
           + f" · {repo.name} · "
           + (SCREEN.c("negrito", "no deadline") if deadline is None else
              "until " + SCREEN.c("negrito", deadline.strftime('%d/%m %H:%M'))
@@ -1429,7 +1429,7 @@ def on_battery():
     return None
 
 
-BATTERY_WARNING = ("cepa-run: WARNING: the Mac is on battery. The run keeps it awake "
+BATTERY_WARNING = ("cepa run: WARNING: the Mac is on battery. The run keeps it awake "
                    "while it works, but plug it in: on battery macOS may still sleep "
                    "or slow down, and the build takes longer.")
 
@@ -1842,7 +1842,7 @@ def block_item(name, repo, ident, attempts, side_branch=None):
     and `finish` already clears `claimed_by` — the orphan reservation doesn't hang around.
     """
     evidence = (
-        f"{attempts} consecutive `cepa-run` attempts in the same window without "
+        f"{attempts} consecutive `cepa run` attempts in the same window without "
         "moving the item. This is NOT a verdict on the work nor an outside "
         "condition: it is the supervisor taking the item out of the way so the queue "
         "keeps moving. The `claude` output of each attempt is in the run's `.log`; "
@@ -2980,10 +2980,10 @@ def finish_item(name, repo, ident, status, evidence, impede=None, owner=None):
             + flags,
             capture_output=True, text=True, timeout=60)
     except (subprocess.TimeoutExpired, OSError) as e:
-        return f"`cepa-queue finish` did not answer: {e}"
+        return f"`cepa queue finish` did not answer: {e}"
     if p.returncode != 0:
         return (p.stderr or p.stdout or "").strip() or \
-            f"`cepa-queue finish` exited {p.returncode}"
+            f"`cepa queue finish` exited {p.returncode}"
     return None
 
 
@@ -3646,7 +3646,7 @@ def _cmd_land(argv, wrote):
     ap = land_parser()
     a = ap.parse_args(argv)
     if "/" not in a.target:
-        print("cepa-run land: the target is <queue>/<run> (e.g. "
+        print("cepa run land: the target is <queue>/<run> (e.g. "
               "cepa/2026-09-28-2137)", file=sys.stderr)
         return 2
     queue, run_id = a.target.split("/", 1)
@@ -3655,7 +3655,7 @@ def _cmd_land(argv, wrote):
     try:
         item_states = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        print(f"cepa-run land: could not read the run state at {path} "
+        print(f"cepa run land: could not read the run state at {path} "
               f"({e})", file=sys.stderr)
         return 2
 
@@ -3668,7 +3668,7 @@ def _cmd_land(argv, wrote):
         os.replace(tmp, path)
 
     def refuse(text):
-        print(f"cepa-run land: {text}", file=sys.stderr)
+        print(f"cepa run land: {text}", file=sys.stderr)
         return 3
 
     if item_states.get("estado") == "aterrissado":
@@ -3762,7 +3762,7 @@ def _cmd_land(argv, wrote):
     if already_merged:
         print("  merge       : already done; resuming from the build")
     if not a.yes:
-        print(f"\nnothing was done. To execute: cepa-run land "
+        print(f"\nnothing was done. To execute: cepa run land "
               f"{a.target} --yes")
         return 0
 
@@ -3906,7 +3906,7 @@ def _cmd_land(argv, wrote):
                   f"The output is in {log}")
             print(f"the merge stays in `{destination}` "
                   f"({landing_info['merge'][:10]}) for the fix: commit the fix "
-                  f"on top of it and run `cepa-run land {a.target} --yes` "
+                  f"on top of it and run `cepa run land {a.target} --yes` "
                   "again, it resumes from the build")
             if return_value:
                 print(f"to give up the landing instead: git reset --keep "
@@ -3929,7 +3929,7 @@ def _cmd_land(argv, wrote):
             record(aterrissagem=landing_info)
             print(land_step(3, "push", f"FAILED ({took})"))
             print(f"push failed ({output}); the merge and the green build stay. "
-                  f"Run `cepa-run land {a.target} --yes` again")
+                  f"Run `cepa run land {a.target} --yes` again")
             land_stopped_report(queue, ", push failed")
             return 6
         landing_info["push"] = True
@@ -4859,7 +4859,7 @@ def land_action(repo, tree, queue, run_id, n, branch=None):
         "frase": (f"takes the {n} commit(s) of the run branch to the clone's "
                   f"`{current_branch(repo)}`; only you trigger it, because "
                   "it touches the main branch"),
-        "comando": (f"cepa-run land {queue}/{run_id} (without --yes it only "
+        "comando": (f"cepa run land {queue}/{run_id} (without --yes it only "
                     "shows the plan; with --yes it merges, runs the full build and "
                     "pushes)"),
         "sha": (branch_tip(repo, branch) if branch else None) or head_of(tree),
@@ -4934,7 +4934,7 @@ def not_clean_reason(repo, queue, item_states, ledger):
     fim-do-until-sem-espera, "Decided without asking")."""
     st = item_states or {}
     if is_all_run(repo, queue):
-        return "a --all run is merged by hand (`cepa-run land`)"
+        return "a --all run is merged by hand (`cepa run land`)"
     if st.get("estado") != "esperando-dono":
         return f"the run is `{st.get('estado')}`, with nothing to merge"
     action = pending_action(st)
@@ -5541,7 +5541,7 @@ class Panel:
         # Items the answers kept `blocked` because another decision of the owner's
         # is open: asked at the next decide, not by the run below.
         more = sum(1 for r in rows if r and r.get("next"))
-        back = str(back or "").replace("cepa-run ", "cepa run ")
+        back = str(back or "")
         come_back = bool(back and (for_later or kept or more))
         stay = self._stay_open(for_later, kept, runnable, more) if runnable else ""
         if not self.enabled:
@@ -6478,7 +6478,7 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
         # global feedback ledger `/common:feedback` triages, target `cepa-run`;
         # the item gets no answer (spec Q3, "Decided without asking").
         def unclear(ident, text, doubt=""):
-            msg = (f"pergunta mal escrita no painel do cepa-run (fila {queue}, "
+            msg = (f"pergunta mal escrita no painel do cepa run (fila {queue}, "
                    f"item {ident}): {text}")
             if doubt:
                 # CS-2 (duvida-sobre-a-pergunta-do-decide): the triage needs to know
@@ -6535,7 +6535,7 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                 _decide_landing = False
                 if wrote:
                     _decide_landed = True
-    back = f"cepa-run decide {queue}" + (f"/{run_id}" if run_id else "")
+    back = f"cepa run decide {queue}" + (f"/{run_id}" if run_id else "")
     screen = Panel(SCREEN, output)
     applied, for_later = [], []
     owner_items = [ad for ad in deferred if reason_alias(ad.get("reason")) in OWNER_REASON]
@@ -6577,7 +6577,7 @@ def decide(repo, queue, run_id, item_states, deferred, analysis, question=None,
                 action_label(action) + ("" if rc == 0 else
                                 f" (stopped with code {rc}; the output is above)"))
         if not is_yes(r):
-            for_later.append(f"{action_label(action)}: cepa-run land "
+            for_later.append(f"{action_label(action)}: cepa run land "
                                f"{queue}/{run_id} --yes")
         screen.end()
 
@@ -6999,7 +6999,7 @@ def pending_as_text(queue, run_id, item_states, deferred, analysis, output=print
     for ad in owner_items:
         why, q = owner_question_of(ad, by_item)
         output(f"   - {ad.get('id')} ({why}): {q}")
-    output(f"   To answer them one by one, in a terminal: cepa-run decide "
+    output(f"   To answer them one by one, in a terminal: cepa run decide "
           f"{queue}" + (f"/{run_id}" if run_id else ""))
 
 
@@ -7117,7 +7117,7 @@ def say_answered_no(no, all_run):
         where = f"queue `{name}`: " if all_run else ""
         print(f"\n── {where}{len(dates)} route(s) you already answered \"no\" "
               f"(last on {latest[8:10]}/{latest[5:7]}): not asked again here; to "
-              f"revisit them: cepa-run decide {name}")
+              f"revisit them: cepa run decide {name}")
 
 
 def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=None,
@@ -7146,7 +7146,7 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
         deferred = [ad for ad in deferred if str(ad.get("id")) not in asked]
         if repeated and report is None:
             print(f"\n   already asked in this run: {', '.join(repeated)}. To answer "
-                  f"again: cepa-run decide {queue}" + (f"/{run_id}" if run_id else ""))
+                  f"again: cepa run decide {queue}" + (f"/{run_id}" if run_id else ""))
     analysis = {}
     if review:
         try:
@@ -7182,10 +7182,10 @@ def close_with_owner(repo, queue, run_id, item_states, review=None, interactive=
                ask_land=ask_land)
     except NoAnswer:
         print(f"\n   nobody answered in {wait / 60:g} min; the run ends here. "
-              f"To answer later: cepa-run decide {queue}"
+              f"To answer later: cepa run decide {queue}"
               + (f"/{run_id}" if run_id else ""))
     except (EOFError, KeyboardInterrupt):
-        print("\n   questions interrupted; come back with: cepa-run decide "
+        print("\n   questions interrupted; come back with: cepa run decide "
               f"{queue}" + (f"/{run_id}" if run_id else ""))
     if report is not None:
         # What the questions left open, read from the queue again.
@@ -7804,7 +7804,7 @@ def pre_read_as_text(queue, rows, prefs, output=print):
         output(f"   - {ident} (runs with the agent's default: {pref['padrao']}): "
                f"{pref.get('pergunta') or pref['texto']}")
     if deferred:
-        output(f"   To answer the deferred ones, in a terminal: cepa-run decide {queue}")
+        output(f"   To answer the deferred ones, in a terminal: cepa run decide {queue}")
 
 
 def ask_auto_land(wait=None, question=None):
@@ -8210,11 +8210,11 @@ def open_precondition_route(queue, repo, row):
             p = subprocess.run(attempt, capture_output=True, text=True, timeout=60,
                                env=env)
         except (subprocess.TimeoutExpired, OSError) as e:
-            return f"`cepa-queue finish` did not answer: {e}"
+            return f"`cepa queue finish` did not answer: {e}"
         if p.returncode == 0:
             return None
         error = (p.stderr or p.stdout or "").strip() or \
-            f"`cepa-queue finish` exited {p.returncode}"
+            f"`cepa queue finish` exited {p.returncode}"
     return error
 
 
@@ -8253,17 +8253,17 @@ def reword_route(queue, repo, ident, route, replace=False):
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
     except (subprocess.TimeoutExpired, OSError, ValueError) as e:  # UnicodeError is a ValueError
-        return f"`cepa-queue reword-route` did not answer: {e}"
+        return f"`cepa queue reword-route` did not answer: {e}"
     if p.returncode == 0:
         return None
     if "--if-no-item" not in cmd and "--if-no-item" in (p.stderr or ""):
         print(f"   warning: the route reader declared no item for the \"no\" of "
               f"{ident}, so the rewritten question was NOT recorded (the old route "
-              f"stays). To record it: `cepa-queue reword-route {queue} {ident} "
+              f"stays). To record it: `cepa queue reword-route {queue} {ident} "
               f"--route-kind {route['route_kind']} --question \"...\" --if-yes \"...\" "
               f"--if-no \"...\" --if-no-item \"<title>|nenhum\"{' --replace' if replace else ''}`")
     return (p.stderr or p.stdout or "").strip() or \
-        f"`cepa-queue reword-route` exited {p.returncode}"
+        f"`cepa queue reword-route` exited {p.returncode}"
 
 
 def ask_at_launch(repo, queue, data, only=None, tally=None, reading=False, skip=()):
@@ -8304,7 +8304,7 @@ def ask_at_launch(repo, queue, data, only=None, tally=None, reading=False, skip=
         latest = f"{latest[8:10]}/{latest[5:7]}"
         print(f"\n── {len(answered_no)} route(s) you already answered \"no\" "
               f"(last on {latest}): not asked again here; to revisit them: "
-              f"cepa-run decide {queue}")
+              f"cepa run decide {queue}")
     deferred = to_ask
     if not deferred:
         return data
@@ -8330,12 +8330,12 @@ def ask_at_launch(repo, queue, data, only=None, tally=None, reading=False, skip=
         if tally is not None:
             tally["cut"] = True  # the line below is the closing; no second one
         print(f"\n   nobody answered in {ANSWER_WAIT_SEC / 60:g} min; the run goes on "
-              f"without. To answer later: cepa-run decide {queue}")
+              f"without. To answer later: cepa run decide {queue}")
     except (EOFError, KeyboardInterrupt):
         if tally is not None:
             tally["cut"] = True
         print("\n   questions interrupted; the run goes on without. "
-              f"To answer later: cepa-run decide {queue}")
+              f"To answer later: cepa run decide {queue}")
     fresh, error = query_queue(queue, repo)
     return data if error or not fresh else fresh
 
@@ -8377,7 +8377,7 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
     sections, named = [], bool(hidden)
     if say_empty:
         for name, line in hidden:
-            print(f"cepa-run decide: queue `{name}` could not be read, left "
+            print(f"cepa run decide: queue `{name}` could not be read, left "
                   f"out ({line})", file=sys.stderr)
     for q in ready.get("filas") or []:
         name = Path(str(q.get("path") or "")).parent.name or str(q.get("queue"))
@@ -8390,7 +8390,7 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
                 print(f"\n── queue `{name}`: left out of this panel, it has its own "
                       f"run in progress ({name}/{alive['run']}, pid {alive['pid']}), "
                       "which asks its questions; to answer them after it ends: "
-                      f"cepa-run decide {name}")
+                      f"cepa run decide {name}")
             continue
         whole, unreadable = query_queue(name, repo, max_items=10 ** 6)
         named = named or bool(unreadable)
@@ -8408,7 +8408,7 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
             latest = max(answered_no)
             print(f"\n── queue `{name}`: {len(answered_no)} route(s) you already "
                   f"answered \"no\" (last on {latest[8:10]}/{latest[5:7]}): not asked "
-                  f"again here; to revisit them: cepa-run decide {name}")
+                  f"again here; to revisit them: cepa run decide {name}")
         if to_ask:
             sections.append((name, to_ask))
     total = sum(len(items) for _, items in sections)
@@ -8439,7 +8439,7 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
             for ad in items:
                 why, q = owner_question_of(ad, {})
                 print(f"   - {ad.get('id')} ({why}): {q}")
-        print("   To answer them one by one, in a terminal: cepa-run decide --all")
+        print("   To answer them one by one, in a terminal: cepa run decide --all")
         return
     screen = Panel(SCREEN, print)
     screen.open_panel(questions, total)
@@ -8527,7 +8527,7 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
             unanswered.append(name)
         if tally.get("quit"):
             cut = stop_goes_on()
-    back = " · ".join(f"cepa-run decide {n}" for n in dict.fromkeys(unanswered))
+    back = " · ".join(f"cepa run decide {n}" for n in dict.fromkeys(unanswered))
     if cut:
         print(f"\n   {cut} To answer later: {back}")
         return
@@ -8539,8 +8539,8 @@ def ask_at_launch_all(repo, wait=ANSWER_WAIT_SEC, leftovers=False,
                if row and (row.get("kept") or row.get("next"))
                and "/" in str(x).split(":", 1)[0]]
     holding = list(dict.fromkeys(list(unanswered) + kept_in))
-    one = ("" if not holding else f"cepa-run decide {holding[0]}" if len(holding) == 1
-           else "cepa-run decide --all")
+    one = ("" if not holding else f"cepa run decide {holding[0]}" if len(holding) == 1
+           else "cepa run decide --all")
     screen.close_panel([], applied, for_later, one,
                        runnable_after(repo, applied, ALL_QUEUE), facts)
 
@@ -8610,7 +8610,7 @@ def cmd_decide(argv):
                     help="repository root (default: the current directory)")
     a = ap.parse_args(argv)
     if a.all and a.target:
-        print(f"cepa-run decide: a queue ({a.target!r}) and --all do not go "
+        print(f"cepa run decide: a queue ({a.target!r}) and --all do not go "
               "together; --all already asks every queue", file=sys.stderr)
         return 2
     # CS-8 (decisoes-de-todas-as-filas, Q6): no target means every queue, and
@@ -8627,13 +8627,13 @@ def cmd_decide(argv):
     if "/" not in a.target:
         if not (re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", a.target)
                 and ".." not in a.target):
-            print(f"cepa-run decide: invalid queue {a.target!r}",
+            print(f"cepa run decide: invalid queue {a.target!r}",
                   file=sys.stderr)
             return 2
         repo = Path(a.repo).resolve()
         _, error = query_queue(a.target, repo)
         if error:
-            print(f"cepa-run decide: could not read the queue {a.target!r} ({error})",
+            print(f"cepa run decide: could not read the queue {a.target!r} ({error})",
                   file=sys.stderr)
             return 2
         return _decide_reporting(a.target, lambda: commit_after_decide(
@@ -8644,7 +8644,7 @@ def cmd_decide(argv):
     # state from outside the run folder and ask about it.
     if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", x) and ".." not in x
                for x in (queue, run_id)):
-        print(f"cepa-run decide: invalid target {a.target!r}; it is <queue>/<run>, "
+        print(f"cepa run decide: invalid target {a.target!r}; it is <queue>/<run>, "
               "with no slashes nor `..` inside each part", file=sys.stderr)
         return 2
     repo = Path(a.repo).resolve()
@@ -8653,7 +8653,7 @@ def cmd_decide(argv):
         item_states = json.loads((folder / f"{run_id}.estado.json").read_text(
             encoding="utf-8"))
     except (OSError, ValueError) as e:
-        print(f"cepa-run decide: could not read the run state in {folder} ({e})",
+        print(f"cepa run decide: could not read the run state in {folder} ({e})",
               file=sys.stderr)
         return 2
     review = folder / f"{run_id}.review.md"
@@ -8849,11 +8849,11 @@ def _cmd_close_dead(argv, wrote, reported=None):
     a = ap.parse_args(argv)
 
     def refuse(text):
-        print(f"cepa-run close-dead: {text}", file=sys.stderr)
+        print(f"cepa run close-dead: {text}", file=sys.stderr)
         return 3
 
     if "/" not in a.target:
-        print("cepa-run close-dead: the target is <queue>/<run> (e.g. "
+        print("cepa run close-dead: the target is <queue>/<run> (e.g. "
               "wego/2026-09-28-2003)", file=sys.stderr)
         return 2
     queue, run_id = a.target.split("/", 1)
@@ -8862,7 +8862,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
     try:
         item_states = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        print(f"cepa-run close-dead: could not read the run state at {path} "
+        print(f"cepa run close-dead: could not read the run state at {path} "
               f"({e})", file=sys.stderr)
         return 2
     m = next((x for x in dead_runs(repo)
@@ -8911,7 +8911,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
               "with the merge action")
         print("  red        : changes nothing; the doctor keeps pointing at the run")
     if not a.yes:
-        print(f"\nnothing was done. To execute: cepa-run close-dead "
+        print(f"\nnothing was done. To execute: cepa run close-dead "
               f"{a.target} --yes")
         return 0
 
@@ -9171,7 +9171,7 @@ def waiting_runs(repo, closed=None):
                         "destino": destination,
                         "fica_com_voce": len(item_states.get("fica_com_voce") or []),
                         "build_vermelho": red and code == 0,
-                        "comando": f"cepa-run land {queue}/{run}"})
+                        "comando": f"cepa run land {queue}/{run}"})
         if dirty_tree:
             # Only when it holds the run (the shape of the other lines stays).
             found[-1]["arvore_suja"] = dirty_tree
@@ -9297,7 +9297,7 @@ def dead_runs(repo, now=None):
                         "como": how, "item": in_flight, "status": status,
                         "arvore": tree, "verify": verify,
                         "comando": command,
-                        "fechar": f"cepa-run close-dead {queue}/"
+                        "fechar": f"cepa run close-dead {queue}/"
                                   f"{item_states.get('run')}",
                         "estado_json": str(path), "registro": str(record_path),
                         "base": start.get("base"), "sem_commits": no_commits})
@@ -9861,7 +9861,7 @@ def _main(argv=None):
                     help="when the run ends clean (the clone's branch did not move "
                          "since the run started, the last full build of the run "
                          "branch is green, and nothing is stuck or waiting on you), "
-                         "the run itself does what `cepa-run land --yes` does: "
+                         "the run itself does what `cepa run land --yes` does: "
                          "merge, full build and push. Otherwise it only says why "
                          "not, and the landing stays for you")
     ap.add_argument("--no-auto-land", action="store_true", dest="no_auto_land",
@@ -9889,22 +9889,22 @@ def _main(argv=None):
         return 2
     a = ap.parse_args(argv)
     if a.all_queues and a.queue:
-        print(f"cepa-run: --all takes the place of the queue name; pass "
+        print(f"cepa run: --all takes the place of the queue name; pass "
               f"either {a.queue!r} or --all, not both", file=sys.stderr)
         return 2
     if a.auto_land and a.no_auto_land:
-        print("cepa-run: --auto-land and --no-auto-land contradict each other; "
+        print("cepa run: --auto-land and --no-auto-land contradict each other; "
               "pass one or the other, not both", file=sys.stderr)
         return 2
     if not a.all_queues and not a.queue:
-        print("cepa-run: missing the queue name (or --all, for every queue). "
+        print("cepa run: missing the queue name (or --all, for every queue). "
               "`cepa queue ready` lists the queues with ready items",
               file=sys.stderr)
         return 2
     if a.block is not None:
         if a.all_queues:
             # CS-5: refused before the queue is read, so nothing is reserved.
-            print("cepa-run: --block belongs to one queue; --all crosses "
+            print("cepa run: --block belongs to one queue; --all crosses "
                   "several. Pass the queue name instead of --all",
                   file=sys.stderr)
             return 2
@@ -9923,12 +9923,12 @@ def _main(argv=None):
         }
         for dest, (flag, reason) in why.items():
             if getattr(a, dest) is not None:
-                print(f"cepa-run: {flag} does not go with --to-the-end: {reason}",
+                print(f"cepa run: {flag} does not go with --to-the-end: {reason}",
                       file=sys.stderr)
                 return 2
     elif a.item_ceiling is not None:
         win = "--for" if a.duration else "--until"
-        print(f"cepa-run: --item-ceiling does not go with {win}: in a run with a "
+        print(f"cepa run: --item-ceiling does not go with {win}: in a run with a "
               f"deadline the slack is already the attempt's ceiling "
               f"(--item-ceiling is only for --to-the-end)", file=sys.stderr)
         return 2
@@ -9951,21 +9951,21 @@ def _main(argv=None):
         slack = parse_duration(a.slack, "--slack")
         item_ceiling = parse_duration(a.item_ceiling, "--item-ceiling")
     except ValueError as e:
-        print(f"cepa-run: {e}", file=sys.stderr)
+        print(f"cepa run: {e}", file=sys.stderr)
         return 2
 
     if a.max_failures < 1:
-        print("cepa-run: --max-failures must be >= 1", file=sys.stderr)
+        print("cepa run: --max-failures must be >= 1", file=sys.stderr)
         return 2
     if a.max_blocked < 1:
-        print("cepa-run: --max-blocked must be >= 1", file=sys.stderr)
+        print("cepa run: --max-blocked must be >= 1", file=sys.stderr)
         return 2
     if a.attempts_per_item < 1:
-        print("cepa-run: --attempts-per-item must be >= 1 — with 0 the run "
+        print("cepa run: --attempts-per-item must be >= 1 — with 0 the run "
               "would mark every item `blocked` before trying it", file=sys.stderr)
         return 2
     if not shutil.which("claude"):
-        print("cepa-run: `claude` is not on the PATH — without it there is "
+        print("cepa run: `claude` is not on the PATH — without it there is "
               "nothing to supervise", file=sys.stderr)
         return 2
 
@@ -9983,7 +9983,7 @@ def _main(argv=None):
         skipped_warned = set()
         cur, data, error = query_next_ready(repo, skipped_warned, left_queues)
         if error:
-            print(f"cepa-run: could not read the queues — {error}",
+            print(f"cepa run: could not read the queues — {error}",
                   file=sys.stderr)
             return 2
     else:
@@ -9992,10 +9992,10 @@ def _main(argv=None):
         if error and RUN_BLOCK is not None and error.startswith("--block"):
             # CS-5: a block the queue does not declare; the line already lists
             # the declared ones, and the queue itself is fine.
-            print(f"cepa-run: {error}", file=sys.stderr)
+            print(f"cepa run: {error}", file=sys.stderr)
             return 2
         if error:
-            print(f"cepa-run: queue {a.queue!r} is not executable — {error}",
+            print(f"cepa run: queue {a.queue!r} is not executable — {error}",
                   file=sys.stderr)
             return 2
 
@@ -10013,7 +10013,7 @@ def _main(argv=None):
     alive = None if a.all_queues else live_run_of_queue(repo, a.queue)
     if alive:
         end = _deadline_phrase(alive["prazo"])
-        print(f"cepa-run: a run of this queue is already in progress "
+        print(f"cepa run: a run of this queue is already in progress "
               f"(run {alive['run']}, pid {alive['pid']}, {end}). "
               "Wait for it to finish, or kill it (kill the pid) before "
               "starting another.", file=sys.stderr)
@@ -10025,7 +10025,7 @@ def _main(argv=None):
     alive_all = live_all_run(repo)
     if alive_all:
         end = _deadline_phrase(alive_all["prazo"])
-        print(f"cepa-run: a `--all` run is in progress "
+        print(f"cepa run: a `--all` run is in progress "
               f"({ALL_QUEUE}/{alive_all['run']}, pid {alive_all['pid']}, "
               f"{end}); it may reach any queue, so no other run starts "
               "while it is up. Wait for it to finish, or kill it (kill the pid) "
@@ -10038,15 +10038,15 @@ def _main(argv=None):
     # `--dry-run` it only reports.
     status, missing, note = _clonecheck.check_objects(str(repo), repair=not a.dry)
     if status == "repaired":
-        print(SCREEN.c("cinza", f"cepa-run: {len(missing)} missing git object(s) copied "
+        print(SCREEN.c("cinza", f"cepa run: {len(missing)} missing git object(s) copied "
                                 f"back from origin ({', '.join(m[:12] for m in missing[:4])})"))
     elif status == "error":
-        print(f"cepa-run: could not check the clone's git objects ({note}). "
+        print(f"cepa run: could not check the clone's git objects ({note}). "
               "Not launching: a clone that cannot be checked may be missing objects.",
               file=sys.stderr)
         return 2
     elif status == "missing":
-        print(f"cepa-run: the clone is missing {len(missing)} git object(s): "
+        print(f"cepa run: the clone is missing {len(missing)} git object(s): "
               f"{', '.join(missing[:8])}. " + (f"({note}) " if note else "") +
               "Not launching: the run would fail midway. Restore them from a clone "
               "that has them (`cepa doctor --fix` tries origin).", file=sys.stderr)
@@ -10063,7 +10063,7 @@ def _main(argv=None):
         all_paths = [p for paths in loose.values() for p in paths]
         names = ", ".join(loose)
         if a.dry:
-            print(f"cepa-run: would collect {len(all_paths)} loose record(s) of "
+            print(f"cepa run: would collect {len(all_paths)} loose record(s) of "
                   f"dead runs ({names}) in one commit before the run")
             collected = {"filas": list(loose), "caminhos": all_paths}
         else:
@@ -10074,22 +10074,22 @@ def _main(argv=None):
             if not sha and not error:
                 note_left_out(lambda m: print(m, file=sys.stderr))
             if sha:
-                print(SCREEN.c("cinza", f"cepa-run: collected {len(all_paths)} loose "
+                print(SCREEN.c("cinza", f"cepa run: collected {len(all_paths)} loose "
                                         f"record(s) of dead runs ({names}) in "
                                         f"commit {sha[:7]} (not pushed)"))
                 collected = {"commit": sha, "filas": list(loose),
                              "caminhos": all_paths}
             elif error:
                 if isinstance(error, NotAttempted):
-                    print(f"cepa-run: did not commit the loose records of dead "
+                    print(f"cepa run: did not commit the loose records of dead "
                           f"runs ({names}): {error}; the index was not touched. "
                           f"{NotAttempted.FIRST}, then run the command below",
                           file=sys.stderr)
                 else:
-                    print(f"cepa-run: git refused the commit that collects the "
+                    print(f"cepa run: git refused the commit that collects the "
                           f"loose records of dead runs ({names}): "
                           f"{refusal_reason(error)}", file=sys.stderr)
-                print("cepa-run: to commit by hand: " + owner_commit_command(
+                print("cepa run: to commit by hand: " + owner_commit_command(
                     repo, [root / p for p in all_paths],
                     f"until: collect records of dead runs ({names})"),
                     file=sys.stderr)
@@ -10104,7 +10104,7 @@ def _main(argv=None):
         # No `--dirty-ok` in the message on purpose: with it the next item runs
         # without the folder, and a broad commit turns the ghost deletion into a real
         # deletion.
-        print(f"cepa-run: {len(ghosts)} committed file(s) vanished "
+        print(f"cepa run: {len(ghosts)} committed file(s) vanished "
               "from disk outside the run: no item of the last run touched them. "
               "Likely a sync tool (Insync, Google Drive) deleting a folder "
               "of the clone. Restore and run again:", file=sys.stderr)
@@ -10123,7 +10123,7 @@ def _main(argv=None):
                 print(f"    {l}", file=sys.stderr)
         return 2
     if dirt and not a.dirty_ok:
-        print(f"cepa-run: the tree has {len(dirt)} modified file(s). "
+        print(f"cepa run: the tree has {len(dirt)} modified file(s). "
               "Commit or clean first — afterwards there is no telling what the run "
               "did from what was already here. (--dirty-ok skips this guard.)",
               file=sys.stderr)
@@ -10136,12 +10136,12 @@ def _main(argv=None):
         sib_cmd, sib_origin, refusal = sibling_verify(
             repo, qp.queue_dir(repo, a.queue), data.get("path"))
         if refusal:
-            print(f"cepa-run: {refusal}", file=sys.stderr)
+            print(f"cepa run: {refusal}", file=sys.stderr)
             return 2
         if sib_cmd:
             verify, verify_origin = sib_cmd, sib_origin
     if verify == "":
-        print("cepa-run: unknown full build for this repo (no `mvnw` "
+        print("cepa run: unknown full build for this repo (no `mvnw` "
               "or `gradlew` at the root, no `tests/run-all.sh`, no `package.json` with "
               "a `build` or `test` script). Pass `--verify '<command>'`, or "
               "`--no-verify` if the repo has no build — without it a card may "
@@ -10166,7 +10166,7 @@ def _main(argv=None):
     t = data.get("totals") or {}
     SCREEN.full_title = a.full_title
     lbl = lambda r: SCREEN.c("cinza", r)  # noqa: E731
-    print(SCREEN.c("negrito", "cepa-run") + " · queue "
+    print(SCREEN.c("negrito", "cepa run") + " · queue "
           + SCREEN.c("ciano", "--all" if a.all_queues else str(qp.queue_name_of(data)))
           + f" · {repo.name} · "
           + (SCREEN.c("negrito", "no deadline") if deadline is None else
@@ -10339,7 +10339,7 @@ def _main(argv=None):
                 rewritten.append(str(r["id"]))
         print(f"\n   route reader: {len(rewritten)} of {len(route_rows)} route(s) "
               "rewritten as a closed question and recorded"
-              + ("" if on_terminal else "; they are asked with `cepa-run decide "
+              + ("" if on_terminal else "; they are asked with `cepa run decide "
                  f"{a.queue}`"))
         rewrite_event = {"evento": "rotas_reescritas", "reescritas": rewritten,
                          "falhas": failed}
@@ -10403,7 +10403,7 @@ def _main(argv=None):
         if tally.get("shown", 0) and not tally.get("cut"):
             Panel(SCREEN, print).close_panel(
                 [], tally.get("applied", []), tally.get("for_later", []),
-                f"cepa-run decide {a.queue}",
+                f"cepa run decide {a.queue}",
                 facts=closing_facts(repo, tally.get("applied", []),
                                     tally.get("for_later", []), a.queue))
     if pre_read_event:
@@ -10420,7 +10420,7 @@ def _main(argv=None):
         waiting = [ad for ad in (data.get("deferred") or [])
                    if reason_alias(ad.get("reason")) in OWNER_REASON]
         if waiting:
-            print(f"{len(waiting)} item(s) wait for you: cepa-run decide {a.queue}")
+            print(f"{len(waiting)} item(s) wait for you: cepa run decide {a.queue}")
         return 0
 
     # CS-3 of docs/spec/fim-do-until-sem-espera.md: without `--auto-land`, on a
@@ -10451,7 +10451,7 @@ def _main(argv=None):
     clone_base = head_of(repo)
     tree, start_branch, error = open_run_branch(repo, run_id, inheritance)
     if error:
-        print(f"cepa-run: could not create the run branch "
+        print(f"cepa run: could not create the run branch "
               f"`{start_branch}`: {error}", file=sys.stderr)
         return 2
     # With inheritance, the base is HEAD AFTER the merge: what the night counts as
@@ -10651,7 +10651,7 @@ def _main(argv=None):
                   "id": (flight or {}).get("id"), "fase": (flight or {}).get("fase"),
                   "pid_filho": child, "filho_encerrado": terminated})
         save_state("interrompido", sinal=name, item_em_voo=flight)
-        print(f"\ncepa-run: interrupted by {name}"
+        print(f"\ncepa run: interrupted by {name}"
               + (f" with {flight['id']} in flight ({flight.get('fase')})"
                  if (flight or {}).get("id") else
                  " while checking the starting point" if flight else
@@ -12368,7 +12368,7 @@ def _main(argv=None):
                                      bool(info.get("push")))
             except Exception as e:  # noqa: BLE001
                 print(f"\n   not merged: the automatic merge failed ({e}). "
-                      f"To merge by hand: cepa-run land {a.queue}/{run_id}")
+                      f"To merge by hand: cepa run land {a.queue}/{run_id}")
         # The run's last step (CS-1), after the end questions (which write answers
         # into the queue through `cepa-queue answer`) and after the `.review.md`:
         # committing earlier would leave the queue dirty again.
@@ -12444,7 +12444,7 @@ if __name__ == "__main__":
             pass
         sys.exit(1)
     except KeyboardInterrupt:
-        print("\ncepa-run: interrupted. The in-flight item may have stayed "
+        print("\ncepa run: interrupted. The in-flight item may have stayed "
               "reserved — the next `batch` returns it as an orphan reservation.",
               file=sys.stderr)
         sys.exit(130)

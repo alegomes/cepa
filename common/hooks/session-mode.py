@@ -261,7 +261,7 @@ def intent_lines(root, payload, has_mode):
             "[intenção] Esta sessão ainda não tem intenção gravada. "
             f"Primeiros prompts: {listing}.",
             "Se este prompt tem conteúdo, proponha em três linhas (propósito, para "
-            "quando, plano numerado), grave com `cepa-intent write --purpose "
+            "quando, plano numerado), grave com `cepa intent write --purpose "
             '"..." --by-when "..." --plan "passo 1" "passo 2"`, e feche com: a '
             "qualquer momento `/common:whereami` mostra onde estamos. Se o prompt é "
             "trivial ou um comando de abertura, não proponha ainda.",
@@ -287,7 +287,7 @@ def intent_lines(root, payload, has_mode):
            else "plano cumprido: hora de /common:wrap-up")
     return [
         f"[intenção] {prop}. Passo {step}/{m}: {name}{age}. Próximo: {nxt}.",
-        f"Ao concluir o passo, rode `cepa-intent --step {step + 1}`.",
+        f"Ao concluir o passo, rode `cepa intent --step {step + 1}`.",
     ]
 
 

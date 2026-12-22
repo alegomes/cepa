@@ -401,7 +401,7 @@ def stop_reason(payload, environ=None):
                       "mais é empurrada para o segundo plano e morre com o "
                       "turno")
     return (
-        "[no-background-build] Você está numa janela do `cepa-until` e NÃO HÁ "
+        "[no-background-build] Você está numa janela do `cepa run` e NÃO HÁ "
         "TURNO SEGUINTE: parar agora mata o processo com trabalho por colher.\n"
         + "".join(f"  - {p}\n" for p in parts) +
         "\n  Faça uma destas, na ordem:\n"
@@ -410,7 +410,7 @@ def stop_reason(payload, environ=None):
         "    2. Se um vigia já cumpriu o papel, encerre-o com `TaskStop` antes "
         "de parar.\n"
         "    3. Se o item não cabe no turno, NOMEIE O DESFECHO antes de parar: "
-        "`cepa-queue finish <fila> <id> --status blocked --evidence \"...\" "
+        "`cepa queue finish <fila> <id> --status blocked --evidence \"...\" "
         "--blocker \"<o motivo em palavras leigas>\"`, e "
         "deixe o clone na branch da largada — foi a branch parada numa "
         "integração que encerrou a janela de 2026-09-03 com 6h54 de sobra.")
@@ -447,7 +447,7 @@ def main():
         print(
             f"[no-background-build] BLOQUEADO: vigia sem fim ({via}).\n"
             f"  Trecho: {snippet}\n\n"
-            "  Você está dentro de uma janela do `cepa-until`: este processo é\n"
+            "  Você está dentro de uma janela do `cepa run`: este processo é\n"
             "  um `claude -p` e NÃO HÁ TURNO SEGUINTE. Um vigia que não termina\n"
             "  sozinho segura o turno até o relógio do item matar tudo — foi\n"
             "  assim que o WEGO-2224 morreu pela metade em 2026-09-03, e a\n"
@@ -476,7 +476,7 @@ def main():
     print(
         f"[no-background-build] BLOQUEADO: build em segundo plano ({via}).\n"
         f"  Trecho: {snippet}\n\n"
-        "  Você está dentro de uma janela do `cepa-until`: este processo é um\n"
+        "  Você está dentro de uma janela do `cepa run`: este processo é um\n"
         "  `claude -p` e NÃO HÁ TURNO SEGUINTE. O turno acaba, o processo morre,\n"
         "  o build vira órfão e o item fica `in_progress` sem desfecho — a\n"
         "  próxima janela o encontra como reserva órfã e recomeça do zero.\n"
@@ -486,7 +486,7 @@ def main():
         "       em primeiro plano não é espera ativa: o `no-busy-wait` não o\n"
         "       bloqueia, ele barra laço com `sleep`.\n"
         "    2. Se o build não cabe no turno, NOMEIE O DESFECHO antes de parar:\n"
-        "       `cepa-queue finish <fila> <id> --status blocked --evidence`\n"
+        "       `cepa queue finish <fila> <id> --status blocked --evidence`\n"
         "       \"build disparado e não colhido: <comando>, log em <caminho>\"\n"
         "       `--blocker \"os testes não terminaram dentro do turno\"`.\n"
         "       Um item com desfecho volta sabendo onde parou.\n"

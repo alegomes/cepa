@@ -294,7 +294,7 @@ def _queue_add(args, r, destination, why):
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError) as e:
         print(f"⚠ {item_id} não entrou na fila '{args.queue}': "
-              f"cepa-queue não rodou ({e})", file=sys.stderr)
+              f"cepa queue não rodou ({e})", file=sys.stderr)
         return
     if p.returncode == 0:
         for line in p.stdout.splitlines():

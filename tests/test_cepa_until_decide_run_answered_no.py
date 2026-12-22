@@ -94,8 +94,8 @@ def test_run_decide_on_a_terminal_skips_the_answered_no_and_asks_the_open_one():
     check("exits 0", rc == 0, out[-1500:])
     check("one line: count, date dd/mm and the command to revisit",
           len(line) == 1 and "1 route(s)" in line[0] and "06/11" in line[0]
-          and "cepa-run decide fila" in line[0]
-          and "cepa-run decide fila/" not in line[0], str(line) + out[-1000:])
+          and "cepa run decide fila" in line[0]
+          and "cepa run decide fila/" not in line[0], str(line) + out[-1000:])
     check("the open route is asked and the answered one is not",
           "1 question(s) for you" in out and "fresh route text" in out
           and "old route text" not in out, out[-1500:])
@@ -113,7 +113,7 @@ def test_run_decide_without_terminal_does_not_list_the_answered_no():
           and "waiting on you: 1" in out, out)
     check("the summary line is there with count, date and command",
           len(line) == 1 and "1 route(s)" in line[0] and "06/11" in line[0]
-          and "cepa-run decide fila" in line[0], out)
+          and "cepa run decide fila" in line[0], out)
 
 
 def test_run_decide_with_only_answered_no_routes_prints_the_line_and_asks_nothing():
@@ -190,10 +190,10 @@ def test_all_run_has_one_line_per_queue_and_does_not_ask_the_answered_no():
         la = lines_with(text, "queue `a`")
         lb = lines_with(text, "queue `b`")
         check(f"{label}: a line for queue a", len(la) == 1 and "1 route(s)" in la[0]
-              and "06/11" in la[0] and "cepa-run decide a" in la[0], text[-1500:])
+              and "06/11" in la[0] and "cepa run decide a" in la[0], text[-1500:])
         check(f"{label}: a line for queue b with its count and latest date",
               len(lb) == 1 and "2 route(s)" in lb[0] and "11/11" in lb[0]
-              and "cepa-run decide b" in lb[0], text[-1500:])
+              and "cepa run decide b" in lb[0], text[-1500:])
 
 
 def test_end_of_run_report_does_not_hand_back_the_answered_no():

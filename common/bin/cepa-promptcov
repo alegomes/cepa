@@ -119,7 +119,7 @@ def main() -> int:
     test_path = Path(args.test)
     for p in (cmd_path, test_path):
         if not p.is_file():
-            print(f"✗ cepa-promptcov: arquivo não encontrado: {p}", file=sys.stderr)
+            print(f"✗ cepa promptcov: arquivo não encontrado: {p}", file=sys.stderr)
             return 2
 
     cmd_text = cmd_path.read_text(encoding="utf-8")
@@ -135,7 +135,7 @@ def main() -> int:
                               "checkpoints": [], "covered": [], "uncovered": []},
                              ensure_ascii=False, indent=2))
         else:
-            print(f"# cepa-promptcov @ {cmd_path}\n\n ⚠ {msg}")
+            print(f"# cepa promptcov @ {cmd_path}\n\n ⚠ {msg}")
         return 2
 
     covered_ids = find_covered(test_text, args.tag)
@@ -152,7 +152,7 @@ def main() -> int:
             "uncovered": uncovered,
         }, ensure_ascii=False, indent=2))
     else:
-        print(f"# cepa-promptcov @ {cmd_path} × {test_path}\n")
+        print(f"# cepa promptcov @ {cmd_path} × {test_path}\n")
         for c in ordered_checkpoints:
             mark = "✓" if c in covered_ids else "✗"
             print(f" {mark} {c}")

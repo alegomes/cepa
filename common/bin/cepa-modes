@@ -54,7 +54,7 @@ except ImportError:  # same fallback as cepa-doctor: no comparator, no plugin kn
 try:
     from _modes import MODES, read_session_mode, normalize_mode, exploration_exit
 except ImportError:
-    print("✗ cepa-modes: não achei common/hooks/_modes.py", file=sys.stderr)
+    print("✗ cepa modes: não achei common/hooks/_modes.py", file=sys.stderr)
     sys.exit(2)
 
 # `--json` keeps the legacy (pt-BR) keys of the table: compass reads `saida`
@@ -317,7 +317,7 @@ def main():
     if args.exit_:
         name = args.mode or session_mode()
         if not name:
-            print("✗ esta árvore não tem modo declarado; diga qual: cepa-modes --exit exploration",
+            print("✗ esta árvore não tem modo declarado; diga qual: cepa modes --exit exploration",
                   file=sys.stderr)
             return 2
         return render_exit(name)
@@ -336,7 +336,7 @@ def main():
                                  initial_indent="", subsequent_indent=" " * (width + 4))
             print(f"  {YELLOW}{name:<{width}}{RESET}  {body}")
         print(f"\n{DIM}The whole table (enters with / produces / closes when / gate): "
-              f"cepa-modes{RESET}")
+              f"cepa modes{RESET}")
         return 0
 
     current = session_mode()

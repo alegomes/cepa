@@ -134,7 +134,7 @@ def red_test():
         check("...diz que o run já está em `main` e o que fazer",
               "já está em `main`" in qa and "commite ou descarte" in qa, qa)
         check("...e o comando é `cepa-run pending`, sem `land`",
-              qa.rstrip().endswith("cepa-run pending") and "land" not in qa, qa)
+              qa.rstrip().endswith("cepa run pending") and "land" not in qa, qa)
         check("...numa linha só para a/r1",
               len([l for l in q.stdout.splitlines() if "a/r1" in l]) == 1,
               q.stdout)

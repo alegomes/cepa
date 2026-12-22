@@ -162,7 +162,7 @@ def test_clarification_refusal_points_to_the_question_mark_key():
         rc, out = answer(root, "a1", "não entendi a pergunta")
         check("recusa o pedido de esclarecimento com exit 6", rc == 6, (rc, out))
         check("...citando a tecla ? do cepa-run decide da fila",
-              "`?`" in out and "cepa-run decide fila" in out, out)
+              "`?`" in out and "cepa run decide fila" in out, out)
         check("...sem mandar responder a pergunta",
               "responda a essa pergunta" not in out, out)
         check("...ainda oferecendo o --force", "--force" in out, out)
@@ -171,7 +171,7 @@ def test_clarification_refusal_points_to_the_question_mark_key():
         rc, out = answer(root, "a1", "e agora?")
         check("outra recusa (pergunta) segue com exit 6", rc == 6, (rc, out))
         check("...e com a dica de sempre",
-              "responda a essa pergunta" in out and "cepa-run decide" not in out, out)
+              "responda a essa pergunta" in out and "cepa run decide" not in out, out)
 
 
 def test_answer_force_writes_the_refused_text():

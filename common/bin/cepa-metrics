@@ -572,7 +572,7 @@ def main():
         total_wall = sum(_secs(e, "relogio_s") for e in clocks)
         total_wait = sum(_secs(e, "espera_s") for e in clocks)
         total_build = sum(_secs(e, "build_s") for e in clocks)
-        print(f"\n## Relógio medido — {len(clocks)} sessão(ões) via cepa-clock")
+        print(f"\n## Relógio medido — {len(clocks)} sessão(ões) via cepa clock")
         print(f"    relógio total : {total_wall/3600:.1f} h")
         if total_wall:
             print(f"    espera ativa  : {total_wait/60:.0f} min ({total_wait/total_wall*100:.0f}%)")

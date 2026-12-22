@@ -808,11 +808,11 @@ def check_dirty_tree(root: Path):
     dirty = [l for l in dirty if (_dirt.counts_as_dirt(l) if _dirt else l.strip())]
     if not dirty:
         ok("execucao", f"fila `{queue}` pendente e árvore limpa — "
-                       f"`cepa-run {queue} --for 12h` larga sem recusa")
+                       f"`cepa run {queue} --for 12h` larga sem recusa")
         return
     warn("execucao",
          f"árvore com {len(dirty)} arquivo(s) pendente(s) e a fila `{queue}` com "
-         f"item a executar — o `cepa-until` RECUSA largar assim (é como ele "
+         f"item a executar — o `cepa run` RECUSA largar assim (é como ele "
          f"separa o que o run fez do que já estava aqui). Commite, limpe, ou "
          f"largue com --dirty-ok. Achar isso na hora de dormir custa a janela")
 
@@ -1082,7 +1082,7 @@ def check_queue_layout(root: Path):
     if legacy:
         ok("fila", f"{len(legacy)} fila(s) no layout antigo "
                    f"(.claude/programs: {', '.join(legacy)}) — "
-                   "`cepa-queue migrate --all` move para .claude/queues")
+                   "`cepa queue migrate --all` move para .claude/queues")
 
 
 def check_awaiting_merge(root: Path):
@@ -1523,7 +1523,7 @@ def main():
     warns = sum(1 for r in RESULTS if r[0] == "warn")
 
     if not brief:
-        print("# cepa-doctor\n")
+        print("# cepa doctor\n")
         for level, area, msg, _fx in sorted(RESULTS, key=lambda r: (order[r[0]], r[1])):
             print(f" {icons[level]} [{area}] {msg}")
         print(f"\n{fails} falha(s), {warns} aviso(s), "
@@ -1533,7 +1533,7 @@ def main():
         # on every session start is noise the user learns to skip.
         return 0
     else:
-        print(f"cepa-doctor: {fails} falha(s), {warns} aviso(s)"
+        print(f"cepa doctor: {fails} falha(s), {warns} aviso(s)"
               + (f", {len(applied)} corrigida(s) automaticamente" if applied else ""))
 
     if do_fix and brief:
@@ -1556,7 +1556,7 @@ def main():
         auto = pending_fixes()
         if auto:
             print(f"\n{len(auto)} achado(s) têm correção mecânica — "
-                  f"`cepa-doctor --fix` aplica todas de uma vez:")
+                  f"`cepa doctor --fix` aplica todas de uma vez:")
             for fx in auto:
                 print(f" · {FIX_LABEL.get(fx['kind'], fx['kind'])}")
 

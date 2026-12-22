@@ -65,8 +65,8 @@ def resume_notice(session_id: str, cwd: str, root: str, env=None):
     if E.get(RUN_ENV, "", env):
         return (
             "[resume] Handoff deste branch NÃO entregue: esta sessão é uma rodada "
-            "do cepa-until, e o handoff é da rodada anterior, sobre outro item. "
-            "O seu item é o que o /common:queue-run reservar com `cepa-queue start`; "
+            "do cepa run, e o handoff é da rodada anterior, sobre outro item. "
+            "O seu item é o que o /common:queue-run reservar com `cepa queue start`; "
             "não continue trabalho de outro id."
         )
     meta, auto, note = H.parse(path)

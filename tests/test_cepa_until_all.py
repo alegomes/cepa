@@ -1009,7 +1009,7 @@ def test_cs6_record_in_all_folder_pending_lists_it_and_land_yes_lands():
         r = subprocess.run([str(CEPA), "run", "pending", "--repo", str(root)],
                            capture_output=True, text=True, timeout=60)
         check("`cepa run pending` lista all/<run> com o comando do land",
-              r.returncode == 0 and f"cepa-run land {target}" in r.stdout
+              r.returncode == 0 and f"cepa run land {target}" in r.stdout
               and f"queue all · run {run_id}" in r.stdout,
               f"rc={r.returncode} out={r.stdout} err={r.stderr[-300:]}")
         r = _target_command(tmp, root, "land", target, "--yes")
@@ -1058,7 +1058,7 @@ def test_cs6_decide_all_run_lists_what_every_queue_holds_for_the_owner():
         check("...e o da fila b, mesmo id, com a dele",
               "b/x1" in out and "Fecho o card da fila b?" in out, out[-800:])
         check("...e manda voltar com o alvo all/<run>",
-              f"cepa-run decide all/{run_id}" in out, out[-800:])
+              f"cepa run decide all/{run_id}" in out, out[-800:])
 
 
 def test_cs6_decide_all_run_on_a_terminal_answers_each_item_in_its_queue():
@@ -1300,7 +1300,7 @@ def test_cs6_close_dead_all_run_closes_it_and_leaves_it_ready_to_land():
             "mortos") or []
         check("pending acusa o run morto com o comando close-dead all/<run>",
               len(dead_ones) == 1
-              and dead_ones[0].get("fechar") == f"cepa-run close-dead {target}",
+              and dead_ones[0].get("fechar") == f"cepa run close-dead {target}",
               r.stdout + r.stderr)
         m = dead_ones[0] if dead_ones else {}
         check("...o item em voo e b/b1, lido na fila b: `done`",
@@ -1320,7 +1320,7 @@ def test_cs6_close_dead_all_run_closes_it_and_leaves_it_ready_to_land():
                             / f"{run_id}.estado.json").read_text())
         check("...o estado vira esperando-dono com `land all/<run>`",
               state.get("estado") == "esperando-dono"
-              and any(f"cepa-run land {target}" in str(x.get("comando"))
+              and any(f"cepa run land {target}" in str(x.get("comando"))
                       for x in state.get("acoes") or []), str(state))
         record = f".claude/queues/_all/until/{run_id}.jsonl"
         check("...e o registro fechado entra num commit do run all/<run>",
@@ -1411,7 +1411,7 @@ def test_cs7_launch_panel_without_answer_carries_on_and_says_where_to_answer():
         rc, out, events = _launch_all_on_tty(tmp, root, [], wait="2")
         check("sem resposta o --all sai com 0", rc == 0, out[-1500:])
         check("...diz que ninguém respondeu", "nobody answered" in out, out[-1500:])
-        check("...e aponta o decide da fila", "cepa-run decide a" in out,
+        check("...e aponta o decide da fila", "cepa run decide a" in out,
               out[-1500:])
         check("...sem item_start", not any(e.get("evento") == "item_start"
                                            for e in events), str(events))
@@ -1489,7 +1489,7 @@ def test_cs7_q_ends_the_whole_panel_not_only_the_section_of_its_queue():
               "queue `b`" not in launch and "Liberei b?" not in launch,
               launch[-2000:])
         check("...diz onde responder depois, nas duas filas",
-              "cepa-run decide a" in launch and "cepa-run decide b" in launch,
+              "cepa run decide a" in launch and "cepa run decide b" in launch,
               launch[-1500:])
         check("...e nada roda", not any(e.get("evento") == "item_start"
                                         for e in events), str(events))
@@ -1511,7 +1511,7 @@ def test_cs7_a_route_already_answered_no_is_summarized_and_not_asked():
         check("sai com 0", rc == 0, out[-1500:])
         check("...uma linha resume a rota de a já respondida não",
               "queue `a`: 1 route(s) you already answered" in launch
-              and "10/11" in launch and "cepa-run decide a" in launch,
+              and "10/11" in launch and "cepa run decide a" in launch,
               launch[-2000:])
         check("...a pergunta de a não é feita de novo",
               "Liberei a?" not in launch.split("question(s) for you", 1)[-1],

@@ -2223,7 +2223,7 @@ def _cs10_check(label, items, answers, count):
         check(f"{label}: no ledger events", _launch_events(root) == [], out[-800:])
         if count:
             check(f"{label}: wait-for-you line with count {count}",
-                  f"{count} item(s) wait for you: cepa-run decide fila" in out,
+                  f"{count} item(s) wait for you: cepa run decide fila" in out,
                   out[-1500:])
         else:
             check(f"{label}: nothing waits for the owner, so no wait-for-you line",
@@ -3228,7 +3228,7 @@ def test_launch_cs9_without_terminal_reads_and_lists_the_questions_as_text():
     check("cs9 no terminal: the preference line names the default",
           "runs with the agent's default: usar o formato curto" in out, out[-2500:])
     check("cs9 no terminal: the listing says where to answer",
-          "cepa-run decide fila" in out, out[-2500:])
+          "cepa run decide fila" in out, out[-2500:])
     check("cs9 no terminal: no panel prompt",
           not any(m in out for m in ("[w] I write the answer", "question(s) for you",
                                      "Your choice", "nobody answered in")), out[-2500:])
@@ -3255,7 +3255,7 @@ def test_pre_read_as_text_unit():
     joined = "\n".join(lines)
     check("cs9 unit: a preference alone is listed, without the decide line",
           "b (runs with the agent's default: P): t" in joined
-          and "cepa-run decide" not in joined, joined)
+          and "cepa run decide" not in joined, joined)
 
 
 def main():

@@ -299,10 +299,10 @@ def test_no_work_command_uses_free_id():
     with tempfile.TemporaryDirectory() as tmp:
         root = answer_repo(tmp, [routed("a1")], ["a1-sim"])
         rc, out = answer(root, "a1", "sim: pode")
-        line = next((l for l in out.splitlines() if "cepa-queue add " in l), "")
+        line = next((l for l in out.splitlines() if "cepa queue add " in l), "")
         check("sem trabalho: a linha impressa usa id livre",
               rc == 0 and " fila a1-sim-2 " in flat(line), out)
-        argv = shlex.split(flat(line))[1:] if line else ["add"]
+        argv = shlex.split(flat(line))[2:] if line else ["add"]
         r = run(root, *argv, "--repo", str(root), "--no-commit")
         check("sem trabalho: a linha impressa é aceita", r.returncode == 0, r.stderr)
 

@@ -313,7 +313,7 @@ def test_empty_intent_brings_the_first_prompts():
         check("intenção vazia: o quarto prompt fica de fora", "quarto prompt" not in c, c)
         check("intenção vazia: prompt longo é cortado", "x" * 200 not in c and "…" in c, c)
         check("intenção vazia: pede para gravar com cepa-intent e ensina o whereami",
-              "cepa-intent write" in c and "/common:whereami" in c, c)
+              "cepa intent write" in c and "/common:whereami" in c, c)
         check("intenção vazia: manda não propor em prompt trivial", "trivial" in c, c)
         check("intenção vazia: teto de duas linhas", 1 <= len(il) <= 2, il)
         check("intenção vazia: o modo continua lá", "[modo]" in c, c)
@@ -365,7 +365,7 @@ def test_intent_normal_step_age_next():
               "(há 2 turnos)" in c, c)
         check("intenção normal: próximo passo", "Próximo: rodar advisors." in c, c)
         check("intenção normal: ensina a avançar o cursor",
-              "Ao concluir o passo, rode `cepa-intent --step 3`." in c, c)
+              "Ao concluir o passo, rode `cepa intent --step 3`." in c, c)
         check("intenção normal: não despeja o plano inteiro",
               "levantar o que existe" not in c and "decidir" not in c, c)
         check("intenção normal: teto de duas linhas", len(il) == 2, il)
@@ -585,7 +585,7 @@ def test_intent_from_another_session_becomes_a_question():
         check("outra sessão: pergunta continuo ou abro nova",
               "continuo ou abro nova" in c, c)
         check("outra sessão: diz como responder (continue / write)",
-              "cepa-intent continue" in c and "--reason" in c, c)
+              "cepa intent continue" in c and "--reason" in c, c)
         check("outra sessão: NÃO exibe o passo como atual", "Passo 2/4" not in c, c)
         check("outra sessão: teto de duas linhas", len(il) == 2, il)
 
@@ -773,7 +773,7 @@ def test_hook_reads_old_session_mode_and_intent():
         check("antigo: `modo: construcao` é lido como construction no hook",
               "**construction**" in c and "completion-auditor COMPLETE" in c, c)
         check("antigo: session-intent com chaves pt-BR é lido (Passo 2/3, próximo, comando novo)",
-              "Passo 2/3: escrever" in c and "Próximo: decidir" in c and "cepa-intent --step 3" in c, c)
+              "Passo 2/3: escrever" in c and "Próximo: decidir" in c and "cepa intent --step 3" in c, c)
     with Repo() as r:
         write_mode(r, 'modo: reforma\norcamento: "só o módulo de auth"\n')
         c = ctx(run_hook(r.path, session_id=SID))

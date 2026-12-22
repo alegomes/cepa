@@ -564,7 +564,7 @@ def test_fatal_error_mid_run():
               and "IsADirectoryError" in output, output[-1500:])
         check_ends_with_lines(label, root, output, 1, 0)
         check(f"{label}: the traceback comes after what the run had printed",
-              -1 < output.find("cepa-run · queue fila")
+              -1 < output.find("cepa run · queue fila")
               < output.find("a2 — item a2") < output.find("Traceback"),
               output[:1500])
         check(f"{label}: the lines come after the traceback",
