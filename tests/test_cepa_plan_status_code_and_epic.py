@@ -24,6 +24,10 @@
      - a commit held by any stash entry (older ones too, and what they reach),
        a local branch, a remote-tracking ref, a tag or the detached HEAD of a
        linked worktree is still "fora"
+    - a linked worktree with no commit yet (all-zero HEAD) does not stop a
+      dropped stash from being an orphan
+    - when `for-each-ref --contains`, `stash list` or `worktree list` fails, a
+      commit held only by what that query answers stays "fora"
 
 2. Items that entered by `cepa-queue add` have no Epic. `add` writes
    `sem_epic: true`; an older item whose `why` carries the phrase `add`
@@ -38,7 +42,9 @@ Against the real CLI, in a temporary git repo. Run with
 `python3 tests/test_cepa_plan_status_code_and_epic.py`.
 """
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,9 +68,10 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 
-def run(repo, *args, screen=False):
-    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
-           "HOME": str(repo)}
+def run(repo, *args, screen=False, fake_bin=None, extra_env=None):
+    path = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+    env = {"PATH": f"{fake_bin}{os.pathsep}{path}" if fake_bin else path,
+           "HOME": str(repo), **(extra_env or {})}
     env.update({"CEPA_COLOR": "sempre", "COLUMNS": "200"} if screen else {"NO_COLOR": "1"})
     return subprocess.run([sys.executable, str(CEPA_PLAN)] + list(args),
                           capture_output=True, text=True, cwd=str(repo), env=env)
@@ -336,6 +343,67 @@ def orphan_checks():
         check("show junta o que está fora do main e o órfão",
               f"- código fora do main: {local[:7]}\n  - órfão, sem branch: "
               f"{dropped[:7]}\n" in show, show)
+
+        failed_query_checks(tmp, root, [
+            ("for-each-ref --contains", "T", tagged),
+            ("stash list", "S1", older),
+            ("worktree list", "W", in_wt),
+        ])
+
+        unborn_worktree(root, Path(tmp) / "unborn")
+        trees = git(root, "worktree", "list", "--porcelain")
+        check("o worktree sem commit do teste tem HEAD zerado",
+              f"HEAD {'0' * 40}" in trees, trees)
+        r = run(root, "status", "q", "--json")
+        data = json.loads(r.stdout) if r.returncode == 0 else {"items": []}
+        c = next((i.get("codigo") or {} for i in data["items"] if i["id"] == "O1"), {})
+        check("com worktree sem commit, o stash apagado segue órfão",
+              c.get("fora") == [] and c.get("orfaos") == [dropped[:7]], c or r.stderr)
+
+
+# `git -C <root> <sub> ...`: fails the one query named in CEPA_TEST_FAIL
+# (subcommand, then words its arguments must have), else runs the real git.
+FAKE_GIT = """#!{python}
+import os, sys
+args = sys.argv[1:]
+rest = list(args)
+while rest[:1] == ["-C"]:
+    rest = rest[2:]
+sub, *words = os.environ["CEPA_TEST_FAIL"].split()
+seen = [a.split("=")[0] for a in rest[1:]]
+if rest[:1] == [sub] and all(w in seen for w in words):
+    open(os.environ["CEPA_TEST_FIRED"], "w").close()
+    sys.exit(128)
+os.execv({git!r}, ["git", *args])
+"""
+
+
+def failed_query_checks(tmp, root, cases):
+    """`cases`: (query to fail, item whose commit only that query shows held, sha)."""
+    fake_bin = Path(tmp) / "fake-bin"
+    fake_bin.mkdir()
+    fake = fake_bin / "git"
+    fake.write_text(FAKE_GIT.format(python=sys.executable, git=shutil.which("git")),
+                    encoding="utf-8")
+    fake.chmod(0o755)
+    for n, (query, ident, sha) in enumerate(cases):
+        fired = Path(tmp) / f"fired-{n}"
+        r = run(root, "status", "q", "--json", fake_bin=fake_bin,
+                extra_env={"CEPA_TEST_FAIL": query, "CEPA_TEST_FIRED": str(fired)})
+        check(f"o git falso derrubou `{query}`", fired.exists(), r.stderr)
+        data = json.loads(r.stdout) if r.returncode == 0 else {"items": []}
+        c = next((i.get("codigo") or {} for i in data["items"] if i["id"] == ident), {})
+        check(f"`{query}` falhando: o commit segue fora do main, não vira órfão",
+              c.get("fora") == [sha[:7]] and c.get("orfaos") == [], c or r.stderr)
+
+
+def unborn_worktree(root, path):
+    """A linked worktree with no commit: `worktree list` gives it a zero HEAD."""
+    r = subprocess.run(["git", "-C", str(root), "worktree", "add", "-q", "--orphan",
+                        "-b", "unborn", str(path)], capture_output=True, text=True)
+    if r.returncode != 0:   # git < 2.42 has no --orphan
+        git(root, "worktree", "add", "-q", "--detach", str(path), "main")
+        git(path, "symbolic-ref", "HEAD", "refs/heads/unborn")
 
 
 def fallback_checks():
