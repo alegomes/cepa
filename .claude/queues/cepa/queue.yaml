@@ -5422,12 +5422,26 @@ items:
     `cepa queue finish --resolve-open-point` reescreve a evidência de um item done
     · alocado no bloco F: caso raro, sem perda de código (ainda não priorizado:
     entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits a63335e5 (fix), 0f605f62 and d6fab4e9 (test cases). finish
+    --status done --resolve-open-point N on an item already done records only the
+    point; evidence and head_commit stay, also with --supervisor. pair-reviewer
+    OK-WITH-NOTES, completion-auditor COMPLETE, proof-reviewer PROVEN at d6fab4e9
+    (62 perturbations, 58 red, 4 judged non-gating; red with the base source). Quick
+    check plus neighbouring finish tests green (32 of 32 files, at 0f605f62). Full
+    build left to the supervisor. Left out: the two open points of queue blocos-de-fila
+    (CS-1, CS-4) were not closed here; malformed hand-written pendencias entries
+    are dropped on rewrite, as finish already did; refusals of the new path are
+    printed but not kept in finish_recusado.'
   sem_epic: true
   block: E
+  head_commit: 60079b96c2f9fd29656eced2a4252ffa2f347b97
+  decisions:
+  - texto: ao fechar uma pendência de um item já entregue, o comando recusa qualquer
+      outro registro na mesma chamada, em vez de gravar os dois
+    commit: a63335e529e9e7e8d0e3dca5d9e1af701fea540d
 - id: queue-add-recusa-id-de-outra-fila
   title: '`cepa queue add` aceita id que já existe em outra fila, e os arquivos
     por id colidem'
@@ -5435,12 +5449,38 @@ items:
     pelo agente em 2026-12-16, a pedido do dono · origem: Origem: feedback fb-20261206-1
     (2026-12-06); BACKLOG.md § `cepa queue add` aceita id que já existe em outra
     fila, e os arquivos por id colidem'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'cepa queue add recusa (exit 2, nada gravado) id que já existe em outra
+    fila do repo, viva ou arquivada, e nomeia a fila. Segui a pré-leitura da largada:
+    recusar o repetido, inclusive de filas arquivadas, dizendo em qual fila ele
+    existe (padrão reversível do agente; o dono não respondeu). Os ids que a resposta
+    do dono cria (-sim, -nao, -antes) e o comando add que ela imprime pulam ids
+    de outras filas. Commits: 6d1df4f7 (correção e teste), fc15e79f e d64ff2d2 (só
+    teste). Vereditos em d64ff2d2: proof-reviewer PROVEN na 3ª rodada (48 quebras,
+    45 vermelhas, 3 verdes sem lacuna), completion-auditor COMPLETE (AC1 a AC4),
+    pair-reviewer OK-WITH-NOTES. Checagem rápida mais queue_add, queue_answer, queue_restore
+    e cepa_feedback: 30 de 30 em 6d1df4f7. Build completo é do supervisor. Ficou
+    de fora: write segue aceitando ids repetidos (CS-1 a CS-13 repetem em até 30
+    filas), finish não confere de qual fila é a validação, e colisões já em disco
+    não foram renomeadas.'
   sem_epic: true
   block: E
+  pendencias:
+  - texto: Filas gravadas inteiras a partir de especificação ainda repetem ids,
+      e o fechamento do item não confere se a validação é da mesma fila; um item
+      pode fechar com a validação de outro
+    aberta_em: '2026-12-21'
+    resolvida_em: null
+  head_commit: 8672aa90d823099ae5d76ff116b2a7a4a607bdca
+  decisions:
+  - texto: Um id que já existe em outra fila, mesmo arquivada, é recusado ao adicionar
+      um item, em vez de guardar os arquivos de cada fila em pastas separadas
+    commit: 6d1df4f7aec412336c9f475054cbce31fd7cdd2a
+  - texto: Gravar uma fila inteira continua aceitando ids repetidos, porque os critérios
+      de toda especificação se chamam CS-1, CS-2 e assim por diante
+    commit: 6d1df4f7aec412336c9f475054cbce31fd7cdd2a
 - id: bloco-final-na-run-interrompida
   title: Run interrompida por Ctrl-C ou erro fatal termina sem o bloco de três linhas
   why: 'conferido em 2026-12-16: o Ctrl+C ainda sai sem dizer o comando. O alvo
@@ -5448,12 +5488,34 @@ items:
     revista pelo agente em 2026-12-16, a pedido do dono · origem: Decisão do dono
     em 2026-11-27 (anotar para depois); BACKLOG.md § Run interrompida por Ctrl-C
     ou erro fatal termina sem o bloco de três linhas'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits d457d2e4 (fix), cddd2db3 e 832e416a (testes e run-close.md)
+    na branch until/2026-12-21-1820. SIGINT, SIGTERM e excecao nao tratada com o
+    run armado terminam nas tres linhas de closing_lines, com ''cepa run close <fila>/<run>''
+    por ultimo; segundo sinal nao corta o tratamento do primeiro. Gates: pair-review
+    OK-WITH-NOTES, completion-auditor COMPLETE (auditoria 3), proof-reviewer PROVEN
+    (rodada 3). Testes: tests/run-all.sh cepa_run_interrupted_end verde (103 checagens),
+    vizinhos verdes, --real-claude run_close verde (326s). O build completo fica
+    com o supervisor. Fora: um erro fatal depois do fim normal repetiria as tres
+    linhas (lido no codigo, nao reproduzido).'
   sem_epic: true
   block: E
+  pendencias:
+  - texto: Quando o run morre por erro fatal, o processo do item em andamento continua
+      vivo, e o fechamento do run recusa ate ele sair (ja era assim antes desta
+      mudanca)
+    aberta_em: '2026-12-21'
+    resolvida_em: null
+  head_commit: 0b140410e7272db4b3614a663f21af41c97f52a9
+  decisions:
+  - texto: A tela de um run interrompido mostra um comando so, o cepa run close;
+      o build que faltou passou a ser rodado pela propria sessao de fechamento
+    commit: d457d2e4d9669642094678948e077e300bf1254b
+  - texto: Depois do primeiro Ctrl+C, os seguintes sao ignorados ate o run terminar
+      de registrar e sair (o processo do item tem ate 10 segundos para encerrar)
+    commit: d457d2e4d9669642094678948e077e300bf1254b
 - id: contagem-sem-progresso-certa
   title: A tela final do run mostra a contagem "no progress" errada, e closing_block
     ficou sem uso
@@ -5469,12 +5531,27 @@ items:
     e closing_block (linha 6493), hoje chamada só por tests/test_cepa_run_closing_screen.py,
     sai junto com os testes que só a exercitam. (ainda não priorizado: entrou no
     fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 913b221a (fix + dead code), 5b911f90 (pty color tests), 595ff2a0
+    (records). In _main the list of no-progress items is now no_progress_items;
+    it shared the name failed with the failed test files of a build. Removed closing_block,
+    next_rows, owner_item_rows, owner_count_text and the tests that only exercised
+    them. Gates: proof-reviewer PROVEN at 5b911f90 (round 1 was UNPROVEN: the color
+    of the count had no test; closed in 5b911f90); completion-auditor COMPLETE at
+    913b221a (only tests were added since); pair-reviewer OK-WITH-NOTES 0b140410..5b911f90,
+    nothing blocking. Full build left to the supervisor. Left as is: report[''asked''],
+    report[''answered_no''] and report[''analysis''] in close_with_owner have no
+    reader in the code; the pty test fails if the caller exports the legacy CEPA_UNTIL_COR=nunca.'
   sem_epic: true
   block: E
+  head_commit: 595ff2a0c2a351cadf1b43f877feda3b44bf373e
+  decisions:
+  - texto: 'The end-of-run question report still collects the routes already answered,
+      although no code reads them any more: they do no harm and tests still check
+      them, so they were left out of this cleanup'
+    commit: 913b221aa32d703afbef4569104350e6751c220e
 - id: branch-lateral-com-nome-da-fila
   title: Branch lateral com o nome da fila no caminho é casada com o item de mesmo
     id de outra fila
@@ -5483,35 +5560,69 @@ items:
     (done) não cobriu o caso; BACKLOG.md § Branch lateral de um run é casada com
     o item de outra fila que tem o mesmo id · alocado no bloco F: falso alarme no
     status (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 32de8f9c (fix + tests) and e9bcf3f7 (BACKLOG) on until/2026-12-21-1820.
+    pair-reviewer OK-WITH-NOTES, completion-auditor COMPLETE (3/3), proof-reviewer
+    PROVEN (6 failures at base source, every perturbation asked for goes red). Quick
+    check + side_branch_belongs: 25/25 green. Checked on the real queues: blocos-de-fila
+    and perguntas-da-largada-legiveis no longer list the branch of perguntar-antes-do-run,
+    which still lists it. Left out: a branch cited by name in the item''s own evidence
+    is still listed (explicit citation); no test pins the date stamp and the single
+    queue folder in the name pattern (display only); an id that itself ends in -v<n>
+    reads as a version suffix, as in the older pattern.'
   sem_epic: true
   block: E
+  head_commit: 34f97a96245ef97ce75c849488d695ae9048fdcf
+  decisions:
+  - texto: Uma branch lateral com o nome da fila no caminho pertence só a essa fila,
+      mesmo sem o registro do run; e a limpeza automática continua sem apagar branches
+      com esse nome, porque são criadas à mão
+    commit: 32de8f9c039055329851a6ce157f93d4e7020a27
 - id: queue-status-ignora-commit-orfao
   title: '`cepa queue status` aponta commit órfão como código fora do main'
   why: 'falso alarme na mesma função do item anterior (code_location) · ordem revista
     pelo agente em 2026-12-16, a pedido do dono · origem: Origem: feedback fb-20261205-10
     (2026-12-05); BACKLOG.md § `cepa queue status` aponta commit órfão como código
     fora do main'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits 7f4d3305 (correção), f1cddfb9 (testes da prova), 291146c6 (BACKLOG)
+    na branch until/2026-12-21-1820. pair-reviewer OK, completion-auditor COMPLETE,
+    proof-reviewer PROVEN em f1cddfb9 (1a rodada UNPROVEN em 291146c6: faltavam
+    testes para worktree sem commit e consulta ao git falhando; escritos em f1cddfb9).
+    Caso real DF-8 de wego-digitacao-backend conferido antes e depois. tests/run-all.sh
+    --quick status_code_and_epic: 25 de 25 verde. Build completo não rodado aqui:
+    é do supervisor.'
   sem_epic: true
   block: E
+  head_commit: 374ce3f69b450a96470efd0ce5383b4f08cbfed4
+  decisions:
+  - texto: O status deixa de avisar sobre commit que nenhuma branch, tag, stash
+      ou worktree guarda; o show do item ainda o mostra como órfão, sem branch.
+      Se o git falhar na consulta, o aviso continua
+    commit: 7f4d3305c73a2604d835fbd585b25e287f505d05
 - id: doctor-conhece-claude-cards
   title: '`cepa doctor` acusa `.claude/cards/` como entrada desconhecida'
   why: 'falso alarme no doctor; uma linha no catálogo · ordem revista pelo agente
     em 2026-12-16, a pedido do dono · origem: Origem: feedback fb-20261205-9 (2026-12-05);
     BACKLOG.md § `cepa doctor` acusa `.claude/cards/` como entrada desconhecida'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commit 69e5db98: ''cards'' declarado no CATALOGUE de common/hooks/_state.py;
+    teste test_doctor_knows_the_board_flow_cards em tests/test_state_deposits.py,
+    vermelho antes e verde depois; status no BACKLOG.md. Gates em 69e5db98: pair-reviewer
+    OK, completion-auditor COMPLETE (AC1, AC2), proof-reviewer PROVEN (vermelho
+    sem a entrada e na base 374ce3f6). tests/run-all.sh --quick test_state_deposits:
+    24 de 24, tudo verde; suíte completa não rodada (é do supervisor). Fora do escopo:
+    forks, review-gate-nudge.json, allow-direct-main e ui-proof.yaml têm o mesmo
+    aviso falso, registrados em cepa feedback.'
   sem_epic: true
   block: E
+  head_commit: abb48fa6aa321005b9c3ea026742d0de4e2e1d1e
 - id: pasta-orfa-de-worktree-apagada
   title: A limpeza automática apaga o worktree de uma conversa que ainda vai ser
     retomada
@@ -5628,3 +5739,13 @@ items:
   evidence: null
   sem_epic: true
   block: E
+- id: fb-20261218-2
+  title: '`cepa doctor` acusa `.claude/cards/` como entrada desconhecida'
+  why: 'Episódio fb-20261218-2 (2026-12-18) prova que doctor-conhece-claude-cards
+    (done) não cobriu o caso; BACKLOG.md § `cepa doctor` acusa `.claude/cards/`
+    como entrada desconhecida (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
