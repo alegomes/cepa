@@ -1,0 +1,55 @@
+schema_version: 1
+card: readme-atualizado
+status: complete
+audited_at: "2026-12-22T05:08:11-03:00"
+base: 82afdf86
+head: "93266388"
+audit: 2
+source: "BACKLOG.md, 'O README ensina cepa-until e para em numeros de setembro', feedback fb-20261216-3, e a resposta do dono no launch (total unico); criterios AC1-AC4 dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "o README nao ensina comando que o lancador cepa recusa; mencoes na forma cepa <sub>; um teste falha quando o README cita um comando recusado"
+    altitude: cli
+    surface: "README.md contra o lancador real common/bin/cepa"
+    demonstrated_by:
+      test: "tests/test_readme_commands.py"
+      layer: "teste de repositorio, lancador real como subprocesso"
+      evidence: verified
+      run: "em 93266388: python3 tests/test_readme_commands.py -> 16 ok, 'README cites at least one command (18 found)', 'all ok'; mutacoes em copia temporaria ('cepa until', 'cepa intencao', 'cepa-until' por caminho) -> 1 failure em cada"
+    status: complete
+  - id: AC2
+    text: "a lista de plugins do README inclui compass"
+    altitude: cli
+    surface: "README.md contra .claude-plugin/marketplace.json"
+    demonstrated_by:
+      test: "tests/test_readme_commands.py::test_readme"
+      layer: "teste de repositorio"
+      evidence: verified
+      run: "em 93266388: 'README names every plugin of the marketplace (12)' ok; mutacao sem as crases de compass -> 1 failure"
+    status: complete
+  - id: AC3
+    text: "os numeros do projeto real vao ate dezembro de 2026 e incluem itens de fila, em UM total unico com os cards, com a conta escrita, reconstruidos do registro de eventos e das filas"
+    altitude: cli
+    surface: "docs/assets/collect_numbers.py sobre o workspace real; secao 'What the gates caught on a real project' do README"
+    demonstrated_by:
+      test: "tests/test_collect_numbers.py (dados sinteticos) e reconstrucao real"
+      layer: "CLI real como subprocesso"
+      evidence: verified
+      run: "em 93266388: python3 tests/test_collect_numbers.py -> 10 ok, 'all ok'; mutacao (chave da prova por (repo,id); eventos sem repo aceitos) -> 4 failures em cada; reconstrucao real rc=0, CSV identico a docs/assets/flow-data.csv; impresso 797 linhas, done 676, proof 644 = 455 + 189, bounced 218 (34%), proven later 141, refused 51 (8%), 470/143/31, iguais ao README; recontagem por script proprio deu os mesmos 644/455/218/51/470/143/31"
+    status: complete
+  - id: AC4
+    text: "somem as diferencas menores: 269 contra 273, e '5 done' contra 6 do CSV em 14/08"
+    altitude: cli
+    surface: "README.md, docs/assets/flow-data.csv, docs/assets/flow.svg"
+    demonstrated_by:
+      test: "conferencia direta do CSV e redesenho do grafico (nao ha teste no repositorio)"
+      layer: "script sobre os artefatos entregues"
+      evidence: verified
+      run: "em 93266388 (copia temporaria): CSV tem 5 done antes de 2026-08-14, 6 ate 14/08 inclusive, 676 ate 21/12; make_flow.py imprime days_on_axis=126, done=676, done_before_start=5 e gera svg identico; 269 e 273 nao aparecem no README"
+    status: complete
+observations:
+  - "tests/run-all.sh --quick readme collect_numbers: 'arquivos rodados: 27 de 27', 'tudo verde'. A suite completa fica com o supervisor."
+  - "Limite do registro de eventos: ele grava so (repo, id). 8 pares com eventos de prova (wego-faturamento-backend, C1-5, C1-6, C1-8 a C1-13) tem titulos diferentes em filas diferentes; os veredictos vao para o primeiro item nao descartado, entao 644 pode juntar trabalhos distintos (ate 8). A regra esta na docstring de collect_numbers.py e e testada; o README nao a menciona."
+  - "Nenhum teste compara os numeros escritos no README com o que o script imprime; a conferencia foi manual."
+  - "Limite do teste de AC1: so le codigo inline e blocos shell; comando citado em prosa sem crases passaria."
+  - "A reconstrucao usou o board.json exportado em /tmp/readme-numbers; a exportacao nao foi refeita no tracker."

@@ -1,9 +1,9 @@
 schema_version: 2
 card: readme-atualizado
-verdict: unproven
-reviewed_at: 2026-12-22T05:02:13-03:00
+verdict: proven
+reviewed_at: 2026-12-22T05:08:11-03:00
 base_commit: 82afdf86
-head_commit: ebffa635802661c47683e8af263eb6d53800fb1d
+head_commit: 93266388f3b18c16d0f57c0e3f6dcb0cffd1e83a
 issue_type: Bug
 scope:
   changed_classes:
@@ -24,7 +24,7 @@ scope:
       external_observable: false
       substituted_by_double: null
   base_commit_resolved: true
-  not_proven_here: "No test guards the README figures (changing 651 to 999 stays green); they were checked once by rebuild. test_readme_commands only asks the first word after cepa ('cepa run decidx' stays green); 'run decide' was read in 'cepa help run'. README prose about compass and the story around the numbers. BACKLOG.md. make_flow.py has no test, only the regenerate-and-compare below. Full suite not run."
+  not_proven_here: "No test guards the README figures (644 changed to 999 stays green); they were checked by rebuilding from the real workspace. Mutant 'items of one queue file read in reverse order' stays green: it only changes a result when one queue file holds the same id twice with different titles, which cepa-queue validate refuses ('id repetido') and which occurs 0 times in the real queues. Mutant 'pick = done or copies' stays green and is equivalent (an open item has no resolved date in the result). README prose and BACKLOG.md. make_flow.py has no test, only regenerate-and-compare. Full suite not run."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -32,32 +32,26 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "Setup: detached worktree /tmp/proof-readme-atualizado at ebffa635, one copy per variant, all under cepa-isolate, removed at the end."
-        - "GREEN at head: test_readme_commands.py rc=0, 14 ok; test_collect_numbers.py rc=0, 10 ok."
-        - "RED README, rc=1: inline and shell-block 'cepa until', inline and prose 'cepa-until', the run block and step 6 put back to the old command, 'cepa bogus', taught 'cepa intencao', compass unnamed."
-        - "RED collect_numbers.py (34 of 39 mutants), rc=1: card once, (id,title) key, dropped copies, created date, run close, commit close/seen dates, failed run, plan.yaml, undated, future rows, since/until, ledger keys, time order, refused, bounced, last verdict, discarded name, repo prefix, CSV order, off-board count."
-        - "SURVIVED, rc=0, 10 ok: merge() 'pick = done or live or copies' -> 'live or copies' (real CSV unchanged)."
-        - "SURVIVED: merge() 'resolved = max(...)' -> min (real data: 4 CSV rows change, printed figures unchanged)."
-        - "SURVIVED: merge() 'resolved if outcome != \"open\" else None' -> 'resolved' (real CSV unchanged)."
-        - "SURVIVED: main() event filter 'proof_verdict, proof_block' removed; the fixture's something_else line has no 'proof_' so the text prefilter drops it first (real output unchanged)."
-        - "SURVIVED: read_queue() git log without '--all' (real output unchanged)."
-        - "make_flow.py: regenerating from the committed CSV gives the committed flow.svg byte for byte and prints days_on_axis=126 done=676 done_before_start=5. Base script, GAP=0, label at done[-1] and old cut-label position each give a different svg. top step 50 gives the same svg on this data (top=800 both)."
-        - "Figures: read-only rebuild to /tmp/readme-numbers/proof.csv is identical (cmp) to flow-data.csv; 651, 218 (33%), 140, 53 (8%), 473, 148, 30 match the output; 676-5=671, 671/126*7=37.3. All CSV rows are date,outcome,date."
+        - "Setup: detached worktree /tmp/proof-readme-atualizado at 93266388, one copy per variant, under cepa-isolate, removed at the end."
+        - "GREEN at head: test_readme_commands.py rc=0, 16 ok; test_collect_numbers.py rc=0, 10 ok."
+        - "Five earlier survivors, each rc=1: pick=live or copies (1 FAIL), resolved max->min (1), open keeps resolved (1), event-type filter removed (4), git log without --all (4)."
+        - "New rules, each rc=1: empty repo kept (4 FAIL), proof keyed by (repo,id) (4), dropped copy may be taken first (4), last copy wins (4), queue path order reversed (4) and unsorted (4), queue items keyed by id only (3); collect_numbers.py of ebffa635 (4)."
+        - "Other counting rules, each rc=1: card once, created min, created date, run close off/min, commit close/seen dates, failed run, plan.yaml, undated, future rows, late resolve, since, until, time order, refused, refused without verdict, bounced, last verdict, invalid verdict, discarded name, repo prefix, CSV order, off-board count, ignored ids, ledger card by prefix."
+        - "README, each rc=1: README of 82afdf86 (14 ok, 2 FAIL), 'cepa until' inline and in place, 'cepa-until' in place and in prose, 'cepa bogus', 'cepa run decidx', compass without backticks."
+        - "make_flow.py: committed CSV gives the committed flow.svg byte for byte (days_on_axis=126, done=676, done_before_start=5); base script, GAP=0 and label at done[-1] each give a different svg."
+        - "Real figures, read-only rebuild to /tmp/readme-numbers/proof2.csv: cmp-identical to flow-data.csv; proof 644 = 455 + 189, bounced 218 (34%), proven later 141, refused 51 (8%), proven 470, needs-human 143, unproven 31, done 676; all match README. 676-5=671, 671/126*7=37.3."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "docs/assets/collect_numbers.py: merge() pick, resolved and open-date lines"
-      - "docs/assets/collect_numbers.py: main() ledger event filter"
-      - "docs/assets/collect_numbers.py: read_queue() git log --all"
-    run: "lines run by test_collect_numbers.py but no assertion turns red when broken"
+    uncovered_lines: []
+    run: "every changed behaviour hunk was broken and turned test_collect_numbers.py, test_readme_commands.py or the svg comparison red"
   l4_adversarial_input:
     status: n/a
     reason: "Documentation generators run by hand over the owner's own local files; no endpoint and nothing received from outside."
     findings: []
   bugfix_regression_red_at_base:
     status: pass
-    run: "test_readme_commands.py with the README of 82afdf86: rc=1, 12 ok, 2 FAIL (every command accepted; every plugin named). At head: rc=0, 14 ok."
-routing_reason: "The documentation defect is proven: the test goes red on the old README. Five counting rules of the new collect_numbers.py can be broken with test_collect_numbers.py green."
+    run: "test_readme_commands.py with the README of 82afdf86: rc=1, 14 ok, 2 FAIL (every command accepted; every plugin named). At head: rc=0, 16 ok."
+routing_reason: "The documentation test goes red on the old README, the five earlier survivors and the new counting rules go red when broken, the chart regenerates identically and the real figures match the README."
