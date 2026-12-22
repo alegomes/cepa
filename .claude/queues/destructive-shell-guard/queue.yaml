@@ -1,0 +1,127 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/destructive-shell-guard.md (9 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-22
+
+schema_version: 2
+mode: single-track
+queue: destructive-shell-guard
+source: docs/spec/destructive-shell-guard.md (9 critérios de sucesso; ordem herdada
+  do texto)
+items:
+- id: CS-1
+  title: Alvo em pasta protegida é negado sempre, em qualquer grafia e atrás de
+    qualquer prefixo
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: para
+    cada linha de `rm -rf ~`, `rm -rf $HOME`, `rm -rf ~/../..`, `rm -rf /`, `rm
+    -rf ~/*`, `rm ~/.ssh/id_rsa`, `sudo rm -rf ~/.aws`, `cd src && rm -rf ~/.claude`,
+    `bash -c "rm -rf ~"`, `echo ok > /etc/hosts` e `dd if=/dev/zero of=/dev/disk0`,
+    o hook sai com 2 e o stderr contém o caminho protegido resolvido; o mesmo `rm
+    -rf ~` sai com 2 também quando o `cwd` do payload é a própria home.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-2
+  title: Alvo que não dá para saber lendo o comando é negado, e a mensagem diz como
+    reescrever
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: para
+    cada linha de `rm -rf "$DIR"`, `rm -rf $(cat lista.txt)`, `find . -name x |
+    xargs rm`, `rm -rf` (sem alvo) e `env -S "rm -rf x"`, o hook sai com 2 e o stderr
+    contém o trecho ilegível e a instrução de escrever o caminho por extenso; `DIR=build
+    && rm -rf "$DIR"` sai com 0.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-3
+  title: Alvo concreto fora do worktree é negado, exceto em pasta temporária
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com o
+    worktree em `<tmp>/repo` e um diretório irmão `<tmp>/vizinho` fora de `/tmp`
+    (o teste usa uma raiz que não é pasta temporária), `rm -rf <vizinho>`, `rm ../vizinho/a.txt`,
+    `git -C <vizinho> clean -fdx`, `echo x > <vizinho>/a.txt`, `mv <vizinho>/a.txt
+    .` e `cd <vizinho> && rm a.txt` saem com 2; `rm -rf /tmp/qualquer`, `rm -rf
+    /private/tmp/qualquer` e `rm -rf /var/folders/xx/yy` saem com 0.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-4
+  title: Dentro do worktree, e em comando que não destrói, o hook não atrapalha
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `rm -rf
+    build`, `rm -rf ./node_modules/.cache`, `rm -f *.pyc`, `rm -rf */target`, `git
+    clean -fdx`, `find . -name ''*.orig'' -delete`, `find . -name x -exec rm {}
+    +`, `chmod -R u+w .`, `echo x > out.txt`, `echo x >> ../vizinho/log.txt`, `cp
+    a.txt ../vizinho/`, `ls ~`, `echo "rm -rf ~"`, `git commit -m "remove rm -rf
+    ~ do script"`, `grep -r "rm -rf /" .` e um heredoc cujo corpo contém `rm -rf
+    ~` saem todos com 0 e stderr vazio.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-5
+  title: Cada comando da lista do P5 é reconhecido, também atrás de prefixo
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: um teste
+    parametrizado aponta cada verbo da lista (`rm`, `rmdir`, `shred`, `unlink`,
+    `truncate`, `dd of=`, `mkfs`, `wipefs`, `srm`, `git clean`, `chmod -R`, `chown
+    -R`, `find -delete`, `find -exec rm`, `>`, `mv`, `git mv`) para a home e espera
+    saída 2, e repete `rm -rf ~` atrás de `sudo`, `env X=1`, `timeout 5`, `nohup`,
+    `command`, `time`, `nice -n 10`, `sh -c`, `then`, `do` e `(`, esperando saída
+    2 em todos.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-6
+  title: A mensagem de bloqueio nomeia o alvo, a regra e a saída, e não oferece
+    desvio ao agente
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: o stderr
+    de um bloqueio de cada uma das três regras contém o alvo como o hook leu, o
+    nome da regra (pasta protegida, alvo ilegível, fora do worktree) e a frase que
+    manda pedir ao dono para rodar o comando com `!`; nenhum dos três cita variável
+    de ambiente, comentário mágico ou arquivo de liberação.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-7
+  title: Todo bloqueio e todo script opaco que cita chamada de apagar deixam um
+    evento na telemetria
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: event · teste vermelho declarado: com
+    o diretório de telemetria apontado para uma pasta temporária, um `rm -rf ~`
+    barrado grava um evento `destructive_shell_block` com a regra e o alvo; `python3
+    -c "import shutil; shutil.rmtree(''/x'')"` sai com 0 e grava um evento `destructive_shell_opaque`;
+    `python3 -c "print(1)"` sai com 0 e não grava nada.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-8
+  title: O replay lista, por regra, o que o hook barraria nos comandos já rodados
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `python3
+    common/hooks/destructive-shell-guard.py --replay <pasta>` sobre uma pasta com
+    duas transcrições de teste (uma com `rm -rf ~/x` rodado em `cwd` de um repositório,
+    outra só com `ls`) imprime a contagem de comandos Bash lidos, uma linha por
+    comando barrado com a regra e o caminho da transcrição, o total por regra, e
+    sai com 0 sem escrever nada na pasta.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+- id: CS-9
+  title: Erro interno, payload ilegível e ferramenta que não é Bash deixam passar
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: entrada
+    padrão vazia, JSON inválido, payload com `tool_name` `Edit`, comando vazio e
+    um `cwd` que não existe saem todos com 0; um comando com aspas que não fecham
+    (`rm -rf "~`) sai com 0, porque não roda no shell.'
+  status: pending
+  blocked_by: []
+  human_pending: null
