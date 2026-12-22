@@ -146,13 +146,19 @@ AFTER_HEREDOC_CASES += [
                    "cat <<\\EOF\nx\nEOF",
                    "echo $(<<\\E )", "echo ${a:-<<\\E}", "case x in x)#<<\\E",
                    "f()#<<\\E", "cat <<\\E+", "cat <<\\E+\nx\nE+",
-                   "[[ a =~ (a)#'\nb' ]]", "cat <<\\A <<B\nx\nB")
+                   "[[ a =~ (a)#'\nb' ]]", "cat <<\\A <<B\nx\nB", "(# <<Z\n)",
+                   "true\t# <<Z", "true\n# <<Z", "true;# <<Z", "true&# <<Z",
+                   "true|# <<Z", "echo } # <<Z", "echo $(( ((1)+2)<<n ))",
+                   "cat <<EOF\ndon't\nEOF",
+                   # a syntax error in bash; pins that `<<<` is skipped whole
+                   "cat <<<<x")
 ] + [
     (f"write after {before!r}", f"{before}\ntee out.txt",
      lambda t: t == ["out.txt"], "that `#` is not a comment")
     for before in ("echo $(date)#'a\nb'", "echo $((1+1))#'a\nb'",
                    'echo $(id -u)#"a\nb"', "cat <(true)#'a\nb'",
-                   "echo ${x:- #'a\nb'}", "echo ${x// #/'a\nb'}")
+                   "echo ${x:- #'a\nb'}", "echo ${x// #/'a\nb'}",
+                   "echo a\\ #'b\nc'")
 ] + [
     ("body of <<\\EOF is data", "cat <<\\EOF\ntee out.txt\nEOF",
      lambda t: t == [], "a quoted delimiter like any other"),
@@ -160,6 +166,20 @@ AFTER_HEREDOC_CASES += [
      lambda t: t == [], "the body of B is still data"),
     ("unclosed <<\\A after a heredoc", "cat <<B <<\\A\ntee out.txt\nB\nls",
      lambda t: t == [], "idem"),
+    ("body after a commented operator line", "cat <<EOF # c\ntee out.txt\nEOF",
+     lambda t: t == [], "the comment does not eat the line break"),
+    ("heredoc in two subshells", "((cat <<EOF\ntee out.txt\nEOF\n) )",
+     lambda t: t == [], "`((` closed by `) )` is not arithmetic"),
+    ("heredoc after a lone (", "(cat <<EOF; (true))\ntee out.txt\nEOF",
+     lambda t: t == [], "one `(` opens no arithmetic"),
+    # a syntax error in bash; pins that an unclosed `((` covers nothing
+    ("heredoc after an unclosed ((", "((cat <<EOF\ntee out.txt\nEOF",
+     lambda t: t == [], "no `))`, no arithmetic"),
+] + [
+    (f"write before {comment!r}", f'tee "a b.txt" {comment}',
+     lambda t: "a b.txt" in t, "a quote in a comment does not split the name")
+    for comment in ("# don't", '# a "b', "# a\\")
+] + [
     ("comment text stays visible", "true # ; tee out.txt",
      lambda t: t == ["out.txt"], "nothing denied today may pass"),
 ]
