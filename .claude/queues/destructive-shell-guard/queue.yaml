@@ -125,3 +125,20 @@ items:
   status: pending
   blocked_by: []
   human_pending: null
+- id: register-hook
+  title: Registrar destructive-shell-guard.py no PreToolUse de Bash do common/.claude-plugin/plugin.json
+  why: 'ficou fora da especificação por decisão do dono em 2026-12-22 (P7): o dono
+    vê a lista do replay do CS-8 antes de o hook ser ligado (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: O dono olha a lista do replay do CS-8 e diz se o hook pode ser
+    ligado
+  evidence: null
+  sem_epic: true
+  route_kind: open-question
+  owner_question: A lista do replay está aceitável para ligar o bloqueio?
+  owner_summary:
+    se_sim: o hook é registrado no plugin.json e passa a barrar em toda sessão
+    se_nao: o hook fica sem registro e as regras que barraram demais voltam para
+      a especificação
