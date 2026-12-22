@@ -1,0 +1,56 @@
+schema_version: 1
+card: run-all-filhos-morrem-junto
+status: complete
+audited_at: "2026-12-22T05:49:08-03:00"
+base: bd179808
+head: "dcef9410"
+audit: 2
+source: "BACKLOG.md, 'Com o build em paralelo, um kill -9 no tests/run-all.sh deixa ate 8 testes rodando soltos', feedback fb-20261217-5; criterios AC1-AC3 e a regressao dados pelo coordenador da run"
+criteria:
+  - id: AC1
+    text: "com 8 arquivos de teste lentos rodando, kill -9 no pid do runner nao deixa limitador, processo de teste nem filho de teste vivo em poucos segundos"
+    altitude: cli
+    surface: "tests/run-all.sh"
+    demonstrated_by:
+      test: "tests/test_run_all_parallel.py::test_sigkill_leaves_no_orphan e ::test_sigkill_leaves_no_pytest_orphan (ambos via sigkill_case, forma 'runner pid only')"
+      layer: "CLI real como subprocesso, sobre copia temporaria do runner; prazo de 8s"
+      evidence: verified
+      run: "em dcef9410: tests/run-all.sh run_all_parallel -> 'arquivos rodados: 1 de 1', 'tudo verde', rc=0; python3 tests/test_run_all_parallel.py -> 118 ok, 0 FAIL, nenhum skip, rc=0"
+    status: complete
+  - id: AC2
+    text: "o mesmo quando o SIGKILL atinge o grupo de processos inteiro do runner (o que common/bin/cepa-run faz no estouro do build)"
+    altitude: cli
+    surface: "tests/run-all.sh"
+    demonstrated_by:
+      test: "tests/test_run_all_parallel.py::test_sigkill_leaves_no_orphan e ::test_sigkill_leaves_no_pytest_orphan (ambos via sigkill_case, forma 'runner process group')"
+      layer: "CLI real como subprocesso; os.killpg no grupo proprio do runner"
+      evidence: verified
+      run: "em dcef9410: a mesma rodada de AC1, rc=0"
+    status: complete
+  - id: AC3
+    text: "nenhum processo fora dos testes do proprio runner e tocado, e nada usa kill -- -1"
+    altitude: cli
+    surface: "tests/run-all.sh e tests/_run_with_timeout.py"
+    demonstrated_by:
+      test: "tests/test_run_all_parallel.py::test_sigkill_leaves_no_orphan e ::test_sigkill_leaves_no_pytest_orphan (ambos via sigkill_case, 'bystander' segue vivo nas quatro combinacoes), mais ::test_kill_group_never_signals_0_1_or_minus_1"
+      layer: "CLI real como subprocesso, mais leitura do diff e busca no codigo"
+      evidence: verified
+      run: "em dcef9410: a mesma rodada, rc=0; grep por kill -1, pkill, killall, kill(-1 e killpg(0|1|-1) em run-all.sh, _run_with_timeout.py e no teste sem ocorrencia; kill_group recusa pid <= 1 e so recebe o pid do comando que o proprio limitador subiu"
+    status: complete
+regression:
+  - text: "SIGTERM/HUP/INT/QUIT e teto por arquivo como antes"
+    evidence: verified
+    run: "em dcef9410: a mesma rodada de test_run_all_parallel.py (test_signal_leaves_no_orphan nos quatro sinais, test_deaf_limiter_is_killed_after_grace, test_timeout_is_per_file)"
+  - text: "rc 124 e os demais arquivos run_all como antes (test_run_all_timeout.py)"
+    evidence: verified
+    run: "em 5ab2e6bc (auditoria 1): tests/run-all.sh run_all -> 6 de 6, rc=0; nao rodado de novo, porque de 5ab2e6bc a dcef9410 so mudou tests/test_run_all_parallel.py"
+extra_scope:
+  - "5ab2e6bc: tests/test_run_all_quick.py passa a esperar 26 arquivos marcados (inclui test_readme_commands), vermelho herdado de ebffa635; aceito pelo coordenador; verde na rodada da auditoria 1, em 5ab2e6bc"
+full_suite: "delegada ao supervisor; nao rodada nesta auditoria"
+observations:
+  - "O commit vermelho 65a2850b nao foi reexecutado por esta auditoria."
+  - "Ressalva da auditoria 1 (familia pytest sem kill -9) fechada em dcef9410: test_sigkill_leaves_no_pytest_orphan rodou nas duas formas, pytest 9.1.1."
+  - "Onde o pytest nao for importavel, o caso pytest imprime skip e o arquivo segue verde; a demonstracao dessa familia depende de o pytest estar instalado."
+  - "Os testes novos de dcef9410 foram vistos verdes; esta auditoria nao os viu falhar contra um limitador quebrado."
+  - "Fora do alcance, ja declarado no codigo e no BACKLOG: processo que o proprio teste move para outro grupo ou sessao; os diretorios /tmp/ra.* de um runner morto por kill -9 ficam."
+  - "Notas do proof-reviewer (lidas em docs/pair-review/run-all-filhos-morrem-junto.yaml, nao reproduzidas aqui): saida 125 sem explicacao se PYTHON for um script sem exec; killpg em grupo so de zumbi no macOS pode dar PermissionError."

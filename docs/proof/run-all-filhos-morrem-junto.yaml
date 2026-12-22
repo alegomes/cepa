@@ -1,0 +1,54 @@
+schema_version: 2
+card: run-all-filhos-morrem-junto
+verdict: proven
+reviewed_at: 2026-12-22T06:05:00-03:00
+base_commit: bd179808
+head_commit: dcef941031371dbba4cc5a8348df0daf995a3863
+issue_type: Bug
+scope:
+  changed_classes:
+    - class: "tests/run-all.sh (lancar passes CEPA_TEST_RUNNER_PID, script and pytest families)"
+      module: tests
+      external_observable: true
+      substituted_by_double: null   # the test runs the real runner over scratch test files
+    - class: "tests/_run_with_timeout.py (leaves the runner group, watches its parent, kills its child group)"
+      module: tests
+      external_observable: true
+      substituted_by_double: null   # only os.killpg is stubbed, in the pid <= 1 case, so no real signal goes out
+    - class: "tests/test_run_all_parallel.py, tests/test_run_all_quick.py, BACKLOG.md"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+  not_proven_here: "Full suite not run (supervisor's). Ctrl-C and Ctrl-Z from a real terminal against the limiter now outside the runner's group were not tried; SIGINT to the runner and to the limiter pid are covered."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: pass
+      results:
+        - "Round 2 setup: detached worktree /tmp/proof-rafmj at dcef9410, every run under cepa-isolate, removed at the end. Only tests/test_run_all_parallel.py changed since round 1 (5ab2e6bc..dcef9410); the lines it removes are the sigkill_case and limit_argv refactors and a docstring, no assertion dropped."
+        - "GREEN at head: tests/run-all.sh run_all_parallel 'tudo verde' (80s); test_run_all_parallel.py directly rc=0, 117 ok, 0 FAIL, pytest SIGKILL case executed."
+        - "RED 1: pytest launch line of lancar without CEPA_TEST_RUNNER_PID: runner rc=1; direct rc=1, 'FAIL: 5 falha(s)', all SIGKILL pytest family (limiters, tests, children left)."
+        - "RED 2: pre-Popen parent check removed: runner rc=1, 'FAIL limiter, runner already gone: the command is never launched (exit 125) rc=1' (FileNotFoundError traceback), 1 falha."
+        - "RED 3: 'if pid <= 1: return' removed from kill_group: runner rc=1; direct rc=1, 'FAIL kill_group: no signal for pid 0, 1 or -1' with calls recorded for 0, 1, -1 by the stub."
+        - "RED 4: kill_group removed from the KeyboardInterrupt branch: runner rc=1; direct rc=1, 'FAIL SIGINT on the limiter: the test's child is dead', 1 falha."
+        - "Carried from round 1 (source unchanged, covering tests only added to): red for script launch line without the variable, setpgid removed, setpgid unconditional, polling removed, kill on orphan removed, pre-Popen check returning 0, env get instead of pop, runner_pid without pid>1, watched rc replaced by 0, unwatched path removed, ceiling never raised, ceiling returning 1 instead of 124, SIGTERM handler without kill_group; timeout branch killing only the child is red in tests/test_run_all_timeout.py."
+        - "Carried from round 1, equivalent changes with no test asked: orphan branch returning 0 instead of 125, its stderr message removed, proc.wait() after the orphan kill removed. The runner is already dead, so nothing reads the exit code or waits, and init reaps; the message is a diagnostic in a temp file the dead runner no longer reads."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed behavior hunk was broken and turned a test red (the three equivalent changes listed under perturbation were executed by the SIGKILL cases)"
+  l4_adversarial_input:
+    status: clean
+    reason: "Only new input is CEPA_TEST_RUNNER_PID."
+    run: "test_run_all_parallel.py at dcef9410: variable unset, '', '0', '1', '-1', 'abc' keep the exit code and process group (rc=0, 117 ok)"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: pass
+    run: "bd179808 sources (run-all.sh, _run_with_timeout.py) with the tests of dcef9410: runner rc=1; direct rc=1, 79 ok, 12 FAIL (10 SIGKILL leftovers in script and pytest families, 2 runner-already-gone), then AttributeError in the kill_group case because base has no kill_group, so later cases did not run. At head: rc=0, 117 ok."
+routing_reason: "Regression red at base and green at head; the four changes that survived round 1 now each turn a test red."
