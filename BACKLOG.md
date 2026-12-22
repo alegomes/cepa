@@ -6187,7 +6187,7 @@ Declarar `cards` no catálogo. Teste que falta: doctor num repo com `.claude/car
 
 ## `cepa queue status` aponta commit órfão como código fora do main
 
-**Status:** pendente · **Lar provável:** common (`common/bin/cepa-queue`, cálculo de "código fora do main") · **Origem:** feedback `fb-20261205-10`, 2026-12-05
+**Status:** feito em 2026-12-21 (item `queue-status-ignora-commit-orfao`; commit que nenhuma ref, stash ou worktree segura sai do aviso do `status`, e o `show` diz "órfão, sem branch") · **Lar provável:** common (`common/bin/cepa-queue`, cálculo de "código fora do main") · **Origem:** feedback `fb-20261205-10`, 2026-12-05
 
 ### Problema
 
