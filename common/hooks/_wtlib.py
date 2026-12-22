@@ -40,6 +40,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import tempfile
 from datetime import datetime, timezone
@@ -842,6 +843,10 @@ def rescued_dirs(root: str):
     Surfaced at SessionStart rather than reported when it happens: the two
     automatic removal paths run at SessionEnd or before the first prompt, where
     stderr goes nowhere anyone reads. Returns [(slug, file_count), ...].
+
+    A `session-log.md` (or `.N`) directly under a slug is not counted: it is the
+    diary clean_orphan_worktree_dirs saved, announced once when saved. Counting
+    it would repeat a notice about plans and proof on every session.
     """
     base = Path(root) / ".claude" / "rescued"
     if not base.is_dir():
@@ -849,7 +854,8 @@ def rescued_dirs(root: str):
     out = []
     for d in sorted(base.iterdir()):
         if d.is_dir():
-            n = sum(1 for p in d.rglob("*") if p.is_file())
+            n = sum(1 for p in d.rglob("*") if p.is_file()
+                    and not (p.parent == d and _SAVED_DIARY.fullmatch(p.name)))
             if n:
                 out.append((d.name, n))
     return out
@@ -943,6 +949,121 @@ def clean_orphan_prune_markers(root: str):
         except OSError:
             continue
         removed.append(f"{path.name[:8]} → {branch} ({why})")
+    return removed
+
+
+# ── leftover folders of removed worktrees ────────────────────────────────
+#
+# A prompt in a conversation whose worktree was removed makes session-log.py
+# recreate the directory, holding only `.claude/session-log.md`.
+
+_SAVED_DIARY = re.compile(r"session-log\.md(\.\d+)?")
+
+
+def _indexed_worktrees(root: str):
+    """Worktree paths the home index attributes to the repo at `root`."""
+    found = set()
+    for f in _index_dir().glob("*.json"):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            wt, owner = data["worktree"], data["root"]
+            if os.path.isabs(wt) and owner and same_path(owner, root):
+                found.add(wt)
+        except Exception:  # noqa: BLE001 — a bad index file proves nothing
+            continue
+    return sorted(found)
+
+
+def _within(path: str, parent: str) -> bool:
+    """`path` is `parent` or inside it, after symlink resolution."""
+    path, parent = os.path.realpath(path), os.path.realpath(parent)
+    return os.path.commonpath([path, parent]) == parent
+
+
+def _only_old_diary(wt: str) -> bool:
+    """The tree under `wt` is exactly `.claude/session-log.md`, no symlinks,
+    and the diary was not written within STALE_HOURS. The age is the liveness
+    test for a resumed conversation whose registry entry was already pruned:
+    each of its prompts writes this file."""
+    dot = os.path.join(wt, ".claude")
+    diary = os.path.join(dot, "session-log.md")
+    # realpath differs when `wt` or one of its ancestors is now a symlink.
+    if os.path.islink(wt) or os.path.realpath(wt) != wt:
+        return False
+    if os.listdir(wt) != [".claude"] or os.path.islink(dot):
+        return False
+    if os.listdir(dot) != ["session-log.md"]:
+        return False
+    st = os.lstat(diary)
+    age = datetime.now(timezone.utc).timestamp() - st.st_mtime
+    return stat.S_ISREG(st.st_mode) and age > STALE_HOURS * 3600
+
+
+def _save_diary(src: Path, dest_dir: Path) -> Path:
+    """Copy `src` into `dest_dir` without overwriting anything: reuse a regular
+    file with identical bytes, else take the first free `session-log.md[.N]`."""
+    data = src.read_bytes()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest, n = dest_dir / src.name, 0
+    while os.path.lexists(dest):
+        if not dest.is_symlink() and dest.is_file() and dest.read_bytes() == data:
+            return dest
+        n += 1
+        dest = dest_dir / f"{src.name}.{n}"
+    with open(dest, "xb") as f:
+        f.write(data)
+    return dest
+
+
+def clean_orphan_worktree_dirs(root: str, by_session: str = ""):
+    """Remove leftover directories of this repo's removed worktrees that hold
+    nothing but the session diary, saving the diary in
+    `.claude/rescued/<dir name>/` first. Candidates come only from the home
+    index (positive evidence of ownership), never from a directory name. Any
+    doubt keeps the folder. Returns the removed paths. Never raises.
+    """
+    removed = []
+    try:
+        trees = [w["path"] for w in list_worktrees(root)]
+        # No worktree list means git failed: nothing can be ruled out.
+        if not trees or unreadable_recent(root):
+            return removed
+        candidates = _indexed_worktrees(root)
+        live = [p for _, e in read_entries(root) if entry_is_live(e)
+                for p in (e.get("cwd"), e.get("worktree_path")) if p]
+    except Exception:  # noqa: BLE001
+        return removed
+    for wt in candidates:
+        try:
+            if not os.path.isdir(wt) or _within(wt, root) or _within(root, wt):
+                continue
+            if any(_within(wt, t) or _within(t, wt)
+                   for t in trees if not same_path(t, root)):
+                continue
+            if any(_within(p, wt) for p in live) or not _only_old_diary(wt):
+                continue
+            diary = Path(wt) / ".claude" / "session-log.md"
+            dest_dir = Path(root) / ".claude" / "rescued" / rescue_slug(os.path.basename(wt))
+            if _within(str(dest_dir), wt):
+                continue
+            copy = _save_diary(diary, dest_dir)
+            # Look again right before deleting: the copy took time.
+            if copy.read_bytes() != diary.read_bytes() or not _only_old_diary(wt):
+                continue
+            # One entry at a time, never rmtree: rmdir refuses a directory
+            # where something appeared in the meantime.
+            os.unlink(diary)
+            os.rmdir(diary.parent)
+            os.rmdir(wt)
+        except Exception:  # noqa: BLE001 — keep the folder
+            continue
+        removed.append(wt)
+        try:
+            import _telemetry as T
+            T.emit("worktree_orphan_dir_removed", cwd=root, path=wt,
+                   by_session=by_session, copy=str(copy))
+        except Exception:  # noqa: BLE001 — telemetry never breaks the cleanup
+            pass
     return removed
 
 

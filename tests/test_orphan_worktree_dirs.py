@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""Regression test: leftover folders of removed worktrees (queue item
+`pasta-orfa-de-worktree-apagada`, feedback fb-20261124-8).
+
+A prompt in a conversation whose worktree was removed makes session-log.py
+recreate the directory holding nothing but `.claude/session-log.md`, and
+nothing ever removed it. Contract: the next SessionStart of the same repo
+saves the diary in `.claude/rescued/<name>/` and deletes the folder, ONLY when
+the repo's home index says the folder was one of its worktrees, nothing but the
+diary is in it and no live session can be using it.
+
+Every keep case starts from a folder that WOULD be removed and breaks a single
+condition, so it proves that guard.
+
+HOME is a temp dir, in this process and in every subprocess: the index lives in
+the home dir, and running this against the real one would delete real folders.
+
+Run with `python3 tests/test_orphan_worktree_dirs.py`.
+"""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+HOOKS = REPO / "common" / "hooks"
+sys.path.insert(0, str(HOOKS))
+
+from _isolated_telemetry import isolate
+
+SANDBOX = Path(os.path.realpath(tempfile.mkdtemp(prefix="cepa-orphan-")))
+FAKE_HOME = SANDBOX / "home"
+FAKE_HOME.mkdir()
+# Nothing of the real session (claim id, config dir, run marker) may leak in.
+for _k in list(os.environ):
+    if _k.startswith(("CEPA_", "CLAUDE", "GIT_")) and _k != "CEPA_TELEMETRY_DIR":
+        del os.environ[_k]
+os.environ["HOME"] = str(FAKE_HOME)
+isolate()
+
+import _wtlib as L  # noqa: E402
+
+if not str(L._index_dir()).startswith(str(SANDBOX)):
+    sys.exit("refusing to run: the worktree index is not inside the sandbox HOME")
+
+failures = []
+DIARY = b"# Session log\n\n## 2026-12-01\n\n### 10:00:00 UTC\n\nhello \xc3\xa9\n\n"
+
+
+def check(name, cond, detail=""):
+    if cond:
+        print(f"  ok   {name}")
+    else:
+        print(f"FAIL {name} {detail}")
+        failures.append(name)
+
+
+def git(*args, cwd):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                   cwd=cwd, check=True, capture_output=True)
+
+
+def make_repo(name: str) -> Path:
+    repo = SANDBOX / name / "main"
+    repo.mkdir(parents=True)
+    git("init", "-q", "-b", "main", cwd=repo)
+    git("commit", "-q", "--allow-empty", "-m", "init", cwd=repo)
+    (repo / ".git" / "info" / "exclude").write_text(".claude/\n")
+    return repo
+
+
+def age(path: Path, hours=None):
+    old = time.time() - ((L.STALE_HOURS + 1) if hours is None else hours) * 3600
+    os.utime(path, (old, old), follow_symlinks=False)
+
+
+def leftover(name: str, index_root=None, indexed=True):
+    """A repo plus a leftover folder that satisfies every removal condition."""
+    repo = make_repo(name)
+    wt = repo.parent / f"wt-{name}"
+    diary = wt / ".claude" / "session-log.md"
+    diary.parent.mkdir(parents=True)
+    diary.write_bytes(DIARY)
+    age(diary)
+    if indexed:
+        L.index_register(str(wt), str(index_root or repo))
+    return repo, wt
+
+
+def saved(repo: Path, wt: Path, suffix="") -> Path:
+    return repo / ".claude" / "rescued" / wt.name / f"session-log.md{suffix}"
+
+
+def clean(repo: Path):
+    fn = getattr(L, "clean_orphan_worktree_dirs", None)
+    return fn(str(repo), by_session="newcomer") if fn else None
+
+
+def expect_kept(label: str, repo: Path, wt: Path):
+    got = clean(repo)
+    check(f"{label}: folder kept and nothing reported",
+          got == [] and os.path.lexists(wt), f"(removed={got})")
+
+
+def register(repo: Path, cwd: Path, **over):
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    e = {"session_id": "live-one", "pid": os.getpid(), "hostname": socket.gethostname(),
+         "cwd": str(cwd), "started_at": now, "last_seen": now}
+    e.update(over)
+    L.write_entry(str(repo), "live-one", e)
+
+
+def hook(script: str, payload: dict, cwd: Path):
+    return subprocess.run([sys.executable, str(HOOKS / script)], input=json.dumps(payload),
+                          cwd=str(cwd), capture_output=True, text=True, timeout=120,
+                          env=dict(os.environ))
+
+
+@contextmanager
+def patched(obj, name, value):
+    real = getattr(obj, name, None)
+    setattr(obj, name, value)
+    try:
+        yield real
+    finally:
+        setattr(obj, name, real)
+
+
+def end_to_end():
+    print("end to end: session-log recreates the folder, SessionStart removes it")
+    repo = make_repo("e2e")
+    wt = repo.parent / "wt-e2e"
+    git("worktree", "add", "-q", "-b", "session/e2e", str(wt), cwd=repo)
+    L.index_register(str(wt), str(repo))
+    git("worktree", "remove", "--force", str(wt), cwd=repo)
+    git("branch", "-D", "session/e2e", cwd=repo)
+    wt.mkdir()  # the hook subprocess needs a cwd; session-log runs inside it
+    hook("session-log.py", {"prompt": "still here?", "cwd": str(wt), "session_id": "old"}, wt)
+    diary = wt / ".claude" / "session-log.md"
+    check("fixture: the leftover holds only the diary",
+          diary.is_file() and os.listdir(wt) == [".claude"]
+          and os.listdir(wt / ".claude") == ["session-log.md"])
+    content = diary.read_bytes()
+    age(diary)
+
+    p = hook("session-registry.py", {"hook_event_name": "SessionStart",
+                                     "session_id": "newcomer-e2e", "cwd": str(repo)}, repo)
+    check("SessionStart exits 0 without a scan failure",
+          p.returncode == 0 and "failed" not in p.stderr, p.stderr)
+    ctx = (json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
+           if p.stdout.strip() else "")
+    check("the leftover folder is gone", not wt.exists())
+    copy = saved(repo, wt)
+    check("the diary was copied byte for byte into the main repo",
+          copy.is_file() and copy.read_bytes() == content)
+    check("the notice names the folder and where the diary went",
+          "leftover worktree folder" in ctx and "wt-e2e" in ctx
+          and ".claude/rescued/" in ctx, repr(ctx))
+    check("a saved diary does not trigger the rescued-artifacts notice",
+          "\U0001F6DF" not in ctx and L.rescued_dirs(str(repo)) == [], repr(ctx))
+
+
+def rescued_counting():
+    print("rescued_dirs ignores saved diaries, and only those")
+    repo = make_repo("count")
+    d = repo / ".claude" / "rescued" / "slug"
+    (d / "plans").mkdir(parents=True)
+    for n in ("session-log.md", "session-log.md.1", "session-log.md.12"):
+        (d / n).write_text("x")
+    check("only diaries: not listed", L.rescued_dirs(str(repo)) == [], str(L.rescued_dirs(str(repo))))
+    (d / "plans" / "session-log.md").write_text("x")
+    (d / "session-log.md.bak").write_text("x")
+    check("other files (and a nested session-log.md) still count",
+          L.rescued_dirs(str(repo)) == [("slug", 2)], str(L.rescued_dirs(str(repo))))
+
+
+def removal_and_copies():
+    print("removal, second run, existing copies")
+    repo, wt = leftover("base")
+    got = clean(repo)
+    check("control: an untouched leftover is removed", got == [str(wt)] and not wt.exists(), str(got))
+    check("...with its diary saved", saved(repo, wt).is_file() and saved(repo, wt).read_bytes() == DIARY)
+    check("second run is a no-op", clean(repo) == [])
+
+    repo, wt = leftover("differs")
+    saved(repo, wt).parent.mkdir(parents=True)
+    saved(repo, wt).write_bytes(b"other")
+    saved(repo, wt, ".1").write_bytes(b"other too")
+    clean(repo)
+    check("different copies are not overwritten; the new one gets the next number",
+          not wt.exists() and saved(repo, wt).read_bytes() == b"other"
+          and saved(repo, wt, ".1").read_bytes() == b"other too"
+          and saved(repo, wt, ".2").is_file() and saved(repo, wt, ".2").read_bytes() == DIARY)
+
+    for label, suffix in (("same", ""), ("same1", ".1")):
+        repo, wt = leftover(label)
+        saved(repo, wt).parent.mkdir(parents=True)
+        if suffix:
+            saved(repo, wt).write_bytes(b"other")
+        saved(repo, wt, suffix).write_bytes(DIARY)
+        before = sorted(os.listdir(saved(repo, wt).parent))
+        clean(repo)
+        check(f"identical copy 'session-log.md{suffix}' is reused",
+              not wt.exists() and sorted(os.listdir(saved(repo, wt).parent)) == before,
+              str(sorted(os.listdir(saved(repo, wt).parent))))
+
+    repo, wt = leftover("destlink")
+    saved(repo, wt).parent.mkdir(parents=True)
+    saved(repo, wt).symlink_to(wt / ".claude" / "session-log.md")
+    clean(repo)
+    check("a symlink at the destination is not taken for a copy",
+          saved(repo, wt, ".1").is_file() and saved(repo, wt, ".1").read_bytes() == DIARY)
+
+
+def keep_shape():
+    print("keep: the folder holds something else")
+    repo, wt = leftover("top")
+    (wt / ".DS_Store").write_bytes(b"")
+    expect_kept("extra file at top level", repo, wt)
+
+    repo, wt = leftover("inner")
+    (wt / ".claude" / "claims").write_text("x")
+    expect_kept("extra file in .claude", repo, wt)
+
+    repo, wt = leftover("emptyc")
+    (wt / ".claude" / "session-log.md").unlink()
+    expect_kept("empty .claude", repo, wt)
+
+    repo, wt = leftover("linkdiary")
+    diary = wt / ".claude" / "session-log.md"
+    target = repo.parent / "elsewhere.md"
+    target.write_bytes(DIARY)
+    age(target)
+    diary.unlink()
+    diary.symlink_to(target)
+    age(diary)
+    expect_kept("symlinked diary", repo, wt)
+
+    repo, wt = leftover("linkclaude")
+    shutil.move(str(wt / ".claude"), str(repo.parent / "realclaude"))
+    (wt / ".claude").symlink_to(repo.parent / "realclaude")
+    expect_kept("symlinked .claude", repo, wt)
+    check("...and the diary behind it is intact",
+          (repo.parent / "realclaude" / "session-log.md").is_file())
+
+    repo, wt = leftover("linkdir")
+    real = repo.parent / "realdir"
+    wt.rename(real)
+    wt.symlink_to(real)
+    expect_kept("symlinked folder", repo, wt)
+    check("...and the diary behind it is intact", (real / ".claude" / "session-log.md").is_file())
+
+
+def keep_liveness():
+    print("keep: a session may be using it")
+    repo, wt = leftover("live")
+    register(repo, wt)
+    expect_kept("live registry entry in the folder", repo, wt)
+
+    repo, wt = leftover("livesub")
+    register(repo, wt / "src" / "deep")
+    expect_kept("live registry entry in a subdirectory", repo, wt)
+
+    repo, wt = leftover("livewt")
+    register(repo, repo, worktree_path=str(wt))
+    expect_kept("live registry entry with worktree_path on the folder", repo, wt)
+
+    repo, wt = leftover("unread")
+    sdir = L.sessions_dir(str(repo))
+    sdir.mkdir(parents=True)
+    (sdir / "broken.json").write_text("{ nope")
+    expect_kept("unreadable recent registry file", repo, wt)
+
+    repo, wt = leftover("recent")
+    age(wt / ".claude" / "session-log.md", hours=L.STALE_HOURS - 1)
+    expect_kept("recent diary", repo, wt)
+
+
+def keep_ownership():
+    print("keep: not proven to be a removed worktree of this repo")
+    repo, wt = leftover("listed", indexed=False)
+    shutil.rmtree(wt)
+    git("worktree", "add", "-q", "-b", "session/listed", str(wt), cwd=repo)
+    # A listed worktree whose directory was replaced by a bare leftover.
+    shutil.rmtree(wt)
+    (wt / ".claude").mkdir(parents=True)
+    (wt / ".claude" / "session-log.md").write_bytes(DIARY)
+    age(wt / ".claude" / "session-log.md")
+    L.index_register(str(wt), str(repo))
+    expect_kept("still listed by git worktree list", repo, wt)
+
+    repo, wt = leftover("parent", indexed=False)
+    git("worktree", "add", "-q", "-b", "session/inside", str(repo.parent / "tmpwt"), cwd=repo)
+    shutil.rmtree(repo.parent / "tmpwt")
+    L.index_register(str(wt), str(repo))
+    listed = [{"path": str(repo)}, {"path": str(wt / "nested")}]
+    with patched(L, "list_worktrees", lambda root: listed):
+        expect_kept("folder containing a listed worktree", repo, wt)
+    with patched(L, "list_worktrees", lambda root: [{"path": str(wt.parent / "wt-parent")}]):
+        expect_kept("folder equal to a listed worktree", repo, wt)
+
+    repo, wt = leftover("inroot", indexed=False)
+    inside = repo / "sub"
+    (inside / ".claude").mkdir(parents=True)
+    (inside / ".claude" / "session-log.md").write_bytes(DIARY)
+    age(inside / ".claude" / "session-log.md")
+    L.index_register(str(inside), str(repo))
+    expect_kept("folder inside the main repo", repo, inside)
+
+    other = make_repo("otherroot")
+    repo, wt = leftover("foreign", index_root=other)
+    expect_kept("index points to another repo", repo, wt)
+
+    repo, wt = leftover("unindexed", indexed=False)
+    expect_kept("not in the index", repo, wt)
+
+    repo, wt = leftover("gitfail")
+    with patched(L, "git", lambda args, cwd=None, timeout=15: (1, "", "boom")):
+        expect_kept("git failing", repo, wt)
+
+
+def keep_failures():
+    print("keep: the copy or the delete cannot be trusted")
+    repo, wt = leftover("unwritable")
+    (repo / ".claude").mkdir(exist_ok=True)
+    (repo / ".claude" / "rescued").write_text("a file where the directory should be")
+    expect_kept("copy destination cannot be created", repo, wt)
+
+    repo, wt = leftover("badcopy")
+
+    def wrong_copy(src, dest_dir):
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        (dest_dir / "session-log.md").write_bytes(b"truncated")
+        return dest_dir / "session-log.md"
+
+    with patched(L, "_save_diary", wrong_copy):
+        expect_kept("copy differs from the source", repo, wt)
+
+    repo, wt = leftover("during")
+    real = getattr(L, "_save_diary", None)
+
+    def copy_then_new_file(src, dest_dir):
+        out = real(src, dest_dir)
+        (wt / "new.txt").write_text("fresh")
+        return out
+
+    with patched(L, "_save_diary", copy_then_new_file):
+        expect_kept("file appearing during the copy", repo, wt)
+    check("...and the diary stays too", (wt / ".claude" / "session-log.md").is_file())
+
+    for label, where in (("late-top", "."), ("late-inner", ".claude")):
+        repo, wt = leftover(label)
+        real_unlink = os.unlink
+        newfile = wt / where / "new.txt"
+
+        def unlink_then_new_file(p, *a, **kw):
+            real_unlink(p, *a, **kw)
+            if str(p) == str(wt / ".claude" / "session-log.md"):
+                newfile.write_text("fresh")
+
+        with patched(os, "unlink", unlink_then_new_file):
+            got = clean(repo)
+        check(f"file appearing in '{where}' right before rmdir survives and nothing is reported",
+              got == [] and newfile.is_file() and newfile.read_text() == "fresh", f"(removed={got})")
+        check("...with the diary already saved",
+              saved(repo, wt).is_file() and saved(repo, wt).read_bytes() == DIARY)
+
+
+def main():
+    try:
+        for part in (end_to_end, rescued_counting, removal_and_copies, keep_shape,
+                     keep_liveness, keep_ownership, keep_failures):
+            try:
+                part()
+            except Exception as e:  # noqa: BLE001
+                check(f"{part.__name__} ran to the end", False, repr(e))
+    finally:
+        shutil.rmtree(SANDBOX, ignore_errors=True)
+    if failures:
+        print(f"\n{len(failures)} failure(s)")
+        sys.exit(1)
+    print("\nall ok")
+
+
+if __name__ == "__main__":
+    main()

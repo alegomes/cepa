@@ -10,6 +10,9 @@ SessionStart:
      user of any that carry unmerged work (so a forgotten merge can't strand it).
      Also delete `.prune-on-exit` markers whose worktree or branch no longer
      exists (the session died before SessionEnd could consume them).
+     Also remove leftover folders of removed worktrees that hold only the
+     session diary and that no live session uses, saving the diary in
+     `.claude/rescued/<name>/` first.
 
 SessionEnd:
   5. WIP-autosave — if this is a `session/*` worktree with uncommitted changes,
@@ -228,6 +231,18 @@ def on_start(session_id: str, cwd: str) -> None:
         if cleaned:
             notices.append(f"🧹 Auto-removed {len(cleaned)} finished session "
                            f"worktree(s): {', '.join(cleaned)}.")
+        # Its own try: a failure here must not silence the rest of step 4.
+        try:
+            leftovers = L.clean_orphan_worktree_dirs(root, by_session=session_id)
+            if leftovers:
+                names = ", ".join(os.path.basename(p) for p in leftovers)
+                notices.append(
+                    f"🧹 Removed {len(leftovers)} leftover worktree folder(s) that "
+                    f"held only a session log: {names}. The diaries are in "
+                    f"`.claude/rescued/<name>/`.")
+        except Exception as e:  # noqa: BLE001
+            print(f"[session-registry] leftover folder cleanup failed: {e}",
+                  file=sys.stderr)
         # Artifacts carried out of a removed worktree. Announced here because
         # the rescue itself happens at SessionEnd / before the first prompt,
         # where nothing it prints reaches the user.

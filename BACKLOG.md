@@ -79,6 +79,8 @@ agente pode executar e registrar. **Lar:** a definir na descoberta.
 
 ## A limpeza automática apaga o worktree de uma conversa que ainda vai ser retomada
 
+**Status:** feito em 2026-12-21 (item `pasta-orfa-de-worktree-apagada`; a abertura de sessão apaga a pasta que sobrou quando nela só há o diário `.claude/session-log.md`, parado há mais de 24h, e nenhuma sessão viva a usa, guardando antes uma cópia em `.claude/rescued/<nome>/`; `tests/test_orphan_worktree_dirs.py`)
+
 Registrado em 2026-11-10 a pedido do dono, a partir do feedback `fb-20261110-4`.
 
 ### Problema
