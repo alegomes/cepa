@@ -125,6 +125,8 @@ O conserto `99690f5` impede a remoção de worktree de sessão viva, mas a sess�
 
 ## Branch lateral de um run é casada com o item de outra fila que tem o mesmo id
 
+**Status:** feito em 2026-12-21 (itens `until-lateral-casa-pela-fila` e `branch-lateral-com-nome-da-fila`; a branch com a fila no caminho, `until/<fila>/<run>-vermelho-<id>`, só aparece no item de mesmo id dessa fila; `tests/test_side_branch_belongs_to_queue.py`)
+
 Registrado em 2026-11-14 a pedido do dono, ao gerar a fila `until-arvore-limpa`.
 
 ### Problema
