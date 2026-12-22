@@ -5742,47 +5742,34 @@ items:
   why: 'um comando proibido passa quando vem depois de um bloco <<EOF; BACKLOG.md
     § Os hooks que leem comando não veem o que vem depois de um heredoc (ainda não
     priorizado: entrou no fim da fila)'
-  status: blocked
+  status: done
   blocked_by: []
-  human_pending: Aceitar ou recusar a dispensa da forma rara de comando que as travas
-    deixaram de ver
-  evidence: 'Codigo pronto e commitado na branch until/2026-12-21-1820 (53f659e3,
-    e12b4ada, c73ff7ca, 82949c6b, f3e25679, 8db57024, 366c154d; registros em 398625ad).
-    pair-reviewer OK-WITH-NOTES em 82afdf86..366c154d. proof-reviewer NEEDS-HUMAN
-    em 366c154d: regressao vermelha na base e verde no head, todas as perturbacoes
-    vermelhas; unico achado aberto e o L4 barra-com-linha-de-fechamento, com proposta
-    de dispensa gravada. completion-auditor INCOMPLETE em 366c154d: AC1-AC4 (os
-    que vem do BACKLOG) completos; AC5, criterio extra escrito pelo orquestrador,
-    falha so em comentario com << dentro de $(...) dentro de ${...} (item 7 das
-    formas raras do BACKLOG, ja passava na base). tests/run-all.sh --quick com vizinhos:
-    57 de 57 verdes; build completo nao rodado (e do supervisor). PROXIMA RODADA,
-    com o sim: conferir a dispensa assinada, pedir ao proof-reviewer o veredito
-    final citando-a, restringir o AC5 a comentario fora de ${...} com nova auditoria,
-    e fechar done. Nenhum codigo a escrever. [supervisor] The item''s commits, which
-    did not go through the supervisor''s build (it only runs after `done`), are
-    in `until/2026-12-21-1820-travado-hooks-leem-depois-do-heredoc`; the run branch
-    went back to 82afdf860d.'
+  human_pending: null
+  evidence: 'Closing session of run cepa/2026-12-21-1820. Commits 53f659e3, e12b4ada,
+    c73ff7ca, 82949c6b, f3e25679, 8db57024, 366c154d back on the run branch by merge
+    1c274461. Owner''s waiver for the L4 finding barra-com-linha-de-fechamento signed
+    through cepa queue answer (b429eb6e). proof-reviewer PROVEN at b429eb6e citing
+    the waiver (docs/proof/hooks-leem-depois-do-heredoc.yaml, a3a28a03). completion-auditor
+    COMPLETE at a3a28a03, audit 6, with AC5 restricted by the owner to a comment
+    outside ${...} (.claude/acceptance/hooks-leem-depois-do-heredoc.yaml, 461eacc4).
+    Full build tests/run-all.sh at 461eacc4: 351 of 351 green, 1,201 s.'
   sem_epic: true
   block: E
-  route_kind: open-question
-  owner_question: 'Aceito a dispensa de prova para essa forma rara de comando, que
-    ninguém escreve por acidente? Recomendo sim: o uso comum ficou protegido'
-  owner_summary:
-    pedido: fazer as travas enxergarem o comando escrito logo depois de um bloco
-      de texto
-    pronto: 'o conserto está pronto e testado: as travas voltaram a barrar o comando
-      proibido nas formas de uso comum'
-    impede: um jeito muito raro de escrever o comando era barrado antes e agora
-      passa; a regra da prova só aceita isso com a sua assinatura
-    se_sim: a próxima rodada confere a sua assinatura e fecha o trabalho, sem escrever
-      código novo
-    se_nao: o trabalho fica parado até alguém ensinar as travas a ler também essa
-      forma rara
-    item_se_nao: nenhum
   decisions:
   - texto: Além do pedido, as travas passaram a não se confundir com comentários,
       contas e outra forma de abrir bloco de texto, porque eram o mesmo defeito
     commit: c73ff7ca27c9edbd0ee5fb65da409f01e3f28fb9
+  owner_answers:
+  - date: '2026-12-22'
+    question: 'Aceito a dispensa de prova para essa forma rara de comando, que ninguém
+      escreve por acidente? Recomendo sim: o uso comum ficou protegido'
+    answer: 'sim: aceito a dispensa da forma rara'
+    if_yes: a próxima rodada confere a sua assinatura e fecha o trabalho, sem escrever
+      código novo
+    if_no: o trabalho fica parado até alguém ensinar as travas a ler também essa
+      forma rara
+    outcome: pending
+  head_commit: 461eacc439da10da701fbe9ba8b15fb6f69f5252
 - id: readme-atualizado
   title: O README ensina `cepa-until` e para em números de setembro
   why: 'Origem: feedback fb-20261216-3, 2026-12-16. Alocado no bloco E: documentação
@@ -5854,15 +5841,16 @@ items:
   why: 'left out of validation-lead-recusa-id-com-barra, run 2026-12-19-2015; closing
     already refuses, so this is defense in depth (ainda não priorizado: entrou no
     fim da fila)'
-  status: blocked
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
-    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
-    in the `.log` of run 2026-12-21-1820. The commits of every attempt are in `until/2026-12-21-1820-vermelho-queue-recusa-id-com-barra-na-entrada-v2`
-    and the run branch went back to 76dc3ee868. Marked `blocked`: the item already
-    came back with the note and went red again. The card in Jira may have moved
-    to Review before the build — check it.'
+  evidence: 'Commits 18172fb2, eabb76f0, 5796d248, 6606fee7 (records e2de6a71, 7ed7bc52),
+    back on the run branch by merge adb81885. Tests: tests/test_queue_refuses_path_id.py,
+    tests/test_common_drain_plan.py, tests/test_cepa_until_network.py green. proof-reviewer
+    PROVEN at 6606fee7 (docs/proof/queue-recusa-id-com-barra-na-entrada.yaml); completion-auditor
+    COMPLETE (.claude/acceptance/queue-recusa-id-com-barra-na-entrada.yaml). Full
+    build tests/run-all.sh at adb81885: 351 of 351 green, 1,132 s, by the run-close
+    session.'
   sem_epic: true
   block: E
   decisions:
@@ -5874,9 +5862,7 @@ items:
       fim do item ao fim do run, em vez do tempo do processo inteiro, que falhava
       em máquina lenta
     commit: 6606fee7f2279b8d0d7695fa980bdf2081bcd5ee
-  owner_summary:
-    impede: the agent delivered, but the project's full test suite failed after
-      it, and failed again when the item came back to be fixed.
+  head_commit: adb818855f81f7b0600eebb46c0bf96866bf0254
 - id: fb-20261218-2
   title: '`cepa doctor` acusa `.claude/cards/` como entrada desconhecida'
   why: 'Episódio fb-20261218-2 (2026-12-18) prova que doctor-conhece-claude-cards
