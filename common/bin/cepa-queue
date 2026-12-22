@@ -4215,6 +4215,15 @@ def cmd_start(root, name, ident, cwd=".", commit=False):
               f"({it['human_pending']}) — o lote não passa por cima dela",
               file=sys.stderr)
         return 5
+    # An id that got in through `write` or a hand edit. No command drops one
+    # item (`finish` has no `dropped`), so the way out is editing the file.
+    if has_path_parts(ident):
+        print(f"o id '{ident}' tem separador de caminho ('/' ou '\\') ou '..' e não "
+              "é reservado, porque os arquivos por id apontariam para fora dos "
+              "diretórios deles; crie o item com um id simples (`cepa queue add`) "
+              f"e troque o status deste para `dropped` em {target}. nada foi "
+              "gravado", file=sys.stderr)
+        return 5
     it["status"] = "in_progress"
     # The resolved TREE ROOT on purpose: `finish` compares this `cwd` with the
     # caller's tree (DUR-2), a "." stored here would match every tree, and a
@@ -4303,6 +4312,14 @@ SHIP_VERDICTS = ("READY-TO-SHIP", "READY-WITH-CAVEATS")
 VERDICT_RE = re.compile(r"^verdict:\s*[\"']?([A-Za-z_-]+)", re.MULTILINE)
 
 
+def has_path_parts(ident):
+    """True when the id carries a path separator or `..`: the per-item files
+    (docs/validation, docs/proof, docs/pair-review, .claude/acceptance) are
+    named by id, and such an id would point them outside their directories."""
+    s = str(ident)
+    return "/" in s or "\\" in s or ".." in s
+
+
 def missing_validation(repo, ident):
     """None when the item may close `done`; otherwise, the refusal sentence.
 
@@ -4332,7 +4349,7 @@ def missing_validation(repo, ident):
     # An id with a separator or `..` would point the verdict outside
     # docs/validation/ (a READY-TO-SHIP in docs/evil.yaml for id `../evil`),
     # in either the current or the legacy directory.
-    if ("/" in str(ident) or "\\" in str(ident) or ".." in str(ident)
+    if (has_path_parts(ident)
             or not p.resolve().is_relative_to(verdict_dir.resolve())
             or not legacy.resolve().is_relative_to(legacy_dir.resolve())):
         return (f"o id `{ident}` aponta o veredito do `validation-lead` para "
@@ -4399,7 +4416,7 @@ def missing_pair_review(repo, ident, base_commit):
     p = review_dir / f"{ident}.yaml"
     # An id with a separator or `..` would point the verdict outside
     # docs/pair-review/ (an OK in docs/evil.yaml for id `../evil`).
-    if ("/" in str(ident) or "\\" in str(ident) or ".." in str(ident)
+    if (has_path_parts(ident)
             or not p.resolve().is_relative_to(review_dir.resolve())):
         return (f"o id `{ident}` tem separador de caminho ou `..`, e o veredito "
                 f"do `pair-reviewer` só vale em {review_dir}/<id>.yaml dentro "
@@ -6402,6 +6419,15 @@ NOT_PRIORITIZED_PHRASE = "ainda não priorizado: entrou no fim da fila"
 
 
 def cmd_add(root, name, ident, a):
+    # Before plan_restore: a refused add must not bring an archived queue back.
+    # One line, because `cepa-feedback` shows only the last stderr line.
+    if has_path_parts(ident):
+        print(f"o id '{ident}' tem separador de caminho ('/' ou '\\') ou '..', e "
+              "os arquivos por id (docs/validation, docs/proof, docs/pair-review, "
+              ".claude/acceptance) apontariam para fora dos diretórios deles; use "
+              "um id simples, por exemplo 'item-1'. nada foi gravado",
+              file=sys.stderr)
+        return 2
     rs, error = plan_restore(root, name)
     if error:
         print(error, file=sys.stderr)
@@ -9750,8 +9776,8 @@ def main(argv=None):
         exit_codes=[(0, "reserved (or an orphaned reservation reclaimed)"),
                     (2, f"invalid usage, {not_git}, {no_queue}, unknown item id"),
                     (3, waves),
-                    (5, "refused: reserved by a live session, not `pending`, or an "
-                        "open `human_pending`")])
+                    (5, "refused: reserved by a live session, not `pending`, an "
+                        "open `human_pending`, or an id with `/`, `\\` or `..`")])
     st.add_argument("name", metavar="name", help="queue name")
     st.add_argument("id", help="item id in the queue")
     st.add_argument("--commit", action="store_true", help=commit_help)
@@ -10173,7 +10199,8 @@ def main(argv=None):
                   ('cepa queue add wego WEGO-131 --title "Audit log" --blocked-by WEGO-130 --no-commit',
                    "blocked by another item, no commit")],
         exit_codes=[(0, "added"),
-                    (2, f"invalid usage, {not_git}, {no_queue}, an id another "
+                    (2, f"invalid usage, {not_git}, {no_queue}, an id with `/`, "
+                        "`\\` or `..`, an id another "
                         "queue (live or archived) already has, --before or "
                         "--blocked-by naming an id not in the queue, --before without "
                         "--why, the result does not validate"),

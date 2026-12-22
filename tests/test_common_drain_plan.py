@@ -1163,8 +1163,17 @@ def test_finish_done_requires_the_pair_reviewer_verdict_in_build_solo(base):
     target = write_queue(d, [item("../evil")])
     (d / ".claude" / "topology").write_text("build-solo\n", encoding="utf-8")
     commit_all(d)
-    r = run(d, "start", "fila", "../evil", "--repo", ".")
-    check("fixture: a fila aceita o id ../evil", r.returncode == 0, r.stderr)
+    # `start` refuses this id, so the reservation is forged in the queue file:
+    # the finish gate needs `claimed_by.base_commit` to see the code change.
+    plan = plan_of(target)
+    head = subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+    plan["items"][0].update(status="in_progress", claimed_by={
+        "session_id": "s", "pid": os.getpid(), "hostname": socket.gethostname(),
+        "cwd": str(d.resolve()), "at": "2026-12-22T10:00:00",
+        "base_commit": head})
+    target.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False),
+                      encoding="utf-8")
     commit_all(d)
     change_code(d)
     (d / "docs" / "pair-review").mkdir(parents=True, exist_ok=True)
