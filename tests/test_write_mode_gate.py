@@ -664,6 +664,8 @@ def test_a_body_the_shell_runs_forgets_the_variable():
                 ("ponto", f". /dev/stdin {body}\ntrue"),
                 ("source num grupo", f"{{ . /dev/stdin; }} {body}\ntrue"),
                 ("source ao lado de um cat", f"source /dev/stdin {body}\ncat <<F\nx\nF"),
+                ("source com apóstrofo no comentário da linha",
+                 "source /dev/stdin <<E # don't\nD=/etc\nE\ntrue"),
                 ("depois de ((n<<=1))", "((n<<=1))\nread -p 'a\nb' D"),
                 ("depois de <<\\EOF", 'cat <<\\EOF\nx\nEOF\nread "-pa\nb" D')):
             p = r.bash(f"D=docs\n{middle}\necho x > $D/f")
@@ -681,7 +683,11 @@ def test_a_data_body_does_not_forget_the_variable():
                 ("subshell", "(cat <<E\nD\nE\n)"),
                 ("dois heredocs", "cat <<A <<B\nD\nA\nD\nB"),
                 ("node", "node - <<E\nconsole.log('D')\nE"),
-                ("python", "python3 - <<E\nprint('D')\nE")):
+                ("python", "python3 - <<E\nprint('D')\nE"),
+                ("operador colado no nome", "cat<<'E'\nD\nE"),
+                ("redireção colada no nome", "cat>docs/o <<'E'\nD\nE"),
+                ("apóstrofo no corpo", "cat <<'E'\nD isn't\nE"),
+                ("linha de comando continuada", "cat \\\n-n <<E\nD\nE")):
             p = r.bash(f"D=docs\n{middle}\necho x > $D/f")
             check(f"corpo é dado: {name}", p.returncode == 0, p.stderr[:200])
 

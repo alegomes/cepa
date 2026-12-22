@@ -127,6 +127,25 @@ def test_denies_after_a_comment_arithmetic_or_backslash_heredoc():
         check(f"nega: {label}", denied(cmd))
 
 
+def test_denies_after_a_hash_that_is_not_a_comment():
+    """A `#` after `$(...)`, `<(...)` or inside `${...}` is part of the word, so
+    the quote after it still counts."""
+    for before in ("echo $(date)#'a\nb'", "echo $((1+1))#'a\nb'",
+                   'echo $(id -u)#"a\nb"', "cat <(true)#'a\nb'",
+                   "cat >(cat)#'a\nb'", "a=(x)#'a\nb'", "echo $( (a))#'a\nb'",
+                   "echo $(case a in a) echo;; esac)#'a\nb'",
+                   "echo ${x:- #'a\nb'}", "echo ${x// #/'a\nb'}",
+                   "{ a; }; echo ${x:- #'a\nb'}",
+                   "echo ${a:-${b} #'a\nb'}"):
+        check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
+    # ...and where it is a comment, the `<<Z` in it opens nothing
+    for before in ("(ls)# <<Z", " (ls)# <<Z", "ls\t(ls)# <<Z", "ls\n(ls)# <<Z",
+                   "ls;(ls)# <<Z", "ls&(ls)# <<Z", "ls|(ls)# <<Z", "((1))# <<Z",
+                   "((ls)# <<Z\n)", "$(a); (ls)# <<Z", "echo ${x} # <<Z", "echo $${ # <<Z",
+                   "echo $(date) # <<Z"):
+        check(f"nega depois de {before!r}", denied(f"{before}\n{ADD}"))
+
+
 def test_allows_bodies_around_comments_and_arithmetic():
     for label, cmd in (
             ("corpo de <<\\EOF", f"cat <<\\EOF\n{ADD}\nEOF"),
@@ -205,6 +224,7 @@ def main():
     for fn in (test_denies_inside_a_run,
                test_denies_after_a_heredoc_or_here_string,
                test_denies_after_a_comment_arithmetic_or_backslash_heredoc,
+               test_denies_after_a_hash_that_is_not_a_comment,
                test_allows_bodies_around_comments_and_arithmetic,
                test_allows_everything_else,
                test_outside_a_run_it_never_fires,

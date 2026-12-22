@@ -412,6 +412,18 @@ def test_proof_gaps_preprocessing(w):
         check(f"deixa passar (e não trava) `{cmd!r}`", not denied(cmd, run))
 
 
+def test_backslash_heredoc_is_a_heredoc(w):
+    """`<<\\EOF` is a quoted delimiter: the line after the body is a command."""
+    run = w["run"]
+    for head in ("cat <<-\\EOF\n\tx\n\tEOF", "cat <<\\EOF\nx \\\nEOF",
+                 "cat <<\\EOF\n<<Z\nEOF", "# <<Z", "# don't"):
+        cmd = f"{head}\ngit checkout feature"
+        check(f"nega `{cmd!r}`", denied(cmd, run))
+    for head in ("cat <<\\EOF", "cat <<-\\EOF"):
+        cmd = f"{head}\ngit checkout feature\nEOF"
+        check(f"deixa passar `{cmd!r}`", not denied(cmd, run))
+
+
 def test_arithmetic_shift_is_not_a_heredoc(w):
     """`<<` inside `((...))` is a shift: the next line is still a command."""
     run = w["run"]
@@ -537,6 +549,7 @@ def main():
                    test_l4_comments_continuations_timeout_and_dash_c,
                    test_proof_gaps_verdicts, test_proof_gaps_separators_and_cd,
                    test_proof_gaps_preprocessing,
+                   test_backslash_heredoc_is_a_heredoc,
                    test_arithmetic_shift_is_not_a_heredoc,
                    test_proof_gaps_wrappers_and_shells,
                    test_the_message_names_directory_reason_and_branch,

@@ -119,7 +119,7 @@ def _preprocess(command):
         if command[i:i + 2] == "((":
             arith_end = max(arith_end, S._arith_end(command, i))
         if command[i:i + 2] == "<<" and i >= arith_end:  # else a shift
-            m = re.match(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2", command[i:])
+            m = re.match(r"<<(-?)[ \t]*\\?(['\"]?)([\w.-]+)\2", command[i:])  # `<<\EOF`
             if m:
                 pending.append((m.group(3), bool(m.group(1))))
                 i += m.end()

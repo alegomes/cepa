@@ -6487,7 +6487,7 @@ Investigar primeiro o item que ficou travado com prova PROVEN, que pode ser defe
 
 ## Os hooks que leem comando não veem o que vem depois de um heredoc
 
-**Status:** feito em 2026-12-22 (`_quoted_mask` em `common/hooks/_shellscan.py` e no molde de `bash-path-lock.py`; a regra de esquecer variável em `common/hooks/write-mode-gate.py` passa a ignorar corpo de heredoc; testes `tests/test_no_worktree_in_run.py`, `tests/test_bash_path_lock_redir.py`, `tests/test_multiline_quoted_shell.py`, `tests/test_write_mode_gate.py`; no mesmo dia fechados também: `<<` de conta `((...))` e de comentário não abrem heredoc, `<<\EOF` é heredoc, e o `write-mode-gate` só ignora corpo que vai para `cat`, `python` ou `node`; `run-head-guard.py` também não toma mais o `<<` de conta por heredoc, o `write-mode-gate` lê como script o corpo de `python3 <<\PY` e `node <<\JS`, e aspa em comentário não faz mais perder a posição do trecho no `write-mode-gate` nem no `proof-isolate-guard`) · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
+**Status:** feito em 2026-12-22 (`_quoted_mask` em `common/hooks/_shellscan.py` e no molde de `bash-path-lock.py`; a regra de esquecer variável em `common/hooks/write-mode-gate.py` passa a ignorar corpo de heredoc; testes `tests/test_no_worktree_in_run.py`, `tests/test_bash_path_lock_redir.py`, `tests/test_multiline_quoted_shell.py`, `tests/test_write_mode_gate.py`; no mesmo dia fechados também: `<<` de conta `((...))` e de comentário não abrem heredoc, `<<\EOF` é heredoc, e o `write-mode-gate` só ignora corpo que vai para `cat`, `python` ou `node`; `run-head-guard.py` também não toma mais o `<<` de conta por heredoc, o `write-mode-gate` lê como script o corpo de `python3 <<\PY` e `node <<\JS`, e aspa em comentário não faz mais perder a posição do trecho no `write-mode-gate` nem no `proof-isolate-guard`; o `_shellscan` não toma mais por comentário o `#` de dentro de `${...}` nem o colado no `)` de `$(...)` ou `<(...)`, o que no `run-head-guard.py` continua errado, ver o item seguinte) · **Lar provável:** common (`common/hooks/_shellscan.py`, `_quoted_mask`) e as cópias geradas de `bash-path-lock.py` · **Origem:** achado do agente no item `prova-nao-troca-head-do-run`, 2026-12-16
 
 ### Problema
 
@@ -6509,6 +6509,8 @@ Conferido em 2026-12-22, já com o conserto de `hooks-leem-depois-do-heredoc`:
 
 1. Em `tee out.txt <<EOF`, as palavras do corpo e o `EOF` viram alvos de escrita.
 2. Num `<<EOF` sem hífen, uma linha `  EOF` com espaços fecha o corpo; no bash ela não fecha.
+3. Em `echo $(<<E )`, sem linha `E`, o comando da linha seguinte é lido como corpo; o bash o executa. Com `<<\E` o `82afdf86` barrava e o conserto deixa passar.
+4. O `run-head-guard.py` tem leitura própria de comentário: em `echo $(date)#'a`, quebra, `b'`, o `#` é cortado como comentário e o `git switch -d` da linha seguinte passa. Já passava no `82afdf86`.
 
 ### Esboço
 

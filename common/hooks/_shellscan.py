@@ -75,7 +75,9 @@ def _scan(s: str) -> tuple:
 
     A comment opens no quote and no heredoc, but its text stays UNMASKED: what
     is seen there today keeps being seen, also if a `#` is taken for a comment
-    by mistake. `<<` inside `((...))` is a shift.
+    by mistake. A `#` inside `${...}`, or glued to a `)` that does not close a
+    plain subshell or `((` (`$(date)#x`), is part of a word, not a comment.
+    `<<` inside `((...))` is a shift.
 
     It exists because the hook used to read quoted text as if it were shell. The
     real case (22/08/2026, WEGO-2087): `git commit -m "title\n\nbody with A -> B"`.
@@ -103,6 +105,9 @@ def _scan(s: str) -> tuple:
     arith_end = 0
     quote = None
     pending_heredocs = []
+    parens = []        # per open `(`: is it a plain subshell (or `((`)?
+    plain_close = -1   # position of the last `)` that closed a plain one
+    braces = 0         # open `${`
     i = 0
     n = len(s)
     while i < n:
@@ -144,8 +149,19 @@ def _scan(s: str) -> tuple:
             if s[i:i + 3] == "<<<":
                 i += 3
                 continue
-            if c == "#" and (i == 0 or (s[i - 1] in " \t\n;&|()"
-                                       and not mask[i - 1])):
+            if s[i:i + 2] in ("$$", "${"):  # `$${` is the PID and a `{`
+                braces += s[i + 1] == "{"
+                i += 2
+                continue
+            if c == "}" and braces:
+                braces -= 1
+            elif c == "(":
+                parens.append(i == 0 or s[i - 1] in " \t\n;&|(")
+            elif c == ")" and parens and parens.pop():
+                plain_close = i
+            if c == "#" and not braces and (
+                    i == 0 or (s[i - 1] in " \t\n;&|()" and not mask[i - 1]
+                               and (s[i - 1] != ")" or i - 1 == plain_close))):
                 end = s.find("\n", i)
                 end = n if end == -1 else end
                 comments.append((i, end))

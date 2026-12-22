@@ -144,6 +144,12 @@ AFTER_HEREDOC_CASES += [
     for before in ("echo $((1<<2))", "((n<<=1))", "# <<Z", "# don't", "true # <<Z",
                    "cat <<\\EOF\nx\nEOF")
 ] + [
+    (f"write after {before!r}", f"{before}\ntee out.txt",
+     lambda t: t == ["out.txt"], "that `#` is not a comment")
+    for before in ("echo $(date)#'a\nb'", "echo $((1+1))#'a\nb'",
+                   'echo $(id -u)#"a\nb"', "cat <(true)#'a\nb'",
+                   "echo ${x:- #'a\nb'}", "echo ${x// #/'a\nb'}")
+] + [
     ("body of <<\\EOF is data", "cat <<\\EOF\ntee out.txt\nEOF",
      lambda t: t == [], "a quoted delimiter like any other"),
     ("comment text stays visible", "true # ; tee out.txt",

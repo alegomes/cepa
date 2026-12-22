@@ -520,8 +520,11 @@ def _assignments(segment):
 
 def _reads_data(segment):
     """Is the command of this segment a known reader of data on stdin?"""
+    # only the command line: the body may hold an apostrophe
+    line = S._strip_group_prefix(segment.replace("\\\n", "")).split("\n")[0]
+    line = S._strip_redirections(line, S._quoted_mask(line))  # `cat<<'E'`
     try:
-        argv = shlex.split(S._strip_group_prefix(segment), posix=True)
+        argv = shlex.split(line, posix=True)
     except ValueError:
         return False
     argv = argv[S.skip_wrappers(argv):]
