@@ -99,11 +99,11 @@ Os testes ficam em `tests/test_cepa_run_batch_verify.py` (CS-1 a CS-10) e `tests
 - A busca do culpado é linear, na ordem dos itens do lote, e para no primeiro commit em que os arquivos que falharam ficam vermelhos: com lote de 4 são no máximo 3 rodadas, cada uma só dos arquivos que falharam. Vete aqui se discordar. · mantida em 2026-12-23
 - Depois de tirar o culpado da branch do run, os plugins são reinstalados a partir do que sobrou na branch (`sh bin/install.sh --clean`), e não com `bin/install.sh --rollback`: a cópia de segurança `.prev` guarda um nível só e um lote pode ter mais de uma reinstalação. Vete aqui se discordar. · mantida em 2026-12-23
 - O primeiro item `done` de cada run continua com build completo próprio: é ele que mede a duração da suíte, usada na conta do prazo. Vete aqui se discordar. · mantida em 2026-12-23
-- Item que não fecha `done` (bloqueado, sem progresso) não fecha o lote nem conta no tamanho dele; o lote fecha ao chegar a N itens `done`, no fim da fila ou no fim do run, como o par faz hoje. Vete aqui se discordar.
-- Em run com prazo, a condição de tempo para adiar continua a de hoje (cabem dois builds mais a reserva). Vete aqui se discordar.
-- Comando de `--verify` que o supervisor não reconhece (nem `tests/run-all.sh`, nem Gradle, nem Maven) continua com um build por item, como hoje. Vete aqui se discordar.
+- Item que não fecha `done` (bloqueado, sem progresso) não fecha o lote nem conta no tamanho dele; o lote fecha ao chegar a N itens `done`, no fim da fila ou no fim do run, como o par faz hoje. Vete aqui se discordar. · mantida em 2026-12-23
+- Em run com prazo, a condição de tempo para adiar continua a de hoje (cabem dois builds mais a reserva). Vete aqui se discordar. · mantida em 2026-12-23
+- Comando de `--verify` que o supervisor não reconhece (nem `tests/run-all.sh`, nem Gradle, nem Maven) continua com um build por item, como hoje. Vete aqui se discordar. · mantida em 2026-12-23
 - "Nome casa" quer dizer: na suíte do cepa, arquivo de `tests/` cujo nome contém o nome do arquivo mudado (sem extensão, com `-` trocado por `_`); em Gradle e Maven, classe de teste `<Nome>Test` ou `<Nome>IT` da classe mudada. Sem `.claude/quick-check` no repo, roda só os testes casados; sem nenhum dos dois, não há checagem do item, como hoje. Vete aqui se discordar. · mantida em 2026-12-23
-- A checagem do item grava no registro do run um evento novo, `item_check` (comando, arquivos de teste casados, resultado, segundos). Vete aqui se discordar.
+- A checagem do item grava no registro do run um evento novo, `item_check` (comando, arquivos de teste casados, resultado, segundos). Vete aqui se discordar. · mantida em 2026-12-23
 - O evento `verify_adiado` do registro do run continua com esse nome e ganha o campo `lote` (posição do item no lote). Vete aqui se discordar.
 
 ## Riscos e o que ficou de fora desta especificação
