@@ -30,13 +30,18 @@ O `proof-reviewer` (agente que quebra cada linha mudada e exige que um teste fiq
 (a preencher)
 
 ## Perguntas em aberto
-- [ ] P1. O remédio é um passo obrigatório de quem constrói (quebrar cada comportamento mudado, ver o teste ficar vermelho, listar isso na saída), em vez de um checklist de texto no prompt?
-- [ ] P2. Quais construtores recebem a mudança: só o `pair-dev` (build-solo), ou também `domain-dev`, `api-dev` e `adapter-dev` (build-hex)?
-- [ ] P3. A classificação dos motivos vira comando permanente (`cepa metrics` passa a mostrar itens devolvidos pela prova e os motivos), ou é uma leitura feita uma vez?
-- [ ] P4. O motivo de cada `unproven` passa a ser guardado (na telemetria ou num arquivo que não é sobrescrito), para a medição não depender do histórico git?
+- [x] P1. O remédio é um passo obrigatório de quem constrói (quebrar cada comportamento mudado, ver o teste ficar vermelho, listar isso na saída), em vez de um checklist de texto no prompt? — sim (dono, 2026-12-23).
+- [x] P2. Quais construtores recebem a mudança: só o `pair-dev` (build-solo), ou também `domain-dev`, `api-dev` e `adapter-dev` (build-hex)? — os quatro (dono, 2026-12-23). O dono perguntou "inclui onde?"; resposta dada: numa skill nova em `common/skills/`, citada na linha `Skills` de `build-solo/agents/pair-dev.md` e de `build-hex/agents/{domain-dev,api-dev,adapter-dev}.md`.
+- [x] P3. A classificação dos motivos vira parte permanente do `cepa metrics` (itens devolvidos pela prova e os motivos)? — sim (dono, 2026-12-23).
+- [x] P4. O motivo de cada `unproven` passa a ser guardado na telemetria? — sim (dono, 2026-12-23).
+- [ ] P5. Quem constrói quebra o código no próprio arquivo (edita a linha, roda o teste, desfaz a edição), sem worktree, cópia do repo, `git stash` nem `git checkout` de arquivo? Existe regra de 2026-10-13 (`fb-20261013-3`, em `build-hex/agents/qa-engineer.md` e `common/commands/queue-run.md`) que proíbe esses quatro caminhos a todo agente que não é o `proof-reviewer`.
+- [ ] P6. A lista de quebras é cobrada por um gate (o item não fecha `done` sem ela) ou só pela instrução e pelo revisor (`pair-reviewer`, `code-reviewer`)?
+- [ ] P7. O motivo é um campo de vocabulário fechado no arquivo de prova (escrito pelo `proof-reviewer`, conferido e emitido pelo hook `build-hex/hooks/proof-verdict-guard.py`), em vez do texto livre de `routing_reason`?
+- [ ] P8. Os construtores do build-team (`backend-dev`, `frontend-dev`) entram também?
 
 ## Decided without asking
-- (nenhuma ainda)
+- Não há leitura retroativa dos 141 commits para classificar os motivos antigos — a linha de base da comparação é a taxa de itens devolvidos (118 ÷ 174 = 68%), que a telemetria já dá; os motivos passam a ser contados da entrega em diante. Vete aqui se discordar.
+- A skill nova mora em `common/skills/`, e não repetida em cada plugin — os quatro agentes já citam skills de `common` (`mental-model`, `active-listener`). Vete aqui se discordar.
 
 ## Riscos e o que ficou de fora desta especificação
 - A amostra de motivos tem 12 de 129 rodadas. A leitura completa pode mostrar um segundo motivo relevante.
