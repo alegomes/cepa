@@ -1,7 +1,7 @@
 # Especificação: build completo por lote de itens no `cepa run`
 
-**Status:** draft
-**Aberta em:** 2026-12-23            **Fechada em:** -
+**Status:** ready-to-build
+**Aberta em:** 2026-12-23            **Fechada em:** 2026-12-23
 **Fontes lidas:** docs/discovery/delivery-time/diagnosis-and-improvements.md, common/bin/cepa-run (linhas 2199-2225, 10729-10912, 11395-11566), docs/cepa-until.md (seções do build completo e "Hook that only counts after reinstalling"), BACKLOG.md (seção "O supervisor da run refaz build completo de 40 minutos sobre vermelho determinístico"), tests/run-all.sh, .claude/quick-check, registros `.jsonl` dos runs de 2026-12-18 em diante nos repos cepa e wego-faturamento-backend
 
 ## Como chegamos aqui
@@ -28,21 +28,72 @@ O build completo (a suíte inteira que o supervisor do `cepa run` roda na branch
 - Mapa de dependência entre teste e código e cache de resultado de teste: é a M6.
 - Itens em paralelo: é a M8.
 - Mudar o que o agente roda dentro do item (`cepa queue finish`, proof gate).
+- Mudar a sessão de fechamento (`cepa run close`), que já roda um build completo próprio.
+
+### Também entra, da rodada 2
+- Opção `--batch N` do `cepa run`, padrão 4; `--batch 1` volta a um build completo por item (P5).
+- Checagem do item vermelha: volta vermelha na hora, contando no teto `MAX_RED_RETURNS` (2), sem esperar o build do lote (P6).
+- Linha de builds completos por item entregue no `cepa run times` (P7).
 
 ## Estado e migração
-(a preencher)
+Nada nos dados que já existem. Registros `.jsonl` de runs antigos não têm o campo `lote` nem o evento da checagem do item, e o `cepa run times` os lê como hoje (a linha nova conta os eventos `verify` que eles já têm). Filas (`queue.yaml`) não mudam de formato. Um run em andamento na hora da atualização segue com o código que carregou ao subir. Quem roda `cepa run` sem a opção nova passa a ter lote de 4 em vez de par.
 
 ## Critérios de sucesso
-(a preencher)
+
+Os testes ficam em `tests/test_cepa_run_batch_verify.py` (CS-1 a CS-10) e `tests/test_cepa_run_time_panel.py` (CS-11), no molde de `tests/test_cepa_run_pair_verify.py`: fila de mentira, agente de mentira, build de mentira que conta quantas vezes rodou.
+
+### CS-1: Em um run de 5 itens `done` com build verde, o build completo roda 2 vezes: uma no primeiro item, uma no lote dos 4 seguintes
+**Surface:** cli
+**Red test:** `cepa run` sobre fila de 5 itens com build de mentira sempre verde; o contador do build marca 2. Hoje marca 3 (primeiro item mais dois pares).
+
+### CS-2: `--batch 1` roda um build completo por item, e `--batch 2` repete o par de hoje
+**Surface:** cli
+**Red test:** a mesma fila de 5 itens com `--batch 1` marca 5 builds e com `--batch 2` marca 3. Hoje `cepa run` recusa a opção `--batch` como desconhecida.
+
+### CS-3: `--batch 0` e `--batch` com valor não numérico são recusados antes de o run começar
+**Surface:** cli
+**Red test:** `cepa run --batch 0` sai com código diferente de zero, mensagem que cita `--batch`, e nenhum registro de run é criado. Hoje a mensagem é a de opção desconhecida.
+
+### CS-4: Entre um item `done` e o seguinte o supervisor roda a checagem do item: o comando de `.claude/quick-check` mais os testes cujo nome casa com os arquivos mudados
+**Surface:** cli
+**Red test:** em repo de mentira com `.claude/quick-check` e com `tests/test_foo.py`, um item que muda `foo.py` deixa no registro do run um evento `item_check` com o comando do quick-check e `tests/test_foo.py` na lista de arquivos, antes do `item_start` do item seguinte. Hoje o evento não existe.
+
+### CS-5: Checagem do item vermelha devolve o item na hora, sem build completo
+**Surface:** cli
+**Red test:** com quick-check de mentira vermelho no segundo item, o registro mostra a volta vermelha desse item (commits em branch lateral, item `pending` com a nota), o contador do build completo não sobe por causa dele, e o terceiro item começa do commit do primeiro. Depois de 2 voltas vermelhas pelo mesmo motivo o item fica `blocked`. Hoje o segundo item é adiado e o terceiro começa em cima dele.
+
+### CS-6: No repo cepa, item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` entra no lote e os plugins são reinstalados logo depois de a checagem dele passar
+**Surface:** cli
+**Red test:** em repo de mentira marcado como cepa, o segundo item muda `common/hooks/x.py`; o registro mostra `verify_adiado` para ele e `hooks_reinstalados` antes do `item_start` do terceiro, com `install.sh` de mentira chamado uma vez. Hoje esse item não é adiado e a reinstalação só vem depois do build completo dele.
+
+### CS-7: Build do lote vermelho: o culpado é o primeiro item em cujo commit final os testes que falharam ficam vermelhos; ele e os de depois saem da branch do run
+**Surface:** cli
+**Red test:** lote de 4 itens em que o terceiro quebra `tests/test_y.py`; depois do build vermelho o registro mostra a rodada só de `tests/test_y.py` nos commits do primeiro e do segundo (verdes) e do terceiro (vermelha), a branch do run termina no commit do segundo, o terceiro leva a volta vermelha e o quarto volta a `pending` sem contar volta vermelha. Hoje não se forma lote de 4.
+
+### CS-8: Os itens do lote anteriores ao culpado ficam entregues sem outro build completo
+**Surface:** cli
+**Red test:** no cenário do CS-7, o primeiro e o segundo item terminam como entregues no fim do run e o contador do build completo não sobe depois da busca do culpado.
+
+### CS-9: Quando o culpado ou um item depois dele tinha reinstalado plugins, o supervisor reinstala a partir do que sobrou na branch do run
+**Surface:** cli
+**Red test:** no cenário do CS-7 com o terceiro item mudando `common/hooks/x.py`, depois de a branch voltar ao commit do segundo o `install.sh --clean` de mentira roda de novo e o registro mostra `hooks_reinstalados` com `motivo` de lote vermelho. Hoje não há reinstalação antes do build.
+
+### CS-10: Lote ainda aberto no fim da fila ou do run é conferido antes de o run fechar
+**Surface:** cli
+**Red test:** fila de 3 itens (primeiro com build próprio, dois no lote aberto): o build completo roda sobre os dois antes do evento `run_end`, total de 2 builds. Com o run parado por troca de branch, cada item do lote aberto termina como travado com a nota de que o build adiado não rodou. Hoje só um item fica aberto no fim.
+
+### CS-11: `cepa run times` mostra quantos builds completos o run rodou por item entregue
+**Surface:** cli
+**Red test:** sobre registro de mentira com 2 eventos `verify` e 5 itens entregues, a saída traz a linha com `2 ÷ 5 = 0,4`, e `--json` traz o campo com 0.4; com 0 itens entregues a linha diz que não há o que dividir. Hoje a linha e o campo não existem.
 
 ## Perguntas em aberto
 - [x] P1. O par vira lote de até N itens, com N configurável e padrão 4? Resposta do dono (2026-12-23): sim.
 - [x] P2. No repo cepa, o item que mexe em `hooks/` ou `bin/` de plugin também entra no lote, com a reinstalação dos plugins feita logo depois de a checagem do item passar (sem esperar o build completo) e desfeita se o build do lote vier vermelho? Resposta do dono (2026-12-23): sim.
 - [x] P3. Entre um item e o seguinte, o supervisor roda ele mesmo a checagem do item: o comando de `.claude/quick-check` mais os arquivos de teste cujo nome casa com os arquivos mudados? O mapa real de dependência entre teste e código fica para a M6. Resposta do dono (2026-12-23): sim.
 - [x] P4. No vermelho do lote, o supervisor acha o culpado rodando os arquivos que falharam no commit final de cada item (como faz hoje no par), tira da branch do run o culpado e todos os itens depois dele, e devolve os de depois a `pending` sem culpa? Resposta do dono (2026-12-23): sim.
-- [ ] P5. O tamanho do lote entra como opção `--batch N` do `cepa run`, padrão 4, e `--batch 1` volta a um build completo por item?
-- [ ] P6. Quando a checagem do item vem vermelha, o item sofre a volta vermelha na hora (commits para a branch lateral, item de volta a `pending` com a nota, contando no teto de 2 voltas vermelhas, `MAX_RED_RETURNS`), sem esperar o build do lote?
-- [ ] P7. O `cepa run times` ganha uma linha com quantos builds completos o run rodou por item entregue?
+- [x] P5. O tamanho do lote entra como opção `--batch N` do `cepa run`, padrão 4, e `--batch 1` volta a um build completo por item? Resposta do dono (2026-12-23): sim.
+- [x] P6. Quando a checagem do item vem vermelha, o item sofre a volta vermelha na hora (commits para a branch lateral, item de volta a `pending` com a nota, contando no teto de 2 voltas vermelhas, `MAX_RED_RETURNS`), sem esperar o build do lote? Resposta do dono (2026-12-23): sim.
+- [x] P7. O `cepa run times` ganha uma linha com quantos builds completos o run rodou por item entregue? Resposta do dono (2026-12-23): sim.
 
 ## Decided without asking
 - A busca do culpado é linear, na ordem dos itens do lote, e para no primeiro commit em que os arquivos que falharam ficam vermelhos: com lote de 4 são no máximo 3 rodadas, cada uma só dos arquivos que falharam. Vete aqui se discordar.
@@ -52,6 +103,7 @@ O build completo (a suíte inteira que o supervisor do `cepa run` roda na branch
 - Em run com prazo, a condição de tempo para adiar continua a de hoje (cabem dois builds mais a reserva). Vete aqui se discordar.
 - Comando de `--verify` que o supervisor não reconhece (nem `tests/run-all.sh`, nem Gradle, nem Maven) continua com um build por item, como hoje. Vete aqui se discordar.
 - "Nome casa" quer dizer: na suíte do cepa, arquivo de `tests/` cujo nome contém o nome do arquivo mudado (sem extensão, com `-` trocado por `_`); em Gradle e Maven, classe de teste `<Nome>Test` ou `<Nome>IT` da classe mudada. Sem `.claude/quick-check` no repo, roda só os testes casados; sem nenhum dos dois, não há checagem do item, como hoje. Vete aqui se discordar.
+- A checagem do item grava no registro do run um evento novo, `item_check` (comando, arquivos de teste casados, resultado, segundos). Vete aqui se discordar.
 - O evento `verify_adiado` do registro do run continua com esse nome e ganha o campo `lote` (posição do item no lote). Vete aqui se discordar.
 
 ## Riscos e o que ficou de fora desta especificação
