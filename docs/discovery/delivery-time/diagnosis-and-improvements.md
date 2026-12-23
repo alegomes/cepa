@@ -44,8 +44,9 @@ acceptance criterion against a test at the right surface.
 
 ### Not verified
 
-- Whether part of the 194 `unproven` verdicts of F4 comes from the test suite itself writing proof
-  files, and not from real items.
+- (Checked on 2026-12-23, while opening the M1 specification.) The `unproven` events of F4 belong
+  to real items, but one bounce round rewrites the proof file more than once: 201 events are 129
+  rounds, and 118 of 174 items (68%) bounced at least once. The numbers are in the M1 specification.
 - How much of an item session is model generation, and how much is the fresh session rediscovering
   the repo (needed by M13 and M14).
 - How `docs/spec/planejador-de-lotes-paralelos.md` relates to M8.
@@ -105,7 +106,7 @@ the largest gain and depends on the owner resuming the paused Epic.
 
 | Code | Specification | Status |
 |---|---|---|
-| M1 | | next |
+| M1 | `docs/spec/unproven-reasons-reach-the-builder.md` | draft, in interview |
 | M5 | | pending |
 | M2 | | pending |
 | M3, M4, M6 to M15 | | pending, order not set |
