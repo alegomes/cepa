@@ -104,7 +104,7 @@ Os testes ficam em `tests/test_cepa_run_batch_verify.py` (CS-1 a CS-10) e `tests
 - Comando de `--verify` que o supervisor não reconhece (nem `tests/run-all.sh`, nem Gradle, nem Maven) continua com um build por item, como hoje. Vete aqui se discordar. · mantida em 2026-12-23
 - "Nome casa" quer dizer: na suíte do cepa, arquivo de `tests/` cujo nome contém o nome do arquivo mudado (sem extensão, com `-` trocado por `_`); em Gradle e Maven, classe de teste `<Nome>Test` ou `<Nome>IT` da classe mudada. Sem `.claude/quick-check` no repo, roda só os testes casados; sem nenhum dos dois, não há checagem do item, como hoje. Vete aqui se discordar. · mantida em 2026-12-23
 - A checagem do item grava no registro do run um evento novo, `item_check` (comando, arquivos de teste casados, resultado, segundos). Vete aqui se discordar. · mantida em 2026-12-23
-- O evento `verify_adiado` do registro do run continua com esse nome e ganha o campo `lote` (posição do item no lote). Vete aqui se discordar.
+- O evento `verify_adiado` do registro do run continua com esse nome e ganha o campo `lote` (posição do item no lote). Vete aqui se discordar. · mantida em 2026-12-23
 
 ## Riscos e o que ficou de fora desta especificação
 - Com a P2, hooks de um item que ainda não passou pelo build completo ficam instalados em `~/.claude/cepa-live` até o lote fechar. A instalação é uma só na máquina: valem para o item seguinte do run e para qualquer outra sessão aberta nesse intervalo.
