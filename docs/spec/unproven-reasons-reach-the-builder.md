@@ -108,14 +108,14 @@ O `proof-reviewer` (agente que quebra cada linha mudada e exige que um teste fiq
 - [x] P11. O `cepa metrics` conta a devolução por item (itens com ao menos um `unproven` ÷ itens provados), e não por evento? — sim, por item (dono, 2026-12-23).
 
 ## Decided without asking
-- Não há leitura retroativa dos 141 commits para classificar os motivos antigos — a linha de base da comparação é a taxa de itens devolvidos (118 ÷ 174 = 68%), que a telemetria já dá; os motivos passam a ser contados da entrega em diante. Vete aqui se discordar.
-- A skill se chama `break-before-handoff` e a seção do relatório se chama `Breaks`, com linhas `broken: <o quê> -> red: <teste>` e `not broken: <o quê> (<motivo>)` — nomes em inglês como o resto do harness. Vete aqui se discordar.
-- Uma quebra por comportamento mudado (ramo, recusa, mensagem), e não por linha, sem teto de quantidade — é a unidade que o `proof-reviewer` cobra. Vete aqui se discordar.
-- Quando a quebra não deixa nenhum teste vermelho, quem constrói escreve o caso de teste que falta e repete a quebra — é o conserto que a devolução pediria. Vete aqui se discordar.
-- `unproven_reasons` é uma lista, porque um veredito costuma ter mais de um motivo, e `schema_version` não sobe — o campo só é exigido em `unproven`. Vete aqui se discordar.
-- Rodada de devolução, na conta do `cepa metrics`: um `unproven` cujo veredito anterior do mesmo item não era `unproven`. Item provado: item com ao menos um `proof_verdict` na janela. Vete aqui se discordar.
-- No build-team quem cobra a seção é o `engineering-lead`, porque a topologia não tem revisor de código. Vete aqui se discordar.
-- A skill nova mora em `common/skills/`, e não repetida em cada plugin — os seis agentes já citam skills de `common` (`mental-model`, `active-listener`). Vete aqui se discordar.
+- Não há leitura retroativa dos 141 commits para classificar os motivos antigos — a linha de base da comparação é a taxa de itens devolvidos (118 ÷ 174 = 68%), que a telemetria já dá; os motivos passam a ser contados da entrega em diante. Vete aqui se discordar. · mantida em 2026-12-23
+- A skill se chama `break-before-handoff` e a seção do relatório se chama `Breaks`, com linhas `broken: <o quê> -> red: <teste>` e `not broken: <o quê> (<motivo>)` — nomes em inglês como o resto do harness. Vete aqui se discordar. · mantida em 2026-12-23
+- Uma quebra por comportamento mudado (ramo, recusa, mensagem), e não por linha, sem teto de quantidade — é a unidade que o `proof-reviewer` cobra. Vete aqui se discordar. · mantida em 2026-12-23
+- Quando a quebra não deixa nenhum teste vermelho, quem constrói escreve o caso de teste que falta e repete a quebra — é o conserto que a devolução pediria. Vete aqui se discordar. · mantida em 2026-12-23
+- `unproven_reasons` é uma lista, porque um veredito costuma ter mais de um motivo, e `schema_version` não sobe — o campo só é exigido em `unproven`. Vete aqui se discordar. · mantida em 2026-12-23
+- Rodada de devolução, na conta do `cepa metrics`: um `unproven` cujo veredito anterior do mesmo item não era `unproven`. Item provado: item com ao menos um `proof_verdict` na janela. Vete aqui se discordar. · mantida em 2026-12-23
+- No build-team quem cobra a seção é o `engineering-lead`, porque a topologia não tem revisor de código. Vete aqui se discordar. · mantida em 2026-12-23
+- A skill nova mora em `common/skills/`, e não repetida em cada plugin — os seis agentes já citam skills de `common` (`mental-model`, `active-listener`). Vete aqui se discordar. · mantida em 2026-12-23
 
 ## Riscos e o que ficou de fora desta especificação
 - **Pendência do dono (2026-12-23):** reavaliar se a lista de quebras passa a ser cobrada por um gate, depois de a instrução e o revisor estarem em uso. Lembrete gravado com `cepa intent remind`. Sinal para reabrir: a taxa de itens devolvidos pela prova não cair abaixo dos 68% da linha de base.
