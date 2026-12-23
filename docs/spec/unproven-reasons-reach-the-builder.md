@@ -34,14 +34,19 @@ O `proof-reviewer` (agente que quebra cada linha mudada e exige que um teste fiq
 - [x] P2. Quais construtores recebem a mudança: só o `pair-dev` (build-solo), ou também `domain-dev`, `api-dev` e `adapter-dev` (build-hex)? — os quatro (dono, 2026-12-23). O dono perguntou "inclui onde?"; resposta dada: numa skill nova em `common/skills/`, citada na linha `Skills` de `build-solo/agents/pair-dev.md` e de `build-hex/agents/{domain-dev,api-dev,adapter-dev}.md`.
 - [x] P3. A classificação dos motivos vira parte permanente do `cepa metrics` (itens devolvidos pela prova e os motivos)? — sim (dono, 2026-12-23).
 - [x] P4. O motivo de cada `unproven` passa a ser guardado na telemetria? — sim (dono, 2026-12-23).
-- [ ] P5. Quem constrói quebra o código no próprio arquivo (edita a linha, roda o teste, desfaz a edição), sem worktree, cópia do repo, `git stash` nem `git checkout` de arquivo? Existe regra de 2026-10-13 (`fb-20261013-3`, em `build-hex/agents/qa-engineer.md` e `common/commands/queue-run.md`) que proíbe esses quatro caminhos a todo agente que não é o `proof-reviewer`.
-- [ ] P6. A lista de quebras é cobrada por um gate (o item não fecha `done` sem ela) ou só pela instrução e pelo revisor (`pair-reviewer`, `code-reviewer`)?
-- [ ] P7. O motivo é um campo de vocabulário fechado no arquivo de prova (escrito pelo `proof-reviewer`, conferido e emitido pelo hook `build-hex/hooks/proof-verdict-guard.py`), em vez do texto livre de `routing_reason`?
-- [ ] P8. Os construtores do build-team (`backend-dev`, `frontend-dev`) entram também?
+- [x] P5. Quem constrói quebra o código no próprio arquivo (edita a linha, roda o teste, desfaz a edição), sem worktree, cópia do repo, `git stash` nem `git checkout` de arquivo? Existe regra de 2026-10-13 (`fb-20261013-3`, em `build-hex/agents/qa-engineer.md` e `common/commands/queue-run.md`) que proíbe esses quatro caminhos a todo agente que não é o `proof-reviewer`. — sim, quebra no próprio arquivo e desfaz a edição (dono, 2026-12-23).
+- [x] P6. A lista de quebras é cobrada por um gate (o item não fecha `done` sem ela) ou só pela instrução e pelo revisor (`pair-reviewer`, `code-reviewer`)? — sem gate; só instrução e revisor. O dono pediu uma pendência para reavaliar o gate depois de a instrução e o revisor estarem em uso (dono, 2026-12-23).
+- [x] P7. O motivo é um campo de vocabulário fechado no arquivo de prova (escrito pelo `proof-reviewer`, conferido e emitido pelo hook `build-hex/hooks/proof-verdict-guard.py`), em vez do texto livre de `routing_reason`? — sim, vocabulário fechado (dono, 2026-12-23).
+- [ ] P8. Os construtores do build-team (`backend-dev`, `frontend-dev`) entram também? — sim (dono, 2026-12-23). São seis construtores no total.
+- [ ] P9. O vocabulário fechado do motivo é esta lista: `surviving-perturbation`, `vacuous-test`, `uncovered-line`, `regression-green-at-base`, `zero-tests-run`, `other` (com texto obrigatório)? As quatro do meio e a primeira vêm das condições de UNPROVEN de `build-hex/agents/proof-reviewer.md` (seção Verdict routing); `vacuous-test` vem da amostra de motivos.
+- [ ] P10. Quem constrói fica dispensado de quebrar um comportamento cujo teste só roda com o Claude real (marcador `# real-claude check`), listando-o como "não quebrado" com o motivo?
+- [ ] P11. O `cepa metrics` conta a devolução por item (itens com ao menos um `unproven` ÷ itens provados), e não por evento?
 
 ## Decided without asking
 - Não há leitura retroativa dos 141 commits para classificar os motivos antigos — a linha de base da comparação é a taxa de itens devolvidos (118 ÷ 174 = 68%), que a telemetria já dá; os motivos passam a ser contados da entrega em diante. Vete aqui se discordar.
 - A skill nova mora em `common/skills/`, e não repetida em cada plugin — os quatro agentes já citam skills de `common` (`mental-model`, `active-listener`). Vete aqui se discordar.
 
 ## Riscos e o que ficou de fora desta especificação
+- **Pendência do dono (2026-12-23):** reavaliar se a lista de quebras passa a ser cobrada por um gate, depois de a instrução e o revisor estarem em uso. Lembrete gravado com `cepa intent remind`. Sinal para reabrir: a taxa de itens devolvidos pela prova não cair abaixo dos 68% da linha de base.
+- O passo novo gasta tempo de quem constrói. Se esse tempo passar do que a rodada de prova evitada economiza, a mudança piora a entrega. `cepa run times` já mostra o tempo por agente, e a comparação antes e depois sai dali.
 - A amostra de motivos tem 12 de 129 rodadas. A leitura completa pode mostrar um segundo motivo relevante.
