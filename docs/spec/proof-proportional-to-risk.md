@@ -120,14 +120,14 @@ Os testes ficam em `tests/test_proof_level.py` (CS-1 a CS-8), `tests/test_proof_
 - [x] P6. Com o teto medido (18% no cepa, 4% nos repos WeGo), a próxima a especificar passa a ser a M3 (mutação mecânica antes do agente), que ataca os itens de mais de 100 linhas? Resposta do dono (2026-12-23): sim.
 
 ## Decided without asking
-- O comando é `cepa queue proof-level <item>`, com `--json` e `--write`: `cepa prove` já é outro comando (prova a coluna Review do Jira) e o `cepa queue` já é quem lê o item e o `base_commit` dele. Vete aqui se discordar.
-- O arquivo dos caminhos sempre com prova completa fica em `docs/proof/always-full.txt`, e não em `.claude/`: nos repos WeGo o `.gitignore` ignora `.claude/*`, e `docs/proof/` já é versionado. Vete aqui se discordar.
-- Item que só mexe em teste recebe a prova leve, não a dispensa: um teste enfraquecido sem mudança de código é justamente o que a prova existe para pegar. Vete aqui se discordar.
+- O comando é `cepa queue proof-level <item>`, com `--json` e `--write`: `cepa prove` já é outro comando (prova a coluna Review do Jira) e o `cepa queue` já é quem lê o item e o `base_commit` dele. Vete aqui se discordar. · mantida em 2026-12-23
+- O arquivo dos caminhos sempre com prova completa fica em `docs/proof/always-full.txt`, e não em `.claude/`: nos repos WeGo o `.gitignore` ignora `.claude/*`, e `docs/proof/` já é versionado. Vete aqui se discordar. · mantida em 2026-12-23
+- Item que só mexe em teste recebe a prova leve, não a dispensa: um teste enfraquecido sem mudança de código é justamente o que a prova existe para pegar. Vete aqui se discordar. · mantida em 2026-12-23
 - "Linha mudada" é linha somada mais linha removida do diff `base_commit..head_commit`, contando só código e prompt (`.md` de `agents/`, `skills/`, `commands/`). Vete aqui se discordar.
 - Os campos novos do arquivo de prova chamam `proof_level` (`none`, `light`, `full`) e `changed_lines`; arquivo sem `proof_level` vale como `full`. Vete aqui se discordar.
 - Na prova leve os níveis L2 e L4 ficam gravados como `n/a` com o motivo `proof_level: light`, sem criar status novo no vocabulário fechado de status. Vete aqui se discordar.
 - Em item de bug, a prova leve mantém a checagem de que o teste de regressão fica vermelho no `base_commit`. Vete aqui se discordar.
-- O guard recalcula o nível a partir do diff e recusa o arquivo `proven` que declara nível menor; nível maior que o do diff é aceito. Vete aqui se discordar.
+- O guard recalcula o nível a partir do diff e recusa o arquivo `proven` que declara nível menor; nível maior que o do diff é aceito. Vete aqui se discordar. · mantida em 2026-12-23
 
 ## Riscos e o que ficou de fora desta especificação
 - O ganho é pequeno pelo teto medido (18% do tempo de prova). A prova é cerca de 46% da sessão do item (296 ÷ 648 no run `cepa/2026-12-21-1820`), então o teto na sessão do item é 18% × 46% = 8%.
