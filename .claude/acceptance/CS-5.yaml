@@ -1,28 +1,29 @@
 schema_version: 1
 card: CS-5
-queue: pyyaml
+queue: unproven-reasons-reach-the-builder  # a chave CS-5 e desta fila; substitui o artefato do CS-5 da fila pyyaml
+spec: docs/spec/unproven-reasons-reach-the-builder.md
 status: complete
-audited_at: 2026-11-20T00:00:00-03:00
+audited_at: 2026-12-24T14:01:00-03:00
+diff: d96e5d04..7698ff19
+audited_head: 7698ff19
 criteria:
   - id: AC1
-    text: "CS-5: as quatro copias sao identicas e o desvio e reportado. Red test: python3 bin/gen-vendor.py --check sai 0 com as quatro copias iguais, e sai != 0 nomeando o arquivo quando um byte de maestro/_vendor/yaml/scanner.py muda. Antes da mudanca o script e as copias nao existiam."
-    altitude: cli
-    surface: "python3 bin/gen-vendor.py --check (subprocesso, saida e codigo de saida)"
+    text: "`code-reviewer` e `engineering-lead` do build-team cobram a seção. Surface: application. Red test: o arquivo do CS-1 exige que `build-hex/agents/code-reviewer.md` mande `REJECT` e que `build-team/agents/engineering-lead.md` mande devolver ao construtor quando o relatório muda comportamento e não traz `Breaks`. Hoje nenhum dos dois cita a seção."
+    altitude: application
+    surface: "instrucoes dos agentes build-hex/agents/code-reviewer.md e build-team/agents/engineering-lead.md (linha Skills e bullet de Rules)"
     demonstrated_by:
-      test: "tests/test_vendor_copies_drift.py (a) arvore real; (b) byte alterado em maestro/_vendor/yaml/scanner.py, sai != 0 e nomeia o caminho"
-      layer: "subprocesso do script sobre copia temporaria via --root; (a) sobre a arvore real, incondicional"
+      test: "tests/test_break_before_handoff.py::test_code_reviewer_and_team_lead_demand_the_section"
+      layer: "leitura do texto dos dois agentes (linha Skills, cada frase do bullet e o bullet inteiro), a altitude que o criterio declara"
       evidence: verified
-      run: "python3 tests/test_vendor_copies_drift.py -> 77 linhas 'ok', 0 FAIL, 'all green'. Reproducao propria em copia de scratch: troquei 1 byte de maestro/_vendor/yaml/scanner.py; --check saiu 1 com 'difere    maestro/_vendor/yaml/scanner.py'. Arvore real: --check saiu 0 ('as 3 copias sao identicas'); diff -r das 3 copias contra common identico."
+      run: "tests/run-all.sh --quick test_break_before_handoff -> 'ok    tests/test_break_before_handoff.py', 'arquivos rodados: 27 de 27', 'tudo verde'"
     verdict: complete
     gap: null
-  - id: AC2
-    text: "Escopo: --write regenera as copias de board-flow, maestro e build-hex a partir de common; um teste em tests/ chama --check."
-    altitude: cli
-    surface: "python3 bin/gen-vendor.py --write"
-    demonstrated_by:
-      test: "tests/test_vendor_copies_drift.py (e) --write repara byte/arquivo apagado/arquivo sobrando; (f) propaga mudanca da origem; (l) recria pasta ausente"
-      layer: "subprocesso do script sobre copia temporaria via --root"
-      evidence: verified
-      run: "mesma execucao: all green, 77 ok. Reproducao propria: --write na copia de scratch imprimiu 'regenerado maestro/_vendor/yaml/scanner.py' e o --check seguinte saiu 0. Nada foi escrito na arvore real (git status limpo)."
-    verdict: complete
-    gap: null
+notes: |
+  Na base d96e5d04 nenhum dos dois agentes contem 'Breaks' nem 'break-before'
+  (git show + grep: 0 e 0), entao o teste falharia la; o vermelho nao foi
+  reexecutado. A suite completa nao foi rodada (e do supervisor). Nao ha teste
+  com Claude real para estes dois agentes, e o criterio nao pede.
+  CS-6 em diante nao foi avaliado.
+  Fora do criterio: o formato de RESULT.md e de resposta dos construtores do
+  build-hex nao lista Breaks (ja anotado em docs/pair-review/CS-5.yaml), e o
+  code-reviewer so ve a resposta do builder se o lead a repassar.
