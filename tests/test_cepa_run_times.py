@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import FAILURES, check, CEPA_UNTIL, REPO  # noqa: E402
 
 QUEUE, RUN = "run-termina-em-done-no-herdr", "2026-12-14-1050"
-TRACKED = REPO / ".claude" / "queues" / QUEUE / "until" / f"{RUN}.jsonl"
+TRACKED = REPO / ".claude" / "queues" / "_archive" / QUEUE / "until" / f"{RUN}.jsonl"
 
 
 def temp_repo(tmp, lines=None, queue=QUEUE, run=RUN):
