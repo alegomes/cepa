@@ -1,10 +1,9 @@
 schema_version: 2
 card: CS-2
-verdict: unproven
-unproven_reasons: [surviving-perturbation, vacuous-test]
-reviewed_at: 2026-12-24T11:31:12-03:00
+verdict: proven
+reviewed_at: 2026-12-24T11:50:00-03:00
 base_commit: 88478425d9b299a1ce48e25ab780b031e66cc727
-head_commit: cf25d20855975a71195a3cdd0f86833096ba69f2
+head_commit: 53a3c2329cf7d4737add7032335d4f2f65c173f3
 issue_type: Task
 queue: unproven-reasons-reach-the-builder
 scope:
@@ -13,7 +12,7 @@ scope:
       module: build-solo
       external_observable: true
       substituted_by_double: null   # a real claude delegates to the real pair-dev, loaded with --plugin-dir from the perturbed tree
-    - class: "tests/test_pair_dev_breaks_real_claude.py readers (HEADING, breaks_section, BROKEN_LINE, cited_lines, fixture_test_names, writes_shop, red_runs)"
+    - class: "tests/test_pair_dev_breaks_real_claude.py readers (HEADING, breaks_section, BROKEN_LINE, cited_lines, fixture_test_names, writes_shop, red_runs, delegation_of, run_in_fixture)"
       module: tests
       external_observable: false
       substituted_by_double: null
@@ -27,31 +26,25 @@ levels:
       results:
         - "Python/markdown repo, no PIT"
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "product line, baseline cf25d208: cepa-isolate -- tests/run-all.sh --real-claude pair_dev_breaks -> 1 de 1, tudo verde (28 s)"
-        - "product line, the two skills: lines removed: RED in 2 of 2 runs (24 s, 23 s): FAIL 'o relatório tem a seção Breaks', 'ao menos duas linhas broken:', '... citam um teste que existe', 'ao menos duas quebras que ficaram vermelhas'"
-        - "product line, skill name misspelled (break-before-handof): RED, the same 4 FAIL (20 s)"
-        - "product line, restored: green again (30 s, twice)"
-        - "readers, baseline: tests/run-all.sh --quick pair_dev_breaks_parsing -> 27 de 27, tudo verde"
-        - "readers: 47 perturbations, one at a time, each with --quick pair_dev_breaks_parsing: 40 RED, 7 survived (B10 run alone in the foreground after the background driver hit its time limit)"
-        - "RED: H1 H2 H3 H5 H6 H7 H9 (title forms and end of line), S1 (no-title returns None), L1 L3 L4 (list, backtick, unicode arrow), C1-C5 (cited_lines and PLACEHOLDER), N1 N2 (test names), R1-R8 (red_runs), W1-W4 (writes_shop), B1-B10 (every BASH_WRITES alternative)"
-        - "SURVIVED S2: breaks_section returns everything after the title (no cut at the next heading): green"
-        - "SURVIVED S3: NEXT_HEADING without the bold-title form: green"
-        - "SURVIVED S4: NEXT_HEADING without the '#' form: green"
-        - "SURVIVED H8: HEADING without the 'none ...' suffix, so 'Breaks: none (<reason>)' is refused: green"
-        - "SURVIVED L2: BROKEN_LINE without the numbered-list prefix '1. broken:': green"
-        - "SURVIVED L5: BROKEN_LINE also accepts 'not broken:': green. The sample 'not broken: x (test_free)' has no '-> red:', so it is refused for another reason (vacuous case)"
-        - "SURVIVED H4, not counted as a gap: the first optional '(n)' group in HEADING is redundant with the second for every title the test lists (equivalent perturbation)"
+        - "carried over from the round at cf25d208 (git diff cf25d208 53a3c232 on tests/test_pair_dev_breaks_real_claude.py and build-solo/agents/pair-dev.md is empty): skills: lines removed -> tests/run-all.sh --real-claude pair_dev_breaks RED 2 of 2; skill name misspelled -> RED; restored -> green"
+        - "freshness at 53a3c232, unperturbed: cepa-isolate -- tests/run-all.sh --real-claude pair_dev_breaks -> 1 de 1, tudo verde (31 s)"
+        - "baseline offline at 53a3c232: cepa-isolate -- tests/run-all.sh pair_dev_breaks_parsing -> 1 de 1, tudo verde"
+        - "the 6 survivors of the previous round, all RED now: S2 (no cut at the next heading), S3 (NEXT_HEADING without bold title), S4 (NEXT_HEADING without '#'), H8 (no 'none' suffix in HEADING), L2 (no numbered list), L5 ('not broken:' accepted)"
+        - "neighbors, RED: S5-S11 (cut at the title, cut offset, '#{1,2}', bold title without ':', bold title without end anchor, no '^', no re.M), H9-H12 (none suffix variants), H4 (first '(n)' group, equivalent in the previous round, now killed), L6-L8 (list prefix variants)"
+        - "spot check of the previous RED set, all RED: C1-C5, N1, N2, W1, W3, W4, W5, R1-R5, B1, B2, B3, B5, B8"
+        - "delegation_of returning an empty report, --real-claude: RED (FAIL 'o relatório tem a seção Breaks' and the two 'broken:' checks)"
+        - "run_in_fixture returning code 1, --real-claude: RED (FAIL fixture tests and the 4 shipping_fee cases)"
+        - "total offline: 51 distinct perturbations, 42 RED, 9 green, all behavior-equivalent (below)"
+        - "equivalent, green: BROKEN_LINE without '^' (both callers use .match); .match -> .search at both callers (input is one splitlines() line, '^' stays); '.*?' -> '.*' (only the boolean of the match is used); BROKEN_LINE without re.M (one-line input)"
+        - "equivalent, green: PLACEHOLDER without '\\n' in the class (one-line input); red_runs without kind == 'tool_use' (only tool_use blocks of a real stream carry input.subagent_type)"
+        - "equivalent in practice, green: 'test_\\w+' -> 'test_\\w*' in TEST_DEF and in cited_lines; differs only for a fixture function named exactly 'test_'"
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "tests/test_pair_dev_breaks_real_claude.py:122 (numbered-list prefix; refusal of 'not broken:')"
-      - "tests/test_pair_dev_breaks_real_claude.py:126 ('none' suffix of the title)"
-      - "tests/test_pair_dev_breaks_real_claude.py:127-128 (NEXT_HEADING)"
-      - "tests/test_pair_dev_breaks_real_claude.py:255 (cut of the section at the next heading)"
-    run: "the lines above can be broken with tests/run-all.sh --quick pair_dev_breaks_parsing still green"
+    uncovered_lines: []
+    run: "the product line and every reader of the marked file were broken and turned a test red (runs above)"
   l4_adversarial_input:
     status: n/a
     reason: "the diff adds a frontmatter field to an agent file, tests and prose; it opens no input surface and touches no api-rest module"
@@ -62,5 +55,5 @@ levels:
 notes:
   - "Full build (tests/run-all.sh with no args): delegated to the supervisor, not run here."
   - "The only guard of the skills: line is the real-claude test, which by design is outside the full suite and --quick."
-  - "delegation_of, run_in_fixture and the assertions of the real-claude test were not perturbed (outside the three function groups named in the task)."
-routing_reason: "The product line (skills: in pair-dev.md) is load-bearing: red without it, green with it. But the offline test of the report readers lets 6 non-equivalent breaks through: the section is not tested to stop at the next heading (3), the title 'Breaks: none (...)' is not tested (1), the numbered list is not tested (1), and the 'not broken' case is refused for another reason (1). Closing them takes cases in tests/test_pair_dev_breaks_parsing.py only: (a) a report with a Breaks section followed by a '## ...' heading and by a '**...**' heading, each with a broken: line after it that must not count; (b) title 'Breaks: none (only docs)' accepted; (c) '1. broken: a -> red: test_free' counted; (d) 'not broken: x -> red: test_free' not counted."
+  - "Not perturbed: the check that git worktree list and git stash list gain no entry (git_lists); it is an assertion of the test, and making it fail needs a session that leaves an entry behind."
+routing_reason: "The skills: line in pair-dev.md is load-bearing (red without it, green with it, with a real claude). The 6 breaks of the report readers that survived at cf25d208 now turn the offline test red; the remaining green breaks are behavior-equivalent."
