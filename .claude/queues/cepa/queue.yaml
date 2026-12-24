@@ -5891,3 +5891,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: teste-cabecalho-do-run-na-bateria
+  title: O teste do cabeçalho do cepa run passa também com o Mac na bateria
+  why: 'Sobra da fila reforma-de-nomes (2026-12-23): o aviso de bateria vira a 8ª
+    linha e o teste aceita no máximo 7; tests/test_cepa_until_land.py:331, igual
+    na main 7b5d2313. (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
