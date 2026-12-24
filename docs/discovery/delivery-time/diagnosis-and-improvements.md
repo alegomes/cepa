@@ -109,4 +109,5 @@ the largest gain and depends on the owner resuming the paused Epic.
 | M1 | `docs/spec/unproven-reasons-reach-the-builder.md` | ready-to-build (2026-12-23) |
 | M5 | `docs/spec/full-build-per-batch.md` | ready-to-build (2026-12-23) |
 | M2 | `docs/spec/proof-proportional-to-risk.md` | ready-to-build (2026-12-23) |
-| M3, M4, M6 to M15 | | pending, order not set |
+| M3 | `docs/spec/mechanical-mutation-before-the-agent.md` | draft, in interview |
+| M4, M6 to M15 | | pending, order not set |
