@@ -8,6 +8,10 @@ at least one `proof_verdict` in the window; bounced item: at least one
 `unproven`; round: an `unproven` whose previous verdict of the same item was not
 `unproven`. An event with `blocked` is a write the hook refused and never counts.
 
+CS-12 adds a second block: per repo, how many times each reason of an `unproven` verdict
+was recorded, over events (not items); an `unproven` without a usable reason is
+`unrecorded`.
+
 The ledger is a throwaway directory (CEPA_TELEMETRY_DIR); the expected values
 were counted by hand over it.
 
@@ -25,6 +29,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 METRICS = REPO / "common" / "bin" / "cepa-metrics"
 TITLE = "itens devolvidos"
+REASONS_TITLE = "motivos de `unproven`"
 
 FAILURES = []
 
@@ -67,11 +72,11 @@ def run(tmp, *args):
                           text=True, env=env, timeout=60)
 
 
-def section(out):
-    """The lines of the bounce section, or None when the report has none."""
+def section(out, title=TITLE):
+    """The lines of the section with `title`, or None when the report has none."""
     lines = out.splitlines()
     for i, ln in enumerate(lines):
-        if ln.startswith("## ") and TITLE in ln:
+        if ln.startswith("## ") and title in ln:
             body = []
             for nxt in lines[i + 1:]:
                 if nxt.startswith("## "):
@@ -246,6 +251,94 @@ def test_repos_are_ordered_by_proven_then_name():
     check("repos: most proven first, ties by name", order == ["z", "a", "b"], str(order))
 
 
+def unproven(*reasons, repo="r", **extra):
+    """One `unproven` event; without arguments it has no `reasons` field."""
+    event = {**verdicts("A", "unproven", repo=repo)[0], **extra}
+    if reasons:
+        event["reasons"] = list(reasons)
+    return event
+
+
+def reason_counts(out):
+    """The `name count` lines of the reasons section, in printed order."""
+    body = section(out, REASONS_TITLE) or []
+    return [ln.strip() for ln in body
+            if len(ln.split()) == 2 and ln.split()[1].isdigit()]
+
+
+def test_unproven_reasons_are_counted():
+    """The declared red test of CS-12."""
+    out = report([unproven("surviving-perturbation"),
+                  unproven("surviving-perturbation", "vacuous-test"),
+                  unproven()])
+    for part in ("surviving-perturbation 2", "vacuous-test 1", "unrecorded 1"):
+        check(f"output contains: {part}", part in out, out[-1500:])
+    check("reasons: most frequent first, ties by name",
+          reason_counts(out) == ["surviving-perturbation 2", "unrecorded 1",
+                                 "vacuous-test 1"], str(reason_counts(out)))
+    note = " ".join(ln.strip() for ln in section(out, REASONS_TITLE) or [])
+    for part in ("memória de cálculo", "conta-se EVENTOS", "`unrecorded`",
+                 "(campo blocked) não conta"):
+        check(f"reasons note says: {part}", part in note, note)
+
+
+def test_unusable_reasons_are_unrecorded():
+    """Empty list, non-list, and a list without a non-empty string."""
+    base = verdicts("A", "unproven")[0]
+    events = [{**base, "reasons": v} for v in
+              ([], "vacuous-test", None, {"a": 1}, ["", 3, {"a": 1}])]
+    out = report(events)
+    check("unusable reasons: unrecorded 5", reason_counts(out) == ["unrecorded 5"],
+          str(reason_counts(out)) + out[-800:])
+    out = report([{**base, "reasons": ["vacuous-test", 3]}])
+    check("a bad entry beside a good one is dropped",
+          reason_counts(out) == ["vacuous-test 1"], str(reason_counts(out)))
+
+
+def test_reasons_count_only_accepted_unproven():
+    """A refused write and other verdicts add nothing; an event without card
+    still has reasons; --repo filters."""
+    events = [unproven("kept"), unproven("refused", blocked="unknown_status"),
+              {**verdicts("A", "proven")[0], "reasons": ["other-verdict"]},
+              unproven("kept", card=""), unproven("elsewhere", repo="other"),
+              {"event": "other", "repo": "r", "verdict": "unproven",
+               "reasons": ["other-event"]}]
+    out = report(events, "--repo", "r")
+    check("only accepted unproven of the repo, card or not",
+          reason_counts(out) == ["kept 2"], str(reason_counts(out)))
+
+
+def test_reasons_are_per_repo():
+    """The same reason in two repos is two counts; no repo name goes to `?`."""
+    out = report([unproven("a-reason", repo="z"), unproven("a-reason", repo="b"),
+                  unproven("a-reason", repo="b"), unproven("a-reason", repo="")])
+    body = [ln.strip() for ln in section(out, REASONS_TITLE) or []]
+    check("one block per repo, in name order",
+          body[:6] == ["?:", "a-reason 1", "b:", "a-reason 2", "z:", "a-reason 1"],
+          str(body))
+
+
+def test_frequency_beats_name():
+    """The most frequent reason comes first even when its name sorts last."""
+    out = report([unproven("a-rare"), unproven("z-common"), unproven("z-common")])
+    check("most frequent reason first", reason_counts(out) == ["z-common 2", "a-rare 1"],
+          str(reason_counts(out)))
+
+
+def test_repeated_reason_counts_once_per_event():
+    out = report([unproven("vacuous-test", "vacuous-test", "surviving-perturbation")])
+    check("a reason repeated in one event counts once",
+          reason_counts(out) == ["surviving-perturbation 1", "vacuous-test 1"],
+          str(reason_counts(out)))
+
+
+def test_no_unproven_events():
+    out = report(verdicts("A", "proven"))
+    body = section(out, REASONS_TITLE)
+    check("without unproven the reasons section says there is none",
+          body is not None and any(ln.strip() == "(nenhum)" for ln in body), out[-1500:])
+
+
 def main():
     for fn in (test_bounced_items_and_rounds, test_other_repo_does_not_mix,
                test_blocked_writes_do_not_count, test_order_is_by_timestamp_not_by_file,
@@ -256,7 +349,11 @@ def main():
                test_empty_blocked_is_not_a_refusal,
                test_event_without_verdict_still_proves_the_item,
                test_needs_human_alone_is_no_bounce,
-               test_repos_are_ordered_by_proven_then_name):
+               test_repos_are_ordered_by_proven_then_name,
+               test_unproven_reasons_are_counted, test_unusable_reasons_are_unrecorded,
+               test_reasons_count_only_accepted_unproven, test_reasons_are_per_repo,
+               test_frequency_beats_name, test_repeated_reason_counts_once_per_event,
+               test_no_unproven_events):
         fn()
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s): {', '.join(FAILURES)}")

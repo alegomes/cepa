@@ -258,6 +258,43 @@ def proof_bounce_lines(bounces):
     return L
 
 
+def unproven_reasons(events):
+    """{repo: Counter} of the `reasons` of `unproven` proof verdicts (CS-12 of
+    docs/spec/unproven-reasons-reach-the-builder.md).
+
+    Counted per event, so an event without `card` counts too; a reason repeated
+    in the same event counts once. An event with
+    `blocked` is a refused write and does not count. An `unproven` whose
+    `reasons` is missing, not a list or holds no non-empty string is
+    `unrecorded`."""
+    counts = defaultdict(Counter)
+    for e in events:
+        if (e.get("event") != "proof_verdict" or e.get("verdict") != "unproven"
+                or e.get("blocked")):
+            continue
+        raw = e.get("reasons")
+        names = [r for r in raw if isinstance(r, str) and r] if isinstance(raw, list) else []
+        counts[e.get("repo") or "?"].update(set(names or ["unrecorded"]))
+    return dict(counts)
+
+
+def unproven_reason_lines(counts):
+    """Lines of the reasons block: per repo, one `reason count` per line."""
+    if not counts:
+        return ["    (nenhum)"]
+    L = []
+    for repo in sorted(counts):
+        L.append(f"    {repo}:")
+        L += [f"      {reason} {n}" for reason, n in
+              sorted(counts[repo].items(), key=lambda kv: (-kv[1], kv[0]))]
+    L += ["    memória de cálculo: conta-se EVENTOS proof_verdict `unproven`, não itens:",
+          "      cada motivo do campo reasons soma 1, então a soma pode passar do número",
+          "      de eventos. Motivo repetido no mesmo evento conta uma vez.",
+          "      Sem motivo legível no campo, o evento conta como `unrecorded`.",
+          "      Escrita recusada pelo guard (campo blocked) não conta."]
+    return L
+
+
 def _line(name, numerator, denominator, pct, units):
     if not denominator:
         return f"    {name}: sem dados ({units[1]} = 0)"
@@ -586,6 +623,8 @@ def main():
     print(fmt_counter(Counter({f"{r} · {v}": n for (r, v), n in proof_verdicts.items()})))
     print("\n## Proof gate — itens devolvidos pela prova, por repo")
     print("\n".join(proof_bounce_lines(proof_bounces(events))))
+    print("\n## Proof gate — motivos de `unproven` (motivo e vezes registrado)")
+    print("\n".join(unproven_reason_lines(unproven_reasons(events))))
     if proof_blocks:
         print("\n## Proof gate — `proven` sobre-declarado barrado pelo guard ⚠")
         print(fmt_counter(proof_blocks))
