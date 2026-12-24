@@ -111,7 +111,8 @@ the largest gain and depends on the owner resuming the paused Epic.
 | M2 | `docs/spec/proof-proportional-to-risk.md` | ready-to-build (2026-12-23) |
 | M3 | `docs/spec/mechanical-mutation-before-the-agent.md` | ready-to-build (2026-12-23) |
 | M4 | | not recommended (2026-12-23), see the quality review below |
-| M6 to M15 | | pending, order not set |
+| M6 | `docs/spec/test-selection-by-impact.md` | ready-to-build (2026-12-23), narrowed: selection for the item check only, no test skipped in the full build |
+| M7 to M15 | | pending, order not set |
 
 ### Quality review (2026-12-23)
 
