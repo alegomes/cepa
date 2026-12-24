@@ -5955,3 +5955,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: hook-guarda-arquivo-recusado
+  title: proof-verdict-guard guarda o arquivo que recusa
+  why: '22 das 51 recusas não são auditáveis porque o revisor sobrescreveu o arquivo
+    minutos depois; em 3 casos trocou o rótulo sem rodar nada (seção 8.2) (ainda
+    não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
