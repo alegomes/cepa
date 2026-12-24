@@ -1,0 +1,42 @@
+schema_version: 2
+card: CS-11
+verdict: proven
+reviewed_at: 2026-12-24T17:20:00-03:00
+base_commit: 2df90bfa0337471a21554b5733de80578b422143
+head_commit: 48625fb49e6cd9ac26ec98f5d4b8a9b35c753f55
+issue_type: Task
+scope:
+  base_commit_resolved: true
+  changed_classes:
+    - class: "common/bin/cepa-metrics :: proof_bounces, proof_bounce_lines, new report section"
+      module: common/bin
+      external_observable: true   # surface cli
+      substituted_by_double: null # the test runs the real CLI by subprocess over a temp ledger
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a                 # Python repo
+      results: []
+    perturbation:
+      status: pass
+      run: "throwaway detached worktree /tmp/proof-CS-11-r3 at 48625fb4 (removed), under cepa-isolate. Unperturbed: tests/run-all.sh --quick test_cepa_metrics_proof_bounces -> 27 of 27 files, green; test file run directly: 50 ok, 0 FAIL. 51 perturbations of common/bin/cepa-metrics, one at a time: each run through tests/run-all.sh test_cepa_metrics_proof_bounces (1 of 1 file) and again directly to read the failing cases: 50 red with at least one FAIL line, 1 green (equivalent)."
+      results:
+        - "Round 2 survivors now red: line 251 b['no_card'] -> b['proven'] (two card-less events counted as two); line 250 `if b[\"no_card\"]:` -> `if True:` (no card-less note without card-less events); line 221 without `or \"?\"` (repo absent and repo empty reported as ?)."
+        - "KILLED, lines 218-235 (count): timestamp sort removed; event-name filter; blocked filter removed and by key presence; repo fallback removed, get-default only and other value; card presence by key; key without repo; verdict value constant; card-less not counted and capped at 1; initial values of rounds and proven; round pairing and the three round conditions; proven and bounced counting variants; rounds not accumulated; no_card not copied."
+        - "KILLED, lines 240-258 (text): empty guard; (nenhum) text; five repo-order variants; `if proven` guard; percent truncated and with one decimal; ratio operands and parenthetical swapped; rounds showing bounced; card-less note always and never; 'fora da conta'; each of the five lines of the calculation note; ratio lines dropped."
+        - "KILLED, lines 587-588 (report): section header dropped; section body dropped; section fed an empty event list."
+        - "Equivalent, not surviving: line 218 sort reversed. A round is a maximal run of consecutive `unproven` of one item, and the number of such runs is the same read backwards; proven and bounced do not depend on order, and the repo order is fixed by (-proven, name). No output can differ."
+        - "Red at base: test file against cepa-metrics of 2df90bfa, runner exit 1 and direct exit 1 (18 ok, 32 FAIL, no Traceback; includes the missing section, 2 ÷ 3 = 67% and 3 bounce rounds)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "every changed behavior hunk (count, text and report lines) has killed perturbations in l3, so the test executes them."
+  l4_adversarial_input:
+    status: clean
+    run: "cepa-metrics of 48625fb4 over a hostile temp ledger (verdict missing and None, empty card, non-ASCII card, numeric card, blocked empty string, event without repo key, empty repo, uppercase verdict, non-JSON line, blank line, invalid ts), without --repo, with --repo r and with --repo nope: exit 0, empty stderr; r: 3 ÷ 4 = 75%, 3 rounds, 1 card-less event; ?: 0 ÷ 2 = 0%; counts match the documented rule."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "A conta do criterio (2 ÷ 3 = 67% dos itens devolvidos, 3 rodadas) e os avisos ao redor dela estao protegidos por teste: cada linha alterada, quando quebrada de proposito, deixa o teste vermelho, e o teste tambem fica vermelho no codigo anterior."

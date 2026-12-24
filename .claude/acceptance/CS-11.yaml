@@ -1,0 +1,18 @@
+key: CS-11
+status: complete
+criteria:
+  - id: CS-11
+    text: "`cepa metrics` mostra itens devolvidos ÷ itens provados, por item e com a conta. Red test: em `tests/test_cepa_metrics_proof_bounces.py`, com um ledger de fixture em que o repo `r` tem o item A (`unproven`, `unproven`, `proven`), o item B (`proven`) e o item C (`unproven`, `needs-human`, `unproven`, `proven`), `cepa metrics --repo r` imprime 2 ÷ 3 = 67% de itens devolvidos e 3 rodadas de devolução. Hoje a seção não existe."
+    altitude: cli
+    surface: "cepa metrics --repo r (common/bin/cepa -> common/bin/cepa-metrics): exit code e stdout"
+    head: bb897edf
+    test: "tests/test_cepa_metrics_proof_bounces.py::test_bounced_items_and_rounds"
+    layer: "subprocess real de common/bin/cepa-metrics com ledger de fixture em CEPA_TELEMETRY_DIR; asserts sobre rc 0, '2 ÷ 3 = 67%', '3 rodada(s) de devolução' e 'memória de cálculo'"
+    evidence: verified
+    run: "PYTHON=<wrapper que copia a saida do arquivo alvo> tests/run-all.sh --quick test_cepa_metrics_proof_bounces -> 'arquivos rodados: 27 de 27 / tudo verde'; arquivo alvo: 23 checks ok, 0 FAIL (N > 0)"
+    status: complete
+    notes:
+      - "O teste chama common/bin/cepa-metrics direto, nao o launcher `cepa`. O launcher faz exec generico de cepa-<sub> e nao mudou no diff. Conferido a parte: `common/bin/cepa metrics --repo r` com a mesma fixture, rc 0, imprime 'r: 2 ÷ 3 = 67% de itens devolvidos (2 devolvido(s) de 3 provado(s)); 3 rodada(s) de devolução' e a memoria de calculo."
+      - "Contagem por motivo (CS-12) e chaves --json (CS-13) sao itens posteriores, fora deste veredito."
+      - "Suite completa nao rodada por instrucao; fica com o supervisor."
+gap: []
