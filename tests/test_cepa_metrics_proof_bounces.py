@@ -175,11 +175,34 @@ def test_repo_with_only_card_less_events():
           out[-1500:])
 
 
+def test_needs_human_alone_is_no_bounce():
+    """D got only `needs-human` before `proven`: it is proven, but it was not
+    bounced and opened no round."""
+    events = fixture() + verdicts("D", "needs-human", "proven")
+    line = repo_line(report(events, "--repo", "r"), "r")
+    check("needs-human only: 2 ÷ 4 = 50%", "2 ÷ 4 = 50%" in line, line)
+    check("needs-human only: 3 rounds", "3 rodada(s)" in line, line)
+    check("needs-human only: parenthetical counts",
+          "(2 devolvido(s) de 4 provado(s))" in line, line)
+
+
+def test_repos_are_ordered_by_proven_then_name():
+    """z has more proven items and comes first despite its name; a and b tie and
+    come in name order, although b appears first in the ledger."""
+    events = (verdicts("A", "proven", repo="b") + verdicts("A", "proven", repo="a")
+              + verdicts("A", "proven", repo="z") + verdicts("B", "proven", repo="z"))
+    body = section(report(events)) or []
+    order = [ln.strip().split(":")[0] for ln in body if "÷" in ln and "provado(s))" in ln]
+    check("repos: most proven first, ties by name", order == ["z", "a", "b"], str(order))
+
+
 def main():
     for fn in (test_bounced_items_and_rounds, test_other_repo_does_not_mix,
                test_blocked_writes_do_not_count, test_order_is_by_timestamp_not_by_file,
                test_no_proof_verdict_events, test_event_without_card_is_reported_apart,
-               test_repo_with_only_card_less_events):
+               test_repo_with_only_card_less_events,
+               test_needs_human_alone_is_no_bounce,
+               test_repos_are_ordered_by_proven_then_name):
         fn()
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s): {', '.join(FAILURES)}")
