@@ -5879,3 +5879,15 @@ items:
     PROVEN). Se aquele item voltar à fila, ele cobre este.'
   sem_epic: true
   head_commit: abb48fa6aa321005b9c3ea026742d0de4e2e1d1e
+- id: teste-grava-marcador-na-home-real
+  title: O teste do drain-plan não grava marcadores de validação na pasta real do
+    usuário
+  why: 'Sobra da fila reforma-de-nomes (2026-12-23): com o id de sessão no ambiente,
+    tests/test_common_drain_plan.py:956 e :979 gravam em ~/.claude/cepa-validation-owed
+    e o hook de fim de turno cobra itens que não existem. (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
