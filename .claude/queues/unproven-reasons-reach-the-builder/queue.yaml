@@ -37,10 +37,47 @@ items:
     cópia do repo, `git stash`, `git checkout` de arquivo), a seção `Breaks` e a
     dispensa do `# real-claude check`. Hoje a skill não existe e nenhum dos seis
     a cita.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits on until/2026-12-24-0847: 8150a87b (skill common/skills/break-before-handoff/SKILL.md,
+    Skills row of the six builders, exception in the Don''t-run-tests bullet of
+    build-team backend-dev/frontend-dev, row in agents-overview.md, tests/test_break_before_handoff.py),
+    98a6f2ca and f73d4a1b (test grows from 22 to 74 checks after two UNPROVEN rounds),
+    88478425 (MINOR bump: common 3.7.0, build-solo 0.3.0, build-hex 1.5.0, build-team
+    0.6.0; verdict files). Gates: pair-reviewer OK-WITH-NOTES in round three (docs/pair-review/CS-1.yaml;
+    rounds one and two were NEEDS-FIX with a different finding each, both fixed;
+    the two notes of round three were applied before the commit); completion-auditor
+    COMPLETE (.claude/acceptance/CS-1.yaml, audited at 8150a87b, later commits only
+    add test checks and version numbers); proof-reviewer PROVEN at f73d4a1b in round
+    three (docs/proof/CS-1.yaml), rounds one and two UNPROVEN for skill sentences
+    removable with the test green. Process deviation: build-solo plan-build-validate
+    says a second NEEDS-FIX is BLOCKED with the disagreement named; round two raised
+    a new finding, not a disagreement, so a third round ran. Tests run: tests/run-all.sh
+    --quick test_break_before_handoff plus neighbours, green; full suite left to
+    the supervisor. Left out: Breaks: none (CS-3), real-Claude run (CS-2), reviewers
+    (CS-4, CS-5), hook and metrics (CS-6..13). Notes for later items: the RESULT.md
+    output lists of domain-dev, api-dev, adapter-dev do not name Breaks (look at
+    it in CS-5); common/skills/green-or-revert suggests git checkout/git stash to
+    revert, none of the six builders cites it; build-hex and build-team bash-path-lock
+    deny cepa-isolate to five builders, the skill treats the denial as not broken.
+    Installed plugins in ~/.claude/cepa-live need reinstall after landing, as the
+    spec says. The stale CS-1 gate files of an older queue (teclas-em-ingles) were
+    overwritten.'
+  head_commit: 88478425d9b299a1ce48e25ab780b031e66cc727
+  decisions:
+  - texto: 'Construtor que não tem permissão para gravar o arquivo de teste não
+      escreve o caso que falta: desfaz a quebra e lista como não quebrado, dizendo
+      qual caso falta, para o líder encaminhar a quem escreve testes'
+    commit: 8150a87b1cffcefcd5777af98d567eadf0a4ab44
+  - texto: Os dois construtores do build-team, que eram proibidos de rodar testes,
+      agora podem rodar só o teste que cobre cada comportamento que quebraram
+    commit: 8150a87b1cffcefcd5777af98d567eadf0a4ab44
+  - texto: Quando a linha quebrada é de código que inicia ou encerra processos,
+      o construtor roda o teste dentro do isolador de processos; se o isolador for
+      negado, lista como não quebrado e segue
+    commit: 8150a87b1cffcefcd5777af98d567eadf0a4ab44
 - id: CS-2
   title: O `pair-dev`, com o Claude real, entrega a seção `Breaks` e deixa a árvore
     sem quebra
@@ -51,10 +88,43 @@ items:
     com uma linha por ramo no formato `broken: <o quê> -> red: <teste>`; ao final
     o teste da fixture passa e `git worktree list` e `git stash list` não têm entrada
     nova. Hoje o relatório do `pair-dev` não tem essa seção.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits cf25d208 (item), 53a3c232 (parsing cases asked by the proof),
+    fa6f1072 (proof file) on until/2026-12-24-0847; code is on the run branch, not
+    on main. New tests/test_pair_dev_breaks_real_claude.py (marked real-claude check;
+    run with tests/run-all.sh --real-claude pair_dev_breaks, green 5 times, about
+    30 s) and tests/test_pair_dev_breaks_parsing.py (offline). First real run was
+    RED (no Breaks section): the skill text never reached pair-dev, which only saw
+    its name in a table row; fixed with skills: common:break-before-handoff in build-solo/agents/pair-dev.md
+    frontmatter. The test delegates to the subagent instead of claude --agent, because
+    Claude Code 2.1.358 does not preload skills: for --agent sessions. Gates: pair-reviewer
+    OK-WITH-NOTES (docs/pair-review/CS-2.yaml), completion-auditor COMPLETE (.claude/acceptance/CS-2.yaml),
+    proof-reviewer UNPROVEN at cf25d208 (6 surviving breaks of the parsing functions)
+    then PROVEN at 53a3c232 (docs/proof/CS-2.yaml). Full build delegated to the
+    supervisor. Left out: the other five builders; delegation_of has no offline
+    test; the worktree/stash check was not forced red; reviewer notes on possible
+    false red (pytest, FAILED text mid-line, write+break in one call).'
+  pendencias:
+  - texto: Os outros cinco construtores (domain-dev, api-dev, adapter-dev, backend-dev,
+      frontend-dev) citam a skill break-before-handoff só na tabela, como o pair-dev
+      citava; pelo mesmo motivo o texto dela provavelmente não chega a eles. Falta
+      pôr o campo skills no cabeçalho de cada um e conferir com o Claude real. Não
+      testado neste item.
+    aberta_em: '2026-12-24'
+    resolvida_em: null
+  head_commit: fa6f1072fdf23c287c36c69dfbbc02f270286ff7
+  decisions:
+  - texto: O pair-dev passa a carregar o texto da skill break-before-handoff pelo
+      campo skills do cabeçalho do agente; antes ele só via o nome dela numa tabela
+      e não entregava a seção Breaks
+    commit: cf25d20855975a71195a3cdd0f86833096ba69f2
+  - texto: 'A versão do build-solo não sobe de novo neste item: o primeiro item
+      desta fila já a levou de 0.2.1 para 0.3.0 nesta mesma branch, e a regra do
+      repo dá um dono de versão por onda'
+    commit: cf25d20855975a71195a3cdd0f86833096ba69f2
 - id: CS-3
   title: 'Mudança sem comportamento declara `Breaks: none` com o porquê'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -62,10 +132,39 @@ items:
     o mesmo arquivo do CS-1 exige que a skill diga que um diff só de documentação
     ou só de teste responde `Breaks: none (<motivo>)`, e nunca omite a seção. Hoje
     não há o texto.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits on until/2026-12-24-0847: 0a4d6f50 (skill common/skills/break-before-handoff/SKILL.md
+    + tests/test_break_before_handoff.py + docs/pair-review/CS-3.yaml), 8e9c1657
+    (gate verdicts). pair-reviewer: OK-WITH-NOTES, no fix to apply. completion-auditor:
+    COMPLETE (.claude/acceptance/CS-3.yaml, diff fa6f1072..0a4d6f50). proof-reviewer:
+    PROVEN (docs/proof/CS-3.yaml, 32 perturbations of the new skill text, all red
+    with exactly 1 failing check; the 7 new checks red against the skill at fa6f1072).
+    Tests run: tests/run-all.sh --quick test_break_before_handoff test_pair_dev_breaks_parsing
+    -> tudo verde. Full build not run: it belongs to the supervisor. Left out, as
+    observations of the reviewer (not fixes): (1) a diff to a skill or agent markdown
+    file changes what an agent does and could be read as documentation-only; the
+    sentence ''if any behavior changed'' already decides it, and CS-4/CS-5 (reviewers
+    demanding the section) are where a wrong ''none'' would show; (2) the sentence
+    pins do not catch a contradicting sentence appended after a pinned one, same
+    limit as the rest of the test file. The three verdict files overwrite those
+    of the CS-3 of older queues (ids collide across queues), as CS-1 and CS-2 of
+    this queue did.'
+  head_commit: 8e9c1657c25f26483d867f14b2b1f45040b11219
+  decisions:
+  - texto: A descrição no cabeçalho da skill diz 'declara none em Breaks, com o
+      motivo' em vez da linha literal, porque dois-pontos seguido de espaço quebraria
+      o cabeçalho
+    commit: 0a4d6f50d52b298568a1388fdf32ba12b44a9aa3
+  - texto: 'A versão do plugin common não subiu de novo: o item anterior já subiu
+      para 3.7.0 neste mesmo ramo, e a regra do repositório pede uma subida por
+      onda'
+    commit: 0a4d6f50d52b298568a1388fdf32ba12b44a9aa3
+  - texto: A linha none entrou como caso à parte, depois do exemplo; a frase que
+      anuncia os dois formatos por comportamento ficou como estava
+    commit: 0a4d6f50d52b298568a1388fdf32ba12b44a9aa3
 - id: CS-4
   title: O `pair-reviewer`, com o Claude real, devolve o relatório que muda comportamento
     e não traz `Breaks`
@@ -74,10 +173,18 @@ items:
     teste marcado `# real-claude check`: entrega ao `pair-reviewer` um diff que
     muda um ramo e um relatório de construtor sem a seção `Breaks`; o veredito é
     `NEEDS-FIX` e cita `Breaks`. Hoje o veredito não depende da seção.'
-  status: pending
+  status: in_progress
   blocked_by: []
   human_pending: null
   block: A
+  claimed_by:
+    session_id: 761a0ab5-a104-45db-81d6-347b2928cf4c
+    pid: 62942
+    hostname: Alexandres-MacBook-Pro.local
+    cwd: /Users/alegomes/cepa-worktrees/cepa-chain-1224-0801-until-2026-12-24-0847
+    branch: until/2026-12-24-0847
+    started_at: '2026-12-24T15:54:51+00:00'
+    base_commit: 8e9c1657c25f26483d867f14b2b1f45040b11219
 - id: CS-5
   title: '`code-reviewer` e `engineering-lead` do build-team cobram a seção'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
