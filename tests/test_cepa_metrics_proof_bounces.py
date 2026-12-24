@@ -104,6 +104,17 @@ def test_bounced_items_and_rounds():
     check("3 bounce rounds", "3 rodada(s) de devolução" in line, line)
     check("the section explains the calculation",
           any("memória de cálculo" in ln for ln in body or []), "\n".join(body or []))
+    note = " ".join(ln.strip() for ln in body or [])
+    for part in ("conta-se ITENS (campo card), não eventos", "devolvidos ÷ provados × 100",
+                 "provado = item com ao menos um veredito",
+                 "devolvido = ao menos um `unproven`", "rodada = um `unproven` cujo",
+                 "veredito anterior do mesmo item", "(campo blocked) não conta"):
+        check(f"calculation note says: {part}", part in note, note)
+    check("the ratio line says what is divided",
+          "2 ÷ 3 = 67% de itens devolvidos (2 devolvido(s) de 3 provado(s))" in line, line)
+    check("no card-less event, no card-less note",
+          body is not None and not any("sem card" in ln for ln in body),
+          "\n".join(body or []))
 
 
 def test_other_repo_does_not_mix():
@@ -173,6 +184,45 @@ def test_repo_with_only_card_less_events():
     check("only card-less events: note printed, no ratio line",
           any("sem card" in ln for ln in body) and repo_line(out, "r") == "",
           out[-1500:])
+    check("only card-less events: the section does not say there is none",
+          not any(ln.strip() == "(nenhum)" for ln in body), out[-1500:])
+
+
+def test_card_less_note_counts_events_not_items():
+    """One proven item and two card-less events: the note says 2, not 1. An
+    empty card is no item either."""
+    events = verdicts("A", "proven") + verdicts("", "unproven") + [
+        {"event": "proof_verdict", "repo": "r", "verdict": "unproven"}]
+    out = report(events)
+    check("two card-less events are counted as two, out of the count",
+          any("r: 2 evento(s) proof_verdict sem card, fora da conta" in ln
+              for ln in section(out) or []), out[-1500:])
+    check("empty card is no item", "0 ÷ 1 = 0%" in repo_line(out, "r"), out[-1500:])
+
+
+def test_event_without_repo_goes_to_question_mark():
+    """The telemetry writer may fail to name the repo: absent or empty, the
+    verdicts are reported under `?`."""
+    nameless = [{"event": "proof_verdict", "card": "A", "verdict": "proven"}]
+    for label, events in (("absent", nameless), ("empty", verdicts("A", "proven", repo=""))):
+        out = report(events + verdicts("B", "proven"))
+        check(f"repo {label}: reported as ?", "0 ÷ 1 = 0%" in repo_line(out, "?"),
+              out[-1500:])
+
+
+def test_empty_blocked_is_not_a_refusal():
+    """Only a `blocked` with a reason is a refused write."""
+    out = report([{**verdicts("A", "unproven")[0], "blocked": ""}])
+    line = repo_line(out, "r")
+    check("empty blocked counts: 1 ÷ 1 = 100%", "1 ÷ 1 = 100%" in line, out[-1500:])
+
+
+def test_event_without_verdict_still_proves_the_item():
+    """"Proven" is any verdict line of the item, even one with no verdict value."""
+    out = report([{"event": "proof_verdict", "repo": "r", "card": "A"}]
+                 + verdicts("B", "unproven") + verdicts("C", "proven"))
+    line = repo_line(out, "r")
+    check("no verdict value: 1 ÷ 3 = 33%", "1 ÷ 3 = 33%" in line, out[-1500:])
 
 
 def test_needs_human_alone_is_no_bounce():
@@ -201,6 +251,10 @@ def main():
                test_blocked_writes_do_not_count, test_order_is_by_timestamp_not_by_file,
                test_no_proof_verdict_events, test_event_without_card_is_reported_apart,
                test_repo_with_only_card_less_events,
+               test_card_less_note_counts_events_not_items,
+               test_event_without_repo_goes_to_question_mark,
+               test_empty_blocked_is_not_a_refusal,
+               test_event_without_verdict_still_proves_the_item,
                test_needs_human_alone_is_no_bounce,
                test_repos_are_ordered_by_proven_then_name):
         fn()
