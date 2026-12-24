@@ -5944,3 +5944,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: readme-51-recusas
+  title: Corrigir no README a frase das 51 recusas do hook para o que a auditoria
+    sustenta
+  why: 'A auditoria de 2026-12-24 (docs/strategy-is-cepa-worth-it.md, seção 8.2)
+    decidiu 29 das 51: 16 lacuna real, 13 não; o README lê as 51 como exagero do
+    revisor (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
