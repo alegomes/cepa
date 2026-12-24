@@ -1,8 +1,8 @@
 # Especificação: seleção de testes por impacto na checagem do item
 
 **Status:** ready-to-build
-**Aberta em:** 2026-12-23            **Fechada em:** 2026-12-23
-**Fontes lidas:** docs/discovery/delivery-time/diagnosis-and-improvements.md, docs/spec/full-build-per-batch.md, tests/run-all.sh, common/bin/cepa-run (`record_green`, `green_on_record`, `failed_tests`), registros `.jsonl` dos 10 runs mais recentes do repo cepa (campo `mais_lentos` do evento `verify`), docs/proof/*.yaml do repo cepa (171 arquivos com `base_commit` e `head_commit`, de 2026-11-23 em diante)
+**Aberta em:** 2026-12-23            **Fechada em:** 2026-12-24
+**Fontes lidas:** docs/discovery/delivery-time/diagnosis-and-improvements.md, docs/spec/full-build-per-batch.md, tests/run-all.sh, common/bin/cepa-run (`record_green`, `green_on_record`, `failed_tests`), registros `.jsonl` dos 10 runs mais recentes do repo cepa (campo `mais_lentos` do evento `verify`), docs/proof/*.yaml do repo cepa (171 arquivos com `base_commit` e `head_commit`, de 2026-11-23 em diante), repos WeGo em 2026-12-24: `pom.xml` e `bootstrap/pom.xml`, relatórios do Surefire (o plugin do Maven que roda os testes e grava o tempo de cada classe) em `target/surefire-reports` do wego-assinatura-backend, docs/proof/*.yaml de wego-faturamento-backend, wego-digitacao-backend e wego-assinatura-backend
 
 ## Como chegamos aqui
 Em 2026-12-23 o dono perguntou: "No escopo do Cepa, o que você é capaz de me propor como estratégia para redução do tempo de entrega itens de trabalho?". Da lista que saiu (M1 a M15 em docs/discovery/delivery-time/diagnosis-and-improvements.md) ele decidiu especificar todas, e em 2026-12-23 disse "pode seguir para a seleção de testes por impacto" (M6), depois de pedir menos perguntas, mais decisão do agente e a qualidade no patamar mais alto.
@@ -18,11 +18,20 @@ A especificação do build por lote (docs/spec/full-build-per-batch.md) põe ent
 - Hoje o supervisor guarda só os 10 arquivos mais lentos de cada build (`mais_lentos`), não a duração de todos.
 - Vermelho no build completo, do registro de 2026-12-18 em diante no repo cepa: 4 eventos `verify_vermelho` em 66 builds (6%). Com lote de 4, a chance de um lote vir vermelho, se nada mudar, é 1 − 0,94^4 = 22%.
 
+### Revisão de 2026-12-24: a mesma conta nos repos WeGo
+Em 2026-12-24 o dono corrigiu: "O Cepa pode até ser um dos casos analisados, mas o ganho que se busca é para todos os projetos que utilizarem o Cepa como harness de construção de software". A leitura de 2026-12-23 só tinha olhado o repo cepa. Repetida nos backends WeGo (Java, Maven, Quarkus, cinco módulos: `domain`, `application`, `infrastructure`, `api-rest`, `bootstrap`):
+- O módulo `bootstrap` depende dos outros quatro (`bootstrap/pom.xml`) e guarda os testes que sobem a aplicação inteira (`@QuarkusTest`). No wego-assinatura-backend, único com relatório do Surefire no disco, ele soma 1.666 dos 1.733 segundos de teste (1.666 ÷ 1.733 = 96%); os outros quatro somam 67 segundos (4%).
+- Onde não havia relatório, a contagem de arquivos aponta para o mesmo lado. Testes com `@QuarkusTest` dentro de `bootstrap`: 254 de 255 no wego-faturamento-backend, 82 de 82 no wego-digitacao-backend, 415 de 425 no wego-acessos-backend.
+- Como `bootstrap` depende de tudo, todo item que muda código afeta os testes dele. Escolher por módulo pouparia no máximo os 4% dos outros módulos, e só nos itens que não tocam `domain` nem `application`: 49 de 130 no faturamento (38%), 26 de 90 na digitação (29%), 18 de 38 na assinatura (47%).
+- Conclusão: nos projetos Maven medidos, pular teste por módulo no build completo também rende quase nada, por um motivo diferente do cepa. O que poderia render é escolher por classe de teste dentro de `bootstrap`, e isso ninguém mediu. Por isso a medição sem risco (`impacto_conferido`) passa a valer também para builds Maven, no grão do módulo e com o tempo de cada classe guardado (CS-12).
+- Limite desta leitura: tempo medido em um repo só (assinatura), numa rodada. Projetos Gradle e projetos que não são Java não foram medidos.
+
 ## Escopo
 ### Entra
 - Um mapa, por arquivo de teste, dos arquivos do repo que ele usa e de quanto tempo ele leva, gravado durante o build completo que o supervisor já roda.
 - A checagem do item do build por lote passa a escolher os testes por esse mapa, dentro de um orçamento de tempo, no lugar da regra do nome parecido.
 - Um registro, a cada build completo, de quais testes o mapa dizia não terem sido afetados e se algum deles falhou. É a evidência para um dia decidir sobre pular testes; nesta especificação nada é pulado.
+- Em build Maven, o mesmo registro no grão do módulo, com os segundos de teste de cada módulo e de cada classe lidos dos relatórios do Surefire.
 ### Não entra
 - Pular qualquer teste no build completo, com ou sem cache. Motivos em "O que a leitura mostrou".
 - Mapa por função ou por linha: o grão é o arquivo.
@@ -80,6 +89,10 @@ Os testes ficam em `tests/test_test_impact_map.py` (CS-1 a CS-4), `tests/test_ce
 **Surface:** cli
 **Red test:** sobre registro de mentira com dois eventos `impacto_conferido` (300 e 100 segundos não afetados, um erro no total) e 1.800 segundos de build, a saída traz `400 ÷ 1800 = 22%` e `1 erro em 2 builds`; `--json` traz os mesmos números. Hoje a linha não existe.
 
+### CS-12: Em build Maven, o supervisor registra os segundos de teste por módulo, os módulos que o lote não afetou e o tempo de cada classe de teste
+**Surface:** cli
+**Red test:** numa cópia mínima de projeto Maven com os módulos `a` e `b` (`b` depende de `a` no `pom.xml`), relatórios do Surefire de mentira (`a`: 10 segundos, `b`: 90 segundos, duas classes em `b`) e um lote que só muda arquivo de `b`, o evento `impacto_conferido` traz `grao: modulo`, `nao_afetados: ["a"]`, `segundos_nao_afetados: 10`, `segundos_por_modulo` com os dois módulos e `segundos_por_classe` com as duas classes de `b`. Lote que muda `a` deixa `nao_afetados` vazio, porque `b` depende de `a`. O build roda todos os módulos nos dois casos. Hoje o evento `verify` de build Maven não guarda tempo de teste nenhum.
+
 ## Perguntas em aberto
 - [x] Nenhuma pergunta foi feita ao dono nesta especificação. Em 2026-12-23 ele pediu: "pergunte-me menos e decida mais de forma autônoma", com o foco no resultado e a qualidade no patamar mais alto. As decisões estão todas em "Decided without asking".
 
@@ -93,7 +106,10 @@ Os testes ficam em `tests/test_test_impact_map.py` (CS-1 a CS-4), `tests/test_ce
 - Em Gradle e Maven não há rastreio: a escolha é pelo módulo do arquivo mudado mais a regra do nome. Vete aqui se discordar.
 - O registro `impacto_conferido` entra agora, mesmo sem ninguém pular teste, para que uma decisão futura sobre cache tenha número medido. Vete aqui se discordar.
 
+- Em build Maven o registro `impacto_conferido` usa o grão do módulo e lê os tempos dos relatórios do Surefire; módulo afetado é o que teve arquivo mudado ou depende, direto ou por outro módulo, de um que teve, segundo os `pom.xml`. Decidido em 2026-12-24, depois de o dono lembrar que o ganho buscado é para todos os projetos. Vete aqui se discordar.
+
 ## Riscos e o que ficou de fora desta especificação
+- Nos backends WeGo quase todo o tempo de teste está nas classes `@QuarkusTest` do módulo `bootstrap`. Escolher entre essas classes exigiria saber de quais classes da aplicação cada uma depende, e uma aplicação Quarkus carrega quase tudo ao subir. O CS-12 guarda o tempo por classe para que essa pergunta tenha número antes de virar proposta.
 - Esta especificação não tira tempo do build. O que ela rende é menos lote vermelho, e esse efeito só se mede depois de o build por lote existir.
 - Enquanto `common/bin/cepa-run` for um arquivo de 12.450 linhas do qual 82 testes dependem, quase todo item do repo cepa "afeta" os testes mais lentos. Dividir esse arquivo é o que mudaria a conta, e não está em nenhuma das quinze melhorias.
 - Rastrear a suíte tem custo de tempo no build completo. O CS-3 garante que desligado não custa nada; o custo ligado precisa ser medido na construção, e se passar de 5% do build o rastreio roda só a cada N builds.
