@@ -14,3 +14,8 @@ reminders:
     context: "Decisões do dono depois do painel de conselheiros sobre docs/estrategia-lacunas-ecc.md, na sessão session/ecc"
     session: "11e40401"
     branch: "session/ecc"
+  - at: "2026-12-23"
+    text: "reavaliar se a lista de quebras de quem constrói passa a ser cobrada por um gate"
+    context: "spec unproven-reasons-reach-the-builder: o dono escolheu só instrução e revisor e quer rever depois de os dois estarem em uso"
+    session: "a2d2ce01"
+    branch: "session/running-time"
