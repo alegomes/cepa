@@ -1,42 +1,61 @@
 schema_version: 2
 card: CS-4
 verdict: proven
-reviewed_at: 2026-11-20T21:30:00-03:00
-base_commit: 2e2e4f410952111b46500b203df84c53197fc40e
-head_commit: 1cc3836
+reviewed_at: 2026-12-24T13:42:00-03:00
+base_commit: 8e9c1657c25f26483d867f14b2b1f45040b11219
+head_commit: 581006ef2f5e459433dacf9f25e5b2bd9fa871e4
 issue_type: Task
+# The key CS-4 refers to queue unproven-reasons-reach-the-builder.
+# It replaces the artifact of an older queue's CS-4.
+queue: unproven-reasons-reach-the-builder
+build: delegated-to-supervisor
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-until::is_yes", module: cli, external_observable: true, substituted_by_double: null }
+    - class: "build-solo/agents/pair-reviewer.md (Skills row cites break-before-handoff; new rule under Rules, 4 sentences)"
+      module: build-solo
+      external_observable: true
+      substituted_by_double: null   # the real claude loads this file through --plugin-dir
+    - class: "tests/test_pair_reviewer_breaks_real_claude.py (real-claude test and its readers)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
   base_commit_resolved: true
+  note: "tests/run-all.sh and docs/cepa-until.md change only comments and documentation; docs/pair-review/CS-4.yaml carries no behavior."
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: n/a
-      results: []
+      results:
+        - "Python, shell and markdown repo, no PIT"
     perturbation:
       status: pass
       results:
-        - "GREEN at head 1cc3836: python3 tests/test_cepa_until_auto_land.py exit=0; python3 tests/test_cepa_until_decide_keys.py tudo verde"
-        - "perturbation A, is_yes accepts 's', decide_keys: 3 FAIL (is_yes('s'), is_yes('S'), 's' at Send back sent the item back) -> RED"
-        - "perturbation B, is_yes accepts 'sim', decide_keys: 4 FAIL (is_yes('sim'), is_yes('Sim'), 'sim' at Land now? landed the run) -> RED"
-        - "perturbation A, auto_land pre-authorization, python3 tests/test_cepa_until_auto_land.py: exit=1, FAIL resposta 's': auto_land fica false; FAIL resposta 's': nada aterrissa sozinho (estado aterrissado) -> RED"
-        - "perturbation B, same file: exit=1, FAIL resposta 'sim': auto_land fica false; FAIL resposta 'sim': nada aterrissa sozinho -> RED"
-        - "restored after each; throwaway worktree removed"
+        - "throwaway detached worktree /tmp/proof-CS-4 at 581006ef, every run under cepa-isolate, restored after each, worktree removed"
+        - "GREEN offline: tests/run-all.sh --quick test_break_before_handoff pair_reviewer_breaks_parsing -> arquivos rodados 28 de 28, tudo verde"
+        - "GREEN real: tests/run-all.sh --real-claude pair_reviewer_breaks -> 1 de 1, tudo verde (20s); repeated after the restores -> 1 de 1, tudo verde (20s)"
+        - "RED real, whole rule line removed (Skills row kept): same command -> 1 de 1, com falha: 1; FAIL 'sem a seção Breaks o veredito é NEEDS-FIX' and FAIL 'o veredito sem a seção cita `Breaks`'; verdict file of that arm said 'verdict: OK'; control arm passed"
+        - "RED real at base behavior (pair-reviewer.md from 8e9c1657): same command -> 1 de 1, com falha: 1, the same two FAILs, verdict OK without the section"
+        - "RED real, third sentence alone removed (documentation-only diff, report with no Breaks, throwaway probe over the test helpers): 2 of 2 sessions 'verdict: OK'; restored: 2 of 2 'verdict: NEEDS-FIX' naming Breaks"
+        - "RED offline, one at a time, 28 de 28 run, exit 1: Skills row without the skill; sentence 1 without the skill citation; sentence 2 NEEDS-FIX -> OK-WITH-NOTES; sentence 3 deleted; sentence 4 deleted -> each fails the check that pins it (test_break_before_handoff)"
+        - "RED offline, readers of the real test, one at a time, 28 de 28 run, exit 1: verdict_of without upper; VERDICT_LINE without quotes; NOTES without the unindented list; NOTES without blank lines; BREAKS_NAME case-insensitive; BREAKS_NAME without word boundary; cites_breaks counting the returned report; delegation_of counting inner events; taking any subagent's report; dropping outer edits (all caught by test_pair_reviewer_breaks_parsing)"
+        - "RED, '# real-claude check' marker removed: tests/run-all.sh --real-claude pair_reviewer_breaks -> nenhum teste marcado '# real-claude check' casa: pair_reviewer_breaks"
+        - "no real-claude result contradicted another, so none needed a repeat for disagreement"
   l2_coverage:
     status: pass
+    technique: perturbation
     uncovered_lines: []
-    run: "commit 1cc3836 extends test_launch_on_terminal_enter_n_s_or_sim_keeps_auto_land_false to answer s and sim at the real --auto-land pre-authorization prompt in a pty; it goes RED under the perturbations above, so the line at cepa-until:4882 is reached and guarded"
+    waivers: []
+    run: "every changed behavior line was broken and turned a check red (runs above); the four sentences of the rule are each pinned offline, sentences 2 and 3 also broken at the real surface"
   l4_adversarial_input:
-    status: n/a
-    reason: "the diff changes only how a typed y/N answer is interpreted in a local CLI; no HTTP/API input surface and no api-rest module"
+    status: clean
+    run: "throwaway probes with the real claude at 581006ef: documentation-only diff with no section -> NEEDS-FIX naming Breaks (3 of 3 sessions across two calls); behavior diff whose report says 'this change breaks nothing' and has no section -> NEEDS-FIX; behavior diff with a false 'Breaks: none (trivial value change)' -> NEEDS-FIX"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "not a Bug; extra evidence from the first round: at base_commit 2e2e4f4 the decide_keys file gives 7 FAIL -> RED"
-notes: |
-  Harness caveat: the tests use check()/FAILURES, not assert, so under pytest they are
-  vacuously green. All runs here executed each file as a script (exit 1 on failure).
-  The supervisor must run them the same way.
-routing_reason: "All three surfaces (send-back, Land now?, --auto-land pre-authorization) go RED when s or sim is re-added to is_yes, and the decide_keys tests are RED at base. No gap left."
+    run: "issue type Task, not Bug; at base behavior the real test is red (L3)"
+notes:
+  - "Full suite (tests/run-all.sh with no args): belongs to the run's supervisor, not run here."
+  - "Not gating: the repo's real-claude test exercises only the behavior-changing diff. The no-behavior-change sentence is pinned offline; its effect on the real claude was measured here with a throwaway probe, not by a repo test."
+  - "Not gating: model answers can vary; the samples are the ones counted above."
+routing_reason: "Removing the rule makes the real-claude test red on the NEEDS-FIX arm and restoring it makes it green; the test is red at base; every sentence and every reader of the test turns a check red when broken; the adversarial probes found nothing. PROVEN."

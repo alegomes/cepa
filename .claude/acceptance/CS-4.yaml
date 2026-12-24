@@ -1,49 +1,27 @@
-key: CS-4
+schema_version: 1
+card: CS-4
+queue: unproven-reasons-reach-the-builder
+spec: docs/spec/unproven-reasons-reach-the-builder.md
 status: complete
-diff: 2e2e4f4..3f2b8cb
-audited_head: 3f2b8cb
-note: >
-  Rodado em primeiro plano. Fonte: docs/spec/teclas-em-ingles.md secao CS-4.
-  Mudanca de producao: is_yes() em common/bin/cepa-until aceita so y/yes.
+audited_at: 2026-12-24T13:25:29-03:00
+diff: 8e9c1657..581006ef
+audited_head: 581006ef
 criteria:
   - id: AC1
-    text: >
-      Num pseudo-terminal, em `cepa-until decide <fila>` o dono digita `w`, uma linha,
-      e responde `s` em "Send the item back to the queue with that answer? [y/N]":
-      o item continua fora da fila, com a linha gravada.
-    altitude: cli
-    surface: cepa-until decide <fila> real, num pty, prompt "[y/N]" de devolver o item
-    test: tests/test_cepa_until_decide_keys.py::test_cs4_s_at_send_back_counts_as_no_and_keeps_the_line
-    layer: subprocesso real em pty (on_tty)
-    evidence: verified
-    run: >
-      python3 tests/test_cepa_until_decide_keys.py -> "ok cs4 s at [y/N]: the item stays out
-      of the queue", "ok cs4 s at [y/N]: the line is recorded", "tudo verde";
-      pytest tests/test_cepa_until_decide_keys.py -k cs4 -> 3 passed
-    status: complete
-    gap: null
-  - id: AC2
-    text: >
-      No fim de uma run com integracao pendente, responder `sim` em "Land now?" nao
-      integra a branch.
-    altitude: cli
-    surface: cepa-until decide <fila> real, num pty, prompt "Land now?" com integracao pendente (repo com origin)
-    test: tests/test_cepa_until_decide_keys.py::test_cs4_sim_at_land_now_does_not_land
-    layer: subprocesso real em pty (run real + decide real)
-    evidence: verified
-    run: >
-      python3 tests/test_cepa_until_decide_keys.py -> "ok cs4 sim at Land now?: the prompt was
-      shown", "the item's commit does not reach main", "the run is not landed", "tudo verde";
-      pytest -k cs4 -> 3 passed
-    status: complete
-    gap: null
-  - id: AC3
-    text: "Antes, `s` e `sim` valiam como yes nos dois casos (a regra de decisao agora so aceita y/yes)."
+    text: "O `pair-reviewer`, com o Claude real, devolve o relatório que muda comportamento e não traz `Breaks`. Surface: application. Red test: teste marcado `# real-claude check`: entrega ao `pair-reviewer` um diff que muda um ramo e um relatório de construtor sem a seção `Breaks`; o veredito é `NEEDS-FIX` e cita `Breaks`."
     altitude: application
-    surface: is_yes() em common/bin/cepa-until
-    test: tests/test_cepa_until_decide_keys.py::test_cs4_is_yes_takes_only_y_and_yes (complementa AC1/AC2, que ja exercem a superficie cli)
-    layer: unidade
-    evidence: verified
-    run: python3 tests/test_cepa_until_decide_keys.py -> 13 checks "cs4 is_yes(...)" ok, 0 falhas
-    status: complete
+    surface: "subagente build-solo:pair-reviewer, com claude real, escrevendo docs/pair-review/<id>.yaml"
+    demonstrated_by:
+      test: "tests/test_pair_reviewer_breaks_real_claude.py::test_pair_reviewer_bounces_a_report_without_breaks"
+      layer: "sessao claude real que delega ao subagente (braco sem a secao e braco de controle com ela)"
+      evidence: verified
+      run: "tests/run-all.sh --real-claude pair_reviewer_breaks -> 'ok tests/test_pair_reviewer_breaks_real_claude.py (21s)', 'arquivos rodados: 1 de 1', 'tudo verde' (claude em ~/.local/bin, CEPA_SKIP_REAL_CLAUDE vazio, logo o teste nao foi pulado)"
+    supporting_runs:
+      - "tests/run-all.sh --quick test_break_before_handoff pair_reviewer_breaks_parsing -> 'arquivos rodados: 28 de 28', 'tudo verde'"
+    verdict: complete
     gap: null
+notes: |
+  code-reviewer e engineering-lead pertencem ao CS-5 e nao foram avaliados.
+  A suite completa nao foi rodada (e do supervisor). O vermelho anterior a mudanca
+  no agente e relato do construtor, nao reexecutado nesta auditoria.
+  O verde do Claude real e uma amostra (uma rodada).
