@@ -295,6 +295,19 @@ def unproven_reason_lines(counts):
     return L
 
 
+def proof_bounces_json(events):
+    """The numbers of the two bounce blocks for `--json` (CS-13), one object per
+    repo. `proof_bounces` has every repo of `unproven_reasons`, because both take
+    the same `unproven` events, so it drives the loop."""
+    reasons = unproven_reasons(events)
+    return {repo: {"proven_items": b["proven"],
+                   "bounced_items": b["bounced"],
+                   "bounce_rounds": b["rounds"],
+                   "events_without_card": b["no_card"],
+                   "unproven_reasons": reasons.get(repo, {})}
+            for repo, b in proof_bounces(events).items()}
+
+
 def _line(name, numerator, denominator, pct, units):
     if not denominator:
         return f"    {name}: sem dados ({units[1]} = 0)"
@@ -550,6 +563,7 @@ def main():
             "gate_warns": {" ".join(k): v for k, v in gate_warns.items()},
             "proof_verdicts": {" ".join(k): v for k, v in proof_verdicts.items()},
             "proof_blocks": dict(proof_blocks),
+            "proof_bounces": proof_bounces_json(events),
             "report_style": {"medidos": reports, "fora": reports_off_format,
                              "bloqueados": reports_blocked,
                              "persistiram": reports_persisted,

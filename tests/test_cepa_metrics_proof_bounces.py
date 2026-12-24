@@ -15,6 +15,8 @@ was recorded, over events (not items); an `unproven` without a usable reason is
 The ledger is a throwaway directory (CEPA_TELEMETRY_DIR); the expected values
 were counted by hand over it.
 
+CS-13: `--json` carries the same numbers, per repo, under `proof_bounces`.
+
 Run: tests/run-all.sh --quick test_cepa_metrics_proof_bounces
 """
 
@@ -349,6 +351,75 @@ def test_no_unproven_events():
           body is not None and any(ln.strip() == "(nenhum)" for ln in body), out[-1500:])
 
 
+def cs12_events():
+    """The three events of the declared red test of CS-12."""
+    return [unproven("surviving-perturbation"),
+            unproven("surviving-perturbation", "vacuous-test"),
+            unproven()]
+
+
+def json_report(events, *args):
+    """The whole `--json` dump, parsed."""
+    out = report(events, "--json", *args)
+    try:
+        return json.loads(out)
+    except json.JSONDecodeError:
+        check("--json output parses as a whole", False, out[-800:])
+        return {}
+
+
+def test_json_has_the_same_numbers():
+    """The declared red test of CS-13. The events of CS-12 go in without card, so
+    the CS-11 numbers stay 3 / 2 / 3; the four `unproven` of the CS-11 fixture
+    have no `reasons` and add to `unrecorded`."""
+    events = fixture() + [{**e, "card": ""} for e in cs12_events()]
+    data = json_report(events, "--repo", "r")
+    check("json: proof_bounces of the two fixtures",
+          data.get("proof_bounces") == {"r": {
+              "proven_items": 3, "bounced_items": 2, "bounce_rounds": 3,
+              "events_without_card": 3,
+              "unproven_reasons": {"surviving-perturbation": 2, "vacuous-test": 1,
+                                   "unrecorded": 4 + 1}}},
+          str(data.get("proof_bounces")))
+    old = {"period", "total_events", "by_event", "sessions_per_repo", "builds",
+           "gate_blocks", "gate_warns", "proof_verdicts", "proof_blocks",
+           "report_style", "atrito", "tokens", "mode_menu", "custom_events"}
+    check("json keeps the old keys", old <= set(data), str(sorted(data)))
+
+
+def test_json_repos_do_not_mix():
+    """`q` has only a card-less unproven: reasons and no item. `s` was never
+    bounced: items and no reason."""
+    events = (verdicts("A", "unproven", "proven") + verdicts("A", "proven", repo="s")
+              + [unproven("vacuous-test", repo="q", card="")])
+    data = json_report(events).get("proof_bounces")
+    check("json: one object per repo, zeros and empty map for the missing part",
+          data == {
+              "r": {"proven_items": 1, "bounced_items": 1, "bounce_rounds": 1,
+                    "events_without_card": 0, "unproven_reasons": {"unrecorded": 1}},
+              "s": {"proven_items": 1, "bounced_items": 0, "bounce_rounds": 0,
+                    "events_without_card": 0, "unproven_reasons": {}},
+              "q": {"proven_items": 0, "bounced_items": 0, "bounce_rounds": 0,
+                    "events_without_card": 1,
+                    "unproven_reasons": {"vacuous-test": 1}}},
+          str(data))
+
+
+def test_json_leaves_blocked_writes_out():
+    events = verdicts("A", "proven") + [unproven("refused", blocked="unknown_status")]
+    data = json_report(events).get("proof_bounces")
+    check("json: a blocked event adds no round and no reason",
+          data == {"r": {"proven_items": 1, "bounced_items": 0, "bounce_rounds": 0,
+                         "events_without_card": 0, "unproven_reasons": {}}},
+          str(data))
+
+
+def test_json_without_verdicts_is_empty():
+    data = json_report([{"event": "session_start", "repo": "r"}])
+    check("json: no proof_verdict gives an empty object",
+          data.get("proof_bounces") == {}, str(data.get("proof_bounces")))
+
+
 def main():
     for fn in (test_bounced_items_and_rounds, test_other_repo_does_not_mix,
                test_blocked_writes_do_not_count, test_order_is_by_timestamp_not_by_file,
@@ -364,7 +435,9 @@ def main():
                test_reasons_count_only_accepted_unproven,
                test_empty_blocked_still_counts_the_reasons, test_reasons_are_per_repo,
                test_frequency_beats_name, test_repeated_reason_counts_once_per_event,
-               test_no_unproven_events):
+               test_no_unproven_events, test_json_has_the_same_numbers,
+               test_json_repos_do_not_mix, test_json_leaves_blocked_writes_out,
+               test_json_without_verdicts_is_empty):
         fn()
     if FAILURES:
         print(f"\n{len(FAILURES)} falha(s): {', '.join(FAILURES)}")
