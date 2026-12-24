@@ -16,7 +16,10 @@ Checked here:
      `git stash`, file `git checkout`), each in its own `Never` bullet of the
      `Forbidden` section, so deleting the prohibition turns the check red;
   4. it names the `Breaks` report section and its two line formats;
-  5. it states the waiver for tests marked `# real-claude check`.
+  5. it states the waiver for tests marked `# real-claude check`;
+  6. the step itself (four numbered items, in order: break, red, undo, green),
+     and the rules around it, each in its own section, with the wording that
+     carries the polarity pinned, so an inverted sentence goes red too.
 
 No dependencies — run with `tests/run-all.sh --quick test_break_before_handoff`.
 """
@@ -175,6 +178,113 @@ def test_frontend_purpose_names_the_exception():
     check(f"frontend-dev: o Purpose cita {NAME} junto de build/typecheck",
           "build/typecheck" in clause and f"`{NAME}`" in clause,
           f"oração: {clause!r}")
+
+
+def skill_paragraphs(title):
+    body = section(read(SKILL), title)
+    return [flat(p) for p in re.split(r"\n\s*\n", body) if p.strip()]
+
+
+def test_step_is_break_red_undo_green():
+    body = section(read(SKILL), "The step")
+    items = re.findall(r"^(\d+)\. (.*(?:\n[ \t]+\S.*)*)", body, re.M)
+    numbers = [n for n, _ in items]
+    check("The step traz quatro itens numerados, de 1 a 4",
+          numbers == ["1", "2", "3", "4"], f"números: {numbers}")
+    steps = (
+        ("quebrar no próprio arquivo",
+         "**Break it in the file itself.**"),
+        ("rodar o teste que cobre e ver red",
+         "**Run the test that covers it** and see it go red."),
+        ("desfazer com outra edição",
+         "**Undo the break** with another edit"),
+        ("rodar de novo e ver green",
+         "**Run the test again** and see it green."),
+    )
+    for i, (label, start) in enumerate(steps):
+        item = flat(items[i][1]) if i < len(items) else ""
+        check(f"passo {i + 1}: {label}", item.startswith(start),
+              f"item: {item!r}")
+
+
+def test_green_first_and_one_break_per_behavior():
+    paragraphs = skill_paragraphs("The step")
+    check("antes de quebrar: deixar os testes que cobrem verdes",
+          any(p.startswith("First get the covering tests green. ")
+              for p in paragraphs))
+    check("uma quebra por comportamento, não por linha, sem teto",
+          any("One break per behavior (a branch, a refusal, a message), "
+              "not one per line, and no cap on the count." in p
+              for p in paragraphs))
+
+
+def test_missing_case_is_written():
+    check("nenhum teste ficou red: escrever o caso que falta e repetir a quebra",
+          any(p.startswith("If no test goes red, the case is missing")
+              and ". Write the missing test case and repeat the break. " in p
+              for p in skill_paragraphs("The step")))
+
+
+def test_process_code_runs_under_isolate():
+    paragraphs = [p for p in skill_paragraphs("The step")
+                  if p.startswith("If the broken line belongs to code that "
+                                  "starts, stops or signals processes")]
+    check("código de processos: rodar a versão quebrada sob `cepa-isolate`",
+          any("(shell scripts above all), run the broken version as "
+              "`cepa-isolate -- <test command>`." in p for p in paragraphs),
+          f"parágrafos: {paragraphs}")
+    check("`cepa-isolate` recusou: não rodar a versão quebrada sem ele",
+          any(". If `cepa-isolate` refuses to run, do not run the broken "
+              "version without it: undo the break and list the behavior as "
+              "`not broken`." in p for p in paragraphs),
+          f"parágrafos: {paragraphs}")
+
+
+def test_broken_means_a_red_seen():
+    check("`broken` só para red visto na sessão; quebra só raciocinada é "
+          "`not broken`",
+          "`broken` is only for a red you saw in this session. A break you "
+          "reasoned about but did not run is `not broken`, with the reason."
+          in skill_paragraphs("The report"))
+
+
+def test_no_break_stays_in_the_tree():
+    paragraphs = skill_paragraphs("Before you hand off")
+    check("antes do handoff: nenhuma quebra fica na árvore",
+          any(p.startswith("No break stays in the tree. ")
+              for p in paragraphs), f"parágrafos: {paragraphs}")
+    check("antes do handoff: última rodada após o último undo e ler `git diff`",
+          any(". Run the covering tests one last time, after the last undo, "
+              "and read `git diff`: every changed line must be one you mean "
+              "to deliver." in p for p in paragraphs),
+          f"parágrafos: {paragraphs}")
+
+
+def test_description_and_when_to_apply():
+    m = re.search(r"^description:[ \t]*(.*)$", header(read(SKILL)), re.M)
+    description = m.group(1) if m else ""
+    check("a description diz quando: antes do handoff de mudança de "
+          "comportamento",
+          description.startswith(
+              "Use before handing off any change that alters behavior."),
+          f"description: {description!r}")
+    check("a description diz o quê: quebrar, ver red, desfazer, `Breaks`",
+          "Break each changed behavior in the file, see a test go red, undo "
+          "the break, and list every break in the `Breaks` section" in
+          description, f"description: {description!r}")
+    check("When to apply: antes do handoff de mudança que altera comportamento",
+          any(p.startswith("Before handing off a change that alters behavior:")
+              for p in skill_paragraphs("When to apply")))
+
+
+def test_no_revert_through_git():
+    body = section(read(SKILL), "Forbidden")
+    bullets = [flat(b) for b in re.split(r"\n(?=- )|\n\s*\n", body)
+               if b.startswith("- Never ")]
+    check("a seção Forbidden proíbe reverter arquivo pelo git de qualquer outro "
+          "jeito",
+          any(", or revert or restore a file through git in any other way." in b
+              for b in bullets), f"bullets `- Never`: {bullets}")
 
 
 def main():
