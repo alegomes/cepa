@@ -19,7 +19,10 @@ Checked here:
   5. it states the waiver for tests marked `# real-claude check`;
   6. the step itself (four numbered items, in order: break, red, undo, green),
      and the rules around it, each in its own section, with the wording that
-     carries the polarity pinned, so an inverted sentence goes red too.
+     carries the polarity pinned, so an inverted sentence goes red too;
+  7. every normative sentence of the skill, whole, in the paragraph, item or
+     bullet of its own section, and the agent lines the item changed, whole.
+     Unpinned on purpose: explanation, provenance and the example block.
 
 No dependencies — run with `tests/run-all.sh --quick test_break_before_handoff`.
 """
@@ -39,6 +42,111 @@ BUILDERS = (
     "build-team/agents/backend-dev.md",
     "build-team/agents/frontend-dev.md",
 )
+
+# (section, label, sentence). "" is the text above the first `##`. Each sentence
+# is pinned whole: deleting, inverting or qualifying it turns its check red.
+SENTENCES = (
+    ("", "achar a quebra antes do handoff",
+     "Find that yourself, before the handoff."),
+    ("When to apply", "a lista do que é mudança de comportamento",
+     "Before handing off a change that alters behavior: a branch, a refusal, "
+     "a message, an exit code, a value someone reads."),
+    ("The step", "testes verdes primeiro",
+     "First get the covering tests green."),
+    ("The step", "listar os comportamentos mudados",
+     "Then list the behaviors you changed."),
+    ("The step", "uma quebra por comportamento",
+     "One break per behavior (a branch, a refusal, a message), not one per "
+     "line, and no cap on the count."),
+    ("The step", "os quatro passos valem para cada comportamento",
+     "For each behavior:"),
+    ("The step", "quebrar no arquivo",
+     "**Break it in the file itself.**"),
+    ("The step", "como quebrar",
+     "Edit the line: invert the condition, drop the refusal, change the "
+     "message."),
+    ("The step", "rodar e ver red",
+     "**Run the test that covers it** and see it go red."),
+    ("The step", "red de erro de sintaxe ou import não prova nada",
+     "Read the failure: red from a syntax error or an import error proves "
+     "nothing about the behavior."),
+    ("The step", "desfazer restaurando o texto exato",
+     "**Undo the break** with another edit, restoring the exact text you had."),
+    ("The step", "rodar de novo e ver green",
+     "**Run the test again** and see it green."),
+    ("The step", "sem red, falta o caso",
+     "If no test goes red, the case is missing (or the test passes through "
+     "another branch)."),
+    ("The step", "escrever o caso e repetir",
+     "Write the missing test case and repeat the break."),
+    ("The step", "teste fora do write lock",
+     "If the test file is outside what you may write (a path-lock denies it), "
+     "do not try to get around the lock and do not stop to ask: undo the "
+     "break and list the behavior as `not broken: <what> (missing test case: "
+     "<the case>; test path outside my write lock)`, so the lead "
+     "(`engineering-lead`) routes the case to `qa-engineer`."),
+    ("The step", "código de processos sob `cepa-isolate`",
+     "If the broken line belongs to code that starts, stops or signals "
+     "processes (shell scripts above all), run the broken version as "
+     "`cepa-isolate -- <test command>`."),
+    ("The step", "`cepa-isolate` recusou",
+     "If `cepa-isolate` refuses to run, do not run the broken version without "
+     "it: undo the break and list the behavior as `not broken`."),
+    ("The step", "hook negou o `cepa-isolate`",
+     "A hook that denies `cepa-isolate` counts the same as `cepa-isolate` "
+     "refusing: do not run the broken version without it and do not stop to "
+     "ask; undo the break and list the behavior as `not broken: <what> "
+     "(cepa-isolate unavailable)`."),
+    ("Forbidden", "a quebra é uma edição na própria árvore",
+     "The break is an edit, undone by an edit, in the tree you are working in."),
+    ("Forbidden", "nenhum dos caminhos abaixo é do builder",
+     'None of the paths below is yours, not even to "be safe":'),
+    ("Forbidden", "worktree, com qualquer flag",
+     "Never run `git worktree add`, with any flag."),
+    ("Forbidden", "cópia do repo",
+     "Never copy the repo to `/tmp` or anywhere else."),
+    ("Forbidden", "git stash", "Never run `git stash`."),
+    ("Forbidden", "restaurar arquivo pelo git",
+     "Never run `git checkout <ref> -- <file>`, or revert or restore a file "
+     "through git in any other way."),
+    ("Forbidden", "worktree descartável só do `proof-reviewer`",
+     "Only `proof-reviewer` has a throwaway worktree."),
+    ("The report", "uma linha por comportamento mudado",
+     "Your report gets a `Breaks` section, one line per changed behavior, in "
+     "one of these two formats:"),
+    ("The report", "`broken` só para red visto",
+     "`broken` is only for a red you saw in this session."),
+    ("The report", "quebra só raciocinada é `not broken`",
+     "A break you reasoned about but did not run is `not broken`, with the "
+     "reason."),
+    ("Waiver", "a dispensa vale só quando o único teste é real-claude",
+     "A behavior whose only covering test is marked `# real-claude check` "
+     "runs only with the real Claude."),
+    ("Waiver", "não quebrar, não rodar, listar",
+     "Do not break it and do not run it: list it as `not broken: <what> "
+     "(real-claude check)`."),
+    ("Before you hand off", "nenhuma quebra fica",
+     "No break stays in the tree."),
+    ("Before you hand off", "última rodada e `git diff`",
+     "Run the covering tests one last time, after the last undo, and read "
+     "`git diff`: every changed line must be one you mean to deliver."),
+)
+
+NO_TEST_EXCEPTION = (
+    "Exception: the runs `break-before-handoff` asks for — the covering test "
+    "of each behavior you broke, before and after the undo.")
+NO_TEST_BULLETS = {
+    "build-team/agents/backend-dev.md":
+        "- **Don't run tests** — that's `qa-engineer`'s job. A one-off "
+        "invocation of your code is fine. " + NO_TEST_EXCEPTION,
+    "build-team/agents/frontend-dev.md":
+        "- **Don't run tests** — that's `qa-engineer`'s job. A build is fine "
+        "to confirm it compiles. " + NO_TEST_EXCEPTION,
+}
+FRONTEND_PURPOSE = (
+    "You read 2-3 sibling files first to match conventions, write real "
+    "runnable code, and use Bash only for build/typecheck and the test runs "
+    "`break-before-handoff` asks for — never for env mutation.")
 
 FAILS = []
 
@@ -285,6 +393,41 @@ def test_no_revert_through_git():
           "jeito",
           any(", or revert or restore a file through git in any other way." in b
               for b in bullets), f"bullets `- Never`: {bullets}")
+
+
+def units(text, title):
+    """Paragraphs, list items and bullets of one section, each on one line."""
+    if title:
+        body = section(text, title)
+    else:
+        body = text[len(header(text)):].split("\n## ")[0]
+    return [flat(u) for u in re.split(r"\n\s*\n|\n(?=- |\d+\. )", body)
+            if u.strip()]
+
+
+def has_sentence(unit, sentence):
+    """The sentence whole: starts the unit or follows a period, not a prefix
+    such as "Optionally," glued to it."""
+    return re.search(r"(?:^(?:- )?|\.\*{0,2} )" + re.escape(sentence) +
+                     r"(?= |$)", unit) is not None
+
+
+def test_normative_sentences():
+    text = read(SKILL)
+    for title, label, sentence in SENTENCES:
+        check(f"[{title or 'abertura'}] {label}",
+              any(has_sentence(u, sentence) for u in units(text, title)),
+              f"frase: {sentence!r}")
+
+
+def test_agent_lines_whole():
+    for rel, bullet in NO_TEST_BULLETS.items():
+        check(f"{rel}: o bullet `Don't run tests` inteiro, com o limite da "
+              "exceção", bullet in read(REPO / rel).splitlines())
+    body = flat(section(read(REPO / "build-team/agents/frontend-dev.md"),
+                        "Purpose"))
+    check("frontend-dev: a frase do Purpose sobre Bash, inteira",
+          has_sentence(body, FRONTEND_PURPOSE), f"Purpose: {body!r}")
 
 
 def main():
