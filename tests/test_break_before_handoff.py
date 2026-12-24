@@ -26,7 +26,10 @@ Checked here:
   8. (item CS-3) a diff with no changed behavior (only documentation, or only
      tests) still gets the section, as `Breaks: none (<reason>)` on its own
      line in a code block: reason mandatory, section never omitted, `none` only
-     when no behavior changed; `When to apply` and the description say so too.
+     when no behavior changed; `When to apply` and the description say so too;
+  9. (item CS-4) `pair-reviewer` cites the skill in its `Skills` row and its
+     `Rules` answer `NEEDS-FIX` to a report without `Breaks`, each sentence
+     pinned whole.
 
 No dependencies — run with `tests/run-all.sh --quick test_break_before_handoff`.
 """
@@ -151,6 +154,22 @@ SENTENCES = (
     ("Before you hand off", "última rodada e `git diff`",
      "Run the covering tests one last time, after the last undo, and read "
      "`git diff`: every changed line must be one you mean to deliver."),
+)
+
+REVIEWER = "build-solo/agents/pair-reviewer.md"
+# (label, sentence), all in the `## Rules` section of the reviewer.
+REVIEWER_SENTENCES = (
+    ("o relatório precisa da seção, pela skill",
+     "**The builder's report needs a `Breaks` section** (skill "
+     "`break-before-handoff`)."),
+    ("comportamento mudado sem a seção é NEEDS-FIX e as notas citam `Breaks`",
+     "When the diff changes behavior and the builder's report has no `Breaks` "
+     "section, the verdict is `NEEDS-FIX` and the notes name `Breaks`."),
+    ("sem mudança de comportamento, a seção ausente também é NEEDS-FIX",
+     "A diff with no behavior change needs `Breaks: none (<reason>)` in the "
+     "report, and a report without the section is `NEEDS-FIX` there too."),
+    ("o reviewer não refaz as quebras",
+     "Do not redo the breaks yourself."),
 )
 
 NO_TEST_EXCEPTION = (
@@ -468,6 +487,17 @@ def test_agent_lines_whole():
                         "Purpose"))
     check("frontend-dev: a frase do Purpose sobre Bash, inteira",
           has_sentence(body, FRONTEND_PURPOSE), f"Purpose: {body!r}")
+
+
+def test_pair_reviewer_demands_the_section():
+    text = read(REPO / REVIEWER)
+    row = skills_row(text)
+    check(f"{REVIEWER}: a linha Skills cita {NAME}", NAME in row,
+          f"linha: {row}")
+    for label, sentence in REVIEWER_SENTENCES:
+        check(f"pair-reviewer: {label}",
+              any(has_sentence(u, sentence) for u in units(text, "Rules")),
+              f"frase: {sentence!r}")
 
 
 def main():
