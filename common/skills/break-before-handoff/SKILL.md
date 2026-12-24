@@ -1,6 +1,6 @@
 ---
 name: break-before-handoff
-description: Use before handing off any change that alters behavior. Break each changed behavior in the file, see a test go red, undo the break, and list every break in the `Breaks` section of the report.
+description: Use before handing off any change that alters behavior. Break each changed behavior in the file, see a test go red, undo the break, and list every break in the `Breaks` section of the report. A change that alters no behavior still declares `none` under `Breaks`, with the reason.
 ---
 
 # Skill: break-before-handoff
@@ -11,7 +11,7 @@ In repo cepa, from 2026-11-23 to 2026-12-23, 118 of 174 items (68%) were bounced
 
 ## When to apply
 
-Before handing off a change that alters behavior: a branch, a refusal, a message, an exit code, a value someone reads.
+Before handing off a change that alters behavior: a branch, a refusal, a message, an exit code, a value someone reads. A change that alters no behavior skips the step but still declares `Breaks: none (<reason>)` in the report.
 
 ## The step
 
@@ -57,6 +57,14 @@ not broken: model summary of the run (real-claude check)
 ```
 
 `broken` is only for a red you saw in this session. A break you reasoned about but did not run is `not broken`, with the reason.
+
+A change that alters no behavior (a diff that touches only documentation, or only tests) still gets the `Breaks` section, with this single line:
+
+```
+Breaks: none (<reason>)
+```
+
+The reason is mandatory: it says why there is nothing to break, e.g. `Breaks: none (documentation only)`. Never omit the section: a report without `Breaks` is read as a step that was skipped, not as "nothing to break". `none` is only for a diff with no changed behavior: if any behavior changed, every changed behavior gets its `broken` or `not broken` line, and `none` is not allowed alongside them.
 
 ## Waiver: tests that need the real Claude
 

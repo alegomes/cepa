@@ -22,7 +22,11 @@ Checked here:
      carries the polarity pinned, so an inverted sentence goes red too;
   7. every normative sentence of the skill, whole, in the paragraph, item or
      bullet of its own section, and the agent lines the item changed, whole.
-     Unpinned on purpose: explanation, provenance and the example block.
+     Unpinned on purpose: explanation, provenance and the example block;
+  8. (item CS-3) a diff with no changed behavior (only documentation, or only
+     tests) still gets the section, as `Breaks: none (<reason>)` on its own
+     line in a code block: reason mandatory, section never omitted, `none` only
+     when no behavior changed; `When to apply` and the description say so too.
 
 No dependencies — run with `tests/run-all.sh --quick test_break_before_handoff`.
 """
@@ -119,6 +123,23 @@ SENTENCES = (
     ("The report", "quebra só raciocinada é `not broken`",
      "A break you reasoned about but did not run is `not broken`, with the "
      "reason."),
+    ("When to apply", "sem mudança de comportamento: pula o passo mas declara",
+     "A change that alters no behavior skips the step but still declares "
+     "`Breaks: none (<reason>)` in the report."),
+    ("The report", "diff só de documentação ou só de teste também tem a seção",
+     "A change that alters no behavior (a diff that touches only "
+     "documentation, or only tests) still gets the `Breaks` section, with this "
+     "single line:"),
+    ("The report", "o motivo do `none` é obrigatório",
+     "The reason is mandatory: it says why there is nothing to break, e.g. "
+     "`Breaks: none (documentation only)`."),
+    ("The report", "a seção nunca é omitida",
+     "Never omit the section: a report without `Breaks` is read as a step that "
+     "was skipped, not as \"nothing to break\"."),
+    ("The report", "`none` só sem comportamento mudado",
+     "`none` is only for a diff with no changed behavior: if any behavior "
+     "changed, every changed behavior gets its `broken` or `not broken` line, "
+     "and `none` is not allowed alongside them."),
     ("Waiver", "a dispensa vale só quando o único teste é real-claude",
      "A behavior whose only covering test is marked `# real-claude check` "
      "runs only with the real Claude."),
@@ -237,6 +258,25 @@ def test_breaks_section():
           "broken: <what> -> red: <test>" in lines)
     check("formato `not broken: <what> (<reason>)`",
           "not broken: <what> (<reason>)" in lines)
+
+
+def test_breaks_none_line():
+    body = section(read(SKILL), "The report")
+    blocks = [[ln.strip() for ln in b.splitlines()]
+              for b in re.findall(r"^```[^\n]*\n(.*?)^```", body, re.S | re.M)]
+    check("formato `Breaks: none (<reason>)` sozinho num bloco de código",
+          ["Breaks: none (<reason>)"] in blocks, f"blocos: {blocks}")
+
+
+def test_description_covers_no_behavior_change():
+    m = re.search(r"^description:[ \t]*(.*)$", header(read(SKILL)), re.M)
+    description = m.group(1) if m else ""
+    check("a description diz que sem mudança de comportamento se declara "
+          "`none` em `Breaks`, com o motivo",
+          has_sentence(description,
+                       "A change that alters no behavior still declares "
+                       "`none` under `Breaks`, with the reason."),
+          f"description: {description!r}")
 
 
 def test_real_claude_waiver():
