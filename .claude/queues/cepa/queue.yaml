@@ -5933,3 +5933,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: apagar-maestro
+  title: Apagar o plugin maestro e as menções a ele no README e nos comandos do
+    common
+  why: 'Decisão do dono em 2026-12-24 (docs/reviews/2026-12-24-painel-is-cepa-worth-it.md,
+    D5): congelado há onze semanas e ainda no repo; a tag do repositório é o caminho
+    de volta (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
