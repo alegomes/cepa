@@ -1,0 +1,20 @@
+key: CS-12
+status: complete
+criteria:
+  - id: CS-12
+    text: "`cepa metrics` conta os motivos, e evento sem motivo entra como `unrecorded`. Red test: no mesmo arquivo, com eventos `unproven` de `reasons` `[surviving-perturbation]`, `[surviving-perturbation, vacuous-test]` e um sem `reasons`, a saída traz `surviving-perturbation 2`, `vacuous-test 1` e `unrecorded 1`. Hoje não há contagem por motivo."
+    altitude: cli
+    surface: "cepa metrics (common/bin/cepa -> common/bin/cepa-metrics): exit code e stdout"
+    head: 29e58305
+    test: "tests/test_cepa_metrics_proof_bounces.py::test_unproven_reasons_are_counted"
+    layer: "subprocess real de common/bin/cepa-metrics com ledger de fixture em CEPA_TELEMETRY_DIR; asserts sobre rc 0, 'surviving-perturbation 2', 'vacuous-test 1', 'unrecorded 1', a ordem das linhas e as frases da memoria de calculo"
+    evidence: verified
+    run: "PYTHON=<wrapper que copia a saida do arquivo alvo> tests/run-all.sh --quick test_cepa_metrics_proof_bounces -> rc 0, 'arquivos rodados: 27 de 27 / tudo verde'; arquivo alvo: 78 checks ok, 0 FAIL (N > 0)"
+    status: complete
+    notes:
+      - "De 6d7f0cf6 para 29e58305 mudou so o arquivo de teste (mais asserts na memoria de calculo e um caso de `blocked` vazio); common/bin/cepa-metrics nao mudou."
+      - "O teste chama common/bin/cepa-metrics direto, nao o launcher. Conferido a parte em 6d7f0cf6, nao repetido: `common/bin/cepa metrics --repo r` com os tres eventos do criterio, rc 0, imprime 'surviving-perturbation 2', 'unrecorded 1', 'vacuous-test 1' sob o repo r."
+      - "tests/test_state_deposits.py passou na primeira tentativa nas duas rodadas desta auditoria."
+      - "--json (CS-13) e a emissao de `reasons` pelo hook (CS-9) ficam fora deste veredito."
+      - "Suite completa nao rodada por instrucao; fica com o supervisor."
+gap: []

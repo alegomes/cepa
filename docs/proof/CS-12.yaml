@@ -1,0 +1,42 @@
+schema_version: 2
+card: CS-12
+verdict: proven
+reviewed_at: 2026-12-24T18:40:40-03:00
+base_commit: 7adaf5bc
+head_commit: 29e58305
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-metrics (unproven_reasons, unproven_reason_lines, the two print lines of the new section)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_metrics_proof_bounces.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  full_build: "delegated to the supervisor (tests/run-all.sh with no terms was not run by this proof)"
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+    perturbation:
+      status: pass
+      run: "round 2: throwaway detached worktree /tmp/proof-CS-12 at 29e58305 (removed afterwards), each run under cepa-isolate: tests/run-all.sh --quick test_cepa_metrics_proof_bounces. Green unperturbed: exit 0, 27 of 27 files. The 3 perturbations that survived round 1 are red: exit 1, 27 of 27 files."
+      results:
+        - "Round 1 survivor now red: line 291 of common/bin/cepa-metrics replaced by an empty string -> FAIL 'reasons note says: cada motivo do campo reasons soma 1' and 'a soma pode passar do número de eventos'."
+        - "Round 1 survivor now red: line 292 replaced by an empty string -> FAIL 'reasons note says: a soma pode passar do número de eventos' and 'Motivo repetido no mesmo evento conta uma vez'."
+        - "Round 1 survivor now red: line 273 `or e.get(\"blocked\")` -> `or \"blocked\" in e` -> FAIL 'empty blocked: the reason is counted'."
+        - "Carried from round 1 (6d7f0cf6, not re-run): 27 red perturbations. common/bin/cepa-metrics is unchanged since then, and the test diff 6d7f0cf6..29e58305 only adds three expected sentences and one case; no assertion was removed or changed."
+        - "KILLED in round 1, count: event-name filter; verdict filter; blocked filter; list check; string check; empty-string check; unrecorded renamed; unrecorded removed; dedup removed; only first reason; repo get-default only; repo fallback other value; repos merged."
+        - "KILLED in round 1, text: empty guard; (nenhum) text; repo order unsorted and reversed; reason order by name only, by count only, ascending; line format; repo header; note lines 1, 4 and 5."
+        - "KILLED in round 1, report: section header dropped; section body dropped; section fed an empty event list."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "every changed behavior hunk (count, text and report lines) has killed perturbations in l3, so the test executes them."
+  l4_adversarial_input:
+    status: clean
+    run: "round 1, cepa-metrics of 6d7f0cf6 (byte-identical at 29e58305) over a hostile temp ledger (reasons null, number, nested list and dict, non-ASCII repeated, blank string, string with newline, empty card, repo null, empty blocked, refused event, uppercase verdict, non-JSON line, blank line), without --repo, with --repo r and --repo nope: exit 0, empty stderr; counts follow the documented rule. A blank or multi-line reason is printed as is (cosmetic; not reachable through a closed vocabulary)."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a bug card. Declared red test re-run at round 2 against cepa-metrics of 7adaf5bc: runner exit 1, 27 of 27 files, no Traceback; fails 'output contains: surviving-perturbation 2', 'vacuous-test 1', 'unrecorded 1', 'reasons: most frequent first, ties by name' and the reasons note checks. Green at 29e58305."
+routing_reason: "A contagem dos motivos e as frases da memória de cálculo estão protegidas por teste: os três pontos que passavam sem acusar na rodada 1 agora deixam o teste vermelho, e o teste continua vermelho no código anterior."

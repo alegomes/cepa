@@ -1,0 +1,28 @@
+id: CS-12
+verdict: OK-WITH-NOTES
+reviewed_commit: "7adaf5bc + mudança não commitada (common/bin/cepa-metrics, tests/test_cepa_metrics_proof_bounces.py), já com a contagem única de motivo repetido"
+notes:
+  - tipo: conferido
+    onde: common/bin/cepa-metrics:276
+    texto: >-
+      A observação sobre motivo repetido foi corrigida: o set() faz o motivo
+      contar uma vez por evento, e test_repeated_reason_counts_once_per_event
+      cobre o caso. A docstring e a memória de cálculo dizem o mesmo. A
+      especificação não define o caso, e o exemplo do CS-12 não muda.
+  - tipo: observação
+    onde: common/bin/cepa-metrics:292
+    texto: >-
+      A frase nova da memória de cálculo ("Motivo repetido no mesmo evento conta
+      uma vez") não tem teste que confira o texto; o pair-dev a declarou como
+      "not broken" no Breaks. Não bloqueia.
+  - tipo: conferido
+    texto: >-
+      Atende ao CS-12, sem bug encontrado e sem escopo a mais (--json e o hook
+      não mudaram). O relatório do pair-dev traz a seção Breaks; as quebras e o
+      vermelho antes da correção não foram reexecutados pelo revisor.
+  - tipo: testes
+    texto: >-
+      tests/run-all.sh --quick test_cepa_metrics_proof_bounces, duas vezes sobre
+      o mesmo código. A primeira deu 26 de 27: falhou tests/test_state_deposits.py,
+      fora dos arquivos do diff, com a causa não apurada. A segunda deu tudo
+      verde, 27 de 27. O arquivo de teste deste item passou nas duas.
