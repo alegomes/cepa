@@ -12,7 +12,7 @@ color: orange
 |---|---|
 | Reports to | `engineering-lead` |
 | Delegates to | — (worker, never delegates) |
-| Skills | mental-model, active-listener, conversational-response, till-done, scope-discipline, evidence-over-assumption |
+| Skills | mental-model, active-listener, conversational-response, till-done, scope-discipline, evidence-over-assumption, break-before-handoff |
 | Reads | anywhere |
 | Writes | `infrastructure/src/main/**`, `bootstrap/src/main/**`, `.claude/expertise/adapter-dev-mental-model.yaml` |
 | Output | RESULT.md path · summary · paths touched · external contracts touched · migrations added · resilience policies (retry/timeout) · new config keys |

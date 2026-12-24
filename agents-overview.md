@@ -560,6 +560,7 @@ mechanism that prevents the card from advancing on optimism.
 | `mental-model` | Read your expertise file at task start; update at task end. | every agent |
 | `active-listener` | Read context (delegation prompt, prior worker output, conversation log) before responding. | every agent |
 | `zero-micromanagement` | You delegate, you don't execute. The urge to fix it yourself is the signal to delegate. | leads + orchestrator only |
+| `break-before-handoff` | Before handing off a behavior change, break each changed behavior in the file, see a test go red, undo, and list it under `Breaks`. | builders |
 | `conversational-response` | Lead with the answer, bullets for parallels, file:line refs, single next-step close. | every agent that reports verbally |
 | `till-done` | Don't stop until the job is fully complete. "Almost done" is the signal to keep going. | every agent |
 | `scope-discipline` | Don't expand the work beyond what was asked. While-I-was-in-there findings are follow-ups, not silent inclusions. | every agent |

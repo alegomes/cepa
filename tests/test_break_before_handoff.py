@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""The builders break each changed behavior before handing off (queue
+unproven-reasons-reach-the-builder, item CS-1).
+
+Why it exists: from 2026-11-23 to 2026-12-23, repo cepa, 118 of 174 items
+(68%) were bounced by `proof-reviewer` at least once, and the sampled reasons
+were all the same: a changed line could be broken with no test going red. The
+builder now does that break itself, following the skill
+`break-before-handoff`.
+
+Checked here:
+  1. the skill exists with a closed `---` header, its name and a description;
+  2. the `Skills` table row of each of the six builders cites it (the row, not
+     any mention in the file);
+  3. the skill forbids the builder the four paths (worktree, copy of the repo,
+     `git stash`, file `git checkout`), each in its own `Never` bullet of the
+     `Forbidden` section, so deleting the prohibition turns the check red;
+  4. it names the `Breaks` report section and its two line formats;
+  5. it states the waiver for tests marked `# real-claude check`.
+
+No dependencies — run with `tests/run-all.sh --quick test_break_before_handoff`.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+NAME = "break-before-handoff"
+SKILL = REPO / "common/skills" / NAME / "SKILL.md"
+BUILDERS = (
+    "build-solo/agents/pair-dev.md",
+    "build-hex/agents/domain-dev.md",
+    "build-hex/agents/api-dev.md",
+    "build-hex/agents/adapter-dev.md",
+    "build-team/agents/backend-dev.md",
+    "build-team/agents/frontend-dev.md",
+)
+
+FAILS = []
+
+
+def check(label, ok, detail=""):
+    print(("ok   " if ok else "FAIL ") + label)
+    if not ok:
+        FAILS.append(label)
+        if detail:
+            print("     " + detail.replace("\n", "\n     "))
+
+
+def read(path):
+    """'' for a missing file, so every check on it fails instead of skipping."""
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def flat(text):
+    return " ".join(text.split())  # the markdown wraps lines
+
+
+def header(text):
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    return m.group(1) if m else ""
+
+
+def section(text, title):
+    """Body of the `## <title...>` section, or ''."""
+    m = re.search(r"^## " + title + r"[^\n]*\n(.*?)(?=^## |\Z)", text,
+                  re.S | re.M)
+    return m.group(1) if m else ""
+
+
+def skills_row(text):
+    """Names listed in the agent's `| Skills | a, b |` table row."""
+    m = re.search(r"^\|\s*Skills\s*\|([^|\n]*)\|\s*$", text, re.M)
+    return [s.strip(" `") for s in m.group(1).split(",")] if m else []
+
+
+def test_skill_header():
+    head = header(read(SKILL))
+    check("a skill existe com cabeçalho `---` fechado", bool(head),
+          str(SKILL))
+    check(f"o cabeçalho traz name: {NAME}",
+          re.search(rf"^name:\s*{NAME}\s*$", head, re.M) is not None)
+    check("o cabeçalho traz uma description não vazia",
+          re.search(r"^description:[ \t]*\S", head, re.M) is not None)
+
+
+def test_builders_cite_the_skill():
+    for rel in BUILDERS:
+        row = skills_row(read(REPO / rel))
+        check(f"{rel}: a linha Skills cita {NAME}", NAME in row,
+              f"linha: {row}")
+
+
+def test_no_test_rule_names_the_exception():
+    for rel in ("build-team/agents/backend-dev.md",
+                "build-team/agents/frontend-dev.md"):
+        bullet = next((ln for ln in read(REPO / rel).splitlines()
+                       if ln.startswith("- **Don't run tests**")), "")
+        check(f"{rel}: o bullet `Don't run tests` excetua {NAME}",
+              f"Exception: the runs `{NAME}` asks for" in bullet,
+              f"bullet: {bullet!r}")
+
+
+def test_forbidden_paths():
+    body = section(read(SKILL), "Forbidden")
+    bullets = [flat(b) for b in re.split(r"\n(?=- )", body)
+               if b.lstrip().startswith("- Never ")]
+    paths = (
+        ("worktree", ("git worktree",)),
+        ("cópia do repo", ("copy the repo",)),
+        ("git stash", ("git stash",)),
+        ("git checkout de arquivo", ("git checkout", "file")),
+    )
+    for label, terms in paths:
+        check(f"a seção Forbidden proíbe: {label}",
+              any(all(t in b for t in terms) for b in bullets),
+              f"bullets `- Never`: {bullets}")
+
+
+def test_breaks_section():
+    body = section(read(SKILL), "The report")
+    check("o relatório ganha a seção `Breaks`", "`Breaks` section" in flat(body))
+    lines = [ln.strip() for ln in body.splitlines()]
+    check("formato `broken: <what> -> red: <test>`",
+          "broken: <what> -> red: <test>" in lines)
+    check("formato `not broken: <what> (<reason>)`",
+          "not broken: <what> (<reason>)" in lines)
+
+
+def test_real_claude_waiver():
+    paragraphs = [flat(p) for p in re.split(r"\n\s*\n", read(SKILL))]
+    check("dispensa do `# real-claude check`: não rodar e listar como not broken",
+          any("`# real-claude check`" in p
+              and "not broken: <what> (real-claude check)" in p
+              and "do not break it" in p.lower()
+              and "do not run it" in p.lower() for p in paragraphs))
+
+
+def test_test_path_outside_write_lock():
+    paragraphs = [flat(p) for p in re.split(r"\n\s*\n", read(SKILL))]
+    terms = (
+        "outside what you may write",
+        "do not try to get around the lock",
+        "do not stop to ask",
+        "undo the break",
+        "`not broken: <what> (missing test case: <the case>; "
+        "test path outside my write lock)`, "
+        "so the lead (`engineering-lead`) routes the case to `qa-engineer`",
+    )
+    check("teste fora do write lock: não contornar, não parar, listar como "
+          "not broken",
+          any("Write the missing test case" in p
+              and all(t in p.lower() for t in terms) for p in paragraphs))
+
+
+def test_isolate_denial_is_a_refusal():
+    paragraphs = [flat(p) for p in re.split(r"\n\s*\n", read(SKILL))]
+    terms = (
+        "a hook that denies `cepa-isolate` counts the same as "
+        "`cepa-isolate` refusing",
+        "do not stop to ask",
+        "`not broken: <what> (cepa-isolate unavailable)`",
+    )
+    check("hook que nega o `cepa-isolate` vale como recusa: not broken, "
+          "sem parar",
+          any("`cepa-isolate -- <test command>`" in p
+              and all(t in p.lower() for t in terms) for p in paragraphs))
+
+
+def test_frontend_purpose_names_the_exception():
+    body = section(read(REPO / "build-team/agents/frontend-dev.md"), "Purpose")
+    clause = re.search(r"use Bash only for [^—.]*", flat(body))
+    clause = clause.group(0) if clause else ""
+    check(f"frontend-dev: o Purpose cita {NAME} junto de build/typecheck",
+          "build/typecheck" in clause and f"`{NAME}`" in clause,
+          f"oração: {clause!r}")
+
+
+def main():
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    if FAILS:
+        print(f"\n{len(FAILS)} falha(s)")
+        return 1
+    print("\ntudo ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
