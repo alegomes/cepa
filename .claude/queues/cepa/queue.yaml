@@ -5912,3 +5912,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: fix-diz-que-build-solo-nao-tem-fluxo-de-bug
+  title: O comando fix do cepa-board reconhece o fluxo de correção de bug do build-solo
+  why: 'Sobra da fila reforma-de-nomes (2026-12-23): cepa-board/commands/fix.md
+    linhas 13 e 35 dizem que build-solo não tem reproduce-fix-verify, mas cepa-solo/commands/reproduce-fix-verify.md
+    existe. (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
