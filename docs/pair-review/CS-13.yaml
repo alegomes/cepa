@@ -1,0 +1,26 @@
+id: CS-13
+verdict: OK-WITH-NOTES
+reviewed_commit: bc757747
+notes: |
+  Arquivos do commit: common/bin/cepa-metrics e
+  tests/test_cepa_metrics_proof_bounces.py. Escopo restrito ao CS-13.
+  1. Faz o pedido: `--json` ganha proof_bounces.<repo> com itens provados,
+     devolvidos, rodadas, eventos sem card e o mapa de motivos. O teste
+     declarado cobre 3 / 2 / 3 e o mapa.
+  2. Repos: todo repo de unproven_reasons esta em proof_bounces. Os dois filtram
+     proof_verdict sem `blocked` verdadeiro (string vazia conta nos dois) e usam
+     repo ausente como "?"; todo evento aceito entra em verdicts (com card) ou
+     no_card (card ausente ou vazio). unproven_reasons ainda exige
+     verdict == unproven, logo e um subconjunto. Sem verdict: conta como item
+     provado nos dois relatorios.
+  3. JSON e texto usam as mesmas duas funcoes sobre a mesma lista de eventos;
+     nao achei como os numeros divergirem.
+  4. Testes: tests/run-all.sh --quick test_cepa_metrics_proof_bounces, 27 de 27
+     arquivos verdes, arvore limpa depois. Nao refiz as quebras nem o vermelho
+     anterior ao codigo (relato do pair-dev: 11 quebras, todas vermelhas).
+     Pela leitura, cada linha nova de codigo tem assercao que a cobre.
+  Notas menores, nao bloqueiam:
+  - common/bin/cepa-metrics:433: sem evento na janela, `--json` imprime texto e
+    nao JSON. Anterior a este commit; candidato a item proprio.
+  - As quebras chegaram ao revisor resumidas pelo orquestrador, sem as linhas
+    `broken: ... -> red: ...` do formato da secao Breaks.

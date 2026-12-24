@@ -1,0 +1,41 @@
+schema_version: 2
+card: CS-13
+verdict: proven
+reviewed_at: 2026-12-24T19:38:00-03:00
+base_commit: 8b706d5c
+head_commit: bc757747
+issue_type: Story
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-metrics (proof_bounces_json, the proof_bounces key of the --json dump)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_metrics_proof_bounces.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  full_build: "delegated to the supervisor (tests/run-all.sh with no terms was not run by this proof)"
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+    perturbation:
+      status: pass
+      run: "throwaway detached worktree /tmp/proof-CS-13 at bc757747 (removed afterwards), under cepa-isolate: tests/run-all.sh --quick test_cepa_metrics_proof_bounces, which runs the command as a subprocess. Green unperturbed: exit 0, 'tudo verde'. 25 of 25 perturbations of common/bin/cepa-metrics: exit 1, failing file test_cepa_metrics_proof_bounces.py. Green again after restoring: exit 0."
+      results:
+        - "KILLED, call site: key removed; key renamed; function fed an empty event list."
+        - "KILLED, values: proven +1; bounced +1; rounds +1; rounds replaced by bounced; events_without_card forced to 0 and +1."
+        - "KILLED, key names: proven_items, bounced_items, bounce_rounds, events_without_card and unproven_reasons renamed."
+        - "KILLED, reasons map: always empty; null default; reasons[repo] (Traceback); names without counts; summed over repos."
+        - "KILLED, repo set: repo without proven item dropped; never-bounced repo dropped; repo without reasons dropped; only the first repo."
+        - "KILLED, blocked filter: blocked event entering the reasons; blocked event entering the bounce counts."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "both changed hunks (the function and the key in the dump) have killed perturbations in l3, so the test executes them."
+  l4_adversarial_input:
+    status: clean
+    run: "second throwaway worktree at bc757747, under cepa-isolate: cepa-metrics --json over a hostile temp ledger (reasons null, number, nested list and dict, blank string, repeated non-ASCII, string with newline, empty card, repo null, verdict uppercase and missing, empty blocked, refused event, non-JSON line, blank line), without --repo, with --repo r and --repo nope: exit 0, empty stderr; counts follow the documented rule. With --repo nope (no event in the window) the output is plain text, not JSON; that path is older than this commit."
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a bug card. Declared red test against cepa-metrics of 8b706d5c with the tests of bc757747: exit 1, 27 of 27 files; FAIL 'json: proof_bounces of the two fixtures', 'json: one object per repo, zeros and empty map for the missing part', 'json: a blocked event adds no round and no reason' and 'json: no proof_verdict gives an empty object', each with None."
+routing_reason: "Os números que o --json passa a trazer estão protegidos por teste: as 25 quebras feitas deixaram o teste vermelho, e o teste novo fica vermelho no código anterior."

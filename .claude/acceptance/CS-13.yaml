@@ -1,0 +1,22 @@
+key: CS-13
+status: complete
+criteria:
+  - id: CS-13
+    text: "`cepa metrics --json` traz os mesmos números. Red test: no mesmo arquivo, o JSON da fixture do CS-11 e do CS-12 tem, por repo, itens provados 3, itens devolvidos 2, rodadas 3 e o mapa de motivos. Hoje as chaves não existem."
+    altitude: cli
+    surface: "cepa metrics --json (common/bin/cepa -> common/bin/cepa-metrics): exit code e JSON em stdout"
+    head: bc757747
+    test: "tests/test_cepa_metrics_proof_bounces.py::test_json_has_the_same_numbers"
+    layer: "subprocess real de common/bin/cepa-metrics --json --repo r com ledger de fixture em CEPA_TELEMETRY_DIR; json.loads da saida inteira e igualdade exata de proof_bounces"
+    evidence: verified
+    run: "PYTHON=<wrapper que copia a saida do arquivo alvo> tests/run-all.sh --quick test_cepa_metrics_proof_bounces -> rc 0, 'arquivos rodados: 27 de 27 / tudo verde'; arquivo alvo: 87 checks ok, 0 FAIL (N > 0), incluindo 'json: proof_bounces of the two fixtures'"
+    status: complete
+    notes:
+      - "Conferido tambem pelo launcher: `common/bin/cepa metrics --repo r --json` com as duas fixtures da rc 0 e proof_bounces.r = 3 provados, 2 devolvidos, 3 rodadas, 3 eventos sem card, motivos unrecorded 5 / surviving-perturbation 2 / vacuous-test 1; o relatorio em texto do mesmo ledger mostra os mesmos valores."
+      - "Os eventos do CS-12 entram com card vazio na fixture combinada, o que mantem 3 / 2 / 3; os quatro unproven sem reasons do CS-11 somam em unrecorded (4 + 1)."
+      - "Nomes das chaves: a spec nao os define; vale a decisao registrada para o item (proof_bounces.<repo>.*, em ingles)."
+      - "Com zero eventos na janela, --json imprime texto em vez de JSON (mesmo trecho em 8b706d5c, anterior ao item). Nao afeta o criterio: nesse caso o relatorio em texto tambem nao traz numero algum. Candidato a item proprio."
+      - "O vermelho antes do codigo nao foi reexecutado (checkout proibido nesta rodada); o diff mostra que a chave proof_bounces e nova."
+      - "A primeira rodada desta auditoria falhou no arquivo alvo por defeito do proprio wrapper de captura do auditor (dois tee no mesmo arquivo); a rodada sem wrapper e a com wrapper corrigido ficaram verdes."
+      - "Suite completa nao rodada por instrucao; fica com o supervisor."
+gap: []
