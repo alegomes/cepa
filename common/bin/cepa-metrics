@@ -202,6 +202,62 @@ def mode_menu_lines(counts):
     return L
 
 
+# ── Proof bounces ──────────────────────────────────────────────────────
+def proof_bounces(events):
+    """{repo: {"proven": n, "bounced": n, "rounds": n, "no_card": n}} from
+    `proof_verdict` (CS-11 of docs/spec/unproven-reasons-reach-the-builder.md).
+
+    Counted per item (`card`), not per event. "proven" = items with at least one
+    verdict (whatever it was); "bounced" = items with at least one `unproven`;
+    "rounds" = `unproven` whose previous verdict of the same item was not
+    `unproven`, because the same proof file is rewritten within one round. An
+    event with `blocked` is a write the guard refused, so it is no verdict. An
+    event without `card` belongs to no item and is only counted apart."""
+    verdicts = defaultdict(list)    # (repo, card) -> verdicts, oldest first
+    no_card = Counter()
+    for e in sorted(events, key=lambda x: x["_ts"]):
+        if e.get("event") != "proof_verdict" or e.get("blocked"):
+            continue
+        repo = e.get("repo") or "?"
+        if e.get("card"):
+            verdicts[(repo, e["card"])].append(e.get("verdict"))
+        else:
+            no_card[repo] += 1
+    out = defaultdict(lambda: {"proven": 0, "bounced": 0, "rounds": 0, "no_card": 0})
+    for (repo, _card), seq in verdicts.items():
+        rounds = sum(1 for prev, cur in zip([None] + seq, seq)
+                     if cur == "unproven" and prev != "unproven")
+        out[repo]["proven"] += 1
+        out[repo]["bounced"] += 1 if rounds else 0
+        out[repo]["rounds"] += rounds
+    for repo, n in no_card.items():
+        out[repo]["no_card"] = n
+    return dict(out)
+
+
+def proof_bounce_lines(bounces):
+    """Lines of the bounce block, one per repo, with the arithmetic in the line."""
+    if not bounces:
+        return ["    (nenhum)"]
+    L = []
+    for repo in sorted(bounces, key=lambda r: (-bounces[r]["proven"], r)):
+        b = bounces[repo]
+        proven, bounced = b["proven"], b["bounced"]
+        if proven:
+            L.append(f"    {repo}: {bounced} ÷ {proven} = {100 * bounced / proven:.0f}% "
+                     f"de itens devolvidos ({bounced} devolvido(s) de {proven} provado(s)); "
+                     f"{b['rounds']} rodada(s) de devolução")
+        if b["no_card"]:
+            L.append(f"    {repo}: {b['no_card']} evento(s) proof_verdict sem card, "
+                     "fora da conta")
+    L += ["    memória de cálculo: conta-se ITENS (campo card), não eventos; % = devolvidos",
+          "      ÷ provados × 100. provado = item com ao menos um veredito na janela (seja",
+          "      qual for); devolvido = ao menos um `unproven`; rodada = um `unproven` cujo",
+          "      veredito anterior do mesmo item, na janela, não era `unproven`.",
+          "      Escrita recusada pelo guard (campo blocked) não conta."]
+    return L
+
+
 def _line(name, numerator, denominator, pct, units):
     if not denominator:
         return f"    {name}: sem dados ({units[1]} = 0)"
@@ -528,6 +584,8 @@ def main():
 
     print("\n## Proof gate — vereditos escritos (repo · veredito)")
     print(fmt_counter(Counter({f"{r} · {v}": n for (r, v), n in proof_verdicts.items()})))
+    print("\n## Proof gate — itens devolvidos pela prova, por repo")
+    print("\n".join(proof_bounce_lines(proof_bounces(events))))
     if proof_blocks:
         print("\n## Proof gate — `proven` sobre-declarado barrado pelo guard ⚠")
         print(fmt_counter(proof_blocks))

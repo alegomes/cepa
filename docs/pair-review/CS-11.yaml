@@ -1,0 +1,29 @@
+id: CS-11
+verdict: OK-WITH-NOTES
+reviewed_commit: "2df90bfa + mudança não commitada (common/bin/cepa-metrics, tests/test_cepa_metrics_proof_bounces.py)"
+notes:
+  - tipo: observação
+    onde: common/bin/cepa-metrics:222
+    texto: >-
+      O item é identificado por (repo, card), e card é o nome do arquivo de
+      prova (proof-verdict-guard.py:539). Nomes curtos como CS-5 se repetem
+      entre especificações do mesmo repo; dois itens diferentes contam como um.
+      O ledger real do repo cepa já tem CS-1 a CS-6 e CS-8 sem prefixo. Segue a
+      especificação ("por item (card)"); não pede correção neste item.
+  - tipo: observação
+    onde: common/bin/cepa-metrics:215
+    texto: >-
+      O ledger real tem 2604 eventos proof_verdict sem repo (2538 de 2026-08,
+      cards como WEGO-1779 e X). Sem --repo eles aparecem numa linha "?". Com
+      --repo ficam de fora. Comportamento anterior ao diff na seção de vereditos.
+  - tipo: conferido
+    texto: >-
+      O hook grava verdict em minúsculas e sem espaços (proof-verdict-guard.py:541),
+      então "unproven" casa; grava blocked como texto não vazio em toda escrita
+      recusada; _ts existe em todo evento de load_events (cepa-metrics:62).
+      Nada de CS-12 ou CS-13 entrou; o hook não mudou.
+  - tipo: testes
+    texto: >-
+      tests/run-all.sh --quick com os três arquivos pedidos: 29 de 29 arquivos,
+      tudo verde. A lista "Breaks" do construtor não foi reexecutada (revisor não
+      edita fonte).
