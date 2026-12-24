@@ -5901,3 +5901,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: testes-que-oscilam-com-carga
+  title: Quatro testes deixam de falhar de vez em quando com a máquina carregada
+  why: 'Sobra da fila reforma-de-nomes (2026-12-23): test_herdr_needs_you.py, test_cepa_until_land_herdr.py,
+    test_cepa_until_legend_per_key.py (leitura do terminal corta um código de cor)
+    e test_cepa_plan_status_code_and_epic.py; todos passam repetidos. (ainda não
+    priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
