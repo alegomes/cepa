@@ -4,6 +4,8 @@ description: Use for the implementation half of build-solo topology — writes o
 tools: Read, Glob, Grep, Edit, Write, MultiEdit, Bash
 model: sonnet
 color: green
+skills:
+  - common:break-before-handoff
 ---
 
 # Pair Dev

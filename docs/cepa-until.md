@@ -452,8 +452,9 @@ same again). Three pieces keep the agent's result equal to the supervisor's:
   `CLAUDECODE`, `CLAUDE_SESSION_ID`...), as the supervisor's build has none.
 - `tests/run-all.sh --real-claude [terms]` runs only the files that carry a line
   starting with `# real-claude check` (today
-  `tests/test_run_close_session_real_claude.py`, which opens a real `claude` and
-  takes minutes), optionally narrowed by terms. Those files never run in the full
+  `tests/test_run_close_session_real_claude.py`, the closing session, which takes
+  minutes, and `tests/test_pair_dev_breaks_real_claude.py`, the `Breaks` section
+  of `pair-dev`; both open a real `claude`), optionally narrowed by terms. Those files never run in the full
   suite, in `--quick` or through a name filter, so the supervisor's build does
   not depend on a model's answer; each time one is left out of what the call
   would have selected the runner prints one line naming the file and this
@@ -461,7 +462,9 @@ same again). Three pieces keep the agent's result equal to the supervisor's:
   mode exits 2, never green, with no marked file, a term that matches none, or no
   `claude` on the PATH; it unsets `CEPA_SKIP_REAL_CLAUDE` and raises the per-file
   ceiling to 2100 s (`CEPA_TEST_TIMEOUT` still wins). Run it after changing
-  `common/commands/run-close.md` or the closing-session call in `cepa-run`.
+  `common/commands/run-close.md` or the closing-session call in `cepa-run`, and,
+  for `pair_dev_breaks`, after changing `build-solo/agents/pair-dev.md` or
+  `common/skills/break-before-handoff/SKILL.md`.
 - `tests/run-all.sh` runs the files in parallel: `CEPA_TEST_JOBS` at a time
   (default 8; `1` is the old serial run; anything that is not an integer from 1 to
   999 exits 2 with a message, never green). The files, the verdict, the per-file
