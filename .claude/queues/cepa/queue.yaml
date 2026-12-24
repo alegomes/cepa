@@ -5976,3 +5976,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: perguntas-do-cepa-run
+  title: Rever as 3.385 linhas de perguntas ao dono no cepa run
+  why: 'O censo de 2026-12-24 (seção 8.1) mostrou que são 27% do arquivo, a maior
+    fatia, e servem ao desenho de perguntas fechadas que o dono disse ter parado
+    de acompanhar; é exploração antes de qualquer corte (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
