@@ -1,0 +1,175 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/test-selection-by-impact.md (12 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-24
+
+schema_version: 2
+mode: single-track
+queue: test-selection-by-impact
+source: docs/spec/test-selection-by-impact.md (12 critérios de sucesso; ordem herdada
+  do texto)
+blocks:
+- id: A
+  name: Mapa na suíte
+  objective: tests/run-all.sh grava o que cada teste usa e quanto leva
+- id: B
+  name: Checagem pelo mapa
+  objective: O supervisor guarda o mapa e a checagem do item escolhe por ele
+- id: C
+  name: Medição sem pular
+  objective: Registro do que o mapa teria dispensado, em suíte e em Maven
+items:
+- id: CS-1
+  title: '`tests/run-all.sh` com `CEPA_TEST_IMPACT=<pasta>` grava, por arquivo de
+    teste, os arquivos do repo que ele usou e os segundos que levou'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    cópia mínima do repo com `tests/test_a.py` que abre `lib/a.py` e roda `python3
+    hooks/h.py` como subprocesso, o comando deixa em `<pasta>/test_a.json` a lista
+    com `lib/a.py`, `hooks/h.py` e o próprio `tests/test_a.py`, mais `seconds`.
+    Hoje a variável é ignorada e nada é gravado.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-2
+  title: O rastreio alcança os subprocessos Python e os scripts passados como argumento
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `tests/test_b.py`
+    roda `bash hooks/s.sh`, e `hooks/h.py` (chamado por ele) lê `lib/c.py`; o registro
+    de `test_b` traz `hooks/s.sh`, `hooks/h.py` e `lib/c.py`. Caminho fora do repo
+    e arquivo temporário não entram.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-3
+  title: Sem a variável, a suíte roda como hoje
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `tests/run-all.sh`
+    sem `CEPA_TEST_IMPACT` não cria nenhum arquivo de mapa, não exporta nada novo
+    para os testes e tem o mesmo código de saída e o mesmo resumo de antes.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-4
+  title: Arquivo de teste que falha ou estoura o teto não entra no mapa
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com `tests/test_c.py`
+    falhando, `<pasta>/test_c.json` não existe depois da rodada; o mapa só guarda
+    o que foi observado numa rodada verde do arquivo.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-5
+  title: O supervisor grava o mapa a cada build completo verde e o guarda ao lado
+    do registro de builds verdes
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: depois
+    de um `cepa run` de um item com build de mentira verde que respeita `CEPA_TEST_IMPACT`,
+    existe o arquivo de mapa do repo com o commit do build, a lista por arquivo
+    de teste e as durações; build vermelho não substitui o mapa anterior.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-6
+  title: A checagem do item escolhe os testes que o mapa liga aos arquivos mudados
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com mapa
+    em que `tests/test_x.py` usa `lib/core.py` (nome sem relação), um item que muda
+    `lib/core.py` deixa no evento `item_check` do registro do run `tests/test_x.py`
+    na lista e `selecao: mapa`. Hoje, pela regra do nome, `test_x.py` fica de fora.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-7
+  title: Teste novo ou mudado pelo item, e arquivo mudado que o mapa não conhece,
+    nunca ficam de fora por causa do mapa
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: item
+    que cria `tests/test_novo.py` e `lib/novo.py`: `test_novo.py` entra na checagem,
+    e para `lib/novo.py` vale a regra do nome parecido; o evento marca `selecao:
+    mapa+nome`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-8
+  title: A checagem cabe num orçamento de tempo, e o que ficou de fora é registrado
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com mapa
+    em que 30 testes dependem do arquivo mudado e somam 900 segundos, e orçamento
+    de 180 segundos, a checagem roda primeiro os testes mudados pelo item, depois
+    os de nome casado, depois os que dependem de menos arquivos, até caber; o evento
+    `item_check` traz `fora_do_orcamento` com os que não rodaram. `--item-check-budget
+    0` desliga o teto.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-9
+  title: Sem mapa, ou com mapa ilegível, a checagem cai na regra do nome parecido
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: sem arquivo
+    de mapa, o evento `item_check` traz `selecao: nome` e os mesmos testes que a
+    especificação do build por lote escolhe; com o arquivo corrompido, idem, mais
+    o evento `mapa_ilegivel`. O run não para em nenhum dos dois casos.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-10
+  title: A cada build completo o supervisor registra o que o mapa teria dispensado
+    e se errou
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com mapa
+    em que `tests/test_y.py` não depende de nada que o lote mudou, e build de mentira
+    em que `test_y.py` falha, o registro do run ganha o evento `impacto_conferido`
+    com `nao_afetados` (contagem), `segundos_nao_afetados` e `erros: ["tests/test_y.py"]`.
+    Com o build verde, `erros` vem vazio. O build roda todos os testes nos dois
+    casos.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-11
+  title: '`cepa run times` mostra o que o mapa teria poupado e quantas vezes teria
+    errado'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: sobre
+    registro de mentira com dois eventos `impacto_conferido` (300 e 100 segundos
+    não afetados, um erro no total) e 1.800 segundos de build, a saída traz `400
+    ÷ 1800 = 22%` e `1 erro em 2 builds`; `--json` traz os mesmos números. Hoje
+    a linha não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-12
+  title: Em build Maven, o supervisor registra os segundos de teste por módulo,
+    os módulos que o lote não afetou e o tempo de cada classe de teste
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: numa
+    cópia mínima de projeto Maven com os módulos `a` e `b` (`b` depende de `a` no
+    `pom.xml`), relatórios do Surefire de mentira (`a`: 10 segundos, `b`: 90 segundos,
+    duas classes em `b`) e um lote que só muda arquivo de `b`, o evento `impacto_conferido`
+    traz `grao: modulo`, `nao_afetados: ["a"]`, `segundos_nao_afetados: 10`, `segundos_por_modulo`
+    com os dois módulos e `segundos_por_classe` com as duas classes de `b`. Lote
+    que muda `a` deixa `nao_afetados` vazio, porque `b` depende de `a`. O build
+    roda todos os módulos nos dois casos. Hoje o evento `verify` de build Maven
+    não guarda tempo de teste nenhum.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C

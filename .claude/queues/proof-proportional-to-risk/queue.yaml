@@ -1,0 +1,145 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/proof-proportional-to-risk.md (10 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-24
+
+schema_version: 2
+mode: single-track
+queue: proof-proportional-to-risk
+source: docs/spec/proof-proportional-to-risk.md (10 critérios de sucesso; ordem
+  herdada do texto)
+blocks:
+- id: A
+  name: Comando do nível
+  objective: cepa queue proof-level responde none ou full e grava a dispensa
+- id: B
+  name: Guard e uso
+  objective: O guard confere a dispensa, os comandos a usam e o cepa metrics a conta
+items:
+- id: CS-1
+  title: '`cepa queue proof-level <item>` responde `none` para item cujo diff só
+    mexe em `.md` que não é prompt'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: em repo
+    de mentira com um commit que só muda `docs/x.md` e `README.md`, o comando imprime
+    `none`. Hoje `cepa queue` recusa `proof-level` como subcomando desconhecido.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-2
+  title: Qualquer linha fora de `.md` dá `full`, inclusive em `tests/`, `.claude/`
+    e `docs/`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: quatro
+    diffs de uma linha, cada um somado a uma mudança em `docs/x.md`: em `common/lib/x.py`,
+    em `tests/test_x.py`, em `.claude/quick-check` e em `docs/ui-proof.yaml`. Os
+    quatro dão `full`, com o arquivo citado no motivo.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-3
+  title: '`.md` de prompt dá `full`: os de `agents/`, `skills/` e `commands/`, e
+    `CLAUDE.md`'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: diff
+    de uma linha em `build-solo/agents/pair-dev.md` dá `full`; o mesmo vale para
+    `common/skills/x/SKILL.md`, `common/commands/y.md` e `CLAUDE.md`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-4
+  title: Sem `base_commit` do item, com commit que o git não acha ou com diff vazio,
+    dá `full` e diz por quê
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: item
+    sem `base_commit` gravado dá `full` com o motivo `no-base-commit`; item com
+    `base_commit` igual ao commit final dá `full` com o motivo `empty-diff`. Código
+    de saída zero nos dois.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-5
+  title: '`--json` devolve nível, motivo e os arquivos do diff'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    queue proof-level <item> --json` no cenário do CS-1 devolve `{"level": "none",
+    "reason": "markdown-only", "files": ["README.md", "docs/x.md"]}`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-6
+  title: '`--write` grava o arquivo de prova só quando o nível é `none`'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no cenário
+    do CS-1, `cepa queue proof-level <item> --write` cria `docs/proof/<item>.yaml`
+    com `verdict: proven`, `proof_level: none`, `base_commit`, `head_commit` e a
+    lista de arquivos; no cenário do CS-2 o mesmo comando sai com código diferente
+    de zero e não cria o arquivo.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-7
+  title: 'O guard recusa arquivo de prova `proven` com `proof_level: none` quando
+    o diff tem algo a provar'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `build-hex/hooks/proof-verdict-guard.py`
+    recebe pela entrada padrão a gravação de um arquivo com `verdict: proven` e
+    `proof_level: none` num repo cujo diff `base_commit..head_commit` inclui `common/lib/x.py`;
+    sai com código 2 e a mensagem cita o arquivo. Sem conseguir calcular o diff
+    (commit ausente), também recusa. Hoje o campo é ignorado e a gravação passa.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-8
+  title: Arquivo de prova sem `proof_level`, ou com `full`, segue julgado como hoje;
+    valor desconhecido é recusado
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: um arquivo
+    com `proof_level: banana` é recusado com código 2 e a mensagem cita os dois
+    valores aceitos, `none` e `full`. Os arquivos de fixture que o guard aceita
+    e recusa hoje continuam com o mesmo resultado.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-9
+  title: Os comandos que chamam a prova rodam `cepa queue proof-level` antes e só
+    dispensam o `proof-reviewer` no nível `none`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    `common/commands/queue-run.md`, `board-flow/commands/prove.md` e `board-flow/commands/prove-drain.md`
+    trazem o passo com `cepa queue proof-level <item> --write` antes da chamada
+    ao `proof-reviewer` e a frase que dispensa o agente só no nível `none`; `build-hex/agents/proof-reviewer.md`
+    cita o comando e os dois valores. Hoje nenhum dos quatro cita o comando.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-10
+  title: O evento `proof_verdict` leva o nível e o `cepa metrics` mostra quantas
+    provas foram dispensadas
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: a gravação
+    de um arquivo de prova com `proof_level: none` deixa na telemetria um evento
+    `proof_verdict` com `level: none`; `cepa metrics` sobre um ledger de mentira
+    com 2 eventos `none`, 1 `full` e 1 sem o campo mostra `none 2`, `full 1`, `unrecorded
+    1`, e `--json` traz os mesmos números. Hoje o evento não tem o campo e a seção
+    não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B

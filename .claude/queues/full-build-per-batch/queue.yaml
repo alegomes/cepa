@@ -1,0 +1,169 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/full-build-per-batch.md (11 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-24
+
+schema_version: 2
+mode: single-track
+queue: full-build-per-batch
+source: docs/spec/full-build-per-batch.md (11 critérios de sucesso; ordem herdada
+  do texto)
+blocks:
+- id: A
+  name: Lote
+  objective: O build completo roda por lote e a opção --batch regula o tamanho
+- id: B
+  name: Checagem do item
+  objective: Checagem curta entre itens e reinstalação só depois do lote verde
+- id: C
+  name: Lote vermelho
+  objective: Busca do culpado, build do que sobrou e nenhuma reinstalação indevida
+- id: D
+  name: Fim do run e painel
+  objective: Lote aberto conferido antes de fechar e contagem no cepa run times
+items:
+- id: CS-1
+  title: 'Em um run de 5 itens `done` com build verde, o build completo roda 2 vezes:
+    uma no primeiro item, uma no lote dos 4 seguintes'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    run` sobre fila de 5 itens com build de mentira sempre verde; o contador do
+    build marca 2. Hoje marca 3 (primeiro item mais dois pares).'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-2
+  title: '`--batch 1` roda um build completo por item, e `--batch 2` repete o par
+    de hoje'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: a mesma
+    fila de 5 itens com `--batch 1` marca 5 builds e com `--batch 2` marca 3. Hoje
+    `cepa run` recusa a opção `--batch` como desconhecida.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-3
+  title: '`--batch 0` e `--batch` com valor não numérico são recusados antes de
+    o run começar'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    run --batch 0` sai com código diferente de zero, mensagem que cita `--batch`,
+    e nenhum registro de run é criado. Hoje a mensagem é a de opção desconhecida.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-4
+  title: 'Entre um item `done` e o seguinte o supervisor roda a checagem do item:
+    o comando de `.claude/quick-check` mais os testes cujo nome casa com os arquivos
+    mudados'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: em repo
+    de mentira com `.claude/quick-check` e com `tests/test_foo.py`, um item que
+    muda `foo.py` deixa no registro do run um evento `item_check` com o comando
+    do quick-check e `tests/test_foo.py` na lista de arquivos, antes do `item_start`
+    do item seguinte. Hoje o evento não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-5
+  title: Checagem do item vermelha devolve o item na hora, sem build completo
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com quick-check
+    de mentira vermelho no segundo item, o registro mostra a volta vermelha desse
+    item (commits em branch lateral, item `pending` com a nota), o contador do build
+    completo não sobe por causa dele, e o terceiro item começa do commit do primeiro.
+    Depois de 2 voltas vermelhas pelo mesmo motivo o item fica `blocked`. Hoje o
+    segundo item é adiado e o terceiro começa em cima dele.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-6
+  title: No repo cepa, item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` entra
+    no lote, e os plugins só são reinstalados depois de o build completo do lote
+    ficar verde
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: em repo
+    de mentira marcado como cepa, o segundo item muda `common/hooks/x.py`; o registro
+    mostra `verify_adiado` para ele, nenhum `hooks_reinstalados` antes do `verify`
+    verde do lote, e um só `hooks_reinstalados` depois dele, com `install.sh` de
+    mentira chamado uma vez. Hoje esse item não é adiado.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-7
+  title: 'Build do lote vermelho: o culpado é o primeiro item em cujo commit final
+    os testes que falharam ficam vermelhos; ele e os de depois saem da branch do
+    run'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: lote
+    de 4 itens em que o terceiro quebra `tests/test_y.py`; depois do build vermelho
+    o registro mostra a rodada só de `tests/test_y.py` nos commits do primeiro e
+    do segundo (verdes) e do terceiro (vermelha), a branch do run termina no commit
+    do segundo, o terceiro leva a volta vermelha e o quarto volta a `pending` sem
+    contar volta vermelha. Hoje não se forma lote de 4.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-8
+  title: Depois de tirar o culpado, o que sobrou do lote passa por um build completo
+    antes de contar como entregue
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no cenário
+    do CS-7, depois de a branch do run voltar ao commit do segundo item o build
+    completo roda mais uma vez nesse commit; verde, o primeiro e o segundo terminam
+    como entregues; vermelho, a busca do culpado repete sobre os dois. O contador
+    do build marca um build a mais que o do lote.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-9
+  title: Lote vermelho não reinstala plugins de nenhum item tirado da branch
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no cenário
+    do CS-7 com o terceiro item mudando `common/hooks/x.py`, o `install.sh` de mentira
+    não é chamado por causa do terceiro; se o segundo item também mudou um hook,
+    a reinstalação acontece uma vez, depois do build verde do CS-8, a partir do
+    commit do segundo.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-10
+  title: Lote ainda aberto no fim da fila ou do run é conferido antes de o run fechar
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: fila
+    de 3 itens (primeiro com build próprio, dois no lote aberto): o build completo
+    roda sobre os dois antes do evento `run_end`, total de 2 builds. Com o run parado
+    por troca de branch, cada item do lote aberto termina como travado com a nota
+    de que o build adiado não rodou. Hoje só um item fica aberto no fim.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: D
+- id: CS-11
+  title: '`cepa run times` mostra quantos builds completos o run rodou por item
+    entregue'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: sobre
+    registro de mentira com 2 eventos `verify` e 5 itens entregues, a saída traz
+    a linha com `2 ÷ 5 = 0,4`, e `--json` traz o campo com 0.4; com 0 itens entregues
+    a linha diz que não há o que dividir. Hoje a linha e o campo não existem.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: D

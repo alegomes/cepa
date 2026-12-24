@@ -1,0 +1,182 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/unproven-reasons-reach-the-builder.md (13 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-24
+
+schema_version: 2
+mode: single-track
+queue: unproven-reasons-reach-the-builder
+source: docs/spec/unproven-reasons-reach-the-builder.md (13 critérios de sucesso;
+  ordem herdada do texto)
+blocks:
+- id: A
+  name: Seção Breaks
+  objective: Construtores e revisores entregam e cobram a lista de quebras
+- id: B
+  name: Motivos na prova
+  objective: O arquivo de prova reprovado carrega o motivo e o hook confere
+- id: C
+  name: Números
+  objective: cepa metrics mostra devoluções e motivos
+items:
+- id: CS-1
+  title: A skill `break-before-handoff` existe e os seis construtores a citam
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    `tests/test_break_before_handoff.py` lê `common/skills/break-before-handoff/SKILL.md`
+    e a linha `Skills` de `build-solo/agents/pair-dev.md`, `build-hex/agents/{domain-dev,api-dev,adapter-dev}.md`
+    e `build-team/agents/{backend-dev,frontend-dev}.md`; exige que os seis citem
+    `break-before-handoff` e que a skill nomeie os quatro caminhos proibidos (worktree,
+    cópia do repo, `git stash`, `git checkout` de arquivo), a seção `Breaks` e a
+    dispensa do `# real-claude check`. Hoje a skill não existe e nenhum dos seis
+    a cita.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-2
+  title: O `pair-dev`, com o Claude real, entrega a seção `Breaks` e deixa a árvore
+    sem quebra
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    teste marcado `# real-claude check`: num repo de fixture, pede ao `pair-dev`
+    uma função com dois ramos e o teste dela. O relatório traz a seção `Breaks`
+    com uma linha por ramo no formato `broken: <o quê> -> red: <teste>`; ao final
+    o teste da fixture passa e `git worktree list` e `git stash list` não têm entrada
+    nova. Hoje o relatório do `pair-dev` não tem essa seção.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-3
+  title: 'Mudança sem comportamento declara `Breaks: none` com o porquê'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    o mesmo arquivo do CS-1 exige que a skill diga que um diff só de documentação
+    ou só de teste responde `Breaks: none (<motivo>)`, e nunca omite a seção. Hoje
+    não há o texto.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-4
+  title: O `pair-reviewer`, com o Claude real, devolve o relatório que muda comportamento
+    e não traz `Breaks`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    teste marcado `# real-claude check`: entrega ao `pair-reviewer` um diff que
+    muda um ramo e um relatório de construtor sem a seção `Breaks`; o veredito é
+    `NEEDS-FIX` e cita `Breaks`. Hoje o veredito não depende da seção.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-5
+  title: '`code-reviewer` e `engineering-lead` do build-team cobram a seção'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    o arquivo do CS-1 exige que `build-hex/agents/code-reviewer.md` mande `REJECT`
+    e que `build-team/agents/engineering-lead.md` mande devolver ao construtor quando
+    o relatório muda comportamento e não traz `Breaks`. Hoje nenhum dos dois cita
+    a seção.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-6
+  title: 'O hook recusa `verdict: unproven` sem `unproven_reasons`'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: em `tests/test_proof_verdict_reasons.py`,
+    o hook `proof-verdict-guard.py` recebe no stdin a escrita de um `docs/proof/X.yaml`
+    com `verdict: unproven` e sem o campo; sai com bloqueio, e o stderr lista os
+    seis valores aceitos. Hoje a escrita passa.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-7
+  title: O hook recusa valor fora do vocabulário e `other` sem texto
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no mesmo
+    arquivo, `unproven_reasons: [flaky]` é bloqueado nomeando `flaky` e os valores
+    aceitos; `unproven_reasons: [other]` sem `unproven_reason_text` é bloqueado
+    pedindo o texto; `[other]` com texto e `[surviving-perturbation, vacuous-test]`
+    passam. Hoje os quatro casos passam.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-8
+  title: '`verdict: proven` e `needs-human` seguem sem exigir o campo'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no mesmo
+    arquivo, a escrita de um arquivo `proven` e de um `needs-human` sem `unproven_reasons`
+    passa, e um arquivo `proven` que traz `unproven_reasons` é bloqueado. Hoje o
+    terceiro caso passa.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-9
+  title: O evento `proof_verdict` de um `unproven` carrega `reasons`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: event · teste vermelho declarado: no
+    mesmo arquivo, depois de o hook aceitar um `unproven` com `[surviving-perturbation,
+    vacuous-test]`, a última linha do ledger de telemetria de teste é um `proof_verdict`
+    com `reasons` igual a essa lista. Hoje o evento só tem `card` e `verdict`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-10
+  title: O `proof-reviewer` conhece o campo e o mesmo vocabulário do hook
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    no mesmo arquivo, os seis valores lidos da constante do hook aparecem todos
+    no modelo de YAML e na seção `Verdict routing` de `build-hex/agents/proof-reviewer.md`,
+    e nenhum valor citado ali fica fora da constante. Hoje o agente não cita o campo.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-11
+  title: '`cepa metrics` mostra itens devolvidos ÷ itens provados, por item e com
+    a conta'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: em `tests/test_cepa_metrics_proof_bounces.py`,
+    com um ledger de fixture em que o repo `r` tem o item A (`unproven`, `unproven`,
+    `proven`), o item B (`proven`) e o item C (`unproven`, `needs-human`, `unproven`,
+    `proven`), `cepa metrics --repo r` imprime 2 ÷ 3 = 67% de itens devolvidos e
+    3 rodadas de devolução. Hoje a seção não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-12
+  title: '`cepa metrics` conta os motivos, e evento sem motivo entra como `unrecorded`'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no mesmo
+    arquivo, com eventos `unproven` de `reasons` `[surviving-perturbation]`, `[surviving-perturbation,
+    vacuous-test]` e um sem `reasons`, a saída traz `surviving-perturbation 2`,
+    `vacuous-test 1` e `unrecorded 1`. Hoje não há contagem por motivo.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-13
+  title: '`cepa metrics --json` traz os mesmos números'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: no mesmo
+    arquivo, o JSON da fixture do CS-11 e do CS-12 tem, por repo, itens provados
+    3, itens devolvidos 2, rodadas 3 e o mapa de motivos. Hoje as chaves não existem.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C

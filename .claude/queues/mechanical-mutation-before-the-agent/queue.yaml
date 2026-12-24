@@ -1,0 +1,212 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/spec/mechanical-mutation-before-the-agent.md (15 critérios de sucesso; ordem herdada do texto)
+# Escrito em: 2026-12-24
+
+schema_version: 2
+mode: single-track
+queue: mechanical-mutation-before-the-agent
+source: docs/spec/mechanical-mutation-before-the-agent.md (15 critérios de sucesso;
+  ordem herdada do texto)
+blocks:
+- id: A
+  name: Comando em Python
+  objective: cepa mutate quebra linhas mudadas com segurança e registra o resultado
+- id: B
+  name: Guard e uso
+  objective: O guard cobra os sobreviventes, o proof-reviewer usa o comando e o
+    cepa metrics mostra
+- id: C
+  name: Java com PIT
+  objective: O mesmo comando em repo Maven com PIT
+items:
+- id: CS-1
+  title: '`cepa mutate <item>` quebra as linhas Python mudadas, roda os testes ligados
+    ao arquivo e grava `docs/proof/<item>.mutants.yaml`'
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: em repo
+    de mentira em que o item muda `lib/x.py` (um `if a > b:` e um `return total`)
+    com `tests/test_x.py` cobrindo os dois, o comando sai com código 0 e o arquivo
+    lista pelo menos uma quebra por linha mudada, cada uma com identificador (`M1`,
+    `M2`...), arquivo, linha, operador, texto original, texto quebrado, testes rodados,
+    estado `killed` e segundos. Hoje `cepa` recusa `mutate` como subcomando desconhecido.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-2
+  title: Quebra que nenhum teste pega fica `survived`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com o
+    teste de mentira sem afirmação sobre o `return total`, a quebra dessa linha
+    fica `survived` e o resumo do arquivo traz `survived: 1`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-3
+  title: Os operadores são uma lista fechada e só tocam linhas do diff
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: o arquivo
+    de resultado só traz operadores da lista `negate-condition`, `swap-comparison`,
+    `swap-boolean-operator`, `return-none`, `drop-call`, `swap-constant`; nenhuma
+    quebra cai em linha fora do diff `base_commit..head_commit` nem em arquivo de
+    `tests/`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-4
+  title: O repo de verdade nunca é tocado e a cópia descartável some no fim
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: depois
+    do comando, `git status --porcelain` do repo só mostra o arquivo de resultado,
+    o commit atual é o mesmo, e `git worktree list` não lista a cópia; o mesmo vale
+    quando o comando é interrompido no meio com SIGINT.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-5
+  title: Todo teste roda sob o `cepa isolate`, e sem ele o comando recusa
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com um
+    `cepa isolate` de mentira que registra as chamadas, cada rodada de teste aparece
+    no registro; com o `cepa isolate` saindo com código de recusa, `cepa mutate`
+    sai com código diferente de zero, mensagem que cita `cepa isolate`, e não grava
+    resultado.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-6
+  title: Testes vermelhos antes da primeira quebra param o comando
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com `tests/test_x.py`
+    falhando no commit final do item, o comando sai com código diferente de zero,
+    motivo `baseline-red`, e não grava resultado.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-7
+  title: Quebra que estoura o tempo fica `timeout`, não `killed`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com um
+    teste de mentira que entra em laço quando a condição é invertida, a quebra fica
+    `timeout` com o limite usado (o maior entre 30 segundos e 3 vezes a rodada de
+    base), e o resumo não a soma em `killed`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-8
+  title: Linha que o comando não quebra é listada com o motivo
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: item
+    que muda `lib/x.py`, `hooks/y.sh`, `agents/z.md` e um `lib/w.py` sem teste de
+    nome casado: `not_mutated` lista as linhas de `y.sh` e `z.md` com `unsupported-language`,
+    as de `w.py` com `no-test`, e linha Python sem operador aplicável com `no-operator`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-9
+  title: No máximo 40 quebras, espalhadas pelas linhas antes de repetir linha
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: item
+    com 60 linhas mudadas quebráveis gera 40 quebras em 40 linhas diferentes, na
+    ordem do diff, e as outras 20 linhas ficam em `not_mutated` com `over-cap`;
+    `--max 10` baixa o teto para 10.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: CS-10
+  title: O guard recusa prova `proven` que cita a mutação mecânica sem tratar cada
+    sobrevivente
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `build-hex/hooks/proof-verdict-guard.py`
+    recebe a gravação de um arquivo de prova com `verdict: proven` e `technique:
+    mechanical+perturbation`, havendo um `docs/proof/<item>.mutants.yaml` com `M3`
+    em `survived`, `M5` em `timeout` e uma linha em `not_mutated`; sem `M3`, `M5`
+    e a linha citados nos resultados de perturbação do arquivo de prova, sai com
+    código 2 e lista o que falta. Com os três citados, sai com código 0. Hoje o
+    guard não lê esse arquivo.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-11
+  title: O guard recusa resultado de mutação que não bate com o item
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: arquivo
+    de prova que cita a mutação mecânica é recusado com código 2 quando o `.mutants.yaml`
+    não existe, quando o `head_commit` dele difere do `head_commit` da prova, e
+    quando o campo `digest` não confere com o conteúdo (arquivo editado depois de
+    o comando gravar).'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-12
+  title: O `proof-reviewer` roda `cepa mutate` como primeiro passo e mantém as checagens
+    de hoje
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: application · teste vermelho declarado:
+    `build-hex/agents/proof-reviewer.md` manda rodar `cepa mutate <item>` antes
+    da primeira perturbação manual, diz que quebra `killed` não se refaz, que `survived`,
+    `timeout` e `not_mutated` são tratados um a um com o identificador, e que a
+    recusa do comando leva ao modo manual; as seções da checagem de dublê, do teste
+    externo e do bug vermelho no commit de antes continuam no arquivo. Hoje o arquivo
+    não cita `cepa mutate`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-13
+  title: A telemetria e o `cepa metrics` mostram o que a máquina matou
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
+    mutate` deixa na telemetria um evento `proof_mutation` com item, total de quebras,
+    `killed`, `survived`, `timeout`, linhas sem quebra e segundos; `cepa metrics`
+    sobre um ledger de mentira com dois eventos (10 quebras e 8 mortas, 5 quebras
+    e 5 mortas) mostra `13 ÷ 15 = 87%` de mortas por repo, e `--json` traz os mesmos
+    números. Hoje o evento e a seção não existem.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: CS-14
+  title: Em repo Maven com PIT configurado, `cepa mutate` roda o PIT só nas classes
+    mudadas e grava o resultado no mesmo formato
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: em repo
+    de mentira com um `mvnw` de mentira que grava os argumentos e devolve um `mutations.xml`
+    de fixture, o comando chama o PIT com `targetClasses` igual às classes do diff,
+    filtra as mutações para as linhas mudadas, e o `.mutants.yaml` traz os estados
+    `killed` e `survived` vindos do XML. Em módulo sem PIT no `pom.xml`, as linhas
+    ficam em `not_mutated` com `no-pit`.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: CS-15
+  title: Em classe Java que alcança HTTP, quebra morta por teste interno fica `inner-only`
+  why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
+    entre si · superfície onde se observa: cli · teste vermelho declarado: com a
+    classe mudada dentro do módulo que o `build-hex.yaml` marca como `api-rest`,
+    as quebras mortas ficam com `scope: inner-only`, e o guard do CS-10 exige no
+    arquivo de prova uma perturbação externa para essa classe mesmo com todas as
+    quebras mortas.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
