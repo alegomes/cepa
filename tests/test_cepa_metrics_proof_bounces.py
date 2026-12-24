@@ -278,6 +278,9 @@ def test_unproven_reasons_are_counted():
                                  "vacuous-test 1"], str(reason_counts(out)))
     note = " ".join(ln.strip() for ln in section(out, REASONS_TITLE) or [])
     for part in ("memória de cálculo", "conta-se EVENTOS", "`unrecorded`",
+                 "cada motivo do campo reasons soma 1",
+                 "a soma pode passar do número de eventos",
+                 "Motivo repetido no mesmo evento conta uma vez",
                  "(campo blocked) não conta"):
         check(f"reasons note says: {part}", part in note, note)
 
@@ -306,6 +309,13 @@ def test_reasons_count_only_accepted_unproven():
     out = report(events, "--repo", "r")
     check("only accepted unproven of the repo, card or not",
           reason_counts(out) == ["kept 2"], str(reason_counts(out)))
+
+
+def test_empty_blocked_still_counts_the_reasons():
+    """Only a `blocked` with a value is a refused write."""
+    out = report([unproven("vacuous-test", blocked="")])
+    check("empty blocked: the reason is counted",
+          reason_counts(out) == ["vacuous-test 1"], str(reason_counts(out)))
 
 
 def test_reasons_are_per_repo():
@@ -351,7 +361,8 @@ def main():
                test_needs_human_alone_is_no_bounce,
                test_repos_are_ordered_by_proven_then_name,
                test_unproven_reasons_are_counted, test_unusable_reasons_are_unrecorded,
-               test_reasons_count_only_accepted_unproven, test_reasons_are_per_repo,
+               test_reasons_count_only_accepted_unproven,
+               test_empty_blocked_still_counts_the_reasons, test_reasons_are_per_repo,
                test_frequency_beats_name, test_repeated_reason_counts_once_per_event,
                test_no_unproven_events):
         fn()
