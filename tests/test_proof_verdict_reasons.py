@@ -70,6 +70,9 @@ BLOCKED = {
     "scalar instead of a list": "unproven_reasons: vacuous-test\n",
     "field nested under another key":
         "scope:\n  unproven_reasons: [vacuous-test]\n",
+    "scalar starting with a dash": "unproven_reasons: -1\n",
+    "key with no value, another key's list below":
+        "unproven_reasons:\nlevels:\n- l1\n",
 }
 ALLOWED = {
     "flow list": "unproven_reasons: [surviving-perturbation]\n",
@@ -78,6 +81,15 @@ ALLOWED = {
     "block list, unindented": "unproven_reasons:\n- surviving-perturbation\n",
     "block list after a comment":
         "unproven_reasons:  # closed list\n  - surviving-perturbation\n",
+    "block list after comment-only lines":
+        "unproven_reasons:\n  # why\n  #\n  - vacuous-test\n",
+    "block list after a blank line and an unindented comment":
+        "unproven_reasons:\n\n# why\n\n  - vacuous-test\n",
+    "block list, CRLF": "unproven_reasons:\r\n  - vacuous-test\r\n",
+    "block list after a blank line, CRLF":
+        "unproven_reasons:\r\n\r\n  - vacuous-test\r\n",
+    "flow list after two spaces": "unproven_reasons:  [vacuous-test]\n",
+    "flow list after a tab": "unproven_reasons:\t[vacuous-test]\n",
 }
 
 for parser in PARSERS:
@@ -89,6 +101,11 @@ for parser in PARSERS:
     for case, extra in ALLOWED.items():
         r = run(parser, extra)
         check(f"[{parser}] unproven, {case} -> allowed", r.returncode == 0,
+              f"rc={r.returncode} {r.stderr[:300]}")
+    for verdict in ("Unproven", "UNPROVEN"):
+        r = run(parser, verdict=verdict)
+        check(f"[{parser}] {verdict} without the field -> blocked",
+              r.returncode == 2 and "unproven_reasons" in r.stderr,
               f"rc={r.returncode} {r.stderr[:300]}")
 
 r = run("lines")

@@ -693,9 +693,11 @@ def parse_with_lines(content: str):
                   if na else [])
     # without pyyaml the level names cannot be seen: fail open, like the rest
     # of this fallback.
-    # a non-empty flow list, or a block list on the lines below the key
+    # a non-empty flow list, or a block list on the lines below the key, past
+    # any blank or comment-only lines (one iteration per line: no backtracking)
     reasons = re.search(
-        r"^unproven_reasons:[ \t]*(?:\[|(?:#.*)?\n\s*-)\s*[^\]\s]", content, re.M)
+        r"^unproven_reasons:[ \t]*(?:\[|(?:[ \r]*(?:#.*)?\n)+ *-)\s*[^\]\s]",
+        content, re.M)
     return verdict, statuses, [], violations, [], waiver, bool(reasons)
 
 
