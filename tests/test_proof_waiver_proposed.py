@@ -79,7 +79,7 @@ for key in ("dispensa_proposta", "waiver", "dispensa"):
     check(f"proven + {key} -> BLOQUEIA", r.returncode == 2, f"rc={r.returncode}")
 
 for v in ("needs-human", "unproven"):
-    r = run(artifact_text(v, WAIVER))
+    r = run(artifact_text(v, WAIVER + "unproven_reasons: [other]\n"))
     check(f"{v} + waiver_proposto -> PASSA", r.returncode == 0, r.stderr[:300])
 
 r = run(artifact_text("proven"))
@@ -94,7 +94,7 @@ spec = importlib.util.spec_from_file_location("guard", HOOK)
 guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 v = guard.parse_with_lines(artifact_text("proven", WAIVER))
-check("parse_with_lines marca a dispensa (6o elemento)", len(v) == 6 and v[5] is True, v)
+check("parse_with_lines marca a dispensa (6o elemento)", len(v) == 7 and v[5] is True, v)
 v = guard.parse_with_lines(artifact_text("proven"))
 check("parse_with_lines sem a chave -> False", v[5] is False, v)
 

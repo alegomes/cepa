@@ -462,7 +462,8 @@ check("...and with no waiver for the dict's class -> still blocked (rules not si
       blocked(r, "cepa-plan"), r.stderr[:300])
 
 # 12. a perturbation that did not PASS backs nothing
-r = run(a, artifact("unproven", l2_block("assumed", uncovered=[]), perturbation="survived"))
+r = run(a, artifact("unproven", l2_block("assumed", uncovered=[]), perturbation="survived")
+        + "unproven_reasons: [surviving-perturbation]\n")
 check("unproven + assumed + empty uncovered + perturbation survived -> allowed",
       r.returncode == 0, r.stderr[:300])
 r = run(sv, artifact("unproven", l2_block("waived", uncovered=UNC1, waivers=WV),

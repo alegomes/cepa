@@ -138,7 +138,8 @@ check("n/a em artefato ilegível como YAML → BLOQUEIA", r.returncode == 2,
 
 # ── only an over-claimed `proven` is contradicted ──────────────────────────
 for v in ("unproven", "needs-human"):
-    r = run(artifact(verdict=v, l4="    status: banana\n"))
+    r = run(artifact(verdict=v, l4="    status: banana\n",
+                     scope=CLEAN_CLASS + "unproven_reasons: [other]\n"))
     check(f"verdict {v} + status inventado → PASSA", r.returncode == 0, r.stderr[:200])
 
 # ── the old rules remain in force ──────────────────────────────────────────

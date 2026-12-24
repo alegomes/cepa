@@ -14,10 +14,12 @@ Write, recomputes the verdict mechanically from the level statuses, and BLOCKS
 the write when the declared `verdict: proven` contradicts them — telling the
 agent the verdict it must write instead.
 
-It judges the levels ONLY of an artifact that declares `verdict: proven`. A
-non-proof file, an unparseable one, a missing verdict, or a verdict already
-`unproven` / `needs-human` → fail OPEN (exit 0). Level names, `l2_coverage`,
-L4 decisions and the `proof_level` value are checked under ANY verdict.
+The verdict is recomputed ONLY for an artifact that declares `verdict: proven`.
+A non-proof file, an unparseable one, a missing verdict, or a verdict already
+`needs-human` → fail OPEN (exit 0). `verdict: unproven` must say why, in a
+non-empty `unproven_reasons` list, or the write is blocked (`ui-*` artifacts
+belong to ui-proof-verdict-guard.py and are left alone). The level-name, L2 and
+L4 rules below apply under any verdict.
 
 Within a `proven`, though, it fails CLOSED: statuses are checked against a
 closed enum PER LEVEL, so an unrecognized value blocks instead of passing. The
@@ -125,6 +127,14 @@ LEVEL_RENAMES = {
     "l3_diff_mutation": "l3_load_bearing",
     "bugfix_regression_red_on_base": "bugfix_regression_red_at_base",
 }
+
+
+# Why an item came back `unproven`
+# (docs/spec/unproven-reasons-reach-the-builder.md).
+UNPROVEN_REASONS = (
+    "surviving-perturbation", "vacuous-test", "uncovered-line",
+    "regression-green-at-base", "zero-tests-run", "other",
+)
 
 
 def unknown_levels(data) -> list:
@@ -632,7 +642,8 @@ def _warn_no_yaml(exc) -> None:
 
 def parse_with_yaml(content: str):
     """Return (verdict, [(path, status)], [doubles], [l4 n/a violations],
-    [levels with a name outside the closed set], proposed waiver?).
+    [levels with a name outside the closed set], proposed waiver?,
+    has unproven_reasons?).
     Raises if invalid."""
     try:
         import yaml  # noqa: deferred so absence falls back instead of crashing
@@ -645,8 +656,10 @@ def parse_with_yaml(content: str):
     verdict = data.get("verdict")
     statuses: list = []
     collect_statuses(data.get("levels", {}), statuses)
+    reasons = data.get("unproven_reasons")
     return (verdict, statuses, double_offenders(data),
-            l4_na_violations(data), unknown_levels(data), has_waiver(data))
+            l4_na_violations(data), unknown_levels(data), has_waiver(data),
+            isinstance(reasons, list) and bool(reasons))
 
 
 def parse_with_lines(content: str):
@@ -680,7 +693,10 @@ def parse_with_lines(content: str):
                   if na else [])
     # without pyyaml the level names cannot be seen: fail open, like the rest
     # of this fallback.
-    return verdict, statuses, [], violations, [], waiver
+    # a non-empty flow list, or a block list on the lines below the key
+    reasons = re.search(
+        r"^unproven_reasons:[ \t]*(?:\[|(?:#.*)?\n\s*-)\s*[^\]\s]", content, re.M)
+    return verdict, statuses, [], violations, [], waiver, bool(reasons)
 
 
 def main():
@@ -707,11 +723,13 @@ def main():
 
     fallback = False
     try:
-        verdict, statuses, doubles, na_violations, bad_levels, waiver = parse_with_yaml(content)
+        (verdict, statuses, doubles, na_violations, bad_levels, waiver,
+         has_reasons) = parse_with_yaml(content)
     except Exception:
         fallback = True
         try:
-            verdict, statuses, doubles, na_violations, bad_levels, waiver = parse_with_lines(content)
+            (verdict, statuses, doubles, na_violations, bad_levels, waiver,
+             has_reasons) = parse_with_lines(content)
         except Exception:
             sys.exit(0)  # can't understand it → never block
 
@@ -891,6 +909,18 @@ def main():
         sys.exit(2)
 
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":
+        if (declared == "unproven" and not has_reasons
+                and not Path(file_path).name.startswith("ui-")):
+            print(
+                f"[build-hex proof-verdict-guard] BLOCKED: {file_path} declares "
+                f"verdict: unproven without `unproven_reasons`.\n"
+                f"  Add a top-level list with every reason that applies, e.g.\n"
+                f"  `unproven_reasons: [surviving-perturbation]`.\n"
+                f"  Accepted values: {', '.join(UNPROVEN_REASONS)}.",
+                file=sys.stderr,
+            )
+            emit_verdict(verdict=declared, blocked="unproven_without_reasons")
+            sys.exit(2)
         emit_verdict(verdict=declared)
         sys.exit(0)  # only `proven` can be contradicted
 
