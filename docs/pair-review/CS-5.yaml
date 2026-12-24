@@ -1,39 +1,26 @@
-id: estimativa-do-run-por-bloco-CS-5
+id: CS-5
 verdict: OK-WITH-NOTES
-reviewed_commit: c0b33b91..f18a2328
+reviewed_commit: "d96e5d04..working tree (uncommitted: build-hex/agents/code-reviewer.md, build-team/agents/engineering-lead.md, tests/test_break_before_handoff.py)"
 notes: |
-  CS-5 de docs/spec/estimativa-do-run-por-bloco.md. Commit so de teste
-  (tests/test_cepa_run_estimate.py) mais uma linha do docstring do modulo; o
-  codigo de producao (_run_times.estimate) ja fazia a conta desde o CS-4, entao
-  este teste nasce verde e vale como trava, nao como vermelho-antes.
-  Aritmetica refeita a mao, bate com as asserções: ordenado 300 420 480 900
-  1500 1620 2400 3000 5400 24360, soma 40380, media 4038, mediana
-  (1500+1620)/2 = 1560. |v-1560| ordenado 60 60 660 840 1080 1140 1260 1440
-  3840 22800, mediana (1080+1140)/2 = 1110. |v-media| ordenado 1038 1362 1638
-  2418 2538 3138 3558 3618 3738 20322, mediana (2538+3138)/2 = 2838 (confere
-  com a docstring). TEN (600..6000): mediana (3000+3600)/2 = 3300; desvios
-  300 300 900 900 1500 1500 2100 2100 2700 2700, mediana 1500. Tudo certo.
-  O teste falharia sob regra errada, raciocinando pelos valores exatos:
-  mediana->media daria item_at +4038 (falha o check de 1560 e o de != media);
-  erro em torno da media daria 2838 (falha 1110); p80 no lugar de p50 daria
-  item_at e erro diferentes; MAD e p80-p20 tem checks proprios de diferenca.
-  O historico assimetrico e fora de ordem pega tambem quem esquece de ordenar
-  (ha um check com a lista ordenada). Ele e descoberto automaticamente pelo
-  rodapé do arquivo (todo test_*), entao entra na execucao.
-  Rodado: tests/run-all.sh --quick test_cepa_run_estimate, "tudo verde".
-  isinstance(x, (int, float)): serve (percentile devolve int ou float; 1110.0
-  == 1110). A segunda metade (not isinstance timedelta) e redundante, pois
-  timedelta nunca e int/float; inofensivo.
-  item_from/item_to ficarem para o CS-6: consistente com "Estado e migracao".
-  A spec manda estimate() deixar de devolver os dois e o evento passar a gravar
-  item_previsto/erro_tipico_seg, tudo junto; estimate_event ainda le
-  est["item_from"]/est["item_ate"], entao remover agora quebraria o evento.
-  O docstring de estimate() ja registra que eles ficam so ate o evento migrar.
-  Notas menores, sem bloquear:
-  1. O nome da funcao de teste vizinha ainda diz "range_p20_p80" (pre-existente,
-     fica obsoleto no CS-6, quando as asserções de p20/p80 saem).
-  2. O comentario de TEN na linha 69 ainda cita p20/p80, mesma limpeza do CS-6.
-  3. A verificacao de pair-dev (perturbar estimate() 3 vezes) so mostrou o
-     ARQUIVO vermelho; pelo calculo acima o teste novo falha nas tres, mas nao
-     rodei as perturbacoes (nao posso editar fonte).
-  Escopo: contido, sem arquivo a mais, sem refatoracao de carona.
+  Faz o que o CS-5 pede: code-reviewer manda REJECT e engineering-lead (build-team)
+  devolve ao construtor quando falta a seção Breaks. Escopo restrito ao CS-5, nada do
+  CS-6 em diante. tests/run-all.sh --quick test_break_before_handoff terminou tudo verde
+  (27 de 27 arquivos). As quebras do builder não foram refeitas. Nenhum ajuste bloqueante.
+
+  A linha Skills segue o que o CS-4 fez no pair-reviewer. Ela não pré-carrega a skill
+  (só o frontmatter `skills:` faz isso, presente apenas no pair-dev). O bullet novo
+  manda não refazer as quebras, e o code-reviewer não tem Edit nem Bash. Nenhum teste
+  enumera quem carrega a skill além dos construtores, e a exceção "Don't run tests" do
+  build-team fica intacta.
+
+  Ressalvas, para depois do CS-5:
+  1. build-hex/agents/domain-dev.md:36-47 (e o mesmo trecho em api-dev.md e
+     adapter-dev.md): o formato do RESULT.md não lista Breaks e a resposta é "caminho +
+     2 linhas". O dever já vem do CS-1 (linha Skills dos três), mas um builder que siga só
+     o formato toma REJECT e gasta uma rodada. Se a seção for só na resposta, o
+     code-reviewer só a vê se o engineering-lead a repassar na delegação. Acrescentar
+     Breaks ao formato do RESULT.md resolve os dois casos.
+  2. build-team/agents/engineering-lead.md:81: não há limite de devoluções se o builder
+     voltar de novo sem a seção.
+  3. agents-overview.md:563: a coluna de público da skill diz "builders"; desde o CS-4
+     quem revisa também a cita.

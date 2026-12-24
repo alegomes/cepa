@@ -29,7 +29,12 @@ Checked here:
      when no behavior changed; `When to apply` and the description say so too;
   9. (item CS-4) `pair-reviewer` cites the skill in its `Skills` row and its
      `Rules` answer `NEEDS-FIX` to a report without `Breaks`, each sentence
-     pinned whole.
+     pinned whole;
+  10. (item CS-5) `code-reviewer` (build-hex) answers `REJECT`, and
+     `engineering-lead` (build-team) sends the work back to the builder, on a
+     report without `Breaks`: each cites the skill in its `Skills` row and its
+     `Rules` bullet is pinned sentence by sentence and as a whole, so a
+     sentence added to the bullet goes red too.
 
 No dependencies — run with `tests/run-all.sh --quick test_break_before_handoff`.
 """
@@ -171,6 +176,44 @@ REVIEWER_SENTENCES = (
     ("o reviewer não refaz as quebras",
      "Do not redo the breaks yourself."),
 )
+
+CODE_REVIEWER = "build-hex/agents/code-reviewer.md"
+TEAM_LEAD = "build-team/agents/engineering-lead.md"
+# file -> (label, sentence); in order, they are the whole `## Rules` bullet.
+DEMAND_BULLETS = {
+    CODE_REVIEWER: (
+        ("o relatório precisa da seção, pela skill",
+         "**The builder's report needs a `Breaks` section** (skill "
+         "`break-before-handoff`)."),
+        ("o relatório é o `RESULT.md` ou a resposta do builder",
+         "The builder's report is its `RESULT.md` or its reply, and the section "
+         "counts in either one."),
+        ("comportamento mudado sem a seção é REJECT e o feedback cita `Breaks`",
+         "When the diff changes behavior and the builder's report has no "
+         "`Breaks` section, the verdict is `REJECT` and the feedback names "
+         "`Breaks`."),
+        ("sem mudança de comportamento, a seção ausente também é REJECT",
+         "A diff with no behavior change needs `Breaks: none (<reason>)` in "
+         "the report, and a report without the section is `REJECT` there too."),
+        ("o reviewer não refaz as quebras",
+         "Do not redo the breaks yourself."),
+    ),
+    TEAM_LEAD: (
+        ("o relatório precisa da seção, pela skill",
+         "**The builder's report needs a `Breaks` section** (skill "
+         "`break-before-handoff`)."),
+        ("comportamento mudado sem a seção volta ao builder, citando `Breaks`",
+         "When the diff changes behavior and the builder's report has no "
+         "`Breaks` section, send the work back to that builder, naming "
+         "`Breaks`, before you reply to the orchestrator."),
+        ("sem mudança de comportamento, a seção ausente também volta",
+         "A diff with no behavior change needs `Breaks: none (<reason>)` in "
+         "the report, and a report without the section goes back to the "
+         "builder there too."),
+        ("o lead não refaz as quebras",
+         "Do not redo the breaks yourself."),
+    ),
+}
 
 NO_TEST_EXCEPTION = (
     "Exception: the runs `break-before-handoff` asks for — the covering test "
@@ -498,6 +541,22 @@ def test_pair_reviewer_demands_the_section():
         check(f"pair-reviewer: {label}",
               any(has_sentence(u, sentence) for u in units(text, "Rules")),
               f"frase: {sentence!r}")
+
+
+def test_code_reviewer_and_team_lead_demand_the_section():
+    for rel, sentences in DEMAND_BULLETS.items():
+        text = read(REPO / rel)
+        row = skills_row(text)
+        check(f"{rel}: a linha Skills cita {NAME}", NAME in row,
+              f"linha: {row}")
+        rules = units(text, "Rules")
+        for label, sentence in sentences:
+            check(f"{rel}: {label}",
+                  any(has_sentence(u, sentence) for u in rules),
+                  f"frase: {sentence!r}")
+        bullet = "- " + " ".join(s for _, s in sentences)
+        check(f"{rel}: o bullet de `Breaks` inteiro, sem ressalva a mais",
+              bullet in rules, f"bullet: {bullet!r}")
 
 
 def main():
