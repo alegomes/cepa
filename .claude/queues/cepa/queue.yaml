@@ -5965,3 +5965,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: bancada-de-medicao
+  title: Especificar e construir a bancada de medição em tests/eval (3 braços, 30
+    itens já entregues)
+  why: 'É o experimento que responde se a hierarquia e o Cepa compensam (docs/strategy-is-cepa-worth-it.md,
+    seção 8.4); precisa de spec em sessão discovery antes de construir (ainda não
+    priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
