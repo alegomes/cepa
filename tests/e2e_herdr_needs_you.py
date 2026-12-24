@@ -652,7 +652,8 @@ def shell_pids(duration):
     """Pids of the `sleep <duration>` process of this round: the command name has to be
     `sleep` and the unique duration an argument, so the claude process and the shell that
     wraps the command (whose arguments also name it) do not match."""
-    out = subprocess.run(["ps", "-axo", "pid=,comm=,args="], capture_output=True, text=True).stdout
+    out = subprocess.run(["ps", "-axo", "pid=,comm=,args="], capture_output=True,
+                         encoding="utf-8", errors="replace").stdout
     pids = []
     for line in out.splitlines():
         parts = line.split(None, 2)
