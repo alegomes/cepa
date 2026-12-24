@@ -1,18 +1,20 @@
 key: CS-2
-queue: teclas-em-ingles
+queue: unproven-reasons-reach-the-builder
+spec: docs/spec/unproven-reasons-reach-the-builder.md
+audited_diff: "88478425..cf25d208"
 status: complete
 criteria:
   - id: AC1
-    text: "docs/spec/teclas-em-ingles.md CS-2 (cli): in a pseudo-terminal `cepa-until decide <queue>` over an item with an open route and an analysis with recomendo: sim shows '[y] yes (recommended)' and '[w] I write the answer'; the legend has a line starting with 'y = ' and another with 'w = '; the output contains none of '[s]', '[t]', 's = ', 't = '. Typing y and Enter returns the item to the queue with 'sim: ...' in the evidence; typing w, one line and y returns the item with that line."
-    altitude: cli
-    surface: "common/bin/cepa-until decide, run as a real process in a pty (on_tty with scripted inputs) over a queue built by build_repo, with a fake claude and a review.md carrying recomendo: sim"
-    test: "tests/test_cepa_until_decide_keys.py::test_cs2_panel_shows_y_and_w_and_none_of_the_old_keys, test_cs2_y_returns_the_item_to_the_queue_with_sim_in_the_evidence, test_cs2_w_then_a_line_then_y_returns_the_item_with_that_line (plus test_cs2_invalid_option_says_type_w_first and in-process test_cs2_plain_rendering_uses_y_and_w)"
-    layer: cli-pty
+    text: "CS-2: O `pair-dev`, com o Claude real, entrega a seção `Breaks` e deixa a árvore sem quebra. Surface: application. Red test: teste marcado `# real-claude check`: num repo de fixture, pede ao `pair-dev` uma função com dois ramos e o teste dela. O relatório traz a seção `Breaks` com uma linha por ramo no formato `broken: <o quê> -> red: <teste>`; ao final o teste da fixture passa e `git worktree list` e `git stash list` não têm entrada nova. Hoje o relatório do `pair-dev` não tem essa seção."
+    altitude: application
+    surface: "a real `claude` session delegating to the subagent build-solo:pair-dev (loaded with --plugin-dir from this tree) in a throwaway fixture git repo"
+    test: "tests/test_pair_dev_breaks_real_claude.py::test_pair_dev_lists_the_breaks_and_leaves_none_behind"
+    layer: real-claude-e2e
     evidence: verified
-    run: "python3 tests/test_cepa_until_decide_keys.py -> 18 'ok' lines (all 4 chips/legend/absence checks, y and w flows, invalid-option 'type w first', plain rendering), no failures, '✓ tudo verde'"
+    run: "tests/run-all.sh --real-claude pair_dev_breaks -> 'ok tests/test_pair_dev_breaks_real_claude.py (30s)', 'arquivos rodados: 1 de 1', 'tudo verde', rc=0; git status of the audited tree unchanged afterwards"
+    supporting_run: "tests/run-all.sh --quick pair_dev_breaks_parsing break_before_handoff run_all_real_claude -> 'arquivos rodados: 29 de 29', 'tudo verde', rc=0"
     readings:
-      y_flow: "Asserts status == pending and f'sim: {QUESTION}' in evidence after typing y; the text stays Portuguese as the spec's Q4 requires."
-      w_flow: "Types w, 'vira checklist', then y at 'Send the item back to the queue'; asserts status pending and the line in the evidence."
-      old_keys: "s, sim and t are still silently mapped to y/w in decide (diff line key map). Intentional: CS-3 and CS-4 own turning them into errors and the [y/N] confirmations."
-      neighbors: "Ten-odd neighbor tests had screen anchors renamed in the same commit; not re-run by the auditor (the supervisor runs the full suite)."
+      per_branch: "The test counts at least two distinct broken: lines citing existing tests; it does not map each line to a branch, so two lines about the same branch would pass. Read in the transcript of the audit's run (identified by plugin path and time, session dir cs2-pair-dev-vu31sw4l): one line for the >= 100 branch and one for the below-100 branch."
+      count: "The runner prints a per-file line, not the individual checks. The 30s duration and the runner refusing to run without claude (and unsetting CEPA_SKIP_REAL_CLAUDE) rule out both skip paths."
+      red_runs_heuristic: "The check that two breaks really went red is a text heuristic (pair-review notes 1 to 3); it is beyond the criterion's wording."
 gap: null

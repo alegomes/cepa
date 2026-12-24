@@ -1,55 +1,66 @@
 schema_version: 2
 card: CS-2
-verdict: proven
-reviewed_at: 2026-11-20T17:10:00-03:00
-base_commit: 6b09f08
-head_commit: 86c7df7
+verdict: unproven
+unproven_reasons: [surviving-perturbation, vacuous-test]
+reviewed_at: 2026-12-24T11:31:12-03:00
+base_commit: 88478425d9b299a1ce48e25ab780b031e66cc727
+head_commit: cf25d20855975a71195a3cdd0f86833096ba69f2
 issue_type: Task
-queue: teclas-em-ingles
+queue: unproven-reasons-reach-the-builder
 scope:
   changed_classes:
-    - class: "common/bin/cepa-until recommended_letter, legend_lines and the decide menu loop (chips, valid set, alias dict, 'type w first' message, ('w','v') and ('y','n') branches, give_back = r == 'y')"
-      module: common
+    - class: "build-solo/agents/pair-dev.md (frontmatter skills: common:break-before-handoff)"
+      module: build-solo
       external_observable: true
-      substituted_by_double: null   # the real cepa-until decide runs in a pty; the only double is the fake claude binary at the far boundary. The plain-rendering check calls decide() in-process with a fake reader, which is the same code
+      substituted_by_double: null   # a real claude delegates to the real pair-dev, loaded with --plugin-dir from the perturbed tree
+    - class: "tests/test_pair_dev_breaks_real_claude.py readers (HEADING, breaks_section, BROKEN_LINE, cited_lines, fixture_test_names, writes_shop, red_runs)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
   base_commit_resolved: true
-  note: "Out of scope by instruction: s/sim/t still silently aliased to the new keys, is_yes untouched (CS-3/CS-4, later items)."
+  note: "docs/cepa-until.md, the comment block in tests/run-all.sh and docs/pair-review/CS-2.yaml carry no behavior."
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: n/a
       results:
-        - "Python repo, no PIT"
+        - "Python/markdown repo, no PIT"
     perturbation:
-      status: pass
+      status: survived
       results:
-        - "baseline 86c7df7 (throwaway detached worktree /tmp/proof-tei-CS-2): python3 tests/test_cepa_until_decide_keys.py -> exit 0, 'tudo verde', 17 checks ok (about 10 s)"
-        - "P1 recommended_letter ('sim' -> 's'): 2 FAIL 'cs2 chips: [y] yes (recommended)', 'cs2 plain: [y] yes (recommended) and [w] chips'"
-        - "P2 legend_lines effect key 'y' -> 's': 2 FAIL 'cs2 legend: a line starting with `y = `', 'cs2 plain: legend lines y = and w ='"
-        - "P3 legend_lines effect key 'w' -> 't': 2 FAIL 'cs2 legend: a line starting with `w = `', 'cs2 plain: legend lines ...'"
-        - "P4 chip ('y','yes') -> ('s','yes'): 6 FAIL (chip [y], legend y =, no [s], and the 3 plain checks)"
-        - "P5 chip ('w', ...) -> ('t', ...): 6 FAIL (chip [w], legend w =, no [t], and the 3 plain checks)"
-        - "P6 valid set 'y' -> 'zz': 2 FAIL 'cs2 y: the item went back to the queue', 'cs2 y: the evidence says sim: ...' (y reported as not an option; the pty waited the 90 s test timeout, then the check failed)"
-        - "P7 message 'type w first' -> 'type t first': 2 FAIL 'cs2 invalid: says type w first', 'cs2 invalid: no type t first'"
-        - "P8 branch ('w','v') -> ('t','v'): 2 FAIL 'cs2 w: the item went back to the queue', 'cs2 w: the evidence holds the line'"
-        - "P9 branch ('y','n') -> ('s','n'): 2 FAIL 'cs2 y: the item went back to the queue', 'cs2 y: the evidence says sim: ...'"
-        - "P10 give_back = r == 'y' -> r == 's': 2 FAIL 'cs2 y: the item went back to the queue' (evidence became 'não: ...'), 'cs2 y: the evidence says sim: ...'"
-        - "SURVIVED (not RED), out of scope by instruction: S1 alias dict {'sim','yes','s','t'} remapped to 'n' (exit 0, tudo verde)"
+        - "product line, baseline cf25d208: cepa-isolate -- tests/run-all.sh --real-claude pair_dev_breaks -> 1 de 1, tudo verde (28 s)"
+        - "product line, the two skills: lines removed: RED in 2 of 2 runs (24 s, 23 s): FAIL 'o relatório tem a seção Breaks', 'ao menos duas linhas broken:', '... citam um teste que existe', 'ao menos duas quebras que ficaram vermelhas'"
+        - "product line, skill name misspelled (break-before-handof): RED, the same 4 FAIL (20 s)"
+        - "product line, restored: green again (30 s, twice)"
+        - "readers, baseline: tests/run-all.sh --quick pair_dev_breaks_parsing -> 27 de 27, tudo verde"
+        - "readers: 47 perturbations, one at a time, each with --quick pair_dev_breaks_parsing: 40 RED, 7 survived (B10 run alone in the foreground after the background driver hit its time limit)"
+        - "RED: H1 H2 H3 H5 H6 H7 H9 (title forms and end of line), S1 (no-title returns None), L1 L3 L4 (list, backtick, unicode arrow), C1-C5 (cited_lines and PLACEHOLDER), N1 N2 (test names), R1-R8 (red_runs), W1-W4 (writes_shop), B1-B10 (every BASH_WRITES alternative)"
+        - "SURVIVED S2: breaks_section returns everything after the title (no cut at the next heading): green"
+        - "SURVIVED S3: NEXT_HEADING without the bold-title form: green"
+        - "SURVIVED S4: NEXT_HEADING without the '#' form: green"
+        - "SURVIVED H8: HEADING without the 'none ...' suffix, so 'Breaks: none (<reason>)' is refused: green"
+        - "SURVIVED L2: BROKEN_LINE without the numbered-list prefix '1. broken:': green"
+        - "SURVIVED L5: BROKEN_LINE also accepts 'not broken:': green. The sample 'not broken: x (test_free)' has no '-> red:', so it is refused for another reason (vacuous case)"
+        - "SURVIVED H4, not counted as a gap: the first optional '(n)' group in HEADING is redundant with the second for every title the test lists (equivalent perturbation)"
   l2_coverage:
-    status: pass
-    uncovered_lines: []
-    run: "every changed line named by the criterion (recommended letter, legend keys, chips, valid set, y/w branches, give_back, invalid-option message) turned a test_cs2_* check RED when broken, so each is reached at the cli altitude (pty) and the plain rendering"
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "tests/test_pair_dev_breaks_real_claude.py:122 (numbered-list prefix; refusal of 'not broken:')"
+      - "tests/test_pair_dev_breaks_real_claude.py:126 ('none' suffix of the title)"
+      - "tests/test_pair_dev_breaks_real_claude.py:127-128 (NEXT_HEADING)"
+      - "tests/test_pair_dev_breaks_real_claude.py:255 (cut of the section at the next heading)"
+    run: "the lines above can be broken with tests/run-all.sh --quick pair_dev_breaks_parsing still green"
   l4_adversarial_input:
     status: n/a
-    reason: "the diff swaps the letters of a closed menu in a local CLI; it opens no new input surface (no parser of external data, no api-rest module); legacy keys are CS-3's scope"
+    reason: "the diff adds a frontmatter field to an agent file, tests and prose; it opens no input surface and touches no api-rest module"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Task, not Bug"
 notes:
-  - "S1: the legacy aliases (s, sim, yes, t) are guarded by no CS-2 check. They are out of scope (CS-3 will turn s/t into errors); a note, not UNPROVEN. Whoever does CS-3 must add the check that closes them."
-  - "P6 is RED through a 90 s pty timeout inside the test (on_tty reports no answer), not through an exit code from a hang of the whole run; no outer alarm fired."
-  - "The optional tests/test_cepa_until_legend_per_key.py was not run; the full suite belongs to the supervisor."
-  - "P3/P4 were launched concurrently on the same throwaway worktree by mistake; each result is consistent with its own perturbation (P3 only w-legend failures, P4 only y failures), and all later perturbations ran one at a time."
-routing_reason: "Every changed behavior in the criterion (recommended letter y, legend lines y = and w =, chips [y] yes (recommended) and [w] I write the answer, no [s]/[t]/s =/t =, y returns the item with 'sim: ...', w plus a line plus y returns it with that line, 'type w first') goes RED in the pty and plain-rendering checks when broken, and the test is green at head with 17 checks. The only survivor is the legacy alias dict, out of scope by instruction. PROVEN."
+  - "Full build (tests/run-all.sh with no args): delegated to the supervisor, not run here."
+  - "The only guard of the skills: line is the real-claude test, which by design is outside the full suite and --quick."
+  - "delegation_of, run_in_fixture and the assertions of the real-claude test were not perturbed (outside the three function groups named in the task)."
+routing_reason: "The product line (skills: in pair-dev.md) is load-bearing: red without it, green with it. But the offline test of the report readers lets 6 non-equivalent breaks through: the section is not tested to stop at the next heading (3), the title 'Breaks: none (...)' is not tested (1), the numbered list is not tested (1), and the 'not broken' case is refused for another reason (1). Closing them takes cases in tests/test_pair_dev_breaks_parsing.py only: (a) a report with a Breaks section followed by a '## ...' heading and by a '**...**' heading, each with a broken: line after it that must not count; (b) title 'Breaks: none (only docs)' accepted; (c) '1. broken: a -> red: test_free' counted; (d) 'not broken: x -> red: test_free' not counted."
