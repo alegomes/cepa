@@ -117,7 +117,7 @@ the largest gain and depends on the owner resuming the paused Epic.
 
 The owner said he had been answering "yes" without following the reasoning, and asked that every
 decision be checked against the quality already reached, with fewer questions and more decisions
-taken by the agent. Three things changed:
+taken by the agent. Four things changed:
 
 - **M5, plugin reinstall.** The batch spec had the plugins reinstalled right after the 70-second
   item check. Now the reinstall waits for the green full build of the batch, as it does today for
