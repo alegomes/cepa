@@ -20,7 +20,10 @@ O `proof-reviewer` (o agente que quebra cada linha mudada e exige que um teste f
 
 ## Escopo
 ### Entra
-- (a preencher com as respostas)
+- Um comando do `cepa` quebra as linhas mudadas do item, roda os testes e entrega a lista de quebras mortas e sobreviventes (P1).
+- Primeira versão: Python, com a quebra feita pelo comando, e Java nos módulos em que o `pom.xml` já configura o PIT (P2).
+- Quebra morta pelo comando conta como prova; o agente só trata as sobreviventes. Mudança em Java que alcança HTTP continua exigindo a quebra contra o teste externo (P3).
+- Por quebra, rodam só os testes ligados ao arquivo: os de nome casado e os que o item mudou (P4).
 ### Não entra
 - (a preencher com as respostas)
 
@@ -31,10 +34,14 @@ O `proof-reviewer` (o agente que quebra cada linha mudada e exige que um teste f
 (a preencher)
 
 ## Perguntas em aberto
-- [ ] P1. A mutação vira um comando do `cepa` que roda antes do `proof-reviewer`, quebra as linhas mudadas do item, roda os testes e entrega ao agente a lista de quebras mortas e sobreviventes?
-- [ ] P2. A primeira versão cobre Python (mutação feita pelo próprio comando) e Java nos módulos em que o `pom.xml` já configura o PIT, deixando shell e prompt em markdown com o agente?
-- [ ] P3. Quebra morta pelo comando conta como prova e o agente não a refaz, mantida a exceção de hoje: mudança em Java que alcança HTTP continua exigindo do agente a quebra contra o teste externo?
-- [ ] P4. Para cada quebra o comando roda só os testes ligados ao arquivo (os de nome casado e os que o item mudou), e não a suíte inteira?
+- [x] P1. A mutação vira um comando do `cepa` que roda antes do `proof-reviewer`, quebra as linhas mudadas do item, roda os testes e entrega ao agente a lista de quebras mortas e sobreviventes? Resposta do dono (2026-12-23): sim.
+- [x] P2. A primeira versão cobre Python (mutação feita pelo próprio comando) e Java nos módulos em que o `pom.xml` já configura o PIT, deixando shell e prompt em markdown com o agente? Resposta do dono (2026-12-23): sim.
+- [x] P3. Quebra morta pelo comando conta como prova e o agente não a refaz, mantida a exceção de hoje: mudança em Java que alcança HTTP continua exigindo do agente a quebra contra o teste externo? Resposta do dono (2026-12-23): sim.
+- [x] P4. Para cada quebra o comando roda só os testes ligados ao arquivo (os de nome casado e os que o item mudou), e não a suíte inteira? Resposta do dono (2026-12-23): sim.
+- [ ] P5. Quem roda o comando é o próprio `proof-reviewer`, como primeiro passo dele, para que a regra de que só ele abre cópia descartável do repo durante o run continue sem exceção?
+- [ ] P6. O comando faz no máximo 40 quebras por item e lista as linhas mudadas que ficaram sem quebra, que continuam por conta do agente?
+- [ ] P7. O resultado bruto do comando (cada quebra, o teste rodado, morta ou sobrevivente) fica versionado ao lado do arquivo de prova, em `docs/proof/<item>.mutants.yaml`?
+- [ ] P8. A construção sai em dois cortes, Python primeiro e Java com PIT depois, com a medida do tempo de prova por item entre um e outro decidindo se o segundo corte segue?
 
 ## Decided without asking
 - (nenhuma ainda)
