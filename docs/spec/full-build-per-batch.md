@@ -18,10 +18,17 @@ O build completo (a suíte inteira que o supervisor do `cepa run` roda na branch
 - A checagem por item já existe do lado do agente: `cepa queue finish --status done` roda o comando de `.claude/quick-check` (no cepa, `tests/run-all.sh --quick`, os testes que olham o repo inteiro).
 - Medida em 2026-12-23 nesta máquina: o comando de `.claude/quick-check` levou 1min10 (70 s) e passou. O build completo médio dos 10 últimos runs é 13h18 ÷ 52 builds = 798 min ÷ 52 = 15,3 min. A checagem rápida custa 70 ÷ 920 = 8% de um build completo.
 
+## Revisão de 2026-12-23
+O dono disse que vinha respondendo "sim" sem acompanhar o raciocínio e pediu que as decisões fossem conferidas contra a qualidade e a robustez já conquistadas. Duas mudaram:
+- **Reinstalação dos plugins (P2).** A resposta gravada era reinstalar logo depois da checagem do item. Isso poria em `~/.claude/cepa-live`, que vale para todas as sessões da máquina, um hook que só passou por 70 segundos de checagem. Hoje nenhum hook é instalado antes de a suíte inteira ficar verde, e essa garantia fica: o item entra no lote, e a reinstalação espera o build verde do lote. O custo é os itens seguintes do mesmo lote rodarem sob os hooks antigos, como já acontece hoje com qualquer sessão aberta.
+- **Itens anteriores ao culpado (CS-8).** O texto dizia que ficavam entregues sem outro build. Rodar só os testes que falharam no commit deles não equivale a uma suíte verde, e em Gradle e Maven o build para no primeiro módulo vermelho. Agora o que sobra do lote passa por um build completo antes de contar como entregue. Esse build a mais só existe em lote vermelho.
+
+Com isso as duas decisões de "Decided without asking" sobre reinstalar a partir do que sobrou na branch e o risco da P2 em "Riscos" perdem o objeto.
+
 ## Escopo
 ### Entra
 - O build completo passa de um por par para um por lote de até N itens `done`, N configurável, padrão 4 (P1).
-- No repo cepa, item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` entra no lote; os plugins são reinstalados logo depois de a checagem do item passar, e a reinstalação é desfeita se o build do lote vier vermelho por causa dele ou de item anterior (P2).
+- No repo cepa, item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` entra no lote; os plugins só são reinstalados depois de o build completo do lote ficar verde (P2, revista em 2026-12-23).
 - Checagem do item, rodada pelo supervisor entre um item e o seguinte: o comando de `.claude/quick-check` mais os arquivos de teste cujo nome casa com os arquivos mudados (P3).
 - No vermelho do lote: achar o culpado pelo commit final de cada item, tirar da branch do run o culpado e os itens depois dele, devolver os de depois a `pending` sem culpa (P4).
 ### Não entra
@@ -62,21 +69,21 @@ Os testes ficam em `tests/test_cepa_run_batch_verify.py` (CS-1 a CS-10) e `tests
 **Surface:** cli
 **Red test:** com quick-check de mentira vermelho no segundo item, o registro mostra a volta vermelha desse item (commits em branch lateral, item `pending` com a nota), o contador do build completo não sobe por causa dele, e o terceiro item começa do commit do primeiro. Depois de 2 voltas vermelhas pelo mesmo motivo o item fica `blocked`. Hoje o segundo item é adiado e o terceiro começa em cima dele.
 
-### CS-6: No repo cepa, item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` entra no lote e os plugins são reinstalados logo depois de a checagem dele passar
+### CS-6: No repo cepa, item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` entra no lote, e os plugins só são reinstalados depois de o build completo do lote ficar verde
 **Surface:** cli
-**Red test:** em repo de mentira marcado como cepa, o segundo item muda `common/hooks/x.py`; o registro mostra `verify_adiado` para ele e `hooks_reinstalados` antes do `item_start` do terceiro, com `install.sh` de mentira chamado uma vez. Hoje esse item não é adiado e a reinstalação só vem depois do build completo dele.
+**Red test:** em repo de mentira marcado como cepa, o segundo item muda `common/hooks/x.py`; o registro mostra `verify_adiado` para ele, nenhum `hooks_reinstalados` antes do `verify` verde do lote, e um só `hooks_reinstalados` depois dele, com `install.sh` de mentira chamado uma vez. Hoje esse item não é adiado.
 
 ### CS-7: Build do lote vermelho: o culpado é o primeiro item em cujo commit final os testes que falharam ficam vermelhos; ele e os de depois saem da branch do run
 **Surface:** cli
 **Red test:** lote de 4 itens em que o terceiro quebra `tests/test_y.py`; depois do build vermelho o registro mostra a rodada só de `tests/test_y.py` nos commits do primeiro e do segundo (verdes) e do terceiro (vermelha), a branch do run termina no commit do segundo, o terceiro leva a volta vermelha e o quarto volta a `pending` sem contar volta vermelha. Hoje não se forma lote de 4.
 
-### CS-8: Os itens do lote anteriores ao culpado ficam entregues sem outro build completo
+### CS-8: Depois de tirar o culpado, o que sobrou do lote passa por um build completo antes de contar como entregue
 **Surface:** cli
-**Red test:** no cenário do CS-7, o primeiro e o segundo item terminam como entregues no fim do run e o contador do build completo não sobe depois da busca do culpado.
+**Red test:** no cenário do CS-7, depois de a branch do run voltar ao commit do segundo item o build completo roda mais uma vez nesse commit; verde, o primeiro e o segundo terminam como entregues; vermelho, a busca do culpado repete sobre os dois. O contador do build marca um build a mais que o do lote.
 
-### CS-9: Quando o culpado ou um item depois dele tinha reinstalado plugins, o supervisor reinstala a partir do que sobrou na branch do run
+### CS-9: Lote vermelho não reinstala plugins de nenhum item tirado da branch
 **Surface:** cli
-**Red test:** no cenário do CS-7 com o terceiro item mudando `common/hooks/x.py`, depois de a branch voltar ao commit do segundo o `install.sh --clean` de mentira roda de novo e o registro mostra `hooks_reinstalados` com `motivo` de lote vermelho. Hoje não há reinstalação antes do build.
+**Red test:** no cenário do CS-7 com o terceiro item mudando `common/hooks/x.py`, o `install.sh` de mentira não é chamado por causa do terceiro; se o segundo item também mudou um hook, a reinstalação acontece uma vez, depois do build verde do CS-8, a partir do commit do segundo.
 
 ### CS-10: Lote ainda aberto no fim da fila ou do run é conferido antes de o run fechar
 **Surface:** cli
@@ -88,7 +95,7 @@ Os testes ficam em `tests/test_cepa_run_batch_verify.py` (CS-1 a CS-10) e `tests
 
 ## Perguntas em aberto
 - [x] P1. O par vira lote de até N itens, com N configurável e padrão 4? Resposta do dono (2026-12-23): sim.
-- [x] P2. No repo cepa, o item que mexe em `hooks/` ou `bin/` de plugin também entra no lote, com a reinstalação dos plugins feita logo depois de a checagem do item passar (sem esperar o build completo) e desfeita se o build do lote vier vermelho? Resposta do dono (2026-12-23): sim.
+- [x] P2. No repo cepa, o item que mexe em `hooks/` ou `bin/` de plugin também entra no lote, com a reinstalação dos plugins feita logo depois de a checagem do item passar (sem esperar o build completo) e desfeita se o build do lote vier vermelho? Resposta do dono (2026-12-23): sim. Revista em 2026-12-23: a reinstalação espera o build verde do lote, ver "Revisão de 2026-12-23".
 - [x] P3. Entre um item e o seguinte, o supervisor roda ele mesmo a checagem do item: o comando de `.claude/quick-check` mais os arquivos de teste cujo nome casa com os arquivos mudados? O mapa real de dependência entre teste e código fica para a M6. Resposta do dono (2026-12-23): sim.
 - [x] P4. No vermelho do lote, o supervisor acha o culpado rodando os arquivos que falharam no commit final de cada item (como faz hoje no par), tira da branch do run o culpado e todos os itens depois dele, e devolve os de depois a `pending` sem culpa? Resposta do dono (2026-12-23): sim.
 - [x] P5. O tamanho do lote entra como opção `--batch N` do `cepa run`, padrão 4, e `--batch 1` volta a um build completo por item? Resposta do dono (2026-12-23): sim.

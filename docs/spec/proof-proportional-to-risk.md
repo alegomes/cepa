@@ -35,81 +35,71 @@ O `proof-reviewer` (o agente que quebra cada linha mudada e exige que um teste f
 - O diff `base_commit..head_commit` pode incluir commits de outro item quando o `base_commit` é antigo; a tabela é uma aproximação.
 - Hoje não há nenhum nível de prova: o agente recebe o diff inteiro e decide sozinho quantas perturbações faz. O arquivo de prova não diz o tamanho do diff.
 
+## Revisão de 2026-12-23
+O dono disse que vinha respondendo "sim" sem acompanhar o raciocínio e pediu que as decisões fossem conferidas contra a qualidade e a robustez já conquistadas. A prova leve saiu desta especificação:
+- Ela trocava uma quebra por linha por uma quebra por trecho, em itens de até 20 linhas. Um trecho com três condições ficaria com duas sem prova. É rebaixar a prova.
+- O que ela renderia é pouco: os itens de 1 a 20 linhas levam 11% do tempo de prova no cepa (204 ÷ 1867) e 1% nos repos WeGo (28 ÷ 4175).
+- A mutação mecânica (docs/spec/mechanical-mutation-before-the-agent.md) barateia a prova desses mesmos itens sem cortar nenhuma quebra.
+
+Fica só a dispensa do item que não tem o que provar, e mais estreita do que estava: só arquivo `.md` fora de prompt dispensa. Arquivo de `.claude/` e arquivo que não é `.md` dentro de `docs/` (por exemplo `docs/ui-proof.yaml`) contam como código, porque configuram comportamento. As respostas P3, P4 e P5 e as decisões sobre prova leve, `always-full.txt`, item só de teste e L2/L4 em "Decided without asking" perdem o objeto.
+
 ## Escopo
 ### Entra
-- Um comando classifica o diff do item e decide o nível de prova; o agente não decide (P1).
-- Item sem linha de código nem de prompt mudada fecha sem `proof-reviewer`: o comando grava o arquivo de prova com nível `none` e o guard confere o diff (P2).
-- Prova leve para item de até 20 linhas de código ou prompt; item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` fica sempre com a prova completa (P3).
-- Os caminhos que ficam sempre com a prova completa vêm de um arquivo do repo, um padrão de caminho por linha; repo sem o arquivo decide só pelo tamanho (P4).
-- Prova leve: uma perturbação por trecho mudado, na superfície mais externa que o trecho alcança, sem o nível de cobertura (L2) e sem o de entrada adversária (L4) (P5).
+- Um comando decide se o item tem algo a provar; o agente não decide (P1).
+- Item cujo diff só mexe em `.md` que não é prompt fecha sem `proof-reviewer`: o comando grava o arquivo de prova com `proof_level: none` e o guard confere o diff (P2).
+- Todo outro item recebe a prova completa de hoje, inclusive o que só mexe em teste.
 ### Não entra
-- Mudar a prova completa: itens de mais de 20 linhas seguem como hoje. Quem ataca esses é a M3.
+- Prova leve por tamanho de diff: saiu na revisão de 2026-12-23.
 - Prova de interface (`ui-proof-reviewer`).
 - Reclassificar os arquivos de prova já gravados.
 - Pular `pair-reviewer` ou `completion-auditor` em item pequeno: é a M4.
 
 ## Estado e migração
-Arquivos de prova já gravados não mudam e não ganham o campo novo; arquivo sem `proof_level` é lido como prova completa. `schema_version` continua 2. Eventos `proof_verdict` antigos da telemetria não têm o campo `level` e o `cepa metrics` os conta como `unrecorded`. O repo cepa ganha `docs/proof/always-full.txt` com os padrões de `hooks/` e `bin/` de plugin; os repos WeGo ficam sem o arquivo até o dono criar. Os plugins instalados em `~/.claude/cepa-live` precisam ser reinstalados depois de a mudança entrar.
+Arquivos de prova já gravados não mudam e não ganham o campo novo; arquivo sem `proof_level` é lido como prova completa. `schema_version` continua 2. Eventos `proof_verdict` antigos da telemetria não têm o campo `level` e o `cepa metrics` os conta como `unrecorded`. Os plugins instalados em `~/.claude/cepa-live` precisam ser reinstalados depois de a mudança entrar.
 
 ## Critérios de sucesso
 
-Os testes ficam em `tests/test_proof_level.py` (CS-1 a CS-8), `tests/test_proof_level_guard.py` (CS-9 a CS-11), `tests/test_proof_level_prompts.py` (CS-12 e CS-13) e `tests/test_cepa_metrics_proof_levels.py` (CS-14). Os de comando usam um repo git de mentira com `base_commit` gravado no item.
+Os testes ficam em `tests/test_proof_level.py` (CS-1 a CS-6), `tests/test_proof_level_guard.py` (CS-7 e CS-8), `tests/test_proof_level_prompts.py` (CS-9) e `tests/test_cepa_metrics_proof_levels.py` (CS-10). Os de comando usam um repo git de mentira com `base_commit` gravado no item.
 
-### CS-1: `cepa queue proof-level <item>` responde `none` para item cujo diff só mexe em `docs/` e em `.md` que não é prompt
+### CS-1: `cepa queue proof-level <item>` responde `none` para item cujo diff só mexe em `.md` que não é prompt
 **Surface:** cli
-**Red test:** em repo de mentira com um commit que só muda `docs/x.md` e `README.md`, o comando imprime `none` e `0` linhas. Hoje `cepa queue` recusa `proof-level` como subcomando desconhecido.
+**Red test:** em repo de mentira com um commit que só muda `docs/x.md` e `README.md`, o comando imprime `none`. Hoje `cepa queue` recusa `proof-level` como subcomando desconhecido.
 
-### CS-2: Responde `light` até 20 linhas de código ou prompt e `full` a partir de 21
+### CS-2: Qualquer linha fora de `.md` dá `full`, inclusive em `tests/`, `.claude/` e `docs/`
 **Surface:** cli
-**Red test:** diff com 12 linhas somadas e 8 removidas em `common/lib/x.py` dá `light` com `20`; uma linha a mais dá `full` com `21`.
+**Red test:** quatro diffs de uma linha, cada um somado a uma mudança em `docs/x.md`: em `common/lib/x.py`, em `tests/test_x.py`, em `.claude/quick-check` e em `docs/ui-proof.yaml`. Os quatro dão `full`, com o arquivo citado no motivo.
 
-### CS-3: `.md` de `agents/`, `skills/` e `commands/` conta como linha; `tests/`, `src/test/`, `docs/` e `.claude/` não contam
+### CS-3: `.md` de prompt dá `full`: os de `agents/`, `skills/` e `commands/`, e `CLAUDE.md`
 **Surface:** cli
-**Red test:** diff com 5 linhas em `build-solo/agents/pair-dev.md`, 40 em `tests/test_x.py` e 30 em `docs/y.md` dá `light` com `5`.
+**Red test:** diff de uma linha em `build-solo/agents/pair-dev.md` dá `full`; o mesmo vale para `common/skills/x/SKILL.md`, `common/commands/y.md` e `CLAUDE.md`.
 
-### CS-4: Item que só mexe em teste dá `light`, não `none`
+### CS-4: Sem `base_commit` do item, com commit que o git não acha ou com diff vazio, dá `full` e diz por quê
 **Surface:** cli
-**Red test:** diff com 15 linhas só em `tests/test_x.py` (ou só em `src/test/java/XTest.java`) dá `light` com `0` linhas e o motivo `tests-only`.
+**Red test:** item sem `base_commit` gravado dá `full` com o motivo `no-base-commit`; item com `base_commit` igual ao commit final dá `full` com o motivo `empty-diff`. Código de saída zero nos dois.
 
-### CS-5: Arquivo que casa com um padrão de `docs/proof/always-full.txt` dá `full`, qualquer que seja o tamanho
+### CS-5: `--json` devolve nível, motivo e os arquivos do diff
 **Surface:** cli
-**Red test:** com `*/hooks/*` no arquivo, um diff de 1 linha em `common/hooks/x.py` dá `full` com o motivo que cita o padrão; sem o arquivo, o mesmo diff dá `light`. No repo cepa o arquivo existe e lista `*/hooks/*` e `*/bin/*`.
+**Red test:** `cepa queue proof-level <item> --json` no cenário do CS-1 devolve `{"level": "none", "reason": "markdown-only", "files": ["README.md", "docs/x.md"]}`.
 
-### CS-6: Sem `base_commit` do item, ou com commit que o git não acha, dá `full` e diz por quê
+### CS-6: `--write` grava o arquivo de prova só quando o nível é `none`
 **Surface:** cli
-**Red test:** item sem `base_commit` gravado dá `full` com o motivo `no-base-commit` e código de saída zero.
+**Red test:** no cenário do CS-1, `cepa queue proof-level <item> --write` cria `docs/proof/<item>.yaml` com `verdict: proven`, `proof_level: none`, `base_commit`, `head_commit` e a lista de arquivos; no cenário do CS-2 o mesmo comando sai com código diferente de zero e não cria o arquivo.
 
-### CS-7: `--json` devolve nível, linhas, motivo e os arquivos contados
+### CS-7: O guard recusa arquivo de prova `proven` com `proof_level: none` quando o diff tem algo a provar
 **Surface:** cli
-**Red test:** `cepa queue proof-level <item> --json` no cenário do CS-2 devolve `{"level": "light", "changed_lines": 20, "reason": ..., "files": [...]}`.
+**Red test:** `build-hex/hooks/proof-verdict-guard.py` recebe pela entrada padrão a gravação de um arquivo com `verdict: proven` e `proof_level: none` num repo cujo diff `base_commit..head_commit` inclui `common/lib/x.py`; sai com código 2 e a mensagem cita o arquivo. Sem conseguir calcular o diff (commit ausente), também recusa. Hoje o campo é ignorado e a gravação passa.
 
-### CS-8: `--write` grava o arquivo de prova só quando o nível é `none`
+### CS-8: Arquivo de prova sem `proof_level`, ou com `full`, segue julgado como hoje; valor desconhecido é recusado
 **Surface:** cli
-**Red test:** no cenário do CS-1, `cepa queue proof-level <item> --write` cria `docs/proof/<item>.yaml` com `verdict: proven`, `proof_level: none`, `changed_lines: 0`, `base_commit` e `head_commit`; no cenário do CS-2 o mesmo comando sai com código diferente de zero e não cria o arquivo.
+**Red test:** um arquivo com `proof_level: banana` é recusado com código 2 e a mensagem cita os dois valores aceitos, `none` e `full`. Os arquivos de fixture que o guard aceita e recusa hoje continuam com o mesmo resultado.
 
-### CS-9: O guard recusa arquivo de prova `proven` que declara um nível menor que o do diff
-**Surface:** cli
-**Red test:** `build-hex/hooks/proof-verdict-guard.py` recebe pela entrada padrão a gravação de um arquivo com `verdict: proven` e `proof_level: none` (ou `light`) num repo cujo diff `base_commit..head_commit` dá `full`; sai com código 2 e a mensagem diz o nível que o diff exige. Hoje o campo é ignorado e a gravação passa.
-
-### CS-10: O guard aceita `proven` com `proof_level: light` e os níveis L2 e L4 marcados `n/a` quando o diff dá `light`
-**Surface:** cli
-**Red test:** arquivo com `proof_level: light`, perturbação `pass`, `l2_coverage` e `l4_adversarial_input` em `n/a` com o motivo `proof_level: light`, sobre diff de 10 linhas: o guard sai com código 0. O mesmo arquivo sobre diff de 30 linhas sai com código 2.
-
-### CS-11: Arquivo de prova sem `proof_level` segue julgado como hoje
-**Surface:** cli
-**Red test:** os arquivos de `tests/fixtures` que o guard aceita e recusa hoje continuam com o mesmo resultado; o teste passa hoje e precisa continuar passando, e a parte vermelha é um arquivo com `proof_level: banana`, que o guard recusa com código 2 citando os três valores aceitos.
-
-### CS-12: O `proof-reviewer` descreve a prova leve com as mesmas palavras do comando
+### CS-9: Os comandos que chamam a prova rodam `cepa queue proof-level` antes e só dispensam o `proof-reviewer` no nível `none`
 **Surface:** application
-**Red test:** `build-hex/agents/proof-reviewer.md` cita `cepa queue proof-level`, os três valores `none`, `light`, `full`, e a regra "uma perturbação por trecho mudado, na superfície mais externa"; o teste compara os três valores com a constante do comando. Hoje o arquivo não cita nenhum dos três.
+**Red test:** `common/commands/queue-run.md`, `board-flow/commands/prove.md` e `board-flow/commands/prove-drain.md` trazem o passo com `cepa queue proof-level <item> --write` antes da chamada ao `proof-reviewer` e a frase que dispensa o agente só no nível `none`; `build-hex/agents/proof-reviewer.md` cita o comando e os dois valores. Hoje nenhum dos quatro cita o comando.
 
-### CS-13: Os comandos que chamam a prova rodam `cepa queue proof-level` antes e não chamam o `proof-reviewer` quando o nível é `none`
-**Surface:** application
-**Red test:** `common/commands/queue-run.md`, `board-flow/commands/prove.md` e `board-flow/commands/prove-drain.md` trazem o passo com `cepa queue proof-level <item> --write` antes da chamada ao `proof-reviewer` e a frase que dispensa o agente no nível `none`. Hoje nenhum dos três cita o comando.
-
-### CS-14: O evento `proof_verdict` leva o nível e o `cepa metrics` mostra quantas provas houve por nível
+### CS-10: O evento `proof_verdict` leva o nível e o `cepa metrics` mostra quantas provas foram dispensadas
 **Surface:** cli
-**Red test:** a gravação de um arquivo de prova com `proof_level: light` deixa na telemetria um evento `proof_verdict` com `level: light`; `cepa metrics` sobre um ledger de mentira com 2 eventos `light`, 1 `full` e 1 sem o campo mostra `light 2`, `full 1`, `unrecorded 1`, e `--json` traz os mesmos números. Hoje o evento não tem o campo e a seção não existe.
+**Red test:** a gravação de um arquivo de prova com `proof_level: none` deixa na telemetria um evento `proof_verdict` com `level: none`; `cepa metrics` sobre um ledger de mentira com 2 eventos `none`, 1 `full` e 1 sem o campo mostra `none 2`, `full 1`, `unrecorded 1`, e `--json` traz os mesmos números. Hoje o evento não tem o campo e a seção não existe.
 
 ## Perguntas em aberto
 - [x] P1. Quem decide o nível de prova do item é um comando (conta as linhas do diff e classifica), e não o agente? Resposta do dono (2026-12-23): sim.
@@ -120,6 +110,7 @@ Os testes ficam em `tests/test_proof_level.py` (CS-1 a CS-8), `tests/test_proof_
 - [x] P6. Com o teto medido (18% no cepa, 4% nos repos WeGo), a próxima a especificar passa a ser a M3 (mutação mecânica antes do agente), que ataca os itens de mais de 100 linhas? Resposta do dono (2026-12-23): sim.
 
 ## Decided without asking
+- Na revisão de 2026-12-23, por delegação do dono ("pergunte-me menos e decida mais", mantendo a qualidade no patamar mais alto): a prova leve sai, e a dispensa vale só para diff feito inteiro de `.md` que não é prompt. Vete aqui se discordar.
 - O comando é `cepa queue proof-level <item>`, com `--json` e `--write`: `cepa prove` já é outro comando (prova a coluna Review do Jira) e o `cepa queue` já é quem lê o item e o `base_commit` dele. Vete aqui se discordar. · mantida em 2026-12-23
 - O arquivo dos caminhos sempre com prova completa fica em `docs/proof/always-full.txt`, e não em `.claude/`: nos repos WeGo o `.gitignore` ignora `.claude/*`, e `docs/proof/` já é versionado. Vete aqui se discordar. · mantida em 2026-12-23
 - Item que só mexe em teste recebe a prova leve, não a dispensa: um teste enfraquecido sem mudança de código é justamente o que a prova existe para pegar. Vete aqui se discordar. · mantida em 2026-12-23
@@ -130,4 +121,4 @@ Os testes ficam em `tests/test_proof_level.py` (CS-1 a CS-8), `tests/test_proof_
 - O guard recalcula o nível a partir do diff e recusa o arquivo `proven` que declara nível menor; nível maior que o do diff é aceito. Vete aqui se discordar. · mantida em 2026-12-23
 
 ## Riscos e o que ficou de fora desta especificação
-- O ganho é pequeno pelo teto medido (18% do tempo de prova). A prova é cerca de 46% da sessão do item (296 ÷ 648 no run `cepa/2026-12-21-1820`), então o teto na sessão do item é 18% × 46% = 8%.
+- O ganho é pequeno. Depois da revisão, o teto é o dos itens sem linha de código: 7% do tempo de prova no cepa (129 ÷ 1867) e 4% nos repos WeGo (154 ÷ 4175), e a regra mais estreita (só `.md`) alcança uma parte deles.

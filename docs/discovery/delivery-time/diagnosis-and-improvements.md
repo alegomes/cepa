@@ -109,5 +109,23 @@ the largest gain and depends on the owner resuming the paused Epic.
 | M1 | `docs/spec/unproven-reasons-reach-the-builder.md` | ready-to-build (2026-12-23) |
 | M5 | `docs/spec/full-build-per-batch.md` | ready-to-build (2026-12-23) |
 | M2 | `docs/spec/proof-proportional-to-risk.md` | ready-to-build (2026-12-23) |
-| M3 | `docs/spec/mechanical-mutation-before-the-agent.md` | draft, in interview |
-| M4, M6 to M15 | | pending, order not set |
+| M3 | `docs/spec/mechanical-mutation-before-the-agent.md` | ready-to-build (2026-12-23) |
+| M4 | | not recommended (2026-12-23), see the quality review below |
+| M6 to M15 | | pending, order not set |
+
+### Quality review (2026-12-23)
+
+The owner said he had been answering "yes" without following the reasoning, and asked that every
+decision be checked against the quality already reached, with fewer questions and more decisions
+taken by the agent. Three things changed:
+
+- **M5, plugin reinstall.** The batch spec had the plugins reinstalled right after the 70-second
+  item check. Now the reinstall waits for the green full build of the batch, as it does today for
+  a single item. No hook reaches `~/.claude/cepa-live` before a green full suite.
+- **M5, items before the culprit.** After a red batch, what is left on the run branch gets one
+  full build before it counts as delivered.
+- **M2, light proof.** Removed. It traded one break per changed line for one per hunk, for at most
+  11% of the proof time in cepa (204 ÷ 1867) and 1% in the WeGo repos (28 ÷ 4175). Only the waiver
+  for a diff made entirely of non-prompt `.md` files stays.
+- **M4, lean topology.** Not recommended. It removes two independent checks (`pair-reviewer` and
+  `completion-auditor`) for a ceiling of 101 ÷ 648 = 16% of the item session.
