@@ -2803,7 +2803,11 @@ def item_tests(tree, verify, since):
             if "src" not in parts[:-2]:
                 continue
             at = parts.index("src")
-            name = f"{':'.join(('', *parts[:at], parts[at + 1]))} {path.stem}"
+            # `repeat_command` splits "task class" at the first space: a
+            # folder with one has no task to name, the full build covers it.
+            if any(c.isspace() for part in parts[:at + 2] for c in part):
+                continue
+            name =f"{':'.join(('', *parts[:at], parts[at + 1]))} {path.stem}"
         files.append(line)
         if name not in failed:
             failed.append(name)

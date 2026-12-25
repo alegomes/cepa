@@ -136,7 +136,8 @@ runs now or waits for the batch, the supervisor runs the command of `.claude/qui
 then only the tests named after the changed files: with `tests/run-all.sh`, each
 `tests/test_*.py` whose name contains a changed file's name (no extension, `-` read as `_`;
 `# real-claude check` files are left out); with Gradle or Maven, the classes `<Name>Test` and
-`<Name>IT` of a changed class. Without the quick-check file only the matching tests run; with
+`<Name>IT` of a changed class (with Gradle, a class under a module or source set folder with a
+space in its name is left to the full build). Without the quick-check file only the matching tests run; with
 neither, there is no item check. It records `item_check` (`comando`, `arquivos`,
 `comando_testes`, `verde`, `segundos`, `motivo`, `reservado_build`, `commit`), runs in the run worktree with the
 output in the `.log`, and is cut after 15 minutes for the whole check

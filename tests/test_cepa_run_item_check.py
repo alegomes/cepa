@@ -376,6 +376,37 @@ def test_cs4_only_source_files_under_src_and_each_class_once():
               command == "./gradlew :app:test --tests FooTest", str(command))
 
 
+def test_cs4_a_gradle_path_with_a_space_is_not_narrowed():
+    """`repeat_command` splits "task class" at the first space: a module or
+    source set folder with a space would give a task that does not exist, and
+    the check would be red with no failing test. Such a class is left to the
+    full build."""
+    mod = load_run()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        spaced = ["app x/src/test/java/FooTest.java",
+                  "lib/src/my test/java/FooTest.java"]
+        for name in spaced + ["app/src/test/java/FooTest.java"]:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text("x")
+        _commits(root, "tests")
+        since = git(root, "rev-parse", "HEAD")
+        (root / "app/src/main/java").mkdir(parents=True)
+        (root / "app/src/main/java/Foo.java").write_text("x")
+        _commits(root, "change")
+        files, command = mod.item_tests(root, "./gradlew build", since)
+        check("a classe em pasta com espaço fica de fora, a outra entra",
+              files == ["app/src/test/java/FooTest.java"]
+              and command == "./gradlew :app:test --tests FooTest",
+              f"{files} {command}")
+        for name in ("app/src/test/java/FooTest.java",):
+            (root / name).unlink()
+        _commits(root, "only spaced left")
+        got = mod.item_tests(root, "./gradlew build", since)
+        check("só pasta com espaço: nenhum teste escolhido, nenhum comando",
+              got == ([], None), str(got))
+
+
 def test_cs4_default_ceiling_and_a_quick_check_that_is_not_utf8():
     mod = load_run()
     kept = {k: os.environ.pop(k) for k in list(os.environ)
