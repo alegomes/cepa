@@ -1,0 +1,25 @@
+motivo: achado-decidido
+escopo: CS-6/fallback-noncanonical-list-forms
+razao: So quando a biblioteca de YAML embarcada no plugin nao carrega, o leitor linha
+  a linha do hook de prova recusa quatro grafias validas e incomuns da lista de motivos
+  (espaco antes dos dois-pontos, chave entre aspas, lista em colchetes na linha de
+  baixo, ancora antes da lista). Ele recusa a mais e nunca deixa passar um arquivo
+  sem motivo; a mensagem do hook ensina a forma aceita e nenhum modelo de arquivo
+  usa essas grafias.
+revisit_trigger: um arquivo de prova valido ser recusado por esse leitor em uso real,
+  ou o plugin deixar de embarcar a biblioteca de YAML
+proposto_por: agente em run autônomo, em nome de alegomes
+proposto_em: '2026-12-24'
+pergunta: 'Aceito a dispensa de CS-6/fallback-noncanonical-list-forms (achado-decidido)
+  por: So quando a biblioteca de YAML embarcada no plugin nao carrega, o leitor linha
+  a linha do hook de prova recusa quatro grafias validas e incomuns da lista de motivos
+  (espaco antes dos dois-pontos, chave entre aspas, lista em colchetes na linha de
+  baixo, ancora antes da lista). Ele recusa a mais e nunca deixa passar um arquivo
+  sem motivo; a mensagem do hook ensina a forma aceita e nenhum modelo de arquivo
+  usa essas grafias.?'
+fila: unproven-reasons-reach-the-builder
+item: CS-6
+autor: alegomes
+criado_em: '2026-12-25'
+resposta_do_dono: 'sim: aceito a dispensa do CS-6, o leitor reserva pode recusar as
+  quatro grafias raras da lista de motivos'
