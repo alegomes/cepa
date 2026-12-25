@@ -1,26 +1,109 @@
 id: CS-5
 verdict: OK-WITH-NOTES
-reviewed_commit: "d96e5d04..working tree (uncommitted: build-hex/agents/code-reviewer.md, build-team/agents/engineering-lead.md, tests/test_break_before_handoff.py)"
+reviewed_commit: "96645da9..1b5bab06"
 notes: |
-  Faz o que o CS-5 pede: code-reviewer manda REJECT e engineering-lead (build-team)
-  devolve ao construtor quando falta a seção Breaks. Escopo restrito ao CS-5, nada do
-  CS-6 em diante. tests/run-all.sh --quick test_break_before_handoff terminou tudo verde
-  (27 de 27 arquivos). As quebras do builder não foram refeitas. Nenhum ajuste bloqueante.
+  Fila full-build-per-batch, item CS-5 (docs/spec/full-build-per-batch.md). O
+  arquivo anterior com o mesmo id (fila antiga) segue no histórico do git.
 
-  A linha Skills segue o que o CS-4 fez no pair-reviewer. Ela não pré-carrega a skill
-  (só o frontmatter `skills:` faz isso, presente apenas no pair-dev). O bullet novo
-  manda não refazer as quebras, e o code-reviewer não tem Edit nem Bash. Nenhum teste
-  enumera quem carrega a skill além dos construtores, e a exceção "Don't run tests" do
-  build-team fica intacta.
+  Nada precisa mudar antes de o item fechar. São três passes: o primeiro cobriu
+  96645da9..9a7932ae, o segundo 9a7932ae..386e3398, o terceiro 1b5bab06. O
+  relatório do builder traz a seção `Breaks` nos três. As quebras não foram
+  refeitas.
 
-  Ressalvas, para depois do CS-5:
-  1. build-hex/agents/domain-dev.md:36-47 (e o mesmo trecho em api-dev.md e
-     adapter-dev.md): o formato do RESULT.md não lista Breaks e a resposta é "caminho +
-     2 linhas". O dever já vem do CS-1 (linha Skills dos três), mas um builder que siga só
-     o formato toma REJECT e gasta uma rodada. Se a seção for só na resposta, o
-     code-reviewer só a vê se o engineering-lead a repassar na delegação. Acrescentar
-     Breaks ao formato do RESULT.md resolve os dois casos.
-  2. build-team/agents/engineering-lead.md:81: não há limite de devoluções se o builder
-     voltar de novo sem a seção.
-  3. agents-overview.md:563: a coluna de público da skill diz "builders"; desde o CS-4
-     quem revisa também a cita.
+  CÓDIGO (primeiro passe)
+  Faz o que o CS-5 pede. O teste nomeado na especificação cobre os quatro
+  pontos (volta vermelha com branch lateral e nota, build completo não sobe por
+  causa do a2, a3 começa do commit do a1, `blocked` na segunda volta). Não
+  achei bug que peça mudança. Nada de CS-6 em diante (reinstalação de plugins,
+  busca do culpado) entrou. O teste do CS-4 reescrito perdeu só as duas
+  asserções que o CS-5 contradiz (itens seguem done; "the full build decides").
+
+  CÓDIGO (segundo passe: 83b5d085 e 386e3398)
+  - 83b5d085 é só teste.
+  - 386e3398 responde ao achado gradle-test-class-with-no-tests da prova. A
+    desculpa só vale para o comando dos testes casados, em build Gradle, com
+    saída "exited N", quando todo bloco "* What went wrong:" tem como causa
+    apenas "No tests found for given includes". Sem bloco, bloco sem causa,
+    causa extra ou outra falha em outro bloco: continua vermelha. O resultado é
+    `verde` nulo, e o build completo decide.
+  - `--continue` só entra com mais de uma tarefa Gradle; com uma tarefa o
+    comando não muda, e o `--continue` do dono não se repete.
+  - Escopo restrito ao achado. Nada de CS-6 em diante.
+
+  CÓDIGO (terceiro passe: 1b5bab06)
+  - Faz o que diz: nenhuma tarefa para classe em src/main ou src/testFixtures;
+    "tarefa não achada" (bloco de uma linha) e "--tests desconhecido" (as duas
+    linhas exatas) viram `verde` nulo, com o texto do Gradle no motivo.
+  - Lado perigoso: não achei falha de teste ou de compilação que passe a ser
+    desculpada. Qualquer outro bloco "* What went wrong:" mantém a vermelha.
+    Testei com texto montado: "Could not determine the dependencies" e "Task
+    with path ... not found" continuam vermelhas.
+  - O caminho Maven não mudou. Nos testes existentes só entraram linhas. Nada
+    de CS-6 em diante.
+
+  OBSERVAÇÕES DO TERCEIRO PASSE, SEM BLOQUEIO (nenhuma é correção obrigatória;
+  linhas de 1b5bab06)
+  - common/bin/cepa-run:2866: quando o Gradle recusa a linha de comando, nenhum
+    teste casado roda, nem os das outras tarefas do mesmo comando. Uma falha
+    neles só aparece no build completo. Vale também para item que apaga ou
+    renomeia a tarefa de teste no build.gradle: se o build completo passar sem
+    ela, os testes dela ficam sem rodar. O builder declarou.
+  - common/bin/cepa-run:2810: projeto que guarda testes em src/main (módulo de
+    apoio a teste) deixa de tê-los na checagem do item; o build completo decide.
+  - common/bin/cepa-run:2857: o bloco termina na primeira linha em branco
+    (mesma observação do segundo passe), agora também para os dois formatos
+    novos.
+  - Textos do Gradle escritos de memória, não conferidos contra Gradle real. Se
+    diferirem, a checagem continua vermelha.
+
+  OBSERVAÇÕES DO SEGUNDO PASSE, SEM BLOQUEIO (nenhuma é correção obrigatória;
+  linhas de 386e3398)
+  - common/bin/cepa-run:2821 e docs/cepa-until.md:152: com `--continue`, uma
+    tarefa que depende da que falhou só por filtro vazio é pulada, e a checagem
+    fica `verde` nulo sem ter rodado os testes dela. Só o build completo os
+    cobre. O relatório do builder diz isso, o doc não.
+  - common/bin/cepa-run:2836: o bloco termina na primeira linha em branco. Uma
+    segunda causa depois de linha em branco, dentro do mesmo bloco, seria
+    ignorada. E se só um dos cabeçalhos viesse colorido (ANSI), ele não seria
+    contado. Testei a função com texto montado e os dois casos dão "desculpa";
+    não conheço saída real do Gradle com esse formato. Com todos os cabeçalhos
+    coloridos, ou com CRLF, o resultado é vermelho (lado seguro).
+  - common/bin/cepa-run:2833: a mensagem do Gradle não foi conferida contra um
+    Gradle real (não instalado). Se o texto diferir, a checagem continua
+    vermelha como antes.
+
+  OBSERVAÇÕES DO PRIMEIRO PASSE, SEM BLOQUEIO (linhas de 9a7932ae)
+  - common/bin/cepa-run:3004 (teto de voltas): soma voltas por checagem e por
+    build, sem comparar motivo. A spec diz "pelo mesmo motivo" no CS-5, mas a
+    P6 manda contar no teto MAX_RED_RETURNS, que já era assim. Aceito.
+  - common/bin/cepa-run:10986: a checagem vermelha não se repete. Um
+    quick-check ou teste casado instável devolve trabalho bom, e duas vezes
+    bloqueia o item. A P6 diz "na hora".
+  - common/bin/cepa-run:11746: a checagem não roda no ponto de partida. Teste
+    casado ou quick-check já vermelho ali devolve item sem culpa, com o texto
+    "the check of the files it changed failed", até o disjuntor parar o run.
+    Atenuante: .claude/quick-check diz que o `cepa queue finish --status done`
+    roda o mesmo comando, então o agente tende a não conseguir fechar `done`
+    nesse estado. Está documentado em docs/cepa-until.md.
+  - --no-verify (common/bin/cepa-run:11746): o item volta mesmo assim. O help
+    promete só pular o build completo, e docs/cepa-until.md diz o novo
+    comportamento. Coerente.
+  - common/bin/cepa-run:11029: com --verify, a nota diz que "the supervisor's
+    item check judges the result"; a tentativa seguinte passa pela checagem e
+    também pelo build completo.
+  - common/bin/cepa-run:11751: este caminho tira o item reaberto de `delivered`
+    e do lote, mas não reajusta o `first` dos outros itens como o
+    batch_culprit_off faz. Pela leitura, o pior caso é uma parada do run por
+    "not an ancestor" numa volta posterior, sem apagar trabalho.
+  - common/bin/cepa-run:11966 (anterior ao CS-5, lido e não reproduzido): o
+    build completo vermelho não tira o item reaberto de `delivered` antes do
+    undo, então o próprio item conta como "no meio" e o run para.
+
+  RODADO
+  Primeiro passe: tests/run-all.sh --quick com test_cepa_run_item_check,
+  test_cepa_run_item_check_red, test_cepa_run_batch_verify e
+  test_cepa_until_auto_land, tudo verde (duas rodadas).
+  Segundo passe: tests/run-all.sh --quick com test_cepa_run_item_check e
+  test_cepa_run_item_check_red em 386e3398, 28 de 28 arquivos, tudo verde.
+  Terceiro passe: o mesmo comando em 1b5bab06, 28 de 28 arquivos, tudo verde.
+  Suíte completa não rodada (é do supervisor).
