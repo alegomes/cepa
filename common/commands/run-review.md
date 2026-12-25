@@ -100,9 +100,9 @@ end:
    stuck by the SAME cause is the main finding of the run: say how many, what
    they cost (time and US$, with the arithmetic) and what unblocks all of them
    at once.
-3. **Build.** Did the supervisor's full build stay green after each `done`
-   item? Does any report say the build ran before the last change, in parts,
-   or did not run?
+3. **Build.** Did the supervisor's full build stay green for every `done`
+   item (one build may check a batch of them)? Does any report say the build
+   ran before the last change, in parts, or did not run?
 4. **Gates.** From the agent count of each delivered round: did
    completion-auditor and proof-reviewer run? And validation-lead and
    security-reviewer, when the topology has them?

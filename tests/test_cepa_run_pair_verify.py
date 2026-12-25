@@ -115,7 +115,9 @@ def test_red_pair_with_green_middle_takes_off_only_the_second():
 
 def test_red_middle_takes_off_the_first_and_the_second_goes_back_clean():
     with tempfile.TemporaryDirectory() as tmp:
-        root, p, seen, led = run(tmp, ["a1", "a2", "a3"], breaks="a2")
+        # 5 items: a2 is deferred and a5, the last one, closes the batch.
+        root, p, seen, led = run(tmp, ["a1", "a2", "a3", "a4", "a5"],
+                                 breaks="a2")
         mid = ev(led, "verify", id="a2", no_meio=True)
         check("o meio fica vermelho", len(mid) >= 1 and mid[0]["verde"] is False,
               str(mid))
@@ -274,7 +276,8 @@ def test_all_queues_red_middle_blames_the_item_in_its_own_queue():
     import test_cepa_until_all as al
     with tempfile.TemporaryDirectory() as tmp:
         root, paths = al._repo(tmp, {"a": [item("a1"), item("a2")],
-                                     "b": [item("b1")]})
+                                     "b": [item("b1"), item("b2"),
+                                           item("b3")]})
         calls = Path(tmp) / "suite-calls"
         (root / "tests").mkdir(exist_ok=True)
         f = root / "tests" / "run-all.sh"
@@ -311,20 +314,21 @@ def test_all_queues_red_middle_blames_the_item_in_its_own_queue():
 
 
 def test_innocent_second_item_loses_its_open_route_when_it_goes_back_to_pending():
-    """a3 closed `done` with a route only the owner closes, and went back to
+    """a5 closed `done` with a route only the owner closes, and went back to
     `pending` because a2 broke the suite: the route referred to a delivery that
     no longer exists, so it closes with it (otherwise `batch` defers a3 forever)."""
     with tempfile.TemporaryDirectory() as tmp:
         marker = Path(tmp) / "rota-aberta"
         body = WORKS_HOOK.replace(
             "marca(ident, status='done', evidence='ok')",
-            "if ident == 'a3' and not os.path.exists(" + repr(str(marker)) + "):\n"
+            "if ident == 'a5' and not os.path.exists(" + repr(str(marker)) + "):\n"
             "    open(" + repr(str(marker)) + ", 'w').write('x')\n"
             "    marca(ident, status='done', evidence='ok', human_pending='validar a mao',\n"
             "          route_kind='external-block', owner_question='Validou? Recomendo sim.')\n"
             "else:\n"
             "    marca(ident, status='done', evidence='ok')")
-        root = build_repo(tmp, [item(i) for i in ("a1", "a2", "a3")])
+        root = build_repo(tmp, [item(i)
+                                for i in ("a1", "a2", "a3", "a4", "a5")])
         calls = Path(tmp) / "suite-calls"
         (root / "tests").mkdir(exist_ok=True)
         suite = root / "tests" / "run-all.sh"
@@ -335,15 +339,15 @@ def test_innocent_second_item_loses_its_open_route_when_it_goes_back_to_pending(
         p, _ = run_until(root, binv, plan_of(root), ["--for", "2h", "--verify", SUITE],
                          extra_env={"FAKE_QUEBRA": "a2"})
         led = ledger_of(root)
-        check("a3 voltou sem culpa", not ev(led, "volta_vermelha", id="a3"), str(led))
-        a3 = status(root, "a3")
-        check("a3 foi refeito e termina done (a rota velha não o deixou adiado)",
-              a3["status"] == "done" and marker.exists(), str(a3) + p.stdout[-800:])
-        check("o resumo não diz que a3 espera o dono",
+        check("a5 voltou sem culpa", not ev(led, "volta_vermelha", id="a5"), str(led))
+        a5 = status(root, "a5")
+        check("a5 foi refeito e termina done (a rota velha não o deixou adiado)",
+              a5["status"] == "done" and marker.exists(), str(a5) + p.stdout[-800:])
+        check("o resumo não diz que a5 espera o dono",
               "human route open" not in p.stdout and "waiting on you" not in p.stdout,
               p.stdout[-1200:])
-        check("...sem rota aberta", a3.get("human_pending") is None
-              and "route_kind" not in a3, str(a3))
+        check("...sem rota aberta", a5.get("human_pending") is None
+              and "route_kind" not in a5, str(a5))
 
 
 def main():

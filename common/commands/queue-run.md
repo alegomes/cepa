@@ -667,7 +667,7 @@ A single report, in the `plain-report` format, written in Brazilian Portuguese
   deferred item is deferred along with it, in cascade, and every open route is
   collected in the final report. One exception closes a route without the owner:
   when the supervisor's red full build takes a `done` item back to `pending` or
-  `blocked` (or sends the innocent item of a pair back), the delivery the route
+  `blocked` (or sends an innocent item of its batch back), the delivery the route
   referred to is undone, so `finish --supervisor` closes the route and keeps its
   text in the item's evidence. Otherwise the item and its dependents would stay
   deferred behind a route about work that no longer exists.

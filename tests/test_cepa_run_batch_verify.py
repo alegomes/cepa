@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""cepa-run — the full build runs once per batch of `done` items
+(spec docs/spec/full-build-per-batch.md).
+
+No third-party deps beyond PyYAML — run with
+`tests/run-all.sh --quick test_cepa_run_batch_verify`.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_cepa_until import (  # noqa: E402
+    FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until)
+from test_cepa_until_run_branch import _commits, plan_of, status  # noqa: E402
+from test_cepa_run_pair_verify import (  # noqa: E402
+    SUITE, WORKS_ODD, ev, run, run_odd)
+import test_cepa_run_java_builds as java  # noqa: E402
+
+FIVE = ["a1", "a2", "a3", "a4", "a5"]
+
+
+def mids(led):
+    return [(e["id"], e["verde"]) for e in ev(led, "verify", no_meio=True)]
+
+
+def left_builds(led):
+    """The full builds of a batch's last commit, run in a throwaway tree."""
+    return [(e["id"], e["verde"]) for e in ev(led, "verify", adiado=True)
+            if not e.get("repeticao")]
+
+
+def test_red_inside_the_batch_takes_off_the_culprit_and_what_came_after():
+    with tempfile.TemporaryDirectory() as tmp:
+        # 7 items: a4's second try lands in a batch that closes with a5 redone.
+        root, p, seen, led = run(tmp, FIVE + ["a6", "a7"], breaks="a4")
+        check("a busca para no primeiro commit vermelho, na ordem",
+              mids(led)[:3] == [("a2", True), ("a3", True), ("a4", False)],
+              str(mids(led)))
+        check("o que sobrou (a2, a3) ganha um build completo no commit de a3",
+              left_builds(led)[:1] == [("a3", True)], str(left_builds(led)))
+        check("só a4 tem volta vermelha",
+              ev(led, "volta_vermelha", id="a4")
+              and not [i for i in ("a2", "a3", "a5")
+                       if ev(led, "volta_vermelha", id=i)], str(led))
+        check("o registro diz que a5 saiu junto com a4",
+              ev(led, "verify", id="a5", verde=False, fora_com="a4"), str(led))
+        check("a2, a3 e a5 terminam done (a5 refeito)",
+              all(status(root, i)["status"] == "done"
+                  for i in ("a2", "a3", "a5")), p.stdout[-1200:])
+        check("a4 não fica done", status(root, "a4")["status"] != "done",
+              str(status(root, "a4")))
+
+
+def test_red_on_the_closing_item_gives_the_rest_of_the_batch_a_full_build():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run(tmp, FIVE, breaks="a5")
+        check("os três commits anteriores são verdes",
+              mids(led)[:3] == [("a2", True), ("a3", True), ("a4", True)],
+              str(mids(led)))
+        check("depois de tirar a5, build completo no commit de a4",
+              left_builds(led)[:1] == [("a4", True)], str(left_builds(led)))
+        check("a2, a3 e a4 done; a5 não",
+              all(status(root, i)["status"] == "done"
+                  for i in ("a2", "a3", "a4"))
+              and status(root, "a5")["status"] != "done", p.stdout[-1200:])
+
+
+def test_batch_still_open_at_the_end_blames_the_item_in_the_middle():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run(tmp, ["a1", "a2", "a3", "a4"], breaks="a3")
+        check("a3 tem volta vermelha e a4 não",
+              ev(led, "volta_vermelha", id="a3")
+              and not ev(led, "volta_vermelha", id="a4"), str(led))
+        check("a4 volta a pending sem culpa",
+              status(root, "a4")["status"] == "pending",
+              str(status(root, "a4")))
+        check("a2 é conferido sozinho depois e fica",
+              left_builds(led) == [("a4", False), ("a2", True)]
+              and status(root, "a2")["status"] == "done", str(led))
+        branch = ev(led, "run_start")[0]["branch"]
+        log = subprocess.run(["git", "log", "--format=%s", branch], cwd=root,
+                             capture_output=True, text=True).stdout.split()
+        check("a3 e a4 saem da branch do run, a2 fica",
+              "a2" in log and "a3" not in log and "a4" not in log, str(log))
+
+
+# Each tree fails `test_q.py` with `quebra.txt` and `test_z.py` with `z.txt`;
+# with arguments, only the tests asked for run.
+TWO_TESTS_SUITE = (
+    "#!/usr/bin/env python3\n"
+    "import sys\n"
+    "from pathlib import Path\n"
+    "red = [t for t, f in (('tests/test_q.py', 'quebra.txt'),\n"
+    "                      ('tests/test_z.py', 'z.txt'))\n"
+    "       if Path(f).exists() and (not sys.argv[1:] or t in sys.argv[1:])]\n"
+    "if red:\n"
+    "    print('com falha: %d' % len(red))\n"
+    "    for t in red:\n"
+    "        print('  - ' + t)\n"
+    "    sys.exit(1)\n")
+
+# a2 breaks test_z; a4 fixes it and breaks test_q.
+WORKS_Z = WORKS_ODD.replace(
+    "subprocess.run(['git', 'add', '-A'], check=True)\n",
+    "if ident == 'a2':\n"
+    "    open('z.txt', 'w').write('x')\n"
+    "if ident == 'a4' and os.path.exists('z.txt'):\n"
+    "    os.remove('z.txt')\n"
+    "subprocess.run(['git', 'add', '-A'], check=True)\n", 1)
+
+
+def test_what_is_left_red_is_searched_again():
+    """a2 breaks a test that a4 fixes: the batch's last commit only shows a4's
+    red, and the full build over what is left is what finds a2's."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item(i) for i in FIVE])
+        (root / "tests").mkdir(exist_ok=True)
+        suite = root / "tests" / "run-all.sh"
+        suite.write_text(TWO_TESTS_SUITE)
+        suite.chmod(0o755)
+        _commits(root, "suite")
+        binv = fake_claude(tmp, WORKS_Z)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--verify", SUITE],
+                         extra_env={"FAKE_QUEBRA": "a4"})
+        led = ledger_of(root)
+        check("o que sobrou de a4 vem vermelho no commit de a3",
+              left_builds(led)[:1] == [("a3", False)], str(left_builds(led)))
+        check("a2 também leva volta vermelha",
+              ev(led, "volta_vermelha", id="a2"), str(led))
+        check("a3 volta sem culpa", not ev(led, "volta_vermelha", id="a3"),
+              str(led))
+
+
+def test_item_that_does_not_close_done_neither_closes_nor_fills_the_batch():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_odd(
+            tmp, ["a1", "a2", "a3", "a4", "a5", "a6"], FAKE_BLOQUEIA="a3")
+        check("o lote é a2, a4, a5 e a6",
+              [(e["id"], e["lote"]) for e in ev(led, "verify_adiado")] ==
+              [("a2", 1), ("a4", 2), ("a5", 3)],
+              str(ev(led, "verify_adiado")))
+        check("2 builds completos", len(seen) == 2, str(seen))
+
+
+WORKS_EMPTY = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "if ident == os.environ.get('FAKE_VAZIO'):\n"
+    "    marca(ident, status='done', evidence='nada a commitar')\n"
+    "    sys.exit(0)\n", 1)
+
+
+def test_done_without_commit_inside_the_batch_does_not_stop_the_undo():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item(i) for i in
+                                ("a1", "a2", "a3", "a4", "a5", "a6")])
+        calls = Path(tmp) / "suite-calls"
+        (root / "tests").mkdir(exist_ok=True)
+        suite = root / "tests" / "run-all.sh"
+        from test_cepa_run_pair_verify import FAKE_SUITE
+        suite.write_text(FAKE_SUITE.format(calls=str(calls)))
+        suite.chmod(0o755)
+        _commits(root, "suite")
+        binv = fake_claude(tmp, WORKS_EMPTY)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--verify", SUITE],
+                         extra_env={"FAKE_QUEBRA": "a2", "FAKE_VAZIO": "a3"})
+        led = ledger_of(root)
+        ends = ev(led, "run_end")
+        check("o run não para por commit que não saiu",
+              ends and ends[0]["motivo"] != "verify-vermelho", str(ends))
+        check("a2 sai da branch com volta vermelha",
+              ev(led, "volta_vermelha", id="a2"), str(led))
+        check("a4 termina done", status(root, "a4")["status"] == "done",
+              str(status(root, "a4")))
+
+
+def test_branch_switch_leaves_every_item_of_the_open_batch_unchecked():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_odd(tmp, ["a1", "a2", "a3", "a4"],
+                                     FAKE_TROCA="a4")
+        check("a2 e a3 gravados como sem conferir",
+              [e["id"] for e in ev(led, "verify_adiado_sem_conferir")] ==
+              ["a2", "a3"], str(led))
+        check("o resumo cita os dois",
+              p.stdout.count("deferred full build did not run") >= 2,
+              p.stdout[-1500:])
+
+
+def test_commit_verified_whole_during_the_search_is_not_built_again():
+    """Maven stops at the first red module, so a green commit of the search gets
+    the whole build there; what is left is then already verified."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = java.run(tmp, ["a1", "a2", "a3"], "mvnw",
+                                      "./mvnw -B clean verify", java.MAVEN_RED,
+                                      breaks="a3")
+        whole = [c["argv"] for c in seen if c["files"] == ["a1.txt", "a2.txt"]
+                 and c["argv"] == ["-B", "clean", "verify"]]
+        check("um só build inteiro no commit de a2", len(whole) == 1, str(seen))
+
+
+def test_cs1_five_green_items_run_two_full_builds():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run(tmp, FIVE)
+        check("5 itens done", all(status(root, i)["status"] == "done"
+                                  for i in FIVE), p.stdout[-800:])
+        check("o build completo rodou 2 vezes para 5 itens", len(seen) == 2,
+              f"{len(seen)}: {seen}")
+        check("a 2ª rodada tem os commits dos 4 itens do lote",
+              len(seen) == 2 and {f"{i}.txt" for i in FIVE} <= set(seen[1]["files"]),
+              str(seen))
+        check("a2, a3 e a4 adiados nas posições 1, 2 e 3 do lote",
+              [(e["id"], e.get("lote")) for e in ev(led, "verify_adiado")] ==
+              [("a2", 1), ("a3", 2), ("a4", 3)], str(ev(led, "verify_adiado")))
+        check("o registro dá a2, a3 e a4 verdes junto com a5",
+              all(ev(led, "verify", id=i, verde=True, par="a5")
+                  for i in ("a2", "a3", "a4")), str(ev(led, "verify")))
+
+
+# The item named in FAKE_TRAVA creates a ref under the name of a2's side branch,
+# so git cannot create that branch and the undo of a2 fails.
+WORKS_NO_UNDO = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "if ident == os.environ.get('FAKE_TRAVA'):\n"
+    "    import subprocess as _sp\n"
+    "    cur = _sp.run(['git', 'branch', '--show-current'], capture_output=True,\n"
+    "                  text=True, check=True).stdout.strip()\n"
+    "    _sp.run(['git', 'branch', cur + '-vermelho-a2/x'], check=True)\n", 1)
+
+
+def run_no_undo(tmp, ids, lock):
+    from test_cepa_run_pair_verify import FAKE_SUITE
+    root = build_repo(tmp, [item(i) for i in ids])
+    (root / "tests").mkdir(exist_ok=True)
+    suite = root / "tests" / "run-all.sh"
+    suite.write_text(FAKE_SUITE.format(calls=str(Path(tmp) / "suite-calls")))
+    suite.chmod(0o755)
+    _commits(root, "suite")
+    binv = fake_claude(tmp, WORKS_NO_UNDO)
+    p, _ = run_until(root, binv, plan_of(root),
+                     ["--for", "2h", "--verify", SUITE],
+                     extra_env={"FAKE_QUEBRA": "a2", "FAKE_TRAVA": lock})
+    return root, p, ledger_of(root)
+
+
+def test_undo_failure_inside_the_batch_stops_the_run():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_no_undo(tmp, FIVE + ["a6"], "a5")
+        ends = ev(led, "run_end")
+        check("o run para por vermelho que não deu para desfazer",
+              ends and ends[0]["motivo"] == "verify-vermelho", str(ends))
+        check("os itens depois de a2 não voltam para pending",
+              all(status(root, i)["status"] == "done"
+                  for i in ("a3", "a4", "a5")), p.stdout[-1500:])
+        check("o resumo dá a5 como travado por isso",
+              "- a5: red build after a2 and I could not undo" in p.stdout,
+              p.stdout[-2500:])
+        check("a6 não começa", not ev(led, "item_start", id="a6"), str(led))
+
+
+def test_undo_failure_at_the_end_of_the_queue_is_recorded():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_no_undo(tmp, ["a1", "a2", "a3"], "a3")
+        check("o registro grava verify_adiado_sem_desfazer",
+              ev(led, "verify_adiado_sem_desfazer"), str(led))
+
+
+def branch_log(root, led):
+    branch = ev(led, "run_start")[0]["branch"]
+    return subprocess.run(["git", "log", "--format=%s", branch], cwd=root,
+                          capture_output=True, text=True).stdout.split()
+
+
+# The 1st attempt of a3 commits and leaves the item open; the 2nd closes it
+# `done` with no commit of its own.
+WORKS_TWO_TRIES = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "if ident == 'a3':\n"
+    "    if os.path.exists('a3.txt'):\n"
+    "        marca(ident, status='done', evidence='ok')\n"
+    "    else:\n"
+    "        import subprocess as _sp\n"
+    "        open('a3.txt', 'w').write('feito')\n"
+    "        _sp.run(['git', 'add', '-A'], check=True)\n"
+    "        _sp.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',\n"
+    "                 'commit', '-qm', 'a3'], check=True)\n"
+    "    sys.exit(0)\n", 1)
+
+
+def run_with(tmp, ids, body, suite=None, **env):
+    from test_cepa_run_pair_verify import FAKE_SUITE
+    root = build_repo(tmp, [item(i) for i in ids])
+    (root / "tests").mkdir(exist_ok=True)
+    f = root / "tests" / "run-all.sh"
+    f.write_text(suite or FAKE_SUITE.format(calls=str(Path(tmp) / "suite-calls")))
+    f.chmod(0o755)
+    _commits(root, "suite")
+    binv = fake_claude(tmp, body)
+    p, _ = run_until(root, binv, plan_of(root),
+                     ["--for", "2h", "--verify", SUITE], extra_env=env)
+    return root, p, ledger_of(root)
+
+
+def test_done_on_a_later_attempt_without_commit_still_blocks_the_undo():
+    """a3 committed on its 1st attempt and closed `done` on the 2nd with no new
+    commit: its work is on the branch, so a2's undo must not reset over it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(tmp, ["a1", "a2", "a3"], WORKS_TWO_TRIES,
+                                FAKE_QUEBRA="a2")
+        check("a3 fechou done sem commit na 2a tentativa",
+              ev(led, "done_sem_commit", id="a3"), str(led))
+        log = branch_log(root, led)
+        check("o commit de a3 continua na branch do run", "a3" in log, str(log))
+        check("o undo recusado fica registrado",
+              ev(led, "verify_adiado_sem_desfazer"), str(led))
+
+
+# The item named in FAKE_TRAVA creates a ref under the name of the side branch
+# of FAKE_PRESO, so the undo of that one fails.
+def locked(body):
+    return body.replace(
+        "ident = primeiro_pendente()\n",
+        "ident = primeiro_pendente()\n"
+        "if ident == os.environ.get('FAKE_TRAVA'):\n"
+        "    import subprocess as _sp\n"
+        "    cur = _sp.run(['git', 'branch', '--show-current'], capture_output=True,\n"
+        "                  text=True, check=True).stdout.strip()\n"
+        "    _sp.run(['git', 'branch', cur + '-vermelho-'\n"
+        "             + os.environ['FAKE_PRESO'] + '/x'], check=True)\n", 1)
+
+
+def unchecked(led):
+    return [e["id"] for e in ev(led, "verify_adiado_sem_conferir")]
+
+
+def test_undo_failure_records_the_items_before_the_culprit_as_unchecked():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(tmp, ["a1", "a2", "a3"], locked(WORKS_ODD),
+                                FAKE_QUEBRA="a3", FAKE_TRAVA="a3",
+                                FAKE_PRESO="a3")
+        check("a2 gravado como sem conferir", unchecked(led) == ["a2"], str(led))
+        check("...com o motivo",
+              ev(led, "verify_adiado_sem_conferir", motivo="verify-vermelho"),
+              str(led))
+        check("o resumo diz que a2 ficou sem build completo",
+              "- a2: delivered, but its deferred full build did not run"
+              in p.stdout, p.stdout[-2000:])
+        ends = ev(led, "run_end")
+        check("só a1 conta como entregue",
+              ends and ends[0]["entregues"] == 1, str(ends))
+
+
+def test_no_undo_after_a_failed_undo_of_an_item_inside_the_batch():
+    """a4 breaks test_q and cannot be undone; a2 breaks test_z (fixed by a4), so
+    a build over a2..a3 would be red and reset over a4 and a5."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(
+            tmp, FIVE, locked(WORKS_Z), suite=TWO_TESTS_SUITE,
+            FAKE_QUEBRA="a4", FAKE_TRAVA="a5", FAKE_PRESO="a4")
+        log = branch_log(root, led)
+        check("a4 e a5 continuam na branch do run",
+              "a4" in log and "a5" in log, str(log))
+        check("a2 e a3 gravados como sem conferir",
+              unchecked(led) == ["a2", "a3"], str(led))
+
+
+def test_no_undo_after_a_failed_undo_of_the_closing_item():
+    """a5 breaks test_q and cannot be undone; a2 breaks test_z (fixed by a5)."""
+    works = WORKS_Z.replace("ident == 'a4' and", "ident == 'a5' and", 1)
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(
+            tmp, FIVE, locked(works), suite=TWO_TESTS_SUITE,
+            FAKE_QUEBRA="a5", FAKE_TRAVA="a5", FAKE_PRESO="a5")
+        log = branch_log(root, led)
+        check("a5 continua na branch do run", "a5" in log, str(log))
+        check("a2, a3 e a4 gravados como sem conferir",
+              unchecked(led) == ["a2", "a3", "a4"], str(led))
+        ends = ev(led, "run_end")
+        check("só a1 conta como entregue",
+              ends and ends[0]["entregues"] == 1, str(ends))
+
+
+# a3b (listed after a3) opens a human route on its 1st try, and a2's 2nd try
+# closes it. On its 2nd try a3b commits and closes `blocked`. a2 breaks the
+# suite only the 1st time.
+WORKS_COMES_BACK = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "marcas = os.environ['FAKE_CHAMADAS'] + '.'\n"
+    "def primeira(nome):\n"
+    "    if os.path.exists(marcas + nome):\n"
+    "        return False\n"
+    "    open(marcas + nome, 'w').write('x')\n"
+    "    return True\n"
+    "if ident == 'a3b' and primeira('a3b'):\n"
+    "    marca(ident, human_pending='esperar', route_kind='external-block',\n"
+    "          owner_question='Pronto? Recomendo sim.')\n"
+    "    sys.exit(0)\n"
+    "if ident == 'a2':\n"
+    "    if primeira('a2'):\n"
+    "        os.environ['FAKE_QUEBRA'] = 'a2'\n"
+    "    else:\n"
+    "        marca('a3b', human_pending=None)\n"
+    "bloqueia = ident == 'a3b'\n", 1).replace(
+    "marca(ident, status='done', evidence='ok')",
+    "marca(ident, status='blocked' if bloqueia else 'done', evidence='ok')")
+
+
+def test_undo_of_an_older_item_still_sees_what_was_delivered_after_a_return():
+    """a3b first ran with 3 items delivered. The batch check then returns a2 and
+    a3, and both are delivered again: a3b's undo must still see them."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(
+            tmp, ["a1", "a2", "a3", "a3b", "a4", "a5"], WORKS_COMES_BACK)
+        check("a3b voltou depois de a2 e a3 refeitos",
+              len(ev(led, "item_start", id="a3b")) == 2, str(led))
+        log = branch_log(root, led)
+        check("a2 e a3 continuam na branch do run",
+              "a2" in log and "a3" in log, str(log))
+
+
+# x opens a human route on its 1st try; a3 closes `done` with no commit; b
+# reopens a3, which now commits and lets x go on; x then breaks the suite.
+WORKS_EMPTY_THEN_COMMITS = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "marcas = os.environ['FAKE_CHAMADAS'] + '.'\n"
+    "def primeira(nome):\n"
+    "    if os.path.exists(marcas + nome):\n"
+    "        return False\n"
+    "    open(marcas + nome, 'w').write('x')\n"
+    "    return True\n"
+    "if ident == 'x' and primeira('x'):\n"
+    "    marca(ident, human_pending='esperar', route_kind='external-block',\n"
+    "          owner_question='Pronto? Recomendo sim.')\n"
+    "    sys.exit(0)\n"
+    "if ident == 'a3':\n"
+    "    if primeira('a3'):\n"
+    "        marca(ident, status='done', evidence='nada a commitar')\n"
+    "        sys.exit(0)\n"
+    "    marca('x', human_pending=None)\n"
+    "if ident == 'b':\n"
+    "    marca('a3', status='pending')\n"
+    "    marca(ident, status='blocked', evidence='ok')\n"
+    "    sys.exit(0)\n", 1)
+
+
+def test_item_that_commits_after_an_empty_done_blocks_the_undo():
+    """a3 closed `done` with no commit, was reopened and committed: the undo of
+    x, older than that commit, must not reset over it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(tmp, ["x", "a3", "b"], WORKS_EMPTY_THEN_COMMITS,
+                                FAKE_QUEBRA="x")
+        check("a3 fechou done sem commit e depois rodou de novo",
+              ev(led, "done_sem_commit", id="a3")
+              and len(ev(led, "item_start", id="a3")) == 2, str(led))
+        log = branch_log(root, led)
+        check("o commit de a3 refeito continua na branch do run", "a3" in log,
+              str(log))
+
+
+def main():
+    print("cepa-run — build completo por lote\n")
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            print(f"{name}:")
+            fn()
+    print()
+    if FAILURES:
+        print(f"✗ {len(FAILURES)} falha(s): {', '.join(FAILURES)}")
+        return 1
+    print("✓ tudo verde")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
