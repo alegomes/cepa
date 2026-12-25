@@ -137,8 +137,8 @@ then only the tests named after the changed files: with `tests/run-all.sh`, each
 `tests/test_*.py` whose name contains a changed file's name (no extension, `-` read as `_`;
 `# real-claude check` files are left out); with Gradle or Maven, the classes `<Name>Test` and
 `<Name>IT` of a changed class (with Gradle, a class under a module or source set folder with a
-space in its name is left to the full build; with tests in more than one task, `--continue`
-is added). Without the quick-check file only the matching tests run; with
+space in its name, or under `src/main` or `src/testFixtures`, which have no test task, is
+left to the full build; with tests in more than one task, `--continue` is added). Without the quick-check file only the matching tests run; with
 neither, there is no item check. It records `item_check` (`comando`, `arquivos`,
 `comando_testes`, `verde`, `segundos`, `motivo`, `reservado_build`, `commit`), runs in the run worktree with the
 output in the `.log`, and is cut after 15 minutes for the whole check
@@ -150,9 +150,15 @@ full build measured in the run (before the first one, the starting point's) and
 limit, and does not run when nothing is left. `verde` is false only when a command ran and
 failed. A cut check records `verde` null with its `motivo`, and so does a skipped one, whose
 `motivo` starts with `skipped:`. So does a Gradle run of the matched classes that failed only
-because no test matched a filter (`No tests found for given includes`, as for an abstract
-base class). A cut or skipped check is only recorded: the full build
-still decides.
+without judging any test, and its `motivo` says what Gradle said: no test matched a filter
+(`No tests found for given includes`, as for an abstract base class), or Gradle refused the
+command line, because a task does not exist (`Task '...' not found in ... project`,
+`Cannot locate tasks that match '...'`) or takes no filter (`Unknown command-line option
+'--tests'.` under `Problem configuring task ... from command line.`, as for Android's
+`:app:test`). Every `* What went wrong:` block must be one of these; anything else in any
+block keeps the check red. These Gradle texts are written from memory, not taken from a run
+of Gradle: with a different text the check stays red. A cut or skipped check is only
+recorded: the full build still decides.
 
 A red check (`verde` false) is a red return on the spot, with no full build and no second try
 of the check, also with `--no-verify`: the item's commits go to the side branch, the run branch

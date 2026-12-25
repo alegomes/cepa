@@ -22,6 +22,7 @@ from test_cepa_until_run_branch import (  # noqa: E402
     _commits, git, plan_of, status)
 from test_cepa_run_pair_verify import ev  # noqa: E402
 from test_cepa_run_batch_verify import WORKS_CHANGES, run_checked  # noqa: E402
+from test_cepa_run_item_check import load_run  # noqa: E402
 
 # The breaker stops the run at the first red return, so the item stays as the
 # supervisor left it.
@@ -354,6 +355,131 @@ def test_cs5_outside_gradle_the_message_is_still_red():
             env={"FAKE_MUDA": "a1=quebra.txt"})
         check("na suíte do cepa a mensagem do gradle não desculpa nada",
               status(root, "a1")["status"] == "pending", str(led))
+
+
+# Gradle refusing the command line: no test ran. From memory, like NO_TESTS.
+NO_TASK = """\
+* What went wrong:
+Task 'integrationTest' not found in project ':app'.
+"""
+NO_ROOT_TASK = """\
+* What went wrong:
+Task 'test' not found in root project 'x'.
+"""
+NO_PATH = """\
+* What went wrong:
+Cannot locate tasks that match ':app:test' as task 'test' not found in project ':app'.
+"""
+NO_OPTION = """\
+* What went wrong:
+Problem configuring task :app:test from command line.
+> Unknown command-line option '--tests'.
+"""
+REFUSALS = {
+    NO_TASK: "Task 'integrationTest' not found in project ':app'.",
+    NO_ROOT_TASK: "Task 'test' not found in root project 'x'.",
+    NO_PATH: "Cannot locate tasks that match ':app:test'",
+    NO_OPTION: "Problem configuring task :app:test from command line. "
+               "Unknown command-line option '--tests'.",
+}
+EXTRA = "> Could not write XML test results\n"
+
+
+def test_cs5_gradle_a_refused_command_line_is_not_a_red_check():
+    for block, said in REFUSALS.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            root, p, seen, led = run_gradle(tmp, gradle_output(block), [FOO_IT])
+            got = ev(led, "item_check", id="a1")
+            check("linha de comando recusada: não julga, a1 é entregue",
+                  status(root, "a1")["status"] == "done"
+                  and not ev(led, "volta_vermelha")
+                  and len(got) == 1 and got[0]["verde"] is None, str(led))
+            motivo = got[0]["motivo"] if got else ""
+            check("e o motivo diz o que o gradle disse",
+                  motivo.startswith("skipped: ") and said in motivo, motivo)
+
+
+def test_cs5_gradle_a_refusal_with_a_real_failure_returns_the_item():
+    for block in (NO_TASK, NO_PATH, NO_OPTION):
+        for output in (gradle_output(block + EXTRA),
+                       gradle_output(block, FAILING)):
+            with tempfile.TemporaryDirectory() as tmp:
+                root, p, seen, led = run_gradle(tmp, output, [FOO_IT])
+                check("recusa misturada com outra falha devolve o item",
+                      status(root, "a1")["status"] == "pending"
+                      and ev(led, "item_check", id="a1", verde=False),
+                      output + str(led))
+
+
+def test_cs5_gradle_only_the_excused_block_shapes_are_read_as_judging_nothing():
+    judged = load_run().gradle_judged_no_test
+    for block in (NO_TESTS, *REFUSALS):
+        check("bloco desculpado sozinho", judged(gradle_output(block)), block)
+        # The no-tests block is read by its `>` lines alone (its header varies).
+        plain = () if block == NO_TESTS else ("Something broke.\n",)
+        for extra in (EXTRA, "   " + EXTRA, *plain):
+            check("segunda causa no mesmo bloco não é desculpada",
+                  judged(gradle_output(block + extra)) is None, block + extra)
+        check("falha de teste em outro bloco não é desculpada",
+              judged(gradle_output(block, FAILING)) is None
+              and judged(gradle_output(FAILING, block)) is None, block)
+    head = "* What went wrong:\n"
+    option = "> Unknown command-line option '--tests'.\n"
+    problem = "Problem configuring task :app:test from command line.\n"
+    for name, block in (
+            ("outra opção desconhecida",
+             head + problem + option.replace("--tests", "--foo")),
+            ("opção recusada sob outro título", head + "Other thing from command line.\n" + option),
+            ("problema na linha de comando sem o fim esperado",
+             head + "Problem configuring task :app:test.\n" + option),
+            ("tarefa não achada citada no meio da linha",
+             head + "Build says: Task 'x' not found in project ':app'.\n"),
+            ("tarefa não achada como causa de outra falha",
+             head + "> Task 'x' not found in project ':app'.\n")):
+        check(f"{name}: não é desculpa", judged(gradle_output(block)) is None,
+              block)
+    check("saída sem bloco de falha: nada a desculpar",
+          judged("daemon disappeared") is None, "")
+    check("cada coisa que o gradle disse, uma vez",
+          judged(gradle_output(NO_TESTS, NO_TESTS, NO_TASK))
+          == "No tests found for given includes; " + REFUSALS[NO_TASK], "")
+
+
+def test_cs5_gradle_no_task_is_named_for_main_or_test_fixtures():
+    mod = load_run()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        since = git(root, "rev-parse", "HEAD").strip()
+        none = ["m/src/main/java/p/FooTest.java",
+                "m/src/testFixtures/java/p/FooIT.java"]
+        for name in none:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text("x")
+        _commits(root, "no test task")
+        got = mod.item_tests(root, "./gradlew build", since)
+        check("FooTest em src/main e em src/testFixtures: nenhuma tarefa",
+              got == ([], None), str(got))
+        run = ["m/src/integrationTest/java/p/BarIT.java",
+               "m/src/test/java/p/BarTest.java"]
+        for name in run:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text("x")
+        _commits(root, "with a test task")
+        files, command = mod.item_tests(root, "./gradlew build", since)
+        check("os outros source sets continuam com a tarefa deles",
+              files == run and command == "./gradlew :m:integrationTest --tests "
+              "BarIT :m:test --tests BarTest --continue", f"{files} {command}")
+
+
+def test_cs5_gradle_only_the_output_of_the_tests_command_is_read():
+    with tempfile.TemporaryDirectory() as tmp:
+        printed = ["* What went wrong:", "x", "> Other cause"]
+        quick = "printf '%s\\n' " + " ".join(map(shlex.quote, printed)) + "\n"
+        root, p, seen, led = run_gradle(
+            tmp, gradle_output(NO_TESTS), [ABSTRACT], quick=quick)
+        check("o que o quick-check verde imprimiu não desfaz a desculpa",
+              status(root, "a1")["status"] == "done"
+              and ev(led, "item_check", id="a1", verde=None), str(led))
 
 
 def main():

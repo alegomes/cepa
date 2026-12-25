@@ -2761,7 +2761,8 @@ def item_tests(tree, verify, since):
     by name; ([], None) when nothing matches or the build is unknown. cepa suite:
     a `tests/test_*.py` whose name contains the changed file's name (no
     extension, `-` as `_`). Gradle and Maven: the class `<Name>Test` or
-    `<Name>IT` of a changed class (and a changed test class itself)."""
+    `<Name>IT` of a changed class (and a changed test class itself). Gradle:
+    a file under `src/main` or `src/testFixtures` is left out."""
     kind = build_kind(verify)
     if not kind or not since:
         return [], None
@@ -2804,6 +2805,10 @@ def item_tests(tree, verify, since):
             if "src" not in parts[:-2]:
                 continue
             at = parts.index("src")
+            # By Gradle's convention these two source sets have no test task:
+            # naming `:module:main` would be refused. The full build covers them.
+            if parts[at + 1] in ("main", "testFixtures"):
+                continue
             # `repeat_command` splits "task class" at the first space: a
             # folder with one has no task to name, the full build covers it.
             if any(c.isspace() for part in parts[:at + 2] for c in part):
@@ -2824,22 +2829,49 @@ def item_tests(tree, verify, since):
     return files, command
 
 
-def only_unmatched_gradle_filters(text):
-    """Did Gradle fail only because `--tests` matched no test? A changed file
-    named `*Test` may hold none (abstract base class, test annotation), and by
-    default Gradle fails the task then, with no flag to turn that off. The
-    message, under "* What went wrong:":
+# Gradle's one-line refusal of a task name it does not have.
+_GRADLE_NO_TASK = re.compile(
+    r"(Task '[^']+' not found in (root )?project |Cannot locate tasks that match ')")
+
+
+def gradle_judged_no_test(text):
+    """What Gradle said, when it failed only without judging any test; else
+    None. Every block under "* What went wrong:" must be one of:
 
         > No tests found for given includes: [SlowTest](--tests filter)
 
-    True when there is at least one such block and every block is one."""
-    blocks = re.findall(r"^\* What went wrong:\n((?:.*\S.*\n)*)", text, re.M)
-    causes = [[line.strip() for line in block.splitlines()
-               if line.lstrip().startswith(">")] for block in blocks]
-    return bool(causes) and all(
-        found and all(c.startswith("> No tests found for given includes: ")
-                      for c in found)
-        for found in causes)
+    (its only `>` lines): a changed file named `*Test` may hold no test
+    (abstract base class, test annotation), and by default Gradle fails the
+    task then, with no flag to turn that off. Or a command line it refused
+    before running anything: the task does not exist, a one-line block
+
+        Task 'x' not found in project ':app'.
+        Cannot locate tasks that match ':app:x' as task 'x' not found in ...
+
+    or it takes no `--tests` (Android's aggregate `:app:test`), two lines
+
+        Problem configuring task :app:test from command line.
+        > Unknown command-line option '--tests'.
+
+    These texts are written from memory of Gradle, not taken from a run of it:
+    a different text is not excused."""
+    said = []
+    for block in re.findall(r"^\* What went wrong:\n((?:.*\S.*\n)*)", text, re.M):
+        lines = [line.strip() for line in block.splitlines()]
+        causes = [line for line in lines if line.startswith(">")]
+        if causes and all(c.startswith("> No tests found for given includes: ")
+                          for c in causes):
+            said.append("No tests found for given includes")
+        elif len(lines) == 1 and _GRADLE_NO_TASK.match(lines[0]):
+            said.append(lines[0])
+        elif (len(lines) == 2
+              and lines[0].startswith("Problem configuring task ")
+              and lines[0].endswith(" from command line.")
+              and lines[1] == "> Unknown command-line option '--tests'."):
+            said.append(f"{lines[0]} {lines[1][2:]}")
+        else:
+            return None
+    return "; ".join(dict.fromkeys(said)) or None
 
 
 def build_kind(command):
@@ -11012,12 +11044,12 @@ def _main(argv=None):
             in_flight.pop("pid_filho", None)
             if not green:
                 if (command == tests_command and build_kind(build) == "gradle"
-                        and reason.startswith("exited ")
-                        and only_unmatched_gradle_filters(
-                            last_build_output(log, label="item_check"))):
-                    reason = ("skipped: the matched classes were not judged, "
-                              "Gradle said \"No tests found for given "
-                              "includes\"")
+                        and reason.startswith("exited ")):
+                    said = gradle_judged_no_test(
+                        last_build_output(log, label="item_check"))
+                    if said:
+                        reason = ("skipped: the matched classes were not "
+                                  f"judged, Gradle said \"{said}\"")
                 break
         spent = time.monotonic() - start
         # Only a command that ran and failed is a red check.

@@ -230,6 +230,8 @@ def test_cs4_gradle_and_maven_match_test_classes():
               files == matched and command.startswith(
                   "./mvnw -B clean verify -Dtest=FooIT,FooTest "),
               f"{files} {command}")
+        check("maven: com duas classes, não ganha o `--continue` do gradle",
+              "--continue" not in command.split(), command)
         files, command = mod.item_tests(root, "./gradlew build", since)
         check("gradle: cada classe na tarefa do seu source set",
               files == matched and command ==
