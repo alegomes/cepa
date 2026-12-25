@@ -222,6 +222,41 @@ def test_cs1_five_green_items_run_two_full_builds():
                   for i in ("a2", "a3", "a4")), str(ev(led, "verify")))
 
 
+def run_sized(tmp, size):
+    from test_cepa_run_pair_verify import FAKE_SUITE
+    root = build_repo(tmp, [item(i) for i in FIVE])
+    calls = Path(tmp) / "suite-calls"
+    (root / "tests").mkdir(exist_ok=True)
+    suite = root / "tests" / "run-all.sh"
+    suite.write_text(FAKE_SUITE.format(calls=str(calls)))
+    suite.chmod(0o755)
+    _commits(root, "suite")
+    binv = fake_claude(tmp, WORKS_ODD)
+    p, _ = run_until(root, binv, plan_of(root),
+                     ["--for", "2h", "--verify", SUITE, "--batch", size])
+    seen = calls.read_text().splitlines() if calls.exists() else []
+    return root, p, seen, ledger_of(root)
+
+
+def test_cs2_batch_option_sets_how_many_items_one_build_checks():
+    for size, builds, deferred in (("1", 5, []),
+                                   ("2", 3, [("a2", 1), ("a4", 1)])):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, p, seen, led = run_sized(tmp, size)
+            check(f"--batch {size}: 5 itens done",
+                  all(status(root, i)["status"] == "done" for i in FIVE),
+                  p.stdout[-800:] + p.stderr[-800:])
+            check(f"--batch {size}: {builds} builds completos",
+                  len(seen) == builds, f"{len(seen)}: {seen}")
+            got = [(e["id"], e["lote"]) for e in ev(led, "verify_adiado")]
+            check(f"--batch {size}: adiados {deferred}", got == deferred,
+                  str(got))
+            if deferred:
+                check(f"--batch {size}: a tela diz o tamanho do lote",
+                      f"item 1 of a batch of {size} " in p.stdout,
+                      p.stdout[-1500:])
+
+
 # The item named in FAKE_TRAVA creates a ref under the name of a2's side branch,
 # so git cannot create that branch and the undo of a2 fails.
 WORKS_NO_UNDO = WORKS_ODD.replace(

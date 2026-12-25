@@ -237,6 +237,22 @@ def test_mvnw_at_root_becomes_the_default_build():
                      FAKE_PLANO="x", CEPA_RUN_READER="off", FAKE_CHAMADAS=str(Path(tmp) / "c.jsonl")))
         check("sem --verify, o banner mostra ./mvnw -B clean verify",
               "./mvnw -B clean verify" in p.stdout, p.stdout + p.stderr)
+        check("build conhecido: o banner diz um build por lote de até 4",
+              "./mvnw -B clean verify once per batch of up to 4 done items"
+              in p.stdout, p.stdout)
+        p, _ = run_until(root, binv, plan_of(root), ["--help"])
+        text = " ".join(p.stdout.split())
+        check("o --help traz --batch N, o padrão e o --batch 1",
+              "--batch N" in text and "(default 4; --batch 1 = one full build "
+              "per item)" in text, text)
+        for size, wording in (("2", "once per batch of up to 2 done items"),
+                              ("1", "after each done item")):
+            p, _ = run_until(root, binv, plan_of(root),
+                             ["--for", "2h", "--dry-run", "--batch", size,
+                              "--verify", "./mvnw -B clean verify"])
+            check(f"--batch {size}: o banner diz {wording!r}",
+                  f"./mvnw -B clean verify {wording}" in p.stdout,
+                  p.stdout + p.stderr)
 
 
 def _run_without_verify_flag(tmp, root, binv):

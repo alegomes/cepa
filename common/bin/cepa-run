@@ -66,9 +66,9 @@ This file is the wiring around that: clock, circuit breaker and log.
    `done` with `clean verify` run BEFORE a last refactor, and the
    `validation-lead` (the phase that runs the full build at the end of the card) did not
    run in any of the 5 cards. The supervisor runs the full build on the night
-   branch: after each `done` item, or once per batch of them with a build it
-   knows (`tests/run-all.sh`, Gradle, Maven). If red, the item's commits go to
-   `until/<run>-vermelho-<id>`, the night branch goes back to where it was and the
+   branch: once per batch of `done` items (`--batch`) with a build it knows
+   (`tests/run-all.sh`, Gradle, Maven), else after each one. If red,
+   the item's commits go to `until/<run>-vermelho-<id>`, the night branch goes back to where it was and the
    item becomes `blocked` with the reason. The next card never starts on code
    that didn't pass.
 
@@ -327,8 +327,9 @@ RUN_DIGEST = HERE / "_run_digest.py"
 # `cepa` (the launcher): outside the tree synced by Insync.
 ENV_WORKTREE_HOME = "CEPA_WORKTREE_HOME"
 
-# The full build the supervisor runs after each `done` item, chosen by the
-# file the repo has. A repo with none of them must state the command
+# The full build the supervisor runs on the run branch (once per batch of
+# `done` items with a known build, see `build_kind`), chosen by the file the
+# repo has. A repo with none of them must state the command
 # (`--verify`) or waive it (`--no-verify`, or a committed `.claude/no-build`
 # without `tests/run-all.sh`): a night without a full build is the hole that 2308
 # exposed.
@@ -2693,7 +2694,8 @@ def build_failures(output, shown=BUILD_FAILURE_SHOWN):
     return 0, [cut(t) for t in tail], False
 
 
-# How many `done` items one full build of the run checks, after the first one.
+# Default of `--batch`: how many `done` items one full build of the run checks,
+# after the first one.
 BATCH_SIZE = 4
 
 
@@ -9744,8 +9746,8 @@ def _main(argv=None):
             "Reserving the item, recording the outcome and knowing the topology is\n"
             "the job of queue-run + cepa queue. This command is the wiring around\n"
             "them: clock, circuit breaker, account quota, one full build per batch of up\n"
-            "to 4 `done` items (red = the culprit item becomes `blocked` or goes back to\n"
-            "`pending` and the branch rolls back) and log.\n"
+            "to --batch `done` items (default 4; red = the culprit item becomes\n"
+            "`blocked` or goes back to `pending` and the branch rolls back) and log.\n"
             "\n"
             "On a terminal, the launch first asks about the tasks the queue holds for you;\n"
             "a \"yes\" makes that item run in the same run. --no-pre-read skips that\n"
@@ -9853,10 +9855,15 @@ def _main(argv=None):
                          "what was already there)")
     ap.add_argument("--verify", metavar="CMD",
                     help="the full build to run on the run branch after the "
-                         "`done` items (one per batch of items with "
-                         "tests/run-all.sh, Gradle or Maven; one per item "
-                         "otherwise; default: from the root mvnw/gradlew, "
-                         "or from the package.json scripts)")
+                         "`done` items (one per batch of --batch items, "
+                         f"default {BATCH_SIZE}, with tests/run-all.sh, Gradle "
+                         "or Maven; one per item otherwise; default: from the "
+                         "root mvnw/gradlew, or from the package.json scripts)")
+    ap.add_argument("--batch", type=int, default=BATCH_SIZE, metavar="N",
+                    help="how many `done` items one full build checks, after "
+                         "the first one, with a build the run knows "
+                         f"(default {BATCH_SIZE}; --batch 1 = one full build "
+                         "per item)")
     ap.add_argument("--no-verify", "--sem-verify", action="store_true", dest="no_verify",
                     help="skips the full build after items. Only for a "
                          "repo without a build")
@@ -10186,8 +10193,10 @@ def _main(argv=None):
     print(lbl("  run    : ") + "works on " + SCREEN.c("ciano", f"`until/{run_id}`")
           + ", in a worktree outside the clone; "
           + SCREEN.c("ciano", f"`{current_branch(repo)}`") + " and origin do not change")
-    print(lbl("  build  : ") + (SCREEN.c("ciano", verify) + " after each done "
-                                f"item ({verify_origin})" if verify else
+    cadence = (f"once per batch of up to {a.batch} done items"
+               if a.batch > 1 and build_kind(verify) else "after each done item")
+    print(lbl("  build  : ") + (SCREEN.c("ciano", verify)
+                                + f" {cadence} ({verify_origin})" if verify else
                                 f"skipped ({verify_origin})"))
     if deadline is None:
         # No deadline: the circuit breakers are off (spec run-ate-esgotar-a-fila).
@@ -10795,7 +10804,7 @@ def _main(argv=None):
 
     # O1 (owner, 2026-11-26; batches, 2026-12-23): with a known build
     # (`tests/run-all.sh`, Gradle, Maven: `build_kind`), the full build runs once
-    # per batch of up to BATCH_SIZE `done` items instead of once per item. In run
+    # per batch of up to `--batch` `done` items instead of once per item. In run
     # reforma-de-nomes/2026-11-25-2108 the suite took 393 of 495 min. Any other
     # `--verify` keeps one build per item. `open_batch` holds the items still
     # unchecked, oldest first: key, queue, queue file and the commit each ended
@@ -11524,9 +11533,9 @@ def _main(argv=None):
         back_now = False
         pair_back = False  # O1: the red return was an earlier item's
         unstable = False
-        # The full build of the night branch, after each `done` that
-        # committed. The supervisor runs it, not the agent: the agent may
-        # run it before the last refactor, run it in two halves or skip the
+        # The full build of the night branch, for each `done` that committed
+        # (now, or deferred to its batch). The supervisor runs it, not the
+        # agent: the agent may run it before the last refactor, run it in two halves or skip the
         # validation phase (all three happened on 09/23).
         # No commit in THIS attempt is not enough: an earlier one may have left
         # some. Set again on every attempt, as a reopened item may commit.
@@ -11541,7 +11550,7 @@ def _main(argv=None):
             step("`done` with no commit on the run branch: the "
                   "work, if any, ended up on another branch")
         elif (run_state == "done" and known_build
-              and len(open_batch) < BATCH_SIZE - 1
+              and len(open_batch) < a.batch - 1
               and all(p["key"] != key for p in open_batch)
               and last_suite_sec
               and key in first
@@ -11553,7 +11562,7 @@ def _main(argv=None):
             log_event({"evento": "verify_adiado", "id": ident,
                        "lote": len(open_batch), "commit": open_batch[-1]["mid"]})
             step(f"full build deferred: item {len(open_batch)} of a batch of "
-                 f"{BATCH_SIZE} (one build per batch of items)")
+                 f"{a.batch} (one build per batch of items)")
         elif run_state == "done" and verify:
             batch = [p for p in open_batch if p["key"] != key]
             open_batch = []

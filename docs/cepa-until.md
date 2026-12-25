@@ -119,9 +119,10 @@ the fatal case; the closing session it opens runs the missed full build with `cl
 ## One full build per batch of items
 
 With a build the supervisor knows (`tests/run-all.sh`, Gradle, Maven), the first `done` item
-of a run gets its own full build, and after it one full build checks a batch of 4 `done`
-items. An item still waiting records `verify_adiado` (`lote`: its position in the batch). An
-item that does not close `done` neither closes the batch nor counts in it. The batch also
+of a run gets its own full build, and after it one full build checks a batch of `done`
+items: up to N of them with `--batch N` (default 4; `--batch 1` is one full build per item).
+An item still waiting records `verify_adiado` (`lote`: its position in the batch). An item
+that does not close `done` neither closes the batch nor counts in it. The batch also
 closes at the end of the queue or of the run, and on an item that cannot be deferred (it
 changed a plugin hook or `bin/`, or the window does not fit two builds). When the batch build
 is red, the failed tests run on the commit each item ended on, in order: the first red item
