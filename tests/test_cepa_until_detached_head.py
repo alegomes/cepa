@@ -22,6 +22,7 @@ Pinned here:
 """
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -307,6 +308,38 @@ def test_changed_hooks_takes_the_explicit_tip():
               == ["meuplug/hooks/trava.py"])
         check("sem ponta, lê o HEAD solto (que está no base): nada mudou",
               mod.changed_hooks(tree, base) == [])
+
+
+def test_changed_hooks_survives_a_name_that_is_not_utf8():
+    # With `-z` git hands the name over raw: a Latin-1 byte must not take the
+    # supervisor down. The commit is built in the index: macOS refuses such a
+    # name on disk.
+    mod = _module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = hr.with_plugin(build_repo(tmp, [item("a1")]))
+        base = git(root, "rev-parse", "HEAD").strip()
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "idx"),
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+        def raw(*args, data=b""):
+            return subprocess.run(["git", *args], cwd=str(root), env=env,
+                                  input=data, capture_output=True,
+                                  check=True).stdout.strip()
+        blob = raw("hash-object", "-w", "--stdin", data=b"v2\n")
+        raw("read-tree", base)
+        raw("update-index", "--index-info",
+            data=b"100644 " + blob + b"\tmeuplug/hooks/a\xe7.py\n")
+        tip = raw("commit-tree", raw("write-tree").decode(), "-p", base,
+                  "-m", "h").decode()
+        try:
+            got = mod.changed_hooks(root, base, tip)
+        except UnicodeDecodeError as e:
+            got = e
+        check("o hook de nome Latin-1 entra na lista, sem exceção",
+              isinstance(got, list) and len(got) == 1
+              and got[0].startswith("meuplug/hooks/a")
+              and got[0].endswith(".py"), repr(got))
 
 
 def _module():

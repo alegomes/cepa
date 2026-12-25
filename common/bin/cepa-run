@@ -2031,10 +2031,11 @@ def current_branch(repo):
 # ── the night branch ────────────────────────────────────────────────────────
 
 def git(args, cwd, timeout=120):
-    """(code, stdout+stderr). Never raises: the supervisor doesn't die over git."""
+    """(code, stdout+stderr). Never raises: the supervisor doesn't die over git.
+    A byte that is not UTF-8 (a file name `-z` hands over raw) becomes U+FFFD."""
     try:
         p = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True,
-                           text=True, timeout=timeout)
+                           text=True, errors="replace", timeout=timeout)
         return p.returncode, (p.stdout + p.stderr).strip()
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
