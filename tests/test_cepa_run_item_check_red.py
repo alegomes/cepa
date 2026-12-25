@@ -9,6 +9,7 @@ No third-party deps beyond PyYAML — run with
 `tests/run-all.sh --quick test_cepa_run_item_check_red`.
 """
 
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -26,6 +27,14 @@ ONE = ["--max-failures", "1"]
 
 def full_builds(seen):
     return [c["files"] for c in seen if not c["argv"]]
+
+
+def outcomes(root):
+    """{id: (desfecho, texto)} of the run's final state."""
+    d = root / ".claude" / "programs" / "fila" / "until"
+    return {i["id"]: (i["desfecho"], i["texto"])
+            for f in sorted(d.glob("*.estado.json"))
+            for i in json.loads(f.read_text()).get("itens") or []}
 
 
 def test_cs5_the_returned_item_is_pending_with_the_note():
@@ -49,6 +58,13 @@ def test_cs5_the_returned_item_is_pending_with_the_note():
         check("o registro traz as falhas da saída da checagem",
               len(red) == 1 and red[0]["falhas"] == ["FAIL  meu caso  quebrou"],
               str(red))
+        said = outcomes(root).get("a2") or ("", "")
+        check("o resumo diz que a2 voltou à fila, não que travou",
+              said[0] == "volta-vermelha"
+              and "went back to `pending`" in said[1], str(said))
+        end = ev(led, "run_end")[0]
+        check("a2 não conta como entregue: só a1",
+              end["entregues"] == 1, str(end))
         check("a tela diz que o item voltou pela checagem",
               "item check NOT green (exited 3); a2 goes back" in p.stdout
               and "red return 1/2 (item check exited 3)" in p.stdout,
@@ -73,6 +89,8 @@ def test_cs5_the_second_return_blocks_and_the_note_names_the_check():
         check("o que impede, em palavras simples, é a checagem e não a suíte",
               "check of the files it changed failed" in impede
               and "test suite" not in impede, str(a2))
+        check("sem linha de falha na saída, o painel ainda nomeia a checagem",
+              "a2: the item check failed" in p.stdout, p.stdout[-3000:])
 
 
 def test_cs5_a_red_build_and_a_red_check_are_both_named_in_the_panel():
@@ -91,11 +109,14 @@ def test_cs5_a_red_matched_test_returns_the_item_and_the_batch_stays_open():
     with tempfile.TemporaryDirectory() as tmp:
         root, p, seen, led = run_checked(
             tmp, ["a1", "a2", "a3"], tests=("test_quebra.py",), args=ONE,
-            env={"FAKE_MUDA": "a3=quebra.txt"})
+            quick="true\n", env={"FAKE_MUDA": "a3=quebra.txt"})
         note = status(root, "a3").get("evidence") or ""
         check("o teste casado vermelho devolve a3",
               status(root, "a3")["status"] == "pending"
               and "tests/test_quebra.py" in note, note)
+        check("a nota nomeia o comando que falhou, não o quick-check verde",
+              "item check (`tests/run-all.sh tests/test_quebra.py`)" in note,
+              note)
         check("o lote aberto (a2) é conferido no fim, sem os commits de a3",
               full_builds(seen) == [["a1.txt"], ["a1.txt", "a2.txt"]]
               and ev(led, "verify", id="a2", adiado=True, verde=True)
@@ -134,8 +155,16 @@ def test_cs5_commits_that_cannot_be_taken_off_stop_the_run():
               end["motivo"] == "verify-vermelho"
               and "item check of a3" in end["detalhe"]
               and not ev(led, "item_start", id="a4"), str(end))
-        check("a3 fica `blocked`", status(root, "a3")["status"] == "blocked",
-              str(status(root, "a3")))
+        a3 = status(root, "a3")
+        note = a3.get("evidence") or ""
+        check("a3 fica `blocked`", a3["status"] == "blocked", str(a3))
+        check("a nota diz que foi a checagem, sem citar build completo",
+              "item check" in note and "full build" not in note, note)
+        said = outcomes(root).get("a3") or ("", "")
+        check("o item que parou o run tem a linha dele no resumo",
+              said[0] == "travado"
+              and "red item check exited 1" in said[1]
+              and "still on the run branch" in said[1], str(said))
         check("o lote aberto não é conferido e fica registrado assim",
               [e["id"] for e in ev(led, "verify_adiado_sem_conferir")] == ["a2"]
               and full_builds(seen) == [["a1.txt"]], str(led) + str(seen))
