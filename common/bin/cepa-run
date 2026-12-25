@@ -2713,6 +2713,107 @@ def batch_size(text):
     return size
 
 
+# The item check (CS-4, spec docs/spec/full-build-per-batch.md): between a
+# `done` item and the next one the supervisor runs the repo's quick check plus
+# the tests named after what the item changed. Its own ceiling, for the whole
+# check, so a hung command does not hold the run.
+ITEM_CHECK_CEILING = 900  # seconds
+QUICK_CHECK_FILE = ".claude/quick-check"
+# `tests/run-all.sh` refuses a term that matches only such a file (exit 2).
+_REAL_CLAUDE_MARK = re.compile(r"^# real-claude check", re.M)
+
+
+def item_check_ceiling():
+    raw = E.get("CEPA_ITEM_CHECK_CEILING") or ""
+    try:
+        return float(raw) if float(raw) > 0 else ITEM_CHECK_CEILING
+    except ValueError:
+        return ITEM_CHECK_CEILING
+
+
+def item_check_window(left_in_run, build_sec, reserve_sec):
+    """(seconds of the run the item check may use, seconds held back from it):
+    the last measured full build and the reserve are held, so a slow check does
+    not take the build's time. (None, 0) in a run with no deadline. `build_sec`
+    None: no build measured yet."""
+    if left_in_run is None:
+        return None, 0
+    held = (build_sec or 0) + reserve_sec
+    return left_in_run - held, held
+
+
+def quick_check_command(tree):
+    """The command in `<tree>/.claude/quick-check` (first line that is neither
+    blank nor `#`), or None. Same reading as `cepa-queue`'s."""
+    try:
+        text = (Path(tree) / QUICK_CHECK_FILE).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in text.splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            return line.strip()
+    return None
+
+
+def item_tests(tree, verify, since):
+    """(test files, command that runs only them) for what changed in `since..HEAD`,
+    by name; ([], None) when nothing matches or the build is unknown. cepa suite:
+    a `tests/test_*.py` whose name contains the changed file's name (no
+    extension, `-` as `_`). Gradle and Maven: the class `<Name>Test` or
+    `<Name>IT` of a changed class (and a changed test class itself)."""
+    kind = build_kind(verify)
+    if not kind or not since:
+        return [], None
+    code, output = git(["-c", "core.quotepath=false", "diff", "--name-only",
+                        "--no-renames", f"{since}..HEAD"], tree)
+    if code != 0:
+        return [], None
+    changed = [Path(f) for f in output.splitlines() if not RUN_MARKS.match(f)]
+    if kind == "suite":
+        names = {f.stem.replace("-", "_") for f in changed}
+        files = []
+        for test in sorted((Path(tree) / "tests").glob("test_*.py")):
+            if not any(n in test.name for n in names):
+                continue
+            try:
+                if _REAL_CLAUDE_MARK.search(test.read_text(encoding="utf-8")):
+                    continue
+            except (OSError, UnicodeDecodeError):
+                pass
+            files.append(f"tests/{test.name}")
+        return files, repeat_command(verify, files) if files else None
+    sources = (".java", ".kt", ".groovy", ".scala")
+    wanted = {f.stem + end for f in changed if f.suffix in sources
+              for end in ("", "Test", "IT") if end or f.stem.endswith(("Test", "IT"))}
+    if not wanted:
+        return [], None
+    code, output = git(["-c", "core.quotepath=false", "ls-files"], tree)
+    if code != 0:
+        return [], None
+    files, failed = [], []
+    for line in output.splitlines():
+        path = Path(line)
+        if path.suffix not in sources or path.stem not in wanted:
+            continue
+        if kind == "maven":
+            name = path.stem
+        else:
+            # `<module>/src/<source set>/...` is run by the task `:module:<set>`.
+            parts = path.parts
+            if "src" not in parts[:-2]:
+                continue
+            at = parts.index("src")
+            name = f"{':'.join(('', *parts[:at], parts[at + 1]))} {path.stem}"
+        files.append(line)
+        if name not in failed:
+            failed.append(name)
+    command = repeat_command(verify, failed) if failed else None
+    # `repeat_command` hands the whole build back when it cannot narrow it.
+    if command == verify:
+        return [], None
+    return files, command
+
+
 def build_kind(command):
     """Which known build `command` is: "suite" (`tests/run-all.sh`), "gradle"
     or "maven" (by the program it starts with), else None. A known build
@@ -10828,6 +10929,9 @@ def _main(argv=None):
     # with the old ones.
     open_batch = []
     last_suite_sec = None
+    # The starting point's build (recorded or run now): what the item check
+    # reserves until an item's full build is measured. Deferral ignores it.
+    start_build_sec = None
 
     known_build = build_kind(verify)
     # Gradle and Maven stop at the first module whose tests fail, so the
@@ -10841,6 +10945,57 @@ def _main(argv=None):
     def suite_repeat(failed):
         """The command that repeats only `failed`, or the whole build."""
         return repeat_command(verify, failed)
+
+    def check_item(ident_, since, build):
+        """CS-4: runs `.claude/quick-check` and the tests matching what changed
+        since `since` in the run worktree, and records `item_check`. With
+        neither, nothing runs and nothing is recorded. In a run with a
+        deadline it is cut to leave a full build and the reserve, and skipped
+        when nothing is left for it. `verde` is false only for a command that
+        ran and failed; a skipped or cut check is null."""
+        quick = quick_check_command(tree)
+        files, tests_command = item_tests(tree, build, since)
+        commands = [c for c in (quick, tests_command) if c]
+        if not commands:
+            return
+        step(f"item check of {ident_}: " + " ; ".join(commands))
+        in_flight["fase"] = "item_check"
+        ceiling = item_check_ceiling()
+        start = time.monotonic()
+        green, reason = True, None
+        build_sec = last_suite_sec if last_suite_sec is not None else start_build_sec
+        for at, command in enumerate(commands):
+            left = ceiling - (time.monotonic() - start)
+            # With no `--verify` no full build follows: nothing to reserve.
+            window, held = (item_check_window(item_limit_sec(), build_sec,
+                                              reserve.total_seconds())
+                            if build else (item_limit_sec(), 0))
+            if window is not None and window <= 0:
+                green, reason = False, UNFINISHED if at else (
+                    f"skipped: {int(item_limit_sec())}s left in the run, held "
+                    f"for the full build ({int(build_sec or 0)}s) and the "
+                    f"reserve ({int(reserve.total_seconds())}s)")
+                break
+            green, _sec, reason = run_verify(
+                command, tree, left if window is None else min(left, window),
+                log, on_launch=launched, on_tick=tick, label="item_check")
+            in_flight.pop("pid_filho", None)
+            if not green:
+                break
+        spent = time.monotonic() - start
+        # Only a command that ran and failed is a red check.
+        if not green and not reason.startswith("exited "):
+            green = None
+        log_event({"evento": "item_check", "id": ident_, "comando": quick,
+                   "arquivos": files, "comando_testes": tests_command,
+                   "verde": green, "segundos": int(spent), "motivo": reason,
+                   "reservado_build": int(held), "commit": head_of(tree)})
+        if green is None:
+            said = f"cut: {reason}" if reason == UNFINISHED else reason
+            step(f"item check of {ident_} {said}; the full build decides")
+            return
+        step(f"item check green ({human(timedelta(seconds=spent))})" if green
+             else f"item check NOT green ({reason}); the full build decides")
 
     def red_return(k, ident_, queue_, plan_path_, reason, reason2, extra=""):
         """Takes a `done` item whose full build went red off the run branch
@@ -11153,8 +11308,12 @@ def _main(argv=None):
         build is: the failed tests (or the whole build) run a second time, and
         only red twice counts. It checks `clone_base`, not `run_base`: work
         inherited half-done may be red, and fixing it is what its item is for."""
+        nonlocal start_build_sec
         known = green_on_record(repo, clone_base, verify)
         if known:
+            seconds = known.get("seconds")
+            if isinstance(seconds, (int, float)):
+                start_build_sec = seconds
             log_event({"evento": "partida_ja_verde", "commit": clone_base,
                        "registro": known["commit"], "conferido_em": known.get("at")})
             return None
@@ -11194,6 +11353,7 @@ def _main(argv=None):
                 failed = failed_tests(verify, log, offset) if red else []
                 output = last_build_output(log)
         if green:
+            start_build_sec = sec
             record_green(repo, clone_base, verify, sec)
             step(f"starting point green ({human(timedelta(seconds=sec))})")
             return None
@@ -11558,6 +11718,12 @@ def _main(argv=None):
             nothing_on_branch.add(key)
         else:
             nothing_on_branch.discard(key)
+        # CS-4: the item check, before the full build of this item (or before
+        # it is deferred) and so before the next item starts. It only records:
+        # a red one changes nothing here, the full build still decides.
+        if run_state == "done" and n_commits != 0 and key in first:
+            check_item(ident, first[key][0], verify)
+
         if run_state == "done" and n_commits == 0:
             without_commit.append(key)
             log_event({"evento": "done_sem_commit", "id": ident})

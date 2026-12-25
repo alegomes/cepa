@@ -131,6 +131,25 @@ leaves the run branch, the items after it go back to `pending` with no red retur
 own, and what is left gets a full build of its own. Any other `--verify` keeps one build per
 item.
 
+**Item check.** Between a `done` item with commits and the next one, whether its full build
+runs now or waits for the batch, the supervisor runs the command of `.claude/quick-check` and
+then only the tests named after the changed files: with `tests/run-all.sh`, each
+`tests/test_*.py` whose name contains a changed file's name (no extension, `-` read as `_`;
+`# real-claude check` files are left out); with Gradle or Maven, the classes `<Name>Test` and
+`<Name>IT` of a changed class. Without the quick-check file only the matching tests run; with
+neither, there is no item check. It records `item_check` (`comando`, `arquivos`,
+`comando_testes`, `verde`, `segundos`, `motivo`, `reservado_build`, `commit`), runs in the run worktree with the
+output in the `.log`, and is cut after 15 minutes for the whole check
+(`CEPA_ITEM_CHECK_CEILING`, seconds). In a run with a deadline it also leaves room for the
+full build: it may use only what is left until the deadline plus the slack, minus the last
+full build measured in the run (before the first one, the starting point's) and
+`--min-reserve`. `reservado_build` is the seconds held back that way (that full build plus
+`--min-reserve`), 0 in a run with no deadline or with `--no-verify`. The check is cut at that
+limit, and does not run when nothing is left. `verde` is false only when a command ran and
+failed. A cut check records `verde` null with its `motivo`, and so does a skipped one, whose
+`motivo` starts with `skipped:`. A red, cut or skipped check is only recorded: the full build
+still decides.
+
 ## The starting point is checked first
 
 Run `2026-12-05-1222` started on a `main` that was already red and only found out in the first

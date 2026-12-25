@@ -628,6 +628,330 @@ def test_culprit_search_uses_the_tests_of_the_red_covering_build():
               ev(led, "volta_vermelha", id="a3"), str(led))
 
 
+# WORKS_ODD, but each item named in FAKE_MUDA ("a1=foo.py,a2=x/y.py") also
+# commits that file; the one named in FAKE_SEM_COMMIT closes `done` with no
+# commit at all, and the one in FAKE_TRAVADO commits and then ends `blocked`.
+WORKS_CHANGES = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "if ident == os.environ.get('FAKE_SEM_COMMIT'):\n"
+    "    marca(ident, status='done', evidence='ok')\n"
+    "    sys.exit(0)\n"
+    "for pair in filter(None, os.environ.get('FAKE_MUDA', '').split(',')):\n"
+    "    who, path = pair.split('=')\n"
+    "    if who == ident:\n"
+    "        os.makedirs(os.path.dirname(path) or '.', exist_ok=True)\n"
+    "        open(path, 'w').write(ident)\n", 1) + (
+    "if ident == os.environ.get('FAKE_TRAVADO'):\n"
+    "    marca(ident, status='blocked', evidence='condicao de fora')\n")
+
+
+# Hang guard only: no CS-4 assertion depends on how fast a run goes.
+CS4_TIMEOUT = 300
+
+
+def run_checked(tmp, ids, quick=None, tests=(), env=None, build_sec=None,
+                args=()):
+    """A run over a repo whose `.claude/quick-check` is `quick` (None = no
+    file) and that has the test files `tests` ({name: content} or names).
+    `build_sec`: the record says the clone's HEAD passed in that many seconds."""
+    from test_cepa_run_pair_verify import FAKE_SUITE
+    root = build_repo(tmp, [item(i) for i in ids])
+    calls = Path(tmp) / "suite-calls"
+    (root / "tests").mkdir(exist_ok=True)
+    suite = root / "tests" / "run-all.sh"
+    suite.write_text(FAKE_SUITE.format(calls=str(calls)))
+    suite.chmod(0o755)
+    files = tests if isinstance(tests, dict) else dict.fromkeys(tests, "")
+    for name, content in files.items():
+        (root / "tests" / name).write_text(content)
+    if quick is not None:
+        (root / ".claude").mkdir(exist_ok=True)
+        (root / ".claude" / "quick-check").write_text(quick)
+    _commits(root, "suite")
+    if build_sec is not None:
+        head = git(root, "rev-parse", "HEAD").strip()
+        (root / ".git" / "cepa-green-builds.json").write_text(json.dumps(
+            [{"commit": head, "command": SUITE, "seconds": build_sec}]))
+    binv = fake_claude(tmp, WORKS_CHANGES)
+    p, _ = run_until(root, binv, plan_of(root),
+                     ["--for", "2h", "--verify", SUITE, *args],
+                     extra_env=env or {}, start_known_green=build_sec is None,
+                     timeout=CS4_TIMEOUT)
+    seen = ([json.loads(l) for l in calls.read_text().splitlines()]
+            if calls.exists() else [])
+    return root, p, seen, ledger_of(root)
+
+
+def test_cs4_item_check_runs_before_the_next_item():
+    with tempfile.TemporaryDirectory() as tmp:
+        mark = Path(tmp) / "quick-calls"
+        command = f"echo q >> {mark}"
+        root, p, seen, led = run_checked(
+            tmp, ["a1", "a2"], quick=f"# comment\n\n{command}\n",
+            tests=("test_foo.py", "test_other.py"),
+            env={"FAKE_MUDA": "a1=foo.py"})
+        checks = ev(led, "item_check", id="a1")
+        check("a1 tem um evento item_check", len(checks) == 1,
+              p.stdout[-800:] + str(led))
+        got = checks[0] if checks else {}
+        check("com o comando do quick-check (sem a linha de comentário)",
+              got.get("comando") == command, str(got))
+        check("e tests/test_foo.py, só ele, na lista de arquivos",
+              got.get("arquivos") == ["tests/test_foo.py"], str(got))
+        check("verde, sem motivo, com os segundos",
+              got.get("verde") is True and got.get("motivo") is None
+              and isinstance(got.get("segundos"), int), str(got))
+        start = [n for n, e in enumerate(led)
+                 if e.get("evento") == "item_start" and e.get("id") == "a2"]
+        check("antes do item_start de a2",
+              checks and start and led.index(checks[0]) < start[0], str(led))
+        check("o quick-check rodou uma vez por item",
+              mark.exists() and mark.read_text().split() == ["q", "q"],
+              str(mark.exists()))
+        check("os testes casados rodaram pelo runner",
+              [c["argv"] for c in seen].count(["tests/test_foo.py"]) == 1,
+              str(seen))
+
+
+def test_cs4_only_one_side_of_the_check_or_neither():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], tests=("test_my_tool_cli.py",),
+            env={"FAKE_MUDA": "a1=bin/my-tool"})
+        got = ev(led, "item_check")
+        check("sem quick-check, roda só os testes casados (`-` vira `_`)",
+              len(got) == 1 and got[0]["comando"] is None
+              and got[0]["arquivos"] == ["tests/test_my_tool_cli.py"]
+              and ["tests/test_my_tool_cli.py"] in [c["argv"] for c in seen],
+              str(got) + str(seen))
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(tmp, ["a1", "a2"])
+        check("sem quick-check e sem teste casado, nenhum item_check",
+              not ev(led, "item_check") and status(root, "a2")["status"] == "done",
+              str(led))
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(
+            tmp, ["a1", "a2"], quick="true\n", env={"FAKE_SEM_COMMIT": "a1"})
+        got = [e["id"] for e in ev(led, "item_check")]
+        check("item `done` sem commit não tem checagem", got == ["a2"], str(got))
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(
+            tmp, ["a1", "a2"], quick="true\n", env={"FAKE_TRAVADO": "a1"})
+        got = [e["id"] for e in ev(led, "item_check")]
+        check("item bloqueado não tem checagem", got == ["a2"], str(got))
+
+
+def test_cs4_real_claude_tests_and_run_marks_are_not_matched():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], quick="true\n",
+            tests={"test_foo.py": "", "test_foo_model.py": "# real-claude check\n",
+                   "test_queue.py": ""},
+            env={"FAKE_MUDA": "a1=foo.py,a1=.claude/queues/x/queue.yaml"})
+        got = ev(led, "item_check")
+        check("o teste com claude de verdade e a marca da fila ficam de fora",
+              len(got) == 1 and got[0]["arquivos"] == ["tests/test_foo.py"],
+              str(got))
+
+
+def test_cs4_red_check_is_recorded_and_the_run_goes_on():
+    with tempfile.TemporaryDirectory() as tmp:
+        mark = Path(tmp) / "after-red"
+        root, p, seen, led = run_checked(
+            tmp, ["a1", "a2"], quick="exit 3\n", tests=("test_foo.py",),
+            env={"FAKE_MUDA": "a1=foo.py"})
+        got = ev(led, "item_check", id="a1")
+        check("vermelho registrado com o motivo",
+              len(got) == 1 and got[0]["verde"] is False
+              and got[0]["motivo"] == "exited 3", str(got))
+        check("depois do quick-check vermelho os testes casados não rodam",
+              ["tests/test_foo.py"] not in [c["argv"] for c in seen], str(seen))
+        check("os itens seguem done, sem volta vermelha",
+              all(status(root, i)["status"] == "done" for i in ("a1", "a2"))
+              and not ev(led, "volta_vermelha"), str(led))
+        check("a tela diz que quem decide é o build completo",
+              "item check NOT green (exited 3); the full build decides" in p.stdout,
+              p.stdout[-1500:])
+
+
+def test_cs4_check_is_cut_at_its_ceiling():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], quick="sleep 90\n",
+            env={"CEPA_ITEM_CHECK_CEILING": "1"})
+        got = ev(led, "item_check")
+        check("a checagem é cortada no teto, sem verde nem vermelho",
+              len(got) == 1 and got[0]["verde"] is None
+              and got[0]["motivo"] == "did not finish within the window"
+              and got[0]["segundos"] < 60, str(got))
+        check("a tela diz que cortou, não que ficou vermelha",
+              "item check of a1 cut: did not finish within the window; the full "
+              "build decides" in p.stdout and "NOT green" not in p.stdout,
+              p.stdout[-1500:])
+        check("o item segue done", status(root, "a1")["status"] == "done",
+              p.stdout[-800:])
+
+
+# The window of a run is 2h + 10min of slack; with 1h held as the margin, a
+# build of more than 4200s leaves the item check nothing.
+TIGHT = ["--slack", "10m", "--min-reserve", "1h"]
+
+
+def test_cs4_check_is_skipped_when_the_full_build_needs_the_window():
+    with tempfile.TemporaryDirectory() as tmp:
+        mark = Path(tmp) / "quick-calls"
+        root, p, seen, led = run_checked(
+            tmp, ["a1", "a2"], quick=f"echo q >> {mark}\n", build_sec=5000,
+            args=TIGHT)
+        got = ev(led, "item_check", id="a1")
+        check("a checagem pulada fica registrada, sem verde nem vermelho",
+              len(got) == 1 and got[0]["verde"] is None
+              and got[0]["segundos"] == 0
+              and got[0]["reservado_build"] == 5000 + 3600
+              and got[0]["motivo"].startswith("skipped: ")
+              and "full build" in got[0]["motivo"],
+              p.stdout[-1500:] + str(led))
+        check("e a tela diz que pulou",
+              "item check of a1 skipped" in p.stdout, p.stdout[-1500:])
+        check("o item segue done, com o build completo",
+              status(root, "a1")["status"] == "done"
+              and ev(led, "verify", id="a1"), str(led))
+        # a1's full build was measured here (seconds): it replaces the record.
+        got = ev(led, "item_check", id="a2")
+        check("a2 reserva o último build medido no run, não o do registro",
+              len(got) == 1 and got[0]["verde"] is True
+              and got[0]["reservado_build"] < 5000 + 3600
+              and mark.exists() and mark.read_text().split() == ["q"], str(got))
+
+
+def test_cs4_check_is_cut_to_leave_the_full_build_its_time():
+    with tempfile.TemporaryDirectory() as tmp:
+        # A window of 7800 - 3600 - 4140 = 60s, counted from the launch.
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], quick="sleep 90\n", build_sec=4140, args=TIGHT)
+        got = ev(led, "item_check")
+        check("a checagem lenta é cortada no que sobra depois da reserva",
+              len(got) == 1 and got[0]["verde"] is None
+              and got[0]["motivo"] == "did not finish within the window"
+              and got[0]["segundos"] < 80, str(got) + p.stdout[-800:])
+
+
+def test_cs4_window_of_the_item_check():
+    window = load_run().item_check_window
+    check("o que sobra menos um build e a margem",
+          window(10000, 600, 2700) == (6700, 3300), str(window(10000, 600, 2700)))
+    check("sem build medido, só a margem",
+          window(10000, None, 2700) == (7300, 2700),
+          str(window(10000, None, 2700)))
+    check("run sem prazo não tem limite nem guarda nada",
+          window(None, 600, 2700) == (None, 0), str(window(None, 600, 2700)))
+
+
+# A 2h run whose starting point is built now, by `suite`: the margin held is
+# asserted from the event, not from what is left of a short window.
+def run_held(tmp, args, suite="#!/bin/sh\n"):
+    root = build_repo(tmp, [item("a1")])
+    (root / "tests").mkdir(exist_ok=True)
+    (root / "tests" / "run-all.sh").write_text(suite)
+    (root / "tests" / "run-all.sh").chmod(0o755)
+    (root / ".claude").mkdir(exist_ok=True)
+    (root / ".claude" / "quick-check").write_text("true\n")
+    _commits(root, "suite")
+    binv = fake_claude(tmp, WORKS_CHANGES)
+    p, _ = run_until(root, binv, plan_of(root),
+                     ["--for", "2h", "--min-reserve", "10m", *args],
+                     start_known_green=False, timeout=CS4_TIMEOUT)
+    return p, ledger_of(root)
+
+
+def test_cs4_the_starting_point_build_run_now_is_reserved():
+    with tempfile.TemporaryDirectory() as tmp:
+        p, led = run_held(tmp, ["--verify", SUITE], suite="#!/bin/sh\nsleep 3\n")
+        got = ev(led, "item_check")
+        # At least: load only makes the build longer.
+        check("o build da partida, rodado agora, é reservado com a margem",
+              len(got) == 1 and got[0]["reservado_build"] >= 600 + 3,
+              str(got) + p.stdout[-1500:])
+
+
+def test_cs4_no_verify_holds_nothing_back():
+    with tempfile.TemporaryDirectory() as tmp:
+        p, led = run_held(tmp, ["--no-verify"])
+        got = ev(led, "item_check")
+        check("sem --verify a checagem não guarda nem build nem margem",
+              len(got) == 1 and got[0]["verde"] is True
+              and got[0]["reservado_build"] == 0,
+              str(got) + p.stdout[-1500:])
+
+
+def load_run():
+    from importlib.machinery import SourceFileLoader
+    from importlib.util import module_from_spec, spec_from_loader
+    path = Path(__file__).resolve().parent.parent / "common" / "bin" / "cepa-run"
+    loader = SourceFileLoader("cepa_run_under_test", str(path))
+    module = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def test_cs4_gradle_and_maven_match_test_classes():
+    mod = load_run()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        tests = ["app/src/test/java/p/FooTest.java",
+                 "app/src/integrationTest/java/p/FooIT.java",
+                 "app/src/test/java/p/BarTest.java",
+                 "app/src/test/java/p/FooTestHelper.java",
+                 # a suite test by the same name: only the cepa suite runs it
+                 "tests/test_Foo.py"]
+        for name in tests:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text("x")
+        _commits(root, "tests")
+        since = git(root, "rev-parse", "HEAD").strip()
+        (root / "app/src/main/java/p").mkdir(parents=True)
+        (root / "app/src/main/java/p/Foo.java").write_text("x")
+        _commits(root, "change")
+        matched = ["app/src/integrationTest/java/p/FooIT.java",
+                   "app/src/test/java/p/FooTest.java"]
+        files, command = mod.item_tests(root, "./mvnw -B clean verify", since)
+        check("maven: FooTest e FooIT, só elas",
+              files == matched and command.startswith(
+                  "./mvnw -B clean verify -Dtest=FooIT,FooTest "),
+              f"{files} {command}")
+        files, command = mod.item_tests(root, "./gradlew build", since)
+        check("gradle: cada classe na tarefa do seu source set",
+              files == matched and command ==
+              "./gradlew :app:integrationTest --tests FooIT "
+              ":app:test --tests FooTest", f"{files} {command}")
+        got = mod.item_tests(root, "./gradlew build --tests X", since)
+        check("comando que não dá para estreitar não roda o build inteiro",
+              got == ([], None), str(got))
+        check("build desconhecido não casa teste",
+              mod.item_tests(root, "make test", since) == ([], None), "")
+        since = git(root, "rev-parse", "HEAD").strip()
+        (root / tests[2]).write_text("y")
+        _commits(root, "change a test")
+        files, _ = mod.item_tests(root, "./mvnw -B clean verify", since)
+        check("a classe de teste mudada roda", files == [tests[2]], str(files))
+
+
+def test_cs4_item_check_output_is_not_a_round_in_the_digest():
+    import os
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(tmp, ["a1"], quick="true\n")
+        record = next((root / ".claude/programs/fila/until").glob("*.jsonl"))
+        digest = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parent.parent
+                                 / "common/bin/_run_digest.py"), str(record)],
+            capture_output=True, text=True, env=dict(os.environ))
+        check("o resumo lê o registro", "item_check" in digest.stdout,
+              digest.stdout[-800:] + digest.stderr[-800:])
+        check("a saída da checagem não conta como rodada de item",
+              "rodadas no `.log`" not in digest.stdout, digest.stdout[:1500])
+
+
 def main():
     print("cepa-run — build completo por lote\n")
     for name, fn in sorted(globals().items()):

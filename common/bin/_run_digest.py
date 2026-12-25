@@ -361,9 +361,9 @@ def build_digest(ledger, result_max):
             plans[queue] = (path, plan_items(path))
         return plans[queue]
 
-    # `reinstall`/`rollback` are the supervisor's own `bin/install.sh` runs (DUR-3): not
-    # a round and not a build.
-    own = (" · verify · ", " · reinstall · ", " · rollback · ")
+    # `reinstall`/`rollback` are the supervisor's own `bin/install.sh` runs (DUR-3) and
+    # `item_check` its check between items: not a round and not a build.
+    own = (" · verify · ", " · reinstall · ", " · rollback · ", " · item_check · ")
     rounds = [s for s in log_segments(log) if not any(m in s[0] for m in own)
               and not any(c in s[0] for c in REVIEW_COMMANDS)]
     builds = [s for s in log_segments(log) if " · verify · " in s[0]]
