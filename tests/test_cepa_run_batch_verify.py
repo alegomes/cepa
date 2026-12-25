@@ -466,6 +466,92 @@ def test_item_that_commits_after_an_empty_done_blocks_the_undo():
               str(log))
 
 
+# a3 reopens a2 while a2 waits for the batch's build; a2's 2nd try commits again.
+WORKS_REOPENS = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "if ident == 'a3':\n"
+    "    marca('a2', status='pending')\n"
+    "if ident == 'a2' and os.path.exists('a2.txt'):\n"
+    "    import subprocess as _sp\n"
+    "    open('a2.txt', 'a').write(' de novo')\n"
+    "    _sp.run(['git', 'add', '-A'], check=True)\n"
+    "    _sp.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',\n"
+    "             'commit', '-qm', 'a2'], check=True)\n"
+    "    marca(ident, status='done', evidence='ok')\n"
+    "    sys.exit(0)\n", 1)
+
+
+def test_reopened_item_closes_the_batch_it_waits_in_and_counts_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(tmp, ["a1", "a2", "a3", "a4"], WORKS_REOPENS)
+        check("a2 rodou de novo enquanto esperava o build do lote",
+              len(ev(led, "item_start", id="a2")) == 2, str(led))
+        deferred = [(e["id"], e["lote"]) for e in ev(led, "verify_adiado")]
+        check("a2 não é adiado duas vezes; a4 abre um lote novo",
+              deferred == [("a2", 1), ("a3", 2), ("a4", 1)], str(deferred))
+        builds = [(e["id"], e.get("par")) for e in ev(led, "verify")]
+        check("a volta de a2 fecha o lote, e a2 aparece uma vez só",
+              builds == [("a1", None), ("a2", "a3"), ("a3", "a2"), ("a4", None)],
+              str(builds))
+
+
+# Fake Maven build. Whole build: the 2nd call is red on the flaky XTest; after
+# it, red on YTest while `quebra.txt` is in the tree. Narrow build: YTest the
+# same way, and XTest flakes again on any call after the 3rd.
+FAKE_TWO_REDS = (
+    "#!/usr/bin/env python3\n"
+    "import json, sys\n"
+    "from pathlib import Path\n"
+    "calls = Path({calls!r})\n"
+    "n = len(calls.read_text().splitlines()) + 1 if calls.exists() else 1\n"
+    "with calls.open('a') as f:\n"
+    "    f.write(json.dumps({{'argv': sys.argv[1:],\n"
+    "                        'files': sorted(p.name for p in Path('.').glob('a*.txt'))}}) + '\\n')\n"
+    "only = [a[7:].split(',') for a in sys.argv if a.startswith('-Dtest=')]\n"
+    "broken = Path('quebra.txt').exists()\n"
+    "red = None\n"
+    "if only:\n"
+    "    if 'XTest' in only[0] and n > 3:\n"
+    "        red = 'XTest'\n"
+    "    elif 'YTest' in only[0] and broken:\n"
+    "        red = 'YTest'\n"
+    "elif n == 2:\n"
+    "    red = 'XTest'\n"
+    "elif broken:\n"
+    "    red = 'YTest'\n"
+    "if red:\n"
+    "    print('[ERROR] Failures:\\n[ERROR]   %s.a:3 x\\n[ERROR] BUILD FAILURE' % red)\n"
+    "    sys.exit(1)\n"
+    "print('BUILD SUCCESS')\n")
+
+
+def test_culprit_search_uses_the_tests_of_the_red_covering_build():
+    """The batch's build fails XTest, XTest then passes, and the whole build
+    fails YTest (a3's): the search must run YTest, not the flaky XTest."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item(i) for i in ("a1", "a2", "a3")])
+        calls = Path(tmp) / "build-calls"
+        tool = root / "mvnw"
+        tool.write_text(FAKE_TWO_REDS.format(calls=str(calls)))
+        tool.chmod(0o755)
+        _commits(root, "build tool")
+        binv = fake_claude(tmp, WORKS_ODD)
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--verify", "./mvnw -B clean verify"],
+                         extra_env={"FAKE_QUEBRA": "a3"})
+        led = ledger_of(root)
+        mid = [e.get("arquivos") for e in ev(led, "verify", id="a2", no_meio=True)
+               if not e.get("cobre_o_resto")]
+        check("a busca roda o teste do último vermelho",
+              mid[:1] == [["YTest"]], f"{mid} {p.stdout[-800:]}")
+        check("a2 é inocente: fica done e sem volta vermelha",
+              status(root, "a2")["status"] == "done"
+              and not ev(led, "volta_vermelha", id="a2"), str(led))
+        check("a3 sai com volta vermelha",
+              ev(led, "volta_vermelha", id="a3"), str(led))
+
+
 def main():
     print("cepa-run — build completo por lote\n")
     for name, fn in sorted(globals().items()):

@@ -9743,8 +9743,9 @@ def _main(argv=None):
             "context stops being a failure and becomes the normal end of a subprocess.\n"
             "Reserving the item, recording the outcome and knowing the topology is\n"
             "the job of queue-run + cepa queue. This command is the wiring around\n"
-            "them: clock, circuit breaker, account quota, full build after each `done`\n"
-            "item (red = the item becomes `blocked` and the branch rolls back) and log.\n"
+            "them: clock, circuit breaker, account quota, one full build per batch of up\n"
+            "to 4 `done` items (red = the culprit item becomes `blocked` or goes back to\n"
+            "`pending` and the branch rolls back) and log.\n"
             "\n"
             "On a terminal, the launch first asks about the tasks the queue holds for you;\n"
             "a \"yes\" makes that item run in the same run. --no-pre-read skips that\n"
@@ -11067,10 +11068,8 @@ def _main(argv=None):
                 break
             red = True
             red_output[0] = last_build_output(log)
-            output = red_output[0]
             at = first_red(others, suite_repeat(failed), failed, tip["ident"])
             at = len(others) if at is None else at
-            red_output[0] = output
             undo_error = batch_culprit_off(batch, at, None, reason, reason2)
             if undo_error:
                 give_up_on(batch[:at])
@@ -11635,9 +11634,7 @@ def _main(argv=None):
             elif batch:
                 # Red on the batch: the failed files on the commit each item
                 # ended on, in order, say which one broke the suite.
-                output = red_output[0]
                 at = first_red(batch, again, failed, ident)
-                red_output[0] = output
                 if at is not None:
                     batch_broke = True
                     culprit = batch[at]
