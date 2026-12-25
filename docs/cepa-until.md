@@ -148,8 +148,16 @@ full build measured in the run (before the first one, the starting point's) and
 `--min-reserve`), 0 in a run with no deadline or with `--no-verify`. The check is cut at that
 limit, and does not run when nothing is left. `verde` is false only when a command ran and
 failed. A cut check records `verde` null with its `motivo`, and so does a skipped one, whose
-`motivo` starts with `skipped:`. A red, cut or skipped check is only recorded: the full build
+`motivo` starts with `skipped:`. A cut or skipped check is only recorded: the full build
 still decides.
+
+A red check (`verde` false) is a red return on the spot, with no full build and no second try
+of the check, also with `--no-verify`: the item's commits go to the side branch, the run branch
+goes back to where the item started, and the item returns to `pending` with a note that names
+the failed command, or to `blocked` on the second return (the same count as red builds). It
+records `verify_vermelho` and `volta_vermelha`, as a red build does. A batch still waiting for
+its full build stays open. The check is not run on the starting point, so a quick check that
+is already red there sends back every item until the circuit breaker stops the run.
 
 ## The starting point is checked first
 

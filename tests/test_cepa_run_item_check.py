@@ -72,24 +72,17 @@ def test_cs4_real_claude_tests_and_run_marks_are_not_matched():
               str(got))
 
 
-def test_cs4_red_check_is_recorded_and_the_run_goes_on():
+def test_cs4_red_check_is_recorded_and_stops_the_check():
     with tempfile.TemporaryDirectory() as tmp:
-        mark = Path(tmp) / "after-red"
         root, p, seen, led = run_checked(
             tmp, ["a1", "a2"], quick="exit 3\n", tests=("test_foo.py",),
-            env={"FAKE_MUDA": "a1=foo.py"})
+            env={"FAKE_MUDA": "a1=foo.py"}, args=["--max-failures", "1"])
         got = ev(led, "item_check", id="a1")
         check("vermelho registrado com o motivo",
               len(got) == 1 and got[0]["verde"] is False
               and got[0]["motivo"] == "exited 3", str(got))
         check("depois do quick-check vermelho os testes casados não rodam",
               ["tests/test_foo.py"] not in [c["argv"] for c in seen], str(seen))
-        check("os itens seguem done, sem volta vermelha",
-              all(status(root, i)["status"] == "done" for i in ("a1", "a2"))
-              and not ev(led, "volta_vermelha"), str(led))
-        check("a tela diz que quem decide é o build completo",
-              "item check NOT green (exited 3); the full build decides" in p.stdout,
-              p.stdout[-1500:])
 
 
 def test_cs4_check_is_cut_at_its_ceiling():

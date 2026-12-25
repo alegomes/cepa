@@ -447,9 +447,10 @@ DEFAULT_ATTEMPTS_PER_ITEM = 2
 
 # How many red returns an item withstands before going to `blocked`
 # (Revision 3 of until-fim-sem-dono). A return is an item that closed `done`,
-# went red on two full builds in a row and went back to `pending` with
-# the note. On the second one, the agent already had the side branch and the reason in hand and didn't
-# solve it: repeating again burns the window on the same card.
+# went red on two full builds in a row, or on its item check (CS-5 of
+# full-build-per-batch), and went back to `pending` with the note. On the
+# second one, the agent already had the side branch and the reason in hand and
+# didn't solve it: repeating again burns the window on the same card.
 MAX_RED_RETURNS = 2
 # Time floor for `bin/install.sh --clean`: a kill by the window after it moved the cache to
 # `.prev` would leave the harness half installed. The env override is test-only.
@@ -2632,7 +2633,6 @@ def failed_suite_files(log, offset):
 # How many failure lines the closing screen shows per item, and how long each is.
 BUILD_FAILURE_SHOWN = 6
 BUILD_FAILURE_WIDTH = 200
-_BUILD_HEADER = re.compile(r"^===== \S+ · verify · .*$", re.M)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # One pattern per build style; the first style with a match wins.
 _FAILURE_STYLES = (
@@ -2647,10 +2647,11 @@ _UNITTEST_HEAD = re.compile(r"^((?:FAIL|ERROR): \S+ \(.*\))\s*$")
 _UNITTEST_CAUSE = re.compile(r"^(?:\w+\.)*\w*(?:Error|Exception|Failure)\b.*$")
 
 
-def last_build_output(log, tail_bytes=4_000_000):
+def last_build_output(log, tail_bytes=4_000_000, label="verify"):
     """The output of the last full build the supervisor wrote to the run's `.log`:
-    from its `===== ... · verify · <command>` header to the end. The log can be
-    megabytes (the agents' output is in it), so only its tail is read."""
+    from its `===== ... · verify · <command>` header to the end (`label`:
+    "item_check" for the item check's last command). The log can be megabytes
+    (the agents' output is in it), so only its tail is read."""
     try:
         with open(log, "rb") as f:
             f.seek(0, os.SEEK_END)
@@ -2659,7 +2660,7 @@ def last_build_output(log, tail_bytes=4_000_000):
             text = f.read().decode("utf-8", "replace")
     except OSError:
         return ""
-    heads = list(_BUILD_HEADER.finditer(text))
+    heads = list(re.finditer(rf"^===== \S+ · {label} · .*$", text, re.M))
     return text[heads[-1].end():] if heads else text
 
 
@@ -5046,7 +5047,7 @@ STUCK_OUTCOMES = ("travado", "sem-progresso", "done-sem-commit", "dropped")
 # Outcomes that are neither a delivery nor stuck, each with the condition named in
 # English: the ids stored in the state are Portuguese and must not reach the screen.
 UNFINISHED_OUTCOME_PHRASES = {
-    "volta-vermelha": "went back to the queue after a red build",
+    "volta-vermelha": "went back to the queue after a red build or item check",
     "sem-rede": "was cut by a network drop",
     "limite-de-uso": "stopped on the usage limit",
     "em-andamento": "was still running",
@@ -10956,7 +10957,9 @@ def _main(argv=None):
         neither, nothing runs and nothing is recorded. In a run with a
         deadline it is cut to leave a full build and the reserve, and skipped
         when nothing is left for it. `verde` is false only for a command that
-        ran and failed; a skipped or cut check is null."""
+        ran and failed; a skipped or cut check is null. CS-5: a red check
+        returns (the command that failed, its reason), so the caller gives the
+        item back; anything else returns None."""
         quick = quick_check_command(tree)
         files, tests_command = item_tests(tree, build, since)
         commands = [c for c in (quick, tests_command) if c]
@@ -10998,12 +11001,18 @@ def _main(argv=None):
             said = f"cut: {reason}" if reason == UNFINISHED else reason
             step(f"item check of {ident_} {said}; the full build decides")
             return
-        step(f"item check green ({human(timedelta(seconds=spent))})" if green
-             else f"item check NOT green ({reason}); the full build decides")
+        if green:
+            step(f"item check green ({human(timedelta(seconds=spent))})")
+            return
+        step(f"item check NOT green ({reason}); {ident_} goes back")
+        return command, reason
 
-    def red_return(k, ident_, queue_, plan_path_, reason, reason2, extra=""):
+    def red_return(k, ident_, queue_, plan_path_, reason, reason2, extra="",
+                   check=None):
         """Takes a `done` item whose full build went red off the run branch
         and gives it back to `pending` (or `blocked` on the last return).
+        `check` is the command of the item check, when it is what went red
+        (CS-5): no full build ran.
         Returns (back, side_branch, undo_error, new_status)."""
         back = red_returns(ledger_dir, ident_,
                            queue_ if a.all_queues else None) + 1
@@ -11014,48 +11023,54 @@ def _main(argv=None):
             queue=queue_ if a.all_queues else None)
         last = back >= MAX_RED_RETURNS or bool(undo_error)
         new_status = "blocked" if last else "pending"
+        failed_what = (
+            f"the supervisor's item check (`{check}`) {reason}" if check else
+            f"the full build of the run branch (`{verify}`) {reason}")
+        judge = "item check" if check else "build"
         if side_branch:
             # The reset already took the attempts away; the next one starts from zero.
             first.pop(k, None)
             inherited.discard(k)
             evid = (f"This is return {back} of "
                     f"{MAX_RED_RETURNS}: the item closed `done`, "
-                    f"but the full build of the run branch "
-                    f"(`{verify}`) {reason}, and the 2nd build "
-                    f"{reason2 or 'was red as well'}. {extra}Output in the "
-                    f"`.log` of run {run_id}. The commits of every "
-                    f"attempt are in `{side_branch}` and the run "
+                    f"but {failed_what}"
+                    + ("" if check else
+                       f", and the 2nd build {reason2 or 'was red as well'}")
+                    + f". {extra}Output in the `.log` of run {run_id}. "
+                    f"The commits of every attempt are in `{side_branch}` and the run "
                     f"branch went back to {since[:10]}. ")
             if last:
                 evid += ("Marked `blocked`: the item already came back with the "
                          "note and went red again. The card in "
                          "Jira may have moved to Review before the "
-                         "build — check it.")
+                         f"{judge} — check it.")
             else:
                 evid += ("The item went back to `pending`: reuse the "
                          "side branch (`git cherry-pick` or `git merge` "
                          "inside the attempt) or redo it; the supervisor's "
-                         "build judges the result. Disabling or "
+                         f"{judge} judges the result. Disabling or "
                          "deleting the failing test does not count as "
                          "a fix.")
         else:
-            evid = (f"The item closed `done`, but the full build of the "
-                    f"run branch (`{verify}`) {reason}. "
+            evid = (f"The item closed `done`, but {failed_what}. "
                     f"Output in the `.log` of run {run_id}. I could NOT "
                     f"take the commits off the run branch: "
                     f"{undo_error}")
         finish_error = finish_item(
             queue_, repo, ident_, new_status, evid,
-            "the agent delivered, but the project's full test suite "
-            "failed after it, and failed again when the "
-            "item came back to be fixed." if new_status == "blocked"
-            else None)
+            ("the agent delivered, but the check of the files it changed "
+             "failed after it" if check else
+             "the agent delivered, but the project's full test suite "
+             "failed after it")
+            + ", and failed again when the item came back to be fixed."
+            if new_status == "blocked" else None)
         reds.append((ident_, side_branch, reason))
         n_failed, fail_lines, matched = build_failures(
             red_output[0] if red_output[0] is not None else last_build_output(log))
         red_output[0] = None
         red_causes.append((queue_, ident_, side_branch, reason, n_failed,
-                           fail_lines, matched))
+                           fail_lines, matched,
+                           "item check" if check else "full build"))
         log_event({"evento": "verify_vermelho", "id": ident_,
                    "lateral": side_branch, "erro": undo_error or finish_error,
                    "falhas": fail_lines, "testes_falhos": n_failed})
@@ -11372,7 +11387,7 @@ def _main(argv=None):
                else f"failed twice ({reason})")
         n_failed, lines, matched = build_failures(output)
         red_causes.append((None, "starting point", None, red, n_failed, lines,
-                           matched))
+                           matched, "full build"))
         return (f"the starting point {clone_base[:10]} is red before any item: "
                 f"`{verify}` {how}. Failed: "
                 + (", ".join(failed) or "; ".join(lines) or "no test name found")
@@ -11723,12 +11738,37 @@ def _main(argv=None):
         else:
             nothing_on_branch.discard(key)
         # CS-4: the item check, before the full build of this item (or before
-        # it is deferred) and so before the next item starts. It only records:
-        # a red one changes nothing here, the full build still decides.
+        # it is deferred) and so before the next item starts.
+        red_check = None
         if run_state == "done" and n_commits != 0 and key in first:
-            check_item(ident, first[key][0], verify)
+            red_check = check_item(ident, first[key][0], verify)
 
-        if run_state == "done" and n_commits == 0:
+        if red_check:
+            # CS-5: red return now, with no full build. A reopened item may
+            # still be in `delivered` or waiting in the batch from its earlier
+            # attempt, and the reset takes that attempt's commits too.
+            command, verify_reason = red_check
+            if key in delivered:
+                delivered.remove(key)
+            open_batch = [p for p in open_batch if p["key"] != key]
+            red_output[0] = last_build_output(log, label="item_check")
+            back, side_branch, undo_error, new_status = red_return(
+                key, ident, cur, plan_path, verify_reason, None, check=command)
+            verify_reason = f"item check {verify_reason}"
+            run_state = new_status
+            if undo_error:
+                give_up_on(open_batch)
+                open_batch = []
+                outcome(ident, "travado",
+                        f"red {verify_reason} and the commits are still on the "
+                        f"run branch: {undo_error}")
+                end_reason = "verify-vermelho"
+                end_detail = (f"the item check of {ident} went red and I could "
+                              f"not undo its commits ({undo_error}); the next "
+                              "card would start on top of broken code")
+                break
+            back_now = True
+        elif run_state == "done" and n_commits == 0:
             without_commit.append(key)
             log_event({"evento": "done_sem_commit", "id": ident})
             step("`done` with no commit on the run branch: the "
@@ -12573,11 +12613,11 @@ def _main(argv=None):
         # are wrapped, not cut: the failure text is the point of the panel.
         last_red = {(q_, i_): rest for q_, i_, *rest in red_causes}
         for (queue_, ident_), (side_, reason_, n_failed, fail_lines,
-                               matched) in last_red.items():
+                               matched, what) in last_red.items():
             who = f"{queue_}/{ident_}" if a.all_queues and queue_ else ident_
-            head = (f"{n_failed} test(s) failed in the full build ({reason_})"
+            head = (f"{n_failed} test(s) failed in the {what} ({reason_})"
                     if matched else
-                    f"the full build failed ({reason_}); no test name found, "
+                    f"the {what} failed ({reason_}); no test name found, "
                     "last lines of its output")
             rows += [[("negrito" if k == 0 else None, t_)] for k, t_ in enumerate(
                 textwrap.wrap(f"{who}: {head}", room_) or [who])]
@@ -12585,7 +12625,8 @@ def _main(argv=None):
                 rows += [[("cinza", "   " + t_)]
                          for t_ in textwrap.wrap(fl, room_ - 3,
                                                  subsequent_indent="  ")]
-        report_panel("Why the full build failed", rows)
+        whats = {rest[-1] for rest in last_red.values()}
+        report_panel(f"Why the {' and the '.join(sorted(whats))} failed", rows)
 
     # ── panel 3: the decisions ───────────────────────────────────────────
     groups = {}

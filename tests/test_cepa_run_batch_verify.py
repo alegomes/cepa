@@ -714,6 +714,34 @@ def test_cs4_item_check_runs_before_the_next_item():
               str(seen))
 
 
+def test_cs5_red_item_check_returns_the_item_without_a_full_build():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(
+            tmp, ["a1", "a2", "a3"], quick="test ! -f a2.txt\n")
+        back = [(e["id"], e["volta"], e["status"])
+                for e in ev(led, "volta_vermelha")]
+        check("duas voltas vermelhas de a2, e na segunda ele fica `blocked`",
+              back == [("a2", 1, "pending"), ("a2", 2, "blocked")]
+              and status(root, "a2")["status"] == "blocked",
+              str(back) + p.stdout[-1500:])
+        sides = [e["lateral"] for e in ev(led, "volta_vermelha")]
+        check("os commits de cada volta estão numa branch lateral",
+              len(set(sides)) == 2 and all(
+                  git(root, "log", "-1", "--format=%s", s).strip() == "a2"
+                  for s in sides), str(sides))
+        full = [c["files"] for c in seen if not c["argv"]]
+        check("o build completo não roda por causa de a2: só o de a1 e o de a3",
+              full == [["a1.txt"], ["a1.txt", "a3.txt"]]
+              and not ev(led, "verify", id="a2")
+              and not ev(led, "verify_adiado", id="a2"), str(seen) + str(led))
+        first = ev(led, "item_check", id="a1")[0]["commit"]
+        third = ev(led, "item_check", id="a3")[0]["commit"]
+        check("o terceiro item começa do commit do primeiro",
+              git(root, "rev-parse", third + "~1").strip() == first,
+              f"{first} {third}")
+        check("a3 é entregue", status(root, "a3")["status"] == "done", str(led))
+
+
 def main():
     print("cepa-run — build completo por lote\n")
     for name, fn in sorted(globals().items()):

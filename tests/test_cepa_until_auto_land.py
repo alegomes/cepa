@@ -245,7 +245,7 @@ def test_unfinished_outcomes_are_named_in_english():
     """Each outcome that is not a delivery names the condition in English, never the
     id stored in the state; an outcome this version does not know still refuses."""
     expected = {
-        "volta-vermelha": "a2 went back to the queue after a red build",
+        "volta-vermelha": "a2 went back to the queue after a red build or item check",
         "sem-rede": "a2 was cut by a network drop",
         "limite-de-uso": "a2 stopped on the usage limit",
         "em-andamento": "a2 was still running",
