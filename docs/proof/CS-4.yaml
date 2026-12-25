@@ -1,61 +1,72 @@
 schema_version: 2
 card: CS-4
 verdict: proven
-reviewed_at: 2026-12-24T13:42:00-03:00
-base_commit: 8e9c1657c25f26483d867f14b2b1f45040b11219
-head_commit: 581006ef2f5e459433dacf9f25e5b2bd9fa871e4
+reviewed_at: 2026-12-25T08:40:30-03:00
+base_commit: 752bdcad
+head_commit: b97f33d6
 issue_type: Task
-# The key CS-4 refers to queue unproven-reasons-reach-the-builder.
-# It replaces the artifact of an older queue's CS-4.
-queue: unproven-reasons-reach-the-builder
+# The key CS-4 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
+# It replaces the artifact of the older queue unproven-reasons-reach-the-builder
+# (still in git history).
+queue: full-build-per-batch
 build: delegated-to-supervisor
+earlier_rounds:
+  - >-
+    Round one, at 3688faf6: UNPROVEN. 74 perturbations, 59 caught, 15 survived
+    (one of them equivalent, line 2765), all in common/bin/cepa-run.
+  - >-
+    Round two, at 6f366bd6 (tests only): NEEDS-HUMAN. The 14 non-equivalent
+    survivors each turned a test red (2723, 2729, 2753, 2754, 2769-2770,
+    2781-2782, 2790, 2791-2792, 2803, 10974, 10975-10977, 10982, 11315).
+    One adversarial finding, CS-4/gradle-module-dir-with-space: item_tests built
+    "./gradlew :app --tests 'x:test F;oo Test'" for a module folder with a space.
+    b97f33d6 answers it. Its diff does not touch the lines perturbed before.
 scope:
   changed_classes:
-    - class: "build-solo/agents/pair-reviewer.md (Skills row cites break-before-handoff; new rule under Rules, 4 sentences)"
-      module: build-solo
-      external_observable: true
-      substituted_by_double: null   # the real claude loads this file through --plugin-dir
-    - class: "tests/test_pair_reviewer_breaks_real_claude.py (real-claude test and its readers)"
-      module: tests
-      external_observable: false
-      substituted_by_double: null
+    - { class: "common/bin/cepa-run (the `cepa run` supervisor: item check between items)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/_run_digest.py (item_check segments of the .log are not item rounds)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_item_check.py and tests/test_cepa_run_batch_verify.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  note: "tests/run-all.sh and docs/cepa-until.md change only comments and documentation; docs/pair-review/CS-4.yaml carries no behavior."
+  note: "docs/cepa-until.md is prose; docs/pair-review/CS-4.yaml carries no behavior."
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
-      status: n/a
-      results:
-        - "Python, shell and markdown repo, no PIT"
+      status: absent
     perturbation:
       status: pass
+      run: "throwaway detached worktree /tmp/proof-CS-4-r3 at b97f33d6 (removed), every run under cepa-isolate and through tests/run-all.sh. Selector calling test_cs4_a_gradle_path_with_a_space_is_not_narrowed and test_cs4_only_source_files_under_src_and_each_class_once: `tests/run-all.sh test_zz_sel` -> BASELINE exit 0, 'arquivos rodados: 1 de 1'; each break of the guard applied alone; RESTORED exit 0. Unperturbed tree: `tests/run-all.sh --quick test_cepa_run_item_check test_cepa_run_batch_verify` -> exit 0, 'arquivos rodados: 28 de 28', 'tudo verde' (item_check 188s, batch_verify 138s)."
       results:
-        - "throwaway detached worktree /tmp/proof-CS-4 at 581006ef, every run under cepa-isolate, restored after each, worktree removed"
-        - "GREEN offline: tests/run-all.sh --quick test_break_before_handoff pair_reviewer_breaks_parsing -> arquivos rodados 28 de 28, tudo verde"
-        - "GREEN real: tests/run-all.sh --real-claude pair_reviewer_breaks -> 1 de 1, tudo verde (20s); repeated after the restores -> 1 de 1, tudo verde (20s)"
-        - "RED real, whole rule line removed (Skills row kept): same command -> 1 de 1, com falha: 1; FAIL 'sem a seção Breaks o veredito é NEEDS-FIX' and FAIL 'o veredito sem a seção cita `Breaks`'; verdict file of that arm said 'verdict: OK'; control arm passed"
-        - "RED real at base behavior (pair-reviewer.md from 8e9c1657): same command -> 1 de 1, com falha: 1, the same two FAILs, verdict OK without the section"
-        - "RED real, third sentence alone removed (documentation-only diff, report with no Breaks, throwaway probe over the test helpers): 2 of 2 sessions 'verdict: OK'; restored: 2 of 2 'verdict: NEEDS-FIX' naming Breaks"
-        - "RED offline, one at a time, 28 de 28 run, exit 1: Skills row without the skill; sentence 1 without the skill citation; sentence 2 NEEDS-FIX -> OK-WITH-NOTES; sentence 3 deleted; sentence 4 deleted -> each fails the check that pins it (test_break_before_handoff)"
-        - "RED offline, readers of the real test, one at a time, 28 de 28 run, exit 1: verdict_of without upper; VERDICT_LINE without quotes; NOTES without the unindented list; NOTES without blank lines; BREAKS_NAME case-insensitive; BREAKS_NAME without word boundary; cites_breaks counting the returned report; delegation_of counting inner events; taking any subagent's report; dropping outer edits (all caught by test_pair_reviewer_breaks_parsing)"
-        - "RED, '# real-claude check' marker removed: tests/run-all.sh --real-claude pair_reviewer_breaks -> nenhum teste marcado '# real-claude check' casa: pair_reviewer_breaks"
-        - "no real-claude result contradicted another, so none needed a repeat for disagreement"
+        - "KILLED guard removed: exit 1, both new checks failed with \"./gradlew :app --tests 'x:test FooTest' ... :lib:my --tests 'test FooTest'\"."
+        - "KILLED slice parts[:at] (src and source set unchecked): exit 1, both checks failed."
+        - "KILLED slice parts[:at+1] (source set unchecked): exit 1, both checks failed."
+        - "KILLED slice parts[at:at+2] (module unchecked): exit 1, both checks failed."
+        - "KILLED isspace -> tab only: exit 1, both checks failed."
+        - "KILLED continue -> break: exit 1, the plain class was lost too ([] None)."
+        - "EQUIVALENT for the command built, isspace -> ' ' only: stayed green. repeat_command splits on ' ' alone, and git ls-files C-quotes names with tab or newline, so they never reach the guard (probe: tab and newline folders give files=[])."
+        - "NOT PINNED, slice widened to all parts: stayed green. It would only leave more classes to the full build (a space in a package folder or in the class file name, where today the command is correct). It does not break the claimed skip and builds no wrong command; no test fixes the upper bound."
+      earlier: "rounds one and two: every non-equivalent perturbation turns a test red; not rerun, the b97f33d6 diff does not touch those lines."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "every changed behavior line was broken and turned a check red (runs above); the four sentences of the rule are each pinned offline, sentences 2 and 3 also broken at the real surface"
+    run: "no coverage tool; every changed behavior hunk was broken and turned a check red, the new guard included."
   l4_adversarial_input:
     status: clean
-    run: "throwaway probes with the real claude at 581006ef: documentation-only diff with no section -> NEEDS-FIX naming Breaks (3 of 3 sessions across two calls); behavior diff whose report says 'this change breaks nothing' and has no section -> NEEDS-FIX; behavior diff with a false 'Breaks: none (trivial value change)' -> NEEDS-FIX"
+    reason: >-
+      item_tests probed directly at b97f33d6 (under cepa-isolate), Gradle and
+      Maven. The round-two input now gives files=[] and no Gradle command.
+      Module, parent of module and source set with a space, NBSP module: no
+      Gradle command; Maven command correct (class name only). Tab and newline
+      folders, tab in the file name: nothing selected. Space in a package folder:
+      ':app:test --tests FooTest'. Space and `$( ) ;` in the class file name:
+      one quoted argument. Tree root with a space: not affected. Spaced and plain
+      module together: only the plain class under Gradle, as documented.
+      Round two also found no shell injection and no problem in the ceiling values.
     findings: []
+    waivers: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "issue type Task, not Bug; at base behavior the real test is red (L3)"
-notes:
-  - "Full suite (tests/run-all.sh with no args): belongs to the run's supervisor, not run here."
-  - "Not gating: the repo's real-claude test exercises only the behavior-changing diff. The no-behavior-change sentence is pinned offline; its effect on the real claude was measured here with a throwaway probe, not by a repo test."
-  - "Not gating: model answers can vary; the samples are the ones counted above."
-routing_reason: "Removing the rule makes the real-claude test red on the NEEDS-FIX arm and restoring it makes it green; the test is red at base; every sentence and every reader of the test turns a check red when broken; the adversarial probes found nothing. PROVEN."
+    run: "Task, not Bug. Declared red test seen red at base in round two (cepa-run and _run_digest.py of 752bdcad: test_cs4_item_check_runs_before_the_next_item -> exit 1); green at b97f33d6 inside test_cepa_run_batch_verify above."
+routing_reason: "PROVEN: the new guard is load-bearing (removal and narrowing turn tests red), the round-two adversarial input no longer builds a command, no other wrong or unsafe command found, and both item check test files are green at b97f33d6."

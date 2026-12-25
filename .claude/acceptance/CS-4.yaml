@@ -1,27 +1,30 @@
-schema_version: 1
-card: CS-4
-queue: unproven-reasons-reach-the-builder
-spec: docs/spec/unproven-reasons-reach-the-builder.md
+key: CS-4
+# This key refers to CS-4 of queue full-build-per-batch.
+# It replaces the artifact of an older queue's CS-4 (unproven-reasons-reach-the-builder).
+queue: full-build-per-batch
+spec: docs/spec/full-build-per-batch.md
+audited_head: 3688faf6
+audited_diff: "752bdcad..3688faf6"
 status: complete
-audited_at: 2026-12-24T13:25:29-03:00
-diff: 8e9c1657..581006ef
-audited_head: 581006ef
 criteria:
   - id: AC1
-    text: "O `pair-reviewer`, com o Claude real, devolve o relatório que muda comportamento e não traz `Breaks`. Surface: application. Red test: teste marcado `# real-claude check`: entrega ao `pair-reviewer` um diff que muda um ramo e um relatório de construtor sem a seção `Breaks`; o veredito é `NEEDS-FIX` e cita `Breaks`."
-    altitude: application
-    surface: "subagente build-solo:pair-reviewer, com claude real, escrevendo docs/pair-review/<id>.yaml"
-    demonstrated_by:
-      test: "tests/test_pair_reviewer_breaks_real_claude.py::test_pair_reviewer_bounces_a_report_without_breaks"
-      layer: "sessao claude real que delega ao subagente (braco sem a secao e braco de controle com ela)"
-      evidence: verified
-      run: "tests/run-all.sh --real-claude pair_reviewer_breaks -> 'ok tests/test_pair_reviewer_breaks_real_claude.py (21s)', 'arquivos rodados: 1 de 1', 'tudo verde' (claude em ~/.local/bin, CEPA_SKIP_REAL_CLAUDE vazio, logo o teste nao foi pulado)"
-    supporting_runs:
-      - "tests/run-all.sh --quick test_break_before_handoff pair_reviewer_breaks_parsing -> 'arquivos rodados: 28 de 28', 'tudo verde'"
-    verdict: complete
-    gap: null
-notes: |
-  code-reviewer e engineering-lead pertencem ao CS-5 e nao foram avaliados.
-  A suite completa nao foi rodada (e do supervisor). O vermelho anterior a mudanca
-  no agente e relato do construtor, nao reexecutado nesta auditoria.
-  O verde do Claude real e uma amostra (uma rodada).
+    text: "Entre um item `done` e o seguinte o supervisor roda a checagem do item: o comando de `.claude/quick-check` mais os testes cujo nome casa com os arquivos mudados"
+    altitude: cli
+    surface: "cepa run <queue> (common/bin/cepa -> common/bin/cepa-run): event item_check in the run record, before the item_start of the next item"
+    test: "tests/test_cepa_run_batch_verify.py::test_cs4_item_check_runs_before_the_next_item"
+    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude and a fake suite"
+    evidence: verified
+    run: "PYTHON=<wrapper that saves each target file's output> tests/run-all.sh test_cepa_run_item_check test_cepa_run_batch_verify -> EXIT=0, 'ok    tests/test_cepa_run_item_check.py  (130s)', 'ok    tests/test_cepa_run_batch_verify.py  (144s)', 'arquivos rodados: 2 de 2', 'tudo verde'; batch_verify 96 ok / 0 FAIL (7 of them in the CS-4 test), item_check 49 ok / 0 FAIL (HEAD 3688faf6)"
+    supporting_tests: "tests/test_cepa_run_item_check.py (only one side of the check or neither, real-claude files left out, red and cut checks, deadline, Gradle and Maven matching, interrupt)"
+    supporting_run: "common/bin/cepa run in a throwaway repo, with the real tests/run-all.sh as --verify and the repo's .claude/quick-check, fake claude, a1 changing foo.py: rc 0; item_check of a1 has comando 'tests/run-all.sh --quick', arquivos ['tests/test_foo.py'], comando_testes 'tests/run-all.sh tests/test_foo.py', verde true, recorded before item_start of a2; item_check of a2 has the quick-check only"
+    status: complete
+    notes:
+      - "The test calls common/bin/cepa-run directly; the `cepa run` launcher and the real runner are covered by the supporting run, not by the test."
+      - "Red at base was not re-executed; `git grep item_check 752bdcad -- common/bin` finds nothing."
+      - "The check runs only for a `done` item with commits; a `done` item with no commit changed no file and gets none."
+      - "In a run with a deadline the check is skipped or cut when the last full build plus the reserve leave no room; it records verde null."
+      - "With --no-verify only the quick-check runs; no tests are matched by name."
+      - "Name matching is by substring, so a changed file with a short stem (e.g. common/bin/cepa) matches many test files; the check is then bounded by its 900 s ceiling. Not measured in the cepa repo."
+      - "docs/pair-review/CS-4.yaml is modified in the working tree, not by the auditor."
+      - "Full suite not run, by instruction; delegated to the run supervisor."
+gap: null
