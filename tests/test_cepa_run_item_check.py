@@ -11,7 +11,9 @@ No third-party deps beyond PyYAML — run with
 
 import json
 import os
+import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -61,7 +63,7 @@ def test_cs4_real_claude_tests_and_run_marks_are_not_matched():
     with tempfile.TemporaryDirectory() as tmp:
         root, p, seen, led = run_checked(
             tmp, ["a1"], quick="true\n",
-            tests={"test_foo.py": "", "test_foo_model.py": "# real-claude check\n",
+            tests={"test_foo.py": "", "test_foo_model.py": "#!/usr/bin/env python3\n# real-claude check\n",
                    "test_queue.py": ""},
             env={"FAKE_MUDA": "a1=foo.py,a1=.claude/queues/x/queue.yaml"})
         got = ev(led, "item_check")
@@ -356,7 +358,9 @@ def test_cs4_only_source_files_under_src_and_each_class_once():
         root = build_repo(tmp, [item("a1")])
         tests = ["app/src/test/java/p/FooTest.java",
                  "app/src/test/java/q/FooTest.java"]
-        others = ["app/src/test/resources/FooTest.xml", "tools/FooTest.java"]
+        others = ["app/src/test/resources/FooTest.xml", "tools/FooTest.java",
+                  # directly under src/: no source set, so no gradle task
+                  "app/src/FooTest.java"]
         for name in tests + others:
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text("x")
@@ -467,6 +471,150 @@ def test_cs4_the_run_shows_the_check_and_an_interrupt_ends_it():
               bool(pid) and not left, str(got))
         if left:
             os.kill(pid, signal.SIGKILL)
+
+
+def test_cs4_a_ceiling_of_zero_or_less_is_the_default():
+    mod = load_run()
+    name = "CEPA_ITEM_CHECK_CEILING"
+    kept = os.environ.get(name)
+    try:
+        for raw in ("0", "-5"):
+            os.environ[name] = raw
+            check(f"teto {raw} vale o padrão de 900 s",
+                  mod.item_check_ceiling() == 900, str(mod.item_check_ceiling()))
+    finally:
+        if kept is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = kept
+
+
+def test_cs4_quick_check_skips_indented_comments_and_strips_the_command():
+    mod = load_run()
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / ".claude").mkdir()
+        (Path(tmp) / ".claude" / "quick-check").write_text("  # x\n  cmd -a  \n")
+        got = mod.quick_check_command(tmp)
+        check("comentário indentado fica de fora e o comando vem sem as bordas",
+              got == "cmd -a", repr(got))
+
+
+# `git` here hands back stdout and stderr together, so the output of a failed
+# call may read as file names: only the exit code says it is not a list.
+def test_cs4_a_failed_git_call_selects_no_test():
+    mod = load_run()
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "tests").mkdir()
+        (Path(tmp) / "tests" / "test_foo.py").write_text("")
+        mod.git = lambda args, cwd: (128, "foo.py")
+        got = mod.item_tests(tmp, SUITE, "abc")
+        check("`git diff` que falha não casa teste", got == ([], None), str(got))
+        mod.git = lambda args, cwd: (
+            (128, "app/src/test/java/p/FooTest.java") if "ls-files" in args
+            else (0, "app/src/main/java/p/Foo.java"))
+        got = mod.item_tests(tmp, "./gradlew build", "abc")
+        check("`git ls-files` que falha não casa teste", got == ([], None),
+              str(got))
+
+
+def test_cs4_a_test_file_that_is_not_utf8_still_runs():
+    mod = load_run()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        (root / "tests").mkdir()
+        (root / "tests" / "test_foo.py").write_bytes(b"# \xff\n")
+        _commits(root, "test")
+        since = git(root, "rev-parse", "HEAD")
+        (root / "foo.py").write_text("x")
+        _commits(root, "change")
+        try:
+            files, _ = mod.item_tests(root, SUITE, since)
+        except UnicodeDecodeError as e:
+            files = e
+        check("teste que não é UTF-8 é casado, sem derrubar o supervisor",
+              files == ["tests/test_foo.py"], str(files))
+
+
+def test_cs4_an_accented_test_class_is_matched():
+    mod = load_run()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        git(root, "config", "core.quotepath", "true")
+        test = "app/src/test/java/p/AçãoTest.java"
+        (root / test).parent.mkdir(parents=True)
+        (root / test).write_text("x")
+        _commits(root, "test")
+        since = git(root, "rev-parse", "HEAD")
+        (root / "app/src/main/java/p").mkdir(parents=True)
+        (root / "app/src/main/java/p/Ação.java").write_text("x")
+        _commits(root, "change")
+        files, _ = mod.item_tests(root, "./mvnw -B clean verify", since)
+        check("classe de teste com nome acentuado roda", files == [test],
+              str(files))
+
+
+def test_cs4_the_skip_reason_quotes_the_window_the_build_and_the_reserve():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], quick="true\n", build_sec=5000, args=TIGHT)
+        got = ev(led, "item_check")
+        reason = got[0]["motivo"] if got else ""
+        found = re.fullmatch(
+            r"skipped: (\d+)s left in the run, held for the full build "
+            r"\(5000s\) and the reserve \(3600s\)", reason)
+        check("o motivo traz o que resta, o build e a reserva",
+              bool(found) and 7000 < int(found.group(1)) <= 7800, reason)
+
+
+def test_cs4_window_gone_after_the_first_command_is_a_cut():
+    """The quick-check freezes the supervisor, ends at once and wakes it after
+    the 45s the check had (7800 - 3600 - 4155): the command is green and there
+    is no window left for the tests."""
+    with tempfile.TemporaryDirectory() as tmp:
+        quick = ("(sleep 50; kill -CONT $PPID) >/dev/null 2>&1 & "
+                 "kill -STOP $PPID\n")
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], quick=quick, tests=("test_foo.py",),
+            env={"FAKE_MUDA": "a1=foo.py"}, build_sec=4155, args=TIGHT)
+        got = ev(led, "item_check")
+        check("o segundo comando não roda e a checagem é um corte, não um pulo",
+              len(got) == 1 and got[0]["verde"] is None
+              and got[0]["motivo"] == "did not finish within the window"
+              and got[0]["segundos"] >= 45
+              and ["tests/test_foo.py"] not in [c["argv"] for c in seen],
+              str(got) + str(seen) + p.stdout[-800:])
+
+
+def test_cs4_a_finished_check_leaves_no_child_in_the_run_state():
+    """The first `git` the supervisor calls after the quick-check ended
+    interrupts it: nothing is running by then."""
+    with tempfile.TemporaryDirectory() as tmp:
+        flag = Path(tmp) / "checked"
+        wrapper = Path(tmp) / "bin" / "git"
+        wrapper.parent.mkdir()
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            f"if rm {shlex.quote(str(flag))} 2>/dev/null; then "
+            "kill -TERM $PPID; fi\n"
+            f"exec {shlex.quote(shutil.which('git'))} \"$@\"\n")
+        wrapper.chmod(0o755)
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], quick=f"touch {shlex.quote(str(flag))}\n")
+        stop = ev(led, "run_interrompido")
+        check("a interrupção depois da checagem não acha processo filho",
+              len(stop) == 1 and stop[0]["fase"] == "item_check"
+              and stop[0]["pid_filho"] is None, str(stop) + p.stderr[-800:])
+
+
+def test_cs4_a_green_record_with_no_number_of_seconds_reserves_no_build():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], quick="true\n", build_sec="5000", args=TIGHT)
+        got = ev(led, "item_check")
+        check("segundos que não são número não entram na reserva",
+              len(got) == 1 and got[0]["verde"] is True
+              and got[0]["reservado_build"] == 3600,
+              str(got) + p.stderr[-1500:])
 
 
 def main():
