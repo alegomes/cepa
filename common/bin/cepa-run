@@ -277,6 +277,7 @@ Usage:
     cepa-run close-dead my-queue/<run> --yes  # closes a dead supervisor's run
 """
 
+import argparse
 import base64
 import hashlib
 import json
@@ -2697,6 +2698,19 @@ def build_failures(output, shown=BUILD_FAILURE_SHOWN):
 # Default of `--batch`: how many `done` items one full build of the run checks,
 # after the first one.
 BATCH_SIZE = 4
+
+
+def batch_size(text):
+    """The value of `--batch`: refused at parse time, before anything is read."""
+    try:
+        size = int(text)
+    except ValueError:
+        size = 0
+    if size < 1:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not accepted: give a whole number from 1 up "
+            "(1 = one full build per item)")
+    return size
 
 
 def build_kind(command):
@@ -9859,11 +9873,11 @@ def _main(argv=None):
                          f"default {BATCH_SIZE}, with tests/run-all.sh, Gradle "
                          "or Maven; one per item otherwise; default: from the "
                          "root mvnw/gradlew, or from the package.json scripts)")
-    ap.add_argument("--batch", type=int, default=BATCH_SIZE, metavar="N",
+    ap.add_argument("--batch", type=batch_size, default=BATCH_SIZE, metavar="N",
                     help="how many `done` items one full build checks, after "
                          "the first one, with a build the run knows "
                          f"(default {BATCH_SIZE}; --batch 1 = one full build "
-                         "per item)")
+                         "per item); a value below 1 is refused")
     ap.add_argument("--no-verify", "--sem-verify", action="store_true", dest="no_verify",
                     help="skips the full build after items. Only for a "
                          "repo without a build")

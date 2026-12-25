@@ -120,7 +120,8 @@ the fatal case; the closing session it opens runs the missed full build with `cl
 
 With a build the supervisor knows (`tests/run-all.sh`, Gradle, Maven), the first `done` item
 of a run gets its own full build, and after it one full build checks a batch of `done`
-items: up to N of them with `--batch N` (default 4; `--batch 1` is one full build per item).
+items: up to N of them with `--batch N` (default 4; `--batch 1` is one full build per item;
+a value below 1, or one that is not a whole number, is refused before the run starts).
 An item still waiting records `verify_adiado` (`lote`: its position in the batch). An item
 that does not close `done` neither closes the batch nor counts in it. The batch also
 closes at the end of the queue or of the run, and on an item that cannot be deferred (it

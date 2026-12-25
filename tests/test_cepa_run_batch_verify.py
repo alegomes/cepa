@@ -15,7 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import (  # noqa: E402
     FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until)
-from test_cepa_until_run_branch import _commits, plan_of, status  # noqa: E402
+from test_cepa_until_run_branch import (  # noqa: E402
+    _commits, git, plan_of, status)
 from test_cepa_run_pair_verify import (  # noqa: E402
     SUITE, WORKS_ODD, ev, run, run_odd)
 import test_cepa_run_java_builds as java  # noqa: E402
@@ -255,6 +256,46 @@ def test_cs2_batch_option_sets_how_many_items_one_build_checks():
                 check(f"--batch {size}: a tela diz o tamanho do lote",
                       f"item 1 of a batch of {size} " in p.stdout,
                       p.stdout[-1500:])
+
+
+def test_cs3_batch_below_one_or_not_a_number_is_refused_before_the_run():
+    for value in ("0", "-1", "abc", "1.5", ""):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = build_repo(tmp, [item("a1")])
+            binv = fake_claude(tmp, WORKS_ODD)
+            before = git(root, "for-each-ref")
+            p, calls = run_until(root, binv, plan_of(root),
+                                 ["--for", "2h", "--batch", value])
+            tag = f"--batch {value!r}"
+            check(f"{tag}: sai com 2", p.returncode == 2,
+                  f"saiu {p.returncode}: {p.stdout[-500:]}")
+            # The usage text also cites --batch: only the error line counts.
+            error = [l for l in p.stderr.splitlines() if l.startswith("✗ ")]
+            check(f"{tag}: a recusa cita --batch, o valor e o que é aceito",
+                  len(error) == 1 and "argument --batch:" in error[0]
+                  and repr(value) in error[0]
+                  and "whole number from 1 up (1 = one full build per item)"
+                  in error[0], p.stderr[-500:])
+            check(f"{tag}: nenhum registro de run",
+                  not (plan_of(root).parent / "until").exists(),
+                  str(ledger_of(root))[:500])
+            check(f"{tag}: nenhuma branch nem worktree de run",
+                  git(root, "for-each-ref") == before
+                  and not (Path(tmp) / "worktrees").exists(),
+                  git(root, "for-each-ref"))
+            check(f"{tag}: item intocado e claude não chamado",
+                  status(root, "a1")["status"] == "pending" and not calls,
+                  f"{status(root, 'a1')} {calls}")
+
+
+def test_cs3_help_says_a_batch_below_one_is_refused():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        p, _ = run_until(root, fake_claude(tmp, "pass"), plan_of(root),
+                         ["--help"])
+        text = " ".join(p.stdout.split())
+        check("o --help diz que --batch abaixo de 1 é recusado",
+              "a value below 1 is refused" in text, text)
 
 
 # The item named in FAKE_TRAVA creates a ref under the name of a2's side branch,
