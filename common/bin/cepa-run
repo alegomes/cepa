@@ -2219,16 +2219,18 @@ def changed_hooks(tree, since, tip="HEAD"):
     always comes out empty."""
     if not since:
         return []
-    c, output = git(["diff", "--name-only", f"{since}..{tip}"], tree)
+    # `-z`: without it git quotes and escapes a name with an accent, and the
+    # path no longer starts with its plugin folder.
+    c, output = git(["diff", "--name-only", "-z", f"{since}..{tip}"], tree)
     if c != 0:
         return []
     found = []
-    for line in output.splitlines():
-        parts = line.strip().split("/")
+    for name in filter(None, output.split("\0")):
+        parts = name.split("/")
         if (len(parts) >= 3 and parts[1] in ("hooks", "bin")
                 and (tree / parts[0] / ".claude-plugin" / "plugin.json")
                 .is_file()):
-            found.append(line.strip())
+            found.append(name)
     return found
 
 
@@ -11387,11 +11389,12 @@ def _main(argv=None):
                             for p in listed)
         except (OSError, ValueError, KeyError, TypeError) as e:
             return f"the plugin list could not be read ({e})"
-        c, output = git(["diff", "--name-only", "--no-renames",
+        # `-z`: a quoted name (an accent) would not start with its folder.
+        c, output = git(["diff", "--name-only", "--no-renames", "-z",
                          f"{built}..HEAD"], tree)
         if c != 0:
             return f"git could not compare the run branch with the build ({output})"
-        shipped = [f for f in output.splitlines()
+        shipped = [f for f in filter(None, output.split("\0"))
                    if f.startswith(folders) or f in
                    ("bin/install.sh", ".claude-plugin/marketplace.json")]
         if shipped:

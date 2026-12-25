@@ -859,6 +859,23 @@ def test_cs6_one_reinstall_covers_the_deferred_and_the_closing_item():
             p, installs, led, "a5", ["common/bin/tool", "common/hooks/x.py"])
 
 
+def test_cs6_hook_two_items_changed_is_listed_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(
+            tmp, FIVE, "a3=common/hooks/x.py,a5=common/hooks/x.py")
+        check_one_reinstall_after_batch_build(
+            p, installs, led, "a5", ["common/hooks/x.py"])
+
+
+def test_cs6_hook_with_an_accent_in_its_name_joins_the_batch():
+    # git quotes such a name unless asked not to (`-z`).
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(tmp, FIVE, "a2=common/hooks/ação.py")
+        check("a2 é adiado", ev(led, "verify_adiado", id="a2"), str(led))
+        check_one_reinstall_after_batch_build(
+            p, installs, led, "a5", ["common/hooks/ação.py"])
+
+
 def test_cs6_batch_still_open_at_the_end_reinstalls_once():
     with tempfile.TemporaryDirectory() as tmp:
         root, p, installs, led = run_cepa(tmp, ["a1", "a2", "a3"],
@@ -880,13 +897,13 @@ def test_cs6_red_batch_reinstalls_nothing_from_the_item_taken_off():
               and not ev(led, "hooks_reinstalados"), str(installs))
 
 
-def run_with_unbuilt_commit(tmp, command):
+def run_with_unbuilt_commit(tmp, command, env=None):
     """a2 changes a hook and waits in the batch; a3 runs `command`, commits and
     stays `pending`: the breaker ends the run with that commit on top of the
     batch, built by nobody."""
     return run_cepa(
         tmp, ["a1", "a2", "a3"], "a2=common/hooks/x.py",
-        env={"FAKE_FICA": "a3", "FAKE_FICA_CMD": command},
+        env={"FAKE_FICA": "a3", "FAKE_FICA_CMD": command, **(env or {})},
         args=("--attempts-per-item", "3", "--max-failures", "1"))
 
 
@@ -910,6 +927,8 @@ def test_cs6_commit_with_no_build_that_install_would_ship_postpones_it():
             ("mkdir -p common/bin && echo t > common/bin/tool",
              "common/bin/tool"),
             ("echo s > common/skills/new.md", "common/skills/new.md"),
+            # A name git would quote and escape.
+            ("echo s > common/skills/ação.md", "common/skills/ação.md"),
             ("echo '# x' >> bin/install.sh", "bin/install.sh"),
             ("echo >> .claude-plugin/marketplace.json",
              ".claude-plugin/marketplace.json"),
@@ -922,12 +941,24 @@ def test_cs6_commit_with_no_build_that_install_would_ship_postpones_it():
 
 
 def test_cs6_commit_with_no_build_that_install_does_not_copy_is_no_reason():
+    # `common-notes/` only starts like the plugin folder `common/`.
+    for command in ("mkdir -p docs && echo d > docs/d.md",
+                    "mkdir -p common-notes && echo n > common-notes/x.md"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, p, installs, led = run_with_unbuilt_commit(tmp, command)
+            check(f"`{command}`: reinstala uma vez, sem adiar",
+                  installs == ["--clean"]
+                  and not ev(led, "reinstalacao_adiada"),
+                  str(installs) + str(ev(led, "reinstalacao_adiada")))
+
+
+def test_cs6_unbuilt_file_is_the_reason_even_with_little_time_left():
     with tempfile.TemporaryDirectory() as tmp:
         root, p, installs, led = run_with_unbuilt_commit(
-            tmp, "mkdir -p docs && echo d > docs/d.md")
-        check("reinstala uma vez, sem adiar",
-              installs == ["--clean"] and not ev(led, "reinstalacao_adiada"),
-              str(installs) + str(ev(led, "reinstalacao_adiada")))
+            tmp, "mkdir -p common/bin && echo t > common/bin/tool",
+            env={"CEPA_REINSTALL_MIN_SEC": "100000"})
+        check_postponed(p, installs, led,
+                        "with no full build: common/bin/tool")
 
 
 def test_cs6_dirty_run_tree_postpones_the_reinstall():
