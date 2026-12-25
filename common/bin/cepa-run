@@ -2816,7 +2816,30 @@ def item_tests(tree, verify, since):
     # `repeat_command` hands the whole build back when it cannot narrow it.
     if command == verify:
         return [], None
+    # Gradle stops at the first failed task: without `--continue`, a task that
+    # fails only for matching no test would hide a failing test in the next one.
+    if (kind == "gradle" and command and "--continue" not in shlex.split(command)
+            and len({name.split(" ", 1)[0] for name in failed}) > 1):
+        command += " --continue"
     return files, command
+
+
+def only_unmatched_gradle_filters(text):
+    """Did Gradle fail only because `--tests` matched no test? A changed file
+    named `*Test` may hold none (abstract base class, test annotation), and by
+    default Gradle fails the task then, with no flag to turn that off. The
+    message, under "* What went wrong:":
+
+        > No tests found for given includes: [SlowTest](--tests filter)
+
+    True when there is at least one such block and every block is one."""
+    blocks = re.findall(r"^\* What went wrong:\n((?:.*\S.*\n)*)", text, re.M)
+    causes = [[line.strip() for line in block.splitlines()
+               if line.lstrip().startswith(">")] for block in blocks]
+    return bool(causes) and all(
+        found and all(c.startswith("> No tests found for given includes: ")
+                      for c in found)
+        for found in causes)
 
 
 def build_kind(command):
@@ -10988,6 +11011,13 @@ def _main(argv=None):
                 log, on_launch=launched, on_tick=tick, label="item_check")
             in_flight.pop("pid_filho", None)
             if not green:
+                if (command == tests_command and build_kind(build) == "gradle"
+                        and reason.startswith("exited ")
+                        and only_unmatched_gradle_filters(
+                            last_build_output(log, label="item_check"))):
+                    reason = ("skipped: the matched classes were not judged, "
+                              "Gradle said \"No tests found for given "
+                              "includes\"")
                 break
         spent = time.monotonic() - start
         # Only a command that ran and failed is a red check.

@@ -10,13 +10,16 @@ No third-party deps beyond PyYAML — run with
 """
 
 import json
+import shlex
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_cepa_until import FAILURES, check, ledger_of  # noqa: E402
-from test_cepa_until_run_branch import git, status  # noqa: E402
+from test_cepa_until import (  # noqa: E402
+    FAILURES, build_repo, check, fake_claude, item, ledger_of, run_until)
+from test_cepa_until_run_branch import (  # noqa: E402
+    _commits, git, plan_of, status)
 from test_cepa_run_pair_verify import ev  # noqa: E402
 from test_cepa_run_batch_verify import WORKS_CHANGES, run_checked  # noqa: E402
 
@@ -205,6 +208,152 @@ def test_cs5_a_reopened_item_still_waiting_in_the_batch_is_returned_whole():
               == [("a2", 1), ("a2", 1)]
               and full_builds(seen) == [["a1.txt"], ["a1.txt", "a2.txt"]]
               and status(root, "a2")["status"] == "done", str(led) + str(seen))
+
+
+# What Gradle prints when no test of a task matches its `--tests` filters (an
+# abstract base class, a test annotation such as `SlowTest`). The line matched
+# is "> No tests found for given includes: [<filter>](--tests filter)".
+NO_TESTS = """\
+* What went wrong:
+Execution failed for task ':app:test'.
+> No tests found for given includes: [AbstractRepositoryTest](--tests filter)
+"""
+FAILING = """\
+* What went wrong:
+Execution failed for task ':app:integrationTest'.
+> There were failing tests. See the report at: file:///x/index.html
+"""
+
+
+def gradle_output(*blocks):
+    head = (f"FAILURE: Build completed with {len(blocks)} failures.\n\n"
+            if len(blocks) > 1 else "FAILURE: Build failed with an exception.\n\n")
+    return head + "\n* Try:\n> Run with --scan.\n\n".join(blocks) + "\nBUILD FAILED in 5s\n"
+
+
+ABSTRACT = "app/src/test/java/p/AbstractRepositoryTest.java"
+FOO_IT = "app/src/integrationTest/java/p/FooIT.java"
+
+
+def run_gradle(tmp, output, changed, quick=None, env=None, hang=False):
+    """A run with `--verify "./gradlew build"` over a fake `gradlew`: the full
+    build is green; a run filtered with `--tests` prints `output` and exits 1
+    (`hang`: and then does not finish)."""
+    root = build_repo(tmp, [item("a1")])
+    calls = Path(tmp) / "gradle-calls"
+    tool = root / "gradlew"
+    tool.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, sys, time\n"
+        f"open({str(calls)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "if '--tests' in sys.argv:\n"
+        f"    print({output!r}, flush=True)\n"
+        + ("    time.sleep(90)\n" if hang else "") +
+        "    sys.exit(1)\n"
+        "print('BUILD SUCCESSFUL')\n")
+    tool.chmod(0o755)
+    if quick is not None:
+        (root / ".claude").mkdir(exist_ok=True)
+        (root / ".claude" / "quick-check").write_text(quick)
+    _commits(root, "build tool")
+    binv = fake_claude(tmp, WORKS_CHANGES)
+    p, _ = run_until(root, binv, plan_of(root),
+                     ["--for", "2h", "--verify", "./gradlew build", *ONE],
+                     extra_env={"FAKE_MUDA": ",".join(f"a1={f}" for f in changed),
+                                **(env or {})},
+                     timeout=300)
+    seen = ([json.loads(l) for l in calls.read_text().splitlines()]
+            if calls.exists() else [])
+    return root, p, seen, ledger_of(root)
+
+
+def test_cs5_gradle_finding_no_test_for_the_filters_is_not_a_red_check():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_gradle(tmp, gradle_output(NO_TESTS), [ABSTRACT])
+        check("o gradle rodou só a classe sem teste, sem `--continue`",
+              [":app:test", "--tests", "AbstractRepositoryTest"] in seen, str(seen))
+        check("sem volta vermelha: a1 é entregue, com o build completo",
+              not ev(led, "volta_vermelha") and status(root, "a1")["status"] == "done"
+              and ev(led, "verify", id="a1", verde=True), str(led))
+        got = ev(led, "item_check", id="a1")
+        check("o registro diz que não julgou: nem verde nem vermelho",
+              len(got) == 1 and got[0]["verde"] is None
+              and got[0]["motivo"].startswith("skipped: ")
+              and "No tests found for given includes" in got[0]["motivo"], str(got))
+        check("a tela diz que quem decide é o build completo",
+              "item check of a1 skipped: " in p.stdout
+              and "NOT green" not in p.stdout, p.stdout[-2000:])
+
+
+def test_cs5_gradle_a_failing_test_beside_the_unmatched_filter_returns_the_item():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_gradle(
+            tmp, gradle_output(NO_TESTS, FAILING), [ABSTRACT, FOO_IT])
+        check("com duas tarefas o gradle roda as duas, mesmo com a primeira "
+              "falhando",
+              any("--continue" in c and "FooIT" in c
+                  and "AbstractRepositoryTest" in c for c in seen), str(seen))
+        check("o teste que falhou devolve o item",
+              status(root, "a1")["status"] == "pending"
+              and ev(led, "item_check", id="a1", verde=False), str(led))
+
+
+def test_cs5_gradle_every_block_without_tests_is_not_a_red_check():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_gradle(
+            tmp, gradle_output(NO_TESTS, NO_TESTS), [ABSTRACT, FOO_IT])
+        check("duas tarefas sem teste: não julga",
+              status(root, "a1")["status"] == "done"
+              and ev(led, "item_check", id="a1", verde=None), str(led))
+
+
+def test_cs5_gradle_a_red_with_no_failure_block_returns_the_item():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_gradle(tmp, "daemon disappeared", [ABSTRACT])
+        check("saída sem a mensagem do gradle continua vermelha",
+              status(root, "a1")["status"] == "pending", str(led))
+
+
+def test_cs5_gradle_the_message_from_the_quick_check_is_still_red():
+    with tempfile.TemporaryDirectory() as tmp:
+        printed = gradle_output(NO_TESTS).splitlines()
+        quick = "printf '%s\\n' " + " ".join(shlex.quote(l) for l in printed) + "; exit 1\n"
+        root, p, seen, led = run_gradle(tmp, "", [ABSTRACT], quick=quick)
+        check("só o comando dos testes casados tem essa leitura",
+              status(root, "a1")["status"] == "pending", str(led))
+
+
+def test_cs5_gradle_a_failure_block_with_no_cause_returns_the_item():
+    with tempfile.TemporaryDirectory() as tmp:
+        unknown = "* What went wrong:\nSomething broke.\n"
+        root, p, seen, led = run_gradle(tmp, gradle_output(unknown), [ABSTRACT])
+        check("bloco sem causa reconhecida continua vermelho",
+              status(root, "a1")["status"] == "pending", str(led))
+
+
+def test_cs5_gradle_a_cut_run_stays_a_cut():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_gradle(
+            tmp, gradle_output(NO_TESTS), [ABSTRACT], hang=True,
+            env={"CEPA_ITEM_CHECK_CEILING": "5"})
+        got = ev(led, "item_check", id="a1")
+        check("cortado no teto, o motivo é o corte",
+              len(got) == 1 and got[0]["verde"] is None
+              and got[0]["motivo"] == "did not finish within the window", str(got))
+
+
+def test_cs5_outside_gradle_the_message_is_still_red():
+    with tempfile.TemporaryDirectory() as tmp:
+        # A cepa suite test about Gradle prints the message and fails.
+        suite = ("#!/usr/bin/env python3\nimport sys\n"
+                 "if len(sys.argv) > 1:\n"
+                 f"    print({gradle_output(NO_TESTS)!r})\n"
+                 "    sys.exit(1)\n")
+        root, p, seen, led = run_checked(
+            tmp, ["a1"], tests=("test_quebra.py",), args=ONE, suite_text=suite,
+            env={"FAKE_MUDA": "a1=quebra.txt"})
+        check("na suíte do cepa a mensagem do gradle não desculpa nada",
+              status(root, "a1")["status"] == "pending", str(led))
 
 
 def main():

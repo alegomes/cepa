@@ -234,7 +234,10 @@ def test_cs4_gradle_and_maven_match_test_classes():
         check("gradle: cada classe na tarefa do seu source set",
               files == matched and command ==
               "./gradlew :app:integrationTest --tests FooIT "
-              ":app:test --tests FooTest", f"{files} {command}")
+              ":app:test --tests FooTest --continue", f"{files} {command}")
+        files, command = mod.item_tests(root, "./gradlew build --continue", since)
+        check("gradle: o `--continue` do dono não se repete",
+              command.split().count("--continue") == 1, command)
         got = mod.item_tests(root, "./gradlew build --tests X", since)
         check("comando que não dá para estreitar não roda o build inteiro",
               got == ([], None), str(got))
