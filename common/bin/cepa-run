@@ -8803,7 +8803,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
     supervisor died (or was interrupted) before the end.
 
     Run WEGO 2026-09-28-2003 stopped at `item_start`: the card closed `done`
-    on its own and the full build the supervisor runs after each `done`
+    on its own and the full build the supervisor runs on the `done` items
     never ran. The state stayed `rodando`, and `aterrissar` only accepts
     `esperando-dono`. This command does what the supervisor didn't: it runs the
     full build in the night worktree and, if green, records `run_end` and leaves the
@@ -8815,7 +8815,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
         description=(
             "Closes a run whose supervisor died (or was interrupted) before the\n"
             "end: the state stayed `rodando`, with no `run_end`, and the full build\n"
-            "the supervisor runs after each `done` item never ran. This command runs\n"
+            "the supervisor runs on the `done` items never ran. This command runs\n"
             "that build in the run worktree (recreating it from the run branch if it\n"
             "is gone).\n"
             "\n"
@@ -9210,7 +9210,7 @@ def dead_runs(repo, now=None):
     """The runs with state `rodando` whose supervisor died without closing the
     record. The case that paid for this (WEGO 2026-09-28-2003): the `.jsonl`
     stopped at `item_start`, the card closed `done` on its own and the full build that
-    the supervisor runs after each `done` never ran. The pid only holds on the
+    the supervisor runs on the `done` items never ran. The pid only holds on the
     machine that recorded it; a run without a pid (before 2026-09-29) counts as
     dead when the deadline passed more than `MARGIN_WITHOUT_PID` ago. A run whose
     night branch has already entered the clone's branch or vanished leaves the list."""
@@ -9412,8 +9412,8 @@ def dead_run_phrase(m):
     item = ""
     if m.get("item"):
         item = (f"; the item in flight, {m['item']}, is `{m.get('status')}`"
-                + (" without the full build the supervisor runs after "
-                   "each done" if m.get("status") == "done" else ""))
+                + (" without the full build the supervisor runs on "
+                   "the done items" if m.get("status") == "done" else ""))
     if m.get("sem_commits"):
         return (f"queue {m['fila']} · run {m['run']}: the supervisor died before "
                 f"the first commit ({m['como']}){item}. The run branch "
