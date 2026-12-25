@@ -237,6 +237,18 @@ items:
   - texto: o revisor final do build-hex aceita a lista de quebras tanto no relatório
       gravado pelo construtor quanto na resposta dele
     commit: 7698ff19267403b87fd87e6ad4834886151694cb
+- id: break-skill-reaches-all-builders
+  title: The five other builders load the break-before-handoff text and their report
+    template asks for the Breaks section
+  why: 'open points recorded by CS-2 and CS-5 in run 2026-12-24-0847: the rule is
+    proven to reach only pair-dev, one of six builders (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: CS-6
   title: 'O hook recusa `verdict: unproven` sem `unproven_reasons`'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
