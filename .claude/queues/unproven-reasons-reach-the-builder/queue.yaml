@@ -256,28 +256,38 @@ items:
     o hook `proof-verdict-guard.py` recebe no stdin a escrita de um `docs/proof/X.yaml`
     com `verdict: unproven` e sem o campo; sai com bloqueio, e o stderr lista os
     seis valores aceitos. Hoje a escrita passa.'
-  status: blocked
+  status: pending
   blocked_by: []
-  human_pending: Aceitar ou recusar a dispensa de CS-6/fallback-noncanonical-list-forms
-    (achado-decidido)
+  human_pending: null
   block: B
-  evidence: 'Code on until/2026-12-24-0847: fa50a685 (build-hex/hooks/proof-verdict-guard.py
-    blocks verdict: unproven without a non-empty top-level unproven_reasons list,
-    exit 2, stderr names the field and lists the six values of the constant UNPROVEN_REASONS;
-    both parsers read the field; proven, needs-human and docs/proof/ui-*.yaml unchanged;
-    new tests/test_proof_verdict_reasons.py, fixtures of 4 neighbour tests gained
-    the field) and 6994f953 (answer to proof round 1, UNPROVEN surviving-perturbation:
-    test now writes Unproven/UNPROVEN; fallback regex skips blank and comment-only
-    lines, also CRLF). Gate files committed in b6cec645. pair-reviewer OK-WITH-NOTES
-    over both commits (docs/pair-review/CS-6.yaml); completion-auditor COMPLETE
-    at 6994f953 (.claude/acceptance/CS-6.yaml); proof-reviewer round 2 NEEDS-HUMAN
-    at 6994f953 (docs/proof/CS-6.yaml): 71 of 71 perturbations red, new test red
-    against the hook of base 2df90bfa, l4_adversarial_input status findings with
-    one finding CS-6/fallback-noncanonical-list-forms (parse_with_lines, only when
-    PyYAML does not load, refuses ''unproven_reasons : [x]'', quoted key, flow list
-    on the line below, anchor before a block list; never lets a missing field pass).
-    Waiver PROPOSAL written by this session (the proof-reviewer was denied by bash-path-lock):
-    .claude/waivers/achado-decidido--cs-6-fallback-noncanonical-list-forms.yaml,
+  evidence: 'Resposta do dono em 2026-12-25: sim: aceito a dispensa do CS-6, o leitor
+    reserva pode recusar as quatro grafias raras da lista de motivos. Dada no chat,
+    na mensagem do dono de 2026-12-25 13:59:23 UTC («1. sim»), e gravada pelo agente.
+    Dispensa achado-decidido em CS-6/fallback-noncanonical-list-forms: aceita pelo
+    dono. Rota humana fechada pelo dono: Aceitar ou recusar a dispensa de CS-6/fallback-noncanonical-list-forms
+    (achado-decidido). O item voltou de `blocked` para `pending`. Pergunta respondida:
+    Aceito a dispensa do caso raro em que o leitor de reserva recusa arquivo de
+    prova válido? Recomendo sim: nunca aceita arquivo sem motivo. O que cada opção
+    prometia: se sim, o item volta para a fila, a prova é repetida citando a sua
+    decisão e o trabalho fecha sem mudar o código; se não, o trabalho continua parado
+    sem prova aceita, com a recusa nova já presente no código da rodada. O dono
+    escolheu o "sim". Evidência anterior: Code on until/2026-12-24-0847: fa50a685
+    (build-hex/hooks/proof-verdict-guard.py blocks verdict: unproven without a non-empty
+    top-level unproven_reasons list, exit 2, stderr names the field and lists the
+    six values of the constant UNPROVEN_REASONS; both parsers read the field; proven,
+    needs-human and docs/proof/ui-*.yaml unchanged; new tests/test_proof_verdict_reasons.py,
+    fixtures of 4 neighbour tests gained the field) and 6994f953 (answer to proof
+    round 1, UNPROVEN surviving-perturbation: test now writes Unproven/UNPROVEN;
+    fallback regex skips blank and comment-only lines, also CRLF). Gate files committed
+    in b6cec645. pair-reviewer OK-WITH-NOTES over both commits (docs/pair-review/CS-6.yaml);
+    completion-auditor COMPLETE at 6994f953 (.claude/acceptance/CS-6.yaml); proof-reviewer
+    round 2 NEEDS-HUMAN at 6994f953 (docs/proof/CS-6.yaml): 71 of 71 perturbations
+    red, new test red against the hook of base 2df90bfa, l4_adversarial_input status
+    findings with one finding CS-6/fallback-noncanonical-list-forms (parse_with_lines,
+    only when PyYAML does not load, refuses ''unproven_reasons : [x]'', quoted key,
+    flow list on the line below, anchor before a block list; never lets a missing
+    field pass). Waiver PROPOSAL written by this session (the proof-reviewer was
+    denied by bash-path-lock): .claude/waivers/achado-decidido--cs-6-fallback-noncanonical-list-forms.yaml,
     status proposta, fila/item set. After the owner''s yes: re-run only the proof
     gate; it writes l4 status waived, destination aceito, citing the signed waiver;
     no code change expected. Quick check through the runner green at 6994f953 (31
@@ -289,26 +299,21 @@ items:
     yet (CS-7). [supervisor] The item''s commits, which did not go through the supervisor''s
     build (it only runs after `done`), are in `until/2026-12-24-0847-travado-CS-6`;
     the run branch went back to 2df90bfa03.'
-  route_kind: open-question
-  owner_question: 'Aceito a dispensa do caso raro em que o leitor de reserva recusa
-    arquivo de prova válido? Recomendo sim: nunca aceita arquivo sem motivo.'
-  owner_summary:
-    pedido: o conferente dos arquivos de prova deve recusar uma prova reprovada
-      que não diga o motivo, mostrando os seis motivos aceitos
-    pronto: a recusa funciona e está testada; as 71 quebras feitas de propósito
-      no código foram todas pegas pelos testes
-    impede: se a biblioteca de leitura embarcada não carrega, o leitor de reserva
-      recusa quatro formas válidas e incomuns de escrever a lista de motivos; a
-      prova pede sua decisão
-    se_sim: o item volta para a fila, a prova é repetida citando a sua decisão e
-      o trabalho fecha sem mudar o código
-    se_nao: o trabalho continua parado sem prova aceita, com a recusa nova já presente
-      no código da rodada
-    item_se_nao: nenhum
   decisions:
   - texto: lista de motivos vazia, valor solto no lugar de lista e campo sem valor
       são recusados como campo ausente; arquivos de prova de tela ficam de fora
     commit: fa50a68580b7b4ba5c50903fffc53e4b3f8eebb4
+  owner_answers:
+  - date: '2026-12-25'
+    question: 'Aceito a dispensa do caso raro em que o leitor de reserva recusa
+      arquivo de prova válido? Recomendo sim: nunca aceita arquivo sem motivo.'
+    answer: 'sim: aceito a dispensa do CS-6, o leitor reserva pode recusar as quatro
+      grafias raras da lista de motivos'
+    if_yes: o item volta para a fila, a prova é repetida citando a sua decisão e
+      o trabalho fecha sem mudar o código
+    if_no: o trabalho continua parado sem prova aceita, com a recusa nova já presente
+      no código da rodada
+    outcome: pending
 - id: CS-7
   title: O hook recusa valor fora do vocabulário e `other` sem texto
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
