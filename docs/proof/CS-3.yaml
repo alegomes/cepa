@@ -1,49 +1,56 @@
 schema_version: 2
 card: CS-3
 verdict: proven
-reviewed_at: 2026-11-20T18:00:00-03:00
-base_commit: 2a4289f
-head_commit: 3cfbb7e
+reviewed_at: 2026-12-24T12:34:00-03:00
+base_commit: fa6f1072fdf23c287c36c69dfbbc02f270286ff7
+head_commit: 0a4d6f50d52b298568a1388fdf32ba12b44a9aa3
 issue_type: Task
-queue: teclas-em-ingles
+# The key CS-3 refers to queue unproven-reasons-reach-the-builder.
+# It replaces the artifact of an older queue's CS-3.
+queue: unproven-reasons-reach-the-builder
 scope:
   changed_classes:
-    - class: "common/bin/cepa-until OLD_KEY_NOW, the `if r in OLD_KEY_NOW` branch in decide, the `if key in OLD_KEY_NOW` branch in ask_preferences, and the removal of sim/s/t from the two alias dicts"
+    - class: "common/skills/break-before-handoff/SKILL.md (instruction text the builders load: Breaks: none rule, When to apply, header description)"
       module: common
       external_observable: true
-      substituted_by_double: null   # the real cepa-until decide / ask_preferences run in a pty and in-process with a fake reader; the only double is the fake claude binary at the far boundary
+      substituted_by_double: null   # the test reads the real skill file
   base_commit_resolved: true
+  note: "tests/test_break_before_handoff.py is the guard itself; docs/pair-review/CS-3.yaml carries no behavior."
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: n/a
       results:
-        - "Python repo, no PIT"
+        - "Python and markdown repo, no PIT"
     perturbation:
       status: pass
       results:
-        - "baseline 3cfbb7e (throwaway detached worktree /tmp/proof-tei-CS-3): python3 tests/test_cepa_until_decide_keys.py -> exit 0, 'tudo verde', 23 ok checks; python3 tests/test_cepa_until_preference_keys.py -> exit 0, 'tudo verde', 50 ok checks"
-        - "P1 OLD_KEY_NOW key 's' -> 'x': RED in both files: 'cs3 s: the line says `s is now y`', 'cs3 panel/plain: the lines name the new keys'"
-        - "P2 OLD_KEY_NOW key 't' -> 'x': RED in both files: 'cs3 t: the line says `t is now w`', 'cs3 panel/plain: the lines name the new keys'"
-        - "P3 decide branch disabled (`if False and r in OLD_KEY_NOW`): decide file RED ('cs3 s: the line says s is now y', 'cs3 t: ...'); preference file stays green, as expected (separate branch)"
-        - "P4 ask_preferences branch disabled (`if False and key in OLD_KEY_NOW`): preference file RED ('cs3 panel/plain: the lines name the new keys', 'cs3 s', 'cs3 t'); decide file stays green, as expected"
-        - "P5 'sim' alias restored in the decide dict: RED 'cs3 sim: the invalid-option message says `type w first`', 'cs3: the queue did not change' (sim returned the item to the queue)"
-        - "P6 'sim' alias restored in the ask_preferences dict: RED 7 FAIL ('cs3 panel/plain: fonte stays padrao', 'the menu asked four times', 'cs3 sim: ... type w first', 'cs3: the menu asked again after each old key', 'cs3: nothing recorded, fonte stays padrao')"
-        - "SURVIVED (equivalent, not RED): restoring 's' or 't' in the alias dicts is shadowed by the OLD_KEY_NOW branch that runs first, so behavior cannot change; not perturbed, noted below"
-    # Each perturbation ran one at a time on the throwaway worktree and was restored with git checkout before the next.
+        - "throwaway detached worktree /tmp/proof-CS-3 at 0a4d6f50, every run under cepa-isolate"
+        - "baseline: tests/run-all.sh --quick test_break_before_handoff -> arquivos rodados 27 de 27, tudo verde, exit 0"
+        - "32 perturbations of SKILL.md, one at a time, restored after each: all RED (exit 1, 27 de 27 run, exactly 1 FAIL each, the check that guards the edited text)"
+        - "When to apply sentence: deleted, inverted ('does not declare'), weakened ('may still declare')"
+        - "documentation/tests-only sentence: deleted, inverted, narrowed (tests dropped), widened (small changes), prefixed 'Optionally,'"
+        - "format block: deleted, '(<reason>)' dropped, reason made optional, fence removed, second line added, moved to the Waiver section"
+        - "mandatory reason: deleted, 'optional', 'usually mandatory', meaning of the reason changed, example without reason"
+        - "never omit: deleted, inverted, 'unless trivial', consequence dropped"
+        - "none only without behavior change: deleted, inverted, weakened ('mainly'), 'the main changed behavior', last clause removed"
+        - "header description sentence: deleted, inverted, reason dropped, prefixed 'Optionally,'"
+        - "RED at base: SKILL.md from fa6f1072 with the head test -> exit 1; exactly the 7 new checks FAIL"
   l2_coverage:
     status: pass
+    technique: perturbation
     uncovered_lines: []
-    run: "every changed behavior line (constant keys s and t, both branches, sim now invalid in both menus) turned a cs3 check RED when broken, so each is reached at the cli altitude (pty) and the plain rendering"
+    waivers: []
+    run: "every changed behavior sentence and the format block were broken and turned a check red (runs above)"
   l4_adversarial_input:
     status: n/a
-    reason: "the diff only changes which letters of a closed local menu are accepted; it opens no new input surface (no parser of external data, no api-rest module)"
+    reason: "the diff is instruction text (markdown) loaded by agents plus its test; it parses no external input and touches no input-bearing module"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "issue type Task, not Bug. Behavior check at base: with common/bin/cepa-until from 2a4289f and the cs3 tests from 3cfbb7e, decide file -> 4 FAIL (s line, t line, sim 'type w first', 'queue did not change'); preference file -> 11 FAIL (panel/plain fonte, lines, asked four times; s, t, sim lines; asked again; nothing recorded). The old behavior (s/sim returned the item, t opened the answer line) is therefore what the cs3 tests reject"
+    run: "issue type Task, not Bug"
 notes:
-  - "Removing 's' and 't' from the alias dicts is not independently perturbable: the OLD_KEY_NOW branch runs before the dict lookup, so restoring them is dead code. The 'sim' removal is the only dict change with an effect, and it is proven (P5, P6)."
-  - "Only the two covering files were run; the full suite belongs to the supervisor. Other test files in the diff only swap answers s->y, t->w and were not perturbed."
-routing_reason: "Every changed behavior line (the s and t entries of OLD_KEY_NOW, the decide branch, the ask_preferences branch, sim no longer an alias in either menu) goes RED in its covering cs3 test when broken, both files are green at head (23 and 50 checks), and the cs3 tests are red at the base code (4 and 11 FAIL). The only survivors are dead-code equivalents. PROVEN."
+  - "Full suite (tests/run-all.sh with no args): belongs to the run's supervisor, not run here."
+  - "Not gating: the checks pin each sentence whole, so a new contradicting sentence appended next to them would stay green; that is an addition, not a changed line of this diff, and was not perturbed."
+routing_reason: "All 32 perturbations of the new text turn the CS-1 test file red for the guarding check, the head is green and the 7 new checks are red at base. PROVEN."

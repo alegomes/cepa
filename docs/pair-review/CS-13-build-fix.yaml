@@ -1,0 +1,30 @@
+id: CS-13-build-fix
+verdict: OK-WITH-NOTES
+reviewed_commit: 9ba832ba
+notes:
+  - >-
+    Correção certa e mínima. tests/test_herdr_needs_you.py:154-155 e
+    tests/e2e_herdr_needs_you.py:655-656 decodificam com utf-8 e errors="replace".
+    Os filtros comparam só trechos ASCII, então a troca do byte inválido por U+FFFD
+    não faz um watcher sumir nem aparecer. Nenhuma checagem existente mudou e não há
+    escopo extra. As outras leituras de `ps` em common/bin e tests usam `-p <pid>`,
+    `stat=` ou só pids; não achei outra leitura estrita da lista inteira da máquina.
+  - >-
+    O caso novo não passa vazio: tests/test_herdr_needs_you.py:1679 exige o byte cru
+    na saída do ps antes de chamar watcher_pids. Sem en_US.UTF-8, ou num ps que
+    escape o byte, essa premissa fica vermelha (falso vermelho, nunca falso verde).
+    O filho é morto e esperado no finally (linhas 1686-1688) e dorme no máximo 60s.
+  - >-
+    Menor, sem exigir correção. tests/test_herdr_needs_you.py:1668-1670: a troca de
+    LC_ALL/LANG e o Popen ficam fora do try; se o Popen levantar, o ambiente fica
+    alterado. Nesse caso a suíte já cai pela exceção, então o efeito é nulo na prática.
+  - >-
+    Menor. tests/e2e_herdr_needs_you.py:655-656 não tem caso próprio e o e2e não foi
+    rodado nesta revisão.
+  - >-
+    Não recebi uma seção com o título `Breaks`. Contei como equivalente a afirmação do
+    pedido e da mensagem do commit (o caso novo fica vermelho sem errors="replace" e
+    verde com ele). Não refiz a quebra.
+tests:
+  command: tests/run-all.sh --quick test_herdr_needs_you
+  result: 27 de 27 arquivos verdes (tests/test_herdr_needs_you.py em 337s)

@@ -57,8 +57,10 @@
 #
 # ## Por que existe o --real-claude
 #
-# O teste da sessão de fechamento (tests/test_run_close_session_real_claude.py)
-# abre um `claude` de verdade e leva minutos. Dentro do build completo ele
+# Hoje são três arquivos com `claude` de verdade: o da sessão de fechamento
+# (tests/test_run_close_session_real_claude.py), o da seção `Breaks` do pair-dev
+# (tests/test_pair_dev_breaks_real_claude.py) e o do pair-reviewer que a cobra
+# (tests/test_pair_reviewer_breaks_real_claude.py). O primeiro leva minutos. Dentro do build completo ele
 # oscilava (falhou em 1 de 3 rodadas, e um vermelho ali manda item bom para
 # branch lateral e custa um build de 65 min): o build do supervisor dependia da
 # resposta de um modelo. Agora o arquivo que traz, no começo de uma linha, o
@@ -75,7 +77,10 @@
 # skip. Neste modo CEPA_SKIP_REAL_CLAUDE é removida (pelo mesmo motivo) e o teto
 # por arquivo sobe para 2100 s (a sessão do teste tem 1500 s mais o preparo);
 # CEPA_TEST_TIMEOUT continua mandando. Rode depois de mudar
-# common/commands/run-close.md ou a chamada da sessão de fechamento no cepa-run.
+# common/commands/run-close.md ou a chamada da sessão de fechamento no cepa-run;
+# o do pair-dev, depois de mudar build-solo/agents/pair-dev.md ou a skill
+# common/skills/break-before-handoff/SKILL.md; o do pair-reviewer, depois de
+# mudar build-solo/agents/pair-reviewer.md.
 #
 # ## Por que cada linha diz quanto o arquivo levou
 #

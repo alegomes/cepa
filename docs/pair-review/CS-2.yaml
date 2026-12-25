@@ -1,17 +1,43 @@
-id: estimativa-do-run-por-bloco-CS-2
-verdict: OK
-reviewed_commit: f98b6409..113820e3
+id: CS-2
+verdict: OK-WITH-NOTES
+reviewed_commit: 88478425 (uncommitted working tree on top of it, second review round)
 notes: |
-  CS-2 of docs/spec/estimativa-do-run-por-bloco.md. Test-only diff (new test in
-  tests/test_cepa_run_estimate.py), no production change; items_left_of already
-  sums block_reports[*].open. Test runs the real CLI (`--block A,B`) on a queue
-  with 10 C items first, then 3 A and 2 B; asserts the 5 launched ids in queue
-  order, itens_restantes 5 at the first launch (then 5,4,3,2,1), run_fim =
-  launch + 3300s x 5, "(5 items left)" printed, and no "(15 ...)" / "(14 ...)".
-  Matches the criterion. No double count: cepa-queue batch emits one
-  block_report per distinct named block (dedup via `order`) and an item belongs
-  to a single block; `open` excludes done/dropped and items_left_of keeps only
-  pending/in_progress. No miss: a named block absent from the plan yields an
-  empty report. Only residual: an item counted by a named block that is blocked
-  is excluded by design (CS-1). No scope creep. Ran
-  tests/run-all.sh --quick test_cepa_run_estimate: all green (25 of 25).
+  Queue unproven-reasons-reach-the-builder, item CS-2
+  (docs/spec/unproven-reasons-reach-the-builder.md).
+
+  Does what was asked: real pair-dev, two-branch function plus test, Breaks
+  section, fixture tests green, no new worktree or stash entry. The skills:
+  field in build-solo/agents/pair-dev.md is the whole production change. No
+  scope creep.
+
+  Both fixes from round 1 are in: HEADING accepts "- Breaks" and
+  "### Breaks (2)"; at least two broken: lines must cite a test that exists in
+  the fixture with no placeholder; a new check reads the subagent events for two
+  failing unittest runs after shop.py was written a second time.
+
+  Ran: tests/run-all.sh --quick pair_dev_breaks_parsing break_before_handoff
+  run_all_real_claude (29 of 29 green); tests/run-all.sh --real-claude
+  pair_dev_breaks (green, 33s); git status unchanged afterwards.
+
+  The parsing test is not vacuous: its cases are literal tuples and the positive
+  cases (expected 2) guard the negative ones (expected 0). Importing the marked
+  file launches nothing (__name__ is not "__main__"), and the new file has no
+  line starting with a runner marker, so it runs as an ordinary file.
+
+  Notes (none blocks):
+  1. red_runs can report a false red when the failing summary is not at the
+     start of a line, e.g. a break script that prints "branch1: FAILED
+     (failures=1)" (RED_RUN uses ^), or when the agent writes and breaks in a
+     single Bash call with no earlier write of shop.py, or uses pytest.
+  2. BASH_WRITES is a text heuristic. It misses "sed ... shop.py > tmp && mv tmp
+     shop.py" and cp/mv onto shop.py; it counts read-only commands such as
+     "grep -n tee shop.py" or a script that reads shop.py and calls
+     sys.stdout.write. To give a false green, such a count would also need two
+     assertion failures in later runs.
+  3. The check does not show which line was broken, that the two reds are of
+     different branches, or that they match the report lines. writes >= 2 also
+     accepts a fix or refactor of shop.py followed by red runs.
+
+  Not checked: behavior of skills: when plugin common is not installed; the
+  claim that --agent sessions do not preload skills; the red run with the field
+  removed; pair-dev's Breaks list was not re-executed.

@@ -12,7 +12,7 @@ color: green
 |---|---|
 | Reports to | `engineering-lead` |
 | Delegates to | — (worker, never delegates) |
-| Skills | mental-model, active-listener, conversational-response, till-done, scope-discipline, evidence-over-assumption |
+| Skills | mental-model, active-listener, conversational-response, till-done, scope-discipline, evidence-over-assumption, break-before-handoff |
 | Reads | anywhere |
 | Writes | `domain/src/main/**`, `application/src/main/**`, `.claude/expertise/domain-dev-mental-model.yaml` |
 | Output | RESULT.md path · summary · paths touched · API/contract changes · invariants added/removed |

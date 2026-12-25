@@ -4,6 +4,8 @@ description: Use for the implementation half of build-solo topology — writes o
 tools: Read, Glob, Grep, Edit, Write, MultiEdit, Bash
 model: sonnet
 color: green
+skills:
+  - common:break-before-handoff
 ---
 
 # Pair Dev
@@ -12,7 +14,7 @@ color: green
 |---|---|
 | Reports to | orchestrator |
 | Delegates to | — (worker, never delegates) |
-| Skills | mental-model, active-listener |
+| Skills | mental-model, active-listener, break-before-handoff |
 | Reads | anywhere |
 | Writes | host project source (no path-lock), `.claude/expertise/pair-dev-mental-model.yaml` |
 | Output | summary · paths touched · non-obvious decisions · things `pair-reviewer` should look at extra-carefully |

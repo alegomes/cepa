@@ -1,16 +1,33 @@
-id: estimativa-do-run-por-bloco-CS-3
-verdict: OK
-reviewed_commit: 96006df8..a74722bb
+id: CS-3
+verdict: OK-WITH-NOTES
+reviewed_commit: fa6f1072 (uncommitted working tree on top of it)
 notes: |
-  CS-3 of docs/spec/estimativa-do-run-por-bloco.md. New queue_count_of in
-  common/bin/cepa-run builds the launch-line count: with --block it prints one
-  `block X: P pending of T` per block_reports entry (P = pending + in_progress
-  of `open`, the items_left_of rule, so blocked/dropped are not counted; T =
-  cepa-queue block_report `total`, which already excludes dropped). Without
-  --block, or with no reports, it keeps `queue: N pending, M done`. The only
-  production change is the `1st item:` line now calling it. Test (red 01f5a823,
-  green a74722bb) runs the real CLI: 4 of 4 in B with 26 in A, A,B named, no
-  --block, and one done item (3 pending of 4). No bug found, no scope creep.
-  Ran tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_block: all
-  green. Verdict written at docs/pair-review/CS-3.yaml (the path of CS-1/CS-2
-  that finish reads); .claude/pair-review/ does not exist in this repo.
+  Queue unproven-reasons-reach-the-builder, item CS-3
+  (docs/spec/unproven-reasons-reach-the-builder.md).
+
+  Does what was asked: the skill says a documentation-only or test-only diff
+  answers `Breaks: none (<reason>)` and never omits the section, and the CS-1
+  test file requires it. Only the skill and that test file changed. No scope
+  creep. No bump is right: common is 3.7.0 on this branch and 3.6.8 on main,
+  and docs/versionamento.md asks one bump per wave.
+
+  Checked in memory: deleting, inverting or weakening each new sentence, the
+  format line, its code fence or the description sentence turns a new check
+  red. The CS-2 reader (breaks_section) accepts a `Breaks: none (...)` line.
+  build-solo/agents/pair-dev.md needs no change. No contradiction found: "one
+  of these two formats" covers one line per changed behavior, and `none` is the
+  case with no changed behavior.
+
+  Ran: tests/run-all.sh --quick test_break_before_handoff (27 of 27, green);
+  tests/run-all.sh --quick test_pair_dev_breaks_parsing (green).
+
+  Observations (none is a fix to apply now):
+  1. A diff to a skill or agent markdown file can be misread as "only
+     documentation". The rule already decides it ("if any behavior changed"),
+     and CS-3 does not ask for more. Worth one sentence plus its pin if a
+     builder or reviewer ever answers `none` for such a diff; CS-4 and CS-5 are
+     where that would show.
+  2. A qualifying sentence appended after a pinned one ("Except when small.")
+     goes unnoticed. Same limit as every other sentence pinned in this file.
+
+  Not checked: the builder's red-before-the-text run; the full suite.

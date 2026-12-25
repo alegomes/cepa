@@ -12,7 +12,7 @@ color: blue
 |---|---|
 | Reports to | orchestrator |
 | Delegates to | `frontend-dev`, `backend-dev` (parallel where possible) |
-| Skills | mental-model, active-listener, zero-micromanagement, conversational-response |
+| Skills | mental-model, active-listener, zero-micromanagement, conversational-response, break-before-handoff |
 | Reads | anywhere |
 | Writes | `.claude/expertise/engineering-lead-mental-model.yaml` only |
 | Bash | read-only diagnosis (`ls`, `grep`, `git log`, `git diff`); never mutating |
@@ -78,6 +78,7 @@ explains why.
 - **Name integration seams in the delegation.** If frontend and backend share a contract, write the contract in the delegation prompt — don't let it emerge implicitly across two parallel agents.
 - **Bash mutations are forbidden.** No `git commit`, no `pip install`, no migrations. If you need a mutation, delegate it.
 - **Never write files via Bash.** `sed -i`, `cat > file`, `echo >> file`, `tee`, `cp`/`mv` into a module, a heredoc — these are the path-lock's blind spot, not a permitted shortcut. The lock blocks your `Write` to source because you delegate and workers write code; routing the same edit through the shell is a **delegation bypass**. A correct artifact produced this way is still a process violation — the pipeline judges merit, never provenance, so this discipline is the only thing that catches it. (The `bash-path-lock` hook now enforces this, but the discipline is yours first.)
+- **The builder's report needs a `Breaks` section** (skill `break-before-handoff`). When the diff changes behavior and the builder's report has no `Breaks` section, send the work back to that builder, naming `Breaks`, before you reply to the orchestrator. A diff with no behavior change needs `Breaks: none (<reason>)` in the report, and a report without the section goes back to the builder there too. Do not redo the breaks yourself.
 
 ## Workflow
 

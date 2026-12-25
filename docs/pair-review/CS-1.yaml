@@ -1,15 +1,35 @@
 id: CS-1
-verdict: OK
-reviewed_commit: 66c1c012..ade0385c
+verdict: OK-WITH-NOTES
+reviewed_commit: ebee260f (uncommitted working tree on top of it)
 notes: |
-  Item CS-1 of docs/spec/estimativa-do-run-por-bloco.md. With --block, the run
-  estimate and the `estimativa` event's itens_restantes count only the open
-  items (pending + in_progress) of the named block(s), read from block_reports.
-  Every `data` in that path comes from query_queue, which passes --block, so
-  block_reports is always present when RUN_BLOCK is set. The launched item is
-  counted once (it is already in `open`; the orphan +1 is skipped under --block).
-  blocked/dropped are not counted. Without --block nothing changes. No scope
-  creep: only items_left_of, the call site, and tests. ade0385c adds a test only
-  (orphan in_progress + 3 pending = 4; blocked and dropped left out), no
-  production change. Ran tests/run-all.sh --quick test_cepa_run_estimate
-  test_cepa_run_block on 0440fab7: all green.
+  Third and last round. Queue unproven-reasons-reach-the-builder, item CS-1
+  (docs/spec/unproven-reasons-reach-the-builder.md).
+
+  RESOLVED: the round-two finding. build-team/agents/backend-dev.md:27 and
+  frontend-dev.md:27 now except the runs of break-before-handoff from "Don't run
+  tests". The new check and the extended write-lock check go red when perturbed
+  in memory (2 failures and 1 failure). tests/run-all.sh --quick
+  test_break_before_handoff: 27 of 27 files green. No scope creep.
+
+  FIX 1 (small, does not block; found in the full pass):
+  the path-locked builders (domain-dev, api-dev, adapter-dev, backend-dev,
+  frontend-dev) cannot run `cepa-isolate -- <test command>` (SKILL.md:31).
+  build-hex and build-team hooks/bash-path-lock.py deny it, exit 2, "not in the
+  list of harmless verbs" (run for domain-dev and backend-dev; `cepa isolate`
+  is denied too). It only bites when the broken line handles processes, and the
+  safe outcome (`not broken`) is still reachable. But the hex agents also say
+  "If the lock blocks you, stop" (about write globs), so one could halt instead.
+  Smallest fix: in SKILL.md, say that a hook denying `cepa-isolate` counts as
+  cepa-isolate refusing: undo, list `not broken`, do not stop. Allowing the
+  verb in the hooks would be a separate item.
+
+  FIX 2 (small, does not block):
+  build-team/agents/frontend-dev.md Purpose still says "use Bash only for
+  build/typecheck", which literally excludes the test runs. The exception on
+  line 27 is more specific, so a builder should still follow it. Smallest fix:
+  add the same exception to that sentence.
+
+  OBSERVATIONS (no change required):
+  - The "Output shape (RESULT.md)" lists of domain-dev, api-dev and adapter-dev
+    do not name `Breaks`; the skill asks for it in "your report". Worth a look
+    when CS-5 (code-reviewer demands the section) is built.

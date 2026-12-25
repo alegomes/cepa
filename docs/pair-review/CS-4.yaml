@@ -1,28 +1,23 @@
-id: estimativa-do-run-por-bloco-CS-4
+id: CS-4
 verdict: OK-WITH-NOTES
-reviewed_commit: 5a167ba1..fae5cfc0
+reviewed_commit: "8e9c1657 + working tree"
 notes: |
-  CS-4 de docs/spec/estimativa-do-run-por-bloco.md. estimate() agora devolve
-  item_at (agora + mediana, percentile 50 com interpolacao, correto para
-  historico de tamanho par) e typical_error (mediana de |v - mediana|, mesma
-  funcao percentile). estimate_lines imprime
-  `estimate  a1 ends about HH:MM (typical error Xmin, last N items)` e nao
-  imprime mais `ends between`. A linha do run (media x itens restantes) e a
-  regra de menos de 10 itens ficam intactas. item_from/item_to continuam so
-  para o evento do ledger (CS-6), como combinado.
-  Testes: o novo test_the_item_estimate_is_one_time_with_the_typical_error_beside_it
-  cobre o caso literal 13:53 -> 15:25 / 59min / 30 itens, a fronteira 60min vs
-  1h01/1h05/2h05 e o launcher real (`cepa run`), com tolerancia de 1s no horario
-  porque o relogio e o da maquina. Nenhuma asserção foi enfraquecida: a checagem
-  dos 9 itens ("ends about" ausente antes de a2) ficou mais forte, pois tambem
-  pegaria a linha do run, que sem estimativa tambem nao e impressa. Rodado:
-  tests/run-all.sh --quick test_cepa_run_estimate test_cepa_run_block, tudo verde.
-  Notas menores, sem bloquear:
-  1. common/bin/_run_times.py:696-699 _error_text usa round() do Python
-     (arredonda .5 para par: 30s de 60,5min vira 60min); irrelevante na pratica.
-  2. human_time (_run_times.py:146-153, ja existia) trunca os segundos em vez de
-     arredondar ao minuto; o spec diz "arredondado ao minuto" para X. O
-     comportamento e o mesmo do resto do painel; so vale mexer se o dono notar.
-  3. tests/test_cepa_run_estimate.py:262 a mensagem ainda diz "no item line" mas
-     o grep tambem cobre a linha do run; correto, so o rotulo e estreito.
-  Sem scope creep: dois arquivos, so o necessario.
+  Segunda passada. As duas observações devolvidas ao construtor estão corrigidas:
+  `notes_of` lê lista YAML sem recuo e para na próxima chave ou em `---`; a checagem
+  `cites_breaks` olha só as notas do arquivo de veredito, e o teste real a chama.
+  Faz o que o CS-4 pede, sem defeito que exija devolução e com o escopo restrito
+  (o teste offline e o ajuste em docs/cepa-until.md e tests/run-all.sh servem ao próprio item).
+  Rodado nesta passada: `tests/run-all.sh --quick test_break_before_handoff pair_reviewer_breaks_parsing`
+  (28 de 28 verdes).
+  Não rodado nesta passada: o teste com Claude real (o verde depois da correção, 21s e uma
+  amostra, é relato do construtor) e a suíte completa (é do supervisor). As quebras da seção
+  `Breaks` do construtor não foram refeitas.
+
+  Observações, sem bloqueio:
+  1. tests/test_pair_reviewer_breaks_real_claude.py - `notes_of` é expressão regular e não um
+     leitor de YAML; um texto entre aspas que continue na coluna 0 seria cortado. O efeito seria
+     um vermelho falso no teste real, não um verde falso.
+  2. tests/test_pair_reviewer_breaks_parsing.py - o teste offline cobre `cites_breaks`, mas não a
+     linha do teste real que a chama.
+  3. build-solo/agents/pair-reviewer.md:28 - a frase sobre diff sem mudança de comportamento vai
+     além do texto do CS-4. É coerente com a skill do CS-3, mas o teste real não a exercita.

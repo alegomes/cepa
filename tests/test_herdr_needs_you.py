@@ -149,8 +149,10 @@ def read_until(fd, seconds, stop_after_osc=False):
 def watcher_pids(tty_name):
     """Pids of the hook's detached watchers (`herdr-needs-you.py --watch`) aimed at
     `tty_name`."""
+    # errors="replace": the list has the arguments of every process of the machine,
+    # and one of them may carry a byte that is not UTF-8.
     out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True,
-                         text=True).stdout
+                         encoding="utf-8", errors="replace").stdout
     return [int(ln.split(None, 1)[0]) for ln in out.splitlines()
             if HOOK.name in ln and " --watch " in ln and f" {tty_name} " in ln]
 
@@ -1656,12 +1658,46 @@ def test_registered():
           'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/herdr-needs-you.py"' in cmds, str(cmds[-3:]))
 
 
+def test_process_list_with_invalid_byte():
+    """`watcher_pids` reads the command line of every process of the machine. A
+    process of someone else with a byte that is not UTF-8 in its arguments (the
+    full build of 2026-12-24 met a 0xe7) must not take this suite down."""
+    print("a foreign process with a non-UTF-8 byte in its arguments")
+    saved = {k: os.environ.get(k) for k in ("LC_ALL", "LANG")}
+    # Under a UTF-8 locale `ps` prints the byte raw; under C it escapes it.
+    os.environ["LC_ALL"] = os.environ["LANG"] = "en_US.UTF-8"
+    proc = subprocess.Popen([sys.executable.encode(), b"-c",
+                             b"import time; time.sleep(60)", b"caf\xe7"])
+    try:
+        raw = b""
+        end = time.time() + 5
+        while b"caf\xe7" not in raw and time.time() < end:
+            time.sleep(0.1)
+            raw = subprocess.run(["ps", "-axo", "pid=,command="],
+                                 capture_output=True).stdout
+        check("ps: the process list carries the raw byte", b"caf\xe7" in raw)
+        try:
+            pids, error = watcher_pids("ttys-none"), ""
+        except UnicodeDecodeError as exc:
+            pids, error = None, str(exc)
+        check("ps: watcher_pids reads the list anyway", pids == [], error or repr(pids))
+    finally:
+        proc.kill()
+        proc.wait()
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 if __name__ == "__main__":
     # One write per line: under tests/run-all.sh stdout is a file (block-buffered) shared
     # with stderr, and a red full build of 2026-12-18 came back with exit 1 and no FAIL
     # line the runner could show.
     sys.stdout.reconfigure(line_buffering=True)
     test_registered()
+    test_process_list_with_invalid_byte()
     if not HOOK.exists():
         check("hook file exists", False, str(HOOK))
     with tempfile.TemporaryDirectory() as d:

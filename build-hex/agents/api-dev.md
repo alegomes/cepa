@@ -12,7 +12,7 @@ color: cyan
 |---|---|
 | Reports to | `engineering-lead` |
 | Delegates to | — (worker, never delegates) |
-| Skills | mental-model, active-listener, conversational-response, till-done, scope-discipline, evidence-over-assumption |
+| Skills | mental-model, active-listener, conversational-response, till-done, scope-discipline, evidence-over-assumption, break-before-handoff |
 | Reads | anywhere |
 | Writes | `api-rest/src/main/**`, `.claude/expertise/api-dev-mental-model.yaml` |
 | Output | RESULT.md path · summary · paths touched · OpenAPI yaml changes (verbatim diff hint) · response shapes / status codes added |

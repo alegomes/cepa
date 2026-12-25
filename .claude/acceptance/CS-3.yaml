@@ -1,19 +1,20 @@
 key: CS-3
-queue: teclas-em-ingles
+queue: unproven-reasons-reach-the-builder
+spec: docs/spec/unproven-reasons-reach-the-builder.md
+audited_diff: "fa6f1072..0a4d6f50"
 status: complete
 criteria:
   - id: AC1
-    text: "the old key gets a line naming the new key and records nothing (cli): in a pseudo-terminal, typing `s` in the menu of `cepa-until decide <fila>` shows a line with 's is now y', queue.yaml does not change and the menu asks again; `t` shows 't is now w' the same way; `sim` shows the invalid-option message with 'type w first'. The same for s, t and sim on the pre-read choices screen (launch preference screen), where the preference stays with fonte 'padrao'."
-    altitude: cli
-    surface: "common/bin/cepa-until decide (real process in a pty, on_tty with scripted inputs s, t, sim, q) and the launch preference screen (ask_preferences, pty via _pref_launch with inputs s, t, sim, empty)"
-    test: "tests/test_cepa_until_decide_keys.py::test_cs3_old_keys_get_a_line_naming_the_new_key_and_record_nothing; tests/test_cepa_until_preference_keys.py::test_cs3_old_keys_get_a_line_naming_the_new_key_and_record_nothing (pty) and test_cs3_in_process_old_keys_record_nothing_on_both_screens (panel and plain)"
-    layer: cli-pty
+    text: "CS-3: Mudança sem comportamento declara `Breaks: none` com o porquê. Surface: application. Red test: o mesmo arquivo do CS-1 exige que a skill diga que um diff só de documentação ou só de teste responde `Breaks: none (<motivo>)`, e nunca omite a seção. Hoje não há o texto."
+    altitude: application
+    surface: "the instruction text of common/skills/break-before-handoff/SKILL.md (section `The report`, plus `When to apply` and the description), read by tests/test_break_before_handoff.py"
+    test: "tests/test_break_before_handoff.py::test_normative_sentences (the five new SENTENCES entries), ::test_breaks_none_line, ::test_description_covers_no_behavior_change"
+    layer: skill-text
     evidence: verified
-    run: "python3 tests/test_cepa_until_decide_keys.py -> six 'ok  cs3 ...' lines (s line, t line, sim 'type w first', menu asked again, queue bytes unchanged, no answer line opened), '✓ tudo verde'. python3 tests/test_cepa_until_preference_keys.py -> 6 pty cs3 ok lines (incl. fonte padrao, escolha DEFAULT) plus 6 in-process cs3 ok lines (panel and plain), '✓ tudo verde'"
+    run: "tests/run-all.sh --quick test_break_before_handoff -> 'ok    tests/test_break_before_handoff.py  (0s)', 'arquivos rodados: 27 de 27', 'tudo verde', rc=0"
+    supporting_run: "tests/run-all.sh --quick test_pair_dev_breaks_parsing -> 'arquivos rodados: 27 de 27', 'tudo verde', rc=0"
     readings:
-      code: "Diff of common/bin/cepa-until: OLD_KEY_NOW map; decide() and ask_preferences() now `continue` on s/t after showing the line, and the old silent s/sim/t to y/w mapping was removed, so `sim` falls to the invalid-option path."
-      queue_unchanged: "decide test compares plan_of(root).read_bytes() before and after the pty session; byte-equal."
-      menu_asks_again: "In decide, on_tty consumes each anchor it answers and rc 0 with no 'no answer within' shows the prompt reappeared after each old key; preference pty test counts MENU >= 4."
-      old_behavior: "The spec's 'before' behavior (s and sim returned the item, t opened the answer line) is the removed mapping; tests assert 'Your answer' never appears."
-      neighbors: "Neighbor tests were edited in the same commit to stop using s/t; not re-run by the auditor (the supervisor runs the full suite)."
+      text: "The skill says a change that touches only documentation, or only tests, still gets the `Breaks` section with the single line `Breaks: none (<reason>)`, that the reason is mandatory, that the section is never omitted, and that `none` is not allowed when any behavior changed. `<reason>` is the English form of the spec's `<motivo>`, as the spec's English names for the section require."
+      red_at_base: "`git show fa6f1072:common/skills/break-before-handoff/SKILL.md | grep -nE 'none|documentation|omit'` matches nothing, so the new checks have no text to find at the base. Read from the file, the test was not run against the base."
+      count: "The runner prints one line per file, not per check. main() calls every `test_*` function in the module, so the new ones are included."
 gap: null

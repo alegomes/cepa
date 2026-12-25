@@ -1,55 +1,59 @@
 schema_version: 2
 card: CS-2
 verdict: proven
-reviewed_at: 2026-11-20T17:10:00-03:00
-base_commit: 6b09f08
-head_commit: 86c7df7
+reviewed_at: 2026-12-24T11:50:00-03:00
+base_commit: 88478425d9b299a1ce48e25ab780b031e66cc727
+head_commit: 53a3c2329cf7d4737add7032335d4f2f65c173f3
 issue_type: Task
-queue: teclas-em-ingles
+queue: unproven-reasons-reach-the-builder
 scope:
   changed_classes:
-    - class: "common/bin/cepa-until recommended_letter, legend_lines and the decide menu loop (chips, valid set, alias dict, 'type w first' message, ('w','v') and ('y','n') branches, give_back = r == 'y')"
-      module: common
+    - class: "build-solo/agents/pair-dev.md (frontmatter skills: common:break-before-handoff)"
+      module: build-solo
       external_observable: true
-      substituted_by_double: null   # the real cepa-until decide runs in a pty; the only double is the fake claude binary at the far boundary. The plain-rendering check calls decide() in-process with a fake reader, which is the same code
+      substituted_by_double: null   # a real claude delegates to the real pair-dev, loaded with --plugin-dir from the perturbed tree
+    - class: "tests/test_pair_dev_breaks_real_claude.py readers (HEADING, breaks_section, BROKEN_LINE, cited_lines, fixture_test_names, writes_shop, red_runs, delegation_of, run_in_fixture)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
   base_commit_resolved: true
-  note: "Out of scope by instruction: s/sim/t still silently aliased to the new keys, is_yes untouched (CS-3/CS-4, later items)."
+  note: "docs/cepa-until.md, the comment block in tests/run-all.sh and docs/pair-review/CS-2.yaml carry no behavior."
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: n/a
       results:
-        - "Python repo, no PIT"
+        - "Python/markdown repo, no PIT"
     perturbation:
       status: pass
       results:
-        - "baseline 86c7df7 (throwaway detached worktree /tmp/proof-tei-CS-2): python3 tests/test_cepa_until_decide_keys.py -> exit 0, 'tudo verde', 17 checks ok (about 10 s)"
-        - "P1 recommended_letter ('sim' -> 's'): 2 FAIL 'cs2 chips: [y] yes (recommended)', 'cs2 plain: [y] yes (recommended) and [w] chips'"
-        - "P2 legend_lines effect key 'y' -> 's': 2 FAIL 'cs2 legend: a line starting with `y = `', 'cs2 plain: legend lines y = and w ='"
-        - "P3 legend_lines effect key 'w' -> 't': 2 FAIL 'cs2 legend: a line starting with `w = `', 'cs2 plain: legend lines ...'"
-        - "P4 chip ('y','yes') -> ('s','yes'): 6 FAIL (chip [y], legend y =, no [s], and the 3 plain checks)"
-        - "P5 chip ('w', ...) -> ('t', ...): 6 FAIL (chip [w], legend w =, no [t], and the 3 plain checks)"
-        - "P6 valid set 'y' -> 'zz': 2 FAIL 'cs2 y: the item went back to the queue', 'cs2 y: the evidence says sim: ...' (y reported as not an option; the pty waited the 90 s test timeout, then the check failed)"
-        - "P7 message 'type w first' -> 'type t first': 2 FAIL 'cs2 invalid: says type w first', 'cs2 invalid: no type t first'"
-        - "P8 branch ('w','v') -> ('t','v'): 2 FAIL 'cs2 w: the item went back to the queue', 'cs2 w: the evidence holds the line'"
-        - "P9 branch ('y','n') -> ('s','n'): 2 FAIL 'cs2 y: the item went back to the queue', 'cs2 y: the evidence says sim: ...'"
-        - "P10 give_back = r == 'y' -> r == 's': 2 FAIL 'cs2 y: the item went back to the queue' (evidence became 'não: ...'), 'cs2 y: the evidence says sim: ...'"
-        - "SURVIVED (not RED), out of scope by instruction: S1 alias dict {'sim','yes','s','t'} remapped to 'n' (exit 0, tudo verde)"
+        - "carried over from the round at cf25d208 (git diff cf25d208 53a3c232 on tests/test_pair_dev_breaks_real_claude.py and build-solo/agents/pair-dev.md is empty): skills: lines removed -> tests/run-all.sh --real-claude pair_dev_breaks RED 2 of 2; skill name misspelled -> RED; restored -> green"
+        - "freshness at 53a3c232, unperturbed: cepa-isolate -- tests/run-all.sh --real-claude pair_dev_breaks -> 1 de 1, tudo verde (31 s)"
+        - "baseline offline at 53a3c232: cepa-isolate -- tests/run-all.sh pair_dev_breaks_parsing -> 1 de 1, tudo verde"
+        - "the 6 survivors of the previous round, all RED now: S2 (no cut at the next heading), S3 (NEXT_HEADING without bold title), S4 (NEXT_HEADING without '#'), H8 (no 'none' suffix in HEADING), L2 (no numbered list), L5 ('not broken:' accepted)"
+        - "neighbors, RED: S5-S11 (cut at the title, cut offset, '#{1,2}', bold title without ':', bold title without end anchor, no '^', no re.M), H9-H12 (none suffix variants), H4 (first '(n)' group, equivalent in the previous round, now killed), L6-L8 (list prefix variants)"
+        - "spot check of the previous RED set, all RED: C1-C5, N1, N2, W1, W3, W4, W5, R1-R5, B1, B2, B3, B5, B8"
+        - "delegation_of returning an empty report, --real-claude: RED (FAIL 'o relatório tem a seção Breaks' and the two 'broken:' checks)"
+        - "run_in_fixture returning code 1, --real-claude: RED (FAIL fixture tests and the 4 shipping_fee cases)"
+        - "total offline: 51 distinct perturbations, 42 RED, 9 green, all behavior-equivalent (below)"
+        - "equivalent, green: BROKEN_LINE without '^' (both callers use .match); .match -> .search at both callers (input is one splitlines() line, '^' stays); '.*?' -> '.*' (only the boolean of the match is used); BROKEN_LINE without re.M (one-line input)"
+        - "equivalent, green: PLACEHOLDER without '\\n' in the class (one-line input); red_runs without kind == 'tool_use' (only tool_use blocks of a real stream carry input.subagent_type)"
+        - "equivalent in practice, green: 'test_\\w+' -> 'test_\\w*' in TEST_DEF and in cited_lines; differs only for a fixture function named exactly 'test_'"
   l2_coverage:
     status: pass
+    technique: perturbation
     uncovered_lines: []
-    run: "every changed line named by the criterion (recommended letter, legend keys, chips, valid set, y/w branches, give_back, invalid-option message) turned a test_cs2_* check RED when broken, so each is reached at the cli altitude (pty) and the plain rendering"
+    run: "the product line and every reader of the marked file were broken and turned a test red (runs above)"
   l4_adversarial_input:
     status: n/a
-    reason: "the diff swaps the letters of a closed menu in a local CLI; it opens no new input surface (no parser of external data, no api-rest module); legacy keys are CS-3's scope"
+    reason: "the diff adds a frontmatter field to an agent file, tests and prose; it opens no input surface and touches no api-rest module"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Task, not Bug"
 notes:
-  - "S1: the legacy aliases (s, sim, yes, t) are guarded by no CS-2 check. They are out of scope (CS-3 will turn s/t into errors); a note, not UNPROVEN. Whoever does CS-3 must add the check that closes them."
-  - "P6 is RED through a 90 s pty timeout inside the test (on_tty reports no answer), not through an exit code from a hang of the whole run; no outer alarm fired."
-  - "The optional tests/test_cepa_until_legend_per_key.py was not run; the full suite belongs to the supervisor."
-  - "P3/P4 were launched concurrently on the same throwaway worktree by mistake; each result is consistent with its own perturbation (P3 only w-legend failures, P4 only y failures), and all later perturbations ran one at a time."
-routing_reason: "Every changed behavior in the criterion (recommended letter y, legend lines y = and w =, chips [y] yes (recommended) and [w] I write the answer, no [s]/[t]/s =/t =, y returns the item with 'sim: ...', w plus a line plus y returns it with that line, 'type w first') goes RED in the pty and plain-rendering checks when broken, and the test is green at head with 17 checks. The only survivor is the legacy alias dict, out of scope by instruction. PROVEN."
+  - "Full build (tests/run-all.sh with no args): delegated to the supervisor, not run here."
+  - "The only guard of the skills: line is the real-claude test, which by design is outside the full suite and --quick."
+  - "Not perturbed: the check that git worktree list and git stash list gain no entry (git_lists); it is an assertion of the test, and making it fail needs a session that leaves an entry behind."
+routing_reason: "The skills: line in pair-dev.md is load-bearing (red without it, green with it, with a real claude). The 6 breaks of the report readers that survived at cf25d208 now turn the offline test red; the remaining green breaks are behavior-equivalent."

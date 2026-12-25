@@ -1,53 +1,55 @@
 schema_version: 2
 card: CS-1
 verdict: proven
-reviewed_at: 2026-11-20T16:10:00-03:00
-base_commit: 21756ff
-head_commit: 61e3db5
+reviewed_at: 2026-12-24T10:10:00-03:00
+base_commit: ebee260f5ee4ac0fb9751e7ceeedce159fde2f83
+head_commit: f73d4a1ba7395e5068ca97746383c2ecb71ac872
 issue_type: Task
-queue: teclas-em-ingles
+# The key CS-1 refers to queue unproven-reasons-reach-the-builder.
+# It replaces the artifact of an older queue's CS-1.
+queue: unproven-reasons-reach-the-builder
 scope:
   changed_classes:
-    - class: "common/bin/cepa-until ask_preferences (launch preference screen: chips, prompt, y/w branches, key mapping, invalid-option message)"
+    - class: "common/skills/break-before-handoff/SKILL.md (instruction text the six builders load)"
       module: common
       external_observable: true
-      substituted_by_double: null   # the real cepa-until runs in a pty; only the far boundary (fake reader returning one preference) is a double
+      substituted_by_double: null
+    - class: "Skills row of pair-dev, domain-dev, api-dev, adapter-dev, backend-dev, frontend-dev; test-run exception in backend-dev and frontend-dev"
+      module: agents
+      external_observable: true
+      substituted_by_double: null
   base_commit_resolved: true
-  note: "Out of scope by instruction: s/t still silently accepted (CS-3, a later item)."
+  note: "The key CS-1 refers to queue unproven-reasons-reach-the-builder. agents-overview.md (catalogue row) and docs/pair-review/CS-1.yaml are not behavior."
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: n/a
       results:
-        - "Python repo, no PIT"
+        - "Python and markdown repo, no PIT"
     perturbation:
       status: pass
       results:
-        - "baseline 61e3db5 (throwaway detached worktree /tmp/proof-tei-CS-1): python3 tests/test_cepa_until_preference_keys.py -> exit 0, 'tudo verde', cs1 checks 9 ok (about 60 s)"
-        - "P1 panel chip ('y' -> 's'): 3 FAIL: 'cs1 screen: [y] chip', 'cs1 screen: no [s], [t] nor s/n/t', 'cs10 panel: the menu shows y, n and w'"
-        - "P2 panel chip ('w' -> 't'): 3 FAIL: 'cs1 screen: [w] chip', 'cs1 screen: no [s], [t] nor s/n/t', 'cs10 panel: ...'"
-        - "P3 plain menu line '[y] yes, go with the default' -> '[s]': 1 FAIL 'cs1 plain: menu line'"
-        - "P4 prompt text '[y/n/w, Enter keeps' -> '[s/n/t, ...' (both panel and plain prompts, 2 lines): 2 FAIL 'cs1 screen: the prompt', 'cs1 screen: no [s], [t] nor s/n/t'"
-        - "P5 y branch (if key == 'y' -> 'zz'): full file exit 1 (IndexError, menu loops forever in test_cs10 in-process); with the file restricted to test_cs1_* in the throwaway worktree: 1 FAIL 'cs1 y: the choice is the agent's default, fonte dono' (fonte stays padrao)"
-        - "P6 w branch (if key == 'w' -> 'zz'): full file exit 1 (IndexError in test_cs10); test_cs1_* only: 2 FAIL 'cs1 w: the line is the choice', 'cs1 w: no invalid-option message'"
-        - "P7 invalid-option message 'type w first' -> 'type t first': 1 FAIL 'cs1 invalid: type w first'"
-        - "SURVIVED (not RED), test_cs1_* only: P8 mapping alias 'yes' -> 's' (exit 0, tudo verde); P9 mapping alias 't' -> 't' (exit 0); P10 header sentence 'w writes a free answer' -> 't writes ...' (exit 0); P11 header sentence 'y accepts the agent's default' -> 's accepts ...' in plain header and panel_note (2 lines, exit 0)"
+        - "round three, throwaway worktree /tmp/proof-CS-1 at f73d4a1b, every run under cepa-isolate"
+        - "baseline: tests/run-all.sh test_break_before_handoff -> 1 de 1, 'tudo verde'; python3 tests/test_break_before_handoff.py -> ok=74 FAIL=0"
+        - "RED (round-two survivors, 1 FAIL each): syntax/import sentence removed; same sentence inverted; ', restoring the exact text you had' removed; 'None of the paths' inverted; 'one line per changed behavior' removed; exception scope widened in backend-dev; same in frontend-dev; example list narrowed to 'a branch'; 'Then list the behaviors' removed; 'with any flag' -> 'without --detach'"
+        - "RED: all round-two survivors applied together (9 FAIL)"
+        - "RED spot checks: numbered list removed (11 FAIL); 'git stash' bullet removed (2 FAIL); 'Never copy the repo' inverted (2 FAIL); '## When to apply' heading removed (2 FAIL); each of the six Skills rows without the skill"
+        - "RED: non-test files reverted to ebee260f -> ok=0 FAIL=74; runner reports 'com falha: 1'"
+        - "word-by-word deletion of SKILL.md: 716 deletions, 555 red, 161 green; the green ones are in the title, the two explanatory opening paragraphs, the justification sentences, the provenance line, the example block, code fences, bullet dashes and the tails of the description and of two headings"
+        - "word-by-word deletion of the two 'Don't run tests' bullets (36 words each): all red; frontend-dev Purpose paragraph: green words only in the sentence the item did not change"
+        - "not gating: '## Forbidden to the builder' retargeted to 'to the reviewer' stays green; the rule sentences under the heading stay pinned"
   l2_coverage:
     status: pass
+    technique: perturbation
     uncovered_lines: []
-    run: "every changed line of the criterion (chips, prompt, y/w branches, invalid-option message) turned a test_cs1_* check RED under perturbation, so they are reached at the cli altitude (pty); the survivors are outside the criterion (see notes)"
+    waivers: []
+    run: "no coverage tool for instruction text; every changed behavior line was broken and went red (see l3); what stays green is explanation, provenance and example"
   l4_adversarial_input:
     status: n/a
-    reason: "the diff swaps the letters of a closed menu in a local CLI; it opens no new input surface (no parser of external data, no api-rest module), and the legacy keys are CS-3's scope"
+    reason: "the diff is instruction text (markdown) loaded by agents plus its test; it parses no external input and touches no input-bearing module"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "issue type Task, not Bug"
-notes:
-  - "P8/P9: the mapping aliases 'yes' and 't' are not named by the CS-1 criterion ('t' is the legacy key, CS-3 will turn it into a 'now w' line); nothing guards them, so a later change to them is not caught by CS-1."
-  - "P10/P11: the one-line explanation printed above the first question ('y accepts the agent's default, n says ..., w writes ...') can say the wrong letter and every CS-1 check stays green. The criterion lists chips, prompt, y and w behavior, not this sentence, so it is a note, not a reason for UNPROVEN (same treatment as the CS-6 survivors). A one-line assertion on 'y accepts' / 'w writes' in test_cs1_the_launch_screen_shows_y_n_w_and_not_s_t would close it."
-  - "In test_cs1_the_launch_screen_shows_y_n_w_and_not_s_t the slice checked ends at the prompt, so the header sentence is outside the 'no [s]' check."
-  - "P5/P6 turn the whole file red through the in-process test_cs10_* (menu never advances, feed exhausted) before the pty tests run; the test_cs1_* pty tests alone were also shown RED under the same perturbations."
-  - ".claude/acceptance/CS-1.yaml shows as modified in the primary worktree before this review; not touched by this review."
-routing_reason: "Every changed behavior in the criterion (chips y/w, prompt [y/n/w], y records the default with fonte dono, w records the line, invalid-option message 'type w first') goes RED in the pty tests when broken, and the test is green at head with 9 checks. Survivors are the header sentence and legacy aliases, outside the criterion, listed as notes. PROVEN."
+routing_reason: "Every perturbation that survived round two now goes red, and reverting the whole change turns all 74 checks red. Word-by-word deletion found no rule of the skill or of the two agent bullets that can be removed with the test green. PROVEN."
