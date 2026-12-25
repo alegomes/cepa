@@ -65,3 +65,38 @@ notes: |
 
   ESCOPO
   `changed_hooks` nao mudou e nao ha opcao `--batch`.
+
+# Secao do commit b445deda (resposta a 1a rodada do proof). O veredito acima e o de a31fa6ed.
+review_b445deda:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: b445deda
+  notes: |
+    Testes: nao rodei de novo. Quem pediu a revisao informou 28 de 28 arquivos
+    verdes com --quick test_cepa_run_batch_verify test_cepa_run_pair_verify.
+    O resto vem de leitura do codigo, sem reproducao.
+
+    PENDENTE PARA O ORQUESTRADOR: o relatorio do pair-dev sobre este commit nao
+    me foi entregue, entao nao conferi a secao `Breaks`. O diff nao muda o
+    comportamento do run (testes, remocao sem efeito, texto de ajuda); o
+    relatorio precisa trazer `Breaks: none (<motivo>)`.
+
+    1. Testes novos afirmam comportamento. O do item reaberto olha os eventos
+    item_start, verify_adiado e verify (nao olha fila, log da branch nem o total
+    de entregues). O do culpado olha eventos e status na fila. Pela leitura, os
+    dois pegam as tres perturbacoes que sobreviveram. Fragilidade: so a ja
+    declarada (o Maven falso decide o vermelho pelo numero da chamada).
+    2. Remover o save/restore de red_output nao muda nada: first_red nao escreve
+    em red_output (unicas escritas: batch_culprit_off, check_batch, run).
+    3. A frase do `cepa run --help` e verdadeira. Omite que os itens depois do
+    culpado tambem voltam a `pending`. Os comentarios em cepa-run:330 e 11527
+    ainda dizem "after each done" (nao bloqueia).
+    4. Sem escopo extra: nao ha `--batch` nem checagem do item.
+
+    TOTAL DE ENTREGUES (declarado pelo pair-dev): confirmado por leitura.
+    `delivered.append(key)` (cepa-run:11813) e de ba517aa0 (2026-11-24), anterior
+    a a31fa6ed. O cenario de test_reopened_item_... passa por isso: a2 fecha
+    `done` duas vezes e o total deve sair 5 para 4 itens. Como o undo remove uma
+    ocorrencia so (cepa-run:10903, 11004), sobra uma se a2 voltar vermelho
+    depois. Nenhum de CS-2 a CS-11 cobre; o mais proximo e CS-11 (builds por item
+    entregue), se o `run times` contar entregas sem tirar repetidos. Precisa de
+    item proprio.
