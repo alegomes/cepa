@@ -223,9 +223,14 @@ asks for `reinstalar-plugin` under "Fica com você": it takes effect after `land
 `bin/install.sh`.
 
 Exception, in the cepa repo only (`.claude-plugin/marketplace.json` named `cepa` plus
-`bin/install.sh`; owner decision X4, DUR-3): when an item closes `done`, its full build is
-green, and it touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache),
-the supervisor runs `sh bin/install.sh --clean` from the night worktree. `--clean` moves the
+`bin/install.sh`; owner decision X4, DUR-3): after a green full build of `done` items, one of
+which touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache), the
+supervisor runs `sh bin/install.sh --clean` from the night worktree, once for the whole
+batch. An item that waits for its batch build runs no reinstall of its own, so the items
+after it run with the old hooks. The install ships the whole run tree (every plugin folder,
+the marketplace file, and it is `bin/install.sh` itself), so when the batch was built in a
+throwaway tree and the run tree holds more than that build (a later commit that touched any
+of those, or uncommitted files), it records `reinstalacao_adiada` instead. `--clean` moves the
 current cache to `<cache>.prev`, the point `bin/install.sh --rollback` returns to. The record
 gains `hooks_reinstalados` (`sha_antes`, `sha_depois`: a content digest of the installed
 `hooks/` and `bin/`, since the cache is not a git repo) and every `item_start` carries
@@ -10982,11 +10987,11 @@ def _main(argv=None):
     # per batch of up to `--batch` `done` items instead of once per item. In run
     # reforma-de-nomes/2026-11-25-2108 the suite took 393 of 495 min. Any other
     # `--verify` keeps one build per item. `open_batch` holds the items still
-    # unchecked, oldest first: key, queue, queue file and the commit each ended
-    # on (`mid`). An item that did not close `done` neither closes the batch nor
-    # counts in it. An item that changed a hook is never deferred, because its
-    # hooks are only reinstalled after a green build and the next item would run
-    # with the old ones.
+    # unchecked, oldest first: key, queue, queue file, the commit each started
+    # from (`since`) and the one it ended on (`mid`). An item that did not close
+    # `done` neither closes the batch nor counts in it. An item that changed a
+    # hook waits like any other (CS-6): its hooks are only reinstalled after the
+    # batch's green build, so the items after it run with the old ones.
     open_batch = []
     last_suite_sec = None
     # The starting point's build (recorded or run now): what the item check
@@ -11324,6 +11329,7 @@ def _main(argv=None):
                                "verde": True, "par": tip["ident"],
                                "commit": p["mid"]})
                 step(f"green: {', '.join(p['ident'] for p in batch)} stay(s)")
+                reinstall_after_build(batch, tip["ident"], built=tip["mid"])
                 break
             red = True
             red_output[0] = last_build_output(log)
@@ -11364,9 +11370,104 @@ def _main(argv=None):
     reinstall_broken = False
     reinstall_head = None
 
+    def batch_hooks(items_):
+        """The hooks and `bin/` files that any of `items_` changed."""
+        return sorted({f for p in items_
+                       for f in changed_hooks(tree, p["since"], p["mid"])})
+
+    def not_covered(built):
+        """Why the run tree is not what the build of `built` covered, as far as
+        `bin/install.sh` goes, or None. The install runs from the run tree: it
+        is the script itself, and it copies the marketplace file and every
+        plugin folder listed there, as on disk."""
+        try:
+            listed = json.loads((tree / ".claude-plugin" / "marketplace.json")
+                                .read_text(encoding="utf-8"))["plugins"]
+            folders = tuple(os.path.normpath(p["source"]) + "/"
+                            for p in listed)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return f"the plugin list could not be read ({e})"
+        c, output = git(["diff", "--name-only", "--no-renames",
+                         f"{built}..HEAD"], tree)
+        if c != 0:
+            return f"git could not compare the run branch with the build ({output})"
+        shipped = [f for f in output.splitlines()
+                   if f.startswith(folders) or f in
+                   ("bin/install.sh", ".claude-plugin/marketplace.json")]
+        if shipped:
+            return ("the run branch holds files the install ships with no full "
+                    "build: " + ", ".join(shipped))
+        if dirty_tree(tree) != []:  # None: git could not say
+            return "the run tree has uncommitted files"
+        return None
+
+    def reinstall_after_build(items_, tip_ident, built=None):
+        """In the cepa repo, after a green full build: one reinstall for what
+        all of `items_` changed. `built` is the commit the build ran on when it
+        did not run on the run tree: the install ships the tree, so it waits
+        if the tree holds what `built` does not (`not_covered`)."""
+        nonlocal reinstall_broken, reinstall_head
+        hook_files = batch_hooks(items_) if cepa_repo(tree) else []
+        if not hook_files:
+            return
+        left = item_limit_sec()
+        why = not_covered(built) if built else None
+        if not why and left is not None and left < REINSTALL_MIN_SEC:
+            why = f"{int(left)}s left, under the floor of {REINSTALL_MIN_SEC}s"
+        if why:
+            log_event({"evento": "reinstalacao_adiada", "id": tip_ident,
+                       "arquivos": hook_files, "motivo": why})
+            step(f"the plugins were not reinstalled ({why}); "
+                 "the usual warning stays")
+            return
+        sha_before = installed_hooks_sha()
+        step(f"{', '.join(p['ident'] for p in items_)} changed plugin hook(s) "
+             f"or bin ({', '.join(hook_files)}): reinstalling the plugins "
+             "(bin/install.sh --clean)")
+        in_flight["fase"] = "reinstall"
+        inst_ok, inst_sec, inst_reason = run_verify(
+            "sh bin/install.sh --clean", tree, left, log,
+            on_launch=launched, on_tick=tick, label="reinstall")
+        in_flight.pop("pid_filho", None)
+        sha_after = installed_hooks_sha()
+        inst_ok = inst_ok and sha_after is not None
+        log_event({"evento": "hooks_reinstalados", "id": tip_ident,
+                   "arquivos": hook_files, "sha_antes": sha_before,
+                   "sha_depois": sha_after, "ok": inst_ok,
+                   "segundos": int(inst_sec), "motivo": inst_reason})
+        if inst_ok:
+            step(f"hooks reinstalled: {sha_before} -> {sha_after}")
+            reinstalls.append((tip_ident, hook_files, sha_before, sha_after))
+            reinstalled_files.update(hook_files)
+            reinstall_head = head_of(tree)
+            return
+        why = inst_reason or "the cache was left without hooks/bin"
+        step(f"the reinstall failed ({why}); running "
+             "bin/install.sh --rollback")
+        left = item_limit_sec()
+        rb_ok, _rb_sec, rb_reason = run_verify(
+            "sh bin/install.sh --rollback", tree,
+            None if left is None else max(left, REINSTALL_MIN_SEC), log,
+            on_launch=launched, on_tick=tick, label="rollback")
+        in_flight.pop("pid_filho", None)
+        restored = installed_hooks_sha()
+        back_ok = restored == sha_before
+        log_event({"evento": "reinstalacao_desfeita", "id": tip_ident,
+                   "ok": back_ok, "sha": restored,
+                   "motivo": rb_reason or why})
+        reinstall_failures.append((tip_ident, why))
+        if back_ok:
+            step(f"rollback restored the cache ({restored})")
+        else:
+            reinstall_broken = True
+
     def notify_hooks(origin):
+        # A hook waiting for the batch build is reinstalled after it: no warning
+        # while it waits.
+        waiting = batch_hooks(open_batch) if cepa_repo(tree) else []
         new_items = [f for f in changed_hooks(tree, clone_base)
-                 if f not in notified_hooks and f not in reinstalled_files]
+                     if f not in notified_hooks and f not in reinstalled_files
+                     and f not in waiting]
         if not new_items:
             return
         notified_hooks.extend(new_items)
@@ -11840,11 +11941,11 @@ def _main(argv=None):
               and all(p["key"] != key for p in open_batch)
               and last_suite_sec
               and key in first
-              and not changed_hooks(tree, first[key][0])
               and (item_limit_sec() is None or item_limit_sec()
                    >= 2 * last_suite_sec + reserve.total_seconds())):
             open_batch.append({"key": key, "ident": ident, "cur": cur,
-                               "plan_path": plan_path, "mid": head_of(tree)})
+                               "plan_path": plan_path, "since": first[key][0],
+                               "mid": head_of(tree)})
             log_event({"evento": "verify_adiado", "id": ident,
                        "lote": len(open_batch), "commit": open_batch[-1]["mid"]})
             step(f"full build deferred: item {len(open_batch)} of a batch of "
@@ -11969,60 +12070,9 @@ def _main(argv=None):
                 pass
             elif green:
                 step(f"green ({human(timedelta(seconds=verify_sec))})")
-                hook_files = (changed_hooks(tree, first[key][0])
-                              if cepa_repo(tree) and key in first else [])
-                left = item_limit_sec()
-                if hook_files and left is not None and left < REINSTALL_MIN_SEC:
-                    why = (f"{int(left)}s left, under the floor of "
-                           f"{REINSTALL_MIN_SEC}s")
-                    log_event({"evento": "reinstalacao_adiada", "id": ident,
-                              "arquivos": hook_files, "motivo": why})
-                    step(f"no time to reinstall the plugins ({why}); "
-                         "the usual warning stays")
-                    hook_files = []
-                if hook_files:
-                    sha_before = installed_hooks_sha()
-                    step(f"{ident} changed plugin hook(s) or bin "
-                         f"({', '.join(hook_files)}): reinstalling the plugins "
-                         "(bin/install.sh --clean)")
-                    in_flight["fase"] = "reinstall"
-                    inst_ok, inst_sec, inst_reason = run_verify(
-                        "sh bin/install.sh --clean", tree, left, log,
-                        on_launch=launched, on_tick=tick, label="reinstall")
-                    in_flight.pop("pid_filho", None)
-                    sha_after = installed_hooks_sha()
-                    inst_ok = inst_ok and sha_after is not None
-                    log_event({"evento": "hooks_reinstalados", "id": ident,
-                              "arquivos": hook_files, "sha_antes": sha_before,
-                              "sha_depois": sha_after, "ok": inst_ok,
-                              "segundos": int(inst_sec), "motivo": inst_reason})
-                    if inst_ok:
-                        step(f"hooks reinstalled: {sha_before} -> {sha_after}")
-                        reinstalls.append((ident, hook_files, sha_before,
-                                           sha_after))
-                        reinstalled_files.update(hook_files)
-                        reinstall_head = head_of(tree)
-                    else:
-                        why = inst_reason or "the cache was left without hooks/bin"
-                        step(f"the reinstall failed ({why}); running "
-                             "bin/install.sh --rollback")
-                        left = item_limit_sec()
-                        rb_ok, _rb_sec, rb_reason = run_verify(
-                            "sh bin/install.sh --rollback", tree,
-                            None if left is None else max(left, REINSTALL_MIN_SEC), log,
-                            on_launch=launched, on_tick=tick, label="rollback")
-                        in_flight.pop("pid_filho", None)
-                        restored = installed_hooks_sha()
-                        back_ok = restored == sha_before
-                        log_event({"evento": "reinstalacao_desfeita",
-                                  "id": ident, "ok": back_ok, "sha": restored,
-                                  "motivo": rb_reason or why})
-                        if back_ok:
-                            step(f"rollback restored the cache ({restored})")
-                            reinstall_failures.append((ident, why))
-                        else:
-                            reinstall_failures.append((ident, why))
-                            reinstall_broken = True
+                current = ([{"ident": ident, "since": first[key][0],
+                             "mid": "HEAD"}] if key in first else [])
+                reinstall_after_build(batch + current, ident)
             else:
                 back, side_branch, undo_error, new_status = red_return(
                     key, ident, cur, plan_path, verify_reason, reason2)
@@ -12457,11 +12507,18 @@ def _main(argv=None):
     if open_batch and (end_reason in ("branch-mudou", "git-quebrado")
                        or read_branch(tree) != (start_branch, None)):
         leave_unchecked(open_batch, end_reason)
+        open_batch = []  # nobody will build it: its hooks get the warning
     elif open_batch:
         _red, undo_error = check_batch("the run is closing")
         if undo_error:
             log_event({"evento": "verify_adiado_sem_desfazer",
                        "erro": undo_error})
+        if reinstall_broken:
+            end_reason = "reinstalacao-falhou"
+            end_detail = ("the hook reinstall at the closing of the run failed "
+                          "and `bin/install.sh --rollback` did not restore the "
+                          "cache; run `bin/install.sh --rollback` or "
+                          "`/common:doctor` before going on")
     in_flight.clear()
     notify_hooks(ident if items else "the inheritance at the start")
     log_event({"evento": "run_end", "motivo": end_reason, "detalhe": end_detail,

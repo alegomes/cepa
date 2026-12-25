@@ -13,7 +13,7 @@ In run reforma-de-nomes/2026-11-25-2108 the suite took 393 of 495 min, one
     `pending` with no red return of its own);
   - an item still waiting for its pair when the queue ends is checked on its
     own commit before the run closes;
-  - an item that changed a plugin hook is never deferred.
+  - an item that changed a plugin hook is deferred like any other.
 
 No third-party deps beyond PyYAML — run with `python3 tests/test_cepa_run_pair_verify.py`.
 """
@@ -179,14 +179,20 @@ def test_deferred_red_at_the_end_takes_the_item_off():
         check("a2 sai da branch do run", "a2" not in log, str(log))
 
 
-def test_item_that_changes_a_hook_is_not_deferred():
+def test_item_that_changes_a_hook_is_deferred_like_any_other():
     with tempfile.TemporaryDirectory() as tmp:
         root, p, seen, led = run(tmp, ["a1", "a2", "a3"], hook="a2")
-        check("a2 mexe em hook e não é adiado",
-              not ev(led, "verify_adiado", id="a2"), str(led))
-        check("a2 tem a própria suíte",
-              ev(led, "verify", id="a2", verde=True) and
-              not ev(led, "verify", id="a2", par="a3"), str(led))
+        check("a2 mexe em hook e entra no lote",
+              ev(led, "verify_adiado", id="a2"), str(led))
+        warned = [n for n, e in enumerate(led)
+                  if e.get("evento") == "hook_so_apos_reinstalar"]
+        built = [n for n, e in enumerate(led)
+                 if e.get("evento") == "verify" and e.get("id") == "a3"]
+        check("fora do cepa o aviso não espera o build do lote",
+              warned and built and warned[0] < built[0], str(led))
+        check("um build só para a2 e a3",
+              len(seen) == 2 and ev(led, "verify", id="a2", par="a3"),
+              str(led))
 
 
 # WORKS, but the item named in FAKE_BLOQUEIA closes `blocked` without a

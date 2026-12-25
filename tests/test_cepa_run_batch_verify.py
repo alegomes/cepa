@@ -7,6 +7,7 @@ No third-party deps beyond PyYAML — run with
 """
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -740,6 +741,261 @@ def test_cs5_red_item_check_returns_the_item_without_a_full_build():
               git(root, "rev-parse", third + "~1").strip() == first,
               f"{first} {third}")
         check("a3 é entregue", status(root, "a3")["status"] == "done", str(led))
+
+
+# A fake installer: notes each call and copies `common/hooks` into the cache.
+CS6_INSTALL = """#!/bin/sh
+echo "$@" >> "$FAKE_INSTALL_LOG"
+[ "$1" = "--clean" ] || exit 1
+[ -n "$FAKE_INSTALL_FALHA" ] && { rm -rf "$CEPA_PLUGIN_CACHE_DIR"; exit 1; }
+mkdir -p "$CEPA_PLUGIN_CACHE_DIR/common/1.0.0"
+cp -R common/hooks "$CEPA_PLUGIN_CACHE_DIR/common/1.0.0/"
+"""
+
+# WORKS_CHANGES, but FAKE_FICA runs FAKE_FICA_CMD once, commits what it did and
+# stays `pending`.
+WORKS_CS6 = WORKS_CHANGES.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "if ident == os.environ.get('FAKE_FICA'):\n"
+    "    import subprocess as _sp\n"
+    "    once = os.environ['FAKE_CHAMADAS'] + '.fica'\n"
+    "    if not os.path.exists(once):\n"
+    "        open(once, 'w').write('x')\n"
+    "        _sp.run(os.environ['FAKE_FICA_CMD'], shell=True, check=True)\n"
+    "        _sp.run(['git', 'add', '-A'], check=True)\n"
+    "        _sp.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',\n"
+    "                 'commit', '-qm', ident], check=True)\n"
+    "    sys.exit(0)\n", 1)
+
+
+# A `git` that fails the calls carrying FAKE_GIT_FAILS while the file named in
+# FAKE_GIT_FLAG exists, and is the real git otherwise.
+FAILING_GIT = """#!/bin/sh
+if [ -f "$FAKE_GIT_FLAG" ]; then
+  case "$*" in *"$FAKE_GIT_FAILS"*) echo "git de mentira" >&2; exit 1;; esac
+fi
+exec "$REAL_GIT" "$@"
+"""
+
+
+def run_cepa(tmp, ids, changes, env=None, args=(), quick=None, listed=True):
+    """A run over a fake cepa repo: the marketplace named `cepa`, a fake
+    `bin/install.sh`, the `common` plugin with a hook and a seeded cache."""
+    from test_cepa_run_pair_verify import FAKE_SUITE
+    root = build_repo(tmp, [item(i) for i in ids])
+    (root / "tests").mkdir(exist_ok=True)
+    suite = root / "tests" / "run-all.sh"
+    suite.write_text(FAKE_SUITE.format(calls=str(Path(tmp) / "suite-calls")))
+    suite.chmod(0o755)
+    for name, text in (
+            (".claude-plugin/marketplace.json", json.dumps(
+                {"name": "cepa", **({"plugins": [
+                    {"name": "common", "source": "./common"}]}
+                    if listed else {})})),
+            ("common/skills/old.md", "velho\n"),
+            ("bin/install.sh", CS6_INSTALL),
+            ("common/.claude-plugin/plugin.json", "{}"),
+            ("common/hooks/x.py", "v1\n")):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    if quick:
+        (root / ".claude").mkdir(exist_ok=True)
+        (root / ".claude" / "quick-check").write_text(quick)
+    _commits(root, "cepa")
+    cache = Path(tmp) / "cache"
+    (cache / "common" / "1.0.0" / "hooks").mkdir(parents=True)
+    (cache / "common" / "1.0.0" / "hooks" / "x.py").write_text("v1\n")
+    calls = Path(tmp) / "install.log"
+    binv = fake_claude(tmp, WORKS_CS6)
+    if env and "FAKE_GIT_FAILS" in env:
+        (Path(binv) / "git").write_text(FAILING_GIT)
+        (Path(binv) / "git").chmod(0o755)
+    p, _ = run_until(root, binv, plan_of(root),
+                     ["--for", "2h", "--verify", SUITE, *args],
+                     extra_env={"CEPA_PLUGIN_CACHE_DIR": str(cache),
+                                "FAKE_INSTALL_LOG": str(calls),
+                                "FAKE_MUDA": changes, **(env or {})},
+                     timeout=CS4_TIMEOUT)
+    installs = calls.read_text().splitlines() if calls.exists() else []
+    return root, p, installs, ledger_of(root)
+
+
+def positions(led, kind, **match):
+    return [n for n, e in enumerate(led) if e.get("evento") == kind
+            and all(e.get(k) == v for k, v in match.items())]
+
+
+def check_one_reinstall_after_batch_build(p, installs, led, tip, files):
+    got = ev(led, "hooks_reinstalados")
+    check("um só hooks_reinstalados, ok, com os arquivos do lote",
+          [(e["id"], e["arquivos"], e["ok"]) for e in got]
+          == [(tip, files, True)], str(got) + p.stdout[-800:])
+    check("o install.sh foi chamado uma vez", installs == ["--clean"],
+          str(installs))
+    built = positions(led, "verify", id=tip, verde=True)
+    done = positions(led, "hooks_reinstalados")
+    check("nada é reinstalado antes do verify verde do lote",
+          built and done and built[0] < done[0], str(led))
+    check("o hook que espera o lote não é avisado como só após o land",
+          not ev(led, "hook_so_apos_reinstalar"),
+          str(ev(led, "hook_so_apos_reinstalar")))
+
+
+def test_cs6_hook_item_joins_the_batch_and_reinstalls_after_its_green_build():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(tmp, FIVE, "a2=common/hooks/x.py")
+        check("a2 é adiado", ev(led, "verify_adiado", id="a2"), str(led))
+        # a5 closes the batch and touched no hook.
+        check_one_reinstall_after_batch_build(
+            p, installs, led, "a5", ["common/hooks/x.py"])
+
+
+def test_cs6_one_reinstall_covers_the_deferred_and_the_closing_item():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(
+            tmp, FIVE, "a3=common/hooks/x.py,a5=common/bin/tool")
+        check_one_reinstall_after_batch_build(
+            p, installs, led, "a5", ["common/bin/tool", "common/hooks/x.py"])
+
+
+def test_cs6_batch_still_open_at_the_end_reinstalls_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(tmp, ["a1", "a2", "a3"],
+                                          "a2=common/hooks/x.py")
+        check("a2 e a3 adiados", [e["id"] for e in ev(led, "verify_adiado")]
+              == ["a2", "a3"], str(led))
+        check_one_reinstall_after_batch_build(
+            p, installs, led, "a3", ["common/hooks/x.py"])
+
+
+def test_cs6_red_batch_reinstalls_nothing_from_the_item_taken_off():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(
+            tmp, ["a1", "a2"], "a2=common/hooks/x.py",
+            env={"FAKE_QUEBRA": "a2"})
+        check("a2 leva volta vermelha", ev(led, "volta_vermelha", id="a2"),
+              str(led))
+        check("nada é reinstalado", not installs
+              and not ev(led, "hooks_reinstalados"), str(installs))
+
+
+def run_with_unbuilt_commit(tmp, command):
+    """a2 changes a hook and waits in the batch; a3 runs `command`, commits and
+    stays `pending`: the breaker ends the run with that commit on top of the
+    batch, built by nobody."""
+    return run_cepa(
+        tmp, ["a1", "a2", "a3"], "a2=common/hooks/x.py",
+        env={"FAKE_FICA": "a3", "FAKE_FICA_CMD": command},
+        args=("--attempts-per-item", "3", "--max-failures", "1"))
+
+
+def check_postponed(p, installs, led, because, tip="a2"):
+    got = ev(led, "reinstalacao_adiada")
+    check("reinstalacao_adiada e o install.sh não roda",
+          [(e["id"], e["arquivos"]) for e in got]
+          == [(tip, ["common/hooks/x.py"])] and not installs
+          and not ev(led, "hooks_reinstalados"),
+          str(got) + str(installs) + p.stdout[-800:])
+    check(f"o motivo diz: {because}",
+          got and got[0]["motivo"].endswith(because), str(got))
+    check("e o aviso de sempre sai",
+          "common/hooks/x.py" in [
+              f for e in ev(led, "hook_so_apos_reinstalar")
+              for f in e["arquivos"]], str(led))
+
+
+def test_cs6_commit_with_no_build_that_install_would_ship_postpones_it():
+    for command, path in (
+            ("mkdir -p common/bin && echo t > common/bin/tool",
+             "common/bin/tool"),
+            ("echo s > common/skills/new.md", "common/skills/new.md"),
+            ("echo '# x' >> bin/install.sh", "bin/install.sh"),
+            ("echo >> .claude-plugin/marketplace.json",
+             ".claude-plugin/marketplace.json"),
+            # Moved out of the plugin: the installed copy would lose the file.
+            ("mkdir -p docs && git mv common/skills/old.md docs/old.md",
+             "common/skills/old.md")):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, p, installs, led = run_with_unbuilt_commit(tmp, command)
+            check_postponed(p, installs, led, f"with no full build: {path}")
+
+
+def test_cs6_commit_with_no_build_that_install_does_not_copy_is_no_reason():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_with_unbuilt_commit(
+            tmp, "mkdir -p docs && echo d > docs/d.md")
+        check("reinstala uma vez, sem adiar",
+              installs == ["--clean"] and not ev(led, "reinstalacao_adiada"),
+              str(installs) + str(ev(led, "reinstalacao_adiada")))
+
+
+def test_cs6_dirty_run_tree_postpones_the_reinstall():
+    with tempfile.TemporaryDirectory() as tmp:
+        # The quick check of a3 leaves a file behind, after the stash of the
+        # item's leftovers: it is in the run tree when the batch is checked.
+        root, p, installs, led = run_cepa(
+            tmp, ["a1", "a2", "a3"], "a2=common/hooks/x.py",
+            quick="if [ -f a3.txt ]; then echo s > common/skills/new.md; fi\n")
+        check_postponed(p, installs, led,
+                        "the run tree has uncommitted files", tip="a3")
+
+
+def test_cs6_a_tree_that_cannot_be_compared_postpones_the_reinstall():
+    # No plugin list: what the install would copy is unknown.
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(
+            tmp, ["a1", "a2", "a3"], "a2=common/hooks/x.py", listed=False)
+        check("sem a lista de plugins: adiada, install.sh não roda",
+              [e["motivo"] for e in ev(led, "reinstalacao_adiada")]
+              == ["the plugin list could not be read ('plugins')"]
+              and not installs,
+              str(ev(led, "reinstalacao_adiada")) + str(installs))
+    # git fails only from a3's quick check on, when the batch is checked.
+    for call, because in (
+            ("--no-renames",
+             "git could not compare the run branch with the build "
+             "(git de mentira)"),
+            ("status --porcelain --untracked-files=all",
+             "the run tree has uncommitted files")):
+        with tempfile.TemporaryDirectory() as tmp:
+            flag = Path(tmp) / "git-fails"
+            root, p, installs, led = run_cepa(
+                tmp, ["a1", "a2", "a3"], "a2=common/hooks/x.py",
+                quick=f"if [ -f a3.txt ]; then touch {flag}; fi\n",
+                env={"FAKE_GIT_FAILS": call, "FAKE_GIT_FLAG": str(flag),
+                     "REAL_GIT": shutil.which("git")})
+            check(f"git `{call}` falha: adiada, install.sh não roda",
+                  [e["motivo"] for e in ev(led, "reinstalacao_adiada")]
+                  == [because] and not installs,
+                  str(ev(led, "reinstalacao_adiada")) + str(installs)
+                  + p.stdout[-600:])
+
+
+def test_cs6_hook_of_a_batch_nobody_builds_is_warned():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(
+            tmp, ["a1", "a2", "a3"], "a2=common/hooks/x.py",
+            env={"FAKE_TROCA": "a3"})
+        check("a2 fica sem conferir e nada é reinstalado",
+              ev(led, "verify_adiado_sem_conferir", id="a2") and not installs,
+              str(led))
+        check("o hook dele ganha o aviso",
+              "common/hooks/x.py" in [
+                  f for e in ev(led, "hook_so_apos_reinstalar")
+                  for f in e["arquivos"]], str(led))
+
+
+def test_cs6_rollback_that_fails_at_the_closing_check_is_the_end_reason():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(
+            tmp, ["a1", "a2"], "a2=common/hooks/x.py",
+            env={"FAKE_INSTALL_FALHA": "1"})
+        check("--clean e depois --rollback",
+              installs == ["--clean", "--rollback"], str(installs))
+        check("o run termina por reinstalacao-falhou",
+              [e["motivo"] for e in ev(led, "run_end")]
+              == ["reinstalacao-falhou"], str(ev(led, "run_end")))
 
 
 def main():

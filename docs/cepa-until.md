@@ -124,8 +124,9 @@ items: up to N of them with `--batch N` (default 4; `--batch 1` is one full buil
 a value below 1, or one that is not a whole number, is refused before the run starts).
 An item still waiting records `verify_adiado` (`lote`: its position in the batch). An item
 that does not close `done` neither closes the batch nor counts in it. The batch also
-closes at the end of the queue or of the run, and on an item that cannot be deferred (it
-changed a plugin hook or `bin/`, or the window does not fit two builds). When the batch build
+closes at the end of the queue or of the run, and on an item that cannot be deferred (the
+window does not fit two builds). An item that changed a plugin hook or `bin/` waits like any
+other; see "Hook that only counts after reinstalling". When the batch build
 is red, the failed tests run on the commit each item ended on, in order: the first red item
 leaves the run branch, the items after it go back to `pending` with no red return of their
 own, and what is left gets a full build of its own. Any other `--verify` keeps one build per
@@ -476,9 +477,17 @@ return point is taken after that commit.
 Hooks and plugin `bin/` run from the plugin cache, a copy of the clone at the last install, not from the night branch. By default the supervisor only warns (`hook_so_apos_reinstalar`) and charges `reinstalar-plugin` at the end.
 
 Exception, in the cepa repo only (`.claude-plugin/marketplace.json` named `cepa` plus
-`bin/install.sh`; owner decision X4, DUR-3): when an item closes `done`, its full build is
-green, and it touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache),
-the supervisor runs `sh bin/install.sh --clean` from the night worktree. `--clean` moves the
+`bin/install.sh`; owner decision X4, DUR-3): after a green full build of `done` items, one of
+which touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache), the
+supervisor runs `sh bin/install.sh --clean` from the night worktree, once for the whole
+batch. A hook item waits for its batch build like any other, so the items after it in the
+same batch run with the old hooks, and while it waits there is no warning. The install ships
+the whole run tree, not only hooks and `bin/`: every plugin folder listed in the marketplace
+file, that file itself, and it runs the tree's `bin/install.sh`. When a batch is checked in a
+throwaway tree (at the end of the run, or what is left after a culprit) and the run tree holds
+more than that build, a later commit that touched any of those (an item left `pending`) or
+uncommitted files, the supervisor records `reinstalacao_adiada` and falls back to the
+warning. `--clean` moves the
 current cache to `<cache>.prev`, the point `bin/install.sh --rollback` returns to. The record
 gains `hooks_reinstalados` (`sha_antes`, `sha_depois`: a content digest of the installed
 `hooks/` and `bin/`, since the cache is not a git repo) and every `item_start` carries
