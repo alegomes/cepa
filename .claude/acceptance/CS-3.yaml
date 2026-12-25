@@ -1,20 +1,28 @@
 key: CS-3
-queue: unproven-reasons-reach-the-builder
-spec: docs/spec/unproven-reasons-reach-the-builder.md
-audited_diff: "fa6f1072..0a4d6f50"
+# This key refers to CS-3 of queue full-build-per-batch.
+# It replaces the artifact of an older queue's CS-3 (unproven-reasons-reach-the-builder).
+queue: full-build-per-batch
+spec: docs/spec/full-build-per-batch.md
+audited_commit: 4fa2a861
+audited_diff: "3ae46b6b..4fa2a861"
 status: complete
 criteria:
   - id: AC1
-    text: "CS-3: Mudança sem comportamento declara `Breaks: none` com o porquê. Surface: application. Red test: o mesmo arquivo do CS-1 exige que a skill diga que um diff só de documentação ou só de teste responde `Breaks: none (<motivo>)`, e nunca omite a seção. Hoje não há o texto."
-    altitude: application
-    surface: "the instruction text of common/skills/break-before-handoff/SKILL.md (section `The report`, plus `When to apply` and the description), read by tests/test_break_before_handoff.py"
-    test: "tests/test_break_before_handoff.py::test_normative_sentences (the five new SENTENCES entries), ::test_breaks_none_line, ::test_description_covers_no_behavior_change"
-    layer: skill-text
+    text: "`--batch 0` e `--batch` com valor não numérico são recusados antes de o run começar"
+    altitude: cli
+    surface: "cepa run <queue> --for <duration> --batch <value> (common/bin/cepa -> common/bin/cepa-run): exit code, error line, run record"
+    test: "tests/test_cepa_run_batch_verify.py::test_cs3_batch_below_one_or_not_a_number_is_refused_before_the_run"
+    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude"
     evidence: verified
-    run: "tests/run-all.sh --quick test_break_before_handoff -> 'ok    tests/test_break_before_handoff.py  (0s)', 'arquivos rodados: 27 de 27', 'tudo verde', rc=0"
-    supporting_run: "tests/run-all.sh --quick test_pair_dev_breaks_parsing -> 'arquivos rodados: 27 de 27', 'tudo verde', rc=0"
-    readings:
-      text: "The skill says a change that touches only documentation, or only tests, still gets the `Breaks` section with the single line `Breaks: none (<reason>)`, that the reason is mandatory, that the section is never omitted, and that `none` is not allowed when any behavior changed. `<reason>` is the English form of the spec's `<motivo>`, as the spec's English names for the section require."
-      red_at_base: "`git show fa6f1072:common/skills/break-before-handoff/SKILL.md | grep -nE 'none|documentation|omit'` matches nothing, so the new checks have no text to find at the base. Read from the file, the test was not run against the base."
-      count: "The runner prints one line per file, not per check. main() calls every `test_*` function in the module, so the new ones are included."
+    run: "PYTHON=<wrapper that tees the target file's output> tests/run-all.sh --quick test_cepa_run_batch_verify -> EXIT=0, 'ok    tests/test_cepa_run_batch_verify.py  (137s)', 'arquivos rodados: 27 de 27', 'tudo verde'; 89 ok / 0 FAIL in the target file, including the 25 checks of test_cs3_batch_below_one... and the 1 of test_cs3_help... (HEAD 4fa2a861)"
+    supporting_run: "common/bin/cepa run in a throwaway repo with `--batch 0`, `--batch=0`, `--batch abc`, `--batch=-3`, `q --for 1h --batch 0`, `--all --to-the-end --batch x`: each rc=2, one error line citing 'argument --batch:', no file under the repo or the worktree home and no new ref"
+    status: complete
+    notes:
+      - "The test covers '0', '-1', 'abc', '1.5' and '': exit 2, error line with --batch and the value, no run record, no ref or worktree, item still pending, claude not called."
+      - "The test calls common/bin/cepa-run directly; the `cepa run` launcher path is covered by the supporting run above, not by the test."
+      - "Red at base was not re-executed with the new tests. At 3ae46b6b, `cepa run q --for 1h --batch 0` (queue absent) passes argument parsing and fails only on the missing queue, so --batch 0 was accepted there."
+      - "The spec's line 'Hoje a mensagem é a de opção desconhecida' is out of date: --batch already existed after CS-2."
+      - "A first run of the runner exited 1 because the auditor's output wrapper also intercepted the time limiter (exit 125 in 1s); the rerun with the narrowed wrapper is the one above."
+      - "docs/pair-review/CS-3.yaml was modified in the working tree during the audit, not by the auditor."
+      - "Full suite not run, by instruction; it belongs to the run supervisor."
 gap: null

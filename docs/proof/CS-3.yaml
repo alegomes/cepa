@@ -1,56 +1,52 @@
 schema_version: 2
 card: CS-3
 verdict: proven
-reviewed_at: 2026-12-24T12:34:00-03:00
-base_commit: fa6f1072fdf23c287c36c69dfbbc02f270286ff7
-head_commit: 0a4d6f50d52b298568a1388fdf32ba12b44a9aa3
-issue_type: Task
-# The key CS-3 refers to queue unproven-reasons-reach-the-builder.
-# It replaces the artifact of an older queue's CS-3.
-queue: unproven-reasons-reach-the-builder
+reviewed_at: 2026-12-25T04:14:18-03:00
+base_commit: 3ae46b6b
+head_commit: 4fa2a861
+issue_type: Story
+# The key CS-3 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
+# It replaces the artifact of queue unproven-reasons-reach-the-builder (still in git history).
+queue: full-build-per-batch
 scope:
   changed_classes:
-    - class: "common/skills/break-before-handoff/SKILL.md (instruction text the builders load: Breaks: none rule, When to apply, header description)"
-      module: common
-      external_observable: true
-      substituted_by_double: null   # the test reads the real skill file
+    - { class: "common/bin/cepa-run (the `cepa run` supervisor: batch_size(), the argparse type of --batch, and its help clause)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_batch_verify.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  note: "tests/test_break_before_handoff.py is the guard itself; docs/pair-review/CS-3.yaml carries no behavior."
+  full_build: "delegated to the supervisor (tests/run-all.sh with no terms was not run by this proof)"
+  note: "No perturbation, no reader: the batch_size docstring and the clause added to docs/cepa-until.md (prose). `import argparse` is exercised by every run below."
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
-      status: n/a
-      results:
-        - "Python and markdown repo, no PIT"
+      status: absent
     perturbation:
       status: pass
+      run: "throwaway detached worktree /tmp/proof-CS-3 at 4fa2a861 (removed), under cepa-isolate, through the runner. Unperturbed `tests/run-all.sh --quick test_cepa_run_batch_verify` exit 0 ('arquivos rodados: 27 de 27', 'tudo verde'). Perturbations ran `tests/run-all.sh test_zz_cs3_only`, a throwaway selector file in that worktree that calls the test_cs3_* functions (M1-M10), or test_cs2_* plus test_cs3_* (M11-M12), of the covering file; each selector was green unperturbed and after restoring ('arquivos rodados: 1 de 1'). 12 of 12 killed (exit 1)."
       results:
-        - "throwaway detached worktree /tmp/proof-CS-3 at 0a4d6f50, every run under cepa-isolate"
-        - "baseline: tests/run-all.sh --quick test_break_before_handoff -> arquivos rodados 27 de 27, tudo verde, exit 0"
-        - "32 perturbations of SKILL.md, one at a time, restored after each: all RED (exit 1, 27 de 27 run, exactly 1 FAIL each, the check that guards the edited text)"
-        - "When to apply sentence: deleted, inverted ('does not declare'), weakened ('may still declare')"
-        - "documentation/tests-only sentence: deleted, inverted, narrowed (tests dropped), widened (small changes), prefixed 'Optionally,'"
-        - "format block: deleted, '(<reason>)' dropped, reason made optional, fence removed, second line added, moved to the Waiver section"
-        - "mandatory reason: deleted, 'optional', 'usually mandatory', meaning of the reason changed, example without reason"
-        - "never omit: deleted, inverted, 'unless trivial', consequence dropped"
-        - "none only without behavior change: deleted, inverted, weakened ('mainly'), 'the main changed behavior', last clause removed"
-        - "header description sentence: deleted, inverted, reason dropped, prefixed 'Optionally,'"
-        - "RED at base: SKILL.md from fa6f1072 with the head test -> exit 1; exactly the 7 new checks FAIL"
+        - "KILLED M1, `size < 1` -> `size < 0`: FAIL \"--batch '0': sai com 2\" (exit 0), 'nenhum registro de run' (run_start recorded)."
+        - "KILLED M2, `size < 1` -> `size < -1`: FAIL '0' and '-1': sai com 2, nenhum registro de run."
+        - "KILLED M3, `except ValueError` removed: FAIL 'abc', '1.5', '': message is 'invalid batch_size value'."
+        - "KILLED M4, `size = 0` -> `size = 1` in the except: FAIL 'abc', '1.5', '' accepted, run record created."
+        - "KILLED M5, `type=batch_size` -> `type=int`: FAIL '0', '-1' accepted; 'abc', '1.5' say 'invalid int value'."
+        - "KILLED M6, ArgumentTypeError -> ValueError: FAIL all five values, 'invalid batch_size value'."
+        - "KILLED M7, message drops the value given: FAIL 'a recusa cita --batch, o valor e o que é aceito' (five values)."
+        - "KILLED M8, message drops 'give a whole number from 1 up': same FAIL (five values)."
+        - "KILLED M9, message drops '(1 = one full build per item)': same FAIL (five values)."
+        - "KILLED M10, help clause '; a value below 1 is refused' dropped: FAIL 'o --help diz que --batch abaixo de 1 é recusado'."
+        - "KILLED M11, `size < 1` -> `size < 2` (refuses 1): FAIL '--batch 1: 5 itens done', '5 builds completos' (test_cs2_*)."
+        - "KILLED M12, `return size` removed: FAIL '--batch 1/2: 5 itens done' with TypeError NoneType > int (test_cs2_*)."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "every changed behavior sentence and the format block were broken and turned a check red (runs above)"
+    run: "no coverage tool; every changed line of behaviour in common/bin/cepa-run was broken and turned a test red (12 of 12 above)."
   l4_adversarial_input:
-    status: n/a
-    reason: "the diff is instruction text (markdown) loaded by agents plus its test; it parses no external input and touches no input-bearing module"
+    status: clean
+    reason: "probe at 4fa2a861 with --dry-run on a fake repo, under cepa-isolate: ' 0 ', '-0', '+0', '00', '0x2', '1e3', 'nan', 5000 digits, --batch=0, `--batch 0 --batch 3`, `--batch 3 --batch 0` and the abbreviation `--bat 0` exit 2 naming --batch, no run record, no claude call; --batch with no value or '-abc' exit 2 'expected one argument'. ' 3 ', '1_0', the Arabic-Indic digit 3 and a 30-digit number are accepted, as int() reads them as whole numbers from 1 up."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "issue type Task, not Bug"
-notes:
-  - "Full suite (tests/run-all.sh with no args): belongs to the run's supervisor, not run here."
-  - "Not gating: the checks pin each sentence whole, so a new contradicting sentence appended next to them would stay green; that is an addition, not a changed line of this diff, and was not perturbed."
-routing_reason: "All 32 perturbations of the new text turn the CS-1 test file red for the guarding check, the head is green and the 7 new checks are red at base. PROVEN."
+    run: "not a bug card. Declared red test: cepa-run of 3ae46b6b with the tests of 4fa2a861 (test_cs3_* selector) exit 1: '0' and '-1' sai com 0 and create a run record; 'abc' and '1.5' answer 'invalid int value'."
+routing_reason: "Provado. `cepa run --batch 0`, número negativo ou texto agora são recusados antes de o run começar, com mensagem que cita `--batch`; no commit anterior `0` e `-1` eram aceitos e o run começava. As 12 quebras propositais foram todas acusadas por um teste. O build completo fica com o supervisor do run."
