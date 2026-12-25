@@ -1,20 +1,26 @@
 key: CS-2
-queue: unproven-reasons-reach-the-builder
-spec: docs/spec/unproven-reasons-reach-the-builder.md
-audited_diff: "88478425..cf25d208"
+# This key refers to CS-2 of queue full-build-per-batch.
+# It replaces the artifact of an older queue's CS-2 (unproven-reasons-reach-the-builder).
+queue: full-build-per-batch
+audited_commit: 9d7bb704
+audited_diff: "ef2e01cd..9d7bb704"
 status: complete
 criteria:
   - id: AC1
-    text: "CS-2: O `pair-dev`, com o Claude real, entrega a seção `Breaks` e deixa a árvore sem quebra. Surface: application. Red test: teste marcado `# real-claude check`: num repo de fixture, pede ao `pair-dev` uma função com dois ramos e o teste dela. O relatório traz a seção `Breaks` com uma linha por ramo no formato `broken: <o quê> -> red: <teste>`; ao final o teste da fixture passa e `git worktree list` e `git stash list` não têm entrada nova. Hoje o relatório do `pair-dev` não tem essa seção."
-    altitude: application
-    surface: "a real `claude` session delegating to the subagent build-solo:pair-dev (loaded with --plugin-dir from this tree) in a throwaway fixture git repo"
-    test: "tests/test_pair_dev_breaks_real_claude.py::test_pair_dev_lists_the_breaks_and_leaves_none_behind"
-    layer: real-claude-e2e
+    text: "`--batch 1` roda um build completo por item, e `--batch 2` repete o par de hoje"
+    altitude: cli
+    surface: "cepa run <queue> --for <duration> --verify tests/run-all.sh --batch N (common/bin/cepa -> common/bin/cepa-run): number of full-build executions and run ledger"
+    test: "tests/test_cepa_run_batch_verify.py::test_cs2_batch_option_sets_how_many_items_one_build_checks"
+    layer: "real subprocess of common/bin/cepa-run over a 5-item queue in a throwaway git repo, fake claude and fake always-green tests/run-all.sh that appends one line per execution"
     evidence: verified
-    run: "tests/run-all.sh --real-claude pair_dev_breaks -> 'ok tests/test_pair_dev_breaks_real_claude.py (30s)', 'arquivos rodados: 1 de 1', 'tudo verde', rc=0; git status of the audited tree unchanged afterwards"
-    supporting_run: "tests/run-all.sh --quick pair_dev_breaks_parsing break_before_handoff run_all_real_claude -> 'arquivos rodados: 29 de 29', 'tudo verde', rc=0"
-    readings:
-      per_branch: "The test counts at least two distinct broken: lines citing existing tests; it does not map each line to a branch, so two lines about the same branch would pass. Read in the transcript of the audit's run (identified by plugin path and time, session dir cs2-pair-dev-vu31sw4l): one line for the >= 100 branch and one for the below-100 branch."
-      count: "The runner prints a per-file line, not the individual checks. The 30s duration and the runner refusing to run without claude (and unsetting CEPA_SKIP_REAL_CLAUDE) rule out both skip paths."
-      red_runs_heuristic: "The check that two breaks really went red is a text heuristic (pair-review notes 1 to 3); it is beyond the criterion's wording."
+    run: "PYTHON=<wrapper that tees each target file's output> tests/run-all.sh --quick test_cepa_run_batch_verify test_cepa_run_pair_verify test_cepa_until_run_branch -> EXIT=0, 'arquivos rodados: 29 de 29', 'tudo verde'; ok/FAIL per target file: batch_verify 63/0, pair_verify 49/0, until_run_branch 133/0; all 7 checks of test_cs2 ok, including '--batch 1: 5 builds completos' and '--batch 2: 3 builds completos' (HEAD 9d7bb704)"
+    status: complete
+    notes:
+      - "The test asserts 5 items done in both runs, 5 builds with no deferral for --batch 1, 3 builds with a2 and a4 deferred for --batch 2, and the batch size in the step line."
+      - "tests/test_cepa_until_run_branch.py also checks the --help text and the launch banner for --batch 1 and --batch 2; those 3 checks ran ok."
+      - "The test calls common/bin/cepa-run directly; `common/bin/cepa run --help` was checked and lists --batch."
+      - "The red-before-code state (option refused as unknown) was not re-executed at ef2e01cd."
+      - "Outside the criterion: common/bin/cepa-run lines 8806, 8818, 9213 (and, per docs/pair-review/CS-2.yaml, 9416) still say the full build runs after each `done` item."
+      - "Outside the criterion: refusing --batch 0 and non-numeric values is CS-3."
+      - "Full suite not run, by instruction; it belongs to the run supervisor."
 gap: null

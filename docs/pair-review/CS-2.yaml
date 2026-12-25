@@ -1,43 +1,54 @@
 id: CS-2
 verdict: OK-WITH-NOTES
-reviewed_commit: 88478425 (uncommitted working tree on top of it, second review round)
+reviewed_commit: ef2e01cd..0d21905a
 notes: |
-  Queue unproven-reasons-reach-the-builder, item CS-2
-  (docs/spec/unproven-reasons-reach-the-builder.md).
+  RODADA 2 (9d7bb704..0d21905a)
+  Os quatro textos apontados na rodada 1 foram corrigidos (common/bin/cepa-run
+  :8806, :8818, :9213, :9416). O commit muda so comentario, docstring, --help e
+  mensagem. O grep em cepa-run nao acha mais texto que afirme um build completo
+  por item `done` como regra geral. Os usos restantes sao condicionais
+  (:69-70, :10197) ou sobre item que mudou hook, que nunca e adiado (:226).
+  `Breaks` de 9d7bb704 recebido via orquestrador (provado em docs/proof/CS-2.yaml).
+  O commit 0d21905a nao muda comportamento. Testes nao reexecutados: o
+  orquestrador informou "tudo verde" depois de 0d21905a.
 
-  Does what was asked: real pair-dev, two-branch function plus test, Breaks
-  section, fixture tests green, no new worktree or stash entry. The skills:
-  field in build-solo/agents/pair-dev.md is the whole production change. No
-  scope creep.
+  NOTAS (nao bloqueiam)
+  `--batch -1` e aceito e vale como 1 item por build (junto do CS-3).
+  O docstring de tests/test_cepa_run_sibling_repos.py:18 e o de
+  tests/test_cepa_until_run_branch.py:13 ainda falam em build apos cada item
+  `done`; fora de cepa-run, so comentario de teste.
 
-  Both fixes from round 1 are in: HEADING accepts "- Breaks" and
-  "### Breaks (2)"; at least two broken: lines must cite a test that exists in
-  the fixture with no placeholder; a new check reads the subagent events for two
-  failing unittest runs after shop.py was written a second time.
+  HISTORICO: RODADA 1 (NEEDS-FIX, ef2e01cd..9d7bb704)
+    Fila full-build-per-batch, item CS-2 (docs/spec/full-build-per-batch.md).
+    O arquivo anterior a esta fila, com o mesmo id, segue no historico do git.
 
-  Ran: tests/run-all.sh --quick pair_dev_breaks_parsing break_before_handoff
-  run_all_real_claude (29 of 29 green); tests/run-all.sh --real-claude
-  pair_dev_breaks (green, 33s); git status unchanged afterwards.
+    A OPCAO ESTA CERTA
+    `--batch 1` roda 5 builds, `--batch 2` roda 3 (adia a2 e a4), padrao 4.
+    Nenhum outro uso do tamanho fixo: BATCH_SIZE so aparece como padrao e nos
+    textos de ajuda (cepa-run:2699, 9859, 9862-9866).
+    Testes: tests/run-all.sh --quick test_cepa_run_batch_verify
+    test_cepa_run_pair_verify test_cepa_until_run_branch, 29 de 29 arquivos
+    verdes. Os testes novos rodam o cepa-run como subprocesso, com build falso
+    que conta chamadas, e conferem --help, faixa de abertura e linha de passo.
 
-  The parsing test is not vacuous: its cases are literal tuples and the positive
-  cases (expected 2) guard the negative ones (expected 0). Importing the marked
-  file launches nothing (__name__ is not "__main__"), and the new file has no
-  line starting with a runner marker, so it runs as an ordinary file.
+    CORRIGIR (so texto; a nota herdada nao fechou)
+    Estas linhas de common/bin/cepa-run ainda dizem um build por item `done`:
+    1. :8818  `--help` do close-dead: "the full build the supervisor runs after
+       each `done` item never ran".
+    2. :9416  mensagem de `pendentes` e do cepa-doctor: "without the full build
+       the supervisor runs after each done".
+    3. :8806 e :9213  docstring/comentario com a mesma frase.
+    Sugestao: "the full build of the `done` items never ran" / "without the full
+    build the supervisor runs for `done` items". Conferir se algum teste compara
+    a frase de :9416.
 
-  Notes (none blocks):
-  1. red_runs can report a false red when the failing summary is not at the
-     start of a line, e.g. a break script that prints "branch1: FAILED
-     (failures=1)" (RED_RUN uses ^), or when the agent writes and breaks in a
-     single Bash call with no earlier write of shop.py, or uses pytest.
-  2. BASH_WRITES is a text heuristic. It misses "sed ... shop.py > tmp && mv tmp
-     shop.py" and cp/mv onto shop.py; it counts read-only commands such as
-     "grep -n tee shop.py" or a script that reads shop.py and calls
-     sys.stdout.write. To give a false green, such a count would also need two
-     assertion failures in later runs.
-  3. The check does not show which line was broken, that the two reds are of
-     different branches, or that they match the report lines. writes >= 2 also
-     accepts a fix or refactor of shop.py followed by red runs.
+    NOTA (nao bloqueia)
+    `--batch -1` e aceito e vale como 1 item por build. CS-3 cita `0` e valor nao
+    numerico; convem recusar negativo junto.
 
-  Not checked: behavior of skills: when plugin common is not installed; the
-  claim that --agent sessions do not preload skills; the red run with the field
-  removed; pair-dev's Breaks list was not re-executed.
+    PENDENTE PARA O ORQUESTRADOR
+    O relatorio do pair-dev nao me foi entregue, entao a secao `Breaks` nao foi
+    conferida. O diff muda comportamento: o relatorio precisa traze-la.
+
+    ESCOPO
+    Sem sobra: nao ha recusa de `--batch 0` (CS-3) nem checagem do item (CS-4).
