@@ -1,0 +1,72 @@
+key: CS-9
+# This key refers to CS-9 of queue full-build-per-batch.
+queue: full-build-per-batch
+spec: docs/spec/full-build-per-batch.md
+audited_head: 1aa68076
+audited_diff: "e9fbbbca..1aa68076"
+second_pass: >
+  Delta 2cff5dc9..1aa68076 is one new test function in tests/test_cepa_run_batch_verify.py
+  (30 added lines, no production code, no docs). Only that function was run in this pass. The
+  runs, checks, production read and notes on the other 3 tests are carried over from the audit
+  at 2cff5dc9 and were not re-run.
+status: complete
+build: delegated-to-supervisor
+criteria:
+  - id: AC1
+    text: "Lote vermelho não reinstala plugins de nenhum item tirado da branch. Red test: no cenário do CS-7 com o terceiro item mudando `common/hooks/x.py`, o `install.sh` de mentira não é chamado por causa do terceiro; se o segundo item também mudou um hook, a reinstalação acontece uma vez, depois do build verde do CS-8, a partir do commit do segundo."
+    altitude: cli
+    surface: "cepa-run <queue> (common/bin/cepa-run) in a fake cepa repo with --verify tests/run-all.sh: calls of bin/install.sh and the commit of the tree it ran on, content of the plugin cache, events in the run record, screen output"
+    test: >
+      tests/test_cepa_run_batch_verify.py::test_cs9_hooks_of_the_items_taken_off_are_not_reinstalled,
+      ::test_cs9_what_is_left_reinstalls_once_from_its_own_commit,
+      ::test_cs9_batch_open_at_the_end_reinstalls_only_what_stayed,
+      ::test_cs9_closing_item_red_reinstalls_what_is_left_before_it_returns
+    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude, a fake suite and a fake bin/install.sh that copies common/hooks into a fake cache"
+    evidence: verified
+    run: >
+      At 1aa68076, run by the auditor, foreground, stdin from /dev/null:
+      `python3 -c '...; t.test_cs9_closing_item_red_reinstalls_what_is_left_before_it_returns()'`
+      = 8 ok checks, FAILURES [], exit=0.
+      Carried over: at 2cff5dc9, run by the auditor, foreground, one function after the other in one command,
+      stdin from /dev/null: each of the 3 test_cs9_* imported and called through `python3 -c`
+      = 5 + 7 + 6 = 18 ok checks, FAILURES [] and exit 0 in all three.
+    verdict: complete
+    checks:
+      - >
+        Third item of the batch (a4, after a1 which builds alone) and the one after it change
+        hooks, a2 and a3 do not: install.sh is not called, no hooks_reinstalados, the cache keeps
+        v1, no pending-reinstall warning.
+      - >
+        Second item of the batch (a3) and a4 write the same hook: one reinstall, after the culprit
+        search and the green build of what is left; install.sh runs with the tree HEAD equal to
+        a3's final commit and the cache holds a3's content. The a4-only y.py and a5's bin file
+        are not in the reinstall's file list.
+      - >
+        Batch still open at the end of the queue (red found by the closing check): one reinstall,
+        only of a2's hook.
+      - >
+        Production read: reinstall_after_build has two callers, check_batch on green (with the
+        batch already cut to batch[:at]; db900324) and the main loop when the closing item's build
+        did not break the batch and is green (db900324). The red paths (batch_culprit_off,
+        take_off_unjudged, red_return) do not call it. The check_batch cut loop is from a31fa6ed
+        and 699c9cc4.
+      - >
+        New at 1aa68076: the item that closes the batch (a5) is the culprit and changes hooks, as
+        a3 did. a5 returns red (pending, then blocked); exactly one hooks_reinstalados, on a4, only
+        of common/hooks/x.py, after the green verify, after a5's first red return and before a5
+        starts again; install.sh runs with HEAD at a4's final commit and the cache holds a3's x.py,
+        with nothing of a5 (no y.py).
+    notes:
+      - >
+        The task attributed the behavior to db900324 and 0ee57131. Both are ancestors of HEAD, but
+        0ee57131 does not change common/bin/cepa-run (only _run_times.py, docs and tests); the
+        loop over what is left came with a31fa6ed.
+      - >
+        Commit 2cff5dc9 (carried over) changes only tests (with a line added to the fake installer that
+        logs HEAD) and docs/cepa-until.md. These tests were green against production code that
+        already existed; the auditor did not mutate the code to see them go red.
+      - >
+        The failed-undo path (no reinstall because check_batch returns early) and the build that
+        judged nothing are not exercised by the CS-9 tests; read in the code only.
+      - "Full suite not run, by instruction."
+gap: null
