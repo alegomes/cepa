@@ -693,11 +693,15 @@ def parse_with_lines(content: str):
                   if na else [])
     # without pyyaml the level names cannot be seen: fail open, like the rest
     # of this fallback.
-    # a non-empty flow list, or a block list on the lines below the key, past
-    # any blank or comment-only lines (one iteration per line: no backtracking)
-    reasons = re.search(
-        r"^unproven_reasons:[ \t]*(?:\[|(?:[ \r]*(?:#.*)?\n)+ *-)\s*[^\]\s]",
-        content, re.M)
+    # Only the last top-level key counts (YAML: last wins). It needs a flow list
+    # with a first value past blanks and comments, or a block list dash on the
+    # lines below, past blank or comment-only lines. No two adjacent
+    # repetitions can eat the same character: no quadratic backtracking.
+    keys = list(re.finditer(r"^unproven_reasons:", content, re.M))
+    reasons = keys and re.compile(
+        r"[ \t]*(?:\[(?:\s|#.*\n)*[^\]\s,#]"
+        r"|(?:#.*|\r)?\n(?:[ \r]*(?:#.*)?\n)* *-(?!\S))"
+    ).match(content, keys[-1].end())
     return verdict, statuses, [], violations, [], waiver, bool(reasons)
 
 

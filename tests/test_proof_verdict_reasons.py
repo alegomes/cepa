@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # The hook emits telemetry; see tests/_isolated_telemetry.py.
@@ -73,6 +74,16 @@ BLOCKED = {
     "scalar starting with a dash": "unproven_reasons: -1\n",
     "key with no value, another key's list below":
         "unproven_reasons:\nlevels:\n- l1\n",
+    "scalar with a list-like line below":
+        "unproven_reasons: other\n- vacuous-test\n",
+    "empty flow list with a comment": "unproven_reasons: [ # c\n]\n",
+    "scalar starting with a dash below the key": "unproven_reasons:\n  -foo\n",
+    "key repeated, last one empty":
+        "unproven_reasons: [vacuous-test]\nunproven_reasons: []\n",
+    "flow list with only a comma": "unproven_reasons: [,]\n",
+    "document marker below the key": "unproven_reasons:\n---\n",
+    "comment then document marker below the key":
+        "unproven_reasons:\n# c\n---\n",
 }
 ALLOWED = {
     "flow list": "unproven_reasons: [surviving-perturbation]\n",
@@ -90,6 +101,13 @@ ALLOWED = {
         "unproven_reasons:\r\n\r\n  - vacuous-test\r\n",
     "flow list after two spaces": "unproven_reasons:  [vacuous-test]\n",
     "flow list after a tab": "unproven_reasons:\t[vacuous-test]\n",
+    "flow list with a comment before the first value":
+        "unproven_reasons: [ # why ]\n  # more\n  vacuous-test]\n",
+    "key repeated, last one filled":
+        "unproven_reasons: []\nunproven_reasons: [vacuous-test]\n",
+    "block list with the item below its dash":
+        "unproven_reasons:\n  -\n    vacuous-test\n",
+    "block list, bare dash at end of file": "unproven_reasons:\n  -",
 }
 
 for parser in PARSERS:
@@ -107,6 +125,14 @@ for parser in PARSERS:
         check(f"[{parser}] {verdict} without the field -> blocked",
               r.returncode == 2 and "unproven_reasons" in r.stderr,
               f"rc={r.returncode} {r.stderr[:300]}")
+
+# a long run of spaces on the key line must not backtrack quadratically
+started = time.monotonic()
+r = run("lines", "unproven_reasons:" + " " * 40000 + "x\n")
+elapsed = time.monotonic() - started
+check("[lines] 40000 spaces on the key line -> blocked, in linear time",
+      r.returncode == 2 and elapsed < 5,
+      f"rc={r.returncode} {elapsed:.1f}s")
 
 r = run("lines")
 check("the `lines` runs really use the fallback parser",
