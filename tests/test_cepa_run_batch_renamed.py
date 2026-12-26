@@ -128,12 +128,20 @@ def test_only_what_the_runner_picks_on_that_commit_is_present():
         old = write({HELPER: text_of("helper"),
                      "tests/sub/test_deep.py": text_of("deep"),
                      "tests/test_marked.py": MARK + text_of("marked"),
-                     "tests/test_unmarked.py": MARK + text_of("unmarked"),
+                     # The mark on the second line, where the real ones have it.
+                     "tests/test_unmarked.py": ("#!/usr/bin/env python3\n" + MARK
+                                                + text_of("unmarked")),
+                     "tests/test_dir/inner.py": text_of("inner"),
+                     "tests/test_saved.py.bak": text_of("saved"),
                      "tests/test_plain.py": text_of("plain")})
         tip = write({HELPER: None,
                      "tests/test_x.py": text_of("helper"),
                      "tests/sub/test_deep.py": None,
                      "tests/test_deep.py": text_of("deep"),
+                     "tests/test_dir/inner.py": None,
+                     "tests/test_inner.py": text_of("inner"),
+                     "tests/test_saved.py.bak": None,
+                     "tests/test_saved.py": text_of("saved"),
                      "tests/test_marked.py": None,
                      "tests/test_marked2.py": text_of("marked"),
                      "tests/test_unmarked.py": text_of("unmarked"),
@@ -149,6 +157,12 @@ def test_only_what_the_runner_picks_on_that_commit_is_present():
         got = split("tests/test_deep.py")
         check("vindo de uma subpasta de tests/: ausente",
               got == ([], ["tests/test_deep.py"]), str(got))
+        got = split("tests/test_inner.py")
+        check("vindo de uma pasta de nome test_*: ausente",
+              got == ([], ["tests/test_inner.py"]), str(got))
+        got = split("tests/test_saved.py")
+        check("vindo de um arquivo que não termina em .py: ausente",
+              got == ([], ["tests/test_saved.py"]), str(got))
         got = split("tests/test_marked2.py")
         check("nome antigo marcado no commit anterior: ausente",
               got == ([], ["tests/test_marked2.py"]), str(got))
