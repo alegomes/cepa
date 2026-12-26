@@ -129,8 +129,10 @@ window does not fit two builds). An item that changed a plugin hook or `bin/` wa
 other; see "Hook that only counts after reinstalling". When the batch build
 is red, the failed tests run on the commit each item ended on, in order: the first red item
 leaves the run branch, the items after it go back to `pending` with no red return of their
-own, and what is left gets a full build of its own. Any other `--verify` keeps one build per
-item.
+own, and what is left gets a full build of its own. A failed test whose file does not exist
+yet on an item's commit is left out there (`testes_ausentes` in the record); with none left,
+only the covering full build of Gradle or Maven runs there, and with `tests/run-all.sh`
+nothing runs and that item is not the culprit. Any other `--verify` keeps one build per item.
 
 A build cut by the window, or whose throwaway worktree did not open, judged nothing: it is not
 red. If that happens to the search on an item's commit, the search stops there, and that item

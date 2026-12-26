@@ -1115,6 +1115,249 @@ def test_cs7_red_batch_blames_the_first_item_red_on_its_own_commit():
               in str(got.get("evidence")), str(got))
 
 
+# Like the real runner: a path that matches no file is refused with exit 2 and
+# nothing runs. `{red}` is a dict of test file -> the file whose presence in
+# the tree makes it red.
+SUITE_NEW = (
+    "#!/usr/bin/env python3\n"
+    "import sys\n"
+    "from pathlib import Path\n"
+    "missing = [t for t in sys.argv[1:] if not Path(t).exists()]\n"
+    "if missing:\n"
+    "    print('nenhum teste casa: ' + ' '.join(sys.argv[1:]))\n"
+    "    sys.exit(2)\n"
+    "red = [t for t, f in {red!r}.items() if Path(t).exists()\n"
+    "       and Path(f).exists() and (not sys.argv[1:] or t in sys.argv[1:])]\n"
+    "if red:\n"
+    "    print('com falha: %d' % len(red))\n"
+    "    for t in red:\n"
+    "        print('  - ' + t)\n"
+    "    sys.exit(1)\n")
+
+
+def adds_test(body, ident, path, text=""):
+    """The item `ident` also creates the test file `path`."""
+    return body.replace(
+        "subprocess.run(['git', 'add', '-A'], check=True)\n",
+        f"if ident == {ident!r}:\n"
+        f"    os.makedirs(os.path.dirname({path!r}), exist_ok=True)\n"
+        f"    open({path!r}, 'w').write({text!r})\n"
+        "subprocess.run(['git', 'add', '-A'], check=True)\n", 1)
+
+
+def run_new(tmp, ids, body, red, args=(), **env):
+    root = build_repo(tmp, [item(i) for i in ids])
+    (root / "tests").mkdir(exist_ok=True)
+    (root / "tests" / "test_y.py").write_text("")
+    f = root / "tests" / "run-all.sh"
+    f.write_text(SUITE_NEW.format(red=red))
+    f.chmod(0o755)
+    _commits(root, "suite")
+    p, _ = run_until(root, fake_claude(tmp, body), plan_of(root),
+                     ["--for", "2h", *args, "--verify", SUITE], extra_env=env)
+    return root, p, ledger_of(root)
+
+
+def absent(led):
+    return [(e["id"], e["ausentes"]) for e in ev(led, "testes_ausentes")]
+
+
+def searched(led):
+    return [(e["id"], e["verde"], e.get("arquivos"))
+            for e in ev(led, "verify", no_meio=True)]
+
+
+NEW = "tests/test_new.py"
+
+
+def test_cs7_a_test_that_does_not_exist_yet_blames_nobody_for_it():
+    """a3 creates the test, a4 breaks it: at a2's commit there is no such test."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_new(
+            tmp, FIVE, adds_test(WORKS_ODD, "a3", NEW),
+            {NEW: "quebra.txt"}, args=("--max-failures", "1"),
+            FAKE_QUEBRA="a4")
+        check("em a2 nada roda e o registro diz o que faltava",
+              searched(led) == [("a3", True, [NEW]), ("a4", False, [NEW])]
+              and absent(led) == [("a2", [NEW])],
+              f"{searched(led)} {absent(led)} {p.stdout[-1500:]}")
+        check("a branch do run termina exatamente no commit de a3",
+              tip_of(root, led) == final_commit(led, "a3"),
+              f"{tip_of(root, led)} {p.stdout[-1500:]}")
+        check("a tela diz qual teste ainda não existe em a2",
+              f"not there yet on {final_commit(led, 'a2')[:10]}, the commit a2 "
+              f"ended on: {NEW}" in p.stdout, p.stdout[-2500:])
+        voltas = ev(led, "volta_vermelha")
+        check("só a4 tem volta vermelha", [e["id"] for e in voltas] == ["a4"],
+              str(voltas))
+        check("a2 não sai e a5 volta a pending",
+              status(root, "a2")["status"] == "done"
+              and status(root, "a5")["status"] == "pending",
+              f"{status(root, 'a2')} {status(root, 'a5')}")
+
+
+def test_cs7_only_the_failed_tests_that_exist_run_on_a_commit():
+    """a3 breaks test_y; a4 creates test_new, which a5 breaks."""
+    with tempfile.TemporaryDirectory() as tmp:
+        y = "tests/test_y.py"
+        root, p, led = run_new(
+            tmp, FIVE, adds_test(WORKS_ODD, "a4", NEW),
+            {y: "quebra.txt", NEW: "a5.txt"}, args=("--max-failures", "1"),
+            FAKE_QUEBRA="a3")
+        check("em a2 e a3 só test_y.py roda, e a3 é o culpado",
+              searched(led) == [("a2", True, [y]), ("a3", False, [y])]
+              and absent(led) == [("a2", [NEW]), ("a3", [NEW])],
+              f"{searched(led)} {absent(led)} {p.stdout[-1500:]}")
+        check("só a3 tem volta vermelha",
+              [e["id"] for e in ev(led, "volta_vermelha")] == ["a3"],
+              str(ev(led, "volta_vermelha")))
+
+
+def test_cs7_search_that_ran_nothing_leaves_the_commit_to_be_built():
+    """The closing item creates the test it breaks: no earlier commit has it,
+    so nothing ran there and what is left still gets its full build."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_new(
+            tmp, FIVE, adds_test(WORKS_ODD, "a5", NEW, "# real-claude check\n"),
+            {NEW: "a5.txt"}, args=("--max-failures", "1"))
+        check("nenhuma rodada na busca",
+              not searched(led)
+              and [i for i, _ in absent(led)] == ["a2", "a3", "a4"],
+              f"{searched(led)} {absent(led)} {p.stdout[-1500:]}")
+        check("o culpado é o item que fecha o lote",
+              [e["id"] for e in ev(led, "volta_vermelha")] == ["a5"],
+              str(ev(led, "volta_vermelha")))
+        check("o que sobrou ganha o build completo no commit de a4",
+              left_builds(led) == [("a4", True)], str(left_builds(led)))
+
+
+def test_cs7_check_at_the_end_of_the_queue_skips_the_absent_test_too():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_new(
+            tmp, ["a1", "a2", "a3", "a4"], adds_test(WORKS_ODD, "a3", NEW),
+            {NEW: "quebra.txt"}, args=("--max-failures", "1"),
+            FAKE_QUEBRA="a4")
+        check("o build do lote aberto veio vermelho",
+              left_builds(led)[:1] == [("a4", False)], str(left_builds(led)))
+        check("a2 não é culpado, a4 é",
+              absent(led) == [("a2", [NEW])]
+              and [e["id"] for e in ev(led, "volta_vermelha")] == ["a4"],
+              f"{absent(led)} {ev(led, 'volta_vermelha')} {p.stdout[-1500:]}")
+
+
+NEW_JAVA = "app/src/test/java/com/x/NewTest.java"
+
+# Fake Gradle: red while `quebra.txt` and NewTest are in the tree; a filter for
+# a class that is not there fails, as Gradle's does.
+FAKE_GRADLEW = (
+    "#!/usr/bin/env python3\n"
+    "import sys\n"
+    "from pathlib import Path\n"
+    "new = Path({new!r}).exists()\n"
+    "if '--tests' in sys.argv and not new:\n"
+    "    print('> No tests found for given includes: [NewTest]')\n"
+    "    sys.exit(1)\n"
+    "if new and Path('quebra.txt').exists():\n"
+    "    print('> Task :app:test FAILED\\n\\nNewTest > bad() FAILED\\n')\n"
+    "    sys.exit(1)\n"
+    "print('BUILD SUCCESSFUL')\n")
+
+
+def test_cs7_absent_gradle_class_leaves_only_the_full_build_on_the_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item(i) for i in FIVE])
+        tool = root / "gradlew"
+        tool.write_text(FAKE_GRADLEW.format(new=NEW_JAVA))
+        tool.chmod(0o755)
+        _commits(root, "build tool")
+        binv = fake_claude(tmp, adds_test(WORKS_ODD, "a3", NEW_JAVA))
+        p, _ = run_until(root, binv, plan_of(root),
+                         ["--for", "2h", "--max-failures", "1", "--verify",
+                          "./gradlew build"], extra_env={"FAKE_QUEBRA": "a4"})
+        led = ledger_of(root)
+        mid = [(e["id"], e["verde"], e.get("arquivos"),
+                bool(e.get("cobre_o_resto")))
+               for e in ev(led, "verify", no_meio=True)]
+        named = [":app:test NewTest"]
+        check("em a2 só o build inteiro roda; a3 verde e a4 vermelho",
+              mid == [("a2", True, None, True), ("a3", True, named, False),
+                      ("a3", True, None, True), ("a4", False, named, False)]
+              and absent(led) == [("a2", named)],
+              f"{mid} {absent(led)} {p.stdout[-1500:]}")
+        a2 = final_commit(led, "a2")[:10]
+        check("em a2 a tela não diz que os testes que falharam passaram",
+              f"running the full build on {a2}" in p.stdout
+              and f"the rest on {a2}" not in p.stdout, p.stdout[-2500:])
+        check("só a4 tem volta vermelha",
+              [e["id"] for e in ev(led, "volta_vermelha")] == ["a4"],
+              str(ev(led, "volta_vermelha")))
+
+
+def test_cs7_which_failed_tests_exist_on_a_commit():
+    mod = java.module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+
+        def write(*paths):
+            for path in paths:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(path)
+            _commits(root, "tests")
+            return git(root, "rev-parse", "HEAD").strip()
+
+        old = write("tests/test_old.py", "app/src/test/java/com/a/FooTest.java",
+                    "app/src/test/java/com/a/MovedTest.java",
+                    "app/src/test/kotlin/flat/FlatTest.kt",
+                    "app/src/test/java/com/a/ModTest.java",
+                    "app/src/test/resources/ResTest.txt")
+        (root / "app/src/test/java/com/a/MovedTest.java").unlink()
+        tip = write("tests/test_ção.py", "app/src/test/java/com/b/FooTest.java",
+                    "app/src/test/java/com/b/MovedTest.java",
+                    "lib/src/test/java/com/a/ModTest.java",
+                    "app/src/test/scala/com/a/ResTest.scala",
+                    "app/src/test/kotlin/flat/NewFlatTest.kt")
+
+        def split(kind, *entries):
+            return mod.tests_on_commit(root, kind, list(entries), old, tip)
+
+        got = split("suite", "tests/test_old.py", "tests/test_ção.py",
+                    "tests/test_nowhere.py")
+        check("suíte: só falta o que está no vermelho e não no commit",
+              got == (["tests/test_old.py", "tests/test_nowhere.py"],
+                      ["tests/test_ção.py"]), str(got))
+        got = split("maven", "FooTest", "MovedTest", "ResTest", "Nowhere")
+        check("maven: nome simples vale em qualquer pasta, só em fonte",
+              got == (["FooTest", "MovedTest", "Nowhere"], ["ResTest"]),
+              str(got))
+        got = split("gradle", ":app:test com.b.FooTest$Inner",
+                    ":app:test com.a.FooTest", ":app:test other.pkg.FlatTest",
+                    ":lib:test ModTest", ":app:test ModTest",
+                    ":app:test other.pkg.NewFlatTest")
+        check("gradle: o pacote e o módulo separam classes de mesmo nome",
+              got == ([":app:test com.a.FooTest",
+                       ":app:test other.pkg.FlatTest", ":app:test ModTest"],
+                      [":app:test com.b.FooTest$Inner", ":lib:test ModTest",
+                       ":app:test other.pkg.NewFlatTest"]),
+              str(got))
+        got = mod.tests_on_commit(root, "suite", ["tests/test_ção.py"],
+                                  "0" * 40, tip)
+        check("commit que o git não lê: tudo fica no comando",
+              got == (["tests/test_ção.py"], []), str(got))
+
+
+def test_cs7_red_that_names_no_test_searches_with_the_full_build():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(
+            tmp, FIVE, WORKS_ODD, FAKE_QUEBRA="a3",
+            suite="#!/bin/sh\n[ ! -e quebra.txt ]\n")
+        check("a busca roda o build inteiro em a2 e a3",
+              searched(led)[:2] == [("a2", True, None), ("a3", False, None)]
+              and not absent(led), f"{searched(led)} {p.stdout[-1500:]}")
+        a2 = final_commit(led, "a2")[:10]
+        check("...e a tela diz isso",
+              f"running the full build on {a2}" in p.stdout, p.stdout[-2500:])
+
+
 def main():
     print("cepa-run — build completo por lote\n")
     for name, fn in sorted(globals().items()):

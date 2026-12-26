@@ -2996,6 +2996,49 @@ def failed_tests(command, log, offset):
             else failed_maven_tests(text))
 
 
+def test_file_matcher(kind, entry, files):
+    """A predicate for the paths of the failed test `entry` (from
+    `failed_tests`), chosen by what it finds in `files`, the red commit's tree;
+    None when it finds nothing there. A class is a source file named after its
+    outer simple name; its package and, with Gradle, its task's module narrow
+    that down when files match them."""
+    if kind == "suite":
+        return (lambda f: f == entry) if entry in files else None
+    task, cls = entry.split(" ", 1) if kind == "gradle" else ("", entry)
+    module = "".join(f"{part}/" for part in task.split(":")[1:-1])
+    parts = cls.split("$", 1)[0].split(".")
+    for name in ("/".join(parts), parts[-1]):
+        for under in (module, ""):
+            def match(f, name=name, under=under):
+                path = Path(f)
+                return (f.startswith(under)
+                        and path.suffix in (".java", ".kt", ".groovy", ".scala")
+                        and f"/{path.with_suffix('')}".endswith(f"/{name}"))
+            if any(map(match, files)):
+                return match
+    return None
+
+
+def tests_on_commit(repo, kind, failed, commit, red_commit):
+    """(present, absent): `failed` split by whether each test exists on
+    `commit`. Absent only when its file is in `red_commit`'s tree and not in
+    `commit`'s; a test whose file is not found on `red_commit`, or a tree git
+    cannot list, keeps it present."""
+    trees = []
+    for ref in (red_commit, commit):
+        code, output = git(["ls-tree", "-r", "-z", "--name-only", ref], repo)
+        if code != 0:
+            return list(failed), []
+        trees.append(output.split("\0"))
+    red_files, files = trees
+    present, absent = [], []
+    for entry in failed:
+        match = test_file_matcher(kind, entry, red_files)
+        gone = match is not None and not any(map(match, files))
+        (absent if gone else present).append(entry)
+    return present, absent
+
+
 def repeat_command(command, failed):
     """The command that repeats only `failed` (from `failed_tests`), or
     `command` itself when there is nothing to narrow to."""
@@ -11279,20 +11322,36 @@ def _main(argv=None):
             no_worktree = why
         return None
 
-    def first_red(items_, again, failed, tip_ident):
-        """Runs `again` (the failed tests) on the commit each item of `items_`
-        ended on, in order. Returns (index, why): the first item not green, and
-        `why` None when its tests ran and went red, or what kept the build from
-        judging it, where the search stops. (None, None) when all are green."""
+    def first_red(items_, failed, tip_ident, tip_commit):
+        """Runs the `failed` tests (the whole build when none is named) on the
+        commit each item of `items_` ended on, in order. A test that does not
+        exist yet on that commit (`tests_on_commit`, against `tip_commit`, the
+        red one) is left out. Returns (index, why): the first item not green,
+        and `why` None when its tests ran and went red, or what kept the build
+        from judging it, where the search stops. (None, None) when no item is
+        red."""
         for at, p in enumerate(items_):
-            step(f"running {'only the failed tests' if failed else 'the full build'} "
-                 f"on {p['mid'][:10]}, the commit {p['ident']} ended on")
-            rounds = [(again, {"arquivos": failed} if failed else {})]
+            present, absent = tests_on_commit(
+                repo, known_build, failed, p["mid"], tip_commit)
+            where = f"on {p['mid'][:10]}, the commit {p['ident']} ended on"
+            if absent:
+                step(f"not there yet {where}: {', '.join(absent)}")
+                log_event({"evento": "testes_ausentes", "id": p["ident"],
+                           "ausentes": absent, "par": tip_ident,
+                           "commit": p["mid"]})
+            rounds = []
+            if not failed:
+                step(f"running the full build {where}")
+                rounds.append((verify, {}))
+            elif present:
+                step(f"running only the failed tests {where}")
+                rounds.append((suite_repeat(present), {"arquivos": present}))
             if failed and stops_early:
                 rounds.append((verify, {"cobre_o_resto": True}))
             for command, extra in rounds:
                 if "cobre_o_resto" in extra:
-                    step(COVER + f" on {p['mid'][:10]}")
+                    step((COVER if present else "running the full build")
+                         + f" on {p['mid'][:10]}")
                 left = item_limit_sec()
                 green, sec, reason = verify_at(
                     repo, p["mid"], command, left, log, on_launch=launched,
@@ -11306,7 +11365,7 @@ def _main(argv=None):
                     return at, (
                         f"the build of {p['ident']}'s commit {p['mid'][:10]} "
                         f"{reason}" if not_judged(reason) else None)
-            if command == verify:
+            if rounds and command == verify:
                 p["covered"] = True  # the whole build was green on this commit
                 record_green(repo, p["mid"], verify, sec)
         return None, None
@@ -11405,8 +11464,7 @@ def _main(argv=None):
                 break
             red = True
             red_output[0] = last_build_output(log)
-            at, unjudged = first_red(others, suite_repeat(failed), failed,
-                                     tip["ident"])
+            at, unjudged = first_red(others, failed, tip["ident"], tip["mid"])
             at = len(others) if at is None else at
             if unjudged:
                 undo_error = take_off_unjudged(batch[:at], batch[at:], unjudged)
@@ -12117,7 +12175,8 @@ def _main(argv=None):
                     at, unjudged = 0, (f"the full build of the batch, run on "
                                        f"{ident}, {unjudged}")
                 else:
-                    at, unjudged = first_red(batch, again, failed, ident)
+                    at, unjudged = first_red(batch, failed, ident,
+                                             head_of(tree))
                 if at is not None:
                     batch_broke = True
                     culprit = batch[at]

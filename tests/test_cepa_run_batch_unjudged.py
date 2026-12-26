@@ -40,6 +40,11 @@ def check_nobody_blamed(root, led, p, gone, kept_sha):
               got["status"] == "pending" and "culprit" in note
               and "`until/" in note and "no red return" in note,
               f"{got} {p.stdout[-1200:]}")
+        check(f"{i}: a evidência do agente fica antes da nota do supervisor",
+              note.startswith("ok [supervisor]"), note)
+        check(f"{i}: o resumo diz que não foi julgado",
+              f"- {i}: back to `pending`: not judged (" in p.stdout,
+              p.stdout[-2500:])
     off = ev(led, "lote_sem_culpado")
     check("o registro diz quem saiu e para onde",
           [i for e in off for i in e["itens"]] == gone
@@ -101,7 +106,8 @@ def test_undo_failure_of_an_unjudged_batch_stops_the_run():
         check("o run para porque não deu para desfazer",
               ends and ends[0]["motivo"] == "verify-vermelho"
               and ends[0]["entregues"] == 1
-              and "judged nothing from a3 on" in ends[0]["detalhe"], str(ends))
+              and "judged nothing from a3 on" in ends[0]["detalhe"]
+              and "on top of unbuilt code" in ends[0]["detalhe"], str(ends))
         check("todos os que esperavam build ficam como sem conferir",
               unchecked(led) == ["a2", "a3", "a4", "a5"], str(led))
 
@@ -183,6 +189,8 @@ def test_closing_build_cut_by_the_window_blames_nobody():
         check_nobody_blamed(root, led, p, ["a2", "a3", "a4", "a5"],
                             ev(led, "item_start", id="a2")[0]["head"])
         ends = ev(led, "run_end")
+        red = [e for e in ev(led, "verify", verde=False) if e["id"] == "a5"]
+        check("a5 tem um só `verify` vermelho", len(red) == 1, str(red))
         check("o run acaba pelo prazo", ends and ends[0]["motivo"] == "prazo"
               and ends[0]["entregues"] == 1, str(ends))
 
