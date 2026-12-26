@@ -1639,6 +1639,36 @@ def test_cs9_batch_open_at_the_end_reinstalls_only_what_stayed():
               cached_hooks(tmp) == {"x.py": "a2"}, str(cached_hooks(tmp)))
 
 
+def test_cs9_closing_item_red_reinstalls_what_is_left_before_it_returns():
+    with tempfile.TemporaryDirectory() as tmp:
+        # a5 closes the batch, is the culprit and changes hooks, as a3 did. It
+        # starts again after its red return, goes red again and is blocked.
+        root, p, installs, led = run_cepa(
+            tmp, FIVE, "a3=common/hooks/x.py,a5=common/hooks/x.py,"
+            "a5=common/hooks/y.py", env={"FAKE_QUEBRA": "a5"})
+        back = [(e["id"], e["volta"], e["status"])
+                for e in ev(led, "volta_vermelha")]
+        check("só a5 volta vermelha: volta a `pending` e depois fica `blocked`",
+              back == [("a5", 1, "pending"), ("a5", 2, "blocked")],
+              str(back) + p.stdout[-1500:])
+        check_one_reinstall_after_batch_build(
+            p, installs, led, "a4", ["common/hooks/x.py"])
+        returns = positions(led, "volta_vermelha", id="a5")
+        done = positions(led, "hooks_reinstalados")
+        again = [n for n in positions(led, "item_start", id="a5")
+                 if returns and n > returns[0]]
+        check("a reinstalação vem depois da volta de a5 e antes de ele recomeçar",
+              returns and done and again
+              and returns[0] < done[0] < again[0],
+              f"{returns} {done} {again}")
+        heads = Path(tmp) / "install.log.head"
+        heads = heads.read_text().split() if heads.exists() else []
+        check("o install.sh roda com a árvore no commit de a4",
+              heads == [final_commit(led, "a4")], str(heads))
+        check("o instalado é o conteúdo de a3, sem nada de a5",
+              cached_hooks(tmp) == {"x.py": "a3"}, str(cached_hooks(tmp)))
+
+
 def main():
     print("cepa-run — build completo por lote\n")
     for name, fn in sorted(globals().items()):
