@@ -168,6 +168,27 @@ def reason(name, r, want):
           f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
 
 
+def one_line_diff(name, path, change, beside=(), existing=True):
+    """`path` is in the base commit unless `existing` is false (then `change`
+    creates it); the diff is `change` on it, plus one line more in each of
+    `beside`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        for other in beside:
+            put(root, other, "a\n")
+        if existing:
+            put(root, path, "a\n")
+        git(root, "add", "-f", "--", ".")
+        git(root, "commit", "-qm", "base")
+        queue(root, "q", git(root, "rev-parse", "HEAD"))
+        for other in beside:
+            put(root, other, "a\nb\n")
+        change(root, path)
+        git(root, "add", "-f", "-A", "--", *beside, path)
+        git(root, "commit", "-qm", "one line")
+        reason(name, run(root), path)
+
+
 def test_one_line_outside_markdown_is_full_and_cited():
     def new(root, path):
         put(root, path)
@@ -184,20 +205,19 @@ def test_one_line_outside_markdown_is_full_and_cited():
     for path, change in (("common/lib/x.py", new), ("tests/test_x.py", gains),
                          (".claude/quick-check", loses),
                          ("docs/ui-proof.yaml", deleted)):
-        with tempfile.TemporaryDirectory() as tmp:
-            root, _ = new_repo(tmp)
-            put(root, "docs/x.md", "a\n")
-            if change is not new:
-                put(root, path, "a\n")
-            git(root, "add", "-f", "--", ".")
-            git(root, "commit", "-qm", "base")
-            queue(root, "q", git(root, "rev-parse", "HEAD"))
-            put(root, "docs/x.md", "a\nb\n")
-            change(root, path)
-            git(root, "add", "-f", "-A", "--", "docs/x.md", path)
-            git(root, "commit", "-qm", "one line")
-            reason(f"CS-2: one line in {path} ({change.__name__}) -> full, cited",
-                   run(root), path)
+        one_line_diff(f"CS-2: one line in {path} ({change.__name__}) -> full, cited",
+                      path, change, beside=("docs/x.md",),
+                      existing=change is not new)
+
+
+def test_one_line_in_a_prompt_alone_is_full_and_cited():
+    def changed(root, path):
+        put(root, path, "b\n")
+
+    for path in ("build-solo/agents/pair-dev.md", "common/skills/x/SKILL.md",
+                 "common/commands/y.md", "CLAUDE.md"):
+        one_line_diff(f"CS-3: one line changed in {path} alone -> full, cited",
+                      path, changed)
 
 
 def test_reason_cites_the_first_file_and_counts_the_others():
