@@ -208,6 +208,12 @@ def test_reason_cites_the_first_file_and_counts_the_others():
                "src/y.py")
         reason("CS-2: three files outside markdown -> the first and `(and 2 more)`",
                run(root), "common/lib/x.py (and 2 more)")
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "common/lib/x.py", "src/y.py")
+        reason("CS-2: two files outside markdown -> the first and `(and 1 more)`",
+               run(root), "common/lib/x.py (and 1 more)")
 
 
 def test_reason_stays_on_one_line():
