@@ -133,7 +133,8 @@ own, and what is left gets a full build of its own. With `tests/run-all.sh`, a f
 file that git sees as renamed between the item's commit and the red one runs there under its
 old name (a copy or a new file does not). On an earlier commit, a suite test counts as there
 only if the runner would pick the file (a `tests/test_*.py` without the `# real-claude check`
-mark). A failed test whose file does not exist yet on an item's commit is left out there (`testes_ausentes` in the record); with none left,
+mark); this rule is skipped when the failed test itself has another kind of name, as in a
+repo whose own `tests/run-all.sh` names its tests its own way. A failed test whose file does not exist yet on an item's commit is left out there (`testes_ausentes` in the record); with none left,
 only the covering full build of Gradle or Maven runs there, and with `tests/run-all.sh`
 nothing runs and that item is not the culprit. Any other `--verify` keeps one build per item.
 

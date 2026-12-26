@@ -192,6 +192,24 @@ def test_only_what_the_runner_picks_on_that_commit_is_present():
             mod.git = real
 
 
+def test_a_runner_with_other_test_names_keeps_its_tests():
+    """Another repo's `tests/run-all.sh` may name its tests in its own way."""
+    mod = java.module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root, write = repo_with(tmp)
+        old = write({"tests/kept_test.sh": text_of("kept"),
+                     "tests/old_test.sh": text_of("moved")})
+        tip = write({"tests/old_test.sh": None,
+                     "tests/new_test.sh": text_of("moved"),
+                     "tests/fresh_test.sh": text_of("fresh")})
+        got = mod.tests_on_commit(
+            root, "suite", ["tests/kept_test.sh", "tests/new_test.sh",
+                            "tests/fresh_test.sh"], old, tip)
+        check("outro nome de teste: o que existia roda, o novo é ausente",
+              got == (["tests/kept_test.sh", "tests/old_test.sh"],
+                      ["tests/fresh_test.sh"]), str(got))
+
+
 def repo_with(tmp):
     """(root, write): `write(files)` writes, deletes (None) and commits."""
     root = build_repo(tmp, [item("a1")])

@@ -3045,7 +3045,8 @@ def tests_on_commit(repo, kind, failed, commit, red_commit):
     """(present, absent): `failed` split by whether each test exists on
     `commit`. Absent only when its file is in `red_commit`'s tree and either
     not in `commit`'s or, in the suite, not one the runner picks there
-    (`suite_picks`); a test whose file is not found on `red_commit`, or a tree
+    (`suite_picks`, applied only when it picks the failed test on
+    `red_commit`); a test whose file is not found on `red_commit`, or a tree
     git cannot list, keeps it present. A suite test file renamed in between is
     present under its old name, the one `present` then carries."""
     trees = []
@@ -3062,7 +3063,10 @@ def tests_on_commit(repo, kind, failed, commit, red_commit):
         if match is not None and kind == "suite":
             old = (renamed_between(repo, commit, red_commit).get(entry)
                    if gone else entry)
-            gone = old is None or not suite_picks(repo, old, commit)
+            # A failed test the rule itself would not pick comes from a runner
+            # with other test names: the rule says nothing about that repo.
+            gone = old is None or (suite_picks(repo, entry, red_commit)
+                                   and not suite_picks(repo, old, commit))
             if not gone:
                 entry = old
         (absent if gone else present).append(entry)
