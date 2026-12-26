@@ -1,43 +1,47 @@
 id: CS-1
 queue: proof-proportional-to-risk
 verdict: OK-WITH-NOTES
-reviewed_commit: 36764d46 (mais a árvore não commitada, com common/bin/cepa-queue, docs/cepa-cli.md e tests/test_proof_level.py)
+reviewed_commit: "36764d46..70ff3092"
 notes: |
   O arquivo anterior com este id era da fila full-build-per-batch e segue no
   histórico do git.
 
-  Testes: tests/run-all.sh --quick test_proof_level, 27 de 27 arquivos verdes.
-  A suíte completa não foi rodada (é do supervisor). Não repeti as quebras
-  declaradas em Breaks. As notas abaixo vêm de leitura, sem reprodução à parte.
+  Quinta passada: commit 70ff3092 (diff 0af779fe..70ff3092), nova resolução
+  da nota F. Nenhum bug encontrado no diff.
+  Teste: tests/run-all.sh test_proof_level test_cepa_plan_finish_owner, em
+  primeiro plano, 2 de 2 arquivos, tudo verde.
+  A suíte completa não foi rodada (é do supervisor).
+  O relatório do builder para este commit não me foi entregue, então a seção
+  Breaks não foi conferida: o orquestrador precisa confirmar que ela existe.
+  docs/proof/CS-1.yaml ainda aponta head_commit 0af779fe e não cobre 70ff3092.
 
-  Faz o que o CS-1 pede. Sem `--json`, `--write`, motivos, guard ou chamadores.
-  `--queue` é um acréscimo justificado. A lista de prompts segue à risca a do
-  CS-3, necessária para o "não é prompt" do CS-1.
+  Notas fechadas:
+  A. `.md` virou lista de permitidos (docs/ do topo, raiz, README.md), sem
+  nomes e pastas de prompt. Topology, lenses.md e angulos.md dão `full`.
+  B. Árvore diferente de `claimed_by.cwd`, ou item sem cwd, dá `full`.
+  C. Árvore com mudança sem commit, ou `git status` falhando, dá `full`.
+  F. Fechada por outra regra. O parâmetro `hidden_submodules` saiu e
+  `dirty_paths` voltou a ser idêntica à de 5aae85ac. `may_hold_submodule`
+  responde `full` quando o índice tem um submódulo (modo 160000), quando
+  `git ls-files` falha ou quando um nome não é UTF-8. A configuração do git
+  deixa de importar, inclusive em submódulo aninhado. `diff_files` mantém
+  `--ignore-submodules=none` para o submódulo removido dentro do intervalo.
+  Custo aceito e registrado na spec: repositório com submódulo nunca tem
+  dispensa. `--assume-unchanged` e `--skip-worktree` ficam fora da garantia.
 
-  Nada abaixo bloqueia o CS-1, porque nenhum chamador consome a resposta ainda.
-  A, B e C são caminhos para um `none` errado e precisam ser resolvidos antes
-  do CS-6 (`--write`) ou do CS-9 (chamadores).
+  Notas que seguem abertas, nenhuma bloqueia:
+  D. Sem `--queue`, fila ilegível é pulada em silêncio. Agora só vira `none` se
+  o item homônimo da outra fila também apontar esta árvore.
+  E. Registros .yaml do harness no intervalo dão `full`: custa tempo.
 
-  A. common/bin/cepa-queue:4287. Os arquivos <plugin>/<plugin>-topology.md são
-  prompts (bin/install.sh:447-450 copia para .claude/ e o CLAUDE.md importa),
-  mas um diff só neles dá `none`. O código segue a lista da spec; a lacuna é da
-  spec. Correção de uma linha, no lado seguro: nome terminado em
-  `-topology.md` é prompt (entra no CS-3). common/advisors/lenses.md e
-  common/gauntlet/angulos.md também são lidos por agentes como instrução.
+  G. Teórica, deduzida do código e não testada: um submódulo retirado do
+  índice sem commit, escondido pela config e com a pasta no .gitignore, escapa
+  da checagem, que só lê o índice. Exige três passos deliberados.
 
-  B. common/bin/cepa-queue:4353-4360. O diff é o da árvore do chamador, mesmo
-  quando `claimed_by.cwd` aponta outra: do clone principal, um item com código
-  na worktree responde `none` (tests/test_proof_level.py,
-  test_diff_is_the_callers_tree, fixa esse resultado). Segue a letra da spec.
-  Sugestão: árvore diferente da reservada dá `full`, ou o CS-9 garante a árvore.
+  Para o CS-9: registros não commitados do harness na árvore (hoje há três
+  .yaml modificados) fazem o comando dar `full`; a ordem da chamada precisa
+  levar isso em conta, senão a dispensa nunca acontece.
 
-  C. Mudança não commitada não é vista: docs commitados mais código solto dá
-  `none`. Não precisa mudar agora; anotar no CS-6 (`--write` recusar árvore
-  suja), como o builder propôs.
-
-  D. common/bin/cepa-queue:4329-4343. Sem `--queue`, fila ilegível é pulada em
-  silêncio; se era a do item, vale o item homônimo de outra fila, sem conferir
-  a reserva. Exige duas falhas juntas. Barato de fechar depois.
-
-  E. Registros .yaml do harness no intervalo dão `full`: custa tempo, não é
-  erro. Fica como está.
+  Escopo: justo. Uma função nova e a reversão do parâmetro em
+  common/bin/cepa-queue, o texto de ajuda, docs/cepa-cli.md, uma linha na spec
+  e os testes.

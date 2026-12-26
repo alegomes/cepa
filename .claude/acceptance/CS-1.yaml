@@ -1,23 +1,29 @@
 key: CS-1
-# This key refers to CS-1 of queue full-build-per-batch.
-# It replaces the artifact of an older queue's CS-1 (unproven-reasons-reach-the-builder).
-queue: full-build-per-batch
-audited_commit: a31fa6ed
+# This key refers to CS-1 of queue proof-proportional-to-risk.
+# It replaces the artifact of another queue's CS-1 (full-build-per-batch).
+queue: proof-proportional-to-risk
+audited_commit: 70ff3092
+base_commit: 36764d46
 status: complete
 criteria:
   - id: AC1
-    text: "Em um run de 5 itens `done` com build verde, o build completo roda 2 vezes: uma no primeiro item, uma no lote dos 4 seguintes"
+    text: "`cepa queue proof-level <item>` responde `none` para item cujo diff só mexe em `.md` que não é prompt. Red test: em repo de mentira com um commit que só muda `docs/x.md` e `README.md`, o comando imprime `none`. Hoje `cepa queue` recusa `proof-level` como subcomando desconhecido."
+    read_with:
+      - "Construção do CS-1 (2026-12-26): `.md` só conta como texto comum em `docs/`, na raiz do repo ou com o nome `README.md`; fora disso conta como prompt, assim como `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md` e `*-topology.md` em qualquer lugar."
+      - "Construção do CS-1 (2026-12-26): mudança ainda sem commit, ou comando rodado numa árvore que não é a que reservou o item, dá `full`."
+      - "Construção do CS-1 (2026-12-26): repositório com submódulo dá sempre `full`. Arquivo marcado com `--assume-unchanged` ou `--skip-worktree` fica fora desta garantia."
     altitude: cli
-    surface: "cepa run <queue> --for <duration> --verify tests/run-all.sh (common/bin/cepa -> common/bin/cepa-run): number of full-build executions and run ledger"
-    test: "tests/test_cepa_run_batch_verify.py::test_cs1_five_green_items_run_two_full_builds"
-    layer: "real subprocess of common/bin/cepa-run over a 5-item queue in a throwaway git repo, fake claude and fake always-green tests/run-all.sh that appends one line per execution"
+    surface: "cepa queue proof-level <item> (common/bin/cepa -> common/bin/cepa-queue): stdout and exit code"
+    test: "tests/test_proof_level.py (test_markdown_only_is_none, test_any_submodule_is_full, test_uncommitted_work_in_a_nested_submodule_is_full, test_uncommitted_work_in_a_hidden_submodule_is_full)"
+    layer: cli
     evidence: verified
-    run: "PYTHON=<wrapper that tees the target file output> tests/run-all.sh --quick test_cepa_run_batch_verify -> EXIT=0, 'arquivos rodados: 27 de 27', 'tudo verde'; target file: 51 ok lines, 0 FAIL; all 5 checks of test_cs1 ok, including 'o build completo rodou 2 vezes para 5 itens' (HEAD a31fa6ed)"
+    run: "tests/run-all.sh test_proof_level -> 'ok    tests/test_proof_level.py  (22s)', 'arquivos rodados: 1 de 1', 'tudo verde', exit 0 (the file's main calls every test_ function; 37 defined; run-all does not print the per-check count)"
     status: complete
     notes:
-      - "The test asserts 5 items done, exactly 2 build executions, deferrals a2/a3/a4 at batch positions 1/2/3, and a2/a3/a4 recorded green together with a5."
-      - "The red-before-code value (3 builds) was not re-executed at bea82072."
-      - "The test calls common/bin/cepa-run directly, not through the common/bin/cepa launcher; `common/bin/cepa run --help` was checked and reaches it."
-      - "Outside the criterion: the text of `cepa run --help` still says 'full build after each `done` item'."
-      - "Full suite not run, by instruction; it belongs to the run supervisor."
-gap: null
+      - "Literal red test through common/bin/cepa in a throwaway repo (docs/x.md + README.md): `none`, exit 0."
+      - "Original gap reproduced: nested submodule, diff.ignoreSubmodules=all on vendor/a, edit in vendor/a/in/lib.py: `none` with the tree of 0af779fe, `full` at 70ff3092, both exit 0."
+      - "At 70ff3092 the .gitmodules variant (submodule.in.ignore=all) also prints `full`; so does a gitlink removed from the index, uncommitted, with diff.ignoreSubmodules=all."
+      - "The new tests use an invoked CLI (subprocess on common/bin/cepa-queue); the common/bin/cepa dispatch was exercised by the manual reproductions."
+      - "Outside the guarantee by the 2026-12-26 line: --assume-unchanged, --skip-worktree. Not probed."
+      - "Red state at 36764d46 not executed. Full suite not run, by instruction."
+gap: ""

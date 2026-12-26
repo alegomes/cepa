@@ -1,19 +1,24 @@
 schema_version: 2
 card: CS-1
 verdict: proven
-reviewed_at: 2026-12-25T01:30:55-03:00
-base_commit: bea82072
-head_commit: b445deda
+reviewed_at: 2026-12-26T18:10:00-03:00
+base_commit: 36764d46
+head_commit: 70ff3092
 issue_type: Story
-# The key CS-1 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-# It replaces the artifact of queue unproven-reasons-reach-the-builder (still in git history).
-queue: full-build-per-batch
+# CS-1 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
+# Replaces the artifact of queue full-build-per-batch (still in git history).
+# Round 1 (10b92c01): UNPROVEN, 9 surviving perturbations. Round 2 (92d8ca53): all 9 red,
+# NEEDS-HUMAN on two L4 findings. Round 3 (5aae85ac): both closed, one new finding.
+# Round 4 (0af779fe): that finding closed; one surviving perturbation on the new line,
+# one residual L4 finding. Round 5 (70ff3092): both closed.
+queue: proof-proportional-to-risk
+build: delegated-to-supervisor
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-run (the `cepa run` supervisor: batch of deferred full builds and its red path)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_run_batch_verify.py, tests/test_cepa_run_pair_verify.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (subcommand `proof-level`)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_plan_finish_owner.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_proof_level.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  full_build: "delegated to the supervisor (tests/run-all.sh with no terms was not run by this proof, in either round)"
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -21,32 +26,36 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktrees (all removed), under cepa-isolate, always through the runner. Round 2 at b445deda: unperturbed `tests/run-all.sh --quick test_cepa_run_batch_verify test_cepa_run_pair_verify` exit 0 ('arquivos rodados: 28 de 28', 'tudo verde'); each killed perturbation exit 1 on `--quick test_cepa_run_batch_verify` (or `test_cepa_run_pair_verify` where stated)."
+      run: "round 5: throwaway detached worktree /tmp/proof-CS-1 at 70ff3092 (removed), under cepa-isolate. Unperturbed: `tests/run-all.sh test_proof_level test_cepa_plan_finish_owner` -> 'arquivos rodados: 2 de 2', 'tudo verde'. Each perturbation: one replacement in common/bin/cepa-queue, then the same command; 27 applied, 24 rc 1 with a named FAIL line and '2 de 2', 3 rc 0 (explained below)."
       results:
-        - "ROUND 1 (a31fa6ed, another reviewer instance, evidence kept): 20 of 26 perturbations killed. git diff a31fa6ed..b445deda on cepa-run touches only the --help sentence and the two no-op save/restore pairs, so the kills stand."
-        - "ROUND 1 KILLED, batch forming: BATCH_SIZE 4 -> 2; batch closes one item late; `lote` field removed."
-        - "ROUND 1 KILLED, red path: culprit search reversed; later items not taken off the branch; rest dropped after a mid-batch culprit; rest not searched again; rest dropped when the closing item is the culprit; `covered` commit built again."
-        - "ROUND 1 KILLED, end of queue and stops: open batch not checked at the end; branch switch records only the first item; green batch without the per-item verify events."
-        - "ROUND 1 KILLED, failed undo and bookkeeping: give_up_on does nothing; unchecked items counted as delivered; each of its three call sites removed; delivered count not clamped; empty-`done` filter off; empty-`done` mark never discarded."
-        - "ROUND 2 KILLED (survivor of round 1), cepa-run:11545 `all(p['key'] != key ...)` -> True: FAIL 'a2 não é adiado duas vezes' and 'a volta de a2 fecha o lote'."
-        - "ROUND 2 KILLED (survivor of round 1), cepa-run:11558 filter -> `list(open_batch)`: FAIL 'a2 aparece uma vez só' [('a2','a2') in the build list]."
-        - "ROUND 2 KILLED (survivor of round 1), cepa-run:11059 re-read of failed tests removed: FAIL 'a busca roda o teste do último vermelho' [['XTest']]."
-        - "ROUND 2 KILLED (moved code, round 1 survivor), cepa-run:11038 repeat of failed tests forced red in check_batch: same FAIL [['XTest']]."
-        - "ROUND 2 KILLED, fresh: cepa-run:11072 closing item no longer the default culprit (`0 if at is None`); cepa-run:11639 `batch_broke = True` removed; cepa-run:11659 `back_now = pair_back = True` removed (survives batch suite, red in test_cepa_run_pair_verify)."
-        - "ROUND 2 no-op deletion confirmed neutral: red_output is written only by red_return, check_batch and the closing path; first_red calls none of them (verify_at, log_event, step, record_green only)."
-        - "NOT GATING, survived batch and pair suites, behaviour carried over from bea82072 in rewritten form (not byte-identical): cepa-run:10967 covering build skipped in first_red (base: inline `if mid_green and failed and stops_early:` in the pair search; now a two-round loop). tests/test_cepa_run_java_builds.py:369 asserts this covering build (read, NOT run by this proof)."
-        - "NOT GATING, survived batch and pair suites, behaviour carried over from bea82072: cepa-run:10917 `since = head` removed (base: `first[k] = (head, n_before)` in pair_culprit_off; now batch_culprit_off)."
+        - "KILLED, all 11 on the lines of 70ff3092: except returns False; except clause made useless; rc check removed; rc `or` -> `and`; rule never true; startswith -> contains; split on newline; -z removed; --stage removed; may_hold_submodule call removed; `or` -> `and` at the call."
+        - "KILLED, 13 earlier breaks re-run because the new rule answers before them: --ignore-submodules=none removed from the diff; --no-renames removed; -z removed; except returns a .md path; base..HEAD -> HEAD~1..HEAD; --end-of-options removed; empty diff is none; --untracked-files=all removed; failed status read as clean; queue file counted as dirt; `dirty is None` removed; dirty check removed; other-tree check removed."
+        - "rc 0, equivalent: `if rc == 0 else []` removed from diff_files. Probed: with a missing subtree or root tree object git diff exits 128 with empty stdout, so both forms return []."
+        - "rc 0, outside the card's diff: dirty_paths' exclusion of untracked files widened from `<queue dir>/until/` to `<queue dir>/`, and the same-directory condition of `.yaml.bak` removed. dirty_paths is identical to base_commit (no hunk in 36764d46..70ff3092); these two exclusions are not pinned by these two files."
+        - "Other production code is unchanged since round 3; its red perturbations stand."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    waivers: []
-    run: "no coverage tool; every behaviour this change introduces was broken and turned a test red (rounds 1 and 2), including the re-read at cepa-run:11059 that was the gap of round 1. The two survivors listed under l3 are behaviour that already existed at bea82072."
+    run: "every line of behavior changed by 0af779fe..70ff3092 turned a check red (11 of 11 above)"
   l4_adversarial_input:
-    status: n/a
-    reason: "the diff changes when the supervisor builds and what it undoes; it adds no option and parses no new external input, and touches no input-bearing module"
+    status: clean
+    run: "round 5: CLI probes in throwaway repos, same script at 70ff3092 and with common/bin/cepa-queue from 0af779fe (see round_5_checks)"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "not a bug card. Round 1: declared red test against cepa-run of bea82072 with the tests of a31fa6ed (test_cepa_run_batch_verify) exit 1, 'o build completo rodou 2 vezes para 5 itens' with 3 builds."
-routing_reason: "Provado. Com 5 itens verdes o build completo roda 2 vezes, e no código anterior rodava 3. Os três trechos que na primeira rodada podiam ser quebrados sem nenhum teste acusar agora são acusados. Sobram dois comportamentos que já existiam antes desta mudança, só reescritos, que as duas suítes rodadas não acusam; um deles tem uma checagem em outro arquivo de teste, que não rodei. O build completo fica com o supervisor do run."
+round_5_checks:
+  closed:
+    - "CS-1/submodule-untracked-hidden-by-other-config: untracked file in a submodule with status.showUntrackedFiles=no (global, submodule config, superproject), each with no hiding, diff.ignoreSubmodules=all and submodule.vendor/lib.ignore=all: 9 of 9 print `full` (at 0af779fe, 6 of the 9 printed `none`). Edit in a nested submodule hidden by the middle one: 6 of 6 print `full` (at 0af779fe, 4 printed `none`)."
+    - "Round 4 surviving perturbation: the line it was on (`--ignore-submodules=none` in dirty_paths) no longer exists."
+  observed_not_findings:
+    - "Print `full`: --repo or process cwd in a subdirectory of a repo with a submodule; uncommitted `git rm --cached` of a submodule, with and without diff.ignoreSubmodules=all; an untracked embedded repository. Control with no submodule and a docs-only commit prints `none`."
+    - "Carried from round 4, not re-run, print `none` and need a deliberate act in the reserving tree: a tracked file under `update-index --assume-unchanged` or `--skip-worktree` (now stated in the spec as outside the guarantee); an untracked .py placed under `<queue dir>/until/`; HEAD switched to another branch whose diff from base is docs only."
+round_4_checks:
+  closed:
+    - "CS-1/dirty-submodule-hidden-by-config: diff.ignoreSubmodules=all, submodule.<name>.ignore=all in the config and in committed .gitmodules, each with a modified file, an untracked file and a new commit inside the submodule, print `full` (9 of 9)."
+round_3_checks:
+  closed:
+    - "CS-1/prompt-md-outside-prompt-dirs: build-team/build-team-topology.md, common/advisors/lenses.md, common/gauntlet/angulos.md, common/glossario.md and CLAUDE.local.md, each committed alone, print `full`."
+    - "CS-1/uncommitted-code-is-invisible: docs/x.md committed plus untracked common/x.py prints `full`."
+routing_reason: "PROVEN: both open points of round 4 are closed at the CLI, and all 11 perturbations of the lines changed by 70ff3092 turn a test red. The sample of 16 earlier breaks has 13 red, 1 equivalent and 2 on dirty_paths lines that this card does not change."
