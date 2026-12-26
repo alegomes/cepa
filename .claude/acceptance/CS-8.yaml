@@ -1,0 +1,76 @@
+key: CS-8
+# This key refers to CS-8 of queue full-build-per-batch.
+queue: full-build-per-batch
+spec: docs/spec/full-build-per-batch.md
+audited_head: 7720aec0
+audited_diff: "891705d3..7720aec0"
+status: complete
+build: delegated-to-supervisor
+criteria:
+  - id: AC1
+    text: "Depois de tirar o culpado, o que sobrou do lote passa por um build completo antes de contar como entregue. Red test: no cenário do CS-7, depois de a branch do run voltar ao commit do segundo item o build completo roda mais uma vez nesse commit; verde, o primeiro e o segundo terminam como entregues; vermelho, a busca do culpado repete sobre os dois. O contador do build marca um build a mais que o do lote."
+    altitude: cli
+    surface: "cepa-run <queue> (common/bin/cepa-run) with --verify tests/run-all.sh: calls of the suite, events in the run record, head of the run branch, status of each item, run_end.entregues and the delivered count of `cepa run times`"
+    test: >
+      tests/test_cepa_run_batch_verify.py::test_cs8_what_is_left_green_gets_one_full_build_and_is_delivered,
+      ::test_cs8_what_is_left_red_takes_off_the_first_item_left,
+      ::test_cs8_what_is_left_red_takes_off_the_last_item_left,
+      ::test_cs8_what_is_left_without_a_worktree_is_not_delivered,
+      ::test_cs8_what_is_left_cut_by_the_window_is_not_delivered,
+      ::test_all_queues_never_built_event_names_each_items_queue;
+      tests/test_cepa_run_times_compare.py::test_delivered_uses_the_queue_of_the_never_built_event
+    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude and a fake suite; the `cepa run times` count is read through _run_times.delivered_items over the run record"
+    evidence: verified
+    run: >
+      At 7720aec0, run by the auditor, foreground, at most 3 python3 processes, one per function,
+      stdin from /dev/null, all waited for: the 5 test_cs8_* = 7 + 6 + 6 + 6 + 6 = 31 checks,
+      test_all_queues_never_built_event_names_each_items_queue = 2 checks, all FAILURES [] and
+      exit 0; `python3 tests/test_cepa_run_times_compare.py` = 70 ok lines,
+      0 FAIL, exit 0 (includes the 4 checks of
+      test_delivered_uses_the_queue_of_the_never_built_event).
+    verdict: complete
+    checks:
+      - >
+        Criterion scenario: FIVE items, a1 builds alone, a2..a5 form the batch, a4 (third) breaks.
+        Green: 3 full builds (a1, batch, leftover), the last one on a3's commit (second of the
+        batch) in a throwaway tree, after the 3 search builds and before run_end; a2 and a3 done,
+        a4 and a5 not.
+      - >
+        Red: the search repeats over what is left, with only the newly failed test, both when the
+        first item left is the culprit and when the last one is (then the earlier one gets yet
+        another full build on its own commit).
+      - >
+        Leftover build that judges nothing (no worktree, cut by the window): nothing is delivered.
+      - >
+        Carried over from earlier passes, not re-read: the loop behavior came with a31fa6ed (CS-1);
+        54e9f6e2..83bb1208 moved the removal from `delivered` into leave_unchecked, covering also
+        the end of a run that stops with a batch still open.
+      - >
+        83bb1208..7720aec0: the only emitter of verify_adiado_sem_conferir (leave_unchecked) adds
+        `fila` = p["cur"] under a.all_queues, the same condition as item_start; _delivered_keys
+        (also used by history_durations) is the only reader found in common/bin that interprets
+        the event. The CS-8 loop and its single-queue records are unchanged.
+      - >
+        The delta is demonstrated: end to end with the same id `CS-1` in queues a and b, both
+        events name their own queue and `cepa run times` counts only a1. The new unit test, run
+        in memory against _run_times.py of 83bb1208, fails 2 of its 4 checks (the two that use
+        `fila`); the 2 fallback checks (old record, single-queue run) pass on both versions.
+    notes:
+      - >
+        "O contador do build" was read as the number of full-build calls of the suite (3, one more
+        than a1's plus the batch's).
+      - >
+        When the culprit search already ran the whole build green on the leftover commit (Gradle,
+        Maven: stops_early), check_batch reuses it (`covered`) instead of running it again. Read
+        in the code, not exercised by the CS-8 tests.
+      - >
+        Records without `fila` (single-queue runs, and --all records written before 7720aec0)
+        still attribute the event to the latest item_start of that id.
+      - >
+        In the two-queue scenario run_end.entregues and the summary counts are not asserted;
+        only the events and the `cepa run times` count are.
+      - >
+        `tests/run-all.sh --quick` of the three batch and times test files (32 of 32 green) was
+        reported by the orchestrator, not run by the auditor.
+      - "Full suite not run, by instruction. CS-9 to CS-11 not judged."
+gap: null
