@@ -1049,8 +1049,9 @@ SUITE_Y = (
 
 
 def run_y(tmp, ids, extra="", args=("--for", "2h"), body=None, hook=None,
-          **env):
-    """`hook`: the body of a `post-checkout` hook. It runs on `git worktree
+          prepare=None, **env):
+    """`prepare(root)` sets the repo up right before the run.
+    `hook`: the body of a `post-checkout` hook. It runs on `git worktree
     add`, so exiting non-zero there means the throwaway tree does not open."""
     root = build_repo(tmp, [item(i) for i in ids])
     calls = Path(tmp) / "suite-calls"
@@ -1064,6 +1065,8 @@ def run_y(tmp, ids, extra="", args=("--for", "2h"), body=None, hook=None,
         h.parent.mkdir(exist_ok=True)
         h.write_text("#!/bin/sh\n" + hook)
         h.chmod(0o755)
+    if prepare:
+        prepare(root)
     p, _ = run_until(root, fake_claude(tmp, body or WORKS_ODD), plan_of(root),
                      [*args, "--verify", SUITE], extra_env=env)
     seen = ([json.loads(l) for l in calls.read_text().splitlines()]
@@ -1187,6 +1190,13 @@ def test_cs7_a_test_that_does_not_exist_yet_blames_nobody_for_it():
         check("a tela diz qual teste ainda não existe em a2",
               f"not there yet on {final_commit(led, 'a2')[:10]}, the commit a2 "
               f"ended on: {NEW}" in p.stdout, p.stdout[-2500:])
+        missing = ev(led, "testes_ausentes")
+        check("o registro aponta o item que fecha o lote e o commit de a2",
+              [(e.get("par"), e.get("commit")) for e in missing]
+              == [("a5", final_commit(led, "a2"))], str(missing))
+        check("a tela diz que em a3 rodam só os testes que falharam",
+              f"running only the failed tests on {final_commit(led, 'a3')[:10]}"
+              in p.stdout, p.stdout[-2500:])
         voltas = ev(led, "volta_vermelha")
         check("só a4 tem volta vermelha", [e["id"] for e in voltas] == ["a4"],
               str(voltas))
@@ -1288,6 +1298,9 @@ def test_cs7_absent_gradle_class_leaves_only_the_full_build_on_the_commit():
         check("em a2 a tela não diz que os testes que falharam passaram",
               f"running the full build on {a2}" in p.stdout
               and f"the rest on {a2}" not in p.stdout, p.stdout[-2500:])
+        a3 = final_commit(led, "a3")[:10]
+        check("em a3, depois dos testes que falharam, a tela diz que roda o resto",
+              f"the rest on {a3}" in p.stdout, p.stdout[-2500:])
         check("só a4 tem volta vermelha",
               [e["id"] for e in ev(led, "volta_vermelha")] == ["a4"],
               str(ev(led, "volta_vermelha")))
@@ -1309,13 +1322,17 @@ def test_cs7_which_failed_tests_exist_on_a_commit():
                     "app/src/test/java/com/a/MovedTest.java",
                     "app/src/test/kotlin/flat/FlatTest.kt",
                     "app/src/test/java/com/a/ModTest.java",
-                    "app/src/test/resources/ResTest.txt")
+                    "app/src/test/resources/ResTest.txt",
+                    "app/src/test/java/com/a/XBarTest.java")
         (root / "app/src/test/java/com/a/MovedTest.java").unlink()
         tip = write("tests/test_ção.py", "app/src/test/java/com/b/FooTest.java",
                     "app/src/test/java/com/b/MovedTest.java",
                     "lib/src/test/java/com/a/ModTest.java",
                     "app/src/test/scala/com/a/ResTest.scala",
-                    "app/src/test/kotlin/flat/NewFlatTest.kt")
+                    "app/src/test/kotlin/flat/NewFlatTest.kt",
+                    "app/src/test/java/com/a/BarTest.java",
+                    "app/src/test/groovy/com/a/SpecTest.groovy",
+                    "modules/core/src/test/java/com/a/CoreTest.java")
 
         def split(kind, *entries):
             return mod.tests_on_commit(root, kind, list(entries), old, tip)
@@ -1339,6 +1356,15 @@ def test_cs7_which_failed_tests_exist_on_a_commit():
                       [":app:test com.b.FooTest$Inner", ":lib:test ModTest",
                        ":app:test other.pkg.NewFlatTest"]),
               str(got))
+        got = split("maven", "BarTest")
+        check("maven: XBarTest não vale como BarTest",
+              got == ([], ["BarTest"]), str(got))
+        got = split("gradle", ":app:test com.a.SpecTest")
+        check("gradle: classe nova em .groovy falta no commit anterior",
+              got == ([], [":app:test com.a.SpecTest"]), str(got))
+        got = split("gradle", ":core:test com.a.CoreTest")
+        check("gradle: módulo que não é pasta não esconde a classe nova",
+              got == ([], [":core:test com.a.CoreTest"]), str(got))
         got = mod.tests_on_commit(root, "suite", ["tests/test_ção.py"],
                                   "0" * 40, tip)
         check("commit que o git não lê: tudo fica no comando",

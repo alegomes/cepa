@@ -112,6 +112,54 @@ def test_undo_failure_of_an_unjudged_batch_stops_the_run():
               unchecked(led) == ["a2", "a3", "a4", "a5"], str(led))
 
 
+def a3_left_half_done(root):
+    """What an earlier run left: its branch with half of a3, and the record
+    that says so."""
+    old = "until/2026-01-01-0000"
+    base = git(root, "rev-parse", "HEAD").strip()
+    git(root, "checkout", "-q", "-b", old)
+    (root / "parcial.txt").write_text("metade de a3\n")
+    _commits(root, "a3 pela metade")
+    git(root, "checkout", "-q", "-")
+    d = root / ".claude" / "programs" / "fila" / "until"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "2026-01-01-0000.jsonl").write_text("".join(
+        json.dumps(e) + "\n" for e in [
+            {"evento": "run_start", "branch": old, "base": base},
+            {"evento": "item_end", "id": "a3", "status": "pending",
+             "commits": 1},
+            {"evento": "run_end", "motivo": "prazo"}]))
+
+
+def test_unjudged_inherited_item_is_not_undone_over_finished_work():
+    """a3 came from an earlier run, so undoing it resets to the clone before
+    that run's branch came in: a1 and a2, already finished, would go too."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_y(tmp, FIVE, hook=NO_TREE_A3,
+                                   prepare=a3_left_half_done, FAKE_QUEBRA="a4")
+        run = next((e for e in ev(led, "run_start") if e.get("herdou")), {})
+        check("o run herdou o a3 pela metade",
+              [h["itens"] for h in run.get("herdou") or []] == [["a3"]],
+              f"{run} {p.stdout[-1200:]}")
+        log = git(root, "log", "--format=%s", run.get("branch", "HEAD")).split(
+            "\n")
+        check("o trabalho pronto de a1 e a2 fica na branch do run",
+              {"a1", "a2", "a3", "a4", "a5"} <= set(log), str(log))
+        off = ev(led, "lote_sem_culpado")
+        check("o registro diz que o undo foi recusado para não apagar a1 e a2",
+              [(e["itens"], e["lateral"]) for e in off]
+              == [(["a3", "a4", "a5"], None)]
+              and "would erase the work of a1, a2" in str(off[0]["erro"]),
+              str(off))
+        ends = [e for e in ev(led, "run_end") if e.get("detalhe")]
+        check("o run para porque não deu para desfazer",
+              ends and ends[-1]["motivo"] == "verify-vermelho"
+              and "judged nothing from a3 on" in ends[-1]["detalhe"],
+              str(ev(led, "run_end")))
+        check("todos os que esperavam build ficam como sem conferir",
+              unchecked(led) == ["a2", "a3", "a4", "a5"], str(led))
+
+
 # The throwaway tree of a2's commit does not open.
 NO_TREE_A2 = '[ "$(git log -1 --format=%s)" != a2 ]\n'
 
