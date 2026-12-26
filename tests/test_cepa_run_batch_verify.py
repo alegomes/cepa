@@ -435,6 +435,9 @@ def test_undo_failure_records_the_items_before_the_culprit_as_unchecked():
         ends = ev(led, "run_end")
         check("só a1 conta como entregue",
               ends and ends[0]["entregues"] == 1, str(ends))
+        check("`cepa run times` conta o mesmo que o run_end",
+              ends and delivered_items(led) == ends[0]["entregues"],
+              f"{delivered_items(led)} {ends}")
 
 
 def test_no_undo_after_a_failed_undo_of_an_item_inside_the_batch():

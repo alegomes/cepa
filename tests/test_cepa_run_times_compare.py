@@ -420,6 +420,20 @@ def test_delivered_par_only_and_same_id_in_two_queues():
                               {"evento": "verify", "id": "x", "verde": False}]) == 1)
 
 
+def test_delivered_drops_the_item_recorded_as_never_built():
+    rt = _rt()
+    st = lambda i: {"evento": "item_start", "id": i, "fila": "q"}  # noqa: E731
+    end = lambda i: {"evento": "item_end", "id": i, "status": "done"}  # noqa: E731
+    unchecked = {"evento": "verify_adiado_sem_conferir", "id": "A",
+                 "motivo": "verify-vermelho"}
+    events = [st("A"), end("A"), st("B"), end("B"), unchecked]
+    check("item sem o build adiado não conta como entregue",
+          rt.delivered_items(events) == 1, str(rt.delivered_items(events)))
+    later = events + [{"evento": "verify", "id": "A", "verde": True}]
+    check("um verify verde depois o entrega de novo",
+          rt.delivered_items(later) == 2, str(rt.delivered_items(later)))
+
+
 def test_clean_mean_and_pooled_edge_cases():
     rt = _rt()
     check("_clean(5.0) é o inteiro 5", type(rt._clean(5.0)) is int and rt._clean(5.0) == 5)

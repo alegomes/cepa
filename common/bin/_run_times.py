@@ -454,7 +454,9 @@ def _delivered_keys(events):
     `item_end` says `done` and whose last `verify` naming it (`id` or `par`), if
     there is one, is green. On a `no_meio` event (the culprit search, on the
     commit of `id`) `par` only says which red build is being searched: a green
-    there says nothing about it."""
+    there says nothing about it. `verify_adiado_sem_conferir` (the item's
+    deferred full build never ran) counts as not green: a later green `verify`
+    of the item delivers it again."""
     current, status, green = {}, {}, {}
     for ev in events:
         kind = ev.get("evento")
@@ -467,6 +469,8 @@ def _delivered_keys(events):
             for ident in (ev.get("id"), par):
                 if ident is not None:
                     green[current.get(ident, (None, ident))] = bool(ev.get("verde"))
+        elif kind == "verify_adiado_sem_conferir":
+            green[current.get(ev.get("id"), (None, ev.get("id")))] = False
     return {key for key, st in status.items()
             if st == "done" and green.get(key, True)}
 
