@@ -1,29 +1,44 @@
 id: CS-11
+queue: full-build-per-batch
 verdict: OK-WITH-NOTES
-reviewed_commit: "2df90bfa + mudança não commitada (common/bin/cepa-metrics, tests/test_cepa_metrics_proof_bounces.py)"
-notes:
-  - tipo: observação
-    onde: common/bin/cepa-metrics:222
-    texto: >-
-      O item é identificado por (repo, card), e card é o nome do arquivo de
-      prova (proof-verdict-guard.py:539). Nomes curtos como CS-5 se repetem
-      entre especificações do mesmo repo; dois itens diferentes contam como um.
-      O ledger real do repo cepa já tem CS-1 a CS-6 e CS-8 sem prefixo. Segue a
-      especificação ("por item (card)"); não pede correção neste item.
-  - tipo: observação
-    onde: common/bin/cepa-metrics:215
-    texto: >-
-      O ledger real tem 2604 eventos proof_verdict sem repo (2538 de 2026-08,
-      cards como WEGO-1779 e X). Sem --repo eles aparecem numa linha "?". Com
-      --repo ficam de fora. Comportamento anterior ao diff na seção de vereditos.
-  - tipo: conferido
-    texto: >-
-      O hook grava verdict em minúsculas e sem espaços (proof-verdict-guard.py:541),
-      então "unproven" casa; grava blocked como texto não vazio em toda escrita
-      recusada; _ts existe em todo evento de load_events (cepa-metrics:62).
-      Nada de CS-12 ou CS-13 entrou; o hook não mudou.
-  - tipo: testes
-    texto: >-
-      tests/run-all.sh --quick com os três arquivos pedidos: 29 de 29 arquivos,
-      tudo verde. A lista "Breaks" do construtor não foi reexecutada (revisor não
-      edita fonte).
+reviewed_commit: "9f2a2de4..8fbd5aea"
+notes: |
+  Fila full-build-per-batch, item CS-11 (docs/spec/full-build-per-batch.md).
+  O arquivo anterior com o mesmo id (outra fila) segue no histórico do git.
+
+  FAZ O PEDIDO
+  `cepa run times <fila>/<run>` imprime `2 ÷ 5 = 0,4`, `--json` traz
+  full_builds, delivered e builds_per_item, e sem entregue a linha diz que não
+  há o que dividir. A regra de contagem confere com os escritores de `verify`
+  em common/bin/cepa-run: os que só repassam veredito (fora_com, lote não
+  julgado, verdes dos demais do lote) não têm `segundos`; as repetições só dos
+  testes que falharam têm `arquivos`; a suíte inteira (normal, adiada,
+  repetição sem arquivos, cobre_o_resto, fechamento, busca sem teste nomeado)
+  conta. `partida_conferida` fora segue a spec ("conta os eventos `verify`").
+  `fechamento` em run sem run_end conta, e o build rodou. Entregues usa a mesma
+  função da comparação. Sem fuga de escopo. A seção `Breaks` veio no relatório.
+
+  NOTAS (nenhuma precisa ser corrigida neste item)
+  1. common/bin/_run_times.py, full_builds(): um build que nem foi lançado
+     (run_verify, motivo "did not launch: ...") tem `segundos` e é contado.
+     Só acontece com OSError no Popen (árvore do run sumida, por exemplo).
+  2. common/bin/cepa-run, times_parser(): a ajuda não diz que o build do ponto
+     de partida fica fora da contagem, embora a etapa `starting-point build`
+     apareça na mesma saída. docs/cepa-until.md diz.
+  3. common/bin/_run_times.py, _delivered_keys (anterior ao diff): em run sem
+     run_end que morreu com lote aberto, os itens adiados contam como
+     entregues, e a razão sai menor que a real. FORA do item. Só lido.
+
+  RODADO
+  tests/run-all.sh --quick time_panel run_times, sem CEPA_RUN/CLAUDECODE/
+  CLAUDE_SESSION_ID: 30 de 30 arquivos verdes. Quebras do relatório não
+  refeitas. Suíte inteira não rodada pelo revisor.
+
+  SEGUNDA PASSADA (89409fdb..8fbd5aea)
+  Só 2 linhas em tests/test_cepa_run_time_panel.py: um `partida_conferida` no
+  grupo que não conta. Os campos (commit, verde, segundos, motivo, comando,
+  rodada) são os mesmos que o escritor em common/bin/cepa-run grava (linha
+  11692), com tipos compatíveis. Sem mudança de comportamento e sem fuga de
+  escopo. O orquestrador relata que, contando `partida_conferida`, o teste
+  falha com `5 ÷ 3 = 1,67`, e que restaurado os 30 arquivos ficam verdes; o
+  revisor não rodou de novo. As três notas acima continuam valendo.

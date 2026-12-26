@@ -1,18 +1,50 @@
 key: CS-11
+# This key refers to CS-11 of queue full-build-per-batch.
+queue: full-build-per-batch
+spec: docs/spec/full-build-per-batch.md
+audited_head: 8fbd5aea
+audited_diff: "9f2a2de4..8fbd5aea"
+second_pass: >
+  Delta 89409fdb..8fbd5aea is 2 lines in tests/test_cepa_run_time_panel.py (no production code,
+  no docs): test_only_builds_that_ran_the_whole_suite_inside_the_run_are_counted gets one
+  `partida_conferida` (starting-point build) event among those that do not count; the expected
+  4 and 4 ÷ 3 = 1,33 are unchanged and green. The test file was run again at 8fbd5aea. The check
+  on the real record and the notes are carried over from the audit at 89409fdb and were not
+  re-run.
 status: complete
+build: delegated-to-supervisor
 criteria:
-  - id: CS-11
-    text: "`cepa metrics` mostra itens devolvidos ÷ itens provados, por item e com a conta. Red test: em `tests/test_cepa_metrics_proof_bounces.py`, com um ledger de fixture em que o repo `r` tem o item A (`unproven`, `unproven`, `proven`), o item B (`proven`) e o item C (`unproven`, `needs-human`, `unproven`, `proven`), `cepa metrics --repo r` imprime 2 ÷ 3 = 67% de itens devolvidos e 3 rodadas de devolução. Hoje a seção não existe."
+  - id: AC1
+    text: "`cepa run times` mostra quantos builds completos o run rodou por item entregue. Red test: sobre registro de mentira com 2 eventos `verify` e 5 itens entregues, a saída traz a linha com `2 ÷ 5 = 0,4`, e `--json` traz o campo com 0.4; com 0 itens entregues a linha diz que não há o que dividir. Hoje a linha e o campo não existem."
     altitude: cli
-    surface: "cepa metrics --repo r (common/bin/cepa -> common/bin/cepa-metrics): exit code e stdout"
-    head: bb897edf
-    test: "tests/test_cepa_metrics_proof_bounces.py::test_bounced_items_and_rounds"
-    layer: "subprocess real de common/bin/cepa-metrics com ledger de fixture em CEPA_TELEMETRY_DIR; asserts sobre rc 0, '2 ÷ 3 = 67%', '3 rodada(s) de devolução' e 'memória de cálculo'"
+    surface: "cepa run times <queue>/<run> [--json] (common/bin/cepa-run `times`, arithmetic in common/bin/_run_times.py): exit code, stdout line `full builds per delivered item`, JSON field `builds_per_item`"
+    test: >
+      tests/test_cepa_run_time_panel.py::test_times_shows_full_builds_per_delivered_item,
+      ::test_times_with_nothing_delivered_says_there_is_nothing_to_divide,
+      ::test_only_builds_that_ran_the_whole_suite_inside_the_run_are_counted,
+      ::test_the_ratio_is_rounded_to_two_decimals
+    layer: "real subprocess of common/bin/cepa-run `times` over a fabricated run record in a throwaway git repo"
     evidence: verified
-    run: "PYTHON=<wrapper que copia a saida do arquivo alvo> tests/run-all.sh --quick test_cepa_metrics_proof_bounces -> 'arquivos rodados: 27 de 27 / tudo verde'; arquivo alvo: 23 checks ok, 0 FAIL (N > 0)"
-    status: complete
+    run: >
+      At 8fbd5aea, run by the auditor, foreground, stdin from /dev/null, CEPA_RUN, CLAUDECODE and
+      CLAUDE_SESSION_ID unset: `tests/run-all.sh --quick time_panel` = "ok
+      tests/test_cepa_run_time_panel.py / arquivos rodados: 27 de 27 / tudo verde", exit=0;
+      `python3 tests/test_cepa_run_time_panel.py` = 72 ok, 0 FAIL, exit=0, including the checks
+      of the four tests above.
+    verdict: complete
+    checks:
+      - "2 `verify` events and 5 delivered: line `2 ÷ 5 = 0,4`; --json full_builds 2, delivered 5, builds_per_item 0.4."
+      - "0 delivered: `nothing to divide (2 full build(s), 0 delivered)`; --json builds_per_item null."
+      - >
+        Not counted: passed-on verdicts, reruns of only the failed tests, worktree that did not
+        open, landing build stamped after run_end, starting-point build (added at 8fbd5aea).
+        4 ÷ 3 = 1,33.
+      - >
+        Carried over from 89409fdb: through the launcher, read only, on the real record
+        unproven-reasons-reach-the-builder/2026-12-24-0847: `7 ÷ 8 = 0,88`, matching the 7
+        `verify` events with `segundos` and no `arquivos` listed from the .jsonl.
     notes:
-      - "O teste chama common/bin/cepa-metrics direto, nao o launcher `cepa`. O launcher faz exec generico de cepa-<sub> e nao mudou no diff. Conferido a parte: `common/bin/cepa metrics --repo r` com a mesma fixture, rc 0, imprime 'r: 2 ÷ 3 = 67% de itens devolvidos (2 devolvido(s) de 3 provado(s)); 3 rodada(s) de devolução' e a memoria de calculo."
-      - "Contagem por motivo (CS-12) e chaves --json (CS-13) sao itens posteriores, fora deste veredito."
-      - "Suite completa nao rodada por instrucao; fica com o supervisor."
-gap: []
+      - "The tests call common/bin/cepa-run directly, not the `cepa` launcher, which is unchanged in the diff."
+      - "The tests were not run against 9f2a2de4; that they fail without the change was not observed."
+      - "Full suite not run, by instruction."
+gap: null
