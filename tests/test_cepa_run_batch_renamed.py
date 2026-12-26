@@ -14,17 +14,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import (  # noqa: E402
-    FAILURES, check, item, build_repo)
-from test_cepa_until_run_branch import _commits, git, status  # noqa: E402
-from test_cepa_run_pair_verify import WORKS_ODD, ev  # noqa: E402
+    FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until)
+from test_cepa_until_run_branch import (  # noqa: E402
+    _commits, git, plan_of, status)
+from test_cepa_run_pair_verify import SUITE, WORKS_ODD, ev  # noqa: E402
 from test_cepa_run_batch_verify import (  # noqa: E402
     FIVE, final_commit, run_new, searched, tip_of)
 import test_cepa_run_java_builds as java  # noqa: E402
 
 OLD, NEW = "tests/test_old.py", "tests/test_new.py"
-# Marked so that the item check leaves it out: only the batch build and the
-# search run it.
-BODY = "# real-claude check\n" + "".join(f"step_{n}()\n" for n in range(20))
+MARK = "# real-claude check\n"
+BODY = "".join(f"step_{n}()\n" for n in range(20))
+# A quick check that outlasts the item check's ceiling: the check is cut before
+# the matched tests run, so a3 is not returned for the test it renames and only
+# the batch build and the search decide.
+SLOW_QUICK = "sleep 5\n"
 
 
 def renames_test(body, ident):
@@ -36,12 +40,12 @@ def renames_test(body, ident):
         "subprocess.run(['git', 'add', '-A'], check=True)\n", 1)
 
 
-def with_old_test(body):
-    """The first item creates OLD, before anything breaks."""
+def with_old_test(body, path=OLD):
+    """The first item creates `path`, before anything breaks."""
     return body.replace(
         "subprocess.run(['git', 'add', '-A'], check=True)\n",
         "if ident == 'a1':\n"
-        f"    open({OLD!r}, 'w').write({BODY!r})\n"
+        f"    open({path!r}, 'w').write({BODY!r})\n"
         "subprocess.run(['git', 'add', '-A'], check=True)\n", 1)
 
 
@@ -51,7 +55,8 @@ def test_search_runs_the_old_name_and_blames_the_item_that_broke_it():
         root, p, led = run_new(
             tmp, FIVE, renames_test(with_old_test(WORKS_ODD), "a3"),
             {OLD: "quebra.txt", NEW: "quebra.txt"},
-            args=("--max-failures", "1"), FAKE_QUEBRA="a2")
+            args=("--max-failures", "1"), FAKE_QUEBRA="a2",
+            quick=SLOW_QUICK, CEPA_ITEM_CHECK_CEILING="1")
         check("em a2 roda o nome antigo, que vem no registro",
               searched(led) == [("a2", False, [OLD])]
               and not ev(led, "testes_ausentes"),
@@ -67,6 +72,110 @@ def test_search_runs_the_old_name_and_blames_the_item_that_broke_it():
         check("a branch do run termina no commit de a1",
               tip_of(root, led) == ev(led, "item_start", id="a2")[0]["head"],
               f"{tip_of(root, led)} {p.stdout[-1500:]}")
+
+
+HELPER = "tests/check_x.py"
+# As the real runner: a path it would not pick is "nenhum teste casa", exit 2.
+PICKY_SUITE = (
+    "#!/usr/bin/env python3\n"
+    "import re, sys\n"
+    "from pathlib import Path\n"
+    "def picks(t):\n"
+    "    return (re.fullmatch(r'tests/test_[^/]*\\.py', t) and Path(t).exists()\n"
+    "            and not re.search(r'(?m)^# real-claude check',\n"
+    "                              Path(t).read_text()))\n"
+    "if not all(map(picks, sys.argv[1:])):\n"
+    "    print('nenhum teste casa: ' + ' '.join(sys.argv[1:]))\n"
+    "    sys.exit(2)\n"
+    f"if picks({NEW!r}) and Path('quebra.txt').exists():\n"
+    f"    print('com falha: 1\\n  - ' + {NEW!r})\n"
+    "    sys.exit(1)\n")
+
+
+def test_helper_turned_into_a_failing_test_blames_no_earlier_item():
+    """a3 turns a1's helper into a test, which a4 breaks."""
+    with tempfile.TemporaryDirectory() as tmp:
+        body = with_old_test(WORKS_ODD, HELPER).replace(
+            "subprocess.run(['git', 'add', '-A'], check=True)\n",
+            "if ident == 'a3':\n"
+            f"    os.rename({HELPER!r}, {NEW!r})\n"
+            "subprocess.run(['git', 'add', '-A'], check=True)\n", 1)
+        root = build_repo(tmp, [item(i) for i in FIVE])
+        (root / "tests").mkdir(exist_ok=True)
+        suite = root / "tests" / "run-all.sh"
+        suite.write_text(PICKY_SUITE)
+        suite.chmod(0o755)
+        _commits(root, "suite")
+        p, _ = run_until(root, fake_claude(tmp, body), plan_of(root),
+                         ["--for", "2h", "--max-failures", "1", "--verify",
+                          SUITE], extra_env={"FAKE_QUEBRA": "a4"})
+        led = ledger_of(root)
+        check("em a2, onde só há o helper, nada roda",
+              searched(led) == [("a3", True, [NEW]), ("a4", False, [NEW])]
+              and [(e["id"], e["ausentes"])
+                   for e in ev(led, "testes_ausentes")] == [("a2", [NEW])],
+              f"{searched(led)} {ev(led, 'testes_ausentes')} "
+              f"{p.stdout[-1500:]}")
+        check("a2 não leva volta vermelha; a4 leva",
+              [e["id"] for e in ev(led, "volta_vermelha")] == ["a4"],
+              str(ev(led, "volta_vermelha")))
+
+
+def test_only_what_the_runner_picks_on_that_commit_is_present():
+    mod = java.module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root, write = repo_with(tmp)
+        old = write({HELPER: text_of("helper"),
+                     "tests/sub/test_deep.py": text_of("deep"),
+                     "tests/test_marked.py": MARK + text_of("marked"),
+                     "tests/test_unmarked.py": MARK + text_of("unmarked"),
+                     "tests/test_plain.py": text_of("plain")})
+        tip = write({HELPER: None,
+                     "tests/test_x.py": text_of("helper"),
+                     "tests/sub/test_deep.py": None,
+                     "tests/test_deep.py": text_of("deep"),
+                     "tests/test_marked.py": None,
+                     "tests/test_marked2.py": text_of("marked"),
+                     "tests/test_unmarked.py": text_of("unmarked"),
+                     "tests/test_plain.py": None,
+                     "tests/test_plain2.py": text_of("plain")})
+
+        def split(*entries):
+            return mod.tests_on_commit(root, "suite", list(entries), old, tip)
+
+        got = split("tests/test_x.py")
+        check("helper que virou teste: ausente",
+              got == ([], ["tests/test_x.py"]), str(got))
+        got = split("tests/test_deep.py")
+        check("vindo de uma subpasta de tests/: ausente",
+              got == ([], ["tests/test_deep.py"]), str(got))
+        got = split("tests/test_marked2.py")
+        check("nome antigo marcado no commit anterior: ausente",
+              got == ([], ["tests/test_marked2.py"]), str(got))
+        got = split("tests/test_unmarked.py")
+        check("sem renomear, marcado no commit anterior: ausente",
+              got == ([], ["tests/test_unmarked.py"]), str(got))
+        got = split("tests/test_plain2.py")
+        check("teste renomeado de verdade: nome antigo",
+              got == (["tests/test_plain.py"], []), str(got))
+        got = split("tests/q_check.py")
+        check("o que não está no commit vermelho continua presente",
+              got == (["tests/q_check.py"], []), str(got))
+
+        real = mod.git
+
+        def no_show(args, cwd, *rest):
+            if args[0] == "show":
+                return 1, MARK
+            return real(args, cwd, *rest)
+
+        mod.git = no_show
+        try:
+            got = split("tests/test_unmarked.py")
+            check("o git não lê o arquivo: o teste continua no comando",
+                  got == (["tests/test_unmarked.py"], []), str(got))
+        finally:
+            mod.git = real
 
 
 def repo_with(tmp):
@@ -153,7 +262,11 @@ def test_gradle_and_maven_do_not_look_for_renames():
     with tempfile.TemporaryDirectory() as tmp:
         root, write = repo_with(tmp)
         here = "app/src/test/java/com/a/"
-        old = write({here + "OldTest.java": text_of("x")})
+        old = write({here + "OldTest.java": text_of("x"),
+                     here + "KeptTest.java": text_of("kept")})
+        got = mod.tests_on_commit(root, "maven", ["KeptTest"], old, old)
+        check("maven: classe que já existia continua presente",
+              got == (["KeptTest"], []), str(got))
         tip = write({here + "OldTest.java": None,
                      here + "NewTest.java": text_of("x")})
         real, asked = mod.git, []

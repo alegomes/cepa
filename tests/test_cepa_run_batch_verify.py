@@ -1148,8 +1148,11 @@ def adds_test(body, ident, path, text=""):
         "subprocess.run(['git', 'add', '-A'], check=True)\n", 1)
 
 
-def run_new(tmp, ids, body, red, args=(), **env):
+def run_new(tmp, ids, body, red, args=(), quick=None, **env):
     root = build_repo(tmp, [item(i) for i in ids])
+    if quick:
+        (root / ".claude").mkdir(exist_ok=True)
+        (root / ".claude" / "quick-check").write_text(quick)
     (root / "tests").mkdir(exist_ok=True)
     (root / "tests" / "test_y.py").write_text("")
     f = root / "tests" / "run-all.sh"

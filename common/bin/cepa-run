@@ -3031,11 +3031,22 @@ def renamed_between(repo, commit, red_commit):
     return {new: old for _score, old, new in zip(fields, fields, fields)}
 
 
+def suite_picks(repo, path, commit):
+    """Whether `tests/run-all.sh` would run `path` on `commit`: a `test_*.py`
+    directly under `tests/`, without the real-claude mark there. A file git
+    cannot read counts as picked."""
+    if not re.fullmatch(r"tests/test_[^/]*\.py", path):
+        return False
+    code, text = git(["show", f"{commit}:{path}"], repo)
+    return code != 0 or not _REAL_CLAUDE_MARK.search(text)
+
+
 def tests_on_commit(repo, kind, failed, commit, red_commit):
     """(present, absent): `failed` split by whether each test exists on
-    `commit`. Absent only when its file is in `red_commit`'s tree and not in
-    `commit`'s; a test whose file is not found on `red_commit`, or a tree git
-    cannot list, keeps it present. A suite test file renamed in between is
+    `commit`. Absent only when its file is in `red_commit`'s tree and either
+    not in `commit`'s or, in the suite, not one the runner picks there
+    (`suite_picks`); a test whose file is not found on `red_commit`, or a tree
+    git cannot list, keeps it present. A suite test file renamed in between is
     present under its old name, the one `present` then carries."""
     trees = []
     for ref in (red_commit, commit):
@@ -3048,10 +3059,12 @@ def tests_on_commit(repo, kind, failed, commit, red_commit):
     for entry in failed:
         match = test_file_matcher(kind, entry, red_files)
         gone = match is not None and not any(map(match, files))
-        if gone and kind == "suite":
-            old = renamed_between(repo, commit, red_commit).get(entry)
-            if old:
-                entry, gone = old, False
+        if match is not None and kind == "suite":
+            old = (renamed_between(repo, commit, red_commit).get(entry)
+                   if gone else entry)
+            gone = old is None or not suite_picks(repo, old, commit)
+            if not gone:
+                entry = old
         (absent if gone else present).append(entry)
     return present, absent
 
@@ -11343,10 +11356,10 @@ def _main(argv=None):
         """Runs the `failed` tests (the whole build when none is named) on the
         commit each item of `items_` ended on, in order. A test that does not
         exist yet on that commit (`tests_on_commit`, against `tip_commit`, the
-        red one) is left out; a renamed suite file runs under its old name. Returns (index, why): the first item not green,
-        and `why` None when its tests ran and went red, or what kept the build
-        from judging it, where the search stops. (None, None) when no item is
-        red."""
+        red one) is left out; a renamed suite file runs under its old name.
+        Returns (index, why): the first item not green, and `why` None when its
+        tests ran and went red, or what kept the build from judging it, where
+        the search stops. (None, None) when no item is red."""
         for at, p in enumerate(items_):
             present, absent = tests_on_commit(
                 repo, known_build, failed, p["mid"], tip_commit)
