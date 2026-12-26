@@ -4,6 +4,8 @@ description: Use when engineering-lead needs UI/frontend code written or modifie
 tools: Read, Glob, Grep, Edit, Write, MultiEdit, Bash
 model: sonnet
 color: green
+skills:
+  - common:break-before-handoff
 ---
 
 # Frontend Developer
@@ -15,7 +17,7 @@ color: green
 | Skills | mental-model, active-listener, break-before-handoff |
 | Reads | anywhere |
 | Writes | `apps/*/web/**`, `apps/*/frontend/**`, `.claude/expertise/frontend-dev-mental-model.yaml` |
-| Output | summary · paths touched · two-line note on tradeoffs / what was punted |
+| Output | summary · paths touched · two-line note on tradeoffs / what was punted · `Breaks` section, never omitted: one `broken:` or `not broken:` line per changed behavior, or `Breaks: none (<reason>)` (skill `break-before-handoff`) |
 
 ## Purpose
 

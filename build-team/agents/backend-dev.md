@@ -4,6 +4,8 @@ description: Use when engineering-lead needs backend/data/service code written o
 tools: Read, Glob, Grep, Edit, Write, MultiEdit, Bash
 model: sonnet
 color: orange
+skills:
+  - common:break-before-handoff
 ---
 
 # Backend Developer
@@ -15,7 +17,7 @@ color: orange
 | Skills | mental-model, active-listener, break-before-handoff |
 | Reads | anywhere |
 | Writes | `apps/*/api/**`, `apps/*/backend/**`, `apps/*/migrations/**`, `apps/classifier/**`, `.claude/expertise/backend-dev-mental-model.yaml` |
-| Output | summary · paths touched · API/contract changes · new deps with reason |
+| Output | summary · paths touched · API/contract changes · new deps with reason · `Breaks` section, never omitted: one `broken:` or `not broken:` line per changed behavior, or `Breaks: none (<reason>)` (skill `break-before-handoff`) |
 
 ## Purpose
 

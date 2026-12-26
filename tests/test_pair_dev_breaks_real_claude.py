@@ -178,9 +178,11 @@ def git_lists(root):
             git(root, "stash", "list", "--format=%H %gs").splitlines())
 
 
-def session(root, log):
-    """A plain session that delegates to the real `pair-dev`. Returns the return
-    code (None on timeout) and the raw `stream-json` output."""
+def session(root, log, prompt=PROMPT, plugin="build-solo",
+            limit=SESSION_LIMIT_SEC):
+    """A plain session that delegates to a real builder (by default the
+    `pair-dev`). Returns the return code (None on timeout) and the raw
+    `stream-json` output."""
     env = dict(os.environ)
     # The hooks of the run or session that calls this test must not act on the
     # fixture session.
@@ -194,10 +196,10 @@ def session(root, log):
     # The result of the delegation has to be the report, not "launched".
     env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
     env["PATH"] = f"{REPO / 'common' / 'bin'}:{env['PATH']}"
-    cmd = ["claude", "-p", PROMPT,
+    cmd = ["claude", "-p", prompt,
            "--dangerously-skip-permissions",
            "--plugin-dir", str(REPO / "common"),
-           "--plugin-dir", str(REPO / "build-solo"),
+           "--plugin-dir", str(REPO / plugin),
            "--setting-sources", "local",
            "--output-format", "stream-json", "--verbose"]
     model = os.environ.get("CEPA_REAL_CLAUDE_MODEL")
@@ -205,7 +207,7 @@ def session(root, log):
         cmd += ["--model", model]
     try:
         p = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True,
-                           timeout=SESSION_LIMIT_SEC, stdin=subprocess.DEVNULL,
+                           timeout=limit, stdin=subprocess.DEVNULL,
                            env=env)
     except subprocess.TimeoutExpired as e:
         out = (e.stdout or b"")
@@ -216,9 +218,9 @@ def session(root, log):
     return p.returncode, p.stdout
 
 
-def delegation_of(stream):
+def delegation_of(stream, agent=AGENT):
     """From the `stream-json` output: the delegations of the outer session (their
-    inputs), the report returned by the first one to `pair-dev`, and the editing
+    inputs), the report returned by the first one to `agent`, and the editing
     tools the outer session called itself."""
     inputs, ids, report, edits = [], [], "", []
     for line in stream.splitlines():
@@ -233,7 +235,7 @@ def delegation_of(stream):
             if block.get("type") == "tool_use":
                 if block.get("name") in ("Agent", "Task"):
                     inputs.append(block.get("input") or {})
-                    if inputs[-1].get("subagent_type") == AGENT:
+                    if inputs[-1].get("subagent_type") == agent:
                         ids.append(block.get("id"))
                 elif block.get("name") in ("Edit", "Write", "MultiEdit"):
                     edits.append(block.get("name"))

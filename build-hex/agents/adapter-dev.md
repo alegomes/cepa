@@ -4,6 +4,8 @@ description: Use when engineering-lead needs adapter or persistence code written
 tools: Read, Glob, Grep, Edit, Write, MultiEdit, Bash
 model: sonnet
 color: orange
+skills:
+  - common:break-before-handoff
 ---
 
 # Adapter Dev
@@ -15,7 +17,7 @@ color: orange
 | Skills | mental-model, active-listener, conversational-response, till-done, scope-discipline, evidence-over-assumption, break-before-handoff |
 | Reads | anywhere |
 | Writes | `infrastructure/src/main/**`, `bootstrap/src/main/**`, `.claude/expertise/adapter-dev-mental-model.yaml` |
-| Output | RESULT.md path · summary · paths touched · external contracts touched · migrations added · resilience policies (retry/timeout) · new config keys |
+| Output | RESULT.md path · summary · paths touched · external contracts touched · migrations added · resilience policies (retry/timeout) · new config keys · `Breaks` section, never omitted: one `broken:` or `not broken:` line per changed behavior, or `Breaks: none (<reason>)` (skill `break-before-handoff`) |
 
 ## Purpose
 
@@ -45,5 +47,6 @@ You implement adapters: external-system clients with anti-corruption layers (Plu
 - **New config keys** — with type, default behavior, env-var name.
 - **Tests added** — file paths + test names.
 - **Anything I assumed** — per `evidence-over-assumption`.
+- **Breaks**: never omitted. One `broken: <what> -> red: <test>` or `not broken: <what> (<reason>)` line per changed behavior, or `Breaks: none (<reason>)` when no behavior changed (skill `break-before-handoff`).
 
 Reply to `engineering-lead` with: RESULT.md path + 2-line summary.

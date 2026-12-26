@@ -57,10 +57,12 @@
 #
 # ## Por que existe o --real-claude
 #
-# Hoje são três arquivos com `claude` de verdade: o da sessão de fechamento
+# Hoje são quatro arquivos com `claude` de verdade: o da sessão de fechamento
 # (tests/test_run_close_session_real_claude.py), o da seção `Breaks` do pair-dev
-# (tests/test_pair_dev_breaks_real_claude.py) e o do pair-reviewer que a cobra
-# (tests/test_pair_reviewer_breaks_real_claude.py). O primeiro leva minutos. Dentro do build completo ele
+# (tests/test_pair_dev_breaks_real_claude.py), o do pair-reviewer que a cobra
+# (tests/test_pair_reviewer_breaks_real_claude.py) e o do texto da skill que
+# chega aos cinco builders do build-hex e do build-team
+# (tests/test_builders_load_breaks_real_claude.py). O primeiro leva minutos. Dentro do build completo ele
 # oscilava (falhou em 1 de 3 rodadas, e um vermelho ali manda item bom para
 # branch lateral e custa um build de 65 min): o build do supervisor dependia da
 # resposta de um modelo. Agora o arquivo que traz, no começo de uma linha, o

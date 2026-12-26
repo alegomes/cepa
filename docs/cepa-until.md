@@ -535,8 +535,10 @@ same again). Three pieces keep the agent's result equal to the supervisor's:
   starting with `# real-claude check` (today
   `tests/test_run_close_session_real_claude.py`, the closing session, which takes
   minutes, `tests/test_pair_dev_breaks_real_claude.py`, the `Breaks` section
-  of `pair-dev`, and `tests/test_pair_reviewer_breaks_real_claude.py`, the
-  `pair-reviewer` that demands it; all three open a real `claude`), optionally narrowed by terms. Those files never run in the full
+  of `pair-dev`, `tests/test_pair_reviewer_breaks_real_claude.py`, the
+  `pair-reviewer` that demands it, and
+  `tests/test_builders_load_breaks_real_claude.py`, the skill text reaching the
+  five builders of build-hex and build-team; all four open a real `claude`), optionally narrowed by terms. Those files never run in the full
   suite, in `--quick` or through a name filter, so the supervisor's build does
   not depend on a model's answer; each time one is left out of what the call
   would have selected the runner prints one line naming the file and this
@@ -547,7 +549,9 @@ same again). Three pieces keep the agent's result equal to the supervisor's:
   `common/commands/run-close.md` or the closing-session call in `cepa-run`, and,
   for `pair_dev_breaks`, after changing `build-solo/agents/pair-dev.md` or
   `common/skills/break-before-handoff/SKILL.md`, and, for `pair_reviewer_breaks`,
-  after changing `build-solo/agents/pair-reviewer.md`.
+  after changing `build-solo/agents/pair-reviewer.md`, and, for
+  `builders_load_breaks`, after changing the frontmatter of one of those five
+  builders or the skill.
 - `tests/run-all.sh` runs the files in parallel: `CEPA_TEST_JOBS` at a time
   (default 8; `1` is the old serial run; anything that is not an integer from 1 to
   999 exits 2 with a message, never green). The files, the verdict, the per-file

@@ -34,7 +34,12 @@ Checked here:
      `engineering-lead` (build-team) sends the work back to the builder, on a
      report without `Breaks`: each cites the skill in its `Skills` row and its
      `Rules` bullet is pinned sentence by sentence and as a whole, so a
-     sentence added to the bullet goes red too.
+     sentence added to the bullet goes red too;
+  11. (item break-skill-reaches-all-builders) the frontmatter of each of the six
+     builders, not the body, preloads `common:break-before-handoff` under
+     `skills:`; the `Output` row of the five builders of build-hex and
+     build-team ends asking for the `Breaks` section; and in the three of
+     build-hex the `**Breaks**` bullet sits inside `Output shape`, whole.
 
 No dependencies — run with `tests/run-all.sh --quick test_break_before_handoff`.
 """
@@ -215,6 +220,19 @@ DEMAND_BULLETS = {
     ),
 }
 
+OTHER_BUILDERS = tuple(b for b in BUILDERS if not b.startswith("build-solo/"))
+HEX_BUILDERS = tuple(b for b in BUILDERS if b.startswith("build-hex/"))
+# The last `·` item of the `Output` row.
+OUTPUT_ASK = (
+    "`Breaks` section, never omitted: one `broken:` or `not broken:` line per "
+    "changed behavior, or `Breaks: none (<reason>)` (skill "
+    "`break-before-handoff`)")
+# The bullet of `## Output shape (RESULT.md)` in build-hex.
+BREAKS_BULLET = (
+    "- **Breaks**: never omitted. One `broken: <what> -> red: <test>` or `not "
+    "broken: <what> (<reason>)` line per changed behavior, or `Breaks: none "
+    "(<reason>)` when no behavior changed (skill `break-before-handoff`).")
+
 NO_TEST_EXCEPTION = (
     "Exception: the runs `break-before-handoff` asks for — the covering test "
     "of each behavior you broke, before and after the undo.")
@@ -284,6 +302,36 @@ def test_builders_cite_the_skill():
         row = skills_row(read(REPO / rel))
         check(f"{rel}: a linha Skills cita {NAME}", NAME in row,
               f"linha: {row}")
+
+
+def preloaded_skills(text):
+    """Entries of the `skills:` list of the frontmatter."""
+    m = re.search(r"^skills:[ \t]*\n((?:[ \t]+-[^\n]*(?:\n|$))+)",
+                  header(text), re.M)
+    return re.findall(r"-[ \t]*(\S+)", m.group(1)) if m else []
+
+
+def test_builders_preload_the_skill():
+    for rel in BUILDERS:
+        got = preloaded_skills(read(REPO / rel))
+        check(f"{rel}: the frontmatter preloads common:{NAME}",
+              f"common:{NAME}" in got, f"skills: {got}")
+
+
+def test_output_row_asks_for_breaks():
+    for rel in OTHER_BUILDERS:
+        m = re.search(r"^\|\s*Output\s*\|([^|\n]*)\|\s*$", read(REPO / rel),
+                      re.M)
+        last = m.group(1).split("\u00b7")[-1].strip() if m else ""
+        check(f"{rel}: the Output row asks for `Breaks`", last == OUTPUT_ASK,
+              f"last item: {last!r}")
+
+
+def test_output_shape_has_the_breaks_bullet():
+    for rel in HEX_BUILDERS:
+        bullets = units(read(REPO / rel), "Output shape")
+        check(f"{rel}: `Output shape` has the whole `Breaks` bullet",
+              BREAKS_BULLET in bullets, f"section: {bullets}")
 
 
 def test_no_test_rule_names_the_exception():

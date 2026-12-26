@@ -4,6 +4,8 @@ description: Use when engineering-lead needs domain logic or use-case code writt
 tools: Read, Glob, Grep, Edit, Write, MultiEdit, Bash
 model: sonnet
 color: green
+skills:
+  - common:break-before-handoff
 ---
 
 # Domain Dev
@@ -15,7 +17,7 @@ color: green
 | Skills | mental-model, active-listener, conversational-response, till-done, scope-discipline, evidence-over-assumption, break-before-handoff |
 | Reads | anywhere |
 | Writes | `domain/src/main/**`, `application/src/main/**`, `.claude/expertise/domain-dev-mental-model.yaml` |
-| Output | RESULT.md path · summary · paths touched · API/contract changes · invariants added/removed |
+| Output | RESULT.md path · summary · paths touched · API/contract changes · invariants added/removed · `Breaks` section, never omitted: one `broken:` or `not broken:` line per changed behavior, or `Breaks: none (<reason>)` (skill `break-before-handoff`) |
 
 ## Purpose
 
@@ -43,5 +45,6 @@ Write `RESULT.md` next to the TASK.md (`docs/tasks/<story-slug>/<task-slug>-resu
 - **Invariants added/removed** — domain-level rules, e.g., "Pedido.cancelar() now requires status ∈ {RASCUNHO, ENVIADO}."
 - **Contract changes** — port signatures changed, etc. (so adapter-dev can pick up.)
 - **Anything I assumed** — per `evidence-over-assumption`.
+- **Breaks**: never omitted. One `broken: <what> -> red: <test>` or `not broken: <what> (<reason>)` line per changed behavior, or `Breaks: none (<reason>)` when no behavior changed (skill `break-before-handoff`).
 
 Reply to `engineering-lead` with: RESULT.md path + 2-line summary.
