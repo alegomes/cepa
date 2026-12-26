@@ -369,6 +369,9 @@ def breakdown(events, agent_lookup=None):
               landing install); not part of the run, so not in `stages`
       items   [{name, span, work, build, agents}] one per item, `agents` a short
               text (`main 30s, qa 4m; union 7m` or `—`)
+      full_builds, delivered, builds_per_item   full builds of the run
+              (`full_builds`) over items delivered (`delivered_items`), rounded to
+              2 decimals; `builds_per_item` is None when nothing was delivered
     `agent_lookup(session_id)` (optional) gives the `agent_times` fields for an
     `item_end` that has a session id but no `agentes`. Never raises on odd events."""
     rows, run = measure(events)
@@ -376,14 +379,17 @@ def breakdown(events, agent_lookup=None):
     seconds = (max((end - start).total_seconds(), 0)
                if start is not None and end is not None else None)
     stages, after = {}, {}
+
+    def after_end(ev):
+        at = _when(ev)
+        return bool(run["finished"] and at is not None and end is not None and at > end)
+
     for ev in events:
         stage = _STAGE_OF.get(ev.get("evento"))
         secs = _wait_seconds(ev) if stage else None
         if secs is None:
             continue
-        at = _when(ev)
-        target = after if (run["finished"] and at is not None and end is not None
-                           and at > end) else stages
+        target = after if after_end(ev) else stages
         slot = target.setdefault(stage, [0, 0])
         slot[0] += secs
         slot[1] += 1
@@ -437,13 +443,18 @@ def breakdown(events, agent_lookup=None):
                       "work": r["work"], "build": r["build"], "shared": r["shared"],
                       "agents": text})
     iso = lambda d: d.isoformat(timespec="seconds") if d is not None else None  # noqa: E731
+    built = full_builds([e for e in events if not after_end(e)])
+    delivered = delivered_items(events)
     return {"run": {"start": iso(start), "end": iso(end), "seconds": seconds,
                     "finished": run["finished"],
                     "span": span_text(start, end, origin)},
             "stages": stage_rows,
             "unmeasured": gap if gap and gap > 0 else None,
             "after_run": listed(after),
-            "items": items}
+            "items": items,
+            "full_builds": built,
+            "delivered": delivered,
+            "builds_per_item": round(built / delivered, 2) if delivered else None}
 
 
 # ---------------------------------------------------------------------------
@@ -483,6 +494,17 @@ def delivered_items(events):
     """The number of items a run delivered, from its events alone (old and
     unfinished runs have no `run_end.entregues`); see `_delivered_keys`."""
     return len(_delivered_keys(events))
+
+
+def full_builds(events):
+    """The number of builds of the whole suite that ran, among the `verify`
+    events. Not one: an event with no `segundos` (it passes a verdict on to
+    another item), one with `arquivos` (only the failed tests ran again) and one
+    whose throwaway worktree never opened. One cut by the clock ran, so counts."""
+    return sum(1 for e in events
+               if e.get("evento") == "verify" and _secs(e) is not None
+               and not e.get("arquivos")
+               and NO_WORKTREE not in (e.get("motivo") or ""))
 
 
 def _clean(v):

@@ -4,9 +4,13 @@ panel, right after `Items`, with start, end, duration, work and build of each it
 and the whole run on the last line (CS-1); the launch of each item shows the same
 panel with the real times of the items already closed (CS-2). The arithmetic lives in common/bin/_run_times.py.
 
+CS-11 of docs/spec/full-build-per-batch.md: `cepa run times <queue>/<run>` shows how
+many full builds the run ran per delivered item.
+
 Run with `python3 tests/test_cepa_run_time_panel.py`.
 """
 
+import json
 import re
 import sys
 import tempfile
@@ -18,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common" / "bin"))
 from test_cepa_until import (  # noqa: E402
     FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until, _until_module)
 from test_cepa_until_run_branch import WORKS, plan_of  # noqa: E402
+from test_cepa_run_times import temp_repo, times  # noqa: E402
 import _run_times  # noqa: E402
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -299,6 +304,91 @@ def test_a_failure_to_measure_skips_the_panel_and_the_run_ends_the_same():
         check("o registro guarda o aviso de que o painel foi pulado",
               any(e.get("evento") == "aviso" and "Time panel skipped" in str(e.get("texto"))
                   for e in ledger_of(root)), str(ledger_of(root))[-1500:])
+
+
+# CS-11 of full-build-per-batch: full builds per delivered item.
+
+def _delivered(*idents):
+    out = []
+    for i in idents:
+        out += [ev("item_start", "2026-12-18T10:01:00", id=i, tentativa=1),
+                ev("item_end", "2026-12-18T10:02:00", id=i, segundos=60, status="done")]
+    return out
+
+
+def _build(ident, at="2026-12-18T10:10:00", **kw):
+    return ev("verify", at, id=ident, **{"verde": True, "segundos": 100, **kw})
+
+
+def _ratio_of(events):
+    """`(returncode, the builds-per-item lines of the text, the --json dict)`."""
+    events = [ev("run_start", "2026-12-18T10:00:00"), *events,
+              ev("run_end", "2026-12-18T11:00:00")]
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = temp_repo(tmp, events, queue="fila", run="r1")
+        p = times(root, "fila/r1")
+        j = times(root, "fila/r1", "--json")
+        lines = [l for l in p.stdout.splitlines()
+                 if l.startswith("full builds per delivered item")]
+        data = json.loads(j.stdout) if j.returncode == 0 else {}
+        return p.returncode, lines, data
+
+
+def _fields(data):
+    return [data.get(k, "absent") for k in ("full_builds", "delivered", "builds_per_item")]
+
+
+def test_times_shows_full_builds_per_delivered_item():
+    code, lines, data = _ratio_of(
+        _delivered("a1", "a2", "a3", "a4", "a5") + [_build("a1"), _build("a2")])
+    check("sai 0", code == 0, str(code))
+    check("a linha traz 2 ÷ 5 = 0,4",
+          lines == ["full builds per delivered item: 2 ÷ 5 = 0,4"], str(lines))
+    check("--json: 2 builds, 5 entregues, 0.4", _fields(data) == [2, 5, 0.4], str(_fields(data)))
+
+
+def test_times_with_nothing_delivered_says_there_is_nothing_to_divide():
+    code, lines, data = _ratio_of([
+        ev("item_start", "2026-12-18T10:01:00", id="a1", tentativa=1),
+        ev("item_end", "2026-12-18T10:02:00", id="a1", segundos=60, status="blocked"),
+        _build("a1", verde=False), _build("a1", verde=False, repeticao=2)])
+    check("sai 0", code == 0, str(code))
+    check("a linha diz que não há o que dividir",
+          lines == ["full builds per delivered item: nothing to divide "
+                    "(2 full build(s), 0 delivered)"], str(lines))
+    check("--json: razão nula", _fields(data) == [2, 0, None], str(_fields(data)))
+
+
+def test_only_builds_that_ran_the_whole_suite_inside_the_run_are_counted():
+    events = _delivered("a1", "a2", "a3") + [
+        # counted: a plain red build, its whole repetition, the rest-of-the-suite
+        # build and one cut by the clock
+        _build("a1", verde=False, motivo="exited 1"),
+        _build("a1", verde=False, repeticao=2, motivo="exited 1"),
+        _build("a1", repeticao=3, cobre_o_resto=True),
+        _build("a2", verde=False, motivo=_run_times.UNFINISHED),
+        # not counted
+        ev("verify", "2026-12-18T10:10:00", id="a3", verde=True, par="a2"),
+        ev("verify", "2026-12-18T10:10:00", id="a3", verde=False, fora_com="a2"),
+        _build("a3", repeticao=2, arquivos=["tests/test_x.py"]),
+        _build("a3", verde=False, segundos=0,
+               motivo=f"{_run_times.NO_WORKTREE} at 0123456789: boom"),
+        _build("a3", at="2026-12-18T11:30:00", fechamento=True),
+    ]
+    _, lines, data = _ratio_of(events)
+    check("4 builds completos ÷ 3 entregues = 1,33",
+          lines == ["full builds per delivered item: 4 ÷ 3 = 1,33"], str(lines))
+    check("--json: 4, 3, 1.33", _fields(data) == [4, 3, 1.33], str(_fields(data)))
+
+
+def test_the_ratio_is_rounded_to_two_decimals():
+    _, lines, data = _ratio_of(_delivered("a1", "a2", "a3") + [_build("a1"), _build("a2")])
+    check("2 ÷ 3 = 0,67",
+          lines == ["full builds per delivered item: 2 ÷ 3 = 0,67"], str(lines))
+    check("--json: 0.67", data.get("builds_per_item") == 0.67, str(_fields(data)))
+    _, lines, data = _ratio_of(_delivered("a1") + [_build("a1")])
+    check("razão inteira sem casas: 1 ÷ 1 = 1",
+          lines == ["full builds per delivered item: 1 ÷ 1 = 1"], str(lines))
 
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):

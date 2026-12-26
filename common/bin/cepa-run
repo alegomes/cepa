@@ -3405,8 +3405,10 @@ def times_parser():
             "from its record (<run>.jsonl) alone, so runs recorded before the Time\n"
             "panel work too: what the record lacks is shown as missing, never\n"
             "estimated. Prints the run's duration, its stages largest first (build,\n"
-            "item sessions, launch, waits, ...) with their share of the run, and one\n"
-            "line per item. Waits for quota and network are stages of their own.\n"
+            "item sessions, launch, waits, ...) with their share of the run, how many\n"
+            "full builds it ran per delivered item (reruns of only the failed tests\n"
+            "are not full builds), and one line per item. Waits for quota and network\n"
+            "are stages of their own.\n"
             "\n"
             "Without a target: compares the latest runs of this repository (10, or\n"
             "--last N), one line per run with its total duration, work, build and\n"
@@ -3559,6 +3561,13 @@ def cmd_times(argv):
     if data["after_run"]:
         print("after the run (not in the shares): " + ", ".join(
             f"{r['stage']} {r['seconds']:g} s" for r in data["after_run"]))
+    built, delivered = data["full_builds"], data["delivered"]
+    if delivered:
+        ratio = f"{data['builds_per_item']:g}".replace(".", ",")
+        per_item = f"{built} ÷ {delivered} = {ratio}"
+    else:
+        per_item = f"nothing to divide ({built} full build(s), 0 delivered)"
+    print(f"\nfull builds per delivered item: {per_item}")
     if data["items"]:
         print("\nitems:")
         for it in data["items"]:
