@@ -125,7 +125,9 @@ a value below 1, or one that is not a whole number, is refused before the run st
 An item still waiting records `verify_adiado` (`lote`: its position in the batch). An item
 that does not close `done` neither closes the batch nor counts in it. The batch also
 closes at the end of the queue or of the run, and on an item that cannot be deferred (the
-window does not fit two builds). An item that changed a plugin hook or `bin/` waits like any
+window does not fit two builds). If the run worktree is on another branch, or git no longer
+answers there, the open batch is not built: each of its items ends stuck, with the note that
+its deferred build did not run and why. An item that changed a plugin hook or `bin/` waits like any
 other; see "Hook that only counts after reinstalling". When the batch build
 is red, the failed tests run on the commit each item ended on, in order: the first red item
 leaves the run branch, the items after it go back to `pending` with no red return of their

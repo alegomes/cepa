@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cepa_until import (  # noqa: E402
     FAILURES, check, fake_claude, item, ledger_of, build_repo, run_until)
 from test_cepa_until_run_branch import (  # noqa: E402
-    _commits, git, plan_of, status)
+    _commits, git, plan_of, state_of, status)
 from test_cepa_run_pair_verify import (  # noqa: E402
     FAKE_SUITE, SUITE, WORKS_ODD, ev, run, run_odd)
 import test_cepa_run_java_builds as java  # noqa: E402
@@ -418,7 +418,7 @@ WORKS_TWO_TRIES = WORKS_ODD.replace(
     "    sys.exit(0)\n", 1)
 
 
-def run_with(tmp, ids, body, suite=None, **env):
+def run_with(tmp, ids, body, suite=None, args=(), **env):
     from test_cepa_run_pair_verify import FAKE_SUITE
     root = build_repo(tmp, [item(i) for i in ids])
     (root / "tests").mkdir(exist_ok=True)
@@ -428,7 +428,7 @@ def run_with(tmp, ids, body, suite=None, **env):
     _commits(root, "suite")
     binv = fake_claude(tmp, body)
     p, _ = run_until(root, binv, plan_of(root),
-                     ["--for", "2h", "--verify", SUITE], extra_env=env)
+                     ["--for", "2h", "--verify", SUITE, *args], extra_env=env)
     return root, p, ledger_of(root)
 
 
@@ -1667,6 +1667,115 @@ def test_cs9_closing_item_red_reinstalls_what_is_left_before_it_returns():
               heads == [final_commit(led, "a4")], str(heads))
         check("o instalado é o conteúdo de a3, sem nada de a5",
               cached_hooks(tmp) == {"x.py": "a3"}, str(cached_hooks(tmp)))
+
+
+def suite_calls(tmp):
+    """The calls of the fake suite of a `run_with` run."""
+    calls = Path(tmp) / "suite-calls"
+    return ([json.loads(l) for l in calls.read_text().splitlines()]
+            if calls.exists() else [])
+
+
+def check_open_batch_built_before_run_end(root, p, seen, led):
+    check("2 builds completos no total", len(seen) == 2, f"{len(seen)}: {seen}")
+    check("o 2º build roda sobre os dois itens do lote",
+          len(seen) == 2 and {"a2.txt", "a3.txt"} <= set(seen[1]["files"]),
+          str(seen))
+    ends = positions(led, "run_end")
+    for i in ("a2", "a3"):
+        built = positions(led, "verify", id=i, verde=True)
+        check(f"{i} tem verify verde antes do único run_end",
+              len(ends) == 1 and built and built[0] < ends[0], str(led))
+    check("nenhum item fica sem conferir", not unchecked(led), str(led))
+    check("o run_end conta os 3 entregues",
+          ends and led[ends[0]]["entregues"] == 3, str(led))
+
+
+def test_cs10_batch_open_at_the_end_of_the_queue_is_built_before_run_end():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run(tmp, ["a1", "a2", "a3"])
+        check("a2 e a3 ficam no lote aberto",
+              [e["id"] for e in ev(led, "verify_adiado")] == ["a2", "a3"],
+              str(led))
+        check_open_batch_built_before_run_end(root, p, seen, led)
+
+
+# The item named in FAKE_PARADO ends without touching anything.
+WORKS_IDLE = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "if ident == os.environ.get('FAKE_PARADO'):\n"
+    "    sys.exit(0)\n", 1)
+
+
+def test_cs10_batch_open_when_the_breaker_stops_the_run_is_built_before_run_end():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(tmp, ["a1", "a2", "a3", "a4"], WORKS_IDLE,
+                                args=("--max-failures", "1"), FAKE_PARADO="a4")
+        check("o run para no disjuntor, com a4 ainda na fila",
+              [e["motivo"] for e in ev(led, "run_end")] == ["disjuntor"]
+              and status(root, "a4")["status"] == "pending", str(led))
+        check_open_batch_built_before_run_end(root, p, suite_calls(tmp), led)
+
+
+def check_open_batch_stuck(root, p, seen, led, end_reason, motive):
+    check(f"o run_end diz {end_reason}",
+          [e["motivo"] for e in ev(led, "run_end")] == [end_reason], str(led))
+    check("nenhum build depois da troca de branch: só o de a1",
+          len(seen) == 1, str(seen))
+    check(f"a2 e a3 gravados como sem conferir, motivo {motive}",
+          [(e["id"], e["motivo"])
+           for e in ev(led, "verify_adiado_sem_conferir")]
+          == [("a2", motive), ("a3", motive)], str(led))
+    ends = ev(led, "run_end")
+    check("o run_end conta 2 travados",
+          [e["travados"] for e in ends] == [2], str(ends))
+    check("a linha Stuck do fim conta 2",
+          "Stuck: 2 item(s)" in p.stdout.splitlines(), p.stdout[-1500:])
+    check("o cabeçalho do resumo conta 2 travados",
+          "· 2 stuck ·" in p.stdout, p.stdout[-2500:])
+    # The summary cuts long lines: the whole note is in the run state.
+    ended = (state_of(root) or {}).get("itens") or []
+    note = ("delivered, but its deferred full build did not run: the run "
+            f"stopped first ({motive}); run `{SUITE}` before landing")
+    for i in ("a2", "a3"):
+        check(f"{i} termina uma vez como travado, com a nota",
+              [(e["desfecho"], e["texto"]) for e in ended if e["id"] == i]
+              == [("travado", note)], str(ended))
+
+
+def test_cs10_branch_switch_leaves_each_item_of_the_open_batch_stuck():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_odd(tmp, ["a1", "a2", "a3", "a4"],
+                                     FAKE_TROCA="a4")
+        check_open_batch_stuck(root, p, seen, led, "branch-mudou", "branch-mudou")
+
+
+def test_cs10_stuck_note_names_the_branch_when_the_run_stops_for_another_reason():
+    """The breaker stops the run before the loop looks at the branch again: the
+    build is still skipped because of the switch, not because of the breaker."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_odd(tmp, ["a1", "a2", "a3", "a4"],
+                                     ["--max-failures", "1"], FAKE_TROCA="a4")
+        check_open_batch_stuck(root, p, seen, led, "disjuntor", "branch-mudou")
+
+
+# The item named in FAKE_SEM_GIT removes the run worktree's `.git` file.
+WORKS_NO_GIT = WORKS_ODD.replace(
+    "ident = primeiro_pendente()\n",
+    "ident = primeiro_pendente()\n"
+    "if ident == os.environ.get('FAKE_SEM_GIT'):\n"
+    "    os.remove('.git')\n"
+    "    sys.exit(0)\n", 1)
+
+
+def test_cs10_stuck_note_names_broken_git_when_the_run_stops_for_another_reason():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, led = run_with(tmp, ["a1", "a2", "a3", "a4"], WORKS_NO_GIT,
+                                args=("--max-failures", "1"),
+                                FAKE_SEM_GIT="a4")
+        check_open_batch_stuck(root, p, suite_calls(tmp), led,
+                               "disjuntor", "git-quebrado")
 
 
 def main():

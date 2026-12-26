@@ -11413,10 +11413,10 @@ def _main(argv=None):
             log_event({"evento": "verify_adiado_sem_conferir",
                        "id": p["ident"], "motivo": motive,
                        **({"fila": p["cur"]} if a.all_queues else {})})
-            outcome(p["ident"], "travado",
-                    "delivered, but its deferred full build did not run: the run "
-                    f"stopped first ({motive}); run `{verify}` before landing",
-                    queue=p["cur"])
+            note = ("delivered, but its deferred full build did not run: the run "
+                    f"stopped first ({motive}); run `{verify}` before landing")
+            outcome(p["ident"], "travado", note, queue=p["cur"])
+            blocked_items.append((p["ident"], None, note))
 
     def give_up_on(items_):
         """After a failed undo no other undo runs, because it could reset over
@@ -12703,9 +12703,15 @@ def _main(argv=None):
     # O1: a batch still open is checked before the run closes. Not after a
     # branch switch or a broken git: the undo would reset a branch that is not
     # the run's.
+    at = read_branch(tree) if open_batch else None
     if open_batch and (end_reason in ("branch-mudou", "git-quebrado")
-                       or read_branch(tree) != (start_branch, None)):
-        leave_unchecked(open_batch, end_reason)
+                       or at != (start_branch, None)):
+        motive = end_reason
+        if motive not in ("branch-mudou", "git-quebrado"):
+            # The run stopped for another reason before looking at the branch:
+            # the note names what kept the build from running.
+            motive = "git-quebrado" if at[1] else "branch-mudou"
+        leave_unchecked(open_batch, motive)
         open_batch = []  # nobody will build it: its hooks get the warning
     elif open_batch:
         _red, undo_error = check_batch("the run is closing")
