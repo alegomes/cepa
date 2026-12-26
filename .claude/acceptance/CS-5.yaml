@@ -1,29 +1,33 @@
-schema_version: 1
-card: CS-5
-queue: unproven-reasons-reach-the-builder  # a chave CS-5 e desta fila; substitui o artefato do CS-5 da fila pyyaml
-spec: docs/spec/unproven-reasons-reach-the-builder.md
+key: CS-5
+# This key refers to CS-5 of queue full-build-per-batch.
+# It replaces the artifact of an older queue's CS-5 (unproven-reasons-reach-the-builder).
+queue: full-build-per-batch
+spec: docs/spec/full-build-per-batch.md
+audited_head: 1b5bab06
+audited_diff: "96645da9..1b5bab06"
 status: complete
-audited_at: 2026-12-24T14:01:00-03:00
-diff: d96e5d04..7698ff19
-audited_head: 7698ff19
+build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "`code-reviewer` e `engineering-lead` do build-team cobram a seção. Surface: application. Red test: o arquivo do CS-1 exige que `build-hex/agents/code-reviewer.md` mande `REJECT` e que `build-team/agents/engineering-lead.md` mande devolver ao construtor quando o relatório muda comportamento e não traz `Breaks`. Hoje nenhum dos dois cita a seção."
-    altitude: application
-    surface: "instrucoes dos agentes build-hex/agents/code-reviewer.md e build-team/agents/engineering-lead.md (linha Skills e bullet de Rules)"
-    demonstrated_by:
-      test: "tests/test_break_before_handoff.py::test_code_reviewer_and_team_lead_demand_the_section"
-      layer: "leitura do texto dos dois agentes (linha Skills, cada frase do bullet e o bullet inteiro), a altitude que o criterio declara"
-      evidence: verified
-      run: "tests/run-all.sh --quick test_break_before_handoff -> 'ok    tests/test_break_before_handoff.py', 'arquivos rodados: 27 de 27', 'tudo verde'"
-    verdict: complete
-    gap: null
-notes: |
-  Na base d96e5d04 nenhum dos dois agentes contem 'Breaks' nem 'break-before'
-  (git show + grep: 0 e 0), entao o teste falharia la; o vermelho nao foi
-  reexecutado. A suite completa nao foi rodada (e do supervisor). Nao ha teste
-  com Claude real para estes dois agentes, e o criterio nao pede.
-  CS-6 em diante nao foi avaliado.
-  Fora do criterio: o formato de RESULT.md e de resposta dos construtores do
-  build-hex nao lista Breaks (ja anotado em docs/pair-review/CS-5.yaml), e o
-  code-reviewer so ve a resposta do builder se o lead a repassar.
+    text: "Checagem do item vermelha devolve o item na hora, sem build completo. Red test: com quick-check de mentira vermelho no segundo item, o registro mostra a volta vermelha desse item (commits em branch lateral, item `pending` com a nota), o contador do build completo não sobe por causa dele, e o terceiro item começa do commit do primeiro. Depois de 2 voltas vermelhas pelo mesmo motivo o item fica `blocked`. Hoje o segundo item é adiado e o terceiro começa em cima dele."
+    altitude: cli
+    surface: "cepa-run <queue> (common/bin/cepa-run): volta_vermelha in the run record, side branch, item status and note, full build counter, start commit of the next item"
+    test: "tests/test_cepa_run_batch_verify.py::test_cs5_red_item_check_returns_the_item_without_a_full_build"
+    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude and a fake suite"
+    evidence: verified
+    run: "PYTHON=<wrapper in /tmp that saves each test file's output> tests/run-all.sh test_cepa_run_batch_verify test_cepa_run_item_check_red test_cepa_run_item_check -> EXIT=0, 'arquivos rodados: 3 de 3', 'tudo verde'; batch_verify 101 ok / 0 FAIL (5 of them in the CS-5 test), item_check_red 83 ok / 0 FAIL, item_check 62 ok / 0 FAIL (HEAD 1b5bab06)"
+    supporting_tests: "tests/test_cepa_run_item_check_red.py (item pending with the note after one return, blocked note on the second, red matched test, batch stays open, --no-verify, commits that cannot be taken off, reopened item, and the Gradle excused and not excused cases of 386e3398 and 1b5bab06)"
+    status: complete
+    notes:
+      - "1b5bab06 does not weaken the criterion: the red return path is unchanged. The new excuse applies only to the matched-tests command, on a Gradle --verify, when the command exited with an error and every 'What went wrong' block is one of the excused shapes. A red quick-check breaks out before the tests command, so it stays red."
+      - "In an excused case the record says verde null and the full build still decides; the item is not returned at once because no test was judged."
+      - "Consequence, by reading the code: if the item's own change removes a test task or makes it refuse --tests, the matched run is now not judged and only the full build can return the item."
+      - "Classes under src/main and src/testFixtures get no Gradle task in the item check; the quick-check still runs, and with no quick-check and no other match there is no item check. A Gradle project that configures a test task over src/main would have those tests left to the full build."
+      - "Gradle was not run for real: the tests use a fake gradlew, and the refusal texts are written from memory of Gradle (stated in the code and in docs/cepa-until.md). A different real text stays red."
+      - "The spec test reads the pending state from the volta_vermelha event; the note on a pending item is asserted in test_cs5_the_returned_item_is_pending_with_the_note."
+      - "The test calls common/bin/cepa-run directly, not through the `cepa run` launcher; the launcher was not exercised in this audit."
+      - "The cap counts red returns of the item (MAX_RED_RETURNS = 2), whatever the reason; the case of the criterion (same reason twice) ends `blocked`."
+      - "Red at base was not re-executed."
+      - "The check is not run on the starting point: a quick-check already red there sends back every item until the circuit breaker stops the run (stated in docs/cepa-until.md)."
+      - "Full suite not run, by instruction."
+gap: null

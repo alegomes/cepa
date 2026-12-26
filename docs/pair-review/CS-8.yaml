@@ -1,0 +1,50 @@
+id: CS-8
+queue: full-build-per-batch
+verdict: OK-WITH-NOTES
+reviewed_commit: "7720aec0"
+notes: |
+  Fila full-build-per-batch, item CS-8 (docs/spec/full-build-per-batch.md).
+  O arquivo anterior com o mesmo id (fila antiga) segue no histórico do git.
+
+  QUARTA PASSADA (83bb1208..7720aec0), regravada após o `Breaks`
+  O NEEDS-FIX anterior era só a falta da seção `Breaks`. O pair-dev a entregou
+  e ela confere com o diff: (a) sem o campo `fila` no evento
+  (common/bin/cepa-run:11415) o teste de `--all` fica vermelho; (b) com a chave
+  sempre tirada do último item_start (_delivered_keys em
+  common/bin/_run_times.py) o teste de entregas fica vermelho. Cobre as duas
+  mudanças de comportamento do commit. As quebras não foram refeitas pelo
+  revisor. Código igual ao já revisado, sem defeito encontrado, escopo justo.
+
+  CÓDIGO
+  - `p["cur"]` é a mesma variável `cur` que o item_start grava como `fila`
+    (cepa-run:11955 e :12116), nas mesmas condições (`--all`).
+  - Outros leitores: só _delivered_keys consome o evento; os demais leitores de
+    `fila` em eventos filtram por outro `evento`. Nada quebra.
+  - Registro antigo sem `fila`, e run de uma fila só: caem no último item_start
+    do id, como antes. Coberto pelo teste novo.
+  - docs/cepa-until.md não precisa de nada: a regra descrita (item sem build não
+    conta como entregue) não mudou, e `fila` é o mesmo campo dos outros eventos.
+  - Fecha CS-8/same-id-two-queues-unchecked de docs/proof/CS-8.yaml (que, na
+    passada anterior, ainda estava em 83bb1208).
+
+  NOTAS (nenhuma precisa ser corrigida neste item)
+  1. Ctrl+C / SIGTERM com lote aberto ou durante o build do que sobrou: a linha
+     "Delivered" conta itens sem build inteiro. NÃO neste item: a CS-8 não cobre
+     interrupção e docs/cepa-until.md diz que a sessão de fechamento roda o build
+     que faltou. Candidato a item próprio. Lido, não reproduzido.
+  2. _run_times.py (`measure`) soma o tempo da busca (`no_meio`) também ao item
+     `par`. NÃO neste item: é atribuição de tempo, não de entrega.
+  3. check_batch: repetição que não julga, com build que não para no primeiro
+     erro, pode culpar o último item com um vermelho só. NÃO neste item: nada é
+     dado como entregue. Lido na primeira passada.
+  4. check_left_unjudged (testes) não confere o motivo do `lote_sem_culpado`.
+     NÃO: opcional.
+  5. Os eventos `verify` não levam `fila`; com o mesmo id em duas filas de um
+     `--all`, um vermelho do lote pode cair no item da outra fila em
+     `cepa run times`. NÃO neste item: a chave por id já existia em 891705d3.
+     Lido, não reproduzido.
+
+  RODADO
+  Só test_delivered_uses_the_queue_of_the_never_built_event e
+  test_all_queues_never_built_event_names_each_items_queue.
+  Suíte inteira não rodada pelo revisor.

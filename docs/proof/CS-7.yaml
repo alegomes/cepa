@@ -1,0 +1,84 @@
+schema_version: 2
+card: CS-7
+verdict: proven
+reviewed_at: 2026-12-26T02:34:00-03:00
+base_commit: 9a770d6c
+head_commit: 2b6a0b1e
+issue_type: Task
+# The key CS-7 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
+# It replaces the artifact of an older queue with the same id (still in git history).
+# Eighth pass. The seventh (5c3b3601, UNPROVEN) found S9, S11, U1, V8 and V9
+# surviving. 2b6a0b1e is tests only and kills the five.
+queue: full-build-per-batch
+build: delegated-to-supervisor
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (the `cepa run` supervisor: culprit search of a red batch)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/_run_times.py (quality figures of `cepa run times`)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/hooks/_queuepath.py (comment only)", module: common, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_batch_renamed.py, tests/test_cepa_run_times_quality.py, tests/test_cepa_run_batch_verify.py, tests/test_cepa_run_batch_unjudged.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  note: >-
+    docs/cepa-until.md is prose. In the tests the far boundaries (`claude`, the
+    suite or build tool, the git post-checkout hook) are fakes; the supervisor
+    under test is the real one.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+    perturbation:
+      status: pass
+      run: >-
+        At 2b6a0b1e. `git diff 5c3b3601..HEAD` touches only
+        tests/test_cepa_run_batch_renamed.py (19 insertions, 1 deletion: the
+        `no_show` stub narrowed to the item's commit; no assertion removed).
+        Detached worktrees /tmp/proof-CS-7-40 to -43 (removed), under
+        `cepa-isolate --`, bytecode cache off. BASELINE `tests/run-all.sh --quick
+        test_cepa_run_batch_renamed`: 'arquivos rodados: 27 de 27', 'tudo verde'
+        (test_cepa_run_batch_renamed.py among them). zz.py, whole test module
+        (7 functions): 'BASE RESULT GREEN n=7 ... ok=27'; 'S9 RESULT RED',
+        'S11 RESULT RED', 'U1 RESULT RED', 'V8 RESULT RED', 'V9 RESULT RED'.
+        zz.py, the five functions that call tests_on_commit directly: 'BASE
+        RESULT GREEN n=5 ... ok=21'; 'RESULT RED' for S1 to S8, S10, S12, S13,
+        U2 to U13, V1 to V7, N1 to N8, each with a failed assertion.
+      results:
+        - "KILLED S9, S11: 'o git não lê o arquivo: o teste continua no comando'."
+        - "KILLED U1: 'marcado antes e fora do commit vermelho: continua presente'."
+        - "KILLED V8, V9: 'marcado no commit vermelho, onde falhou: presente' (new test function; main() discovers it by the test_ prefix)."
+        - "KILLED, rerun because the stub and the file changed: S1 to S8, S10, S12, S13, U2 to U13, V1 to V7, N1 to N8. U6 also raises TypeError in one function, besides its failed assertion."
+        - "test_cepa_run_batch_verify: carried over from 5c3b3601 (green; neither it nor production code changed)."
+        - "CARRIED OVER (code unchanged since): P1 to P9, C1, C2, M1, Y1 to Y5, X1, X2, R1, F1, C4 (a94a5610); X8, X13, X15, R5, R6, R12, R15, N3, N4 and U1 of the third pass (fa68c3d5, another break than the U1 above); the kills of 02de9cab and 699c9cc4 listed in the earlier artifacts."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: >-
+      No coverage tool; derived from perturbation. The three lines left open at
+      5c3b3601 (cepa-run `code != 0`, the `match is not None` guard, `red_commit`
+      of the first suite_picks call) now turn a test red when broken (S9/S11, U1,
+      V8/V9 above).
+  l4_adversarial_input:
+    status: clean
+    findings: []
+    closed:
+      - "CS-7/foreign-runner-test-names-count-as-absent: CLOSED (5c3b3601, production unchanged). Real tests_on_commit: (['tests/x_test.sh', 'tests/unit/test_a.py'], []), at 8acc5ccd both were absent."
+      - "CS-7/renamed-from-unselected-file-blames-innocent: still closed (seventh pass). Real tests_on_commit, repeat_command and tests/run-all.sh: helper to test gives ([], ['tests/test_x.py']); marked to test the same; test to test runs the old name, exit 0 on the innocent commit."
+    limits_judged_not_findings:
+      - >-
+        H: in a repo with its own test names, a helper renamed into a failing
+        test runs under the helper's path on the earlier commit (reproduced:
+        (['tests/helper.sh'], ['tests/new_test.sh'])). The supervisor cannot know
+        that runner's rule; if the runner errors on the path, that item is blamed.
+        At base the search would have run a path absent there, no better.
+      - "E (false rename pair) and F (rename plus rewrite not detected): documented rule, as judged in the sixth pass."
+      - "A tests/test_*.py whose first line is the mark indented: the runner picks it, suite_picks does not. Not realistic."
+      - "`fora_com` verify events still count in red_builds: present at base 9a770d6c, not from this item."
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: >-
+      Task, not Bug. The criterion's test was already green at base (the search
+      came with CS-1), so it is proven by breaking the search (A1 to A5, M7b).
+routing_reason: "PROVEN: the five breaks that survived at 5c3b3601 now fail an assertion, the other breaks of the three touched functions stay red on the new tests, the baseline is green and only the test file changed. L4 carried over clean."

@@ -1,0 +1,76 @@
+schema_version: 2
+card: CS-8
+verdict: proven
+reviewed_at: 2026-12-26T06:21:55-03:00
+base_commit: 891705d3
+head_commit: 7720aec0
+issue_type: Task
+# The key CS-8 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
+queue: full-build-per-batch
+build: delegated-to-supervisor
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (`leave_unchecked` takes the items off `delivered` and, on `--all` runs, writes `fila` on the event)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/_run_times.py (`_delivered_keys`, read by `cepa run times` and the estimate history)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_batch_verify.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_times_compare.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  note: >-
+    Fourth pass, delta 83bb1208..7720aec0: the event line in cepa-run, the
+    `verify_adiado_sem_conferir` branch and docstring of `_delivered_keys`, and
+    one new test in each of the two test modules. The far boundaries (`claude`,
+    the suite) are fakes; the supervisor and `_run_times` are the real ones.
+    The full suite was not run here (it belongs to the supervisor).
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+    perturbation:
+      status: pass
+      run: >-
+        At 7720aec0. Detached worktrees /tmp/proof-CS-8-1 to -4 (removed), under
+        `cepa-isolate --`, bytecode cache off, up to four in parallel
+        (/tmp/proof-CS-8-s/par4.py, run4.py). BASELINE green:
+        batch_verify test_all_queues_never ran=1, test_branch_switch ran=1,
+        test_undo_failure ran=3, test_no_undo ran=2, test_cs8 ran=5,
+        test_cs7_red_that_names ran=1; times_compare test_delivered ran=4; all red=0.
+      results:
+        - "EVENT `fila`. Dropped: test_all_queues_never red ('cada evento sem conferir leva a fila do próprio item', '`cepa run times` conta só a1'). Taken from the loop's `cur`, from the first item or from the last item of the batch instead of the item: same 2 checks red in each."
+        - "EVENT condition. Always written: test_branch_switch and test_undo_failure red (single queue, `cepa run times` disagrees with run_end). Inverted: test_all_queues_never, test_branch_switch and test_undo_failure red. 'Always written' stays green in test_all_queues_never, as expected (equivalent on an --all run)."
+        - "READER. Ignores `fila`: the new times_compare test and test_all_queues_never red. No fallback without `fila`, or fallback to (None, id): 'registro antigo sem fila' and test_delivered_drops_the_item_recorded_as_never_built red. Condition inverted, branch removed, or event marking green: 2 times_compare tests and test_all_queues_never red."
+        - "FIX REVERTED (cepa-run and _run_times.py of 83bb1208): test_all_queues_never red (2 checks) and the new times_compare test red."
+        - "RERUN, rest of `_delivered_keys` (labels of this pass). Last item_end, `done` filter, green filter, default green, `par`, last verify wins, `fila` in item_start: each red in times_compare test_delivered. `no_meio` ignored: green in times_compare, test_cs7 (8) and the unjudged module (11), red in test_cs8_what_is_left_red_takes_off_the_last_item_left ('o `cepa run times` conta 2 entregues')."
+        - "RERUN P1 (removal deleted from leave_unchecked): test_branch_switch, test_undo_failure, test_no_undo red. P3 (only the first item) and P4 (only the last): test_branch_switch and test_no_undo red. test_all_queues_never stays green under the three: it does not check run_end, the `times` count comes from the event."
+        - "CARRIED from 83bb1208, the broken lines did not change: N1-N7, K1-K3, T1, C1-C3, U1, U2, G1, S1, E1, F1. N4 (red item check whose undo fails) turned no test red in test_cs5 or the undo tests; that line comes from 9a7932ae (CS-5), is not changed by CS-8, and was not searched in the other modules."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: >-
+      No coverage tool; derived from perturbation. Every changed code line of the
+      delta turned at least one test red (event `fila` and its condition, the
+      reader's key and its fallback).
+  l4_adversarial_input:
+    status: clean
+    findings: []
+    probes:
+      - >-
+        CS-8/same-id-two-queues-unchecked (finding of the third pass): CLOSED,
+        judged on a real run. /tmp/proof-CS-8-s/e2e_all.py, real `cepa-run --all`
+        and real `cepa run times --json`, same id CS-1 in queues a and b, the
+        agent of z1 switches the branch. a=[a1,CS-1] b=[CS-1,z1]: at 83bb1208
+        both events without `fila`, run_end 1, times 2; at 7720aec0 events
+        (a,CS-1) and (b,CS-1), run_end 1, times 1, `Delivered: 1`.
+        a=[CS-1] b=[CS-1,z1]: 1/1 before and after.
+      - >-
+        Outside this item, not a finding against this diff: `verify` events carry
+        no `fila`, so on a hand-made record with id x done in q1 and q2 followed
+        by a red `verify` of x, `delivered_items` returns 1. Same result with
+        _run_times.py of base 891705d3 and of 7720aec0. Not probed with a real run.
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Task, not Bug. The delta's fix goes red without it (see FIX REVERTED)."
+routing_reason: "The delta is load-bearing and CS-8/same-id-two-queues-unchecked is closed on a real --all run (times 2 before, 1 after). Earlier perturbations rerun or carried with no new survivor. PROVEN."

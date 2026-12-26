@@ -1,0 +1,44 @@
+id: CS-10
+queue: full-build-per-batch
+verdict: OK-WITH-NOTES
+reviewed_commit: "b7f030e7"
+notes: |
+  Fila full-build-per-batch, item CS-10 (docs/spec/full-build-per-batch.md).
+  O arquivo anterior com o mesmo id (fila antiga), se houver, segue no histórico
+  do git.
+
+  FAZ O PEDIDO
+  O lote aberto é construído antes do run_end (fim da fila e disjuntor). Com a
+  branch trocada ou o git quebrado, cada item do lote termina `travado` com a
+  nota de que o build adiado não rodou. As duas mudanças de fonte são pequenas e
+  do próprio item: o motivo real na nota quando o run parou por outra razão, e
+  os itens sem conferir contados em `travados` / `Stuck:`. O motivo do run_end
+  não mudou. A frase em docs/cepa-until.md confere com o código. A seção
+  `Breaks` veio no relatório. Sem bug novo encontrado, sem fuga de escopo.
+
+  NOTAS (nenhuma precisa ser corrigida neste item)
+  1. common/bin/cepa-run, batch_culprit_off (laço `for p in later`): com erro ao
+     desfazer, os itens posteriores saem como `travado` mas não entram em
+     `blocked_items`, então `travados` e `Stuck:` contam menos que a lista. O
+     item corrente nos outros `break` por falha de desfazer também não entra.
+     Anterior a este commit, caminho de build vermelho (CS-7), não de lote
+     aberto no fim: defeito real e pequeno, FORA do item. Só lido.
+  2. common/bin/_run_times.py, quality(): `stuck` é por definição "último estado
+     é blocked" e não conta `verify_adiado_sem_conferir`; pode divergir do
+     `travados` do run_end. Os entregues de `times` já excluem esses itens
+     (_delivered_keys). Definição própria de outra spec, FORA do item.
+
+  RODADO
+  Os cinco test_cs10_* via python3 -c, sem CEPA_RUN/CLAUDECODE/
+  CLAUDE_SESSION_ID: todos os checks verdes. Quebras do relatório não refeitas.
+  Suíte inteira não rodada pelo revisor.
+
+  SEGUNDA PASSADA (d8207bee..b7f030e7)
+  Só teste: dois checks novos em
+  test_undo_failure_records_the_items_before_the_culprit_as_unchecked
+  (run_end com travados == 2; linha "Stuck: 2 item(s)" no stdout), em resposta a
+  uma lacuna do proof. Fonte intocada. A função rodada via python3 -c, sem
+  CEPA_RUN/CLAUDECODE/CLAUDE_SESSION_ID: os 7 checks verdes. A quebra declarada
+  (pular o append do motivo verify-vermelho deixa o teste vermelho) não foi
+  refeita. Sem bug, sem fuga de escopo. As notas 1 e 2 seguem como estavam;
+  veredito mantido.

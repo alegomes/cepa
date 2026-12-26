@@ -1,0 +1,70 @@
+key: CS-7
+# This key refers to CS-7 of queue full-build-per-batch.
+queue: full-build-per-batch
+spec: docs/spec/full-build-per-batch.md
+audited_head: 5c3b3601
+audited_diff: "9a770d6c..5c3b3601"
+status: complete
+build: delegated-to-supervisor
+criteria:
+  - id: AC1
+    text: "Build do lote vermelho: o culpado é o primeiro item em cujo commit final os testes que falharam ficam vermelhos; ele e os de depois saem da branch do run. Red test: lote de 4 itens em que o terceiro quebra `tests/test_y.py`; depois do build vermelho o registro mostra a rodada só de `tests/test_y.py` nos commits do primeiro e do segundo (verdes) e do terceiro (vermelha), a branch do run termina no commit do segundo, o terceiro leva a volta vermelha e o quarto volta a `pending` sem contar volta vermelha. Hoje não se forma lote de 4."
+    altitude: cli
+    surface: "cepa-run <queue> (common/bin/cepa-run) with --verify tests/run-all.sh: verify/volta_vermelha/testes_ausentes events in the run record, the head of the run branch, the status of each item in the queue"
+    test: >
+      tests/test_cepa_run_batch_verify.py::test_cs7_red_batch_blames_the_first_item_red_on_its_own_commit;
+      for the renamed test and the file the runner would not pick on an earlier commit:
+      tests/test_cepa_run_batch_renamed.py (6 test functions, two of them end to end through
+      cepa-run); for the failed test that does not exist yet: the other ::test_cs7_* of
+      test_cepa_run_batch_verify.
+    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude and a fake suite or gradlew"
+    evidence: verified
+    run: >
+      At 5c3b3601, run by the auditor, foreground, two parallel calls: python3 calling only
+      test_cs7_red_batch_blames_the_first_item_red_on_its_own_commit -> 6 checks ok, FAILURES [],
+      EXIT=0. `python3 -B tests/test_cepa_run_batch_renamed.py` -> 25 checks ok, 'tudo verde',
+      EXIT=0. The other test_cs7_* of test_cepa_run_batch_verify were not run by the auditor at
+      this head (another gate runs that file whole, by instruction); run-all --quick not rerun.
+    verdict: complete
+    previous_gap: >
+      closed. The note of a94a5610 (a helper renamed into a test would be handed to the runner)
+      is closed at 078be485, as is the same case for a file marked `# real-claude check` on the
+      earlier commit.
+    checks:
+      - >
+        078be485..5c3b3601: one condition in tests_on_commit. The runner's selection rule now
+        applies only when it picks the failed test itself on the red commit. For a test
+        tests/run-all.sh of this repo can report as failed (test_*.py under tests/, unmarked)
+        the condition is the same as before, so the criterion's scenario is unaffected.
+        Tests in that range only add cases (the unmarked fixture now carries the mark on the
+        second line); no assertion removed or weakened.
+      - >
+        New case test_a_runner_with_other_test_names_keeps_its_tests covers the skipped rule at
+        function level (tests_on_commit), not end to end through cepa-run; it is outside the
+        criterion's red test.
+      - >
+        a94a5610..078be485, tests: no assertion removed or weakened. The end-to-end rename test
+        no longer marks the test file real-claude (with the new rule it would be absent); it now
+        cuts the item check by CEPA_ITEM_CHECK_CEILING=1 and keeps the same assertions.
+      - >
+        suite_picks matches tests/run-all.sh as read: files are tests/test_*.py directly under
+        tests/, and those with a line starting `# real-claude check` are left out.
+      - >
+        A helper turned into a test (a3), broken by a4: end to end, nothing runs on a2,
+        testes_ausentes records it, only a4 gets the red return.
+      - >
+        The fake PICKY_SUITE exits 2 when any path is not pickable; the real runner only when no
+        term matches. The fake is the stricter one.
+    notes:
+      - "The literal scenario of the red test is met (FIVE items: a1 builds alone, a2..a5 form the batch, a4 is the third)."
+      - >
+        Consequence of the rule, read in the code and not reproduced: a test marked real-claude
+        on an earlier commit and unmarked by a later item counts as absent on the earlier one,
+        so the blame falls no earlier than the item that unmarked it. The suite would not have
+        run it there.
+      - >
+        The rename is followed only when git detects it and only for tests/run-all.sh; a renamed
+        and largely rewritten file, or a renamed Gradle/Maven class, stays absent.
+      - "Gradle/Maven class matching was tested against fake trees and a fake gradlew, not a real build."
+      - "Full suite not run, by instruction. CS-8 to CS-11 not judged."
+gap: null

@@ -369,6 +369,9 @@ def breakdown(events, agent_lookup=None):
               landing install); not part of the run, so not in `stages`
       items   [{name, span, work, build, agents}] one per item, `agents` a short
               text (`main 30s, qa 4m; union 7m` or `—`)
+      full_builds, delivered, builds_per_item   full builds of the run
+              (`full_builds`) over items delivered (`delivered_items`), rounded to
+              2 decimals; `builds_per_item` is None when nothing was delivered
     `agent_lookup(session_id)` (optional) gives the `agent_times` fields for an
     `item_end` that has a session id but no `agentes`. Never raises on odd events."""
     rows, run = measure(events)
@@ -376,14 +379,17 @@ def breakdown(events, agent_lookup=None):
     seconds = (max((end - start).total_seconds(), 0)
                if start is not None and end is not None else None)
     stages, after = {}, {}
+
+    def after_end(ev):
+        at = _when(ev)
+        return bool(run["finished"] and at is not None and end is not None and at > end)
+
     for ev in events:
         stage = _STAGE_OF.get(ev.get("evento"))
         secs = _wait_seconds(ev) if stage else None
         if secs is None:
             continue
-        at = _when(ev)
-        target = after if (run["finished"] and at is not None and end is not None
-                           and at > end) else stages
+        target = after if after_end(ev) else stages
         slot = target.setdefault(stage, [0, 0])
         slot[0] += secs
         slot[1] += 1
@@ -437,13 +443,18 @@ def breakdown(events, agent_lookup=None):
                       "work": r["work"], "build": r["build"], "shared": r["shared"],
                       "agents": text})
     iso = lambda d: d.isoformat(timespec="seconds") if d is not None else None  # noqa: E731
+    built = full_builds([e for e in events if not after_end(e)])
+    delivered = delivered_items(events)
     return {"run": {"start": iso(start), "end": iso(end), "seconds": seconds,
                     "finished": run["finished"],
                     "span": span_text(start, end, origin)},
             "stages": stage_rows,
             "unmeasured": gap if gap and gap > 0 else None,
             "after_run": listed(after),
-            "items": items}
+            "items": items,
+            "full_builds": built,
+            "delivered": delivered,
+            "builds_per_item": round(built / delivered, 2) if delivered else None}
 
 
 # ---------------------------------------------------------------------------
@@ -452,7 +463,12 @@ def breakdown(events, agent_lookup=None):
 def _delivered_keys(events):
     """The `(fila, id)` of each item a run delivered: a distinct item whose LAST
     `item_end` says `done` and whose last `verify` naming it (`id` or `par`), if
-    there is one, is green."""
+    there is one, is green. On a `no_meio` event (the culprit search, on the
+    commit of `id`) `par` only says which red build is being searched: a green
+    there says nothing about it. `verify_adiado_sem_conferir` (the item's
+    deferred full build never ran) counts as not green: a later green `verify`
+    of the item delivers it again. Its `fila` (written by `--all` runs) says
+    which queue's item it was; without it, the last started item of that id."""
     current, status, green = {}, {}, {}
     for ev in events:
         kind = ev.get("evento")
@@ -461,9 +477,15 @@ def _delivered_keys(events):
         elif kind == "item_end":
             status[current.get(ev.get("id"), (None, ev.get("id")))] = ev.get("status")
         elif kind == "verify":
-            for ident in (ev.get("id"), ev.get("par")):
+            par = None if ev.get("no_meio") else ev.get("par")
+            for ident in (ev.get("id"), par):
                 if ident is not None:
                     green[current.get(ident, (None, ident))] = bool(ev.get("verde"))
+        elif kind == "verify_adiado_sem_conferir":
+            ident, queue = ev.get("id"), ev.get("fila")
+            key = ((queue, ident) if queue is not None
+                   else current.get(ident, (None, ident)))
+            green[key] = False
     return {key for key, st in status.items()
             if st == "done" and green.get(key, True)}
 
@@ -472,6 +494,17 @@ def delivered_items(events):
     """The number of items a run delivered, from its events alone (old and
     unfinished runs have no `run_end.entregues`); see `_delivered_keys`."""
     return len(_delivered_keys(events))
+
+
+def full_builds(events):
+    """The number of builds of the whole suite that ran, among the `verify`
+    events. Not one: an event with no `segundos` (it passes a verdict on to
+    another item), one with `arquivos` (only the failed tests ran again) and one
+    whose throwaway worktree never opened. One cut by the clock ran, so counts."""
+    return sum(1 for e in events
+               if e.get("evento") == "verify" and _secs(e) is not None
+               and not e.get("arquivos")
+               and NO_WORKTREE not in (e.get("motivo") or ""))
 
 
 def _clean(v):
@@ -508,16 +541,30 @@ def run_order_key(events, name):
 # ---------------------------------------------------------------------------
 # CS-8: the quality signals shown next to the time in the comparison.
 
+# The `motivo` texts of a build that never judged the code: cut by the clock, or
+# its throwaway worktree did not open. `cepa run` writes them from here.
+UNFINISHED = "did not finish within the window"
+NO_WORKTREE = "could not open a worktree"
+
+
+def _judged_nothing(event):
+    """Anywhere in `motivo`: an item taken off with an unjudged batch carries the
+    text inside a sentence."""
+    reason = event.get("motivo") or ""
+    return UNFINISHED in reason or NO_WORKTREE in reason
+
 def quality(events):
     """The quality signals of a run, from its events alone:
-      red_builds    `verify` events that came out red (each build counts once);
+      red_builds    `verify` events that came out red (each build counts once).
+                    One that judged nothing (`_judged_nothing`) is not red;
       new_attempts  `item_start` events with `tentativa` above 1;
       stuck         distinct items whose LAST state in the run is blocked: an
                     `item_end` with status `blocked`, a red return
                     (`volta_vermelha`) to `blocked`, or `esgotado` with
                     `bloqueado`; a later `item_end` with another status clears it."""
     red = sum(1 for e in events
-              if e.get("evento") == "verify" and e.get("verde") is False)
+              if e.get("evento") == "verify" and e.get("verde") is False
+              and not _judged_nothing(e))
     retries = sum(1 for e in events if e.get("evento") == "item_start"
                   and isinstance(e.get("tentativa"), int) and e["tentativa"] > 1)
     current, state = {}, {}

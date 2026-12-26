@@ -1,0 +1,73 @@
+schema_version: 2
+card: CS-9
+verdict: proven
+reviewed_at: 2026-12-26T08:10:46-03:00
+base_commit: e9fbbbca
+head_commit: 1aa68076
+issue_type: Task
+# The key CS-9 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
+queue: full-build-per-batch
+build: delegated-to-supervisor
+scope:
+  changed_classes:
+    - { class: "tests/test_cepa_run_batch_verify.py (tests only, four test_cs9_*)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "docs/cepa-until.md (one sentence)", module: docs, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  note: >-
+    The diff changes no production line. The behavior is in common/bin/cepa-run
+    (check_batch, reinstall_after_build, batch_hooks, not_covered, the
+    closing-item route) since CS-6/CS-8, and those lines were the ones broken.
+    Surface cli: the supervisor is the real one in a subprocess; `claude`, the
+    suite and bin/install.sh are fakes at the far boundary.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+    perturbation:
+      status: pass
+      run: >-
+        At 2cff5dc9, detached worktrees /tmp/proof-CS-9-1 to -3 (removed), under
+        `cepa-isolate --`, at most 3 in parallel. BASELINE green:
+        test_cs9_ + test_cs6_, Tests run: 16, failed checks: 0, 112s.
+        Second pass at 1aa68076 (one new test, production unchanged), same
+        setup: test_cs9_closing_item_red_reinstalls_what_is_left_before_it_returns
+        alone, BASELINE Tests run: 1, failed checks: 0 (8 checks ok).
+      results:
+        - "M2 (the closing-item route, culprit earlier in the batch, also reinstalls for the whole old batch): test_cs9_hooks_of_the_items_taken_off and test_cs9_what_is_left red, 5 checks."
+        - "M3 (check_batch reinstalls on a red build): test_cs9_batch_open_at_the_end and test_cs6_red_batch_reinstalls_nothing red."
+        - "M6 (that route keeps the taken-off items in open_batch): test_cs9_hooks_of_the_items_taken_off and test_cs9_what_is_left red."
+        - "M1 (check_batch reinstalls from the batch as it was before the culprit left): test_cs9_batch_open_at_the_end red."
+        - "M4 (reinstall removed from check_batch): test_cs9_what_is_left, test_cs9_batch_open_at_the_end and 7 test_cs6_ red (39 checks)."
+        - "M5 (check_batch passes built=None, so not_covered is skipped): 4 test_cs6_ red, no test_cs9_."
+        - "M8 (notify_hooks stops skipping hooks that wait for the batch build): the three first-pass test_cs9_ and 5 test_cs6_ red."
+        - "M10 (second pass; extra reinstall_after_build of batch plus closing item on the route where the closing item is the culprit; survived the first pass): now red, Tests run: 1 each. Before red_return, 5 failed checks; after red_return, 3 failed; after the build of what is left, 3 failed. A first attempt that read first[key] after red_return had popped it crashed the supervisor; that red is not counted."
+        - "M12 (second pass; `check_batch(f\"what is left after {ident}\")` removed from that route; survived the first pass): now red, Tests run: 1, failed checks: 1 (the reinstall comes after a5 starts again, ledger positions 43 vs 31)."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: >-
+      No coverage tool and no changed production line in e9fbbbca..1aa68076. The
+      reinstall lines named by the item were executed and turned tests red
+      (M1-M6, M8, M10, M12).
+  l4_adversarial_input:
+    status: clean
+    findings: []
+    probes:
+      - "C1, closing item a5 is the culprit, a2 and a5 change hooks: one install from a4's commit, only x.py, cache holds a2's content; no warning."
+      - "C2, same route, only a5 changes a hook: no install, no warning."
+      - "D1, what is left red again and nothing stays: no install, no warning. D2, a2 stays: one install from a2's commit with x.py only."
+      - "E1, search cannot judge a3: a2 is built and installed from its commit, a3 to a5 leave with nothing installed. E2 (cannot judge a2) and E3 (tree of the closing build does not open): no install, no warning."
+      - "F1 and F2, an undo fails: no install; the warning lists only hooks of commits still on the run branch (F2 leaves out a4's w.py, which did leave)."
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Task, not Bug; tests and doc only."
+routing_reason: >-
+  A red batch installs and warns about no hook of an item taken off the run
+  branch on every route probed, and the lines that do it turn test_cs9_* or
+  test_cs6_* red when broken. The two test gaps of the first pass on the route
+  where the closing item is the culprit (M10, M12) are closed at 1aa68076.
+  PROVEN.

@@ -1,0 +1,42 @@
+id: CS-9
+queue: full-build-per-batch
+verdict: OK-WITH-NOTES
+reviewed_commit: "1aa68076"
+notes: |
+  Fila full-build-per-batch, item CS-9 (docs/spec/full-build-per-batch.md:76-86).
+  O arquivo anterior com o mesmo id (fila antiga) segue no histórico do git.
+
+  FAZ O PEDIDO
+  O commit traz três testes, o helper `cached_hooks`, o registro do HEAD no
+  instalador de mentira e uma frase em docs/cepa-until.md. common/bin/cepa-run
+  não mudou, e o código existente atende o critério nas rotas lidas:
+  - lote vermelho em check_batch: o `batch` é cortado em `batch[:at]` antes de
+    qualquer reinstalação;
+  - build vermelho no item que fecha o lote, com culpado anterior:
+    `open_batch = batch[:at]` e check_batch;
+  - build vermelho no item que fecha o lote, sem culpado anterior:
+    red_return tira o item e check_batch recebe só `batch`;
+  - build que não julgou (take_off_unjudged): sobra `batch[:at]`;
+  - falha ao desfazer (give_up_on): nada é reinstalado.
+  A lista de hooks sai de batch_hooks sobre o que sobrou, e not_covered segura a
+  reinstalação se a árvore do run tiver arquivo instalável sem build.
+  A seção `Breaks` veio no relatório e confere com os testes. Sem defeito
+  encontrado, sem fuga de escopo, e a frase da documentação confere com o código.
+
+  NOTAS (nenhuma precisa ser corrigida neste item)
+  1. FECHADA em 1aa68076: o teste
+     test_cs9_closing_item_red_reinstalls_what_is_left_before_it_returns cobre o
+     culpado que fecha o lote e mexeu em hook (um só install, no commit de a4,
+     com o conteúdo de a3, depois da volta de a5 e antes de ele recomeçar).
+  2. Lote não julgado (take_off_unjudged) com hook também não tem teste. NÃO:
+     só lido; usa a mesma reinstall_after_build sobre o que sobrou.
+  3. Falha de install/rollback depois de lote vermelho, e sobra também vermelha
+     com hooks (declarados pelo pair-dev como não cobertos). NÃO: a CS-9 não
+     pede, e o caminho é o mesmo código. Lido, não reproduzido.
+
+  RODADO
+  Os três test_cs9_* (todos verdes) e o roteiro da nota 1, fora do repo.
+  Segunda passada: delta 2cff5dc9..1aa68076, só o teste novo (30 linhas, sem
+  mudança em fonte, sem fuga de escopo); a função rodou com 8 checks verdes.
+  A seção `Breaks` veio no relatório e confere com as asserções.
+  Quebras do relatório não refeitas. Suíte inteira não rodada pelo revisor.

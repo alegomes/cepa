@@ -116,6 +116,77 @@ A run cut by Ctrl+C or SIGTERM, or killed by a fatal error once it is under way,
 same three lines (`Delivered`, `Stuck`, `cepa run close <queue>/<run>`), after the traceback in
 the fatal case; the closing session it opens runs the missed full build with `close-dead`.
 
+## One full build per batch of items
+
+With a build the supervisor knows (`tests/run-all.sh`, Gradle, Maven), the first `done` item
+of a run gets its own full build, and after it one full build checks a batch of `done`
+items: up to N of them with `--batch N` (default 4; `--batch 1` is one full build per item;
+a value below 1, or one that is not a whole number, is refused before the run starts).
+An item still waiting records `verify_adiado` (`lote`: its position in the batch). An item
+that does not close `done` neither closes the batch nor counts in it. The batch also
+closes at the end of the queue or of the run, and on an item that cannot be deferred (the
+window does not fit two builds). If the run worktree is on another branch, or git no longer
+answers there, the open batch is not built: each of its items ends stuck, with the note that
+its deferred build did not run and why. An item that changed a plugin hook or `bin/` waits like any
+other; see "Hook that only counts after reinstalling". When the batch build
+is red, the failed tests run on the commit each item ended on, in order: the first red item
+leaves the run branch, the items after it go back to `pending` with no red return of their
+own, and what is left gets a full build of its own. With `tests/run-all.sh`, a failed test
+file that git sees as renamed between the item's commit and the red one runs there under its
+old name (a copy or a new file does not). On an earlier commit, a suite test counts as there
+only if the runner would pick the file (a `tests/test_*.py` without the `# real-claude check`
+mark); this rule is skipped when the failed test itself has another kind of name, as in a
+repo whose own `tests/run-all.sh` names its tests its own way. A failed test whose file does not exist yet on an item's commit is left out there (`testes_ausentes` in the record); with none left,
+only the covering full build of Gradle or Maven runs there, and with `tests/run-all.sh`
+nothing runs and that item is not the culprit. Any other `--verify` keeps one build per item.
+
+A build cut by the window, or whose throwaway worktree did not open, judged nothing: it is not
+red. If that happens to the search on an item's commit, the search stops there, and that item
+and the ones after it leave the run branch for a `until/<run>-parado-<id>` branch and go back
+to `pending` with no red return (`lote_sem_culpado` in the record). What is before them gets
+its full build as above. The same goes for the whole batch when its own full build (deferred,
+or run on the closing item) did not judge it. After a worktree that did not open, the run ends
+(`git-quebrado`), except when that happens in the closing check after the last item: the run
+was already ending and keeps the end reason it had. An item checked alone, with no batch, is
+treated as before.
+
+**Item check.** Between a `done` item with commits and the next one, whether its full build
+runs now or waits for the batch, the supervisor runs the command of `.claude/quick-check` and
+then only the tests named after the changed files: with `tests/run-all.sh`, each
+`tests/test_*.py` whose name contains a changed file's name (no extension, `-` read as `_`;
+`# real-claude check` files are left out); with Gradle or Maven, the classes `<Name>Test` and
+`<Name>IT` of a changed class (with Gradle, a class under a module or source set folder with a
+space in its name, or under `src/main` or `src/testFixtures`, which have no test task, is
+left to the full build; with tests in more than one task, `--continue` is added). Without the quick-check file only the matching tests run; with
+neither, there is no item check. It records `item_check` (`comando`, `arquivos`,
+`comando_testes`, `verde`, `segundos`, `motivo`, `reservado_build`, `commit`), runs in the run worktree with the
+output in the `.log`, and is cut after 15 minutes for the whole check
+(`CEPA_ITEM_CHECK_CEILING`, seconds). In a run with a deadline it also leaves room for the
+full build: it may use only what is left until the deadline plus the slack, minus the last
+full build measured in the run (before the first one, the starting point's) and
+`--min-reserve`. `reservado_build` is the seconds held back that way (that full build plus
+`--min-reserve`), 0 in a run with no deadline or with `--no-verify`. The check is cut at that
+limit, and does not run when nothing is left. `verde` is false only when a command ran and
+failed. A cut check records `verde` null with its `motivo`, and so does a skipped one, whose
+`motivo` starts with `skipped:`. So does a Gradle run of the matched classes that failed only
+without judging any test, and its `motivo` says what Gradle said: no test matched a filter
+(`No tests found for given includes`, as for an abstract base class), or Gradle refused the
+command line, because a task does not exist (`Task '...' not found in ... project`,
+`Cannot locate tasks that match '...'`) or takes no filter (`Unknown command-line option
+'--tests'.` under `Problem configuring task ... from command line.`, as for Android's
+`:app:test`). Every `* What went wrong:` block must be one of these; anything else in any
+block keeps the check red. These Gradle texts are written from memory, not taken from a run
+of Gradle: with a different text the check stays red. A cut or skipped check is only
+recorded: the full build still decides.
+
+A red check (`verde` false) is a red return on the spot, with no full build and no second try
+of the check, also with `--no-verify`: the item's commits go to the side branch, the run branch
+goes back to where the item started, and the item returns to `pending` with a note that names
+the failed command, or to `blocked` on the second return (the same count as red builds). It
+records `verify_vermelho` and `volta_vermelha`, as a red build does. A batch still waiting for
+its full build stays open. The check is not run on the starting point, so a quick check that
+is already red there sends back every item until the circuit breaker stops the run.
+
 ## The starting point is checked first
 
 Run `2026-12-05-1222` started on a `main` that was already red and only found out in the first
@@ -214,9 +285,9 @@ O `run_start` traz `versao_registro: 2`; registros sem o campo são do formato a
   `segundos`. Só o trecho do `.log` escrito por aquele build é lido, então um build sem o bloco
   (Maven, Gradle, suíte cortada antes do resumo) deixa o campo ausente, nunca herda o de um
   build anterior, e o run segue.
-- **`cepa run times <queue>/<run>`** (tempos-do-run CS-5): where the time of one run went, read from its `<run>.jsonl` alone, so it works on runs recorded before CS-1..CS-4. It prints the run (start, end, duration; `not finished` when there is no `run_end`, ending at the last event), the stages largest first with their share of the run duration (`build` = `verify`, `item sessions` = `item_end`, `starting-point build`, `launch`, `pre-read`, `hooks reinstall`, and the waits `quota wait` and `network wait`, which are never added to work or build), and one line per item with its agents (`agentes` of the `item_end`, else the transcript on this machine, else `—`). A stage the record never carries is not printed, never estimated; what the stages do not cover shows as `unmeasured`; events stamped after `run_end` (the landing install) are listed apart as "after the run" and left out of the shares. `--json` prints the same content; the record is never written.
-- **`cepa run times`** with no target (tempos-do-run CS-6): compares the latest runs of the repo (10, or `--last N`), ordered by their `run_start` time, one line per run with its span and total duration, `work` (sum of the `item_end` seconds), `build` (sum of the `verify` seconds; a build that checked two items counts once; `—` when none was recorded), `delivered` (distinct items whose last `item_end` is `done` and whose last `verify` naming them, if any, is green) and `per item` (run duration / delivered; `—` when nothing was delivered). A run with no `run_end` shows the time of its last event, is marked `not finished` and stays out of the averages. Below the lines come the average over the finished runs (total, work, build, per item) and the stages summed over them, largest first, with their share of the summed durations (same stage names as the single-run breakdown; waits stay stages of their own). What an old record lacks shows as `—`, never estimated; a record that cannot be read is skipped with a warning on stderr; with no record at all it prints `no runs recorded in this repo` and exits 0. `--json` prints the same numbers (`runs`, `averages`, `stages`). Runs of other repos are never compared; the records are never written.
-- **Quality next to the time** (tempos-do-run CS-8): under each run of the comparison comes one line with `red builds` (the `verify` events that came out red), `new attempts` (the `item_start` events with `tentativa` above 1), `stuck` (distinct items whose last state in the run is blocked: an `item_end` `blocked`, a red return to `blocked`, or `esgotado` with `bloqueado`), `later fixes (hint)` and `ended N days ago` (calendar days; `last event ...` for a run not finished), because a recent run has fewer later fixes only for being recent. A later fix is a commit outside the run, subject starting with the word `fix` (`fix:`, `fix!:`, `fix(x):`, `fix-up`, `Fix ...`; not `fixture`, `fixup!`, `fixes`), that changes or deletes a line whose last author before it is a commit of the run (`git blame` of the fix's parent); fixes that only add lines and commits without `fix` stay out, and so does a `fix` made inside the run itself. The run's commits are `run_start.base..tip`, the tip being the run branch if it still exists, else the landing tag `landed/<queue>/<run>` (its second parent), else the merge `Merge branch '<branch>'` on HEAD's history. A run git cannot link (no `base`, no tip) shows `—`, never 0. It is a hint, not blame: git names the last one to touch a line, so a run that only renamed code takes the count. `--json` carries `red_builds`, `new_attempts`, `stuck`, `later_fixes` and `ended_days_ago` on each run.
+- **`cepa run times <queue>/<run>`** (tempos-do-run CS-5): where the time of one run went, read from its `<run>.jsonl` alone, so it works on runs recorded before CS-1..CS-4. It prints the run (start, end, duration; `not finished` when there is no `run_end`, ending at the last event), the stages largest first with their share of the run duration (`build` = `verify`, `item sessions` = `item_end`, `starting-point build`, `launch`, `pre-read`, `hooks reinstall`, and the waits `quota wait` and `network wait`, which are never added to work or build), and one line per item with its agents (`agentes` of the `item_end`, else the transcript on this machine, else `—`). A stage the record never carries is not printed, never estimated; what the stages do not cover shows as `unmeasured`; events stamped after `run_end` (the landing install) are listed apart as "after the run" and left out of the shares. It also prints `full builds per delivered item` (full-build-per-batch CS-11), e.g. `2 ÷ 5 = 0,4` (rounded to 2 decimals): a full build is a `verify` event with `segundos` and no `arquivos`, stamped no later than `run_end`, whose worktree did open (one cut by the window counts; reruns of only the failed tests, verdicts passed on to another item and the starting-point build do not), over the delivered items as the comparison below counts them; with none delivered it says there is nothing to divide. `--json` carries `full_builds`, `delivered` and `builds_per_item` (`null` when nothing was delivered). `--json` prints the same content; the record is never written.
+- **`cepa run times`** with no target (tempos-do-run CS-6): compares the latest runs of the repo (10, or `--last N`), ordered by their `run_start` time, one line per run with its span and total duration, `work` (sum of the `item_end` seconds), `build` (sum of the `verify` seconds; a build that checked a batch of items counts once; `—` when none was recorded), `delivered` (distinct items whose last `item_end` is `done` and whose last `verify` naming them, if any, is green; a search for the culprit of a red batch, `no_meio`, names only the item whose commit it ran on; an item whose deferred full build never ran, `verify_adiado_sem_conferir`, is not delivered unless a later green `verify` names it) and `per item` (run duration / delivered; `—` when nothing was delivered). A run with no `run_end` shows the time of its last event, is marked `not finished` and stays out of the averages. Below the lines come the average over the finished runs (total, work, build, per item) and the stages summed over them, largest first, with their share of the summed durations (same stage names as the single-run breakdown; waits stay stages of their own). What an old record lacks shows as `—`, never estimated; a record that cannot be read is skipped with a warning on stderr; with no record at all it prints `no runs recorded in this repo` and exits 0. `--json` prints the same numbers (`runs`, `averages`, `stages`). Runs of other repos are never compared; the records are never written.
+- **Quality next to the time** (tempos-do-run CS-8): under each run of the comparison comes one line with `red builds` (the `verify` events that came out red; a build that judged nothing, cut by the window or with no worktree, is not one), `new attempts` (the `item_start` events with `tentativa` above 1), `stuck` (distinct items whose last state in the run is blocked: an `item_end` `blocked`, a red return to `blocked`, or `esgotado` with `bloqueado`), `later fixes (hint)` and `ended N days ago` (calendar days; `last event ...` for a run not finished), because a recent run has fewer later fixes only for being recent. A later fix is a commit outside the run, subject starting with the word `fix` (`fix:`, `fix!:`, `fix(x):`, `fix-up`, `Fix ...`; not `fixture`, `fixup!`, `fixes`), that changes or deletes a line whose last author before it is a commit of the run (`git blame` of the fix's parent); fixes that only add lines and commits without `fix` stay out, and so does a `fix` made inside the run itself. The run's commits are `run_start.base..tip`, the tip being the run branch if it still exists, else the landing tag `landed/<queue>/<run>` (its second parent), else the merge `Merge branch '<branch>'` on HEAD's history. A run git cannot link (no `base`, no tip) shows `—`, never 0. It is a hint, not blame: git names the last one to touch a line, so a run that only renamed code takes the count. `--json` carries `red_builds`, `new_attempts`, `stuck`, `later_fixes` and `ended_days_ago` on each run.
 - **`estimativa`** event (tempos-do-run CS-7): written at each item launch, right after the `Time` panel shows the estimate, so its error can be measured later against the real times. The history is the 30 latest delivered items of the repo (every `<run>.jsonl` of the repo, this run's closed items included), each worth its work plus its builds (a shared build counts in full for each item it checked). Fields: `id` (and `fila` in a `--all` run), `disponivel` (false with fewer than 10 delivered items in the history: the panel says `no estimate yet` and only `historico` follows), `historico` (items in the history), `agora` (the launch time the estimate used), `itens_restantes` (the open items as read at the launch, the launching item included: the queue's, or the named blocks' under `--block`), `item_previsto` (launch + median of the history) and `erro_tipico_seg` (the typical error: median of |duration - median|, in seconds to one decimal; the panel shows it rounded to the minute), which replace the old `item_de` / `item_ate` (launch + percentile 20 / 80), still present in ledgers written before, `run_fim` (launch + mean of the history x items left), `media_seg`, `prazo` (the deadline, null with `--to-the-end`) and `perde_prazo` (true when `run_fim` is after the deadline; the panel then adds "the queue does not finish before the deadline"). The final panel has no forecast, only real times; a failure to compute it only leaves the estimate out.
 - **`heartbeat`** em `<run>.estado.json`, gravado com o deslocamento de fuso (ex.: `-03:00`, para quem lê de outro host) e regravado a cada `CEPA_RUN_HEARTBEAT` segundos
   (padrão 60) enquanto o `claude`, o build ou uma espera (reset de cota, sonda de rede)
@@ -424,9 +495,19 @@ return point is taken after that commit.
 Hooks and plugin `bin/` run from the plugin cache, a copy of the clone at the last install, not from the night branch. By default the supervisor only warns (`hook_so_apos_reinstalar`) and charges `reinstalar-plugin` at the end.
 
 Exception, in the cepa repo only (`.claude-plugin/marketplace.json` named `cepa` plus
-`bin/install.sh`; owner decision X4, DUR-3): when an item closes `done`, its full build is
-green, and it touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache),
-the supervisor runs `sh bin/install.sh --clean` from the night worktree. `--clean` moves the
+`bin/install.sh`; owner decision X4, DUR-3): after a green full build of `done` items, one of
+which touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache), the
+supervisor runs `sh bin/install.sh --clean` from the night worktree, once for the whole
+batch. A hook item waits for its batch build like any other, so the items after it in the
+same batch run with the old hooks, and while it waits there is no warning. A red batch
+reinstalls nothing of the items taken off the run branch: only what is left, after its own green
+build, is installed. The install ships
+the whole run tree, not only hooks and `bin/`: every plugin folder listed in the marketplace
+file, that file itself, and it runs the tree's `bin/install.sh`. When a batch is checked in a
+throwaway tree (at the end of the run, or what is left after a culprit) and the run tree holds
+more than that build, a later commit that touched any of those (an item left `pending`) or
+uncommitted files, the supervisor records `reinstalacao_adiada` and falls back to the
+warning. `--clean` moves the
 current cache to `<cache>.prev`, the point `bin/install.sh --rollback` returns to. The record
 gains `hooks_reinstalados` (`sha_antes`, `sha_depois`: a content digest of the installed
 `hooks/` and `bin/`, since the cache is not a git repo) and every `item_start` carries

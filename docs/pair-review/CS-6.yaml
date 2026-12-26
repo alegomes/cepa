@@ -1,32 +1,47 @@
-id: estimativa-do-run-por-bloco-CS-6
+id: CS-6
+queue: full-build-per-batch
 verdict: OK-WITH-NOTES
-reviewed_commit: e2f1749f..eaf010dc
+reviewed_commit: "f313fbe7..ed6d18fc"
 notes: |
-  CS-6 de docs/spec/estimativa-do-run-por-bloco.md. Pedido atendido: estimate()
-  deixa de devolver item_from/item_to; estimate_event grava item_previsto
-  (ISO de item_at) e erro_tipico_seg (round(typical_error, 1), como media_seg)
-  no lugar de item_de/item_ate. itens_restantes por bloco ja vinha de
-  items_left_of (cepa-run), por isso cepa-run nao mudou; o teste novo roda um
-  `cepa run --block B` real (4 em B, 26 fora) e confere 4.
-  grep de item_de/item_ate/item_from/item_to em common, tests, docs (fora de
-  docs/pair-review e docs/proof): nenhum leitor de producao. Sobram so a spec,
-  a doc que diz "ainda presentes em ledgers antigos" e asserções negativas do
-  teste. Tudo certo.
-  Conta refeita: historico 99.74 x4, 100 x2, 100.26 x4, mediana 100, desvios
-  0 0 e 0.26 x8, mediana 0.26, arredondado 0.3; sem round o teste de
-  arredondamento falharia, entao protege.
-  Asserções convertidas mantem a forca: p20/p80 viraram mediana e erro tipico
-  com valores exatos (3300 e 1500; 11 duracoes recalculadas pelo quantile do
-  teste). O evento inteiro continua fixado por igualdade de dicionario.
-  Rodado: tests/run-all.sh --quick test_cepa_run_estimate, "tudo verde".
-  Notas, nenhuma bloqueia nem precisa voltar ao pair-dev:
-  1. A checagem "the estimate changed" (tests/test_cepa_run_estimate.py, no
-     teste do segundo item) usa `erro_tipico_seg != ... or run_fim != ...`. O
-     run_fim muda sempre (o launch e posterior), entao o OU e quase sempre
-     verdadeiro; ja era assim com item_de. Fraca, mas nao mais fraca que antes.
-  2. O teste novo confere o painel pela linha "estimate  b1 ends about ..."
-     com minutos = round(erro/60): acopla ao formato do painel, aceitavel
-     porque e justamente a igualdade que o criterio pede.
-  Escopo: contido (_run_times.py, o teste, uma linha de docs/cepa-until.md);
-  sem refatoracao de carona. Registros historicos em docs/pair-review e
-  docs/proof deixados como estao: correto.
+  Fila full-build-per-batch, item CS-6 (docs/spec/full-build-per-batch.md). O
+  arquivo anterior com o mesmo id (fila antiga) segue no histórico do git.
+
+  SEGUNDA PASSADA
+  O CHANGES-REQUESTED da primeira era só a falta da seção `Breaks` (a lista do
+  que o builder quebrou de propósito para ver os testes ficarem vermelhos). Ela
+  chegou no pedido desta passada: sem o `-z`, os dois testes de nome acentuado
+  ficam vermelhos. As três quebras que os outros testes novos miram (lista sem
+  repetição, barra no fim da pasta do plugin, `not why and` antes do piso de
+  tempo) não foram rodadas pelo builder; segundo o pedido, o revisor da prova
+  está fazendo isso em ed6d18fc. Não refiz quebra nenhuma.
+
+  CÓDIGO
+  Faz o que o CS-6 pede, sem escopo extra: ed6d18fc muda só as duas leituras de
+  `git diff` e os testes. Separar por NUL a saída de `git()` (stdout+stderr com
+  strip) é seguro nos dois pontos: NUL não é espaço para o strip, o pedaço vazio
+  do fim é filtrado, e um aviso no stderr vira um pedaço solto depois do último
+  NUL que não casa nem com pasta de plugin nem com hooks/ ou bin/. A observação
+  2 da primeira passada (nome acentuado) está resolvida.
+
+  OBSERVAÇÕES, SEM BLOQUEIO (linhas de ed6d18fc)
+  1. common/bin/cepa-run, reinstall_after_build (perto de 11420): reinstalação
+     adiada não é tentada de novo por um lote seguinte sem hook. Decisão
+     registrada do item (pedido desta passada): o aviso de sempre sai e o dono
+     reinstala depois do land.
+  3. common/bin/cepa-run:12520: rollback que falha na conferência do fechamento
+     substitui o motivo de fim anterior por reinstalacao-falhou. Não mudado,
+     fora do critério do item.
+  4. common/bin/cepa-run:11404: `git status` que falha é gravado como "the run
+     tree has uncommitted files". Não mudado, fora do critério do item.
+  5. not_covered só é exercido pela conferência do fechamento. Não mudado.
+  6. common/bin/cepa-run:2033: com `-z` o nome vem em bytes crus. Um nome que
+     não seja UTF-8 válido no intervalo comparado levantaria UnicodeDecodeError,
+     que git() não captura (antes vinha escapado em ASCII). Ex.: commit feito em
+     Linux com arquivo nomeado em Latin-1 derrubaria o run nessa leitura. Leitura
+     de código, não reproduzido; improvável neste repo.
+
+  RODADO
+  Nesta passada, nenhum teste: o pedido informa batch_verify, detached_head e
+  hook_reinstall verdes em ed6d18fc. Na primeira (db900324), tests/run-all.sh
+  --quick com hook_reinstall, to_the_end_paths, detached_head, digest e
+  pending_install: verde. Suíte completa não rodada (é do supervisor).

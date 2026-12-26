@@ -1,23 +1,43 @@
 id: CS-4
 verdict: OK-WITH-NOTES
-reviewed_commit: "8e9c1657 + working tree"
+reviewed_commit: "6f366bd6"
 notes: |
-  Segunda passada. As duas observações devolvidas ao construtor estão corrigidas:
-  `notes_of` lê lista YAML sem recuo e para na próxima chave ou em `---`; a checagem
-  `cites_breaks` olha só as notas do arquivo de veredito, e o teste real a chama.
-  Faz o que o CS-4 pede, sem defeito que exija devolução e com o escopo restrito
-  (o teste offline e o ajuste em docs/cepa-until.md e tests/run-all.sh servem ao próprio item).
-  Rodado nesta passada: `tests/run-all.sh --quick test_break_before_handoff pair_reviewer_breaks_parsing`
-  (28 de 28 verdes).
-  Não rodado nesta passada: o teste com Claude real (o verde depois da correção, 21s e uma
-  amostra, é relato do construtor) e a suíte completa (é do supervisor). As quebras da seção
-  `Breaks` do construtor não foram refeitas.
+  Fila full-build-per-batch, item CS-4 (docs/spec/full-build-per-batch.md).
+  Quinta revisão, sobre o commit 6f366bd6 (só testes,
+  tests/test_cepa_run_item_check.py); o código foi revisto em
+  752bdcad..3688faf6 e não mudou. O arquivo anterior com o mesmo id (fila
+  unproven-reasons-reach-the-builder) segue no histórico do git.
 
-  Observações, sem bloqueio:
-  1. tests/test_pair_reviewer_breaks_real_claude.py - `notes_of` é expressão regular e não um
-     leitor de YAML; um texto entre aspas que continue na coluna 0 seria cortado. O efeito seria
-     um vermelho falso no teste real, não um verde falso.
-  2. tests/test_pair_reviewer_breaks_parsing.py - o teste offline cobre `cites_breaks`, mas não a
-     linha do teste real que a chama.
-  3. build-solo/agents/pair-reviewer.md:28 - a frase sobre diff sem mudança de comportamento vai
-     além do texto do CS-4. É coerente com a skill do CS-3, mas o teste real não a exercita.
+  Nada precisa mudar antes de o item fechar. As asserções novas batem com o
+  nome de cada teste, sem sobra de escopo. O relatório traz "Breaks: none
+  (tests only; no behavior changed)".
+
+  OBSERVAÇÕES, SEM BLOQUEIO
+  - test_cs4_window_gone_after_the_first_command_is_a_cut: os 45 s contam do
+    lançamento do run, não da checagem. Se o run levar mais de 45 s para chegar
+    à checagem, o motivo vira "skipped: ..." e o teste fica vermelho sem bug.
+    A folga é grande (o arquivo leva 188 s, a maior parte em sleep), mas não
+    foi medida por teste. Carga depois do STOP não atrapalha (acorda aos 50 s,
+    sempre depois dos 45 s). Em corrida rara (supervisor parado antes de ver o
+    fim do primeiro comando) o evento é o mesmo e o teste passa sem exercitar
+    o ramo do segundo comando.
+  - Mesmo teste, sobras: o `sleep 50; kill -CONT` roda em outra sessão e
+    sobrevive à morte do teste, então o supervisor parado acorda em até 50 s;
+    o teto do runner e o do run_until usam SIGKILL, que mata processo parado.
+  - test_cs4_a_finished_check_leaves_no_child_in_the_run_state: hoje o primeiro
+    git depois do quick-check é o head_of dentro do log_event, após o pop. Um
+    git novo antes do pop deixaria o teste vermelho sem bug. Sem relógio, não
+    sofre com carga.
+  - test_cs4_a_failed_git_call_selects_no_test: o duplo de mod.git fica no
+    módulo carregado só para o teste, não vaza.
+  - test_cs4_a_test_file_that_is_not_utf8_still_runs: confere que o arquivo é
+    selecionado, não que roda. Só o nome promete mais.
+  - tests/test_cepa_run_item_check.py:77: variável "mark" sem uso (de antes).
+  - De revisão anterior, não reconferida: cepa run times não lê o evento
+    item_check.
+
+  RODADO
+  tests/run-all.sh --quick test_cepa_run_item_check: 27 de 27 arquivos verdes,
+  item_check em 188 s, carga da máquina 8,6 em 16 núcleos. Suíte completa não
+  rodada (é do supervisor). Depois da rodada, nenhum processo parado e git
+  status igual ao de antes.

@@ -416,6 +416,28 @@ def test_signals_from_events():
           s["stuck"] == 3, str(s))
 
 
+def test_a_build_that_judged_nothing_is_not_a_red_build():
+    cut = _run_times.UNFINISHED
+    shut = f"{_run_times.NO_WORKTREE} at 0123456789: fatal: no"
+    cases = [
+        ("cortado pela janela", cut),
+        ("árvore que não abriu", shut),
+        ("lote tirado por corte",
+         f"the full build of the batch, run on a5, {cut}"),
+        ("lote tirado sem árvore",
+         f"the build of the batch's last commit 0123456789 {shut}"),
+    ]
+    for label, motivo in cases:
+        s = _run_times.quality([{"evento": "verify", "id": "a",
+                                 "verde": False, "motivo": motivo}])
+        check(f"{label}: não conta como build vermelho",
+              s["red_builds"] == 0, f"{motivo} {s}")
+    s = _run_times.quality(
+        [{"evento": "verify", "verde": False, "motivo": "exited 1"},
+         {"evento": "verify", "verde": False, "motivo": None}])
+    check("vermelho de verdade continua contando", s["red_builds"] == 2, str(s))
+
+
 def test_fix_subjects():
     yes = ["fix: x", "Fix the typo", "fix(cepa-run): y", "FIX x", "fix",
            "fix!: breaking", "fix-up the panel"]

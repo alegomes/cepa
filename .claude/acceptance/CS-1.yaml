@@ -1,17 +1,23 @@
 key: CS-1
-# This key refers to CS-1 of queue unproven-reasons-reach-the-builder.
-# It replaces the artifact of an older queue's CS-1 (teclas-em-ingles).
-queue: unproven-reasons-reach-the-builder
-audited_commit: 8150a87b
+# This key refers to CS-1 of queue full-build-per-batch.
+# It replaces the artifact of an older queue's CS-1 (unproven-reasons-reach-the-builder).
+queue: full-build-per-batch
+audited_commit: a31fa6ed
 status: complete
 criteria:
   - id: AC1
-    text: "A skill `break-before-handoff` existe e os seis construtores a citam. Red test: `tests/test_break_before_handoff.py` lê `common/skills/break-before-handoff/SKILL.md` e a linha `Skills` de `build-solo/agents/pair-dev.md`, `build-hex/agents/{domain-dev,api-dev,adapter-dev}.md` e `build-team/agents/{backend-dev,frontend-dev}.md`; exige que os seis citem `break-before-handoff` e que a skill nomeie os quatro caminhos proibidos (worktree, cópia do repo, `git stash`, `git checkout` de arquivo), a seção `Breaks` e a dispensa do `# real-claude check`."
-    altitude: application
-    surface: "common/skills/break-before-handoff/SKILL.md and the `Skills` table row of the six builder agent files"
-    test: "tests/test_break_before_handoff.py::test_skill_header, test_builders_cite_the_skill, test_forbidden_paths, test_breaks_section, test_real_claude_waiver"
-    layer: application
+    text: "Em um run de 5 itens `done` com build verde, o build completo roda 2 vezes: uma no primeiro item, uma no lote dos 4 seguintes"
+    altitude: cli
+    surface: "cepa run <queue> --for <duration> --verify tests/run-all.sh (common/bin/cepa -> common/bin/cepa-run): number of full-build executions and run ledger"
+    test: "tests/test_cepa_run_batch_verify.py::test_cs1_five_green_items_run_two_full_builds"
+    layer: "real subprocess of common/bin/cepa-run over a 5-item queue in a throwaway git repo, fake claude and fake always-green tests/run-all.sh that appends one line per execution"
     evidence: verified
-    run: "tests/run-all.sh --quick test_break_before_handoff -> 'ok    tests/test_break_before_handoff.py'; 'arquivos rodados: 27 de 27'; 'tudo verde'; EXIT=0 (HEAD 8150a87b)"
-    red_at_base: "At ebee260f the skill file does not exist and no agent file under build-solo, build-hex or build-team cites break-before-handoff (git cat-file / git grep). The test itself was not executed at base."
+    run: "PYTHON=<wrapper that tees the target file output> tests/run-all.sh --quick test_cepa_run_batch_verify -> EXIT=0, 'arquivos rodados: 27 de 27', 'tudo verde'; target file: 51 ok lines, 0 FAIL; all 5 checks of test_cs1 ok, including 'o build completo rodou 2 vezes para 5 itens' (HEAD a31fa6ed)"
+    status: complete
+    notes:
+      - "The test asserts 5 items done, exactly 2 build executions, deferrals a2/a3/a4 at batch positions 1/2/3, and a2/a3/a4 recorded green together with a5."
+      - "The red-before-code value (3 builds) was not re-executed at bea82072."
+      - "The test calls common/bin/cepa-run directly, not through the common/bin/cepa launcher; `common/bin/cepa run --help` was checked and reaches it."
+      - "Outside the criterion: the text of `cepa run --help` still says 'full build after each `done` item'."
+      - "Full suite not run, by instruction; it belongs to the run supervisor."
 gap: null

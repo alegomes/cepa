@@ -1,33 +1,38 @@
 id: CS-3
-verdict: OK-WITH-NOTES
-reviewed_commit: fa6f1072 (uncommitted working tree on top of it)
+verdict: OK
+reviewed_commit: 3ae46b6b..4fa2a861
 notes: |
-  Queue unproven-reasons-reach-the-builder, item CS-3
-  (docs/spec/unproven-reasons-reach-the-builder.md).
+  Fila full-build-per-batch, item CS-3 (docs/spec/full-build-per-batch.md).
+  O arquivo anterior com o mesmo id (fila unproven-reasons-reach-the-builder)
+  foi sobrescrito e segue no historico do git.
 
-  Does what was asked: the skill says a documentation-only or test-only diff
-  answers `Breaks: none (<reason>)` and never omits the section, and the CS-1
-  test file requires it. Only the skill and that test file changed. No scope
-  creep. No bump is right: common is 3.7.0 on this branch and 3.6.8 on main,
-  and docs/versionamento.md asks one bump per wave.
+  FAZ O QUE FOI PEDIDO
+  `--batch` 0, -1, abc, 1.5 e vazio saem com 2 no parse dos argumentos
+  (common/bin/cepa-run:2703, :9876), antes de ler fila, abrir branch ou criar
+  registro. A mensagem cita --batch, o valor e o que e aceito. A forma
+  `--batch=-1` tambem e recusada. A nota do CS-2 sobre `--batch -1` fechou.
 
-  Checked in memory: deleting, inverting or weakening each new sentence, the
-  format line, its code fence or the description sentence turns a new check
-  red. The CS-2 reader (breaks_section) accepts a `Breaks: none (...)` line.
-  build-solo/agents/pair-dev.md needs no change. No contradiction found: "one
-  of these two formats" covers one line per changed behavior, and `none` is the
-  case with no changed behavior.
+  OUTROS CAMINHOS
+  So o parser do run define --batch (--all usa o mesmo). `a.batch` e lido em
+  :10210-10211, :11567 e :11579, todos depois desse parse. Os subcomandos
+  (land, pending, close-dead, decide, close, times, digest) nao tem a opcao.
+  common/bin/cepa-until so repassa os argumentos ao cepa-run.
 
-  Ran: tests/run-all.sh --quick test_break_before_handoff (27 of 27, green);
-  tests/run-all.sh --quick test_pair_dev_breaks_parsing (green).
+  TESTES
+  Os test_cs3_* prendem o criterio: conferem codigo de saida, a linha de erro
+  (nao o texto de uso, que tambem cita --batch), ausencia de registro em
+  .claude/programs/fila/until, refs e worktrees iguais, item pending e claude
+  nao chamado. Por leitura: sem a mudanca, `0` iniciaria o run e `abc` daria a
+  mensagem "invalid int value", e os dois casos ficariam vermelhos.
+  Rodado: tests/run-all.sh --quick test_cepa_run_batch_verify, 27 de 27 verdes.
+  Suite completa nao rodada.
 
-  Observations (none is a fix to apply now):
-  1. A diff to a skill or agent markdown file can be misread as "only
-     documentation". The rule already decides it ("if any behavior changed"),
-     and CS-3 does not ask for more. Worth one sentence plus its pin if a
-     builder or reviewer ever answers `none` for such a diff; CS-4 and CS-5 are
-     where that would show.
-  2. A qualifying sentence appended after a pinned one ("Except when small.")
-     goes unnoticed. Same limit as every other sentence pinned in this file.
+  ESCOPO
+  Sem sobra: parser, uma frase no --help, uma em docs/cepa-until.md e os testes.
 
-  Not checked: the builder's red-before-the-text run; the full suite.
+  BREAKS (recebido via orquestrador depois da primeira versao deste veredito)
+  O pair-dev reporta quatro quebras, todas vermelhas e desfeitas: recusa de
+  valor abaixo de 1, recusa de valor nao numerico, texto da mensagem e frase
+  nova do --help. Cobrem o que o diff muda de comportamento. Confere com
+  docs/proof/CS-3.yaml (proven em 4fa2a861, 12 de 12 quebras vermelhas), que
+  li e nao reexecutei. A pendencia anterior esta fechada.

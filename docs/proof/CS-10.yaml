@@ -1,0 +1,79 @@
+schema_version: 2
+card: CS-10
+verdict: proven
+reviewed_at: 2026-12-26T09:34:43-03:00
+base_commit: f036fa25
+head_commit: b7f030e7
+issue_type: Task
+# The key CS-10 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
+queue: full-build-per-batch
+build: delegated-to-supervisor
+scope:
+  changed_classes:
+    - { class: "common/bin/cepa-run (leave_unchecked and the closing check of an open batch)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_run_batch_verify.py (tests only, five test_cs10_* and two checks in an undo-failure test)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "docs/cepa-until.md (two sentences)", module: docs, external_observable: false, substituted_by_double: null }
+  base_commit_resolved: true
+  note: >-
+    Surface cli: the supervisor is the real one in a subprocess; `claude` and
+    the suite are fakes at the far boundary.
+    Second pass: git diff d8207bee..b7f030e7 adds only two checks (run_end
+    travados == 2 and the line 'Stuck: 2 item(s)') to
+    test_undo_failure_records_the_items_before_the_culprit_as_unchecked;
+    production and docs are unchanged. Results marked "first pass" were
+    obtained at d8207bee and carried over, not rerun.
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: absent
+    perturbation:
+      status: pass
+      run: >-
+        Second pass: detached worktree /tmp/proof-CS-10-1 at b7f030e7 (removed),
+        under `cepa-isolate --`, the one changed test function. BASELINE green:
+        Tests run: 1, failed checks: 0 (7 checks ok).
+        First pass, at d8207bee: detached worktrees /tmp/proof-CS-10-1 to -3
+        (removed). BASELINE green: the five test_cs10_*, five undo-failure tests
+        of the batch file and
+        test_branch_switch_leaves_the_deferred_unchecked_and_says_so,
+        Tests run: 11, failed checks: 0, 55s.
+      results:
+        - "M9 (second pass, at b7f030e7; leave_unchecked adds to the stuck list only when the reason is not verify-vermelho; survived the first pass): now red, Tests run: 1, failed checks: 2 ('o run_end conta 2 travados', 'o stdout diz que 2 itens travaram'; run_end said travados 1 and the screen 'Stuck: 1 item(s)')."
+        - "M0 (first pass; common/bin/cepa-run back to f036fa25): Tests run: 5, failed checks: 15; the three stuck tests red. The two end-of-queue/breaker tests stay green, as expected: that build at closing existed before the diff."
+        - "M2 (first pass; stuck-list append removed): three stuck tests red, 9 checks."
+        - "M3 (first pass; motive not rewritten when the run stopped for another reason): both 'for another reason' tests red, 6 checks."
+        - "M4 (first pass; motive always branch-mudou): broken-git test red, 3 checks."
+        - "M5 (first pass; closing no longer reads the branch, only end_reason): both 'for another reason' tests red, 14 checks."
+        - "M6 (first pass; check_batch not called at closing): end-of-queue and breaker tests red, 8 checks. M7 (only the last item of the batch checked): the same two red, 2 checks. M8 (checked only on end-of-queue): breaker test red, 4 checks."
+        - "M13 (first pass; no 'travado' outcome for the item): three stuck tests red, 6 checks."
+        - "M11 (first pass; unchanged line: the item stays in the delivered list): the five test_cs10_* stay green, but two undo-failure tests of the batch file go red, 3 checks."
+        - "M12 (first pass; unchanged clause: end_reason test dropped from the closing condition): five test_cs10_* green. It differs from the real code only if the branch is back, or git answers again, between the loop's stop and the closing; not reproduced, not counted against the item."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: >-
+      No coverage tool. Every changed production hunk was executed and turned a
+      test red (M2-M5 and M13 in the first pass, M9 in the second).
+  l4_adversarial_input:
+    status: clean
+    findings: []
+    probes:
+      - "All carried over from the first pass, at d8207bee (the delta adds no input surface)."
+      - "Detached HEAD by the last item, breaker stops: the supervisor relinks the branch and the batch is built before run_end (3 delivered, 0 stuck)."
+      - "Queue file made unreadable by the last item (end fila-ilegivel): the batch is built before run_end."
+      - "Last item blocked with the batch open at end of queue: 2 builds, 3 delivered, 1 stuck."
+      - "Batch red at closing: a3 leaves, a2 gets its build before run_end, 2 delivered, 0 stuck."
+      - "Undo fails at closing: 1 delivered, 2 stuck."
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Task, not Bug."
+routing_reason: >-
+  A batch open at the end of the queue or of the run is built before run_end,
+  and after a branch switch or broken git each item ends stuck with the note;
+  breaking those lines turns tests red (first pass). The one gap of the first
+  pass, the stuck count on the failed-undo route (M9), is closed at b7f030e7.
+  PROVEN.

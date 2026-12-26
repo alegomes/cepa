@@ -1,35 +1,102 @@
 id: CS-1
 verdict: OK-WITH-NOTES
-reviewed_commit: ebee260f (uncommitted working tree on top of it)
+reviewed_commit: bea82072 (arvore de trabalho nao commitada por cima; 2a revisao)
 notes: |
-  Third and last round. Queue unproven-reasons-reach-the-builder, item CS-1
-  (docs/spec/unproven-reasons-reach-the-builder.md).
+  Fila full-build-per-batch, item CS-1 (docs/spec/full-build-per-batch.md).
+  O arquivo anterior a esta fila, com o mesmo id, segue no historico do git.
 
-  RESOLVED: the round-two finding. build-team/agents/backend-dev.md:27 and
-  frontend-dev.md:27 now except the runs of break-before-handoff from "Don't run
-  tests". The new check and the extended write-lock check go red when perturbed
-  in memory (2 failures and 1 failure). tests/run-all.sh --quick
-  test_break_before_handoff: 27 of 27 files green. No scope creep.
+  Testes: tests/run-all.sh --quick test_cepa_run_batch_verify
+  test_cepa_run_pair_verify, 28 de 28 arquivos verdes. Nao repeti as quebras
+  da secao Breaks. As notas abaixo vem da leitura do codigo, sem reproducao.
 
-  FIX 1 (small, does not block; found in the full pass):
-  the path-locked builders (domain-dev, api-dev, adapter-dev, backend-dev,
-  frontend-dev) cannot run `cepa-isolate -- <test command>` (SKILL.md:31).
-  build-hex and build-team hooks/bash-path-lock.py deny it, exit 2, "not in the
-  list of harmless verbs" (run for domain-dev and backend-dev; `cepa isolate`
-  is denied too). It only bites when the broken line handles processes, and the
-  safe outcome (`not broken`) is still reachable. But the hex agents also say
-  "If the lock blocks you, stop" (about write globs), so one could halt instead.
-  Smallest fix: in SKILL.md, say that a hook denying `cepa-isolate` counts as
-  cepa-isolate refusing: undo, list `not broken`, do not stop. Allowing the
-  verb in the hooks would be a separate item.
+  OS 4 ACHADOS DA 1a REVISAO ESTAO FECHADOS
+  1. Item `done` sem commit na tentativa atual so e ignorado pelo undo se o
+     HEAD ainda e o do inicio da 1a tentativa (cepa-run:11532-11536, 10782).
+  2 e 3. Undo falho: give_up_on tira os anteriores de `delivered`, marca
+     travado e nenhum outro undo roda por causa deles (cepa-run:10998, 11075,
+     11649, 11753).
+  4. A secao `Breaks` existe.
+  O clamp de n_before entrou. As frases falsas foram corrigidas. A linha do
+  build de repos irmaos em docs/cepa-until.md esta certa: o comando e
+  "(cd x && build)", build_kind devolve None e o lote nao se forma.
 
-  FIX 2 (small, does not block):
-  build-team/agents/frontend-dev.md Purpose still says "use Bash only for
-  build/typecheck", which literally excludes the test runs. The exception on
-  line 27 is more specific, so a builder should still follow it. Smallest fix:
-  add the same exception to that sentence.
+  NOTAS (nao bloqueiam CS-1)
 
-  OBSERVATIONS (no change required):
-  - The "Output shape (RESULT.md)" lists of domain-dev, api-dev and adapter-dev
-    do not name `Breaks`; the skill asks for it in "your report". Worth a look
-    when CS-5 (code-reviewer demands the section) is built.
+  A. common/bin/cepa-run:11536. `nothing_on_branch` so cresce. Item que fechou
+  `done` sem commit, foi reaberto por outro agente e depois commitou continua
+  ignorado por in_the_middle_of, e o undo de um item mais antigo pode apagar o
+  trabalho dele. Caso muito raro (o supervisor nao reabre esses itens).
+  Correcao de uma linha, pode entrar junto: nothing_on_branch.discard(key)
+  quando o item volta a rodar.
+
+  B. Declarado (a) do pair-dev, commit na 1a tentativa e `done` sem commit na
+  2a: ja existia (n_commits == 0 nunca teve build, e o par conferia o commit
+  do meio). O commit entra na branch sem build se nada vier depois, e o item
+  seguinte pode levar a culpa dele. Nao e defeito do CS-1. Nenhum de CS-7 a
+  CS-10 cobre isso no teste vermelho; o mais proximo e CS-7 (culpado pelo
+  commit final). Precisa ser escrito la ou virar item.
+
+  C. Declarado (b), undo falho de item `blocked` ou esgotado com lote aberto
+  (cepa-run:11797, 12122, 12163-12166): ja existia com o par. A conferencia
+  final pode levar os commits presos para a branch lateral do culpado, sem
+  apagar item `done`; so o texto "commits are still on the run branch" fica
+  velho. CS-10 (lote aberto no fim do run).
+
+  D. `cepa run times` nao le `verify_adiado_sem_conferir`: itens sem conferir
+  (e os posteriores ao culpado quando o undo falha, cepa-run:10933-10937, que
+  nem evento tem) contam como entregues la. A fila tambem segue `done`. O par
+  ja fazia o mesmo com o evento; o lote amplia de 1 para ate 3 itens. CS-10,
+  ou CS-11 (que mexe no `run times`).
+
+  E. common/bin/cepa-run:12163. Na parada por troca de branch ou git quebrado,
+  os itens sem conferir saem como travados mas continuam em `delivered`, e o
+  total "N delivered" os conta; no caminho do undo falho eles saem. Ja era
+  assim com o par. CS-10.
+
+  F. Da 1a revisao, seguem para depois: build cortado pelo relogio conta como
+  vermelho (CS-7/CS-8); item reaberto que sai do lote (CS-7).
+
+  TESTES NOVOS
+  Afirmam comportamento (log da branch do run, status na fila, eventos do
+  registro, total de entregues), nao so que o codigo rodou. O mais fraco e
+  test_undo_failure_at_the_end_of_the_queue_is_recorded, que so olha o evento.
+  Sem teste para item herdado no caso do achado 1 (declarado pelo pair-dev;
+  aceitavel).
+
+  ESCOPO
+  `changed_hooks` nao mudou e nao ha opcao `--batch`.
+
+# Secao do commit b445deda (resposta a 1a rodada do proof). O veredito acima e o de a31fa6ed.
+review_b445deda:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: b445deda
+  notes: |
+    Testes: nao rodei de novo. Quem pediu a revisao informou 28 de 28 arquivos
+    verdes com --quick test_cepa_run_batch_verify test_cepa_run_pair_verify.
+    O resto vem de leitura do codigo, sem reproducao.
+
+    PENDENTE PARA O ORQUESTRADOR: o relatorio do pair-dev sobre este commit nao
+    me foi entregue, entao nao conferi a secao `Breaks`. O diff nao muda o
+    comportamento do run (testes, remocao sem efeito, texto de ajuda); o
+    relatorio precisa trazer `Breaks: none (<motivo>)`.
+
+    1. Testes novos afirmam comportamento. O do item reaberto olha os eventos
+    item_start, verify_adiado e verify (nao olha fila, log da branch nem o total
+    de entregues). O do culpado olha eventos e status na fila. Pela leitura, os
+    dois pegam as tres perturbacoes que sobreviveram. Fragilidade: so a ja
+    declarada (o Maven falso decide o vermelho pelo numero da chamada).
+    2. Remover o save/restore de red_output nao muda nada: first_red nao escreve
+    em red_output (unicas escritas: batch_culprit_off, check_batch, run).
+    3. A frase do `cepa run --help` e verdadeira. Omite que os itens depois do
+    culpado tambem voltam a `pending`. Os comentarios em cepa-run:330 e 11527
+    ainda dizem "after each done" (nao bloqueia).
+    4. Sem escopo extra: nao ha `--batch` nem checagem do item.
+
+    TOTAL DE ENTREGUES (declarado pelo pair-dev): confirmado por leitura.
+    `delivered.append(key)` (cepa-run:11813) e de ba517aa0 (2026-11-24), anterior
+    a a31fa6ed. O cenario de test_reopened_item_... passa por isso: a2 fecha
+    `done` duas vezes e o total deve sair 5 para 4 itens. Como o undo remove uma
+    ocorrencia so (cepa-run:10903, 11004), sobra uma se a2 voltar vermelho
+    depois. Nenhum de CS-2 a CS-11 cobre; o mais proximo e CS-11 (builds por item
+    entregue), se o `run times` contar entregas sem tirar repetidos. Precisa de
+    item proprio.

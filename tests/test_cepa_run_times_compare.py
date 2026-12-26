@@ -420,6 +420,39 @@ def test_delivered_par_only_and_same_id_in_two_queues():
                               {"evento": "verify", "id": "x", "verde": False}]) == 1)
 
 
+def test_delivered_drops_the_item_recorded_as_never_built():
+    rt = _rt()
+    st = lambda i: {"evento": "item_start", "id": i, "fila": "q"}  # noqa: E731
+    end = lambda i: {"evento": "item_end", "id": i, "status": "done"}  # noqa: E731
+    unchecked = {"evento": "verify_adiado_sem_conferir", "id": "A",
+                 "motivo": "verify-vermelho"}
+    events = [st("A"), end("A"), st("B"), end("B"), unchecked]
+    check("item sem o build adiado não conta como entregue",
+          rt.delivered_items(events) == 1, str(rt.delivered_items(events)))
+    later = events + [{"evento": "verify", "id": "A", "verde": True}]
+    check("um verify verde depois o entrega de novo",
+          rt.delivered_items(later) == 2, str(rt.delivered_items(later)))
+
+
+def test_delivered_uses_the_queue_of_the_never_built_event():
+    rt = _rt()
+    st = lambda i, f: {"evento": "item_start", "id": i, **({"fila": f} if f else {})}  # noqa: E731
+    end = lambda i: {"evento": "item_end", "id": i, "status": "done"}  # noqa: E731
+    off = lambda f: {"evento": "verify_adiado_sem_conferir", "id": "x",  # noqa: E731
+                     **({"fila": f} if f else {})}
+    two = [st("x", "q1"), end("x"), st("x", "q2"), end("x")]
+    got = rt.delivered_items(two + [off("q1"), off("q2")])
+    check("mesmo id em duas filas, os dois sem build: 0", got == 0, str(got))
+    got = rt._delivered_keys(two + [off("q1")])
+    check("só o da primeira fila sem build: o da outra conta",
+          got == {("q2", "x")}, str(got))
+    got = rt._delivered_keys(two + [off(None)])
+    check("registro antigo sem fila: vale o último item_start do id",
+          got == {("q1", "x")}, str(got))
+    got = rt.delivered_items([st("x", None), end("x"), off(None)])
+    check("run de uma fila só, sem fila em nenhum evento: 0", got == 0, str(got))
+
+
 def test_clean_mean_and_pooled_edge_cases():
     rt = _rt()
     check("_clean(5.0) é o inteiro 5", type(rt._clean(5.0)) is int and rt._clean(5.0) == 5)

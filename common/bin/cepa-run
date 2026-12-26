@@ -65,9 +65,10 @@ This file is the wiring around that: clock, circuit breaker and log.
    **And the full build is also the supervisor's.** In the same run, 2308 closed
    `done` with `clean verify` run BEFORE a last refactor, and the
    `validation-lead` (the phase that runs the full build at the end of the card) did not
-   run in any of the 5 cards. After each `done` item, the supervisor runs
-   the full build on the night branch. If red, the item's commits go to
-   `until/<run>-vermelho-<id>`, the night branch goes back to where it was and the
+   run in any of the 5 cards. The supervisor runs the full build on the night
+   branch: once per batch of `done` items (`--batch`) with a build it knows
+   (`tests/run-all.sh`, Gradle, Maven), else after each one. If red,
+   the item's commits go to `until/<run>-vermelho-<id>`, the night branch goes back to where it was and the
    item becomes `blocked` with the reason. The next card never starts on code
    that didn't pass.
 
@@ -222,9 +223,14 @@ asks for `reinstalar-plugin` under "Fica com você": it takes effect after `land
 `bin/install.sh`.
 
 Exception, in the cepa repo only (`.claude-plugin/marketplace.json` named `cepa` plus
-`bin/install.sh`; owner decision X4, DUR-3): when an item closes `done`, its full build is
-green, and it touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache),
-the supervisor runs `sh bin/install.sh --clean` from the night worktree. `--clean` moves the
+`bin/install.sh`; owner decision X4, DUR-3): after a green full build of `done` items, one of
+which touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache), the
+supervisor runs `sh bin/install.sh --clean` from the night worktree, once for the whole
+batch. An item that waits for its batch build runs no reinstall of its own, so the items
+after it run with the old hooks. The install ships the whole run tree (every plugin folder,
+the marketplace file, and it is `bin/install.sh` itself), so when the batch was built in a
+throwaway tree and the run tree holds more than that build (a later commit that touched any
+of those, or uncommitted files), it records `reinstalacao_adiada` instead. `--clean` moves the
 current cache to `<cache>.prev`, the point `bin/install.sh --rollback` returns to. The record
 gains `hooks_reinstalados` (`sha_antes`, `sha_depois`: a content digest of the installed
 `hooks/` and `bin/`, since the cache is not a git repo) and every `item_start` carries
@@ -276,6 +282,7 @@ Usage:
     cepa-run close-dead my-queue/<run> --yes  # closes a dead supervisor's run
 """
 
+import argparse
 import base64
 import hashlib
 import json
@@ -326,8 +333,9 @@ RUN_DIGEST = HERE / "_run_digest.py"
 # `cepa` (the launcher): outside the tree synced by Insync.
 ENV_WORKTREE_HOME = "CEPA_WORKTREE_HOME"
 
-# The full build the supervisor runs after each `done` item, chosen by the
-# file the repo has. A repo with none of them must state the command
+# The full build the supervisor runs on the run branch (once per batch of
+# `done` items with a known build, see `build_kind`), chosen by the file the
+# repo has. A repo with none of them must state the command
 # (`--verify`) or waive it (`--no-verify`, or a committed `.claude/no-build`
 # without `tests/run-all.sh`): a night without a full build is the hole that 2308
 # exposed.
@@ -444,9 +452,10 @@ DEFAULT_ATTEMPTS_PER_ITEM = 2
 
 # How many red returns an item withstands before going to `blocked`
 # (Revision 3 of until-fim-sem-dono). A return is an item that closed `done`,
-# went red on two full builds in a row and went back to `pending` with
-# the note. On the second one, the agent already had the side branch and the reason in hand and didn't
-# solve it: repeating again burns the window on the same card.
+# went red on two full builds in a row, or on its item check (CS-5 of
+# full-build-per-batch), and went back to `pending` with the note. On the
+# second one, the agent already had the side branch and the reason in hand and
+# didn't solve it: repeating again burns the window on the same card.
 MAX_RED_RETURNS = 2
 # Time floor for `bin/install.sh --clean`: a kill by the window after it moved the cache to
 # `.prev` would leave the harness half installed. The env override is test-only.
@@ -2022,10 +2031,11 @@ def current_branch(repo):
 # ── the night branch ────────────────────────────────────────────────────────
 
 def git(args, cwd, timeout=120):
-    """(code, stdout+stderr). Never raises: the supervisor doesn't die over git."""
+    """(code, stdout+stderr). Never raises: the supervisor doesn't die over git.
+    A byte that is not UTF-8 (a file name `-z` hands over raw) becomes U+FFFD."""
     try:
         p = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True,
-                           text=True, timeout=timeout)
+                           text=True, errors="replace", timeout=timeout)
         return p.returncode, (p.stdout + p.stderr).strip()
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
@@ -2210,16 +2220,18 @@ def changed_hooks(tree, since, tip="HEAD"):
     always comes out empty."""
     if not since:
         return []
-    c, output = git(["diff", "--name-only", f"{since}..{tip}"], tree)
+    # `-z`: without it git quotes and escapes a name with an accent, and the
+    # path no longer starts with its plugin folder.
+    c, output = git(["diff", "--name-only", "-z", f"{since}..{tip}"], tree)
     if c != 0:
         return []
     found = []
-    for line in output.splitlines():
-        parts = line.strip().split("/")
+    for name in filter(None, output.split("\0")):
+        parts = name.split("/")
         if (len(parts) >= 3 and parts[1] in ("hooks", "bin")
                 and (tree / parts[0] / ".claude-plugin" / "plugin.json")
                 .is_file()):
-            found.append(line.strip())
+            found.append(name)
     return found
 
 
@@ -2423,9 +2435,16 @@ def sibling_verify(repo, queue_dir, queue_path):
 
 
 # `run_verify`'s reason for a build cut by the clock: neither green nor red.
-UNFINISHED = "did not finish within the window"
 # `verify_at`'s: the build never ran, so this says nothing about the code either.
-NO_WORKTREE = "could not open a worktree"
+# Both texts live in `_run_times`, whose comparison reads them back from `motivo`.
+UNFINISHED = _run_times.UNFINISHED
+NO_WORKTREE = _run_times.NO_WORKTREE
+
+
+def not_judged(reason):
+    """True when a build's `reason` says it never judged the code: it is not
+    green, and it is not red either."""
+    return (reason or "").startswith((UNFINISHED, NO_WORKTREE))
 
 
 # The slowest test files the last finished build reported (tempos-do-run CS-4),
@@ -2498,7 +2517,7 @@ def verify_at(repo, commit, command, limit_sec, log, on_launch=None,
               on_tick=None, label="verify"):
     """`run_verify` on `commit` in a throwaway detached worktree, so the run
     worktree (and the item on top of `commit`) is left as it is. Used by the
-    pair check (O1) to test the commit between two items.
+    batch check (O1) to test the commit an item of the batch ended on.
 
     The throwaway tree lives next to the run tree (`CEPA_WORKTREE_HOME`, default
     ~/cepa-worktrees), never in the system temp dir: the suite must see the same
@@ -2629,7 +2648,6 @@ def failed_suite_files(log, offset):
 # How many failure lines the closing screen shows per item, and how long each is.
 BUILD_FAILURE_SHOWN = 6
 BUILD_FAILURE_WIDTH = 200
-_BUILD_HEADER = re.compile(r"^===== \S+ · verify · .*$", re.M)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # One pattern per build style; the first style with a match wins.
 _FAILURE_STYLES = (
@@ -2644,10 +2662,11 @@ _UNITTEST_HEAD = re.compile(r"^((?:FAIL|ERROR): \S+ \(.*\))\s*$")
 _UNITTEST_CAUSE = re.compile(r"^(?:\w+\.)*\w*(?:Error|Exception|Failure)\b.*$")
 
 
-def last_build_output(log, tail_bytes=4_000_000):
+def last_build_output(log, tail_bytes=4_000_000, label="verify"):
     """The output of the last full build the supervisor wrote to the run's `.log`:
-    from its `===== ... · verify · <command>` header to the end. The log can be
-    megabytes (the agents' output is in it), so only its tail is read."""
+    from its `===== ... · verify · <command>` header to the end (`label`:
+    "item_check" for the item check's last command). The log can be megabytes
+    (the agents' output is in it), so only its tail is read."""
     try:
         with open(log, "rb") as f:
             f.seek(0, os.SEEK_END)
@@ -2656,7 +2675,7 @@ def last_build_output(log, tail_bytes=4_000_000):
             text = f.read().decode("utf-8", "replace")
     except OSError:
         return ""
-    heads = list(_BUILD_HEADER.finditer(text))
+    heads = list(re.finditer(rf"^===== \S+ · {label} · .*$", text, re.M))
     return text[heads[-1].end():] if heads else text
 
 
@@ -2692,11 +2711,189 @@ def build_failures(output, shown=BUILD_FAILURE_SHOWN):
     return 0, [cut(t) for t in tail], False
 
 
+# Default of `--batch`: how many `done` items one full build of the run checks,
+# after the first one.
+BATCH_SIZE = 4
+
+
+def batch_size(text):
+    """The value of `--batch`: refused at parse time, before anything is read."""
+    try:
+        size = int(text)
+    except ValueError:
+        size = 0
+    if size < 1:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not accepted: give a whole number from 1 up "
+            "(1 = one full build per item)")
+    return size
+
+
+# The item check (CS-4, spec docs/spec/full-build-per-batch.md): between a
+# `done` item and the next one the supervisor runs the repo's quick check plus
+# the tests named after what the item changed. Its own ceiling, for the whole
+# check, so a hung command does not hold the run.
+ITEM_CHECK_CEILING = 900  # seconds
+QUICK_CHECK_FILE = ".claude/quick-check"
+# `tests/run-all.sh` refuses a term that matches only such a file (exit 2).
+_REAL_CLAUDE_MARK = re.compile(r"^# real-claude check", re.M)
+
+
+def item_check_ceiling():
+    raw = E.get("CEPA_ITEM_CHECK_CEILING") or ""
+    try:
+        return float(raw) if float(raw) > 0 else ITEM_CHECK_CEILING
+    except ValueError:
+        return ITEM_CHECK_CEILING
+
+
+def item_check_window(left_in_run, build_sec, reserve_sec):
+    """(seconds of the run the item check may use, seconds held back from it):
+    the last measured full build and the reserve are held, so a slow check does
+    not take the build's time. (None, 0) in a run with no deadline. `build_sec`
+    None: no build measured yet."""
+    if left_in_run is None:
+        return None, 0
+    held = (build_sec or 0) + reserve_sec
+    return left_in_run - held, held
+
+
+def quick_check_command(tree):
+    """The command in `<tree>/.claude/quick-check` (first line that is neither
+    blank nor `#`), or None. Same reading as `cepa-queue`'s."""
+    try:
+        text = (Path(tree) / QUICK_CHECK_FILE).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in text.splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            return line.strip()
+    return None
+
+
+def item_tests(tree, verify, since):
+    """(test files, command that runs only them) for what changed in `since..HEAD`,
+    by name; ([], None) when nothing matches or the build is unknown. cepa suite:
+    a `tests/test_*.py` whose name contains the changed file's name (no
+    extension, `-` as `_`). Gradle and Maven: the class `<Name>Test` or
+    `<Name>IT` of a changed class (and a changed test class itself). Gradle:
+    a file under `src/main` or `src/testFixtures` is left out."""
+    kind = build_kind(verify)
+    if not kind or not since:
+        return [], None
+    code, output = git(["-c", "core.quotepath=false", "diff", "--name-only",
+                        "--no-renames", f"{since}..HEAD"], tree)
+    if code != 0:
+        return [], None
+    changed = [Path(f) for f in output.splitlines() if not RUN_MARKS.match(f)]
+    if kind == "suite":
+        names = {f.stem.replace("-", "_") for f in changed}
+        files = []
+        for test in sorted((Path(tree) / "tests").glob("test_*.py")):
+            if not any(n in test.name for n in names):
+                continue
+            try:
+                if _REAL_CLAUDE_MARK.search(test.read_text(encoding="utf-8")):
+                    continue
+            except (OSError, UnicodeDecodeError):
+                pass
+            files.append(f"tests/{test.name}")
+        return files, repeat_command(verify, files) if files else None
+    sources = (".java", ".kt", ".groovy", ".scala")
+    wanted = {f.stem + end for f in changed if f.suffix in sources
+              for end in ("", "Test", "IT") if end or f.stem.endswith(("Test", "IT"))}
+    if not wanted:
+        return [], None
+    code, output = git(["-c", "core.quotepath=false", "ls-files"], tree)
+    if code != 0:
+        return [], None
+    files, failed = [], []
+    for line in output.splitlines():
+        path = Path(line)
+        if path.suffix not in sources or path.stem not in wanted:
+            continue
+        if kind == "maven":
+            name = path.stem
+        else:
+            # `<module>/src/<source set>/...` is run by the task `:module:<set>`.
+            parts = path.parts
+            if "src" not in parts[:-2]:
+                continue
+            at = parts.index("src")
+            # By Gradle's convention these two source sets have no test task:
+            # naming `:module:main` would be refused. The full build covers them.
+            if parts[at + 1] in ("main", "testFixtures"):
+                continue
+            # `repeat_command` splits "task class" at the first space: a
+            # folder with one has no task to name, the full build covers it.
+            if any(c.isspace() for part in parts[:at + 2] for c in part):
+                continue
+            name =f"{':'.join(('', *parts[:at], parts[at + 1]))} {path.stem}"
+        files.append(line)
+        if name not in failed:
+            failed.append(name)
+    command = repeat_command(verify, failed) if failed else None
+    # `repeat_command` hands the whole build back when it cannot narrow it.
+    if command == verify:
+        return [], None
+    # Gradle stops at the first failed task: without `--continue`, a task that
+    # fails only for matching no test would hide a failing test in the next one.
+    if (kind == "gradle" and command and "--continue" not in shlex.split(command)
+            and len({name.split(" ", 1)[0] for name in failed}) > 1):
+        command += " --continue"
+    return files, command
+
+
+# Gradle's one-line refusal of a task name it does not have.
+_GRADLE_NO_TASK = re.compile(
+    r"(Task '[^']+' not found in (root )?project |Cannot locate tasks that match ')")
+
+
+def gradle_judged_no_test(text):
+    """What Gradle said, when it failed only without judging any test; else
+    None. Every block under "* What went wrong:" must be one of:
+
+        > No tests found for given includes: [SlowTest](--tests filter)
+
+    (its only `>` lines): a changed file named `*Test` may hold no test
+    (abstract base class, test annotation), and by default Gradle fails the
+    task then, with no flag to turn that off. Or a command line it refused
+    before running anything: the task does not exist, a one-line block
+
+        Task 'x' not found in project ':app'.
+        Cannot locate tasks that match ':app:x' as task 'x' not found in ...
+
+    or it takes no `--tests` (Android's aggregate `:app:test`), two lines
+
+        Problem configuring task :app:test from command line.
+        > Unknown command-line option '--tests'.
+
+    These texts are written from memory of Gradle, not taken from a run of it:
+    a different text is not excused."""
+    said = []
+    for block in re.findall(r"^\* What went wrong:\n((?:.*\S.*\n)*)", text, re.M):
+        lines = [line.strip() for line in block.splitlines()]
+        causes = [line for line in lines if line.startswith(">")]
+        if causes and all(c.startswith("> No tests found for given includes: ")
+                          for c in causes):
+            said.append("No tests found for given includes")
+        elif len(lines) == 1 and _GRADLE_NO_TASK.match(lines[0]):
+            said.append(lines[0])
+        elif (len(lines) == 2
+              and lines[0].startswith("Problem configuring task ")
+              and lines[0].endswith(" from command line.")
+              and lines[1] == "> Unknown command-line option '--tests'."):
+            said.append(f"{lines[0]} {lines[1][2:]}")
+        else:
+            return None
+    return "; ".join(dict.fromkeys(said)) or None
+
+
 def build_kind(command):
     """Which known build `command` is: "suite" (`tests/run-all.sh`), "gradle"
     or "maven" (by the program it starts with), else None. A known build
     names the tests that failed, so a red repeats only those and the full
-    build runs once per pair of items (owner, 2026-11-26: "the slowness is
+    build runs once per batch of items (owner, 2026-11-26: "the slowness is
     not the cepa build alone; Java/Gradle/Maven projects are hit the most").
     Any other `--verify` keeps one whole build per item."""
     if command == SUITE_WITHOUT_BUILD:
@@ -2798,6 +2995,82 @@ def failed_tests(command, log, offset):
         return []
     return (failed_gradle_tests(text) if kind == "gradle"
             else failed_maven_tests(text))
+
+
+def test_file_matcher(kind, entry, files):
+    """A predicate for the paths of the failed test `entry` (from
+    `failed_tests`), chosen by what it finds in `files`, the red commit's tree;
+    None when it finds nothing there. A class is a source file named after its
+    outer simple name; its package and, with Gradle, its task's module narrow
+    that down when files match them."""
+    if kind == "suite":
+        return (lambda f: f == entry) if entry in files else None
+    task, cls = entry.split(" ", 1) if kind == "gradle" else ("", entry)
+    module = "".join(f"{part}/" for part in task.split(":")[1:-1])
+    parts = cls.split("$", 1)[0].split(".")
+    for name in ("/".join(parts), parts[-1]):
+        for under in (module, ""):
+            def match(f, name=name, under=under):
+                path = Path(f)
+                return (f.startswith(under)
+                        and path.suffix in (".java", ".kt", ".groovy", ".scala")
+                        and f"/{path.with_suffix('')}".endswith(f"/{name}"))
+            if any(map(match, files)):
+                return match
+    return None
+
+
+def renamed_between(repo, commit, red_commit):
+    """{path on `red_commit`: path on `commit`} of the files git sees as renamed
+    between the two (a copy is not one); empty when git cannot compare them."""
+    code, output = git(["diff", "-M", "--diff-filter=R", "--name-status", "-z",
+                        commit, red_commit], repo)
+    if code != 0:
+        return {}
+    fields = iter(output.split("\0"))
+    return {new: old for _score, old, new in zip(fields, fields, fields)}
+
+
+def suite_picks(repo, path, commit):
+    """Whether `tests/run-all.sh` would run `path` on `commit`: a `test_*.py`
+    directly under `tests/`, without the real-claude mark there. A file git
+    cannot read counts as picked."""
+    if not re.fullmatch(r"tests/test_[^/]*\.py", path):
+        return False
+    code, text = git(["show", f"{commit}:{path}"], repo)
+    return code != 0 or not _REAL_CLAUDE_MARK.search(text)
+
+
+def tests_on_commit(repo, kind, failed, commit, red_commit):
+    """(present, absent): `failed` split by whether each test exists on
+    `commit`. Absent only when its file is in `red_commit`'s tree and either
+    not in `commit`'s or, in the suite, not one the runner picks there
+    (`suite_picks`, applied only when it picks the failed test on
+    `red_commit`); a test whose file is not found on `red_commit`, or a tree
+    git cannot list, keeps it present. A suite test file renamed in between is
+    present under its old name, the one `present` then carries."""
+    trees = []
+    for ref in (red_commit, commit):
+        code, output = git(["ls-tree", "-r", "-z", "--name-only", ref], repo)
+        if code != 0:
+            return list(failed), []
+        trees.append(output.split("\0"))
+    red_files, files = trees
+    present, absent = [], []
+    for entry in failed:
+        match = test_file_matcher(kind, entry, red_files)
+        gone = match is not None and not any(map(match, files))
+        if match is not None and kind == "suite":
+            old = (renamed_between(repo, commit, red_commit).get(entry)
+                   if gone else entry)
+            # A failed test the rule itself would not pick comes from a runner
+            # with other test names: the rule says nothing about that repo.
+            gone = old is None or (suite_picks(repo, entry, red_commit)
+                                   and not suite_picks(repo, old, commit))
+            if not gone:
+                entry = old
+        (absent if gone else present).append(entry)
+    return present, absent
 
 
 def repeat_command(command, failed):
@@ -3132,8 +3405,10 @@ def times_parser():
             "from its record (<run>.jsonl) alone, so runs recorded before the Time\n"
             "panel work too: what the record lacks is shown as missing, never\n"
             "estimated. Prints the run's duration, its stages largest first (build,\n"
-            "item sessions, launch, waits, ...) with their share of the run, and one\n"
-            "line per item. Waits for quota and network are stages of their own.\n"
+            "item sessions, launch, waits, ...) with their share of the run, how many\n"
+            "full builds it ran per delivered item (reruns of only the failed tests\n"
+            "are not full builds), and one line per item. Waits for quota and network\n"
+            "are stages of their own.\n"
             "\n"
             "Without a target: compares the latest runs of this repository (10, or\n"
             "--last N), one line per run with its total duration, work, build and\n"
@@ -3286,6 +3561,13 @@ def cmd_times(argv):
     if data["after_run"]:
         print("after the run (not in the shares): " + ", ".join(
             f"{r['stage']} {r['seconds']:g} s" for r in data["after_run"]))
+    built, delivered = data["full_builds"], data["delivered"]
+    if delivered:
+        ratio = f"{data['builds_per_item']:g}".replace(".", ",")
+        per_item = f"{built} ÷ {delivered} = {ratio}"
+    else:
+        per_item = f"nothing to divide ({built} full build(s), 0 delivered)"
+    print(f"\nfull builds per delivered item: {per_item}")
     if data["items"]:
         print("\nitems:")
         for it in data["items"]:
@@ -4920,7 +5202,7 @@ STUCK_OUTCOMES = ("travado", "sem-progresso", "done-sem-commit", "dropped")
 # Outcomes that are neither a delivery nor stuck, each with the condition named in
 # English: the ids stored in the state are Portuguese and must not reach the screen.
 UNFINISHED_OUTCOME_PHRASES = {
-    "volta-vermelha": "went back to the queue after a red build",
+    "volta-vermelha": "went back to the queue after a red build or item check",
     "sem-rede": "was cut by a network drop",
     "limite-de-uso": "stopped on the usage limit",
     "em-andamento": "was still running",
@@ -8796,7 +9078,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
     supervisor died (or was interrupted) before the end.
 
     Run WEGO 2026-09-28-2003 stopped at `item_start`: the card closed `done`
-    on its own and the full build the supervisor runs after each `done`
+    on its own and the full build the supervisor runs on the `done` items
     never ran. The state stayed `rodando`, and `aterrissar` only accepts
     `esperando-dono`. This command does what the supervisor didn't: it runs the
     full build in the night worktree and, if green, records `run_end` and leaves the
@@ -8808,7 +9090,7 @@ def _cmd_close_dead(argv, wrote, reported=None):
         description=(
             "Closes a run whose supervisor died (or was interrupted) before the\n"
             "end: the state stayed `rodando`, with no `run_end`, and the full build\n"
-            "the supervisor runs after each `done` item never ran. This command runs\n"
+            "the supervisor runs on the `done` items never ran. This command runs\n"
             "that build in the run worktree (recreating it from the run branch if it\n"
             "is gone).\n"
             "\n"
@@ -9203,7 +9485,7 @@ def dead_runs(repo, now=None):
     """The runs with state `rodando` whose supervisor died without closing the
     record. The case that paid for this (WEGO 2026-09-28-2003): the `.jsonl`
     stopped at `item_start`, the card closed `done` on its own and the full build that
-    the supervisor runs after each `done` never ran. The pid only holds on the
+    the supervisor runs on the `done` items never ran. The pid only holds on the
     machine that recorded it; a run without a pid (before 2026-09-29) counts as
     dead when the deadline passed more than `MARGIN_WITHOUT_PID` ago. A run whose
     night branch has already entered the clone's branch or vanished leaves the list."""
@@ -9405,8 +9687,8 @@ def dead_run_phrase(m):
     item = ""
     if m.get("item"):
         item = (f"; the item in flight, {m['item']}, is `{m.get('status')}`"
-                + (" without the full build the supervisor runs after "
-                   "each done" if m.get("status") == "done" else ""))
+                + (" without the full build the supervisor runs on "
+                   "the done items" if m.get("status") == "done" else ""))
     if m.get("sem_commits"):
         return (f"queue {m['fila']} · run {m['run']}: the supervisor died before "
                 f"the first commit ({m['como']}){item}. The run branch "
@@ -9738,8 +10020,9 @@ def _main(argv=None):
             "context stops being a failure and becomes the normal end of a subprocess.\n"
             "Reserving the item, recording the outcome and knowing the topology is\n"
             "the job of queue-run + cepa queue. This command is the wiring around\n"
-            "them: clock, circuit breaker, account quota, full build after each `done`\n"
-            "item (red = the item becomes `blocked` and the branch rolls back) and log.\n"
+            "them: clock, circuit breaker, account quota, one full build per batch of up\n"
+            "to --batch `done` items (default 4; red = the culprit item becomes\n"
+            "`blocked` or goes back to `pending` and the branch rolls back) and log.\n"
             "\n"
             "On a terminal, the launch first asks about the tasks the queue holds for you;\n"
             "a \"yes\" makes that item run in the same run. --no-pre-read skips that\n"
@@ -9846,9 +10129,16 @@ def _main(argv=None):
                          "otherwise what the run did cannot be told apart from "
                          "what was already there)")
     ap.add_argument("--verify", metavar="CMD",
-                    help="the full build to run on the run branch after "
-                         "each `done` item (default: from the root mvnw/gradlew, "
-                         "or from the package.json scripts)")
+                    help="the full build to run on the run branch after the "
+                         "`done` items (one per batch of --batch items, "
+                         f"default {BATCH_SIZE}, with tests/run-all.sh, Gradle "
+                         "or Maven; one per item otherwise; default: from the "
+                         "root mvnw/gradlew, or from the package.json scripts)")
+    ap.add_argument("--batch", type=batch_size, default=BATCH_SIZE, metavar="N",
+                    help="how many `done` items one full build checks, after "
+                         "the first one, with a build the run knows "
+                         f"(default {BATCH_SIZE}; --batch 1 = one full build "
+                         "per item); a value below 1 is refused")
     ap.add_argument("--no-verify", "--sem-verify", action="store_true", dest="no_verify",
                     help="skips the full build after items. Only for a "
                          "repo without a build")
@@ -10178,8 +10468,10 @@ def _main(argv=None):
     print(lbl("  run    : ") + "works on " + SCREEN.c("ciano", f"`until/{run_id}`")
           + ", in a worktree outside the clone; "
           + SCREEN.c("ciano", f"`{current_branch(repo)}`") + " and origin do not change")
-    print(lbl("  build  : ") + (SCREEN.c("ciano", verify) + " after each done "
-                                f"item ({verify_origin})" if verify else
+    cadence = (f"once per batch of up to {a.batch} done items"
+               if a.batch > 1 and build_kind(verify) else "after each done item")
+    print(lbl("  build  : ") + (SCREEN.c("ciano", verify)
+                                + f" {cadence} ({verify_origin})" if verify else
                                 f"skipped ({verify_origin})"))
     if deadline is None:
         # No deadline: the circuit breakers are off (spec run-ate-esgotar-a-fila).
@@ -10700,12 +10992,14 @@ def _main(argv=None):
     # taking an item out of the queue with a reason is not a run failure —, but the summary
     # can't add them up: on 09/23 "25 with progress" hid 20 stalled.
     reds, without_commit = [], []
+    # The `without_commit` keys with no commit since their 1st attempt either.
+    nothing_on_branch = set()
     # Per item the supervisor's build rejected: (queue, id, side branch, reason,
     # failed-test count, lines, whether the lines are test failures), read from
     # the build output the supervisor already put in the `.log`.
     red_causes = []
     # The build output of the red build, taken right after it ran: a build on the
-    # middle commit (pair check) comes after it in the `.log` and may be green.
+    # middle commit (batch check) comes after it in the `.log` and may be green.
     red_output = [None]
 
     consecutive_failures = 0
@@ -10767,7 +11061,10 @@ def _main(argv=None):
             others = [f"{label(o)} (inherited from the previous run, still open)"
                       for o in sorted(inherited - {key})
                       if o not in delivered]
-        return [label(k) for k in delivered[n_before:]] + others
+        # A `done` with no commit since its 1st attempt has nothing on the
+        # branch for a reset to erase.
+        return [label(k) for k in delivered[n_before:]
+                if k not in nothing_on_branch] + others
 
     # The outcome of each item in this window, in the order it appeared: it is the
     # "one line per item" list at the end (A4). The item's last outcome wins.
@@ -10780,16 +11077,24 @@ def _main(argv=None):
     def outcome(ident, kind, text, queue=None):
         outcomes[(queue or cur, ident)] = (kind, text)
 
-    # O1 (owner, 2026-11-26): with a known build (`tests/run-all.sh`, Gradle,
-    # Maven: `build_kind`), the full build runs once per pair of `done` items
-    # instead of once per item. In run reforma-de-nomes/2026-11-25-2108 the
-    # suite took 393 of 495 min. Any other `--verify` keeps one build per item.
-    # `deferred` is the 1st item of the pair, still unchecked: its key, queue,
-    # queue file and the commit it ended on (`mid`). An item that changed a
-    # hook is never deferred, because its hooks are only reinstalled after a
-    # green build and the next item would run with the old ones.
-    deferred = None
+    # O1 (owner, 2026-11-26; batches, 2026-12-23): with a known build
+    # (`tests/run-all.sh`, Gradle, Maven: `build_kind`), the full build runs once
+    # per batch of up to `--batch` `done` items instead of once per item. In run
+    # reforma-de-nomes/2026-11-25-2108 the suite took 393 of 495 min. Any other
+    # `--verify` keeps one build per item. `open_batch` holds the items still
+    # unchecked, oldest first: key, queue, queue file, the commit each started
+    # from (`since`) and the one it ended on (`mid`). An item that did not close
+    # `done` neither closes the batch nor counts in it. An item that changed a
+    # hook waits like any other (CS-6): its hooks are only reinstalled after the
+    # batch's green build, so the items after it run with the old ones.
+    open_batch = []
+    # Why a throwaway tree did not open while a batch was being judged: the run
+    # stops, or it would redo the same items at a cost over and over.
+    no_worktree = None
     last_suite_sec = None
+    # The starting point's build (recorded or run now): what the item check
+    # reserves until an item's full build is measured. Deferral ignores it.
+    start_build_sec = None
 
     known_build = build_kind(verify)
     # Gradle and Maven stop at the first module whose tests fail, so the
@@ -10804,9 +11109,75 @@ def _main(argv=None):
         """The command that repeats only `failed`, or the whole build."""
         return repeat_command(verify, failed)
 
-    def red_return(k, ident_, queue_, plan_path_, reason, reason2, extra=""):
+    def check_item(ident_, since, build):
+        """CS-4: runs `.claude/quick-check` and the tests matching what changed
+        since `since` in the run worktree, and records `item_check`. With
+        neither, nothing runs and nothing is recorded. In a run with a
+        deadline it is cut to leave a full build and the reserve, and skipped
+        when nothing is left for it. `verde` is false only for a command that
+        ran and failed; a skipped or cut check is null. CS-5: a red check
+        returns (the command that failed, its reason), so the caller gives the
+        item back; anything else returns None."""
+        quick = quick_check_command(tree)
+        files, tests_command = item_tests(tree, build, since)
+        commands = [c for c in (quick, tests_command) if c]
+        if not commands:
+            return
+        step(f"item check of {ident_}: " + " ; ".join(commands))
+        in_flight["fase"] = "item_check"
+        ceiling = item_check_ceiling()
+        start = time.monotonic()
+        green, reason = True, None
+        build_sec = last_suite_sec if last_suite_sec is not None else start_build_sec
+        for at, command in enumerate(commands):
+            left = ceiling - (time.monotonic() - start)
+            # With no `--verify` no full build follows: nothing to reserve.
+            window, held = (item_check_window(item_limit_sec(), build_sec,
+                                              reserve.total_seconds())
+                            if build else (item_limit_sec(), 0))
+            if window is not None and window <= 0:
+                green, reason = False, UNFINISHED if at else (
+                    f"skipped: {int(item_limit_sec())}s left in the run, held "
+                    f"for the full build ({int(build_sec or 0)}s) and the "
+                    f"reserve ({int(reserve.total_seconds())}s)")
+                break
+            green, _sec, reason = run_verify(
+                command, tree, left if window is None else min(left, window),
+                log, on_launch=launched, on_tick=tick, label="item_check")
+            in_flight.pop("pid_filho", None)
+            if not green:
+                if (command == tests_command and build_kind(build) == "gradle"
+                        and reason.startswith("exited ")):
+                    said = gradle_judged_no_test(
+                        last_build_output(log, label="item_check"))
+                    if said:
+                        reason = ("skipped: the matched classes were not "
+                                  f"judged, Gradle said \"{said}\"")
+                break
+        spent = time.monotonic() - start
+        # Only a command that ran and failed is a red check.
+        if not green and not reason.startswith("exited "):
+            green = None
+        log_event({"evento": "item_check", "id": ident_, "comando": quick,
+                   "arquivos": files, "comando_testes": tests_command,
+                   "verde": green, "segundos": int(spent), "motivo": reason,
+                   "reservado_build": int(held), "commit": head_of(tree)})
+        if green is None:
+            said = f"cut: {reason}" if reason == UNFINISHED else reason
+            step(f"item check of {ident_} {said}; the full build decides")
+            return
+        if green:
+            step(f"item check green ({human(timedelta(seconds=spent))})")
+            return
+        step(f"item check NOT green ({reason}); {ident_} goes back")
+        return command, reason
+
+    def red_return(k, ident_, queue_, plan_path_, reason, reason2, extra="",
+                   check=None):
         """Takes a `done` item whose full build went red off the run branch
         and gives it back to `pending` (or `blocked` on the last return).
+        `check` is the command of the item check, when it is what went red
+        (CS-5): no full build ran.
         Returns (back, side_branch, undo_error, new_status)."""
         back = red_returns(ledger_dir, ident_,
                            queue_ if a.all_queues else None) + 1
@@ -10817,48 +11188,54 @@ def _main(argv=None):
             queue=queue_ if a.all_queues else None)
         last = back >= MAX_RED_RETURNS or bool(undo_error)
         new_status = "blocked" if last else "pending"
+        failed_what = (
+            f"the supervisor's item check (`{check}`) {reason}" if check else
+            f"the full build of the run branch (`{verify}`) {reason}")
+        judge = "item check" if check else "build"
         if side_branch:
             # The reset already took the attempts away; the next one starts from zero.
             first.pop(k, None)
             inherited.discard(k)
             evid = (f"This is return {back} of "
                     f"{MAX_RED_RETURNS}: the item closed `done`, "
-                    f"but the full build of the run branch "
-                    f"(`{verify}`) {reason}, and the 2nd build "
-                    f"{reason2 or 'was red as well'}. {extra}Output in the "
-                    f"`.log` of run {run_id}. The commits of every "
-                    f"attempt are in `{side_branch}` and the run "
+                    f"but {failed_what}"
+                    + ("" if check else
+                       f", and the 2nd build {reason2 or 'was red as well'}")
+                    + f". {extra}Output in the `.log` of run {run_id}. "
+                    f"The commits of every attempt are in `{side_branch}` and the run "
                     f"branch went back to {since[:10]}. ")
             if last:
                 evid += ("Marked `blocked`: the item already came back with the "
                          "note and went red again. The card in "
                          "Jira may have moved to Review before the "
-                         "build — check it.")
+                         f"{judge} — check it.")
             else:
                 evid += ("The item went back to `pending`: reuse the "
                          "side branch (`git cherry-pick` or `git merge` "
                          "inside the attempt) or redo it; the supervisor's "
-                         "build judges the result. Disabling or "
+                         f"{judge} judges the result. Disabling or "
                          "deleting the failing test does not count as "
                          "a fix.")
         else:
-            evid = (f"The item closed `done`, but the full build of the "
-                    f"run branch (`{verify}`) {reason}. "
+            evid = (f"The item closed `done`, but {failed_what}. "
                     f"Output in the `.log` of run {run_id}. I could NOT "
                     f"take the commits off the run branch: "
                     f"{undo_error}")
         finish_error = finish_item(
             queue_, repo, ident_, new_status, evid,
-            "the agent delivered, but the project's full test suite "
-            "failed after it, and failed again when the "
-            "item came back to be fixed." if new_status == "blocked"
-            else None)
+            ("the agent delivered, but the check of the files it changed "
+             "failed after it" if check else
+             "the agent delivered, but the project's full test suite "
+             "failed after it")
+            + ", and failed again when the item came back to be fixed."
+            if new_status == "blocked" else None)
         reds.append((ident_, side_branch, reason))
         n_failed, fail_lines, matched = build_failures(
             red_output[0] if red_output[0] is not None else last_build_output(log))
         red_output[0] = None
         red_causes.append((queue_, ident_, side_branch, reason, n_failed,
-                           fail_lines, matched))
+                           fail_lines, matched,
+                           "item check" if check else "full build"))
         log_event({"evento": "verify_vermelho", "id": ident_,
                    "lateral": side_branch, "erro": undo_error or finish_error,
                    "falhas": fail_lines, "testes_falhos": n_failed})
@@ -10873,27 +11250,40 @@ def _main(argv=None):
              + (f" (return {back}/{MAX_RED_RETURNS})" if side_branch else ""))
         return back, side_branch, undo_error, new_status
 
-    def pair_culprit_off(pair, reason, reason2, extra=""):
-        """The deferred item broke the suite: it leaves the run branch, and so
-        does anything committed on top of it. Returns the undo error or None."""
+    def batch_culprit_off(batch, at, current, reason, reason2, extra=""):
+        """`batch[at]` broke the suite: it leaves the run branch, and so does
+        everything committed on top of it. The items after it (the rest of the
+        batch and `current`, the item whose build found the red) go back to
+        `pending` with no red return of their own. Returns the undo error or
+        None."""
+        pair = batch[at]
+        later = batch[at + 1:] + ([current] if current else [])
         pk = pair["key"]
-        if pk in delivered:
-            delivered.remove(pk)
+        # Off `delivered` before the undo: it refuses to reset over delivered work.
+        for p in [pair] + later:
+            if p["key"] in delivered:
+                delivered.remove(p["key"])
         back, side_branch, undo_error, new_status = red_return(
             pk, pair["ident"], pair["cur"], pair["plan_path"], reason, reason2,
             extra)
         if side_branch:
+            for p in later:
+                first.pop(p["key"], None)
+                inherited.discard(p["key"])
             # What sat on top of the item went with it to the side branch:
             # the attempts of those items now start from the reset HEAD.
             head = head_of(tree)
             for k, (since, n_before) in list(first.items()):
                 if since and git(["merge-base", "--is-ancestor", since,
                                   "HEAD"], tree)[0] != 0:
-                    first[k] = (head, n_before)
+                    since = head
+                # The returned items left `delivered`: a count taken before
+                # would hide what gets delivered from now on.
+                first[k] = (since, min(n_before, len(delivered)))
         outcome(pair["ident"],
                 "volta-vermelha" if new_status == "pending" else "travado",
                 f"red return {back}/{MAX_RED_RETURNS} ({reason}) found by the "
-                f"pair check; commits in `{side_branch}`, "
+                f"batch check; commits in `{side_branch}`, "
                 + ("went back to `pending` with the note"
                    if new_status == "pending" else "marked `blocked`"),
                 queue=pair["cur"])
@@ -10902,53 +11292,236 @@ def _main(argv=None):
             reread = reread or {}
             blocked_items.append((pair["ident"], reread.get("human_pending"),
                                   reread.get("evidence")))
+        for p in later:
+            if undo_error:
+                outcome(p["ident"], "travado",
+                        f"red build after {pair['ident']} and I could not undo "
+                        f"the commits: {undo_error}", queue=p["cur"])
+                continue
+            # The current item's red is already on record (its own build).
+            if p is not current:
+                log_event({"evento": "verify", "id": p["ident"], "verde": False,
+                           "fora_com": pair["ident"]})
+            reread, _ = read_item(p["plan_path"], p["ident"])
+            ev = str((reread or {}).get("evidence") or "").strip()
+            finish_item(p["cur"], repo, p["ident"], "pending",
+                        (ev + " " if ev else "")
+                        + f"[supervisor] The suite was red after "
+                        f"this item, but the cause is "
+                        f"{pair['ident']}, an item before it: the "
+                        f"same files fail on {pair['mid'][:10]}. "
+                        f"This item's commits went to the side "
+                        f"branch of {pair['ident']} with its own; "
+                        "the item went back to `pending` with no "
+                        "red return of its own.")
+            outcome(p["ident"], "em-andamento",
+                    f"back to `pending`: {pair['ident']}, an item before it, "
+                    "broke the suite; no fault of its own", queue=p["cur"])
         return undo_error
 
-    def check_deferred(why):
-        """Runs the deferred item's full build on its own commit, in a
-        throwaway worktree. Red twice: the item leaves the run branch.
-        Returns (red, undo_error)."""
-        nonlocal deferred
-        pair, deferred = deferred, None
-        step(f"full build of {pair['ident']}, deferred ({why}), on its "
-             f"commit {pair['mid'][:10]}")
-        left = item_limit_sec()
-        offset = log_size(log)
-        green, sec, reason = verify_at(repo, pair["mid"], verify, left, log,
-                                       on_launch=launched, on_tick=tick)
-        in_flight.pop("pid_filho", None)
-        log_event({"evento": "verify", "id": pair["ident"], "verde": green,
-                   "segundos": int(sec), "motivo": reason, "adiado": True,
-                   "commit": pair["mid"]})
-        reason2 = None
-        if not green:
-            failed = failed_tests(verify, log, offset)
-            left = item_limit_sec()
-            green, sec2, reason2 = verify_at(repo, pair["mid"],
-                                             suite_repeat(failed), left, log,
-                                             on_launch=launched, on_tick=tick)
-            in_flight.pop("pid_filho", None)
-            log_event({"evento": "verify", "id": pair["ident"], "verde": green,
-                       "segundos": int(sec2), "motivo": reason2,
-                       "repeticao": 2, "adiado": True,
-                       **({"arquivos": failed} if failed else {})})
-            if green and failed and stops_early:
-                step(COVER)
+    def take_off_unjudged(kept, gone, why, current=None):
+        """A build that should have judged `gone` did not (`why`): nobody is
+        blamed. They leave the run branch for a side branch and go back to
+        `pending` with no red return. `kept`, the items before them, still wait
+        for their build; `current` already has its `verify` event. Returns the
+        undo error or None."""
+        nonlocal no_worktree
+        head = gone[0]
+        for p in gone:
+            if p["key"] in delivered:
+                delivered.remove(p["key"])
+        since, n_before = first[head["key"]]
+        # `parado`, not `vermelho`: nothing was red, and the name must not
+        # overwrite the side branch of an earlier red return of this item.
+        side_branch, undo_error = undo_item(
+            repo, tree, run_id, head["ident"], since,
+            in_the_middle=in_the_middle_of(head["key"], n_before),
+            suffix="parado", queue=head["cur"] if a.all_queues else None)
+        ids = [p["ident"] for p in gone]
+        log_event({"evento": "lote_sem_culpado", "itens": ids, "motivo": why,
+                   "lateral": side_branch, "erro": undo_error})
+        if undo_error:
+            give_up_on(kept + gone)
+            return undo_error
+        step(f"no culprit found ({why}): {', '.join(ids)} leave the run branch "
+             f"for `{side_branch}` and go back to `pending`, none of them blamed")
+        for p in gone:
+            if p is not current:
+                log_event({"evento": "verify", "id": p["ident"], "verde": False,
+                           "motivo": why})
+            reread, _ = read_item(p["plan_path"], p["ident"])
+            ev = str((reread or {}).get("evidence") or "").strip()
+            finish_item(p["cur"], repo, p["ident"], "pending",
+                        (ev + " " if ev else "")
+                        + f"[supervisor] The batch's culprit was not found: "
+                        f"{why}, so no build judged this item. Its commits are "
+                        f"in `{side_branch}` and the run branch went back to "
+                        f"{since[:10]}. The item went back to `pending` with no "
+                        "red return: reuse the side branch or redo it.")
+            outcome(p["ident"], "em-andamento",
+                    f"back to `pending`: not judged ({why}); commits in "
+                    f"`{side_branch}`", queue=p["cur"])
+        if NO_WORKTREE in why:
+            no_worktree = why
+        return None
+
+    def first_red(items_, failed, tip_ident, tip_commit):
+        """Runs the `failed` tests (the whole build when none is named) on the
+        commit each item of `items_` ended on, in order. A test that does not
+        exist yet on that commit (`tests_on_commit`, against `tip_commit`, the
+        red one) is left out; a renamed suite file runs under its old name.
+        Returns (index, why): the first item not green, and `why` None when its
+        tests ran and went red, or what kept the build from judging it, where
+        the search stops. (None, None) when no item is red."""
+        for at, p in enumerate(items_):
+            present, absent = tests_on_commit(
+                repo, known_build, failed, p["mid"], tip_commit)
+            where = f"on {p['mid'][:10]}, the commit {p['ident']} ended on"
+            if absent:
+                step(f"not there yet {where}: {', '.join(absent)}")
+                log_event({"evento": "testes_ausentes", "id": p["ident"],
+                           "ausentes": absent, "par": tip_ident,
+                           "commit": p["mid"]})
+            rounds = []
+            if not failed:
+                step(f"running the full build {where}")
+                rounds.append((verify, {}))
+            elif present:
+                step(f"running only the failed tests {where}")
+                rounds.append((suite_repeat(present), {"arquivos": present}))
+            if failed and stops_early:
+                rounds.append((verify, {"cobre_o_resto": True}))
+            for command, extra in rounds:
+                if "cobre_o_resto" in extra:
+                    step((COVER if present else "running the full build")
+                         + f" on {p['mid'][:10]}")
                 left = item_limit_sec()
-                green, sec3, reason2 = verify_at(repo, pair["mid"], verify, left,
-                                                 log, on_launch=launched,
-                                                 on_tick=tick)
+                green, sec, reason = verify_at(
+                    repo, p["mid"], command, left, log, on_launch=launched,
+                    on_tick=tick)
                 in_flight.pop("pid_filho", None)
-                log_event({"evento": "verify", "id": pair["ident"],
-                           "verde": green, "segundos": int(sec3),
-                           "motivo": reason2, "repeticao": 3, "adiado": True,
-                           "cobre_o_resto": True})
-        if green:
-            record_green(repo, pair["mid"], verify, sec)
-            step(f"green ({human(timedelta(seconds=sec))}): {pair['ident']} stays")
-            return False, None
-        red_output[0] = last_build_output(log)
-        return True, pair_culprit_off(pair, reason, reason2)
+                log_event({"evento": "verify", "id": p["ident"], "verde": green,
+                           "segundos": int(sec), "motivo": reason,
+                           "par": tip_ident, "no_meio": True,
+                           "commit": p["mid"], **extra})
+                if not green:
+                    return at, (
+                        f"the build of {p['ident']}'s commit {p['mid'][:10]} "
+                        f"{reason}" if not_judged(reason) else None)
+            if rounds and command == verify:
+                p["covered"] = True  # the whole build was green on this commit
+                record_green(repo, p["mid"], verify, sec)
+        return None, None
+
+    def leave_unchecked(items_, motive):
+        """Records items of a batch whose full build never ran: they are stuck,
+        not delivered."""
+        for p in items_:
+            if p["key"] in delivered:
+                delivered.remove(p["key"])
+            log_event({"evento": "verify_adiado_sem_conferir",
+                       "id": p["ident"], "motivo": motive,
+                       **({"fila": p["cur"]} if a.all_queues else {})})
+            note = ("delivered, but its deferred full build did not run: the run "
+                    f"stopped first ({motive}); run `{verify}` before landing")
+            outcome(p["ident"], "travado", note, queue=p["cur"])
+            blocked_items.append((p["ident"], None, note))
+
+    def give_up_on(items_):
+        """After a failed undo no other undo runs, because it could reset over
+        the commits that stayed: what still waited for a build is not checked."""
+        leave_unchecked(items_, "verify-vermelho")
+
+    def check_batch(why):
+        """Runs the full build the open batch is waiting for, on the commit its
+        last item ended on, in a throwaway worktree. Red twice: the first item
+        whose commit is red leaves the run branch with the ones after it, and
+        what is left gets a full build of its own, until green or empty. A
+        build that did not judge (`not_judged`) blames nobody
+        (`take_off_unjudged`). Returns (red, undo_error)."""
+        nonlocal open_batch
+        batch, open_batch = open_batch, []
+        red = False
+        while batch:
+            tip = batch[-1]
+            others = batch[:-1]
+            green, sec = bool(tip.get("covered")), 0
+            if not green:
+                step(f"full build of {', '.join(p['ident'] for p in batch)}, "
+                     f"deferred ({why}), on commit {tip['mid'][:10]}")
+                left = item_limit_sec()
+                offset = log_size(log)
+                green, sec, reason = verify_at(repo, tip["mid"], verify, left,
+                                               log, on_launch=launched,
+                                               on_tick=tick)
+                in_flight.pop("pid_filho", None)
+                log_event({"evento": "verify", "id": tip["ident"],
+                           "verde": green, "segundos": int(sec),
+                           "motivo": reason, "adiado": True,
+                           "commit": tip["mid"]})
+                reason2, failed, unjudged = None, [], None
+                if not green and not_judged(reason):
+                    unjudged = reason
+                elif not green:
+                    failed = failed_tests(verify, log, offset)
+                    left = item_limit_sec()
+                    green, sec2, reason2 = verify_at(repo, tip["mid"],
+                                                     suite_repeat(failed), left,
+                                                     log, on_launch=launched,
+                                                     on_tick=tick)
+                    in_flight.pop("pid_filho", None)
+                    log_event({"evento": "verify", "id": tip["ident"],
+                               "verde": green, "segundos": int(sec2),
+                               "motivo": reason2, "repeticao": 2, "adiado": True,
+                               **({"arquivos": failed} if failed else {})})
+                    if green and failed and stops_early:
+                        step(COVER)
+                        left = item_limit_sec()
+                        offset3 = log_size(log)
+                        green, sec3, reason2 = verify_at(
+                            repo, tip["mid"], verify, left, log,
+                            on_launch=launched, on_tick=tick)
+                        in_flight.pop("pid_filho", None)
+                        log_event({"evento": "verify", "id": tip["ident"],
+                                   "verde": green, "segundos": int(sec3),
+                                   "motivo": reason2, "repeticao": 3,
+                                   "adiado": True, "cobre_o_resto": True})
+                        if not_judged(reason2):
+                            unjudged = reason2
+                        elif not green:
+                            failed = failed_tests(verify, log, offset3)
+                if unjudged:
+                    undo_error = take_off_unjudged(
+                        [], batch, f"the build of the batch's last commit "
+                        f"{tip['mid'][:10]} {unjudged}")
+                    return red, undo_error
+                if green:
+                    record_green(repo, tip["mid"], verify, sec)
+            if green:
+                for p in others:
+                    log_event({"evento": "verify", "id": p["ident"],
+                               "verde": True, "par": tip["ident"],
+                               "commit": p["mid"]})
+                step(f"green: {', '.join(p['ident'] for p in batch)} stay(s)")
+                reinstall_after_build(batch, tip["ident"], built=tip["mid"])
+                break
+            red = True
+            red_output[0] = last_build_output(log)
+            at, unjudged = first_red(others, failed, tip["ident"], tip["mid"])
+            at = len(others) if at is None else at
+            if unjudged:
+                undo_error = take_off_unjudged(batch[:at], batch[at:], unjudged)
+                if undo_error:
+                    return True, undo_error
+            else:
+                undo_error = batch_culprit_off(batch, at, None, reason,
+                                               reason2)
+                if undo_error:
+                    give_up_on(batch[:at])
+                    return True, undo_error
+            why = f"what is left after {batch[at]['ident']}"
+            batch = batch[:at]
+        return red, None
 
     end_reason, end_detail = None, None
     # The 5h quota seen through the `rate_limit_event`s: the start reading of each
@@ -10977,9 +11550,105 @@ def _main(argv=None):
     reinstall_broken = False
     reinstall_head = None
 
+    def batch_hooks(items_):
+        """The hooks and `bin/` files that any of `items_` changed."""
+        return sorted({f for p in items_
+                       for f in changed_hooks(tree, p["since"], p["mid"])})
+
+    def not_covered(built):
+        """Why the run tree is not what the build of `built` covered, as far as
+        `bin/install.sh` goes, or None. The install runs from the run tree: it
+        is the script itself, and it copies the marketplace file and every
+        plugin folder listed there, as on disk."""
+        try:
+            listed = json.loads((tree / ".claude-plugin" / "marketplace.json")
+                                .read_text(encoding="utf-8"))["plugins"]
+            folders = tuple(os.path.normpath(p["source"]) + "/"
+                            for p in listed)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return f"the plugin list could not be read ({e})"
+        # `-z`: a quoted name (an accent) would not start with its folder.
+        c, output = git(["diff", "--name-only", "--no-renames", "-z",
+                         f"{built}..HEAD"], tree)
+        if c != 0:
+            return f"git could not compare the run branch with the build ({output})"
+        shipped = [f for f in filter(None, output.split("\0"))
+                   if f.startswith(folders) or f in
+                   ("bin/install.sh", ".claude-plugin/marketplace.json")]
+        if shipped:
+            return ("the run branch holds files the install ships with no full "
+                    "build: " + ", ".join(shipped))
+        if dirty_tree(tree) != []:  # None: git could not say
+            return "the run tree has uncommitted files"
+        return None
+
+    def reinstall_after_build(items_, tip_ident, built=None):
+        """In the cepa repo, after a green full build: one reinstall for what
+        all of `items_` changed. `built` is the commit the build ran on when it
+        did not run on the run tree: the install ships the tree, so it waits
+        if the tree holds what `built` does not (`not_covered`)."""
+        nonlocal reinstall_broken, reinstall_head
+        hook_files = batch_hooks(items_) if cepa_repo(tree) else []
+        if not hook_files:
+            return
+        left = item_limit_sec()
+        why = not_covered(built) if built else None
+        if not why and left is not None and left < REINSTALL_MIN_SEC:
+            why = f"{int(left)}s left, under the floor of {REINSTALL_MIN_SEC}s"
+        if why:
+            log_event({"evento": "reinstalacao_adiada", "id": tip_ident,
+                       "arquivos": hook_files, "motivo": why})
+            step(f"the plugins were not reinstalled ({why}); "
+                 "the usual warning stays")
+            return
+        sha_before = installed_hooks_sha()
+        step(f"{', '.join(p['ident'] for p in items_)} changed plugin hook(s) "
+             f"or bin ({', '.join(hook_files)}): reinstalling the plugins "
+             "(bin/install.sh --clean)")
+        in_flight["fase"] = "reinstall"
+        inst_ok, inst_sec, inst_reason = run_verify(
+            "sh bin/install.sh --clean", tree, left, log,
+            on_launch=launched, on_tick=tick, label="reinstall")
+        in_flight.pop("pid_filho", None)
+        sha_after = installed_hooks_sha()
+        inst_ok = inst_ok and sha_after is not None
+        log_event({"evento": "hooks_reinstalados", "id": tip_ident,
+                   "arquivos": hook_files, "sha_antes": sha_before,
+                   "sha_depois": sha_after, "ok": inst_ok,
+                   "segundos": int(inst_sec), "motivo": inst_reason})
+        if inst_ok:
+            step(f"hooks reinstalled: {sha_before} -> {sha_after}")
+            reinstalls.append((tip_ident, hook_files, sha_before, sha_after))
+            reinstalled_files.update(hook_files)
+            reinstall_head = head_of(tree)
+            return
+        why = inst_reason or "the cache was left without hooks/bin"
+        step(f"the reinstall failed ({why}); running "
+             "bin/install.sh --rollback")
+        left = item_limit_sec()
+        rb_ok, _rb_sec, rb_reason = run_verify(
+            "sh bin/install.sh --rollback", tree,
+            None if left is None else max(left, REINSTALL_MIN_SEC), log,
+            on_launch=launched, on_tick=tick, label="rollback")
+        in_flight.pop("pid_filho", None)
+        restored = installed_hooks_sha()
+        back_ok = restored == sha_before
+        log_event({"evento": "reinstalacao_desfeita", "id": tip_ident,
+                   "ok": back_ok, "sha": restored,
+                   "motivo": rb_reason or why})
+        reinstall_failures.append((tip_ident, why))
+        if back_ok:
+            step(f"rollback restored the cache ({restored})")
+        else:
+            reinstall_broken = True
+
     def notify_hooks(origin):
+        # A hook waiting for the batch build is reinstalled after it: no warning
+        # while it waits.
+        waiting = batch_hooks(open_batch) if cepa_repo(tree) else []
         new_items = [f for f in changed_hooks(tree, clone_base)
-                 if f not in notified_hooks and f not in reinstalled_files]
+                     if f not in notified_hooks and f not in reinstalled_files
+                     and f not in waiting]
         if not new_items:
             return
         notified_hooks.extend(new_items)
@@ -11002,8 +11671,12 @@ def _main(argv=None):
         build is: the failed tests (or the whole build) run a second time, and
         only red twice counts. It checks `clone_base`, not `run_base`: work
         inherited half-done may be red, and fixing it is what its item is for."""
+        nonlocal start_build_sec
         known = green_on_record(repo, clone_base, verify)
         if known:
+            seconds = known.get("seconds")
+            if isinstance(seconds, (int, float)):
+                start_build_sec = seconds
             log_event({"evento": "partida_ja_verde", "commit": clone_base,
                        "registro": known["commit"], "conferido_em": known.get("at")})
             return None
@@ -11021,13 +11694,10 @@ def _main(argv=None):
                        "comando": command, "rodada": n})
             return green, sec, reason
 
-        def unknown(reason):
-            return (reason or "").startswith((UNFINISHED, NO_WORKTREE))
-
         offset = log_size(log)
         green, sec, reason = build(verify, 1)
         failed, red = [], None
-        if not green and not unknown(reason):
+        if not green and not not_judged(reason):
             failed, red = failed_tests(verify, log, offset), reason
             output = last_build_output(log)
             step(f"red ({reason}); running "
@@ -11039,10 +11709,11 @@ def _main(argv=None):
                 offset = log_size(log)
                 green, _sec3, reason = build(verify, 3)
                 # The first red was cleared by the repeat; only this one counts.
-                red = None if green or unknown(reason) else reason
+                red = None if green or not_judged(reason) else reason
                 failed = failed_tests(verify, log, offset) if red else []
                 output = last_build_output(log)
         if green:
+            start_build_sec = sec
             record_green(repo, clone_base, verify, sec)
             step(f"starting point green ({human(timedelta(seconds=sec))})")
             return None
@@ -11053,11 +11724,11 @@ def _main(argv=None):
             step(f"starting point not checked: {reason}")
             return None
         # A repeat that could not finish does not clear the red already seen.
-        how = (f"failed once and the repeat {reason}" if unknown(reason)
+        how = (f"failed once and the repeat {reason}" if not_judged(reason)
                else f"failed twice ({reason})")
         n_failed, lines, matched = build_failures(output)
         red_causes.append((None, "starting point", None, red, n_failed, lines,
-                           matched))
+                           matched, "full build"))
         return (f"the starting point {clone_base[:10]} is red before any item: "
                 f"`{verify}` {how}. Failed: "
                 + (", ".join(failed) or "; ".join(lines) or "no test name found")
@@ -11394,34 +12065,75 @@ def _main(argv=None):
                   **_run_times.agent_times(session_id)})
 
         back_now = False
-        pair_back = False  # O1: the red return was the previous item's
+        pair_back = False  # O1: the red return was an earlier item's
         unstable = False
-        # The full build of the night branch, after each `done` that
-        # committed. The supervisor runs it, not the agent: the agent may
-        # run it before the last refactor, run it in two halves or skip the
+        # The full build of the night branch, for each `done` that committed
+        # (now, or deferred to its batch). The supervisor runs it, not the
+        # agent: the agent may run it before the last refactor, run it in two halves or skip the
         # validation phase (all three happened on 09/23).
-        if run_state == "done" and n_commits == 0:
+        # No commit in THIS attempt is not enough: an earlier one may have left
+        # some. Set again on every attempt, as a reopened item may commit.
+        if (run_state == "done" and n_commits == 0 and key in first
+                and head_of(tree) == first[key][0]):
+            nothing_on_branch.add(key)
+        else:
+            nothing_on_branch.discard(key)
+        # CS-4: the item check, before the full build of this item (or before
+        # it is deferred) and so before the next item starts.
+        red_check = None
+        if run_state == "done" and n_commits != 0 and key in first:
+            red_check = check_item(ident, first[key][0], verify)
+
+        if red_check:
+            # CS-5: red return now, with no full build. A reopened item may
+            # still be in `delivered` or waiting in the batch from its earlier
+            # attempt, and the reset takes that attempt's commits too.
+            command, verify_reason = red_check
+            if key in delivered:
+                delivered.remove(key)
+            open_batch = [p for p in open_batch if p["key"] != key]
+            red_output[0] = last_build_output(log, label="item_check")
+            back, side_branch, undo_error, new_status = red_return(
+                key, ident, cur, plan_path, verify_reason, None, check=command)
+            verify_reason = f"item check {verify_reason}"
+            run_state = new_status
+            if undo_error:
+                give_up_on(open_batch)
+                open_batch = []
+                outcome(ident, "travado",
+                        f"red {verify_reason} and the commits are still on the "
+                        f"run branch: {undo_error}")
+                end_reason = "verify-vermelho"
+                end_detail = (f"the item check of {ident} went red and I could "
+                              f"not undo its commits ({undo_error}); the next "
+                              "card would start on top of broken code")
+                break
+            back_now = True
+        elif run_state == "done" and n_commits == 0:
             without_commit.append(key)
             log_event({"evento": "done_sem_commit", "id": ident})
             step("`done` with no commit on the run branch: the "
                   "work, if any, ended up on another branch")
         elif (run_state == "done" and known_build
-              and deferred is None and last_suite_sec
+              and len(open_batch) < a.batch - 1
+              and all(p["key"] != key for p in open_batch)
+              and last_suite_sec
               and key in first
-              and not changed_hooks(tree, first[key][0])
               and (item_limit_sec() is None or item_limit_sec()
                    >= 2 * last_suite_sec + reserve.total_seconds())):
-            deferred = {"key": key, "ident": ident, "cur": cur,
-                        "plan_path": plan_path, "mid": head_of(tree)}
+            open_batch.append({"key": key, "ident": ident, "cur": cur,
+                               "plan_path": plan_path, "since": first[key][0],
+                               "mid": head_of(tree)})
             log_event({"evento": "verify_adiado", "id": ident,
-                       "commit": deferred["mid"]})
-            step("full build deferred: it runs after the next item, "
-                 "on both (one build per pair of items)")
+                       "lote": len(open_batch), "commit": open_batch[-1]["mid"]})
+            step(f"full build deferred: item {len(open_batch)} of a batch of "
+                 f"{a.batch} (one build per batch of items)")
         elif run_state == "done" and verify:
-            pair = deferred if deferred and deferred["key"] != key else None
-            if pair:
-                deferred = None
-                step(f"full build: {verify} (checks {pair['ident']} and {ident})")
+            batch = [p for p in open_batch if p["key"] != key]
+            open_batch = []
+            if batch:
+                step(f"full build: {verify} (checks "
+                     f"{', '.join(p['ident'] for p in batch)} and {ident})")
             else:
                 step(f"full build: {verify}")
             left = item_limit_sec()
@@ -11432,7 +12144,9 @@ def _main(argv=None):
             in_flight.pop("pid_filho", None)
             log_event({"evento": "verify", "id": ident, "verde": green,
                       "segundos": int(verify_sec), "motivo": verify_reason,
-                      **({"par": pair["ident"]} if pair else {})})
+                      **({"par": batch[-1]["ident"]} if batch else {})})
+            # A build that did not judge the code, so nothing on it was red.
+            unjudged = verify_reason if not_judged(verify_reason) else None
             if known_build and verify_reason != \
                     UNFINISHED:
                 last_suite_sec = verify_sec
@@ -11470,9 +12184,10 @@ def _main(argv=None):
                                    "verde": green, "segundos": int(sec3),
                                    "motivo": reason2, "repeticao": 3,
                                    "cobre_o_resto": True})
-                        if not green:
+                        if not_judged(reason2):
+                            unjudged = reason2
+                        elif not green:
                             failed = failed_tests(verify, log, offset3)
-                            again = suite_repeat(failed) if failed else verify
                 else:
                     reason2 = "did not fit in what is left of the window"
                 if green:
@@ -11488,143 +12203,100 @@ def _main(argv=None):
                 record_green(repo, head_of(tree), verify, verify_sec)
             else:
                 red_output[0] = last_build_output(log)
-            pair_broke = False
-            if pair and green:
-                log_event({"evento": "verify", "id": pair["ident"], "verde": True,
-                           "par": ident, "commit": pair["mid"]})
-            elif pair:
-                # Red on the pair: the failed files on the commit between the two
-                # items say which one broke the suite.
-                left = item_limit_sec()
-                step(f"red on the pair; running {what} on {pair['mid'][:10]}, "
-                     f"the commit {pair['ident']} ended on")
-                mid_green, mid_sec, mid_reason = verify_at(
-                    repo, pair["mid"], again, left, log, on_launch=launched,
-                    on_tick=tick)
-                in_flight.pop("pid_filho", None)
-                log_event({"evento": "verify", "id": pair["ident"],
-                           "verde": mid_green, "segundos": int(mid_sec),
-                           "motivo": mid_reason, "par": ident, "no_meio": True,
-                           "commit": pair["mid"],
-                           **({"arquivos": failed} if failed else {})})
-                if mid_green and failed and stops_early:
-                    step(COVER + f" on {pair['mid'][:10]}")
-                    left = item_limit_sec()
-                    mid_green, mid_sec, mid_reason = verify_at(
-                        repo, pair["mid"], verify, left, log,
-                        on_launch=launched, on_tick=tick)
-                    in_flight.pop("pid_filho", None)
-                    log_event({"evento": "verify", "id": pair["ident"],
-                               "verde": mid_green, "segundos": int(mid_sec),
-                               "motivo": mid_reason, "par": ident,
-                               "no_meio": True, "commit": pair["mid"],
-                               "cobre_o_resto": True})
-                if mid_green:
-                    step(f"{pair['ident']} is green on its own commit: "
-                         f"{ident} broke the suite")
+            batch_broke = False
+            if batch and green:
+                for p in batch:
+                    log_event({"evento": "verify", "id": p["ident"],
+                               "verde": True, "par": ident, "commit": p["mid"]})
+            elif batch:
+                # Red on the batch: the failed files on the commit each item
+                # ended on, in order, say which one broke the suite.
+                # A batch build that did not judge the code is no red: there
+                # is nothing to search, and the whole batch goes.
+                if unjudged:
+                    at, unjudged = 0, (f"the full build of the batch, run on "
+                                       f"{ident}, {unjudged}")
                 else:
-                    pair_broke = True
-                    step(f"{pair['ident']} is already red on its own commit: "
-                         f"it broke the suite, and {ident} leaves the run "
-                         "branch with it")
-                    undo_error = pair_culprit_off(
-                        pair, verify_reason, reason2,
-                        extra=(f"The suite also failed on {pair['mid'][:10]}, "
-                               f"the commit this item ended on, before {ident}. "))
-                    if not undo_error:
-                        first.pop(key, None)
-                        inherited.discard(key)
-                        reread, _ = read_item(plan_path, ident)
-                        ev = str((reread or {}).get("evidence") or "").strip()
-                        finish_item(cur, repo, ident, "pending",
-                                    (ev + " " if ev else "")
-                                    + f"[supervisor] The suite was red after "
-                                    f"this item, but the cause is "
-                                    f"{pair['ident']}, the item before it: the "
-                                    f"same files fail on {pair['mid'][:10]}. "
-                                    f"This item's commits went to the side "
-                                    f"branch of {pair['ident']} with its own; "
-                                    "the item went back to `pending` with no "
-                                    "red return of its own.")
-                        run_state = "pending"
-                        outcome(ident, "em-andamento",
-                                f"back to `pending`: {pair['ident']}, the item "
-                                "before it, broke the suite; no fault of its own")
-                        back_now = pair_back = True
+                    at, unjudged = first_red(batch, failed, ident,
+                                             head_of(tree))
+                if at is not None:
+                    batch_broke = True
+                    culprit = batch[at]
+                    current = {"key": key, "ident": ident, "cur": cur,
+                               "plan_path": plan_path}
+                    if unjudged:
+                        undo_error = take_off_unjudged(
+                            batch[:at], batch[at:] + [current], unjudged,
+                            current)
                     else:
-                        outcome(ident, "travado",
-                                f"red build after {pair['ident']} and I could not "
-                                f"undo the commits: {undo_error}")
+                        step(f"{culprit['ident']} is already red on its own "
+                             "commit: it broke the suite, and what came after "
+                             "it leaves the run branch with it")
+                        undo_error = batch_culprit_off(
+                            batch, at, current, verify_reason, reason2,
+                            extra=("The suite also failed on "
+                                   f"{culprit['mid'][:10]}, the commit this "
+                                   "item ended on. "))
+                        if undo_error:
+                            give_up_on(batch[:at])
+                    if undo_error:
                         end_reason = "verify-vermelho"
-                        end_detail = (f"the build went red after {pair['ident']} "
-                                      f"and I could not undo its commits "
+                        end_detail = (f"the batch build "
+                                      + (f"judged nothing from {culprit['ident']} on "
+                                         if unjudged else
+                                         f"went red after {culprit['ident']} ")
+                                      + "and I could not undo its commits "
+                                      f"({undo_error}); the next card would start "
+                                      "on top of "
+                                      + ("unbuilt" if unjudged else "broken")
+                                      + " code")
+                        break
+                    run_state = "pending"
+                    pair_back = True
+                    back_now = not unjudged  # no red return, no failure
+                    open_batch = batch[:at]
+                    _red, undo_error = check_batch(
+                        f"what is left after {culprit['ident']}")
+                    if undo_error:
+                        end_reason = "verify-vermelho"
+                        end_detail = (f"the build of what was left of the batch "
+                                      f"went red and I could not undo its commits "
                                       f"({undo_error}); the next card would start "
                                       "on top of broken code")
                         break
-            if pair_broke:
+                else:
+                    step(f"no earlier item of the batch is red on its own "
+                         f"commit: {ident} broke the suite")
+            if batch_broke:
                 pass
             elif green:
                 step(f"green ({human(timedelta(seconds=verify_sec))})")
-                hook_files = (changed_hooks(tree, first[key][0])
-                              if cepa_repo(tree) and key in first else [])
-                left = item_limit_sec()
-                if hook_files and left is not None and left < REINSTALL_MIN_SEC:
-                    why = (f"{int(left)}s left, under the floor of "
-                           f"{REINSTALL_MIN_SEC}s")
-                    log_event({"evento": "reinstalacao_adiada", "id": ident,
-                              "arquivos": hook_files, "motivo": why})
-                    step(f"no time to reinstall the plugins ({why}); "
-                         "the usual warning stays")
-                    hook_files = []
-                if hook_files:
-                    sha_before = installed_hooks_sha()
-                    step(f"{ident} changed plugin hook(s) or bin "
-                         f"({', '.join(hook_files)}): reinstalling the plugins "
-                         "(bin/install.sh --clean)")
-                    in_flight["fase"] = "reinstall"
-                    inst_ok, inst_sec, inst_reason = run_verify(
-                        "sh bin/install.sh --clean", tree, left, log,
-                        on_launch=launched, on_tick=tick, label="reinstall")
-                    in_flight.pop("pid_filho", None)
-                    sha_after = installed_hooks_sha()
-                    inst_ok = inst_ok and sha_after is not None
-                    log_event({"evento": "hooks_reinstalados", "id": ident,
-                              "arquivos": hook_files, "sha_antes": sha_before,
-                              "sha_depois": sha_after, "ok": inst_ok,
-                              "segundos": int(inst_sec), "motivo": inst_reason})
-                    if inst_ok:
-                        step(f"hooks reinstalled: {sha_before} -> {sha_after}")
-                        reinstalls.append((ident, hook_files, sha_before,
-                                           sha_after))
-                        reinstalled_files.update(hook_files)
-                        reinstall_head = head_of(tree)
-                    else:
-                        why = inst_reason or "the cache was left without hooks/bin"
-                        step(f"the reinstall failed ({why}); running "
-                             "bin/install.sh --rollback")
-                        left = item_limit_sec()
-                        rb_ok, _rb_sec, rb_reason = run_verify(
-                            "sh bin/install.sh --rollback", tree,
-                            None if left is None else max(left, REINSTALL_MIN_SEC), log,
-                            on_launch=launched, on_tick=tick, label="rollback")
-                        in_flight.pop("pid_filho", None)
-                        restored = installed_hooks_sha()
-                        back_ok = restored == sha_before
-                        log_event({"evento": "reinstalacao_desfeita",
-                                  "id": ident, "ok": back_ok, "sha": restored,
-                                  "motivo": rb_reason or why})
-                        if back_ok:
-                            step(f"rollback restored the cache ({restored})")
-                            reinstall_failures.append((ident, why))
-                        else:
-                            reinstall_failures.append((ident, why))
-                            reinstall_broken = True
+                current = ([{"ident": ident, "since": first[key][0],
+                             "mid": "HEAD"}] if key in first else [])
+                reinstall_after_build(batch + current, ident)
             else:
                 back, side_branch, undo_error, new_status = red_return(
                     key, ident, cur, plan_path, verify_reason, reason2)
                 if side_branch:
                     back_now = True
                 run_state = new_status
+                if batch and not undo_error:
+                    # What is left of the batch was only checked on the failed
+                    # tests: it gets a full build before counting as delivered.
+                    open_batch = batch
+                    _red, left_error = check_batch(f"what is left after {ident}")
+                    if left_error:
+                        end_reason = "verify-vermelho"
+                        end_detail = (f"the build of what was left of the batch "
+                                      f"went red and I could not undo its commits "
+                                      f"({left_error}); the next card would start "
+                                      "on top of broken code")
+                        outcome(ident, "volta-vermelha" if run_state == "pending"
+                                else "travado", f"red build ({verify_reason});"
+                                f" commits in `{side_branch}`")
+                        break
+                elif batch:
+                    give_up_on(batch)
                 if undo_error:
                     outcome(ident, "travado",
                              f"red build ({verify_reason}) and the commits "
@@ -11683,21 +12355,6 @@ def _main(argv=None):
                 step(f"`blocked` with commits: kept them in "
                       f"`{side_branch}` and the run branch went back to "
                       f"{since[:10]}")
-        # O1: the deferred item is checked now unless this item was its pair.
-        # The current item keeps its own accounting (outcome, attempts, network,
-        # breaker): the red return, if any, is the deferred item's. Not after a
-        # branch switch: the undo would reset a branch that is not the run's;
-        # the check after the loop records it as unchecked.
-        if (deferred and deferred["key"] != key
-                and read_branch(tree) == (start_branch, None)):
-            _red, undo_error = check_deferred(f"{ident} did not close `done` "
-                                              "with commits")
-            if undo_error:
-                end_reason = "verify-vermelho"
-                end_detail = (f"the deferred build of the previous item went red "
-                              f"and I could not undo its commits ({undo_error}); "
-                              "the next card would start on top of broken code")
-                break
         if run_state == "done":
             delivered.append(key)
         elif run_state == "blocked":
@@ -11710,7 +12367,7 @@ def _main(argv=None):
                              reread.get("evidence")))
 
         if pair_back:
-            pass  # the outcomes were written by the pair check
+            pass  # the outcomes were written by the batch check
         elif back_now:
             outcome(ident, "volta-vermelha" if run_state == "pending" else
                      "travado",
@@ -11752,6 +12409,13 @@ def _main(argv=None):
                           "`bin/install.sh --rollback` did not restore the cache; "
                           "run `bin/install.sh --rollback` or `/common:doctor` "
                           "before going on")
+            break
+
+        if no_worktree:
+            end_reason = "git-quebrado"
+            end_detail = (f"after {ident}, {no_worktree}: the batch could not "
+                          "be judged, and going on would redo items that cannot "
+                          "be checked. Fix git in the clone and run again")
             break
 
         # The red return counts as a consecutive failure (Revision 3, 4e): a
@@ -12045,22 +12709,30 @@ def _main(argv=None):
                                "window on the same problem")
                 break
 
-    # O1: an item still waiting for its pair is checked before the run closes.
-    # Not after a branch switch or a broken git: the undo would reset a branch
-    # that is not the run's.
-    if deferred and (end_reason in ("branch-mudou", "git-quebrado")
-                     or read_branch(tree) != (start_branch, None)):
-        log_event({"evento": "verify_adiado_sem_conferir",
-                   "id": deferred["ident"], "motivo": end_reason})
-        outcome(deferred["ident"], "travado",
-                "delivered, but its deferred full build did not run: the run "
-                f"stopped first ({end_reason}); run `{verify}` before landing",
-                queue=deferred["cur"])
-    elif deferred:
-        _red, undo_error = check_deferred("the run is closing")
+    # O1: a batch still open is checked before the run closes. Not after a
+    # branch switch or a broken git: the undo would reset a branch that is not
+    # the run's.
+    at = read_branch(tree) if open_batch else None
+    if open_batch and (end_reason in ("branch-mudou", "git-quebrado")
+                       or at != (start_branch, None)):
+        motive = end_reason
+        if motive not in ("branch-mudou", "git-quebrado"):
+            # The run stopped for another reason before looking at the branch:
+            # the note names what kept the build from running.
+            motive = "git-quebrado" if at[1] else "branch-mudou"
+        leave_unchecked(open_batch, motive)
+        open_batch = []  # nobody will build it: its hooks get the warning
+    elif open_batch:
+        _red, undo_error = check_batch("the run is closing")
         if undo_error:
             log_event({"evento": "verify_adiado_sem_desfazer",
                        "erro": undo_error})
+        if reinstall_broken:
+            end_reason = "reinstalacao-falhou"
+            end_detail = ("the hook reinstall at the closing of the run failed "
+                          "and `bin/install.sh --rollback` did not restore the "
+                          "cache; run `bin/install.sh --rollback` or "
+                          "`/common:doctor` before going on")
     in_flight.clear()
     notify_hooks(ident if items else "the inheritance at the start")
     log_event({"evento": "run_end", "motivo": end_reason, "detalhe": end_detail,
@@ -12274,11 +12946,11 @@ def _main(argv=None):
         # are wrapped, not cut: the failure text is the point of the panel.
         last_red = {(q_, i_): rest for q_, i_, *rest in red_causes}
         for (queue_, ident_), (side_, reason_, n_failed, fail_lines,
-                               matched) in last_red.items():
+                               matched, what) in last_red.items():
             who = f"{queue_}/{ident_}" if a.all_queues and queue_ else ident_
-            head = (f"{n_failed} test(s) failed in the full build ({reason_})"
+            head = (f"{n_failed} test(s) failed in the {what} ({reason_})"
                     if matched else
-                    f"the full build failed ({reason_}); no test name found, "
+                    f"the {what} failed ({reason_}); no test name found, "
                     "last lines of its output")
             rows += [[("negrito" if k == 0 else None, t_)] for k, t_ in enumerate(
                 textwrap.wrap(f"{who}: {head}", room_) or [who])]
@@ -12286,7 +12958,8 @@ def _main(argv=None):
                 rows += [[("cinza", "   " + t_)]
                          for t_ in textwrap.wrap(fl, room_ - 3,
                                                  subsequent_indent="  ")]
-        report_panel("Why the full build failed", rows)
+        whats = {rest[-1] for rest in last_red.values()}
+        report_panel(f"Why the {' and the '.join(sorted(whats))} failed", rows)
 
     # ── panel 3: the decisions ───────────────────────────────────────────
     groups = {}

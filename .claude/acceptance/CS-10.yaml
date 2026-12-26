@@ -1,0 +1,66 @@
+key: CS-10
+# This key refers to CS-10 of queue full-build-per-batch.
+queue: full-build-per-batch
+spec: docs/spec/full-build-per-batch.md
+audited_head: b7f030e7
+audited_diff: "f036fa25..b7f030e7"
+second_pass: >
+  Delta d8207bee..b7f030e7 is two added checks (4 lines) in
+  test_undo_failure_records_the_items_before_the_culprit_as_unchecked in
+  tests/test_cepa_run_batch_verify.py (no production code, no docs): run_end counts 2 stuck and
+  stdout has the line "Stuck: 2 item(s)". Only that function was run in this pass. The runs,
+  checks and notes on the other tests are carried over from the audit at d8207bee and were not
+  re-run.
+status: complete
+build: delegated-to-supervisor
+criteria:
+  - id: AC1
+    text: "Lote ainda aberto no fim da fila ou do run é conferido antes de o run fechar. Red test: fila de 3 itens (primeiro com build próprio, dois no lote aberto): o build completo roda sobre os dois antes do evento `run_end`, total de 2 builds. Com o run parado por troca de branch, cada item do lote aberto termina como travado com a nota de que o build adiado não rodou. Hoje só um item fica aberto no fim."
+    altitude: cli
+    surface: "cepa-run <queue> (common/bin/cepa-run) with --verify tests/run-all.sh: calls of the suite, events in the run record (verify, run_end, verify_adiado_sem_conferir), end summary on screen, per-item outcome in the run state"
+    test: >
+      tests/test_cepa_run_batch_verify.py::test_cs10_batch_open_at_the_end_of_the_queue_is_built_before_run_end,
+      ::test_cs10_batch_open_when_the_breaker_stops_the_run_is_built_before_run_end,
+      ::test_cs10_branch_switch_leaves_each_item_of_the_open_batch_stuck,
+      ::test_cs10_stuck_note_names_the_branch_when_the_run_stops_for_another_reason,
+      ::test_cs10_stuck_note_names_broken_git_when_the_run_stops_for_another_reason
+    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude and a fake suite"
+    evidence: verified
+    run: >
+      At b7f030e7, run by the auditor, foreground, stdin from /dev/null, CEPA_RUN, CLAUDECODE and
+      CLAUDE_SESSION_ID unset:
+      `python3 -c '...; t.test_undo_failure_records_the_items_before_the_culprit_as_unchecked()'`
+      = 7 ok checks, FAILURES [], exit=0.
+      Carried over: at d8207bee, run by the auditor, foreground, stdin from /dev/null, CEPA_RUN, CLAUDECODE and
+      CLAUDE_SESSION_ID unset: `python3 -c '... every test_cs10_* of test_cepa_run_batch_verify ...'`
+      = "FUNCTIONS 5 FAILURES []", 38 ok checks, exit=0.
+    verdict: complete
+    checks:
+      - >
+        Queue of 3: a2 and a3 stay in the open batch, 2 builds in total, the second over a2.txt
+        and a3.txt, verify green for both before the single run_end, 3 delivered.
+      - >
+        Run stopped by the breaker with a4 still pending: the open batch is built the same way.
+      - >
+        Branch switch: only a1's build ran; a2 and a3 each end once as `travado` with the full
+        note; run_end, the Stuck line and the summary header count 2.
+      - >
+        Branch switch or broken git with the breaker as the end reason: the note says
+        branch-mudou or git-quebrado, not disjuntor.
+      - >
+        Failed-undo path, also changed because give_up_on calls leave_unchecked (now counted in
+        blocked_items): 15 existing test functions on never-built items (selected by source text,
+        6 test files) = "FUNCTIONS 15 FAILURES []", exit=0.
+      - >
+        New at b7f030e7: on the failed-undo path the run_end counts 2 stuck and the screen says
+        "Stuck: 2 item(s)".
+    notes:
+      - >
+        Closing check of the open batch (check_batch) existed before the diff. The diff changes the
+        count and note of never-built items and the motive when the run stops for another reason.
+      - >
+        The tests were not run against f036fa25; that they fail without the change was not observed.
+      - >
+        The end by deadline (prazo) with an open batch is not exercised by the CS-10 tests.
+      - "Full suite not run, by instruction."
+gap: null
