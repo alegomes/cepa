@@ -11408,6 +11408,8 @@ def _main(argv=None):
         """Records items of a batch whose full build never ran: they are stuck,
         not delivered."""
         for p in items_:
+            if p["key"] in delivered:
+                delivered.remove(p["key"])
             log_event({"evento": "verify_adiado_sem_conferir",
                        "id": p["ident"], "motivo": motive})
             outcome(p["ident"], "travado",
@@ -11418,9 +11420,6 @@ def _main(argv=None):
     def give_up_on(items_):
         """After a failed undo no other undo runs, because it could reset over
         the commits that stayed: what still waited for a build is not checked."""
-        for p in items_:
-            if p["key"] in delivered:
-                delivered.remove(p["key"])
         leave_unchecked(items_, "verify-vermelho")
 
     def check_batch(why):

@@ -192,9 +192,21 @@ def test_branch_switch_leaves_every_item_of_the_open_batch_unchecked():
         check("a2 e a3 gravados como sem conferir",
               [e["id"] for e in ev(led, "verify_adiado_sem_conferir")] ==
               ["a2", "a3"], str(led))
-        check("o resumo cita os dois",
-              p.stdout.count("deferred full build did not run") >= 2,
+        check("o resumo cita cada um uma vez, como preso",
+              all(p.stdout.count(f"- {i}: delivered, but its deferred full "
+                                 "build did not run") == 1
+                  for i in ("a2", "a3")), p.stdout[-2500:])
+        # a4 switched the branch without closing `done`: it is not a delivery.
+        ends = ev(led, "run_end")
+        check("só a1 conta no run_end",
+              ends and ends[0]["entregues"] == 1, str(ends))
+        check("a linha Delivered do resumo conta 1",
+              "Delivered: 1 item(s)" in p.stdout.splitlines(),
               p.stdout[-1500:])
+        check("o cabeçalho do resumo conta 1",
+              "1 delivered" in p.stdout, p.stdout[-2500:])
+        check("`cepa run times` conta o mesmo",
+              delivered_items(led) == 1, str(delivered_items(led)))
 
 
 def test_commit_verified_whole_during_the_search_is_not_built_again():
