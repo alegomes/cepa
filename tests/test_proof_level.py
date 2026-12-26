@@ -67,10 +67,14 @@ def queue(root, name, base=None, ident="CS-1", status="in_progress", cwd=None,
     item = {"id": ident, "title": "t", "why": "w", "status": status}
     if base is not None:
         item["claimed_by"] = {"base_commit": base, "cwd": str(cwd or root)}
+    write_items(root, name, [item], mode)
+
+
+def write_items(root, name, items, mode="single-track"):
     # JSON is YAML.
     put(root, f".claude/queues/{name}/queue.yaml",
         json.dumps({"schema_version": 2, "mode": mode, "queue": name,
-                    "items": [item]}))
+                    "items": items}))
 
 
 def run(root, *args, ident="CS-1"):
@@ -297,11 +301,51 @@ def test_item_only_in_a_closed_queue_needs_the_flag():
               "none")
 
 
+def test_numeric_id_and_non_mapping_entries():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        commit(root, "docs/x.md")
+        claimed = {"base_commit": base, "cwd": str(root)}
+        write_items(root, "q", ["junk", {"id": 7, "status": "in_progress",
+                                         "claimed_by": claimed}])
+        level("numeric id beside a non-mapping entry, searched -> none",
+              run(root, ident="7"), "none")
+        level("numeric id beside a non-mapping entry, --queue -> none",
+              run(root, "--queue", "q", ident="7"), "none")
+
+
+def test_reservation_that_names_no_tree_is_refused():
+    for label, claimed in (("claimed_by a plain string", "someone"),
+                           ("a reservation without cwd", {"base_commit": "x"})):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = two_queues(tmp, cwd="/elsewhere")
+            write_items(root, "a", [{"id": "CS-1", "status": "in_progress",
+                                     "claimed_by": claimed}])
+            refused(f"same id, {label} -> exit 2", run(root),
+                    "is in several queues", "a, b", "--queue")
+
+
+def test_repo_on_a_subdirectory_is_the_same_tree():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = two_queues(tmp)
+        level("--repo on a subdirectory of the reserving tree -> none",
+              run(root / "docs"), "none")
+
+
+def test_help_lists_it_among_the_commands_group():
+    out = subprocess.run([sys.executable, str(CEPA_QUEUE), "--help"],
+                         capture_output=True, text=True, check=True).stdout
+    group = out.partition("used by the commands:\n")[2].partition("\noptions:")[0]
+    check("help lists proof-level under `used by the commands`",
+          "\n    proof-level " in f"\n{group}", out)
+
+
 def test_unknown_item_is_refused():
     with tempfile.TemporaryDirectory() as tmp:
         root, base = new_repo(tmp)
         queue(root, "q", base)
-        refused("unknown item -> exit 2", run(root, ident="NOPE"), "NOPE")
+        refused("unknown item -> exit 2", run(root, ident="NOPE"),
+                "no open queue has item 'NOPE'")
         refused("unknown item in --queue -> exit 2",
                 run(root, "--queue", "q", ident="NOPE"), "NOPE", "q")
         refused("unknown --queue -> exit 2", run(root, "--queue", "nada"),
