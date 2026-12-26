@@ -1,33 +1,20 @@
 schema_version: 2
 card: CS-4
 verdict: proven
-reviewed_at: 2026-12-25T08:40:30-03:00
-base_commit: 752bdcad
-head_commit: b97f33d6
-issue_type: Task
-# The key CS-4 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-# It replaces the artifact of the older queue unproven-reasons-reach-the-builder
-# (still in git history).
-queue: full-build-per-batch
+reviewed_at: 2026-12-26T20:45:30-03:00
+base_commit: 7a73c309
+head_commit: 4769f94a
+issue_type: Story
+# CS-4 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
+# Replaces the artifact of queue full-build-per-batch (still in git history).
+queue: proof-proportional-to-risk
 build: delegated-to-supervisor
-earlier_rounds:
-  - >-
-    Round one, at 3688faf6: UNPROVEN. 74 perturbations, 59 caught, 15 survived
-    (one of them equivalent, line 2765), all in common/bin/cepa-run.
-  - >-
-    Round two, at 6f366bd6 (tests only): NEEDS-HUMAN. The 14 non-equivalent
-    survivors each turned a test red (2723, 2729, 2753, 2754, 2769-2770,
-    2781-2782, 2790, 2791-2792, 2803, 10974, 10975-10977, 10982, 11315).
-    One adversarial finding, CS-4/gradle-module-dir-with-space: item_tests built
-    "./gradlew :app --tests 'x:test F;oo Test'" for a module folder with a space.
-    b97f33d6 answers it. Its diff does not touch the lines perturbed before.
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-run (the `cepa run` supervisor: item check between items)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "common/bin/_run_digest.py (item_check segments of the .log are not item rounds)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_run_item_check.py and tests/test_cepa_run_batch_verify.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (is_commit, diff_files, cmd_proof_level; help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_proof_level.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  note: "docs/cepa-until.md is prose; docs/pair-review/CS-4.yaml carries no behavior."
+  note: "docs/cepa-cli.md and the spec line are prose. The covering test runs the real CLI in a throwaway git repo; its failing-git shim stands in for git only, not for the changed code."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -35,38 +22,52 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktree /tmp/proof-CS-4-r3 at b97f33d6 (removed), every run under cepa-isolate and through tests/run-all.sh. Selector calling test_cs4_a_gradle_path_with_a_space_is_not_narrowed and test_cs4_only_source_files_under_src_and_each_class_once: `tests/run-all.sh test_zz_sel` -> BASELINE exit 0, 'arquivos rodados: 1 de 1'; each break of the guard applied alone; RESTORED exit 0. Unperturbed tree: `tests/run-all.sh --quick test_cepa_run_item_check test_cepa_run_batch_verify` -> exit 0, 'arquivos rodados: 28 de 28', 'tudo verde' (item_check 188s, batch_verify 138s)."
+      run: "throwaway detached worktree /tmp/proof-CS-4-q at 4769f94a (removed), every run under cepa-isolate. Unperturbed `tests/run-all.sh --quick test_proof_level` -> exit 0, 'arquivos rodados: 27 de 27', 'tudo verde'; green again after the 23 breaks. Each break of common/bin/cepa-queue applied alone: every one gave exit 1 with 27 de 27 files run."
       results:
-        - "KILLED guard removed: exit 1, both new checks failed with \"./gradlew :app --tests 'x:test FooTest' ... :lib:my --tests 'test FooTest'\"."
-        - "KILLED slice parts[:at] (src and source set unchecked): exit 1, both checks failed."
-        - "KILLED slice parts[:at+1] (source set unchecked): exit 1, both checks failed."
-        - "KILLED slice parts[at:at+2] (module unchecked): exit 1, both checks failed."
-        - "KILLED isspace -> tab only: exit 1, both checks failed."
-        - "KILLED continue -> break: exit 1, the plain class was lost too ([] None)."
-        - "EQUIVALENT for the command built, isspace -> ' ' only: stayed green. repeat_command splits on ' ' alone, and git ls-files C-quotes names with tab or newline, so they never reach the guard (probe: tab and newline folders give files=[])."
-        - "NOT PINNED, slice widened to all parts: stayed green. It would only leave more classes to the full build (a space in a package folder or in the class file name, where today the command is correct). It does not break the claimed skip and builds no wrong command; no test fixes the upper bound."
-      earlier: "rounds one and two: every non-equivalent perturbation turns a test red; not rerun, the b97f33d6 diff does not touch those lines."
+        - "KILLED, no-base-commit check removed: 'CS-4: claimed_by with a tree and no base_commit' printed `none`."
+        - "KILLED, `not base` -> `base is None`: 'an empty base -> no-base-commit'."
+        - "KILLED, no-base-commit asked after the tree: 4 FAIL, 'no base and no tree', 'no base and another tree'."
+        - "KILLED, full() never prints the reason: the unknown-commit cases."
+        - "KILLED, reason on stdout: the unknown-commit cases."
+        - "KILLED, full() returns 1: exit code cases."
+        - "KILLED, full() prints none: 'from the main clone', the unknown-commit cases."
+        - "KILLED, unknown-commit check removed: said unreadable-diff or empty-diff."
+        - "KILLED, unknown-commit without one_line: 'control characters', 'a NUL byte'."
+        - "KILLED, is_commit without ^{commit}: 'a tree', 'a blob'."
+        - "KILLED, is_commit without --end-of-options: 'a ref that starts with a dash'."
+        - "KILLED, is_commit does not catch ValueError: 'a NUL byte' crashed, rc=1."
+        - "KILLED, is_commit ValueError -> True: 'a NUL byte'."
+        - "KILLED, diff_files ValueError -> []: both invalid UTF-8 cases said empty-diff."
+        - "KILLED, diff_files git failure -> []: '`git diff` fails -> unreadable-diff'."
+        - "KILLED, unreadable-diff check removed: 3 FAIL."
+        - "KILLED, empty-diff check removed: 'base == HEAD -> empty-diff' and 3 others."
+        - "KILLED, unreadable and empty merged as empty-diff: 3 FAIL."
+        - "KILLED, uncommitted work asked before the commit: the unknown-commit cases."
+        - "KILLED, uncommitted work asked before empty-diff: 'nothing committed yet, uncommitted work', 'a submodule and nothing committed'."
+        - "KILLED, unknown commit asked before the tree: 'an unknown base seen from another tree -> no reason'."
+        - "KILLED, tree check prints a reason: same case."
+        - "KILLED, base read as str(None): 'a null base' printed `none`."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed behavior hunk was broken and turned a check red, the new guard included."
+    run: "no coverage tool; every changed behavior hunk of common/bin/cepa-queue was broken and turned tests/test_proof_level.py red (l3)."
   l4_adversarial_input:
     status: clean
     reason: >-
-      item_tests probed directly at b97f33d6 (under cepa-isolate), Gradle and
-      Maven. The round-two input now gives files=[] and no Gradle command.
-      Module, parent of module and source set with a space, NBSP module: no
-      Gradle command; Maven command correct (class name only). Tab and newline
-      folders, tab in the file name: nothing selected. Space in a package folder:
-      ':app:test --tests FooTest'. Space and `$( ) ;` in the class file name:
-      one quoted argument. Tree root with a space: not affected. Spaced and plain
-      module together: only the plain class under Gradle, as documented.
-      Round two also found no shell injection and no problem in the ceiling values.
+      Real CLI probed under cepa-isolate with hand-written base_commit values:
+      false, 0 (no-base-commit); HEAD (empty-diff); lone surrogates, :/change,
+      HEAD^!, trailing newline, a mapping, a space, HEAD~99, 3 MB string
+      (unknown-commit); ^HEAD and an unborn HEAD (unreadable-diff). All gave
+      `full`, exit 0, reason on one line. None gave `none` or crashed.
     findings: []
     waivers: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Task, not Bug. Declared red test seen red at base in round two (cepa-run and _run_digest.py of 752bdcad: test_cs4_item_check_runs_before_the_next_item -> exit 1); green at b97f33d6 inside test_cepa_run_batch_verify above."
-routing_reason: "PROVEN: the new guard is load-bearing (removal and narrowing turn tests red), the round-two adversarial input no longer builds a command, no other wrong or unsafe command found, and both item check test files are green at b97f33d6."
+    run: "not a bug card."
+observed_not_findings:
+  - "From a tree other than the one holding the item, an unknown commit or empty diff gives `full` with no reason. The spec records this as a builder decision open to veto ('Construção do CS-4'), and a test pins it."
+  - "With no `git` on PATH the command ends in a traceback, rc=1, empty stdout. Seen the same with cepa-queue of 7a73c309, so it predates this item; it never prints `none`."
+  - "The unknown-commit reason prints the recorded value whole; a 3 MB hand-edited value gives a 3 MB line."
+routing_reason: "PROVEN: 23 of 23 breaks turned a test red, no survivor; no wrong answer under adversarial base_commit values. Full suite delegated to the supervisor."

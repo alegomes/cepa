@@ -1,43 +1,30 @@
+# Este arquivo pertencia ao item CS-4 da fila full-build-per-batch; o conteúdo
+# anterior segue no histórico do git.
 id: CS-4
+queue: proof-proportional-to-risk
 verdict: OK-WITH-NOTES
-reviewed_commit: "6f366bd6"
+reviewed_commit: "7a73c309..working-tree (diff não commitado)"
 notes: |
-  Fila full-build-per-batch, item CS-4 (docs/spec/full-build-per-batch.md).
-  Quinta revisão, sobre o commit 6f366bd6 (só testes,
-  tests/test_cepa_run_item_check.py); o código foi revisto em
-  752bdcad..3688faf6 e não mudou. O arquivo anterior com o mesmo id (fila
-  unproven-reasons-reach-the-builder) segue no histórico do git.
+  Faz o pedido: sem base_commit, com commit que o git não acha e com diff
+  vazio o comando responde `full`, exit 0, com o motivo (no-base-commit,
+  unknown-commit: <base>, empty-diff; e unreadable-diff). Nenhum bug
+  encontrado. `tests/run-all.sh --quick test_proof_level` verde (27 de 27
+  arquivos). Escopo restrito aos três arquivos; --json e --write não entraram.
 
-  Nada precisa mudar antes de o item fechar. As asserções novas batem com o
-  nome de cada teste, sem sobra de escopo. O relatório traz "Breaks: none
-  (tests only; no behavior changed)".
+  Nenhum caminho passa a responder `none` onde antes era `full`: as condições
+  de `none` são as de antes mais `is_commit`, e o `git diff` não mudou. No
+  sentido contrário, um base_commit que seja SHA de tree, que antes podia dar
+  `none`, agora dá `full` (conservador).
 
-  OBSERVAÇÕES, SEM BLOQUEIO
-  - test_cs4_window_gone_after_the_first_command_is_a_cut: os 45 s contam do
-    lançamento do run, não da checagem. Se o run levar mais de 45 s para chegar
-    à checagem, o motivo vira "skipped: ..." e o teste fica vermelho sem bug.
-    A folga é grande (o arquivo leva 188 s, a maior parte em sleep), mas não
-    foi medida por teste. Carga depois do STOP não atrapalha (acorda aos 50 s,
-    sempre depois dos 45 s). Em corrida rara (supervisor parado antes de ver o
-    fim do primeiro comando) o evento é o mesmo e o teste passa sem exercitar
-    o ramo do segundo comando.
-  - Mesmo teste, sobras: o `sleep 50; kill -CONT` roda em outra sessão e
-    sobrevive à morte do teste, então o supervisor parado acorda em até 50 s;
-    o teto do runner e o do run_until usam SIGKILL, que mata processo parado.
-  - test_cs4_a_finished_check_leaves_no_child_in_the_run_state: hoje o primeiro
-    git depois do quick-check é o head_of dentro do log_event, após o pop. Um
-    git novo antes do pop deixaria o teste vermelho sem bug. Sem relógio, não
-    sofre com carga.
-  - test_cs4_a_failed_git_call_selects_no_test: o duplo de mod.git fica no
-    módulo carregado só para o teste, não vaza.
-  - test_cs4_a_test_file_that_is_not_utf8_still_runs: confere que o arquivo é
-    selecionado, não que roda. Só o nome promete mais.
-  - tests/test_cepa_run_item_check.py:77: variável "mark" sem uso (de antes).
-  - De revisão anterior, não reconferida: cepa run times não lê o evento
-    item_check.
+  A ordem das checagens em cmd_proof_level está coerente com o critério e com
+  a documentação.
 
-  RODADO
-  tests/run-all.sh --quick test_cepa_run_item_check: 27 de 27 arquivos verdes,
-  item_check em 188 s, carga da máquina 8,6 em 16 núcleos. Suíte completa não
-  rodada (é do supervisor). Depois da rodada, nenhum processo parado e git
-  status igual ao de antes.
+  Nota, não bloqueia: em common/bin/cepa-queue, `is_commit` devolve False para
+  qualquer falha do `git rev-parse` (timeout de 60s, git ausente, árvore que
+  não é repositório, objeto corrompido), e o motivo sai como `unknown-commit`.
+  O nível continua `full`; só o texto do motivo fica impreciso.
+
+  Pendência de processo: o relatório do pair-dev não foi entregue a este
+  revisor, então a seção `Breaks` (skill break-before-handoff) NÃO foi
+  conferida. O diff muda comportamento: se o relatório não tiver `Breaks`,
+  este veredito vale como NEEDS-FIX.
