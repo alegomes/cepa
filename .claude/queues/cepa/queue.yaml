@@ -5987,3 +5987,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: run-totals-wrong-in-rare-cases
+  title: Reproduce and fix the six rare cases where the totals of cepa run come
+    out wrong
+  why: 'open notes on CS-1, CS-7, CS-8 (two), CS-10 and CS-11 of full-build-per-batch,
+    run 2026-12-24-2100; they can distort the re-measurement with cepa run times
+    (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
