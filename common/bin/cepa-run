@@ -2435,9 +2435,10 @@ def sibling_verify(repo, queue_dir, queue_path):
 
 
 # `run_verify`'s reason for a build cut by the clock: neither green nor red.
-UNFINISHED = "did not finish within the window"
 # `verify_at`'s: the build never ran, so this says nothing about the code either.
-NO_WORKTREE = "could not open a worktree"
+# Both texts live in `_run_times`, whose comparison reads them back from `motivo`.
+UNFINISHED = _run_times.UNFINISHED
+NO_WORKTREE = _run_times.NO_WORKTREE
 
 
 def not_judged(reason):
@@ -3019,11 +3020,23 @@ def test_file_matcher(kind, entry, files):
     return None
 
 
+def renamed_between(repo, commit, red_commit):
+    """{path on `red_commit`: path on `commit`} of the files git sees as renamed
+    between the two (a copy is not one); empty when git cannot compare them."""
+    code, output = git(["diff", "-M", "--diff-filter=R", "--name-status", "-z",
+                        commit, red_commit], repo)
+    if code != 0:
+        return {}
+    fields = iter(output.split("\0"))
+    return {new: old for _score, old, new in zip(fields, fields, fields)}
+
+
 def tests_on_commit(repo, kind, failed, commit, red_commit):
     """(present, absent): `failed` split by whether each test exists on
     `commit`. Absent only when its file is in `red_commit`'s tree and not in
     `commit`'s; a test whose file is not found on `red_commit`, or a tree git
-    cannot list, keeps it present."""
+    cannot list, keeps it present. A suite test file renamed in between is
+    present under its old name, the one `present` then carries."""
     trees = []
     for ref in (red_commit, commit):
         code, output = git(["ls-tree", "-r", "-z", "--name-only", ref], repo)
@@ -3035,6 +3048,10 @@ def tests_on_commit(repo, kind, failed, commit, red_commit):
     for entry in failed:
         match = test_file_matcher(kind, entry, red_files)
         gone = match is not None and not any(map(match, files))
+        if gone and kind == "suite":
+            old = renamed_between(repo, commit, red_commit).get(entry)
+            if old:
+                entry, gone = old, False
         (absent if gone else present).append(entry)
     return present, absent
 
@@ -11326,7 +11343,7 @@ def _main(argv=None):
         """Runs the `failed` tests (the whole build when none is named) on the
         commit each item of `items_` ended on, in order. A test that does not
         exist yet on that commit (`tests_on_commit`, against `tip_commit`, the
-        red one) is left out. Returns (index, why): the first item not green,
+        red one) is left out; a renamed suite file runs under its old name. Returns (index, why): the first item not green,
         and `why` None when its tests ran and went red, or what kept the build
         from judging it, where the search stops. (None, None) when no item is
         red."""
@@ -12145,7 +12162,6 @@ def _main(argv=None):
                             unjudged = reason2
                         elif not green:
                             failed = failed_tests(verify, log, offset3)
-                            again = suite_repeat(failed) if failed else verify
                 else:
                     reason2 = "did not fit in what is left of the window"
                 if green:
@@ -12223,7 +12239,7 @@ def _main(argv=None):
                                       "on top of broken code")
                         break
                 else:
-                    step(f"every earlier item of the batch is green on its own "
+                    step(f"no earlier item of the batch is red on its own "
                          f"commit: {ident} broke the suite")
             if batch_broke:
                 pass

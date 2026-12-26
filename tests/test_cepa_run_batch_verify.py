@@ -1237,6 +1237,9 @@ def test_cs7_search_that_ran_nothing_leaves_the_commit_to_be_built():
         check("o culpado é o item que fecha o lote",
               [e["id"] for e in ev(led, "volta_vermelha")] == ["a5"],
               str(ev(led, "volta_vermelha")))
+        check("a tela não diz que os anteriores, sem rodar nada, ficaram verdes",
+              "no earlier item of the batch is red on its own commit: a5 broke "
+              "the suite" in p.stdout, p.stdout[-2500:])
         check("o que sobrou ganha o build completo no commit de a4",
               left_builds(led) == [("a4", True)], str(left_builds(led)))
 

@@ -508,16 +508,30 @@ def run_order_key(events, name):
 # ---------------------------------------------------------------------------
 # CS-8: the quality signals shown next to the time in the comparison.
 
+# The `motivo` texts of a build that never judged the code: cut by the clock, or
+# its throwaway worktree did not open. `cepa run` writes them from here.
+UNFINISHED = "did not finish within the window"
+NO_WORKTREE = "could not open a worktree"
+
+
+def _judged_nothing(event):
+    """Anywhere in `motivo`: an item taken off with an unjudged batch carries the
+    text inside a sentence."""
+    reason = event.get("motivo") or ""
+    return UNFINISHED in reason or NO_WORKTREE in reason
+
 def quality(events):
     """The quality signals of a run, from its events alone:
-      red_builds    `verify` events that came out red (each build counts once);
+      red_builds    `verify` events that came out red (each build counts once).
+                    One that judged nothing (`_judged_nothing`) is not red;
       new_attempts  `item_start` events with `tentativa` above 1;
       stuck         distinct items whose LAST state in the run is blocked: an
                     `item_end` with status `blocked`, a red return
                     (`volta_vermelha`) to `blocked`, or `esgotado` with
                     `bloqueado`; a later `item_end` with another status clears it."""
     red = sum(1 for e in events
-              if e.get("evento") == "verify" and e.get("verde") is False)
+              if e.get("evento") == "verify" and e.get("verde") is False
+              and not _judged_nothing(e))
     retries = sum(1 for e in events if e.get("evento") == "item_start"
                   and isinstance(e.get("tentativa"), int) and e["tentativa"] > 1)
     current, state = {}, {}
