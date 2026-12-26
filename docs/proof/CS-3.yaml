@@ -1,20 +1,19 @@
 schema_version: 2
 card: CS-3
 verdict: proven
-reviewed_at: 2026-12-25T04:14:18-03:00
-base_commit: 3ae46b6b
-head_commit: 4fa2a861
+reviewed_at: 2026-12-26T19:42:06-03:00
+base_commit: 4624fce1
+head_commit: b17a2014
 issue_type: Story
-# The key CS-3 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-# It replaces the artifact of queue unproven-reasons-reach-the-builder (still in git history).
-queue: full-build-per-batch
+# CS-3 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
+# Replaces the artifact of queue full-build-per-batch (still in git history).
+queue: proof-proportional-to-risk
+build: delegated-to-supervisor
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-run (the `cepa run` supervisor: batch_size(), the argparse type of --batch, and its help clause)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_run_batch_verify.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_proof_level.py (test only: new CS-3 test; CS-2 setup extracted into one_line_diff)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  full_build: "delegated to the supervisor (tests/run-all.sh with no terms was not run by this proof)"
-  note: "No perturbation, no reader: the batch_size docstring and the clause added to docs/cepa-until.md (prose). `import argparse` is exercised by every run below."
+  note: "The behavior CS-3 names (common/bin/cepa-queue: PROMPT_DIRS, PROMPT_NAMES, is_plain_markdown) landed with CS-1/CS-2 and is unchanged in this diff. It was perturbed here anyway, driving the real CLI."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -22,31 +21,34 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktree /tmp/proof-CS-3 at 4fa2a861 (removed), under cepa-isolate, through the runner. Unperturbed `tests/run-all.sh --quick test_cepa_run_batch_verify` exit 0 ('arquivos rodados: 27 de 27', 'tudo verde'). Perturbations ran `tests/run-all.sh test_zz_cs3_only`, a throwaway selector file in that worktree that calls the test_cs3_* functions (M1-M10), or test_cs2_* plus test_cs3_* (M11-M12), of the covering file; each selector was green unperturbed and after restoring ('arquivos rodados: 1 de 1'). 12 of 12 killed (exit 1)."
+      run: "throwaway detached worktree /tmp/proof-CS-3 at b17a2014 (removed), under cepa-isolate. Unperturbed `tests/run-all.sh test_proof_level` -> exit 0, 'arquivos rodados: 1 de 1', 'tudo verde'; green again after restoring. 14 breaks of common/bin/cepa-queue, one at a time, all red (the last two read with `python3 tests/test_proof_level.py`, because the runner trims the FAIL list)."
       results:
-        - "KILLED M1, `size < 1` -> `size < 0`: FAIL \"--batch '0': sai com 2\" (exit 0), 'nenhum registro de run' (run_start recorded)."
-        - "KILLED M2, `size < 1` -> `size < -1`: FAIL '0' and '-1': sai com 2, nenhum registro de run."
-        - "KILLED M3, `except ValueError` removed: FAIL 'abc', '1.5', '': message is 'invalid batch_size value'."
-        - "KILLED M4, `size = 0` -> `size = 1` in the except: FAIL 'abc', '1.5', '' accepted, run record created."
-        - "KILLED M5, `type=batch_size` -> `type=int`: FAIL '0', '-1' accepted; 'abc', '1.5' say 'invalid int value'."
-        - "KILLED M6, ArgumentTypeError -> ValueError: FAIL all five values, 'invalid batch_size value'."
-        - "KILLED M7, message drops the value given: FAIL 'a recusa cita --batch, o valor e o que é aceito' (five values)."
-        - "KILLED M8, message drops 'give a whole number from 1 up': same FAIL (five values)."
-        - "KILLED M9, message drops '(1 = one full build per item)': same FAIL (five values)."
-        - "KILLED M10, help clause '; a value below 1 is refused' dropped: FAIL 'o --help diz que --batch abaixo de 1 é recusado'."
-        - "KILLED M11, `size < 1` -> `size < 2` (refuses 1): FAIL '--batch 1: 5 itens done', '5 builds completos' (test_cs2_*)."
-        - "KILLED M12, `return size` removed: FAIL '--batch 1/2: 5 itens done' with TypeError NoneType > int (test_cs2_*)."
+        - "KILLED, \"agents\" out of PROMPT_DIRS: FAIL 'an agent prompt under docs/' and 'a prompt directory under docs/, other case'."
+        - "KILLED, \"skills\" out of PROMPT_DIRS: FAIL 'a skill under docs/', 'a README.md under a prompt directory'."
+        - "KILLED, \"commands\" out of PROMPT_DIRS: FAIL 'a command under docs/'."
+        - "KILLED, \"claude.md\" out of PROMPT_NAMES: FAIL 'a top-level CLAUDE.md', 'a CLAUDE.md under docs/', 'CS-3: one line changed in CLAUDE.md alone'."
+        - "KILLED, docs/-or-root-or-README condition never refuses: FAIL the advisors prompt, the gauntlet prompt, the glossary, 'docs/ that is not top-level'."
+        - "KILLED, \"docs\" out of the allowlist: 12 FAIL lines shown, among them 'CS-1: docs/x.md and README.md -> none'."
+        - "KILLED, repo root out of the allowlist: FAIL 'at the root -> none'."
+        - "KILLED, no allowlist + \"agents\" out: FAIL includes 'CS-3: one line changed in build-solo/agents/pair-dev.md alone'."
+        - "KILLED, no allowlist + \"skills\" out: FAIL includes 'CS-3: one line changed in common/skills/x/SKILL.md alone'."
+        - "KILLED, no allowlist + \"commands\" out: FAIL includes 'CS-3: one line changed in common/commands/y.md alone'."
+        - "KILLED, diff_files ignores modified files: FAIL the four CS-3 cases, 'CS-2: tests/test_x.py (gains)', 'CS-2: .claude/quick-check (loses)'."
+        - "KILLED, diff_files ignores deleted files: FAIL 'CS-2: docs/ui-proof.yaml (deleted)'."
+        - "KILLED, diff_files ignores added files: FAIL includes 'CS-2: common/lib/x.py (new)'."
+        - "KILLED, reason cites files[0] instead of culprits[0]: FAIL includes 'CS-2: tests/test_x.py (gains)'."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    waivers: []
-    run: "no coverage tool; every changed line of behaviour in common/bin/cepa-run was broken and turned a test red (12 of 12 above)."
+    run: "the diff changes no production line; each rule CS-3 names was broken and turned tests/test_proof_level.py red, and each of the four CS-3 paths went red under at least one break (l3)"
   l4_adversarial_input:
-    status: clean
-    reason: "probe at 4fa2a861 with --dry-run on a fake repo, under cepa-isolate: ' 0 ', '-0', '+0', '00', '0x2', '1e3', 'nan', 5000 digits, --batch=0, `--batch 0 --batch 3`, `--batch 3 --batch 0` and the abbreviation `--bat 0` exit 2 naming --batch, no run record, no claude call; --batch with no value or '-abc' exit 2 'expected one argument'. ' 3 ', '1_0', the Arabic-Indic digit 3 and a 30-digit number are accepted, as int() reads them as whole numbers from 1 up."
+    status: n/a
+    reason: "test-only diff: it adds and reorganizes test cases and opens no input surface."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "not a bug card. Declared red test: cepa-run of 3ae46b6b with the tests of 4fa2a861 (test_cs3_* selector) exit 1: '0' and '-1' sai com 0 and create a run record; 'abc' and '1.5' answer 'invalid int value'."
-routing_reason: "Provado. `cepa run --batch 0`, número negativo ou texto agora são recusados antes de o run começar, com mensagem que cita `--batch`; no commit anterior `0` e `-1` eram aceitos e o run começava. As 12 quebras propositais foram todas acusadas por um teste. O build completo fica com o supervisor do run."
+    run: "not a bug card. The CS-3 behavior already existed at 4624fce1, so there is no red-at-base to show."
+observed_not_findings:
+  - "Each of the three prompt directories is guarded twice (the allowlist and PROMPT_DIRS). Breaking PROMPT_DIRS alone leaves the new CS-3 cases green; the older docs/ cases of the same file catch it."
+routing_reason: "PROVEN: 14 of 14 breaks turned a test red, the four CS-3 paths each go red, and the refactored CS-2 cases still do. No survivor. Full suite delegated to the supervisor."

@@ -1,28 +1,30 @@
 key: CS-3
-# This key refers to CS-3 of queue full-build-per-batch.
-# It replaces the artifact of an older queue's CS-3 (unproven-reasons-reach-the-builder).
-queue: full-build-per-batch
-spec: docs/spec/full-build-per-batch.md
-audited_commit: 4fa2a861
-audited_diff: "3ae46b6b..4fa2a861"
+# This key refers to CS-3 of queue proof-proportional-to-risk.
+# It replaces the artifact of another queue's CS-3 (full-build-per-batch).
+queue: proof-proportional-to-risk
+spec: docs/spec/proof-proportional-to-risk.md
+audited_commit: b17a2014
+audited_diff: 4624fce1..b17a2014
+base_commit: 4624fce1
 status: complete
 criteria:
   - id: AC1
-    text: "`--batch 0` e `--batch` com valor não numérico são recusados antes de o run começar"
+    text: "`.md` de prompt dá `full`: os de `agents/`, `skills/` e `commands/`, e `CLAUDE.md`. Red test: diff de uma linha em `build-solo/agents/pair-dev.md` dá `full`; o mesmo vale para `common/skills/x/SKILL.md`, `common/commands/y.md` e `CLAUDE.md`."
+    read_with:
+      - "Construção do CS-1 (2026-12-26): `.md` só conta como texto comum em `docs/`, na raiz do repo ou com o nome `README.md`; fora disso conta como prompt, assim como `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md` e `*-topology.md` em qualquer lugar."
     altitude: cli
-    surface: "cepa run <queue> --for <duration> --batch <value> (common/bin/cepa -> common/bin/cepa-run): exit code, error line, run record"
-    test: "tests/test_cepa_run_batch_verify.py::test_cs3_batch_below_one_or_not_a_number_is_refused_before_the_run"
-    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude"
+    surface: "cepa queue proof-level <item> (common/bin/cepa -> common/bin/cepa-queue): stdout, stderr and exit code"
+    test: "tests/test_proof_level.py::test_one_line_in_a_prompt_alone_is_full_and_cited"
+    layer: "cli (subprocess of common/bin/cepa-queue in a throwaway git repo)"
     evidence: verified
-    run: "PYTHON=<wrapper that tees the target file's output> tests/run-all.sh --quick test_cepa_run_batch_verify -> EXIT=0, 'ok    tests/test_cepa_run_batch_verify.py  (137s)', 'arquivos rodados: 27 de 27', 'tudo verde'; 89 ok / 0 FAIL in the target file, including the 25 checks of test_cs3_batch_below_one... and the 1 of test_cs3_help... (HEAD 4fa2a861)"
-    supporting_run: "common/bin/cepa run in a throwaway repo with `--batch 0`, `--batch=0`, `--batch abc`, `--batch=-3`, `q --for 1h --batch 0`, `--all --to-the-end --batch x`: each rc=2, one error line citing 'argument --batch:', no file under the repo or the worktree home and no new ref"
+    run: "at b17a2014: PYTHON=<wrapper that tees the target file's output> tests/run-all.sh --quick test_proof_level -> EXIT=0, 'ok    tests/test_proof_level.py  (27s)', 'arquivos rodados: 27 de 27', 'tudo verde'; 100 ok / 0 FAIL in the target file, including the four 'CS-3: one line changed in <path> alone -> full, cited'"
+    supporting_run: "common/bin/cepa queue proof-level in throwaway repos, one line changed (numstat 1 1) in each of the four paths: 'full' with the path in the reason; the control docs/x.md gives 'none'. With a temporary copy of common/ where every .md counts as plain, the same four give 'none'."
     status: complete
     notes:
-      - "The test covers '0', '-1', 'abc', '1.5' and '': exit 2, error line with --batch and the value, no run record, no ref or worktree, item still pending, claude not called."
-      - "The test calls common/bin/cepa-run directly; the `cepa run` launcher path is covered by the supporting run above, not by the test."
-      - "Red at base was not re-executed with the new tests. At 3ae46b6b, `cepa run q --for 1h --batch 0` (queue absent) passes argument parsing and fails only on the missing queue, so --batch 0 was accepted there."
-      - "The spec's line 'Hoje a mensagem é a de opção desconhecida' is out of date: --batch already existed after CS-2."
-      - "A first run of the runner exited 1 because the auditor's output wrapper also intercepted the time limiter (exit 125 in 1s); the rerun with the narrowed wrapper is the one above."
+      - "The diff 4624fce1..b17a2014 is test-only; the behavior (is_plain_markdown, classify_proof_level, cmd_proof_level) came with CS-1 and CS-2 on this branch."
+      - "The test calls common/bin/cepa-queue directly; the `cepa queue` launcher path is covered by the supporting run, not by the test."
+      - "The red run above was a manual CLI probe on the mutated copy, not the test file run against it."
+      - "Also 'full' by CLI: sub/CLAUDE.md, claude.md, common/skills/x/README.md, docs/agents/x.md. Of 147 tracked prompt .md of this repo (agents/, skills/, commands/, CLAUDE.md), none is classified as plain."
       - "docs/pair-review/CS-3.yaml was modified in the working tree during the audit, not by the auditor."
-      - "Full suite not run, by instruction; it belongs to the run supervisor."
-gap: null
+      - "Full suite not run, by instruction."
+gap: ""

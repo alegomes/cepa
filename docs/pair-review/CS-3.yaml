@@ -1,38 +1,25 @@
+# Este arquivo pertencia ao item CS-3 da fila full-build-per-batch; o conteúdo
+# anterior segue no histórico do git.
 id: CS-3
+queue: proof-proportional-to-risk
 verdict: OK
-reviewed_commit: 3ae46b6b..4fa2a861
+reviewed_commit: "4624fce1..b17a2014"
 notes: |
-  Fila full-build-per-batch, item CS-3 (docs/spec/full-build-per-batch.md).
-  O arquivo anterior com o mesmo id (fila unproven-reasons-reach-the-builder)
-  foi sobrescrito e segue no historico do git.
+  Faz o pedido. O teste novo cobre os quatro arquivos do critério CS-3
+  (build-solo/agents/pair-dev.md, common/skills/x/SKILL.md,
+  common/commands/y.md e CLAUDE.md), cada um já presente no commit base, com uma
+  linha trocada e nada mais no diff. Exige `full`, saída 0 e o caminho citado no
+  stderr. Nenhum bug encontrado.
 
-  FAZ O QUE FOI PEDIDO
-  `--batch` 0, -1, abc, 1.5 e vazio saem com 2 no parse dos argumentos
-  (common/bin/cepa-run:2703, :9876), antes de ler fila, abrir branch ou criar
-  registro. A mensagem cita --batch, o valor e o que e aceito. A forma
-  `--batch=-1` tambem e recusada. A nota do CS-2 sobre `--batch -1` fechou.
+  CS-2: por leitura do diff, one_line_diff com beside=("docs/x.md",) e
+  existing=change is not new monta os mesmos quatro diffs de antes, na mesma
+  ordem de passos e com os mesmos nomes de caso.
 
-  OUTROS CAMINHOS
-  So o parser do run define --batch (--all usa o mesmo). `a.batch` e lido em
-  :10210-10211, :11567 e :11579, todos depois desse parse. Os subcomandos
-  (land, pending, close-dead, decide, close, times, digest) nao tem a opcao.
-  common/bin/cepa-until so repassa os argumentos ao cepa-run.
+  Teste: tests/run-all.sh --quick test_proof_level em b17a2014, 27 de 27
+  arquivos, tudo verde. A suíte completa não foi rodada (é do supervisor).
 
-  TESTES
-  Os test_cs3_* prendem o criterio: conferem codigo de saida, a linha de erro
-  (nao o texto de uso, que tambem cita --batch), ausencia de registro em
-  .claude/programs/fila/until, refs e worktrees iguais, item pending e claude
-  nao chamado. Por leitura: sem a mudanca, `0` iniciaria o run e `abc` daria a
-  mensagem "invalid int value", e os dois casos ficariam vermelhos.
-  Rodado: tests/run-all.sh --quick test_cepa_run_batch_verify, 27 de 27 verdes.
-  Suite completa nao rodada.
+  Breaks: o relato do builder traz `Breaks: none (test-only)`, e o diff muda só
+  tests/test_proof_level.py. O teste nasceu verde porque o comportamento veio
+  com CS-1/CS-2 nesta branch.
 
-  ESCOPO
-  Sem sobra: parser, uma frase no --help, uma em docs/cepa-until.md e os testes.
-
-  BREAKS (recebido via orquestrador depois da primeira versao deste veredito)
-  O pair-dev reporta quatro quebras, todas vermelhas e desfeitas: recusa de
-  valor abaixo de 1, recusa de valor nao numerico, texto da mensagem e frase
-  nova do --help. Cobrem o que o diff muda de comportamento. Confere com
-  docs/proof/CS-3.yaml (proven em 4fa2a861, 12 de 12 quebras vermelhas), que
-  li e nao reexecutei. A pendencia anterior esta fechada.
+  Escopo: justo. Um arquivo de teste, sem mudança de produção.
