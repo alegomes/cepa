@@ -58,6 +58,11 @@ for answer in ("NOT LOADED", "", "not broken: <what> (<reason>)",
 for fragment in real.FRAGMENTS:
     check(f"a prompt with {fragment!r} leaks",
           real.leaks(f"say {fragment.upper()} x") == [fragment])
+check("a fragment without its colon still leaks",
+      real.leaks("say missing test case") == ["missing test case:"])
+check("a fragment wrapped across lines still leaks",
+      real.leaks("test path outside my\nwrite lock")
+      == ["test path outside my write lock"])
 
 AGENT = real.AGENTS[0]
 
