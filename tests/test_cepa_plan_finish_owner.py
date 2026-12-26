@@ -141,6 +141,26 @@ def test_done_with_modified_file_is_refused(base):
     check("sem head_commit", "head_commit" not in it)
 
 
+def test_done_honors_config_that_hides_submodules(base):
+    source = Path(base) / "lib-fonte"
+    source.mkdir()
+    git(source, "init", "-q")
+    (source / "lib.py").write_text("x = 1\n")
+    git(source, "add", "-A")
+    git(source, "-c", "user.email=t@t", "-c", "user.name=t", "-c",
+        "commit.gpgsign=false", "commit", "-q", "-m", "lib")
+    d = make_repo(base, "submodulo", [item("A")])
+    git(d, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+        str(source), "vendor/lib")
+    git(d, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "submodule")
+    git(d, "config", "diff.ignoreSubmodules", "all")
+    start(d)
+    (d / "vendor/lib/lib.py").write_text("x = 2\n")
+    r = finish(d, "done")
+    check("done com edição em submódulo que a config esconde: aceito",
+          r.returncode == 0, r.stderr)
+
+
 def test_done_with_clean_tree_records_head(base):
     d = make_repo(base, "limpa", [item("A")])
     start(d)  # leaves the queue modified, without commit, on purpose

@@ -4377,7 +4377,7 @@ def cmd_proof_level(root, ident, queue=None, cwd="."):
     if not held or not _same_tree(held, tree):
         print("full")
         return 0
-    dirty = dirty_paths(tree, _queue_rel(root, target))
+    dirty = dirty_paths(tree, _queue_rel(root, target), hidden_submodules=True)
     if dirty is None or dirty:
         print("full")
         return 0
@@ -4799,15 +4799,18 @@ def _first_line(text):
     return ""
 
 
-def dirty_paths(tree, queue_rel):
+def dirty_paths(tree, queue_rel, hidden_submodules=False):
     """Paths in `git status` of `tree` that are NOT the queue, its `.yaml.bak`
     or the untracked run records beside it
     (`start` leaves the queue modified inside a `cepa-until` run on purpose).
-    None if `tree` is not a git repo."""
+    None if `tree` is not a git repo. `hidden_submodules` also lists submodules
+    that the git config hides."""
     rc, out, _ = _git(tree, "rev-parse", "--verify", "-q", "HEAD")
     if rc != 0:  # not a repo, or a repo with no commit: there is no SHA to record
         return None
-    rc, out, _ = _git(tree, "status", "--porcelain", "--untracked-files=all")
+    override = ["--ignore-submodules=none"] if hidden_submodules else []
+    rc, out, _ = _git(tree, "status", "--porcelain", "--untracked-files=all",
+                      *override)
     if rc != 0:
         return None
     queue_dir = os.path.dirname(queue_rel)

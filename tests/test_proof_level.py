@@ -185,6 +185,25 @@ def test_ignored_submodule_change_is_full():
         level("a submodule change hidden by config -> full", run(root), "full")
 
 
+def test_uncommitted_edit_inside_a_hidden_submodule_is_full():
+    for key in ("diff.ignoreSubmodules", "submodule.vendor/lib.ignore"):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "lib"
+            source.mkdir()
+            git(source, "init", "-q", "-b", "main", ".")
+            commit(source, "lib.py")
+            root, _ = new_repo(tmp)
+            git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+                str(source), "vendor/lib")
+            git(root, "commit", "-qm", "submodule")
+            queue(root, "q", git(root, "rev-parse", "HEAD"))
+            commit(root, "docs/x.md")
+            git(root, "config", key, "all")
+            level(f"{key}=all, submodule clean -> none", run(root), "none")
+            put(root, "vendor/lib/lib.py", "changed\n")
+            level(f"{key}=all, edit inside the submodule -> full", run(root), "full")
+
+
 def test_every_commit_since_the_base_counts():
     with tempfile.TemporaryDirectory() as tmp:
         root, base = new_repo(tmp)
