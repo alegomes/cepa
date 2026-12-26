@@ -160,17 +160,18 @@ Subcommands:
   cepa-queue proof-level <id> [--queue NAME] [--repo DIR]
       Prints `none` when the item has nothing to prove, else `full`; exit 0 for
       both. `none` only when the caller is in the tree of `claimed_by.cwd`,
-      nothing is uncommitted there (the queue's own files aside) and the diff
-      `claimed_by.base_commit..HEAD` is non-empty and made entirely of plain
-      markdown: `.md` under the top-level `docs/`, at the repo root, or named
-      `README.md`; never under an `agents/`, `skills/`, `commands/` or
-      `.claude/` directory, named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`
-      or `GEMINI.md`, or ending in `-topology.md`. No base commit, a git
-      failure or an empty diff is `full`: `none` waives the proof. Without
-      `--queue` the id is searched in the open single-track queues; when
-      several hold it, the one `in_progress` reserved by this tree wins, and
-      without exactly one it exits 2 naming them. Unknown item or queue: exit
-      2. Writes nothing.
+      nothing is uncommitted there (the queue's own files aside), the index
+      holds no submodule and the diff `claimed_by.base_commit..HEAD` is
+      non-empty and made entirely of plain markdown: `.md` under the top-level
+      `docs/`, at the repo root, or named `README.md`; never under an
+      `agents/`, `skills/`, `commands/` or `.claude/` directory, named
+      `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `GEMINI.md`, or ending in
+      `-topology.md`. A repo with a submodule always gets `full`. No base
+      commit, a git failure or an empty diff is `full`: `none` waives the
+      proof. Without `--queue` the id is searched in the open single-track
+      queues; when several hold it, the one `in_progress` reserved by this tree
+      wins, and without exactly one it exits 2 naming them. Unknown item or
+      queue: exit 2. Writes nothing.
       Spec: docs/spec/proof-proportional-to-risk.md (CS-1).
 
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
@@ -4307,10 +4308,21 @@ def classify_proof_level(files):
     return "full"
 
 
+def may_hold_submodule(tree):
+    """True when the index of `tree` has a submodule (a gitlink, mode 160000),
+    or when it cannot be told. Git config can hide uncommitted work inside one,
+    nested ones included, so no submodule is ever waived."""
+    try:
+        rc, out, _ = _git(tree, "ls-files", "--stage", "-z")
+    except ValueError:  # a file name that is not valid UTF-8
+        return True
+    return rc != 0 or any(e.startswith("160000 ") for e in out.split("\0"))
+
+
 def diff_files(tree, base):
     """Every path changed in `base..HEAD` of `tree`; [] when it cannot be told.
-    A rename lists both paths, names come unquoted, and a submodule counts even
-    when the git config hides it."""
+    A rename lists both paths, names come unquoted, and a removed submodule
+    counts even when the git config hides it."""
     if not base:
         return []
     try:
@@ -4377,8 +4389,8 @@ def cmd_proof_level(root, ident, queue=None, cwd="."):
     if not held or not _same_tree(held, tree):
         print("full")
         return 0
-    dirty = dirty_paths(tree, _queue_rel(root, target), hidden_submodules=True)
-    if dirty is None or dirty:
+    dirty = dirty_paths(tree, _queue_rel(root, target))
+    if dirty is None or dirty or may_hold_submodule(tree):
         print("full")
         return 0
     print(classify_proof_level(diff_files(tree, claimed.get("base_commit"))))
@@ -4799,18 +4811,15 @@ def _first_line(text):
     return ""
 
 
-def dirty_paths(tree, queue_rel, hidden_submodules=False):
+def dirty_paths(tree, queue_rel):
     """Paths in `git status` of `tree` that are NOT the queue, its `.yaml.bak`
     or the untracked run records beside it
     (`start` leaves the queue modified inside a `cepa-until` run on purpose).
-    None if `tree` is not a git repo. `hidden_submodules` also lists submodules
-    that the git config hides."""
+    None if `tree` is not a git repo."""
     rc, out, _ = _git(tree, "rev-parse", "--verify", "-q", "HEAD")
     if rc != 0:  # not a repo, or a repo with no commit: there is no SHA to record
         return None
-    override = ["--ignore-submodules=none"] if hidden_submodules else []
-    rc, out, _ = _git(tree, "status", "--porcelain", "--untracked-files=all",
-                      *override)
+    rc, out, _ = _git(tree, "status", "--porcelain", "--untracked-files=all")
     if rc != 0:
         return None
     queue_dir = os.path.dirname(queue_rel)
@@ -10315,6 +10324,7 @@ def main(argv=None):
             "GEMINI.md; ending in -topology.md. Everything else prints `full`,\n"
             "including uncommitted work (the queue's own files aside), a caller in\n"
             "another tree, a missing base commit, a git failure and an empty diff.\n"
+            "A repo with a submodule always gets `full`.\n"
             "Without --queue the open queues are searched; when several hold the\n"
             "id, the one reserved (`in_progress`) by this tree wins. Writes nothing."),
         examples=[("cepa queue proof-level CS-1", "`none` or `full`"),

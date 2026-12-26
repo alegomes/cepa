@@ -5,7 +5,7 @@
 `none` waives the proof, so every doubtful case must print `full`: only a diff
 made entirely of plain markdown (under `docs/`, at the root, or `README.md`,
 and not a prompt), seen from the tree that holds the item, with nothing
-uncommitted, is `none`.
+uncommitted and no submodule in the index, is `none`.
 
 Against the real CLI in a throwaway git repo, with the queue file written by hand:
 
@@ -13,6 +13,7 @@ Against the real CLI in a throwaway git repo, with the queue file written by han
   - a non-`.md` file, a prompt, `.claude/`       -> full
   - markdown outside the allowlist               -> full
   - uncommitted work, or `git status` failing    -> full
+  - any submodule, or `git ls-files` failing     -> full
   - no tree on the item, or another tree         -> full
   - a rename from .py to .md, an odd file name   -> judged by every real path
   - no base commit, unknown commit, empty diff   -> full, exit 0
@@ -20,6 +21,8 @@ Against the real CLI in a throwaway git repo, with the queue file written by han
                                                     else exit 2
 """
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -82,10 +85,10 @@ def write_items(root, name, items, mode="single-track"):
                     "items": items}))
 
 
-def run(root, *args, ident="CS-1"):
+def run(root, *args, ident="CS-1", env=None):
     return subprocess.run([sys.executable, str(CEPA_QUEUE), "proof-level", ident,
                            "--repo", str(root), *args],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=env)
 
 
 def level(name, r, want):
@@ -172,36 +175,101 @@ def test_rename_from_code_to_markdown_is_full():
         level("rename x.py -> x.md -> full", run(root), "full")
 
 
-def test_ignored_submodule_change_is_full():
+def test_removed_submodule_hidden_by_config_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, head = new_repo(tmp)
+        git(root, "update-index", "--add", "--cacheinfo", f"160000,{head},vendor/lib")
+        git(root, "commit", "-qm", "gitlink")
+        queue(root, "q", git(root, "rev-parse", "HEAD"))
+        put(root, "docs/x.md")
+        git(root, "add", "--", "docs/x.md")
+        git(root, "update-index", "--force-remove", "vendor/lib")
+        git(root, "commit", "-qm", "docs, submodule removed")
+        git(root, "config", "diff.ignoreSubmodules", "all")
+        level("a submodule removed in the range, hidden by config -> full",
+              run(root), "full")
+
+
+def add_submodule(root, source, path):
+    git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+        str(source), path)
+    git(root, "commit", "-qm", "submodule")
+
+
+def library(tmp, name):
+    source = Path(tmp) / name
+    source.mkdir()
+    git(source, "init", "-q", "-b", "main", ".")
+    commit(source, "lib.py")
+    return source
+
+
+def docs_item(root):
+    """An item whose own diff is one plain markdown file."""
+    queue(root, "q", git(root, "rev-parse", "HEAD"))
+    commit(root, "docs/x.md")
+
+
+def test_any_submodule_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        add_submodule(root, library(tmp, "lib"), "vendor/lib")
+        docs_item(root)
+        level("a clean submodule and a docs-only commit -> full", run(root), "full")
+
+
+def test_uncommitted_work_in_a_hidden_submodule_is_full():
+    def edit(root):
+        put(root, "vendor/lib/lib.py", "changed\n")
+
+    def untracked(root):
+        git(root / "vendor/lib", "config", "status.showUntrackedFiles", "no")
+        put(root, "vendor/lib/new.py")
+
+    for label, dirty in (("an edit", edit), ("an untracked file", untracked)):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            add_submodule(root, library(tmp, "lib"), "vendor/lib")
+            docs_item(root)
+            git(root, "config", "diff.ignoreSubmodules", "all")
+            dirty(root)
+            level(f"{label} in a submodule hidden by config -> full", run(root), "full")
+
+
+def test_uncommitted_work_in_a_nested_submodule_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        outer = library(tmp, "outer")
+        add_submodule(outer, library(tmp, "inner"), "inner")
+        add_submodule(root, outer, "vendor/lib")
+        git(root, "-c", "protocol.file.allow=always", "submodule", "update", "-q",
+            "--init", "--recursive")
+        docs_item(root)
+        git(root / "vendor/lib", "config", "diff.ignoreSubmodules", "all")
+        put(root, "vendor/lib/inner/lib.py", "changed\n")
+        level("an edit in a nested submodule hidden by config -> full",
+              run(root), "full")
+
+
+def test_160000_in_a_file_name_is_not_a_submodule():
+    diff_level("a .md file named 160000 -> none", "none",
+               "docs/160000 notes.md", "docs/mode\n160000 x.md")
+
+
+def test_ls_files_that_fails_is_full():
     with tempfile.TemporaryDirectory() as tmp:
         root, base = new_repo(tmp)
         queue(root, "q", base)
-        git(root, "update-index", "--add", "--cacheinfo", f"160000,{base},vendor/lib")
-        put(root, "docs/x.md")
-        git(root, "add", "--", "docs/x.md")
-        git(root, "commit", "-qm", "gitlink")
-        (root / "vendor/lib").mkdir(parents=True)  # not checked out, but clean
-        git(root, "config", "diff.ignoreSubmodules", "all")
-        level("a submodule change hidden by config -> full", run(root), "full")
-
-
-def test_uncommitted_edit_inside_a_hidden_submodule_is_full():
-    for key in ("diff.ignoreSubmodules", "submodule.vendor/lib.ignore"):
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp) / "lib"
-            source.mkdir()
-            git(source, "init", "-q", "-b", "main", ".")
-            commit(source, "lib.py")
-            root, _ = new_repo(tmp)
-            git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
-                str(source), "vendor/lib")
-            git(root, "commit", "-qm", "submodule")
-            queue(root, "q", git(root, "rev-parse", "HEAD"))
-            commit(root, "docs/x.md")
-            git(root, "config", key, "all")
-            level(f"{key}=all, submodule clean -> none", run(root), "none")
-            put(root, "vendor/lib/lib.py", "changed\n")
-            level(f"{key}=all, edit inside the submodule -> full", run(root), "full")
+        commit(root, "docs/x.md")
+        # A `git` that fails on `ls-files --stage` only: any real index problem
+        # would make `git status` answer first.
+        shim = Path(tmp) / "bin" / "git"
+        shim.parent.mkdir()
+        shim.write_text('#!/bin/sh\ncase "$*" in *"ls-files --stage"*) exit 128;; esac\n'
+                        f'exec "{shutil.which("git")}" "$@"\n')
+        shim.chmod(0o755)
+        env = {**os.environ, "PATH": f"{shim.parent}{os.pathsep}{os.environ['PATH']}"}
+        level("`git ls-files` fails -> full", run(root, env=env), "full")
 
 
 def test_every_commit_since_the_base_counts():
@@ -290,6 +358,39 @@ def test_file_name_that_is_not_utf8_is_full():
         level("a name git returns as invalid UTF-8 -> full", run(root), "full")
 
 
+def test_index_name_that_is_not_utf8_outside_the_range_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        blob = git(root, "rev-parse", "HEAD:seed.txt")
+        subprocess.run(["git", "-C", str(root), "update-index", "--index-info"],
+                       input=b"100644 " + blob.encode() + b"\tdocs/\xff.md\n",
+                       check=True, capture_output=True)
+        git(root, "commit", "-qm", "latin-1 name")
+        subprocess.run(["git", "-C", str(root), "update-index", "--skip-worktree",
+                        "-z", "--stdin"], input=b"docs/\xff.md\0",
+                       check=True, capture_output=True)
+        docs_item(root)
+        # The diff of the item is readable; the listing of the index is not.
+        level("an index git returns as invalid UTF-8 -> full", run(root), "full")
+
+
+def test_removed_file_name_that_is_not_utf8_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        blob = git(root, "rev-parse", "HEAD:seed.txt")
+        subprocess.run(["git", "-C", str(root), "update-index", "--index-info"],
+                       input=b"100644 " + blob.encode() + b"\tdocs/\xff.md\n",
+                       check=True, capture_output=True)
+        git(root, "commit", "-qm", "latin-1 name")
+        queue(root, "q", git(root, "rev-parse", "HEAD"))
+        # Gone from the index: only the diff of the range still names it.
+        subprocess.run(["git", "-C", str(root), "update-index", "--force-remove",
+                        "-z", "--stdin"], input=b"docs/\xff.md\0",
+                       check=True, capture_output=True)
+        git(root, "commit", "-qm", "remove it")
+        level("a removed name git returns as invalid UTF-8 -> full", run(root), "full")
+
+
 def test_empty_diff_is_full():
     with tempfile.TemporaryDirectory() as tmp:
         root, base = new_repo(tmp)
@@ -355,6 +456,13 @@ def test_git_status_that_fails_is_full():
         commit(root, "docs/x.md")
         put(root, ".git/index", "not an index\n")
         level("`git status` fails (broken index) -> full", run(root), "full")
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md")
+        # Read by `git status` only: `ls-files` and `diff` still answer.
+        git(root, "config", "status.relativePaths", "garbage")
+        level("only `git status` fails -> full", run(root), "full")
 
 
 def test_only_the_queue_of_the_item_is_not_dirt():
