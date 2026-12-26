@@ -497,7 +497,9 @@ Exception, in the cepa repo only (`.claude-plugin/marketplace.json` named `cepa`
 which touched `<plugin>/hooks/**` or `<plugin>/bin/**` (both run from the cache), the
 supervisor runs `sh bin/install.sh --clean` from the night worktree, once for the whole
 batch. A hook item waits for its batch build like any other, so the items after it in the
-same batch run with the old hooks, and while it waits there is no warning. The install ships
+same batch run with the old hooks, and while it waits there is no warning. A red batch
+reinstalls nothing of the items taken off the run branch: only what is left, after its own green
+build, is installed. The install ships
 the whole run tree, not only hooks and `bin/`: every plugin folder listed in the marketplace
 file, that file itself, and it runs the tree's `bin/install.sh`. When a batch is checked in a
 throwaway tree (at the end of the run, or what is left after a culprit) and the run tree holds

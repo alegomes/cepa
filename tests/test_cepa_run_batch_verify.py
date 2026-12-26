@@ -796,6 +796,7 @@ def test_cs5_red_item_check_returns_the_item_without_a_full_build():
 # A fake installer: notes each call and copies `common/hooks` into the cache.
 CS6_INSTALL = """#!/bin/sh
 echo "$@" >> "$FAKE_INSTALL_LOG"
+git rev-parse HEAD >> "$FAKE_INSTALL_LOG.head"
 [ "$1" = "--clean" ] || exit 1
 [ -n "$FAKE_INSTALL_FALHA" ] && { rm -rf "$CEPA_PLUGIN_CACHE_DIR"; exit 1; }
 mkdir -p "$CEPA_PLUGIN_CACHE_DIR/common/1.0.0"
@@ -1572,6 +1573,70 @@ def test_cs8_what_is_left_cut_by_the_window_is_not_delivered():
                   "        and not Path('a4.txt').exists()):\n"
                   "    time.sleep(600)\n")
         check_left_unjudged(root, led, p, seen)
+
+
+def cached_hooks(tmp):
+    """{name: content} of the installed `common` hooks."""
+    hooks = Path(tmp) / "cache" / "common" / "1.0.0" / "hooks"
+    return {f.name: f.read_text() for f in hooks.iterdir()}
+
+
+def test_cs9_hooks_of_the_items_taken_off_are_not_reinstalled():
+    with tempfile.TemporaryDirectory() as tmp:
+        # a4 is the culprit; a5, innocent, leaves the branch with it.
+        root, p, installs, led = run_cepa(
+            tmp, FIVE, "a4=common/hooks/x.py,a5=common/hooks/y.py",
+            env={"FAKE_QUEBRA": "a4"}, args=CS8_ARGS)
+        check_delivered(root, led, p, ["a2", "a3"], ["a4", "a5"])
+        check("o install.sh não é chamado e o cache instalado não muda",
+              not installs and not ev(led, "hooks_reinstalados")
+              and cached_hooks(tmp) == {"x.py": "v1\n"},
+              f"{installs} {cached_hooks(tmp)}")
+        warned = (ev(led, "hook_so_apos_reinstalar")
+                  + ev(led, "reinstalacao_adiada"))
+        check("sem aviso de reinstalação para hook que saiu da branch",
+              not warned and "common/hooks" not in p.stdout,
+              str(warned) + p.stdout[-1500:])
+
+
+def test_cs9_what_is_left_reinstalls_once_from_its_own_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        # a3 and a4 write the same hook, each with its own id in it.
+        root, p, installs, led = run_cepa(
+            tmp, FIVE, "a3=common/hooks/x.py,a4=common/hooks/x.py,"
+            "a4=common/hooks/y.py,a5=common/bin/tool",
+            env={"FAKE_QUEBRA": "a4"}, args=CS8_ARGS)
+        check_one_reinstall_after_batch_build(
+            p, installs, led, "a3", ["common/hooks/x.py"])
+        search = positions(led, "verify", no_meio=True)
+        left = positions(led, "verify", id="a3", adiado=True, verde=True)
+        done = positions(led, "hooks_reinstalados")
+        check("a ordem é: a busca, o build verde do que sobrou, a reinstalação",
+              search and left and done
+              and max(search) < left[0] < done[0],
+              f"{search} {left} {done}")
+        heads = Path(tmp) / "install.log.head"
+        heads = heads.read_text().split() if heads.exists() else []
+        check("o install.sh roda com a árvore no commit de a3",
+              heads == [final_commit(led, "a3")], str(heads))
+        check("o instalado é o conteúdo de a3, não o de a4",
+              cached_hooks(tmp) == {"x.py": "a3"}, str(cached_hooks(tmp)))
+
+
+def test_cs9_batch_open_at_the_end_reinstalls_only_what_stayed():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, installs, led = run_cepa(
+            tmp, ["a1", "a2", "a3", "a4"],
+            "a2=common/hooks/x.py,a3=common/hooks/x.py,a4=common/hooks/y.py",
+            env={"FAKE_QUEBRA": "a3"})
+        check("a3 leva a volta vermelha no fechamento, a2 fica",
+              ev(led, "volta_vermelha", id="a3")
+              and left_builds(led) == [("a4", False), ("a2", True)],
+              str(led))
+        check_one_reinstall_after_batch_build(
+            p, installs, led, "a2", ["common/hooks/x.py"])
+        check("o instalado é o conteúdo de a2",
+              cached_hooks(tmp) == {"x.py": "a2"}, str(cached_hooks(tmp)))
 
 
 def main():
