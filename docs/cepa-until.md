@@ -132,6 +132,16 @@ leaves the run branch, the items after it go back to `pending` with no red retur
 own, and what is left gets a full build of its own. Any other `--verify` keeps one build per
 item.
 
+A build cut by the window, or whose throwaway worktree did not open, judged nothing: it is not
+red. If that happens to the search on an item's commit, the search stops there, and that item
+and the ones after it leave the run branch for a `until/<run>-parado-<id>` branch and go back
+to `pending` with no red return (`lote_sem_culpado` in the record). What is before them gets
+its full build as above. The same goes for the whole batch when its own full build (deferred,
+or run on the closing item) did not judge it. After a worktree that did not open, the run ends
+(`git-quebrado`), except when that happens in the closing check after the last item: the run
+was already ending and keeps the end reason it had. An item checked alone, with no batch, is
+treated as before.
+
 **Item check.** Between a `done` item with commits and the next one, whether its full build
 runs now or waits for the batch, the supervisor runs the command of `.claude/quick-check` and
 then only the tests named after the changed files: with `tests/run-all.sh`, each

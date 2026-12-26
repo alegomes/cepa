@@ -2440,6 +2440,12 @@ UNFINISHED = "did not finish within the window"
 NO_WORKTREE = "could not open a worktree"
 
 
+def not_judged(reason):
+    """True when a build's `reason` says it never judged the code: it is not
+    green, and it is not red either."""
+    return (reason or "").startswith((UNFINISHED, NO_WORKTREE))
+
+
 # The slowest test files the last finished build reported (tempos-do-run CS-4),
 # read by `run_verify` from its own stretch of the `.log` and taken (once) by the
 # ledger event of that build: `take_slowest`. Every build passes through
@@ -10996,6 +11002,9 @@ def _main(argv=None):
     # hook waits like any other (CS-6): its hooks are only reinstalled after the
     # batch's green build, so the items after it run with the old ones.
     open_batch = []
+    # Why a throwaway tree did not open while a batch was being judged: the run
+    # stops, or it would redo the same items at a cost over and over.
+    no_worktree = None
     last_suite_sec = None
     # The starting point's build (recorded or run now): what the item check
     # reserves until an item's full build is measured. Deferral ignores it.
@@ -11224,9 +11233,57 @@ def _main(argv=None):
                     "broke the suite; no fault of its own", queue=p["cur"])
         return undo_error
 
+    def take_off_unjudged(kept, gone, why, current=None):
+        """A build that should have judged `gone` did not (`why`): nobody is
+        blamed. They leave the run branch for a side branch and go back to
+        `pending` with no red return. `kept`, the items before them, still wait
+        for their build; `current` already has its `verify` event. Returns the
+        undo error or None."""
+        nonlocal no_worktree
+        head = gone[0]
+        for p in gone:
+            if p["key"] in delivered:
+                delivered.remove(p["key"])
+        since, n_before = first[head["key"]]
+        # `parado`, not `vermelho`: nothing was red, and the name must not
+        # overwrite the side branch of an earlier red return of this item.
+        side_branch, undo_error = undo_item(
+            repo, tree, run_id, head["ident"], since,
+            in_the_middle=in_the_middle_of(head["key"], n_before),
+            suffix="parado", queue=head["cur"] if a.all_queues else None)
+        ids = [p["ident"] for p in gone]
+        log_event({"evento": "lote_sem_culpado", "itens": ids, "motivo": why,
+                   "lateral": side_branch, "erro": undo_error})
+        if undo_error:
+            give_up_on(kept + gone)
+            return undo_error
+        step(f"no culprit found ({why}): {', '.join(ids)} leave the run branch "
+             f"for `{side_branch}` and go back to `pending`, none of them blamed")
+        for p in gone:
+            if p is not current:
+                log_event({"evento": "verify", "id": p["ident"], "verde": False,
+                           "motivo": why})
+            reread, _ = read_item(p["plan_path"], p["ident"])
+            ev = str((reread or {}).get("evidence") or "").strip()
+            finish_item(p["cur"], repo, p["ident"], "pending",
+                        (ev + " " if ev else "")
+                        + f"[supervisor] The batch's culprit was not found: "
+                        f"{why}, so no build judged this item. Its commits are "
+                        f"in `{side_branch}` and the run branch went back to "
+                        f"{since[:10]}. The item went back to `pending` with no "
+                        "red return: reuse the side branch or redo it.")
+            outcome(p["ident"], "em-andamento",
+                    f"back to `pending`: not judged ({why}); commits in "
+                    f"`{side_branch}`", queue=p["cur"])
+        if NO_WORKTREE in why:
+            no_worktree = why
+        return None
+
     def first_red(items_, again, failed, tip_ident):
         """Runs `again` (the failed tests) on the commit each item of `items_`
-        ended on, in order. Returns the index of the first red one, or None."""
+        ended on, in order. Returns (index, why): the first item not green, and
+        `why` None when its tests ran and went red, or what kept the build from
+        judging it, where the search stops. (None, None) when all are green."""
         for at, p in enumerate(items_):
             step(f"running {'only the failed tests' if failed else 'the full build'} "
                  f"on {p['mid'][:10]}, the commit {p['ident']} ended on")
@@ -11246,11 +11303,13 @@ def _main(argv=None):
                            "par": tip_ident, "no_meio": True,
                            "commit": p["mid"], **extra})
                 if not green:
-                    return at
+                    return at, (
+                        f"the build of {p['ident']}'s commit {p['mid'][:10]} "
+                        f"{reason}" if not_judged(reason) else None)
             if command == verify:
                 p["covered"] = True  # the whole build was green on this commit
                 record_green(repo, p["mid"], verify, sec)
-        return None
+        return None, None
 
     def leave_unchecked(items_, motive):
         """Records items of a batch whose full build never ran: they are stuck,
@@ -11275,8 +11334,9 @@ def _main(argv=None):
         """Runs the full build the open batch is waiting for, on the commit its
         last item ended on, in a throwaway worktree. Red twice: the first item
         whose commit is red leaves the run branch with the ones after it, and
-        what is left gets a full build of its own, until green or empty.
-        Returns (red, undo_error)."""
+        what is left gets a full build of its own, until green or empty. A
+        build that did not judge (`not_judged`) blames nobody
+        (`take_off_unjudged`). Returns (red, undo_error)."""
         nonlocal open_batch
         batch, open_batch = open_batch, []
         red = False
@@ -11297,8 +11357,10 @@ def _main(argv=None):
                            "verde": green, "segundos": int(sec),
                            "motivo": reason, "adiado": True,
                            "commit": tip["mid"]})
-                reason2, failed = None, []
-                if not green:
+                reason2, failed, unjudged = None, [], None
+                if not green and not_judged(reason):
+                    unjudged = reason
+                elif not green:
                     failed = failed_tests(verify, log, offset)
                     left = item_limit_sec()
                     green, sec2, reason2 = verify_at(repo, tip["mid"],
@@ -11322,8 +11384,15 @@ def _main(argv=None):
                                    "verde": green, "segundos": int(sec3),
                                    "motivo": reason2, "repeticao": 3,
                                    "adiado": True, "cobre_o_resto": True})
-                        if not green:
+                        if not_judged(reason2):
+                            unjudged = reason2
+                        elif not green:
                             failed = failed_tests(verify, log, offset3)
+                if unjudged:
+                    undo_error = take_off_unjudged(
+                        [], batch, f"the build of the batch's last commit "
+                        f"{tip['mid'][:10]} {unjudged}")
+                    return red, undo_error
                 if green:
                     record_green(repo, tip["mid"], verify, sec)
             if green:
@@ -11336,12 +11405,19 @@ def _main(argv=None):
                 break
             red = True
             red_output[0] = last_build_output(log)
-            at = first_red(others, suite_repeat(failed), failed, tip["ident"])
+            at, unjudged = first_red(others, suite_repeat(failed), failed,
+                                     tip["ident"])
             at = len(others) if at is None else at
-            undo_error = batch_culprit_off(batch, at, None, reason, reason2)
-            if undo_error:
-                give_up_on(batch[:at])
-                return True, undo_error
+            if unjudged:
+                undo_error = take_off_unjudged(batch[:at], batch[at:], unjudged)
+                if undo_error:
+                    return True, undo_error
+            else:
+                undo_error = batch_culprit_off(batch, at, None, reason,
+                                               reason2)
+                if undo_error:
+                    give_up_on(batch[:at])
+                    return True, undo_error
             why = f"what is left after {batch[at]['ident']}"
             batch = batch[:at]
         return red, None
@@ -11517,13 +11593,10 @@ def _main(argv=None):
                        "comando": command, "rodada": n})
             return green, sec, reason
 
-        def unknown(reason):
-            return (reason or "").startswith((UNFINISHED, NO_WORKTREE))
-
         offset = log_size(log)
         green, sec, reason = build(verify, 1)
         failed, red = [], None
-        if not green and not unknown(reason):
+        if not green and not not_judged(reason):
             failed, red = failed_tests(verify, log, offset), reason
             output = last_build_output(log)
             step(f"red ({reason}); running "
@@ -11535,7 +11608,7 @@ def _main(argv=None):
                 offset = log_size(log)
                 green, _sec3, reason = build(verify, 3)
                 # The first red was cleared by the repeat; only this one counts.
-                red = None if green or unknown(reason) else reason
+                red = None if green or not_judged(reason) else reason
                 failed = failed_tests(verify, log, offset) if red else []
                 output = last_build_output(log)
         if green:
@@ -11550,7 +11623,7 @@ def _main(argv=None):
             step(f"starting point not checked: {reason}")
             return None
         # A repeat that could not finish does not clear the red already seen.
-        how = (f"failed once and the repeat {reason}" if unknown(reason)
+        how = (f"failed once and the repeat {reason}" if not_judged(reason)
                else f"failed twice ({reason})")
         n_failed, lines, matched = build_failures(output)
         red_causes.append((None, "starting point", None, red, n_failed, lines,
@@ -11971,6 +12044,8 @@ def _main(argv=None):
             log_event({"evento": "verify", "id": ident, "verde": green,
                       "segundos": int(verify_sec), "motivo": verify_reason,
                       **({"par": batch[-1]["ident"]} if batch else {})})
+            # A build that did not judge the code, so nothing on it was red.
+            unjudged = verify_reason if not_judged(verify_reason) else None
             if known_build and verify_reason != \
                     UNFINISHED:
                 last_suite_sec = verify_sec
@@ -12008,7 +12083,9 @@ def _main(argv=None):
                                    "verde": green, "segundos": int(sec3),
                                    "motivo": reason2, "repeticao": 3,
                                    "cobre_o_resto": True})
-                        if not green:
+                        if not_judged(reason2):
+                            unjudged = reason2
+                        elif not green:
                             failed = failed_tests(verify, log, offset3)
                             again = suite_repeat(failed) if failed else verify
                 else:
@@ -12034,29 +12111,48 @@ def _main(argv=None):
             elif batch:
                 # Red on the batch: the failed files on the commit each item
                 # ended on, in order, say which one broke the suite.
-                at = first_red(batch, again, failed, ident)
+                # A batch build that did not judge the code is no red: there
+                # is nothing to search, and the whole batch goes.
+                if unjudged:
+                    at, unjudged = 0, (f"the full build of the batch, run on "
+                                       f"{ident}, {unjudged}")
+                else:
+                    at, unjudged = first_red(batch, again, failed, ident)
                 if at is not None:
                     batch_broke = True
                     culprit = batch[at]
-                    step(f"{culprit['ident']} is already red on its own commit: "
-                         f"it broke the suite, and what came after it leaves the "
-                         "run branch with it")
                     current = {"key": key, "ident": ident, "cur": cur,
                                "plan_path": plan_path}
-                    undo_error = batch_culprit_off(
-                        batch, at, current, verify_reason, reason2,
-                        extra=(f"The suite also failed on {culprit['mid'][:10]}, "
-                               "the commit this item ended on. "))
+                    if unjudged:
+                        undo_error = take_off_unjudged(
+                            batch[:at], batch[at:] + [current], unjudged,
+                            current)
+                    else:
+                        step(f"{culprit['ident']} is already red on its own "
+                             "commit: it broke the suite, and what came after "
+                             "it leaves the run branch with it")
+                        undo_error = batch_culprit_off(
+                            batch, at, current, verify_reason, reason2,
+                            extra=("The suite also failed on "
+                                   f"{culprit['mid'][:10]}, the commit this "
+                                   "item ended on. "))
+                        if undo_error:
+                            give_up_on(batch[:at])
                     if undo_error:
                         end_reason = "verify-vermelho"
-                        end_detail = (f"the build went red after {culprit['ident']} "
-                                      f"and I could not undo its commits "
+                        end_detail = (f"the batch build "
+                                      + (f"judged nothing from {culprit['ident']} on "
+                                         if unjudged else
+                                         f"went red after {culprit['ident']} ")
+                                      + "and I could not undo its commits "
                                       f"({undo_error}); the next card would start "
-                                      "on top of broken code")
-                        give_up_on(batch[:at])
+                                      "on top of "
+                                      + ("unbuilt" if unjudged else "broken")
+                                      + " code")
                         break
                     run_state = "pending"
-                    back_now = pair_back = True
+                    pair_back = True
+                    back_now = not unjudged  # no red return, no failure
                     open_batch = batch[:at]
                     _red, undo_error = check_batch(
                         f"what is left after {culprit['ident']}")
@@ -12212,6 +12308,13 @@ def _main(argv=None):
                           "`bin/install.sh --rollback` did not restore the cache; "
                           "run `bin/install.sh --rollback` or `/common:doctor` "
                           "before going on")
+            break
+
+        if no_worktree:
+            end_reason = "git-quebrado"
+            end_detail = (f"after {ident}, {no_worktree}: the batch could not "
+                          "be judged, and going on would redo items that cannot "
+                          "be checked. Fix git in the clone and run again")
             break
 
         # The red return counts as a consecutive failure (Revision 3, 4e): a

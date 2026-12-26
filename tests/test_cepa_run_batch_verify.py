@@ -1029,6 +1029,92 @@ def test_cs6_rollback_that_fails_at_the_closing_check_is_the_end_reason():
               == ["reinstalacao-falhou"], str(ev(led, "run_end")))
 
 
+# Red on `tests/test_y.py` with `quebra.txt` in the tree. Notes what each call
+# really ran: arguments, commit and whether the tree is a throwaway one.
+# `{extra}` runs before the verdict (the tests of a build nobody judged).
+SUITE_Y = (
+    "#!/usr/bin/env python3\n"
+    "import json, os, subprocess, sys, time\n"
+    "from pathlib import Path\n"
+    "sha = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True,\n"
+    "                     text=True).stdout.strip()\n"
+    "with open({calls!r}, 'a') as f:\n"
+    "    f.write(json.dumps({{'argv': sys.argv[1:], 'sha': sha,\n"
+    "                        'throwaway': 'cepa-pair-' in os.getcwd()}}) + '\\n')\n"
+    "{extra}"
+    "if Path('quebra.txt').exists():\n"
+    "    print('com falha: 1')\n"
+    "    print('  - tests/test_y.py')\n"
+    "    sys.exit(1)\n")
+
+
+def run_y(tmp, ids, extra="", args=("--for", "2h"), body=None, hook=None,
+          **env):
+    """`hook`: the body of a `post-checkout` hook. It runs on `git worktree
+    add`, so exiting non-zero there means the throwaway tree does not open."""
+    root = build_repo(tmp, [item(i) for i in ids])
+    calls = Path(tmp) / "suite-calls"
+    (root / "tests").mkdir(exist_ok=True)
+    f = root / "tests" / "run-all.sh"
+    f.write_text(SUITE_Y.format(calls=str(calls), extra=extra))
+    f.chmod(0o755)
+    _commits(root, "suite")
+    if hook:
+        h = root / ".git" / "hooks" / "post-checkout"
+        h.parent.mkdir(exist_ok=True)
+        h.write_text("#!/bin/sh\n" + hook)
+        h.chmod(0o755)
+    p, _ = run_until(root, fake_claude(tmp, body or WORKS_ODD), plan_of(root),
+                     [*args, "--verify", SUITE], extra_env=env)
+    seen = ([json.loads(l) for l in calls.read_text().splitlines()]
+            if calls.exists() else [])
+    return root, p, seen, ledger_of(root)
+
+
+def final_commit(led, ident):
+    return ev(led, "verify_adiado", id=ident)[0]["commit"]
+
+
+def tip_of(root, led):
+    return git(root, "rev-parse",
+               ev(led, "run_start")[0]["branch"]).strip()
+
+
+def test_cs7_red_batch_blames_the_first_item_red_on_its_own_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        # `--max-failures 1`: the run ends on the red return, before a4 and a5
+        # run again, so the branch is seen where the search left it.
+        root, p, seen, led = run_y(
+            tmp, FIVE, args=("--for", "2h", "--max-failures", "1"),
+            FAKE_QUEBRA="a4")
+        search = ev(led, "verify", no_meio=True)
+        shas = {i: final_commit(led, i) for i in ("a2", "a3")}
+        shas["a4"] = search[-1]["commit"] if search else None
+        check("a busca roda só tests/test_y.py nos commits finais de a2, a3 e a4",
+              [(e["id"], e["verde"], e.get("arquivos"), e["commit"])
+               for e in search] ==
+              [(i, i != "a4", ["tests/test_y.py"], shas[i])
+               for i in ("a2", "a3", "a4")], str(search))
+        check("a suíte de mentira foi chamada assim, e em nenhum commit além",
+              [(c["argv"], c["sha"]) for c in seen if c["throwaway"]][:3] ==
+              [(["tests/test_y.py"], shas[i]) for i in ("a2", "a3", "a4")]
+              and [c["argv"] for c in seen if c["throwaway"]][3:] == [[]],
+              str(seen))
+        check("a branch do run volta exatamente ao commit final de a3",
+              tip_of(root, led) == shas["a3"],
+              f"{tip_of(root, led)} {shas}")
+        voltas = ev(led, "volta_vermelha")
+        check("só a4 tem volta vermelha, uma",
+              [e["id"] for e in voltas] == ["a4"], str(voltas))
+        side = voltas[0]["lateral"] if voltas else "nada"
+        check("os commits de a4 estão na branch lateral",
+              "a4" in git(root, "log", "--format=%s", side).split(), side)
+        got = status(root, "a5")
+        check("a5 volta a pending e a nota cita a4",
+              got["status"] == "pending" and "the cause is a4"
+              in str(got.get("evidence")), str(got))
+
+
 def main():
     print("cepa-run — build completo por lote\n")
     for name, fn in sorted(globals().items()):

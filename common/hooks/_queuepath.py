@@ -68,7 +68,8 @@ def both_layouts(root, name):
 
 
 # The side branches `cepa-until` creates: `until/<run>-vermelho-<id>[-v<n>]` on a
-# red build, `until/<run>-parado-<id>` on the item that spent its attempts and
+# red build, `until/<run>-parado-<id>` on the item that spent its attempts or on
+# the first of the items a batch build did not judge, and
 # `until/<run>-travado-<id>` on the item the agent closed `blocked` with commits.
 # A `--all` run puts the queue in front of the id: `<run>-vermelho-<queue>-<id>`.
 SIDE_BRANCH = re.compile(
