@@ -8,7 +8,9 @@ and not a prompt), seen from the tree that holds the item, with nothing
 uncommitted and no submodule in the index, is `none`.
 
 The level goes alone to stdout. A `full` caused by files of the diff also says
-`reason: not-plain-markdown: <path>` in one line on stderr (CS-2).
+`reason: not-plain-markdown: <path>` in one line on stderr (CS-2). Without a
+diff to judge it says `no-base-commit`, `unknown-commit: <base>`,
+`unreadable-diff` or `empty-diff`, even with uncommitted work (CS-4).
 
 Against the real CLI in a throwaway git repo, with the queue file written by hand:
 
@@ -19,12 +21,14 @@ Against the real CLI in a throwaway git repo, with the queue file written by han
   - any submodule, or `git ls-files` failing     -> full
   - no tree on the item, or another tree         -> full
   - a rename from .py to .md, an odd file name   -> judged by every real path
-  - no base commit, unknown commit, empty diff   -> full, exit 0
+  - no base commit, unknown commit, unreadable
+    or empty diff                                -> full, exit 0, reason
   - same id in several queues                    -> the reservation of this tree,
                                                     else exit 2
   - `full` because of a file of the diff         -> stderr cites it (not the plain
                                                     markdown), `(and N more)`
-  - `none`, or `full` without a file to blame    -> empty stderr
+  - `none`, or `full` for the tree, uncommitted
+    work or a submodule                          -> empty stderr
 """
 import json
 import os
@@ -161,11 +165,30 @@ def test_each_place_of_plain_markdown_is_none():
         diff_level(f"{label} -> none", "none", path)
 
 
-def reason(name, r, want):
-    """`full`, exit 0, and exactly the line `want` on stderr."""
+def why(name, r, want):
+    """`full`, exit 0, and exactly `reason: <want>` on stderr ("" for none)."""
     check(name, r.returncode == 0 and r.stdout == "full\n"
-          and r.stderr == f"reason: not-plain-markdown: {want}\n",
+          and r.stderr == (f"reason: {want}\n" if want else ""),
           f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+
+
+def reason(name, r, want):
+    why(name, r, f"not-plain-markdown: {want}")
+
+
+def git_failing_on(tmp, words):
+    """An environment whose `git` fails when its arguments contain `words`."""
+    shim = Path(tmp) / "bin" / "git"
+    shim.parent.mkdir()
+    shim.write_text(f'#!/bin/sh\ncase "$*" in *"{words}"*) exit 128;; esac\n'
+                    f'exec "{shutil.which("git")}" "$@"\n')
+    shim.chmod(0o755)
+    return {**os.environ, "PATH": f"{shim.parent}{os.pathsep}{os.environ['PATH']}"}
+
+
+def claimed_item(root, claimed):
+    write_items(root, "q", [{"id": "CS-1", "status": "in_progress",
+                             "claimed_by": claimed}])
 
 
 def one_line_diff(name, path, change, beside=(), existing=True):
@@ -246,9 +269,6 @@ def test_reason_stays_on_one_line():
 
 
 def test_no_file_to_blame_no_reason():
-    def nothing(root):
-        pass
-
     def docs(root):
         commit(root, "docs/x.md")
 
@@ -257,7 +277,6 @@ def test_no_file_to_blame_no_reason():
         put(root, "common/y.py")
 
     for label, change, want in (("a `none`", docs, "none"),
-                                ("an empty diff", nothing, "full"),
                                 ("uncommitted work", dirty, "full")):
         with tempfile.TemporaryDirectory() as tmp:
             root, base = new_repo(tmp)
@@ -377,13 +396,8 @@ def test_ls_files_that_fails_is_full():
         commit(root, "docs/x.md")
         # A `git` that fails on `ls-files --stage` only: any real index problem
         # would make `git status` answer first.
-        shim = Path(tmp) / "bin" / "git"
-        shim.parent.mkdir()
-        shim.write_text('#!/bin/sh\ncase "$*" in *"ls-files --stage"*) exit 128;; esac\n'
-                        f'exec "{shutil.which("git")}" "$@"\n')
-        shim.chmod(0o755)
-        env = {**os.environ, "PATH": f"{shim.parent}{os.pathsep}{os.environ['PATH']}"}
-        level("`git ls-files` fails -> full", run(root, env=env), "full")
+        why("`git ls-files` fails -> full, no reason",
+            run(root, env=git_failing_on(tmp, "ls-files --stage")), "")
 
 
 def test_every_commit_since_the_base_counts():
@@ -402,27 +416,54 @@ def test_no_base_commit_is_full():
         # A missing base must never reach git as the revision "None".
         git(root, "tag", "None")
         commit(root, "docs/x.md")
-        level("no claimed_by -> full", run(root), "full")
+        why("CS-4: no claimed_by -> no-base-commit", run(root), "no-base-commit")
 
 
 def test_reservation_without_base_commit_is_full():
-    with tempfile.TemporaryDirectory() as tmp:
-        root, _ = new_repo(tmp)
-        write_items(root, "q", [{"id": "CS-1", "status": "in_progress",
-                                 "claimed_by": {"cwd": str(root)}}])
-        git(root, "tag", "None")
-        commit(root, "docs/x.md")
-        level("claimed_by with a tree and no base -> full", run(root), "full")
+    for label, extra in (("no base_commit", {}), ("an empty base", {"base_commit": ""}),
+                         ("a null base", {"base_commit": None})):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            claimed_item(root, {"cwd": str(root), **extra})
+            git(root, "tag", "None")
+            commit(root, "docs/x.md")
+            why(f"CS-4: claimed_by with a tree and {label} -> no-base-commit",
+                run(root), "no-base-commit")
+
+
+def test_no_base_commit_is_said_before_the_tree():
+    for label, claimed in (("no tree", {}), ("another tree", {"cwd": "/elsewhere"})):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            claimed_item(root, claimed)
+            why(f"CS-4: no base and {label} -> no-base-commit", run(root),
+                "no-base-commit")
 
 
 def test_bad_base_commit_is_full():
-    for label, base in (("a commit git cannot find", "0" * 40),
-                        ("an empty base", "")):
-        with tempfile.TemporaryDirectory() as tmp:
-            root, _ = new_repo(tmp)
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        commit(root, "docs/x.md")
+        put(root, "common/dirty.py")
+        for label, base, shown in (
+                ("a commit git cannot find", "0" * 40, "0" * 40),
+                ("a tree", git(root, "rev-parse", "HEAD^{tree}"), None),
+                ("a blob", git(root, "rev-parse", "HEAD:seed.txt"), None),
+                ("a number", 12345, "12345"),
+                ("a list", ["x"], "['x']"),
+                ("a range", "HEAD..HEAD", None),
+                ("control characters", "a\nb\x1b", "a\\nb\\x1b"),
+                ("a NUL byte", "a\0b", "a\\x00b")):
             queue(root, "q", base)
-            commit(root, "docs/x.md")
-            level(f"{label} -> full", run(root), "full")
+            why(f"CS-4: {label}, with uncommitted work -> unknown-commit", run(root),
+                f"unknown-commit: {shown or base}")
+
+
+def test_base_is_not_looked_up_from_another_tree():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        queue(root, "q", "0" * 40, cwd="/elsewhere")
+        why("CS-4: an unknown base seen from another tree -> no reason", run(root), "")
 
 
 def test_base_that_looks_like_an_option_is_not_run_as_one():
@@ -430,20 +471,35 @@ def test_base_that_looks_like_an_option_is_not_run_as_one():
         root, _ = new_repo(tmp)
         queue(root, "q", "--output=pwned")
         commit(root, "docs/x.md")
-        level("a base that looks like an option -> full", run(root), "full")
+        why("a base that looks like an option -> unknown-commit", run(root),
+            "unknown-commit: --output=pwned")
         check("and git wrote no file", not list(root.glob("pwned*")),
               list(root.glob("pwned*")))
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        # Only `update-ref` creates such a name; it is still a revision.
+        git(root, "update-ref", "refs/heads/-x", "HEAD")
+        queue(root, "q", "-x")
+        why("CS-4: a ref that starts with a dash is read as a revision", run(root),
+            "empty-diff")
 
 
 def test_claimed_by_that_is_not_a_mapping_is_full():
     with tempfile.TemporaryDirectory() as tmp:
         root, _ = new_repo(tmp)
-        put(root, ".claude/queues/q/queue.yaml", json.dumps(
-            {"schema_version": 2, "mode": "single-track", "queue": "q",
-             "items": [{"id": "CS-1", "status": "in_progress",
-                        "claimed_by": "someone"}]}))
+        claimed_item(root, "someone")
         commit(root, "docs/x.md")
-        level("hand-edited claimed_by -> full", run(root), "full")
+        why("hand-edited claimed_by -> no-base-commit", run(root), "no-base-commit")
+
+
+def test_diff_that_fails_is_not_called_empty():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md")
+        put(root, "common/dirty.py")
+        why("CS-4: `git diff` fails -> unreadable-diff",
+            run(root, env=git_failing_on(tmp, "diff --name-only")), "unreadable-diff")
 
 
 def test_base_recorded_by_start_is_the_one_read():
@@ -469,7 +525,8 @@ def test_file_name_that_is_not_utf8_is_full():
         subprocess.run(["git", "-C", str(root), "update-index", "--skip-worktree",
                         "-z", "--stdin"], input=b"docs/\xff.md\0",
                        check=True, capture_output=True)
-        level("a name git returns as invalid UTF-8 -> full", run(root), "full")
+        why("a name git returns as invalid UTF-8 -> unreadable-diff", run(root),
+            "unreadable-diff")
 
 
 def test_index_name_that_is_not_utf8_outside_the_range_is_full():
@@ -485,7 +542,8 @@ def test_index_name_that_is_not_utf8_outside_the_range_is_full():
                        check=True, capture_output=True)
         docs_item(root)
         # The diff of the item is readable; the listing of the index is not.
-        level("an index git returns as invalid UTF-8 -> full", run(root), "full")
+        why("an index git returns as invalid UTF-8 -> full, no reason", run(root),
+            "")
 
 
 def test_removed_file_name_that_is_not_utf8_is_full():
@@ -502,14 +560,27 @@ def test_removed_file_name_that_is_not_utf8_is_full():
                         "-z", "--stdin"], input=b"docs/\xff.md\0",
                        check=True, capture_output=True)
         git(root, "commit", "-qm", "remove it")
-        level("a removed name git returns as invalid UTF-8 -> full", run(root), "full")
+        why("a removed name git returns as invalid UTF-8 -> unreadable-diff",
+            run(root), "unreadable-diff")
 
 
 def test_empty_diff_is_full():
     with tempfile.TemporaryDirectory() as tmp:
         root, base = new_repo(tmp)
         queue(root, "q", base)
-        level("base == HEAD -> full", run(root), "full")
+        why("CS-4: base == HEAD -> empty-diff", run(root), "empty-diff")
+        put(root, "common/y.py")
+        why("CS-4: nothing committed yet, uncommitted work -> empty-diff",
+            run(root), "empty-diff")
+
+
+def test_empty_diff_with_a_submodule_says_empty_diff():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        add_submodule(root, library(tmp, "lib"), "vendor/lib")
+        queue(root, "q", git(root, "rev-parse", "HEAD"))
+        why("CS-4: a submodule and nothing committed -> empty-diff", run(root),
+            "empty-diff")
 
 
 def test_another_tree_than_the_reservation_is_full():

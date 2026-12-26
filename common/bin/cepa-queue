@@ -158,24 +158,28 @@ Subcommands:
       same as the worktree system — two copies of the rule diverge.
 
   cepa-queue proof-level <id> [--queue NAME] [--repo DIR]
-      Prints `none` when the item has nothing to prove, else `full`; exit 0 for
-      both. When files of the diff make it `full`, stderr says in one line
-      `reason: not-plain-markdown: <path>` (the first one, then ` (and N more)`;
-      control characters escaped). `none` only when the caller is in the tree
-      of `claimed_by.cwd`,
-      nothing is uncommitted there (the queue's own files aside), the index
-      holds no submodule and the diff `claimed_by.base_commit..HEAD` is
-      non-empty and made entirely of plain markdown: `.md` under the top-level
-      `docs/`, at the repo root, or named `README.md`; never under an
-      `agents/`, `skills/`, `commands/` or `.claude/` directory, named
-      `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `GEMINI.md`, or ending in
-      `-topology.md`. A repo with a submodule always gets `full`. No base
-      commit, a git failure or an empty diff is `full`: `none` waives the
-      proof. Without `--queue` the id is searched in the open single-track
-      queues; when several hold it, the one `in_progress` reserved by this tree
-      wins, and without exactly one it exits 2 naming them. Unknown item or
-      queue: exit 2. Writes nothing.
-      Spec: docs/spec/proof-proportional-to-risk.md (CS-1, CS-2).
+      Prints `none` when the item has nothing to prove, else `full`; exit 0
+      for both. Some `full` answers say why in one line on stderr, control
+      characters escaped: `reason: no-base-commit` (none recorded),
+      `unknown-commit: <base>` (git in this tree has no such commit),
+      `unreadable-diff` (git failed, or a name is not UTF-8), `empty-diff`, or
+      `not-plain-markdown: <path>` (the first such file of the diff, then
+      ` (and N more)`). All but `no-base-commit` need the caller in the tree of
+      the item; `not-plain-markdown` also needs nothing uncommitted and no
+      submodule. `none` only when the caller is in the tree of
+      `claimed_by.cwd`, nothing is uncommitted there (the queue's own files
+      aside), the index holds no submodule and the diff
+      `claimed_by.base_commit..HEAD` is non-empty and made entirely of plain
+      markdown: `.md` under the top-level `docs/`, at the repo root, or named
+      `README.md`; never under an `agents/`, `skills/`, `commands/` or
+      `.claude/` directory, named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`
+      or `GEMINI.md`, or ending in `-topology.md`. A repo with a submodule
+      always gets `full`, as does every doubt: `none` waives the proof.
+      Without `--queue` the id is searched in the open single-track queues;
+      when several hold it, the one `in_progress` reserved by this tree wins,
+      and without exactly one it exits 2 naming them. Unknown item or queue:
+      exit 2. Writes nothing.
+      Spec: docs/spec/proof-proportional-to-risk.md (CS-1 to CS-4).
 
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
                    [--human-pending ROTA] [--decision TEXTO [--decision-commit SHA]]
@@ -4332,19 +4336,27 @@ def may_hold_submodule(tree):
     return rc != 0 or any(e.startswith("160000 ") for e in out.split("\0"))
 
 
+def is_commit(tree, base):
+    """True when git in `tree` reads `base` as a commit, never as an option."""
+    try:
+        rc, _, _ = _git(tree, "rev-parse", "--verify", "--quiet",
+                        "--end-of-options", f"{base}^{{commit}}")
+    except ValueError:  # a base that cannot be an argument (NUL byte)
+        return False
+    return rc == 0
+
+
 def diff_files(tree, base):
-    """Every path changed in `base..HEAD` of `tree`; [] when it cannot be told.
+    """Every path changed in `base..HEAD` of `tree`; None when it cannot be told.
     A rename lists both paths, names come unquoted, and a removed submodule
     counts even when the git config hides it."""
-    if not base:
-        return []
     try:
         rc, out, _ = _git(tree, "diff", "--name-only", "--no-renames", "-z",
                           "--ignore-submodules=none", "--end-of-options",
                           f"{base}..HEAD", "--")
     except ValueError:  # a file name that is not valid UTF-8
-        return []
-    return [f for f in out.split("\0") if f] if rc == 0 else []
+        return None
+    return [f for f in out.split("\0") if f] if rc == 0 else None
 
 
 def item_for_proof(root, ident, queue, tree):
@@ -4396,18 +4408,33 @@ def cmd_proof_level(root, ident, queue=None, cwd="."):
     claimed = it.get("claimed_by")
     if not isinstance(claimed, dict):
         claimed = {}
+
+    def full(reason=None):
+        if reason:
+            print(f"reason: {reason}", file=sys.stderr)
+        print("full")
+        return 0
+
+    # Asked first: an item nobody reserved has no tree either.
+    base = claimed.get("base_commit")
+    if not base:
+        return full("no-base-commit")
     # From another tree the diff is not the item's work, and uncommitted work
     # is not in the diff: neither can be waived.
     held = claimed.get("cwd")
     if not held or not _same_tree(held, tree):
-        print("full")
-        return 0
+        return full()
+    if not is_commit(tree, base):
+        return full(f"unknown-commit: {one_line(str(base))}")
+    files = diff_files(tree, base)
+    if files is None:
+        return full("unreadable-diff")
+    if not files:
+        return full("empty-diff")
     dirty = dirty_paths(tree, _queue_rel(root, target))
     if dirty is None or dirty or may_hold_submodule(tree):
-        print("full")
-        return 0
-    level, reason = classify_proof_level(
-        diff_files(tree, claimed.get("base_commit")))
+        return full()
+    level, reason = classify_proof_level(files)
     if reason:
         print(f"reason: {reason}", file=sys.stderr)
     print(level)
@@ -10342,9 +10369,11 @@ def main(argv=None):
             "including uncommitted work (the queue's own files aside), a caller in\n"
             "another tree, a missing base commit, a git failure and an empty diff.\n"
             "A repo with a submodule always gets `full`.\n"
-            "The level goes alone to stdout. When files of the diff make it `full`,\n"
-            "stderr says `reason: not-plain-markdown: <path>` in one line: the first\n"
-            "such file, then ` (and N more)`.\n"
+            "The level goes alone to stdout. Why it is `full` goes to stderr in one\n"
+            "line, `reason: ` then `no-base-commit`, `unknown-commit: <base>`,\n"
+            "`unreadable-diff`, `empty-diff` or `not-plain-markdown: <path>` (the\n"
+            "first such file, then ` (and N more)`). Another tree, uncommitted work\n"
+            "and a submodule give no reason of their own.\n"
             "Without --queue the open queues are searched; when several hold the\n"
             "id, the one reserved (`in_progress`) by this tree wins. Writes nothing."),
         examples=[("cepa queue proof-level CS-1", "`none` or `full`"),
