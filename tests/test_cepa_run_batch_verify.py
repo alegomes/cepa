@@ -22,6 +22,9 @@ from test_cepa_run_pair_verify import (  # noqa: E402
     SUITE, WORKS_ODD, ev, run, run_odd)
 import test_cepa_run_java_builds as java  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common" / "bin"))
+from _run_times import delivered_items  # noqa: E402
+
 FIVE = ["a1", "a2", "a3", "a4", "a5"]
 
 
@@ -1388,6 +1391,140 @@ def test_cs7_red_that_names_no_test_searches_with_the_full_build():
         a2 = final_commit(led, "a2")[:10]
         check("...e a tela diz isso",
               f"running the full build on {a2}" in p.stdout, p.stdout[-2500:])
+
+
+# The CS-7 scenario, where the run stops on a4's red return, so a4 and a5 do not
+# run again.
+CS8_ARGS = ("--for", "2h", "--max-failures", "1")
+
+
+def calls_of(seen):
+    return [(c["argv"], c["sha"]) for c in seen if c["throwaway"]]
+
+
+def check_delivered(root, led, p, done, not_done):
+    """`done` (after a1) count as delivered in the queue, in `run_end` and in
+    what `cepa run times` reads from the record; `not_done` do not."""
+    got = {i: status(root, i)["status"] for i in done + not_done}
+    check(f"terminam done: {done}; não: {not_done}",
+          all(got[i] == "done" for i in done)
+          and all(got[i] != "done" for i in not_done),
+          f"{got} {p.stdout[-1500:]}")
+    ends = ev(led, "run_end")
+    n = 1 + len(done)
+    check(f"o run_end conta {n} entregues",
+          ends and ends[0]["entregues"] == n, str(ends))
+    check(f"o `cepa run times` conta {n} entregues",
+          delivered_items(led) == n, f"{delivered_items(led)}")
+
+
+def test_cs8_what_is_left_green_gets_one_full_build_and_is_delivered():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_y(tmp, FIVE, args=CS8_ARGS, FAKE_QUEBRA="a4")
+        a3 = final_commit(led, "a3")
+        whole = [c for c in seen if not c["argv"]]
+        check("3 builds completos: o de a1, o do lote e o do que sobrou",
+              [c["throwaway"] for c in whole] == [False, False, True],
+              str(seen))
+        check("o que sobrou roda o build inteiro no commit de a3, por último",
+              seen[-1] == {"argv": [], "sha": a3, "throwaway": True},
+              str(seen))
+        kinds = [("sobra" if e.get("evento") == "verify" and e.get("adiado")
+                  else "busca" if e.get("evento") == "verify"
+                  and e.get("no_meio") else e.get("evento")) for e in led]
+        order = [k for k in kinds if k in ("busca", "sobra", "run_end")]
+        check("no registro: a busca, o build do que sobrou e só então o fim",
+              order == ["busca"] * 3 + ["sobra", "run_end"], str(order))
+        check("a branch do run termina no commit de a3",
+              tip_of(root, led) == a3, f"{tip_of(root, led)} {a3}")
+        check_delivered(root, led, p, ["a2", "a3"], ["a4", "a5"])
+
+
+# Red on `tests/test_z.py` with `z.txt` in the tree. a4 removes `z.txt`, so only
+# the build of what is left after a4 can see it.
+ALSO_Z = (
+    "if Path('z.txt').exists() and sys.argv[1:] in ([], ['tests/test_z.py']):\n"
+    "    print('com falha: 1')\n"
+    "    print('  - tests/test_z.py')\n"
+    "    sys.exit(1)\n")
+Z = ["tests/test_z.py"]
+
+
+def test_cs8_what_is_left_red_takes_off_the_first_item_left():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_y(tmp, FIVE, extra=ALSO_Z, args=CS8_ARGS,
+                                   body=WORKS_Z, FAKE_QUEBRA="a4")
+        a2, a3 = final_commit(led, "a2"), final_commit(led, "a3")
+        check("a busca repete sobre os dois, só com o teste que falhou agora",
+              calls_of(seen)[3:] == [([], a3), (Z, a3), (Z, a2)],
+              str(calls_of(seen)))
+        check("a2 leva a volta vermelha e a3 volta sem culpa",
+              [e["id"] for e in ev(led, "volta_vermelha")] == ["a4", "a2"]
+              and status(root, "a3")["status"] == "pending",
+              f"{ev(led, 'volta_vermelha')} {status(root, 'a3')}")
+        check("a branch do run volta ao commit de antes de a2",
+              tip_of(root, led) == ev(led, "item_start", id="a2")[0]["head"],
+              tip_of(root, led))
+        check_delivered(root, led, p, [], ["a2", "a3", "a4", "a5"])
+
+
+def test_cs8_what_is_left_red_takes_off_the_last_item_left():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_y(
+            tmp, FIVE, extra=ALSO_Z, args=CS8_ARGS,
+            body=WORKS_Z.replace("if ident == 'a2':", "if ident == 'a3':"),
+            FAKE_QUEBRA="a4")
+        a2, a3 = final_commit(led, "a2"), final_commit(led, "a3")
+        check("a2, o que ainda sobra, ganha outro build completo no seu commit",
+              calls_of(seen)[3:]
+              == [([], a3), (Z, a3), (Z, a2), ([], a2)],
+              str(calls_of(seen)))
+        check("a3 leva a volta vermelha",
+              [e["id"] for e in ev(led, "volta_vermelha")] == ["a4", "a3"],
+              str(ev(led, "volta_vermelha")))
+        check("a branch do run termina no commit de a2",
+              tip_of(root, led) == a2, f"{tip_of(root, led)} {a2}")
+        check_delivered(root, led, p, ["a2"], ["a3", "a4", "a5"])
+
+
+def check_left_unjudged(root, led, p, seen):
+    a3 = final_commit(led, "a3")
+    check("nada depois da busca chega a julgar o que sobrou",
+          calls_of(seen)[3:] in ([], [([], a3)]), str(calls_of(seen)))
+    off = ev(led, "lote_sem_culpado")
+    check("a2 e a3 saem da branch sem julgamento",
+          [e["itens"] for e in off] == [["a2", "a3"]]
+          and tip_of(root, led) == ev(led, "item_start", id="a2")[0]["head"],
+          f"{off} {p.stdout[-1500:]}")
+    check("só a4 tem volta vermelha",
+          [e["id"] for e in ev(led, "volta_vermelha")] == ["a4"],
+          str(ev(led, "volta_vermelha")))
+    check_delivered(root, led, p, [], ["a2", "a3", "a4", "a5"])
+
+
+def test_cs8_what_is_left_without_a_worktree_is_not_delivered():
+    with tempfile.TemporaryDirectory() as tmp:
+        # The 1st throwaway tree of a3's commit is the search, the 2nd the build
+        # of what is left.
+        count = Path(tmp) / "adds"
+        hook = ('[ "$(git log -1 --format=%s)" = a3 ] || exit 0\n'
+                f'echo x >> "{count}"\n'
+                f'[ "$(wc -l < "{count}")" -ne 2 ]\n')
+        root, p, seen, led = run_y(tmp, FIVE, args=CS8_ARGS, hook=hook,
+                                   FAKE_QUEBRA="a4")
+        check_left_unjudged(root, led, p, seen)
+
+
+def test_cs8_what_is_left_cut_by_the_window_is_not_delivered():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, p, seen, led = run_y(
+            tmp, FIVE, FAKE_QUEBRA="a4",
+            args=("--for", "0.5m", "--slack", "0.1m", "--min-reserve", "0.05m",
+                  "--max-failures", "1"),
+            extra="if (not sys.argv[1:] and Path('a3.txt').exists()\n"
+                  "        and not Path('a4.txt').exists()):\n"
+                  "    time.sleep(600)\n")
+        check_left_unjudged(root, led, p, seen)
 
 
 def main():

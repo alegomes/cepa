@@ -452,7 +452,9 @@ def breakdown(events, agent_lookup=None):
 def _delivered_keys(events):
     """The `(fila, id)` of each item a run delivered: a distinct item whose LAST
     `item_end` says `done` and whose last `verify` naming it (`id` or `par`), if
-    there is one, is green."""
+    there is one, is green. On a `no_meio` event (the culprit search, on the
+    commit of `id`) `par` only says which red build is being searched: a green
+    there says nothing about it."""
     current, status, green = {}, {}, {}
     for ev in events:
         kind = ev.get("evento")
@@ -461,7 +463,8 @@ def _delivered_keys(events):
         elif kind == "item_end":
             status[current.get(ev.get("id"), (None, ev.get("id")))] = ev.get("status")
         elif kind == "verify":
-            for ident in (ev.get("id"), ev.get("par")):
+            par = None if ev.get("no_meio") else ev.get("par")
+            for ident in (ev.get("id"), par):
                 if ident is not None:
                     green[current.get(ident, (None, ident))] = bool(ev.get("verde"))
     return {key for key, st in status.items()
