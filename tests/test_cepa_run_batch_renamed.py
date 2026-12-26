@@ -175,11 +175,14 @@ def test_only_what_the_runner_picks_on_that_commit_is_present():
         got = split("tests/q_check.py")
         check("o que não está no commit vermelho continua presente",
               got == (["tests/q_check.py"], []), str(got))
+        got = split("tests/test_marked.py")
+        check("marcado antes e fora do commit vermelho: continua presente",
+              got == (["tests/test_marked.py"], []), str(got))
 
         real = mod.git
 
         def no_show(args, cwd, *rest):
-            if args[0] == "show":
+            if args[0] == "show" and args[1].startswith(f"{old}:"):
                 return 1, MARK
             return real(args, cwd, *rest)
 
@@ -190,6 +193,21 @@ def test_only_what_the_runner_picks_on_that_commit_is_present():
                   got == (["tests/test_unmarked.py"], []), str(got))
         finally:
             mod.git = real
+
+
+def test_a_failed_test_marked_on_the_red_commit_stays_present():
+    """It failed, so its runner ran it marked: the mark hides nothing there,
+    whatever a later commit does to it."""
+    mod = java.module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root, write = repo_with(tmp)
+        path = "tests/test_late.py"
+        old = write({path: MARK + text_of("late")})
+        red = write({"other.txt": "x"})
+        write({path: text_of("late")})
+        got = mod.tests_on_commit(root, "suite", [path], old, red)
+        check("marcado no commit vermelho, onde falhou: presente",
+              got == ([path], []), str(got))
 
 
 def test_a_runner_with_other_test_names_keeps_its_tests():
