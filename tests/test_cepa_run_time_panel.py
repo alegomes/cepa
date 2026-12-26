@@ -368,6 +368,8 @@ def test_only_builds_that_ran_the_whole_suite_inside_the_run_are_counted():
         _build("a1", repeticao=3, cobre_o_resto=True),
         _build("a2", verde=False, motivo=_run_times.UNFINISHED),
         # not counted
+        ev("partida_conferida", "2026-12-18T10:00:30", commit="0123456789abcdef",
+           verde=True, segundos=100, motivo=None, comando="tests/run-all.sh", rodada=1),
         ev("verify", "2026-12-18T10:10:00", id="a3", verde=True, par="a2"),
         ev("verify", "2026-12-18T10:10:00", id="a3", verde=False, fora_com="a2"),
         _build("a3", repeticao=2, arquivos=["tests/test_x.py"]),
