@@ -1,0 +1,33 @@
+key: break-skill-reaches-all-builders
+audited_head: 030b9304
+audited_diff: "d30188b2..030b9304"
+reaudit: "a4942b18..030b9304 adds only two check() cases (5 lines) to tests/test_builders_load_breaks_parsing.py (git diff --stat). At 030b9304: tests/run-all.sh builders_load_breaks_parsing -> EXIT=0, 'arquivos rodados: 1 de 1', 'tudo verde'; python3 -B tests/test_builders_load_breaks_parsing.py -> rc=0, 24 ok / 0 FAIL. The real-claude run (AC1) and test_break_before_handoff.py (AC2) were not rerun; their evidence is from a4942b18 and the files they exercise did not change."
+status: complete
+build: delegated-to-supervisor
+criteria:
+  - id: AC1
+    text: "Each of build-hex/agents/{domain-dev,api-dev,adapter-dev}.md and build-team/agents/{backend-dev,frontend-dev}.md loads the TEXT of common/skills/break-before-handoff/SKILL.md when delegated to as a subagent, checked with the real Claude, not only named in the Skills table."
+    altitude: cli
+    surface: "real claude -p with --plugin-dir of this worktree, delegating once to each of the five builders"
+    test: "tests/test_builders_load_breaks_real_claude.py::test_the_skill_text_reaches_the_five_builders"
+    layer: "real claude, five parallel sessions, one delegation each"
+    evidence: verified
+    run: "tests/run-all.sh --real-claude builders_load_breaks -> EXIT=0, 'arquivos rodados: 1 de 1', 'tudo verde'; python3 -B tests/test_builders_load_breaks_real_claude.py --keep -> rc=0, 25 ok / 0 FAIL (5 checks for each of the 5 builders; logs in /tmp/builders-load-breaks-jm1jmrmm) (HEAD a4942b18)"
+    supporting_tests: "tests/test_builders_load_breaks_parsing.py (24 ok / 0 FAIL at 030b9304: the expected line is in the skill, not in the agent files nor in the prompt, and a fragment without its colon or wrapped across lines still counts as a leak); tests/test_break_before_handoff.py::test_builders_preload_the_skill"
+    status: complete
+    notes:
+      - "No negative control was run (a builder without the skills: field answering NOT LOADED), since the audit may not edit source. The answer is not in the agent file or the prompt, and the subagent called no tool."
+  - id: AC2
+    text: "The report template of each of the five asks for the Breaks section, in agreement with the skill (build-hex: the RESULT.md output shape; build-team has no such section, so the Output row)."
+    altitude: application
+    surface: "agent definition files: Output row of the five and Output shape (RESULT.md) bullet of the three build-hex ones"
+    test: "tests/test_break_before_handoff.py::test_output_row_asks_for_breaks and ::test_output_shape_has_the_breaks_bullet"
+    layer: "static reading of the five agent files"
+    evidence: verified
+    run: "tests/run-all.sh --quick test_break_before_handoff builders_load_breaks_parsing -> EXIT=0, 'arquivos rodados: 28 de 28', 'tudo verde'; python3 -B tests/test_break_before_handoff.py -> rc=0, 113 ok / 0 FAIL, including 5 'Output row asks for Breaks' and 3 'Output shape has the whole Breaks bullet' (HEAD a4942b18)"
+    status: complete
+    notes:
+      - "Read against the skill: same two line formats, same 'Breaks: none (<reason>)' and section never omitted. The Output row abbreviates the two formats to the broken: and not broken: prefixes; the full formats are in the preloaded skill."
+      - "No test runs a builder through a real task and reads its report; the criterion is about the template."
+      - "Full suite not run, by instruction."
+gap: null

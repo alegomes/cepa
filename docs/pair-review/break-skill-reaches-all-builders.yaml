@@ -1,0 +1,41 @@
+id: break-skill-reaches-all-builders
+verdict: OK-WITH-NOTES
+reviewed_commit: "d30188b2..030b9304"
+notes: |
+  Nada precisa mudar antes de o item fechar.
+
+  Faz o que foi pedido: os cinco builders (domain-dev, api-dev, adapter-dev,
+  backend-dev, frontend-dev) passam a pré-carregar o texto da skill
+  break-before-handoff pelo campo `skills:` do cabeçalho, e o template de
+  relatório pede a seção `Breaks`: linha `Output` nos cinco, mais o item em
+  `Output shape` nos três do build-hex (os dois do build-team não têm essa
+  seção). O relatório do builder traz a seção `Breaks`; as quebras não foram
+  refeitas. Não achei bug. Escopo restrito: o resto é teste, o cabeçalho de
+  tests/run-all.sh e docs/cepa-until.md. Os parâmetros novos de `session` e
+  `delegation_of` têm os padrões antigos.
+
+  OBSERVAÇÕES, SEM BLOQUEIO (nenhuma é correção obrigatória)
+  - tests/test_builders_load_breaks_real_claude.py, checagem "the subagent used
+    no tool": se o `claude` deixar de emitir os eventos de dentro do subagente
+    no stream, a lista vem vazia e a checagem passa sem ter visto nada. O
+    vermelho antes da mudança, relatado pelo builder (cinco NOT LOADED), mostra
+    que hoje o teste distingue os dois estados.
+  - Mesmo arquivo: os dois fragmentos procurados, mais "not broken:", só existem
+    na skill e não nos cinco arquivos de agente nem na pergunta (o teste offline
+    confere). Achei a busca suficiente.
+  - O pré-carregamento vale para subagente delegado, não para `claude --agent`.
+    O builder declarou.
+
+  RODADO
+  tests/run-all.sh --quick test_break_before_handoff.py
+  test_builders_load_breaks_parsing.py, 28 de 28 arquivos, tudo verde.
+  O teste com claude de verdade não foi rodado por mim. Suíte completa não
+  rodada (é do supervisor).
+
+  SEGUNDA PASSADA (a4942b18..030b9304)
+  Só tests/test_builders_load_breaks_parsing.py, +5 linhas: dois casos de
+  `leaks()` (fragmento sem os dois-pontos; fragmento quebrado em duas linhas).
+  Os valores esperados batem com o que o teste exige, sem bug nem escopo extra.
+  `Breaks: none` (só testes). Rodado em primeiro plano:
+  tests/run-all.sh builders_load_breaks_parsing, 1 de 1, verde.
+  Veredito mantido.

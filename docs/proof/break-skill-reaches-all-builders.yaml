@@ -1,0 +1,65 @@
+schema_version: 2
+card: break-skill-reaches-all-builders
+verdict: proven
+reviewed_at: 2026-12-26T12:13:57-03:00
+base_commit: d30188b2
+head_commit: 030b9304
+issue_type: Story
+queue: unproven-reasons-reach-the-builder
+build: delegated-to-supervisor
+scope:
+  changed_classes:
+    - class: "build-hex/agents/{domain-dev,api-dev,adapter-dev}.md (skills preload, Output row, Breaks bullet in Output shape)"
+      module: build-hex
+      external_observable: true
+      substituted_by_double: null   # the real claude loads these files through --plugin-dir
+    - class: "build-team/agents/{backend-dev,frontend-dev}.md (skills preload, Output row)"
+      module: build-team
+      external_observable: true
+      substituted_by_double: null
+    - class: "tests/test_builders_load_breaks_real_claude.py, tests/test_builders_load_breaks_parsing.py, tests/test_pair_dev_breaks_real_claude.py (test harness and its readers)"
+      module: tests
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+  note: "tests/run-all.sh and docs/cepa-until.md change only comments and documentation."
+levels:
+  l3_load_bearing:
+    technique: perturbation
+    pit:
+      status: n/a
+      results:
+        - "Python, shell and markdown repo, no PIT"
+    perturbation:
+      status: pass
+      results:
+        - "round 2 (030b9304): git diff a4942b18 030b9304 changes only tests/test_builders_load_breaks_parsing.py (+5 lines); detached worktree under /tmp, every run under cepa-isolate, worktree removed"
+        - "round 2 GREEN unperturbed and after restore: tests/run-all.sh builders_load_breaks_parsing -> arquivos rodados 1 de 1, tudo verde"
+        - "round 2 RED: test_builders_load_breaks_real_claude.py:118 f.rstrip(':') replaced by f -> 1 de 1, FAIL a fragment without its colon still leaks (1 failure)"
+        - "round 2 RED: test_builders_load_breaks_real_claude.py:117 whitespace join removed (flat = prompt.lower()) -> 1 de 1, FAIL a fragment wrapped across lines still leaks (1 failure)"
+        - "round 1 (a4942b18) GREEN offline: tests/run-all.sh --quick test_break_before_handoff builders_load_breaks_parsing pair_dev_breaks_parsing -> arquivos rodados 29 de 29, tudo verde"
+        - "round 1 GREEN real: tests/run-all.sh --real-claude builders_load_breaks -> 1 de 1, tudo verde; --real-claude pair_dev_breaks -> 1 de 1, tudo verde"
+        - "round 1 RED offline, one at a time: for each of the five agents, skills block removed, moved to the body, or without the common: prefix; Output row ask removed or weakened to optional; for each of the three build-hex agents, Breaks bullet removed, weakened, or moved to Rules; skill write-lock line reworded"
+        - "round 1 RED real: skills preload removed from the five agents -> five FAIL 'the subagent quotes the line of the skill' (also the base behavior); skill line reworded -> the same five FAIL; question asking for a Bash call -> five FAIL 'the subagent used no tool'"
+        - "round 1 RED real, harness parameters: session() ignoring prompt or plugin, delegation_of() ignoring agent, tool_use filter removed from subagent_tools -> FAIL; pair defaults (delegation_of agent, session plugin) changed -> --real-claude pair_dev_breaks FAIL"
+        - "round 1 RED offline, readers: quotes_the_line without 'not broken:', any instead of all, no flatten; leaks without lower; subagent_tools counting other parents, counting outer calls, returning empty; QUESTION carrying a fragment"
+        - "round 1 equivalent at the test verdict (the 'one delegation' check is already red on any stream where they differ): test_builders_load_breaks_real_claude.py:103 'not parent' removed; :103 'not delegation' removed; :104 subagent_type matched against any agent -> green offline and real"
+        - "round 1 equivalent: tests/test_pair_dev_breaks_real_claude.py:210 timeout=limit replaced by SESSION_LIMIT_SEC -> green; both files compute the same value (CEPA_REAL_CLAUDE_TIMEOUT, default 480)"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "round 1 (a4942b18): changed behavior lines turned a check red or are equivalent at the test verdict; round 2 (030b9304): the two breaks of leaks() at lines 117-118 now turn a check red"
+  l4_adversarial_input:
+    status: n/a
+    reason: "the diff is agent instruction text, documentation and test code; it adds nothing that parses input from outside the repo's own test run"
+    findings: []
+    waivers: []
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "Story, not Bug; with the preload removed (base behavior) the real test is red (L3, round 1)"
+notes:
+  - "Full suite (tests/run-all.sh with no args): delegated to the run's supervisor, not run in either round."
+  - "Not gating: the request that the report carry a Breaks section (Output row and bullet) is pinned by offline text checks only; no real-claude test checks a builder's actual report in build-hex or build-team."
+routing_reason: "Preload, Output row and bullet each turn a check red when broken and the preload is red with the real claude (round 1); the two leak-guard breaks that survived now each turn their own case red (round 2). The remaining survivors change no test verdict. PROVEN; the full suite is delegated to the supervisor."
