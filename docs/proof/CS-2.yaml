@@ -1,20 +1,22 @@
 schema_version: 2
 card: CS-2
 verdict: proven
-reviewed_at: 2026-12-25T03:06:30-03:00
-base_commit: ef2e01cd
-head_commit: 9d7bb704
+reviewed_at: 2026-12-26T19:14:00-03:00
+base_commit: 25a38113
+head_commit: 7f548fee
 issue_type: Story
-# The key CS-2 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-# It replaces the artifact of queue unproven-reasons-reach-the-builder (still in git history).
-queue: full-build-per-batch
+# CS-2 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
+# Replaces the artifact of queue full-build-per-batch (still in git history).
+queue: proof-proportional-to-risk
+build: delegated-to-supervisor
+rounds:
+  - "1 (48eadf0a): UNPROVEN. 24 of 25 perturbations red; `len(culprits) > 1` -> `> 2` survived (no test with exactly two files)."
+  - "2 (7f548fee): PROVEN. The commit only adds that test case (6 insertions in tests/test_proof_level.py); the survivor is now red."
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-run (the `cepa run` supervisor: --batch argument, deferral condition, step line, launch screen)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_run_batch_verify.py, tests/test_cepa_until_run_branch.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (one_line, classify_proof_level, cmd_proof_level, help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_proof_level.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  full_build: "delegated to the supervisor (tests/run-all.sh with no terms was not run by this proof)"
-  note: "No perturbation, no reader: module docstring of cepa-run, comments (above ENV_WORKTREE_HOME block, BATCH_SIZE, known_build, the full-build step), the --verify help prose, the 'to --batch `done` items (default 4; ...)' sentence of the --help description, and docs/cepa-until.md."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -22,33 +24,25 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktrees at 9d7bb704 (all removed), under cepa-isolate, always through the runner. Unperturbed `tests/run-all.sh --quick test_cepa_run_batch_verify test_cepa_until_run_branch` exit 0 ('arquivos rodados: 28 de 28', 'tudo verde'). Each perturbation below: exit 1 with 'arquivos rodados: 27 de 27' on `tests/run-all.sh --quick <the file named>`. 14 of 14 killed."
+      run: "throwaway detached worktree /tmp/proof-CS-2-r2 at 7f548fee (removed), under cepa-isolate. Unperturbed `tests/run-all.sh test_proof_level` -> 'arquivos rodados: 1 de 1', 'tudo verde'. 5 replacements in common/bin/cepa-queue, one at a time, same command, each with a FAIL line and 'arquivos rodados: 1 de 1'. Restored tree green ('1 de 1', 'tudo verde')."
       results:
-        - "KILLED (branch), `a.batch > 1 and` removed: FAIL '--batch 1: o banner diz after each done item'."
-        - "KILLED (branch), `a.batch > 1` -> `a.batch > 2`: FAIL '--batch 2: o banner diz once per batch of up to 2 done items'."
-        - "KILLED (branch), `and build_kind(verify)` removed: FAIL '--verify explícito ganha do mvnw'."
-        - "KILLED (branch), cadence number {a.batch} -> {BATCH_SIZE}: FAIL '--batch 2: o banner diz ...'."
-        - "KILLED (branch), build line ignores `cadence` (fixed 'after each done item'): FAIL 'build conhecido: ... até 4' and '--batch 2: ...'."
-        - "KILLED (branch), metavar='N' removed: FAIL 'o --help traz --batch N, o padrão e o --batch 1'."
-        - "KILLED (branch), default number in the --batch help changed to 9: same FAIL."
-        - "KILLED (batch), `a.batch - 1` -> `BATCH_SIZE - 1` (option ignored): FAIL '--batch 1: 5 builds completos' (2) and '--batch 2: 3 builds completos' (2)."
-        - "KILLED (batch), `a.batch - 1` -> `a.batch`: FAIL '--batch 1: 5 builds completos' (3), '--batch 2: adiados'."
-        - "KILLED (batch), `a.batch - 1` -> `a.batch - 2`: FAIL '--batch 2: 3 builds completos' (5), 'o build completo rodou 2 vezes para 5 itens' (3)."
-        - "KILLED (batch), step line {a.batch} -> {BATCH_SIZE}: FAIL '--batch 2: a tela diz o tamanho do lote'."
-        - "KILLED (batch), argparse default=BATCH_SIZE -> 2: FAIL 'o build completo rodou 2 vezes para 5 itens' (3)."
-        - "KILLED (batch), argparse default=BATCH_SIZE -> 5: FAIL 'a2, a3 e a4 adiados nas posições 1, 2 e 3 do lote', 'a6 não começa'."
-        - "KILLED (batch), type=int removed: FAIL '--batch 1/2: 5 itens done' with TypeError str > int."
+        - "KILLED (round 1 survivor): `if len(culprits) > 1` -> `> 2`; FAIL 'CS-2: two files outside markdown -> the first and `(and 1 more)`'."
+        - "KILLED, re-run sample: count without `- 1`; `> 1` -> `> 0`; suffix removed from the reason; cites the last culprit."
+        - "Carried from round 1 (48eadf0a, same production code, existing test cases unaltered): the other 20 red perturbations of one_line, classify_proof_level and cmd_proof_level; 25 of 25 are now killed."
+        - "No perturbation: docstrings, help strings, docs/cepa-cli.md and the spec line."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    waivers: []
-    run: "no coverage tool; every changed line of behaviour in common/bin/cepa-run was broken and turned a test red (14 of 14 above)."
+    run: "every changed behavior hunk was broken and turned tests/test_proof_level.py red (l3)"
   l4_adversarial_input:
     status: clean
-    reason: "probe at 9d7bb704 with --dry-run on a fake repo, under cepa-isolate: 'abc', '2.5' and '' exit 2 with 'argument --batch: invalid int value'; ' 3 ' reads as 3; 999999999999999999999 is accepted and printed; 0 and -1 are accepted and the screen says 'after each done item'. Refusing 0 is CS-3 of the same spec, a separate item outside this change; CS-3 as written names `--batch 0` and non-numeric values, not negative ones."
+    run: "round 1, at 48eadf0a (same production code): CLI probes in throwaway repos from /tmp/proof-CS-2-l4 (removed), under cepa-isolate: accented name under PYTHONIOENCODING=ascii and LC_ALL=C; literal backslash-n; name imitating the suffix; RTL override and NEL; mode-change-only file; diff.relative=true; stderr to /dev/null and closed. No probe printed `none` for a diff with a file outside plain markdown."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "not a bug card. Declared red test: cepa-run of ef2e01cd with the two test files of 9d7bb704, `tests/run-all.sh --quick test_cepa_run_batch_verify test_cepa_until_run_branch` exit 1, 'cepa run: unrecognized arguments: --batch 1' and '--batch 2', 0 builds."
-routing_reason: "Provado. A opção `--batch N` não existia no commit anterior (o `cepa run` a recusava), e agora muda quantos builds completos rodam e o que a tela diz. As 14 quebras propositais foram todas acusadas por um teste. `--batch 0` e números negativos ainda são aceitos e se comportam como 1; recusar o 0 é o item CS-3. O build completo fica com o supervisor do run."
+observed_not_findings:
+  - "With stderr closed (`2>&-`), Python prints the reason on stdout, before `full`. The output is then not `none`, so no proof is waived; it needs a caller that closes stderr."
+  - "With LC_ALL=C plus PYTHONUTF8=0 and PYTHONCOERCECLOCALE=0, an accented file name gives `full` with empty stderr (the git output does not decode)."
+  - "A name with a literal backslash-n prints the same as a name with a newline."
+routing_reason: "PROVEN: the round 1 survivor is red with the new two-file case, the sampled perturbations are still red, and the rest carries over because production code is identical. Full suite delegated to the supervisor."

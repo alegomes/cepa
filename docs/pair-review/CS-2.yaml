@@ -1,54 +1,35 @@
+# Este arquivo pertencia ao item CS-2 da fila full-build-per-batch; o conteúdo
+# anterior segue no histórico do git.
 id: CS-2
+queue: proof-proportional-to-risk
 verdict: OK-WITH-NOTES
-reviewed_commit: ef2e01cd..0d21905a
+reviewed_commit: "25a38113..7f548fee"
 notes: |
-  RODADA 2 (9d7bb704..0d21905a)
-  Os quatro textos apontados na rodada 1 foram corrigidos (common/bin/cepa-run
-  :8806, :8818, :9213, :9416). O commit muda so comentario, docstring, --help e
-  mensagem. O grep em cepa-run nao acha mais texto que afirme um build completo
-  por item `done` como regra geral. Os usos restantes sao condicionais
-  (:69-70, :10197) ou sobre item que mudou hook, que nunca e adiado (:226).
-  `Breaks` de 9d7bb704 recebido via orquestrador (provado em docs/proof/CS-2.yaml).
-  O commit 0d21905a nao muda comportamento. Testes nao reexecutados: o
-  orquestrador informou "tudo verde" depois de 0d21905a.
+  Rodada 2. Faz o pedido: quando arquivo do diff causa o `full`, o stderr sai
+  com uma linha `reason: not-plain-markdown: <primeiro caminho>` (mais
+  ` (and N more)`) e o stdout fica só com o nível. Os quatro casos da CS-2 na
+  spec (common/lib, tests, .claude, docs/ui-proof.yaml) estão nos testes, com o
+  arquivo citado. Nenhum bug encontrado.
 
-  NOTAS (nao bloqueiam)
-  `--batch -1` e aceito e vale como 1 item por build (junto do CS-3).
-  O docstring de tests/test_cepa_run_sibling_repos.py:18 e o de
-  tests/test_cepa_until_run_branch.py:13 ainda falam em build apos cada item
-  `done`; fora de cepa-run, so comentario de teste.
+  48eadf0a..7f548fee: só um caso novo em tests/test_proof_level.py (exatamente
+  dois arquivos -> `(and 1 more)`), que fixa o limite `len(culprits) > 1`.
 
-  HISTORICO: RODADA 1 (NEEDS-FIX, ef2e01cd..9d7bb704)
-    Fila full-build-per-batch, item CS-2 (docs/spec/full-build-per-batch.md).
-    O arquivo anterior a esta fila, com o mesmo id, segue no historico do git.
+  Teste: tests/run-all.sh --quick test_proof_level em 7f548fee, 27 de 27
+  arquivos, tudo verde. A suíte completa não foi rodada (é do supervisor).
 
-    A OPCAO ESTA CERTA
-    `--batch 1` roda 5 builds, `--batch 2` roda 3 (adia a2 e a4), padrao 4.
-    Nenhum outro uso do tamanho fixo: BATCH_SIZE so aparece como padrao e nos
-    textos de ajuda (cepa-run:2699, 9859, 9862-9866).
-    Testes: tests/run-all.sh --quick test_cepa_run_batch_verify
-    test_cepa_run_pair_verify test_cepa_until_run_branch, 29 de 29 arquivos
-    verdes. Os testes novos rodam o cepa-run como subprocesso, com build falso
-    que conta chamadas, e conferem --help, faixa de abertura e linha de passo.
+  Breaks: seção do builder recebida nesta rodada, resolvendo a pendência da
+  rodada 1. 48eadf0a traz dez quebras, cada uma com o teste que ficou vermelho;
+  7f548fee traz `Breaks: none` com motivo (diff só de testes). As quebras não
+  foram refeitas.
 
-    CORRIGIR (so texto; a nota herdada nao fechou)
-    Estas linhas de common/bin/cepa-run ainda dizem um build por item `done`:
-    1. :8818  `--help` do close-dead: "the full build the supervisor runs after
-       each `done` item never ran".
-    2. :9416  mensagem de `pendentes` e do cepa-doctor: "without the full build
-       the supervisor runs after each done".
-    3. :8806 e :9213  docstring/comentario com a mesma frase.
-    Sugestao: "the full build of the `done` items never ran" / "without the full
-    build the supervisor runs for `done` items". Conferir se algum teste compara
-    a frase de :9416.
+  Observações, nenhuma é defeito que exija correção:
+  A. Cosmética, conhecida: `_git` lê em modo texto, então um `\r` no nome do
+  arquivo aparece como `\n` no motivo. O nível não muda.
+  B. Cosmética, lida no código: a barra invertida literal não é escapada, então
+  um nome com os dois caracteres `\n` sai igual a um nome com quebra de linha.
+  C. Lida no código: o "primeiro" é o primeiro na ordem do git. Com registros
+  .yaml do harness commitados no intervalo, o citado pode ser um deles
+  (.claude/acceptance/...) e não o código. O nível continua certo.
 
-    NOTA (nao bloqueia)
-    `--batch -1` e aceito e vale como 1 item por build. CS-3 cita `0` e valor nao
-    numerico; convem recusar negativo junto.
-
-    PENDENTE PARA O ORQUESTRADOR
-    O relatorio do pair-dev nao me foi entregue, entao a secao `Breaks` nao foi
-    conferida. O diff muda comportamento: o relatorio precisa traze-la.
-
-    ESCOPO
-    Sem sobra: nao ha recusa de `--batch 0` (CS-3) nem checagem do item (CS-4).
+  Escopo: justo. common/bin/cepa-queue (motivo, escape e texto de ajuda),
+  docs/cepa-cli.md, uma linha na spec e os testes.
