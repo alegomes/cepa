@@ -456,7 +456,8 @@ def _delivered_keys(events):
     commit of `id`) `par` only says which red build is being searched: a green
     there says nothing about it. `verify_adiado_sem_conferir` (the item's
     deferred full build never ran) counts as not green: a later green `verify`
-    of the item delivers it again."""
+    of the item delivers it again. Its `fila` (written by `--all` runs) says
+    which queue's item it was; without it, the last started item of that id."""
     current, status, green = {}, {}, {}
     for ev in events:
         kind = ev.get("evento")
@@ -470,7 +471,10 @@ def _delivered_keys(events):
                 if ident is not None:
                     green[current.get(ident, (None, ident))] = bool(ev.get("verde"))
         elif kind == "verify_adiado_sem_conferir":
-            green[current.get(ev.get("id"), (None, ev.get("id")))] = False
+            ident, queue = ev.get("id"), ev.get("fila")
+            key = ((queue, ident) if queue is not None
+                   else current.get(ident, (None, ident)))
+            green[key] = False
     return {key for key, st in status.items()
             if st == "done" and green.get(key, True)}
 

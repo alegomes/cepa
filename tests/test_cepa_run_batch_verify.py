@@ -19,7 +19,7 @@ from test_cepa_until import (  # noqa: E402
 from test_cepa_until_run_branch import (  # noqa: E402
     _commits, git, plan_of, status)
 from test_cepa_run_pair_verify import (  # noqa: E402
-    SUITE, WORKS_ODD, ev, run, run_odd)
+    FAKE_SUITE, SUITE, WORKS_ODD, ev, run, run_odd)
 import test_cepa_run_java_builds as java  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common" / "bin"))
@@ -207,6 +207,38 @@ def test_branch_switch_leaves_every_item_of_the_open_batch_unchecked():
               "1 delivered" in p.stdout, p.stdout[-2500:])
         check("`cepa run times` conta o mesmo",
               delivered_items(led) == 1, str(delivered_items(led)))
+
+
+def test_all_queues_never_built_event_names_each_items_queue():
+    """`CS-1` exists in queues `a` and `b`, both in the open batch when the
+    agent of `z1` switches the branch."""
+    import test_cepa_until_all as al
+    with tempfile.TemporaryDirectory() as tmp:
+        root, paths = al._repo(tmp, {"a": [item("a1"), item("CS-1")],
+                                     "b": [item("CS-1"), item("z1")]})
+        (root / "tests").mkdir(exist_ok=True)
+        f = root / "tests" / "run-all.sh"
+        f.write_text(FAKE_SUITE.format(calls=str(Path(tmp) / "suite-calls")))
+        f.chmod(0o755)
+        _commits(root, "suite")
+        body = al.DONE_IN_ITS_QUEUE.replace(
+            "subprocess.run(cp + ['start'",
+            "if ident == 'z1':\n"
+            "    subprocess.run(['git', 'checkout', '-qb', 'outra'], check=True)\n"
+            "    sys.exit(0)\n"
+            "subprocess.run(cp + ['start'", 1)
+        p, _ = al._run(tmp, root, ["--all", "--for", "1h", "--verify", SUITE,
+                                   "--no-analysis"], claude_body=body)
+        led = [json.loads(l) for l in next(
+            (root / ".claude" / "queues" / "_all" / "until").glob("*.jsonl"))
+            .read_text().splitlines()]
+        off = [(e.get("fila"), e["id"])
+               for e in ev(led, "verify_adiado_sem_conferir")]
+        check("cada evento sem conferir leva a fila do próprio item",
+              off == [("a", "CS-1"), ("b", "CS-1")],
+              f"{off} {p.stdout[-1500:]}")
+        check("`cepa run times` conta só a1", delivered_items(led) == 1,
+              str(delivered_items(led)))
 
 
 def test_commit_verified_whole_during_the_search_is_not_built_again():

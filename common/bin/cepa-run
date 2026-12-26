@@ -11411,7 +11411,8 @@ def _main(argv=None):
             if p["key"] in delivered:
                 delivered.remove(p["key"])
             log_event({"evento": "verify_adiado_sem_conferir",
-                       "id": p["ident"], "motivo": motive})
+                       "id": p["ident"], "motivo": motive,
+                       **({"fila": p["cur"]} if a.all_queues else {})})
             outcome(p["ident"], "travado",
                     "delivered, but its deferred full build did not run: the run "
                     f"stopped first ({motive}); run `{verify}` before landing",
