@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""`cepa queue proof-level <item>`: does the item have anything to prove?
+(docs/spec/proof-proportional-to-risk.md, CS-1 onwards).
+
+`none` waives the proof, so every doubtful case must print `full`: only a diff
+made entirely of `.md` files that are not prompts is `none`.
+
+Against the real CLI in a throwaway git repo, with the queue file written by hand:
+
+  - `docs/x.md` + `README.md`                    -> none
+  - a non-`.md` file, a prompt, `.claude/`       -> full
+  - a rename from .py to .md, an odd file name   -> judged by every real path
+  - no base commit, unknown commit, empty diff   -> full, exit 0
+  - same id in several queues                    -> the reservation of this tree,
+                                                    else exit 2
+"""
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from _isolated_telemetry import isolate
+
+isolate()
+
+CEPA_QUEUE = Path(__file__).resolve().parent.parent / "common" / "bin" / "cepa-queue"
+FAILURES = []
+
+
+def check(name, cond, detail=""):
+    print(f"  ok  {name}" if cond else f"FAIL  {name}  {detail}")
+    if not cond:
+        FAILURES.append(name)
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "user.email=t@t", "-c",
+                           "user.name=t", *args], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def put(root, path, text="x\n"):
+    p = root / path
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text)
+
+
+def commit(root, *paths):
+    """Writes each path and commits only those (the queue files stay out)."""
+    for path in paths:
+        put(root, path, f"{path}\n{len(path)}\n")
+    git(root, "add", "-f", "--", *paths)
+    git(root, "commit", "-qm", "change")
+
+
+def new_repo(tmp):
+    root = Path(tmp) / "repo"
+    root.mkdir()
+    git(root, "init", "-q", "-b", "main", ".")
+    commit(root, "seed.txt")
+    return root, git(root, "rev-parse", "HEAD")
+
+
+def queue(root, name, base=None, ident="CS-1", status="in_progress", cwd=None,
+          mode="single-track"):
+    item = {"id": ident, "title": "t", "why": "w", "status": status}
+    if base is not None:
+        item["claimed_by"] = {"base_commit": base, "cwd": str(cwd or root)}
+    # JSON is YAML.
+    put(root, f".claude/queues/{name}/queue.yaml",
+        json.dumps({"schema_version": 2, "mode": mode, "queue": name,
+                    "items": [item]}))
+
+
+def run(root, *args, ident="CS-1"):
+    return subprocess.run([sys.executable, str(CEPA_QUEUE), "proof-level", ident,
+                           "--repo", str(root), *args],
+                          capture_output=True, text=True)
+
+
+def level(name, r, want):
+    check(name, r.returncode == 0 and r.stdout == f"{want}\n",
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+
+
+def refused(name, r, *mentions):
+    check(name, r.returncode == 2 and r.stdout == ""
+          and all(m in r.stderr for m in mentions),
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+
+
+def diff_level(name, want, *paths):
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, *paths)
+        level(name, run(root), want)
+
+
+def test_markdown_only_is_none():
+    diff_level("CS-1: docs/x.md and README.md -> none", "none",
+               "docs/x.md", "README.md")
+
+
+def test_anything_that_is_not_plain_markdown_is_full():
+    for label, path in (
+            ("a .py file", "common/lib/x.py"),
+            ("a test", "tests/test_x.py"),
+            ("a non-.md file in docs/", "docs/ui-proof.yaml"),
+            ("an agent prompt", "build-solo/agents/pair-dev.md"),
+            ("a skill", "common/skills/x/SKILL.md"),
+            ("a prompt directory in another case", "x/Agents/y.md"),
+            ("a command", "common/commands/y.md"),
+            ("a top-level CLAUDE.md", "CLAUDE.md"),
+            ("a nested CLAUDE.md", "sub/CLAUDE.md"),
+            ("CLAUDE.md in another case", "sub/claude.md"),
+            ("markdown under .claude/", ".claude/notes.md"),
+            ("markdown under a nested .claude/", "sub/.claude/notes.md")):
+        diff_level(f"{label} -> full", "full", "docs/x.md", path)
+
+
+def test_prompt_directory_names_only_count_as_directories():
+    diff_level("files named after the prompt directories -> none", "none",
+               "docs/agents.md", "docs/skills.md", "docs/commands.md")
+
+
+def test_odd_file_names_are_not_quoted():
+    diff_level("accent, space and newline in .md names -> none", "none",
+               "docs/decisão final.md", "docs/a\nb.md")
+
+
+def test_rename_from_code_to_markdown_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        commit(root, "x.py")
+        queue(root, "q", git(root, "rev-parse", "HEAD"))
+        git(root, "mv", "x.py", "x.md")
+        git(root, "commit", "-qm", "rename")
+        level("rename x.py -> x.md -> full", run(root), "full")
+
+
+def test_ignored_submodule_change_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        git(root, "update-index", "--add", "--cacheinfo", f"160000,{base},vendor/lib")
+        put(root, "docs/x.md")
+        git(root, "add", "--", "docs/x.md")
+        git(root, "commit", "-qm", "gitlink")
+        git(root, "config", "diff.ignoreSubmodules", "all")
+        level("a submodule change hidden by config -> full", run(root), "full")
+
+
+def test_every_commit_since_the_base_counts():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "x.py")
+        commit(root, "docs/x.md")
+        level("code in an earlier commit of the item -> full", run(root), "full")
+
+
+def test_no_base_commit_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        queue(root, "q", None, status="pending")
+        # A missing base must never reach git as the revision "None".
+        git(root, "tag", "None")
+        commit(root, "docs/x.md")
+        level("no claimed_by -> full", run(root), "full")
+
+
+def test_bad_base_commit_is_full():
+    for label, base in (("a commit git cannot find", "0" * 40),
+                        ("an empty base", "")):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            queue(root, "q", base)
+            commit(root, "docs/x.md")
+            level(f"{label} -> full", run(root), "full")
+
+
+def test_base_that_looks_like_an_option_is_not_run_as_one():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        queue(root, "q", "--output=pwned")
+        commit(root, "docs/x.md")
+        level("a base that looks like an option -> full", run(root), "full")
+        check("and git wrote no file", not list(root.glob("pwned*")),
+              list(root.glob("pwned*")))
+
+
+def test_claimed_by_that_is_not_a_mapping_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        put(root, ".claude/queues/q/queue.yaml", json.dumps(
+            {"schema_version": 2, "mode": "single-track", "queue": "q",
+             "items": [{"id": "CS-1", "status": "in_progress",
+                        "claimed_by": "someone"}]}))
+        commit(root, "docs/x.md")
+        level("hand-edited claimed_by -> full", run(root), "full")
+
+
+def test_base_recorded_by_start_is_the_one_read():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        queue(root, "q", None, status="pending")
+        subprocess.run([sys.executable, str(CEPA_QUEUE), "start", "q", "CS-1",
+                        "--repo", str(root)], capture_output=True, check=True)
+        commit(root, "docs/x.md")
+        level("base recorded by `start` -> none", run(root), "none")
+
+
+def test_file_name_that_is_not_utf8_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        blob = git(root, "rev-parse", "HEAD:seed.txt")
+        # Through the index: macOS refuses such a name on disk.
+        subprocess.run(["git", "-C", str(root), "update-index", "--index-info"],
+                       input=b"100644 " + blob.encode() + b"\tdocs/\xff.md\n",
+                       check=True, capture_output=True)
+        git(root, "commit", "-qm", "latin-1 name")
+        level("a name git returns as invalid UTF-8 -> full", run(root), "full")
+
+
+def test_empty_diff_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        level("base == HEAD -> full", run(root), "full")
+
+
+def test_diff_is_the_callers_tree():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        tree = Path(tmp) / "tree"
+        git(root, "worktree", "add", "-q", "-b", "item", str(tree))
+        queue(root, "q", base, cwd=tree)
+        commit(tree, "x.py")
+        commit(root, "docs/x.md")
+        level("from the worktree: its code -> full", run(tree), "full")
+        level("from the main clone: its docs -> none", run(root), "none")
+
+
+def two_queues(tmp, **second):
+    """CS-1 in queues `a` and `b`. The diff is markdown only since `good`, and
+    holds code since `old`, so the answer tells which queue was read."""
+    root, old = new_repo(tmp)
+    commit(root, "x.py")
+    good = git(root, "rev-parse", "HEAD")
+    commit(root, "docs/x.md")
+    queue(root, "a", old, status="pending")
+    queue(root, "b", good, **second)
+    return root
+
+
+def test_same_id_takes_the_reservation_of_this_tree():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = two_queues(tmp)
+        level("in_progress by this tree wins -> none", run(root), "none")
+        level("--queue picks the other one -> full", run(root, "--queue", "a"), "full")
+
+
+def test_same_id_without_a_single_reservation_is_refused():
+    cases = (("reserved by another tree", {"cwd": "/elsewhere"}),
+             ("reserved by nobody", {"status": "pending"}))
+    for label, second in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = two_queues(tmp, **second)
+            refused(f"same id, {label} -> exit 2", run(root), "a, b", "--queue")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = two_queues(tmp)
+        queue(root, "a", git(root, "rev-parse", "HEAD~1"))
+        refused("same id, both reserved by this tree -> exit 2",
+                run(root), "a, b", "--queue")
+
+
+def test_closed_and_waves_queues_are_not_searched():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = two_queues(tmp)
+        for label, extra in (("a closed queue", {"status": "done"}),
+                             ("a waves plan", {"mode": "parallel-waves"})):
+            queue(root, "a", "0" * 40, **extra)
+            level(f"{label} does not make the id ambiguous -> none",
+                  run(root), "none")
+
+
+def test_item_only_in_a_closed_queue_needs_the_flag():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base, status="done")
+        commit(root, "docs/x.md")
+        refused("id only in a closed queue -> exit 2", run(root), "CS-1", "--queue")
+        level("--queue reads the closed queue -> none", run(root, "--queue", "q"),
+              "none")
+
+
+def test_unknown_item_is_refused():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        refused("unknown item -> exit 2", run(root, ident="NOPE"), "NOPE")
+        refused("unknown item in --queue -> exit 2",
+                run(root, "--queue", "q", ident="NOPE"), "NOPE", "q")
+        refused("unknown --queue -> exit 2", run(root, "--queue", "nada"),
+                "no single-track queue 'nada'")
+        queue(root, "w", base, mode="parallel-waves")
+        refused("--queue naming a waves plan -> exit 2", run(root, "--queue", "w"),
+                "no single-track queue 'w'")
+
+
+if __name__ == "__main__":
+    for fn in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
+        fn()
+    print(f"\n{len(FAILURES)} failure(s)")
+    sys.exit(1 if FAILURES else 0)

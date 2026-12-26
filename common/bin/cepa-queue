@@ -157,6 +157,18 @@ Subcommands:
       Liveness is `_wtlib`'s (pid alive on the same host, 24h horizon), the
       same as the worktree system — two copies of the rule diverge.
 
+  cepa-queue proof-level <id> [--queue NAME] [--repo DIR]
+      Prints `none` when the item has nothing to prove, else `full`; exit 0 for
+      both. `none` only when the diff `claimed_by.base_commit..HEAD` of the
+      CALLER'S tree is non-empty and made entirely of `.md` files that are not
+      prompts: none under an `agents/`, `skills/`, `commands/` or `.claude/`
+      directory, none named `CLAUDE.md`. No base commit, a git failure or an
+      empty diff is `full`: `none` waives the proof. Without `--queue` the id is
+      searched in the open single-track queues; when several hold it, the one
+      `in_progress` reserved by this tree wins, and without exactly one it exits
+      2 naming them. Unknown item or queue: exit 2. Writes nothing.
+      Spec: docs/spec/proof-proportional-to-risk.md (CS-1).
+
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
                    [--human-pending ROTA] [--decision TEXTO [--decision-commit SHA]]
                    [--open-point TEXTO] [--owner-decision "PERGUNTA?"]
@@ -4257,6 +4269,95 @@ def cmd_start(root, name, ident, cwd=".", commit=False):
         for n, (text, mine) in enumerate(zip(still, open_point_marks(it)), 1):
             print(f"    {n}. {point_shown(text, mine)}")
     close_write(root, target, f"queue {name}: start {ident}", commit)
+    return 0
+
+
+# ── proof level: does the item have anything to prove? ──────────────────────
+#
+# docs/spec/proof-proportional-to-risk.md. `none` waives the proof, so every
+# doubtful case is `full`.
+
+PROMPT_DIRS = ("agents", "skills", "commands")
+
+
+def is_plain_markdown(path):
+    """True for a `.md` that is neither a prompt nor under `.claude/`. Names are
+    compared without case: macOS loads `claude.md` as `CLAUDE.md`."""
+    *dirs, name = path.casefold().split("/")
+    return (path.endswith(".md") and name != "claude.md"
+            and not {*PROMPT_DIRS, ".claude"}.intersection(dirs))
+
+
+def classify_proof_level(files):
+    """`none` or `full` for the list of files of a diff (empty is `full`)."""
+    if files and all(is_plain_markdown(f) for f in files):
+        return "none"
+    return "full"
+
+
+def diff_files(tree, base):
+    """Every path changed in `base..HEAD` of `tree`; [] when it cannot be told.
+    A rename lists both paths, names come unquoted, and a submodule counts even
+    when the git config hides it."""
+    if not base:
+        return []
+    try:
+        rc, out, _ = _git(tree, "diff", "--name-only", "--no-renames", "-z",
+                          "--ignore-submodules=none", "--end-of-options",
+                          f"{base}..HEAD", "--")
+    except ValueError:  # a file name that is not valid UTF-8
+        return []
+    return [f for f in out.split("\0") if f] if rc == 0 else []
+
+
+def item_for_proof(root, ident, queue, tree):
+    """The item `ident`, or None after saying why on stderr."""
+    if queue:
+        target = queue_path(root, queue)
+        plan, error = read_plan(target) if target.is_file() else (None, None)
+        if error or not isinstance(plan, dict) or mode_of(plan) != MODE:
+            print(f"no single-track queue '{queue}': {target} is missing, "
+                  "unreadable or another kind of plan", file=sys.stderr)
+            return None
+        by_id = {str(i.get("id")): i for i in (plan.get("items") or [])
+                 if isinstance(i, dict)}
+        if ident not in by_id:
+            print(f"queue {queue} has no item '{ident}'", file=sys.stderr)
+            return None
+        return by_id[ident]
+    holders = []
+    for name in split_open_closed(root)[0]:
+        plan, _ = read_plan(queue_path(root, name))
+        holders += [(name, i) for i in (plan.get("items") or [])
+                    if isinstance(i, dict) and str(i.get("id")) == ident]
+    if not holders:
+        print(f"no open queue has item '{ident}' (name one with --queue NAME)",
+              file=sys.stderr)
+        return None
+    if len(holders) == 1:
+        return holders[0][1]
+    mine = [i for _, i in holders
+            if status_of(i) == "in_progress"
+            and isinstance(i.get("claimed_by"), dict)
+            and i["claimed_by"].get("cwd")
+            and _same_tree(i["claimed_by"]["cwd"], tree)]
+    if len(mine) == 1:
+        return mine[0]
+    print(f"item '{ident}' is in several queues "
+          f"({', '.join(n for n, _ in holders)}) and this tree does not hold "
+          "exactly one reservation of it: name the queue with --queue NAME",
+          file=sys.stderr)
+    return None
+
+
+def cmd_proof_level(root, ident, queue=None, cwd="."):
+    tree = session_root(cwd)
+    it = item_for_proof(root, str(ident), queue, tree)
+    if it is None:
+        return 2
+    claimed = it.get("claimed_by")
+    base = claimed.get("base_commit") if isinstance(claimed, dict) else None
+    print(classify_proof_level(diff_files(tree, base)))
     return 0
 
 
@@ -9274,7 +9375,7 @@ def main(argv=None):
         groups=[
             ("for you", ["status", "show", "ready", "waiting", "epics", "answer", "add", "move"]),
             ("used by the commands", [
-                "batch", "start", "finish", "write", "from-spec", "from-epic",
+                "batch", "start", "proof-level", "finish", "write", "from-spec", "from-epic",
                 "from-triage", "split", "propose", "verdict", "decisions", "reword-route", "annotate",
                 "promote", "order", "reconcile", "landed", "divergence", "migrate",
                 "archive", "check-name", "validate", "resolve-conflict"]),
@@ -10175,6 +10276,29 @@ def main(argv=None):
     ld.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
     ld.add_argument("--json", action="store_true", dest="as_json", help=json_help)
 
+    pl = sub.add_parser(
+        "proof-level",
+        help="tells whether an item has anything to prove (`none` or `full`)",
+        description=(
+            "Prints `none` when the diff from the item's base commit to HEAD, in the\n"
+            "current tree, is non-empty and made only of `.md` files that are not\n"
+            "prompts: none under an agents/, skills/, commands/ or .claude/\n"
+            "directory, none named CLAUDE.md. Everything else prints `full`,\n"
+            "including a missing base commit, a git failure and an empty diff.\n"
+            "Without --queue the open queues are searched; when several hold the\n"
+            "id, the one reserved (`in_progress`) by this tree wins. Writes nothing."),
+        examples=[("cepa queue proof-level CS-1", "`none` or `full`"),
+                  ("cepa queue proof-level CS-1 --queue wego",
+                   "when the id is in several queues")],
+        exit_codes=[(0, "the level was printed (`none` or `full`)"),
+                    (2, f"invalid usage, {not_git}, unknown item or queue, or the "
+                        "id is in several queues and this tree does not hold "
+                        "exactly one reservation of it")])
+    pl.add_argument("id", metavar="item", help="item id")
+    pl.add_argument("--queue", metavar="NAME",
+                    help="queue of the item (default: search the open queues)")
+    pl.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
+
     ad = sub.add_parser(
         "add", help="adds ONE item to an existing queue, without rewriting the others",
         description=(
@@ -10492,6 +10616,8 @@ def main(argv=None):
     if a.cmd == "reconcile":
         return cmd_reconcile(root, a.name, a.board, a.config, a.apply_changes,
                              a.as_json)
+    if a.cmd == "proof-level":
+        return cmd_proof_level(root, a.id, a.queue, a.repo)
     if a.cmd == "start":
         return cmd_start(root, a.name, a.id, a.repo, a.commit)
     if a.cmd == "finish":
