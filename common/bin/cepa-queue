@@ -159,14 +159,18 @@ Subcommands:
 
   cepa-queue proof-level <id> [--queue NAME] [--repo DIR]
       Prints `none` when the item has nothing to prove, else `full`; exit 0 for
-      both. `none` only when the diff `claimed_by.base_commit..HEAD` of the
-      CALLER'S tree is non-empty and made entirely of `.md` files that are not
-      prompts: none under an `agents/`, `skills/`, `commands/` or `.claude/`
-      directory, none named `CLAUDE.md`. No base commit, a git failure or an
-      empty diff is `full`: `none` waives the proof. Without `--queue` the id is
-      searched in the open single-track queues; when several hold it, the one
-      `in_progress` reserved by this tree wins, and without exactly one it exits
-      2 naming them. Unknown item or queue: exit 2. Writes nothing.
+      both. `none` only when the caller is in the tree of `claimed_by.cwd`,
+      nothing is uncommitted there (the queue's own files aside) and the diff
+      `claimed_by.base_commit..HEAD` is non-empty and made entirely of plain
+      markdown: `.md` under the top-level `docs/`, at the repo root, or named
+      `README.md`; never under an `agents/`, `skills/`, `commands/` or
+      `.claude/` directory, named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`
+      or `GEMINI.md`, or ending in `-topology.md`. No base commit, a git
+      failure or an empty diff is `full`: `none` waives the proof. Without
+      `--queue` the id is searched in the open single-track queues; when
+      several hold it, the one `in_progress` reserved by this tree wins, and
+      without exactly one it exits 2 naming them. Unknown item or queue: exit
+      2. Writes nothing.
       Spec: docs/spec/proof-proportional-to-risk.md (CS-1).
 
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
@@ -4278,14 +4282,22 @@ def cmd_start(root, name, ident, cwd=".", commit=False):
 # doubtful case is `full`.
 
 PROMPT_DIRS = ("agents", "skills", "commands")
+PROMPT_NAMES = ("claude.md", "claude.local.md", "agents.md", "gemini.md")
 
 
 def is_plain_markdown(path):
-    """True for a `.md` that is neither a prompt nor under `.claude/`. Names are
-    compared without case: macOS loads `claude.md` as `CLAUDE.md`."""
-    *dirs, name = path.casefold().split("/")
-    return (path.endswith(".md") and name != "claude.md"
-            and not {*PROMPT_DIRS, ".claude"}.intersection(dirs))
+    """True for a `.md` under the top-level `docs/`, at the repo root, or named
+    `README.md`, that is not a prompt. Unknown markdown counts as a prompt.
+    Denials ignore case: macOS loads `claude.md` as `CLAUDE.md`."""
+    *dirs, name = path.split("/")
+    if not path.endswith(".md"):
+        return False
+    if not (dirs[:1] in ([], ["docs"]) or name == "README.md"):
+        return False
+    name = name.casefold()
+    return (name not in PROMPT_NAMES and not name.endswith("-topology.md")
+            and not {*PROMPT_DIRS, ".claude"}.intersection(
+                d.casefold() for d in dirs))
 
 
 def classify_proof_level(files):
@@ -4311,7 +4323,7 @@ def diff_files(tree, base):
 
 
 def item_for_proof(root, ident, queue, tree):
-    """The item `ident`, or None after saying why on stderr."""
+    """`(queue file, item)` for `ident`, or None after saying why on stderr."""
     if queue:
         target = queue_path(root, queue)
         plan, error = read_plan(target) if target.is_file() else (None, None)
@@ -4324,7 +4336,7 @@ def item_for_proof(root, ident, queue, tree):
         if ident not in by_id:
             print(f"queue {queue} has no item '{ident}'", file=sys.stderr)
             return None
-        return by_id[ident]
+        return target, by_id[ident]
     holders = []
     for name in split_open_closed(root)[0]:
         plan, _ = read_plan(queue_path(root, name))
@@ -4335,14 +4347,14 @@ def item_for_proof(root, ident, queue, tree):
               file=sys.stderr)
         return None
     if len(holders) == 1:
-        return holders[0][1]
-    mine = [i for _, i in holders
+        return queue_path(root, holders[0][0]), holders[0][1]
+    mine = [(n, i) for n, i in holders
             if status_of(i) == "in_progress"
             and isinstance(i.get("claimed_by"), dict)
             and i["claimed_by"].get("cwd")
             and _same_tree(i["claimed_by"]["cwd"], tree)]
     if len(mine) == 1:
-        return mine[0]
+        return queue_path(root, mine[0][0]), mine[0][1]
     print(f"item '{ident}' is in several queues "
           f"({', '.join(n for n, _ in holders)}) and this tree does not hold "
           "exactly one reservation of it: name the queue with --queue NAME",
@@ -4352,12 +4364,24 @@ def item_for_proof(root, ident, queue, tree):
 
 def cmd_proof_level(root, ident, queue=None, cwd="."):
     tree = session_root(cwd)
-    it = item_for_proof(root, str(ident), queue, tree)
-    if it is None:
+    found = item_for_proof(root, str(ident), queue, tree)
+    if found is None:
         return 2
+    target, it = found
     claimed = it.get("claimed_by")
-    base = claimed.get("base_commit") if isinstance(claimed, dict) else None
-    print(classify_proof_level(diff_files(tree, base)))
+    if not isinstance(claimed, dict):
+        claimed = {}
+    # From another tree the diff is not the item's work, and uncommitted work
+    # is not in the diff: neither can be waived.
+    held = claimed.get("cwd")
+    if not held or not _same_tree(held, tree):
+        print("full")
+        return 0
+    dirty = dirty_paths(tree, _queue_rel(root, target))
+    if dirty is None or dirty:
+        print("full")
+        return 0
+    print(classify_proof_level(diff_files(tree, claimed.get("base_commit"))))
     return 0
 
 
@@ -10281,10 +10305,13 @@ def main(argv=None):
         help="tells whether an item has anything to prove (`none` or `full`)",
         description=(
             "Prints `none` when the diff from the item's base commit to HEAD, in the\n"
-            "current tree, is non-empty and made only of `.md` files that are not\n"
-            "prompts: none under an agents/, skills/, commands/ or .claude/\n"
-            "directory, none named CLAUDE.md. Everything else prints `full`,\n"
-            "including a missing base commit, a git failure and an empty diff.\n"
+            "tree that holds the item, is non-empty and made only of plain markdown:\n"
+            "`.md` files under the top-level docs/, at the repo root, or named\n"
+            "README.md. Never plain: under an agents/, skills/, commands/ or\n"
+            ".claude/ directory; named CLAUDE.md, CLAUDE.local.md, AGENTS.md or\n"
+            "GEMINI.md; ending in -topology.md. Everything else prints `full`,\n"
+            "including uncommitted work (the queue's own files aside), a caller in\n"
+            "another tree, a missing base commit, a git failure and an empty diff.\n"
             "Without --queue the open queues are searched; when several hold the\n"
             "id, the one reserved (`in_progress`) by this tree wins. Writes nothing."),
         examples=[("cepa queue proof-level CS-1", "`none` or `full`"),

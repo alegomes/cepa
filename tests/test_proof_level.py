@@ -3,12 +3,17 @@
 (docs/spec/proof-proportional-to-risk.md, CS-1 onwards).
 
 `none` waives the proof, so every doubtful case must print `full`: only a diff
-made entirely of `.md` files that are not prompts is `none`.
+made entirely of plain markdown (under `docs/`, at the root, or `README.md`,
+and not a prompt), seen from the tree that holds the item, with nothing
+uncommitted, is `none`.
 
 Against the real CLI in a throwaway git repo, with the queue file written by hand:
 
   - `docs/x.md` + `README.md`                    -> none
   - a non-`.md` file, a prompt, `.claude/`       -> full
+  - markdown outside the allowlist               -> full
+  - uncommitted work, or `git status` failing    -> full
+  - no tree on the item, or another tree         -> full
   - a rename from .py to .md, an odd file name   -> judged by every real path
   - no base commit, unknown commit, empty diff   -> full, exit 0
   - same id in several queues                    -> the reservation of this tree,
@@ -116,6 +121,22 @@ def test_anything_that_is_not_plain_markdown_is_full():
             ("a skill", "common/skills/x/SKILL.md"),
             ("a prompt directory in another case", "x/Agents/y.md"),
             ("a command", "common/commands/y.md"),
+            ("a README.md under a prompt directory", "common/skills/x/README.md"),
+            ("an agent prompt under docs/", "docs/agents/y.md"),
+            ("a skill under docs/", "docs/skills/y.md"),
+            ("a command under docs/", "docs/commands/y.md"),
+            ("markdown under docs/.claude/", "docs/.claude/y.md"),
+            ("CLAUDE.local.md", "CLAUDE.local.md"),
+            ("AGENTS.md", "AGENTS.md"),
+            ("GEMINI.md", "docs/GEMINI.md"),
+            ("a CLAUDE.md under docs/", "docs/CLAUDE.md"),
+            ("a topology file", "build-team/build-team-topology.md"),
+            ("a topology file under docs/, other case", "docs/x-Topology.md"),
+            ("an advisors prompt", "common/advisors/lenses.md"),
+            ("a gauntlet prompt", "common/gauntlet/angulos.md"),
+            ("the glossary", "common/glossario.md"),
+            ("docs/ that is not top-level", "sub/docs/y.md"),
+            ("a prompt directory under docs/, other case", "docs/Agents/y.md"),
             ("a top-level CLAUDE.md", "CLAUDE.md"),
             ("a nested CLAUDE.md", "sub/CLAUDE.md"),
             ("CLAUDE.md in another case", "sub/claude.md"),
@@ -124,9 +145,16 @@ def test_anything_that_is_not_plain_markdown_is_full():
         diff_level(f"{label} -> full", "full", "docs/x.md", path)
 
 
+def test_each_place_of_plain_markdown_is_none():
+    for label, path in (("under docs/, nested", "docs/a/b.md"),
+                        ("at the root", "BACKLOG.md"),
+                        ("a README.md anywhere", "common/lib/README.md")):
+        diff_level(f"{label} -> none", "none", path)
+
+
 def test_prompt_directory_names_only_count_as_directories():
     diff_level("files named after the prompt directories -> none", "none",
-               "docs/agents.md", "docs/skills.md", "docs/commands.md")
+               "docs/skills.md", "docs/commands.md")
 
 
 def test_odd_file_names_are_not_quoted():
@@ -152,6 +180,7 @@ def test_ignored_submodule_change_is_full():
         put(root, "docs/x.md")
         git(root, "add", "--", "docs/x.md")
         git(root, "commit", "-qm", "gitlink")
+        (root / "vendor/lib").mkdir(parents=True)  # not checked out, but clean
         git(root, "config", "diff.ignoreSubmodules", "all")
         level("a submodule change hidden by config -> full", run(root), "full")
 
@@ -173,6 +202,16 @@ def test_no_base_commit_is_full():
         git(root, "tag", "None")
         commit(root, "docs/x.md")
         level("no claimed_by -> full", run(root), "full")
+
+
+def test_reservation_without_base_commit_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        write_items(root, "q", [{"id": "CS-1", "status": "in_progress",
+                                 "claimed_by": {"cwd": str(root)}}])
+        git(root, "tag", "None")
+        commit(root, "docs/x.md")
+        level("claimed_by with a tree and no base -> full", run(root), "full")
 
 
 def test_bad_base_commit_is_full():
@@ -226,6 +265,9 @@ def test_file_name_that_is_not_utf8_is_full():
                        input=b"100644 " + blob.encode() + b"\tdocs/\xff.md\n",
                        check=True, capture_output=True)
         git(root, "commit", "-qm", "latin-1 name")
+        subprocess.run(["git", "-C", str(root), "update-index", "--skip-worktree",
+                        "-z", "--stdin"], input=b"docs/\xff.md\0",
+                       check=True, capture_output=True)
         level("a name git returns as invalid UTF-8 -> full", run(root), "full")
 
 
@@ -236,16 +278,77 @@ def test_empty_diff_is_full():
         level("base == HEAD -> full", run(root), "full")
 
 
-def test_diff_is_the_callers_tree():
+def test_another_tree_than_the_reservation_is_full():
     with tempfile.TemporaryDirectory() as tmp:
         root, base = new_repo(tmp)
         tree = Path(tmp) / "tree"
         git(root, "worktree", "add", "-q", "-b", "item", str(tree))
         queue(root, "q", base, cwd=tree)
-        commit(tree, "x.py")
+        commit(tree, "docs/y.md")
         commit(root, "docs/x.md")
-        level("from the worktree: its code -> full", run(tree), "full")
-        level("from the main clone: its docs -> none", run(root), "none")
+        level("from the reserving worktree: its docs -> none", run(tree), "none")
+        level("from the main clone: not the item's work -> full", run(root), "full")
+
+
+def test_reservation_without_a_tree_is_full():
+    for label, extra in (("no cwd", {}), ("an empty cwd", {"cwd": ""})):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, base = new_repo(tmp)
+            write_items(root, "q", [{"id": "CS-1", "status": "in_progress",
+                                     "claimed_by": {"base_commit": base, **extra}}])
+            commit(root, "docs/x.md")
+            # From inside the tree: an empty path would resolve to it.
+            r = subprocess.run([sys.executable, str(CEPA_QUEUE), "proof-level",
+                                "CS-1"], cwd=root, capture_output=True, text=True)
+            level(f"{label} -> full", r, "full")
+
+
+def test_uncommitted_work_is_full():
+    def untracked(root):
+        put(root, "common/x.py")
+
+    def modified(root):
+        put(root, "seed.txt", "changed\n")
+
+    def staged(root):
+        put(root, "common/x.py")
+        git(root, "add", "--", "common/x.py")
+
+    def markdown(root):
+        put(root, "docs/new.md")
+
+    for label, dirty in (("an untracked .py", untracked),
+                         ("a modified file", modified),
+                         ("a staged file", staged),
+                         ("an untracked .md", markdown)):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, base = new_repo(tmp)
+            queue(root, "q", base)
+            commit(root, "docs/x.md")
+            dirty(root)
+            level(f"docs committed plus {label} -> full", run(root), "full")
+
+
+def test_git_status_that_fails_is_full():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md")
+        put(root, ".git/index", "not an index\n")
+        level("`git status` fails (broken index) -> full", run(root), "full")
+
+
+def test_only_the_queue_of_the_item_is_not_dirt():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = two_queues(tmp)
+        # Overrides `two_queues`: queue `b` shows in `git status` again.
+        exclude(root, ".claude/queues/a/")
+        level("search, the reservation's queue untracked -> none", run(root), "none")
+        level("--queue, same -> none", run(root, "--queue", "b"), "none")
+
+
+def exclude(root, pattern):
+    put(root, ".git/info/exclude", f"{pattern}\n")
 
 
 def two_queues(tmp, **second):
@@ -257,6 +360,8 @@ def two_queues(tmp, **second):
     commit(root, "docs/x.md")
     queue(root, "a", old, status="pending")
     queue(root, "b", good, **second)
+    # Both queue files are untracked, and only the one read is not dirt.
+    exclude(root, ".claude/queues/")
     return root
 
 
