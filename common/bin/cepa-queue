@@ -159,7 +159,10 @@ Subcommands:
 
   cepa-queue proof-level <id> [--queue NAME] [--repo DIR]
       Prints `none` when the item has nothing to prove, else `full`; exit 0 for
-      both. `none` only when the caller is in the tree of `claimed_by.cwd`,
+      both. When files of the diff make it `full`, stderr says in one line
+      `reason: not-plain-markdown: <path>` (the first one, then ` (and N more)`;
+      control characters escaped). `none` only when the caller is in the tree
+      of `claimed_by.cwd`,
       nothing is uncommitted there (the queue's own files aside), the index
       holds no submodule and the diff `claimed_by.base_commit..HEAD` is
       non-empty and made entirely of plain markdown: `.md` under the top-level
@@ -172,7 +175,7 @@ Subcommands:
       queues; when several hold it, the one `in_progress` reserved by this tree
       wins, and without exactly one it exits 2 naming them. Unknown item or
       queue: exit 2. Writes nothing.
-      Spec: docs/spec/proof-proportional-to-risk.md (CS-1).
+      Spec: docs/spec/proof-proportional-to-risk.md (CS-1, CS-2).
 
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
                    [--human-pending ROTA] [--decision TEXTO [--decision-commit SHA]]
@@ -4301,11 +4304,21 @@ def is_plain_markdown(path):
                 d.casefold() for d in dirs))
 
 
+def one_line(path):
+    """`path` with every non-printable character escaped (`\\n`, `\\x1b`)."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode()
+                   for c in path)
+
+
 def classify_proof_level(files):
-    """`none` or `full` for the list of files of a diff (empty is `full`)."""
-    if files and all(is_plain_markdown(f) for f in files):
-        return "none"
-    return "full"
+    """`(level, reason)` for the list of files of a diff: `none` or `full`
+    (empty is `full`). The reason cites the first file that asks for the proof;
+    it is None when no file does."""
+    culprits = [f for f in files if not is_plain_markdown(f)]
+    if not culprits:
+        return ("none" if files else "full"), None
+    more = f" (and {len(culprits) - 1} more)" if len(culprits) > 1 else ""
+    return "full", f"not-plain-markdown: {one_line(culprits[0])}{more}"
 
 
 def may_hold_submodule(tree):
@@ -4393,7 +4406,11 @@ def cmd_proof_level(root, ident, queue=None, cwd="."):
     if dirty is None or dirty or may_hold_submodule(tree):
         print("full")
         return 0
-    print(classify_proof_level(diff_files(tree, claimed.get("base_commit"))))
+    level, reason = classify_proof_level(
+        diff_files(tree, claimed.get("base_commit")))
+    if reason:
+        print(f"reason: {reason}", file=sys.stderr)
+    print(level)
     return 0
 
 
@@ -10325,6 +10342,9 @@ def main(argv=None):
             "including uncommitted work (the queue's own files aside), a caller in\n"
             "another tree, a missing base commit, a git failure and an empty diff.\n"
             "A repo with a submodule always gets `full`.\n"
+            "The level goes alone to stdout. When files of the diff make it `full`,\n"
+            "stderr says `reason: not-plain-markdown: <path>` in one line: the first\n"
+            "such file, then ` (and N more)`.\n"
             "Without --queue the open queues are searched; when several hold the\n"
             "id, the one reserved (`in_progress`) by this tree wins. Writes nothing."),
         examples=[("cepa queue proof-level CS-1", "`none` or `full`"),

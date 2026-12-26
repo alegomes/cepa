@@ -7,6 +7,9 @@ made entirely of plain markdown (under `docs/`, at the root, or `README.md`,
 and not a prompt), seen from the tree that holds the item, with nothing
 uncommitted and no submodule in the index, is `none`.
 
+The level goes alone to stdout. A `full` caused by files of the diff also says
+`reason: not-plain-markdown: <path>` in one line on stderr (CS-2).
+
 Against the real CLI in a throwaway git repo, with the queue file written by hand:
 
   - `docs/x.md` + `README.md`                    -> none
@@ -19,6 +22,9 @@ Against the real CLI in a throwaway git repo, with the queue file written by han
   - no base commit, unknown commit, empty diff   -> full, exit 0
   - same id in several queues                    -> the reservation of this tree,
                                                     else exit 2
+  - `full` because of a file of the diff         -> stderr cites it (not the plain
+                                                    markdown), `(and N more)`
+  - `none`, or `full` without a file to blame    -> empty stderr
 """
 import json
 import os
@@ -153,6 +159,88 @@ def test_each_place_of_plain_markdown_is_none():
                         ("at the root", "BACKLOG.md"),
                         ("a README.md anywhere", "common/lib/README.md")):
         diff_level(f"{label} -> none", "none", path)
+
+
+def reason(name, r, want):
+    """`full`, exit 0, and exactly the line `want` on stderr."""
+    check(name, r.returncode == 0 and r.stdout == "full\n"
+          and r.stderr == f"reason: not-plain-markdown: {want}\n",
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+
+
+def test_one_line_outside_markdown_is_full_and_cited():
+    def new(root, path):
+        put(root, path)
+
+    def gains(root, path):
+        put(root, path, "a\nb\n")
+
+    def loses(root, path):
+        put(root, path, "")
+
+    def deleted(root, path):
+        (root / path).unlink()
+
+    for path, change in (("common/lib/x.py", new), ("tests/test_x.py", gains),
+                         (".claude/quick-check", loses),
+                         ("docs/ui-proof.yaml", deleted)):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            put(root, "docs/x.md", "a\n")
+            if change is not new:
+                put(root, path, "a\n")
+            git(root, "add", "-f", "--", ".")
+            git(root, "commit", "-qm", "base")
+            queue(root, "q", git(root, "rev-parse", "HEAD"))
+            put(root, "docs/x.md", "a\nb\n")
+            change(root, path)
+            git(root, "add", "-f", "-A", "--", "docs/x.md", path)
+            git(root, "commit", "-qm", "one line")
+            reason(f"CS-2: one line in {path} ({change.__name__}) -> full, cited",
+                   run(root), path)
+
+
+def test_reason_cites_the_first_file_and_counts_the_others():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "README.md", "docs/x.md", "tests/test_x.py", "common/lib/x.py",
+               "src/y.py")
+        reason("CS-2: three files outside markdown -> the first and `(and 2 more)`",
+               run(root), "common/lib/x.py (and 2 more)")
+
+
+def test_reason_stays_on_one_line():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md", "src/decisão a\nb\x1b\u2028.py")
+        reason("CS-2: control characters in a name are escaped, accents kept",
+               run(root), "src/decisão a\\nb\\x1b\\u2028.py")
+
+
+def test_no_file_to_blame_no_reason():
+    def nothing(root):
+        pass
+
+    def docs(root):
+        commit(root, "docs/x.md")
+
+    def dirty(root):
+        commit(root, "common/x.py")
+        put(root, "common/y.py")
+
+    for label, change, want in (("a `none`", docs, "none"),
+                                ("an empty diff", nothing, "full"),
+                                ("uncommitted work", dirty, "full")):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, base = new_repo(tmp)
+            queue(root, "q", base)
+            change(root)
+            r = run(root)
+            check(f"CS-2: {label} -> empty stderr",
+                  r.returncode == 0 and r.stdout == f"{want}\n" and r.stderr == "",
+                  f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
 
 
 def test_prompt_directory_names_only_count_as_directories():
