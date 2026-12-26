@@ -37,10 +37,47 @@ items:
     cópia do repo, `git stash`, `git checkout` de arquivo), a seção `Breaks` e a
     dispensa do `# real-claude check`. Hoje a skill não existe e nenhum dos seis
     a cita.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits on until/2026-12-24-0847: 8150a87b (skill common/skills/break-before-handoff/SKILL.md,
+    Skills row of the six builders, exception in the Don''t-run-tests bullet of
+    build-team backend-dev/frontend-dev, row in agents-overview.md, tests/test_break_before_handoff.py),
+    98a6f2ca and f73d4a1b (test grows from 22 to 74 checks after two UNPROVEN rounds),
+    88478425 (MINOR bump: common 3.7.0, build-solo 0.3.0, build-hex 1.5.0, build-team
+    0.6.0; verdict files). Gates: pair-reviewer OK-WITH-NOTES in round three (docs/pair-review/CS-1.yaml;
+    rounds one and two were NEEDS-FIX with a different finding each, both fixed;
+    the two notes of round three were applied before the commit); completion-auditor
+    COMPLETE (.claude/acceptance/CS-1.yaml, audited at 8150a87b, later commits only
+    add test checks and version numbers); proof-reviewer PROVEN at f73d4a1b in round
+    three (docs/proof/CS-1.yaml), rounds one and two UNPROVEN for skill sentences
+    removable with the test green. Process deviation: build-solo plan-build-validate
+    says a second NEEDS-FIX is BLOCKED with the disagreement named; round two raised
+    a new finding, not a disagreement, so a third round ran. Tests run: tests/run-all.sh
+    --quick test_break_before_handoff plus neighbours, green; full suite left to
+    the supervisor. Left out: Breaks: none (CS-3), real-Claude run (CS-2), reviewers
+    (CS-4, CS-5), hook and metrics (CS-6..13). Notes for later items: the RESULT.md
+    output lists of domain-dev, api-dev, adapter-dev do not name Breaks (look at
+    it in CS-5); common/skills/green-or-revert suggests git checkout/git stash to
+    revert, none of the six builders cites it; build-hex and build-team bash-path-lock
+    deny cepa-isolate to five builders, the skill treats the denial as not broken.
+    Installed plugins in ~/.claude/cepa-live need reinstall after landing, as the
+    spec says. The stale CS-1 gate files of an older queue (teclas-em-ingles) were
+    overwritten.'
+  head_commit: 88478425d9b299a1ce48e25ab780b031e66cc727
+  decisions:
+  - texto: 'Construtor que não tem permissão para gravar o arquivo de teste não
+      escreve o caso que falta: desfaz a quebra e lista como não quebrado, dizendo
+      qual caso falta, para o líder encaminhar a quem escreve testes'
+    commit: 8150a87b1cffcefcd5777af98d567eadf0a4ab44
+  - texto: Os dois construtores do build-team, que eram proibidos de rodar testes,
+      agora podem rodar só o teste que cobre cada comportamento que quebraram
+    commit: 8150a87b1cffcefcd5777af98d567eadf0a4ab44
+  - texto: Quando a linha quebrada é de código que inicia ou encerra processos,
+      o construtor roda o teste dentro do isolador de processos; se o isolador for
+      negado, lista como não quebrado e segue
+    commit: 8150a87b1cffcefcd5777af98d567eadf0a4ab44
 - id: CS-2
   title: O `pair-dev`, com o Claude real, entrega a seção `Breaks` e deixa a árvore
     sem quebra
@@ -51,10 +88,45 @@ items:
     com uma linha por ramo no formato `broken: <o quê> -> red: <teste>`; ao final
     o teste da fixture passa e `git worktree list` e `git stash list` não têm entrada
     nova. Hoje o relatório do `pair-dev` não tem essa seção.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits cf25d208 (item), 53a3c232 (parsing cases asked by the proof),
+    fa6f1072 (proof file) on until/2026-12-24-0847; code is on the run branch, not
+    on main. New tests/test_pair_dev_breaks_real_claude.py (marked real-claude check;
+    run with tests/run-all.sh --real-claude pair_dev_breaks, green 5 times, about
+    30 s) and tests/test_pair_dev_breaks_parsing.py (offline). First real run was
+    RED (no Breaks section): the skill text never reached pair-dev, which only saw
+    its name in a table row; fixed with skills: common:break-before-handoff in build-solo/agents/pair-dev.md
+    frontmatter. The test delegates to the subagent instead of claude --agent, because
+    Claude Code 2.1.358 does not preload skills: for --agent sessions. Gates: pair-reviewer
+    OK-WITH-NOTES (docs/pair-review/CS-2.yaml), completion-auditor COMPLETE (.claude/acceptance/CS-2.yaml),
+    proof-reviewer UNPROVEN at cf25d208 (6 surviving breaks of the parsing functions)
+    then PROVEN at 53a3c232 (docs/proof/CS-2.yaml). Full build delegated to the
+    supervisor. Left out: the other five builders; delegation_of has no offline
+    test; the worktree/stash check was not forced red; reviewer notes on possible
+    false red (pytest, FAILED text mid-line, write+break in one call).'
+  pendencias:
+  - texto: Os outros cinco construtores (domain-dev, api-dev, adapter-dev, backend-dev,
+      frontend-dev) citam a skill break-before-handoff só na tabela, como o pair-dev
+      citava; pelo mesmo motivo o texto dela provavelmente não chega a eles. Falta
+      pôr o campo skills no cabeçalho de cada um e conferir com o Claude real. Não
+      testado neste item.
+    aberta_em: '2026-12-24'
+    resolvida_em: '2026-12-26'
+    como: 'Resolved by item break-skill-reaches-all-builders: a4942b18, proof PROVEN
+      at 030b9304, checked with the real Claude'
+  head_commit: fa6f1072fdf23c287c36c69dfbbc02f270286ff7
+  decisions:
+  - texto: O pair-dev passa a carregar o texto da skill break-before-handoff pelo
+      campo skills do cabeçalho do agente; antes ele só via o nome dela numa tabela
+      e não entregava a seção Breaks
+    commit: cf25d20855975a71195a3cdd0f86833096ba69f2
+  - texto: 'A versão do build-solo não sobe de novo neste item: o primeiro item
+      desta fila já a levou de 0.2.1 para 0.3.0 nesta mesma branch, e a regra do
+      repo dá um dono de versão por onda'
+    commit: cf25d20855975a71195a3cdd0f86833096ba69f2
 - id: CS-3
   title: 'Mudança sem comportamento declara `Breaks: none` com o porquê'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -62,10 +134,39 @@ items:
     o mesmo arquivo do CS-1 exige que a skill diga que um diff só de documentação
     ou só de teste responde `Breaks: none (<motivo>)`, e nunca omite a seção. Hoje
     não há o texto.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits on until/2026-12-24-0847: 0a4d6f50 (skill common/skills/break-before-handoff/SKILL.md
+    + tests/test_break_before_handoff.py + docs/pair-review/CS-3.yaml), 8e9c1657
+    (gate verdicts). pair-reviewer: OK-WITH-NOTES, no fix to apply. completion-auditor:
+    COMPLETE (.claude/acceptance/CS-3.yaml, diff fa6f1072..0a4d6f50). proof-reviewer:
+    PROVEN (docs/proof/CS-3.yaml, 32 perturbations of the new skill text, all red
+    with exactly 1 failing check; the 7 new checks red against the skill at fa6f1072).
+    Tests run: tests/run-all.sh --quick test_break_before_handoff test_pair_dev_breaks_parsing
+    -> tudo verde. Full build not run: it belongs to the supervisor. Left out, as
+    observations of the reviewer (not fixes): (1) a diff to a skill or agent markdown
+    file changes what an agent does and could be read as documentation-only; the
+    sentence ''if any behavior changed'' already decides it, and CS-4/CS-5 (reviewers
+    demanding the section) are where a wrong ''none'' would show; (2) the sentence
+    pins do not catch a contradicting sentence appended after a pinned one, same
+    limit as the rest of the test file. The three verdict files overwrite those
+    of the CS-3 of older queues (ids collide across queues), as CS-1 and CS-2 of
+    this queue did.'
+  head_commit: 8e9c1657c25f26483d867f14b2b1f45040b11219
+  decisions:
+  - texto: A descrição no cabeçalho da skill diz 'declara none em Breaks, com o
+      motivo' em vez da linha literal, porque dois-pontos seguido de espaço quebraria
+      o cabeçalho
+    commit: 0a4d6f50d52b298568a1388fdf32ba12b44a9aa3
+  - texto: 'A versão do plugin common não subiu de novo: o item anterior já subiu
+      para 3.7.0 neste mesmo ramo, e a regra do repositório pede uma subida por
+      onda'
+    commit: 0a4d6f50d52b298568a1388fdf32ba12b44a9aa3
+  - texto: A linha none entrou como caso à parte, depois do exemplo; a frase que
+      anuncia os dois formatos por comportamento ficou como estava
+    commit: 0a4d6f50d52b298568a1388fdf32ba12b44a9aa3
 - id: CS-4
   title: O `pair-reviewer`, com o Claude real, devolve o relatório que muda comportamento
     e não traz `Breaks`
@@ -74,10 +175,36 @@ items:
     teste marcado `# real-claude check`: entrega ao `pair-reviewer` um diff que
     muda um ramo e um relatório de construtor sem a seção `Breaks`; o veredito é
     `NEEDS-FIX` e cita `Breaks`. Hoje o veredito não depende da seção.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits na branch until/2026-12-24-0847: 581006ef (regra em build-solo/agents/pair-reviewer.md;
+    tests/test_pair_reviewer_breaks_real_claude.py com braço sem a seção e braço
+    de controle; tests/test_pair_reviewer_breaks_parsing.py; pin em tests/test_break_before_handoff.py;
+    menções em tests/run-all.sh e docs/cepa-until.md) e d96e5d04 (arquivos dos gates).
+    pair-reviewer: OK-WITH-NOTES (docs/pair-review/CS-4.yaml), depois de uma volta
+    ao pair-dev para dois consertos no teste. completion-auditor: COMPLETE (.claude/acceptance/CS-4.yaml).
+    proof-reviewer: PROVEN em 581006ef (docs/proof/CS-4.yaml): sem a regra, e com
+    o agente de 8e9c1657, o teste com o Claude real fica vermelho (veredito OK onde
+    se esperava NEEDS-FIX); com a regra, verde. Rodado: tests/run-all.sh --quick
+    test_break_before_handoff pair_reviewer_breaks_parsing run_all (verde) e tests/run-all.sh
+    --real-claude pair_reviewer_breaks (verde, cerca de 21s por rodada). Suíte completa
+    não rodada: fica com o supervisor. Sem bump de versão: o CS-1 já levou o build-solo
+    a 0.3.0 nesta branch. Ressalva da prova, sem bloqueio: a frase da regra sobre
+    diff sem mudança de comportamento só tem o texto conferido no repo; o proof-reviewer
+    a mediu com o Claude real num script temporário (2 de 2 NEEDS-FIX com a frase,
+    2 de 2 OK sem ela). O código está na branch do run, sem merge e sem push.'
+  head_commit: d96e5d04de0ee4195d2263bc471d738bf4a1c22c
+  decisions:
+  - texto: 'O revisor do build-solo não carrega a skill de quebrar antes de entregar:
+      a regra inteira fica escrita no arquivo do próprio revisor, para ele cobrar
+      a lista de quebras sem tentar refazê-las'
+    commit: 581006ef2f5e459433dacf9f25e5b2bd9fa871e4
+  - texto: 'O revisor também devolve o relatório sem a lista de quebras quando a
+      mudança não altera comportamento: nesse caso o relatório precisa dizer que
+      não há o que quebrar e por quê'
+    commit: 581006ef2f5e459433dacf9f25e5b2bd9fa871e4
 - id: CS-5
   title: '`code-reviewer` e `engineering-lead` do build-team cobram a seção'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -86,10 +213,66 @@ items:
     e que `build-team/agents/engineering-lead.md` mande devolver ao construtor quando
     o relatório muda comportamento e não traz `Breaks`. Hoje nenhum dos dois cita
     a seção.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Change at 7698ff19 on until/2026-12-24-0847: build-hex/agents/code-reviewer.md
+    orders REJECT and build-team/agents/engineering-lead.md sends the work back
+    to the builder when the builder''s report lacks the Breaks section (also for
+    a no-behavior diff without ''Breaks: none (<reason>)''); tests/test_break_before_handoff.py::test_code_reviewer_and_team_lead_demand_the_section
+    pins each sentence, red before the agent edits and green after. pair-reviewer
+    OK-WITH-NOTES (docs/pair-review/CS-5.yaml); completion-auditor COMPLETE (.claude/acceptance/CS-5.yaml);
+    proof-reviewer PROVEN, 33 perturbations all red, red at base d96e5d04 (docs/proof/CS-5.yaml).
+    Quick check ''tests/run-all.sh --quick test_break_before_handoff'' green, 27
+    of 27 files. Full build left to the supervisor. No real-Claude test: the criterion
+    asks only for the text test. Left out: the RESULT.md format of the build-hex
+    builders does not list Breaks; the build-team rule sets no limit of send-backs.'
+  pendencias:
+  - texto: o modelo de relatório dos três construtores do build-hex não pede a lista
+      de quebras que o revisor agora exige; quem seguir só o modelo é recusado uma
+      vez à toa
+    aberta_em: '2026-12-24'
+    resolvida_em: '2026-12-26'
+    como: 'Resolved by item break-skill-reaches-all-builders: a4942b18, proof PROVEN
+      at 030b9304, checked with the real Claude'
+  head_commit: 2df90bfa0337471a21554b5733de80578b422143
+  decisions:
+  - texto: o revisor final do build-hex aceita a lista de quebras tanto no relatório
+      gravado pelo construtor quanto na resposta dele
+    commit: 7698ff19267403b87fd87e6ad4834886151694cb
+- id: break-skill-reaches-all-builders
+  title: The five other builders load the break-before-handoff text and their report
+    template asks for the Breaks section
+  why: 'open points recorded by CS-2 and CS-5 in run 2026-12-24-0847: the rule is
+    proven to reach only pair-dev, one of six builders (ainda não priorizado: entrou
+    no fim da fila)'
+  status: done
+  blocked_by: []
+  human_pending: null
+  evidence: 'Commits on until/2026-12-26-1113: a4942b18 (skills: frontmatter and
+    Breaks ask in the report template of domain-dev, api-dev, adapter-dev, backend-dev,
+    frontend-dev; tests), 030b9304 (two test cases asked by the proof), plus the
+    verdict files. pair-reviewer OK-WITH-NOTES, no fix to apply; completion-auditor
+    COMPLETE; proof-reviewer UNPROVEN at a4942b18 (2 surviving breaks of leaks()
+    in the new test) then PROVEN at 030b9304. Real Claude: tests/run-all.sh --real-claude
+    builders_load_breaks red before the change (five NOT LOADED), green after. Full
+    build left to the supervisor. Left out: no real-Claude test makes one of the
+    five do a task and reads the delivered report; only the text reaching them and
+    the template asking are proven. Resolves the open points of CS-2 and CS-5 of
+    this queue.'
+  sem_epic: true
+  block: A
+  head_commit: b107ea2408e5679e6895d40c2dafd5bd802f5d6a
+  decisions:
+  - texto: Os cinco construtores passam a carregar o texto da regra de quebrar antes
+      de entregar, e o modelo de relatório de cada um pede a lista de quebras; nos
+      dois do build-team o pedido fica na linha Output, porque eles não têm modelo
+      de relatório separado
+    commit: a4942b181b5b8e96d7334a5852daa5cdb85dbe58
+  - texto: 'A versão do build-hex e do build-team não sobe de novo: o primeiro item
+      desta fila já subiu as duas'
+    commit: a4942b181b5b8e96d7334a5852daa5cdb85dbe58
 - id: CS-6
   title: 'O hook recusa `verdict: unproven` sem `unproven_reasons`'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -97,10 +280,70 @@ items:
     o hook `proof-verdict-guard.py` recebe no stdin a escrita de um `docs/proof/X.yaml`
     com `verdict: unproven` e sem o campo; sai com bloqueio, e o stderr lista os
     seis valores aceitos. Hoje a escrita passa.'
-  status: pending
+  status: blocked
   blocked_by: []
-  human_pending: null
+  human_pending: Aceitar ou recusar a dispensa de CS-6/fallback-accepts-broken-field
+    (achado-decidido)
   block: B
+  evidence: 'Code on until/2026-12-26-1113: 42636fd9 and ae827423 (cherry-picks
+    of fa50a685, 6994f953 from until/2026-12-24-0847-travado-CS-6; hook and tests
+    identical, only docs/pair-review/CS-6.yaml conflicted, same id used by queue
+    full-build-per-batch) plus d61a4aba (new: parse_with_lines reads only the last
+    column-0 key and refuses a list with only a comment or comma, ''-foo'', ''---''
+    and a repeated key whose last value is empty; quadratic regex overlap removed).
+    Gate files and proposal in 039702ef. pair-reviewer OK-WITH-NOTES (b107ea24..d61a4aba),
+    completion-auditor COMPLETE at d61a4aba. proof-reviewer: round 1 at ae827423
+    NEEDS-HUMAN (73/73 red; the owner''s signed waiver recorded as aceito; new finding
+    CS-6/fallback-accepts-empty-field, fixed by d61a4aba); round 2 at d61a4aba NEEDS-HUMAN
+    (76/77 red) with one finding, CS-6/fallback-accepts-broken-field: invalid YAML
+    (''['' never closed, ''- ]'') in both parsers, and valid contrived YAML only
+    without PyYAML. Survivor: key-line separator [ \t]* widened to \s* only accepts
+    one more valid spelling; judged harmless by the reviewer, UNPROVEN on the strictest
+    reading. Waiver PROPOSAL: .claude/waivers/achado-decidido--cs-6-fallback-accepts-broken-field.yaml;
+    it also corrects the sentence ''never lets a file without a reason through''
+    of the earlier signed waiver. After the owner''s yes: cherry-pick the commits
+    if they went to a side branch, add the test case of the open point, re-run the
+    gates citing both signed waivers. Per mutant use tests/run-all.sh test_proof_verdict_reasons
+    without --quick (seconds). Quick check green: 32 of 32 files. Full build not
+    run: supervisor''s. [supervisor] The item''s commits, which did not go through
+    the supervisor''s build (it only runs after `done`), are in `until/2026-12-26-1113-travado-CS-6`;
+    the run branch went back to b107ea2408.'
+  decisions:
+  - texto: lista de motivos vazia, valor solto no lugar de lista e campo sem valor
+      são recusados como campo ausente; arquivos de prova de tela ficam de fora
+    commit: fa50a68580b7b4ba5c50903fffc53e4b3f8eebb4
+  owner_answers:
+  - date: '2026-12-25'
+    question: 'Aceito a dispensa do caso raro em que o leitor de reserva recusa
+      arquivo de prova válido? Recomendo sim: nunca aceita arquivo sem motivo.'
+    answer: 'sim: aceito a dispensa do CS-6, o leitor reserva pode recusar as quatro
+      grafias raras da lista de motivos'
+    if_yes: o item volta para a fila, a prova é repetida citando a sua decisão e
+      o trabalho fecha sem mudar o código
+    if_no: o trabalho continua parado sem prova aceita, com a recusa nova já presente
+      no código da rodada
+    outcome: pending
+  pendencias:
+  - texto: 'Falta um caso de teste: sem a biblioteca de YAML, lista entre colchetes
+      na linha de baixo da chave deve ser recusada (a única quebra que nenhum teste
+      pegou)'
+    aberta_em: '2026-12-26'
+    resolvida_em: null
+  route_kind: open-question
+  owner_question: 'Aceito a dispensa para arquivos de prova malformados que ainda
+    passam sem motivo? Recomendo sim: ninguém escreve assim, e nada reprovado vira
+    aprovado.'
+  owner_summary:
+    pedido: recusar um arquivo de prova reprovado que não diga por que reprovou
+    pronto: a recusa funciona, a mensagem lista os seis motivos aceitos, e as formas
+      vazias achadas na primeira conferência de hoje foram fechadas
+    impede: arquivos malformados ou muito artificiais ainda passam sem motivo, e
+      a conferência final só aceita essa sobra com a sua decisão
+    se_sim: o trabalho volta para a fila, a prova é repetida citando a sua decisão
+      e o item pode fechar
+    se_nao: o trabalho continua parado, sem prova aceita, até alguém trocar a forma
+      de ler arquivos malformados
+    item_se_nao: nenhum
 - id: CS-7
   title: O hook recusa valor fora do vocabulário e `other` sem texto
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -110,9 +353,29 @@ items:
     pedindo o texto; `[other]` com texto e `[surviving-perturbation, vacuous-test]`
     passam. Hoje os quatro casos passam.'
   status: pending
-  blocked_by: []
+  blocked_by:
+  - CS-6
   human_pending: null
   block: B
+  evidence: 'Not built: CS-7 extends code that only exists in CS-6, and CS-6 is
+    blocked waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
+    Checked at 2df90bfa on until/2026-12-24-0847: build-hex/hooks/proof-verdict-guard.py
+    has no UNPROVEN_REASONS constant, neither parser (parse_with_yaml, parse_with_lines)
+    reads unproven_reasons, and tests/test_proof_verdict_reasons.py (the ''same
+    file'' of the red test) does not exist; all three live only in fa50a685 and
+    6994f953 on until/2026-12-24-0847-travado-CS-6, which the supervisor took off
+    the run branch. Two ways were rejected: (1) cherry-picking the CS-6 commits
+    here would land CS-6''s behavior through CS-7 while its proof is NEEDS-HUMAN
+    and the owner has not answered; (2) rewriting the constant and the field parsing
+    here would conflict with fa50a685/6994f953 in the hook and in the test file
+    and would invalidate CS-6''s plan of re-running only the proof gate at 6994f953
+    with no code change. No commit, no file changed, tree clean. When CS-6 closes
+    done: build on top of it, reuse UNPROVEN_REASONS, add the value check (name
+    the offending value and the accepted ones) and the unproven_reason_text requirement
+    for other in both parsers, cases in tests/test_proof_verdict_reasons.py. Same
+    dependency holds for CS-8 and CS-9 (same hook, same test file) and likely CS-10
+    (same vocabulary as the hook). Espera por CS-6: o item voltou para `pending`
+    atrás dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
 - id: CS-8
   title: '`verdict: proven` e `needs-human` seguem sem exigir o campo'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -121,9 +384,29 @@ items:
     passa, e um arquivo `proven` que traz `unproven_reasons` é bloqueado. Hoje o
     terceiro caso passa.'
   status: pending
-  blocked_by: []
+  blocked_by:
+  - CS-6
   human_pending: null
   block: B
+  evidence: 'Not built: CS-8 adds a rule to code that only exists in CS-6, and CS-6
+    is blocked waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
+    Checked at 2df90bfa on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS
+    in build-hex/hooks/proof-verdict-guard.py returns nothing, and tests/test_proof_verdict_reasons.py
+    (the ''same file'' of the declared red test) does not exist. Both live only
+    in fa50a685 and 6994f953 on until/2026-12-24-0847-travado-CS-6 (hook lines 126,
+    481, 521 there: the constant, the PyYAML read and the fallback regex of the
+    field). The third case of CS-8 (a proven file carrying unproven_reasons is blocked)
+    needs both parsers to report whether the field is present, which is exactly
+    what CS-6 adds; writing that reading here would conflict with fa50a685/6994f953
+    in the hook and in the test file and would invalidate CS-6''s plan of re-running
+    only the proof gate at 6994f953 with no code change; cherry-picking CS-6 here
+    would land its behavior while its proof is NEEDS-HUMAN. No commit, no file changed,
+    tree clean. When CS-6 closes done: in tests/test_proof_verdict_reasons.py add
+    three cases (proven without the field passes, needs-human without the field
+    passes, proven with the field is blocked: today the third passes) and block
+    in the hook, in both parsers, a verdict: proven that carries unproven_reasons.
+    Espera por CS-6: o item voltou para `pending` atrás dele e roda sozinho depois
+    que fechar `done`; nada foi perguntado ao dono.'
 - id: CS-9
   title: O evento `proof_verdict` de um `unproven` carrega `reasons`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -132,9 +415,36 @@ items:
     vacuous-test]`, a última linha do ledger de telemetria de teste é um `proof_verdict`
     com `reasons` igual a essa lista. Hoje o evento só tem `card` e `verdict`.'
   status: pending
-  blocked_by: []
+  blocked_by:
+  - CS-6
   human_pending: null
   block: B
+  evidence: 'Not built: CS-9 adds the reasons field to an event whose source, the
+    reading of unproven_reasons by the hook, only exists in CS-6, and CS-6 is blocked
+    waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
+    Checked at 2df90bfa on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS
+    in build-hex/hooks/proof-verdict-guard.py returns nothing; the non-proven branch
+    emits _t_emit(''proof_verdict'', cwd=hook_cwd, card=card, verdict=declared)
+    at line 695 with no parsed list in reach; tests/test_proof_verdict_reasons.py
+    (the ''same file'' of the declared red test) does not exist. On until/2026-12-24-0847-travado-CS-6
+    (fa50a685, 6994f953) the same emit is at line 729, right after the unproven_reasons
+    check (PyYAML read at line 481, fallback regex at 521), and the test file exists.
+    Two ways were rejected, the same as in CS-7 and CS-8: (1) cherry-picking the
+    CS-6 commits here would land CS-6''s behavior through CS-9 while its proof is
+    NEEDS-HUMAN and the owner has not answered; (2) writing a second reading of
+    the field here, in both parsers, would conflict with fa50a685/6994f953 in the
+    hook and in the test file and would invalidate CS-6''s plan of re-running only
+    the proof gate at 6994f953 with no code change. No commit, no file changed,
+    tree clean; no gate run because nothing was built. When CS-6 closes done: build
+    on top of it; both parsers must return the list of values (today on the CS-6
+    branch the fallback only answers present/absent, so the fallback has to extract
+    the values too); pass reasons=<list> on the accepted-unproven emit (line 729
+    there); add in tests/test_proof_verdict_reasons.py the case that reads the last
+    line of the test telemetry ledger after an accepted unproven with [surviving-perturbation,
+    vacuous-test]. Carry CS-6''s note: the refusal emits proof_verdict with blocked=unproven_without_reasons,
+    and that event should not carry reasons. CS-7 lands first in queue order and
+    touches the same lines. Espera por CS-6: o item voltou para `pending` atrás
+    dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
 - id: CS-10
   title: O `proof-reviewer` conhece o campo e o mesmo vocabulário do hook
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -143,9 +453,34 @@ items:
     no modelo de YAML e na seção `Verdict routing` de `build-hex/agents/proof-reviewer.md`,
     e nenhum valor citado ali fica fora da constante. Hoje o agente não cita o campo.'
   status: pending
-  blocked_by: []
+  blocked_by:
+  - CS-6
   human_pending: null
   block: B
+  evidence: 'Not built: CS-10''s declared red test reads the six values from the
+    hook''s constant, and that constant only exists in CS-6, which is blocked waiting
+    for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms). Checked
+    at 2df90bfa on until/2026-12-24-0847: grep for UNPROVEN_REASONS / unproven_reasons
+    in build-hex/hooks/proof-verdict-guard.py and in build-hex/agents/proof-reviewer.md
+    returns nothing, and tests/test_proof_verdict_reasons.py (the ''same file''
+    of the red test) does not exist. On until/2026-12-24-0847-travado-CS-6 (fa50a685,
+    6994f953) the constant is at line 126 of the hook: surviving-perturbation, vacuous-test,
+    uncovered-line, regression-green-at-base, zero-tests-run, other. Two ways were
+    rejected, the same as in CS-7, CS-8 and CS-9: (1) cherry-picking the CS-6 commits
+    here would land CS-6''s behavior through CS-10 while its proof is NEEDS-HUMAN
+    and the owner has not answered; (2) writing the constant here would conflict
+    with fa50a685 in the hook and in the test file and would invalidate CS-6''s
+    plan of re-running only the proof gate at 6994f953 with no code change. Typing
+    the six values into the agent file without a test that reads the constant would
+    not be the declared red test. No commit, no file changed, tree clean; no gate
+    run because nothing was built. When CS-6 closes done: in build-hex/agents/proof-reviewer.md
+    add unproven_reasons (and unproven_reason_text for other) to the YAML model
+    (around line 384) and name the reason of each UNPROVEN condition in the section
+    Verdict routing (line 322); in tests/test_proof_verdict_reasons.py add the case
+    that imports UNPROVEN_REASONS from the hook and checks both directions (every
+    value appears in the YAML model and in Verdict routing; no reason value cited
+    there is outside the constant). Espera por CS-6: o item voltou para `pending`
+    atrás dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
 - id: CS-11
   title: '`cepa metrics` mostra itens devolvidos ÷ itens provados, por item e com
     a conta'
@@ -155,10 +490,42 @@ items:
     `proven`), o item B (`proven`) e o item C (`unproven`, `needs-human`, `unproven`,
     `proven`), `cepa metrics --repo r` imprime 2 ÷ 3 = 67% de itens devolvidos e
     3 rodadas de devolução. Hoje a seção não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'Code on until/2026-12-24-0847: bb897edf (common/bin/cepa-metrics gains
+    proof_bounces(events), a pure count per repo reusable by CS-12/CS-13, and proof_bounce_lines;
+    new text section ''## Proof gate — itens devolvidos pela prova, por repo'' after
+    ''vereditos escritos'', one line per repo ''r: 2 ÷ 3 = 67% de itens devolvidos
+    (2 devolvido(s) de 3 provado(s)); 3 rodada(s) de devolução'' plus the calculation
+    note; new tests/test_cepa_metrics_proof_bounces.py running the CLI by subprocess),
+    1b43da83 and 48625fb4 (test-only answers to proof rounds 1 and 2), gate files
+    in 7adaf5bc. pair-reviewer OK-WITH-NOTES at bb897edf (docs/pair-review/CS-11.yaml),
+    no fix asked. completion-auditor COMPLETE at bb897edf (.claude/acceptance/CS-11.yaml);
+    cepa-metrics unchanged after it. proof-reviewer: round 1 UNPROVEN at bb897edf
+    (4 surviving: needs-human opening a round, item with only needs-human counted
+    as bounced, numbers in the parentheses swapped, repo order), round 2 UNPROVEN
+    at 1b43da83 (3 surviving: card-less note count, card-less note printed with
+    zero, repo fallback ''?''), round 3 PROVEN at 48625fb4 (docs/proof/CS-11.yaml):
+    50 of 51 perturbations red, the one green is equivalent (reversing time order
+    gives the same counts), test red against cepa-metrics of base 2df90bfa, hostile
+    ledger exits 0. Quick check through the runner green at 7adaf5bc (terms test_cepa_metrics_proof_bounces
+    test_cepa_metrics_scorecard test_cepa_metrics_mode_menu). Full build not run:
+    supervisor''s. Not built, on purpose: count per reason (CS-12), --json keys
+    (CS-13). Reviewer observations left as they are: the item is keyed by repo +
+    card, and short ids like CS-5 repeat across specs of the same repo, so two different
+    items count as one (the spec says per card); the older section ''vereditos escritos''
+    still counts refused writes, so its totals can differ from the new section;
+    events without repo show under ''?'' and stay out with --repo. On the real ledger
+    --repo cepa prints 110 ÷ 167 = 66% and 122 rounds.'
+  head_commit: 7adaf5bcc5195638855207b88579f97e2288e139
+  decisions:
+  - texto: Um veredito de prova sem o nome do item fica fora da conta de itens devolvidos
+      e aparece numa linha à parte; e a rodada de devolução só olha vereditos dentro
+      do período pedido, então uma devolução iniciada antes do período conta como
+      nova.
+    commit: bb897edfe945a6301cd2bc5b6306a49f118c7551
 - id: CS-12
   title: '`cepa metrics` conta os motivos, e evento sem motivo entra como `unrecorded`'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -166,17 +533,85 @@ items:
     arquivo, com eventos `unproven` de `reasons` `[surviving-perturbation]`, `[surviving-perturbation,
     vacuous-test]` e um sem `reasons`, a saída traz `surviving-perturbation 2`,
     `vacuous-test 1` e `unrecorded 1`. Hoje não há contagem por motivo.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'Code on until/2026-12-24-0847: 6d7f0cf6 (common/bin/cepa-metrics: unproven_reasons()
+    and unproven_reason_lines(), new section ''Proof gate — motivos de unproven''
+    printed after the CS-11 bounce block; tests in tests/test_cepa_metrics_proof_bounces.py,
+    declared red test test_unproven_reasons_are_counted) and 29e58305 (test-only
+    answer to proof round 1: the calculation note sentences and an empty blocked
+    are pinned). Gate files in 8b706d5c. pair-reviewer OK-WITH-NOTES (docs/pair-review/CS-12.yaml;
+    first round NEEDS-FIX only because the orchestrator had not passed pair-dev''s
+    Breaks list; its note on repeated reasons became the dedupe plus a test). completion-auditor
+    COMPLETE at 29e58305 (.claude/acceptance/CS-12.yaml). proof-reviewer round 1
+    UNPROVEN at 6d7f0cf6 (30 perturbations, 27 red, 3 green: note lines 291 and
+    292, and e.get(''blocked'') vs ''blocked'' in e); round 2 PROVEN at 29e58305
+    (docs/proof/CS-12.yaml): the 3 now red, declared test red against cepa-metrics
+    of base 7adaf5bc. Quick check through the runner green (tests/run-all.sh --quick
+    test_cepa_metrics_proof_bounces test_cepa_metrics_scorecard test_cepa_metrics_mode_menu).
+    Full build not run: supervisor''s. Left out: --json (CS-13). The emitter of
+    the reasons field is CS-9, not on this branch, so every real unproven shows
+    as unrecorded until CS-9 lands. Seen once by pair-reviewer and not reproduced
+    in 6 later runs: tests/test_state_deposits.py (outside the diff) red in one
+    quick run, green on rerun.'
+  head_commit: 8b706d5c4869fb9df09dd154e62fb5a967d233ee
+  decisions:
+  - texto: A contagem de motivos sai separada por repositório, com os motivos em
+      ordem do mais citado para o menos citado
+    commit: 6d7f0cf65a6093230a7c779b408ae02c71a342f6
+  - texto: Conta-se cada registro de prova reprovada, mesmo sem item associado;
+      registro que o conferente recusou fica fora
+    commit: 6d7f0cf65a6093230a7c779b408ae02c71a342f6
+  - texto: Um motivo repetido no mesmo registro conta uma vez só; lista vazia ou
+      ilegível conta como unrecorded
+    commit: 6d7f0cf65a6093230a7c779b408ae02c71a342f6
 - id: CS-13
   title: '`cepa metrics --json` traz os mesmos números'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
     entre si · superfície onde se observa: cli · teste vermelho declarado: no mesmo
     arquivo, o JSON da fixture do CS-11 e do CS-12 tem, por repo, itens provados
     3, itens devolvidos 2, rodadas 3 e o mapa de motivos. Hoje as chaves não existem.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'Second attempt (return 1 of 2 answered). Reused the first attempt by
+    fast-forward from until/2026-12-24-0847-vermelho-CS-13, so the hashes are the
+    same: bc757747 (cepa metrics --json gains proof_bounces, one object per repo
+    with proven_items, bounced_items, bounce_rounds, events_without_card, unproven_reasons;
+    cases in tests/test_cepa_metrics_proof_bounces.py) and 1a50c344 (gate files).
+    Followed the launch pre-read: keys in English, grouped by repo. Gates unchanged
+    and still at bc757747: proof-reviewer PROVEN (docs/proof/CS-13.yaml), completion-auditor
+    COMPLETE (.claude/acceptance/CS-13.yaml), pair-reviewer docs/pair-review/CS-13.yaml.
+    Cause of the red full build, read in the run .log: tests/test_herdr_needs_you.py
+    died both times with UnicodeDecodeError byte 0xe7; its helper watcher_pids decoded
+    ''ps -axo pid=,command='' (every process of the machine) strictly and some foreign
+    process had a non-UTF-8 byte in its arguments; nothing to do with cepa-metrics
+    (CS-12 met the same red once and passed on the repeat). Reproduced with a process
+    carrying b''caf\xe7'' in argv under en_US.UTF-8. Fix 9ba832ba: the read uses
+    encoding utf-8, errors=replace; new case test_process_list_with_invalid_byte
+    starts such a process and requires watcher_pids to return (seen red before the
+    fix, green after); same read fixed in tests/e2e_herdr_needs_you.py (no case
+    of its own, file not in the full build). No test disabled or deleted. pair-reviewer
+    OK-WITH-NOTES at 9ba832ba (docs/pair-review/CS-13-build-fix.yaml, committed
+    in 72fe6b29); notes without effect: locale change and Popen sit outside the
+    try; a machine without en_US.UTF-8 would give a false red in the new case, never
+    a false green. Proof gate not re-run for 9ba832ba: it changes test helpers only,
+    no product behavior. Quick check through the runner green at 9ba832ba: 28 of
+    28 files, terms test_herdr_needs_you test_cepa_metrics_proof_bounces. Full build
+    not run: supervisor''s. Code is on the run branch until/2026-12-24-0847.'
+  decisions:
+  - texto: 'A saída para máquina do cepa metrics usa chaves em inglês, agrupadas
+      por repositório: proof_bounces, com proven_items, bounced_items, bounce_rounds,
+      events_without_card e unproven_reasons'
+    commit: bc757747e5ff3a59d5e0a4fa29403566b6a752f5
+  - texto: As chaves da saída para máquina do cepa metrics ficam em inglês e agrupadas
+      por repositório (padrão reversível do pré-lançamento; o dono não respondeu)
+    commit: 9ba832ba3a99b07a127c986efd3ee91bd5daeb8a
+  - texto: O teste do aviso no Herdr passa a ler a lista de processos da máquina
+      tolerando byte inválido, em vez de quebrar; foi isso que deixou o build completo
+      vermelho
+    commit: 9ba832ba3a99b07a127c986efd3ee91bd5daeb8a
+  head_commit: 72fe6b29f21b68c160e8d6d1d3ccaafd728cbe1a

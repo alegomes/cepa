@@ -19,3 +19,8 @@ reminders:
     context: "spec unproven-reasons-reach-the-builder: o dono escolheu só instrução e revisor e quer rever depois de os dois estarem em uso"
     session: "a2d2ce01"
     branch: "session/running-time"
+  - at: "2027-03-01"
+    text: "Conferir as duas metas do Cepa: fração de sessões no repo cepa em fevereiro de 2027 (meta 20% ou menos; era 27% em dezembro) e linhas de common/bin/cepa-run (meta não passar de 12.450). Se alguma falhar, a próxima mudança no harness é uma remoção, não um recurso."
+    context: "Metas fixadas em 2026-12-24 na seção 7 de docs/strategy-is-cepa-worth-it.md, depois do painel de advisors sobre se o Cepa vale a pena"
+    session: "fcdf567e"
+    branch: "session/worthit"

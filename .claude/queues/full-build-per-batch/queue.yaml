@@ -36,10 +36,55 @@ items:
     entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
     run` sobre fila de 5 itens com build de mentira sempre verde; o contador do
     build marca 2. Hoje marca 3 (primeiro item mais dois pares).'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits na branch until/2026-12-24-2100: a31fa6ed (build completo por
+    lote de até 4 itens done; herdado da sessão c0a25519, que morreu antes do finish,
+    reserva órfã recuperada), b445deda (resposta à rodada 1 da prova: 2 testes novos,
+    remoção do salva/restaura morto de red_output, frase do --help), ef2e01cd (vereditos).
+    Gates: completion-auditor COMPLETE (.claude/acceptance/CS-1.yaml, auditado em
+    a31fa6ed, teste test_cs1_five_green_items_run_two_full_builds: 5 itens done,
+    2 builds); proof-reviewer UNPROVEN na rodada 1 (20 de 26 quebras vermelhas,
+    3 sobreviventes de peso) e PROVEN na rodada 2 em b445deda (docs/proof/CS-1.yaml;
+    os 3 sobreviventes e 3 quebras novas ficaram vermelhos; teste novo vermelho
+    na base bea82072 contando 3 builds); pair-reviewer OK-WITH-NOTES nos dois commits
+    (docs/pair-review/CS-1.yaml, notas A a F atribuídas a CS-7, CS-8, CS-10, CS-11).
+    Testes: tests/run-all.sh --quick test_cepa_run_batch_verify test_cepa_run_pair_verify,
+    28 de 28, tudo verde. Build completo não rodado: é do supervisor. Topologia
+    build-solo, sem validation-lead. O código está na branch do run; sem merge,
+    sem push. Removi 7 worktrees /tmp/proof-CS-1b* deixadas pela sessão morta.'
+  pendencias:
+  - texto: Item reaberto que fecha done duas vezes conta duas vezes no total de
+      entregues do run (delivered.append sem checar repetição, cepa-run perto da
+      linha 11813; anterior a este item, achado por leitura, sem reprodução). Nenhum
+      item de CS-2 a CS-11 cobre; o mais próximo é o CS-11.
+    aberta_em: '2026-12-25'
+    resolvida_em: null
+  - texto: 'Duas linhas do caminho de desfazer não têm teste nas suítes batch e
+      pair: a correção do ponto de partida depois de tirar o culpado (since = head,
+      cepa-run perto da linha 10917) e o build completo dentro da busca do culpado
+      (perto de 10967, coberto por leitura em tests/test_cepa_run_java_builds.py,
+      não rodado na prova). Escrever o teste junto com CS-7 ou CS-8.'
+    aberta_em: '2026-12-25'
+    resolvida_em: null
+  - texto: 'A tela de lançamento do cepa run (linha ''build : <verify> after each
+      done item'', fixada por tests/test_cepa_until_run_branch.py) e dois comentários
+      do cepa-run (perto das linhas 330 e 11527) ainda dizem um build por item done.
+      Corrigir junto com o CS-2, que mexe no texto do lote.'
+    aberta_em: '2026-12-25'
+    resolvida_em: '2026-12-25'
+    como: 'Ponto 3 fechado pelo CS-2 nos commits 9d7bb704 e 0d21905a: tela de lançamento
+      e comentários do cepa-run já não dizem um build por item done.'
+  head_commit: ef2e01cd403a4f007c583e77b346115450131591
+  decisions:
+  - texto: O caminho do lote vermelho (achar o culpado pelo commit final de cada
+      item, tirar ele e os posteriores da branch, build completo no que sobrou,
+      conferir o lote aberto no fim da fila) entrou já neste item, para que lote
+      maior que 2 nunca deixe item entregue sem conferir; o tamanho do lote fica
+      fixo em 4 até a opção --batch do CS-2
+    commit: a31fa6edcdb48aa50b2943830970d94136eeef62
 - id: CS-2
   title: '`--batch 1` roda um build completo por item, e `--batch 2` repete o par
     de hoje'
@@ -47,10 +92,45 @@ items:
     entre si · superfície onde se observa: cli · teste vermelho declarado: a mesma
     fila de 5 itens com `--batch 1` marca 5 builds e com `--batch 2` marca 3. Hoje
     `cepa run` recusa a opção `--batch` como desconhecida.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits na branch until/2026-12-24-2100: 9d7bb704 (opção --batch N
+    no cepa run, padrão 4; laço, linha do passo, tela de lançamento, ajuda e docs/cepa-until.md
+    usam o tamanho escolhido), 0d21905a (resposta à rodada 1 da revisão de par:
+    quatro textos do cepa-run que ainda diziam um build depois de cada item done),
+    3ae46b6b (vereditos). Gates: completion-auditor COMPLETE (.claude/acceptance/CS-2.yaml,
+    teste test_cs2_batch_option_sets_how_many_items_one_build_checks: 5 itens, --batch
+    1 conta 5 builds, --batch 2 conta 3); proof-reviewer PROVEN em 9d7bb704 (docs/proof/CS-2.yaml:
+    teste novo vermelho na base ef2e01cd com ''unrecognized arguments: --batch'',
+    14 quebras todas vermelhas, nenhuma sobrevivente; worktrees /tmp/proof-CS-2-*
+    removidas); pair-reviewer NEEDS-FIX na rodada 1 e OK-WITH-NOTES na rodada 2
+    em 0d21905a (docs/pair-review/CS-2.yaml). Testes: tests/run-all.sh --quick test_cepa_run_batch_verify
+    test_cepa_run_pair_verify test_cepa_until_run_branch test_cepa_until_dead_supervisor,
+    tudo verde depois de 0d21905a. Build completo não rodado: é do supervisor. Topologia
+    build-solo, sem validation-lead. Fecha também o ponto pendente 3 do CS-1 (tela
+    de lançamento e comentários). Fora do item, de propósito: recusa de --batch
+    0 e de valor não numérico (CS-3). O código está na branch do run; sem merge,
+    sem push.'
+  pendencias:
+  - texto: 'cepa run --batch com número negativo (ex. -1) é aceito e vale como um
+      build por item. A especificação do CS-3 cita só 0 e valor não numérico: recusar
+      também os negativos ao fazer o CS-3.'
+    aberta_em: '2026-12-25'
+    resolvida_em: null
+  - texto: 'Dois docstrings de teste ainda dizem build depois de cada item done:
+      tests/test_cepa_run_sibling_repos.py perto da linha 18 e tests/test_cepa_until_run_branch.py
+      perto da linha 13. Só comentário; corrigir quando um item mexer nesses arquivos.'
+    aberta_em: '2026-12-25'
+    resolvida_em: null
+  head_commit: 3ae46b6b7c0d653b39ba095826a9ad55c4a89637
+  decisions:
+  - texto: A tela de lançamento do cepa run diz 'once per batch of up to N done
+      items' só quando o build é conhecido e N é maior que 1; com build desconhecido
+      ou --batch 1 continua 'after each done item'. Com build desconhecido a opção
+      --batch não tem efeito e não há aviso.
+    commit: 9d7bb7048157608e8a4f39b5e345a28ab8049639
 - id: CS-3
   title: '`--batch 0` e `--batch` com valor não numérico são recusados antes de
     o run começar'
@@ -58,10 +138,25 @@ items:
     entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
     run --batch 0` sai com código diferente de zero, mensagem que cita `--batch`,
     e nenhum registro de run é criado. Hoje a mensagem é a de opção desconhecida.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Code commit 4fa2a861 (common/bin/cepa-run: batch_size() as argparse
+    type of --batch, help clause; docs/cepa-until.md; tests test_cs3_* in tests/test_cepa_run_batch_verify.py).
+    Gate files committed after it at HEAD. proof-reviewer PROVEN (docs/proof/CS-3.yaml,
+    base 3ae46b6b, head 4fa2a861, 12 perturbations all red, new tests red at base).
+    completion-auditor COMPLETE (.claude/acceptance/CS-3.yaml). pair-reviewer OK
+    (docs/pair-review/CS-3.yaml). tests/run-all.sh --quick test_cepa_run_batch_verify
+    test_cepa_until_run_branch: 28 of 28 files green. Full build not run: it belongs
+    to the supervisor. Code is on branch until/2026-12-24-2100. Left out: no upper
+    limit for --batch; what Python int() reads as a whole number from 1 up (+2,
+    1_0) stays accepted.'
+  head_commit: 752bdcad7636292a4f69748ee147c2985c9fbb5e
+  decisions:
+  - texto: Um valor negativo de --batch (por exemplo -1) também é recusado, com
+      a mesma mensagem do zero e do texto; antes valia como 1
+    commit: 4fa2a8614a737ba1977e78a2cebd0bf4f46734c2
 - id: CS-4
   title: 'Entre um item `done` e o seguinte o supervisor roda a checagem do item:
     o comando de `.claude/quick-check` mais os testes cujo nome casa com os arquivos
@@ -72,10 +167,33 @@ items:
     muda `foo.py` deixa no registro do run um evento `item_check` com o comando
     do quick-check e `tests/test_foo.py` na lista de arquivos, antes do `item_start`
     do item seguinte. Hoje o evento não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Codigo na branch do run until/2026-12-24-2100, commits 19ef52b8 (supervisor
+    roda a checagem do item e grava item_check), 3688faf6 e 6f366bd6 (testes), b97f33d6
+    (correcao: classe Gradle em pasta com espaco fica para o build completo), 96645da9
+    (vereditos). proof-reviewer: PROVEN em b97f33d6 depois de tres rodadas (UNPROVEN
+    em 3688faf6 com 14 quebras vivas, NEEDS-HUMAN em 6f366bd6 pelo achado do Gradle,
+    PROVEN apos a correcao), docs/proof/CS-4.yaml. completion-auditor: COMPLETE
+    em 3688faf6, .claude/acceptance/CS-4.yaml (os dois commits seguintes so somam
+    testes e a guarda do Gradle). pair-reviewer: OK-WITH-NOTES em 6f366bd6, docs/pair-review/CS-4.yaml;
+    a guarda de b97f33d6 (4 linhas) foi escrita pelo orquestrador e conferida pelo
+    proof-reviewer, nao pelo pair-reviewer. Rodado: tests/run-all.sh --quick test_cepa_run_item_check
+    test_cepa_run_batch_verify, 28 de 28 verdes. Build completo: do supervisor.
+    Reserva orfa recuperada (sessao 9bfce4db morreu no meio da prova); as seis worktrees
+    descartaveis que ela deixou em /tmp/proof-CS-4-1..6 foram removidas. Notas sem
+    bloqueio: cepa run times nao le item_check (tempo cai em unmeasured); test_cs4_window_gone_after_the_first_command_is_a_cut
+    fica vermelho sem defeito se o run levar mais de 45 s para chegar a checagem
+    (medido cerca de 1 s); nenhum teste fixa que a guarda do Gradle olha so modulo
+    e source set.'
+  head_commit: 96645da9360e5f3fa698798671f92ed617fafc86
+  decisions:
+  - texto: Na checagem do item em projeto Gradle, classe de teste que fica em pasta
+      de modulo ou de fontes com espaco no nome nao entra na checagem curta; fica
+      para o build completo
+    commit: b97f33d6e68520a132472a1f34cc85055010a503
 - id: CS-5
   title: Checagem do item vermelha devolve o item na hora, sem build completo
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -85,10 +203,38 @@ items:
     completo não sobe por causa dele, e o terceiro item começa do commit do primeiro.
     Depois de 2 voltas vermelhas pelo mesmo motivo o item fica `blocked`. Hoje o
     segundo item é adiado e o terceiro começa em cima dele.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Orphan reservation recovered: the earlier round left 9a7932ae, 83b5d085,
+    386e3398 on until/2026-12-24-2100 and the three gate files uncommitted in the
+    supervisor stash 8c48d9fb (restored from it). This round: proof round three
+    at 386e3398 UNPROVEN (4 of 18 perturbations alive, one new finding CS-5/gradle-task-that-rejects-the-filter);
+    answer 1b5bab06 (tests for the four, item_tests names no Gradle task for src/main
+    and src/testFixtures, gradle_judged_no_test excuses a refused command line);
+    proof round four PROVEN at 1b5bab06 (33 of 33 perturbations red, both Gradle
+    findings closed), completion-auditor COMPLETE at 1b5bab06, pair-reviewer OK-WITH-NOTES
+    at 96645da9..1b5bab06; gate files committed in f313fbe7. Run here: tests/run-all.sh
+    --quick test_cepa_run_item_check test_cepa_run_item_check_red, 28 of 28 green
+    at 1b5bab06. Full suite not run: it belongs to the supervisor. Code is on the
+    run branch, not on main. Left out: Gradle and Maven are not installed, so the
+    Gradle message texts are from memory; a different real text keeps the check
+    red as before.'
+  pendencias:
+  - texto: 'Os textos de erro do Gradle que a checagem do item reconhece foram escritos
+      de memória, sem Gradle instalado: conferir contra a saída real no primeiro
+      run em um projeto Gradle.'
+    aberta_em: '2026-12-25'
+    resolvida_em: null
+  head_commit: f313fbe722cd696807e6c5f331c456dfb47154d2
+  decisions:
+  - texto: Quando o Gradle recusa o comando dos testes do item antes de rodar qualquer
+      teste (tarefa que não existe, ou tarefa que não aceita filtro de teste), a
+      checagem do item fica sem julgamento e o build completo decide, em vez de
+      devolver o item. Classes em src/main e src/testFixtures ficam fora da checagem
+      do item.
+    commit: 1b5bab06bbad73740cc3a883511e8eee66b2497c
 - id: CS-6
   title: No repo cepa, item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` entra
     no lote, e os plugins só são reinstalados depois de o build completo do lote
@@ -99,10 +245,38 @@ items:
     mostra `verify_adiado` para ele, nenhum `hooks_reinstalados` antes do `verify`
     verde do lote, e um só `hooks_reinstalados` depois dele, com `install.sh` de
     mentira chamado uma vez. Hoje esse item não é adiado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Reserva órfã recuperada (sessão 3c28f9a2 morreu depois do commit db900324,
+    antes dos gates). Commits na branch until/2026-12-24-2100: db900324 (implementação),
+    ed6d18fc (git diff --name-only -z em changed_hooks e not_covered + 5 testes
+    pedidos pela prova), ba5bdc60 (git() com errors=replace + teste de nome não
+    UTF-8), 9a770d6c (arquivos dos gates). Gates: proof-reviewer PROVEN em ba5bdc60
+    (docs/proof/CS-6.yaml; 1a passada UNPROVEN em db900324 com 3 quebras vivas e
+    o defeito do nome com acento, 2a NEEDS-HUMAN em ed6d18fc pelo nome não UTF-8,
+    3a PROVEN); completion-auditor COMPLETE em db900324 (.claude/acceptance/CS-6.yaml;
+    o teste do critério, test_cs6_hook_item_joins_the_batch_and_reinstalls_after_its_green_build,
+    não mudou depois); pair-reviewer OK-WITH-NOTES em f313fbe7..ed6d18fc (docs/pair-review/CS-6.yaml),
+    o achado novo dele (UnicodeDecodeError em git()) foi corrigido em ba5bdc60.
+    Testes: tests/run-all.sh --quick test_cepa_until_detached_head test_cepa_until_hook_reinstall
+    test_cepa_run_batch_verify verde em ba5bdc60 (29 de 29 arquivos). Build completo:
+    do supervisor. Notas do par deixadas fora do item (cepa-run): motivo de fim
+    sobrescrito por reinstalacao-falhou quando o rollback falha no fechamento; texto
+    ''uncommitted files'' quando git status falha; not_covered depois de tirar culpado
+    sem teste próprio.'
+  head_commit: 9a770d6cb2829810a765c51f32e052b48b78ca3e
+  decisions:
+  - texto: Uma reinstalação de plugins adiada (commit sem build em pasta de plugin,
+      árvore suja ou pouco tempo) não é tentada de novo no mesmo run, mesmo que
+      um lote seguinte fique verde; o aviso de sempre continua saindo e a reinstalação
+      fica para depois do land.
+    commit: ba5bdc60cd3f3e6c843fc9ad69389fea4f413743
+  - texto: Nome de arquivo com acento passa a contar como hook do plugin e como
+      motivo para adiar a reinstalação; um nome fora do UTF-8 aparece com o caractere
+      de substituição em vez de derrubar o run.
+    commit: ba5bdc60cd3f3e6c843fc9ad69389fea4f413743
 - id: CS-7
   title: 'Build do lote vermelho: o culpado é o primeiro item em cujo commit final
     os testes que falharam ficam vermelhos; ele e os de depois saem da branch do
@@ -114,10 +288,39 @@ items:
     do segundo (verdes) e do terceiro (vermelha), a branch do run termina no commit
     do segundo, o terceiro leva a volta vermelha e o quarto volta a `pending` sem
     contar volta vermelha. Hoje não se forma lote de 4.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'Duas reservas órfãs recuperadas (e80e349b e 14cf9760, sessões que morreram
+    antes do fecho). Commits na branch until/2026-12-24-2100: 699c9cc4 (implementação
+    e teste do critério), 02de9cab, fa68c3d5, a94a5610, 078be485 (respostas à prova
+    nas rodadas anteriores), 8acc5ccd (testes), 5c3b3601 (a regra de nomes do runner
+    só vale quando serve ao teste que falhou), 2b6a0b1e (testes), 891705d3 (arquivos
+    dos gates). Gates: proof-reviewer PROVEN em 2b6a0b1e (docs/proof/CS-7.yaml,
+    8a passada); completion-auditor COMPLETE em 5c3b3601 e pair-reviewer OK-WITH-NOTES
+    em 5c3b3601 (depois disso só mudou tests/test_cepa_run_batch_renamed.py). Testes
+    verdes via tests/run-all.sh em 5c3b3601: batch_verify, batch_unjudged, batch_renamed,
+    java_builds, repeat_failed, item_check, item_check_red, pair_verify, time_panel,
+    times, times_compare, times_quality; batch_renamed de novo em 2b6a0b1e. Limites
+    aceitos: notas E e F do pair review (semelhança de renomeação do git). Build
+    completo delegado ao supervisor. A volta do build sobre o que sobrou do lote
+    é CS-8.'
+  pendencias:
+  - texto: Na comparação entre runs, itens que saem da branch só porque vieram depois
+      do culpado ainda contam como build vermelho. Já era assim antes deste item.
+    aberta_em: '2026-12-26'
+    resolvida_em: null
+  head_commit: 891705d37b38236ed48d38c9a77e7098898d13b1
+  decisions:
+  - texto: 'Quando a checagem de um lote é cortada pelo prazo ou não consegue abrir
+      a cópia de trabalho, ninguém leva a culpa: os itens não julgados saem da branch
+      do run para uma branch lateral e voltam para a fila sem contar volta vermelha.'
+    commit: 5c3b3601c2b0f7c4f7fedba7faee9e763dd3f7bc
+  - texto: Na busca do culpado, um teste que ainda não existia no commit de um item
+      não roda ali; um teste renomeado roda pelo nome antigo. Renomeação que o git
+      não reconhece fica como limite documentado.
+    commit: 5c3b3601c2b0f7c4f7fedba7faee9e763dd3f7bc
 - id: CS-8
   title: Depois de tirar o culpado, o que sobrou do lote passa por um build completo
     antes de contar como entregue
@@ -127,10 +330,36 @@ items:
     completo roda mais uma vez nesse commit; verde, o primeiro e o segundo terminam
     como entregues; vermelho, a busca do culpado repete sobre os dois. O contador
     do build marca um build a mais que o do lote.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'Reserva órfã recuperada (5198c212, sessão que morreu antes do fecho;
+    os três arquivos de gate dela foram restaurados do stash b8a32db4, que continua
+    lá). Commits na branch until/2026-12-24-2100: 0ee57131 (testes do critério e
+    contagem do cepa run times), 54e9f6e2, 83bb1208, 7720aec0 (respostas à prova)
+    e o commit dos gates. Gates em 7720aec0: proof-reviewer PROVEN (4a passada,
+    fecha CS-8/same-id-two-queues-unchecked), completion-auditor COMPLETE, pair-reviewer
+    OK-WITH-NOTES (5 notas, nenhuma obrigatória). tests/run-all.sh --quick test_cepa_run_batch_verify
+    test_cepa_run_times test_cepa_run_batch em 7720aec0: 32 de 32 arquivos verdes.
+    O comportamento do loop veio com o CS-1; aqui entraram os testes do cenário
+    e a contagem de entregues. Build completo delegado ao supervisor.'
+  pendencias:
+  - texto: Se o run é interrompido à mão com um lote ainda sem build completo, a
+      linha final ainda conta esses itens como entregues. Visto só por leitura do
+      código, não reproduzido.
+    aberta_em: '2026-12-26'
+    resolvida_em: null
+  - texto: Num run de todas as filas, se duas filas têm item com o mesmo nome e
+      um build fica vermelho, o comparativo de tempos pode contar como entregue
+      um item que não foi. Já era assim antes deste item.
+    aberta_em: '2026-12-26'
+    resolvida_em: null
+  head_commit: e9fbbbca63af209dbde17c2c5b4ca94766cbbc30
+  decisions:
+  - texto: Item cujo build completo adiado nunca rodou não conta como entregue,
+      nem no resumo do run nem no comparativo de tempos
+    commit: 83bb1208d9923634f32cd365fe16d9ed204c476c
 - id: CS-9
   title: Lote vermelho não reinstala plugins de nenhum item tirado da branch
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -139,10 +368,26 @@ items:
     não é chamado por causa do terceiro; se o segundo item também mudou um hook,
     a reinstalação acontece uma vez, depois do build verde do CS-8, a partir do
     commit do segundo.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: C
+  evidence: 'Commits 2cff5dc9 and 1aa68076 (tests and one doc sentence), verdict
+    files in the commit after them. No production code changed: the behavior was
+    already in common/bin/cepa-run (reinstall_after_build only after a green full
+    build, over the items left; CS-6 db900324 and the leftover loop of a31fa6ed/699c9cc4).
+    Four test_cs9_* tests in tests/test_cepa_run_batch_verify.py: hooks of the culprit
+    and of the innocent item after it are not installed nor warned about; what is
+    left reinstalls once, after its own green build, from its last item''s commit;
+    batch still open at the end of the queue; culprit is the item that closes the
+    batch. Gates at 1aa68076: proof-reviewer PROVEN (first pass at 2cff5dc9 found
+    two surviving breaks on the closing-item route, closed by 1aa68076), completion-auditor
+    COMPLETE, pair-reviewer OK-WITH-NOTES (nothing to fix). tests/run-all.sh --quick
+    test_cepa_run_batch_verify: 27/27 green. Not covered by tests, outside the criterion:
+    install or rollback failure after a red batch; hooks when the build judged nothing
+    or the undo failed (the proof probed these by hand, no finding). Full build:
+    left to the supervisor.'
+  head_commit: f036fa258b1361c54c5cb6b92b9c999ea30a49e4
 - id: CS-10
   title: Lote ainda aberto no fim da fila ou do run é conferido antes de o run fechar
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -151,10 +396,36 @@ items:
     roda sobre os dois antes do evento `run_end`, total de 2 builds. Com o run parado
     por troca de branch, cada item do lote aberto termina como travado com a nota
     de que o build adiado não rodou. Hoje só um item fica aberto no fim.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: D
+  evidence: 'Commits d8207bee (code, docs, five test_cs10_* tests) and b7f030e7
+    (two checks answering the proof review), verdict files in the commit after them.
+    Building the open batch before run_end already existed in common/bin/cepa-run
+    (check_batch at the closing); now it has named tests for the end of the queue
+    and for a run stopped by the circuit breaker: 2 full builds in total, a2 and
+    a3 green before run_end. Fixed: when the run stops for another reason with the
+    worktree on another branch or git broken, the note and verify_adiado_sem_conferir
+    name branch-mudou/git-quebrado; items left unbuilt count in run_end travados,
+    the summary header and the Stuck line (they said 0). Gates at b7f030e7: proof-reviewer
+    PROVEN (first pass at d8207bee UNPROVEN, one surviving break, closed by b7f030e7),
+    completion-auditor COMPLETE, pair-reviewer OK-WITH-NOTES. tests/run-all.sh --quick
+    test_cepa_run_batch_verify test_cepa_run_pair_verify: 28/28 files green. Not
+    covered by a cs10 test: run ended by its deadline with a batch open (same closing
+    block). Full build: left to the supervisor.'
+  pendencias:
+  - texto: Quando o supervisor não consegue retirar da branch os commits de um build
+      vermelho, os itens depois do culpado aparecem como travados na lista, mas
+      ficam fora do total de travados (batch_culprit_off em common/bin/cepa-run;
+      defeito anterior a este item, visto só por leitura)
+    aberta_em: '2026-12-26'
+    resolvida_em: null
+  head_commit: 9f2a2de42b6c07e3bbbc086cb87c33bf07f5ea21
+  decisions:
+  - texto: Item entregue cujo build adiado não rodou passa a contar como travado
+      no resumo do run, e a nota cita a causa real (branch trocada ou git sem resposta)
+    commit: d8207bee6bd5bacb19bc9ad5ff4c03e054c81323
 - id: CS-11
   title: '`cepa run times` mostra quantos builds completos o run rodou por item
     entregue'
@@ -163,7 +434,36 @@ items:
     registro de mentira com 2 eventos `verify` e 5 itens entregues, a saída traz
     a linha com `2 ÷ 5 = 0,4`, e `--json` traz o campo com 0.4; com 0 itens entregues
     a linha diz que não há o que dividir. Hoje a linha e o campo não existem.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: D
+  evidence: 'Commits 89409fdb (code, docs, four CLI tests) and 8fbd5aea (one more
+    excluded event in a test, answering the proof review), verdict files in 20b9c936.
+    cepa run times <queue>/<run> prints ''full builds per delivered item: 2 ÷ 5
+    = 0,4''; --json has full_builds, delivered, builds_per_item (null with nothing
+    delivered). Gates at 8fbd5aea: proof-reviewer PROVEN (first pass at 89409fdb
+    UNPROVEN on one surviving mutation, closed by 8fbd5aea), completion-auditor
+    COMPLETE, pair-reviewer OK-WITH-NOTES (no note to fix here). tests/run-all.sh
+    --quick time_panel run_times: 30/30 files green. On real records: 7 ÷ 8 = 0,88
+    (unproven-reasons-reach-the-builder/2026-12-24-0847) and 12 ÷ 11 = 1,09 (cepa/2026-12-21-1820),
+    both checked against the raw events. Left out: the no-target comparison did
+    not change; a build that failed to launch (''did not launch'', rare) is counted.
+    Full build: left to the supervisor.'
+  pendencias:
+  - texto: Num run que morreu com um lote ainda sem build completo, os itens desse
+      lote contam como entregues no cepa run times, e a razão de builds por item
+      sai menor que a real (_delivered_keys em common/bin/_run_times.py; defeito
+      anterior a este item, visto só por leitura)
+    aberta_em: '2026-12-26'
+    resolvida_em: null
+  head_commit: 20b9c9362685fab51a5942f130e6350ecb149ae2
+  decisions:
+  - texto: 'The count takes only builds of the whole suite that ran inside the run:
+      reruns of only the failed tests, verdicts passed on to another item, builds
+      whose worktree did not open, the starting-point build and builds after the
+      run ended are left out; a build cut by the clock counts'
+    commit: 89409fdb1169633062a979d468515fb17faab99c
+  - texto: The new line appears only in the detail of one run, not in the comparison
+      of the latest runs
+    commit: 89409fdb1169633062a979d468515fb17faab99c

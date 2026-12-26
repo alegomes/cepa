@@ -5933,3 +5933,68 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: apagar-maestro
+  title: Apagar o plugin maestro e as menções a ele no README e nos comandos do
+    common
+  why: 'Decisão do dono em 2026-12-24 (docs/reviews/2026-12-24-painel-is-cepa-worth-it.md,
+    D5): congelado há onze semanas e ainda no repo; a tag do repositório é o caminho
+    de volta (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+- id: readme-51-recusas
+  title: Corrigir no README a frase das 51 recusas do hook para o que a auditoria
+    sustenta
+  why: 'A auditoria de 2026-12-24 (docs/strategy-is-cepa-worth-it.md, seção 8.2)
+    decidiu 29 das 51: 16 lacuna real, 13 não; o README lê as 51 como exagero do
+    revisor (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+- id: hook-guarda-arquivo-recusado
+  title: proof-verdict-guard guarda o arquivo que recusa
+  why: '22 das 51 recusas não são auditáveis porque o revisor sobrescreveu o arquivo
+    minutos depois; em 3 casos trocou o rótulo sem rodar nada (seção 8.2) (ainda
+    não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+- id: bancada-de-medicao
+  title: Especificar e construir a bancada de medição em tests/eval (3 braços, 30
+    itens já entregues)
+  why: 'É o experimento que responde se a hierarquia e o Cepa compensam (docs/strategy-is-cepa-worth-it.md,
+    seção 8.4); precisa de spec em sessão discovery antes de construir (ainda não
+    priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+- id: perguntas-do-cepa-run
+  title: Rever as 3.385 linhas de perguntas ao dono no cepa run
+  why: 'O censo de 2026-12-24 (seção 8.1) mostrou que são 27% do arquivo, a maior
+    fatia, e servem ao desenho de perguntas fechadas que o dono disse ter parado
+    de acompanhar; é exploração antes de qualquer corte (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+- id: run-totals-wrong-in-rare-cases
+  title: Reproduce and fix the six rare cases where the totals of cepa run come
+    out wrong
+  why: 'open notes on CS-1, CS-7, CS-8 (two), CS-10 and CS-11 of full-build-per-batch,
+    run 2026-12-24-2100; they can distort the re-measurement with cepa run times
+    (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
