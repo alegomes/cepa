@@ -482,6 +482,10 @@ def test_undo_failure_records_the_items_before_the_culprit_as_unchecked():
         check("`cepa run times` conta o mesmo que o run_end",
               ends and delivered_items(led) == ends[0]["entregues"],
               f"{delivered_items(led)} {ends}")
+        check("o run_end conta 2 travados",
+              [e["travados"] for e in ends] == [2], str(ends))
+        check("o stdout diz que 2 itens travaram",
+              "Stuck: 2 item(s)" in p.stdout.splitlines(), p.stdout[-1500:])
 
 
 def test_no_undo_after_a_failed_undo_of_an_item_inside_the_batch():
