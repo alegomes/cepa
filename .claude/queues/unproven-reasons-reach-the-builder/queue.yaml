@@ -114,7 +114,9 @@ items:
       pôr o campo skills no cabeçalho de cada um e conferir com o Claude real. Não
       testado neste item.
     aberta_em: '2026-12-24'
-    resolvida_em: null
+    resolvida_em: '2026-12-26'
+    como: 'Resolved by item break-skill-reaches-all-builders: a4942b18, proof PROVEN
+      at 030b9304, checked with the real Claude'
   head_commit: fa6f1072fdf23c287c36c69dfbbc02f270286ff7
   decisions:
   - texto: O pair-dev passa a carregar o texto da skill break-before-handoff pelo
@@ -231,7 +233,9 @@ items:
       de quebras que o revisor agora exige; quem seguir só o modelo é recusado uma
       vez à toa
     aberta_em: '2026-12-24'
-    resolvida_em: null
+    resolvida_em: '2026-12-26'
+    como: 'Resolved by item break-skill-reaches-all-builders: a4942b18, proof PROVEN
+      at 030b9304, checked with the real Claude'
   head_commit: 2df90bfa0337471a21554b5733de80578b422143
   decisions:
   - texto: o revisor final do build-hex aceita a lista de quebras tanto no relatório
@@ -243,12 +247,32 @@ items:
   why: 'open points recorded by CS-2 and CS-5 in run 2026-12-24-0847: the rule is
     proven to reach only pair-dev, one of six builders (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits on until/2026-12-26-1113: a4942b18 (skills: frontmatter and
+    Breaks ask in the report template of domain-dev, api-dev, adapter-dev, backend-dev,
+    frontend-dev; tests), 030b9304 (two test cases asked by the proof), plus the
+    verdict files. pair-reviewer OK-WITH-NOTES, no fix to apply; completion-auditor
+    COMPLETE; proof-reviewer UNPROVEN at a4942b18 (2 surviving breaks of leaks()
+    in the new test) then PROVEN at 030b9304. Real Claude: tests/run-all.sh --real-claude
+    builders_load_breaks red before the change (five NOT LOADED), green after. Full
+    build left to the supervisor. Left out: no real-Claude test makes one of the
+    five do a task and reads the delivered report; only the text reaching them and
+    the template asking are proven. Resolves the open points of CS-2 and CS-5 of
+    this queue.'
   sem_epic: true
   block: A
+  head_commit: b107ea2408e5679e6895d40c2dafd5bd802f5d6a
+  decisions:
+  - texto: Os cinco construtores passam a carregar o texto da regra de quebrar antes
+      de entregar, e o modelo de relatório de cada um pede a lista de quebras; nos
+      dois do build-team o pedido fica na linha Output, porque eles não têm modelo
+      de relatório separado
+    commit: a4942b181b5b8e96d7334a5852daa5cdb85dbe58
+  - texto: 'A versão do build-hex e do build-team não sobe de novo: o primeiro item
+      desta fila já subiu as duas'
+    commit: a4942b181b5b8e96d7334a5852daa5cdb85dbe58
 - id: CS-6
   title: 'O hook recusa `verdict: unproven` sem `unproven_reasons`'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -256,49 +280,34 @@ items:
     o hook `proof-verdict-guard.py` recebe no stdin a escrita de um `docs/proof/X.yaml`
     com `verdict: unproven` e sem o campo; sai com bloqueio, e o stderr lista os
     seis valores aceitos. Hoje a escrita passa.'
-  status: pending
+  status: blocked
   blocked_by: []
-  human_pending: null
+  human_pending: Aceitar ou recusar a dispensa de CS-6/fallback-accepts-broken-field
+    (achado-decidido)
   block: B
-  evidence: 'Resposta do dono em 2026-12-25: sim: aceito a dispensa do CS-6, o leitor
-    reserva pode recusar as quatro grafias raras da lista de motivos. Dada no chat,
-    na mensagem do dono de 2026-12-25 13:59:23 UTC («1. sim»), e gravada pelo agente.
-    Dispensa achado-decidido em CS-6/fallback-noncanonical-list-forms: aceita pelo
-    dono. Rota humana fechada pelo dono: Aceitar ou recusar a dispensa de CS-6/fallback-noncanonical-list-forms
-    (achado-decidido). O item voltou de `blocked` para `pending`. Pergunta respondida:
-    Aceito a dispensa do caso raro em que o leitor de reserva recusa arquivo de
-    prova válido? Recomendo sim: nunca aceita arquivo sem motivo. O que cada opção
-    prometia: se sim, o item volta para a fila, a prova é repetida citando a sua
-    decisão e o trabalho fecha sem mudar o código; se não, o trabalho continua parado
-    sem prova aceita, com a recusa nova já presente no código da rodada. O dono
-    escolheu o "sim". Evidência anterior: Code on until/2026-12-24-0847: fa50a685
-    (build-hex/hooks/proof-verdict-guard.py blocks verdict: unproven without a non-empty
-    top-level unproven_reasons list, exit 2, stderr names the field and lists the
-    six values of the constant UNPROVEN_REASONS; both parsers read the field; proven,
-    needs-human and docs/proof/ui-*.yaml unchanged; new tests/test_proof_verdict_reasons.py,
-    fixtures of 4 neighbour tests gained the field) and 6994f953 (answer to proof
-    round 1, UNPROVEN surviving-perturbation: test now writes Unproven/UNPROVEN;
-    fallback regex skips blank and comment-only lines, also CRLF). Gate files committed
-    in b6cec645. pair-reviewer OK-WITH-NOTES over both commits (docs/pair-review/CS-6.yaml);
-    completion-auditor COMPLETE at 6994f953 (.claude/acceptance/CS-6.yaml); proof-reviewer
-    round 2 NEEDS-HUMAN at 6994f953 (docs/proof/CS-6.yaml): 71 of 71 perturbations
-    red, new test red against the hook of base 2df90bfa, l4_adversarial_input status
-    findings with one finding CS-6/fallback-noncanonical-list-forms (parse_with_lines,
-    only when PyYAML does not load, refuses ''unproven_reasons : [x]'', quoted key,
-    flow list on the line below, anchor before a block list; never lets a missing
-    field pass). Waiver PROPOSAL written by this session (the proof-reviewer was
-    denied by bash-path-lock): .claude/waivers/achado-decidido--cs-6-fallback-noncanonical-list-forms.yaml,
-    status proposta, fila/item set. After the owner''s yes: re-run only the proof
-    gate; it writes l4 status waived, destination aceito, citing the signed waiver;
-    no code change expected. Quick check through the runner green at 6994f953 (31
-    of 31 files, terms test_proof_verdict_reasons + the 4 neighbours). Full build
-    not run: supervisor''s. Notes not fixed: fallback lets pass a key with no value
-    followed by a comment line and ''---''; 20000 spaces on the key line take 5
-    s in the fallback regex; the refusal emits proof_verdict verdict=unproven blocked=unproven_without_reasons,
-    so CS-11 should not count events with blocked as a bounce. Values are not validated
-    yet (CS-7). [supervisor] The item''s commits, which did not go through the supervisor''s
-    build (it only runs after `done`), are in `until/2026-12-24-0847-travado-CS-6`;
-    the run branch went back to 2df90bfa03.'
+  evidence: 'Code on until/2026-12-26-1113: 42636fd9 and ae827423 (cherry-picks
+    of fa50a685, 6994f953 from until/2026-12-24-0847-travado-CS-6; hook and tests
+    identical, only docs/pair-review/CS-6.yaml conflicted, same id used by queue
+    full-build-per-batch) plus d61a4aba (new: parse_with_lines reads only the last
+    column-0 key and refuses a list with only a comment or comma, ''-foo'', ''---''
+    and a repeated key whose last value is empty; quadratic regex overlap removed).
+    Gate files and proposal in 039702ef. pair-reviewer OK-WITH-NOTES (b107ea24..d61a4aba),
+    completion-auditor COMPLETE at d61a4aba. proof-reviewer: round 1 at ae827423
+    NEEDS-HUMAN (73/73 red; the owner''s signed waiver recorded as aceito; new finding
+    CS-6/fallback-accepts-empty-field, fixed by d61a4aba); round 2 at d61a4aba NEEDS-HUMAN
+    (76/77 red) with one finding, CS-6/fallback-accepts-broken-field: invalid YAML
+    (''['' never closed, ''- ]'') in both parsers, and valid contrived YAML only
+    without PyYAML. Survivor: key-line separator [ \t]* widened to \s* only accepts
+    one more valid spelling; judged harmless by the reviewer, UNPROVEN on the strictest
+    reading. Waiver PROPOSAL: .claude/waivers/achado-decidido--cs-6-fallback-accepts-broken-field.yaml;
+    it also corrects the sentence ''never lets a file without a reason through''
+    of the earlier signed waiver. After the owner''s yes: cherry-pick the commits
+    if they went to a side branch, add the test case of the open point, re-run the
+    gates citing both signed waivers. Per mutant use tests/run-all.sh test_proof_verdict_reasons
+    without --quick (seconds). Quick check green: 32 of 32 files. Full build not
+    run: supervisor''s. [supervisor] The item''s commits, which did not go through
+    the supervisor''s build (it only runs after `done`), are in `until/2026-12-26-1113-travado-CS-6`;
+    the run branch went back to b107ea2408.'
   decisions:
   - texto: lista de motivos vazia, valor solto no lugar de lista e campo sem valor
       são recusados como campo ausente; arquivos de prova de tela ficam de fora
@@ -314,6 +323,27 @@ items:
     if_no: o trabalho continua parado sem prova aceita, com a recusa nova já presente
       no código da rodada
     outcome: pending
+  pendencias:
+  - texto: 'Falta um caso de teste: sem a biblioteca de YAML, lista entre colchetes
+      na linha de baixo da chave deve ser recusada (a única quebra que nenhum teste
+      pegou)'
+    aberta_em: '2026-12-26'
+    resolvida_em: null
+  route_kind: open-question
+  owner_question: 'Aceito a dispensa para arquivos de prova malformados que ainda
+    passam sem motivo? Recomendo sim: ninguém escreve assim, e nada reprovado vira
+    aprovado.'
+  owner_summary:
+    pedido: recusar um arquivo de prova reprovado que não diga por que reprovou
+    pronto: a recusa funciona, a mensagem lista os seis motivos aceitos, e as formas
+      vazias achadas na primeira conferência de hoje foram fechadas
+    impede: arquivos malformados ou muito artificiais ainda passam sem motivo, e
+      a conferência final só aceita essa sobra com a sua decisão
+    se_sim: o trabalho volta para a fila, a prova é repetida citando a sua decisão
+      e o item pode fechar
+    se_nao: o trabalho continua parado, sem prova aceita, até alguém trocar a forma
+      de ler arquivos malformados
+    item_se_nao: nenhum
 - id: CS-7
   title: O hook recusa valor fora do vocabulário e `other` sem texto
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
