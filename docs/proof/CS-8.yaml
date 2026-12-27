@@ -1,76 +1,69 @@
 schema_version: 2
 card: CS-8
 verdict: proven
-reviewed_at: 2026-12-27T03:40:07-03:00
-base_commit: 160dffa3
-head_commit: 65998590
+reviewed_at: 2026-12-27T20:02:10-03:00
+base_commit: fa5bb470
+head_commit: 0ddc19d2
 issue_type: Task
-# CS-8 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# The key was reused: this replaces the artifact of queue full-build-per-batch
-# (still in git history).
-queue: proof-proportional-to-risk
+# The id CS-8 is shared between queues. This replaces the artifact of queue
+# proof-proportional-to-risk (still in git history).
+queue: unproven-reasons-reach-the-builder
 build: delegated-to-supervisor
-rounds:
-  - "1 (6cf93f08): UNPROVEN. 63 breaks of build-hex/hooks/proof-verdict-guard.py: 52 red, 11 green, 10 of them counting (6 in how an unreadable file is read, 4 in the refusal message and its telemetry event; the eleventh, `tuple` removed from the containers, is equivalent). One L4 finding, CS-8/verdict-newline-forges-line: the refusal message printed the verdict raw."
-  - "2 (65998590): PROVEN. Production changed only by the `cut_line` helper and its two uses (value and verdict in the refusal message). The 10 round 1 survivors and 13 breaks of the new code are red, and the L4 finding no longer reproduces. `git diff 6cf93f08 65998590 -- tests/test_proof_level_guard.py`: the removed lines are the signature, docstring, expected-pieces loop and telemetry check of `unknown`, replaced by stricter ones (also asserts file_path, verdict, card and repo); no assertion removed or loosened."
 scope:
   changed_classes:
-    - { class: "build-hex/hooks/proof-verdict-guard.py (PROOF_LEVELS, _PROOF_LEVEL_LINE_RE, proof_level_lines, unknown_proof_level, cut_line, the loop of proof_level_problem, the new block in main)", module: build-hex, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_proof_level_guard.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - class: "build-hex/hooks/proof-verdict-guard.py"
+      module: build-hex-hooks
+      external_observable: true
+      substituted_by_double: null   # the real hook runs as a subprocess; the fallback cases run a copy of it with no _vendor under python3 -S
   base_commit_resolved: true
   note: >-
-    docs/internals/hooks.md, docs/proof-gate.md and the spec line are prose. The
-    covering test runs the real hook as a subprocess with the Write payload on stdin.
+    The covering test is tests/test_proof_verdict_reasons.py. The module
+    docstring change is text only.
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
-      status: absent
+      status: n/a
+      results:
+        - "Python repo, no PIT"
     perturbation:
       status: pass
       run: >-
-        Throwaway detached worktree /tmp/proof-CS-8 at 65998590 (removed), under
-        `cepa-isolate --`. Unperturbed `tests/run-all.sh test_proof_level_guard`
-        green before and after the breaks ('arquivos rodados: 1 de 1', 'tudo
-        verde'). 23 breaks of the hook, each applied alone with the same command
-        and restored: 23 of 23 exit 1 with at least one FAIL line.
+        Throwaway detached worktrees /tmp/proof-CS-8-urb[-1..-4] at 0ddc19d2
+        (removed), under cepa-isolate. GREEN first: tests/run-all.sh --quick
+        test_proof_verdict_reasons -> tudo verde; tests/run-all.sh
+        test_proof_verdict_reasons, started the same way as the breaks ->
+        rc=0, arquivos rodados: 1 de 1, tudo verde. Then 30 breaks of the hook,
+        each applied alone and run with tests/run-all.sh
+        test_proof_verdict_reasons: 30 of 30 rc=1 with at least one FAIL line,
+        arquivos rodados: 1 de 1 in each.
       results:
-        - "KILLED (round 1 survivor), :469 `match(line)` -> `search(line.strip())`: 'unparseable, proof_level under another key: accepted' rc=2."
-        - "KILLED (round 1 survivor), :469 opening quote of the key removed: 'unparseable, \"proof_level\": banana: refused' rc=0."
-        - "KILLED (round 1 survivor), :469 closing quote of the key removed: same case."
-        - "KILLED (round 1 survivor), :469 `\\s*` before the colon removed: 'unparseable, proof_level : banana: refused' rc=0."
-        - "KILLED (round 1 survivor), :477 last `.strip()` removed: 'unparseable, proof_level: \" banana \": refused' rc=0."
-        - "KILLED (round 1 survivor), :482 `[\\w-]+` -> `\\w+`: 'unparseable, proof_level: not-needed: refused' rc=0."
-        - "KILLED (round 1 survivor), :853 `{file_path}` removed from the refusal message."
-        - "KILLED (round 1 survivor), :855 `(verdict: ...)` removed from the refusal message."
-        - "KILLED (round 1 survivor), `card=card` removed from the telemetry event: card None."
-        - "KILLED (round 1 survivor), `cwd=hook_cwd` removed from the telemetry event: repo ''."
-        - "KILLED (new), cut_line: `> 80` -> `>= 80` ('80 characters stay whole'); `> 81`; slice 79; slice 81; no ellipsis; never cut ('81 characters are cut' for the last five); no escape ('newline in verdict'); escape before cut ('cut before escaping')."
-        - "KILLED (new), the two uses: value printed raw; value escaped and not cut; verdict printed raw ('newline in verdict'); verdict escaped and not cut ('verdict, 81 characters are cut'); verdict cut and not escaped ('newline in verdict')."
-        - "Carried, not re-run (same production code, no assertion removed or loosened): the other round 1 red breaks."
-        - "Carried (equivalent, does not count): `tuple` removed from the containers."
+        - "RED, :819 check with PyYAML: removed; `declared` condition removed, inverted, widened to needs-human; raw `data.get(\"verdict\")` instead of `declared`; key presence swapped for truthy, not-None, list-only, not-empty-list, or a substring of the file (nested counts)"
+        - "RED, :820 return: tag renamed; another message"
+        - "RED, :854-856 check without PyYAML: removed; `declared` condition removed; no line-start anchor; lone CR not a line break; start of file only; BOM not stripped; colon not required; value or space after the colon required"
+        - "RED, :857-859 return without PyYAML: tag renamed; restore sentence removed; restore talk added to the message with PyYAML"
+        - "RED, :799-802 message: first sentence, `must not carry it` and the `verdict: unproven` way out, each removed"
+        - "RED, :1101 ledger verdict: tag dropped from the tuple; always `unproven`"
+        - "RED: whole hook at base fa5bb470"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every line left uncovered in round 1 and the new cut_line lines were broken and turned tests/test_proof_level_guard.py red"
+    run: "no coverage tool; every changed behavior line of the hook had at least one break turn the test red"
   l4_adversarial_input:
     status: clean
-    reason: >-
-      Round 1 finding re-checked on a copy of the hook of 65998590 under
-      cepa-isolate: verdict with newline, CR, ANSI escape, U+2028, lone surrogate,
-      100000 characters (with a value of the same size), 5000 newlines, a list,
-      and an escape character in an unreadable file. All exit 2, the text of the
-      artifact stays on the first line, escaped and cut; no input made the hook
-      exit 1. The other round 1 probes, including the comparison over the files
-      of docs/proof, are carried, not re-run: the only production change is the
-      text of the refusal message.
     findings: []
     waivers: []
+    results:
+      - "real hook at 0ddc19d2, with and without PyYAML, rc=2: false, 0, {}, quoted key, space before the colon, merge key, flow mapping as the root, indented mapping, document marker, lone surrogate, list of 20001 items, block scalar verdict"
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not a bug card."
 observed_not_findings:
-  - "Other refusal messages of the hook, which CS-8 did not write (for example `l4_block`), still print the verdict raw. The write is refused all the same. Noted in round 1 as older behavior."
-routing_reason: "PROVEN: the 10 round 1 survivors that counted and 13 breaks of the new cut_line code are red, no assertion was removed or loosened, and the L4 finding no longer reproduces. Full suite delegated to the supervisor."
+  - "Older behavior, not changed by this diff: with PyYAML, `verdict: proven.` or `verdict: proven (notes)` is not the word `proven` to the hook, so it passes with `unproven_reasons` (rc=0), while the VERDICT_RE of common/bin/cepa-prove reads `proven` from it. The same spelling already skips every other `proven` check of the hook (`only proven can be contradicted`). Without PyYAML it is refused."
+routing_reason: >-
+  The real hook refuses a proven file that carries the field, with and without
+  PyYAML, keeps accepting what the item says it keeps accepting, and each of 30
+  breaks of the changed code turns the covering test red. Full suite delegated to
+  the supervisor.

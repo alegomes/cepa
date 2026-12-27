@@ -1,43 +1,50 @@
 id: CS-8
-queue: proof-proportional-to-risk
+queue: unproven-reasons-reach-the-builder
 verdict: OK-WITH-NOTES
-reviewed_commit: "160dffa3..65998590"
+reviewed_commit: "fa5bb470..0ddc19d2"
 notes: |
-  Fila proof-proportional-to-risk, item CS-8 (docs/spec/proof-proportional-to-risk.md).
-  Este arquivo substitui o de mesmo id da fila full-build-per-batch, que segue no
-  histórico do git.
+  Fila unproven-reasons-reach-the-builder, item CS-8
+  (docs/spec/unproven-reasons-reach-the-builder.md). Este arquivo substitui o de
+  mesmo id da fila proof-proportional-to-risk, que segue no histórico do git.
 
   VEREDITO
-  OK-WITH-NOTES. Nada a corrigir neste item. Terceira passada: o novo é
-  6cf93f08..65998590, a resposta à revisão de prova (docs/proof/CS-8.yaml).
+  Faz o que o CS-8 pede, sem bug que bloqueie. `proven` com o campo
+  `unproven_reasons` no topo é recusado (marca `reasons_on_proven`) com e sem
+  PyYAML; `proven` e `needs-human` sem o campo passam.
 
-  CÓDIGO (6cf93f08..65998590)
-  - `cut_line` (proof-verdict-guard.py:525) corta em 80 caracteres e depois escapa,
-    a mesma ordem de antes para o valor; agora vale também para o veredito (:855).
-    `declared` é sempre texto (:696), então o corte não quebra.
-  - Escopo contido: só o hook e o teste.
-  - Nenhuma asserção afrouxada: `unknown()` passou a exigir também o caminho do
-    arquivo e o veredito na mensagem, e o card e o repo no evento de telemetria;
-    o resto são casos novos.
-  - Lidos contra a lista do arquivo de prova, os 10 sobreviventes que contam têm
-    caso correspondente.
-  - `Breaks` do pair-dev (todos os sobreviventes, veredito sem escape, veredito sem
-    corte, valor sem corte; cada um vermelho no teste) informado pelo orquestrador.
-    Não refeito aqui.
+  NADA RECUSADO ANTES PASSA AGORA
+  No hook, o diff só acrescenta dois retornos de recusa, troca o lugar da
+  variável `restore` e grava `proven` no evento da marca nova. Os dois retornos
+  exigem `declared == "proven"`; arquivo com YAML ilegível segue o caminho de
+  antes (e a palavra `unproven` dentro de `unproven_reasons` já o recusa).
+  Sem PyYAML, a forma canônica recusa chave entre aspas ou com espaço antes dos
+  dois pontos, então o regex de coluna 0 não deixa escapar grafia do campo
+  (conferido por leitura).
 
-  NOTAS
-  - docs/proof/CS-8.yaml ainda diz `unproven` em 6cf93f08; a prova precisa rodar de
-    novo sobre 65998590. Não é papel desta revisão.
-  - O achado CS-8/verdict-newline-forges-line está corrigido na mensagem nova. As
-    mensagens antigas do hook ainda imprimem o veredito cru (:737 e :801), anterior
-    ao CS-8.
-  - Anterior ao CS-8 (vem do CS-7): com `proven` e `proof_level: none`,
-    `base_commit`/`head_commit` são convertidos em texto em
-    `proof_level_problem`, mesma classe da bomba de alias. Exige entrada
-    fabricada; candidato a item próprio. Lido, não reproduzido.
-  - Seguem, sem pedir mudança: com YAML ilegível qualquer uma de duas linhas
-    `proof_level:` pode recusar; Edit e MultiEdit seguem sem checagem, como antes.
+  NOTA, SEM BLOQUEIO
+  - build-hex/hooks/proof-verdict-guard.py:853-857. Sem PyYAML, uma linha
+    `unproven_reasons:` na coluna 0 que é continuação de um texto entre aspas é
+    recusada, e a mensagem fala de um campo que não existe. É mais estrito,
+    como o dono decidiu para o leitor sem PyYAML, e tirar a linha do texto
+    resolve. Lido, sem teste que o fixe.
+
+  FALHA DE test_isolated_telemetry DURANTE UMA QUEBRA
+  Não parece defeito do diff: passou aqui junto com os demais. Esse teste roda
+  outros testes do hook (entre eles tests/test_proof_status_enum.py, que na
+  linha 140-143 espera que `needs-human` com `unproven_reasons` passe), então um
+  hook quebrado de propósito durante a execução o deixa vermelho. É hipótese;
+  não reproduzi e não sei em qual quebra ocorreu.
+
+  ESCOPO
+  Contido no hook e no teste. Nada de CS-9 ou CS-10. Nenhum teste apagado ou
+  enfraquecido.
+
+  TESTES
+  Cada ramo novo tem caso que ficaria vermelho (recusa nos dois leitores,
+  condição só em `proven`, chave aninhada, BOM, CR solto, chave mais longa,
+  veredito no evento, frase extra sem PyYAML).
 
   RODADO
-  tests/run-all.sh --quick test_proof_level em 65998590: 28 de 28 arquivos, tudo
-  verde.
+  tests/run-all.sh --quick test_proof_verdict test_isolated_telemetry: 27 de 27
+  arquivos, tudo verde. A seção `Breaks` veio no pedido do orquestrador (onze
+  linhas, cada uma com um teste vermelho); não refiz. Suíte completa não rodada.

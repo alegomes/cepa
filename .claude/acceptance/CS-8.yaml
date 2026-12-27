@@ -1,44 +1,39 @@
 key: CS-8
-# CS-8 of queue proof-proportional-to-risk.
-# Replaces the artifact of an older queue's CS-8 (full-build-per-batch), which reused the id.
-queue: proof-proportional-to-risk
-spec: docs/spec/proof-proportional-to-risk.md
-base_commit: 160dffa3
-audited_head: 659985901ce02e26f68bd4d04b02fc07df35bea6
-audited_diff: "160dffa3..65998590"
-reaudit_delta: "6cf93f08..65998590: the verdict in the unknown proof_level refusal is now escaped and cut at 80 characters (cut_line); two tests added. No accept/refuse decision changed."
+# CS-8 of queue unproven-reasons-reach-the-builder.
+# Replaces the artifact of queue proof-proportional-to-risk's CS-8, which reused
+# the id; the old one stays in git history.
+queue: unproven-reasons-reach-the-builder
+spec: docs/spec/unproven-reasons-reach-the-builder.md
+base_commit: fa5bb470
+audited_head: 0ddc19d2
+audited_diff: "fa5bb470..0ddc19d2"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "Arquivo de prova sem `proof_level`, ou com `full`, segue julgado como hoje; valor desconhecido é recusado. Surface: cli. Red test: um arquivo com `proof_level: banana` é recusado com código 2 e a mensagem cita os dois valores aceitos, `none` e `full`. Os arquivos de fixture que o guard aceita e recusa hoje continuam com o mesmo resultado."
+    text: "`verdict: proven` e `needs-human` seguem sem exigir o campo. Red test: a escrita de um arquivo `proven` e de um `needs-human` sem `unproven_reasons` passa, e um arquivo `proven` que traz `unproven_reasons` é bloqueado. Hoje o terceiro caso passa."
     altitude: cli
-    surface: "build-hex/hooks/proof-verdict-guard.py fed a PreToolUse Write payload on stdin: exit code and stderr"
+    surface: "build-hex/hooks/proof-verdict-guard.py (PreToolUse, stdin JSON): exit code and stderr"
     test: >
-      tests/test_proof_level_guard.py: the `banana` cases (proven, unproven, needs-human, no verdict;
-      readable and unparseable YAML), ::test_absent_and_full_are_judged_alike,
-      ::test_other_artifacts_as_before; other tests/test_proof_*.py for the earlier fixtures
-    layer: "real subprocess of the hook over a throwaway git repo, payload on stdin"
+      tests/test_proof_verdict_reasons.py: '[yaml|lines] proven without the field -> allowed',
+      '[yaml|lines] needs-human without the field -> allowed',
+      '[yaml|lines] proven with the field, <case> -> blocked' and '-> ledger'
+    layer: "real subprocess of the hook, payload on stdin"
     evidence: verified
     run: >
-      At 65998590: `tests/run-all.sh --quick test_proof` -> 'arquivos rodados: 35 de 35', 'tudo verde',
-      exit 0; `python3 tests/test_proof_level_guard.py` -> exit 0, 695 ok lines, 0 FAIL, '0 failure(s)'.
+      `tests/run-all.sh --quick test_proof_verdict_reasons` at 0ddc19d2 -> 'arquivos rodados: 27 de 27',
+      'tudo verde'. Same run with PYTHON set to a wrapper that copies this file's output:
+      602 'ok' lines, 0 'FAIL' lines; the cases named above are among them.
     supporting_run: >
-      Auditor's differential, hook of 160dffa3 (git archive into a temp dir) against hook of 65998590,
-      one Write payload per file in docs/proof/*.yaml: 468 files, 432 rc=0 and 36 rc=2 at base,
-      0 files with a different exit code or stderr. `proof_level: banana` + `verdict: proven`:
-      base rc=0 (red), head rc=2 naming `none`, `full`.
+      Auditor probe, one Write payload per case, hook of fa5bb470 against hook of 0ddc19d2:
+      proven and needs-human without the field 0/0; proven with the field 0/2 (red at base);
+      needs-human with the field 0/0. Also 0/2 for proven with the field written as tagged,
+      anchored, aliased, block-scalar, next-line or quoted-key verdict, flow or indented root,
+      and a merge key. Without PyYAML, six other spellings of the field key on a proven file: rc=2.
     status: complete
     notes:
-      - >
-        Fixtures of other suites: `git diff --stat 160dffa3 HEAD -- tests` lists only
-        test_proof_level_guard.py. In that file the only expectations changed are about `banana`
-        itself (accepted before, refused now; replaced by `FULL` in the unparseable accepted loop).
-      - >
-        Limit, stated in docs/internals/hooks.md: in a file that cannot be read as YAML, only a
-        plain-word unknown value is refused under any verdict; other forms are refused only under
-        `proven`. Read in unknown_proof_level and covered by one accepted case in the test.
-      - "Refusing under any verdict, and accepting upper case / surrounding spaces, are build decisions recorded in the spec; the criterion does not fix them."
+      - "`needs-human` carrying the field is not blocked: orchestrator decision, pinned by a test."
+      - "`ui-*` proof files are left to their own hook and schema, pinned by a test."
       - "The hook's live dispatch by Claude Code was not exercised; the diff does not change its registration."
       - "docs/pair-review/CS-8.yaml was already modified in the working tree; not touched."
       - "Full suite not run, by instruction; owned by the run supervisor. CS-9 and CS-10 not judged."
