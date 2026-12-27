@@ -844,6 +844,83 @@ r = run("yaml", rel="docs/proof/ui-x.yaml")
 check("unproven ui proof (its own hook and schema) -> allowed",
       r.returncode == 0, f"rc={r.returncode} {r.stderr[:300]}")
 
+# CS-8: a `proven` file must not carry `unproven_reasons`, whatever its value
+ON_PROVEN = {
+    "valid flow list": "unproven_reasons: [vacuous-test]\n",
+    "block list": "unproven_reasons:\n  - vacuous-test\n",
+    "empty list": "unproven_reasons: []\n",
+    "no value": "unproven_reasons:\nlevels: {}\n",
+    "no value at end of file": "unproven_reasons:\n",
+    "null": "unproven_reasons: null\n",
+    "scalar": "unproven_reasons: vacuous-test\n",
+}
+
+
+def on_proven(r):
+    """Refused for the field on a `proven` file, naming both ways out."""
+    said = " ".join(r.stderr.split())
+    return r.returncode == 2 \
+        and "declares verdict: proven and carries `unproven_reasons`" in said \
+        and "A `proven` file must not carry it" in said \
+        and "remove the field" in said \
+        and "if the proof was in fact refused, write `verdict: unproven`" in said
+
+
+def ledger_on_proven():
+    ev = last_event()
+    return ev.get("event") == "proof_verdict" and ev.get("card") == "X" \
+        and ev.get("verdict") == "proven" \
+        and ev.get("blocked") == "reasons_on_proven"
+
+
+for parser in PARSERS:
+    for case, extra in ON_PROVEN.items():
+        r = run(parser, extra, verdict="proven")
+        check(f"[{parser}] proven with the field, {case} -> blocked",
+              on_proven(r), f"rc={r.returncode} {r.stderr[:300]}")
+        check(f"[{parser}] proven with the field, {case} -> ledger",
+              ledger_on_proven(), str(last_event()))
+    for verdict in ("'Proven'", "PROVEN", '"proven"  # why'):
+        r = run(parser, "unproven_reasons: [vacuous-test]\n", verdict=verdict)
+        check(f"[{parser}] {verdict} with the field -> blocked",
+              on_proven(r) and ledger_on_proven(),
+              f"rc={r.returncode} {r.stderr[:300]} {last_event()}")
+    for case, content in {
+            "field above the verdict, byte order mark":
+                "\ufeffunproven_reasons: []\nverdict: proven\n",
+            "CRLF": "verdict: proven\r\nunproven_reasons:\r\n- other\r\n",
+            "lone CR": "verdict: proven\runproven_reasons:\r- other\r"}.items():
+        r = run(parser, content=content)
+        check(f"[{parser}] proven with the field, {case} -> blocked",
+              on_proven(r), f"rc={r.returncode} {r.stderr[:300]}")
+    # a nested key is not the field
+    r = run(parser, "scope:\n  unproven_reasons: [vacuous-test]\n",
+            verdict="proven")
+    check(f"[{parser}] proven, `unproven_reasons` nested -> allowed",
+          r.returncode == 0, f"rc={r.returncode} {r.stderr[:300]}")
+    # not part of CS-8: `needs-human` with the field keeps passing
+    r = run(parser, "unproven_reasons: [vacuous-test]\n", verdict="needs-human")
+    check(f"[{parser}] needs-human with the field -> allowed",
+          r.returncode == 0, f"rc={r.returncode} {r.stderr[:300]}")
+
+r = run("yaml", "unproven_reasons: [vacuous-test]\n", verdict="proven",
+        rel="docs/proof/ui-x.yaml")
+check("proven ui proof with the field -> left alone", r.returncode == 0,
+      f"rc={r.returncode} {r.stderr[:300]}")
+# without PyYAML: says what cannot be done there
+r = run("lines", "unproven_reasons: [other]\n", verdict="proven")
+said = " ".join(r.stderr.split())
+check("no PyYAML, proven with the field: says an `unproven` needs the library",
+      "An `unproven` is only accepted once you restore the plugin's "
+      "`_vendor/yaml` copy" in said, r.stderr)
+r = run("yaml", "unproven_reasons: [other]\n", verdict="proven")
+check("with PyYAML, proven with the field: no talk of restoring it",
+      "_vendor" not in r.stderr, r.stderr)
+# a key that only starts like the field is not it
+r = run("lines", "unproven_reasons_x: 1\n", verdict="proven")
+check("no PyYAML, a longer key -> not reported as the field",
+      "carries `unproven_reasons`" not in r.stderr, r.stderr)
+
 shutil.rmtree(TMP, ignore_errors=True)
 print()
 if FAILURES:

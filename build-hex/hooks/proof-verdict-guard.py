@@ -17,7 +17,10 @@ agent the verdict it must write instead.
 The verdict is recomputed ONLY for an artifact that declares `verdict: proven`.
 Level names, `l2_coverage`, L4 decisions and the `proof_level` value are checked
 under ANY verdict. Outside `ui-*` artifacts (ui-proof-verdict-guard.py owns
-them), two more things block:
+them), three more things block:
+
+- a `proven` with a top-level `unproven_reasons`, whatever its value (CS-8).
+  `needs-human` is not asked for the field nor refused for it;
 
 - a verdict that holds the word `unproven` (any case, also inside a list or a
   mapping) without `unproven_reasons`, a non-empty list of names. With PyYAML,
@@ -29,7 +32,8 @@ them), two more things block:
   not one YAML mapping (empty included) passes only when its last `verdict:` line
   says `proven` or `needs-human` AND the word `unproven` appears nowhere in it.
   Without PyYAML, only a `proven` or `needs-human` file in the canonical shape
-  that `shape_problem` accepts passes; an `unproven` is always refused.
+  that `shape_problem` accepts passes (a `proven` one without a column-0
+  `unproven_reasons:`); an `unproven` is always refused.
 
 With PyYAML, the reasons are also required when the text readers of the harness
 would read `unproven` (an empty `verdict:` above an `unproven:` key). Otherwise
@@ -792,6 +796,10 @@ def reasons_refusal(content, declared, parse_error):
            "applies, e.g.\n"
            "  `unproven_reasons: [surviving-perturbation]`.\n"
            f"  Accepted values: {', '.join(UNPROVEN_REASONS)}.")
+    on_proven = ("declares verdict: proven and carries `unproven_reasons`, the "
+                 "field that says why a proof was refused.\n"
+                 "  A `proven` file must not carry it: remove the field or, if "
+                 "the proof was in fact refused, write `verdict: unproven`.")
     if parse_error is None:
         import yaml
         data = yaml.safe_load(content)
@@ -808,6 +816,9 @@ def reasons_refusal(content, declared, parse_error):
                     "starting with it inside a quoted text or a `{...}` value)."
                     "\n  Keep one, the top-level key, and write the file again. "
                     f"For `unproven`: {how}")
+        # any value counts, a nested key is not the field (CS-8)
+        if declared == "proven" and "unproven_reasons" in data:
+            return ("reasons_on_proven", on_proven)
         if not (says_unproven(data.get("verdict"))
                 or _READ_AS_UNPROVEN_RE.search(content)):
             return None
@@ -836,9 +847,16 @@ def reasons_refusal(content, declared, parse_error):
         import yaml  # noqa: F401  (only asking whether it loads)
     except Exception:  # noqa: BLE001
         problem = shape_problem(content)
-        if problem is None:
-            return None
         restore = "the plugin's `_vendor/yaml` copy (reinstall the plugin)"
+        if problem is None:
+            # the canonical shape has one verdict line, the one `declared` read
+            if declared == "proven" and re.search(
+                    r"(?<![^\r\n])unproven_reasons:",
+                    content.lstrip("\ufeff")):
+                return ("reasons_on_proven",
+                        f"{on_proven}\n  An `unproven` is only accepted once "
+                        f"you restore {restore}: PyYAML could not load.")
+            return None
         # As with invalid YAML below: the line read as the verdict may not be
         # the whole verdict, so any mention of the word counts.
         if "unproven" in content.lower():
@@ -1080,7 +1098,8 @@ def main():
         print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} {body}",
               file=sys.stderr)
         # An odd verdict (`unproven.`, a list) is logged as `unproven`.
-        emit_verdict(verdict=declared if tag == "unreadable_proof"
+        emit_verdict(verdict=declared
+                     if tag in ("unreadable_proof", "reasons_on_proven")
                      else "unproven", blocked=tag)
         sys.exit(2)
 
