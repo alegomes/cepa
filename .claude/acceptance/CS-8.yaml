@@ -1,76 +1,45 @@
 key: CS-8
-# This key refers to CS-8 of queue full-build-per-batch.
-queue: full-build-per-batch
-spec: docs/spec/full-build-per-batch.md
-audited_head: 7720aec0
-audited_diff: "891705d3..7720aec0"
+# CS-8 of queue proof-proportional-to-risk.
+# Replaces the artifact of an older queue's CS-8 (full-build-per-batch), which reused the id.
+queue: proof-proportional-to-risk
+spec: docs/spec/proof-proportional-to-risk.md
+base_commit: 160dffa3
+audited_head: 659985901ce02e26f68bd4d04b02fc07df35bea6
+audited_diff: "160dffa3..65998590"
+reaudit_delta: "6cf93f08..65998590: the verdict in the unknown proof_level refusal is now escaped and cut at 80 characters (cut_line); two tests added. No accept/refuse decision changed."
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "Depois de tirar o culpado, o que sobrou do lote passa por um build completo antes de contar como entregue. Red test: no cenário do CS-7, depois de a branch do run voltar ao commit do segundo item o build completo roda mais uma vez nesse commit; verde, o primeiro e o segundo terminam como entregues; vermelho, a busca do culpado repete sobre os dois. O contador do build marca um build a mais que o do lote."
+    text: "Arquivo de prova sem `proof_level`, ou com `full`, segue julgado como hoje; valor desconhecido é recusado. Surface: cli. Red test: um arquivo com `proof_level: banana` é recusado com código 2 e a mensagem cita os dois valores aceitos, `none` e `full`. Os arquivos de fixture que o guard aceita e recusa hoje continuam com o mesmo resultado."
     altitude: cli
-    surface: "cepa-run <queue> (common/bin/cepa-run) with --verify tests/run-all.sh: calls of the suite, events in the run record, head of the run branch, status of each item, run_end.entregues and the delivered count of `cepa run times`"
+    surface: "build-hex/hooks/proof-verdict-guard.py fed a PreToolUse Write payload on stdin: exit code and stderr"
     test: >
-      tests/test_cepa_run_batch_verify.py::test_cs8_what_is_left_green_gets_one_full_build_and_is_delivered,
-      ::test_cs8_what_is_left_red_takes_off_the_first_item_left,
-      ::test_cs8_what_is_left_red_takes_off_the_last_item_left,
-      ::test_cs8_what_is_left_without_a_worktree_is_not_delivered,
-      ::test_cs8_what_is_left_cut_by_the_window_is_not_delivered,
-      ::test_all_queues_never_built_event_names_each_items_queue;
-      tests/test_cepa_run_times_compare.py::test_delivered_uses_the_queue_of_the_never_built_event
-    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude and a fake suite; the `cepa run times` count is read through _run_times.delivered_items over the run record"
+      tests/test_proof_level_guard.py: the `banana` cases (proven, unproven, needs-human, no verdict;
+      readable and unparseable YAML), ::test_absent_and_full_are_judged_alike,
+      ::test_other_artifacts_as_before; other tests/test_proof_*.py for the earlier fixtures
+    layer: "real subprocess of the hook over a throwaway git repo, payload on stdin"
     evidence: verified
     run: >
-      At 7720aec0, run by the auditor, foreground, at most 3 python3 processes, one per function,
-      stdin from /dev/null, all waited for: the 5 test_cs8_* = 7 + 6 + 6 + 6 + 6 = 31 checks,
-      test_all_queues_never_built_event_names_each_items_queue = 2 checks, all FAILURES [] and
-      exit 0; `python3 tests/test_cepa_run_times_compare.py` = 70 ok lines,
-      0 FAIL, exit 0 (includes the 4 checks of
-      test_delivered_uses_the_queue_of_the_never_built_event).
-    verdict: complete
-    checks:
-      - >
-        Criterion scenario: FIVE items, a1 builds alone, a2..a5 form the batch, a4 (third) breaks.
-        Green: 3 full builds (a1, batch, leftover), the last one on a3's commit (second of the
-        batch) in a throwaway tree, after the 3 search builds and before run_end; a2 and a3 done,
-        a4 and a5 not.
-      - >
-        Red: the search repeats over what is left, with only the newly failed test, both when the
-        first item left is the culprit and when the last one is (then the earlier one gets yet
-        another full build on its own commit).
-      - >
-        Leftover build that judges nothing (no worktree, cut by the window): nothing is delivered.
-      - >
-        Carried over from earlier passes, not re-read: the loop behavior came with a31fa6ed (CS-1);
-        54e9f6e2..83bb1208 moved the removal from `delivered` into leave_unchecked, covering also
-        the end of a run that stops with a batch still open.
-      - >
-        83bb1208..7720aec0: the only emitter of verify_adiado_sem_conferir (leave_unchecked) adds
-        `fila` = p["cur"] under a.all_queues, the same condition as item_start; _delivered_keys
-        (also used by history_durations) is the only reader found in common/bin that interprets
-        the event. The CS-8 loop and its single-queue records are unchanged.
-      - >
-        The delta is demonstrated: end to end with the same id `CS-1` in queues a and b, both
-        events name their own queue and `cepa run times` counts only a1. The new unit test, run
-        in memory against _run_times.py of 83bb1208, fails 2 of its 4 checks (the two that use
-        `fila`); the 2 fallback checks (old record, single-queue run) pass on both versions.
+      At 65998590: `tests/run-all.sh --quick test_proof` -> 'arquivos rodados: 35 de 35', 'tudo verde',
+      exit 0; `python3 tests/test_proof_level_guard.py` -> exit 0, 695 ok lines, 0 FAIL, '0 failure(s)'.
+    supporting_run: >
+      Auditor's differential, hook of 160dffa3 (git archive into a temp dir) against hook of 65998590,
+      one Write payload per file in docs/proof/*.yaml: 468 files, 432 rc=0 and 36 rc=2 at base,
+      0 files with a different exit code or stderr. `proof_level: banana` + `verdict: proven`:
+      base rc=0 (red), head rc=2 naming `none`, `full`.
+    status: complete
     notes:
       - >
-        "O contador do build" was read as the number of full-build calls of the suite (3, one more
-        than a1's plus the batch's).
+        Fixtures of other suites: `git diff --stat 160dffa3 HEAD -- tests` lists only
+        test_proof_level_guard.py. In that file the only expectations changed are about `banana`
+        itself (accepted before, refused now; replaced by `FULL` in the unparseable accepted loop).
       - >
-        When the culprit search already ran the whole build green on the leftover commit (Gradle,
-        Maven: stops_early), check_batch reuses it (`covered`) instead of running it again. Read
-        in the code, not exercised by the CS-8 tests.
-      - >
-        Records without `fila` (single-queue runs, and --all records written before 7720aec0)
-        still attribute the event to the latest item_start of that id.
-      - >
-        In the two-queue scenario run_end.entregues and the summary counts are not asserted;
-        only the events and the `cepa run times` count are.
-      - >
-        `tests/run-all.sh --quick` of the three batch and times test files (32 of 32 green) was
-        reported by the orchestrator, not run by the auditor.
-      - "Full suite not run, by instruction. CS-9 to CS-11 not judged."
+        Limit, stated in docs/internals/hooks.md: in a file that cannot be read as YAML, only a
+        plain-word unknown value is refused under any verdict; other forms are refused only under
+        `proven`. Read in unknown_proof_level and covered by one accepted case in the test.
+      - "Refusing under any verdict, and accepting upper case / surrounding spaces, are build decisions recorded in the spec; the criterion does not fix them."
+      - "The hook's live dispatch by Claude Code was not exercised; the diff does not change its registration."
+      - "docs/pair-review/CS-8.yaml was already modified in the working tree; not touched."
+      - "Full suite not run, by instruction; owned by the run supervisor. CS-9 and CS-10 not judged."
 gap: null
