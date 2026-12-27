@@ -83,7 +83,8 @@ def ledger():
             for line in f.read_text().splitlines()]
 
 
-def run(root, content, file_path=None, cwd=None, path=None, hook=HOOK):
+def run(root, content, file_path=None, cwd=None, path=None, hook=HOOK,
+        timeout=None):
     """The hook as a subprocess, started from an empty directory so that only
     the payload's `cwd` and `file_path` can lead it to the repo."""
     fp = file_path or str(Path(root) / "docs" / "proof" / "CS-1.yaml")
@@ -95,7 +96,8 @@ def run(root, content, file_path=None, cwd=None, path=None, hook=HOOK):
         env["PATH"] = path
     shutil.rmtree(TELE, ignore_errors=True)
     return subprocess.run([sys.executable, str(hook)], input=payload, env=env,
-                          capture_output=True, text=True, cwd=str(TMP / "elsewhere"))
+                          capture_output=True, text=True, cwd=str(TMP / "elsewhere"),
+                          timeout=timeout)
 
 
 def refused(name, r, *said):
@@ -474,8 +476,8 @@ def test_unknown_value_under_every_verdict():
 def test_unknown_shapes():
     root, _ = new_repo("cs8-shapes")
     for written, shown in (('""', '"'), ('"  "', '  "'), ("light", 'light"'),
-                           ("false", 'False"'), ("0", '0"'), ("[]", '[]"'),
-                           ("[none]", "['none']\""), ("{}", '{}"'),
+                           ("false", 'False"'), ("0", '0"'), ("[]", '<list>"'),
+                           ("[none]", '<list>"'), ("{}", '<dict>"'),
                            ('"null"', 'null"'), ("BANANA", 'BANANA"')):
         unknown(f"proof_level: {written}", judged(root, written, "unproven"),
                 shown, "unproven")
@@ -523,12 +525,52 @@ def test_value_that_cannot_be_printed():
     """str() of an int this long raises ValueError."""
     root, _ = new_repo("cs8-huge")
     huge = "0x" + "f" * 5000
-    for written in (huge, f"[{huge}]"):
-        for verdict, declared in VERDICTS[:2]:
-            unknown(f"huge integer {written[:3]}, {declared}",
-                    judged(root, written, verdict), "<unprintable ", declared)
+    for verdict, declared in VERDICTS[:2]:
+        unknown(f"huge integer, {declared}",
+                judged(root, huge, verdict), "<unprintable ", declared)
     accepted("huge integer in another field, no proof_level",
              judged(root, None, "unproven", f"note: {huge}\n"))
+
+
+def test_containers_are_named_not_printed():
+    root, _ = new_repo("cs8-containers")
+    for written, kind in (("[full]", "list"), ("{full: none}", "dict"),
+                          ("!!set {full: null}", "set"),
+                          ("!!omap [full: 1]", "list"),
+                          ("!!pairs [full: 1]", "list")):
+        for verdict, declared in VERDICTS[:2]:
+            unknown(f"container {written}, {declared}",
+                    judged(root, written, verdict), f'<{kind}>"', declared)
+
+
+def test_alias_bomb():
+    """Six levels of nine: about 2.6 MB if it is ever turned into text."""
+    root, _ = new_repo("cs8-bomb")
+    nodes = ["&a0 [x,x,x,x,x,x,x,x,x]"]
+    nodes += [f"&a{i} [{','.join([f'*a{i - 1}'] * 9)}]" for i in range(1, 6)]
+    bomb = f"[{', '.join(nodes)}]"
+    for written, kind in ((bomb, "list"), (f"{{k: {bomb}}}", "dict")):
+        for verdict, declared in VERDICTS[:2]:
+            r = run(root, artifact(level=written, verdict=verdict), timeout=60)
+            name = f"alias bomb in a {kind}, {declared}"
+            check(f"{name}: short stderr", len(r.stderr) < 1000,
+                  f"{len(r.stderr)} characters")
+            unknown(name, r, f'<{kind}>"', declared)
+
+
+def test_long_value_is_cut():
+    root, _ = new_repo("cs8-long")
+    broken = "x: [\n"
+    for extra, how in (("", "parsed"), (broken, "unparseable")):
+        unknown(f"{how}, 80 characters stay whole",
+                judged(root, "a" * 80, "unproven", extra), "a" * 80 + '"',
+                "unproven")
+        unknown(f"{how}, 81 characters are cut",
+                judged(root, "a" * 80 + "b", "unproven", extra),
+                "a" * 80 + '..."', "unproven")
+    unknown("cut before escaping",
+            judged(root, '"' + "a" * 79 + '\\nbbbb"', "unproven"),
+            "a" * 79 + '\\n..."', "unproven")
 
 
 def levels(body):

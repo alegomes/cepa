@@ -474,7 +474,7 @@ def proof_level_lines(content):
 
 def unknown_proof_level(content, fallback):
     """The `proof_level` as text when it is not an accepted value, else None.
-    No field is not a value and a YAML null reads as `none`. Unreadable YAML:
+    A list or a mapping is only named: aliases can make its text huge. No field is not a value and a YAML null reads as `none`. Unreadable YAML:
     only a plain word counts, odd forms are left to `proof_level_problem`."""
     if fallback:
         for value in proof_level_lines(content):
@@ -486,8 +486,11 @@ def unknown_proof_level(content, fallback):
     data = yaml.safe_load(content)
     if "proof_level" not in data:
         return None
+    value = data["proof_level"]
+    if isinstance(value, (list, dict, set, tuple)):
+        return f"<{type(value).__name__}>"
     try:
-        text = str(data["proof_level"])
+        text = str(value)
     except Exception as exc:  # an exit 1 would not block: refuse
         return f"<unprintable value, {type(exc).__name__}>"
     return None if text.strip().lower() in PROOF_LEVELS else text
@@ -840,6 +843,8 @@ def main():
     # An unknown `proof_level`. Under ANY verdict, like the level names.
     unknown_level = unknown_proof_level(content, fallback)
     if unknown_level is not None:
+        if len(unknown_level) > 80:
+            unknown_level = unknown_level[:80] + "..."
         print(
             f"[build-hex proof-verdict-guard] BLOCKED: {file_path} declares "
             f"proof_level: \"{one_line(unknown_level)}\" (verdict: {declared}), "
