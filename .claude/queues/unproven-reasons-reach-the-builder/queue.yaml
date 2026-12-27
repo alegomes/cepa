@@ -284,14 +284,35 @@ items:
   blocked_by: []
   human_pending: null
   block: B
-  evidence: 'Resposta do dono em 2026-12-26: não: não aceito a dispensa CS-6/fallback-accepts-broken-field.
-    Em vez dela, o leitor reserva do hook de prova recusa todo arquivo que ele não
-    consiga ler na forma padrão: arquivo de YAML inválido e grafia fora da forma
-    canônica da lista de motivos são recusados, nunca aceitos sem motivo. Retomar
-    o código de until/2026-12-26-1113-travado-CS-6 e não commitar a proposta de
-    dispensa fallback-accepts-broken-field.. Dada no chat, na mensagem do dono de
-    2026-12-26 18:32:14 UTC («1. não»), e gravada pelo agente. Rota humana fechada
-    pelo dono: Aceitar ou recusar a dispensa de CS-6/fallback-accepts-broken-field
+  evidence: 'Resposta do dono em 2026-12-27: não: a mesma pergunta já foi respondida
+    pelo dono em 2026-12-26. Não aceito que arquivo de prova malformado passe sem
+    motivo; o leitor reserva do hook de prova recusa todo arquivo que ele não consiga
+    ler na forma padrão. Construir assim, sem dispensa.. Dada no chat, na mensagem
+    do dono de 2026-12-26 18:32:14 UTC («1. não»), e gravada pelo agente. Rota humana
+    fechada pelo dono: Falta a resposta do dono do Cepa sobre a sobra achada na
+    última conferência: a recusa já foi construída e funciona nos casos normais,
+    mas arquivos de prova reprovados que estejam malformados ou escritos de forma
+    muito artificial ainda passam sem dizer o motivo, e a prova só fecha se o dono
+    aceitar essa sobra; com um sim, a prova é repetida citando a decisão, e com
+    um não, a leitura desses arquivos precisa ser refeita.. Pergunta respondida:
+    Você, dono do Cepa, aceita que o verificador de provas ainda deixe passar sem
+    motivo arquivos reprovados malformados ou escritos de forma muito artificial?
+    O que cada opção prometia: se sim, o item volta para a fila e o próximo run
+    tenta de novo; se não, o item continua esperando essa condição. O dono escolheu
+    o "não". Evidência anterior: Pre-read at launch found a missing pre-condition:
+    Falta a resposta do dono do Cepa sobre a sobra achada na última conferência:
+    a recusa já foi construída e funciona nos casos normais, mas arquivos de prova
+    reprovados que estejam malformados ou escritos de forma muito artificial ainda
+    passam sem dizer o motivo, e a prova só fecha se o dono aceitar essa sobra;
+    com um sim, a prova é repetida citando a decisão, e com um não, a leitura desses
+    arquivos precisa ser refeita. Resposta do dono em 2026-12-26: não: não aceito
+    a dispensa CS-6/fallback-accepts-broken-field. Em vez dela, o leitor reserva
+    do hook de prova recusa todo arquivo que ele não consiga ler na forma padrão:
+    arquivo de YAML inválido e grafia fora da forma canônica da lista de motivos
+    são recusados, nunca aceitos sem motivo. Retomar o código de until/2026-12-26-1113-travado-CS-6
+    e não commitar a proposta de dispensa fallback-accepts-broken-field.. Dada no
+    chat, na mensagem do dono de 2026-12-26 18:32:14 UTC («1. não»), e gravada pelo
+    agente. Rota humana fechada pelo dono: Aceitar ou recusar a dispensa de CS-6/fallback-accepts-broken-field
     (achado-decidido). O item voltou de `blocked` para `pending`. Pergunta respondida:
     Aceito a dispensa para arquivos de prova malformados que ainda passam sem motivo?
     Recomendo sim: ninguém escreve assim, e nada reprovado vira aprovado. O que
@@ -350,6 +371,17 @@ items:
     if_no: o trabalho continua parado, sem prova aceita, até alguém trocar a forma
       de ler arquivos malformados
     outcome: pending
+  - date: '2026-12-27'
+    question: Você, dono do Cepa, aceita que o verificador de provas ainda deixe
+      passar sem motivo arquivos reprovados malformados ou escritos de forma muito
+      artificial?
+    answer: 'não: a mesma pergunta já foi respondida pelo dono em 2026-12-26. Não
+      aceito que arquivo de prova malformado passe sem motivo; o leitor reserva
+      do hook de prova recusa todo arquivo que ele não consiga ler na forma padrão.
+      Construir assim, sem dispensa.'
+    if_yes: o item volta para a fila e o próximo run tenta de novo
+    if_no: o item continua esperando essa condição
+    outcome: pending
   pendencias:
   - texto: 'Falta um caso de teste: sem a biblioteca de YAML, lista entre colchetes
       na linha de baixo da chave deve ser recusada (a única quebra que nenhum teste
@@ -367,11 +399,22 @@ items:
   status: pending
   blocked_by:
   - CS-6
-  human_pending: null
+  human_pending: Este item estende a recusa de prova reprovada sem motivo, que ainda
+    não entrou no código porque falta o dono do Cepa responder se aceita que arquivos
+    de prova malformados, que ninguém escreve no uso normal, continuem passando
+    sem motivo; com o sim, aquele trabalho volta para a fila, a prova é repetida
+    e este item pode começar depois que ele fechar.
   block: B
-  evidence: 'Not built: CS-7 extends code that only exists in CS-6, and CS-6 is
-    blocked waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
-    Checked at 2df90bfa on until/2026-12-24-0847: build-hex/hooks/proof-verdict-guard.py
+  evidence: 'Pre-read at launch found a missing pre-condition: Este item estende
+    a recusa de prova reprovada sem motivo, que ainda não entrou no código porque
+    falta o dono do Cepa responder se aceita que arquivos de prova malformados,
+    que ninguém escreve no uso normal, continuem passando sem motivo; com o sim,
+    aquele trabalho volta para a fila, a prova é repetida e este item pode começar
+    depois que ele fechar.
+
+    Not built: CS-7 extends code that only exists in CS-6, and CS-6 is blocked waiting
+    for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms). Checked
+    at 2df90bfa on until/2026-12-24-0847: build-hex/hooks/proof-verdict-guard.py
     has no UNPROVEN_REASONS constant, neither parser (parse_with_yaml, parse_with_lines)
     reads unproven_reasons, and tests/test_proof_verdict_reasons.py (the ''same
     file'' of the red test) does not exist; all three live only in fa50a685 and
@@ -388,6 +431,14 @@ items:
     dependency holds for CS-8 and CS-9 (same hook, same test file) and likely CS-10
     (same vocabulary as the hook). Espera por CS-6: o item voltou para `pending`
     atrás dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
+  route_kind: external-block
+  owner_question: Você, dono do Cepa, aceita que o verificador de provas do Cepa
+    ainda deixe passar sem motivo arquivos de prova malformados, que ninguém escreve
+    normalmente?
+  owner_summary:
+    se_sim: o item volta para a fila e o próximo run tenta de novo
+    se_nao: o item continua esperando essa condição
+    item_se_nao: nenhum
 - id: CS-8
   title: '`verdict: proven` e `needs-human` seguem sem exigir o campo'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -398,10 +449,21 @@ items:
   status: pending
   blocked_by:
   - CS-6
-  human_pending: null
+  human_pending: 'Falta a sua resposta, como dono do Cepa, sobre o item anterior,
+    do qual este depende: a recusa de prova reprovada sem motivo está pronta em
+    uma branch separada, mas arquivos malformados ou muito artificiais ainda passam
+    sem motivo, e o item só fecha se você aceitar essa sobra; com o sim, ele volta
+    para a fila, a prova é repetida e este item pode rodar depois que ele fechar.'
   block: B
-  evidence: 'Not built: CS-8 adds a rule to code that only exists in CS-6, and CS-6
-    is blocked waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
+  evidence: 'Pre-read at launch found a missing pre-condition: Falta a sua resposta,
+    como dono do Cepa, sobre o item anterior, do qual este depende: a recusa de
+    prova reprovada sem motivo está pronta em uma branch separada, mas arquivos
+    malformados ou muito artificiais ainda passam sem motivo, e o item só fecha
+    se você aceitar essa sobra; com o sim, ele volta para a fila, a prova é repetida
+    e este item pode rodar depois que ele fechar.
+
+    Not built: CS-8 adds a rule to code that only exists in CS-6, and CS-6 is blocked
+    waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
     Checked at 2df90bfa on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS
     in build-hex/hooks/proof-verdict-guard.py returns nothing, and tests/test_proof_verdict_reasons.py
     (the ''same file'' of the declared red test) does not exist. Both live only
@@ -419,6 +481,13 @@ items:
     in the hook, in both parsers, a verdict: proven that carries unproven_reasons.
     Espera por CS-6: o item voltou para `pending` atrás dele e roda sozinho depois
     que fechar `done`; nada foi perguntado ao dono.'
+  route_kind: external-block
+  owner_question: Você, dono do Cepa, aceita que arquivos de prova reprovada malformados
+    ou muito artificiais ainda passem sem dizer o motivo da reprovação?
+  owner_summary:
+    se_sim: o item volta para a fila e o próximo run tenta de novo
+    se_nao: o item continua esperando essa condição
+    item_se_nao: nenhum
 - id: CS-9
   title: O evento `proof_verdict` de um `unproven` carrega `reasons`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -429,12 +498,22 @@ items:
   status: pending
   blocked_by:
   - CS-6
-  human_pending: null
+  human_pending: 'Falta a sua resposta sobre o item anterior do Cepa, que passa
+    a exigir o motivo em toda prova reprovada: ele está parado porque arquivos de
+    prova malformados ainda passam sem motivo, e este item só pode registrar os
+    motivos depois que ele fechar; com o seu sim, o item anterior volta para a fila
+    para repetir a prova e fechar.'
   block: B
-  evidence: 'Not built: CS-9 adds the reasons field to an event whose source, the
-    reading of unproven_reasons by the hook, only exists in CS-6, and CS-6 is blocked
-    waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
-    Checked at 2df90bfa on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS
+  evidence: 'Pre-read at launch found a missing pre-condition: Falta a sua resposta
+    sobre o item anterior do Cepa, que passa a exigir o motivo em toda prova reprovada:
+    ele está parado porque arquivos de prova malformados ainda passam sem motivo,
+    e este item só pode registrar os motivos depois que ele fechar; com o seu sim,
+    o item anterior volta para a fila para repetir a prova e fechar.
+
+    Not built: CS-9 adds the reasons field to an event whose source, the reading
+    of unproven_reasons by the hook, only exists in CS-6, and CS-6 is blocked waiting
+    for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms). Checked
+    at 2df90bfa on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS
     in build-hex/hooks/proof-verdict-guard.py returns nothing; the non-proven branch
     emits _t_emit(''proof_verdict'', cwd=hook_cwd, card=card, verdict=declared)
     at line 695 with no parsed list in reach; tests/test_proof_verdict_reasons.py
@@ -457,6 +536,13 @@ items:
     and that event should not carry reasons. CS-7 lands first in queue order and
     touches the same lines. Espera por CS-6: o item voltou para `pending` atrás
     dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
+  route_kind: external-block
+  owner_question: Você, dono do Cepa, aceita que arquivos de prova malformados,
+    caso raro, ainda passem sem motivo, para destravar o item anterior?
+  owner_summary:
+    se_sim: o item volta para a fila e o próximo run tenta de novo
+    se_nao: o item continua esperando essa condição
+    item_se_nao: nenhum
 - id: CS-10
   title: O `proof-reviewer` conhece o campo e o mesmo vocabulário do hook
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
