@@ -944,7 +944,10 @@ UI proofs, one topology down. An `l4_adversarial_input.status: waived` stands
 only when every finding has an `id`, a `destination` and an owner-signed
 `achado-decidido` waiver whose `escopo` is that id; a `findings` whose every
 finding is already signed is blocked so the owner is not asked again
-(`tests/test_proof_l4_owner_decision.py`).
+(`tests/test_proof_l4_owner_decision.py`). A `proven` with `proof_level: none`
+is blocked unless the diff `base_commit..head_commit` recorded in the file, as
+git reads it in the artifact's tree, is made only of plain markdown; a diff that
+is empty or cannot be computed blocks too (`tests/test_proof_level_guard.py`).
 
 ### no-direct-main.py (PreToolUse, matcher `Bash`)
 

@@ -4298,6 +4298,9 @@ def cmd_start(root, name, ident, cwd=".", commit=False):
 # docs/spec/proof-proportional-to-risk.md. `none` waives the proof, so every
 # doubtful case is `full`.
 
+# `PROMPT_DIRS` down to `classify_proof_level` have an INLINE TWIN in
+# build-hex/hooks/proof-verdict-guard.py (no cross-plugin import).
+# tests/test_proof_level_guard.py fails if they disagree; change both together.
 PROMPT_DIRS = ("agents", "skills", "commands")
 PROMPT_NAMES = ("claude.md", "claude.local.md", "agents.md", "gemini.md")
 

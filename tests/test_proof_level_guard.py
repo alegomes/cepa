@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""`proof-verdict-guard` recomputes the diff behind `proof_level: none`
+(docs/spec/proof-proportional-to-risk.md, CS-7).
+
+`none` waives the proof, so a `verdict: proven` that declares it is accepted only
+when every file of `base_commit..head_commit`, as recorded in the artifact, is
+plain markdown. No diff to judge (missing or unknown commit, no repo, git
+failing, a name that cannot be decoded, an empty range) is refused too.
+
+The classification is an inline twin of the one in `common/bin/cepa-queue`
+(no cross-plugin import); one table of paths runs through both.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+from _isolated_telemetry import isolate
+
+isolate()
+TMP = Path(tempfile.mkdtemp(prefix="proof-level-guard-")).resolve()
+TELE = TMP / "tele"
+
+REPO = Path(__file__).resolve().parent.parent
+HOOK = Path(os.environ.get("CEPA_PROOF_GUARD_HOOK")
+            or REPO / "build-hex" / "hooks" / "proof-verdict-guard.py")
+CEPA_QUEUE = REPO / "common" / "bin" / "cepa-queue"
+TAG = "proof_level_none_unbacked"
+FAILURES = []
+
+
+def check(name, cond, detail=""):
+    print(f"  ok  {name}" if cond else f"FAIL  {name}  {detail}")
+    if not cond:
+        FAILURES.append(name)
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "user.email=t@t", "-c",
+                           "user.name=t", "-c", "commit.gpgsign=false", *args],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+def commit(root, *paths):
+    for path in paths:
+        p = root / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"{path}\n{len(path)}\n")
+    git(root, "add", "-f", "--", *paths)
+    git(root, "commit", "-qm", "change")
+    return git(root, "rev-parse", "HEAD")
+
+
+def new_repo(name):
+    """(root, base commit). The repo has no docs/ directory."""
+    root = TMP / name
+    root.mkdir()
+    git(root, "init", "-q", "-b", "main", ".")
+    return root, commit(root, "seed.txt")
+
+
+def artifact(base=None, head=None, verdict="proven", level="none", extra=""):
+    lines = ["schema_version: 2", "card: CS-1", f"verdict: {verdict}"]
+    if level is not None:
+        lines.append(f"proof_level: {level}")
+    if base is not None:
+        lines.append(f"base_commit: {base}")
+    if head is not None:
+        lines.append(f"head_commit: {head}")
+    return "\n".join(lines) + "\n" + extra
+
+
+def ledger():
+    return [json.loads(line) for f in sorted(TELE.glob("events-*.jsonl"))
+            for line in f.read_text().splitlines()]
+
+
+def run(root, content, file_path=None, cwd=None, path=None):
+    """The hook as a subprocess, started from an empty directory so that only
+    the payload's `cwd` and `file_path` can lead it to the repo."""
+    fp = file_path or str(Path(root) / "docs" / "proof" / "CS-1.yaml")
+    payload = json.dumps({"tool_name": "Write", "cwd": str(cwd or root),
+                          "tool_input": {"file_path": fp, "content": content}})
+    env = dict(os.environ, CEPA_TELEMETRY_DIR=str(TELE))
+    (TMP / "elsewhere").mkdir(exist_ok=True)
+    if path is not None:
+        env["PATH"] = path
+    shutil.rmtree(TELE, ignore_errors=True)
+    return subprocess.run([sys.executable, str(HOOK)], input=payload, env=env,
+                          capture_output=True, text=True, cwd=str(TMP / "elsewhere"))
+
+
+def refused(name, r, *said):
+    head = "[build-hex proof-verdict-guard] BLOCKED: "
+    check(f"{name}: refused", r.returncode == 2 and r.stderr.startswith(head),
+          f"rc={r.returncode} err={r.stderr[-600:]!r}")
+    for piece in said:
+        check(f"{name}: says {piece!r}", piece in r.stderr, r.stderr[-600:])
+    check(f"{name}: tells what to do", "cepa queue proof-level" in r.stderr,
+          r.stderr[-600:])
+    tags = [(e.get("event"), e.get("blocked"), "level" in e) for e in ledger()]
+    check(f"{name}: telemetry", tags == [("proof_verdict", TAG, False)], tags)
+
+
+def accepted(name, r):
+    check(f"{name}: accepted", r.returncode == 0 and r.stderr == "",
+          f"rc={r.returncode} err={r.stderr[-600:]!r}")
+
+
+# ── the diff has something to prove ─────────────────────────────────────────
+
+def test_code_beside_markdown():
+    root, base = new_repo("code")
+    head = commit(root, "common/lib/x.py", "docs/x.md")
+    refused("code beside markdown", run(root, artifact(base, head)),
+            "not-plain-markdown: common/lib/x.py")
+
+
+def test_prompt_markdown():
+    root, base = new_repo("prompt")
+    head = commit(root, "build-solo/agents/pair-dev.md")
+    refused("a prompt .md", run(root, artifact(base, head)),
+            "build-solo/agents/pair-dev.md")
+
+
+def test_rename_from_code_to_markdown():
+    root, _ = new_repo("rename")
+    base = commit(root, "common/lib/x.py")
+    (root / "docs").mkdir()
+    git(root, "mv", "common/lib/x.py", "docs/x.md")
+    git(root, "commit", "-qm", "rename")
+    head = git(root, "rev-parse", "HEAD")
+    refused("rename .py -> docs/.md", run(root, artifact(base, head)),
+            "common/lib/x.py")
+
+
+def test_deleted_code_file():
+    root, _ = new_repo("deleted")
+    base = commit(root, "common/lib/x.py")
+    git(root, "rm", "-q", "common/lib/x.py")
+    git(root, "commit", "-qm", "rm")
+    head = git(root, "rev-parse", "HEAD")
+    refused("deleted code file", run(root, artifact(base, head)),
+            "common/lib/x.py")
+
+
+def test_only_markdown():
+    root, base = new_repo("md")
+    head = commit(root, "docs/x.md", "README.md")
+    check("only markdown: the repo has no docs/proof/", not (root / "docs/proof").exists())
+    accepted("only markdown", run(root, artifact(base, head)))
+    check("only markdown: telemetry has no blocked tag",
+          [e.get("blocked") for e in ledger()] == [None], ledger())
+    refused("`None` and padded verdict are normalised",
+            run(root, artifact(base, verdict='" Proven "', level='" NONE "')),
+            "head_commit")
+
+
+def test_existing_checks_still_run():
+    root, base = new_repo("existing")
+    head = commit(root, "docs/x.md")
+    r = run(root, artifact(base, head, extra="waiver_proposto: x.yaml\n"))
+    check("only markdown: the guard's other checks still block",
+          r.returncode == 2 and "waiver_proposto" in r.stderr, r.stderr)
+
+
+# ── no diff to judge ────────────────────────────────────────────────────────
+
+def test_no_diff_to_judge():
+    root, base = new_repo("nodiff")
+    head = commit(root, "docs/x.md")
+    refused("missing base", run(root, artifact(head=head)),
+            "`base_commit` is missing")
+    refused("missing head", run(root, artifact(base)), "`head_commit` is missing")
+    refused("null head", run(root, artifact(base, "~")), "`head_commit` is missing")
+    refused("unknown commit", run(root, artifact("0" * 39 + "a", head)),
+            "cannot resolve base_commit", "unknown commit")
+    refused("unknown head", run(root, artifact(base, "no-such-ref")),
+            "cannot resolve head_commit", "no-such-ref")
+    refused("a commit value that is a list", run(root, artifact("[a, b]", head)),
+            "cannot resolve base_commit")
+    refused("an option as a commit", run(root, artifact("--all", head)),
+            "cannot resolve base_commit")
+    refused("empty diff", run(root, artifact(head, head)), "is empty")
+    refused("internal error (NUL in a rev)",
+            run(root, artifact('"a\\0b"', head)), "internal error", "ValueError")
+
+
+def test_not_a_git_repo():
+    root = TMP / "plain"
+    root.mkdir()
+    refused("not a git repo", run(root, artifact("a" * 40, "b" * 40)),
+            "not a git repository")
+
+
+def test_git_cannot_run():
+    root, base = new_repo("nogit")
+    head = commit(root, "docs/x.md")
+    empty = TMP / "empty-path"
+    empty.mkdir()
+    refused("no git on PATH", run(root, artifact(base, head), path=str(empty)),
+            "internal error", "FileNotFoundError")
+
+
+def failing_diff(name, then):
+    """A PATH whose `git diff` runs the shell text `then`; the rest is real git."""
+    shim = TMP / name
+    shim.mkdir()
+    (shim / "git").write_text(
+        "#!/bin/sh\n"
+        f'for a in "$@"; do [ "$a" = diff ] && {{ {then}; }}; done\n'
+        f'exec {shutil.which("git")} "$@"\n')
+    (shim / "git").chmod(0o755)
+    return f"{shim}{os.pathsep}{os.environ['PATH']}"
+
+
+def test_git_diff_fails():
+    root, base = new_repo("difffails")
+    head = commit(root, "docs/x.md")
+    path = failing_diff("shim-fail", "echo boom >&2; exit 128")
+    refused("git diff failing", run(root, artifact(base, head), path=path),
+            "git diff failed: boom")
+
+
+def test_git_diff_times_out():
+    """Takes as long as the hook's own limit on a git call."""
+    root, base = new_repo("diffhangs")
+    head = commit(root, "docs/x.md")
+    path = failing_diff("shim-hang", "exec sleep 25")
+    refused("git diff hanging", run(root, artifact(base, head), path=path),
+            "TimeoutExpired")
+
+
+def test_submodule_change_hidden_by_config():
+    root, base = new_repo("submodule")
+    commit(root, "docs/x.md")
+    git(root, "update-index", "--add", "--cacheinfo", f"160000,{base},vendor/lib")
+    git(root, "commit", "-qm", "gitlink")
+    head = git(root, "rev-parse", "HEAD")
+    git(root, "config", "diff.ignoreSubmodules", "all")
+    refused("a submodule the git config hides",
+            run(root, artifact(base, head)), "vendor/lib")
+
+
+def test_undecodable_name():
+    root, base = new_repo("latin1")
+    blob = git(root, "rev-parse", "HEAD:seed.txt")
+    subprocess.run([b"git", b"-C", os.fsencode(root), b"update-index", b"--add",
+                    b"--cacheinfo", b"100644," + blob.encode() + b",docs/\xff.md"],
+                   check=True, capture_output=True)
+    git(root, "commit", "-qm", "latin1")
+    head = git(root, "rev-parse", "HEAD")
+    refused("a name that is not UTF-8", run(root, artifact(base, head)),
+            "not valid UTF-8")
+
+
+def test_all_digit_commit_values():
+    """YAML reads an unquoted all-digit id as an int: str() gives it back."""
+    root, _ = new_repo("digits")
+    base = commit(root, "docs/a.md")
+    head = commit(root, "common/lib/x.py")
+    git(root, "tag", "1234567", base)
+    git(root, "tag", "7654321", head)
+    refused("int commit values", run(root, artifact(1234567, 7654321)),
+            "common/lib/x.py")
+
+
+# ── which tree git reads ────────────────────────────────────────────────────
+
+def test_relative_file_path():
+    root, base = new_repo("relative")
+    head = commit(root, "docs/x.md")
+    accepted("relative file_path, markdown",
+             run(root, artifact(base, head), file_path="docs/proof/CS-1.yaml"))
+    head = commit(root, "common/lib/x.py")
+    refused("relative file_path, code",
+            run(root, artifact(base, head), file_path="docs/proof/CS-1.yaml"),
+            "common/lib/x.py")
+    refused("relative file_path naming the tree from above",
+            run(root, artifact(base, head), cwd=TMP,
+                file_path="relative/docs/proof/CS-1.yaml"),
+            "common/lib/x.py")
+
+
+def test_diff_relative_in_a_subdirectory():
+    root, base = new_repo("subdir")
+    head = commit(root, "common/lib/x.py", "sub/docs/x.md")
+    git(root, "config", "diff.relative", "true")
+    (root / "sub" / "docs" / "proof").mkdir(parents=True)
+    r = run(root, artifact(base, head),
+            file_path=str(root / "sub" / "docs" / "proof" / "CS-1.yaml"))
+    refused("diff.relative cannot hide files", r, "common/lib/x.py")
+
+
+def test_linked_worktree():
+    root, base = new_repo("main-clone")
+    tree = TMP / "linked"
+    git(root, "worktree", "add", "-q", "-b", "item", str(tree))
+    head = commit(tree, "docs/x.md")
+    accepted("linked worktree, markdown", run(tree, artifact(base, head), cwd=root))
+    head = commit(tree, "common/lib/x.py")
+    refused("linked worktree, code", run(tree, artifact(base, head), cwd=root),
+            "common/lib/x.py")
+
+
+def test_claude_proof_directory():
+    root, base = new_repo("claude-dir")
+    head = commit(root, "common/lib/x.py")
+    refused(".claude/proof/ is judged too",
+            run(root, artifact(base, head),
+                file_path=str(root / ".claude" / "proof" / "CS-1.yaml")),
+            "common/lib/x.py")
+
+
+# ── what the check does not touch ───────────────────────────────────────────
+
+def test_other_artifacts_as_before():
+    root, _ = new_repo("untouched")
+    accepted("no proof_level field", run(root, artifact(level=None)))
+    accepted("proof_level: full", run(root, artifact(level="full")))
+    accepted("unknown proof_level (CS-8)", run(root, artifact(level="banana")))
+    for verdict in ("unproven", "needs-human"):
+        accepted(f"verdict {verdict}", run(root, artifact(verdict=verdict)))
+    accepted("proof_level nested, not top-level",
+             run(root, artifact(level=None, extra="scope:\n  proof_level: none\n")))
+
+
+def test_unreadable_yaml():
+    root, base = new_repo("badyaml")
+    head = commit(root, "docs/x.md")
+    for level in ("none", '"None"  # waived'):
+        refused(f"unparseable YAML with proof_level {level}",
+                run(root, artifact(base, head, level=level, extra="x: [\n")),
+                "could not be read as YAML")
+    accepted("unparseable YAML without the field",
+             run(root, artifact(level=None, extra="x: [\n")))
+    accepted("unparseable YAML, full",
+             run(root, artifact(level="full", extra="x: [\n")))
+    accepted("unparseable YAML, not proven",
+             run(root, artifact(verdict="unproven", extra="x: [\n")))
+
+
+# ── the twin agrees with the command ────────────────────────────────────────
+
+PATHS = [
+    "docs/x.md", "docs/a/b/c.md", "x.md", "README.md", "common/README.md",
+    "common/x.md", "common/advisors/lenses.md", "Docs/x.md", "sub/docs/x.md",
+    "docs/x.MD", "README.MD", "docs/x.markdown", "docs/x.py", "docs/ui-proof.yaml",
+    "common/lib/x.py", "tests/test_x.py", "docs/md", ".md",
+    "agents/x.md", "build-solo/agents/pair-dev.md", "common/skills/x/SKILL.md",
+    "common/commands/y.md", "agents/README.md", "docs/agents/x.md",
+    "docs/Skills/x.md", "docs/COMMANDS/x.md", ".claude/x.md",
+    ".claude/README.md", "docs/.Claude/x.md", "CLAUDE.md", "claude.md",
+    "docs/Claude.MD.md", "docs/CLAUDE.local.md", "AGENTS.md", "docs/agents.md",
+    "Gemini.md", "x/README.md/y.py", "build-team/build-team-topology.md",
+    "docs/A-TOPOLOGY.md", "a\nb.py", "a\x1bb.py", "docs/é.md",
+]
+
+
+def test_twin_agrees_with_the_command():
+    guard = SourceFileLoader("proof_guard_twin", str(HOOK)).load_module()
+    cli = SourceFileLoader("cepa_queue_twin", str(CEPA_QUEUE)).load_module()
+    for name in ("is_plain_markdown", "one_line", "classify_proof_level"):
+        check(f"twin: the guard has {name}", hasattr(guard, name))
+        if not hasattr(guard, name):
+            return
+    bad = [p for p in PATHS
+           if guard.is_plain_markdown(p) != cli.is_plain_markdown(p)]
+    check("twin: is_plain_markdown agrees on every path", not bad, bad)
+    lists = [[], PATHS, *([p] for p in PATHS), ["docs/x.md", "x.md"]]
+    bad = [fs for fs in lists
+           if guard.classify_proof_level(fs) != cli.classify_proof_level(fs)]
+    check("twin: classify_proof_level agrees on every list", not bad, bad[:3])
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+    shutil.rmtree(TMP, ignore_errors=True)
+    print(f"\n{len(FAILURES)} failure(s)")
+    sys.exit(1 if FAILURES else 0)

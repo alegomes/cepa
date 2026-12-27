@@ -29,6 +29,11 @@ would have passed too.
 This is NOT agent-scoped: verdict integrity must hold no matter who writes the
 artifact, so there is no agent allowlist here.
 
+A `proven` with `proof_level: none` waives the proof, so it is also checked
+against git: the hook recomputes the diff `base_commit..head_commit` recorded in
+the file and blocks unless every changed file is plain markdown. A diff that
+cannot be computed, or an empty one, blocks too.
+
 Exit codes:
   0 — allowed (not a proof artifact, parse-uncertain, or verdict consistent)
   2 — blocked (stderr message reaches the agent so it can self-correct)
@@ -335,23 +340,28 @@ def applicable_waiver(waivers, scope, today=None, reason=WAIVER_REASON):
     return None
 
 
+def artifact_root(file_path: str, cwd: str) -> str:
+    """The directory holding the artifact's `docs/proof` or `.claude/proof`;
+    a relative `file_path` resolves against `cwd`."""
+    p = file_path.replace(os.sep, "/")
+    m = _PROOF_DIR_RE.search(p)
+    root = ""
+    if m:
+        root = p[:m.start()]
+        if not root and p.startswith("/"):
+            root = "/"
+    if root and not os.path.isabs(root):
+        root = os.path.join(cwd, root)
+    return root or cwd
+
+
 def waiver_dirs(file_path: str, cwd: str) -> list:
-    """`<root>/.claude/waivers` plus the main clone's. The root is the directory
-    holding the artifact's `docs/proof` or `.claude/proof`. Consuming projects
-    gitignore `.claude/`, so in a linked worktree the waivers exist only in the
-    main clone. Never raises."""
+    """`<root>/.claude/waivers` plus the main clone's. The root is
+    `artifact_root`. Consuming projects gitignore `.claude/`, so in a linked
+    worktree the waivers exist only in the main clone. Never raises."""
     dirs = []
     try:
-        p = file_path.replace(os.sep, "/")
-        m = _PROOF_DIR_RE.search(p)
-        root = ""
-        if m:
-            root = p[:m.start()]
-            if not root and p.startswith("/"):
-                root = "/"
-        if root and not os.path.isabs(root):
-            root = os.path.join(cwd, root)
-        root = root or cwd
+        root = artifact_root(file_path, cwd)
         dirs.append(Path(root) / WAIVER_DIR)
         try:
             import subprocess
@@ -435,6 +445,104 @@ def l4_facts(data):
         if not str(f.get("destination") or "").strip():
             no_dest.append(fid)
     return status, ids, no_id, no_dest
+
+
+# ── proof_level: none — the diff must have nothing to prove ───────────────────
+# docs/spec/proof-proportional-to-risk.md, CS-7.
+#
+# INLINE TWIN of common/bin/cepa-queue (`PROMPT_DIRS`, `PROMPT_NAMES`,
+# `is_plain_markdown`, `one_line`, `classify_proof_level`): no cross-plugin
+# import, as with the waivers above. tests/test_proof_level_guard.py runs both
+# over one table of paths; change both together.
+
+PROMPT_DIRS = ("agents", "skills", "commands")
+PROMPT_NAMES = ("claude.md", "claude.local.md", "agents.md", "gemini.md")
+
+
+def is_plain_markdown(path):
+    """True for a `.md` under the top-level `docs/`, at the repo root, or named
+    `README.md`, that is not a prompt. Unknown markdown counts as a prompt.
+    Denials ignore case: macOS loads `claude.md` as `CLAUDE.md`."""
+    *dirs, name = path.split("/")
+    if not path.endswith(".md"):
+        return False
+    if not (dirs[:1] in ([], ["docs"]) or name == "README.md"):
+        return False
+    name = name.casefold()
+    return (name not in PROMPT_NAMES and not name.endswith("-topology.md")
+            and not {*PROMPT_DIRS, ".claude"}.intersection(
+                d.casefold() for d in dirs))
+
+
+def one_line(path):
+    """`path` with every non-printable character escaped (`\\n`, `\\x1b`)."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode()
+                   for c in path)
+
+
+def classify_proof_level(files):
+    """`(level, reason)` for the list of files of a diff: `none` or `full`
+    (empty is `full`). The reason cites the first file that asks for the proof;
+    it is None when no file does."""
+    culprits = [f for f in files if not is_plain_markdown(f)]
+    if not culprits:
+        return ("none" if files else "full"), None
+    more = f" (and {len(culprits) - 1} more)" if len(culprits) > 1 else ""
+    return "full", f"not-plain-markdown: {one_line(culprits[0])}{more}"
+
+
+def proof_level_problem(content, fallback, file_path, cwd):
+    """Why a `proven` artifact cannot stand on `proof_level: none`, or None when
+    it does not declare `none` or the recorded diff is all plain markdown. Only
+    the recorded range is judged; uncommitted work and submodule config are
+    `cepa queue proof-level`'s job."""
+    if fallback:
+        for line in content.splitlines():
+            m = re.match(r"""^["']?proof_level["']?\s*:([^#]*)""", line)
+            if m and m.group(1).strip().strip("\"'").strip().lower() == "none":
+                return ("the file could not be read as YAML, so the diff could "
+                        "not be verified")
+        return None
+    import yaml
+    data = yaml.safe_load(content)
+    if "proof_level" not in data \
+            or str(data["proof_level"]).strip().lower() != "none":
+        return None
+
+    import subprocess
+    root = artifact_root(file_path, cwd)
+
+    def git(*args):
+        return subprocess.run(["git", "-C", root, *args], capture_output=True,
+                              text=True, timeout=15)
+
+    ids = []
+    for field in ("base_commit", "head_commit"):
+        rev = data.get(field)
+        if rev is None:
+            return f"`{field}` is missing from the file"
+        p = git("rev-parse", "--verify", "--quiet", "--end-of-options",
+                f"{rev}^{{commit}}")
+        if p.returncode != 0:
+            why = p.stderr.strip() or "unknown commit"
+            return (f"git in {one_line(root)} cannot resolve {field} "
+                    f"`{one_line(str(rev))}`: {one_line(why)}")
+        ids.append(p.stdout.strip())
+    try:
+        p = git("diff", "--name-only", "--no-renames", "--no-relative", "-z",
+                "--ignore-submodules=none", "--end-of-options",
+                f"{ids[0]}..{ids[1]}", "--")
+    except UnicodeDecodeError:
+        return "a file name in the diff is not valid UTF-8"
+    if p.returncode != 0:
+        return f"git diff failed: {one_line(p.stderr.strip())}"
+    files = [f for f in p.stdout.split("\0") if f]
+    if not files:
+        return "the diff base_commit..head_commit is empty"
+    level, reason = classify_proof_level(files)
+    if level != "none":
+        return f"the diff base_commit..head_commit has something to prove: {reason}"
+    return None
 
 
 def _warn_no_yaml(exc) -> None:
@@ -694,6 +802,25 @@ def main():
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":
         _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared)
         sys.exit(0)  # only `proven` can be contradicted
+
+    try:
+        problem = proof_level_problem(content, fallback, file_path, hook_cwd)
+    except Exception as exc:  # an exit 1 would not block: refuse
+        problem = one_line(f"internal error in the check "
+                           f"({type(exc).__name__}: {exc})")
+    if problem:
+        print(
+            f"[build-hex proof-verdict-guard] BLOCKED: {file_path} declares "
+            f"verdict: proven with proof_level: none, but {problem}.\n"
+            f"  `none` waives the proof only for a diff made entirely of plain "
+            f"markdown. Run `cepa queue proof-level <item>`; unless it answers "
+            f"`none`, run the full proof and write the file without "
+            f"`proof_level: none`.",
+            file=sys.stderr,
+        )
+        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven",
+                blocked="proof_level_none_unbacked")
+        sys.exit(2)
 
     if waiver:
         print(

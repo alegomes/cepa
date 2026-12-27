@@ -135,7 +135,7 @@ There is no branch-per-card convention. Instead:
 | `/board-flow:decide` | `board-flow` | Turns the NEEDS-HUMAN cards in Review into a short list of yes/no questions, one per reason group, and applies your batch answer. Runs no proof. |
 | `classify_needs_human.py` | `board-flow/bin/` | Sorts each NEEDS-HUMAN artifact into one of the seven reasons in [needs-human-motivos](needs-human-motivos.md). Used by `/board-flow:decide`. |
 | `waivers.py` | `board-flow/bin/` | Reads, matches (by reason + scope, never by card) and writes the human waivers in `.claude/waivers/`. In an autonomous run it writes a *proposal* (`status: proposta`) instead; only the owner's `cepa-plan answer` converts it. |
-| `proof-verdict-guard.py` (hook) | `build-hex/hooks/` | Before a proof artifact is written, recomputes the verdict from the level statuses and blocks a `verdict: proven` that its own levels contradict. |
+| `proof-verdict-guard.py` (hook) | `build-hex/hooks/` | Before a proof artifact is written, recomputes the verdict from the level statuses and blocks a `verdict: proven` that its own levels contradict, or a `proof_level: none` that the recorded diff contradicts. |
 
 The split is deliberate: `board-flow` stays topology-agnostic (it just prefixes
 the agent name and drives Jira), while the Java/Maven-specific proof mechanics
@@ -190,7 +190,10 @@ with `waivers: [<paths>]`), and the guard checks the file in `.claude/waivers/`
 not count). Likewise, `l2_coverage` with `technique: perturbation` and `status:
 pass` is accepted only when the L3 perturbation passed and no changed hunk is left
 in `uncovered_lines`; `assumed` next to either fact is blocked, so the same
-question is not asked again. Two limits of the `waived` check: (a) the guard
+question is not asked again. A `proven` with `proof_level: none` (proof waived)
+is accepted only when the guard recomputes the recorded
+`base_commit..head_commit` diff and finds nothing but plain markdown; an empty or
+unreadable diff is blocked. Two limits of the `waived` check: (a) the guard
 checks that the waiver file is valid, unexpired and not a proposal, but that
 the owner signed it is by convention (in an autonomous run `waivers.write` only
 records a proposal); the guard cannot tell who wrote the file. (b) Waivers match
