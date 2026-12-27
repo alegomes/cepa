@@ -1,44 +1,49 @@
 id: CS-7
-queue: full-build-per-batch
+queue: proof-proportional-to-risk
 verdict: OK-WITH-NOTES
-reviewed_commit: "5c3b3601"
+reviewed_commit: "af5cb4ee..0094be73"
 notes: |
-  Fila full-build-per-batch, item CS-7 (docs/spec/full-build-per-batch.md),
-  sétima passada sobre 078be485..5c3b3601. As passadas anteriores cobriram até
-  078be485. O arquivo anterior com o mesmo id (fila antiga) segue no histórico
-  do git.
+  Fila proof-proportional-to-risk, item CS-7 (docs/spec/proof-proportional-to-risk.md).
+  Este arquivo substitui o de mesmo id da fila full-build-per-batch, que segue no
+  histórico do git.
 
-  VEREDITO DESTE INTERVALO
-  8acc5ccd é só teste. 5c3b3601 fecha a nota G: a regra do suite_picks só vale
-  quando também pega o teste que falhou no commit vermelho
-  (common/bin/cepa-run:3068). No repo do cepa nada muda, porque o teste que
-  falhou lá é sempre um que o runner pega. docs/cepa-until.md e a docstring
-  acompanham. Sem escopo extra e sem bug que bloqueie. O relato traz a seção de
-  quebras; não refiz nenhuma.
+  VEREDITO
+  Faz o que o CS-7 pede. Os dois defeitos da primeira passada (em 67a33884) foram
+  fechados em ed402ade. A terceira passada (ed402ade..0094be73) não achou defeito
+  novo. Escopo contido: no hook mudam só as duas chamadas
+  `content.lstrip("\ufeff")`; o resto é teste. Nenhuma asserção existente foi
+  afrouxada: `failing_diff` virou `failing_git` com `diff` como verbo padrão, e
+  `run` ganhou o parâmetro `hook` com o mesmo valor de antes como padrão.
 
-  ESTADO DAS NOTAS
-  E. ABERTA (limite). common/bin/cepa-run:3064, par FALSO de renomeação (apagar
-     um teste e criar outro parecido), o que pode culpar um item anterior.
-     NÃO precisa ser corrigida neste item.
-  F. ABERTA (limite). Renomeação não detectada (similaridade abaixo de 50%,
-     cadeia, nome antigo reocupado): o teste fica "ausente" e a culpa cai
-     adiante. NÃO precisa ser corrigida neste item.
-  G. FECHADA em 5c3b3601. Teste de runner alheio com outro nome
-     (tests/x_test.sh, tests/unit/test_a.py) volta a rodar nos commits
-     anteriores. Nada a corrigir neste item. Sobra um canto, só por leitura:
-     num repo alheio que renomeie de outro padrão para tests/test_*.py entre o
-     item e o vermelho, o nome antigo não é pego e o teste fica "ausente".
-     Raro; também não precisa de correção.
+  DEFEITOS FECHADOS
+  1. Fechado em ed402ade. build-hex/hooks/proof-verdict-guard.py:499-509. Com
+     YAML ilegível, `proof_level` vazio, nulo ou em forma estranha é recusado.
+  2. Fechado em ed402ade. tests/test_proof_level_guard.py
+     (test_twin_agrees_with_the_command) compara as listas das duas cópias.
+  3. Fechado em 0094be73 (achado da prova). Uma marca de ordem de bytes (BOM) no
+     começo do arquivo ilegível já não esconde `verdict:` nem `proof_level:`
+     (proof-verdict-guard.py:500 e :594). Os dois casos têm teste.
 
-  Também seguem, nenhum obrigatório neste item: teste marcado no commit
-  anterior e desmarcado depois não roda lá; eventos `verify` com `fora_com`
-  ainda contam em red_builds (anterior a este item); observações da segunda
-  passada (1, 3, 4, 5, 7); limites do implementador (task Gradle nova com
-  classe existente, arquivo de teste com espaço no nome).
+  OBSERVAÇÕES, SEM CORREÇÃO NESTE ITEM
+  4. Limite aceito: com YAML ilegível, `!!str full` ou `full` em bloco também são
+     recusados (lado rígido); um `proof_level` dentro de `{...}` ou em documento
+     indentado não é visto pela leitura linha a linha.
+  5. tests/test_proof_level_guard.py: os casos de nível desconhecido aceito
+     (`unknown proof_level (CS-8)` e `banana` em YAML ilegível) fixam o
+     comportamento provisório; o CS-8 precisa inverter os dois.
+  6. Recusa (lado rígido) com `GIT_DIR` de outro repo no ambiente ou com
+     `diff.orderFile` apontando para arquivo inexistente. Ambiente fora do normal.
+  7. `.md` comum que só mudou de permissão, ou que é um symlink, sai `none`. Sem
+     efeito em comportamento.
+  8. Limites já declarados: o intervalo gravado é aceito como está, e o hook só
+     vê Write.
+  9. O caminho absoluto `file_path` sai sem escape na mensagem de bloqueio, como
+     nos outros bloqueios deste hook. Fora do escopo.
+  10. tests/test_proof_level_guard.py (test_newline_in_an_internal_error): o
+      lançador só levanta a exceção na chamada com `--verify`. Se o hook mudar
+      esse comando, o teste fica vermelho (não passa em falso).
 
   RODADO
-  Nesta passada: só leitura do diff, do cepa-run e do run-all.sh.
-  test_cepa_run_batch_* não rodados (portão de prova, a pedido). Evidência do
-  implementador, não repetida: batch_verify, batch_unjudged, batch_renamed,
-  java_builds e repeat_failed verdes via tests/run-all.sh. Suíte completa não
-  rodada.
+  tests/run-all.sh --quick test_proof_level em 0094be73: 28 de 28 arquivos verdes
+  (test_proof_level_guard.py em 23 s). As quebras relatadas pelo autor não foram
+  refeitas.
