@@ -185,10 +185,17 @@ UNREADABLE = {
     "needs-human continued after a blank line":
         "verdict: needs-human\n\n  unproven\n",
     "proven continued after a comment": "verdict: proven\n# c\n  unproven\n",
+    "verdict hidden after NEL":
+        "card: X\nverdict: needs-human\nnote: a\x85verdict: unproven\n",
+    "verdict hidden after a paragraph separator":
+        "card: X\nverdict: needs-human\nnote: a\u2029verdict: unproven\n",
+    "verdict hidden after a lone CR":
+        "card: X\nverdict: needs-human\nnote: a\rverdict: unproven\n",
 }
 # a readable verdict that holds `unproven` without being exactly it
 ODD_VERDICTS = ("[unproven]", "{unproven: x}", "{x: Unproven}", "unproven.",
-                "[[a, UNPROVEN]]", "!!set {unproven}", "!!binary dW5wcm92ZW4=")
+                "[[a, UNPROVEN]]", "!!set {unproven}", "!!binary dW5wcm92ZW4=",
+                "!!pairs [a: unproven]")
 
 
 def refused(r):
@@ -246,9 +253,57 @@ for parser in PARSERS:
           r.returncode == 0 and last_event() == seen,
           f"rc={r.returncode} {r.stderr[:300]} {last_event()}")
 
+# the standard form, in spellings the fallback must keep accepting
+STANDARD = {
+    "a nested block": "levels:\n  l2_coverage:\n    status: pass\n",
+    "a hyphen in a key": "a-b: 1\n",
+    "a bare dash item": "a:\n-\n  x\n",
+    "a nested `verdict:`": "scope:\n  verdict: x\n",
+}
+for parser in PARSERS:
+    for case, below in STANDARD.items():
+        r = run(parser, below, verdict="needs-human")
+        check(f"[{parser}] needs-human, {case} -> allowed", r.returncode == 0,
+              f"rc={r.returncode} {r.stderr[:300]}")
+    for case, verdict in (("two spaces before the value", " needs-human"),
+                          ("comment on the verdict", "needs-human  # why"),
+                          ("trailing spaces", "needs-human   ")):
+        r = run(parser, verdict=verdict)
+        check(f"[{parser}] {case} -> allowed", r.returncode == 0,
+              f"rc={r.returncode} {r.stderr[:300]}")
+
+# PyYAML keeps the last of two `verdict` keys, `cepa prove` reads the first
+REPEATED = {
+    "unproven then proven": "verdict: unproven\nverdict: proven\n",
+    "unproven then needs-human": "verdict: unproven\nverdict: needs-human\n",
+    "second key quoted": 'verdict: unproven\n"verdict": needs-human\n',
+    "second key escaped": 'verdict: unproven\n"\\x76erdict": needs-human\n',
+}
+for case, content in REPEATED.items():
+    r = run("yaml", content=content)
+    check(f"repeated verdict key, {case} -> blocked",
+          refused(r) and "has 2 `verdict` keys" in r.stderr
+          and "Keep one" in r.stderr
+          and "unproven_reasons: [surviving-perturbation]" in r.stderr
+          and all(v in r.stderr.partition("Accepted values:")[2]
+                  for v in VALUES),
+          f"rc={r.returncode} {r.stderr[:300]}")
+    ev = last_event()
+    check(f"repeated verdict key, {case} -> ledger tag",
+          ev.get("blocked") == "unreadable_proof", str(ev))
+r = run("yaml", content=REPEATED["unproven then proven"],
+        rel="docs/proof/ui-x.yaml")
+check("repeated verdict key in a ui proof -> left alone", r.returncode == 0,
+      f"rc={r.returncode} {r.stderr[:300]}")
+
+# only the file name makes a proof a `ui-` one, not a folder above it
+r = run("yaml", rel="ui-app/docs/proof/X.yaml")
+check("unproven in a folder named `ui-app` -> blocked", refused(r),
+      f"rc={r.returncode} {r.stderr[:300]}")
+
 # one case per rule of the canonical shape: (file, what the refusal says)
 V = "verdict: needs-human\n"
-NOT_A_LINE = "is not a plain `key:`"
+NOT_A_LINE = "is not a plain `key:`, a `- ` item"
 CONTINUED = "the line below `verdict:`"
 BAD_VALUE = "value is not proven or needs-human"
 SHAPE = {
@@ -282,6 +337,13 @@ SHAPE = {
     "indented line after a blank one": (V + "\n  more\n", CONTINUED),
     "indented line after a comment": (V + "# c\n  more\n", CONTINUED),
     "item below the verdict": (V + "- a\n", CONTINUED),
+    "control character \\x01": (V + "a: b\x01c\n", "control character"),
+    "vertical tab": (V + "a: b\x0bc\n", "control character"),
+    "control character \\x1c": (V + "a: b\x1cc\n", "control character"),
+    "open quote at column 0": (V + '"a: 1\n', NOT_A_LINE),
+    "dash without a space": (V + "a:\n-x\n", NOT_A_LINE),
+    "tab before the comment": ("verdict: proven\t# c\n", BAD_VALUE),
+    "tab in front of a comment": (V + "  \t# c\n", CONTINUED),
 }
 spec = importlib.util.spec_from_file_location("proof_verdict_guard", HOOK)
 guard = importlib.util.module_from_spec(spec)
@@ -295,6 +357,9 @@ r = run("yaml", verdict="needs-human",
         extra="note: the run left it UnProven\nx: [\n")
 check("unreadable YAML, needs-human that mentions unproven in prose -> blocked",
       refused(r), f"rc={r.returncode} {r.stderr[:300]}")
+ev = last_event()
+check("unreadable YAML, needs-human -> the ledger keeps the declared verdict",
+      ev.get("verdict") == "needs-human", str(ev))
 # a container that holds itself must not hang the walk
 r = run("yaml", verdict="&a [*a]")
 check("self-referring verdict list -> allowed", r.returncode == 0,
@@ -383,6 +448,8 @@ check("unreadable YAML: says so, with the cause on one line",
       and "Fix the YAML" in r.stderr, r.stderr)
 cause = r.stderr.partition("could not be read as YAML (")[2].splitlines()[0]
 check("unreadable YAML: the cause is cut", cause.endswith("...)."), cause)
+check("unreadable YAML: the cause has no line breaks, escaped or not",
+      "\\n" not in cause, cause)
 ev = last_event()
 check("unreadable YAML: its own tag in the ledger",
       ev.get("event") == "proof_verdict" and ev.get("verdict") == "unproven"
@@ -402,6 +469,9 @@ ev = last_event()
 check("no PyYAML: same tag in the ledger",
       ev.get("blocked") == "unreadable_proof", str(ev))
 unreadable_lines = r.stderr
+r = run("lines", verdict="Unproven")
+check("no PyYAML, `Unproven`: told it cannot be checked",
+      "declares verdict: unproven but PyYAML" in r.stderr, r.stderr)
 r = run("lines", content="verdict: maybe\n")
 said = " ".join(r.stderr.split())
 check("no PyYAML, no unproven: names the problem and the standard form",
