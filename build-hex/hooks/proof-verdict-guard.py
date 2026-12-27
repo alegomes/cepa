@@ -499,7 +499,11 @@ def proof_level_problem(content, fallback, file_path, cwd):
     if fallback:
         for line in content.splitlines():
             m = re.match(r"""^["']?proof_level["']?\s*:([^#]*)""", line)
-            if m and m.group(1).strip().strip("\"'").strip().lower() == "none":
+            if not m:
+                continue
+            value = m.group(1).strip().strip("\"'").strip()
+            if not re.fullmatch(r"[\w-]+", value) \
+                    or value.lower() in ("none", "null"):
                 return ("the file could not be read as YAML, so the diff could "
                         "not be verified")
         return None

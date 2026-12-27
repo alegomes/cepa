@@ -332,14 +332,16 @@ def test_other_artifacts_as_before():
 def test_unreadable_yaml():
     root, base = new_repo("badyaml")
     head = commit(root, "docs/x.md")
-    for level in ("none", '"None"  # waived'):
+    for level in ("none", '"None"  # waived', "", "# waived", "null", "NULL", "~",
+                  ">\n  none", "|\n  none", "!!str none", "&a none"):
         refused(f"unparseable YAML with proof_level {level}",
                 run(root, artifact(base, head, level=level, extra="x: [\n")),
                 "could not be read as YAML")
     accepted("unparseable YAML without the field",
              run(root, artifact(level=None, extra="x: [\n")))
-    accepted("unparseable YAML, full",
-             run(root, artifact(level="full", extra="x: [\n")))
+    for level in ("full", '"full"  # why', "banana"):
+        accepted(f"unparseable YAML, {level}",
+                 run(root, artifact(level=level, extra="x: [\n")))
     accepted("unparseable YAML, not proven",
              run(root, artifact(verdict="unproven", extra="x: [\n")))
 
@@ -368,6 +370,9 @@ def test_twin_agrees_with_the_command():
         check(f"twin: the guard has {name}", hasattr(guard, name))
         if not hasattr(guard, name):
             return
+    for name in ("PROMPT_NAMES", "PROMPT_DIRS"):
+        mine, theirs = set(getattr(guard, name)), set(getattr(cli, name))
+        check(f"twin: {name} is the same set", mine == theirs, mine ^ theirs)
     bad = [p for p in PATHS
            if guard.is_plain_markdown(p) != cli.is_plain_markdown(p)]
     check("twin: is_plain_markdown agrees on every path", not bad, bad)
