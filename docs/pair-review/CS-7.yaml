@@ -1,49 +1,52 @@
 id: CS-7
-queue: proof-proportional-to-risk
+queue: unproven-reasons-reach-the-builder
 verdict: OK-WITH-NOTES
-reviewed_commit: "af5cb4ee..0094be73"
+reviewed_commit: "76aa4594..b5e8ea7d"
 notes: |
-  Fila proof-proportional-to-risk, item CS-7 (docs/spec/proof-proportional-to-risk.md).
-  Este arquivo substitui o de mesmo id da fila full-build-per-batch, que segue no
-  histórico do git.
+  Fila unproven-reasons-reach-the-builder, item CS-7
+  (docs/spec/unproven-reasons-reach-the-builder.md). O arquivo anterior com este
+  id era da fila proof-proportional-to-risk e segue no histórico do git.
 
   VEREDITO
-  Faz o que o CS-7 pede. Os dois defeitos da primeira passada (em 67a33884) foram
-  fechados em ed402ade. A terceira passada (ed402ade..0094be73) não achou defeito
-  novo. Escopo contido: no hook mudam só as duas chamadas
-  `content.lstrip("\ufeff")`; o resto é teste. Nenhuma asserção existente foi
-  afrouxada: `failing_diff` virou `failing_git` com `diff` como verbo padrão, e
-  `run` ganhou o parâmetro `hook` com o mesmo valor de antes como padrão.
+  Faz o que o CS-7 pede, sem bug que bloqueie. Os quatro casos da especificação
+  têm teste: `[flaky]` bloqueado nomeando o valor e os seis aceitos; `[other]`
+  sem texto bloqueado pedindo o texto; `[other]` com texto e
+  `[surviving-perturbation, vacuous-test]` passam (os dois só com PyYAML, por
+  decisão do CS-6). As escolhas do item estão implementadas como descritas:
+  comparação exata, texto top-level não vazio quando há `other`, valor fora do
+  vocabulário reportado antes da falta de texto, texto sem `other` e repetição
+  não julgados.
 
-  DEFEITOS FECHADOS
-  1. Fechado em ed402ade. build-hex/hooks/proof-verdict-guard.py:499-509. Com
-     YAML ilegível, `proof_level` vazio, nulo ou em forma estranha é recusado.
-  2. Fechado em ed402ade. tests/test_proof_level_guard.py
-     (test_twin_agrees_with_the_command) compara as listas das duas cópias.
-  3. Fechado em 0094be73 (achado da prova). Uma marca de ordem de bytes (BOM) no
-     começo do arquivo ilegível já não esconde `verdict:` nem `proof_level:`
-     (proof-verdict-guard.py:500 e :594). Os dois casos têm teste.
+  ESCOPO
+  Contido no hook e nos testes. Nada de CS-8, CS-9 ou CS-10.
 
-  OBSERVAÇÕES, SEM CORREÇÃO NESTE ITEM
-  4. Limite aceito: com YAML ilegível, `!!str full` ou `full` em bloco também são
-     recusados (lado rígido); um `proof_level` dentro de `{...}` ou em documento
-     indentado não é visto pela leitura linha a linha.
-  5. tests/test_proof_level_guard.py: os casos de nível desconhecido aceito
-     (`unknown proof_level (CS-8)` e `banana` em YAML ilegível) fixam o
-     comportamento provisório; o CS-8 precisa inverter os dois.
-  6. Recusa (lado rígido) com `GIT_DIR` de outro repo no ambiente ou com
-     `diff.orderFile` apontando para arquivo inexistente. Ambiente fora do normal.
-  7. `.md` comum que só mudou de permissão, ou que é um symlink, sai `none`. Sem
-     efeito em comportamento.
-  8. Limites já declarados: o intervalo gravado é aceito como está, e o hook só
-     vê Write.
-  9. O caminho absoluto `file_path` sai sem escape na mensagem de bloqueio, como
-     nos outros bloqueios deste hook. Fora do escopo.
-  10. tests/test_proof_level_guard.py (test_newline_in_an_internal_error): o
-      lançador só levanta a exceção na chamada com `--verify`. Se o hook mudar
-      esse comando, o teste fica vermelho (não passa em falso).
+  TESTES ALTERADOS
+  Nada enfraquecido nem apagado. A troca `[other]` por `[vacuous-test]` é
+  necessária porque `other` agora exige texto. No diferencial aleatório, o modelo
+  `usable` ficou mais estrito, igual à regra nova, e os dois casos usáveis
+  seguem sorteados (um deles `[other]` com texto).
+
+  PONTOS DO AUTOR
+  1. Evento de telemetria invertido em main(): correto. Para as recusas que já
+     existiam o valor gravado não muda, e as duas novas gravam `unproven`.
+     `cepa metrics` ignora evento com `blocked`, então a contagem não muda.
+  2. Mensagem de "sem unproven_reasons" lista `other` sem dizer que pede texto:
+     custa no máximo uma recusa a mais, e a segunda diz o que acrescentar. Não
+     bloqueia. Se quiser fechar, basta acrescentar em `how`: "`other` also needs
+     `unproven_reason_text:`".
+  3. Lista de valores recusados sem teto de quantidade: a saída cresce em linha
+     com o arquivo que o próprio agente escreveu, cada valor cortado em 80
+     caracteres. Não bloqueia.
+
+  OBSERVAÇÃO, SEM BLOQUEIO
+  - build-hex/hooks/proof-verdict-guard.py:815-834. Lista que mistura um valor
+    desconhecido com um que não é texto ou é vazio (`[flaky, 1]`,
+    `[flaky, ""]`) cai na mensagem "without `unproven_reasons`" e não nomeia
+    `flaky`. Continua bloqueada; o caminho vem do CS-6.
 
   RODADO
-  tests/run-all.sh --quick test_proof_level em 0094be73: 28 de 28 arquivos verdes
-  (test_proof_level_guard.py em 23 s). As quebras relatadas pelo autor não foram
-  refeitas.
+  tests/run-all.sh --quick test_proof_verdict test_cepa_metrics_proof_levels
+  test_proof_double test_proof_level test_proof_status test_proof_waiver:
+  34 de 34 arquivos, tudo verde. A seção `Breaks` existe segundo o orquestrador
+  (16 linhas, cada uma com um teste vermelho); não refiz. Suíte completa não
+  rodada.
