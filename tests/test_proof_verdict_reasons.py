@@ -171,7 +171,18 @@ UNREADABLE = {
     "comments only": "# nothing\n",
     "empty file": "",
     "blank file": "  \n\n",
+    "two verdicts then broken, last needs-human":
+        "verdict: unproven\nverdict: needs-human\nx: [\n",
+    "two verdicts then broken, last proven":
+        "verdict: unproven\nverdict: proven\nx: [\n",
+    "quoted verdict key, then needs-human, broken":
+        '"verdict": unproven\nverdict: needs-human\nx: [\n',
+    "open quote between two verdicts":
+        'verdict: unproven\nnote: "\nverdict: needs-human\n',
 }
+# a readable verdict that holds `unproven` without being exactly it
+ODD_VERDICTS = ("[unproven]", "{unproven: x}", "{x: Unproven}", "unproven.",
+                "[[a, UNPROVEN]]", "!!set {unproven}", "!!binary dW5wcm92ZW4=")
 
 
 def refused(r):
@@ -199,6 +210,19 @@ for parser in PARSERS:
     for verdict in ("Unproven", "UNPROVEN", '"unproven"  # why'):
         r = run(parser, verdict=verdict)
         check(f"[{parser}] {verdict} without the field -> blocked", refused(r),
+              f"rc={r.returncode} {r.stderr[:300]}")
+    for verdict in ODD_VERDICTS:
+        r = run(parser, verdict=verdict)
+        check(f"[{parser}] verdict {verdict} without the field -> blocked",
+              refused(r), f"rc={r.returncode} {r.stderr[:300]}")
+        ev = last_event()
+        if parser == "yaml":
+            check(f"[{parser}] verdict {verdict} -> plain `unproven` in the ledger",
+                  ev.get("verdict") == "unproven"
+                  and ev.get("blocked") == "unproven_without_reasons", str(ev))
+        r = run(parser, "unproven_reasons: [other]\n", verdict=verdict)
+        check(f"[{parser}] verdict {verdict} with the field",
+              r.returncode == 0 if parser == "yaml" else refused(r),
               f"rc={r.returncode} {r.stderr[:300]}")
     for verdict in ("proven", "needs-human", "'Needs-Human'"):
         r = run(parser, verdict=verdict)
@@ -274,6 +298,14 @@ for verdict in ("proven", "needs-human"):
     r = run("yaml", verdict=verdict, extra="x: [\n")
     check(f"unreadable YAML, {verdict} -> allowed", r.returncode == 0,
           f"rc={r.returncode} {r.stderr[:300]}")
+r = run("yaml", verdict="needs-human",
+        extra="note: the run left it UnProven\nx: [\n")
+check("unreadable YAML, needs-human that mentions unproven in prose -> blocked",
+      refused(r), f"rc={r.returncode} {r.stderr[:300]}")
+# a container that holds itself must not hang the walk
+r = run("yaml", verdict="&a [*a]")
+check("self-referring verdict list -> allowed", r.returncode == 0,
+      f"rc={r.returncode} {r.stderr[:300]}")
 for case, (content, says) in SHAPE.items():
     got = guard.shape_problem(content)
     check(f"shape: {case}", got is not None and says in got, repr(got))

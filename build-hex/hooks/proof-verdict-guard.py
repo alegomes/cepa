@@ -19,11 +19,13 @@ Level names, `l2_coverage`, L4 decisions and the `proof_level` value are checked
 under ANY verdict. Outside `ui-*` artifacts (ui-proof-verdict-guard.py owns
 them), two more things block:
 
-- `verdict: unproven` without `unproven_reasons`, a non-empty list of names;
+- a verdict that holds the word `unproven` (any case, also inside a list or a
+  mapping) without `unproven_reasons`, a non-empty list of names;
 - a file that cannot be read in the standard form. With PyYAML, a file that is
-  not one YAML mapping (empty included) passes only when its `verdict:` line says
-  `proven` or `needs-human`. Without PyYAML, every file must have the canonical
-  shape that `shape_problem` accepts.
+  not one YAML mapping (empty included) passes only when its last `verdict:` line
+  says `proven` or `needs-human` AND the word `unproven` appears nowhere in it.
+  Without PyYAML, every file must have the canonical shape that `shape_problem`
+  accepts.
 
 A missing verdict in a readable mapping is not judged.
 
@@ -782,6 +784,24 @@ def shape_problem(content):
     return None
 
 
+def says_unproven(value):
+    """True when the parsed `verdict` holds the word `unproven`, any case. Walks
+    the value and visits each container once: with aliases, `str(value)` can be
+    huge."""
+    stack, seen = [value], set()
+    while stack:
+        item = stack.pop()
+        if isinstance(item, (str, bytes)):
+            if "unproven" in str(item).lower():
+                return True
+        elif isinstance(item, (dict, list, tuple, set)) and id(item) not in seen:
+            seen.add(id(item))
+            stack.extend(item)
+            if isinstance(item, dict):
+                stack.extend(item.values())
+    return False
+
+
 def reasons_refusal(content, declared, parse_error):
     """(ledger tag, message) when the file must be refused for its reasons or
     for being unreadable, else None. `parse_error` is what `parse_with_yaml`
@@ -791,10 +811,11 @@ def reasons_refusal(content, declared, parse_error):
            "  `unproven_reasons: [surviving-perturbation]`.\n"
            f"  Accepted values: {', '.join(UNPROVEN_REASONS)}.")
     if parse_error is None:
-        if declared != "unproven":
-            return None
         import yaml
-        reasons = yaml.safe_load(content).get("unproven_reasons")
+        data = yaml.safe_load(content)
+        if not says_unproven(data.get("verdict")):
+            return None
+        reasons = data.get("unproven_reasons")
         if isinstance(reasons, list) and reasons \
                 and all(isinstance(r, str) and r.strip() for r in reasons):
             return None
@@ -811,7 +832,10 @@ def reasons_refusal(content, declared, parse_error):
                 f"  Standard form: plain `key: value` lines at column 0 and one "
                 f"`verdict:` line (proven, needs-human or unproven).\n"
                 f"  For `unproven`: {how}")
-    if declared in ("proven", "needs-human"):
+    # An unreadable file has no reliable structure: the line read as the verdict
+    # may not be the one the author meant, so any mention of the word refuses.
+    if declared in ("proven", "needs-human") \
+            and "unproven" not in content.lower():
         return None
     cause = " ".join(f"{type(parse_error).__name__}: {parse_error}".split())
     return ("unreadable_proof",
@@ -1034,7 +1058,9 @@ def main():
         tag, body = refusal
         print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} {body}",
               file=sys.stderr)
-        emit_verdict(verdict=declared, blocked=tag)
+        # An odd verdict (`unproven.`, a list) is logged as `unproven`.
+        emit_verdict(verdict="unproven" if tag == "unproven_without_reasons"
+                     else declared, blocked=tag)
         sys.exit(2)
 
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":
