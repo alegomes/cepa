@@ -79,7 +79,7 @@ for key in ("dispensa_proposta", "waiver", "dispensa"):
     check(f"proven + {key} -> BLOQUEIA", r.returncode == 2, f"rc={r.returncode}")
 
 for v in ("needs-human", "unproven"):
-    r = run(artifact_text(v, WAIVER + "unproven_reasons: [other]\n"))
+    r = run(artifact_text(v, WAIVER + "unproven_reasons: [vacuous-test]\n"))
     check(f"{v} + waiver_proposto -> PASSA", r.returncode == 0, r.stderr[:300])
 
 r = run(artifact_text("proven"))

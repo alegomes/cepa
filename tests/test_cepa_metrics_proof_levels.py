@@ -85,7 +85,7 @@ def level_is(name, content, want, code=0):
 
 
 # an `unproven` has to say why (CS-6 unproven-reasons-reach-the-builder)
-UNPROVEN = "verdict: unproven\nunproven_reasons: [other]\n"
+UNPROVEN = "verdict: unproven\nunproven_reasons: [vacuous-test]\n"
 
 
 def test_hook_accepted_waiver():

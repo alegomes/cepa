@@ -108,7 +108,7 @@ check("proven + várias classes limpas → PASSA", r.returncode == 0, r.stderr[:
 for v in ("unproven", "needs-human"):
     r = run(artifact(v, [
         {"class": "com.wego.PlugSignAdapter", "double": '"MockPlugSign"'},
-    ], levels="unproven_reasons: [other]\n" + CLEAN_LEVELS))
+    ], levels="unproven_reasons: [vacuous-test]\n" + CLEAN_LEVELS))
     check(f"verdict {v} + dublê → PASSA (nada a contradizer)", r.returncode == 0,
           r.stderr[:200])
 

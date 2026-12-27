@@ -73,7 +73,7 @@ def artifact(base=None, head=None, verdict="proven", level="none", extra=""):
     # right below the verdict: an `unproven` has to say why
     # (CS-6 unproven-reasons-reach-the-builder)
     if verdict == "unproven":
-        lines.append("unproven_reasons: [other]")
+        lines.append("unproven_reasons: [vacuous-test]")
     if level is not None:
         lines.append(f"proof_level: {level}")
     if base is not None:

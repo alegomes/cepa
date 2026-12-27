@@ -20,7 +20,9 @@ under ANY verdict. Outside `ui-*` artifacts (ui-proof-verdict-guard.py owns
 them), two more things block:
 
 - a verdict that holds the word `unproven` (any case, also inside a list or a
-  mapping) without `unproven_reasons`, a non-empty list of names;
+  mapping) without `unproven_reasons`, a non-empty list of names. With PyYAML,
+  each name must be exactly one of `UNPROVEN_REASONS`, and `other` also needs a
+  non-blank top-level text in `unproven_reason_text` (CS-7);
 - a file that cannot be read in the standard form. With PyYAML, a mapping with
   more than one `verdict` key, or with a column-0 `verdict:` line that is not
   that key, is refused. A file that is
@@ -812,6 +814,21 @@ def reasons_refusal(content, declared, parse_error):
         reasons = data.get("unproven_reasons")
         if isinstance(reasons, list) and reasons \
                 and all(isinstance(r, str) and r.strip() for r in reasons):
+            unknown = [r for r in reasons if r not in UNPROVEN_REASONS]
+            if unknown:
+                named = ", ".join(f"`{cut_line(r)}`" for r in unknown)
+                return ("unknown_unproven_reason",
+                        f"has values in `unproven_reasons` outside the "
+                        f"vocabulary: {named}.\n"
+                        f"  Accepted values: {', '.join(UNPROVEN_REASONS)}.")
+            text = data.get("unproven_reason_text")
+            if "other" in reasons \
+                    and not (isinstance(text, str) and text.strip()):
+                return ("other_without_reason_text",
+                        "lists `other` in `unproven_reasons` without "
+                        "`unproven_reason_text`.\n"
+                        "  Add a top-level `unproven_reason_text:` with a text "
+                        "saying what the reason is.")
             return None
         return ("unproven_without_reasons",
                 f"declares verdict: unproven without `unproven_reasons`.\n  {how}")
@@ -1063,8 +1080,8 @@ def main():
         print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} {body}",
               file=sys.stderr)
         # An odd verdict (`unproven.`, a list) is logged as `unproven`.
-        emit_verdict(verdict="unproven" if tag == "unproven_without_reasons"
-                     else declared, blocked=tag)
+        emit_verdict(verdict=declared if tag == "unreadable_proof"
+                     else "unproven", blocked=tag)
         sys.exit(2)
 
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """`verdict: unproven` must say why, in `unproven_reasons`
-(docs/spec/unproven-reasons-reach-the-builder.md, CS-6).
+(docs/spec/unproven-reasons-reach-the-builder.md, CS-6), with values from a
+closed vocabulary, `other` carrying `unproven_reason_text` (CS-7).
 
 build-hex/hooks/proof-verdict-guard.py reads the file with PyYAML, and with
 `shape_problem`, a closed list of accepted shapes, when PyYAML cannot load. The
@@ -121,12 +122,12 @@ ALLOWED = {
     "flow list of two":
         "unproven_reasons: [surviving-perturbation, vacuous-test]\n",
     "flow list with spaces and a comment":
-        "unproven_reasons: [ vacuous-test , other ]  # why\n",
+        "unproven_reasons: [ vacuous-test , zero-tests-run ]  # why\n",
     "block list": "unproven_reasons:\n  - surviving-perturbation\n",
-    "block list of two": "unproven_reasons:\n- other\n- vacuous-test\n",
+    "block list of two": "unproven_reasons:\n- uncovered-line\n- vacuous-test\n",
     "block list, unindented": "unproven_reasons:\n- surviving-perturbation\n",
     "block list, comment on the item":
-        "unproven_reasons:\n  - other  # why\n",
+        "unproven_reasons:\n  - zero-tests-run  # why\n",
     "block list after a comment":
         "unproven_reasons:  # closed list\n  - surviving-perturbation\n",
     "block list after comment-only lines":
@@ -138,7 +139,7 @@ ALLOWED = {
         "unproven_reasons:\r\n\r\n  - vacuous-test\r\n",
     "flow list after two spaces": "unproven_reasons:  [vacuous-test]\n",
     "other keys after the list":
-        "unproven_reasons: [other]\nlevels:\n  l2_coverage:\n    status: pass\n",
+        "unproven_reasons: [vacuous-test]\nlevels:\n  l2_coverage:\n    status: pass\n",
 }
 # valid YAML in another spelling: same outcome
 NONCANONICAL = {
@@ -230,7 +231,7 @@ for parser in PARSERS:
             check(f"[{parser}] verdict {verdict} -> plain `unproven` in the ledger",
                   ev.get("verdict") == "unproven"
                   and ev.get("blocked") == "unproven_without_reasons", str(ev))
-        r = run(parser, "unproven_reasons: [other]\n", verdict=verdict)
+        r = run(parser, "unproven_reasons: [vacuous-test]\n", verdict=verdict)
         check(f"[{parser}] verdict {verdict} with the field",
               r.returncode == 0 if parser == "yaml" else refused(r),
               f"rc={r.returncode} {r.stderr[:300]}")
@@ -253,6 +254,116 @@ for parser in PARSERS:
     check(f"[{parser}] empty ui proof -> left alone, no event",
           r.returncode == 0 and last_event() == seen,
           f"rc={r.returncode} {r.stderr[:300]} {last_event()}")
+
+# CS-7: a value outside the vocabulary; (file lines, the values it must name)
+OUTSIDE = {
+    "unknown value": ("unproven_reasons: [flaky]\n", ["flaky"]),
+    "unknown among good ones":
+        ("unproven_reasons: [vacuous-test, flaky, zero-tests-run]\n", ["flaky"]),
+    "several unknown":
+        ("unproven_reasons: [flaky, vacuous-test, slow]\n", ["flaky", "slow"]),
+    "capitalised": ("unproven_reasons: [Vacuous-test]\n", ["Vacuous-test"]),
+    "`OTHER` in capitals": ("unproven_reasons: [OTHER]\n", ["OTHER"]),
+    "padding inside quotes":
+        ('unproven_reasons: [" vacuous-test "]\n', [" vacuous-test "]),
+    "block style": ("unproven_reasons:\n- flaky\n", ["flaky"]),
+}
+# CS-7: `other` without a usable `unproven_reason_text`
+LIST = "unproven_reasons: [other]\n"
+NO_TEXT = {
+    "text absent": LIST,
+    "text null": LIST + "unproven_reason_text:\n",
+    "text empty": LIST + 'unproven_reason_text: ""\n',
+    "text blank": LIST + 'unproven_reason_text: "  \\t\\n "\n',
+    "text a number": LIST + "unproven_reason_text: 1\n",
+    "text a boolean": LIST + "unproven_reason_text: yes\n",
+    "text a list": LIST + "unproven_reason_text: [why]\n",
+    "text a mapping": LIST + "unproven_reason_text: {why: x}\n",
+    "text nested under another key":
+        LIST + "scope:\n  unproven_reason_text: why\n",
+    "`other` next to another reason": "unproven_reasons: [vacuous-test, other]\n",
+    "block style": "unproven_reasons:\n- other\n",
+}
+# accepted with PyYAML, refused without it like any `unproven`
+PASSES = {f"`{v}` alone": f"unproven_reasons: [{v}]\n"
+          for v in VALUES if v != "other"}
+PASSES.update({
+    "`other` with its text": LIST + "unproven_reason_text: the run died\n",
+    "`other` in a block list, text above":
+        "unproven_reason_text: why\nunproven_reasons:\n- other\n",
+    "all six": f"unproven_reasons: [{', '.join(VALUES)}]\n"
+               "unproven_reason_text: why\n",
+    "blank text without `other` is not judged":
+        "unproven_reasons: [vacuous-test]\nunproven_reason_text: ''\n",
+    "a repeated value is not judged":
+        "unproven_reasons: [vacuous-test, vacuous-test]\n",
+})
+
+
+def names(r, values):
+    """The refusal names each value, ahead of the list of accepted ones."""
+    head, _, accepted = r.stderr.partition("Accepted values:")
+    return all(f"`{v}`" in head for v in values) \
+        and all(v in accepted for v in VALUES)
+
+
+def tagged(tag):
+    ev = last_event()
+    return ev.get("event") == "proof_verdict" and ev.get("card") == "X" \
+        and ev.get("verdict") == "unproven" and ev.get("blocked") == tag
+
+
+ASKS = "without `unproven_reason_text`"
+for parser in PARSERS:
+    for case, (extra, values) in OUTSIDE.items():
+        r = run(parser, extra)
+        check(f"[{parser}] unproven, {case} -> blocked", refused(r),
+              f"rc={r.returncode} {r.stderr[:300]}")
+        if parser == "yaml":
+            check(f"[{parser}] {case}: names the value and the accepted ones",
+                  "outside the vocabulary" in r.stderr and names(r, values),
+                  r.stderr)
+            check(f"[{parser}] {case}: ledger",
+                  tagged("unknown_unproven_reason"), str(last_event()))
+    for case, extra in NO_TEXT.items():
+        r = run(parser, extra)
+        check(f"[{parser}] unproven, {case} -> blocked", refused(r),
+              f"rc={r.returncode} {r.stderr[:300]}")
+        if parser == "yaml":
+            check(f"[{parser}] {case}: asks for the text",
+                  ASKS in r.stderr
+                  and "Add a top-level `unproven_reason_text:`" in r.stderr,
+                  r.stderr)
+            check(f"[{parser}] {case}: ledger",
+                  tagged("other_without_reason_text"), str(last_event()))
+    for case, extra in PASSES.items():
+        r = run(parser, extra)
+        check(f"[{parser}] unproven, {case}",
+              r.returncode == 0 if parser == "yaml" else refused(r),
+              f"rc={r.returncode} {r.stderr[:300]}")
+
+# an odd verdict is still logged as `unproven` by the two new refusals
+for extra, tag in (("unproven_reasons: [flaky]\n", "unknown_unproven_reason"),
+                   (LIST, "other_without_reason_text")):
+    r = run("yaml", extra, verdict="[unproven]")
+    check(f"odd verdict, {tag} -> `unproven` in the ledger",
+          r.returncode == 2 and tagged(tag), str(last_event()))
+r = run("yaml", "unproven_reasons: [flaky, other]\n")
+check("unknown value and no text -> the value is reported first",
+      r.returncode == 2 and tagged("unknown_unproven_reason")
+      and ASKS not in r.stderr, r.stderr)
+# what comes from the file is cut and escaped
+r = run("yaml", f'unproven_reasons: ["a\\e[31m", "{"z" * 200}"]\n')
+check("unknown value with a control character -> escaped",
+      r.returncode == 2 and "`a\\x1b[31m`" in r.stderr
+      and "\x1b" not in r.stderr, repr(r.stderr[:300]))
+check("long unknown value -> cut",
+      "`" + "z" * 80 + "...`" in r.stderr and "z" * 81 not in r.stderr,
+      r.stderr)
+for extra in ("unproven_reasons: [flaky]\n", LIST):
+    r = run("yaml", extra, rel="docs/proof/ui-X.yaml")
+    check(f"ui proof with {extra.strip()} -> not judged", r.returncode == 0,
+          f"rc={r.returncode} {r.stderr[:300]}")
 
 # the standard form, in spellings the fallback must keep accepting
 STANDARD = {
@@ -350,7 +461,7 @@ for case, content in EMPTY_THEN_UNPROVEN.items():
     check(f"empty verdict, {case} -> ledger",
           ev.get("verdict") == "unproven"
           and ev.get("blocked") == "unproven_without_reasons", str(ev))
-    r = run("yaml", content=content + "unproven_reasons: [other]\n")
+    r = run("yaml", content=content + "unproven_reasons: [vacuous-test]\n")
     check(f"empty verdict, {case}, with reasons -> allowed", r.returncode == 0,
           f"rc={r.returncode} {r.stderr[:300]}")
 # neighbours the readers do not read as `unproven`
@@ -507,8 +618,14 @@ FRAGMENTS = (
     "<<: *m", "m: &m {verdict: unproven}", "k: &k verdict", "*k : unproven",
     "# c", "", "  ", "---", "...", "\tx",
 )
-REASONS = (
-    "unproven_reasons: [other]", "unproven_reasons:\n- vacuous-test",
+USABLE = (
+    "unproven_reasons: [other]\nunproven_reason_text: why",
+    "unproven_reasons:\n- vacuous-test",
+)
+REASONS = USABLE + (
+    "unproven_reasons: [other]",
+    "unproven_reasons: [other]\nunproven_reason_text: '  '",
+    "unproven_reasons: [flaky]", "unproven_reasons: [vacuous-test, Other]",
     "unproven_reasons: []", "unproven_reasons: [1]", "unproven_reasons: [null]",
     'unproven_reasons: ["  "]', "unproven_reasons: other",
     "unproven_reasons:",
@@ -516,9 +633,14 @@ REASONS = (
 
 
 def usable(data):
-    reasons = data.get("unproven_reasons") if isinstance(data, dict) else None
-    return isinstance(reasons, list) and bool(reasons) \
-        and all(isinstance(r, str) and r.strip() for r in reasons)
+    if not isinstance(data, dict):
+        return False
+    reasons = data.get("unproven_reasons")
+    if not (isinstance(reasons, list) and reasons
+            and all(isinstance(r, str) and r in VALUES for r in reasons)):
+        return False
+    text = data.get("unproven_reason_text")
+    return "other" not in reasons or (isinstance(text, str) and bool(text.strip()))
 
 
 def hook_refuses(content):
@@ -541,7 +663,7 @@ def yaml_differential(rounds=20000):
         if rng.random() < 0.5:
             # half of them a usable list, so that both outcomes are reached
             lines.insert(rng.randint(0, len(lines)),
-                         rng.choice(REASONS[:2] if rng.random() < 0.5
+                         rng.choice(USABLE if rng.random() < 0.5
                                     else REASONS))
         end = rng.choice(("\n", "\n", "\r\n", "\r", None))
         content = "".join(line + (end or rng.choice(("\n", "\r\n", "\r")))
