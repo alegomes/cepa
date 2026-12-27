@@ -130,6 +130,7 @@ def test_hook_unreadable_yaml():
     level_is("unreadable, full", "verdict: unproven\nproof_level: Full # x\n" + bad, "full")
     level_is("unreadable, none", "verdict: unproven\nproof_level: 'none'\n" + bad, "none")
     level_is("unreadable, null", "verdict: unproven\nproof_level: null\n" + bad, "none")
+    level_is("unreadable, capital null", "verdict: unproven\nproof_level: Null\n" + bad, "none")
     level_is("unreadable, tilde", "verdict: unproven\nproof_level: ~\n" + bad, "none")
     level_is("unreadable, empty", "verdict: unproven\nproof_level:\n" + bad, "none")
     level_is("unreadable, repeated field: the last wins",
