@@ -363,6 +363,38 @@ for parser in PARSERS:
               r.returncode == 0 if parser == "yaml" else refused(r),
               f"rc={r.returncode} {r.stderr[:300]}")
 
+# CS-7: every item of the list is judged, wherever it sits and however long the
+# list is. A wrong value, then `other`, at each place of lists of 1 to 10
+# reasons; and lists of 1 to 10 wrong values, all of them named.
+GOOD = [v for v in VALUES if v != "other"]
+MISSED = {"wrong value refused": [], "only the wrong value named": [],
+          "`other` without text refused": [], "`other` with text passes": [],
+          "every wrong value named": []}
+for n in range(1, 11):
+    for i in range(n):
+        items = [GOOD[k % len(GOOD)] for k in range(n)]
+        items[i] = "flaky"
+        r = run("yaml", f"unproven_reasons: [{', '.join(items)}]\n")
+        if not (refused(r) and tagged("unknown_unproven_reason")):
+            MISSED["wrong value refused"].append((n, i))
+        if not names(r, ["flaky"]):
+            MISSED["only the wrong value named"].append((n, i))
+        items[i] = "other"
+        extra = f"unproven_reasons: [{', '.join(items)}]\n"
+        r = run("yaml", extra)
+        if not (refused(r) and tagged("other_without_reason_text")):
+            MISSED["`other` without text refused"].append((n, i))
+        if run("yaml", extra + "unproven_reason_text: why\n").returncode != 0:
+            MISSED["`other` with text passes"].append((n, i))
+    wrong = [f"wrong-{k}" for k in range(n)]
+    mixed = [v for pair in zip(wrong, GOOD * 2) for v in pair]
+    r = run("yaml", f"unproven_reasons: [{', '.join(mixed)}]\n")
+    if not (refused(r) and names(r, wrong)):
+        MISSED["every wrong value named"].append(n)
+for case, where in MISSED.items():
+    check(f"[yaml] lists of 1 to 10 reasons, each place: {case}", not where,
+          f"(length, place) missed: {where}")
+
 # an odd verdict is still logged as `unproven` by the two new refusals
 for extra, tag in (("unproven_reasons: [flaky]\n", "unknown_unproven_reason"),
                    (LIST, "other_without_reason_text")):
