@@ -341,3 +341,13 @@ items:
       Arquivo sem o nível conta como prova completa, e o item dispensado entra no
       total de provados da seção de devoluções.
     commit: 49af54fc8efbaa1e87fc921810addf42ba7aa468
+- id: resumed-item-keeps-first-starting-commit
+  title: A resumed item keeps its first starting commit, so it cannot skip the proof
+  why: 'open note of run 2026-12-26-1412, CS-9 point 1: an item sent back with no
+    record of its earlier attempt could still skip the proof (ainda não priorizado:
+    entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
