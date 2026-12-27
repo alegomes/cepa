@@ -1,54 +1,61 @@
 id: CS-6
-queue: proof-proportional-to-risk
+queue: unproven-reasons-reach-the-builder
 verdict: OK-WITH-NOTES
-reviewed_commit: "37a7f45b..aa06de62"
+reviewed_commit: "3daf3ad2..3ce99dcb"
 notes: |
-  Fila proof-proportional-to-risk, item CS-6 (docs/spec/proof-proportional-to-risk.md).
-  O arquivo anterior com este id (fila full-build-per-batch) segue no histórico do git.
-  Terceira e última passada. A primeira (37a7f45b..ba0541a4) deu NEEDS-FIX; a
-  segunda (37a7f45b..17062ef6) deu OK-WITH-NOTES.
+  Fila unproven-reasons-reach-the-builder, item CS-6
+  (docs/spec/unproven-reasons-reach-the-builder.md), sétima rodada. O arquivo
+  anterior com este id era da fila proof-proportional-to-risk e segue no
+  histórico do git.
 
-  TERCEIRA PASSADA (17062ef6..aa06de62, só tests/test_proof_level.py)
-  Os testes novos verificam o que os nomes dizem. Nenhuma verificação existente
-  foi removida ou afrouxada: o commit só acrescenta.
-  No laço de test_write_on_full_writes_nothing_and_exits_3, o
-  `said.endswith(label)` acerta os cinco casos: só os três de uma linha criam o
-  arquivo no commit base.
-  `Breaks` do builder: recebidas pelo orquestrador, todas declaradas vermelhas.
-  Não refiz quebra nenhuma.
+  RODADAS ANTERIORES
+  Primeira (NEEDS-FIX em 92c4b063) resolvida em 874b497a. Da segunda à quinta,
+  OK-WITH-NOTES em 874b497a, 965b0775, e96d24ee e 28fe391b. Sexta,
+  OK-WITH-NOTES em 6d502ef7. Esta cobre 3ce99dcb.
 
-  FECHADOS NO 17062ef6
-  1. Atalho do sistema de arquivos (symlink) no nome temporário
-     docs/proof/.<item>.yaml.tmp: o comando agora apaga o nome e cria o arquivo
-     em modo exclusivo ("x"). O arquivo de fora fica intacto (common/bin/cepa-queue:4427-4429).
-  2. Atalho circular no arquivo da prova: recusado com saída 2, sem traceback,
-     no Python 3.9.6 e no 3.14.0rc1.
+  3ce99dcb
+  Só dois casos novos em EMPTY_THEN_UNPROVEN (separador de linha U+2028 e
+  chave `unproven1`); o hook não mudou e nada foi enfraquecido. `Breaks`,
+  segundo o orquestrador: 3 linhas, cada uma vermelha no caso novo
+  correspondente. Não refiz. tests/run-all.sh test_proof_verdict_reasons:
+  tudo verde (22 s). As observações abaixo seguem valendo.
 
-  SONDADO NA SEGUNDA PASSADA (write_proof, nos dois Pythons)
-  Temporário como atalho para fora, circular ou hardlink: saída 0, fora intacto.
-  Temporário como pasta, destino como pasta, `docs` como arquivo comum: saída 4.
-  Atalho em docs, em docs/proof ou no arquivo (circular, pendente ou para fora):
-  saída 2, nada gravado fora. Nenhum traceback.
+  6d502ef7
+  `_READ_AS_UNPROVEN_RE` faz o hook pedir motivos quando `cepa prove` ou
+  `cepa queue` leriam `unproven` (um `verdict:` vazio acima de uma linha que
+  começa com `unproven`). Só acrescenta uma condição; não abre caminho novo de
+  exceção. 200 mil quebras de linha depois de `verdict:` levam 0,3 s. Nos 468
+  docs/proof/*.yaml do repo, nenhum passa a casar só por causa dela.
+  Testes: só casos novos, nada enfraquecido. O diferencial usa semente fixa
+  (resultado determinístico). O arquivo de teste leva cerca de 29 s sozinho e
+  54 s na rodada paralela.
 
-  OBSERVAÇÕES, SEM BLOQUEIO (nenhuma é defeito novo que contrarie o CS-6)
-  3. O arquivo gravado fica sem commit, então um segundo --write responde
-     `full` / `uncommitted-work` (saída 3) e a prova antiga permanece. O CS-9
-     precisa commitar a prova ou não rodar o comando duas vezes.
-  4. tests/test_proof_level.py (test_write_creates_the_temporary_file_exclusively):
-     `load_module()` é obsoleto, com remoção anunciada para o Python 3.15.
-  5. Nome fixo do temporário com dois --write simultâneos do mesmo item na mesma
-     árvore: agora um pode apagar o temporário do outro e um deles sair 4. Só
-     quem reservou o item roda o comando. Leitura de código, não reproduzido.
-  6. tests/test_proof_level.py, `if said.endswith(label):` no laço citado: decide
-     a preparação pelo texto do motivo. Se um rótulo ou motivo mudar e a
-     preparação deixar de rodar, tests/test_x.py e .claude/quick-check seguem
-     verdes, mas passam a testar arquivo novo em vez de uma linha mudada
-     (docs/ui-proof.yaml quebraria no unlink). Um quarto campo na tupla
-     (conteúdo base, ou None) deixaria isso explícito.
+  OBSERVAÇÕES, SEM BLOQUEIO
+  - A regex nova usa IGNORECASE também na palavra `verdict`; os dois leitores
+    só aceitam `verdict` minúsculo. Por isso um arquivo `proven` com uma linha
+    `Verdict: unproven` na coluna 0 (chave extra, ou continuação de texto entre
+    aspas) é recusado sem que ninguém o leia como `unproven` (reproduzido).
+    Caso raro e a recusa diz o que acrescentar. Se quiser fechar: trocar a flag
+    por `(?i:unproven)`.
+  - `verdict:` vazio seguido de `unproven_tests:` também pede motivos
+    (conhecido).
+  - docs/proof/CS-6.yaml e .claude/acceptance/CS-6.yaml estão modificados e não
+    commitados; a prova precisa valer para 6d502ef7.
+  - Sem PyYAML nenhum `unproven` é aceito, nem o bem formado. "[other] com texto
+    passa" (CS-7) e o evento com `reasons` (CS-9) só valem com PyYAML.
+  - Sem PyYAML, arquivo `proven`/`needs-human` com YAML inválido em outro ponto
+    continua passando. Não deixa passar um `unproven`.
+  - A dispensa CS-6/fallback-noncanonical-list-forms ficou com texto mais
+    estreito que o comportamento (o leitor reserva recusa todo `unproven`).
+  - Mensagem "declares verdict: unproven" também sai para arquivo já recusado
+    que só cita a palavra (conhecido).
 
-  ESCOPO
-  Contido: o commit toca só o arquivo de testes.
+  PERGUNTAS
+  Faz o pedido: sim. Bug óbvio: não. Escopo: contido no hook e no teste.
+  `Breaks`: o orquestrador informa 11 linhas neste commit, cada uma com o caso
+  vermelho, e a suíte rápida 43 de 43. Não refiz.
 
   RODADO
-  tests/run-all.sh --quick test_proof_level em aa06de62: 27 de 27 arquivos verdes
-  (test_proof_level.py em 47 s).
+  tests/run-all.sh --quick test_proof_verdict test_cepa_metrics_proof_levels:
+  tudo verde. tests/run-all.sh --quick test_proof_verdict_reasons: tudo verde.
+  Sonda chamando reasons_refusal direto (script em stdin, nada gravado).

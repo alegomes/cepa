@@ -1,77 +1,72 @@
 schema_version: 2
 card: CS-6
 verdict: proven
-reviewed_at: 2026-12-27T00:32:23-03:00
-base_commit: 37a7f45b
-head_commit: aa06de62
+reviewed_at: 2026-12-27T13:31:00-03:00
+base_commit: 3daf3ad2
+head_commit: 3ce99dcb
 issue_type: Task
-# CS-6 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# The key was reused: this replaces the artifact of queue full-build-per-batch
-# (still in git history).
-queue: proof-proportional-to-risk
+# The id CS-6 is shared between queues. This replaces the artifact of queue
+# proof-proportional-to-risk (still in git history).
+queue: unproven-reasons-reach-the-builder
+round: 9
 build: delegated-to-supervisor
-rounds:
-  - "1 (17062ef6): UNPROVEN. 34 of 37 breaks red. Survivors in common/bin/cepa-queue: `parents=True` removed from the mkdir of write_proof (:4425, the blocker; no test wrote in a repo without docs/); `sort_keys=False` flipped (:4429) and the `head_id is None` guard removed (:4493), both then treated as not counting."
-  - "2 (aa06de62): PROVEN. The commit touches only tests/test_proof_level.py (38 insertions, 1 deletion: the closing line of a loop's case tuple, extended; no assertion removed or changed). `git diff 17062ef6 aa06de62 -- . ':!tests/test_proof_level.py'` is empty. The three survivors are now red."
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-queue (cmd_proof_level, write_proof, commit_id, diff_files, --write argument and dispatch; help text)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_proof_level.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - class: "build-hex/hooks/proof-verdict-guard.py"
+      module: build-hex-hooks
+      external_observable: true
+      substituted_by_double: null   # the real hook runs as a subprocess; the fallback cases run a copy of it with no _vendor under python3 -S
   base_commit_resolved: true
   note: >-
-    docs/cepa-cli.md and the spec line are prose. The covering test runs the real
-    CLI in a throwaway git repo; its git shims stand in for git only. One test
-    calls write_proof in process with Path.unlink patched, to plant the race the
-    CLI cannot reproduce.
+    The new test file is tests/test_proof_verdict_reasons.py; six existing proof
+    tests only had fixtures and expectations adapted.
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
-      status: absent
+      status: n/a
+      results:
+        - "Python repo, no PIT"
     perturbation:
       status: pass
-      run: >-
-        Throwaway detached worktree /tmp/proof-CS-6-r2 at aa06de62 (removed),
-        under cepa-isolate. Unperturbed `tests/run-all.sh --quick
-        test_proof_level` -> 'arquivos rodados: 27 de 27', 'tudo verde';
-        unperturbed `tests/run-all.sh test_proof_level` after the breaks ->
-        'arquivos rodados: 1 de 1', 'tudo verde'. 21 breaks of
-        common/bin/cepa-queue, each applied alone, run with `tests/run-all.sh
-        test_proof_level` ('arquivos rodados: 1 de 1' each) and restored: 21 of
-        21 exit 1 with at least one FAIL line.
+      run: "see results; each line names the head it comes from"
       results:
-        - "KILLED (round 1 survivor), :4425 mkdir without `parents=True`: 2 FAIL, 'CS-6: --write without docs/ -> none, exit 0' (rc=4) and 'docs/proof/CS-1.yaml is created'."
-        - "KILLED (round 1 survivor), :4429 `sort_keys=False` -> True: 1 FAIL, 'CS-6: the keys are written in this order'."
-        - "KILLED (round 1 survivor), :4493 `head_id is None` guard removed: 1 FAIL, 'CS-6: HEAD that git cannot resolve -> unreadable-diff' (rc=0, `none`, with a branch named None)."
-        - "KILLED, writes on `full`: 6 FAIL, among them the three one-line cases added to the loop (tests/test_x.py, .claude/quick-check, docs/ui-proof.yaml)."
-        - "KILLED, exits: `full` with --write exits 0 (11 FAIL), `full` exits 3 without --write (12), refusal exits 4 instead of 2 (8), failed write returns 0 (4), failure of write_proof ignored (11)."
-        - "KILLED, refusal and write: islink of the file removed (4), has_path_parts removed (8), mkdir removed (8), --write not passed by main() (6)."
-        - "KILLED, head_commit: written as 'HEAD' (2), written as the base id (2), diff range ends at HEAD (1)."
-        - "KILLED, written fields: queue (2), verdict (2), base_commit as recorded (1), files empty (5), reviewed_at without offset (1)."
-        - "Carried from round 1 (17062ef6, identical production code, no assertion removed or changed), not re-run: the other red breaks (revert to base; commit_id returning the rev, the rev on NUL, ignoring the git exit code; head_id = 'HEAD'; islink of docs and docs/proof; exist_ok, unlink of the old temporary, 'x' -> 'w', writing straight to the target, allow_unicode, cleanup removed or not suppressed, error not on one line; writes without --write, never writes, --json returns early, writes under the main clone)."
-    level_parity_with_base:
-      status: pass
-      run: "carried from round 1, not re-run (production unchanged): without --write, 20 calls (10 scenarios, text and --json) against cepa-queue of 37a7f45b: 0 differ in exit code, stdout or stderr, and `git status` unchanged by either."
+        - "carry-over check: git diff 6d502ef7..3ce99dcb is two added cases in EMPTY_THEN_UNPROVEN (tests/test_proof_verdict_reasons.py), hook identical; an added case cannot turn a red run green"
+        - "FROM 3ce99dcb (throwaway detached worktrees, cepa-isolate): tests/run-all.sh test_proof_verdict_reasons -> arquivos rodados: 1 de 1, tudo verde"
+        - "FROM 3ce99dcb: tests/run-all.sh --quick test_proof test_cepa_metrics_proof_levels -> tudo verde"
+        - "FROM 3ce99dcb: :726 `\\s*` -> `[ \\r\\n]*` -> RED (FAIL empty verdict, unicode line separator -> blocked rc=0, and -> ledger)"
+        - "FROM 3ce99dcb: :726 flags `re.IGNORECASE | re.ASCII` -> RED (same two FAILs)"
+        - "FROM 3ce99dcb: :726 `unproven` -> `unproven\\b` -> RED (FAIL empty verdict, key that runs on into a digit -> blocked rc=0, and -> ledger)"
+        - "FROM 6d502ef7, not re-run: the other 147 of 153 edits of the hook, all red (column-0 search, new pattern, new condition, says_unproven and the earlier list)"
+        - "FROM 6d502ef7, equivalent and left out of the count: pattern `\\s*` -> `\\s+` (the only difference is `Verdict:`, which no reader reads); verdict separator ` +` -> ` *`; `\"unproven\"` added to the accepted declared verdicts"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed behavior hunk of common/bin/cepa-queue was broken and turned tests/test_proof_level.py red (l3, rounds 1 and 2), including :4425, the only line left uncovered in round 1"
+    run: "line 726, the only gap at 6d502ef7: its 3 surviving edits are red at 3ce99dcb; the other changed lines were broken and went red at 6d502ef7 (hook identical)"
   l4_adversarial_input:
-    status: clean
-    reason: >-
-      Carried from round 1, at 17062ef6 (identical production code): real CLI
-      with --write under cepa-isolate: id of 300 chars (exit 4, nothing left),
-      id with a non-UTF-8 byte (exit 4, nothing left, on macOS), id with a
-      newline (writes, file name has the newline), id '.' (writes `..yaml`
-      inside docs/proof/), FIFO at the target (replaced), read-only docs/proof
-      (exit 4). None wrote outside docs/proof/ or left a partial file.
-    findings: []
-    waivers: []
+    status: waived
+    findings:
+      - id: CS-6/fallback-noncanonical-list-forms
+        summary: >-
+          Fallback reader refuses some valid, unusual spellings. Decided by the
+          owner; at this hook it refuses every `unproven`.
+        destination: "aceito"
+    waivers:
+      - .claude/waivers/achado-decidido--cs-6-fallback-noncanonical-list-forms.yaml
+    results:
+      - "all FROM 6d502ef7, hook identical at 3ce99dcb; not re-run"
+      - "round 3 finding CS-6/empty-verdict-followed-by-unproven-key: CLOSED (next line, blank lines, CRLF, lone CR, quoted keys, other case, longer key all refused)"
+      - "no `unproven` without a reason found: 150000 generated files (Unicode spaces and line breaks, tags, anchors, escapes, BOM) compared with the real `cepa prove` read_proof and the `cepa queue` regex -> 13543 read as unproven, 0 accepted without reasons"
+      - "25000 files with `verdict: unproven`, no reasons and odd types under `levels`, `scope` and other keys, through main(): all exit 2, no crash"
+      - "note, not a finding (the file has a reason): an empty `verdict:` above `unproven:` WITH `unproven_reasons` is allowed, and the hook's event records verdict `?`, so `cepa metrics` would not count it"
+      - "not judged by design: `ui-` named files"
+      - "not an item finding: the hook checks Write only, so an Edit that changes a proof to `unproven` is not judged (behaviour from before this range)"
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Task, not a bug card."
-observed_not_findings:
-  - "A second --write on the same item answers `full`, exit 3: while the proof file is uncommitted the reason is uncommitted-work; once committed it is not-plain-markdown: docs/proof/CS-1.yaml. The file from the first run stays on disk. No criterion of CS-6 covers a second run; worth a look before CS-9 puts the command in the prompts. (round 1, not re-probed)"
-routing_reason: "PROVEN: the three round 1 survivors are red with the new tests, the 18 other sampled breaks are red, and the rest carries over because production code is identical. Full suite delegated to the supervisor."
+    run: "not a bug card"
+routing_reason: >-
+  The three breaks that left the tests green at 6d502ef7 now turn them red at
+  3ce99dcb, which changes only the test file. Every other result stands from
+  6d502ef7 on an identical hook.
