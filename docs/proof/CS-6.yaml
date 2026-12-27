@@ -1,25 +1,28 @@
 schema_version: 2
 card: CS-6
 verdict: proven
-reviewed_at: 2026-12-25T19:13:19-03:00
-base_commit: f313fbe7
-head_commit: ba5bdc60
+reviewed_at: 2026-12-27T00:32:23-03:00
+base_commit: 37a7f45b
+head_commit: aa06de62
 issue_type: Task
-# The key CS-6 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-# It replaces the artifact of the older queue pyyaml (still in git history).
-# Third pass. The first (at db900324) was UNPROVEN, the second (at ed6d18fc)
-# NEEDS-HUMAN for one point: a committed path that is not UTF-8.
-queue: full-build-per-batch
+# CS-6 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
+# The key was reused: this replaces the artifact of queue full-build-per-batch
+# (still in git history).
+queue: proof-proportional-to-risk
 build: delegated-to-supervisor
+rounds:
+  - "1 (17062ef6): UNPROVEN. 34 of 37 breaks red. Survivors in common/bin/cepa-queue: `parents=True` removed from the mkdir of write_proof (:4425, the blocker; no test wrote in a repo without docs/); `sort_keys=False` flipped (:4429) and the `head_id is None` guard removed (:4493), both then treated as not counting."
+  - "2 (aa06de62): PROVEN. The commit touches only tests/test_proof_level.py (38 insertions, 1 deletion: the closing line of a loop's case tuple, extended; no assertion removed or changed). `git diff 17062ef6 aa06de62 -- . ':!tests/test_proof_level.py'` is empty. The three survivors are now red."
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-run (the `cepa run` supervisor: a hook/bin item waits for the batch build; one reinstall after the green build)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_run_batch_verify.py, test_cepa_run_pair_verify.py, test_cepa_until_detached_head.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (cmd_proof_level, write_proof, commit_id, diff_files, --write argument and dispatch; help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_proof_level.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   note: >-
-    docs/cepa-until.md is prose. In the tests the far boundaries (`claude`,
-    `bin/install.sh`, the suite, and in one test `git`) are fakes; the
-    supervisor under test is the real one.
+    docs/cepa-cli.md and the spec line are prose. The covering test runs the real
+    CLI in a throwaway git repo; its git shims stand in for git only. One test
+    calls write_proof in process with Path.unlink patched, to plant the race the
+    CLI cannot reproduce.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -28,63 +31,47 @@ levels:
     perturbation:
       status: pass
       run: >-
-        Run at ba5bdc60, detached worktree /tmp/proof-cs6-fbpb-3 (removed),
-        under `cepa-isolate --`. BASELINE `tests/run-all.sh --quick
-        test_cepa_until_detached_head`: 'arquivos rodados: 27 de 27', 'tudo
-        verde'. Perturbed (`errors="replace"` removed from git(),
-        common/bin/cepa-run:2038), same command: exit 1, 'com falha: 1',
-        "FAIL  o hook de nome Latin-1 entra na lista, sem exceção
-        UnicodeDecodeError('utf-8', b'meuplug/hooks/a\xe7.py\x00', ...)".
+        Throwaway detached worktree /tmp/proof-CS-6-r2 at aa06de62 (removed),
+        under cepa-isolate. Unperturbed `tests/run-all.sh --quick
+        test_proof_level` -> 'arquivos rodados: 27 de 27', 'tudo verde';
+        unperturbed `tests/run-all.sh test_proof_level` after the breaks ->
+        'arquivos rodados: 1 de 1', 'tudo verde'. 21 breaks of
+        common/bin/cepa-queue, each applied alone, run with `tests/run-all.sh
+        test_proof_level` ('arquivos rodados: 1 de 1' each) and restored: 21 of
+        21 exit 1 with at least one FAIL line.
       results:
-        - "KILLED (at ba5bdc60) Z3 2038 (`errors=\"replace\"` removed): test_changed_hooks_survives_a_name_that_is_not_utf8, red."
-      carried_over:
-        note: >-
-          Not rerun. `git diff ed6d18fc..ba5bdc60` touches only git() in
-          common/bin/cepa-run (errors="replace" and its docstring) and adds one
-          test plus `import os` to tests/test_cepa_until_detached_head.py.
-          The only behavior change is on bytes that are not UTF-8, which
-          raised before, so the results below still hold. Their line numbers are
-          those of the commit where each group ran; from git() on, they are one
-          line lower at ba5bdc60.
-        killed_at_ed6d18fc:
-          - "Worktree /tmp/proof-cs6-fbpb-2; baseline test_cepa_run_batch_verify 27 de 27, test_cepa_run_pair_verify + test_cepa_until_hook_reinstall 28 de 28, both green."
-          - "M09 (dedupe `sorted({...})` -> `sorted([...])`): test_cs6_hook_two_items_changed_is_listed_once."
-          - "N03 (`+ \"/\"` dropped): test_cs6_commit_with_no_build_that_install_does_not_copy_is_no_reason."
-          - "R04 (`not why and` removed): test_cs6_unbuilt_file_is_the_reason_even_with_little_time_left."
-          - "Z1 (changed_hooks back to no `-z` + splitlines): test_cs6_hook_with_an_accent_in_its_name_joins_the_batch."
-          - "Z2 (not_covered back to no `-z` + splitlines): test_cs6_commit_with_no_build_that_install_would_ship_postpones_it."
-          - "N04 (`--no-renames` dropped), N05 (`HEAD..HEAD`), N06 (git failure ignored), N07 (plugin folders not checked), N08 (bin/install.sh not checked), N09 (marketplace.json not checked), N11 (every file counts as shipped): 5 tests each, all red."
-        killed_at_db900324:
-          - "M01 (old `not changed_hooks(...)` deferral condition restored), M02 (`since` = current HEAD), M03 (no reinstall in check_batch), M04 (`built=None`), M05 (`open_batch = []` removed), M06 (closing reinstalacao-falhou removed), M07 (only the last item's hooks), M08 (`mid` dropped from the range)."
-          - "N01 (unreadable plugin list ignored), N02 (no normpath), N12 (dirty tree ignored), N13 (git status failure read as clean)."
-          - "E1 (`if not hook_files: return` removed), R01 (cepa_repo guard), R03 (time floor), R06 (empty cache counted as ok), R07, R08, R09, R10, R11, R12 (moved reinstall and rollback code)."
-          - "H01 (no `waiting` in notify_hooks), H02 (cepa_repo guard of `waiting`), C01 (closing item left out), C02 (deferred items left out), D01 (reinstall on a red batch)."
-        not_perturbed: "`if key in first else []` of the closing item (no normal flow reaches `done` with commits without the key)."
+        - "KILLED (round 1 survivor), :4425 mkdir without `parents=True`: 2 FAIL, 'CS-6: --write without docs/ -> none, exit 0' (rc=4) and 'docs/proof/CS-1.yaml is created'."
+        - "KILLED (round 1 survivor), :4429 `sort_keys=False` -> True: 1 FAIL, 'CS-6: the keys are written in this order'."
+        - "KILLED (round 1 survivor), :4493 `head_id is None` guard removed: 1 FAIL, 'CS-6: HEAD that git cannot resolve -> unreadable-diff' (rc=0, `none`, with a branch named None)."
+        - "KILLED, writes on `full`: 6 FAIL, among them the three one-line cases added to the loop (tests/test_x.py, .claude/quick-check, docs/ui-proof.yaml)."
+        - "KILLED, exits: `full` with --write exits 0 (11 FAIL), `full` exits 3 without --write (12), refusal exits 4 instead of 2 (8), failed write returns 0 (4), failure of write_proof ignored (11)."
+        - "KILLED, refusal and write: islink of the file removed (4), has_path_parts removed (8), mkdir removed (8), --write not passed by main() (6)."
+        - "KILLED, head_commit: written as 'HEAD' (2), written as the base id (2), diff range ends at HEAD (1)."
+        - "KILLED, written fields: queue (2), verdict (2), base_commit as recorded (1), files empty (5), reviewed_at without offset (1)."
+        - "Carried from round 1 (17062ef6, identical production code, no assertion removed or changed), not re-run: the other red breaks (revert to base; commit_id returning the rev, the rev on NUL, ignoring the git exit code; head_id = 'HEAD'; islink of docs and docs/proof; exist_ok, unlink of the old temporary, 'x' -> 'w', writing straight to the target, allow_unicode, cleanup removed or not suppressed, error not on one line; writes without --write, never writes, --json returns early, writes under the main clone)."
+    level_parity_with_base:
+      status: pass
+      run: "carried from round 1, not re-run (production unchanged): without --write, 20 calls (10 scenarios, text and --json) against cepa-queue of 37a7f45b: 0 differ in exit code, stdout or stderr, and `git status` unchanged by either."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: >-
-      The one production line changed since ed6d18fc turned its test red (Z3, at
-      ba5bdc60). The three lines left uncovered at db900324 and the two `-z`
-      readings each turned a test red at ed6d18fc (M09, N03, R04, Z1, Z2).
+    run: "no coverage tool; every changed behavior hunk of common/bin/cepa-queue was broken and turned tests/test_proof_level.py red (l3, rounds 1 and 2), including :4425, the only line left uncovered in round 1"
   l4_adversarial_input:
     status: clean
     reason: >-
-      The first pass finding (CS-6/non-ascii-unbuilt-file-ships) is closed by
-      ed6d18fc (Z1, Z2). The second pass finding
-      (CS-6/non-utf8-name-crashes-diff-reading) is closed by ba5bdc60 (Z3).
-      not_covered needs no proof of its own for the decode: it reads git only
-      through the same git() (common/bin/cepa-run, `--name-only --no-renames
-      -z`), where the single `errors="replace"` is, and U+FFFD keeps the ASCII
-      plugin folder prefix it matches on. That is from reading the code;
-      not_covered and an end-to-end run were not exercised with such a name.
+      Carried from round 1, at 17062ef6 (identical production code): real CLI
+      with --write under cepa-isolate: id of 300 chars (exit 4, nothing left),
+      id with a non-UTF-8 byte (exit 4, nothing left, on macOS), id with a
+      newline (writes, file name has the newline), id '.' (writes `..yaml`
+      inside docs/proof/), FIFO at the target (replaced), read-only docs/proof
+      (exit 4). None wrote outside docs/proof/ or left a partial file.
     findings: []
     waivers: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: >-
-      Task, not Bug. The declared red test was red at f313fbe7 in the first pass
-      (run at db900324, common/bin/cepa-run of f313fbe7, 'com falha: 2').
-routing_reason: "PROVEN: every perturbed changed line turned a test red (groups run at db900324, ed6d18fc and ba5bdc60) and both adversarial findings of the earlier passes are closed by code with a test."
+    run: "Task, not a bug card."
+observed_not_findings:
+  - "A second --write on the same item answers `full`, exit 3: while the proof file is uncommitted the reason is uncommitted-work; once committed it is not-plain-markdown: docs/proof/CS-1.yaml. The file from the first run stays on disk. No criterion of CS-6 covers a second run; worth a look before CS-9 puts the command in the prompts. (round 1, not re-probed)"
+routing_reason: "PROVEN: the three round 1 survivors are red with the new tests, the 18 other sampled breaks are red, and the rest carries over because production code is identical. Full suite delegated to the supervisor."

@@ -1,29 +1,29 @@
 key: CS-6
-# This key refers to CS-6 of queue full-build-per-batch.
-# It replaces the artifact of an older queue's CS-6 (pyyaml).
-queue: full-build-per-batch
-spec: docs/spec/full-build-per-batch.md
-audited_head: db900324
-audited_diff: "f313fbe7..db900324"
+# CS-6 of queue proof-proportional-to-risk.
+# Replaces the artifact of an older queue's CS-6 (full-build-per-batch), which reused the id.
+queue: proof-proportional-to-risk
+spec: docs/spec/proof-proportional-to-risk.md
+base_commit: 37a7f45b
+audited_head: aa06de62cdcbd4efe94edb247781575bab070b97
+audited_diff: "37a7f45b..aa06de62"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "No repo cepa, item que mexe em `<plugin>/hooks/` ou `<plugin>/bin/` entra no lote, e os plugins só são reinstalados depois de o build completo do lote ficar verde. Red test: em repo de mentira marcado como cepa, o segundo item muda `common/hooks/x.py`; o registro mostra `verify_adiado` para ele, nenhum `hooks_reinstalados` antes do `verify` verde do lote, e um só `hooks_reinstalados` depois dele, com `install.sh` de mentira chamado uma vez. Hoje esse item não é adiado."
+    text: "`--write` grava o arquivo de prova só quando o nível é `none`. Red test: no cenário do CS-1, `cepa queue proof-level <item> --write` cria `docs/proof/<item>.yaml` com `verdict: proven`, `proof_level: none`, `base_commit`, `head_commit` e a lista de arquivos; no cenário do CS-2 o mesmo comando sai com código diferente de zero e não cria o arquivo."
     altitude: cli
-    surface: "cepa-run <queue> (common/bin/cepa-run) over a repo marked as cepa: verify_adiado, verify and hooks_reinstalados in the run record, and the calls received by bin/install.sh"
-    test: "tests/test_cepa_run_batch_verify.py::test_cs6_hook_item_joins_the_batch_and_reinstalls_after_its_green_build"
-    layer: "real subprocess of common/bin/cepa-run over a queue in a throwaway git repo, with a fake claude, a fake suite and a fake bin/install.sh"
+    surface: "cepa queue proof-level <item> --write (common/bin/cepa -> common/bin/cepa-queue): exit code and docs/proof/<item>.yaml"
+    test: "tests/test_proof_level.py::test_write_creates_the_proof_file, ::test_write_on_full_writes_nothing_and_exits_3 (common/lib/x.py, tests/test_x.py, .claude/quick-check, docs/ui-proof.yaml)"
+    layer: "real subprocess of common/bin/cepa-queue over a throwaway git repo"
     evidence: verified
-    run: "PYTHON=<wrapper in /tmp that saves the test file's output> tests/run-all.sh --quick test_cepa_run_batch_verify -> EXIT=0, 'arquivos rodados: 27 de 27', 'tudo verde'; batch_verify 143 ok / 0 FAIL, including the 5 checks of the declared red test (HEAD db900324)"
-    supporting_tests: "test_cs6_one_reinstall_covers_the_deferred_and_the_closing_item (hooks and bin/), test_cs6_batch_still_open_at_the_end_reinstalls_once, test_cs6_red_batch_reinstalls_nothing_from_the_item_taken_off, the postponed-reinstall cases (commit with no build, dirty tree, tree that cannot be compared), test_cs6_hook_of_a_batch_nobody_builds_is_warned, test_cs6_rollback_that_fails_at_the_closing_check_is_the_end_reason; tests/test_cepa_run_pair_verify.py::test_item_that_changes_a_hook_is_deferred_like_any_other (not re-run in this audit, reported green by the caller at db900324)"
+    run: "tests/run-all.sh --quick test_proof_level -> exit 0, 'arquivos rodados: 27 de 27', 'tudo verde'; python3 tests/test_proof_level.py -> exit 0, 198 ok / 0 FAIL, '0 failure(s)' (HEAD aa06de62)"
+    supporting_run: "common/bin/cepa queue proof-level CS-1 --write in throwaway repos (auditor's manual run through the launcher, at aa06de62): README.md + docs/x.md -> none, rc=0, file exists; common/lib/x.py, tests/test_x.py, .claude/quick-check, docs/ui-proof.yaml (each beside docs/x.md) -> full, rc=3, reason cites the file, no file"
     status: complete
     notes:
-      - "The declared red test changes only common/hooks/; common/bin/ is exercised by test_cs6_one_reinstall_covers_the_deferred_and_the_closing_item."
-      - "Beyond the criterion: the reinstall is postponed (reinstalacao_adiada) when the batch was built in a throwaway tree and the run tree holds more than that build; the usual warning is then printed."
-      - "bin/install.sh is a fake; the real installer was not exercised."
-      - "The test calls common/bin/cepa-run directly, not through the `cepa run` launcher."
+      - "The gap of the 17062ef6 audit is closed: the three missing CS-2 diffs now run with --write and assert exit 3 and no docs/proof/ directory."
+      - "In the new test cases tests/test_x.py gains a line, .claude/quick-check loses its line and docs/ui-proof.yaml is deleted; each is a one-line diff beside docs/x.md."
+      - "The tests call common/bin/cepa-queue directly; the `cepa queue` launcher is covered by the supporting run."
       - "Red at base was not re-executed."
-      - "CS-7 to CS-9 (later queue items) were not judged."
-      - "Full suite not run, by instruction."
-gap: null
+      - "CS-7 (guard), CS-9 (commands) and CS-10 (telemetry) are later items and were not judged."
+      - "docs/pair-review/CS-6.yaml and docs/proof/CS-6.yaml were already modified in the working tree; not touched."
+      - "Full suite not run, by instruction; owned by the run supervisor."

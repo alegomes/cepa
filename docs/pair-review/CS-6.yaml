@@ -1,47 +1,54 @@
 id: CS-6
-queue: full-build-per-batch
+queue: proof-proportional-to-risk
 verdict: OK-WITH-NOTES
-reviewed_commit: "f313fbe7..ed6d18fc"
+reviewed_commit: "37a7f45b..aa06de62"
 notes: |
-  Fila full-build-per-batch, item CS-6 (docs/spec/full-build-per-batch.md). O
-  arquivo anterior com o mesmo id (fila antiga) segue no histórico do git.
+  Fila proof-proportional-to-risk, item CS-6 (docs/spec/proof-proportional-to-risk.md).
+  O arquivo anterior com este id (fila full-build-per-batch) segue no histórico do git.
+  Terceira e última passada. A primeira (37a7f45b..ba0541a4) deu NEEDS-FIX; a
+  segunda (37a7f45b..17062ef6) deu OK-WITH-NOTES.
 
-  SEGUNDA PASSADA
-  O CHANGES-REQUESTED da primeira era só a falta da seção `Breaks` (a lista do
-  que o builder quebrou de propósito para ver os testes ficarem vermelhos). Ela
-  chegou no pedido desta passada: sem o `-z`, os dois testes de nome acentuado
-  ficam vermelhos. As três quebras que os outros testes novos miram (lista sem
-  repetição, barra no fim da pasta do plugin, `not why and` antes do piso de
-  tempo) não foram rodadas pelo builder; segundo o pedido, o revisor da prova
-  está fazendo isso em ed6d18fc. Não refiz quebra nenhuma.
+  TERCEIRA PASSADA (17062ef6..aa06de62, só tests/test_proof_level.py)
+  Os testes novos verificam o que os nomes dizem. Nenhuma verificação existente
+  foi removida ou afrouxada: o commit só acrescenta.
+  No laço de test_write_on_full_writes_nothing_and_exits_3, o
+  `said.endswith(label)` acerta os cinco casos: só os três de uma linha criam o
+  arquivo no commit base.
+  `Breaks` do builder: recebidas pelo orquestrador, todas declaradas vermelhas.
+  Não refiz quebra nenhuma.
 
-  CÓDIGO
-  Faz o que o CS-6 pede, sem escopo extra: ed6d18fc muda só as duas leituras de
-  `git diff` e os testes. Separar por NUL a saída de `git()` (stdout+stderr com
-  strip) é seguro nos dois pontos: NUL não é espaço para o strip, o pedaço vazio
-  do fim é filtrado, e um aviso no stderr vira um pedaço solto depois do último
-  NUL que não casa nem com pasta de plugin nem com hooks/ ou bin/. A observação
-  2 da primeira passada (nome acentuado) está resolvida.
+  FECHADOS NO 17062ef6
+  1. Atalho do sistema de arquivos (symlink) no nome temporário
+     docs/proof/.<item>.yaml.tmp: o comando agora apaga o nome e cria o arquivo
+     em modo exclusivo ("x"). O arquivo de fora fica intacto (common/bin/cepa-queue:4427-4429).
+  2. Atalho circular no arquivo da prova: recusado com saída 2, sem traceback,
+     no Python 3.9.6 e no 3.14.0rc1.
 
-  OBSERVAÇÕES, SEM BLOQUEIO (linhas de ed6d18fc)
-  1. common/bin/cepa-run, reinstall_after_build (perto de 11420): reinstalação
-     adiada não é tentada de novo por um lote seguinte sem hook. Decisão
-     registrada do item (pedido desta passada): o aviso de sempre sai e o dono
-     reinstala depois do land.
-  3. common/bin/cepa-run:12520: rollback que falha na conferência do fechamento
-     substitui o motivo de fim anterior por reinstalacao-falhou. Não mudado,
-     fora do critério do item.
-  4. common/bin/cepa-run:11404: `git status` que falha é gravado como "the run
-     tree has uncommitted files". Não mudado, fora do critério do item.
-  5. not_covered só é exercido pela conferência do fechamento. Não mudado.
-  6. common/bin/cepa-run:2033: com `-z` o nome vem em bytes crus. Um nome que
-     não seja UTF-8 válido no intervalo comparado levantaria UnicodeDecodeError,
-     que git() não captura (antes vinha escapado em ASCII). Ex.: commit feito em
-     Linux com arquivo nomeado em Latin-1 derrubaria o run nessa leitura. Leitura
-     de código, não reproduzido; improvável neste repo.
+  SONDADO NA SEGUNDA PASSADA (write_proof, nos dois Pythons)
+  Temporário como atalho para fora, circular ou hardlink: saída 0, fora intacto.
+  Temporário como pasta, destino como pasta, `docs` como arquivo comum: saída 4.
+  Atalho em docs, em docs/proof ou no arquivo (circular, pendente ou para fora):
+  saída 2, nada gravado fora. Nenhum traceback.
+
+  OBSERVAÇÕES, SEM BLOQUEIO (nenhuma é defeito novo que contrarie o CS-6)
+  3. O arquivo gravado fica sem commit, então um segundo --write responde
+     `full` / `uncommitted-work` (saída 3) e a prova antiga permanece. O CS-9
+     precisa commitar a prova ou não rodar o comando duas vezes.
+  4. tests/test_proof_level.py (test_write_creates_the_temporary_file_exclusively):
+     `load_module()` é obsoleto, com remoção anunciada para o Python 3.15.
+  5. Nome fixo do temporário com dois --write simultâneos do mesmo item na mesma
+     árvore: agora um pode apagar o temporário do outro e um deles sair 4. Só
+     quem reservou o item roda o comando. Leitura de código, não reproduzido.
+  6. tests/test_proof_level.py, `if said.endswith(label):` no laço citado: decide
+     a preparação pelo texto do motivo. Se um rótulo ou motivo mudar e a
+     preparação deixar de rodar, tests/test_x.py e .claude/quick-check seguem
+     verdes, mas passam a testar arquivo novo em vez de uma linha mudada
+     (docs/ui-proof.yaml quebraria no unlink). Um quarto campo na tupla
+     (conteúdo base, ou None) deixaria isso explícito.
+
+  ESCOPO
+  Contido: o commit toca só o arquivo de testes.
 
   RODADO
-  Nesta passada, nenhum teste: o pedido informa batch_verify, detached_head e
-  hook_reinstall verdes em ed6d18fc. Na primeira (db900324), tests/run-all.sh
-  --quick com hook_reinstall, to_the_end_paths, detached_head, digest e
-  pending_install: verde. Suíte completa não rodada (é do supervisor).
+  tests/run-all.sh --quick test_proof_level em aa06de62: 27 de 27 arquivos verdes
+  (test_proof_level.py em 47 s).
