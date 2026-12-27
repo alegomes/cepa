@@ -14,6 +14,7 @@ Run with `tests/run-all.sh --quick test_proof_verdict_reasons`.
 import importlib.util
 import json
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -294,6 +295,8 @@ INSIDE = {
     "lone CR": 'note: "a\rverdict: unproven"\n' + REAL,
     "CRLF": (TEXT + REAL).replace("\n", "\r\n"),
     "byte order mark": "\ufeff" + TEXT + REAL,
+    "no space after the colon": "verdict:unproven: 1\n" + REAL,
+    "value right after the colon": 'note: "a\nverdict:unproven"\n' + REAL,
 }
 for case, content in {**REPEATED, **INSIDE}.items():
     r = run("yaml", content=content)
@@ -323,6 +326,40 @@ for case, content in {
         "CRLF": "card: X\r\nschema_version: 2\r\n" + REAL}.items():
     r = run("yaml", content=content)
     check(f"one verdict, {case} -> allowed", r.returncode == 0,
+          f"rc={r.returncode} {r.stderr[:300]}")
+
+# PyYAML reads an empty verdict, `cepa prove` reads past the line break
+EMPTY_THEN_UNPROVEN = {
+    "key on the next line": "verdict:\nunproven: true\n",
+    "blank lines between": "verdict:\n\n\nunproven: true\n",
+    "CRLF and blank lines": "card: X\r\nverdict:\r\n\r\nunproven: true\r\n",
+    "lone CR": "card: X\rverdict:\runproven: true\r",
+    "quoted key": 'verdict:\n"unproven": true\n',
+    "single-quoted key": "verdict:\n'unproven': true\n",
+    "other case": "verdict:\nUnProven: true\n",
+    "longer key that starts with the word": "verdict:\nunproven.x: 1\n",
+}
+for case, content in EMPTY_THEN_UNPROVEN.items():
+    r = run("yaml", content=content)
+    check(f"empty verdict, {case} -> blocked",
+          refused(r) and "without `unproven_reasons`" in r.stderr,
+          f"rc={r.returncode} {r.stderr[:300]}")
+    ev = last_event()
+    check(f"empty verdict, {case} -> ledger",
+          ev.get("verdict") == "unproven"
+          and ev.get("blocked") == "unproven_without_reasons", str(ev))
+    r = run("yaml", content=content + "unproven_reasons: [other]\n")
+    check(f"empty verdict, {case}, with reasons -> allowed", r.returncode == 0,
+          f"rc={r.returncode} {r.stderr[:300]}")
+# neighbours the readers do not read as `unproven`
+for case, content in {
+        "another word": "verdict:\nunprovable: true\n",
+        "a comment on the verdict line": "verdict:  # c\nunproven: true\n",
+        "another key that ends in `verdict`":
+            REAL + "previous_verdict:\nunproven: true\n",
+        "nested": REAL + "a:\n  verdict:\n  unproven: true\n"}.items():
+    r = run("yaml", content=content)
+    check(f"not read as unproven, {case} -> allowed", r.returncode == 0,
           f"rc={r.returncode} {r.stderr[:300]}")
 
 # only the file name makes a proof a `ui-` one, not a folder above it
@@ -442,6 +479,102 @@ def differential(rounds=60000):
 
 
 differential()
+
+
+# Differential for the PyYAML path: whenever PyYAML or one of the two text
+# readers says `unproven`, the hook refuses unless PyYAML reads usable reasons.
+READERS = {
+    "cepa-prove": (r"""^verdict:\s*['\"]?([a-z_-]+)['\"]?""", "re.M"),
+    "cepa-queue": (r"""^verdict:\s*[\"']?([A-Za-z_-]+)""", "re.MULTILINE"),
+}
+for name, (pattern, flag) in READERS.items():
+    source = (REPO / "common" / "bin" / name).read_text(encoding="utf-8")
+    check(f"differential: {name} still reads the verdict with the copied regex",
+          f'VERDICT_RE = re.compile(r"{pattern}", {flag})' in source, pattern)
+
+FRAGMENTS = (
+    "card: X", "verdict:", "verdict: unproven", "verdict : unproven",
+    '"verdict": unproven', "verdict:unproven", "verdict:unproven: 1",
+    "Verdict: unproven", "verdict: needs-human", "verdict: proven",
+    "verdict: [unproven]", "verdict: ''", 'verdict: "', "verdict: # c",
+    "verdict: &v", "verdict: !!str", "verdict: >", "verdict: |",
+    "unproven", "  unproven", "unproven: true", "'unproven': 1",
+    '"UnProven": x', "unprovable: 1", "unproven}", 'unproven"', 'note: "a',
+    'verdict: unproven"', 'b"', "note: {a: 1,", "note: [a,",
+    "verdict: unproven}", "verdict:}", "]", "}", "a:", "  b: 1", "note: |",
+    "<<: *m", "m: &m {verdict: unproven}", "k: &k verdict", "*k : unproven",
+    "# c", "", "  ", "---", "...", "\tx",
+)
+REASONS = (
+    "unproven_reasons: [other]", "unproven_reasons:\n- vacuous-test",
+    "unproven_reasons: []", "unproven_reasons: [1]", "unproven_reasons: [null]",
+    'unproven_reasons: ["  "]', "unproven_reasons: other",
+    "unproven_reasons:",
+)
+
+
+def usable(data):
+    reasons = data.get("unproven_reasons") if isinstance(data, dict) else None
+    return isinstance(reasons, list) and bool(reasons) \
+        and all(isinstance(r, str) and r.strip() for r in reasons)
+
+
+def hook_refuses(content):
+    """The hook's own steps from the content to `reasons_refusal`."""
+    error = None
+    try:
+        verdict = guard.parse_with_yaml(content)[0]
+    except Exception as exc:  # noqa: BLE001
+        error = exc
+        verdict = guard.parse_with_lines(content)[0]
+    declared = verdict.strip().lower() if isinstance(verdict, str) else "?"
+    return guard.reasons_refusal(content, declared, error) is not None
+
+
+def yaml_differential(rounds=20000):
+    rng = random.Random(6)
+    holes, seen = [], {"yaml": 0, "text only": 0, "with reasons": 0, "free": 0}
+    for _ in range(rounds):
+        lines = [rng.choice(FRAGMENTS) for _ in range(rng.randint(1, 5))]
+        if rng.random() < 0.5:
+            # half of them a usable list, so that both outcomes are reached
+            lines.insert(rng.randint(0, len(lines)),
+                         rng.choice(REASONS[:2] if rng.random() < 0.5
+                                    else REASONS))
+        end = rng.choice(("\n", "\n", "\r\n", "\r", None))
+        content = "".join(line + (end or rng.choice(("\n", "\r\n", "\r")))
+                          for line in lines)
+        if rng.random() < 0.1:
+            content = "\ufeff" + content
+        try:
+            data = yaml.safe_load(content)
+        except Exception:  # noqa: BLE001
+            data = None
+        by_yaml = isinstance(data, dict) \
+            and guard.says_unproven(data.get("verdict"))
+        # `read_text` turns CRLF and a lone CR into LF before the readers look
+        text = content.replace("\r\n", "\n").replace("\r", "\n")
+        matches = (re.search(pattern, text, re.M)
+                   for pattern, _ in READERS.values())
+        by_text = any(m and m.group(1).lower() == "unproven" for m in matches)
+        if not (by_yaml or by_text):
+            seen["free"] += not hook_refuses(content)
+            continue
+        seen["yaml" if by_yaml else "text only"] += 1
+        if usable(data):
+            seen["with reasons"] += not hook_refuses(content)
+        elif not hook_refuses(content):
+            holes.append(content)
+    check("differential: with PyYAML, every `unproven` without reasons is "
+          "refused", not holes, f"{len(holes)} {sorted(holes, key=len)[:5]!r}")
+    check("differential: the PyYAML generator reaches every side",
+          min(seen.values()) > 50, str(seen))
+    return seen
+
+
+started = time.monotonic()
+seen = yaml_differential()
+print(f"      {seen} in {time.monotonic() - started:.1f}s")
 
 # a long run of spaces on the verdict line must not backtrack quadratically
 started = time.monotonic()

@@ -29,7 +29,9 @@ them), two more things block:
   Without PyYAML, only a `proven` or `needs-human` file in the canonical shape
   that `shape_problem` accepts passes; an `unproven` is always refused.
 
-A missing verdict in a readable mapping is not judged.
+With PyYAML, the reasons are also required when the text readers of the harness
+would read `unproven` (an empty `verdict:` above an `unproven:` key). Otherwise
+a missing verdict in a readable mapping is not judged.
 
 Within a `proven`, though, it fails CLOSED: statuses are checked against a
 closed enum PER LEVEL, so an unrecognized value blocks instead of passing. The
@@ -717,6 +719,11 @@ _VERDICT_LINE_RE = re.compile(
     re.IGNORECASE | re.ASCII)
 # a lone CR ends a line too: `cepa prove` reads with universal newlines
 _COLUMN_0_VERDICT_RE = re.compile(r"(?<![^\r\n])verdict:")
+# what `cepa prove` and `cepa queue` (the `VERDICT_RE` of each) read as
+# `unproven`: their `\s*` crosses the line break, so an empty `verdict:` above an
+# `unproven:` key counts
+_READ_AS_UNPROVEN_RE = re.compile(
+    r"""(?<![^\r\n])verdict:\s*['"]?unproven""", re.IGNORECASE)
 
 
 def _is_noise(line):
@@ -799,7 +806,8 @@ def reasons_refusal(content, declared, parse_error):
                     "starting with it inside a quoted text or a `{...}` value)."
                     "\n  Keep one, the top-level key, and write the file again. "
                     f"For `unproven`: {how}")
-        if not says_unproven(data.get("verdict")):
+        if not (says_unproven(data.get("verdict"))
+                or _READ_AS_UNPROVEN_RE.search(content)):
             return None
         reasons = data.get("unproven_reasons")
         if isinstance(reasons, list) and reasons \
