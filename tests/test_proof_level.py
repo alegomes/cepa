@@ -937,6 +937,10 @@ def test_write_creates_the_proof_file():
         outcome("CS-6: --write on `none` -> prints none, exit 0, empty stderr",
                 run(root, "--write"), 0, "none\n", "")
         data = read_proof(root)
+        check("CS-6: the keys are written in this order",
+              list(data) == ["schema_version", "card", "queue", "verdict",
+                             "proof_level", "reviewed_at", "base_commit",
+                             "head_commit", "files", "reason"], list(data))
         when = str(data.pop("reviewed_at", ""))
         check("CS-6: the written fields, exactly (no `levels:`)",
               data == {"schema_version": 2, "card": "CS-1", "queue": "q",
@@ -965,6 +969,17 @@ def test_write_creates_the_proof_file():
         ready, said = cli.landed_check(root, "CS-1", "main")
         check("CS-6: the `landed` reader reads it as proven",
               ready and said.startswith("proven,"), (ready, said))
+
+
+def test_write_creates_the_docs_directory():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "README.md")
+        check("CS-6: the repo has no docs/ directory", not (root / "docs").exists())
+        outcome("CS-6: --write without docs/ -> none, exit 0", run(root, "--write"),
+                0, "none\n", "")
+        check("CS-6: docs/proof/CS-1.yaml is created", proof(root).is_file())
 
 
 def test_write_records_full_commit_ids():
@@ -1009,6 +1024,8 @@ def test_unreadable_head_is_an_unreadable_diff():
         root, base = new_repo(tmp)
         queue(root, "q", base)
         commit(root, "docs/x.md")
+        # A missing head must never reach git as the revision "None".
+        git(root, "branch", "None")
         why("CS-6: HEAD that git cannot resolve -> unreadable-diff",
             run(root, env=git_failing_on(tmp, "--end-of-options HEAD^{commit}")),
             "unreadable-diff")
@@ -1036,11 +1053,31 @@ def test_write_on_full_writes_nothing_and_exits_3():
     def dirty(root):
         put(root, "common/dirty.py")
 
+    def one_line(path, after):
+        """One line of `path` changes beside docs/x.md; `after` None deletes."""
+        def change(root):
+            if after is None:
+                (root / path).unlink()
+            else:
+                put(root, path, after)
+            git(root, "add", "-f", "-A", "--", path)
+            git(root, "commit", "-qm", "one line")
+        return path, change, f"not-plain-markdown: {path}"
+
     for label, change, said in (
             ("a .py file", code, "not-plain-markdown: common/lib/x.py"),
-            ("uncommitted work", dirty, "uncommitted-work")):
+            ("uncommitted work", dirty, "uncommitted-work"),
+            one_line("tests/test_x.py", "a\nb\n"),
+            one_line(".claude/quick-check", ""),
+            one_line("docs/ui-proof.yaml", None)):
         with tempfile.TemporaryDirectory() as tmp:
             root, base = new_repo(tmp)
+            # A one-line diff starts from a file the base commit already has.
+            if said.endswith(label):
+                put(root, label, "a\n")
+                git(root, "add", "-f", "--", label)
+                git(root, "commit", "-qm", "base")
+                base = git(root, "rev-parse", "HEAD")
             queue(root, "q", base)
             commit(root, "docs/x.md")
             change(root)
