@@ -523,22 +523,30 @@ items:
   status: pending
   blocked_by:
   - CS-6
-  human_pending: 'Falta a sua resposta sobre o item anterior do Cepa, que passa
+  human_pending: null
+  block: B
+  evidence: 'Resposta do dono em 2026-12-27: não: a mesma pergunta já foi respondida
+    pelo dono em 2026-12-26. Não aceito que arquivo de prova malformado passe sem
+    motivo; o leitor reserva do hook de prova recusa todo arquivo que ele não consiga
+    ler na forma padrão. Construir assim, sem dispensa.. Dada no chat, na mensagem
+    do dono de 2026-12-26 18:32:14 UTC («1. não»), e gravada pelo agente. Rota humana
+    fechada pelo dono: Falta a sua resposta sobre o item anterior do Cepa, que passa
     a exigir o motivo em toda prova reprovada: ele está parado porque arquivos de
     prova malformados ainda passam sem motivo, e este item só pode registrar os
     motivos depois que ele fechar; com o seu sim, o item anterior volta para a fila
-    para repetir a prova e fechar.'
-  block: B
-  evidence: 'Pre-read at launch found a missing pre-condition: Falta a sua resposta
-    sobre o item anterior do Cepa, que passa a exigir o motivo em toda prova reprovada:
-    ele está parado porque arquivos de prova malformados ainda passam sem motivo,
-    e este item só pode registrar os motivos depois que ele fechar; com o seu sim,
-    o item anterior volta para a fila para repetir a prova e fechar.
-
-    Not built: CS-9 adds the reasons field to an event whose source, the reading
-    of unproven_reasons by the hook, only exists in CS-6, and CS-6 is blocked waiting
-    for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms). Checked
-    at 2df90bfa on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS
+    para repetir a prova e fechar.. Pergunta respondida: Você, dono do Cepa, aceita
+    que arquivos de prova malformados, caso raro, ainda passem sem motivo, para
+    destravar o item anterior? O que cada opção prometia: se sim, o item volta para
+    a fila e o próximo run tenta de novo; se não, o item continua esperando essa
+    condição. O dono escolheu o "não". Evidência anterior: Pre-read at launch found
+    a missing pre-condition: Falta a sua resposta sobre o item anterior do Cepa,
+    que passa a exigir o motivo em toda prova reprovada: ele está parado porque
+    arquivos de prova malformados ainda passam sem motivo, e este item só pode registrar
+    os motivos depois que ele fechar; com o seu sim, o item anterior volta para
+    a fila para repetir a prova e fechar. Not built: CS-9 adds the reasons field
+    to an event whose source, the reading of unproven_reasons by the hook, only
+    exists in CS-6, and CS-6 is blocked waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
+    Checked at 2df90bfa on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS
     in build-hex/hooks/proof-verdict-guard.py returns nothing; the non-proven branch
     emits _t_emit(''proof_verdict'', cwd=hook_cwd, card=card, verdict=declared)
     at line 695 with no parsed list in reach; tests/test_proof_verdict_reasons.py
@@ -561,13 +569,17 @@ items:
     and that event should not carry reasons. CS-7 lands first in queue order and
     touches the same lines. Espera por CS-6: o item voltou para `pending` atrás
     dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
-  route_kind: external-block
-  owner_question: Você, dono do Cepa, aceita que arquivos de prova malformados,
-    caso raro, ainda passem sem motivo, para destravar o item anterior?
-  owner_summary:
-    se_sim: o item volta para a fila e o próximo run tenta de novo
-    se_nao: o item continua esperando essa condição
-    item_se_nao: nenhum
+  owner_answers:
+  - date: '2026-12-27'
+    question: Você, dono do Cepa, aceita que arquivos de prova malformados, caso
+      raro, ainda passem sem motivo, para destravar o item anterior?
+    answer: 'não: a mesma pergunta já foi respondida pelo dono em 2026-12-26. Não
+      aceito que arquivo de prova malformado passe sem motivo; o leitor reserva
+      do hook de prova recusa todo arquivo que ele não consiga ler na forma padrão.
+      Construir assim, sem dispensa.'
+    if_yes: o item volta para a fila e o próximo run tenta de novo
+    if_no: o item continua esperando essa condição
+    outcome: pending
 - id: CS-10
   title: O `proof-reviewer` conhece o campo e o mesmo vocabulário do hook
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
