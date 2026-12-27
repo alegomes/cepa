@@ -351,3 +351,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: quoted-verdict-in-malformed-proof-file
+  title: A malformed proof file with the word verdict in quotes is refused by the
+    check
+  why: 'open note of run 2026-12-26-1412, CS-7 point 1: older defect still in the
+    code (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
