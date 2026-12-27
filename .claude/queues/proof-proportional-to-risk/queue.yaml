@@ -371,3 +371,12 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: test-pins-ignored-queue-files
+  title: A test pins the list of ignored queue files used by proof-level
+  why: 'open note of run 2026-12-26-1412, CS-1 point 1: nothing would catch the
+    list being widened by mistake (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
