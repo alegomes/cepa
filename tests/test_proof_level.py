@@ -7,10 +7,13 @@ made entirely of plain markdown (under `docs/`, at the root, or `README.md`,
 and not a prompt), seen from the tree that holds the item, with nothing
 uncommitted and no submodule in the index, is `none`.
 
-The level goes alone to stdout. A `full` caused by files of the diff also says
-`reason: not-plain-markdown: <path>` in one line on stderr (CS-2). Without a
-diff to judge it says `no-base-commit`, `unknown-commit: <base>`,
-`unreadable-diff` or `empty-diff`, even with uncommitted work (CS-4).
+The level goes alone to stdout. Every `full` also says why in one `reason:` line
+on stderr: `not-plain-markdown: <path>` (CS-2); without a diff to judge,
+`no-base-commit`, `unknown-commit: <base>`, `unreadable-diff` or `empty-diff`,
+even with uncommitted work (CS-4); and `another-tree`, `uncommitted-work`,
+`unreadable-status` or `may-hold-submodule` (CS-5). `--json` puts level, reason
+(`markdown-only` for `none`) and the files of the diff in one object on stdout,
+with an empty stderr (CS-5).
 
 Against the real CLI in a throwaway git repo, with the queue file written by hand:
 
@@ -27,8 +30,9 @@ Against the real CLI in a throwaway git repo, with the queue file written by han
                                                     else exit 2
   - `full` because of a file of the diff         -> stderr cites it (not the plain
                                                     markdown), `(and N more)`
-  - `none`, or `full` for the tree, uncommitted
-    work or a submodule                          -> empty stderr
+  - `none`                                       -> empty stderr
+  - `--json`                                     -> one object, exact stdout;
+                                                    exit 2 leaves stdout empty
 """
 import json
 import os
@@ -166,9 +170,9 @@ def test_each_place_of_plain_markdown_is_none():
 
 
 def why(name, r, want):
-    """`full`, exit 0, and exactly `reason: <want>` on stderr ("" for none)."""
+    """`full`, exit 0, and exactly `reason: <want>` on stderr."""
     check(name, r.returncode == 0 and r.stdout == "full\n"
-          and r.stderr == (f"reason: {want}\n" if want else ""),
+          and r.stderr == f"reason: {want}\n",
           f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
 
 
@@ -268,24 +272,15 @@ def test_reason_stays_on_one_line():
                run(root), "src/decisão a\\nb\\x1b\\u2028.py")
 
 
-def test_no_file_to_blame_no_reason():
-    def docs(root):
+def test_none_has_an_empty_stderr():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
         commit(root, "docs/x.md")
-
-    def dirty(root):
-        commit(root, "common/x.py")
-        put(root, "common/y.py")
-
-    for label, change, want in (("a `none`", docs, "none"),
-                                ("uncommitted work", dirty, "full")):
-        with tempfile.TemporaryDirectory() as tmp:
-            root, base = new_repo(tmp)
-            queue(root, "q", base)
-            change(root)
-            r = run(root)
-            check(f"CS-2: {label} -> empty stderr",
-                  r.returncode == 0 and r.stdout == f"{want}\n" and r.stderr == "",
-                  f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+        r = run(root)
+        check("CS-2: a `none` -> empty stderr",
+              r.returncode == 0 and r.stdout == "none\n" and r.stderr == "",
+              f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
 
 
 def test_prompt_directory_names_only_count_as_directories():
@@ -396,8 +391,9 @@ def test_ls_files_that_fails_is_full():
         commit(root, "docs/x.md")
         # A `git` that fails on `ls-files --stage` only: any real index problem
         # would make `git status` answer first.
-        why("`git ls-files` fails -> full, no reason",
-            run(root, env=git_failing_on(tmp, "ls-files --stage")), "")
+        why("`git ls-files` fails -> may-hold-submodule",
+            run(root, env=git_failing_on(tmp, "ls-files --stage")),
+            "may-hold-submodule")
 
 
 def test_every_commit_since_the_base_counts():
@@ -463,7 +459,8 @@ def test_base_is_not_looked_up_from_another_tree():
     with tempfile.TemporaryDirectory() as tmp:
         root, _ = new_repo(tmp)
         queue(root, "q", "0" * 40, cwd="/elsewhere")
-        why("CS-4: an unknown base seen from another tree -> no reason", run(root), "")
+        why("CS-4: an unknown base seen from another tree -> another-tree", run(root),
+            "another-tree")
 
 
 def test_base_that_looks_like_an_option_is_not_run_as_one():
@@ -542,8 +539,8 @@ def test_index_name_that_is_not_utf8_outside_the_range_is_full():
                        check=True, capture_output=True)
         docs_item(root)
         # The diff of the item is readable; the listing of the index is not.
-        why("an index git returns as invalid UTF-8 -> full, no reason", run(root),
-            "")
+        why("an index git returns as invalid UTF-8 -> may-hold-submodule", run(root),
+            "may-hold-submodule")
 
 
 def test_removed_file_name_that_is_not_utf8_is_full():
@@ -755,6 +752,108 @@ def test_help_lists_it_among_the_commands_group():
     group = out.partition("used by the commands:\n")[2].partition("\noptions:")[0]
     check("help lists proof-level under `used by the commands`",
           "\n    proof-level " in f"\n{group}", out)
+
+
+def as_json(name, r, level_, reason_, files):
+    """Exit 0, empty stderr and exactly this object on stdout."""
+    want = json.dumps({"level": level_, "reason": reason_, "files": files},
+                      ensure_ascii=False, indent=2) + "\n"
+    check(name, r.returncode == 0 and r.stdout == want and r.stderr == "",
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+
+
+def test_json_of_markdown_only():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md", "README.md")
+        as_json("CS-5: --json on docs/x.md and README.md", run(root, "--json"),
+                "none", "markdown-only", ["README.md", "docs/x.md"])
+
+
+def test_json_of_a_file_that_asks_for_the_proof():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md", "common/x.py")
+        as_json("CS-5: --json lists every file, the plain markdown too",
+                run(root, "--json"), "full", "not-plain-markdown: common/x.py",
+                ["common/x.py", "docs/x.md"])
+
+
+def test_json_keeps_the_real_names():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        name = "src/decisão a\nb.py"
+        commit(root, name)
+        as_json("CS-5: an accent and a newline round-trip; only the reason escapes",
+                run(root, "--json"), "full",
+                "not-plain-markdown: src/decisão a\\nb.py", [name])
+
+
+def test_json_without_a_diff_has_no_files():
+    cases = (
+        ("no base commit", lambda root, base: queue(root, "q"), "no-base-commit"),
+        ("another tree",
+         lambda root, base: queue(root, "q", base, cwd="/elsewhere"), "another-tree"),
+        ("no tree recorded",
+         lambda root, base: claimed_item(root, {"base_commit": base}),
+         "another-tree"),
+        ("unknown commit", lambda root, base: queue(root, "q", "0" * 40),
+         f"unknown-commit: {'0' * 40}"),
+    )
+    for label, reserve, want in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, base = new_repo(tmp)
+            reserve(root, base)
+            commit(root, "docs/x.md")
+            as_json(f"CS-5: {label} -> {want}, no files", run(root, "--json"),
+                    "full", want, [])
+            why(f"CS-5: {label} -> reason on stderr", run(root), want)
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        as_json("CS-5: empty diff -> no files", run(root, "--json"),
+                "full", "empty-diff", [])
+        commit(root, "docs/x.md")
+        as_json("CS-5: unreadable diff -> no files",
+                run(root, "--json", env=git_failing_on(tmp, "diff --name-only")),
+                "full", "unreadable-diff", [])
+
+
+def test_full_beyond_the_files_says_why_and_lists_them():
+    def dirty(root, tmp):
+        put(root, "common/y.py")
+
+    def broken_status(root, tmp):
+        git(root, "config", "status.relativePaths", "garbage")
+
+    def submodule(root, tmp):
+        add_submodule(root, library(tmp, "lib"), "vendor/lib")
+
+    for change, want in ((dirty, "uncommitted-work"),
+                         (broken_status, "unreadable-status"),
+                         (submodule, "may-hold-submodule")):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            # The submodule goes in before the base: it is not part of the diff.
+            if change is submodule:
+                change(root, tmp)
+            docs_item(root)
+            if change is not submodule:
+                change(root, tmp)
+            why(f"CS-5: {want} -> reason on stderr", run(root), want)
+            as_json(f"CS-5: {want} -> the files of the diff", run(root, "--json"),
+                    "full", want, ["docs/x.md"])
+
+
+def test_refusal_with_json_leaves_stdout_empty():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        refused("CS-5: unknown item with --json -> exit 2",
+                run(root, "--json", ident="NOPE"), "no open queue has item 'NOPE'")
 
 
 def test_unknown_item_is_refused():
