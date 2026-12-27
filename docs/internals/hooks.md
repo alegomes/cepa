@@ -955,7 +955,11 @@ YAML only a plain-word value is recognised as unknown; odd forms are refused
 only under `proven`.
 Each `proof_verdict` telemetry event it writes carries `level` (`none` or
 `full`; no field means `full`); the field is left out when the value is not one
-of the two or cannot be read.
+of the two or cannot be read. The event of an accepted write whose verdict is
+exactly `unproven` (any case) also carries `reasons`, the file's
+`unproven_reasons` list as written (same order, repeats kept), which
+`cepa metrics` counts. Refused writes, other verdicts and `ui-*` files carry no
+`reasons`, and `unproven_reason_text` never goes to the ledger.
 
 ### no-direct-main.py (PreToolUse, matcher `Bash`)
 

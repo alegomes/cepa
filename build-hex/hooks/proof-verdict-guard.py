@@ -50,6 +50,9 @@ would have passed too.
 This is NOT agent-scoped: verdict integrity must hold no matter who writes the
 artifact, so there is no agent allowlist here.
 
+The `proof_verdict` telemetry event of an accepted `unproven` carries the list
+as `reasons` (CS-9); `unproven_reason_text` stays out of the ledger.
+
 `proof_level` is `none` or `full`; a file without it is judged as before, any
 other value blocks.
 
@@ -1104,7 +1107,13 @@ def main():
         sys.exit(2)
 
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":
-        emit_verdict(verdict=declared)
+        extra = {}
+        # exactly the verdict `cepa metrics` counts (CS-9). `reasons_refusal`
+        # has checked the list, read by PyYAML; it never checks a `ui-*` file.
+        if declared == "unproven" and not ui:
+            import yaml
+            extra["reasons"] = yaml.safe_load(content)["unproven_reasons"]
+        emit_verdict(verdict=declared, **extra)
         sys.exit(0)  # only `proven` can be contradicted
 
     try:

@@ -14,6 +14,7 @@ Run with `tests/run-all.sh --quick test_proof_verdict_reasons`.
 
 import importlib.util
 import json
+import os
 import random
 import re
 import shutil
@@ -920,6 +921,101 @@ check("with PyYAML, proven with the field: no talk of restoring it",
 r = run("lines", "unproven_reasons_x: 1\n", verdict="proven")
 check("no PyYAML, a longer key -> not reported as the field",
       "carries `unproven_reasons`" not in r.stderr, r.stderr)
+
+# CS-9: the `proof_verdict` event of an accepted `unproven` carries `reasons`.
+# Each case writes its own card, unique to this run, so a line left by another
+# case or another run never passes for the one under test.
+def written(card, extra="", verdict="unproven", prefix=""):
+    card = f"{prefix}{card}-{TMP.name}"
+    r = run("yaml", extra, verdict=verdict, rel=f"docs/proof/{card}.yaml")
+    ev = last_event()
+    mine = ev.get("event") == "proof_verdict" and ev.get("card") == card
+    return r, mine, ev
+
+
+r, mine, ev = written("cs9-red", "unproven_reasons: "
+                      "[surviving-perturbation, vacuous-test]\n")
+check("accepted unproven -> the event carries `reasons`",
+      r.returncode == 0 and mine
+      and ev.get("reasons") == ["surviving-perturbation", "vacuous-test"],
+      f"rc={r.returncode} {ev}")
+check("the event keeps card, verdict and level",
+      mine and ev.get("verdict") == "unproven" and ev.get("level") == "full"
+      and "blocked" not in ev, str(ev))
+
+TEXT = "the run died halfway"
+# case: (verdict, file lines, the `reasons` the event must carry)
+CARRIES = {
+    "order and repeats as written":
+        ("unproven", "unproven_reasons: [zero-tests-run, vacuous-test, "
+         "zero-tests-run, uncovered-line]\n",
+         ["zero-tests-run", "vacuous-test", "zero-tests-run",
+          "uncovered-line"]),
+    "block list": ("unproven", "unproven_reasons:\n- vacuous-test\n"
+                   "- surviving-perturbation\n",
+                   ["vacuous-test", "surviving-perturbation"]),
+    "one reason": ("unproven", "unproven_reasons: [uncovered-line]\n",
+                   ["uncovered-line"]),
+    "`other` with its text":
+        ("unproven", f"unproven_reasons: [other]\n"
+         f"unproven_reason_text: {TEXT}\n", ["other"]),
+    "capitalised verdict":
+        ("Unproven", "unproven_reasons: [vacuous-test]\n", ["vacuous-test"]),
+    "quoted, padded verdict":
+        ('" UNPROVEN "  # why', "unproven_reasons: [vacuous-test]\n",
+         ["vacuous-test"]),
+}
+for i, (case, (verdict, extra, reasons)) in enumerate(CARRIES.items()):
+    r, mine, ev = written(f"cs9-carries-{i}", extra, verdict=verdict)
+    check(f"accepted unproven, {case} -> `reasons`",
+          r.returncode == 0 and mine and ev.get("verdict") == "unproven"
+          and ev.get("reasons") == reasons, f"rc={r.returncode} {ev}")
+    check(f"{case}: the free text stays out of the ledger",
+          TEXT not in json.dumps(ev) and "unproven_reason_text" not in ev,
+          str(ev))
+
+FIELD = "unproven_reasons: [vacuous-test]\n"
+# case: (verdict, file lines, exit code, ledger `blocked`, card prefix)
+WITHOUT = {
+    "field missing": ("unproven", "", 2, "unproven_without_reasons", ""),
+    "unknown value": ("unproven", "unproven_reasons: [flaky]\n", 2,
+                      "unknown_unproven_reason", ""),
+    "`other` without text": ("unproven", "unproven_reasons: [other]\n", 2,
+                             "other_without_reason_text", ""),
+    "the field on proven": ("proven", FIELD, 2, "reasons_on_proven", ""),
+    "refused for a level name":
+        ("unproven", FIELD + "levels: {l9: {status: pass}}\n", 2,
+         "unknown_level_name", ""),
+    "refused for the proof level":
+        ("unproven", FIELD + "proof_level: half\n", 2,
+         "unknown_proof_level", ""),
+    "proven": ("proven", "", 0, None, ""),
+    "needs-human with the field": ("needs-human", FIELD, 0, None, ""),
+    "odd verdict `unproven.`": ("unproven.", FIELD, 0, None, ""),
+    "odd verdict `[unproven]`": ("[unproven]", FIELD, 0, None, ""),
+    "ui file": ("unproven", FIELD, 0, None, "ui-"),
+    "ui file without the field": ("unproven", "", 0, None, "ui-"),
+}
+for i, (case, (verdict, extra, code, tag, prefix)) in \
+        enumerate(WITHOUT.items()):
+    r, mine, ev = written(f"cs9-without-{i}", extra, verdict=verdict,
+                          prefix=prefix)
+    check(f"{case} -> event without `reasons`",
+          r.returncode == code and mine and ev.get("blocked") == tag
+          and "reasons" not in ev, f"rc={r.returncode} {r.stderr[:200]} {ev}")
+
+# both ends: the ledger line the hook writes is what `cepa metrics` counts
+previous = os.environ["CEPA_TELEMETRY_DIR"]
+os.environ["CEPA_TELEMETRY_DIR"] = str(TMP / "ledger")
+run("yaml", "unproven_reasons: [surviving-perturbation, vacuous-test]\n")
+r = subprocess.run([sys.executable, str(REPO / "common/bin/cepa-metrics")],
+                   capture_output=True, text=True)
+os.environ["CEPA_TELEMETRY_DIR"] = previous
+said = [line.strip() for line in r.stdout.splitlines()]
+check("`cepa metrics` counts the reasons of the hook's own event",
+      r.returncode == 0 and "surviving-perturbation 1" in said
+      and "vacuous-test 1" in said and "unrecorded 1" not in said,
+      f"rc={r.returncode} {r.stdout[-900:]} {r.stderr[:300]}")
 
 shutil.rmtree(TMP, ignore_errors=True)
 print()
