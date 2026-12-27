@@ -1,39 +1,24 @@
 schema_version: 2
 card: CS-5
 verdict: proven
-reviewed_at: 2026-12-25T13:52:00-03:00
-base_commit: 96645da9
-head_commit: 1b5bab06
+reviewed_at: 2026-12-26T21:58:43-03:00
+base_commit: 5b2b9337
+head_commit: 694ef65e
 issue_type: Task
-# The key CS-5 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-# It replaces the artifact of the older queue unproven-reasons-reach-the-builder
+# CS-5 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
+# The key was reused: this replaces the artifact of queue full-build-per-batch
 # (still in git history).
-queue: full-build-per-batch
+queue: proof-proportional-to-risk
 build: delegated-to-supervisor
-earlier_rounds:
-  - >-
-    Round one, at 9a7932ae: UNPROVEN. 26 perturbations of common/bin/cepa-run,
-    21 caught, 5 survived (11008, 11055, 11758, 11763-11765, 12620). One
-    adversarial finding, CS-5/gradle-test-class-with-no-tests.
-  - >-
-    Round two, at 83b5d085 (tests only, same cepa-run): NEEDS-HUMAN. The 5
-    survivors of round one each turned test_cepa_run_item_check_red red. The
-    Gradle finding stayed without a destination. 386e3398 answered it.
-  - >-
-    Round three, at 386e3398: UNPROVEN. 18 perturbations, 14 caught, 4 survived
-    (C `kind == "gradle" and`, I inner `all` -> `any`, J `lstrip()` dropped, N
-    `label="item_check"` dropped). Finding CS-5/gradle-test-class-with-no-tests
-    closed; new finding CS-5/gradle-task-that-rejects-the-filter. 1b5bab06
-    answers both points.
+rounds:
+  - "1 (713430c8): UNPROVEN. 23 of 25 perturbations red; `may_hold_submodule` asked before `if dirty`, or before both status checks, stayed green (no test combined a submodule with either)."
+  - "2 (694ef65e): PROVEN. The commit only adds two tests (21 insertions in tests/test_proof_level.py, no line removed; `git diff 713430c8 694ef65e` touches no other file). Both survivors are now red."
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-run (the `cepa run` supervisor: red item check gives the item back; Gradle run that judged no test is skipped)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_run_item_check_red.py, test_cepa_run_item_check.py, test_cepa_run_batch_verify.py, test_cepa_until_auto_land.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (cmd_proof_level, --json argument and dispatch; help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_proof_level.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  note: >-
-    docs/cepa-until.md is prose. In the Gradle tests the far boundary (`gradlew`)
-    is a fake script; the supervisor under test is the real one. Gradle and Maven
-    are not installed: their messages and task-naming rules are inferred.
+  note: "docs/cepa-cli.md and the spec line are prose. The covering test runs the real CLI in a throwaway git repo; its failing-git shim stands in for git only, not for the changed code."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -41,69 +26,38 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: >-
-        Detached worktrees /tmp/proof-CS-5-r4 and -w1..-w5 at 1b5bab06 (all
-        removed), every run under `cepa-isolate --` through
-        `tests/run-all.sh <term>`. BASELINE: test_cepa_run_item_check
-        'arquivos rodados: 2 de 2', 'tudo verde' (item_check 187s,
-        item_check_red 77s); test_cepa_run_batch_verify
-        test_cepa_until_auto_land 'arquivos rodados: 2 de 2', 'tudo verde'.
-        One perturbation per tree at a time, source restored after each. C ran
-        against both item_check files, the others against
-        test_cepa_run_item_check_red. 33 perturbations, 33 killed ('com falha:
-        1'), 0 survived. Line numbers are those of common/bin/cepa-run at
-        1b5bab06.
+      run: "throwaway detached worktree /tmp/proof-CS-5-r2 at 694ef65e (removed), under cepa-isolate. Unperturbed `tests/run-all.sh --quick test_proof_level` -> 'arquivos rodados: 27 de 27', 'tudo verde'; unperturbed `tests/run-all.sh test_proof_level` before and after the breaks -> 'arquivos rodados: 1 de 1', 'tudo verde'. 10 breaks of common/bin/cepa-queue, each applied alone, run with `tests/run-all.sh test_proof_level` ('arquivos rodados: 1 de 1' each) and restored: 10 of 10 exit 1."
       results:
-        - "KILLED C 2826 (`kind == \"gradle\" and` removed; round-three survivor): 'maven: com duas classes, não ganha o `--continue` do gradle'."
-        - "KILLED I 2862 (inner `all` -> `any`; round-three survivor): 'segunda causa no mesmo bloco não é desculpada'."
-        - "KILLED J 2860 (`line.strip()` -> `line.rstrip()`, indented causes ignored; round-three survivor): 'segunda causa no mesmo bloco não é desculpada'."
-        - "KILLED N 11049 (`label=\"item_check\"` dropped; round-three survivor): 'o que o quick-check verde imprimiu não desfaz a desculpa'."
-        - "KILLED S1/S2/S3 2810 (source-set skip emptied; only testFixtures; only main): 'FooTest em src/main e em src/testFixtures: nenhuma tarefa'."
-        - "KILLED S4 2834 (`Task '...' not found` alternative removed), S5 (`Cannot locate tasks` removed), S6 (`(root )?` removed), S6b (`root ` made mandatory): 'linha de comando recusada: não julga' / 'bloco desculpado sozinho'."
-        - "KILLED S7 2865 (`match` -> `search`): 'tarefa não achada citada no meio da linha'."
-        - "KILLED S9 2862 (`causes and` removed): 'bloco sem causa reconhecida continua vermelho'."
-        - "KILLED S11 2862 (no-tests prefix condition removed): 'o teste que falhou devolve o item'."
-        - "KILLED S12 2865 (`len(lines) == 1 and` removed): 'recusa misturada com outra falha devolve o item'."
-        - "KILLED S13 2865 (`_GRADLE_NO_TASK.match` removed): 'bloco sem causa reconhecida continua vermelho'."
-        - "KILLED S14 2867 (`len(lines) == 2` -> `>= 2`): 'segunda causa no mesmo bloco não é desculpada'."
-        - "KILLED S15 2868 (title prefix removed): 'opção recusada sob outro título'. S16 2869 (title ending removed): 'problema na linha de comando sem o fim esperado'."
-        - "KILLED S17 2870 (any unknown option accepted) and S17b 2870 (second line unchecked): 'outra opção desconhecida'. S17c 2867 (whole option branch off): 'linha de comando recusada: não julga'."
-        - "KILLED S18 2872 (`return None` -> `continue`): 'recusa misturada com outra falha devolve o item'."
-        - "KILLED S19 2874 (dedupe removed): 'cada coisa que o gradle disse, uma vez'. S20 2874 (`or None` removed): 'saída sem bloco de falha: nada a desculpar'."
-        - "KILLED S21 2871, S22 2866, S23 2864 (what is reported as said changed): 'e o motivo diz o que o gradle disse' / 'o registro diz que não julgou'."
-        - "KILLED S24 11046 (`command == tests_command` removed): 'só o comando dos testes casados tem essa leitura'. S25 11046 (gradle guard removed): 'na suíte do cepa a mensagem do gradle não desculpa nada'. S26 11047 (`exited ` condition removed): 'cortado no teto, o motivo é o corte'."
-        - "KILLED S27 11050 (reason never assigned) and S28 11052 (Gradle text left out of the reason): 'e o motivo diz o que o gradle disse'."
-        - "Not rerun: kills of rounds one to three on lines 1b5bab06 did not touch. The diff 386e3398..1b5bab06 of the tests only adds lines."
+        - "KILLED (round 1 survivor), may_hold_submodule asked before `if dirty`: 1 FAIL, 'CS-5: a submodule and uncommitted work -> uncommitted-work'."
+        - "KILLED (round 1 survivor), may_hold_submodule asked before both status checks: 2 FAIL, the line above and 'CS-5: a submodule and `git status` fails -> unreadable-status'."
+        - "KILLED, may-hold-submodule check removed: 8 FAIL."
+        - "KILLED, --json ignored: 12 FAIL. main() not passing as_json: 12 FAIL."
+        - "KILLED, `files = changed` removed: 12 FAIL; moved after the dirty and submodule checks: 3 FAIL."
+        - "KILLED, markdown-only reason changed: 1 FAIL; `reason or` default removed (null): 1 FAIL."
+        - "KILLED, reason on stderr dropped from text mode: 12 FAIL."
+        - "Carried from round 1 (713430c8, same production code, no existing test line changed), not re-run: the other red perturbations (another-tree, unreadable-status, uncommitted-work and may-hold-submodule reasons and branches; reason on stderr with --json or for `none`; level line after the object; exit 1; ensure_ascii; indent; escaped file names; level forced to full; --json argument removed)."
+    level_parity_with_base:
+      status: pass
+      run: "carried from round 1, not re-run (production unchanged): 129 calls compared with cepa-queue of 5b2b9337, 0 differ in stdout level or exit code."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every behavior line 1b5bab06 added or rewrote was broken by at least one killed perturbation (C, I, J, N, S1-S28)."
+    run: "no coverage tool; every changed behavior hunk of common/bin/cepa-queue was broken and turned tests/test_proof_level.py red (l3, rounds 1 and 2)"
   l4_adversarial_input:
     status: clean
     reason: >-
-      Parser probed with hand-written outputs (Gradle not installed, formats
-      inferred). Stayed red: compile failure, no-tests beside a compile failure,
-      ambiguous task, missing task by name inside a build script, failing block
-      truncated without newline. Excused as intended: no-tests, task or project
-      not found (with or without Gradle's candidates suffix). Three artificial
-      inputs were excused and are not counted, because a single Gradle process
-      is not expected to print them (inferred): CRLF on one block only, ANSI
-      color on one block header only, a second `>` cause after a blank line
-      inside a no-tests block.
-      CS-5/gradle-test-class-with-no-tests: closed (round three).
-      CS-5/gradle-task-that-rejects-the-filter: closed by 1b5bab06 under the
-      inferred formats: no task is named for src/main or src/testFixtures, and
-      "task not found" and "Unknown command-line option '--tests'" give `verde`
-      null with the Gradle text in the reason. A real Gradle text that differs
-      is not excused and keeps the earlier behavior (red, item returned).
-      Known limit, not counted as a finding: Gradle refusing one task refuses
-      the whole command line, so the other matched tests also wait for the full
-      build.
+      Carried from round 1, at 713430c8 (same production code): real CLI probed
+      under cepa-isolate with --json: base_commit as lone surrogate, U+2028 and a
+      mapping (unknown-commit, one object, exit 0), broken queue file (exit 2,
+      empty stdout), LANG=C with an accented file name (correct object). None
+      gave `none` wrongly.
     findings: []
     waivers: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Task, not Bug."
-routing_reason: "PROVEN: the 4 round-three survivors and 29 further perturbations of the lines 1b5bab06 added or rewrote all turn a test red; both Gradle findings are closed. The Gradle message texts are inferred, not observed. The full suite was not run here (delegated to the supervisor)."
+    run: "Task, not a bug card."
+observed_not_findings:
+  - "With PYTHONIOENCODING=ascii forced by hand and a non-ASCII file name, --json ends in UnicodeEncodeError, rc=1, empty stdout. It never prints `none`. (round 1, not re-probed)"
+routing_reason: "PROVEN: both round 1 survivors are red with the two new tests, the 8 other sampled perturbations are red, and the rest carries over because production code is identical. Full suite delegated to the supervisor."

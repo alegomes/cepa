@@ -1,109 +1,44 @@
+# Este arquivo pertencia ao item CS-5 da fila full-build-per-batch (uma fila
+# antiga que usou o mesmo id); o conteúdo anterior segue no histórico do git.
 id: CS-5
+queue: proof-proportional-to-risk
 verdict: OK-WITH-NOTES
-reviewed_commit: "96645da9..1b5bab06"
+reviewed_commit: "5b2b9337..694ef65e"
 notes: |
-  Fila full-build-per-batch, item CS-5 (docs/spec/full-build-per-batch.md). O
-  arquivo anterior com o mesmo id (fila antiga) segue no histórico do git.
+  Faz o pedido: `cepa queue proof-level <item> --json` devolve level, reason e
+  files; o cenário do CS-1 é testado com o stdout exato pedido na
+  especificação. Todo `full` agora diz o motivo, em texto e em JSON
+  (another-tree, uncommitted-work, unreadable-status, may-hold-submodule).
+  Nenhum bug encontrado no diff. O relatório do pair-dev traz a seção
+  `Breaks`; as quebras não foram refeitas.
 
-  Nada precisa mudar antes de o item fechar. São três passes: o primeiro cobriu
-  96645da9..9a7932ae, o segundo 9a7932ae..386e3398, o terceiro 1b5bab06. O
-  relatório do builder traz a seção `Breaks` nos três. As quebras não foram
-  refeitas.
+  Nenhum nível muda em relação ao HEAD: as condições e a ordem são as mesmas,
+  o antigo `dirty is None or dirty or may_hold_submodule(tree)` virou três ifs
+  que respondem `full`, e classify_proof_level não mudou. A closure `answer`
+  lê `files` do escopo de cmd_proof_level, preenchido antes de qualquer
+  resposta que deva listá-lo.
 
-  CÓDIGO (primeiro passe)
-  Faz o que o CS-5 pede. O teste nomeado na especificação cobre os quatro
-  pontos (volta vermelha com branch lateral e nota, build completo não sobe por
-  causa do a2, a3 começa do commit do a1, `blocked` na segunda volta). Não
-  achei bug que peça mudança. Nada de CS-6 em diante (reinstalação de plugins,
-  busca do culpado) entrou. O teste do CS-4 reescrito perdeu só as duas
-  asserções que o CS-5 contradiz (itens seguem done; "the full build decides").
+  Escopo restrito: os quatro arquivos; --write não entrou. O teste removido
+  (test_no_file_to_blame_no_reason) foi repartido: a metade `none` continua,
+  a de trabalho sem commit passou para o teste novo com o motivo.
 
-  CÓDIGO (segundo passe: 83b5d085 e 386e3398)
-  - 83b5d085 é só teste.
-  - 386e3398 responde ao achado gradle-test-class-with-no-tests da prova. A
-    desculpa só vale para o comando dos testes casados, em build Gradle, com
-    saída "exited N", quando todo bloco "* What went wrong:" tem como causa
-    apenas "No tests found for given includes". Sem bloco, bloco sem causa,
-    causa extra ou outra falha em outro bloco: continua vermelha. O resultado é
-    `verde` nulo, e o build completo decide.
-  - `--continue` só entra com mais de uma tarefa Gradle; com uma tarefa o
-    comando não muda, e o `--continue` do dono não se repete.
-  - Escopo restrito ao achado. Nada de CS-6 em diante.
+  `tests/run-all.sh --quick test_proof_level test_cepa_help_layout
+  test_cepa_queue_rename_cli`: 29 de 29 arquivos, tudo verde. Suíte completa
+  não rodada (é do supervisor).
 
-  CÓDIGO (terceiro passe: 1b5bab06)
-  - Faz o que diz: nenhuma tarefa para classe em src/main ou src/testFixtures;
-    "tarefa não achada" (bloco de uma linha) e "--tests desconhecido" (as duas
-    linhas exatas) viram `verde` nulo, com o texto do Gradle no motivo.
-  - Lado perigoso: não achei falha de teste ou de compilação que passe a ser
-    desculpada. Qualquer outro bloco "* What went wrong:" mantém a vermelha.
-    Testei com texto montado: "Could not determine the dependencies" e "Task
-    with path ... not found" continuam vermelhas.
-  - O caminho Maven não mudou. Nos testes existentes só entraram linhas. Nada
-    de CS-6 em diante.
+  Nota, não bloqueia, anterior ao diff e não reproduzida: em
+  common/bin/cepa-queue, `dirty_paths` chama `git status` sem capturar
+  UnicodeDecodeError (diff_files e may_hold_submodule capturam). Com
+  core.quotePath=false e um nome não UTF-8 sem commit, o comando pode sair com
+  traceback em vez de `full` com `unreadable-status`. Não responde `none`.
 
-  OBSERVAÇÕES DO TERCEIRO PASSE, SEM BLOQUEIO (nenhuma é correção obrigatória;
-  linhas de 1b5bab06)
-  - common/bin/cepa-run:2866: quando o Gradle recusa a linha de comando, nenhum
-    teste casado roda, nem os das outras tarefas do mesmo comando. Uma falha
-    neles só aparece no build completo. Vale também para item que apaga ou
-    renomeia a tarefa de teste no build.gradle: se o build completo passar sem
-    ela, os testes dela ficam sem rodar. O builder declarou.
-  - common/bin/cepa-run:2810: projeto que guarda testes em src/main (módulo de
-    apoio a teste) deixa de tê-los na checagem do item; o build completo decide.
-  - common/bin/cepa-run:2857: o bloco termina na primeira linha em branco
-    (mesma observação do segundo passe), agora também para os dois formatos
-    novos.
-  - Textos do Gradle escritos de memória, não conferidos contra Gradle real. Se
-    diferirem, a checagem continua vermelha.
-
-  OBSERVAÇÕES DO SEGUNDO PASSE, SEM BLOQUEIO (nenhuma é correção obrigatória;
-  linhas de 386e3398)
-  - common/bin/cepa-run:2821 e docs/cepa-until.md:152: com `--continue`, uma
-    tarefa que depende da que falhou só por filtro vazio é pulada, e a checagem
-    fica `verde` nulo sem ter rodado os testes dela. Só o build completo os
-    cobre. O relatório do builder diz isso, o doc não.
-  - common/bin/cepa-run:2836: o bloco termina na primeira linha em branco. Uma
-    segunda causa depois de linha em branco, dentro do mesmo bloco, seria
-    ignorada. E se só um dos cabeçalhos viesse colorido (ANSI), ele não seria
-    contado. Testei a função com texto montado e os dois casos dão "desculpa";
-    não conheço saída real do Gradle com esse formato. Com todos os cabeçalhos
-    coloridos, ou com CRLF, o resultado é vermelho (lado seguro).
-  - common/bin/cepa-run:2833: a mensagem do Gradle não foi conferida contra um
-    Gradle real (não instalado). Se o texto diferir, a checagem continua
-    vermelha como antes.
-
-  OBSERVAÇÕES DO PRIMEIRO PASSE, SEM BLOQUEIO (linhas de 9a7932ae)
-  - common/bin/cepa-run:3004 (teto de voltas): soma voltas por checagem e por
-    build, sem comparar motivo. A spec diz "pelo mesmo motivo" no CS-5, mas a
-    P6 manda contar no teto MAX_RED_RETURNS, que já era assim. Aceito.
-  - common/bin/cepa-run:10986: a checagem vermelha não se repete. Um
-    quick-check ou teste casado instável devolve trabalho bom, e duas vezes
-    bloqueia o item. A P6 diz "na hora".
-  - common/bin/cepa-run:11746: a checagem não roda no ponto de partida. Teste
-    casado ou quick-check já vermelho ali devolve item sem culpa, com o texto
-    "the check of the files it changed failed", até o disjuntor parar o run.
-    Atenuante: .claude/quick-check diz que o `cepa queue finish --status done`
-    roda o mesmo comando, então o agente tende a não conseguir fechar `done`
-    nesse estado. Está documentado em docs/cepa-until.md.
-  - --no-verify (common/bin/cepa-run:11746): o item volta mesmo assim. O help
-    promete só pular o build completo, e docs/cepa-until.md diz o novo
-    comportamento. Coerente.
-  - common/bin/cepa-run:11029: com --verify, a nota diz que "the supervisor's
-    item check judges the result"; a tentativa seguinte passa pela checagem e
-    também pelo build completo.
-  - common/bin/cepa-run:11751: este caminho tira o item reaberto de `delivered`
-    e do lote, mas não reajusta o `first` dos outros itens como o
-    batch_culprit_off faz. Pela leitura, o pior caso é uma parada do run por
-    "not an ancestor" numa volta posterior, sem apagar trabalho.
-  - common/bin/cepa-run:11966 (anterior ao CS-5, lido e não reproduzido): o
-    build completo vermelho não tira o item reaberto de `delivered` antes do
-    undo, então o próprio item conta como "no meio" e o run para.
-
-  RODADO
-  Primeiro passe: tests/run-all.sh --quick com test_cepa_run_item_check,
-  test_cepa_run_item_check_red, test_cepa_run_batch_verify e
-  test_cepa_until_auto_land, tudo verde (duas rodadas).
-  Segundo passe: tests/run-all.sh --quick com test_cepa_run_item_check e
-  test_cepa_run_item_check_red em 386e3398, 28 de 28 arquivos, tudo verde.
-  Terceiro passe: o mesmo comando em 1b5bab06, 28 de 28 arquivos, tudo verde.
-  Suíte completa não rodada (é do supervisor).
+  Segunda passada, 713430c8..694ef65e (resposta ao proof-reviewer): só
+  tests/test_proof_level.py, 21 linhas acrescentadas, nenhuma removida;
+  nenhuma linha de produção nem teste existente mudou. Os dois testes novos
+  estão corretos: com um submódulo presente, o motivo exato em stderr só sai
+  se a checagem de trabalho sem commit e a de `git status` que falha vierem
+  antes de may_hold_submodule. O shim falha apenas em `status --porcelain`,
+  então `ls-files` segue respondendo. Quebras relatadas pelo pair-dev (mover
+  may_hold_submodule para antes de um ou dos dois ifs deixa os testes
+  vermelhos) não foram refeitas.
+  `tests/run-all.sh --quick test_proof_level`: 27 de 27 arquivos, tudo verde.
