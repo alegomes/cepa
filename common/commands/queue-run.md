@@ -330,6 +330,12 @@ For each item of the batch, in order:
      scope — do not widen the item to "make the most of being here"
      (`scope-discipline`).
 
+     **Proof level inside the flow.** Whatever the topology, this order
+     overrides the flow's own. Commit the item's work, run the proof-level
+     command of step c, and only then delegate to the first reviewer (in
+     build-solo: commit the build, run the command, then delegate to
+     `pair-reviewer`).
+
   **On the overnight branch (`--on-branch <branch>`).**
   First check that `git rev-parse --abbrev-ref HEAD` returns exactly `<branch>`;
   if it does not, `finish --status blocked` with the divergence and stop. Then:
@@ -401,9 +407,9 @@ For each item of the batch, in order:
 
   c. **Go through both gates** before calling the item closed — they are the
      same as for any build in this harness, and the batch does not skip them for
-     being a batch: `completion-auditor` (COMPLETE) and, when the item changed
-     behavior, `proof-reviewer` (PROVEN). Any other verdict is not `done`; it is
-     `blocked` or back to `pending`, with the reason.
+     being a batch: `completion-auditor` (COMPLETE) and `proof-reviewer`
+     (PROVEN). Any other verdict is not `done`; it is `blocked` or back to
+     `pending`, with the reason.
 
      **Topology with `validation-lead` (build-hex, build-team): it is also a
      gate.** Its flow ends in it, and it is the one that calls
@@ -416,6 +422,33 @@ For each item of the batch, in order:
      without a security review. On the overnight branch, say in the request that
      the full build belongs to the supervisor: it records `build:
      delegated-to-supervisor` instead of running `./mvnw verify`.
+
+     **Proof level first.** A command, not you, says whether the item has
+     anything to prove. Before the `proof-reviewer` call, run in the item's tree:
+
+     ```
+     cepa queue proof-level <id> --write --queue <nome>
+     ```
+
+     - **When.** Run it once, after the item's work is committed and before any
+       reviewer records its file. `docs/pair-review/`, `docs/validation/` and
+       `.claude/acceptance/` files are not markdown: in the diff, or
+       uncommitted, they make the answer `full`.
+     - **Waived.** Waive `proof-reviewer` only when the command prints `none`
+       and exits 0: do not call it. The command has written
+       `docs/proof/<id>.yaml` (`verdict: proven`, `proof_level: none`): commit
+       that file right away. Do not run the command again: the written file
+       counts as a change and the answer becomes `full`.
+     - **Anything else** (`full` with exit 3, exit 2 or 4, command missing, any
+       error): `proof-reviewer` runs as today. Never decide the level yourself
+       and never write `proof_level: none` by hand.
+     - **Later commits.** The waiver covers only the diff the command read. If a
+       later commit of the item changes anything beyond the gates' own files
+       (`docs/pair-review/`, `docs/validation/`, `docs/proof/`,
+       `.claude/acceptance/`), as a fix a reviewer asked for does, the waiver no
+       longer holds: `proof-reviewer` runs and replaces the file.
+     - **Only the proof.** The command waives only `proof-reviewer`: pair
+       review, `completion-auditor` and `validation-lead` stay.
 
   d. **Do not end the turn with your own work running in the background.** A
      build you started (`./mvnw verify`, `npm test`, the proof gate) has to be
@@ -609,7 +642,7 @@ touched ends in exactly one of these:
 
 | Outcome | Means |
 |---|---|
-| `DONE` | closed, with both gates (plus `validation-lead`, in the topology that has it) and the evidence recorded |
+| `DONE` | closed, with both gates (proof passed, or waived by the `none` of step 3.c; plus `validation-lead`, in the topology that has it) and the evidence recorded |
 | `BLOCKED` | stuck on an outside condition — name the condition and who resolves it |
 | `DEFERRED` | deferred on purpose — name what needs to be true to resume |
 | `DROPPED` | will not be done — name why |

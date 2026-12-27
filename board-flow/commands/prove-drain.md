@@ -15,7 +15,8 @@ held for the human. What's left in Review afterward is precisely the set that
 actually needs a person.
 
 **Heavy operation:** each card runs a full proof (integration build + JaCoCo +
-PIT, in a throwaway worktree). Use `--max` to cap per run. Default `--max 5`.
+PIT, in a throwaway worktree), except a card `cepa queue proof-level` waives
+(step 4b). Use `--max` to cap per run. Default `--max 5`.
 
 ## Variables
 
@@ -71,7 +72,8 @@ Found N cards in Review (column "<in_review>", scope: <effective scope, or "none
   ...
 
 Prove these? Each runs the change-driven proof gate (integration coverage +
-diff-scoped mutation + adversarial input, in a throwaway worktree).
+diff-scoped mutation + adversarial input, in a throwaway worktree). A diff made
+only of plain markdown has nothing to prove and is waived by command.
   · PROVEN     → auto-advances (if a done status is configured)
   · UNPROVEN   → returned to In Progress with the gap (drain CONTINUES)
   · NEEDS-HUMAN→ stays in Review for you
@@ -113,9 +115,29 @@ For each confirmed card, in priority order:
      comments and publish the claim, per **Card reservation** below. If the card
      was skipped (it left the column or is reserved by another session), record
      `SKIPPED` and go to the next card WITHOUT running any proof.
-  b. Run the equivalent of `/board-flow:prove <card-key>` (proof + verdict-driven
+  b. **Proof level first.** Before the proof, run once, with the card's work
+     committed and before any reviewer records its file:
+
+     ```
+     cepa queue proof-level <card-key> --write
+     ```
+
+     - Waive `proof-reviewer` only when the command prints `none` and exits 0:
+       do not call it, and follow the waived path of `/board-flow:prove` (steps
+       3b and 4). The command has written the proof file: commit only
+       `docs/proof/<card-key>.yaml` right away, or the next card reads
+       `uncommitted-work`. Do not run the command again: the written file counts
+       as a change and the answer becomes `full`.
+     - Anything else (`full` with exit 3, exit 2 as for a card in no queue, exit
+       4, command missing, any error): `proof-reviewer` runs as today. Never
+       decide the level yourself and never write `proof_level: none` by hand.
+     - The waiver covers only the diff the command read: if a later commit of
+       the card changes anything beyond the gates' own files, it no longer holds
+       and `proof-reviewer` runs and replaces the file.
+
+     Run the equivalent of `/board-flow:prove <card-key>` (proof + verdict-driven
      transition), reusing the card content from the claim read in (a) — skip
-     prove's step 1 fetch.
+     prove's step 1 fetch, and do not repeat its proof-level command.
   c. Capture the verdict and the action taken.
   d. **Continue regardless of verdict** — UNPROVEN does not stop the drain.
      Every card returned on UNPROVEN carries its own `**Reason:**` — the
@@ -138,7 +160,7 @@ For each confirmed card, in priority order:
 
 ```
 Proved from Review (max <N>, scope: <effective scope, or "none">):
-  PROVEN → advanced:    <count>   (keys)
+  PROVEN → advanced:    <count>   (keys; mark the ones waived as markdown only)
   UNPROVEN → returned:  <count>   (keys + one-line gap each)
   NEEDS-HUMAN → held:   <count>   (keys + what to look at)
   ERROR:                <count>   (keys + reason)
@@ -289,6 +311,7 @@ once the failure is observed.
 - Always confirm before starting. Don't prove N cards without buy-in. But
   confirm **only once**: the step 3 confirmation also carries the policy for
   whatever stops at NEEDS-HUMAN (`default-yes`).
-- Per-card proof is FULL — don't shortcut to save time across cards.
+- Per-card proof is FULL — don't shortcut to save time across cards. The only
+  waiver is the `none` of `cepa queue proof-level` (step 4b).
 - **Scope narrows, never widens.** It only subtracts cards from Review; `--no-scope` returns the full sweep. Show the effective scope on the confirmation screen, and surface a rejected scope JQL fragment as a config/flag error — not an empty Review queue.
 - `atlassian-expert` is the only Jira write path.

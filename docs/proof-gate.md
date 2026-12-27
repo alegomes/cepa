@@ -110,6 +110,12 @@ evidence routes to the human, not to a clear.
 not a decision at all (the Docker that didn't come up). The seven, and who
 actually decides each: [needs-human-motivos](needs-human-motivos.md).
 
+## When the proof is waived
+
+`/common:queue-run`, `/board-flow:prove` and `/board-flow:prove-drain` run
+`cepa queue proof-level <item> --write` before calling `proof-reviewer`. Only on
+`none` (a diff made of plain markdown) is the agent not called.
+
 ## How a card maps to its diff
 
 There is no branch-per-card convention. Instead:

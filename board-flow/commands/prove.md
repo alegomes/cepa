@@ -16,6 +16,9 @@ The verdict drives the Jira transition — so PROVEN cards leave your queue
 automatically and UNPROVEN cards bounce back with the evidence, leaving only
 genuinely ambiguous cards (NEEDS-HUMAN) for you.
 
+One exception: a diff made only of plain markdown has nothing to prove, and
+`cepa queue proof-level` (step 3), not an agent, says so.
+
 This is the **outbound** counterpart to the `completion-auditor`'s inbound gate.
 Different lens (change-driven, not criterion-driven), different position (out of
 Review, not into it). They compose; they do not overlap.
@@ -91,6 +94,29 @@ review." Stop.
 
 ### 3. Run the proof gate
 
+**Proof level first.** Before delegating, run in the card's tree:
+
+```
+cepa queue proof-level $ARGUMENTS --write
+```
+
+- Run it once, after the card's work is committed and before any reviewer
+  records its file. A review file in the diff, or uncommitted, makes the answer
+  `full`.
+- Waive `proof-reviewer` only when the command prints `none` and exits 0: skip
+  the delegation below and the level cross-check (the file has no levels), still
+  do step 3b, and take the backend verdict as PROVEN in step 4.
+- The command has written `docs/proof/$ARGUMENTS.yaml` (`verdict: proven`,
+  `proof_level: none`): commit only that file right away. Do not run the command
+  again: the written file counts as a change and the answer becomes `full`.
+- Anything else (`full` with exit 3, exit 2 as for a card in no queue, exit 4,
+  command missing, any error): `proof-reviewer` runs as today, delegated below.
+  Never decide the level yourself and never write `proof_level: none` by hand.
+- The waiver covers only the diff the command read: if a later commit of the
+  card changes anything beyond the gates' own files, it no longer holds and
+  `proof-reviewer` runs and replaces the file.
+- The command waives only `proof-reviewer`: every other gate stays.
+
 Delegate to `<default_topology>:proof-reviewer`:
 
 > Prove Jira card $ARGUMENTS, which is in Review.
@@ -163,6 +189,21 @@ Read `defaults.status_map.done` from `board-flow.yaml` (optional).
 - **If `done` is NOT set:** do not transition. Post the Proof Summary as a
   comment with a ✅ and leave the card in Review (triage-only mode — the human
   makes the final move, but now with the proof attached).
+
+**Waived proof (`proof_level: none`):** post this summary instead, never the
+L2/L3/L4 one, following the same `done` rule above:
+
+> ```markdown
+> ## Proof summary — nothing to prove
+>
+> **Diff:** `<base_commit>..<head_commit>`
+>
+> The diff is only plain markdown, so there is nothing to prove: `proof-reviewer` was not called.
+>
+> **Files:** <the `files` of the artifact>
+>
+> Artifact: `docs/proof/<KEY>.yaml`.
+> ```
 
 #### UNPROVEN
 
@@ -249,6 +290,8 @@ never as the headline.
     turned a test red *(L3 mutation: 0 survived)*."
   - "Does the coverage reach the endpoint? **Can't measure** — no coverage tool
     in the project, not a fault of this card *(L2: assumed)*."
+- On a waived card there are no level lines: say the diff is only plain
+  markdown, so there was nothing to prove.
 - **If UNPROVEN:** in plain words, what isn't proven and the one test that would
   close it.
 - **If NEEDS-HUMAN:** state the single decision you need, plainly (e.g. "is the

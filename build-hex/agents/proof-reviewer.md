@@ -39,6 +39,14 @@ score against *unit* tests proves the unit tests are good — it says **nothing*
 about whether the behavior reaches the endpoint. Never let an inner-layer proof
 stand in for an external one.
 
+## Proof level
+
+`cepa queue proof-level <item>` answers `none` or `full` before you are called.
+On `none` the command writes the proof file itself and you are not invoked. When
+you are called, the level is `full`. You never write `proof_level: none`, and you
+never waive yourself on it. Omit the field or write `proof_level: full`: both are
+valid. A `none` file already at your artifact path no longer holds: replace it.
+
 ## Hard safety rules
 
 - **Rode em primeiro plano. Nunca em background.** `run_in_background` (e
@@ -382,6 +390,7 @@ edit the hook (see "Never edit enforcement" above).
 schema_version: 2
 card: WEGO-1698
 verdict: needs-human            # proven | unproven | needs-human
+proof_level: full               # optional; never `none`
 reviewed_at: 2026-05-31T15:40:00-03:00
 base_commit: a47c52f
 head_commit: dd37ae6
