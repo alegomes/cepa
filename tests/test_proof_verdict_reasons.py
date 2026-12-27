@@ -267,6 +267,13 @@ OUTSIDE = {
     "padding inside quotes":
         ('unproven_reasons: [" vacuous-test "]\n', [" vacuous-test "]),
     "block style": ("unproven_reasons:\n- flaky\n", ["flaky"]),
+    # exact match: a piece of a value, or a value with more text, is outside
+    "a piece of a value": ("unproven_reasons: [test]\n", ["test"]),
+    "the start of a value": ("unproven_reasons: [uncovered]\n", ["uncovered"]),
+    "a value with a suffix":
+        ("unproven_reasons: [vacuous-test-x]\n", ["vacuous-test-x"]),
+    "two values in one string":
+        ('unproven_reasons: ["vacuous-test, other"]\n', ["vacuous-test, other"]),
 }
 # CS-7: `other` without a usable `unproven_reason_text`
 LIST = "unproven_reasons: [other]\n"
@@ -301,9 +308,11 @@ PASSES.update({
 
 
 def names(r, values):
-    """The refusal names each value, ahead of the list of accepted ones."""
+    """The refusal names each value, and no accepted one, ahead of the list of
+    accepted ones."""
     head, _, accepted = r.stderr.partition("Accepted values:")
     return all(f"`{v}`" in head for v in values) \
+        and not any(f"`{v}`" in head for v in VALUES if v not in values) \
         and all(v in accepted for v in VALUES)
 
 
