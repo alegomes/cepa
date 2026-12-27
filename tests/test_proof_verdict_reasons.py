@@ -338,6 +338,8 @@ EMPTY_THEN_UNPROVEN = {
     "single-quoted key": "verdict:\n'unproven': true\n",
     "other case": "verdict:\nUnProven: true\n",
     "longer key that starts with the word": "verdict:\nunproven.x: 1\n",
+    "unicode line separator": "verdict:\u2028unproven: true\n",
+    "key that runs on into a digit": "verdict:\nunproven1: 1\n",
 }
 for case, content in EMPTY_THEN_UNPROVEN.items():
     r = run("yaml", content=content)
