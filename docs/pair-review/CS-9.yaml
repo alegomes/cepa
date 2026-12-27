@@ -1,42 +1,53 @@
 id: CS-9
-queue: full-build-per-batch
+queue: proof-proportional-to-risk
 verdict: OK-WITH-NOTES
-reviewed_commit: "1aa68076"
+reviewed_commit: "7e68d4ce..066b88499840ec52e79715ba3707028db9aa8ed2"
 notes: |
-  Fila full-build-per-batch, item CS-9 (docs/spec/full-build-per-batch.md:76-86).
-  O arquivo anterior com o mesmo id (fila antiga) segue no histórico do git.
+  Fila proof-proportional-to-risk, item CS-9 (docs/spec/proof-proportional-to-risk.md).
+  Este arquivo substitui o de mesmo id da fila full-build-per-batch, que segue no
+  histórico do git.
 
-  FAZ O PEDIDO
-  O commit traz três testes, o helper `cached_hooks`, o registro do HEAD no
-  instalador de mentira e uma frase em docs/cepa-until.md. common/bin/cepa-run
-  não mudou, e o código existente atende o critério nas rotas lidas:
-  - lote vermelho em check_batch: o `batch` é cortado em `batch[:at]` antes de
-    qualquer reinstalação;
-  - build vermelho no item que fecha o lote, com culpado anterior:
-    `open_batch = batch[:at]` e check_batch;
-  - build vermelho no item que fecha o lote, sem culpado anterior:
-    red_return tira o item e check_batch recebe só `batch`;
-  - build que não julgou (take_off_unjudged): sobra `batch[:at]`;
-  - falha ao desfazer (give_up_on): nada é reinstalado.
-  A lista de hooks sai de batch_hooks sobre o que sobrou, e not_covered segura a
-  reinstalação se a árvore do run tiver arquivo instalável sem build.
-  A seção `Breaks` veio no relatório e confere com os testes. Sem defeito
-  encontrado, sem fuga de escopo, e a frase da documentação confere com o código.
+  VEREDITO
+  OK-WITH-NOTES. Nada a corrigir neste item. Terceira passada: o novo é
+  85bdada2..066b8849, a resposta ao UNPROVEN de docs/proof/CS-9.yaml. O
+  relatório do pair-dev traz a seção `Breaks`.
 
-  NOTAS (nenhuma precisa ser corrigida neste item)
-  1. FECHADA em 1aa68076: o teste
-     test_cs9_closing_item_red_reinstalls_what_is_left_before_it_returns cobre o
-     culpado que fecha o lote e mexeu em hook (um só install, no commit de a4,
-     com o conteúdo de a3, depois da volta de a5 e antes de ele recomeçar).
-  2. Lote não julgado (take_off_unjudged) com hook também não tem teste. NÃO:
-     só lido; usa a mesma reinstall_after_build sobre o que sobrou.
-  3. Falha de install/rollback depois de lote vermelho, e sobra também vermelha
-     com hooks (declarados pelo pair-dev como não cobertos). NÃO: a CS-9 não
-     pede, e o caminho é o mesmo código. Lido, não reproduzido.
+  O QUE FOI CONFERIDO NO NOVO
+  - A leitura de reserva (prove-drain.md, "Card reservation") pede os dois fatos
+    novos, quantidade de Implementation Summary e existência de comentário
+    `Proof gate`, sobre o histórico inteiro, e não só os 90 minutos. O passo 1
+    do prove.md pede os mesmos dois e diz que são reaproveitados dessa leitura.
+    Histórico que não dá para determinar leva à prova inteira.
+  - Os dois cabeçalhos que o prove.md publica (`Proof gate — UNPROVEN` e
+    `Proof gate — NEEDS-HUMAN`) casam com a regra; os `Proof summary` não.
+  - A regra só acrescenta condição para rodar a prova. Não achei contradição
+    com o passo 3b, o passo 4, o "Run it once" nem o "skip prove's step 1
+    fetch / do not repeat its proof-level command".
+  - A frase nova da spec sobre `/review-gate:merge` confere: ele chama o
+    proof-reviewer sobre base..HEAD e não consulta `proof-level`.
+  - O achado L4 da prova (card refeito cujo último resumo só lista `.md`) e a
+    nota 2 da passada anterior ficam fechados pela regra nova.
+
+  NOTAS (nenhuma obrigatória; lidas no texto, não reproduzidas)
+  1. board-flow/commands/prove.md: o aviso "cover the commits of the earlier
+     attempts too, not only `base_commit..HEAD`" convive com o texto da
+     delegação logo abaixo, "Reconstruct the diff (`base_commit..HEAD` ∩ touched
+     files)", que não muda. Os touched files são os do último resumo, então,
+     seguindo o modelo ao pé da letra, um arquivo que só a primeira tentativa
+     tocou pode ficar de fora. O aviso também não diz como achar os commits
+     anteriores. Vale uma frase na delegação em item próprio.
+  2. board-flow/agents/atlassian-expert.md, rotina "Claim de card", ainda
+     descreve a leitura só com comentários de claim. O pedido do prove-drain.md é
+     explícito e prevalece; se o agente devolver menos, "cannot be told" manda
+     rodar a prova.
+  3. Segue aberta: common/bin/cepa-queue, `reconcile` aplicado devolve item
+     morto para `pending` sem gravar `evidence`, e o `start` seguinte não
+     imprime nenhuma das duas marcas. Vale o mesmo para edição à mão.
+  4. Seguem sem mudança: nos comandos do quadro a dispensa quase nunca dispara;
+     `.claude/acceptance/` ignorado pelo git não torna a resposta `full`; o teste
+     procura frases presentes e não pega frase contraditória acrescentada ao
+     lado.
 
   RODADO
-  Os três test_cs9_* (todos verdes) e o roteiro da nota 1, fora do repo.
-  Segunda passada: delta 2cff5dc9..1aa68076, só o teste novo (30 linhas, sem
-  mudança em fonte, sem fuga de escopo); a função rodou com 8 checks verdes.
-  A seção `Breaks` veio no relatório e confere com as asserções.
-  Quebras do relatório não refeitas. Suíte inteira não rodada pelo revisor.
+  tests/run-all.sh --quick test_proof_level_prompts em 066b8849: tudo verde.
+  As quebras do `Breaks` não foram refeitas nesta passada.

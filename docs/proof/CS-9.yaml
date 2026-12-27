@@ -1,24 +1,32 @@
 schema_version: 2
 card: CS-9
 verdict: proven
-reviewed_at: 2026-12-26T08:10:46-03:00
-base_commit: e9fbbbca
-head_commit: 1aa68076
+proof_level: full
+reviewed_at: 2026-12-27T05:06:11-03:00
+base_commit: 7e68d4ce
+head_commit: 066b8849
 issue_type: Task
-# The key CS-9 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-queue: full-build-per-batch
+# CS-9 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
+# The key was reused: this replaces the artifact of queue full-build-per-batch
+# (still in git history).
+queue: proof-proportional-to-risk
 build: delegated-to-supervisor
+rounds:
+  - "1 (85bdada2): UNPROVEN. 74 breaks of the four prompts: 53 red, 21 green, 12 of them changing a rule, in 7 places (queue-run.md:333 and :453, prove.md:198, prove-drain.md:145 and :168, proof-reviewer.md:45 and :394); the other 9 restate or explain. One L4 finding, CS-9/board-rework-summary-only-markdown: a reworked board card whose latest summary lists only .md could be waived."
+  - "2 (066b8849): PROVEN. The test pins the surviving sentences; prove.md and prove-drain.md refuse the waiver when the card had an earlier attempt, and both card reads return what that rule needs. 75 breaks, all red: the 12 round 1 survivors, 38 of the new rules, 25 sampled round 1 breaks. Old against new test: the 45 old sentences are each contained in a new sentence of the same passage (67 now) and the 16 other checks are the same, so nothing was removed or loosened. `passage` now also drops leading `>` quote marks. The L4 finding is answered by the new text."
 scope:
   changed_classes:
-    - { class: "tests/test_cepa_run_batch_verify.py (tests only, four test_cs9_*)", module: tests, external_observable: false, substituted_by_double: null }
-    - { class: "docs/cepa-until.md (one sentence)", module: docs, external_observable: false, substituted_by_double: null }
+    - { class: "common/commands/queue-run.md (steps 3.b, 3.c, 4)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "board-flow/commands/prove.md (steps 1, 3, 4, report)", module: board-flow, external_observable: true, substituted_by_double: null }
+    - { class: "board-flow/commands/prove-drain.md (intro, steps 3, 4, 5, claim read, constraints)", module: board-flow, external_observable: true, substituted_by_double: null }
+    - { class: "build-hex/agents/proof-reviewer.md (Proof level, artifact template)", module: build-hex, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_proof_level_prompts.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   note: >-
-    The diff changes no production line. The behavior is in common/bin/cepa-run
-    (check_batch, reinstall_after_build, batch_hooks, not_covered, the
-    closing-item route) since CS-6/CS-8, and those lines were the ones broken.
-    Surface cli: the supervisor is the real one in a subprocess; `claude`, the
-    suite and bin/install.sh are fakes at the far boundary.
+    docs/proof-gate.md, docs/commands.md and the spec line are prose. The
+    covering test reads the real prompt files and runs the real `cepa` on the
+    quoted command line. It proves the sentences are there, not that an agent
+    obeys them.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -27,47 +35,41 @@ levels:
     perturbation:
       status: pass
       run: >-
-        At 2cff5dc9, detached worktrees /tmp/proof-CS-9-1 to -3 (removed), under
-        `cepa-isolate --`, at most 3 in parallel. BASELINE green:
-        test_cs9_ + test_cs6_, Tests run: 16, failed checks: 0, 112s.
-        Second pass at 1aa68076 (one new test, production unchanged), same
-        setup: test_cs9_closing_item_red_reinstalls_what_is_left_before_it_returns
-        alone, BASELINE Tests run: 1, failed checks: 0 (8 checks ok).
+        Throwaway detached worktree /tmp/proof-CS-9b at 066b8849 (removed), under
+        `cepa-isolate --`. Unperturbed `tests/run-all.sh
+        test_proof_level_prompts` green before and after the breaks ('arquivos
+        rodados: 1 de 1', 'tudo verde'). 75 breaks, each applied alone with the
+        same command and restored: 75 of 75 exit 1 with a FAIL line.
       results:
-        - "M2 (the closing-item route, culprit earlier in the batch, also reinstalls for the whole old batch): test_cs9_hooks_of_the_items_taken_off and test_cs9_what_is_left red, 5 checks."
-        - "M3 (check_batch reinstalls on a red build): test_cs9_batch_open_at_the_end and test_cs6_red_batch_reinstalls_nothing red."
-        - "M6 (that route keeps the taken-off items in open_batch): test_cs9_hooks_of_the_items_taken_off and test_cs9_what_is_left red."
-        - "M1 (check_batch reinstalls from the batch as it was before the culprit left): test_cs9_batch_open_at_the_end red."
-        - "M4 (reinstall removed from check_batch): test_cs9_what_is_left, test_cs9_batch_open_at_the_end and 7 test_cs6_ red (39 checks)."
-        - "M5 (check_batch passes built=None, so not_covered is skipped): 4 test_cs6_ red, no test_cs9_."
-        - "M8 (notify_hooks stops skipping hooks that wait for the batch build): the three first-pass test_cs9_ and 5 test_cs6_ red."
-        - "M10 (second pass; extra reinstall_after_build of batch plus closing item on the route where the closing item is the culprit; survived the first pass): now red, Tests run: 1 each. Before red_return, 5 failed checks; after red_return, 3 failed; after the build of what is left, 3 failed. A first attempt that read first[key] after red_return had popped it crashed the supervisor; that red is not counted."
-        - "M12 (second pass; `check_batch(f\"what is left after {ident}\")` removed from that route; survived the first pass): now red, Tests run: 1, failed checks: 1 (the reinstall comes after a5 starts again, ledger positions 43 vs 31)."
+        - "KILLED (round 1 survivors, 12 of 12): order override inverted and deleted (queue-run.md:333); reviewer fix turned into an exception (:453); `done` rule deleted and turned into never transition (prove.md:206); do-not-repeat deleted and inverted (prove-drain.md:151); mark of waived cards deleted (:174); 'A caller that gets `none` does not invoke you' inverted and deleted (proof-reviewer.md:45); template `proof_level` set to none and deleted (:394)."
+        - "KILLED (new, card reads, 10): prove.md:69 and :79 and the drain claim read, each without the summary count, without the gate comment, narrowed to the latest or to 90 minutes, and deleted."
+        - "KILLED (new, earlier-attempt bullet of prove.md and prove-drain.md, 28): 'do not run' -> 'run'; 'call' -> 'skip'; more than one -> two; 'or' -> 'and'; gate condition dropped; NEEDS-HUMAN dropped; UNPROVEN dropped; unknown history deleted and inverted; earlier commits deleted and inverted; 'only raises' deleted and inverted; whole bullet deleted."
+        - "KILLED (sample of round 1, 25): waive only on none with exit 0, never by hand, run once, anything else runs the proof (3 callers each); resumed item, orphan mark, behavior judgment back, DONE row, later commits, commit of the file (queue-run.md); code in the summary and later commits (prove.md, prove-drain.md); never none, called means full, stale none (proof-reviewer.md)."
+        - "Carried, not re-run: the other round 1 red breaks. Each old test sentence is contained in a new one, so a break that turned the old test red turns the new one red."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: >-
-      No coverage tool and no changed production line in e9fbbbca..1aa68076. The
-      reinstall lines named by the item were executed and turned tests red
-      (M1-M6, M8, M10, M12).
+    run: "no coverage tool; every changed rule left uncovered in round 1 and every rule of the delta was broken and turned tests/test_proof_level_prompts.py red"
   l4_adversarial_input:
     status: clean
+    reason: >-
+      Round 1 finding re-judged against the new text. A card returned by the
+      proof carries a `## Proof gate` comment (the literal header of both return
+      templates, prove.md), and a reworked card that reached Review twice carries
+      two summaries; either one now forbids the command, and unknown history does
+      too. The command's behaviour is unchanged (round 1 reproduction carried):
+      what stops the waiver is the prompt. The board commands /execute and /fix
+      do not rewrite the queue reservation the command reads (only `cepa queue
+      start` does, common/bin/cepa-queue), and a card in no queue gets exit 2.
     findings: []
-    probes:
-      - "C1, closing item a5 is the culprit, a2 and a5 change hooks: one install from a4's commit, only x.py, cache holds a2's content; no warning."
-      - "C2, same route, only a5 changes a hook: no install, no warning."
-      - "D1, what is left red again and nothing stays: no install, no warning. D2, a2 stays: one install from a2's commit with x.py only."
-      - "E1, search cannot judge a3: a2 is built and installed from its commit, a3 to a5 leave with nothing installed. E2 (cannot judge a2) and E3 (tree of the closing build does not open): no install, no warning."
-      - "F1 and F2, an undo fails: no install; the warning lists only hooks of commits still on the run branch (F2 leaves out a4's w.py, which did leave)."
     waivers: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Task, not Bug; tests and doc only."
-routing_reason: >-
-  A red batch installs and warns about no hook of an item taken off the run
-  branch on every route probed, and the lines that do it turn test_cs9_* or
-  test_cs6_* red when broken. The two test gaps of the first pass on the route
-  where the closing item is the culprit (M10, M12) are closed at 1aa68076.
-  PROVEN.
+    run: "Task, not a bug card."
+observed_not_findings:
+  - "An earlier attempt that left no Jira comment is not detected by the two conditions. For that to waive code, a card would also have to be a queue item reserved a second time with `start`, finished outside queue-run (which has its own resumed rule), with a second attempt changing only .md. Read in the code, not reproduced."
+  - "The test searches exact sentences, so an added sentence that contradicts a pinned one stays green. Inherent to the technique."
+  - "Already recorded by pair review, outside this diff: an item returned to pending by `reconcile` or a hand edit with no evidence gets no resumed mark from `start`."
+routing_reason: "PROVEN: the 12 round 1 survivors and 38 breaks of the delta are red, no assertion was removed or loosened, and the L4 finding is answered by the new rule. Full suite delegated to the supervisor."
