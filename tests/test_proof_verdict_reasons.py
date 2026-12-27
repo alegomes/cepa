@@ -259,6 +259,7 @@ STANDARD = {
     "a hyphen in a key": "a-b: 1\n",
     "a bare dash item": "a:\n-\n  x\n",
     "a nested `verdict:`": "scope:\n  verdict: x\n",
+    "keys that only resemble `verdict`": "previous_verdict: x\nVerdict: y\nverdicts: z\n",
 }
 for parser in PARSERS:
     for case, below in STANDARD.items():
@@ -278,23 +279,51 @@ REPEATED = {
     "unproven then needs-human": "verdict: unproven\nverdict: needs-human\n",
     "second key quoted": 'verdict: unproven\n"verdict": needs-human\n',
     "second key escaped": 'verdict: unproven\n"\\x76erdict": needs-human\n',
+    "proven then unproven with reasons":
+        "verdict: proven\nverdict: unproven\nunproven_reasons: [other]\n",
 }
-for case, content in REPEATED.items():
+# one `verdict` key, but `cepa prove` would also read a line of a value
+TEXT = 'note: "a\nverdict: unproven\nb"\n'
+REAL = "verdict: needs-human\n"
+INSIDE = {
+    "quoted text above": TEXT + REAL,
+    "no `verdict` key at all": TEXT,
+    "quoted text below": REAL + TEXT,
+    "flow mapping": "note: {a: 1,\nverdict: unproven}\n" + REAL,
+    "quoted real key": TEXT + '"verdict": needs-human\n',
+    "lone CR": 'note: "a\rverdict: unproven"\n' + REAL,
+    "CRLF": (TEXT + REAL).replace("\n", "\r\n"),
+    "byte order mark": "\ufeff" + TEXT + REAL,
+}
+for case, content in {**REPEATED, **INSIDE}.items():
     r = run("yaml", content=content)
-    check(f"repeated verdict key, {case} -> blocked",
-          refused(r) and "has 2 `verdict` keys" in r.stderr
+    check(f"second `verdict:`, {case} -> blocked",
+          refused(r) and "has more than one `verdict:`" in r.stderr
           and "Keep one" in r.stderr
           and "unproven_reasons: [surviving-perturbation]" in r.stderr
           and all(v in r.stderr.partition("Accepted values:")[2]
                   for v in VALUES),
           f"rc={r.returncode} {r.stderr[:300]}")
     ev = last_event()
-    check(f"repeated verdict key, {case} -> ledger tag",
+    check(f"second `verdict:`, {case} -> ledger tag",
           ev.get("blocked") == "unreadable_proof", str(ev))
 r = run("yaml", content=REPEATED["unproven then proven"],
         rel="docs/proof/ui-x.yaml")
 check("repeated verdict key in a ui proof -> left alone", r.returncode == 0,
       f"rc={r.returncode} {r.stderr[:300]}")
+r = run("yaml", content=INSIDE["quoted text above"], rel="docs/proof/ui-x.yaml")
+check("`verdict:` inside a value in a ui proof -> left alone",
+      r.returncode == 0, f"rc={r.returncode} {r.stderr[:300]}")
+PROSE = "  text\n  verdict: unproven\n"
+for case, content in {
+        "literal block scalar": REAL + "note: |\n" + PROSE,
+        "folded block scalar": "note: >\n" + PROSE + REAL,
+        "byte order mark, verdict first": "\ufeff" + REAL,
+        "byte order mark, verdict second": "\ufeffcard: X\n" + REAL,
+        "CRLF": "card: X\r\nschema_version: 2\r\n" + REAL}.items():
+    r = run("yaml", content=content)
+    check(f"one verdict, {case} -> allowed", r.returncode == 0,
+          f"rc={r.returncode} {r.stderr[:300]}")
 
 # only the file name makes a proof a `ui-` one, not a folder above it
 r = run("yaml", rel="ui-app/docs/proof/X.yaml")
@@ -367,6 +396,9 @@ check("self-referring verdict list -> allowed", r.returncode == 0,
 for case, (content, says) in SHAPE.items():
     got = guard.shape_problem(content)
     check(f"shape: {case}", got is not None and says in got, repr(got))
+got = guard.shape_problem("verdict: proven\r\nbad\r\n")
+check("shape: a CRLF file is refused at its own line number",
+      str(got).startswith("line 2 "), repr(got))
 
 
 # Differential: whatever PyYAML reads as a verdict that says `unproven`, the

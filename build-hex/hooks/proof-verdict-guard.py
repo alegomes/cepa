@@ -22,7 +22,8 @@ them), two more things block:
 - a verdict that holds the word `unproven` (any case, also inside a list or a
   mapping) without `unproven_reasons`, a non-empty list of names;
 - a file that cannot be read in the standard form. With PyYAML, a mapping with
-  more than one `verdict` key is refused. A file that is
+  more than one `verdict` key, or with a column-0 `verdict:` line that is not
+  that key, is refused. A file that is
   not one YAML mapping (empty included) passes only when its last `verdict:` line
   says `proven` or `needs-human` AND the word `unproven` appears nowhere in it.
   Without PyYAML, only a `proven` or `needs-human` file in the canonical shape
@@ -714,6 +715,8 @@ _TOP_KEY_RE = re.compile(r"[A-Za-z_][\w-]*:(?: |$)")
 _VERDICT_LINE_RE = re.compile(
     r"""verdict: +(["']?)(proven|needs-human)\1(?: +#.*)?""",
     re.IGNORECASE | re.ASCII)
+# a lone CR ends a line too: `cepa prove` reads with universal newlines
+_COLUMN_0_VERDICT_RE = re.compile(r"(?<![^\r\n])verdict:")
 
 
 def _is_noise(line):
@@ -783,14 +786,19 @@ def reasons_refusal(content, declared, parse_error):
     if parse_error is None:
         import yaml
         data = yaml.safe_load(content)
-        # YAML forbids a repeated key: PyYAML keeps the last `verdict`,
-        # `cepa prove` reads the first. Counted on the nodes, so that every
-        # spelling of the key counts and a nested one does not.
-        keys = sum(k.value == "verdict" for k, _ in yaml.compose(content).value)
-        if keys > 1:
+        # `cepa prove` reads the first `verdict:` at column 0, PyYAML the last
+        # `verdict` key. So one key, and no such line elsewhere (quoted text and
+        # `{...}` can reach column 0). Keys are compared on the nodes: every
+        # spelling counts, a nested one does not.
+        keys = [k.start_mark.index for k, _ in yaml.compose(content).value
+                if k.value == "verdict"]
+        if len(keys) > 1 or any(m.start() not in keys
+                                for m in _COLUMN_0_VERDICT_RE.finditer(content)):
             return ("unreadable_proof",
-                    f"has {keys} `verdict` keys.\n  Keep one and write the file "
-                    f"again. For `unproven`: {how}")
+                    "has more than one `verdict:` (a repeated key, or a line "
+                    "starting with it inside a quoted text or a `{...}` value)."
+                    "\n  Keep one, the top-level key, and write the file again. "
+                    f"For `unproven`: {how}")
         if not says_unproven(data.get("verdict")):
             return None
         reasons = data.get("unproven_reasons")
