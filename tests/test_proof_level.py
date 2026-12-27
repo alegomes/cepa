@@ -379,6 +379,27 @@ def test_uncommitted_work_in_a_nested_submodule_is_full():
               run(root), "full")
 
 
+def test_uncommitted_work_is_said_before_a_submodule():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        add_submodule(root, library(tmp, "lib"), "vendor/lib")
+        docs_item(root)
+        put(root, "common/dirty.py")
+        why("CS-5: a submodule and uncommitted work -> uncommitted-work", run(root),
+            "uncommitted-work")
+
+
+def test_unreadable_status_is_said_before_a_submodule():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        add_submodule(root, library(tmp, "lib"), "vendor/lib")
+        docs_item(root)
+        # `ls-files` still answers: the submodule check alone would say its own.
+        why("CS-5: a submodule and `git status` fails -> unreadable-status",
+            run(root, env=git_failing_on(tmp, "status --porcelain")),
+            "unreadable-status")
+
+
 def test_160000_in_a_file_name_is_not_a_submodule():
     diff_level("a .md file named 160000 -> none", "none",
                "docs/160000 notes.md", "docs/mode\n160000 x.md")
