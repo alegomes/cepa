@@ -30,10 +30,37 @@ items:
     entre si · superfície onde se observa: cli · teste vermelho declarado: em repo
     de mentira com um commit que só muda `docs/x.md` e `README.md`, o comando imprime
     `none`. Hoje `cepa queue` recusa `proof-level` como subcomando desconhecido.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'cepa queue proof-level <item> [--queue NAME] criado (10b92c01, 92d8ca53,
+    5aae85ac, 0af779fe, 70ff3092; registros em 25a38113). Pair review OK-WITH-NOTES,
+    acceptance COMPLETE e proof PROVEN (5 rodadas), todos em 70ff3092. Testes: tests/run-all.sh
+    test_proof_level test_cepa_plan_finish_owner, 2 de 2 verdes; suite completa
+    e do supervisor. Fora: --json, --write, motivo, guard e chamadores (CS-2 a CS-10).
+    Para o CS-3: lista de prompts ja e allowlist, ver ''Decided without asking''
+    da spec. Para o CS-9: rodar o comando apos o commit e antes de os revisores
+    gravarem arquivos, na arvore do item, senao responde sempre full. Limites aceitos:
+    sem --queue, fila ilegivel e pulada na busca; arquivo assume-unchanged/skip-worktree
+    nao e visto.'
+  pendencias:
+  - texto: Falta teste que acuse se a lista de arquivos da própria fila ignorados
+      na checagem de trabalho sem commit for alargada por engano; o código de hoje
+      está certo
+    aberta_em: '2026-12-26'
+    resolvida_em: null
+  head_commit: 25a381136f4f175609851e5a3c93ac94227aff77
+  decisions:
+  - texto: Só dispensa a prova o texto em docs/, na raiz do repositório ou chamado
+      README; qualquer outro .md conta como instrução de agente e pede prova completa
+    commit: 70ff309293bf4d87a80f5cf5b4d6f8e6ca864e4a
+  - texto: Com mudança sem commit, ou rodando fora da árvore que reservou o item,
+      o comando pede prova completa
+    commit: 70ff309293bf4d87a80f5cf5b4d6f8e6ca864e4a
+  - texto: Repositório que tem outro repositório git embutido (submódulo) sempre
+      pede prova completa
+    commit: 70ff309293bf4d87a80f5cf5b4d6f8e6ca864e4a
 - id: CS-2
   title: Qualquer linha fora de `.md` dá `full`, inclusive em `tests/`, `.claude/`
     e `docs/`
@@ -42,10 +69,26 @@ items:
     diffs de uma linha, cada um somado a uma mudança em `docs/x.md`: em `common/lib/x.py`,
     em `tests/test_x.py`, em `.claude/quick-check` e em `docs/ui-proof.yaml`. Os
     quatro dão `full`, com o arquivo citado no motivo.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits 48eadf0a (motivo com o arquivo citado) e 7f548fee (teste do
+    caso de exatamente dois arquivos). O veredito full dos quatro casos já vinha
+    do CS-1; este item acrescentou o motivo: ''reason: not-plain-markdown: <arquivo>''
+    na saída de erro, com '' (and N more)''. Gates: proof-reviewer PROVEN em 7f548fee
+    (rodada 1 UNPROVEN: 1 de 25 quebras sobreviveu, fechada na rodada 2), completion-auditor
+    COMPLETE, pair-reviewer OK-WITH-NOTES. Testes: tests/run-all.sh --quick test_proof_level
+    verde; build completo é do supervisor. De fora: full por falta de base_commit
+    ou diff vazio segue sem motivo (CS-4); full por trabalho sem commit, outra árvore
+    ou submódulo também sai sem motivo e nenhum critério da especificação pede um.
+    Cosmético: retorno de carro no nome do arquivo aparece como quebra de linha
+    escapada.'
+  head_commit: 4624fce17d2713119075c7506ff1c3337ecd281f
+  decisions:
+  - texto: O nível (none ou full) sai sozinho na saída padrão e o motivo sai na
+      saída de erro, para um script ler o nível sem recortar texto
+    commit: 48eadf0a85d345cbcb31e0edd0a13d450627bd16
 - id: CS-3
   title: '`.md` de prompt dá `full`: os de `agents/`, `skills/` e `commands/`, e
     `CLAUDE.md`'
@@ -53,10 +96,18 @@ items:
     entre si · superfície onde se observa: cli · teste vermelho declarado: diff
     de uma linha em `build-solo/agents/pair-dev.md` dá `full`; o mesmo vale para
     `common/skills/x/SKILL.md`, `common/commands/y.md` e `CLAUDE.md`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commit b17a2014 on until/2026-12-26-1412: test-only. The behavior CS-3
+    asks for (prompt .md under agents/, skills/, commands/ and CLAUDE.md gives full)
+    had already landed with CS-1/CS-2 on this branch; this item pins the declared
+    scenario: one line changed in an existing prompt, alone in the diff, gives full
+    with the path cited. pair-reviewer OK, completion-auditor COMPLETE, proof-reviewer
+    PROVEN (14 of 14 perturbations red). Quick check + test_proof_level green, 27
+    of 27 files. Left out: full suite (supervisor''s); no production code changed.'
+  head_commit: 7a73c309513d90badea979f603693fd0deb77dcd
 - id: CS-4
   title: Sem `base_commit` do item, com commit que o git não acha ou com diff vazio,
     dá `full` e diz por quê
@@ -65,20 +116,48 @@ items:
     sem `base_commit` gravado dá `full` com o motivo `no-base-commit`; item com
     `base_commit` igual ao commit final dá `full` com o motivo `empty-diff`. Código
     de saída zero nos dois.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Code in 4769f94a on until/2026-12-26-1412 (base 7a73c309). cepa queue
+    proof-level now says why on stderr: no-base-commit, unknown-commit: <base>,
+    unreadable-diff, empty-diff; level full, exit 0. pair-reviewer OK-WITH-NOTES
+    (docs/pair-review/CS-4.yaml); completion-auditor COMPLETE (.claude/acceptance/CS-4.yaml);
+    proof-reviewer PROVEN, 23 breaks, all red (docs/proof/CS-4.yaml). tests/run-all.sh
+    --quick test_proof_level green, 27/27 files; full suite left to the supervisor.
+    Left out, for CS-5 (--json needs a reason in every case): another tree, uncommitted
+    work and submodule are still full with no reason. Known and accepted: any git
+    rev-parse failure is reported as unknown-commit.'
+  head_commit: 5b2b9337bb6a59410ac5eb003876f4257f10a0e4
+  decisions:
+  - texto: Quando a cópia de trabalho não é a que reservou o item, o comando responde
+      que a prova é completa sem dizer o motivo; e um item sem nada commitado responde
+      que o diff está vazio, mesmo havendo arquivo alterado sem commit
+    commit: 4769f94adb5b5932c465d2112b9d7d625e207c07
 - id: CS-5
   title: '`--json` devolve nível, motivo e os arquivos do diff'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
     entre si · superfície onde se observa: cli · teste vermelho declarado: `cepa
     queue proof-level <item> --json` no cenário do CS-1 devolve `{"level": "none",
     "reason": "markdown-only", "files": ["README.md", "docs/x.md"]}`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits 713430c8 (--json e motivos), 694ef65e (ordem dos motivos fixada
+    por 2 testes) e o commit dos vereditos. proof-reviewer PROVEN na rodada 2 (rodada
+    1 UNPROVEN: ordem dos motivos sem teste), completion-auditor COMPLETE, pair-reviewer
+    OK-WITH-NOTES, todos em 694ef65e. tests/run-all.sh --quick test_proof_level:
+    27 de 27, tudo verde. Fora: --write (CS-6); suite completa e do supervisor.
+    Nota anterior ao item, nao reproduzida: dirty_paths pode sair com erro (nunca
+    com none) se houver arquivo sem commit de nome nao UTF-8 e core.quotePath=false.'
+  head_commit: 37a7f45be63b325d678ddd6bb74ad2d0f017de97
+  decisions:
+  - texto: 'Toda resposta full agora diz o motivo, tambem sem --json: outra árvore,
+      mudança sem commit, git status com falha e submódulo ganharam motivo próprio;
+      o none em JSON traz markdown-only'
+    commit: 713430c866a4d23279cb5622c7f469e735108b35
 - id: CS-6
   title: '`--write` grava o arquivo de prova só quando o nível é `none`'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -87,10 +166,33 @@ items:
     com `verdict: proven`, `proof_level: none`, `base_commit`, `head_commit` e a
     lista de arquivos; no cenário do CS-2 o mesmo comando sai com código diferente
     de zero e não cria o arquivo.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits ba0541a4 (implementação), 17062ef6 (resposta à revisão: symlink
+    no temporário, circular e em docs), aa06de62 (só testes, resposta à auditoria
+    e à prova), af5cb4ee (vereditos e nota na spec), no branch until/2026-12-26-1412.
+    pair-reviewer OK-WITH-NOTES (37a7f45b..aa06de62), completion-auditor COMPLETE,
+    proof-reviewer PROVEN em aa06de62 (rodada 1 UNPROVEN: parents=True do mkdir
+    sem teste; rodada 2: 21 de 21 quebras vermelhas). Checagem rápida com test_proof_level
+    verde, 27 de 27 arquivos; suíte completa delegada ao supervisor. Para o CS-9:
+    --write só uma vez, commitando o arquivo em seguida, porque a segunda chamada
+    responde full. Notas sem bloqueio: load_module() obsoleto nos testes (padrão
+    de 29 arquivos); dois --write simultâneos do mesmo item podem fazer um sair
+    4.'
+  head_commit: af5cb4ee5647aab2ec3f745ff274cf910374b0aa
+  decisions:
+  - texto: Quando o item precisa de prova, o comando com a opção de gravar não grava
+      nada e termina com um código de erro próprio, o 3
+    commit: 17062ef628ba7e06a135f4c2ed66c5f26faaabd7
+  - texto: Um arquivo de prova deixado por uma fila antiga com o mesmo número de
+      item é substituído; o git guarda o anterior
+    commit: 17062ef628ba7e06a135f4c2ed66c5f26faaabd7
+  - texto: Número de item ou atalho de pasta que leve a gravação para fora da pasta
+      de provas é recusado, com o código 2; falha ao gravar termina com o código
+      4
+    commit: 17062ef628ba7e06a135f4c2ed66c5f26faaabd7
 - id: CS-7
   title: 'O guard recusa arquivo de prova `proven` com `proof_level: none` quando
     o diff tem algo a provar'
@@ -100,10 +202,39 @@ items:
     `proof_level: none` num repo cujo diff `base_commit..head_commit` inclui `common/lib/x.py`;
     sai com código 2 e a mensagem cita o arquivo. Sem conseguir calcular o diff
     (commit ausente), também recusa. Hoje o campo é ignorado e a gravação passa.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Commits 67a33884 (implementação), ed402ade (resposta à revisão: YAML
+    ilegível com proof_level vazio, nulo ou estranho; listas das duas cópias comparadas),
+    0094be73 (resposta à prova: BOM no início e quebras sobreviventes fixadas),
+    160dffa3 (vereditos), no branch until/2026-12-26-1412. pair-reviewer OK-WITH-NOTES,
+    completion-auditor COMPLETE, proof-reviewer PROVEN, todos em 0094be73 (rodada
+    1 UNPROVEN em ed402ade; rodada 2: 28 de 28 quebras vermelhas, o resto herdado
+    da rodada 1). Testes tests/test_proof_level_guard.py; checagem rápida com test_proof
+    verde, 35 de 35 arquivos; suíte completa delegada ao supervisor. Para o CS-8:
+    inverter os casos ''unknown proof_level (CS-8)'' e ''banana'' em tests/test_proof_level_guard.py.
+    Fora do item: o guard confia no intervalo de commits gravado e só vê a ferramenta
+    Write.'
+  pendencias:
+  - texto: 'Defeito anterior a este item: em arquivo de prova mal formado, com a
+      palavra verdict entre aspas, o guard não vê o veredito e deixa gravar proven
+      sem checagem (parse_with_lines em build-hex/hooks/proof-verdict-guard.py).
+      Correção de uma linha mais teste; cabe junto do CS-8, que mexe no mesmo arquivo.'
+    aberta_em: '2026-12-27'
+    resolvida_em: null
+  head_commit: 160dffa3e02f3bec6bde34c1ec88e52856816450
+  decisions:
+  - texto: o guard também recusa a dispensa de prova quando o diff está vazio, e
+      trata proof_level nulo ou vazio como none
+    commit: 67a33884dc54c5d4340b7f2614bb821b734b37a3
+  - texto: o guard julga só o intervalo de commits gravado no arquivo de prova;
+      trabalho sem commit continua sendo conferido pelo comando cepa queue proof-level
+    commit: 67a33884dc54c5d4340b7f2614bb821b734b37a3
+  - texto: a regra do que é markdown comum tem uma cópia dentro do guard, e um teste
+      falha se as duas divergirem
+    commit: 67a33884dc54c5d4340b7f2614bb821b734b37a3
 - id: CS-8
   title: Arquivo de prova sem `proof_level`, ou com `full`, segue julgado como hoje;
     valor desconhecido é recusado
@@ -112,10 +243,28 @@ items:
     com `proof_level: banana` é recusado com código 2 e a mensagem cita os dois
     valores aceitos, `none` e `full`. Os arquivos de fixture que o guard aceita
     e recusa hoje continuam com o mesmo resultado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Commits 53836838, bd0950ab, 6cf93f08, 65998590 em until/2026-12-26-1412.
+    proof-verdict-guard.py recusa (código 2) proof_level fora de none/full com qualquer
+    veredito e cita os dois valores; sem o campo ou com full, julgamento igual ao
+    de antes (468 arquivos de docs/proof: 432 aceitos e 36 recusados, idênticos
+    na base 160dffa3 e no head). Portões em 65998590: proof PROVEN (rodada 1 em
+    6cf93f08 foi UNPROVEN com 10 sobreviventes, todos fechados), acceptance COMPLETE,
+    pair review OK-WITH-NOTES. tests/run-all.sh --quick test_proof: 35 de 35 verdes;
+    build completo fica com o supervisor. Fora do item, anteriores a ele: base_commit/head_commit
+    com YAML fabricado que se expande ainda viram texto em proof_level_problem,
+    e mensagens antigas do hook imprimem o veredito sem escape; nos dois casos sem
+    efeito em arquivo normal. Limite documentado: em YAML ilegível e veredito diferente
+    de proven, só valor de uma palavra é reconhecido como desconhecido.'
+  head_commit: 7e68d4ceed51c53e396599d2520d067b56a33c92
+  decisions:
+  - texto: Um arquivo de prova com nível de prova desconhecido é recusado qualquer
+      que seja o veredito, não só quando diz que está provado; vazio continua valendo
+      como 'none', e maiúsculas são aceitas.
+    commit: 53836838852a46563576267055500cd014d4781e
 - id: CS-9
   title: Os comandos que chamam a prova rodam `cepa queue proof-level` antes e só
     dispensam o `proof-reviewer` no nível `none`
@@ -125,10 +274,43 @@ items:
     trazem o passo com `cepa queue proof-level <item> --write` antes da chamada
     ao `proof-reviewer` e a frase que dispensa o agente só no nível `none`; `build-hex/agents/proof-reviewer.md`
     cita o comando e os dois valores. Hoje nenhum dos quatro cita o comando.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Commits 9d5becf2, 85bdada2, 066b8849 em until/2026-12-26-1412. queue-run.md,
+    prove.md e prove-drain.md rodam cepa queue proof-level --write antes da prova
+    e so dispensam o proof-reviewer com none e saida 0; proof-reviewer.md cita o
+    comando e os dois valores. Item retomado, card com tentativa anterior ou resumo
+    que lista codigo vai sempre para a prova completa. Portoes em 066b8849: proof
+    PROVEN (rodada 1 em 85bdada2 foi UNPROVEN com 12 sobreviventes e um caminho
+    de dispensa indevida no quadro, todos fechados), acceptance COMPLETE, pair review
+    OK-WITH-NOTES. tests/run-all.sh --quick com os testes que leem esses prompts:
+    51 de 51 verdes; build completo fica com o supervisor. Limite: o teste confere
+    o texto das instrucoes, nenhum agente seguindo-as foi exercitado. /review-gate:merge
+    chama a prova e nunca dispensa, ficou como estava.'
+  pendencias:
+  - texto: O comando que diz se ha algo a provar so olha desde a ultima reserva;
+      quem barra o trabalho retomado e o texto das instrucoes. Um item devolvido
+      a fila pelo alinhamento com o quadro, ou a mao, sem registro da tentativa
+      anterior ainda poderia ser dispensado. A correcao duravel e a reserva guardar
+      o primeiro ponto de partida
+    aberta_em: '2026-12-27'
+    resolvida_em: null
+  - texto: Ao provar um card do quadro que ja teve tentativa anterior, o pedido
+      ao revisor de prova ainda descreve so o trecho da ultima tentativa, e nao
+      diz como achar os commits das anteriores
+    aberta_em: '2026-12-27'
+    resolvida_em: null
+  head_commit: 6a3550c1d980f9f54a6177683ed5bf2fb7a305ee
+  decisions:
+  - texto: Saiu do comando que roda a fila a frase que deixava o proprio agente
+      pular a prova quando achasse que o item nao mudou comportamento; agora so
+      a resposta do comando dispensa
+    commit: 066b88499840ec52e79715ba3707028db9aa8ed2
+  - texto: Trabalho que ja teve uma tentativa anterior nunca e dispensado da prova,
+      mesmo que a ultima tentativa so mexa em texto
+    commit: 066b88499840ec52e79715ba3707028db9aa8ed2
 - id: CS-10
   title: O evento `proof_verdict` leva o nível e o `cepa metrics` mostra quantas
     provas foram dispensadas
@@ -139,7 +321,23 @@ items:
     com 2 eventos `none`, 1 `full` e 1 sem o campo mostra `none 2`, `full 1`, `unrecorded
     1`, e `--json` traz os mesmos números. Hoje o evento não tem o campo e a seção
     não existe.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Commits 49af54fc (code) and 514a05ac (test added for the one break
+    that survived the first proof round) on until/2026-12-26-1412. proof-reviewer
+    PROVEN, completion-auditor COMPLETE, pair-reviewer OK-WITH-NOTES, all at 514a05ac.
+    proof-level answered full. Quick runner green on the metrics and proof-level
+    tests; full suite left to the supervisor. Notes, none required: cepa metrics
+    counts a non-proven file with an empty proof_level as none; no test reads the
+    telemetry event of three older guard refusals (waiver_proposto, l4_na_unjustified,
+    double_substitution), a gap that predates this item. Installed plugins in ~/.claude/cepa-live
+    need a reinstall after landing.'
+  head_commit: eeeabde9a78e2a8a5f0c0d01e06678712ac8c3ce
+  decisions:
+  - texto: A contagem de provas dispensadas é por gravação de arquivo de prova,
+      não por item. O próprio comando que dispensa a prova registra a dispensa.
+      Arquivo sem o nível conta como prova completa, e o item dispensado entra no
+      total de provados da seção de devoluções.
+    commit: 49af54fc8efbaa1e87fc921810addf42ba7aa468
