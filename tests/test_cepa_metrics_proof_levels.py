@@ -84,6 +84,10 @@ def level_is(name, content, want, code=0):
     return e
 
 
+# an `unproven` has to say why (CS-6 unproven-reasons-reach-the-builder)
+UNPROVEN = "verdict: unproven\nunproven_reasons: [other]\n"
+
+
 def test_hook_accepted_waiver():
     with tempfile.TemporaryDirectory() as tmp:
         root, base = new_repo(tmp)
@@ -98,18 +102,18 @@ def test_hook_accepted_waiver():
 
 def test_hook_levels_from_yaml():
     level_is("proven without the field", "verdict: proven\n", "full")
-    level_is("unproven without the field", "verdict: unproven\n", "full")
+    level_is("unproven without the field", UNPROVEN, "full")
     level_is("full", "verdict: proven\nproof_level: full\n", "full")
-    level_is("null", "verdict: unproven\nproof_level: null\n", "none")
-    level_is("empty", "verdict: unproven\nproof_level:\n", "none")
-    level_is("case and space", 'verdict: unproven\nproof_level: " NONE "\n', "none")
+    level_is("null", UNPROVEN + "proof_level: null\n", "none")
+    level_is("empty", UNPROVEN + "proof_level:\n", "none")
+    level_is("case and space", UNPROVEN + 'proof_level: " NONE "\n', "none")
     level_is("capitalized full", "verdict: proven\nproof_level: Full\n", "full")
 
 
 def test_hook_unknown_value_has_no_level():
     for label, value in (("word", "banana"), ("list", "[none]"), ("mapping", "{a: 1}"),
                          ("number", "3"), ("quoted empty", '""')):
-        e = level_is(f"unknown {label}", f"verdict: unproven\nproof_level: {value}\n",
+        e = level_is(f"unknown {label}", UNPROVEN + f"proof_level: {value}\n",
                      None, code=2)
         check(f"unknown {label}: refused and the raw text stays out",
               e.get("blocked") == "unknown_proof_level" and "banana" not in json.dumps(e), e)
@@ -123,20 +127,26 @@ def test_hook_refused_writes():
     check("refused level name carries blocked", e.get("blocked") == "unknown_level_name", e)
 
 
+def refused_unreadable(name, content, want):
+    """An unreadable file that is not `proven` or `needs-human` is refused."""
+    e = level_is(name, content, want, code=2)
+    check(f"{name}: tagged unreadable", e.get("blocked") == "unreadable_proof", e)
+
+
 def test_hook_unreadable_yaml():
     bad = "broken: [\n"
-    level_is("unreadable, no field", "verdict: unproven\n" + bad, "full")
+    refused_unreadable("unreadable, no field", UNPROVEN + bad, "full")
     level_is("unreadable, proven, no field", "verdict: proven\n" + bad, "full")
-    level_is("unreadable, full", "verdict: unproven\nproof_level: Full # x\n" + bad, "full")
-    level_is("unreadable, none", "verdict: unproven\nproof_level: 'none'\n" + bad, "none")
-    level_is("unreadable, null", "verdict: unproven\nproof_level: null\n" + bad, "none")
-    level_is("unreadable, capital null", "verdict: unproven\nproof_level: Null\n" + bad, "none")
-    level_is("unreadable, tilde", "verdict: unproven\nproof_level: ~\n" + bad, "none")
-    level_is("unreadable, empty", "verdict: unproven\nproof_level:\n" + bad, "none")
-    level_is("unreadable, repeated field: the last wins",
-             "verdict: unproven\nproof_level: none\nproof_level: full\n" + bad, "full")
-    level_is("unreadable, odd form", "verdict: unproven\nproof_level: [\n" + bad, None)
-    level_is("unreadable, unknown word", "verdict: unproven\nproof_level: banana\n" + bad,
+    refused_unreadable("unreadable, full", UNPROVEN + "proof_level: Full # x\n" + bad, "full")
+    refused_unreadable("unreadable, none", UNPROVEN + "proof_level: 'none'\n" + bad, "none")
+    refused_unreadable("unreadable, null", UNPROVEN + "proof_level: null\n" + bad, "none")
+    refused_unreadable("unreadable, capital null", UNPROVEN + "proof_level: Null\n" + bad, "none")
+    refused_unreadable("unreadable, tilde", UNPROVEN + "proof_level: ~\n" + bad, "none")
+    refused_unreadable("unreadable, empty", UNPROVEN + "proof_level:\n" + bad, "none")
+    refused_unreadable("unreadable, repeated field: the last wins",
+             UNPROVEN + "proof_level: none\nproof_level: full\n" + bad, "full")
+    refused_unreadable("unreadable, odd form", UNPROVEN + "proof_level: [\n" + bad, None)
+    level_is("unreadable, unknown word", UNPROVEN + "proof_level: banana\n" + bad,
              None, code=2)
     level_is("unreadable, refused waiver", "verdict: proven\nproof_level: none\n" + bad,
              "none", code=2)

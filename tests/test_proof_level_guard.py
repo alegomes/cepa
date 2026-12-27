@@ -70,6 +70,10 @@ def new_repo(name):
 
 def artifact(base=None, head=None, verdict="proven", level="none", extra=""):
     lines = ["schema_version: 2", "card: CS-1", f"verdict: {verdict}"]
+    # right below the verdict: an `unproven` has to say why
+    # (CS-6 unproven-reasons-reach-the-builder)
+    if verdict == "unproven":
+        lines.append("unproven_reasons: [other]")
     if level is not None:
         lines.append(f"proof_level: {level}")
     if base is not None:
@@ -134,6 +138,17 @@ def unknown(name, r, shown, verdict="proven", printed=None):
     want = ("proof_verdict", verdict, UNKNOWN, False, "CS-1",
             Path(LAST_RUN["cwd"]).name)
     check(f"{name}: telemetry", tags == [want], tags)
+
+
+def unreadable(name, r, level):
+    """Unreadable YAML that is not `proven` or `needs-human` is refused; the
+    event still carries the level."""
+    check(f"{name}: refused as unreadable",
+          r.returncode == 2 and "could not be read as YAML" in r.stderr,
+          f"rc={r.returncode} err={r.stderr[-600:]!r}")
+    tags = [(e.get("event"), e.get("blocked"), e.get("level")) for e in ledger()]
+    check(f"{name}: telemetry",
+          tags == [("proof_verdict", "unreadable_proof", level)], tags)
 
 
 def accepted(name, r):
@@ -459,7 +474,9 @@ def test_unreadable_yaml():
         accepted(f"unparseable YAML, {level}",
                  run(root, artifact(level=level, extra="x: [\n")))
     accepted("unparseable YAML, not proven",
-             run(root, artifact(verdict="unproven", extra="x: [\n")))
+             run(root, artifact(verdict="needs-human", extra="x: [\n")))
+    unreadable("unparseable YAML, unproven",
+               run(root, artifact(verdict="unproven", extra="x: [\n")), "none")
 
 
 # ── CS-8: only `none` and `full` are values ─────────────────────────────────
@@ -516,7 +533,12 @@ def test_unreadable_yaml_values():
     for written in ('"None"', "", "# c", "Null", "~", ">\n  banana",
                     "!!str none", '""', "full"):
         accepted(f"unparseable, not proven, {written!r}",
-                 judged(root, written, "unproven", broken))
+                 judged(root, written, "needs-human", broken))
+        r = judged(root, written, "unproven", broken)
+        check(f"unparseable, unproven, {written!r}: refused as unreadable",
+              r.returncode == 2 and "could not be read as YAML" in r.stderr
+              and [e.get("blocked") for e in ledger()] == ["unreadable_proof"],
+              f"rc={r.returncode} err={r.stderr[-600:]!r}")
     unknown("unparseable, a second line with the field",
             judged(root, "full", "unproven", "proof_level: banana\n" + broken),
             'banana"', "unproven")
@@ -533,9 +555,11 @@ def test_unreadable_yaml_key_and_value_forms():
         unknown(f"unparseable, {line}",
                 judged(root, None, "unproven", f"{line}\n{broken}"),
                 f'{shown}"', "unproven")
+    nested = "scope:\n  proof_level: banana\n" + broken
     accepted("unparseable, proof_level under another key",
-             judged(root, None, "unproven",
-                    "scope:\n  proof_level: banana\n" + broken))
+             judged(root, None, "needs-human", nested))
+    unreadable("unparseable, unproven, proof_level under another key",
+               judged(root, None, "unproven", nested), "full")
 
 
 def test_verdict_in_the_message():

@@ -94,7 +94,7 @@ spec = importlib.util.spec_from_file_location("guard", HOOK)
 guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 v = guard.parse_with_lines(artifact_text("proven", WAIVER))
-check("parse_with_lines marca a dispensa (6o elemento)", len(v) == 7 and v[5] is True, v)
+check("parse_with_lines marca a dispensa (6o elemento)", len(v) == 6 and v[5] is True, v)
 v = guard.parse_with_lines(artifact_text("proven"))
 check("parse_with_lines sem a chave -> False", v[5] is False, v)
 

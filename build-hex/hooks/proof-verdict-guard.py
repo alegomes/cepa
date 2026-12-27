@@ -15,11 +15,17 @@ the write when the declared `verdict: proven` contradicts them — telling the
 agent the verdict it must write instead.
 
 The verdict is recomputed ONLY for an artifact that declares `verdict: proven`.
-A non-proof file, an unparseable one, a missing verdict, or a verdict already
-`needs-human` → fail OPEN (exit 0). `verdict: unproven` must say why, in a
-non-empty `unproven_reasons` list, or the write is blocked (`ui-*` artifacts
-belong to ui-proof-verdict-guard.py and are left alone). The level-name, L2 and
-L4 rules below apply under any verdict.
+Level names, `l2_coverage`, L4 decisions and the `proof_level` value are checked
+under ANY verdict. Outside `ui-*` artifacts (ui-proof-verdict-guard.py owns
+them), two more things block:
+
+- `verdict: unproven` without `unproven_reasons`, a non-empty list of names;
+- a file that cannot be read in the standard form. With PyYAML, a file that is
+  not one YAML mapping (empty included) passes only when its `verdict:` line says
+  `proven` or `needs-human`. Without PyYAML, every file must have the canonical
+  shape that `shape_problem` accepts.
+
+A missing verdict in a readable mapping is not judged.
 
 Within a `proven`, though, it fails CLOSED: statuses are checked against a
 closed enum PER LEVEL, so an unrecognized value blocks instead of passing. The
@@ -41,7 +47,7 @@ the file and blocks unless every changed file is plain markdown. A diff that
 cannot be computed, or an empty one, blocks too.
 
 Exit codes:
-  0 — allowed (not a proof artifact, parse-uncertain, or verdict consistent)
+  0 — allowed (not a proof artifact, or verdict consistent)
   2 — blocked (stderr message reaches the agent so it can self-correct)
 """
 
@@ -642,8 +648,7 @@ def _warn_no_yaml(exc) -> None:
 
 def parse_with_yaml(content: str):
     """Return (verdict, [(path, status)], [doubles], [l4 n/a violations],
-    [levels with a name outside the closed set], proposed waiver?,
-    has unproven_reasons?).
+    [levels with a name outside the closed set], proposed waiver?).
     Raises if invalid."""
     try:
         import yaml  # noqa: deferred so absence falls back instead of crashing
@@ -656,10 +661,8 @@ def parse_with_yaml(content: str):
     verdict = data.get("verdict")
     statuses: list = []
     collect_statuses(data.get("levels", {}), statuses)
-    reasons = data.get("unproven_reasons")
     return (verdict, statuses, double_offenders(data),
-            l4_na_violations(data), unknown_levels(data), has_waiver(data),
-            isinstance(reasons, list) and bool(reasons))
+            l4_na_violations(data), unknown_levels(data), has_waiver(data))
 
 
 def parse_with_lines(content: str):
@@ -693,16 +696,127 @@ def parse_with_lines(content: str):
                   if na else [])
     # without pyyaml the level names cannot be seen: fail open, like the rest
     # of this fallback.
-    # Only the last top-level key counts (YAML: last wins). It needs a flow list
-    # with a first value past blanks and comments, or a block list dash on the
-    # lines below, past blank or comment-only lines. No two adjacent
-    # repetitions can eat the same character: no quadratic backtracking.
-    keys = list(re.finditer(r"^unproven_reasons:", content, re.M))
-    reasons = keys and re.compile(
-        r"[ \t]*(?:\[(?:\s|#.*\n)*[^\]\s,#]"
-        r"|(?:#.*|\r)?\n(?:[ \r]*(?:#.*)?\n)* *-(?!\S))"
-    ).match(content, keys[-1].end())
-    return verdict, statuses, [], violations, [], waiver, bool(reasons)
+    return verdict, statuses, [], violations, [], waiver
+
+
+# ── `unproven_reasons`, and the files that cannot be read ─────────────────────
+# Without PyYAML nobody can say what an arbitrary file means, so the accepted
+# shape is a closed list: whatever is not on it is refused, never guessed at.
+# The reasons must sit right below the verdict, so they cannot be text inside a
+# quoted string or a flow mapping while the real verdict is elsewhere. Only
+# spaces separate tokens: PyYAML rejects a tab there.
+_ODD_CHARS_RE = re.compile(
+    "[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f\\u2028\\u2029\\ufeff]")
+_TOP_KEY_RE = re.compile(r"[A-Za-z_][\w-]*:(?: |$)")
+_VERDICT_LINE_RE = re.compile(
+    r"""verdict: +(["']?)(proven|needs-human|unproven)\1(?: +#.*)?""",
+    re.IGNORECASE | re.ASCII)
+_WORD = r"[a-z][a-z-]*"
+_FLOW_LINE_RE = re.compile(
+    rf"unproven_reasons: +\[ *({_WORD}(?: *, *{_WORD})*) *\]"
+    r"(?: +#.*)?")
+_BLOCK_KEY_RE = re.compile(r"unproven_reasons:(?: +#.*)?")
+_ITEM_LINE_RE = re.compile(rf"( *)- +({_WORD})(?: +#.*)?")
+# Plain words that YAML does not read as a string.
+_NOT_STRINGS = {"null", "true", "false", "yes", "no", "on", "off"}
+
+
+def _is_noise(line):
+    """A blank or comment-only line."""
+    text = line.lstrip(" ")
+    return not text or text.startswith("#")
+
+
+def shape_problem(content):
+    """Why the file is not in the canonical shape, or None. Used only when PyYAML
+    cannot load."""
+    content = content.lstrip("\ufeff")
+    if _ODD_CHARS_RE.search(content):
+        return "it has a control character or an unusual line break"
+    lines = [line.rstrip(" ") for line in re.split(r"\r\n|\r|\n", content)]
+    started = False
+    for n, line in enumerate(lines, 1):
+        if not line or line[0] in " #" or (line == "---" and not started):
+            continue
+        if _TOP_KEY_RE.match(line):
+            started = True
+        elif not (line == "-" or line.startswith("- ")):
+            return f"line {n} is not a plain `key:`, a `- ` item or a comment"
+    first = next((line for line in lines if not _is_noise(line) and line != "---"), "")
+    if not _TOP_KEY_RE.match(first):
+        return "the first content line is not a plain `key:` at column 0"
+    found = [i for i, line in enumerate(lines) if line.startswith("verdict:")]
+    if len(found) != 1:
+        return f"it has {len(found)} `verdict:` lines at column 0, not one"
+    verdict = _VERDICT_LINE_RE.fullmatch(lines[found[0]])
+    if not verdict:
+        return "the `verdict:` value is not proven, needs-human or unproven"
+    if verdict.group(2).lower() != "unproven":
+        return None
+
+    if sum(line.startswith("unproven_reasons:") for line in lines) != 1:
+        return "`unproven` needs exactly one `unproven_reasons:` line at column 0"
+    below = lines[found[0] + 1:]
+    head = below[0] if below else ""
+    flow = _FLOW_LINE_RE.fullmatch(head)
+    if flow:
+        words = [w.strip(" ") for w in flow.group(1).split(",")]
+        rest = below[1:]
+    elif _BLOCK_KEY_RE.fullmatch(head):
+        words, rest, indent = [], below[1:], None
+        while rest:
+            item = _ITEM_LINE_RE.fullmatch(rest[0])
+            if item and indent in (None, item.group(1)):
+                indent = item.group(1)
+                words.append(item.group(2))
+            elif not _is_noise(rest[0]):
+                break
+            rest = rest[1:]
+    else:
+        return ("`unproven_reasons:` must be on the line right below `verdict:`, "
+                "with `[a, b]` on that line or `- a` lines under it")
+    after = next((line for line in rest if not _is_noise(line)), None)
+    if not words or _NOT_STRINGS.intersection(words) \
+            or (after is not None and not _TOP_KEY_RE.match(after)):
+        return "`unproven_reasons` is not a list of plain names"
+    return None
+
+
+def reasons_refusal(content, declared, parse_error):
+    """(ledger tag, message) when the file must be refused for its reasons or
+    for being unreadable, else None. `parse_error` is what `parse_with_yaml`
+    raised, or None when the file was read."""
+    how = ("Add a top-level list right below `verdict:` with every reason that "
+           "applies, e.g.\n"
+           "  `unproven_reasons: [surviving-perturbation]`.\n"
+           f"  Accepted values: {', '.join(UNPROVEN_REASONS)}.")
+    if parse_error is None:
+        if declared != "unproven":
+            return None
+        import yaml
+        reasons = yaml.safe_load(content).get("unproven_reasons")
+        if isinstance(reasons, list) and reasons \
+                and all(isinstance(r, str) and r.strip() for r in reasons):
+            return None
+        return ("unproven_without_reasons",
+                f"declares verdict: unproven without `unproven_reasons`.\n  {how}")
+    try:
+        import yaml  # noqa: F401  (only asking whether it loads)
+    except Exception:  # noqa: BLE001
+        problem = shape_problem(content)
+        if problem is None:
+            return None
+        return ("unreadable_proof",
+                f"cannot be checked: PyYAML could not load and {problem}.\n"
+                f"  Standard form: plain `key: value` lines at column 0 and one "
+                f"`verdict:` line (proven, needs-human or unproven).\n"
+                f"  For `unproven`: {how}")
+    if declared in ("proven", "needs-human"):
+        return None
+    cause = " ".join(f"{type(parse_error).__name__}: {parse_error}".split())
+    return ("unreadable_proof",
+            f"could not be read as YAML ({cut_line(cause)}).\n"
+            f"  Fix the YAML and write the file again. For `unproven`: {how}")
 
 
 def main():
@@ -724,18 +838,19 @@ def main():
         sys.exit(0)
 
     content = tool_input.get("content")
-    if not isinstance(content, str) or not content.strip():
+    ui = Path(file_path).name.startswith("ui-")
+    if not isinstance(content, str) or (ui and not content.strip()):
         sys.exit(0)
 
-    fallback = False
+    fallback, parse_error = False, None
     try:
-        (verdict, statuses, doubles, na_violations, bad_levels, waiver,
-         has_reasons) = parse_with_yaml(content)
-    except Exception:
-        fallback = True
+        (verdict, statuses, doubles, na_violations, bad_levels,
+         waiver) = parse_with_yaml(content)
+    except Exception as exc:
+        fallback, parse_error = True, exc
         try:
-            (verdict, statuses, doubles, na_violations, bad_levels, waiver,
-             has_reasons) = parse_with_lines(content)
+            (verdict, statuses, doubles, na_violations, bad_levels,
+             waiver) = parse_with_lines(content)
         except Exception:
             sys.exit(0)  # can't understand it → never block
 
@@ -914,19 +1029,15 @@ def main():
         emit_verdict(verdict=declared, blocked="unknown_proof_level")
         sys.exit(2)
 
+    refusal = None if ui else reasons_refusal(content, declared, parse_error)
+    if refusal:
+        tag, body = refusal
+        print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} {body}",
+              file=sys.stderr)
+        emit_verdict(verdict=declared, blocked=tag)
+        sys.exit(2)
+
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":
-        if (declared == "unproven" and not has_reasons
-                and not Path(file_path).name.startswith("ui-")):
-            print(
-                f"[build-hex proof-verdict-guard] BLOCKED: {file_path} declares "
-                f"verdict: unproven without `unproven_reasons`.\n"
-                f"  Add a top-level list with every reason that applies, e.g.\n"
-                f"  `unproven_reasons: [surviving-perturbation]`.\n"
-                f"  Accepted values: {', '.join(UNPROVEN_REASONS)}.",
-                file=sys.stderr,
-            )
-            emit_verdict(verdict=declared, blocked="unproven_without_reasons")
-            sys.exit(2)
         emit_verdict(verdict=declared)
         sys.exit(0)  # only `proven` can be contradicted
 
