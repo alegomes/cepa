@@ -274,6 +274,10 @@ OUTSIDE = {
         ("unproven_reasons: [vacuous-test-x]\n", ["vacuous-test-x"]),
     "two values in one string":
         ('unproven_reasons: ["vacuous-test, other"]\n', ["vacuous-test, other"]),
+    "underscore for the dash":
+        ("unproven_reasons: [vacuous_test]\n", ["vacuous_test"]),
+    "a full stop after the value":
+        ('unproven_reasons: ["vacuous-test."]\n', ["vacuous-test."]),
 }
 # CS-7: `other` without a usable `unproven_reason_text`
 LIST = "unproven_reasons: [other]\n"
@@ -289,6 +293,11 @@ NO_TEXT = {
     "text nested under another key":
         LIST + "scope:\n  unproven_reason_text: why\n",
     "`other` next to another reason": "unproven_reasons: [vacuous-test, other]\n",
+    "`other` before another reason": "unproven_reasons: [other, vacuous-test]\n",
+    "`other` between two reasons":
+        "unproven_reasons: [vacuous-test, other, uncovered-line]\n",
+    "the text under another name": LIST + "routing_reason: the run died\n",
+    "`other` last of the six": f"unproven_reasons: [{', '.join(VALUES)}]\n",
     "block style": "unproven_reasons:\n- other\n",
 }
 # accepted with PyYAML, refused without it like any `unproven`
