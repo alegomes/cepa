@@ -79,7 +79,7 @@ def ledger():
             for line in f.read_text().splitlines()]
 
 
-def run(root, content, file_path=None, cwd=None, path=None):
+def run(root, content, file_path=None, cwd=None, path=None, hook=HOOK):
     """The hook as a subprocess, started from an empty directory so that only
     the payload's `cwd` and `file_path` can lead it to the repo."""
     fp = file_path or str(Path(root) / "docs" / "proof" / "CS-1.yaml")
@@ -90,7 +90,7 @@ def run(root, content, file_path=None, cwd=None, path=None):
     if path is not None:
         env["PATH"] = path
     shutil.rmtree(TELE, ignore_errors=True)
-    return subprocess.run([sys.executable, str(HOOK)], input=payload, env=env,
+    return subprocess.run([sys.executable, str(hook)], input=payload, env=env,
                           capture_output=True, text=True, cwd=str(TMP / "elsewhere"))
 
 
@@ -168,6 +168,17 @@ def test_existing_checks_still_run():
           r.returncode == 2 and "waiver_proposto" in r.stderr, r.stderr)
 
 
+def test_diverged_history():
+    """The range is two-dot: what only the base side has counts too."""
+    root, _ = new_repo("diverged")
+    git(root, "checkout", "-q", "-b", "side")
+    base = commit(root, "common/lib/x.py")
+    git(root, "checkout", "-q", "main")
+    head = commit(root, "docs/x.md")
+    refused("code only on the base side", run(root, artifact(base, head)),
+            "common/lib/x.py")
+
+
 # ── no diff to judge ────────────────────────────────────────────────────────
 
 def test_no_diff_to_judge():
@@ -206,13 +217,13 @@ def test_git_cannot_run():
             "internal error", "FileNotFoundError")
 
 
-def failing_diff(name, then):
-    """A PATH whose `git diff` runs the shell text `then`; the rest is real git."""
+def failing_git(name, then, verb="diff"):
+    """A PATH whose `git <verb>` runs the shell text `then`; the rest is real git."""
     shim = TMP / name
     shim.mkdir()
     (shim / "git").write_text(
         "#!/bin/sh\n"
-        f'for a in "$@"; do [ "$a" = diff ] && {{ {then}; }}; done\n'
+        f'for a in "$@"; do [ "$a" = {verb} ] && {{ {then}; }}; done\n'
         f'exec {shutil.which("git")} "$@"\n')
     (shim / "git").chmod(0o755)
     return f"{shim}{os.pathsep}{os.environ['PATH']}"
@@ -221,7 +232,7 @@ def failing_diff(name, then):
 def test_git_diff_fails():
     root, base = new_repo("difffails")
     head = commit(root, "docs/x.md")
-    path = failing_diff("shim-fail", "echo boom >&2; exit 128")
+    path = failing_git("shim-fail", "echo boom >&2; exit 128")
     refused("git diff failing", run(root, artifact(base, head), path=path),
             "git diff failed: boom")
 
@@ -230,7 +241,7 @@ def test_git_diff_times_out():
     """Takes as long as the hook's own limit on a git call."""
     root, base = new_repo("diffhangs")
     head = commit(root, "docs/x.md")
-    path = failing_diff("shim-hang", "exec sleep 25")
+    path = failing_git("shim-hang", "exec sleep 25")
     refused("git diff hanging", run(root, artifact(base, head), path=path),
             "TimeoutExpired")
 
@@ -269,6 +280,64 @@ def test_all_digit_commit_values():
             "common/lib/x.py")
 
 
+# ── the message stays on the lines the guard wrote ──────────────────────────
+
+def escaped(name, r, *said):
+    """Refused, with the newline before FORGED printed as `\\n`."""
+    refused(name, r, "\\nFORGED", *said)
+    forged = [l for l in r.stderr.splitlines() if l.startswith("FORGED")]
+    check(f"{name}: no forged line", not forged, r.stderr[-600:])
+
+
+def test_newline_in_a_commit_value():
+    root, base = new_repo("forged-rev")
+    head = commit(root, "docs/x.md")
+    escaped("newline in base_commit",
+            run(root, artifact('"a\\nFORGED"', head)),
+            "cannot resolve base_commit `a\\nFORGED`")
+
+
+def test_newline_in_the_root():
+    """`file_path` is relative, so only the root carries the newline."""
+    root, base = new_repo("forged\nFORGED-root")
+    escaped("newline in the root directory",
+            run(root, artifact("0" * 39 + "a", base),
+                file_path="docs/proof/CS-1.yaml"),
+            "forged\\nFORGED-root cannot resolve")
+
+
+def test_newline_in_git_stderr():
+    root, base = new_repo("forged-stderr")
+    head = commit(root, "docs/x.md")
+    for verb, said in (("rev-parse", "cannot resolve base_commit"),
+                       ("diff", "git diff failed")):
+        path = failing_git(f"shim-forged-{verb}",
+                           "printf 'boom\\nFORGED\\n' >&2; exit 128", verb)
+        escaped(f"two lines of stderr from git {verb}",
+                run(root, artifact(base, head), path=path),
+                said, "boom\\nFORGED")
+
+
+def test_newline_in_an_internal_error():
+    """No real input gives an exception with a newline: a launcher makes the
+    hook's git call raise one."""
+    root, base = new_repo("forged-error")
+    head = commit(root, "docs/x.md")
+    launcher = TMP / "raising-launcher.py"
+    launcher.write_text(
+        "import runpy, subprocess\n"
+        "real = subprocess.run\n"
+        "def run(args, *a, **k):\n"
+        "    if '--verify' in args:\n"
+        "        raise RuntimeError('boom\\nFORGED')\n"
+        "    return real(args, *a, **k)\n"
+        "subprocess.run = run\n"
+        f"runpy.run_path({str(HOOK)!r}, run_name='__main__')\n")
+    escaped("newline in an exception",
+            run(root, artifact(base, head), hook=launcher),
+            "internal error", "RuntimeError: boom\\nFORGED")
+
+
 # ── which tree git reads ────────────────────────────────────────────────────
 
 def test_relative_file_path():
@@ -284,6 +353,16 @@ def test_relative_file_path():
             run(root, artifact(base, head), cwd=TMP,
                 file_path="relative/docs/proof/CS-1.yaml"),
             "common/lib/x.py")
+
+
+def test_filesystem_root():
+    """`/docs/proof/` is judged in `/`, not in the cwd. Only the payload names
+    it: nothing is created there."""
+    root, base = new_repo("fs-root")
+    head = commit(root, "docs/x.md")
+    refused("file_path at the filesystem root",
+            run(root, artifact(base, head), file_path="/docs/proof/CS-1.yaml"),
+            "git in / cannot resolve base_commit")
 
 
 def test_diff_relative_in_a_subdirectory():
@@ -337,6 +416,13 @@ def test_unreadable_yaml():
         refused(f"unparseable YAML with proof_level {level}",
                 run(root, artifact(base, head, level=level, extra="x: [\n")),
                 "could not be read as YAML")
+    bom = "\ufeffproof_level: none\n" + artifact(base, head, level=None,
+                                                  extra="x: [\n")
+    refused("unparseable YAML, byte order mark before proof_level",
+            run(root, bom), "could not be read as YAML")
+    bom = "\ufeffverdict: proven\nproof_level: none\nx: [\n"
+    refused("unparseable YAML, byte order mark before verdict",
+            run(root, bom), "could not be read as YAML")
     accepted("unparseable YAML without the field",
              run(root, artifact(level=None, extra="x: [\n")))
     for level in ("full", '"full"  # why', "banana"):

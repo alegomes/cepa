@@ -497,7 +497,7 @@ def proof_level_problem(content, fallback, file_path, cwd):
     the recorded range is judged; uncommitted work and submodule config are
     `cepa queue proof-level`'s job."""
     if fallback:
-        for line in content.splitlines():
+        for line in content.lstrip("\ufeff").splitlines():
             m = re.match(r"""^["']?proof_level["']?\s*:([^#]*)""", line)
             if not m:
                 continue
@@ -591,7 +591,7 @@ def parse_with_lines(content: str):
     verdict = None
     waiver = False
     statuses: list = []
-    for line in content.splitlines():
+    for line in content.lstrip("\ufeff").splitlines():
         if re.match(r"^(waiver_proposto|dispensa_proposta|waiver|dispensa):\s*\S",
                     line):
             waiver = True
