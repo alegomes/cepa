@@ -278,6 +278,15 @@ OUTSIDE = {
         ("unproven_reasons: [vacuous_test]\n", ["vacuous_test"]),
     "a full stop after the value":
         ('unproven_reasons: ["vacuous-test."]\n', ["vacuous-test."]),
+    # no other field of the file excuses a wrong value
+    "wrong value with a text":
+        ("unproven_reasons: [flaky]\nunproven_reason_text: why\n", ["flaky"]),
+    "wrong value next to `other` with its text":
+        ("unproven_reasons: [flaky, other]\nunproven_reason_text: why\n",
+         ["flaky"]),
+    "wrong value in a whole proof":
+        ("unproven_reasons: [flaky]\nlevels: {l2_coverage: {status: pass}}\n"
+         "routing_reason: why\n", ["flaky"]),
 }
 # CS-7: `other` without a usable `unproven_reason_text`
 LIST = "unproven_reasons: [other]\n"
