@@ -298,6 +298,9 @@ NO_TEXT = {
         "unproven_reasons: [vacuous-test, other, uncovered-line]\n",
     "the text under another name": LIST + "routing_reason: the run died\n",
     "`other` last of the six": f"unproven_reasons: [{', '.join(VALUES)}]\n",
+    "`other` first of the six":
+        f"unproven_reasons: [{', '.join(VALUES[::-1])}]\n",
+    "`other` twice": "unproven_reasons: [other, other]\n",
     "block style": "unproven_reasons:\n- other\n",
 }
 # accepted with PyYAML, refused without it like any `unproven`
