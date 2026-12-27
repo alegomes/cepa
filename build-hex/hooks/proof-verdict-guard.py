@@ -522,6 +522,11 @@ def one_line(path):
                    for c in path)
 
 
+def cut_line(text):
+    """`text` from an artifact, cut at 80 characters and then escaped."""
+    return one_line(text[:80] + "..." if len(text) > 80 else text)
+
+
 def classify_proof_level(files):
     """`(level, reason)` for the list of files of a diff: `none` or `full`
     (empty is `full`). The reason cites the first file that asks for the proof;
@@ -844,11 +849,10 @@ def main():
     # An unknown `proof_level`. Under ANY verdict, like the level names.
     unknown_level = unknown_proof_level(content, fallback)
     if unknown_level is not None:
-        if len(unknown_level) > 80:
-            unknown_level = unknown_level[:80] + "..."
         print(
             f"[build-hex proof-verdict-guard] BLOCKED: {file_path} declares "
-            f"proof_level: \"{one_line(unknown_level)}\" (verdict: {declared}), "
+            f"proof_level: \"{cut_line(unknown_level)}\" "
+            f"(verdict: {cut_line(declared)}), "
             f"which is not one of the accepted values: "
             f"{', '.join(f'`{v}`' for v in PROOF_LEVELS)}.\n"
             f"  Drop the field or write `proof_level: full` when the full proof "

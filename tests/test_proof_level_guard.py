@@ -35,6 +35,7 @@ CEPA_QUEUE = REPO / "common" / "bin" / "cepa-queue"
 TAG = "proof_level_none_unbacked"
 UNKNOWN = "unknown_proof_level"
 FAILURES = []
+LAST_RUN = {}  # `file_path` and `cwd` of the latest payload
 
 
 def check(name, cond, detail=""):
@@ -88,6 +89,7 @@ def run(root, content, file_path=None, cwd=None, path=None, hook=HOOK,
     """The hook as a subprocess, started from an empty directory so that only
     the payload's `cwd` and `file_path` can lead it to the repo."""
     fp = file_path or str(Path(root) / "docs" / "proof" / "CS-1.yaml")
+    LAST_RUN.update(file_path=fp, cwd=str(cwd or root))
     payload = json.dumps({"tool_name": "Write", "cwd": str(cwd or root),
                           "tool_input": {"file_path": fp, "content": content}})
     env = dict(os.environ, CEPA_TELEMETRY_DIR=str(TELE))
@@ -112,19 +114,24 @@ def refused(name, r, *said):
     check(f"{name}: telemetry", tags == [("proof_verdict", TAG, False)], tags)
 
 
-def unknown(name, r, shown, verdict="proven"):
-    """Refused for the value, printed as `shown` between double quotes."""
+def unknown(name, r, shown, verdict="proven", printed=None):
+    """Refused for the value, printed as `shown` between double quotes. The
+    message shows the verdict as `printed` when it differs from the declared one.
+    The payload's `cwd` must be the repo root: its name is the event's `repo`."""
     refused_head = "[build-hex proof-verdict-guard] BLOCKED: "
     check(f"{name}: refused", r.returncode == 2 and r.stderr.startswith(refused_head),
           f"rc={r.returncode} err={r.stderr[-600:]!r}")
-    for piece in (f'proof_level: "{shown}', "accepted values: `none`, `full`",
+    for piece in (f"BLOCKED: {LAST_RUN['file_path']} declares ",
+                  f"(verdict: {verdict if printed is None else printed}), ",
+                  f'proof_level: "{shown}', "accepted values: `none`, `full`",
                   "Drop the field or write `proof_level: full` when the full proof ran",
                   "`none` only when `cepa queue proof-level <item>` answers it"):
         check(f"{name}: says {piece!r}", piece in r.stderr, r.stderr[-600:])
-    tags = [(e.get("event"), e.get("verdict"), e.get("blocked"), "level" in e)
-            for e in ledger()]
-    check(f"{name}: telemetry", tags == [("proof_verdict", verdict, UNKNOWN, False)],
-          tags)
+    tags = [(e.get("event"), e.get("verdict"), e.get("blocked"), "level" in e,
+             e.get("card"), e.get("repo")) for e in ledger()]
+    want = ("proof_verdict", verdict, UNKNOWN, False, "CS-1",
+            Path(LAST_RUN["cwd"]).name)
+    check(f"{name}: telemetry", tags == [want], tags)
 
 
 def accepted(name, r):
@@ -511,6 +518,36 @@ def test_unreadable_yaml_values():
     unknown("unparseable, a second line with the field",
             judged(root, "full", "unproven", "proof_level: banana\n" + broken),
             'banana"', "unproven")
+
+
+def test_unreadable_yaml_key_and_value_forms():
+    root, _ = new_repo("cs8-forms")
+    broken = "x: [\n"
+    for line, shown in (('"proof_level": banana', "banana"),
+                        ("'proof_level': banana", "banana"),
+                        ("proof_level : banana", "banana"),
+                        ('proof_level: " banana "', "banana"),
+                        ("proof_level: not-needed", "not-needed")):
+        unknown(f"unparseable, {line}",
+                judged(root, None, "unproven", f"{line}\n{broken}"),
+                f'{shown}"', "unproven")
+    accepted("unparseable, proof_level under another key",
+             judged(root, None, "unproven",
+                    "scope:\n  proof_level: banana\n" + broken))
+
+
+def test_verdict_in_the_message():
+    """The verdict comes from the file too: escaped and cut like the value."""
+    root, _ = new_repo("cs8-verdict-text")
+    r = judged(root, "banana", '"x\\nFORGED"')
+    unknown("newline in verdict", r, 'banana"', "x\nforged", "x\\nforged")
+    check("newline in verdict: no forged line",
+          not any(l.startswith("forged") for l in r.stderr.splitlines()), r.stderr)
+    for verdict, printed, how in (("v" * 80, "v" * 80, "80 characters stay whole"),
+                                  ("v" * 81, "v" * 80 + "...",
+                                   "81 characters are cut")):
+        unknown(f"verdict, {how}", judged(root, "banana", verdict), 'banana"',
+                verdict, printed)
 
 
 def test_newline_in_proof_level():
