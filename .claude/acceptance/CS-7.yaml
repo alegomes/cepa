@@ -1,29 +1,60 @@
 key: CS-7
-# CS-7 of queue proof-proportional-to-risk.
-# Replaces the artifact of an older queue's CS-7 (full-build-per-batch), which reused the id.
-queue: proof-proportional-to-risk
-spec: docs/spec/proof-proportional-to-risk.md
-base_commit: af5cb4ee
-audited_head: 0094be731f411b785669e507ab113aca94c8eae1
-audited_diff: "af5cb4ee..0094be73"
+# CS-7 of queue unproven-reasons-reach-the-builder.
+# Replaces the artifact of queue proof-proportional-to-risk's CS-7, which reused
+# the id; the old one stays in git history.
+queue: unproven-reasons-reach-the-builder
+spec: docs/spec/unproven-reasons-reach-the-builder.md
+base_commit: 76aa4594
+audited_head: 0bef48f8
+audited_diff: "76aa4594..0bef48f8"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "O guard recusa arquivo de prova `proven` com `proof_level: none` quando o diff tem algo a provar. Surface: cli. Red test: `build-hex/hooks/proof-verdict-guard.py` recebe pela entrada padrão a gravação de um arquivo com `verdict: proven` e `proof_level: none` num repo cujo diff `base_commit..head_commit` inclui `common/lib/x.py`; sai com código 2 e a mensagem cita o arquivo. Sem conseguir calcular o diff (commit ausente), também recusa. Hoje o campo é ignorado e a gravação passa."
+    text: "Write de docs/proof/X.yaml com `verdict: unproven` e `unproven_reasons: [flaky]` é bloqueado nomeando `flaky` e os valores aceitos."
     altitude: cli
-    surface: "build-hex/hooks/proof-verdict-guard.py fed a PreToolUse Write payload on stdin: exit code and stderr"
-    test: "tests/test_proof_level_guard.py::test_code_beside_markdown (diff with common/lib/x.py), ::test_no_diff_to_judge (commit missing or unknown)"
-    layer: "real subprocess of the hook over a throwaway git repo, payload on stdin"
+    surface: "build-hex/hooks/proof-verdict-guard.py (PreToolUse, stdin JSON): exit code and stderr"
+    test: "tests/test_proof_verdict_reasons.py OUTSIDE ('[yaml] unproven, unknown value -> blocked', '[yaml] unknown value: names the value and the accepted ones', '[yaml] unknown value: ledger'; also a piece of a value, the start of one, a suffix, two values in one string, underscore for the dash, trailing full stop; a wrong value beside a text, beside `other` with its text, and inside a whole proof)"
+    layer: "real subprocess of the hook, payload on stdin"
     evidence: verified
-    run: "tests/run-all.sh --quick test_proof_level -> 'arquivos rodados: 28 de 28', 'tudo verde'; python3 tests/test_proof_level_guard.py -> exit 0, 225 ok lines / 0 FAIL, '0 failure(s)' (HEAD 0094be73)"
-    supporting_run: "from the previous audit, not repeated: manual run at ed402ade in a throwaway repo (diff adds common/lib/x.py: rc=2 citing the file; unknown base_commit: rc=2); hook of af5cb4ee, same two payloads: rc=0 (red at base)."
+    run: "tests/run-all.sh --quick test_proof_verdict_reasons -> 'arquivos rodados: 27 de 27', 'tudo verde'; python3 tests/test_proof_verdict_reasons.py -> rc=0, 554 ok / 0 FAIL (HEAD 0bef48f8, PyYAML 6.0.3); the block 'lists of 1 to 10 reasons, each place' (wrong value refused, only it named, every wrong value named) is ok. Auditor probe: hook of 76aa4594 rc=0 (red at base), hook at HEAD rc=2 naming `flaky` and the six values."
+    status: complete
+  - id: AC2
+    text: "`unproven_reasons: [other]` sem `unproven_reason_text` é bloqueado pedindo o texto."
+    altitude: cli
+    surface: "same hook: exit code and stderr"
+    test: "tests/test_proof_verdict_reasons.py NO_TEXT ('[yaml] unproven, text absent -> blocked', '[yaml] text absent: asks for the text', ledger; also null, empty, blank, non-string and nested text, `other` before/between/last/first among other reasons, `other` twice, `other` in a whole proof, text under another name)"
+    layer: "real subprocess of the hook, payload on stdin"
+    evidence: verified
+    run: "same run as AC1; '[yaml] lists of 1 to 10 reasons, each place: `other` without text refused' is ok. Auditor probe: base rc=0, HEAD rc=2 asking for `unproven_reason_text:`."
+    status: complete
+  - id: AC3
+    text: "`[other]` com texto passa."
+    altitude: cli
+    surface: "same hook: exit 0"
+    test: "tests/test_proof_verdict_reasons.py PASSES ('[yaml] unproven, `other` with its text')"
+    layer: "real subprocess of the hook, payload on stdin"
+    evidence: verified
+    run: "same run as AC1 ('[yaml] lists of 1 to 10 reasons, each place: `other` with text passes' ok). Auditor probe: HEAD rc=0."
     status: complete
     notes:
-      - "ed402ade..0094be73 strips a leading BOM in the two line-by-line readers of the guard. In the tests, the removed lines are only the run() signature and the failing_diff -> failing_git rename (default verb stays diff); no assertion was removed or loosened."
-      - "The hook is registered in build-hex/.claude-plugin/plugin.json; the diff does not change the registration, and the live dispatch by Claude Code was not exercised."
-      - "Only the recorded range is judged; uncommitted work and submodule config stay with `cepa queue proof-level` (stated in the spec's build note)."
-      - "CS-8 (unknown value), CS-9 (commands) and CS-10 (telemetry level) are later items and were not judged."
-      - "docs/pair-review/CS-7.yaml and docs/proof/CS-7.yaml were already modified in the working tree; not touched."
-      - "Full suite not run, by instruction; owned by the run supervisor."
+      - "With PyYAML only; without it every unproven is refused (owner decision inherited from CS-6, not reopened)."
+  - id: AC4
+    text: "`[surviving-perturbation, vacuous-test]` passa."
+    altitude: cli
+    surface: "same hook: exit 0"
+    test: "tests/test_proof_verdict_reasons.py ALLOWED ('[yaml] unproven, flow list of two')"
+    layer: "real subprocess of the hook, payload on stdin"
+    evidence: verified
+    run: "same run as AC1. Auditor probe: HEAD rc=0."
+    status: complete
+    notes:
+      - "With PyYAML only, as AC3."
+
+notes:
+  - "Since the audit at b5891b47: 3e92b5be and 0bef48f8 are tests only, four table cases (three in OUTSIDE, one in NO_TEXT); the hook did not change. Case count went from 538 to 554 (3 x 4 + 1 x 4 = 16)."
+  - "Auditor probe re-run at 0bef48f8 with the four literal cases: the hook of 76aa4594 returns rc=0 on all four; the hook at HEAD returns 2, 2, 0, 0."
+  - "The five other test files changed in the diff swap the fixture value `other` (which now needs a text) for `vacuous-test`; no assertion removed or loosened."
+  - "Full suite not run, by instruction; owned by the run supervisor."
+  - "CS-8, CS-9 and CS-10 are separate items and were not judged."
 gap: null

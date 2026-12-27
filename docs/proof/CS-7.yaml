@@ -1,79 +1,70 @@
 schema_version: 2
 card: CS-7
 verdict: proven
-reviewed_at: 2026-12-27T02:00:17-03:00
-base_commit: af5cb4ee
-head_commit: 0094be73
+reviewed_at: 2026-12-27T18:53:00-03:00
+base_commit: 76aa4594
+head_commit: 0bef48f8
 issue_type: Task
-# CS-7 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# The key was reused: this replaces the artifact of queue full-build-per-batch
-# (still in git history).
-queue: proof-proportional-to-risk
+# The id CS-7 is shared between queues. This replaces the artifact of queue
+# proof-proportional-to-risk (still in git history).
+queue: unproven-reasons-reach-the-builder
+round: 6
 build: delegated-to-supervisor
-rounds:
-  - "1 (ed402ade): UNPROVEN. 64 breaks of build-hex/hooks/proof-verdict-guard.py: 51 red, 13 green. Survivors that counted: `..` -> `...` in the diff range (:538), each one_line escape (:532, :533, :542, :813) and `root = \"/\"` (:352). One L4 finding, CS-7/bom-hides-proof-level-in-unreadable-yaml: a byte order mark hid proof_level in an unreadable file."
-  - "2 (0094be73): PROVEN. Production changed only by two `content.lstrip(\"\\ufeff\")` (:500, :594). The round 1 survivors that counted and both BOM lines are red; the L4 finding no longer reproduces. `git diff ed402ade 0094be73 -- tests/test_proof_level_guard.py`: the only removed lines are the `run` signature and its subprocess line (new `hook=HOOK` argument) and `failing_diff` renamed to `failing_git` with a `verb` argument defaulting to diff, with its loop line and two callers; no assertion removed or loosened."
 scope:
   changed_classes:
-    - { class: "build-hex/hooks/proof-verdict-guard.py (proof_level_problem, is_plain_markdown, one_line, classify_proof_level, artifact_root, parse_with_lines, the new block in main)", module: build-hex, external_observable: true, substituted_by_double: null }
-    - { class: "common/bin/cepa-queue (comment only)", module: common, external_observable: false, substituted_by_double: null }
-    - { class: "tests/test_proof_level_guard.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - class: "build-hex/hooks/proof-verdict-guard.py"
+      module: build-hex-hooks
+      external_observable: true
+      substituted_by_double: null   # the real hook runs as a subprocess; the fallback cases run a copy of it with no _vendor under python3 -S
   base_commit_resolved: true
   note: >-
-    docs/internals/hooks.md, docs/proof-gate.md and the spec line are prose. The
-    covering test runs the real hook as a subprocess with the Write payload on
-    stdin, against throwaway git repos; its git shims stand in for git only. One
-    case runs the hook through a launcher that makes its git call raise, because
-    no real input gives an exception with a newline; the hook code is the real one.
+    The covering test is tests/test_proof_verdict_reasons.py; five other proof
+    tests had one fixture line changed ([other] -> [vacuous-test]).
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
-      status: absent
+      status: n/a
+      results:
+        - "Python repo, no PIT"
     perturbation:
       status: pass
       run: >-
-        Throwaway detached worktree /tmp/proof-CS-7 at 0094be73 (removed), under
-        `cepa-isolate --`. Unperturbed `tests/run-all.sh test_proof_level_guard`
-        rc=0 before the breaks and again after them: 'arquivos rodados: 1 de 1',
-        'tudo verde'. 28 breaks of the hook, each applied alone, run with
-        `tests/run-all.sh test_proof_level_guard` ('arquivos rodados: 1 de 1'
-        each) and restored: 28 of 28 exit 1 with at least one FAIL line.
+        Throwaway detached worktrees /tmp/proof-CS-7-r6[-1..-5] at 0bef48f8
+        (removed), under cepa-isolate. GREEN first: tests/run-all.sh
+        test_proof_verdict_reasons and the five other touched proof tests ->
+        arquivos rodados: 6 de 6, tudo verde. Then 119 breaks of the hook, each
+        applied alone and run with tests/run-all.sh test_proof_verdict_reasons
+        (arquivos rodados: 1 de 1 in each): 109 red (rc=1), 10 survived (rc=0).
+        None of the 10 is a changed line removed, inverted or left unguarded.
       results:
-        - "KILLED (round 1 survivor), :538 `..` -> `...`: 'code only on the base side: refused' rc=0."
-        - "KILLED (round 1 survivor), :532 one_line(root): 'newline in the root directory'."
-        - "KILLED (round 1 survivor), :533 one_line(str(rev)): 'newline in base_commit'."
-        - "KILLED (round 1 survivor), :533 one_line(why): 'two lines of stderr from git rev-parse'."
-        - "KILLED (round 1 survivor), :542 one_line(p.stderr): 'two lines of stderr from git diff'."
-        - "KILLED (round 1 survivor), :813 one_line(internal error): 'newline in an exception'."
-        - "KILLED (round 1 survivor), :352 `root = \"/\"` -> pass: 'file_path at the filesystem root: refused' rc=0."
-        - "KILLED (new), :500 BOM strip removed from the line fallback: 'byte order mark before proof_level: refused' rc=0."
-        - "KILLED (new), :594 BOM strip removed from parse_with_lines: 'byte order mark before verdict: refused' rc=0."
-        - "KILLED (sample of round 1, test helpers changed): fallback off; fallback null; missing commit; rev-parse exit code; --no-renames; --no-relative; -z; --ignore-submodules; UnicodeDecodeError; diff exit code; empty diff; level ignored; timeout; -C root; relative root; try/except; the `if problem` block; is_plain_markdown without docs/; PROMPT_NAMES ignored."
-        - "Carried, not re-run (same production code, no assertion removed or changed): the other round 1 red breaks, and artifact_root returning the cwd (red in the waiver tests)."
-        - "Carried, not re-run (round 1 survivors that did not count or are equivalent, unchanged code): the fallback accepting indentation, the second .strip(), --end-of-options, `--` of the diff, diff fed the recorded revs."
+        - "the 5 counted survivors of round 5 are RED: `if unknown and not data.get(\"unproven_reason_text\")`, `... not (\"other\" in reasons and data.get(\"unproven_reason_text\"))`, `... not isinstance(data.get(\"unproven_reason_text\"), str)`, `... \"routing_reason\" not in data`, `... not data.get(\"levels\")`"
+        - "RED: whole hook at base 76aa4594; vocabulary check off, inverted, sliced or length-limited; match by lower/casefold/strip/substring/prefix/split/underscore/full stop; names, cut, tags and messages; text read from another key or with another type test; every `other` position test; check order; final return; telemetry line variants; exit code"
+        - "survived, not counted, same refusals: `set(reasons)`; values joined with a space instead of a comma"
+        - "survived, not counted, bound of a finite test: `reasons[:19]` (longest list tested is 20)"
+        - "survived, not counted, loosened spellings nobody wrote: `r.replace(' ', '-')`, `r.rstrip(',')`, `r.strip('\"')`"
+        - "survived, not counted, stricter rewrite: `len(text.strip()) > 1` (no test uses a one-character text; the real hook accepts `x`)"
+        - "survived, not counted, condition added on something the change does not read: `if unknown and \"proof_level\" not in data`, `... \"scope\" not in data`, `... data.get(\"verdict\") is not None`. A test cannot exclude every such condition: each fixture key added leaves another one out. Round 5 counted two of this family (`routing_reason`, `levels`); they are red now. Real hook with `[flaky]` and `proof_level: full`: rc=2"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed line left uncovered in round 1 (:352, :532-533, :538, :542, :813) and the two new ones (:500, :594) were broken and turned tests/test_proof_level_guard.py red"
+    run: "no coverage tool; every changed behavior line of the hook had at least one break turn the test red"
   l4_adversarial_input:
     status: clean
-    reason: >-
-      Round 1 finding re-checked on the real hook under cepa-isolate: BOM before
-      `verdict:` or before `proof_level:`, readable or not, double BOM and BOM
-      with CRLF are refused (rc=2); BOM before waiver_proposto in an unreadable
-      file is refused. rc=0 with a BOM on the second line or after a blank line
-      (not a byte order mark there; not counted). The rest of the round 1 probes
-      (spellings, commit values, file names, symlink, submodule) is carried, not
-      re-run: the only production change is the leading BOM strip. Unknown
-      proof_level values pass, by design until CS-8.
     findings: []
     waivers: []
+    results:
+      - "real hook at 0bef48f8 with PyYAML, spec cases: [flaky] rc=2, [other] rc=2, [other] + text rc=0, two good values rc=0; events carry the expected tag"
+      - "rc=2, no crash: surrogate value, NBSP-only text, !!binary text, last duplicate text blank, newline in value, aliased wrong value, !!set, nested list, wrong value in place 5001, odd verdict [unproven]"
+      - "note, not counted: a zero-width space or a lone surrogate as `unproven_reason_text` is accepted (rc=0)"
+      - "note, not counted: 20001 wrong values are all named (180 KB message); refused, no crash"
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not a bug card."
-observed_not_findings:
-  - "In a file that is not readable YAML, a QUOTED verdict key (`\"verdict\": proven`) is not seen by parse_with_lines, so the write is accepted (rc=0), with or without a BOM. The hook of base af5cb4ee answers the same: older behavior of a line CS-7 did not change in this respect, and it affects every check of the guard, not only proof_level. The proof_level fallback does accept quoted keys. Worth its own queue item."
-routing_reason: "PROVEN: every round 1 survivor that counted and both new BOM lines are red, the sampled round 1 breaks are still red, and the L4 finding no longer reproduces. Full suite delegated to the supervisor."
+routing_reason: >-
+  The hook refuses and accepts what the item claims, seen from the real process,
+  and breaking any changed line turns the test red, including the five breaks
+  round 5 found alive. What still survives either refuses the same files, sits
+  past a test bound, or adds a rule the change does not have.
