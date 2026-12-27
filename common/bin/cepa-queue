@@ -157,7 +157,7 @@ Subcommands:
       Liveness is `_wtlib`'s (pid alive on the same host, 24h horizon), the
       same as the worktree system — two copies of the rule diverge.
 
-  cepa-queue proof-level <id> [--queue NAME] [--repo DIR] [--json]
+  cepa-queue proof-level <id> [--queue NAME] [--repo DIR] [--json] [--write]
       Prints `none` when the item has nothing to prove, else `full`; exit 0
       for both. Every `full` says why in one line on stderr, control characters
       escaped, in the order asked: `reason: no-base-commit` (none recorded),
@@ -180,8 +180,14 @@ Subcommands:
       Without `--queue` the id is searched in the open single-track queues;
       when several hold it, the one `in_progress` reserved by this tree wins,
       and without exactly one it exits 2 naming them. Unknown item or queue:
-      exit 2. Writes nothing.
-      Spec: docs/spec/proof-proportional-to-risk.md (CS-1 to CS-5).
+      exit 2. Without `--write` it writes nothing.
+      `--write`, on `none`, writes `docs/proof/<id>.yaml` at the root of the
+      item's tree, replacing what is there: `verdict: proven`,
+      `proof_level: none`, the full ids of `base_commit` and `head_commit` and
+      `files`; same output, exit 0. On `full` it writes nothing and exits 3.
+      An id that leaves `docs/proof/` (separator, `..`, symlink) exits 2, and a
+      file that cannot be written exits 4, both with nothing on stdout.
+      Spec: docs/spec/proof-proportional-to-risk.md (CS-1 to CS-6).
 
   cepa-queue finish <nome> <id> --status done|blocked|pending --evidence TEXTO
                    [--human-pending ROTA] [--decision TEXTO [--decision-commit SHA]]
@@ -380,6 +386,7 @@ repo's `cepa` plan has several, with the evidence of each `done`). Before
 overwriting, the previous file is copied to `<arquivo>.bak` and the path comes
 out in the report.
 """
+import contextlib
 import functools
 import json
 import os
@@ -4338,24 +4345,25 @@ def may_hold_submodule(tree):
     return rc != 0 or any(e.startswith("160000 ") for e in out.split("\0"))
 
 
-def is_commit(tree, base):
-    """True when git in `tree` reads `base` as a commit, never as an option."""
+def commit_id(tree, rev):
+    """The full id of the commit git in `tree` reads `rev` as (never as an
+    option), or None."""
     try:
-        rc, _, _ = _git(tree, "rev-parse", "--verify", "--quiet",
-                        "--end-of-options", f"{base}^{{commit}}")
-    except ValueError:  # a base that cannot be an argument (NUL byte)
-        return False
-    return rc == 0
+        rc, out, _ = _git(tree, "rev-parse", "--verify", "--quiet",
+                          "--end-of-options", f"{rev}^{{commit}}")
+    except ValueError:  # a rev that cannot be an argument (NUL byte)
+        return None
+    return out.strip() if rc == 0 else None
 
 
-def diff_files(tree, base):
-    """Every path changed in `base..HEAD` of `tree`; None when it cannot be told.
+def diff_files(tree, base, head):
+    """Every path changed in `base..head` of `tree`; None when it cannot be told.
     A rename lists both paths, names come unquoted, and a removed submodule
     counts even when the git config hides it."""
     try:
         rc, out, _ = _git(tree, "diff", "--name-only", "--no-renames", "-z",
                           "--ignore-submodules=none", "--end-of-options",
-                          f"{base}..HEAD", "--")
+                          f"{base}..{head}", "--")
     except ValueError:  # a file name that is not valid UTF-8
         return None
     return [f for f in out.split("\0") if f] if rc == 0 else None
@@ -4401,7 +4409,33 @@ def item_for_proof(root, ident, queue, tree):
     return None
 
 
-def cmd_proof_level(root, ident, queue=None, cwd=".", as_json=False):
+def write_proof(tree, ident, fields):
+    """Writes `docs/proof/<ident>.yaml` in `tree`, replacing what is there.
+    Returns 0, or the exit code after saying why on stderr."""
+    folder = tree / "docs" / "proof"
+    path = folder / f"{ident}.yaml"
+    # A symlink, at the file or at a directory above it, resolves elsewhere.
+    if (has_path_parts(ident)
+            or path.resolve().parent != tree.resolve() / "docs" / "proof"):
+        print(f"item id '{one_line(ident)}' points outside docs/proof/ (path "
+              "separator, `..` or symlink): nothing written", file=sys.stderr)
+        return 2
+    tmp = folder / f".{ident}.yaml.tmp"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(yaml.safe_dump(fields, allow_unicode=True, sort_keys=False),
+                       encoding="utf-8")
+        tmp.replace(path)
+    except OSError as e:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        print(f"could not write {path}: {one_line(str(e))}", file=sys.stderr)
+        return 4
+    return 0
+
+
+def cmd_proof_level(root, ident, queue=None, cwd=".", as_json=False,
+                    write=False):
     tree = session_root(cwd)
     found = item_for_proof(root, str(ident), queue, tree)
     if found is None:
@@ -4412,16 +4446,30 @@ def cmd_proof_level(root, ident, queue=None, cwd=".", as_json=False):
         claimed = {}
 
     files = []
+    base_id = head_id = None
 
     def answer(level, reason):
+        if write and level == "none":
+            # Before printing: a `none` that left no file must not be read.
+            failed = write_proof(tree, str(ident), {
+                "schema_version": 2, "card": str(ident),
+                "queue": target.parent.name, "verdict": "proven",
+                "proof_level": level,
+                "reviewed_at": datetime.now().astimezone().isoformat(
+                    timespec="seconds"),
+                "base_commit": base_id, "head_commit": head_id,
+                "files": files, "reason": reason})
+            if failed:
+                return failed
         if as_json:
             print(json.dumps({"level": level, "reason": reason, "files": files},
                              ensure_ascii=False, indent=2))
-            return 0
-        if level == "full":
-            print(f"reason: {reason}", file=sys.stderr)
-        print(level)
-        return 0
+        else:
+            if level == "full":
+                print(f"reason: {reason}", file=sys.stderr)
+            print(level)
+        # 3: asked to write, and the item has something to prove.
+        return 3 if write and level == "full" else 0
 
     def full(reason):
         return answer("full", reason)
@@ -4435,9 +4483,12 @@ def cmd_proof_level(root, ident, queue=None, cwd=".", as_json=False):
     held = claimed.get("cwd")
     if not held or not _same_tree(held, tree):
         return full("another-tree")
-    if not is_commit(tree, base):
+    base_id = commit_id(tree, base)
+    if base_id is None:
         return full(f"unknown-commit: {one_line(str(base))}")
-    changed = diff_files(tree, base)
+    # HEAD is read once: the recorded head is the one whose diff is judged.
+    head_id = commit_id(tree, "HEAD")
+    changed = None if head_id is None else diff_files(tree, base_id, head_id)
     if changed is None:
         return full("unreadable-diff")
     if not changed:
@@ -10393,21 +10444,33 @@ def main(argv=None):
             "`reason` (as above, or `markdown-only` for `none`) and `files`, every\n"
             "path of the diff (empty when no diff was read).\n"
             "Without --queue the open queues are searched; when several hold the\n"
-            "id, the one reserved (`in_progress`) by this tree wins. Writes nothing."),
+            "id, the one reserved (`in_progress`) by this tree wins.\n"
+            "Writes nothing without --write. With it, a `none` answer writes\n"
+            "docs/proof/<item>.yaml at the root of the item's tree (replacing an\n"
+            "older one): `verdict: proven`, `proof_level: none`, the base and head\n"
+            "commits and the files; the output does not change. A `full` answer\n"
+            "writes nothing and exits 3."),
         examples=[("cepa queue proof-level CS-1", "`none` or `full`"),
                   ("cepa queue proof-level CS-1 --queue wego",
                    "when the id is in several queues"),
                   ("cepa queue proof-level CS-1 --json",
-                   "level, reason and the files of the diff")],
+                   "level, reason and the files of the diff"),
+                  ("cepa queue proof-level CS-1 --write",
+                   "on `none`, write docs/proof/CS-1.yaml")],
         exit_codes=[(0, "the level was printed (`none` or `full`)"),
                     (2, f"invalid usage, {not_git}, unknown item or queue, or the "
                         "id is in several queues and this tree does not hold "
-                        "exactly one reservation of it")])
+                        "exactly one reservation of it, or (--write) the id "
+                        "leaves docs/proof/"),
+                    (3, "--write on a `full` item: nothing written"),
+                    (4, "--write could not write the file")])
     pl.add_argument("id", metavar="item", help="item id")
     pl.add_argument("--queue", metavar="NAME",
                     help="queue of the item (default: search the open queues)")
     pl.add_argument("--repo", default=".", metavar="DIR", help=repo_help)
     pl.add_argument("--json", action="store_true", dest="as_json", help=json_help)
+    pl.add_argument("--write", action="store_true",
+                    help="write docs/proof/<item>.yaml when the level is `none`")
 
     ad = sub.add_parser(
         "add", help="adds ONE item to an existing queue, without rewriting the others",
@@ -10727,7 +10790,7 @@ def main(argv=None):
         return cmd_reconcile(root, a.name, a.board, a.config, a.apply_changes,
                              a.as_json)
     if a.cmd == "proof-level":
-        return cmd_proof_level(root, a.id, a.queue, a.repo, a.as_json)
+        return cmd_proof_level(root, a.id, a.queue, a.repo, a.as_json, a.write)
     if a.cmd == "start":
         return cmd_start(root, a.name, a.id, a.repo, a.commit)
     if a.cmd == "finish":

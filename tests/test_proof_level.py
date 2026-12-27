@@ -33,13 +33,23 @@ Against the real CLI in a throwaway git repo, with the queue file written by han
   - `none`                                       -> empty stderr
   - `--json`                                     -> one object, exact stdout;
                                                     exit 2 leaves stdout empty
+  - `--write` on `none` (CS-6)                   -> `docs/proof/<item>.yaml` in the
+                                                    tree of the item, accepted by
+                                                    the guard and by `landed`
+  - `--write` on `full`                          -> exit 3, nothing written
+  - `--write`, id or symlink leaving docs/proof/ -> exit 2, nothing written
+  - `--write` that cannot write, even halfway    -> exit 4, nothing left behind,
+                                                    the old file intact
 """
 import json
 import os
+import resource
 import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 from _isolated_telemetry import isolate
@@ -47,6 +57,8 @@ from _isolated_telemetry import isolate
 isolate()
 
 CEPA_QUEUE = Path(__file__).resolve().parent.parent / "common" / "bin" / "cepa-queue"
+sys.path.insert(0, str(CEPA_QUEUE.parent.parent / "_vendor"))
+import yaml  # noqa: E402  (the copy the CLI uses)
 FAILURES = []
 
 
@@ -890,6 +902,291 @@ def test_unknown_item_is_refused():
         queue(root, "w", base, mode="parallel-waves")
         refused("--queue naming a waves plan -> exit 2", run(root, "--queue", "w"),
                 "no single-track queue 'w'")
+
+
+# ── CS-6: --write ───────────────────────────────────────────────────────────
+
+GUARD = CEPA_QUEUE.parents[2] / "build-hex" / "hooks" / "proof-verdict-guard.py"
+
+
+def proof(root, ident="CS-1"):
+    return root / "docs" / "proof" / f"{ident}.yaml"
+
+
+def read_proof(root, ident="CS-1"):
+    """The written artifact parsed with the PyYAML the CLI uses, or {}."""
+    if not proof(root, ident).is_file():
+        return {}
+    return yaml.safe_load(proof(root, ident).read_text(encoding="utf-8"))
+
+
+def outcome(name, r, code, out, err):
+    check(name, r.returncode == code and r.stdout == out and r.stderr == err,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+
+
+def test_write_creates_the_proof_file():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md", "README.md")
+        head = git(root, "rev-parse", "HEAD")
+        outcome("CS-6: --write on `none` -> prints none, exit 0, empty stderr",
+                run(root, "--write"), 0, "none\n", "")
+        data = read_proof(root)
+        when = str(data.pop("reviewed_at", ""))
+        check("CS-6: the written fields, exactly (no `levels:`)",
+              data == {"schema_version": 2, "card": "CS-1", "queue": "q",
+                       "verdict": "proven", "proof_level": "none",
+                       "base_commit": base, "head_commit": head,
+                       "files": ["README.md", "docs/x.md"],
+                       "reason": "markdown-only"}, data)
+        stamp = datetime.fromisoformat(when) if when else None
+        check("CS-6: reviewed_at is now, with its offset",
+              stamp is not None and stamp.tzinfo is not None
+              and abs((datetime.now(timezone.utc) - stamp).total_seconds()) < 300,
+              when)
+        check("CS-6: nothing else is left in docs/proof/",
+              [p.name for p in proof(root).parent.glob("*")] == ["CS-1.yaml"],
+              list(proof(root).parent.glob("*")))
+
+        payload = {"tool_name": "Write", "cwd": str(root), "tool_input": {
+            "file_path": str(proof(root)),
+            "content": proof(root).read_text(encoding="utf-8")}}
+        g = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(payload),
+                           capture_output=True, text=True)
+        outcome("CS-6: proof-verdict-guard accepts the file", g, 0, "", "")
+
+        put(root, ".claude/acceptance/CS-1.yaml", "status: complete\n")
+        cli = SourceFileLoader("cepa_queue_cli", str(CEPA_QUEUE)).load_module()
+        ready, said = cli.landed_check(root, "CS-1", "main")
+        check("CS-6: the `landed` reader reads it as proven",
+              ready and said.startswith("proven,"), (ready, said))
+
+
+def test_write_records_full_commit_ids():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        git(root, "tag", "start")
+        queue(root, "q", "start")
+        commit(root, "docs/x.md")
+        run(root, "--write")
+        check("CS-6: a base recorded as a ref name is written as its commit id",
+              read_proof(root).get("base_commit") == base, read_proof(root))
+
+
+def test_head_commit_is_the_commit_whose_diff_was_judged():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md")
+        head = git(root, "rev-parse", "HEAD")
+        real = shutil.which("git")
+        shim = Path(tmp) / "bin" / "git"
+        shim.parent.mkdir()
+        # HEAD moves to a commit with code right before the diff is read.
+        shim.write_text(
+            f'#!/bin/sh\ncase "$*" in *"diff --name-only"*)\n'
+            f'  : > "{root}/x.py"; "{real}" -C "{root}" add x.py\n'
+            f'  "{real}" -C "{root}" -c user.email=t@t -c user.name=t commit -qm x;;\n'
+            f'esac\nexec "{real}" "$@"\n')
+        shim.chmod(0o755)
+        env = {**os.environ,
+               "PATH": f"{shim.parent}{os.pathsep}{os.environ['PATH']}"}
+        r = run(root, "--write", env=env)
+        check("CS-6: HEAD really moved", git(root, "rev-parse", "HEAD") != head)
+        data = read_proof(root)
+        check("CS-6: head_commit and files are those of the judged commit",
+              r.returncode == 0 and data.get("head_commit") == head
+              and data.get("files") == ["docs/x.md"], (r.returncode, r.stderr, data))
+
+
+def test_unreadable_head_is_an_unreadable_diff():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md")
+        why("CS-6: HEAD that git cannot resolve -> unreadable-diff",
+            run(root, env=git_failing_on(tmp, "--end-of-options HEAD^{commit}")),
+            "unreadable-diff")
+
+
+def test_write_with_json_keeps_stdout():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base)
+        commit(root, "docs/x.md")
+        before = run(root, "--json")
+        check("CS-6: without --write nothing is written",
+              before.returncode == 0 and not (root / "docs" / "proof").exists())
+        r = run(root, "--json", "--write")
+        outcome("CS-6: --write --json -> the same single object, exit 0", r, 0,
+                before.stdout, "")
+        check("CS-6: --write --json wrote the file",
+              read_proof(root).get("proof_level") == "none")
+
+
+def test_write_on_full_writes_nothing_and_exits_3():
+    def code(root):
+        commit(root, "common/lib/x.py")
+
+    def dirty(root):
+        put(root, "common/dirty.py")
+
+    for label, change, said in (
+            ("a .py file", code, "not-plain-markdown: common/lib/x.py"),
+            ("uncommitted work", dirty, "uncommitted-work")):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, base = new_repo(tmp)
+            queue(root, "q", base)
+            commit(root, "docs/x.md")
+            change(root)
+            outcome(f"CS-6: --write on {label} -> full, reason, exit 3",
+                    run(root, "--write"), 3, "full\n", f"reason: {said}\n")
+            check(f"CS-6: {label}: no file and no directory created",
+                  not (root / "docs" / "proof").exists())
+            r = run(root, "--json", "--write")
+            check(f"CS-6: {label}: --json prints the object and exits 3",
+                  r.returncode == 3 and r.stderr == ""
+                  and r.stdout == run(root, "--json").stdout
+                  and json.loads(r.stdout)["level"] == "full",
+                  f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        put(root, "docs/proof/CS-1.yaml", "card: old\n")
+        queue(root, "q", None, status="pending")
+        outcome("CS-6: --write with no base commit -> exit 3", run(root, "--write"),
+                3, "full\n", "reason: no-base-commit\n")
+        check("CS-6: an existing file stays byte for byte",
+              proof(root).read_bytes() == b"card: old\n", proof(root).read_bytes())
+
+
+def test_write_replaces_the_file_of_an_older_queue():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        commit(root, "docs/proof/CS-1.yaml")
+        queue(root, "q", git(root, "rev-parse", "HEAD"))
+        commit(root, "docs/x.md")
+        r = run(root, "--write")
+        check("CS-6: a committed file of an older queue is replaced",
+              r.returncode == 0 and read_proof(root).get("queue") == "q"
+              and read_proof(root).get("files") == ["docs/x.md"],
+              (r.returncode, r.stderr, read_proof(root)))
+
+
+def test_write_quotes_odd_ids_and_file_names():
+    ident = "a: b #1 'é'"
+    names = ["docs/a: b #c.md", "docs/decisão\nfinal.md", "docs/{x}.md"]
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        queue(root, "q", base, ident=ident)
+        commit(root, *names)
+        run(root, "--write", ident=ident)
+        data = read_proof(root, ident)
+        check("CS-6: odd id and file names survive the YAML",
+              data.get("card") == ident and data.get("files") == sorted(names), data)
+        check("CS-6: accents are written as they are",
+              "decisão" in proof(root, ident).read_text(encoding="utf-8"))
+
+
+def test_write_goes_to_the_tree_that_holds_the_item():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, base = new_repo(tmp)
+        tree = Path(tmp) / "tree"
+        git(root, "worktree", "add", "-q", "-b", "item", str(tree))
+        queue(root, "q", base, cwd=tree)
+        commit(tree, "docs/x.md")
+        r = run(tree / "docs", "--write")
+        check("CS-6: written at the root of the worktree, not in the main clone",
+              r.returncode == 0 and proof(tree).is_file()
+              and not (root / "docs").exists() and not (tree / "docs/docs").exists(),
+              f"rc={r.returncode} err={r.stderr[-400:]!r}")
+
+
+def test_write_refuses_an_id_that_leaves_docs_proof():
+    for ident in ("../evil", "a/b", "a\\b", ".."):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, base = new_repo(tmp)
+            queue(root, "q", base, ident=ident)
+            commit(root, "docs/x.md")
+            refused(f"CS-6: id {ident!r} -> exit 2", run(root, "--write", ident=ident),
+                    "points outside docs/proof/")
+            check(f"CS-6: id {ident!r}: nothing written",
+                  git(root, "status", "--porcelain", "--", "docs") == ""
+                  and not (root / "docs" / "proof").exists())
+
+
+def test_write_refuses_a_symlink_that_leaves_docs_proof():
+    for label, link, target in (("the file", "docs/proof/CS-1.yaml", "seed.txt"),
+                                ("docs/proof itself", "docs/proof", "elsewhere")):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            outside = Path(tmp) / target
+            if label == "the file":
+                outside.write_text("keep\n")
+            else:
+                outside.mkdir()
+            (root / link).parent.mkdir(parents=True, exist_ok=True)
+            (root / link).symlink_to(outside)
+            git(root, "add", "--", link)
+            git(root, "commit", "-qm", "link")
+            queue(root, "q", git(root, "rev-parse", "HEAD"))
+            commit(root, "docs/x.md")
+            refused(f"CS-6: a symlink at {label} -> exit 2", run(root, "--write"),
+                    "points outside docs/proof/")
+            check(f"CS-6: {label}: the link and its target are untouched",
+                  (root / link).is_symlink()
+                  and (outside.read_text() == "keep\n" if outside.is_file()
+                       else not list(outside.iterdir())))
+
+
+def test_write_that_fails_says_so_and_leaves_nothing():
+    for label, blocker in (("docs/proof is a file", "docs/proof"),
+                           ("the target is a directory",
+                            "docs/proof/CS-1.yaml/keep.txt")):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            commit(root, blocker)
+            queue(root, "q", git(root, "rev-parse", "HEAD"))
+            commit(root, "docs/x.md")
+            r = run(root, "--write")
+            check(f"CS-6: {label} -> exit 4, one clear line, no `none` on stdout",
+                  r.returncode == 4 and r.stdout == ""
+                  and r.stderr.startswith("could not write ")
+                  and "docs/proof/CS-1.yaml" in r.stderr
+                  and len(r.stderr.splitlines()) == 1,
+                  f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+            check(f"CS-6: {label}: no temporary file left",
+                  git(root, "status", "--porcelain", "--untracked-files=all",
+                      "--", "docs") == "",
+                  git(root, "status", "--porcelain", "--untracked-files=all"))
+
+
+def test_write_that_stops_halfway_keeps_the_old_file():
+    def tiny_files():
+        resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        commit(root, "docs/proof/CS-1.yaml")
+        old = proof(root).read_bytes()
+        queue(root, "q", git(root, "rev-parse", "HEAD"))
+        commit(root, "docs/x.md")
+        # git must not rewrite its index under the limit.
+        r = subprocess.run(
+            [sys.executable, str(CEPA_QUEUE), "proof-level", "CS-1", "--repo",
+             str(root), "--write"], capture_output=True, text=True,
+            preexec_fn=tiny_files,
+            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0",
+                 "PYTHONDONTWRITEBYTECODE": "1"})
+        check("CS-6: the write stops halfway -> exit 4",
+              r.returncode == 4 and r.stdout == ""
+              and r.stderr.startswith("could not write "),
+              f"rc={r.returncode} out={r.stdout!r} err={r.stderr[-400:]!r}")
+        check("CS-6: the old file stays byte for byte, no half-written file",
+              proof(root).is_file() and proof(root).read_bytes() == old
+              and [p.name for p in proof(root).parent.iterdir()] == ["CS-1.yaml"],
+              list(proof(root).parent.iterdir()))
 
 
 if __name__ == "__main__":
