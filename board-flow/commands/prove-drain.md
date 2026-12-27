@@ -125,6 +125,12 @@ For each confirmed card, in priority order:
      - Do not run the command, and call `proof-reviewer`, when the Implementation
        Summary's touched files list any file that is not `.md`, or when there is no
        such list: the recorded base may skip earlier code.
+     - Do not run the command, and call `proof-reviewer`, when the claim read in
+       (a) shows more than one Implementation Summary comment or any earlier
+       `Proof gate` comment (UNPROVEN or NEEDS-HUMAN), or when that cannot be
+       told. Tell `proof-reviewer` to cover the commits of the earlier attempts
+       too, not only `base_commit..HEAD`. This only raises the level to `full`,
+       never lowers it.
      - Waive `proof-reviewer` only when the command prints `none` and exits 0:
        do not call it, and follow the waived path of `/board-flow:prove` (steps
        3b and 4). The command has written the proof file: commit only
@@ -224,7 +230,10 @@ worktree or delegation), delegate to `atlassian-expert`:
 
 > Read card `<KEY>`: current status, assignee, the comments from the last
 > 90 minutes, and also summary, description, acceptance criteria, **issue type**
-> and the **full text of the latest Implementation Summary**. Return it without changing anything.
+> and the **full text of the latest Implementation Summary**. Also report the
+> number of Implementation Summary comments and whether an earlier `Proof gate`
+> comment exists: these two cover the card's whole comment history, not the last
+> 90 minutes. Return it without changing anything.
 
 That read already brings everything step 1 of `/board-flow:prove` would ask for.
 In 4b, hand that content to the proof instead of fetching the card again:

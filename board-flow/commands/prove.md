@@ -66,7 +66,7 @@ the mutation level)."
 
 ### 1. Fetch card details
 
-**Already have the card?** When this runs as a step of `/board-flow:prove-drain`, the claim read in that same turn already returned summary, description, acceptance criteria, issue type, status and the latest Implementation Summary. Reuse it and skip this delegation; the card came from a scoped column listing, so there is no scope verdict to repeat. Fetch only what is missing from that content.
+**Already have the card?** When this runs as a step of `/board-flow:prove-drain`, the claim read in that same turn already returned summary, description, acceptance criteria, issue type, status, the latest Implementation Summary, the number of Implementation Summary comments and whether an earlier `Proof gate` comment exists. Reuse it and skip this delegation; the card came from a scoped column listing, so there is no scope verdict to repeat. Fetch only what is missing from that content.
 
 Detect a `--no-scope` flag in `$ARGUMENTS`; the remaining token is the key. Delegate to `atlassian-expert` (the `Command:` line asks it to also report scope membership — a guard, not a filter; add `Scope: none` only if `--no-scope` was passed):
 
@@ -76,6 +76,8 @@ Detect a `--no-scope` flag in `$ARGUMENTS`; the remaining token is the key. Dele
 > Fetch Jira issue $ARGUMENTS — summary, description, acceptance criteria,
 > **issue type**, status, and the **full text of the most recent Implementation
 > Summary comment** (it carries the head commit SHA and the touched-files list).
+> Also report how many Implementation Summary comments the card has and whether
+> an earlier `Proof gate` comment exists: these two cover its whole comment history.
 > Reply verbatim, and include the one-line scope verdict (`scope: in` / `scope: OUT (...)` / `scope: n/a`).
 
 If the card doesn't exist / no access → abort with a clear error.
@@ -103,6 +105,12 @@ cepa queue proof-level $ARGUMENTS --write
 - Do not run the command, and call `proof-reviewer`, when the Implementation
   Summary's touched files list any file that is not `.md`, or when there is no
   such list: the recorded base may skip earlier code.
+- Do not run the command, and call `proof-reviewer`, when the card had an
+  earlier attempt: more than one Implementation Summary comment, or any earlier
+  `Proof gate` comment (UNPROVEN or NEEDS-HUMAN). Do the same when that cannot
+  be told. Tell `proof-reviewer` to cover the commits of the earlier attempts
+  too, not only `base_commit..HEAD`. This only raises the level to `full`, never
+  lowers it.
 - Run it once, after the card's work is committed and before any reviewer
   records its file. A review file in the diff, or uncommitted, makes the answer
   `full`.

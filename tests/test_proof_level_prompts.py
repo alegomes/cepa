@@ -37,11 +37,14 @@ def check(name, cond, detail=""):
 
 
 def passage(path, start, end):
-    """From `start` up to `end`, whitespace collapsed; empty if either is gone."""
+    """From `start` up to `end`, quote marks dropped and whitespace collapsed;
+    empty if either is gone."""
     txt = (REPO / path).read_text(encoding="utf-8")
     i = txt.find(start)
     j = txt.find(end, i + len(start)) if i >= 0 else -1
-    return " ".join(txt[i:j].split()) if j >= 0 else ""
+    if j < 0:
+        return ""
+    return " ".join(re.sub(r"(?m)^\s*> ?", "", txt[i:j]).split())
 
 
 def rules(name, seg, sentences):
@@ -67,6 +70,14 @@ GATE_FILES = ("(`docs/pair-review/`, `docs/validation/`, `docs/proof/`, "
 NOT_MD = ("Do not run the command, and call `proof-reviewer`, when the "
           "Implementation Summary's touched files list any file that is not `.md`, "
           "or when there is no such list: the recorded base may skip earlier code.")
+LATER_COMMIT = ("if a later commit of the card changes anything beyond the gates' own "
+                f"files {GATE_FILES}, it no longer holds and `proof-reviewer` runs and "
+                "replaces the file.")
+ONLY_DIFF = f"The waiver covers only the diff the command read: {LATER_COMMIT}"
+# The board's "had an earlier attempt": `start` rewrites the base on rework.
+COVER = ("Tell `proof-reviewer` to cover the commits of the earlier attempts too, "
+         "not only `base_commit..HEAD`.")
+RAISES = "This only raises the level to `full`, never lowers it."
 # What `cepa-queue start` prints for an item with an earlier attempt.
 RESUMED_MARKS = ("evidence anterior", "reserva órfã recuperada")
 
@@ -91,17 +102,24 @@ def test_queue_run():
          "Tell `proof-reviewer` to cover the commits of the earlier attempts too."),
         ("timing", "Run it once, after the item's work is committed and before any "
                    "reviewer records its file."),
+        ("a command decides", "A command, not you, says whether the item has anything "
+                              "to prove."),
+        ("review files make it full",
+         "`docs/pair-review/`, `docs/validation/` and `.claude/acceptance/` files "
+         "are not markdown: in the diff, or uncommitted, they make the answer "
+         "`full`."),
         ("waived only on none", waive),
         ("commit of the file", "`docs/proof/<id>.yaml` (`verdict: proven`, "
                                "`proof_level: none`): commit that file right away."),
         ("once", AGAIN),
         ("anything else runs the proof", other),
         ("never by hand", BY_HAND),
-        ("later commits", "If a later commit of the item changes anything beyond the "
-                          "gates' own files"),
+        ("waiver covers only the diff read",
+         "The waiver covers only the diff the command read."),
         ("later commits drop the waiver",
-         "the waiver no longer holds: `proof-reviewer` runs and replaces the file."),
-        ("gates' own files", GATE_FILES),
+         "If a later commit of the item changes anything beyond the gates' own files "
+         f"{GATE_FILES}, as a fix a reviewer asked for does, the waiver no longer "
+         "holds: `proof-reviewer` runs and replaces the file."),
         ("only the proof", "The command waives only `proof-reviewer`: pair review, "
                            "`completion-auditor` and `validation-lead` stay."),
     ))
@@ -109,6 +127,8 @@ def test_queue_run():
 
     seg = passage(path, "  b. **Run the item**", "**On the overnight branch")
     rules("queue-run 3.b", seg, (
+        ("the order overrides the flow",
+         "Whatever the topology, this order overrides the flow's own."),
         ("order inside the flow",
          "Commit the item's work, run the proof-level command of step c (unless "
          "step c says not to run it), and only then delegate to the first reviewer"),
@@ -123,6 +143,22 @@ def test_queue_run():
 
 def test_prove():
     path = "board-flow/commands/prove.md"
+    seg = passage(path, "## Purpose", "## Variables")
+    rules("prove purpose", seg, (
+        ("the exception",
+         "One exception: a diff made only of plain markdown has nothing to prove, and "
+         "`cepa queue proof-level` (step 3), not an agent, says so."),))
+    seg = passage(path, "### 1. Fetch card details", "### 2. Precondition")
+    rules("prove 1", seg, (
+        ("the claim read is reused",
+         "the claim read in that same turn already returned summary, description, "
+         "acceptance criteria, issue type, status, the latest Implementation Summary, "
+         "the number of Implementation Summary comments and whether an earlier "
+         "`Proof gate` comment exists."),
+        ("the read returns the earlier attempts",
+         "Also report how many Implementation Summary comments the card has and "
+         "whether an earlier `Proof gate` comment exists: these two cover its whole "
+         "comment history."),))
     seg = passage(path, "### 3. Run the proof gate", "### 3b.")
     waive = ("Waive `proof-reviewer` only when the command prints `none` and exits 0: "
              "skip the delegation below and the level cross-check (the file has no "
@@ -131,6 +167,16 @@ def test_prove():
     other = ("(`full` with exit 3, exit 2 as for a card in no queue, exit 4, command "
              "missing, any error): `proof-reviewer` runs as today, delegated below.")
     rules("prove 3", seg, (
+        ("before delegating", "Before delegating, run in the card's tree:"),
+        ("earlier attempt gets the full proof",
+         "Do not run the command, and call `proof-reviewer`, when the card had an "
+         "earlier attempt: more than one Implementation Summary comment, or any "
+         "earlier `Proof gate` comment (UNPROVEN or NEEDS-HUMAN)."),
+        ("unknown history gets the full proof", "Do the same when that cannot be told."),
+        ("earlier commits covered", COVER),
+        ("only raises", RAISES),
+        ("review files make it full",
+         "A review file in the diff, or uncommitted, makes the answer `full`."),
         ("timing", "Run it once, after the card's work is committed and before any "
                    "reviewer records its file."),
         ("code in the summary gets the full proof", NOT_MD),
@@ -140,9 +186,7 @@ def test_prove():
         ("once", AGAIN),
         ("anything else runs the proof", other),
         ("never by hand", BY_HAND),
-        ("later commits", "if a later commit of the card changes anything beyond the "
-                          f"gates' own files {GATE_FILES}, it no longer holds and `proof-reviewer` "
-                          "runs and replaces the file."),
+        ("later commits", ONLY_DIFF),
         ("only the proof", "The command waives only `proof-reviewer`: every other "
                            "gate stays."),
     ))
@@ -153,7 +197,8 @@ def test_prove():
     rules("prove 4", seg, (
         ("honest summary",
          "**Waived proof (`proof_level: none`):** post this summary instead, never "
-         "the L2/L3/L4 one"),
+         "the L2/L3/L4 one, following the same `done` rule above:"),
+        ("diff", "**Diff:** `<base_commit>..<head_commit>`"),
         ("says why", "The diff is only plain markdown, so there is nothing to prove: "
                      "`proof-reviewer` was not called."),
         ("files", "**Files:** <the `files` of the artifact>"),
@@ -168,6 +213,27 @@ def test_prove():
 
 def test_prove_drain():
     path = "board-flow/commands/prove-drain.md"
+    seg = passage(path, "## Purpose", "## Variables")
+    rules("prove-drain purpose", seg, (
+        ("waived cards",
+         "**Heavy operation:** each card runs a full proof (integration build + "
+         "JaCoCo + PIT, in a throwaway worktree), except a card `cepa queue "
+         "proof-level` waives (step 4b)."),))
+    seg = passage(path, "### 3. Confirm with user", "### 4. Iterate")
+    rules("prove-drain 3", seg, (
+        ("the owner is told",
+         "A diff made only of plain markdown has nothing to prove and is waived by "
+         "command."),))
+    seg = passage(path, "## Card reservation", "And decide, mechanically:")
+    rules("prove-drain claim read", seg, (
+        ("returns the earlier attempts",
+         "Also report the number of Implementation Summary comments and whether an "
+         "earlier `Proof gate` comment exists: these two cover the card's whole "
+         "comment history, not the last 90 minutes."),))
+    seg = passage(path, "### 5. Final report", "## Card reservation")
+    rules("prove-drain 5", seg, (
+        ("waived cards are marked",
+         "PROVEN → advanced: <count> (keys; mark the ones waived as markdown only)"),))
     seg = passage(path, "### 4. Iterate", "### 5. Final report")
     waive = ("Waive `proof-reviewer` only when the command prints `none` and exits 0: "
              "do not call it, and follow the waived path of `/board-flow:prove` "
@@ -178,15 +244,25 @@ def test_prove_drain():
         ("timing", "Before the proof, run once, with the card's work committed and "
                    "before any reviewer records its file:"),
         ("code in the summary gets the full proof", NOT_MD),
+        ("earlier attempt gets the full proof",
+         "Do not run the command, and call `proof-reviewer`, when the claim read in "
+         "(a) shows more than one Implementation Summary comment or any earlier "
+         "`Proof gate` comment (UNPROVEN or NEEDS-HUMAN), or when that cannot be "
+         "told."),
+        ("earlier commits covered", COVER),
+        ("only raises", RAISES),
         ("waived only on none", waive),
         ("commit of the file", "commit only `docs/proof/<card-key>.yaml` right away, "
                                "or the next card reads `uncommitted-work`."),
         ("once", AGAIN),
         ("anything else runs the proof", other),
         ("never by hand", BY_HAND),
-        ("later commits", "if a later commit of the card changes anything beyond the "
-                          f"gates' own files {GATE_FILES}, it no longer holds and `proof-reviewer` "
-                          "runs and replaces the file."),
+        ("later commits", ONLY_DIFF),
+        ("prove is not repeated",
+         "Run the equivalent of `/board-flow:prove <card-key>` (proof + "
+         "verdict-driven transition), reusing the card content from the claim read "
+         "in (a) — skip prove's step 1 fetch, and do not repeat its proof-level "
+         "command."),
     ))
     in_order("prove-drain 4", seg, DRAIN_CMD, waive, other,
              "Run the equivalent of `/board-flow:prove <card-key>`")
@@ -204,6 +280,9 @@ def test_proof_reviewer():
         ("the command and both values",
          "`cepa queue proof-level <item>` answers `none` or `full`; some callers "
          "run it before calling you and some never do."),
+        ("none is not a call",
+         "A caller that gets `none` does not invoke you: the command writes the "
+         "proof file itself."),
         ("called means full",
          "Either way, being called means the level is `full`: do the full proof."),
         ("never none", "You never write `proof_level: none`, and you never waive "
@@ -213,6 +292,14 @@ def test_proof_reviewer():
         ("replaces stale none", "A `none` file already at your artifact path no "
                                 "longer holds: replace it."),
     ))
+
+
+def test_proof_reviewer_artifact_template():
+    seg = passage("build-hex/agents/proof-reviewer.md", "## Write the artifact",
+                  "scope:")
+    rules("proof-reviewer artifact", seg, (
+        ("the template never says none",
+         "proof_level: full # optional; never `none` reviewed_at:"),))
 
 
 def test_resumed_marks_are_what_start_prints():
