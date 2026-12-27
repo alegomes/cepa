@@ -474,8 +474,9 @@ def proof_level_lines(content):
 
 def unknown_proof_level(content, fallback):
     """The `proof_level` as text when it is not an accepted value, else None.
-    A list or a mapping is only named: aliases can make its text huge. No field is not a value and a YAML null reads as `none`. Unreadable YAML:
-    only a plain word counts, odd forms are left to `proof_level_problem`."""
+    A list or a mapping is only named: aliases can make its text huge. No field
+    is not a value and a YAML null reads as `none`. Unreadable YAML: only a plain
+    word counts, odd forms are left to `proof_level_problem`."""
     if fallback:
         for value in proof_level_lines(content):
             if re.fullmatch(r"[\w-]+", value) \
