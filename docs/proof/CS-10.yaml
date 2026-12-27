@@ -1,27 +1,30 @@
 schema_version: 2
 card: CS-10
 verdict: proven
-reviewed_at: 2026-12-26T09:34:43-03:00
-base_commit: f036fa25
-head_commit: b7f030e7
+proof_level: full
+reviewed_at: 2026-12-27T07:10:25-03:00
+base_commit: 6a3550c1
+head_commit: 514a05ac
 issue_type: Task
-# The key CS-10 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-queue: full-build-per-batch
+# CS-10 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
+# The key was reused: this replaces the artifact of queue full-build-per-batch
+# (still in git history).
+# Round 1 (head 49af54fc) was UNPROVEN on G22. Round 2 (head 514a05ac) below.
+# `git diff --stat 49af54fc 514a05ac`: 1 file, 1 insertion, in
+# tests/test_cepa_metrics_proof_levels.py. Production code is unchanged, so the
+# round 1 kills still stand (a test was only added).
+queue: proof-proportional-to-risk
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-run (leave_unchecked and the closing check of an open batch)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_run_batch_verify.py (tests only, five test_cs10_* and two checks in an undo-failure test)", module: tests, external_observable: false, substituted_by_double: null }
-    - { class: "docs/cepa-until.md (two sentences)", module: docs, external_observable: false, substituted_by_double: null }
+    - { class: "build-hex/hooks/proof-verdict-guard.py (ledger_level, emit_verdict, 13 call sites)", module: build-hex, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (emit_waiver, its call, --help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-metrics (proof_levels, proof_level_lines, --json proof_levels, section)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_metrics_proof_levels.py, tests/test_proof_level_guard.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   note: >-
-    Surface cli: the supervisor is the real one in a subprocess; `claude` and
-    the suite are fakes at the far boundary.
-    Second pass: git diff d8207bee..b7f030e7 adds only two checks (run_end
-    travados == 2 and the line 'Stuck: 2 item(s)') to
-    test_undo_failure_records_the_items_before_the_culprit_as_unchecked;
-    production and docs are unchanged. Results marked "first pass" were
-    obtained at d8207bee and carried over, not rerun.
+    External surface: the hook's stdin and the real CLI in subprocesses; no
+    double. docs/*.md, common/commands/metrics.md and the spec line are prose.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -30,50 +33,47 @@ levels:
     perturbation:
       status: pass
       run: >-
-        Second pass: detached worktree /tmp/proof-CS-10-1 at b7f030e7 (removed),
-        under `cepa-isolate --`, the one changed test function. BASELINE green:
-        Tests run: 1, failed checks: 0 (7 checks ok).
-        First pass, at d8207bee: detached worktrees /tmp/proof-CS-10-1 to -3
-        (removed). BASELINE green: the five test_cs10_*, five undo-failure tests
-        of the batch file and
-        test_branch_switch_leaves_the_deferred_unchecked_and_says_so,
-        Tests run: 11, failed checks: 0, 55s.
+        Round 2, detached worktree /tmp/proof-CS-10-r2 at 514a05ac (removed),
+        `cepa-isolate -- env CEPA_TELEMETRY_DIR=/tmp/proof-CS-10-r2-tel python3
+        tests/test_<name>.py`. Baseline green: cepa_metrics_proof_levels (124
+        ok), proof_level_guard (695 ok, 0 failures), proof_level (198 ok, 0
+        failures). G22 redone (guard line 611, `value.lower() in` -> `value
+        in`): RED, "1 falha(s): unreadable, capital null: level none".
       results:
-        - "M9 (second pass, at b7f030e7; leave_unchecked adds to the stuck list only when the reason is not verify-vermelho; survived the first pass): now red, Tests run: 1, failed checks: 2 ('o run_end conta 2 travados', 'o stdout diz que 2 itens travaram'; run_end said travados 1 and the screen 'Stuck: 1 item(s)')."
-        - "M0 (first pass; common/bin/cepa-run back to f036fa25): Tests run: 5, failed checks: 15; the three stuck tests red. The two end-of-queue/breaker tests stay green, as expected: that build at closing existed before the diff."
-        - "M2 (first pass; stuck-list append removed): three stuck tests red, 9 checks."
-        - "M3 (first pass; motive not rewritten when the run stopped for another reason): both 'for another reason' tests red, 6 checks."
-        - "M4 (first pass; motive always branch-mudou): broken-git test red, 3 checks."
-        - "M5 (first pass; closing no longer reads the branch, only end_reason): both 'for another reason' tests red, 14 checks."
-        - "M6 (first pass; check_batch not called at closing): end-of-queue and breaker tests red, 8 checks. M7 (only the last item of the batch checked): the same two red, 2 checks. M8 (checked only on end-of-queue): breaker test red, 4 checks."
-        - "M13 (first pass; no 'travado' outcome for the item): three stuck tests red, 6 checks."
-        - "M11 (first pass; unchanged line: the item stays in the delivered list): the five test_cs10_* stay green, but two undo-failure tests of the batch file go red, 3 checks."
-        - "M12 (first pass; unchanged clause: end_reason test dropped from the closing condition): five test_cs10_* green. It differs from the real code only if the branch is back, or git answers again, between the loop's stop and the closing; not reproduced, not counted against the item."
+        - "Round 2 KILLED G22: the survivor of round 1 is closed by the added line."
+        - "Round 2 KILLED guard, `level = None` at L721: 20 failed checks."
+        - "Round 2 KILLED cepa-queue, emit_waiver call replaced by pass: 3 failed checks."
+        - "Round 2 KILLED cepa-metrics, `or e.get(\"blocked\")` removed: 2 failed checks."
+        - "Round 2 KILLED L1015 put back to the direct _t_emit call (undoes the refactor of that line): \"every proof_verdict goes through the helper that adds the level\" fails (count 2). That check reads the guard source, not the event."
+        - "Round 2 green, not counted: L1015 `verdict=\"proven\"` -> `verdict=\"x\"` leaves cepa_metrics_proof_levels green. The verdict and blocked arguments are the same as at base; no test read in round 1 or 2 covers the double_substitution event. Older test gap, not a change of this diff."
+        - "Round 1 (49af54fc), 13 test files green, not rerun except the three above."
+        - "Round 1 KILLED guard level plumbing, 20 of the other 22: level never computed, always added, never added, event without cwd or card, first fallback line wins, wrong default with and without YAML, null and non-string mapping, each of empty/null/~, fallback guard, strip, lower, raw value leaking."
+        - "Round 1 equivalent: G13 (non-string check removed: .strip() raises and the except returns None, same result) and G23 (except returns full: no input reaches it)."
+        - "Round 1 KILLED cepa-queue, 8 of 8 behaviour breaks: emit not called, emitted before the write check, emitted without --write, cwd, card, verdict, level, event name."
+        - "Round 1 Q9 green (try around the emit removed), fault injection only: _telemetry.emit already swallows its own errors, so no input on an intact install reaches it. Defensive, not counted."
+        - "Round 1 Q10, Q11 green (two --help/docstring sentences removed): prose, not counted."
+        - "Round 1 KILLED cepa-metrics, 16 of 16: event filter, blocked exclusion (two forms), level whitelist, repo fallback, empty line, repo order and header, count order and tie, three calculation-note sentences, --json key, section print, title."
+        - "Round 1 guard call sites: deleting the success path call, unknown_level_name, l2 (tag), unknown_proof_level, proof_level_none_unbacked, l2_waived_unverifiable, l2_perturbation_unbacked and unknown_status turns a test red. No test reads the event of waiver_proposto (L927), l4_na_unjustified (L991) or double_substitution (L1015): deleting the call or changing the tag stays green. Those arguments are identical to base, so this is an older test gap, not counted."
+        - "Round 1 refactor check: the 13 emit calls have the same keyword arguments in the same order in old and new, and the new module's syntax tree equals the base one after removing ledger_level/emit_verdict. No blocked tag or decision changed."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: >-
-      No coverage tool. Every changed production hunk was executed and turned a
-      test red (M2-M5 and M13 in the first pass, M9 in the second).
+    run: "no coverage tool; derived from the perturbations above. Line 611 now has a failing test when broken (round 2 G22 RED)."
   l4_adversarial_input:
     status: clean
     findings: []
     probes:
-      - "All carried over from the first pass, at d8207bee (the delta adds no input surface)."
-      - "Detached HEAD by the last item, breaker stops: the supervisor relinks the branch and the batch is built before run_end (3 delivered, 0 stuck)."
-      - "Queue file made unreadable by the last item (end fila-ilegivel): the batch is built before run_end."
-      - "Last item blocked with the batch open at end of queue: 2 builds, 3 delivered, 1 stuck."
-      - "Batch red at closing: a3 leaves, a2 gets its build before run_end, 2 delivered, 0 stuck."
-      - "Undo fails at closing: 1 delivered, 2 stuck."
+      - "Round 1 (production code unchanged since): 168 proof-file contents (odd, huge, aliased, unreadable, non-mapping) through base and head guard with the same file path: 0 differences in exit code, stderr or events apart from `level`; no traceback; only none, full or no level recorded."
+      - "Round 1: ledger with dict, list, number, bool, empty, null, NONE levels and a non-JSON line: cepa metrics exit 0, none 1, unrecorded 7, same in --json."
     waivers: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Task, not Bug."
+    run: "Task, not a bug card."
 routing_reason: >-
-  A batch open at the end of the queue or of the run is built before run_end,
-  and after a branch switch or broken git each item ends stuck with the note;
-  breaking those lines turns tests red (first pass). The one gap of the first
-  pass, the stuck count on the failed-undo route (M9), is closed at b7f030e7.
-  PROVEN.
+  PROVEN. The only survivor of round 1 (case folding of a null in an unreadable
+  proof file, guard line 611) now turns a test red, production code is unchanged
+  since round 1, and sanity kills in the three production files are red. Not
+  counted: no test reads three refusal events whose arguments predate this diff.
+  Full suite delegated to the supervisor.
