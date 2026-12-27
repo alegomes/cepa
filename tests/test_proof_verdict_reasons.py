@@ -5,8 +5,8 @@
 build-hex/hooks/proof-verdict-guard.py reads the file with PyYAML, and with
 `shape_problem`, a closed list of accepted shapes, when PyYAML cannot load. The
 cases run under both. The fallback is reached for real: a copy of the hook with
-no `_vendor/` beside it, run with `python3 -S` (no site-packages). A spelling
-that is valid YAML but not canonical passes only with PyYAML.
+no `_vendor/` beside it, run with `python3 -S` (no site-packages). Without PyYAML
+no `unproven` passes.
 
 Run with `tests/run-all.sh --quick test_proof_verdict_reasons`.
 """
@@ -114,7 +114,7 @@ BLOCKED = {
     "key inside a flow mapping":
         "note: {a: 1,\nunproven_reasons: [vacuous-test]}\n",
 }
-# the canonical shape: allowed with and without PyYAML
+# a usable list: allowed with PyYAML, refused without it like any `unproven`
 ALLOWED = {
     "flow list": "unproven_reasons: [surviving-perturbation]\n",
     "flow list of two":
@@ -139,7 +139,7 @@ ALLOWED = {
     "other keys after the list":
         "unproven_reasons: [other]\nlevels:\n  l2_coverage:\n    status: pass\n",
 }
-# valid YAML in another spelling: allowed only with PyYAML
+# valid YAML in another spelling: same outcome
 NONCANONICAL = {
     "flow list on the line below the key":
         "unproven_reasons:\n  [vacuous-test]\n",
@@ -179,6 +179,12 @@ UNREADABLE = {
         '"verdict": unproven\nverdict: needs-human\nx: [\n',
     "open quote between two verdicts":
         'verdict: unproven\nnote: "\nverdict: needs-human\n',
+    "canonical reasons then broken":
+        "verdict: unproven\nunproven_reasons: [other]\nx: [\n",
+    "proven continued on the next line": "verdict: proven\n  unproven\n",
+    "needs-human continued after a blank line":
+        "verdict: needs-human\n\n  unproven\n",
+    "proven continued after a comment": "verdict: proven\n# c\n  unproven\n",
 }
 # a readable verdict that holds `unproven` without being exactly it
 ODD_VERDICTS = ("[unproven]", "{unproven: x}", "{x: Unproven}", "unproven.",
@@ -194,11 +200,7 @@ for parser in PARSERS:
         r = run(parser, extra)
         check(f"[{parser}] unproven, {case} -> blocked", refused(r),
               f"rc={r.returncode} {r.stderr[:300]}")
-    for case, extra in ALLOWED.items():
-        r = run(parser, extra)
-        check(f"[{parser}] unproven, {case} -> allowed", r.returncode == 0,
-              f"rc={r.returncode} {r.stderr[:300]}")
-    for case, extra in NONCANONICAL.items():
+    for case, extra in {**ALLOWED, **NONCANONICAL}.items():
         r = run(parser, extra)
         check(f"[{parser}] unproven, {case}",
               r.returncode == 0 if parser == "yaml" else refused(r),
@@ -228,10 +230,16 @@ for parser in PARSERS:
         r = run(parser, verdict=verdict)
         check(f"[{parser}] {verdict} without the field -> allowed",
               r.returncode == 0, f"rc={r.returncode} {r.stderr[:300]}")
-    r = run(parser, content="\ufeff# c\n---\ncard: X\nverdict: unproven\n"
-                            "unproven_reasons: [other]\n")
-    check(f"[{parser}] byte order mark, comment and `---` first -> allowed",
-          r.returncode == 0, f"rc={r.returncode} {r.stderr[:300]}")
+    for verdict in ("proven", "needs-human"):
+        r = run(parser, content=f"\ufeff# c\n---\ncard: X\nverdict: {verdict}\n")
+        check(f"[{parser}] {verdict}, byte order mark and `---` first -> allowed",
+              r.returncode == 0, f"rc={r.returncode} {r.stderr[:300]}")
+        for case, below in (("blank, comment, next key", "\n# c\nlevels: {}\n"),
+                            ("indented comment to the end", "  # c\n\n"),
+                            ("CRLF before the next key", "\r\nlevels: {}\r\n")):
+            r = run(parser, below, verdict=verdict)
+            check(f"[{parser}] {verdict}, {case} -> allowed", r.returncode == 0,
+                  f"rc={r.returncode} {r.stderr[:300]}")
     seen = last_event()
     r = run(parser, content="", rel="docs/proof/ui-empty.yaml")
     check(f"[{parser}] empty ui proof -> left alone, no event",
@@ -240,11 +248,9 @@ for parser in PARSERS:
 
 # one case per rule of the canonical shape: (file, what the refusal says)
 V = "verdict: needs-human\n"
-U = "verdict: unproven\n"
 NOT_A_LINE = "is not a plain `key:`"
-NOT_BELOW = "must be on the line right below"
-NOT_NAMES = "is not a list of plain names"
-BAD_VALUE = "value is not proven, needs-human or unproven"
+CONTINUED = "the line below `verdict:`"
+BAD_VALUE = "value is not proven or needs-human"
 SHAPE = {
     "line separator": (V + "a: b\u2028c\n", "control character"),
     "form feed": (V + "a: b\x0cc\n", "control character"),
@@ -267,28 +273,15 @@ SHAPE = {
     "unmatched quote": ('verdict: "proven\n', BAD_VALUE),
     "comment without a space": ("verdict: proven#x\n", BAD_VALUE),
     "non-ASCII look-alike": ("verdict: need\u017f-human\n", BAD_VALUE),
-    "two reasons lines":
-        (U + "unproven_reasons: [a]\nunproven_reasons: [a]\n",
-         "exactly one `unproven_reasons:`"),
-    "reasons lower down": (U + "a: 1\nunproven_reasons: [a]\n", NOT_BELOW),
-    "scalar reasons": (U + "unproven_reasons: a\n", NOT_BELOW),
-    "reserved word in a flow list": (U + "unproven_reasons: [null]\n", NOT_NAMES),
-    "reserved word in a block list":
-        (U + "unproven_reasons:\n- off\n", NOT_NAMES),
-    "no item": (U + "unproven_reasons:\na: 1\n", NOT_NAMES),
-    "a later item that is not a name":
-        (U + "unproven_reasons:\n- a\n- B\n", NOT_NAMES),
-    "items at two indents":
-        (U + "unproven_reasons:\n  - a\n- b\n", NOT_NAMES),
-    "continuation below an item":
-        (U + "unproven_reasons:\n- a\n  more\n", NOT_NAMES),
     "tab after the verdict colon": ("verdict:\tproven\n", NOT_A_LINE),
     "tab-indented line": (V + "\tx\n", NOT_A_LINE),
     "tab before the verdict value": ("verdict: \tproven\n", BAD_VALUE),
     "trailing tab": ("verdict: proven\t\n", BAD_VALUE),
-    "tab before the flow list": (U + "unproven_reasons: \t[a]\n", NOT_BELOW),
-    "continuation below a flow list":
-        (U + "unproven_reasons: [a]\n  more\n", NOT_NAMES),
+    "unproven verdict": ("verdict: unproven\nunproven_reasons: [a]\n", BAD_VALUE),
+    "indented line below the verdict": (V + "  more\n", CONTINUED),
+    "indented line after a blank one": (V + "\n  more\n", CONTINUED),
+    "indented line after a comment": (V + "# c\n  more\n", CONTINUED),
+    "item below the verdict": (V + "- a\n", CONTINUED),
 }
 spec = importlib.util.spec_from_file_location("proof_verdict_guard", HOOK)
 guard = importlib.util.module_from_spec(spec)
@@ -311,8 +304,8 @@ for case, (content, says) in SHAPE.items():
     check(f"shape: {case}", got is not None and says in got, repr(got))
 
 
-# Differential: whatever PyYAML reads as `unproven` with no usable list, the
-# shape check must refuse. `yaml` is the hook's vendored copy, put first on
+# Differential: whatever PyYAML reads as a verdict that says `unproven`, the
+# shape check must refuse, with reasons or without. `yaml` is the hook's vendored copy, put first on
 # sys.path by loading the hook.
 import yaml  # noqa: E402
 
@@ -323,13 +316,8 @@ PIECES = (
     "unproven_reasons:", "unproven_reasons : []", "- a", "  - a", "- null", "  -",
     "  x", "  [a]", "[a]", "x: [", "]", "x: {", "}", 'x: "', '"', "x: '", "'",
     "x: |", "# c", "", "---", "unproven_reasons:\t[a]", "verdict:\tunproven", "- a\t",
-    "\t", "\tx: 1",
+    "\t", "\tx: 1", "  unproven", "\n  unproven", "  # c",
 )
-
-
-def usable(reasons):
-    return (isinstance(reasons, list) and bool(reasons)
-            and all(isinstance(r, str) and r.strip() for r in reasons))
 
 
 def differential(rounds=60000):
@@ -346,13 +334,11 @@ def differential(rounds=60000):
             data = yaml.safe_load(content)
         except Exception:  # noqa: BLE001
             continue
-        if isinstance(data, dict) and isinstance(data.get("verdict"), str) \
-                and data["verdict"].strip().lower() == "unproven" \
-                and not usable(data.get("unproven_reasons")):
+        if isinstance(data, dict) and guard.says_unproven(data.get("verdict")):
             judged += 1
             if passes:
                 holes.append(content)
-    check("differential: the shape check refuses every reasonless `unproven`",
+    check("differential: the shape check refuses every `unproven`",
           not holes, repr(holes[:3]))
     check("differential: the generator reaches both sides",
           judged > 100 and accepted > 100, f"judged={judged} accepted={accepted}")
@@ -360,11 +346,11 @@ def differential(rounds=60000):
 
 differential()
 
-# a long run of spaces on the key line must not backtrack quadratically
+# a long run of spaces on the verdict line must not backtrack quadratically
 started = time.monotonic()
-r = run("lines", "unproven_reasons:" + " " * 40000 + "x\n")
+r = run("lines", content="verdict: needs-human" + " " * 40000 + "x\n")
 elapsed = time.monotonic() - started
-check("[lines] 40000 spaces on the key line -> blocked, in linear time",
+check("[lines] 40000 spaces on the verdict line -> blocked, in linear time",
       r.returncode == 2 and elapsed < 5,
       f"rc={r.returncode} {elapsed:.1f}s")
 
@@ -403,14 +389,28 @@ check("unreadable YAML: its own tag in the ledger",
       and ev.get("blocked") == "unreadable_proof", str(ev))
 unreadable_yaml = r.stderr
 
-r = run("lines", "x: 1\n")
-check("no PyYAML: says so, names the problem and the standard form",
-      "PyYAML could not load and `unproven` needs exactly one" in r.stderr
-      and "Standard form:" in r.stderr, r.stderr)
+r = run("lines", "unproven_reasons: [other]\n")
+said = " ".join(r.stderr.split())
+check("no PyYAML, unproven: says why it cannot be checked",
+      "declares verdict: unproven but PyYAML could not load, so the file "
+      "cannot be checked" in said, r.stderr)
+check("no PyYAML, unproven: says to restore the library, not to change the "
+      "verdict", "Restore the plugin's `_vendor/yaml` copy (reinstall the "
+      "plugin) and write the file again; do not change the verdict" in said,
+      r.stderr)
 ev = last_event()
 check("no PyYAML: same tag in the ledger",
       ev.get("blocked") == "unreadable_proof", str(ev))
-for name, text in (("unreadable YAML", unreadable_yaml), ("no PyYAML", r.stderr)):
+unreadable_lines = r.stderr
+r = run("lines", content="verdict: maybe\n")
+said = " ".join(r.stderr.split())
+check("no PyYAML, no unproven: names the problem and the standard form",
+      "PyYAML could not load and the `verdict:` value" in said
+      and "Standard form:" in said and "(proven or needs-human)" in said and "restore the plugin's `_vendor/yaml`" in said
+      and "declares verdict: unproven" not in said, r.stderr)
+for name, text in (("unreadable YAML", unreadable_yaml),
+                   ("no PyYAML, unproven", unreadable_lines),
+                   ("no PyYAML, other", r.stderr)):
     check(f"{name}: shows the example and the accepted values",
           "unproven_reasons: [surviving-perturbation]" in text
           and all(v in text.partition("Accepted values:")[2] for v in VALUES),

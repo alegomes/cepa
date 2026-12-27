@@ -24,8 +24,8 @@ them), two more things block:
 - a file that cannot be read in the standard form. With PyYAML, a file that is
   not one YAML mapping (empty included) passes only when its last `verdict:` line
   says `proven` or `needs-human` AND the word `unproven` appears nowhere in it.
-  Without PyYAML, every file must have the canonical shape that `shape_problem`
-  accepts.
+  Without PyYAML, only a `proven` or `needs-human` file in the canonical shape
+  that `shape_problem` accepts passes; an `unproven` is always refused.
 
 A missing verdict in a readable mapping is not judged.
 
@@ -702,25 +702,17 @@ def parse_with_lines(content: str):
 
 
 # ── `unproven_reasons`, and the files that cannot be read ─────────────────────
-# Without PyYAML nobody can say what an arbitrary file means, so the accepted
-# shape is a closed list: whatever is not on it is refused, never guessed at.
-# The reasons must sit right below the verdict, so they cannot be text inside a
-# quoted string or a flow mapping while the real verdict is elsewhere. Only
-# spaces separate tokens: PyYAML rejects a tab there.
+# Without PyYAML nobody can say what an arbitrary file means, or whether it is
+# valid YAML at all. So an `unproven` is never accepted there: nothing could tell
+# that its reasons are what they look like. For `proven` and `needs-human` the
+# accepted shape is a closed list: whatever is not on it is refused, never
+# guessed at. Only spaces separate tokens: PyYAML rejects a tab there.
 _ODD_CHARS_RE = re.compile(
     "[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f\\u2028\\u2029\\ufeff]")
 _TOP_KEY_RE = re.compile(r"[A-Za-z_][\w-]*:(?: |$)")
 _VERDICT_LINE_RE = re.compile(
-    r"""verdict: +(["']?)(proven|needs-human|unproven)\1(?: +#.*)?""",
+    r"""verdict: +(["']?)(proven|needs-human)\1(?: +#.*)?""",
     re.IGNORECASE | re.ASCII)
-_WORD = r"[a-z][a-z-]*"
-_FLOW_LINE_RE = re.compile(
-    rf"unproven_reasons: +\[ *({_WORD}(?: *, *{_WORD})*) *\]"
-    r"(?: +#.*)?")
-_BLOCK_KEY_RE = re.compile(r"unproven_reasons:(?: +#.*)?")
-_ITEM_LINE_RE = re.compile(rf"( *)- +({_WORD})(?: +#.*)?")
-# Plain words that YAML does not read as a string.
-_NOT_STRINGS = {"null", "true", "false", "yes", "no", "on", "off"}
 
 
 def _is_noise(line):
@@ -750,37 +742,14 @@ def shape_problem(content):
     found = [i for i, line in enumerate(lines) if line.startswith("verdict:")]
     if len(found) != 1:
         return f"it has {len(found)} `verdict:` lines at column 0, not one"
-    verdict = _VERDICT_LINE_RE.fullmatch(lines[found[0]])
-    if not verdict:
-        return "the `verdict:` value is not proven, needs-human or unproven"
-    if verdict.group(2).lower() != "unproven":
-        return None
-
-    if sum(line.startswith("unproven_reasons:") for line in lines) != 1:
-        return "`unproven` needs exactly one `unproven_reasons:` line at column 0"
-    below = lines[found[0] + 1:]
-    head = below[0] if below else ""
-    flow = _FLOW_LINE_RE.fullmatch(head)
-    if flow:
-        words = [w.strip(" ") for w in flow.group(1).split(",")]
-        rest = below[1:]
-    elif _BLOCK_KEY_RE.fullmatch(head):
-        words, rest, indent = [], below[1:], None
-        while rest:
-            item = _ITEM_LINE_RE.fullmatch(rest[0])
-            if item and indent in (None, item.group(1)):
-                indent = item.group(1)
-                words.append(item.group(2))
-            elif not _is_noise(rest[0]):
-                break
-            rest = rest[1:]
-    else:
-        return ("`unproven_reasons:` must be on the line right below `verdict:`, "
-                "with `[a, b]` on that line or `- a` lines under it")
-    after = next((line for line in rest if not _is_noise(line)), None)
-    if not words or _NOT_STRINGS.intersection(words) \
-            or (after is not None and not _TOP_KEY_RE.match(after)):
-        return "`unproven_reasons` is not a list of plain names"
+    if not _VERDICT_LINE_RE.fullmatch(lines[found[0]]):
+        return "the `verdict:` value is not proven or needs-human"
+    # An indented line below, even after a blank one, is more of the verdict's
+    # text. A comment in between makes it invalid YAML: refused too.
+    after = next((line for line in lines[found[0] + 1:] if not _is_noise(line)),
+                 None)
+    if after is not None and not _TOP_KEY_RE.match(after):
+        return "the line below `verdict:` is not a plain `key:` at column 0"
     return None
 
 
@@ -827,10 +796,20 @@ def reasons_refusal(content, declared, parse_error):
         problem = shape_problem(content)
         if problem is None:
             return None
+        restore = "the plugin's `_vendor/yaml` copy (reinstall the plugin)"
+        # As with invalid YAML below: the line read as the verdict may not be
+        # the whole verdict, so any mention of the word counts.
+        if "unproven" in content.lower():
+            return ("unreadable_proof",
+                    f"declares verdict: unproven but PyYAML could not load, so "
+                    f"the file cannot be checked.\n"
+                    f"  Restore {restore} and write the file again; do not "
+                    f"change the verdict to get through.\n  {how}")
         return ("unreadable_proof",
                 f"cannot be checked: PyYAML could not load and {problem}.\n"
                 f"  Standard form: plain `key: value` lines at column 0 and one "
-                f"`verdict:` line (proven, needs-human or unproven).\n"
+                f"`verdict:` line (proven or needs-human). An `unproven` cannot "
+                f"be checked until you restore {restore}.\n"
                 f"  For `unproven`: {how}")
     # An unreadable file has no reliable structure: the line read as the verdict
     # may not be the one the author meant, so any mention of the word refuses.
