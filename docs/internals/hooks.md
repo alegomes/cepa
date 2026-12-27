@@ -948,6 +948,9 @@ finding is already signed is blocked so the owner is not asked again
 is blocked unless the diff `base_commit..head_commit` recorded in the file, as
 git reads it in the artifact's tree, is made only of plain markdown; a diff that
 is empty or cannot be computed blocks too (`tests/test_proof_level_guard.py`).
+Under any verdict, a `proof_level` other than `none` or `full` is blocked. Upper
+case is accepted, a YAML null or empty value counts as `none`, and a file
+without the field is judged as one with `full`.
 
 ### no-direct-main.py (PreToolUse, matcher `Bash`)
 

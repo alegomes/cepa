@@ -193,7 +193,8 @@ in `uncovered_lines`; `assumed` next to either fact is blocked, so the same
 question is not asked again. A `proven` with `proof_level: none` (proof waived)
 is accepted only when the guard recomputes the recorded
 `base_commit..head_commit` diff and finds nothing but plain markdown; an empty or
-unreadable diff is blocked. Two limits of the `waived` check: (a) the guard
+unreadable diff is blocked. The only values of `proof_level` are `none` and
+`full`; any other is blocked under any verdict. Two limits of the `waived` check: (a) the guard
 checks that the waiver file is valid, unexpired and not a proposal, but that
 the owner signed it is by convention (in an autonomous run `waivers.write` only
 records a proposal); the guard cannot tell who wrote the file. (b) Waivers match

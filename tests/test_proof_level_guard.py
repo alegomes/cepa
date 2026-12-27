@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """`proof-verdict-guard` recomputes the diff behind `proof_level: none`
-(docs/spec/proof-proportional-to-risk.md, CS-7).
+(docs/spec/proof-proportional-to-risk.md, CS-7, CS-8).
+
+A `proof_level` that is neither `none` nor `full` is refused under any verdict;
+a file without the field, or with `full`, is judged as before.
 
 `none` waives the proof, so a `verdict: proven` that declares it is accepted only
 when every file of `base_commit..head_commit`, as recorded in the artifact, is
@@ -30,6 +33,7 @@ HOOK = Path(os.environ.get("CEPA_PROOF_GUARD_HOOK")
             or REPO / "build-hex" / "hooks" / "proof-verdict-guard.py")
 CEPA_QUEUE = REPO / "common" / "bin" / "cepa-queue"
 TAG = "proof_level_none_unbacked"
+UNKNOWN = "unknown_proof_level"
 FAILURES = []
 
 
@@ -104,6 +108,21 @@ def refused(name, r, *said):
           r.stderr[-600:])
     tags = [(e.get("event"), e.get("blocked"), "level" in e) for e in ledger()]
     check(f"{name}: telemetry", tags == [("proof_verdict", TAG, False)], tags)
+
+
+def unknown(name, r, shown, verdict="proven"):
+    """Refused for the value, printed as `shown` between double quotes."""
+    refused_head = "[build-hex proof-verdict-guard] BLOCKED: "
+    check(f"{name}: refused", r.returncode == 2 and r.stderr.startswith(refused_head),
+          f"rc={r.returncode} err={r.stderr[-600:]!r}")
+    for piece in (f'proof_level: "{shown}', "accepted values: `none`, `full`",
+                  "Drop the field or write `proof_level: full` when the full proof ran",
+                  "`none` only when `cepa queue proof-level <item>` answers it"):
+        check(f"{name}: says {piece!r}", piece in r.stderr, r.stderr[-600:])
+    tags = [(e.get("event"), e.get("verdict"), e.get("blocked"), "level" in e)
+            for e in ledger()]
+    check(f"{name}: telemetry", tags == [("proof_verdict", verdict, UNKNOWN, False)],
+          tags)
 
 
 def accepted(name, r):
@@ -401,7 +420,7 @@ def test_other_artifacts_as_before():
     root, _ = new_repo("untouched")
     accepted("no proof_level field", run(root, artifact(level=None)))
     accepted("proof_level: full", run(root, artifact(level="full")))
-    accepted("unknown proof_level (CS-8)", run(root, artifact(level="banana")))
+    unknown("unknown proof_level", run(root, artifact(level="banana")), 'banana"')
     for verdict in ("unproven", "needs-human"):
         accepted(f"verdict {verdict}", run(root, artifact(verdict=verdict)))
     accepted("proof_level nested, not top-level",
@@ -425,11 +444,139 @@ def test_unreadable_yaml():
             run(root, bom), "could not be read as YAML")
     accepted("unparseable YAML without the field",
              run(root, artifact(level=None, extra="x: [\n")))
-    for level in ("full", '"full"  # why', "banana"):
+    for level in ("full", '"full"  # why', "FULL"):
         accepted(f"unparseable YAML, {level}",
                  run(root, artifact(level=level, extra="x: [\n")))
     accepted("unparseable YAML, not proven",
              run(root, artifact(verdict="unproven", extra="x: [\n")))
+
+
+# ── CS-8: only `none` and `full` are values ─────────────────────────────────
+
+VERDICTS = (("proven", "proven"), ("unproven", "unproven"),
+            ("needs-human", "needs-human"), (None, "?"))
+
+
+def judged(root, level, verdict="proven", extra=""):
+    content = artifact(level=level, verdict=str(verdict), extra=extra)
+    if verdict is None:
+        content = content.replace("verdict: None\n", "")
+    return run(root, content)
+
+
+def test_unknown_value_under_every_verdict():
+    root, _ = new_repo("cs8-verdicts")
+    for verdict, declared in VERDICTS:
+        unknown(f"banana, verdict {declared}", judged(root, "banana", verdict),
+                'banana"', declared)
+
+
+def test_unknown_shapes():
+    root, _ = new_repo("cs8-shapes")
+    for written, shown in (('""', '"'), ('"  "', '  "'), ("light", 'light"'),
+                           ("false", 'False"'), ("0", '0"'), ("[]", '[]"'),
+                           ("[none]", "['none']\""), ("{}", '{}"'),
+                           ('"null"', 'null"'), ("BANANA", 'BANANA"')):
+        unknown(f"proof_level: {written}", judged(root, written, "unproven"),
+                shown, "unproven")
+
+
+def test_accepted_spellings():
+    root, _ = new_repo("cs8-spellings")
+    for written in ("full", "FULL", '" Full "', '" NONE "', "none", "", "null",
+                    "~"):
+        accepted(f"not proven, proof_level: {written!r}",
+                 judged(root, written, "unproven"))
+    accepted("proven, FULL", judged(root, "FULL"))
+    for written in ("", "null", "~"):
+        refused(f"proven, null proof_level {written!r} is judged as none",
+                judged(root, written), "`base_commit` is missing")
+
+
+def test_unreadable_yaml_values():
+    root, _ = new_repo("cs8-badyaml")
+    broken = "x: [\n"
+    for verdict, declared in VERDICTS:
+        unknown(f"unparseable, banana, verdict {declared}",
+                judged(root, "banana", verdict, broken), 'banana"', declared)
+    unknown("unparseable, quoted word with comment",
+            judged(root, '"light"  # why', "unproven", broken), 'light"',
+            "unproven")
+    for written in ('"None"', "", "# c", "Null", "~", ">\n  banana",
+                    "!!str none", '""', "full"):
+        accepted(f"unparseable, not proven, {written!r}",
+                 judged(root, written, "unproven", broken))
+    unknown("unparseable, a second line with the field",
+            judged(root, "full", "unproven", "proof_level: banana\n" + broken),
+            'banana"', "unproven")
+
+
+def test_newline_in_proof_level():
+    root, _ = new_repo("cs8-newline")
+    r = judged(root, '"a\\nFORGED"')
+    unknown("newline in proof_level", r, 'a\\nFORGED"')
+    check("newline in proof_level: no forged line",
+          not any(l.startswith("FORGED") for l in r.stderr.splitlines()), r.stderr)
+
+
+def test_value_that_cannot_be_printed():
+    """str() of an int this long raises ValueError."""
+    root, _ = new_repo("cs8-huge")
+    huge = "0x" + "f" * 5000
+    for written in (huge, f"[{huge}]"):
+        for verdict, declared in VERDICTS[:2]:
+            unknown(f"huge integer {written[:3]}, {declared}",
+                    judged(root, written, verdict), "<unprintable ", declared)
+    accepted("huge integer in another field, no proof_level",
+             judged(root, None, "unproven", f"note: {huge}\n"))
+
+
+def levels(body):
+    return "levels:\n" + body
+
+
+def test_earlier_refusals_come_first():
+    root, _ = new_repo("cs8-order")
+    for tag, said, body in (
+            ("unknown_level_name", "l2_external_coverage",
+             "  l2_external_coverage:\n    status: pass\n"),
+            ("l2_waived_unbacked", "no file to cover",
+             "  l2_coverage:\n    status: waived\n"),
+            ("l4_waived_unbacked", "with no findings",
+             "  l4_adversarial_input:\n    status: waived\n")):
+        r = judged(root, "banana", extra=levels(body))
+        tags = [e.get("blocked") for e in ledger()]
+        check(f"order: {tag} before proof_level",
+              r.returncode == 2 and said in r.stderr and "banana" not in r.stderr
+              and tags == [tag], f"{r.returncode} {tags} {r.stderr[-600:]!r}")
+    unknown("order: proof_level before the status checks",
+            judged(root, "banana",
+                   extra=levels("  l2_coverage:\n    status: skipped\n")),
+            'banana"')
+
+
+def test_absent_and_full_are_judged_alike():
+    root, _ = new_repo("cs8-alike")
+    clean = levels("  l2_coverage:\n    status: pass\n")
+    skipped = levels("  l2_coverage:\n    status: gap\n")
+    cases = (
+        ("clean levels", 0, "", "proven", clean),
+        ("skipped level", 2, "forbid it", "proven", skipped),
+        ("skipped level, needs-human", 0, "", "needs-human", skipped),
+        ("unknown status", 2, "closed enum", "proven",
+         levels("  l2_coverage:\n    status: banana\n")),
+        ("bad level name", 2, "conjunto fechado", "unproven",
+         levels("  l9:\n    status: pass\n")),
+        ("double", 2, "substituted_by_double", "proven",
+         "scope:\n  changed_classes:\n    - class: a.B\n"),
+        ("waiver", 2, "waiver_proposto", "proven", "waiver_proposto: x.yaml\n"),
+    )
+    for name, code, said, verdict, extra in cases:
+        a, b = (judged(root, level, verdict, extra) for level in (None, "full"))
+        check(f"alike: {name}: rc {code}", (a.returncode, b.returncode) == (code, code),
+              f"{a.returncode} {b.returncode} {b.stderr[-600:]!r}")
+        check(f"alike: {name}: same stderr", a.stderr == b.stderr and said in a.stderr,
+              f"{a.stderr[-300:]!r} != {b.stderr[-300:]!r}")
 
 
 # ── the twin agrees with the command ────────────────────────────────────────

@@ -14,9 +14,10 @@ Write, recomputes the verdict mechanically from the level statuses, and BLOCKS
 the write when the declared `verdict: proven` contradicts them — telling the
 agent the verdict it must write instead.
 
-It acts ONLY on an artifact that declares `verdict: proven`. A non-proof file,
-an unparseable one, a missing verdict, or a verdict already `unproven` /
-`needs-human` → fail OPEN (exit 0).
+It judges the levels ONLY of an artifact that declares `verdict: proven`. A
+non-proof file, an unparseable one, a missing verdict, or a verdict already
+`unproven` / `needs-human` → fail OPEN (exit 0). Level names, `l2_coverage`,
+L4 decisions and the `proof_level` value are checked under ANY verdict.
 
 Within a `proven`, though, it fails CLOSED: statuses are checked against a
 closed enum PER LEVEL, so an unrecognized value blocks instead of passing. The
@@ -28,6 +29,9 @@ would have passed too.
 
 This is NOT agent-scoped: verdict integrity must hold no matter who writes the
 artifact, so there is no agent allowlist here.
+
+`proof_level` is `none` or `full`; a file without it is judged as before, any
+other value blocks.
 
 A `proven` with `proof_level: none` waives the proof, so it is also checked
 against git: the hook recomputes the diff `base_commit..head_commit` recorded in
@@ -455,6 +459,40 @@ def l4_facts(data):
 # import, as with the waivers above. tests/test_proof_level_guard.py runs both
 # over one table of paths; change both together.
 
+PROOF_LEVELS = ("none", "full")
+# A top-level `proof_level:` in a file that could not be read as YAML.
+_PROOF_LEVEL_LINE_RE = re.compile(r"""^["']?proof_level["']?\s*:([^#]*)""")
+
+
+def proof_level_lines(content):
+    """The written value of each such line, without comment and quotes."""
+    for line in content.lstrip("\ufeff").splitlines():
+        m = _PROOF_LEVEL_LINE_RE.match(line)
+        if m:
+            yield m.group(1).strip().strip("\"'").strip()
+
+
+def unknown_proof_level(content, fallback):
+    """The `proof_level` as text when it is not an accepted value, else None.
+    No field is not a value and a YAML null reads as `none`. Unreadable YAML:
+    only a plain word counts, odd forms are left to `proof_level_problem`."""
+    if fallback:
+        for value in proof_level_lines(content):
+            if re.fullmatch(r"[\w-]+", value) \
+                    and value.lower() not in (*PROOF_LEVELS, "null"):
+                return value
+        return None
+    import yaml
+    data = yaml.safe_load(content)
+    if "proof_level" not in data:
+        return None
+    try:
+        text = str(data["proof_level"])
+    except Exception as exc:  # an exit 1 would not block: refuse
+        return f"<unprintable value, {type(exc).__name__}>"
+    return None if text.strip().lower() in PROOF_LEVELS else text
+
+
 PROMPT_DIRS = ("agents", "skills", "commands")
 PROMPT_NAMES = ("claude.md", "claude.local.md", "agents.md", "gemini.md")
 
@@ -497,11 +535,7 @@ def proof_level_problem(content, fallback, file_path, cwd):
     the recorded range is judged; uncommitted work and submodule config are
     `cepa queue proof-level`'s job."""
     if fallback:
-        for line in content.lstrip("\ufeff").splitlines():
-            m = re.match(r"""^["']?proof_level["']?\s*:([^#]*)""", line)
-            if not m:
-                continue
-            value = m.group(1).strip().strip("\"'").strip()
+        for value in proof_level_lines(content):
             if not re.fullmatch(r"[\w-]+", value) \
                     or value.lower() in ("none", "null"):
                 return ("the file could not be read as YAML, so the diff could "
@@ -802,6 +836,23 @@ def main():
                          "agent never signs one; write `status: findings` and "
                          "`verdict: needs-human` (propose with `waivers.propose` in "
                          "an autonomous run).")
+
+    # An unknown `proof_level`. Under ANY verdict, like the level names.
+    unknown_level = unknown_proof_level(content, fallback)
+    if unknown_level is not None:
+        print(
+            f"[build-hex proof-verdict-guard] BLOCKED: {file_path} declares "
+            f"proof_level: \"{one_line(unknown_level)}\" (verdict: {declared}), "
+            f"which is not one of the accepted values: "
+            f"{', '.join(f'`{v}`' for v in PROOF_LEVELS)}.\n"
+            f"  Drop the field or write `proof_level: full` when the full proof "
+            f"ran; write `none` only when `cepa queue proof-level <item>` "
+            f"answers it.",
+            file=sys.stderr,
+        )
+        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared,
+                blocked="unknown_proof_level")
+        sys.exit(2)
 
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":
         _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared)
