@@ -100,6 +100,9 @@ review." Stop.
 cepa queue proof-level $ARGUMENTS --write
 ```
 
+- Do not run the command, and call `proof-reviewer`, when the Implementation
+  Summary's touched files list any file that is not `.md`, or when there is no
+  such list: the recorded base may skip earlier code.
 - Run it once, after the card's work is committed and before any reviewer
   records its file. A review file in the diff, or uncommitted, makes the answer
   `full`.
@@ -113,8 +116,9 @@ cepa queue proof-level $ARGUMENTS --write
   command missing, any error): `proof-reviewer` runs as today, delegated below.
   Never decide the level yourself and never write `proof_level: none` by hand.
 - The waiver covers only the diff the command read: if a later commit of the
-  card changes anything beyond the gates' own files, it no longer holds and
-  `proof-reviewer` runs and replaces the file.
+  card changes anything beyond the gates' own files (`docs/pair-review/`,
+  `docs/validation/`, `docs/proof/`, `.claude/acceptance/`), it no longer holds
+  and `proof-reviewer` runs and replaces the file.
 - The command waives only `proof-reviewer`: every other gate stays.
 
 Delegate to `<default_topology>:proof-reviewer`:

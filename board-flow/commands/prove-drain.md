@@ -122,6 +122,9 @@ For each confirmed card, in priority order:
      cepa queue proof-level <card-key> --write
      ```
 
+     - Do not run the command, and call `proof-reviewer`, when the Implementation
+       Summary's touched files list any file that is not `.md`, or when there is no
+       such list: the recorded base may skip earlier code.
      - Waive `proof-reviewer` only when the command prints `none` and exits 0:
        do not call it, and follow the waived path of `/board-flow:prove` (steps
        3b and 4). The command has written the proof file: commit only
@@ -132,8 +135,10 @@ For each confirmed card, in priority order:
        4, command missing, any error): `proof-reviewer` runs as today. Never
        decide the level yourself and never write `proof_level: none` by hand.
      - The waiver covers only the diff the command read: if a later commit of
-       the card changes anything beyond the gates' own files, it no longer holds
-       and `proof-reviewer` runs and replaces the file.
+       the card changes anything beyond the gates' own files
+       (`docs/pair-review/`, `docs/validation/`, `docs/proof/`,
+       `.claude/acceptance/`), it no longer holds and `proof-reviewer` runs and
+       replaces the file.
 
      Run the equivalent of `/board-flow:prove <card-key>` (proof + verdict-driven
      transition), reusing the card content from the claim read in (a) — skip

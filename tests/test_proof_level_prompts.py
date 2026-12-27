@@ -62,6 +62,13 @@ DRAIN_CMD = "cepa queue proof-level <card-key> --write"
 AGAIN = ("Do not run the command again: the written file counts as a change and "
          "the answer becomes `full`.")
 BY_HAND = "Never decide the level yourself and never write `proof_level: none` by hand."
+GATE_FILES = ("(`docs/pair-review/`, `docs/validation/`, `docs/proof/`, "
+              "`.claude/acceptance/`)")
+NOT_MD = ("Do not run the command, and call `proof-reviewer`, when the "
+          "Implementation Summary's touched files list any file that is not `.md`, "
+          "or when there is no such list: the recorded base may skip earlier code.")
+# What `cepa-queue start` prints for an item with an earlier attempt.
+RESUMED_MARKS = ("evidence anterior", "reserva órfã recuperada")
 
 
 def test_queue_run():
@@ -76,6 +83,12 @@ def test_queue_run():
         ("both gates, no judgment call on behavior",
          "`completion-auditor` (COMPLETE) and `proof-reviewer` (PROVEN)."),
         ("before the call", lead),
+        ("resumed item gets the full proof",
+         "Do not run the command, and call `proof-reviewer`, when `start` printed "
+         "`evidence anterior` or `reserva órfã recuperada`: the item had an earlier "
+         "attempt, and the recorded base is only the latest one."),
+        ("resumed proof covers earlier commits",
+         "Tell `proof-reviewer` to cover the commits of the earlier attempts too."),
         ("timing", "Run it once, after the item's work is committed and before any "
                    "reviewer records its file."),
         ("waived only on none", waive),
@@ -88,8 +101,7 @@ def test_queue_run():
                           "gates' own files"),
         ("later commits drop the waiver",
          "the waiver no longer holds: `proof-reviewer` runs and replaces the file."),
-        ("gates' own files", "(`docs/pair-review/`, `docs/validation/`, `docs/proof/`, "
-                             "`.claude/acceptance/`)"),
+        ("gates' own files", GATE_FILES),
         ("only the proof", "The command waives only `proof-reviewer`: pair review, "
                            "`completion-auditor` and `validation-lead` stay."),
     ))
@@ -98,8 +110,8 @@ def test_queue_run():
     seg = passage(path, "  b. **Run the item**", "**On the overnight branch")
     rules("queue-run 3.b", seg, (
         ("order inside the flow",
-         "Commit the item's work, run the proof-level command of step c, and only "
-         "then delegate to the first reviewer"),
+         "Commit the item's work, run the proof-level command of step c (unless "
+         "step c says not to run it), and only then delegate to the first reviewer"),
         ("build-solo order", "(in build-solo: commit the build, run the command, "
                              "then delegate to `pair-reviewer`)."),
     ))
@@ -121,6 +133,7 @@ def test_prove():
     rules("prove 3", seg, (
         ("timing", "Run it once, after the card's work is committed and before any "
                    "reviewer records its file."),
+        ("code in the summary gets the full proof", NOT_MD),
         ("waived only on none", waive),
         ("commit of the file", "`docs/proof/$ARGUMENTS.yaml` (`verdict: proven`, "
                                "`proof_level: none`): commit only that file right away."),
@@ -128,7 +141,7 @@ def test_prove():
         ("anything else runs the proof", other),
         ("never by hand", BY_HAND),
         ("later commits", "if a later commit of the card changes anything beyond the "
-                          "gates' own files, it no longer holds and `proof-reviewer` "
+                          f"gates' own files {GATE_FILES}, it no longer holds and `proof-reviewer` "
                           "runs and replaces the file."),
         ("only the proof", "The command waives only `proof-reviewer`: every other "
                            "gate stays."),
@@ -164,6 +177,7 @@ def test_prove_drain():
     rules("prove-drain 4", seg, (
         ("timing", "Before the proof, run once, with the card's work committed and "
                    "before any reviewer records its file:"),
+        ("code in the summary gets the full proof", NOT_MD),
         ("waived only on none", waive),
         ("commit of the file", "commit only `docs/proof/<card-key>.yaml` right away, "
                                "or the next card reads `uncommitted-work`."),
@@ -171,7 +185,7 @@ def test_prove_drain():
         ("anything else runs the proof", other),
         ("never by hand", BY_HAND),
         ("later commits", "if a later commit of the card changes anything beyond the "
-                          "gates' own files, it no longer holds and `proof-reviewer` "
+                          f"gates' own files {GATE_FILES}, it no longer holds and `proof-reviewer` "
                           "runs and replaces the file."),
     ))
     in_order("prove-drain 4", seg, DRAIN_CMD, waive, other,
@@ -188,9 +202,10 @@ def test_proof_reviewer():
                   "## Hard safety rules")
     rules("proof-reviewer", seg, (
         ("the command and both values",
-         "`cepa queue proof-level <item>` answers `none` or `full` before you are "
-         "called."),
-        ("called means full", "When you are called, the level is `full`."),
+         "`cepa queue proof-level <item>` answers `none` or `full`; some callers "
+         "run it before calling you and some never do."),
+        ("called means full",
+         "Either way, being called means the level is `full`: do the full proof."),
         ("never none", "You never write `proof_level: none`, and you never waive "
                        "yourself on it."),
         ("field optional", "Omit the field or write `proof_level: full`: both are "
@@ -198,6 +213,13 @@ def test_proof_reviewer():
         ("replaces stale none", "A `none` file already at your artifact path no "
                                 "longer holds: replace it."),
     ))
+
+
+def test_resumed_marks_are_what_start_prints():
+    src = (REPO / "common" / "bin" / "cepa-queue").read_text(encoding="utf-8")
+    for mark in RESUMED_MARKS:
+        printed = re.search(rf'(print\(|recovered = f)"\s*{mark}', src)
+        check(f"`start` prints `{mark}`", bool(printed))
 
 
 def test_quoted_command_lines_are_accepted():

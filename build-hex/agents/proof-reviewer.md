@@ -41,9 +41,10 @@ stand in for an external one.
 
 ## Proof level
 
-`cepa queue proof-level <item>` answers `none` or `full` before you are called.
-On `none` the command writes the proof file itself and you are not invoked. When
-you are called, the level is `full`. You never write `proof_level: none`, and you
+`cepa queue proof-level <item>` answers `none` or `full`; some callers run it
+before calling you and some never do. A caller that gets `none` does not invoke
+you: the command writes the proof file itself. Either way, being called means the
+level is `full`: do the full proof. You never write `proof_level: none`, and you
 never waive yourself on it. Omit the field or write `proof_level: full`: both are
 valid. A `none` file already at your artifact path no longer holds: replace it.
 

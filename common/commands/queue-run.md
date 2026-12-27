@@ -332,9 +332,9 @@ For each item of the batch, in order:
 
      **Proof level inside the flow.** Whatever the topology, this order
      overrides the flow's own. Commit the item's work, run the proof-level
-     command of step c, and only then delegate to the first reviewer (in
-     build-solo: commit the build, run the command, then delegate to
-     `pair-reviewer`).
+     command of step c (unless step c says not to run it), and only then
+     delegate to the first reviewer (in build-solo: commit the build, run the
+     command, then delegate to `pair-reviewer`).
 
   **On the overnight branch (`--on-branch <branch>`).**
   First check that `git rev-parse --abbrev-ref HEAD` returns exactly `<branch>`;
@@ -430,6 +430,11 @@ For each item of the batch, in order:
      cepa queue proof-level <id> --write --queue <nome>
      ```
 
+     - **Resumed item.** Do not run the command, and call `proof-reviewer`,
+       when `start` printed `evidence anterior` or `reserva órfã recuperada`:
+       the item had an earlier attempt, and the recorded base is only the latest
+       one. Tell `proof-reviewer` to cover the commits of the earlier attempts
+       too.
      - **When.** Run it once, after the item's work is committed and before any
        reviewer records its file. `docs/pair-review/`, `docs/validation/` and
        `.claude/acceptance/` files are not markdown: in the diff, or
