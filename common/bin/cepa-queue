@@ -4414,17 +4414,19 @@ def write_proof(tree, ident, fields):
     Returns 0, or the exit code after saying why on stderr."""
     folder = tree / "docs" / "proof"
     path = folder / f"{ident}.yaml"
-    # A symlink, at the file or at a directory above it, resolves elsewhere.
+    # `islink` never follows, so a circular link is refused like any other.
     if (has_path_parts(ident)
-            or path.resolve().parent != tree.resolve() / "docs" / "proof"):
+            or any(os.path.islink(p) for p in (tree / "docs", folder, path))):
         print(f"item id '{one_line(ident)}' points outside docs/proof/ (path "
               "separator, `..` or symlink): nothing written", file=sys.stderr)
         return 2
     tmp = folder / f".{ident}.yaml.tmp"
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(yaml.safe_dump(fields, allow_unicode=True, sort_keys=False),
-                       encoding="utf-8")
+        # Never written through: what is there goes, and "x" refuses a new one.
+        tmp.unlink(missing_ok=True)
+        with tmp.open("x", encoding="utf-8") as f:
+            f.write(yaml.safe_dump(fields, allow_unicode=True, sort_keys=False))
         tmp.replace(path)
     except OSError as e:
         with contextlib.suppress(OSError):

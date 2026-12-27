@@ -41,6 +41,8 @@ Against the real CLI in a throwaway git repo, with the queue file written by han
   - `--write` that cannot write, even halfway    -> exit 4, nothing left behind,
                                                     the old file intact
 """
+import contextlib
+import io
 import json
 import os
 import resource
@@ -51,6 +53,7 @@ import tempfile
 from datetime import datetime, timezone
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
+from unittest import mock
 
 from _isolated_telemetry import isolate
 
@@ -917,7 +920,7 @@ def read_proof(root, ident="CS-1"):
     """The written artifact parsed with the PyYAML the CLI uses, or {}."""
     if not proof(root, ident).is_file():
         return {}
-    return yaml.safe_load(proof(root, ident).read_text(encoding="utf-8"))
+    return yaml.safe_load(proof(root, ident).read_text(encoding="utf-8")) or {}
 
 
 def outcome(name, r, code, out, err):
@@ -1187,6 +1190,71 @@ def test_write_that_stops_halfway_keeps_the_old_file():
               proof(root).is_file() and proof(root).read_bytes() == old
               and [p.name for p in proof(root).parent.iterdir()] == ["CS-1.yaml"],
               list(proof(root).parent.iterdir()))
+
+
+def test_write_does_not_follow_a_link_at_the_temporary_name():
+    with tempfile.TemporaryDirectory() as tmp:
+        root, _ = new_repo(tmp)
+        outside = Path(tmp) / "outside"
+        outside.write_text("keep\n")
+        (root / "docs" / "proof").mkdir(parents=True)
+        (root / "docs/proof/.CS-1.yaml.tmp").symlink_to(outside)
+        git(root, "add", "--", "docs")
+        git(root, "commit", "-qm", "link")
+        queue(root, "q", git(root, "rev-parse", "HEAD"))
+        commit(root, "docs/x.md")
+        r = run(root, "--write")
+        check("CS-6: a link at the temporary name: the outside file is untouched",
+              outside.read_text() == "keep\n", outside.read_text())
+        check("CS-6: a link at the temporary name: the proof is a regular file",
+              r.returncode == 0 and not proof(root).is_symlink()
+              and read_proof(root).get("card") == "CS-1",
+              f"rc={r.returncode} err={r.stderr[-400:]!r}")
+
+
+def test_write_creates_the_temporary_file_exclusively():
+    """A link that shows up after the old temporary file is removed."""
+    cli = SourceFileLoader("cepa_queue_cli", str(CEPA_QUEUE)).load_module()
+    with tempfile.TemporaryDirectory() as tmp:
+        root, outside = Path(tmp) / "tree", Path(tmp) / "outside"
+        outside.write_text("keep\n")
+        (root / "docs" / "proof").mkdir(parents=True)
+        (root / "docs/proof/.CS-1.yaml.tmp").symlink_to(outside)
+        with mock.patch.object(Path, "unlink"), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code = cli.write_proof(root, "CS-1", {"card": "CS-1"})
+        check("CS-6: a temporary name that exists is never written through",
+              code == 4 and outside.read_text() == "keep\n",
+              (code, outside.read_text()))
+
+
+def test_write_refuses_a_circular_link_and_a_linked_docs():
+    def circular(root, tmp):
+        (root / "docs" / "proof").mkdir(parents=True)
+        (root / "docs/proof/CS-1.yaml").symlink_to("CS-1.yaml")
+        return "docs/proof/CS-1.yaml"
+
+    def docs(root, tmp):
+        (Path(tmp) / "elsewhere").mkdir()
+        (root / "docs").symlink_to(Path(tmp) / "elsewhere")
+        return "docs"
+
+    for label, plant in (("a circular link at the file", circular),
+                         ("a link at docs itself", docs)):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = new_repo(tmp)
+            link = plant(root, tmp)
+            git(root, "add", "--", link)
+            git(root, "commit", "-qm", "link")
+            queue(root, "q", git(root, "rev-parse", "HEAD"))
+            commit(root, "README.md")
+            refused(f"CS-6: {label} -> exit 2", run(root, "--write"),
+                    "points outside docs/proof/")
+            check(f"CS-6: {label}: the link is untouched and nothing is written",
+                  (root / link).is_symlink()
+                  and git(root, "status", "--porcelain", "--untracked-files=all",
+                          "--", link) == ""
+                  and not list((Path(tmp) / "elsewhere").glob("**/*")))
 
 
 if __name__ == "__main__":
