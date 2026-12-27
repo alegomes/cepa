@@ -310,6 +310,9 @@ NO_TEXT = {
     "`other` first of the six":
         f"unproven_reasons: [{', '.join(VALUES[::-1])}]\n",
     "`other` twice": "unproven_reasons: [other, other]\n",
+    "`other` in a whole proof":
+        LIST + "levels: {l2_coverage: {status: pass}}\nrouting_reason: why\n"
+        "proof_level: full\n",
     "block style": "unproven_reasons:\n- other\n",
 }
 # accepted with PyYAML, refused without it like any `unproven`
