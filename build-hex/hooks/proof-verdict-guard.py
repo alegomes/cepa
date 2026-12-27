@@ -592,6 +592,30 @@ def proof_level_problem(content, fallback, file_path, cwd):
     return None
 
 
+def ledger_level(content, fallback):
+    """The `level` of the telemetry event: `full` without the field, `none` for a
+    null or empty one, None (no `level`) for any value that is not accepted, so
+    its raw text never reaches the ledger. Unreadable YAML: the last such line
+    wins. Never raises: it must not change what the guard decides."""
+    try:
+        if fallback:
+            written = list(proof_level_lines(content))
+            value = written[-1] if written else "full"
+        else:
+            import yaml
+            value = yaml.safe_load(content).get("proof_level", "full")
+        if value is None:
+            return "none"
+        if not isinstance(value, str):
+            return None
+        if fallback and value.lower() in ("", "null", "~"):
+            return "none"
+        value = value.strip().lower()
+        return value if value in PROOF_LEVELS else None
+    except Exception:
+        return None
+
+
 def _warn_no_yaml(exc) -> None:
     """One stderr line when the plugin's vendored PyYAML cannot load
     (docs/spec/cepa-roda-sem-pyyaml-instalado.md, CS-4). Never raises."""
@@ -694,6 +718,12 @@ def main():
     card = Path(file_path).stem
     hook_cwd = payload.get("cwd") or os.getcwd()
     declared = verdict.strip().lower() if isinstance(verdict, str) else "?"
+    level = ledger_level(content, fallback)
+
+    def emit_verdict(**fields):
+        if level:
+            fields["level"] = level
+        _t_emit("proof_verdict", cwd=hook_cwd, card=card, **fields)
 
     # A level name outside the closed set blocks under ANY verdict: the point is
     # to stop generating new divergent spelling, and a `needs-human` written
@@ -712,8 +742,7 @@ def main():
             f"  classificador de motivos errar 7 de 33 cards, entre eles o WEGO-1698.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared,
-                blocked="unknown_level_name")
+        emit_verdict(verdict=declared, blocked="unknown_level_name")
         sys.exit(2)
 
     # L2 coverage rules (perturbation / waiver). Under ANY verdict, like the level
@@ -735,8 +764,7 @@ def main():
         def l2_block(tag, body):
             print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} "
                   f"(verdict: {declared}) l2_coverage: {body}", file=sys.stderr)
-            _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared,
-                    blocked=tag)
+            emit_verdict(verdict=declared, blocked=tag)
             sys.exit(2)
 
         if l2_status == "assumed" and pert_ok and not uncovered:
@@ -800,8 +828,7 @@ def main():
             print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} "
                   f"(verdict: {declared}) l4_adversarial_input: {body}",
                   file=sys.stderr)
-            _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared,
-                    blocked=tag)
+            emit_verdict(verdict=declared, blocked=tag)
             sys.exit(2)
 
         if l4_status == "findings" and ids and not no_id and not no_dest \
@@ -860,12 +887,11 @@ def main():
             f"answers it.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared,
-                blocked="unknown_proof_level")
+        emit_verdict(verdict=declared, blocked="unknown_proof_level")
         sys.exit(2)
 
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict=declared)
+        emit_verdict(verdict=declared)
         sys.exit(0)  # only `proven` can be contradicted
 
     try:
@@ -883,8 +909,7 @@ def main():
             f"`proof_level: none`.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven",
-                blocked="proof_level_none_unbacked")
+        emit_verdict(verdict="proven", blocked="proof_level_none_unbacked")
         sys.exit(2)
 
     if waiver:
@@ -899,8 +924,7 @@ def main():
             f"`cepa queue answer` do dono converte a proposta em dispensa.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven",
-                blocked="waiver_proposto")
+        emit_verdict(verdict="proven", blocked="waiver_proposto")
         sys.exit(2)
 
     if fallback and any(v == "waived" for _, v in statuses):
@@ -912,8 +936,7 @@ def main():
             f"`verdict: needs-human`.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven",
-                blocked="l2_waived_unverifiable")
+        emit_verdict(verdict="proven", blocked="l2_waived_unverifiable")
         sys.exit(2)
 
     if facts and facts[1] == "perturbation" and facts[0] == "pass" \
@@ -930,8 +953,7 @@ def main():
             f"verdict needs-human.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven",
-                blocked="l2_perturbation_unbacked")
+        emit_verdict(verdict="proven", blocked="l2_perturbation_unbacked")
         sys.exit(2)
 
     unknown = unknown_statuses(statuses)
@@ -950,8 +972,7 @@ def main():
             f"  Escolha um valor do enum ou devolva NEEDS-HUMAN dizendo o que falta.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven",
-                blocked="unknown_status")
+        emit_verdict(verdict="proven", blocked="unknown_status")
         sys.exit(2)
 
     if na_violations:
@@ -967,8 +988,7 @@ def main():
             f"  Se não consegue rodar, `skipped` → NEEDS-HUMAN é a saída honesta.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven",
-                blocked="l4_na_unjustified")
+        emit_verdict(verdict="proven", blocked="l4_na_unjustified")
         sys.exit(2)
 
     if doubles:
@@ -992,13 +1012,12 @@ def main():
             f"  Um campo ausente é bloqueio igual: silêncio nao e resposta.",
             file=sys.stderr,
         )
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven",
-                blocked="double_substitution")
+        emit_verdict(verdict="proven", blocked="double_substitution")
         sys.exit(2)
 
     forbidding = sorted({v for _, v in statuses if v in FORBIDDING_STATUSES})
     if not forbidding:
-        _t_emit("proof_verdict", cwd=hook_cwd, card=card, verdict="proven")
+        emit_verdict(verdict="proven")
         sys.exit(0)  # proven is consistent with the levels
 
     computed = "unproven" if any(s in UNPROVEN_STATUSES for s in forbidding) else "needs-human"

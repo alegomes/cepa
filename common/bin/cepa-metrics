@@ -295,6 +295,40 @@ def unproven_reason_lines(counts):
     return L
 
 
+def proof_levels(events):
+    """{repo: Counter} of the `level` of `proof_verdict` events (CS-10 of
+    docs/spec/proof-proportional-to-risk.md).
+
+    Counted per event, not per item. An event with `blocked` is a refused write
+    and does not count. A missing `level`, or one that is not `none` or `full`,
+    is `unrecorded`."""
+    counts = defaultdict(Counter)
+    for e in events:
+        if e.get("event") != "proof_verdict" or e.get("blocked"):
+            continue
+        level = e.get("level")
+        counts[e.get("repo") or "?"][level if level in ("none", "full")
+                                     else "unrecorded"] += 1
+    return dict(counts)
+
+
+def proof_level_lines(counts):
+    """Lines of the level block: per repo, one `level count` per line."""
+    if not counts:
+        return ["    (nenhum)"]
+    L = []
+    for repo in sorted(counts):
+        L.append(f"    {repo}:")
+        L += [f"      {level} {n}" for level, n in
+              sorted(counts[repo].items(), key=lambda kv: (-kv[1], kv[0]))]
+    L += ["    memória de cálculo: conta-se EVENTOS proof_verdict, não itens: cada",
+          "      escrita aceita de arquivo de prova soma 1 (`none` = prova dispensada).",
+          "      Evento sem o campo level, ou com valor diferente de `none` e `full`,",
+          "      conta como `unrecorded`.",
+          "      Escrita recusada pelo guard (campo blocked) não conta."]
+    return L
+
+
 def proof_bounces_json(events):
     """The numbers of the two bounce blocks for `--json` (CS-13), one object per
     repo. `proof_bounces` has every repo of `unproven_reasons`, because both take
@@ -564,6 +598,7 @@ def main():
             "proof_verdicts": {" ".join(k): v for k, v in proof_verdicts.items()},
             "proof_blocks": dict(proof_blocks),
             "proof_bounces": proof_bounces_json(events),
+            "proof_levels": {r: dict(c) for r, c in proof_levels(events).items()},
             "report_style": {"medidos": reports, "fora": reports_off_format,
                              "bloqueados": reports_blocked,
                              "persistiram": reports_persisted,
@@ -639,6 +674,8 @@ def main():
     print("\n".join(proof_bounce_lines(proof_bounces(events))))
     print("\n## Proof gate — motivos de `unproven` (motivo e vezes registrado)")
     print("\n".join(unproven_reason_lines(unproven_reasons(events))))
+    print("\n## Proof gate — nível da prova registrado (`none` = dispensada), por repo")
+    print("\n".join(proof_level_lines(proof_levels(events))))
     if proof_blocks:
         print("\n## Proof gate — `proven` sobre-declarado barrado pelo guard ⚠")
         print(fmt_counter(proof_blocks))

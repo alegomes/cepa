@@ -184,7 +184,8 @@ Subcommands:
       `--write`, on `none`, writes `docs/proof/<id>.yaml` at the root of the
       item's tree, replacing what is there: `verdict: proven`,
       `proof_level: none`, the full ids of `base_commit` and `head_commit` and
-      `files`; same output, exit 0. On `full` it writes nothing and exits 3.
+      `files`; same output, exit 0. It also records a `proof_verdict`
+      telemetry event (`level: none`). On `full` it writes nothing and exits 3.
       An id that leaves `docs/proof/` (separator, `..`, symlink) exits 2, and a
       file that cannot be written exits 4, both with nothing on stdout.
       Spec: docs/spec/proof-proportional-to-risk.md (CS-1 to CS-6).
@@ -4439,6 +4440,17 @@ def write_proof(tree, ident, fields):
     return 0
 
 
+def emit_waiver(tree, ident):
+    """The `proof_verdict` event of a waiver. The file is written without the
+    Write tool, so the guard never sees it. Never changes the answer."""
+    try:
+        import _telemetry  # in common/hooks, already on the path
+        _telemetry.emit("proof_verdict", cwd=str(tree), card=ident,
+                        verdict="proven", level="none")
+    except Exception:  # noqa: BLE001 - telemetry is not a gate
+        pass
+
+
 def cmd_proof_level(root, ident, queue=None, cwd=".", as_json=False,
                     write=False):
     tree = session_root(cwd)
@@ -4466,6 +4478,7 @@ def cmd_proof_level(root, ident, queue=None, cwd=".", as_json=False,
                 "files": files, "reason": reason})
             if failed:
                 return failed
+            emit_waiver(tree, str(ident))
         if as_json:
             print(json.dumps({"level": level, "reason": reason, "files": files},
                              ensure_ascii=False, indent=2))
@@ -10453,7 +10466,8 @@ def main(argv=None):
             "Writes nothing without --write. With it, a `none` answer writes\n"
             "docs/proof/<item>.yaml at the root of the item's tree (replacing an\n"
             "older one): `verdict: proven`, `proof_level: none`, the base and head\n"
-            "commits and the files; the output does not change. A `full` answer\n"
+            "commits and the files, and records a `proof_verdict` telemetry event\n"
+            "with `level: none`; the output does not change. A `full` answer\n"
             "writes nothing and exits 3."),
         examples=[("cepa queue proof-level CS-1", "`none` or `full`"),
                   ("cepa queue proof-level CS-1 --queue wego",

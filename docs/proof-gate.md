@@ -114,7 +114,9 @@ actually decides each: [needs-human-motivos](needs-human-motivos.md).
 
 `/common:queue-run`, `/board-flow:prove` and `/board-flow:prove-drain` run
 `cepa queue proof-level <item> --write` before calling `proof-reviewer`. Only on
-`none` (a diff made of plain markdown) is the agent not called.
+`none` (a diff made of plain markdown) is the agent not called. The command
+records the waiver in telemetry (`proof_verdict` with `level: none`), and
+`cepa metrics` shows how many proof writes were waived per repo.
 
 ## How a card maps to its diff
 

@@ -110,8 +110,10 @@ def refused(name, r, *said):
         check(f"{name}: says {piece!r}", piece in r.stderr, r.stderr[-600:])
     check(f"{name}: tells what to do", "cepa queue proof-level" in r.stderr,
           r.stderr[-600:])
-    tags = [(e.get("event"), e.get("blocked"), "level" in e) for e in ledger()]
-    check(f"{name}: telemetry", tags == [("proof_verdict", TAG, False)], tags)
+    tags = [(e.get("event"), e.get("blocked"), e.get("level")) for e in ledger()]
+    # an odd form in unreadable YAML leaves no level (CS-10)
+    check(f"{name}: telemetry",
+          tags in ([("proof_verdict", TAG, "none")], [("proof_verdict", TAG, None)]), tags)
 
 
 def unknown(name, r, shown, verdict="proven", printed=None):

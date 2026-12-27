@@ -1,5 +1,5 @@
 ---
-description: Telemetry report on the harness itself — sessions per repo, red build rate, gate-advance blocks by reason, proof gate verdict distribution, over-declared `proven` blocked by the guard, and the **friction at the session's ends** (how many turns you spend before you manage to launch the routine, and how many after it until you close). Reads the ledger in ~/.claude/cepa-telemetry/, fed automatically by the hooks. Use it to decide with evidence where the harness gets in the way instead of helping.
+description: Telemetry report on the harness itself — sessions per repo, red build rate, gate-advance blocks by reason, proof gate verdict distribution, waived proofs, over-declared `proven` blocked by the guard, and the **friction at the session's ends** (how many turns you spend before you manage to launch the routine, and how many after it until you close). Reads the ledger in ~/.claude/cepa-telemetry/, fed automatically by the hooks. Use it to decide with evidence where the harness gets in the way instead of helping.
 argument-hint: [--days N | --month YYYY-MM] [--repo <name>]
 interaction: routine
 ---
@@ -10,7 +10,8 @@ interaction: routine
 
 The harness audits cards, builds and proofs — this command audits the harness.
 The hooks (`gate-advance`, `capture-build-result`, `session-registry`,
-`proof-verdict-guard`, `session-log`) emit fail-silent events to
+`proof-verdict-guard`, `session-log`) and `cepa queue proof-level --write`
+emit fail-silent events to
 `~/.claude/cepa-telemetry/events-YYYY-MM.jsonl`; the aggregator turns that into
 answers: where the gate blocks too much, which repo burns the most builds, how
 many over-declared `proven` the guard blocked.
@@ -35,6 +36,13 @@ opening turn showed the menu and how many times the next reply picked one of its
 actions, as "choices ÷ showings = %". It is the count that says whether the turn
 the menu spends at every opening pays for itself, and the moment to reconsider a
 menu for the modes that still have none (docs/spec/modos-opinativos.md, CS-8).
+
+Since 27/12/2026 it includes the proof level section (**nível da prova**; the
+`level` field of `proof_verdict`): per repo, how many accepted writes of a proof
+file said `none` (proof waived) or `full`. It counts events, not items; refused
+writes (`blocked`) do not count, and an event without the field is `unrecorded`
+(docs/spec/proof-proportional-to-risk.md, CS-10). `--json` has the same numbers
+under `proof_levels`.
 
 ## Steps
 
