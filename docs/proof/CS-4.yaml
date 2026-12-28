@@ -1,20 +1,25 @@
 schema_version: 2
 card: CS-4
 verdict: proven
-reviewed_at: 2026-12-26T20:45:30-03:00
-base_commit: 7a73c309
-head_commit: 4769f94a
+reviewed_at: 2026-12-28T15:36:00-03:00
+base_commit: e0eb4a2d7a8f23f3fd081df05fa6970c918a3a7d
+head_commit: f5269a198e639e1acd9b2040cf27c024e8a1e4ee
 issue_type: Story
-# CS-4 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# Replaces the artifact of queue full-build-per-batch (still in git history).
-queue: proof-proportional-to-risk
+# CS-4 of queue mechanical-mutation-before-the-agent
+# (docs/spec/mechanical-mutation-before-the-agent.md, CS-4).
+# Third proof. b13ab98b: UNPROVEN (four surviving breaks). b63dc4f8:
+# NEEDS-HUMAN (hooks from an includeIf for linked worktrees ran); f5269a19
+# fixes it in code, so no owner decision is needed.
+# `cepa mutate` is the code under proof and was not used as evidence: every
+# break was a text replacement in a copy of a throwaway worktree.
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-queue (is_commit, diff_files, cmd_proof_level; help text)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_proof_level.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-mutate (NO_HOOKS, HOOK_OFF, CONFIG_VARS, forget_git_location, no_hooks, throwaway_settings, add_worktree, clean, q._git replacement in run)", module: common, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_mutate.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  note: "docs/cepa-cli.md and the spec line are prose. The covering test runs the real CLI in a throwaway git repo; its failing-git shim stands in for git only, not for the changed code."
+  note: "docs/cepa-cli.md and the module docstring are prose."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -22,52 +27,28 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktree /tmp/proof-CS-4-q at 4769f94a (removed), every run under cepa-isolate. Unperturbed `tests/run-all.sh --quick test_proof_level` -> exit 0, 'arquivos rodados: 27 de 27', 'tudo verde'; green again after the 23 breaks. Each break of common/bin/cepa-queue applied alone: every one gave exit 1 with 27 de 27 files run."
+      run: "throwaway detached worktree /tmp/proof-CS-4-c at f5269a19 (removed), every run under cepa-isolate. Unperturbed: `python3 -B tests/test_cepa_mutate.py` -> exit 0, 444 ok lines, 0 FAIL, 'all ok'; `tests/run-all.sh --quick cepa_mutate` -> 'tudo verde'; the selected tests of the break runner -> FAILED=0. One break at a time, config hooks on git 2.56.0 and 2.54.0. Numbers in parentheses are failed checks."
       results:
-        - "KILLED, no-base-commit check removed: 'CS-4: claimed_by with a tree and no base_commit' printed `none`."
-        - "KILLED, `not base` -> `base is None`: 'an empty base -> no-base-commit'."
-        - "KILLED, no-base-commit asked after the tree: 4 FAIL, 'no base and no tree', 'no base and another tree'."
-        - "KILLED, full() never prints the reason: the unknown-commit cases."
-        - "KILLED, reason on stdout: the unknown-commit cases."
-        - "KILLED, full() returns 1: exit code cases."
-        - "KILLED, full() prints none: 'from the main clone', the unknown-commit cases."
-        - "KILLED, unknown-commit check removed: said unreadable-diff or empty-diff."
-        - "KILLED, unknown-commit without one_line: 'control characters', 'a NUL byte'."
-        - "KILLED, is_commit without ^{commit}: 'a tree', 'a blob'."
-        - "KILLED, is_commit without --end-of-options: 'a ref that starts with a dash'."
-        - "KILLED, is_commit does not catch ValueError: 'a NUL byte' crashed, rc=1."
-        - "KILLED, is_commit ValueError -> True: 'a NUL byte'."
-        - "KILLED, diff_files ValueError -> []: both invalid UTF-8 cases said empty-diff."
-        - "KILLED, diff_files git failure -> []: '`git diff` fails -> unreadable-diff'."
-        - "KILLED, unreadable-diff check removed: 3 FAIL."
-        - "KILLED, empty-diff check removed: 'base == HEAD -> empty-diff' and 3 others."
-        - "KILLED, unreadable and empty merged as empty-diff: 3 FAIL."
-        - "KILLED, uncommitted work asked before the commit: the unknown-commit cases."
-        - "KILLED, uncommitted work asked before empty-diff: 'nothing committed yet, uncommitted work', 'a submodule and nothing committed'."
-        - "KILLED, unknown commit asked before the tree: 'an unknown base seen from another tree -> no reason'."
-        - "KILLED, tree check prints a reason: same case."
-        - "KILLED, base read as str(None): 'a null base' printed `none`."
+        - "KILLED, throwaway_settings: no hook settings (10); NO_HOOKS only (6); env ignored (1, 'clean: no hook from the global config runs'); without submodule.recurse=false (2)."
+        - "KILLED, add_worktree: without --no-checkout (2, includeIf on both gits); without --quiet on add (1); no checkout step (11); checkout without --hard (10); checkout run in the source tree (17); add run in the copy (16); add without `head` (1); hook names read from the source tree (2, includeIf on both gits); no settings (8); NO_HOOKS only (4); settings on add only (8); on checkout only (4); time limit on add only (2); on checkout only (1); no break after a failed step (1); always break (11)."
+        - "KILLED, clean: no settings (11); NO_HOOKS only (6); env not passed (1); without submodule.recurse=false (1)."
+        - "KILLED, hook settings: no core.hooksPath (3); no core.fsmonitor (2); HOOK_OFF not exported (6); HOOK_OFF 'true' (6); no config names (6); -c instead of --config-env (6); -c with separate args (4); no -z (6); name cut at the second dot (4); empty names kept (17); rc check removed (3); rc 1 refused (18); except branch rc 1 (2); regex (command) only (2); listing without timeout (1)."
+        - "KILLED, q._git: not replaced (13); without NO_HOOKS (2); without --no-optional-locks (9)."
+        - "KILLED, removal of the copy and signals: temp dir kept (14); worktree entry kept (32); rmtree raising (3); signals not ignored in the final cleanup (9); no handlers (33); SIGINT not handled (9); second signal not ignored (2); ignored signal overridden (2); kill of the process only instead of the group (2)."
+        - "RED AT BASE, re-run at f5269a19: common/bin/cepa-mutate of e0eb4a2d under test_cs4 + test_cs4_hooks + test_cs4_git_variables -> 22 failures."
+        - "CARRIED, run at b13ab98b (code and covering test unchanged): breaks of CONFIG_VARS and forget_git_location, all killed."
+        - "EQUIVALENT, not counted: add without --detach (`head` is a full commit id, git detaches anyway); checkout without --quiet (stdout is discarded, stderr is shown only on failure); regex (event) only (a hook without an event never fires)."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed behavior hunk of common/bin/cepa-queue was broken and turned tests/test_proof_level.py red (l3)."
+    run: "no coverage tool; derived from perturbation: every changed behavior line was broken and turned a check red, except the equivalents listed in l3."
   l4_adversarial_input:
     status: clean
-    reason: >-
-      Real CLI probed under cepa-isolate with hand-written base_commit values:
-      false, 0 (no-base-commit); HEAD (empty-diff); lone surrogates, :/change,
-      HEAD^!, trailing newline, a mapping, a space, HEAD~99, 3 MB string
-      (unknown-commit); ^HEAD and an unborn HEAD (unreadable-diff). All gave
-      `full`, exit 0, reason on one line. None gave `none` or crashed.
     findings: []
-    waivers: []
+    run: "real CLI `common/bin/cepa mutate` under cepa-isolate, config brought in by includeIf `gitdir:**/worktrees/**` and `gitdir:**/worktrees/cepa-mutate-*`, holding either hooks by name (post-checkout, post-index-change, reference-transaction, pre-auto-gc) or core.hooksPath + core.fsmonitor; session in main clone and in linked worktree; git 2.56.0 and 2.54.0. 16 cases: control without the command 16 to 24 hook lines; with cepa mutate rc 0, result written, 0 hook lines. Same probe with cepa-mutate of b63dc4f8: 15 hook lines in 6 cases (all from `git reset --hard`), so the probe detects the defect."
   bugfix_regression_red_at_base:
     status: n/a
-    run: "not a bug card."
-observed_not_findings:
-  - "From a tree other than the one holding the item, an unknown commit or empty diff gives `full` with no reason. The spec records this as a builder decision open to veto ('Construção do CS-4'), and a test pins it."
-  - "With no `git` on PATH the command ends in a traceback, rc=1, empty stdout. Seen the same with cepa-queue of 7a73c309, so it predates this item; it never prints `none`."
-  - "The unknown-commit reason prints the recorded value whole; a 3 MB hand-edited value gives a 3 MB line."
-routing_reason: "PROVEN: 23 of 23 breaks turned a test red, no survivor; no wrong answer under adversarial base_commit values. Full suite delegated to the supervisor."
+    run: "not a bug card"
+routing_reason: "PROVEN: the includeIf hook that left the previous proof at NEEDS-HUMAN no longer runs, and no changed behavior line is unheld. Limit still declared in docs: a tied test that writes by absolute path or edits a shared ref can reach the repo. Full suite delegated to the supervisor."

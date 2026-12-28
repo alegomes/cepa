@@ -1,28 +1,28 @@
 key: CS-4
-# CS-4 of queue proof-proportional-to-risk.
-# Replaces the artifact of an older queue's CS-4 (full-build-per-batch), which reused the id.
-queue: proof-proportional-to-risk
-spec: docs/spec/proof-proportional-to-risk.md
-base_commit: 7a73c309513d90badea979f603693fd0deb77dcd
-audited_head: 4769f94adb5b5932c465d2112b9d7d625e207c07
-audited_diff: "7a73c309..4769f94a"
+# CS-4 of queue mechanical-mutation-before-the-agent.
+# It replaces the artifact of another queue's CS-4 (proof-proportional-to-risk).
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+audited_commit: f5269a19
+audited_diff: e0eb4a2d..f5269a19
+base_commit: e0eb4a2d
 status: complete
 criteria:
   - id: AC1
-    text: "Sem `base_commit` do item, com commit que o git não acha ou com diff vazio, dá `full` e diz por quê. Teste declarado: item sem `base_commit` gravado dá `full` com o motivo `no-base-commit`; item com `base_commit` igual ao commit final dá `full` com o motivo `empty-diff`. Código de saída zero nos dois."
+    text: "O repo de verdade nunca é tocado e a cópia descartável some no fim. Surface: cli. Red test: depois do comando, `git status --porcelain` do repo só mostra o arquivo de resultado, o commit atual é o mesmo, e `git worktree list` não lista a cópia; o mesmo vale quando o comando é interrompido no meio com SIGINT."
     altitude: cli
-    surface: "cepa queue proof-level <item> (common/bin/cepa -> common/bin/cepa-queue): stdout `full`, stderr `reason: ...`, exit 0"
-    test: "tests/test_proof_level.py::test_no_base_commit_is_full, ::test_reservation_without_base_commit_is_full, ::test_empty_diff_is_full, ::test_bad_base_commit_is_full"
-    layer: "real subprocess of common/bin/cepa-queue over a throwaway git repo; asserts exit code, stdout and the exact stderr line"
+    surface: "cepa mutate <item> (common/bin/cepa -> common/bin/cepa-mutate)"
+    test: "tests/test_cepa_mutate.py::test_cs4, test_cs4_hooks, test_cs4_git_variables, test_hooks_unlisted, test_clean_ignores_outside_settings; two-step checkout: test_worktree_add_fails, test_add_refused, test_add_limit, test_recursing_submodule; signals: test_interrupt, test_signal_during_worktree_add, test_signal_with_half_made_entry, test_signal_in_final_cleanup, test_signal_to_the_pid_in_a_long_checkout"
+    layer: "cli: subprocess over throwaway git repos; test_cs4 goes through the `cepa mutate` launcher, main clone and linked worktree, finished and SIGINT on broken code"
     evidence: verified
-    run: "PYTHON=<wrapper that saves the target file's output> tests/run-all.sh --quick test_proof_level -> EXIT=0, 'tudo verde'; test_proof_level.py 114 ok / 0 FAIL, '0 failure(s)', including 'CS-4: no claimed_by -> no-base-commit', 'CS-4: base == HEAD -> empty-diff', 'CS-4: a commit git cannot find, with uncommitted work -> unknown-commit' (HEAD 4769f94a)"
-    supporting_run: "common/bin/cepa queue proof-level CS-1 in a throwaway repo, rc 0 in all four: no claimed_by -> 'reason: no-base-commit' + full; base == HEAD -> 'reason: empty-diff' + full; base 000..0 -> 'reason: unknown-commit: 000..0' + full; base 000..0 with claimed_by.cwd of another tree -> full, no reason"
+    run: "at f5269a19: tests/run-all.sh --quick cepa_mutate -> 'ok    tests/test_cepa_mutate.py  (182s)', 'arquivos rodados: 27 de 27', 'tudo verde'. Functions called one by one -> test_cs4 40 ok, test_cs4_hooks 30 ok (git 2.56.0 and Apple git 2.54.0, no skip), test_cs4_git_variables 19 ok, test_hooks_unlisted 2 ok, test_clean_ignores_outside_settings 6 ok, test_interrupt 34 ok, test_signal_during_worktree_add 8 ok, test_signal_with_half_made_entry 15 ok, test_signal_in_final_cleanup 9 ok, test_signal_to_the_pid_in_a_long_checkout 7 ok, test_worktree_add_fails 22 ok, test_add_refused 1 ok, test_add_limit 1 ok, test_recursing_submodule 1 ok; 0 FAIL, 0 skip"
     status: complete
     notes:
-      - "The test calls common/bin/cepa-queue directly; the `cepa queue` launcher is covered by the supporting run, not by the test."
-      - "An unknown base_commit gives `full` WITHOUT a reason when the caller is not in the item's tree (claimed_by.cwd differs or is absent): the commit is not looked up there. Documented in the spec build note for CS-4, open to the owner's veto."
-      - "Red at base was not re-executed."
-      - "--json (CS-5) and --write (CS-6) are out of scope."
-      - "docs/pair-review/CS-4.yaml was already modified in the working tree; not touched by the auditor."
-      - "Full suite not run, by instruction; owned by the run supervisor."
-gap: null
+      - "Regression check: test_cs4_hooks at f5269a19, pointed at the b63dc4f8 cepa-mutate (copy in a temp dir), gives 28 ok, 2 FAIL ('hooks in includeIf ... no hook wrote in the repo', both gits). So the includeIf case is red without the fix."
+      - "Own reproduction outside the suite: an includeIf for linked worktrees carrying config hooks, core.hooksPath, core.fsmonitor or a hook with no command; both gits: exit 0, nothing written by a hook, only the main worktree left (8 of 8). No positive control was run for the hooksPath and fsmonitor variants."
+      - "Documented limit (module docstring and docs/cepa-cli.md): a tied test that writes by absolute path or edits a shared ref can still reach the repo. The red test does not require confinement of such a test; the title's `nunca` is wider than this limit. No test exercises it."
+      - "The limit does not appear in `cepa mutate --help` (not checked by any criterion)."
+      - "SIGKILL of the command itself is outside the criterion (SIGINT) and was not exercised."
+      - "Cleanup and signal handling came with CS-1; judged here at f5269a19. Red at base e0eb4a2d was not re-executed."
+      - "Full suite not run, by instruction."
+gap: ""

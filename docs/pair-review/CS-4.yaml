@@ -1,30 +1,43 @@
-# Este arquivo pertencia ao item CS-4 da fila full-build-per-batch; o conteúdo
-# anterior segue no histórico do git.
+# Este arquivo pertencia ao item CS-4 da fila proof-proportional-to-risk; o
+# conteúdo anterior segue no histórico do git.
 id: CS-4
-queue: proof-proportional-to-risk
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "7a73c309..working-tree (diff não commitado)"
+reviewed_commit: "e0eb4a2d..f5269a19"
 notes: |
-  Faz o pedido: sem base_commit, com commit que o git não acha e com diff
-  vazio o comando responde `full`, exit 0, com o motivo (no-base-commit,
-  unknown-commit: <base>, empty-diff; e unreadable-diff). Nenhum bug
-  encontrado. `tests/run-all.sh --quick test_proof_level` verde (27 de 27
-  arquivos). Escopo restrito aos três arquivos; --json e --write não entraram.
+  Quarta passada, sobre o item inteiro. Delta novo: b63dc4f8..f5269a19.
 
-  Nenhum caminho passa a responder `none` onde antes era `full`: as condições
-  de `none` são as de antes mais `is_commit`, e o `git diff` não mudou. No
-  sentido contrário, um base_commit que seja SHA de tree, que antes podia dar
-  `none`, agora dá `full` (conservador).
+  add_worktree agora faz `git worktree add --no-checkout --detach` e depois
+  `git reset --hard` de dentro da árvore descartável, os dois por in_group e com
+  os hooks desligados por nomes lidos na própria pasta onde o comando roda. O
+  hook de um includeIf que só vale em worktree ligada deixa de rodar, e o limite
+  correspondente saiu do texto de abertura e de docs/cepa-cli.md.
 
-  A ordem das checagens em cmd_proof_level está coerente com o critério e com
-  a documentação.
+  Conferido por leitura, sem bug:
+  - falha do `add`: o laço para, o motivo exibido é o do `add`.
+  - erro ou sinal entre os dois comandos (inclusive a recusa de no_hooks na
+    árvore nova): sai pelo `finally` de run(), que apaga a pasta temporária e a
+    entrada em .git/worktrees.
+  - `reset --hard` com submodule.recurse=false equivale ao checkout interno do
+    `worktree add` (`reset --hard --no-recurse-submodules`). O `post-checkout`,
+    que o `add` rodaria depois, já era desligado.
+  - limite de 60 s por comando: o pior caso soma 120 s nos dois comandos; não
+    achei texto que prometa 60 s no total.
 
-  Nota, não bloqueia: em common/bin/cepa-queue, `is_commit` devolve False para
-  qualquer falha do `git rev-parse` (timeout de 60s, git ausente, árvore que
-  não é repositório, objeto corrompido), e o motivo sai como `unknown-commit`.
-  O nível continua `full`; só o texto do motivo fica impreciso.
+  Nota, não bloqueia: a docstring de test_worktree_add_fails
+  (tests/test_cepa_mutate.py) diz que "os dois últimos" casos (não inicia, sai
+  diferente de zero) também ocorrem no checkout. O caso "no git" falha já no
+  `add`; os que ocorrem no checkout são "too slow" e "git fails". "Não inicia"
+  no checkout não tem teste próprio (mesmo `except OSError` do `add`).
 
-  Pendência de processo: o relatório do pair-dev não foi entregue a este
-  revisor, então a seção `Breaks` (skill break-before-handoff) NÃO foi
-  conferida. O diff muda comportamento: se o relatório não tiver `Breaks`,
-  este veredito vale como NEEDS-FIX.
+  Testes: não rodei. O runner foi informado como verde nesta árvore (27 de 27).
+  Suíte completa não rodada.
+
+  Breaks: informados pelo builder (nomes lidos na árvore principal, sem
+  --no-checkout, checkout sem limite ou fora de in_group, falha do checkout
+  ignorada, falha do add sem parar, sem submodule.recurse, sem o passo de
+  checkout, clean sem a função comum), cada um vermelho num teste nomeado. Não
+  refiz.
+
+  Escopo: justo, três arquivos (common/bin/cepa-mutate, docs/cepa-cli.md,
+  tests/test_cepa_mutate.py).
