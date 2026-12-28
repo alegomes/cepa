@@ -280,72 +280,38 @@ items:
     o hook `proof-verdict-guard.py` recebe no stdin a escrita de um `docs/proof/X.yaml`
     com `verdict: unproven` e sem o campo; sai com bloqueio, e o stderr lista os
     seis valores aceitos. Hoje a escrita passa.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
-  evidence: 'Resposta do dono em 2026-12-27: não: a mesma pergunta já foi respondida
-    pelo dono em 2026-12-26. Não aceito que arquivo de prova malformado passe sem
-    motivo; o leitor reserva do hook de prova recusa todo arquivo que ele não consiga
-    ler na forma padrão. Construir assim, sem dispensa.. Dada no chat, na mensagem
-    do dono de 2026-12-26 18:32:14 UTC («1. não»), e gravada pelo agente. Rota humana
-    fechada pelo dono: Falta a resposta do dono do Cepa sobre a sobra achada na
-    última conferência: a recusa já foi construída e funciona nos casos normais,
-    mas arquivos de prova reprovados que estejam malformados ou escritos de forma
-    muito artificial ainda passam sem dizer o motivo, e a prova só fecha se o dono
-    aceitar essa sobra; com um sim, a prova é repetida citando a decisão, e com
-    um não, a leitura desses arquivos precisa ser refeita.. Pergunta respondida:
-    Você, dono do Cepa, aceita que o verificador de provas ainda deixe passar sem
-    motivo arquivos reprovados malformados ou escritos de forma muito artificial?
-    O que cada opção prometia: se sim, o item volta para a fila e o próximo run
-    tenta de novo; se não, o item continua esperando essa condição. O dono escolheu
-    o "não". Evidência anterior: Pre-read at launch found a missing pre-condition:
-    Falta a resposta do dono do Cepa sobre a sobra achada na última conferência:
-    a recusa já foi construída e funciona nos casos normais, mas arquivos de prova
-    reprovados que estejam malformados ou escritos de forma muito artificial ainda
-    passam sem dizer o motivo, e a prova só fecha se o dono aceitar essa sobra;
-    com um sim, a prova é repetida citando a decisão, e com um não, a leitura desses
-    arquivos precisa ser refeita. Resposta do dono em 2026-12-26: não: não aceito
-    a dispensa CS-6/fallback-accepts-broken-field. Em vez dela, o leitor reserva
-    do hook de prova recusa todo arquivo que ele não consiga ler na forma padrão:
-    arquivo de YAML inválido e grafia fora da forma canônica da lista de motivos
-    são recusados, nunca aceitos sem motivo. Retomar o código de until/2026-12-26-1113-travado-CS-6
-    e não commitar a proposta de dispensa fallback-accepts-broken-field.. Dada no
-    chat, na mensagem do dono de 2026-12-26 18:32:14 UTC («1. não»), e gravada pelo
-    agente. Rota humana fechada pelo dono: Aceitar ou recusar a dispensa de CS-6/fallback-accepts-broken-field
-    (achado-decidido). O item voltou de `blocked` para `pending`. Pergunta respondida:
-    Aceito a dispensa para arquivos de prova malformados que ainda passam sem motivo?
-    Recomendo sim: ninguém escreve assim, e nada reprovado vira aprovado. O que
-    cada opção prometia: se sim, o trabalho volta para a fila, a prova é repetida
-    citando a sua decisão e o item pode fechar; se não, o trabalho continua parado,
-    sem prova aceita, até alguém trocar a forma de ler arquivos malformados. O dono
-    escolheu o "não". Evidência anterior: Code on until/2026-12-26-1113: 42636fd9
-    and ae827423 (cherry-picks of fa50a685, 6994f953 from until/2026-12-24-0847-travado-CS-6;
-    hook and tests identical, only docs/pair-review/CS-6.yaml conflicted, same id
-    used by queue full-build-per-batch) plus d61a4aba (new: parse_with_lines reads
-    only the last column-0 key and refuses a list with only a comment or comma,
-    ''-foo'', ''---'' and a repeated key whose last value is empty; quadratic regex
-    overlap removed). Gate files and proposal in 039702ef. pair-reviewer OK-WITH-NOTES
-    (b107ea24..d61a4aba), completion-auditor COMPLETE at d61a4aba. proof-reviewer:
-    round 1 at ae827423 NEEDS-HUMAN (73/73 red; the owner''s signed waiver recorded
-    as aceito; new finding CS-6/fallback-accepts-empty-field, fixed by d61a4aba);
-    round 2 at d61a4aba NEEDS-HUMAN (76/77 red) with one finding, CS-6/fallback-accepts-broken-field:
-    invalid YAML (''['' never closed, ''- ]'') in both parsers, and valid contrived
-    YAML only without PyYAML. Survivor: key-line separator [ \t]* widened to \s*
-    only accepts one more valid spelling; judged harmless by the reviewer, UNPROVEN
-    on the strictest reading. Waiver PROPOSAL: .claude/waivers/achado-decidido--cs-6-fallback-accepts-broken-field.yaml;
-    it also corrects the sentence ''never lets a file without a reason through''
-    of the earlier signed waiver. After the owner''s yes: cherry-pick the commits
-    if they went to a side branch, add the test case of the open point, re-run the
-    gates citing both signed waivers. Per mutant use tests/run-all.sh test_proof_verdict_reasons
-    without --quick (seconds). Quick check green: 32 of 32 files. Full build not
-    run: supervisor''s. [supervisor] The item''s commits, which did not go through
-    the supervisor''s build (it only runs after `done`), are in `until/2026-12-26-1113-travado-CS-6`;
-    the run branch went back to b107ea2408.'
+  evidence: 'Commits 2af21c1e..3ce99dcb on until/2026-12-27-0744 (first three are
+    cherry-picks of the earlier attempt), gate files in 76aa4594. Hook build-hex/hooks/proof-verdict-guard.py,
+    test tests/test_proof_verdict_reasons.py. Gates at 3ce99dcb: proof PROVEN (round
+    5; rounds 1-4 UNPROVEN, survivors and malformed-file holes closed; 150 of 153
+    perturbations red, the other 3 change nothing the hook refuses), completion-auditor
+    COMPLETE, pair-reviewer OK-WITH-NOTES. Refused waiver fallback-accepts-broken-field
+    not used; only the signed fallback-noncanonical-list-forms is cited. Open point
+    1 closed by the case ''flow list on the line below the key'' (refused without
+    PyYAML). For CS-7 and CS-9: without PyYAML no unproven passes, so their accepted
+    cases exist only with PyYAML. Known, not blocking: a proven file with an extra
+    column-0 key ''Verdict: unproven'' (capital V) is refused; an empty ''verdict:''
+    above ''unproven:'' with reasons is logged with verdict ''?''. Full build not
+    run: supervisor''s.'
   decisions:
   - texto: lista de motivos vazia, valor solto no lugar de lista e campo sem valor
       são recusados como campo ausente; arquivos de prova de tela ficam de fora
     commit: fa50a68580b7b4ba5c50903fffc53e4b3f8eebb4
+  - texto: Quando a biblioteca de YAML que vem no plugin não carrega, o verificador
+      recusa todo arquivo de prova reprovado, mesmo com motivos, porque ali não
+      dá para saber se o arquivo é válido; a mensagem manda reinstalar o plugin
+    commit: 6d502ef7612c644b8f6d695924c6e0fda388c0ec
+  - texto: Arquivo de prova com mais de um veredito, ou com uma linha de veredito
+      escondida dentro de um texto, é recusado como malformado
+    commit: 6d502ef7612c644b8f6d695924c6e0fda388c0ec
+  - texto: Arquivo ilegível que diz aprovado ou que pede decisão humana, e não menciona
+      reprovação em lugar nenhum, continua passando como antes; a recusa por falta
+      de motivo vale para reprovados
+    commit: 6d502ef7612c644b8f6d695924c6e0fda388c0ec
   owner_answers:
   - date: '2026-12-25'
     question: 'Aceito a dispensa do caso raro em que o leitor de reserva recusa
@@ -387,7 +353,21 @@ items:
       na linha de baixo da chave deve ser recusada (a única quebra que nenhum teste
       pegou)'
     aberta_em: '2026-12-26'
-    resolvida_em: null
+    resolvida_em: '2026-12-27'
+    como: 'Commits 2af21c1e..3ce99dcb on until/2026-12-27-0744 (first three are
+      cherry-picks of the earlier attempt), gate files in 76aa4594. Hook build-hex/hooks/proof-verdict-guard.py,
+      test tests/test_proof_verdict_reasons.py. Gates at 3ce99dcb: proof PROVEN
+      (round 5; rounds 1-4 UNPROVEN, survivors and malformed-file holes closed;
+      150 of 153 perturbations red, the other 3 change nothing the hook refuses),
+      completion-auditor COMPLETE, pair-reviewer OK-WITH-NOTES. Refused waiver fallback-accepts-broken-field
+      not used; only the signed fallback-noncanonical-list-forms is cited. Open
+      point 1 closed by the case ''flow list on the line below the key'' (refused
+      without PyYAML). For CS-7 and CS-9: without PyYAML no unproven passes, so
+      their accepted cases exist only with PyYAML. Known, not blocking: a proven
+      file with an extra column-0 key ''Verdict: unproven'' (capital V) is refused;
+      an empty ''verdict:'' above ''unproven:'' with reasons is logged with verdict
+      ''?''. Full build not run: supervisor''s.'
+  head_commit: 76aa45944007285bd2980d6215a2dd17e304268e
 - id: CS-7
   title: O hook recusa valor fora do vocabulário e `other` sem texto
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -396,49 +376,33 @@ items:
     aceitos; `unproven_reasons: [other]` sem `unproven_reason_text` é bloqueado
     pedindo o texto; `[other]` com texto e `[surviving-perturbation, vacuous-test]`
     passam. Hoje os quatro casos passam.'
-  status: pending
+  status: done
   blocked_by:
   - CS-6
   human_pending: null
   block: B
-  evidence: 'Resposta do dono em 2026-12-27: não: a mesma pergunta já foi respondida
-    pelo dono em 2026-12-26. Não aceito que arquivo de prova malformado passe sem
-    motivo; o leitor reserva do hook de prova recusa todo arquivo que ele não consiga
-    ler na forma padrão. Construir assim, sem dispensa.. Dada no chat, na mensagem
-    do dono de 2026-12-26 18:32:14 UTC («1. não»), e gravada pelo agente. Rota humana
-    fechada pelo dono: Este item estende a recusa de prova reprovada sem motivo,
-    que ainda não entrou no código porque falta o dono do Cepa responder se aceita
-    que arquivos de prova malformados, que ninguém escreve no uso normal, continuem
-    passando sem motivo; com o sim, aquele trabalho volta para a fila, a prova é
-    repetida e este item pode começar depois que ele fechar.. Pergunta respondida:
-    Você, dono do Cepa, aceita que o verificador de provas do Cepa ainda deixe passar
-    sem motivo arquivos de prova malformados, que ninguém escreve normalmente? O
-    que cada opção prometia: se sim, o item volta para a fila e o próximo run tenta
-    de novo; se não, o item continua esperando essa condição. O dono escolheu o
-    "não". Evidência anterior: Pre-read at launch found a missing pre-condition:
-    Este item estende a recusa de prova reprovada sem motivo, que ainda não entrou
-    no código porque falta o dono do Cepa responder se aceita que arquivos de prova
-    malformados, que ninguém escreve no uso normal, continuem passando sem motivo;
-    com o sim, aquele trabalho volta para a fila, a prova é repetida e este item
-    pode começar depois que ele fechar. Not built: CS-7 extends code that only exists
-    in CS-6, and CS-6 is blocked waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
-    Checked at 2df90bfa on until/2026-12-24-0847: build-hex/hooks/proof-verdict-guard.py
-    has no UNPROVEN_REASONS constant, neither parser (parse_with_yaml, parse_with_lines)
-    reads unproven_reasons, and tests/test_proof_verdict_reasons.py (the ''same
-    file'' of the red test) does not exist; all three live only in fa50a685 and
-    6994f953 on until/2026-12-24-0847-travado-CS-6, which the supervisor took off
-    the run branch. Two ways were rejected: (1) cherry-picking the CS-6 commits
-    here would land CS-6''s behavior through CS-7 while its proof is NEEDS-HUMAN
-    and the owner has not answered; (2) rewriting the constant and the field parsing
-    here would conflict with fa50a685/6994f953 in the hook and in the test file
-    and would invalidate CS-6''s plan of re-running only the proof gate at 6994f953
-    with no code change. No commit, no file changed, tree clean. When CS-6 closes
-    done: build on top of it, reuse UNPROVEN_REASONS, add the value check (name
-    the offending value and the accepted ones) and the unproven_reason_text requirement
-    for other in both parsers, cases in tests/test_proof_verdict_reasons.py. Same
-    dependency holds for CS-8 and CS-9 (same hook, same test file) and likely CS-10
-    (same vocabulary as the hook). Espera por CS-6: o item voltou para `pending`
-    atrás dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
+  evidence: 'Built on until/2026-12-27-0744, base 76aa4594, head fa5bb470. Code:
+    b5e8ea7d (build-hex/hooks/proof-verdict-guard.py: reasons_refusal refuses a
+    value outside UNPROVEN_REASONS with tag unknown_unproven_reason, naming each
+    wrong value and the accepted ones, and refuses other without a non-blank top-level
+    unproven_reason_text with tag other_without_reason_text; main() logs verdict=unproven
+    for every refusal tag except unreadable_proof). Tests: tests/test_proof_verdict_reasons.py
+    in b5e8ea7d plus tests-only commits 9d961a73, 1c64e396, 0e5e3423, b5891b47,
+    3e92b5be, 0bef48f8 answering proof rounds 1-5 (survivors: substring match, message
+    naming accepted values, other judged by position, vocabulary check on part of
+    the list, wrong value excused by another field); one fixture line changed in
+    five other proof test files (other -> vacuous-test). Gates, all at 0bef48f8,
+    committed in fa5bb470: docs/proof/CS-7.yaml PROVEN round 6 (119 perturbations,
+    109 red, 10 not counted and listed in the file), .claude/acceptance/CS-7.yaml
+    COMPLETE (4 criteria, cli), docs/pair-review/CS-7.yaml OK-WITH-NOTES (6 rounds).
+    The three files replace same-id files of queue proof-proportional-to-risk. Full
+    build delegated to supervisor; ran tests/run-all.sh --quick test_proof_verdict_reasons
+    green. Left out, by scope: CS-8, CS-9, CS-10. Known and not treated: without
+    PyYAML every unproven is refused (CS-6), so the two pass cases hold with PyYAML
+    only; a zero-width space counts as text for other; the refusal names every wrong
+    value with no cap on how many; the no-reasons message lists other without saying
+    it needs a text; a list mixing a wrong value with a non-string item gets the
+    no-reasons message.'
   owner_answers:
   - date: '2026-12-27'
     question: Você, dono do Cepa, aceita que o verificador de provas do Cepa ainda
@@ -451,6 +415,12 @@ items:
     if_yes: o item volta para a fila e o próximo run tenta de novo
     if_no: o item continua esperando essa condição
     outcome: pending
+  head_commit: fa5bb470e993ad6966865f03a6a2b1ad59d52c69
+  decisions:
+  - texto: 'O motivo tem de ser escrito exatamente como na lista dos seis aceitos:
+      maiúscula, espaço sobrando, sublinhado no lugar do hífen ou ponto no fim são
+      recusados.'
+    commit: b5e8ea7ddb65104a7ad903a9d84f808b3a696b61
 - id: CS-8
   title: '`verdict: proven` e `needs-human` seguem sem exigir o campo'
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -458,50 +428,26 @@ items:
     arquivo, a escrita de um arquivo `proven` e de um `needs-human` sem `unproven_reasons`
     passa, e um arquivo `proven` que traz `unproven_reasons` é bloqueado. Hoje o
     terceiro caso passa.'
-  status: pending
+  status: done
   blocked_by:
   - CS-6
   human_pending: null
   block: B
-  evidence: 'Resposta do dono em 2026-12-27: não: a mesma pergunta já foi respondida
-    pelo dono em 2026-12-26. Não aceito que arquivo de prova malformado passe sem
-    motivo; o leitor reserva do hook de prova recusa todo arquivo que ele não consiga
-    ler na forma padrão. Construir assim, sem dispensa.. Dada no chat, na mensagem
-    do dono de 2026-12-26 18:32:14 UTC («1. não»), e gravada pelo agente. Rota humana
-    fechada pelo dono: Falta a sua resposta, como dono do Cepa, sobre o item anterior,
-    do qual este depende: a recusa de prova reprovada sem motivo está pronta em
-    uma branch separada, mas arquivos malformados ou muito artificiais ainda passam
-    sem motivo, e o item só fecha se você aceitar essa sobra; com o sim, ele volta
-    para a fila, a prova é repetida e este item pode rodar depois que ele fechar..
-    Pergunta respondida: Você, dono do Cepa, aceita que arquivos de prova reprovada
-    malformados ou muito artificiais ainda passem sem dizer o motivo da reprovação?
-    O que cada opção prometia: se sim, o item volta para a fila e o próximo run
-    tenta de novo; se não, o item continua esperando essa condição. O dono escolheu
-    o "não". Evidência anterior: Pre-read at launch found a missing pre-condition:
-    Falta a sua resposta, como dono do Cepa, sobre o item anterior, do qual este
-    depende: a recusa de prova reprovada sem motivo está pronta em uma branch separada,
-    mas arquivos malformados ou muito artificiais ainda passam sem motivo, e o item
-    só fecha se você aceitar essa sobra; com o sim, ele volta para a fila, a prova
-    é repetida e este item pode rodar depois que ele fechar. Not built: CS-8 adds
-    a rule to code that only exists in CS-6, and CS-6 is blocked waiting for the
-    owner (waiver proposal CS-6/fallback-noncanonical-list-forms). Checked at 2df90bfa
-    on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS in build-hex/hooks/proof-verdict-guard.py
-    returns nothing, and tests/test_proof_verdict_reasons.py (the ''same file''
-    of the declared red test) does not exist. Both live only in fa50a685 and 6994f953
-    on until/2026-12-24-0847-travado-CS-6 (hook lines 126, 481, 521 there: the constant,
-    the PyYAML read and the fallback regex of the field). The third case of CS-8
-    (a proven file carrying unproven_reasons is blocked) needs both parsers to report
-    whether the field is present, which is exactly what CS-6 adds; writing that
-    reading here would conflict with fa50a685/6994f953 in the hook and in the test
-    file and would invalidate CS-6''s plan of re-running only the proof gate at
-    6994f953 with no code change; cherry-picking CS-6 here would land its behavior
-    while its proof is NEEDS-HUMAN. No commit, no file changed, tree clean. When
-    CS-6 closes done: in tests/test_proof_verdict_reasons.py add three cases (proven
-    without the field passes, needs-human without the field passes, proven with
-    the field is blocked: today the third passes) and block in the hook, in both
-    parsers, a verdict: proven that carries unproven_reasons. Espera por CS-6: o
-    item voltou para `pending` atrás dele e roda sozinho depois que fechar `done`;
-    nada foi perguntado ao dono.'
+  evidence: 'Built on until/2026-12-27-0744: 0ddc19d2 (build-hex/hooks/proof-verdict-guard.py
+    refuses a proven proof file with a top-level unproven_reasons, tag reasons_on_proven,
+    with PyYAML and in the no-PyYAML fallback; tests in tests/test_proof_verdict_reasons.py).
+    Gates at 0ddc19d2: pair-reviewer OK-WITH-NOTES (docs/pair-review/CS-8.yaml),
+    completion-auditor COMPLETE (.claude/acceptance/CS-8.yaml; base fa5bb470 accepted
+    the file rc=0, head refuses rc=2), proof-reviewer PROVEN (docs/proof/CS-8.yaml;
+    30 of 30 perturbations red, none survived). Resumed item: proof-level not run,
+    proof-reviewer ran. Quick run: tests/run-all.sh --quick test_proof_verdict_reasons
+    green; full build left to the supervisor. No merge, no push. Left out, pre-existing
+    and not part of CS-8: with PyYAML the hook does not treat ''verdict: proven.''
+    or ''verdict: proven (notes)'' as proven (rc=0, no proven checks) while VERDICT_RE
+    in common/bin/cepa-prove:124 reads them as proven; pair-review note: in the
+    fallback a column-0 ''unproven_reasons:'' line that continues a quoted text
+    is refused with a message that calls it a field (hook lines 853-857), no test
+    pins it.'
   owner_answers:
   - date: '2026-12-27'
     question: Você, dono do Cepa, aceita que arquivos de prova reprovada malformados
@@ -513,6 +459,12 @@ items:
     if_yes: o item volta para a fila e o próximo run tenta de novo
     if_no: o item continua esperando essa condição
     outcome: pending
+  head_commit: 006c8e155b3def35f7b83fc3d5b1db7859477c66
+  decisions:
+  - texto: Um arquivo de prova com veredito needs-human que traz o campo de motivos
+      de reprovação continua passando; só o proven com o campo é recusado, como
+      a especificação pede
+    commit: 0ddc19d249071a76344a4b7b43428e8452a9f779
 - id: CS-9
   title: O evento `proof_verdict` de um `unproven` carrega `reasons`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -520,55 +472,22 @@ items:
     mesmo arquivo, depois de o hook aceitar um `unproven` com `[surviving-perturbation,
     vacuous-test]`, a última linha do ledger de telemetria de teste é um `proof_verdict`
     com `reasons` igual a essa lista. Hoje o evento só tem `card` e `verdict`.'
-  status: pending
+  status: done
   blocked_by:
   - CS-6
   human_pending: null
   block: B
-  evidence: 'Resposta do dono em 2026-12-27: não: a mesma pergunta já foi respondida
-    pelo dono em 2026-12-26. Não aceito que arquivo de prova malformado passe sem
-    motivo; o leitor reserva do hook de prova recusa todo arquivo que ele não consiga
-    ler na forma padrão. Construir assim, sem dispensa.. Dada no chat, na mensagem
-    do dono de 2026-12-26 18:32:14 UTC («1. não»), e gravada pelo agente. Rota humana
-    fechada pelo dono: Falta a sua resposta sobre o item anterior do Cepa, que passa
-    a exigir o motivo em toda prova reprovada: ele está parado porque arquivos de
-    prova malformados ainda passam sem motivo, e este item só pode registrar os
-    motivos depois que ele fechar; com o seu sim, o item anterior volta para a fila
-    para repetir a prova e fechar.. Pergunta respondida: Você, dono do Cepa, aceita
-    que arquivos de prova malformados, caso raro, ainda passem sem motivo, para
-    destravar o item anterior? O que cada opção prometia: se sim, o item volta para
-    a fila e o próximo run tenta de novo; se não, o item continua esperando essa
-    condição. O dono escolheu o "não". Evidência anterior: Pre-read at launch found
-    a missing pre-condition: Falta a sua resposta sobre o item anterior do Cepa,
-    que passa a exigir o motivo em toda prova reprovada: ele está parado porque
-    arquivos de prova malformados ainda passam sem motivo, e este item só pode registrar
-    os motivos depois que ele fechar; com o seu sim, o item anterior volta para
-    a fila para repetir a prova e fechar. Not built: CS-9 adds the reasons field
-    to an event whose source, the reading of unproven_reasons by the hook, only
-    exists in CS-6, and CS-6 is blocked waiting for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms).
-    Checked at 2df90bfa on until/2026-12-24-0847: grep for unproven_reasons / UNPROVEN_REASONS
-    in build-hex/hooks/proof-verdict-guard.py returns nothing; the non-proven branch
-    emits _t_emit(''proof_verdict'', cwd=hook_cwd, card=card, verdict=declared)
-    at line 695 with no parsed list in reach; tests/test_proof_verdict_reasons.py
-    (the ''same file'' of the declared red test) does not exist. On until/2026-12-24-0847-travado-CS-6
-    (fa50a685, 6994f953) the same emit is at line 729, right after the unproven_reasons
-    check (PyYAML read at line 481, fallback regex at 521), and the test file exists.
-    Two ways were rejected, the same as in CS-7 and CS-8: (1) cherry-picking the
-    CS-6 commits here would land CS-6''s behavior through CS-9 while its proof is
-    NEEDS-HUMAN and the owner has not answered; (2) writing a second reading of
-    the field here, in both parsers, would conflict with fa50a685/6994f953 in the
-    hook and in the test file and would invalidate CS-6''s plan of re-running only
-    the proof gate at 6994f953 with no code change. No commit, no file changed,
-    tree clean; no gate run because nothing was built. When CS-6 closes done: build
-    on top of it; both parsers must return the list of values (today on the CS-6
-    branch the fallback only answers present/absent, so the fallback has to extract
-    the values too); pass reasons=<list> on the accepted-unproven emit (line 729
-    there); add in tests/test_proof_verdict_reasons.py the case that reads the last
-    line of the test telemetry ledger after an accepted unproven with [surviving-perturbation,
-    vacuous-test]. Carry CS-6''s note: the refusal emits proof_verdict with blocked=unproven_without_reasons,
-    and that event should not carry reasons. CS-7 lands first in queue order and
-    touches the same lines. Espera por CS-6: o item voltou para `pending` atrás
-    dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
+  evidence: 'Built on until/2026-12-27-0744: 46f35b1f (build-hex/hooks/proof-verdict-guard.py:
+    the proof_verdict event of an accepted unproven carries reasons, the file''s
+    unproven_reasons list as written; tests in tests/test_proof_verdict_reasons.py;
+    docs/internals/hooks.md). Gates at 46f35b1f, files in f006fcd2: pair-reviewer
+    OK (docs/pair-review/CS-9.yaml), completion-auditor COMPLETE (.claude/acceptance/CS-9.yaml;
+    with the base hook the new tests give 8 FAIL, with head 0), proof-reviewer PROVEN
+    (docs/proof/CS-9.yaml; 29 of 29 perturbations red). Resumed item: proof-level
+    not run, proof-reviewer ran. Quick run: tests/run-all.sh --quick test_proof_verdict_reasons
+    green; full build left to the supervisor. No merge, no push. Left out, pre-existing:
+    a proof file written with Edit/MultiEdit emits no event at all; the hook firing
+    inside a real Claude session was not exercised.'
   owner_answers:
   - date: '2026-12-27'
     question: Você, dono do Cepa, aceita que arquivos de prova malformados, caso
@@ -580,6 +499,15 @@ items:
     if_yes: o item volta para a fila e o próximo run tenta de novo
     if_no: o item continua esperando essa condição
     outcome: pending
+  head_commit: f006fcd224bb4bd030c2041ccffea34d6b02d52a
+  decisions:
+  - texto: O registro de telemetria leva os motivos só quando a prova é reprovada
+      e aceita pelo hook; escrita recusada, prova aprovada, prova que espera o dono
+      e prova de tela seguem sem motivos
+    commit: 46f35b1f78f0cc2932142ad70f5442dac3caefe2
+  - texto: O texto livre que explica o motivo 'other' fica só no arquivo de prova
+      e não vai para a telemetria
+    commit: 46f35b1f78f0cc2932142ad70f5442dac3caefe2
 - id: CS-10
   title: O `proof-reviewer` conhece o campo e o mesmo vocabulário do hook
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -587,35 +515,30 @@ items:
     no mesmo arquivo, os seis valores lidos da constante do hook aparecem todos
     no modelo de YAML e na seção `Verdict routing` de `build-hex/agents/proof-reviewer.md`,
     e nenhum valor citado ali fica fora da constante. Hoje o agente não cita o campo.'
-  status: pending
+  status: done
   blocked_by:
   - CS-6
   human_pending: null
   block: B
-  evidence: 'Not built: CS-10''s declared red test reads the six values from the
-    hook''s constant, and that constant only exists in CS-6, which is blocked waiting
-    for the owner (waiver proposal CS-6/fallback-noncanonical-list-forms). Checked
-    at 2df90bfa on until/2026-12-24-0847: grep for UNPROVEN_REASONS / unproven_reasons
-    in build-hex/hooks/proof-verdict-guard.py and in build-hex/agents/proof-reviewer.md
-    returns nothing, and tests/test_proof_verdict_reasons.py (the ''same file''
-    of the red test) does not exist. On until/2026-12-24-0847-travado-CS-6 (fa50a685,
-    6994f953) the constant is at line 126 of the hook: surviving-perturbation, vacuous-test,
-    uncovered-line, regression-green-at-base, zero-tests-run, other. Two ways were
-    rejected, the same as in CS-7, CS-8 and CS-9: (1) cherry-picking the CS-6 commits
-    here would land CS-6''s behavior through CS-10 while its proof is NEEDS-HUMAN
-    and the owner has not answered; (2) writing the constant here would conflict
-    with fa50a685 in the hook and in the test file and would invalidate CS-6''s
-    plan of re-running only the proof gate at 6994f953 with no code change. Typing
-    the six values into the agent file without a test that reads the constant would
-    not be the declared red test. No commit, no file changed, tree clean; no gate
-    run because nothing was built. When CS-6 closes done: in build-hex/agents/proof-reviewer.md
-    add unproven_reasons (and unproven_reason_text for other) to the YAML model
-    (around line 384) and name the reason of each UNPROVEN condition in the section
-    Verdict routing (line 322); in tests/test_proof_verdict_reasons.py add the case
-    that imports UNPROVEN_REASONS from the hook and checks both directions (every
-    value appears in the YAML model and in Verdict routing; no reason value cited
-    there is outside the constant). Espera por CS-6: o item voltou para `pending`
-    atrás dele e roda sozinho depois que fechar `done`; nada foi perguntado ao dono.'
+  evidence: 'Built on until/2026-12-27-0744: 5bdf3eb8 (build-hex/agents/proof-reviewer.md:
+    reason of each UNPROVEN condition in Verdict routing, the two fields commented
+    in the YAML model, one sentence on the guard; CS-10 section of tests/test_proof_verdict_reasons.py,
+    which reads UNPROVEN_REASONS from the hook). Gates at 5bdf3eb8, files in the
+    next commit: pair-reviewer OK (docs/pair-review/CS-10.yaml), completion-auditor
+    COMPLETE (.claude/acceptance/CS-10.yaml; with the base agent file the test is
+    red), proof-reviewer PROVEN (docs/proof/CS-10.yaml; 41 of 42 perturbations red,
+    the green one is the bold lead-in ''On UNPROVEN, name why'', whose rule is carried
+    by the pinned sentence after it). Resumed item: proof-level not run, proof-reviewer
+    ran. Known limits of the test: an invented one-word reason in Verdict routing
+    without an arrow, or one appended to the unproven_reason_text comment of the
+    model, stays green; the committed text has neither. Not exercised: the real
+    agent writing the field in a Claude session. Quick run green; full build left
+    to the supervisor. No merge, no push.'
+  head_commit: adb44855daaf0e40a3f3012d4f43114e5a36f8c4
+  decisions:
+  - texto: O motivo 'teste vazio' entra na lista junto com o da quebra que sobreviveu,
+      para explicar por que ela sobreviveu; ele não cria uma condição nova de reprovação
+    commit: 5bdf3eb8283fca72b279ec31519f49f87c069f24
 - id: CS-11
   title: '`cepa metrics` mostra itens devolvidos ÷ itens provados, por item e com
     a conta'
