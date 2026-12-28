@@ -89,8 +89,8 @@ def make_repo(tmp, base, head, claimed=None, name="proj", queues=("q",)):
 
 def run(repo, *args, binary=None, item="IT-1", env=None, python=None,
         launcher=False):
-    if launcher:
-        cmd = [str(LAUNCHER), "mutate"]
+    if launcher:  # with `binary`, the launcher of the same copy of `common/`
+        cmd = [str(Path(binary).with_name("cepa") if binary else LAUNCHER), "mutate"]
     else:
         cmd = [python or sys.executable, str(binary or BIN)]
     return subprocess.run(cmd + [item, "--repo", str(repo), *args],
@@ -1031,6 +1031,96 @@ def test_isolate(tmp):
                          'exec "$(dirname "$0")/real-isolate" "$@"\n')
     r = run(repo, binary=binary)
     refused("isolate refuses a later run", repo, r, "cepa isolate", 3)
+
+
+def test_isolate_unavailable(tmp):
+    """No `cepa isolate` that can be started is a refusal, not a traceback."""
+    def not_executable(wrapper):
+        wrapper.chmod(0o644)
+
+    def no_interpreter(wrapper):
+        wrapper.write_text("#!/nonexistent/interpreter\n")
+
+    cases = (("gone", Path.unlink, "No such file"),
+             ("not executable", not_executable, "Permission denied"),
+             ("no interpreter", no_interpreter, "No such file"),
+             # It passes the probe and cannot be started again.
+             ("lost after the probe", None, "Permission denied"))
+    for i, (label, damage, reason) in enumerate(cases):
+        label = f"isolate {label}"
+        repo, _, _ = make_repo(tmp, *X_REPO, name=f"repo{i}")
+        binary = fake_common(tmp, f"copy{i}",
+                             'chmod 644 "$0"\n'
+                             'exec "$(dirname "$0")/real-isolate" "$@"\n')
+        if damage:
+            damage(binary.parent / "cepa-isolate")
+        r = run(repo, binary=binary)
+        refused(label, repo, r, "cepa isolate", 3)
+        check(f"{label}: the refusal is the command's own, with the OS reason",
+              r.stderr.startswith("✗ cepa mutate:") and reason in r.stderr
+              and "Traceback" not in r.stderr, f"err={r.stderr!r}")
+
+
+def test_cs5(tmp):
+    """Every test runs under `cepa isolate`, and without it the command refuses."""
+    runs = tmp / "runs.log"
+    calls = tmp / "calls.log"
+
+    def lines(log):
+        return log.read_text().splitlines() if log.exists() else []
+
+    # Each tied test notes, at every execution, whether it is under the wrapper.
+    def note(name):
+        return (f"with open({str(runs)!r}, 'a') as log:\n"
+                f"    log.write('{name} ' + os.environ.get('UNDER', 'no') + '\\n')\n")
+
+    tied = {"tests/test_x.py": script("from x import f\nassert f(1, 3) == 1"),
+            "tests/test_x_more.py": script("from x import f\nassert f(3, 1) == 2")}
+    tied = {t: "import os\n" + note(t) + text for t, text in tied.items()}
+    with_pytest = importlib.util.find_spec("pytest") is not None
+    if with_pytest:
+        t = "tests/test_x_pytest.py"
+        tied[t] = ("import os, sys\n"
+                   "sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))\n"
+                   + note(t) + "from x import f\n"
+                   "def test_f():\n    assert f(2, 2) == 1\n")
+    else:
+        print("  skip  CS-5, a pytest-run tied test: no pytest")
+    binary = fake_common(tmp, "record", f'echo "$*" >> "{calls}"\n'
+                         'UNDER=yes exec "$(dirname "$0")/real-isolate" "$@"\n')
+    repo, _, _ = make_repo(tmp, {"lib/x.py": X_BASE},
+                           dict({"lib/x.py": X_HEAD}, **tied))
+    r = run(repo, binary=binary, launcher=True)
+    doc = result(repo)
+    check("CS-5: with `cepa isolate` the run succeeds, with killed breaks",
+          r.returncode == 0 and doc and doc["summary"]["killed"],
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    if not doc:
+        return
+    # What the result file says ran: baseline, each break, each re-check.
+    expected = sorted(tied)
+    for m in doc["mutants"]:
+        expected += m["tests"] + (m["tests"][-1:] if m["state"] == "killed" else [])
+    recorded = [c.split()[-1] for c in lines(calls) if c.split()[-1] in tied]
+    check("CS-5: every test run of the result is in the record of `cepa isolate`",
+          recorded == expected, f"recorded={recorded} expected={expected}")
+    executed = [l.split() for l in lines(runs)]
+    check("CS-5: every execution of a test was under `cepa isolate`",
+          [t for t, _ in executed] == expected
+          and {under for _, under in executed} == {"yes"}, executed)
+    if with_pytest:
+        check("CS-5: pytest is probed and run through `cepa isolate`",
+              any(c.endswith("-m pytest --version") for c in lines(calls))
+              and any(c.endswith("-m pytest -q tests/test_x_pytest.py")
+                      for c in lines(calls)), lines(calls))
+
+    runs.unlink()
+    repo, _, _ = make_repo(tmp, {"lib/x.py": X_BASE},
+                           dict({"lib/x.py": X_HEAD}, **tied), name="refusing")
+    binary = fake_common(tmp, "refuse", "exit 71\n")
+    r = run(repo, binary=binary, launcher=True)
+    refused("CS-5, `cepa isolate` refuses", repo, r, "cepa isolate", 3)
+    check("CS-5, `cepa isolate` refuses: no test ran", lines(runs) == [], lines(runs))
 
 
 # The tree a test script runs in.
@@ -2421,7 +2511,8 @@ def main():
              test_cs3_line_endings, test_cs3_no_diff_attribute,
              test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
-             test_isolate, test_refusals, test_timeout,
+             test_isolate, test_isolate_unavailable, test_cs5,
+             test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
              test_green_does_not_repeat, test_wrapper_codes_from_the_test,
              test_clean_ignores_outside_settings, test_link_out_of_the_throwaway,

@@ -398,6 +398,9 @@ def isolated(command, cwd, env, timeout=None):
                           env=env, stdout=out, stderr=subprocess.STDOUT)
         except subprocess.TimeoutExpired:
             rc = None
+        except OSError as e:  # the wrapper itself did not start
+            raise Stop(3, "`cepa isolate` cannot run the tests, and they never "
+                          f"run unprotected; nothing written\n{e}") from None
         out.seek(0)
         text = out.read().decode("utf-8", errors="replace")
     # 126 and 127 are also codes a command may exit with: only the wrapper's own
