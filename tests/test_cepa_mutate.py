@@ -511,16 +511,96 @@ def test_cs3_moved(tmp):
           f"{got} err={r.stderr!r}")
 
 
+CHECKOUT_BASE = "def f(a):\n    x = a > 1\n    y = a > 1\n    return x\n"
+CHECKOUT_HEAD = CHECKOUT_BASE.replace("y = a > 1", "y = a > 2")
+CHECKOUT_BREAKS = [(3, "y = a > 3"), (3, "y = a >= 2")]
+
+
+def breaks_in(repo, path):
+    return sorted((m["line"], m["mutated"])
+                  for m in (result(repo) or {}).get("mutants", [])
+                  if m["file"] == path)
+
+
+def test_cs3_smudge(tmp):
+    """A checkout that rewrites a file would number its lines apart from the
+    diff: that file gets no break, the others keep theirs."""
+    repo, _, _ = make_repo(
+        tmp, {"lib/x.py": CHECKOUT_BASE, "lib/y.py": CHECKOUT_BASE},
+        {"lib/x.py": CHECKOUT_HEAD, "lib/y.py": CHECKOUT_HEAD,
+         "tests/test_x.py": "x = 1\n", "tests/test_y.py": "x = 1\n"})
+    put(repo, {".git/info/attributes": "lib/x.py filter=pad\n"})
+    git(repo, "config", "filter.pad.smudge", "echo '# pad'; cat")
+    r = run(repo)
+    check("CS-3: smudge: exit 0", r.returncode == 0, f"err={r.stderr!r}")
+    check("CS-3: smudge: no break in the rewritten file",
+          result(repo) is not None and breaks_in(repo, "lib/x.py") == [],
+          breaks_in(repo, "lib/x.py"))
+    check("CS-3: smudge: a warning names the file, and only that one",
+          "lib/x.py: the checkout differs from the commit" in r.stderr
+          and "lib/y.py" not in r.stderr, f"err={r.stderr!r}")
+    check("CS-3: smudge: the untouched file is still broken",
+          breaks_in(repo, "lib/y.py") == CHECKOUT_BREAKS,
+          breaks_in(repo, "lib/y.py"))
+
+
+def test_cs3_line_endings(tmp):
+    """A checkout that differs from the commit in `\\r\\n` alone is broken."""
+    # The test file is red unless the file it runs against has `\r\n`.
+    probe = ("import os\n"
+             "p = os.path.join(os.path.dirname(__file__), '..', 'lib', 'x.py')\n"
+             "assert b'\\r\\n' in open(p, 'rb').read()\n")
+
+    def crlf(text):
+        return text.replace("\n", "\r\n")
+
+    for name, config, attributes, convert in [
+            ("eol=crlf", (), "lib/x.py text eol=crlf\n", str),
+            ("autocrlf", [("core.autocrlf", "true")], "", str),
+            ("committed-crlf", (), "", crlf)]:
+        repo, _, _ = make_repo(
+            tmp, {"lib/x.py": convert(CHECKOUT_BASE)},
+            {"lib/x.py": convert(CHECKOUT_HEAD), "tests/test_x.py": probe},
+            name=name)
+        put(repo, {".git/info/attributes": attributes})
+        for key, value in config:
+            git(repo, "config", key, value)
+        r = run(repo)
+        check(f"CS-3: {name}: breaks on the changed line only, no warning",
+              r.returncode == 0 and breaks_in(repo, "lib/x.py") == CHECKOUT_BREAKS
+              and "no break" not in r.stderr,
+              f"{breaks_in(repo, 'lib/x.py')} err={r.stderr!r}")
+
+
+def test_cs3_no_diff_attribute(tmp):
+    """A `.py` marked `binary` or `-diff` is broken like any other."""
+    for name, attribute in [("minus-diff", "-diff"), ("binary", "binary")]:
+        repo, _, _ = make_repo(
+            tmp, {".gitattributes": f"*.py {attribute}\n",
+                  "lib/x.py": CHECKOUT_BASE},
+            {"lib/x.py": CHECKOUT_HEAD, "tests/test_x.py": "x = 1\n"}, name=name)
+        r = run(repo)
+        check(f"CS-3: {name}: breaks on the changed line",
+              r.returncode == 0 and breaks_in(repo, "lib/x.py") == CHECKOUT_BREAKS,
+              f"{breaks_in(repo, 'lib/x.py')} err={r.stderr!r}")
+
+
 def test_cs3_unreadable_diff(tmp):
     """git failing, hanging or missing when asked for the lines refuses."""
     real = shutil.which("git")
 
-    def shim(name, body):
+    def shim(name, body, word="-U0"):
         folder = tmp / name
-        put(folder, {"git": '#!/bin/sh\ncase " $* " in *" -U0 "*) ' + body
+        put(folder, {"git": f'#!/bin/sh\ncase " $* " in *" {word} "*) ' + body
                             + f';; esac\nexec "{real}" "$@"\n'})
         (folder / "git").chmod(0o755)
         return f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+    blob, _, _ = make_repo(tmp, *X_REPO, name="blob")
+    r = run(blob, env={"PATH": shim("no-blob", "echo boom >&2; exit 9",
+                                    "cat-file blob")})
+    refused("CS-3: git failing on the committed content", blob, r,
+            "cannot read the committed content of lib/x.py: boom", 2)
 
     repo, base, head = make_repo(tmp, *X_REPO)
     # The message holds a byte that is not UTF-8.
@@ -1401,7 +1481,8 @@ def test_baseline_and_bom(tmp):
 
     mod.isolated = fake
     mod.time = argparse.Namespace(monotonic=lambda: clock[0])
-    mutants = mod.mutate(None, tmp, ["lib/x.py"], lambda p: {1}, {}, lambda: None)
+    mutants = mod.mutate(None, tmp, ["lib/x.py"], lambda p: {1},
+                         lambda p: source, {}, lambda: None)
     got = [m["mutated"] for m in mutants]
     check("BOM: a break on line 1 is edited in place",
           "x = 1 != 2" in got and "x = 2 == 2" in got, got)
@@ -1794,18 +1875,21 @@ def test_add_limit(tmp):
 
 
 def test_diff_limit(tmp):
-    """The time the `git diff` of one file is given, by the module's DIFF_LIMIT."""
+    """The time each git read of one file is given, by the module's DIFF_LIMIT."""
     mod = load_mutate()
     got = []
 
     def fake(command, **kwargs):
-        got.append(("diff" in command, kwargs.get("timeout")))
+        got.append((command[-1] if "cat-file" in command else "diff",
+                    kwargs.get("timeout")))
         return argparse.Namespace(returncode=0, stdout=b"", stderr=b"")
 
     mod.subprocess = argparse.Namespace(
         run=fake, TimeoutExpired=subprocess.TimeoutExpired)
     mod.changed_lines(tmp, "a", "b", "x.py")
-    check("diff limit: `git diff` gets 60 s", got == [(True, 60)], got)
+    mod.committed(tmp, "b", "x.py")
+    check("diff limit: `git diff` and `git cat-file` get 60 s",
+          got == [("diff", 60), ("b:x.py", 60)], got)
 
 
 def test_from_a_linked_worktree(tmp):
@@ -1975,7 +2059,9 @@ def test_dot_git_folder(tmp):
 
 def main():
     tests = [test_cs1, test_cs2, test_cs3, test_cs3_lines,
-             test_cs3_unreadable_diff, test_cs3_moved, test_operators, test_tied_tests, test_symlinked_source,
+             test_cs3_unreadable_diff, test_cs3_moved, test_cs3_smudge,
+             test_cs3_line_endings, test_cs3_no_diff_attribute,
+             test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
              test_isolate, test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,

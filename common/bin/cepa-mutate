@@ -47,7 +47,7 @@ import _clihelp  # noqa: E402
 ISOLATE = str(HERE / "cepa-isolate")
 MIN_LIMIT = 30  # seconds
 ADD_LIMIT = 60  # seconds for `git worktree add`, as `cepa queue` gives its git
-DIFF_LIMIT = 60  # seconds for the `git diff` of one file, likewise
+DIFF_LIMIT = 60  # seconds for each git read of one file, likewise
 GONE_LIMIT = 10  # seconds for a killed process group to empty
 SWAPS = {ast.Eq: ("==", "!="), ast.NotEq: ("!=", "=="), ast.Lt: ("<", "<="),
          ast.LtE: ("<=", "<"), ast.Gt: (">", ">="), ast.GtE: (">=", ">"),
@@ -76,23 +76,37 @@ def queue_rules():
 
 # ── what changed ─────────────────────────────────────────────────────────────
 
+def git_bytes(tree, args, what, env=None):
+    """The output of `git <args>` in `tree`, as bytes; `what` names it when git
+    fails, hangs or is missing."""
+    try:
+        p = subprocess.run(["git", "-C", str(tree), *args], capture_output=True,
+                           env=env, timeout=DIFF_LIMIT)
+        rc, out, err = p.returncode, p.stdout, p.stderr.decode(errors="replace")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        rc, out, err = 1, b"", str(e)
+    if rc != 0:
+        raise Stop(2, f"cannot read {what}: {err.strip()}")
+    return out
+
+
+def committed(tree, head, path):
+    """The content of `path` in the commit `head`, with no checkout filter."""
+    return git_bytes(tree, ["cat-file", "blob", f"{head}:{path}"],
+                     f"the committed content of {path}")
+
+
 def changed_lines(tree, base, head, path):
     """The lines of `path` at `head` that the diff adds, numbered as git does.
     The diff is read as bytes: in text mode a lone `\r` in the content starts a
     line, which can then pass for a hunk header. What the user may set to widen
     a hunk past its changed lines is overridden."""
     env = {k: v for k, v in os.environ.items() if k != "GIT_DIFF_OPTS"}
-    try:
-        p = subprocess.run(
-            ["git", "-C", str(tree), "--literal-pathspecs", "diff", "-U0",
-             "--inter-hunk-context=0", "--no-color", "--no-ext-diff",
-             "--no-textconv", f"{base}..{head}", "--", path],
-            capture_output=True, env=env, timeout=DIFF_LIMIT)
-        rc, out, err = p.returncode, p.stdout, p.stderr.decode(errors="replace")
-    except (OSError, subprocess.TimeoutExpired) as e:
-        rc, out, err = 1, b"", str(e)
-    if rc != 0:
-        raise Stop(2, f"cannot read the diff of {path}: {err.strip()}")
+    # `--text`: a file marked `binary` or `-diff` would otherwise show no line.
+    out = git_bytes(tree, ["--literal-pathspecs", "diff", "-U0", "--text",
+                           "--inter-hunk-context=0", "--no-color",
+                           "--no-ext-diff", "--no-textconv", f"{base}..{head}",
+                           "--", path], f"the diff of {path}", env)
     lines = set()
     for m in re.finditer(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", out, re.M):
         start, count = int(m[1]), int(m[2] or 1)
@@ -394,8 +408,10 @@ def run_tests(wt, env, tests, runners, limit, prepare):
     return state, ran, round(time.monotonic() - started, 2)
 
 
-def mutate(q, wt, changed, lines_of, env, reset):
-    """The `mutants` list, from the worktree `wt`, which `reset` puts back."""
+def mutate(q, wt, changed, lines_of, committed_of, env, reset):
+    """The `mutants` list, from the worktree `wt`, which `reset` puts back.
+    `lines_of` numbers the committed content: a file that the checkout changed
+    in more than its line endings gets no break."""
     plan = []  # (path, breaks, tests)
     for path in changed:
         file = wt / path
@@ -414,6 +430,11 @@ def mutate(q, wt, changed, lines_of, env, reset):
             continue
         tests = tied_tests(wt, path, set(changed))
         if breaks and tests:
+            if (data.replace(b"\r\n", b"\n")
+                    != committed_of(path).replace(b"\r\n", b"\n")):
+                print(f"cepa mutate: {q.one_line(path)}: the checkout differs from "
+                      "the commit (a git filter?), no break", file=sys.stderr)
+                continue
             plan.append((path, data, bom, breaks, tests))
 
     python = sys.executable
@@ -530,7 +551,8 @@ def run(args):
         if rc != 0:
             raise Stop(2, f"cannot read the throwaway worktree: {err.strip()}")
         mutants = mutate(q, wt, changed,
-                         lambda p: changed_lines(tree, base, head, p), env,
+                         lambda p: changed_lines(tree, base, head, p),
+                         lambda p: committed(tree, head, p), env,
                          lambda: clean(wt, gitdir.strip(), head))
     finally:
         ignore_signals()
