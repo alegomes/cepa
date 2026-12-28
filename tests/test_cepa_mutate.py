@@ -1123,6 +1123,86 @@ def test_cs5(tmp):
     check("CS-5, `cepa isolate` refuses: no test ran", lines(runs) == [], lines(runs))
 
 
+def test_cs6(tmp):
+    """Tied tests that are red on unbroken code stop the command before any break."""
+    runs = tmp / "runs.log"
+
+    def executed():
+        done = runs.read_text().split() if runs.exists() else []
+        runs.unlink(missing_ok=True)
+        return done
+
+    # Each tied test notes every execution in a file outside the tree.
+    def tied(name, assertion):
+        return (f"import os\nwith open({str(runs)!r}, 'a') as log:\n"
+                f"    log.write('{name}\\n')\n"
+                + script("from x import f\n" + assertion))
+
+    def repo_with(name, tests):
+        repo, _, _ = make_repo(tmp, {"lib/x.py": X_BASE},
+                               dict({"lib/x.py": X_HEAD}, **tests), name=name)
+        with (repo / ".git" / "info" / "exclude").open("a") as f:
+            f.write(".claude/queues/q/\n")
+        return repo
+
+    def status(repo):
+        return git(repo, "status", "--porcelain", "--untracked-files=all")
+
+    def stopped_red(label, repo, r, red, ran):
+        refused(label, repo, r, "baseline-red", 1)
+        check(f"{label}: stderr names {red}", f"baseline-red: {red} " in r.stderr,
+              r.stderr)
+        got = executed()
+        check(f"{label}: no break ran, each test once up to the red one",
+              got == ran, got)
+        check(f"{label}: the repo stays clean", status(repo) == "", status(repo))
+
+    x, more = "tests/test_x.py", "tests/test_x_more.py"
+    red = {x: tied(x, "assert f(1, 3) == 99")}
+    green = {x: tied(x, "assert f(1, 3) == 1")}
+    repo = repo_with("red", red)
+    stopped_red("CS-6", repo, run(repo, launcher=True), x, [x])
+    r = run(repo, "--json", launcher=True)
+    stopped_red("CS-6, --json", repo, r, x, [x])
+    check("CS-6, --json: no result document on stdout", r.stdout == "", r.stdout)
+
+    # Contrast: only the test changes, and the same repo gets its result.
+    commit(repo, green, "green")
+    r = run(repo, launcher=True)
+    doc = result(repo)
+    check("CS-6: with the test green the run succeeds and writes the result",
+          r.returncode == 0 and doc and doc["summary"]["total"],
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    executed()
+
+    # The result of that run is on disk when the test turns red again.
+    own = repo / "docs" / "proof" / "IT-1.mutants.yaml"
+    before = own.read_bytes() if own.is_file() else None
+    commit(repo, red, "red again")
+    r = run(repo, launcher=True)
+    check("CS-6, earlier result: still exit 1, baseline-red",
+          r.returncode == 1 and "baseline-red" in r.stderr,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    check("CS-6, earlier result: the file is left byte for byte",
+          before is not None and own.is_file() and own.read_bytes() == before)
+
+    executed()
+    repo = repo_with("second", dict(green, **{more: tied(more, "assert f(3, 1) == 99")}))
+    stopped_red("CS-6, second tied test red", repo, run(repo, launcher=True),
+                more, [x, more])
+
+    if importlib.util.find_spec("pytest") is None:
+        print("  skip  CS-6, a red pytest-run tied test: no pytest")
+        return
+    t = "tests/test_x_pytest.py"
+    text = ("import os, sys\n"
+            "sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))\n"
+            f"with open({str(runs)!r}, 'a') as log:\n    log.write('{t}\\n')\n"
+            "from x import f\ndef test_f():\n    assert f(2, 2) == 99\n")
+    repo = repo_with("pytest", dict(green, **{t: text}))
+    stopped_red("CS-6, red pytest test", repo, run(repo, launcher=True), t, [x, t])
+
+
 # The tree a test script runs in.
 HERE_ = "root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
 G0, G1 = "def g():\n    return 0\n", "def g():\n    return 1\n"
@@ -2511,7 +2591,7 @@ def main():
              test_cs3_line_endings, test_cs3_no_diff_attribute,
              test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
-             test_isolate, test_isolate_unavailable, test_cs5,
+             test_isolate, test_isolate_unavailable, test_cs5, test_cs6,
              test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
              test_green_does_not_repeat, test_wrapper_codes_from_the_test,
