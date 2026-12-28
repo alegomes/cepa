@@ -1,47 +1,48 @@
 id: CS-1
-queue: proof-proportional-to-risk
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "36764d46..70ff3092"
+reviewed_commit: "8a3e1044^..033e74e5"
 notes: |
-  O arquivo anterior com este id era da fila full-build-per-batch e segue no
-  histórico do git.
+  Segunda passagem. A primeira (NEEDS-FIX, sobre 8a3e1044) apontou `killed`
+  falso por sujeira deixada na cópia descartável. O arquivo anterior com este id,
+  da fila proof-proportional-to-risk, segue no histórico do git.
 
-  Quinta passada: commit 70ff3092 (diff 0af779fe..70ff3092), nova resolução
-  da nota F. Nenhum bug encontrado no diff.
-  Teste: tests/run-all.sh test_proof_level test_cepa_plan_finish_owner, em
-  primeiro plano, 2 de 2 arquivos, tudo verde.
-  A suíte completa não foi rodada (é do supervisor).
-  O relatório do builder para este commit não me foi entregue, então a seção
-  Breaks não foi conferida: o orquestrador precisa confirmar que ela existe.
-  docs/proof/CS-1.yaml ainda aponta head_commit 0af779fe e não cobre 70ff3092.
+  Teste: tests/run-all.sh --quick cepa_mutate cepa_prove, em primeiro plano,
+  28 de 28 arquivos, tudo verde. Suíte completa não rodada. A seção Breaks veio
+  no relatório do builder e não foi refeita.
 
-  Notas fechadas:
-  A. `.md` virou lista de permitidos (docs/ do topo, raiz, README.md), sem
-  nomes e pastas de prompt. Topology, lenses.md e angulos.md dão `full`.
-  B. Árvore diferente de `claimed_by.cwd`, ou item sem cwd, dá `full`.
-  C. Árvore com mudança sem commit, ou `git status` falhando, dá `full`.
-  F. Fechada por outra regra. O parâmetro `hidden_submodules` saiu e
-  `dirty_paths` voltou a ser idêntica à de 5aae85ac. `may_hold_submodule`
-  responde `full` quando o índice tem um submódulo (modo 160000), quando
-  `git ls-files` falha ou quando um nome não é UTF-8. A configuração do git
-  deixa de importar, inclusive em submódulo aninhado. `diff_files` mantém
-  `--ignore-submodules=none` para o submódulo removido dentro do intervalo.
-  Custo aceito e registrado na spec: repositório com submódulo nunca tem
-  dispensa. `--assume-unchanged` e `--skip-worktree` ficam fora da garantia.
+  RESOLVIDO
+  - Falso `killed`: a cópia volta ao HEAD antes de cada rodada e todo `killed`
+    exige o mesmo teste verde no código sem quebra (common/bin/cepa-mutate,
+    funções clean e mutate). Coberto por test_leftovers e
+    test_green_does_not_repeat.
+  - Teste que sai 126/127 conta como falha; só a mensagem do próprio
+    `cepa isolate` é recusa (confere com common/bin/cepa-isolate).
+  - `cepa prove` ignora *.mutants.yaml.
+  - common/bin/_run_digest.py:287 lê .claude/waivers e não docs/proof: o builder
+    está certo, a nota 8 da primeira passagem errou nesse arquivo.
+  - A frase do docstring sobre `__main__` agora diz o que o código faz.
 
-  Notas que seguem abertas, nenhuma bloqueia:
-  D. Sem `--queue`, fila ilegível é pulada em silêncio. Agora só vira `none` se
-  o item homônimo da outra fila também apontar esta árvore.
-  E. Registros .yaml do harness no intervalo dão `full`: custa tempo.
+  CORRIGIR NESTE ITEM: nada.
 
-  G. Teórica, deduzida do código e não testada: um submódulo retirado do
-  índice sem commit, escondido pela config e com a pasta no .gitignore, escapa
-  da checagem, que só lê o índice. Exige três passos deliberados.
+  NOTAS PARA ITENS POSTERIORES (deduzidas da leitura, não reproduzidas)
+  1. common/bin/cepa-mutate, clean(): o git da limpeza roda fora do
+     `cepa isolate` e lê o config compartilhado; um teste que grave nele
+     core.fsmonitor ou filtro faria comando rodar sem proteção. Mesma família do
+     limite já declarado (config compartilhado altera o repo real).
+  2. common/bin/cepa-mutate, laço de mutate(): teste que alterna verde e vermelho
+     por estado fora da cópia passa na reconferência e dá `killed` falso. Uma
+     reconferência não elimina teste instável.
+  3. common/bin/cepa-mutate, put(): write_bytes sem tratamento de OSError; um
+     teste que tire a permissão de escrita do arquivo termina em traceback. Nada
+     é gravado.
+  4. A limpeza (-x) apaga também o que um hook post-checkout tenha gerado na
+     cópia; repo que dependa disso dá baseline-red. Falha para o lado seguro.
+  5. Seguem da primeira passagem: base sem limite de tempo (CS-7), SIGTERM deixa
+     cópia e teste vivos (CS-4), recusa no clone principal com outra fila sem
+     commit.
+  6. Já declarado pelo builder: mudança dentro de submódulo inicializado não é
+     desfeita pela limpeza.
 
-  Para o CS-9: registros não commitados do harness na árvore (hoje há três
-  .yaml modificados) fazem o comando dar `full`; a ordem da chamada precisa
-  levar isso em conta, senão a dispensa nunca acontece.
-
-  Escopo: justo. Uma função nova e a reversão do parâmetro em
-  common/bin/cepa-queue, o texto de ajuda, docs/cepa-cli.md, uma linha na spec
-  e os testes.
+  Escopo: justo. Seis arquivos, todos ligados ao item; a linha em cepa-prove é
+  consequência direta do arquivo novo.
