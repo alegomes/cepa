@@ -49,6 +49,7 @@ silent preflight: nothing is printed unless something needs you.
 | See the harness's own numbers | `cepa metrics`, `cepa metrics scorecard` |
 | See where a session's time or tokens went | `cepa clock`, `cepa tokens` |
 | Run code broken on purpose without it being able to kill other processes | `cepa isolate <command>` |
+| Break the changed Python lines of a queue item and see which tests notice | `cepa mutate <item>` |
 | Ask the autonomy file whether an action asks or does | `cepa autonomy classify ...` |
 | Measure test coverage of a conversational command | `cepa promptcov <cmd.md> <test.py>` |
 
@@ -331,6 +332,31 @@ runs it unprotected, and there is no override (no flag, no environment variable)
 ```
 cepa-isolate [--] <command> [args...]
 ```
+
+### `cepa-mutate`
+
+Breaks the Python lines that a queue item added or changed (`base_commit` of its
+reservation up to `HEAD`), one break at a time, and runs the tests tied to the
+file: `tests/test_<name>.py`, `tests/test_<name>_*.py` (a `-` in the file name
+reads as `_`) and the test files the item changed. A file with no tied test gets
+no break; tests marked `# real-claude check` never run. The operators are a
+closed list: `negate-condition`, `swap-comparison`, `swap-boolean-operator`,
+`return-none`, `drop-call`, `swap-constant`.
+
+It works in a throwaway worktree at `HEAD`, never in your tree, and every test
+run goes through `cepa isolate`. The tied tests must pass before the first break.
+Each break ends `killed` (a test failed), `survived` (all passed) or `timeout`
+(past the larger of 30 s and 3x the baseline; not counted as killed). The result
+goes to `docs/proof/<item>.mutants.yaml` of the session's tree.
+
+```
+cepa-mutate <item> [--queue NAME] [--repo DIR] [--json]
+```
+
+Exit codes: `0` written; `1` `baseline-red`; `2` refused (no base commit,
+reservation of another tree, uncommitted work, bad id, symlinked destination);
+`3` `cepa isolate` refused or pytest is missing; `4` the file could not be
+written. On any non-zero exit no result is written.
 
 ### `cepa-run`
 

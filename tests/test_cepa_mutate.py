@@ -1,0 +1,677 @@
+#!/usr/bin/env python3
+"""`cepa mutate <item>` (common/bin/cepa-mutate, CS-1 of
+docs/spec/mechanical-mutation-before-the-agent.md): breaks the changed Python
+lines of a queue item one at a time, runs the tests tied to the file and writes
+docs/proof/<item>.mutants.yaml.
+
+Every run is against a fake git repo with a queue item that has `base_commit`.
+The real `cepa isolate` is used, except where a copy of `common/` with a fake
+`cepa-isolate` records or refuses the calls.
+
+No dependencies besides pytest (for the pytest family) — run with
+`python3 tests/test_cepa_mutate.py`.
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "common" / "_vendor"))
+import yaml  # noqa: E402
+
+BIN = REPO / "common" / "bin" / "cepa-mutate"
+LAUNCHER = REPO / "common" / "bin" / "cepa"
+FIELDS = ("id", "file", "line", "operator", "original", "mutated", "tests",
+          "state", "seconds", "limit_seconds")
+
+FAILURES = []
+
+
+def check(name, cond, detail=""):
+    if cond:
+        print(f"  ok  {name}")
+    else:
+        print(f"FAIL  {name}  {detail}")
+        FAILURES.append(name)
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *args], check=True,
+                          capture_output=True, text=True).stdout
+
+
+def put(repo, files):
+    for rel, text in files.items():
+        p = repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+
+def commit(repo, files, message):
+    put(repo, files)
+    git(repo, "add", "-A", "--", *files)
+    git(repo, "commit", "-qm", message)
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def make_repo(tmp, base, head, claimed=None, name="proj", queues=("q",)):
+    """A repo whose item IT-1 reserved the `base` commit and delivered `head`."""
+    repo = tmp / name
+    repo.mkdir(parents=True)
+    git(repo, "init", "-q")
+    git(repo, "config", "user.email", "t@t")
+    git(repo, "config", "user.name", "t")
+    base_id = commit(repo, dict({"README.md": "x\n"}, **base), "base")
+    head_id = commit(repo, head, "head")
+    owner = {"session_id": "s", "cwd": str(repo), "base_commit": base_id}
+    owner.update(claimed or {})
+    owner = {k: v for k, v in owner.items() if v is not None}
+    for q in queues:
+        put(repo, {f".claude/queues/{q}/queue.yaml": yaml.safe_dump({
+            "schema_version": 2, "mode": "single-track", "queue": q,
+            "items": [{"id": "IT-1", "title": "t", "why": "w",
+                       "status": "in_progress", "blocked_by": [],
+                       "human_pending": None, "claimed_by": owner}]})})
+    return repo, base_id, head_id
+
+
+def run(repo, *args, binary=None, item="IT-1", env=None, python=None,
+        launcher=False):
+    if launcher:
+        cmd = [str(LAUNCHER), "mutate"]
+    else:
+        cmd = [python or sys.executable, str(binary or BIN)]
+    return subprocess.run(cmd + [item, "--repo", str(repo), *args],
+                          capture_output=True, text=True, timeout=300,
+                          env=dict(os.environ, **(env or {})))
+
+
+def result(repo):
+    p = repo / "docs" / "proof" / "IT-1.mutants.yaml"
+    return yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+def states(doc):
+    return [(m["line"], m["operator"], m["state"]) for m in doc["mutants"]]
+
+
+def refused(label, repo, r, needle, code):
+    check(f"{label}: exit {code}", r.returncode == code,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    check(f"{label}: stderr says {needle!r}", needle in r.stderr, f"err={r.stderr!r}")
+    check(f"{label}: nothing written",
+          not (repo / "docs" / "proof" / "IT-1.mutants.yaml").is_file())
+    check(f"{label}: no throwaway worktree left",
+          git(repo, "worktree", "list").count("\n") == 1,
+          git(repo, "worktree", "list"))
+
+
+def script(body):
+    return ("import os, sys\n"
+            "sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))\n"
+            "def main():\n" + "".join(f"    {l}\n" for l in body.splitlines())
+            + "if __name__ == '__main__':\n    main()\n")
+
+
+X_BASE = """def f(a, b):
+    total = 1
+    if a < b:
+        total = a - b
+    return None
+"""
+X_HEAD = """def f(a, b):
+    total = 1
+    if a > b:
+        total = a - b
+    return total
+"""
+X_TEST = script("from x import f\n"
+                "assert f(3, 1) == 2\nassert f(1, 3) == 1\nassert f(2, 2) == 1")
+X_REPO = ({"lib/x.py": X_BASE}, {"lib/x.py": X_HEAD, "tests/test_x.py": X_TEST})
+
+
+def test_cs1(tmp):
+    repo, base_id, head_id = make_repo(tmp, *X_REPO)
+    r = run(repo, launcher=True)
+    check("CS-1: `cepa mutate` exits 0", r.returncode == 0,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    doc = result(repo)
+    check("CS-1: the result file exists", doc is not None)
+    if doc is None:
+        return
+    lines = {m["line"] for m in doc["mutants"]}
+    check("CS-1: at least one break per changed line, none elsewhere",
+          lines == {3, 5}, states(doc))
+    check("CS-1: every break has every field",
+          all(tuple(m) == FIELDS for m in doc["mutants"]),
+          [tuple(m) for m in doc["mutants"]])
+    check("CS-1: ids are M1, M2...",
+          [m["id"] for m in doc["mutants"]]
+          == [f"M{i + 1}" for i in range(len(doc["mutants"]))])
+    check("CS-1: every break is killed",
+          doc["mutants"] and all(m["state"] == "killed" for m in doc["mutants"]),
+          states(doc))
+    first = doc["mutants"][0]
+    check("CS-1: file, operator, texts, tests, seconds, limit of a break",
+          (first["file"], first["operator"], first["original"], first["mutated"],
+           first["tests"], first["limit_seconds"])
+          == ("lib/x.py", "negate-condition", "if a > b:", "if not (a > b):",
+              ["tests/test_x.py"], 30)
+          and isinstance(first["seconds"], float), first)
+    check("CS-1: header of the result",
+          (doc["schema_version"], doc["card"], doc["queue"], doc["base_commit"],
+           doc["head_commit"]) == (1, "IT-1", "q", base_id, head_id), doc)
+    n = len(doc["mutants"])
+    check("CS-1: summary counts",
+          doc["summary"] == {"total": n, "killed": n, "survived": 0, "timeout": 0},
+          doc["summary"])
+    check("CS-1: the human output gives the counts",
+          f"{n} break(s): {n} killed, 0 survived, 0 timeout" in r.stdout, r.stdout)
+    check("real tree: only the result file is new",
+          git(repo, "status", "--porcelain", "--untracked-files=all").split()
+          == ["??", ".claude/queues/q/queue.yaml", "??",
+              "docs/proof/IT-1.mutants.yaml"],
+          git(repo, "status", "--porcelain", "--untracked-files=all"))
+    check("real tree: same commit, same content, worktree gone",
+          git(repo, "rev-parse", "HEAD").strip() == head_id
+          and (repo / "lib" / "x.py").read_text() == X_HEAD
+          and git(repo, "worktree", "list").count("\n") == 1)
+    # The result of the last run is not "uncommitted work".
+    r = run(repo, "--json")
+    check("rerun with the result on disk exits 0, --json prints the document",
+          r.returncode == 0 and json.loads(r.stdout or "{}").get("card") == "IT-1",
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+
+
+OPS = """def cmp(a, b, s, n):
+    r = [a == b, a != b, a < b, a <= b, a > b, a >= b]
+    r += [a is b, a is not b, a in s, a not in s, a < b < n]
+    r += [a and b or n]
+    r += [True, False, 5, "hi", '', b"z", f"v{a}"]
+    r += [x for x in s if x]
+    while not a:
+        break
+    print(a)
+    y = (1 if a else
+         2)
+    if (a  # a == comment with or
+            ==
+            b):
+        pass
+    if not (a or
+            b):
+        pass
+    return a, b
+    return None
+    return
+    if(a):
+        pass
+
+async def h(a: "int", *, b: "str" = None) -> "int":
+    '''docstring'''
+    await a()
+    x = [1e400, 1e17, 2.5, 3j, b"", None]
+    match a:
+        case {1: _, 2: _}:
+            pass
+    f'v{a:>4}'
+"""
+
+
+def test_operators(tmp):
+    repo, _, _ = make_repo(
+        tmp, {"lib/ops.py": "x = 0\n"},
+        {"lib/ops.py": OPS,
+         "tests/test_ops.py": "import os\n"})  # asserts nothing: all survive
+    r = run(repo)
+    doc = result(repo)
+    check("operators: exit 0", r.returncode == 0 and doc, f"err={r.stderr!r}")
+    if not doc:
+        return
+
+    def of(op, line):
+        return [m["mutated"] for m in doc["mutants"]
+                if m["operator"] == op and m["line"] == line]
+
+    def has(op, line, *texts):
+        got = of(op, line)
+        check(f"operators: {op} at line {line}",
+              all(any(t in g for g in got) for t in texts) and len(got) == len(texts),
+              got)
+
+    has("swap-comparison", 2, "[a != b, a != b,", "a == b, a == b,",
+        "a != b, a <= b,", "a < b, a < b,", "a <= b, a >= b,", "a > b, a > b]")
+    has("swap-comparison", 3, "a is not b, a is not b", "a is b, a is b,",
+        "a not in s, a not in s", "a in s, a in s,", "a <= b < n", "a < b <= n")
+    has("swap-boolean-operator", 4, "a or b or n", "a and b and n")
+    has("swap-constant", 5, "[False, False,", "[True, True,", "False, 6,",
+        '5, "", \'\'', '"hi", "x", b', "'', b\"\", f\"v{a}\"")
+    has("negate-condition", 6, "if not (x)]")
+    has("negate-condition", 7, "while (a):")
+    has("drop-call", 9, "pass")
+    has("negate-condition", 10, "not (a)")
+    has("negate-condition", 12, "if (not (a  # a == comment with or")
+    has("swap-comparison", 13, "!=")
+    has("negate-condition", 16, "if (a or\n            b):")
+    has("swap-boolean-operator", 16, "and")
+    has("return-none", 19, "return None")
+    check("operators: no return-none on `return None` or a bare `return`",
+          not of("return-none", 20) and not of("return-none", 21))
+    has("negate-condition", 22, "if(not (a)):")
+    has("drop-call", 27, "pass")
+    has("swap-constant", 28, "3.5", "1+3j", 'b"x"')
+    check("operators: docstrings and annotations are not constants to swap",
+          not of("swap-constant", 25) and not of("swap-constant", 26), states(doc))
+    check("operators: a break that does not compile is not listed",
+          not any("{2: _, 2: _}" in m["mutated"] for m in doc["mutants"])
+          and len(of("swap-constant", 30)) == 1, of("swap-constant", 30))
+    check("operators: the pieces of an f-string are not constants to swap",
+          not of("swap-constant", 32), of("swap-constant", 32))
+    check("operators: only the closed list",
+          {m["operator"] for m in doc["mutants"]}
+          <= {"negate-condition", "swap-comparison", "swap-boolean-operator",
+              "return-none", "drop-call", "swap-constant"})
+    check("survived: a break no test notices is `survived`, and counted",
+          all(m["state"] == "survived" for m in doc["mutants"])
+          and doc["summary"]["survived"] == len(doc["mutants"])
+          and doc["summary"]["killed"] == 0, doc["summary"])
+    check("survived: the human output names it",
+          "M1 survived lib/ops.py:2 swap-comparison" in r.stdout, r.stdout)
+
+
+def test_tied_tests(tmp):
+    flag = "def g():\n    return 1\n"
+    old = "def g():\n    return 0\n"
+    head = {
+        "lib/a-b.py": flag,
+        "lib/lone.py": flag,
+        "lib/notes.txt": "x = 1\n",
+        "bin/tool": "#!/usr/bin/env python3\n" + flag,
+        "bin/sh-tool": "#!/bin/sh\nexit 1\n",
+        "tests/helper.py": flag,
+        "tests/test_a_b_edges.py": script("assert os.path.exists(__file__)"),
+        "tests/test_a_bc.py": script("assert True"),
+        "tests/test_tool.py": script("assert True"),
+        "tests/test_other.py": script("assert True"),
+        "tests/test_a_b_real.py": "# real-claude check\nraise SystemExit(1)\n",
+    }
+    base = {"lib/a-b.py": old, "lib/lone.py": old,
+            "bin/tool": "#!/usr/bin/env python3\n" + old,
+            "bin/sh-tool": "#!/bin/sh\nexit 0\n"}
+    repo, _, _ = make_repo(tmp, base, head)
+    # test_a_b.py is older than the item: tied by name alone.
+    repo2, _, _ = make_repo(
+        tmp, {"lib/a-b.py": old, "tests/test_a_b.py": script("assert True")},
+        {"lib/a-b.py": flag}, name="byname")
+    r = run(repo2)
+    doc = result(repo2)
+    check("tied: a `-` in the file name reads as `_`",
+          r.returncode == 0 and doc and doc["mutants"]
+          and doc["mutants"][0]["tests"] == ["tests/test_a_b.py"],
+          f"doc={doc} err={r.stderr!r}")
+
+    # A changed test file is tied to every file: without it `lone.py` has none.
+    r = run(repo)
+    doc = result(repo)
+    check("tied: exit 0", r.returncode == 0 and doc, f"err={r.stderr!r}")
+    if doc:
+        by_file = {m["file"]: m["tests"] for m in doc["mutants"]}
+        check("tied: python files and python scripts are broken; shell, tests/ "
+              "are not", set(by_file) == {"lib/a-b.py", "lib/lone.py", "bin/tool"},
+              by_file)
+        changed = {"tests/test_a_b_edges.py", "tests/test_a_bc.py",
+                   "tests/test_tool.py", "tests/test_other.py"}
+        check("tied: the item's test files are tied, the real-claude one is not",
+              set(by_file.get("lib/lone.py", [])) <= changed, by_file)
+
+    repo3, _, _ = make_repo(
+        tmp, {"lib/lone.py": old, "lib/a-b.py": old, "lib/h.py": old,
+              "tests/test_a_b_edges.py": script("assert os.path.exists(__file__)"),
+              "tests/test_a_bc.py": script("raise SystemExit(1)")},
+        {"lib/lone.py": flag, "lib/a-b.py": flag}, name="suffix")
+    r = run(repo3)
+    doc = result(repo3)
+    check("tied: test_<stem>_*.py matches, test_<stem>x.py does not, a file "
+          "with no tied test yields no break",
+          r.returncode == 0 and doc
+          and {(m["file"], tuple(m["tests"])) for m in doc["mutants"]}
+          == {("lib/a-b.py", ("tests/test_a_b_edges.py",))},
+          f"doc={doc} err={r.stderr!r}")
+
+
+def test_symlinked_source(tmp):
+    outside = tmp / "outside.py"
+    outside.write_text("x = 1\n")
+    repo, _, _ = make_repo(tmp, {"tests/test_l.py": "import os\n"},
+                           {"lib/keep.md": "x\n"})
+    os.symlink(outside, repo / "lib" / "l.py")
+    git(repo, "add", "lib/l.py")
+    git(repo, "commit", "-qm", "link")
+    r = run(repo)
+    doc = result(repo)
+    check("a symlinked .py is never written through",
+          r.returncode == 0 and doc and doc["mutants"] == []
+          and outside.read_text() == "x = 1\n",
+          f"doc={doc} err={r.stderr!r}")
+
+
+def test_bytes_and_lines(tmp):
+    """`ast` counts columns in UTF-8 bytes; BOM and CRLF are kept; the path of a
+    removed file is left alone."""
+    head = ('\ufeffdef g():\r\n'
+            '    return "é é é" == "é é é" and 1 < 2\r\n')
+    body = ("from x import g\n"
+            "raw = open(sys.path[0] + '/x.py', 'rb').read()\n"
+            "assert raw.startswith(b'\\xef\\xbb\\xbf') and b'\\r\\n' in raw\n"
+            "assert g() is True")
+    repo, _, _ = make_repo(tmp, {"lib/gone.py": "x = 1\n"}, {
+        "tests/test_x.py": script(body)})
+    (repo / "lib" / "x.py").write_bytes(head.encode("utf-8"))
+    git(repo, "rm", "-q", "lib/gone.py")
+    git(repo, "add", "lib/x.py")
+    git(repo, "commit", "-qm", "bytes")
+    r = run(repo)
+    doc = result(repo)
+    got = sorted(m["mutated"] for m in (doc or {}).get("mutants", []))
+    check("bytes: a comparison after accented text is edited in place",
+          r.returncode == 0 and 'return "é é é" != "é é é" and 1 < 2' in got
+          and 'return "é é é" == "é é é" and 1 <= 2' in got
+          and 'return "é é é" == "é é é" or 1 < 2' in got
+          and 'return "é é é" == "é é é" and 2 < 2' in got,
+          f"{got} err={r.stderr!r}")
+
+    repo, _, _ = make_repo(tmp, {}, {"tests/test_x.py": script(
+        "raw = open(os.path.join(os.path.dirname(__file__), '..', 'lib', 'x.py'),"
+        " 'rb').read()\n"
+        "assert raw.startswith(b'\\xef\\xbb\\xbf') and b'\\r\\n' in raw")},
+        name="kept")
+    put(repo, {"lib/x.py": ""})
+    (repo / "lib" / "x.py").write_bytes(head.encode("utf-8"))
+    git(repo, "add", "lib/x.py")
+    git(repo, "commit", "-qm", "bom")
+    r = run(repo)
+    doc = result(repo)
+    check("bytes: the broken file keeps its BOM and CRLF",
+          r.returncode == 0 and doc and doc["mutants"]
+          and {m["state"] for m in doc["mutants"]} == {"survived"},
+          f"doc={doc} err={r.stderr!r}")
+
+
+def test_between_breaks(tmp):
+    old, new = "def g():\n    return 0\n", "def g():\n    return 1\n"
+    repo, _, _ = make_repo(tmp, {
+        "lib/a.py": old, "lib/b.py": old,
+        "tests/test_a.py": script("from a import g\nassert g() == 1"),
+        "tests/test_a_x.py": script("assert True"),
+        # Looks at `a` only: it fails if the break of `a` is still on disk.
+        "tests/test_b.py": script("from a import g\nassert g() == 1")},
+        {"lib/a.py": new, "lib/b.py": new})
+    r = run(repo)
+    doc = result(repo)
+    got = [(m["file"], m["state"], m["tests"]) for m in (doc or {}).get("mutants", [])]
+    check("a break stops at the first failing test",
+          r.returncode == 0 and got and all(
+              g == ("lib/a.py", "killed", ["tests/test_a.py"])
+              for g in got if g[0] == "lib/a.py"), f"{got} err={r.stderr!r}")
+    check("each file is restored before the next break",
+          [g[1] for g in got if g[0] == "lib/b.py"] == ["survived", "survived"], got)
+
+
+def test_unparsable(tmp):
+    repo, _, _ = make_repo(tmp, {}, {"lib/bad.py": "def (:\n",
+                                     "tests/test_bad.py": "import os\n"})
+    r = run(repo)
+    check("a file that does not parse is skipped and said so",
+          r.returncode == 0 and "lib/bad.py: not parsable" in r.stderr
+          and result(repo)["mutants"] == [], f"rc={r.returncode} err={r.stderr!r}")
+
+    # The accent sits on an unchanged line, which the diff never shows.
+    repo, _, _ = make_repo(tmp, {}, {"tests/test_bad.py": "import os\n"},
+                           name="latin")
+    bad = repo / "lib" / "bad.py"
+    bad.parent.mkdir()
+    for value, extra in ((b"0", {}), (b"1", {"claim": True})):
+        bad.write_bytes(b"# coding: latin-1\n# \xe9\nx = " + value + b"\n")
+        git(repo, "add", "lib/bad.py")
+        git(repo, "commit", "-qm", "latin")
+        if not extra:
+            queue = repo / ".claude" / "queues" / "q" / "queue.yaml"
+            plan = yaml.safe_load(queue.read_text())
+            plan["items"][0]["claimed_by"]["base_commit"] = git(
+                repo, "rev-parse", "HEAD").strip()
+            queue.write_text(yaml.safe_dump(plan))
+    put(repo, {"tests/test_bad.py": "import sys\n"})
+    git(repo, "commit", "-qam", "test")
+    r = run(repo)
+    check("a file that is not UTF-8 is skipped and said so",
+          r.returncode == 0 and "lib/bad.py: not parsable" in r.stderr
+          and result(repo)["mutants"] == [], f"rc={r.returncode} err={r.stderr!r}")
+
+
+def test_environment_and_families(tmp):
+    session = ("CEPA_RUN", "CLAUDECODE", "CLAUDE_SESSION_ID", "CEPA_UNTIL_RUN")
+    body = ("from x import g\n"
+            f"assert not [v for v in {session!r} if v in os.environ]\n"
+            "assert os.environ['PYTHONDONTWRITEBYTECODE'] == '1'\n"
+            "assert os.environ['CEPA_TELEMETRY_DIR'] != os.environ.get('OUTER')\n"
+            "assert g() == 1")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": "def g():\n    return 0\n"},
+                           {"lib/x.py": "def g():\n    return 1\n",
+                            "tests/test_x.py": script(body)})
+    env = {v: "1" for v in session}
+    env.update(CEPA_TELEMETRY_DIR="/x/ledger", OUTER="/x/ledger",
+               PYTHONDONTWRITEBYTECODE="")
+    r = run(repo, env=env)
+    check("test env: session variables removed, no bytecode, own ledger",
+          r.returncode == 0 and states(result(repo))[0][2] == "killed",
+          f"rc={r.returncode} err={r.stderr!r}")
+
+    head = "def g():\n    return 1\n"
+    head_path = ("import os, sys\n"
+                 "sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))\n"
+                 "from x import g\n")
+    families = {
+        "bare test functions": head_path + "def test_g():\n    assert g() == 1\n",
+        "import pytest with a __main__ guard":
+            head_path + "import pytest\ndef test_g():\n    assert g() == 1\n"
+            "if __name__ == '__main__':\n    pass\n",
+        "from pytest import": head_path + "from pytest import approx\n"
+            "def test_g():\n    assert g() == approx(1)\n"
+            "if __name__ == '__main__':\n    pass\n",
+        "Test class": head_path + "class TestG:\n    def test_g(self):\n"
+            "        assert g() == 1\n",
+        "TestCase class": head_path + "import unittest\n"
+            "class Case(unittest.TestCase):\n    def test_g(self):\n"
+            "        self.assertEqual(g(), 1)\n",
+        "plain top-level asserts": head_path + "assert g() == 1\n",
+    }
+    for i, (label, text) in enumerate(families.items()):
+        repo, _, _ = make_repo(tmp, {"lib/x.py": "def g():\n    return 0\n"},
+                               {"lib/x.py": head, "tests/test_x.py": text},
+                               name=f"fam{i}")
+        r = run(repo)
+        doc = result(repo)
+        check(f"family: {label} really runs",
+              r.returncode == 0 and doc
+              and {m["state"] for m in doc["mutants"]} == {"killed"},
+              f"doc={doc} err={r.stderr!r}")
+
+    venv = tmp / "venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)],
+                   check=True)
+    repo, _, _ = make_repo(tmp, {"lib/x.py": "def g():\n    return 0\n"},
+                           {"lib/x.py": head,
+                            "tests/test_x.py": families["bare test functions"]},
+                           name="nopytest")
+    r = run(repo, python=str(venv / "bin" / "python3"))
+    refused("pytest missing", repo, r, "pytest is not installed", 3)
+
+
+def test_baseline_red(tmp):
+    repo, _, _ = make_repo(tmp, {"lib/x.py": X_BASE},
+                           {"lib/x.py": X_HEAD,
+                            "tests/test_x.py": script("raise SystemExit('boom-xyz')")})
+    r = run(repo)
+    refused("baseline-red", repo, r, "baseline-red", 1)
+    check("baseline-red: shows the end of the test output", "boom-xyz" in r.stderr,
+          r.stderr)
+
+
+def fake_common(tmp, name, isolate_body):
+    """A copy of `common/` whose `cepa-isolate` is `isolate_body` (sh)."""
+    root = tmp / name / "common"
+    for sub in ("bin", "hooks", "_vendor"):
+        shutil.copytree(REPO / "common" / sub, root / sub,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    real = root / "bin" / "cepa-isolate"
+    real.rename(root / "bin" / "real-isolate")
+    real.write_text("#!/bin/sh\n" + isolate_body)
+    real.chmod(0o755)
+    return root / "bin" / "cepa-mutate"
+
+
+def test_isolate(tmp):
+    log = tmp / "calls.log"
+    binary = fake_common(tmp, "record", f'echo "$*" >> "{log}"\n'
+                         'exec "$(dirname "$0")/real-isolate" "$@"\n')
+    repo, _, _ = make_repo(tmp, *X_REPO)
+    r = run(repo, binary=binary)
+    doc = result(repo)
+    calls = [l for l in (log.read_text().splitlines() if log.exists() else [])
+             if l.endswith("tests/test_x.py")]
+    check("isolate: the baseline and every break run under `cepa isolate`",
+          r.returncode == 0 and doc and len(calls) == len(doc["mutants"]) + 1
+          and all(c.startswith("-- ") for c in calls), f"{calls} err={r.stderr!r}")
+
+    for code in (126, 127, 71):
+        repo, _, _ = make_repo(tmp, *X_REPO, name=f"refuse{code}")
+        binary = fake_common(tmp, f"no{code}", f"echo why-{code} >&2\nexit {code}\n")
+        r = run(repo, binary=binary)
+        refused(f"isolate exits {code}", repo, r, "cepa isolate", 3)
+        check(f"isolate exits {code}: its reason is shown", f"why-{code}" in r.stderr,
+              r.stderr)
+
+    repo, _, _ = make_repo(tmp, *X_REPO, name="laterun")
+    binary = fake_common(tmp, "late", 'case "$*" in *tests/*) exit 126;; esac\n'
+                         'exec "$(dirname "$0")/real-isolate" "$@"\n')
+    r = run(repo, binary=binary)
+    refused("isolate refuses a later run", repo, r, "cepa isolate", 3)
+
+
+def test_refusals(tmp):
+    repo, _, _ = make_repo(tmp, *X_REPO, name="nobase",
+                           claimed={"base_commit": None})
+    refused("no base commit", repo, run(repo), "no base commit", 2)
+    repo, _, _ = make_repo(tmp, *X_REPO, name="badbase",
+                           claimed={"base_commit": "f" * 40})
+    refused("unknown base commit", repo, run(repo), "not a commit", 2)
+    repo, _, _ = make_repo(tmp, *X_REPO, name="other",
+                           claimed={"cwd": str(tmp)})
+    refused("another tree", repo, run(repo), "another tree", 2)
+    repo, _, _ = make_repo(tmp, *X_REPO, name="dirty")
+    put(repo, {"lib/x.py": X_BASE})
+    refused("uncommitted work", repo, run(repo), "uncommitted work", 2)
+    repo, _, _ = make_repo(tmp, *X_REPO, name="ids")
+    refused("id with path parts", repo, run(repo, item="../IT-1"),
+            "path separator", 2)
+    refused("unknown item", repo, run(repo, item="NOPE"), "no open queue", 2)
+    plain = tmp / "plain"
+    plain.mkdir()
+    r = run(plain)
+    check("not a git repository: exit 2", r.returncode == 2
+          and "not a git repository" in r.stderr, f"rc={r.returncode} {r.stderr!r}")
+
+    repo, _, _ = make_repo(tmp, *X_REPO, name="two", queues=("q", "r"),
+                           claimed={"cwd": None})
+    r = run(repo)
+    refused("item in two queues", repo, r, "--queue", 2)
+    repo, _, _ = make_repo(tmp, *X_REPO, name="named", queues=("q", "r"))
+    with (repo / ".git" / "info" / "exclude").open("a") as f:
+        f.write(".claude/queues/q/\n")
+    r = run(repo, "--queue", "r")
+    check("--queue names the queue", r.returncode == 0
+          and result(repo)["queue"] == "r", f"rc={r.returncode} {r.stderr!r}")
+
+    repo, _, _ = make_repo(tmp, *X_REPO, name="hook")
+    hook = repo / ".git" / "hooks" / "post-checkout"
+    hook.write_text("#!/bin/sh\necho hook-boom >&2\nexit 1\n")
+    hook.chmod(0o755)
+    refused("worktree cannot be created", repo, run(repo), "hook-boom", 2)
+
+    repo, _, _ = make_repo(tmp, *X_REPO, name="link")
+    target = tmp / "stolen.yaml"
+    (repo / "docs" / "proof").mkdir(parents=True)
+    os.symlink(target, repo / "docs" / "proof" / "IT-1.mutants.yaml")
+    r = run(repo)
+    check("symlinked destination: refused, not written through",
+          r.returncode == 2 and not target.exists() and "symlink" in r.stderr,
+          f"rc={r.returncode} {r.stderr!r}")
+
+
+def test_timeout(tmp):
+    pidfile = tmp / "child.pid"
+    loop = ("def f(flag):\n"
+            "    if {}:\n"
+            "        return 1\n"
+            "    while True:\n"
+            "        pass\n")
+    body = ("import subprocess\nfrom x import f\n"
+            "c = subprocess.Popen(['sleep', '300'])\n"
+            f"open({str(pidfile)!r}, 'w').write(str(c.pid))\n"
+            "assert f(True) == 1\n"
+            "c.kill()")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": loop.format("flag is True")},
+                           {"lib/x.py": loop.format("flag"),
+                            "tests/test_x.py": script(body)})
+    r = run(repo)
+    doc = result(repo)
+    check("timeout: exit 0", r.returncode == 0 and doc, f"err={r.stderr!r}")
+    if not doc:
+        return
+    m = doc["mutants"][0]
+    check("timeout: the looping break is `timeout` with the limit, not `killed`",
+          (m["state"], m["limit_seconds"]) == ("timeout", 30)
+          and 29 < m["seconds"] < 40
+          and doc["summary"] == {"total": 1, "killed": 0, "survived": 0,
+                                 "timeout": 1}, doc)
+    gone = subprocess.run(["ps", "-p", pidfile.read_text(), "-o", "stat="],
+                          capture_output=True, text=True).stdout.strip()
+    check("timeout: the whole process group is killed", gone in ("", "Z"), gone)
+
+    loader = importlib.machinery.SourceFileLoader("cepa_mutate_mod", str(BIN))
+    mod = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader("cepa_mutate_mod", loader))
+    loader.exec_module(mod)
+    check("time limit: the larger of 30 s and 3x the baseline",
+          (mod.time_limit(2.0), mod.time_limit(10.0), mod.time_limit(25.0))
+          == (30, 30, 75))
+
+
+def main():
+    tests = [test_cs1, test_operators, test_tied_tests, test_symlinked_source,
+             test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
+             test_isolate, test_refusals, test_timeout]
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d).resolve()
+        os.environ["CEPA_TELEMETRY_DIR"] = str(root / "telemetry")
+        for t in tests:
+            (root / t.__name__).mkdir()
+            try:
+                t(root / t.__name__)
+            except Exception as e:  # noqa: BLE001
+                check(f"{t.__name__} ran to the end", False, repr(e))
+    if FAILURES:
+        print(f"\n{len(FAILURES)} failure(s): {', '.join(FAILURES)}")
+        sys.exit(1)
+    print("\nall ok")
+
+
+if __name__ == "__main__":
+    main()

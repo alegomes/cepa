@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""cepa-mutate — breaks the changed Python lines of a queue item and runs its tests
+
+    cepa mutate <item> [--queue NAME] [--repo DIR] [--json]
+
+One break at a time, on the lines `base_commit..HEAD` added or changed, in a
+throwaway worktree at HEAD; the result goes to `docs/proof/<item>.mutants.yaml`
+of the session's tree. docs/spec/mechanical-mutation-before-the-agent.md (CS-1).
+
+## Why the states can be trusted
+
+  - `killed` only means something after a green baseline: a red one stops the
+    command and nothing is written.
+  - `timeout` is never `killed`.
+  - Every test run, baseline included, goes through `cepa isolate`: broken code
+    cannot signal a process outside itself. No sandbox, no run.
+  - `survived` must not be forged: a pytest file run as a plain script exits 0
+    having tested nothing, and a stale `.pyc` hides a same-size edit.
+"""
+from __future__ import annotations
+
+import ast
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "hooks"))
+import _clihelp  # noqa: E402
+
+ISOLATE = str(HERE / "cepa-isolate")
+MIN_LIMIT = 30  # seconds
+SWAPS = {ast.Eq: ("==", "!="), ast.NotEq: ("!=", "=="), ast.Lt: ("<", "<="),
+         ast.LtE: ("<=", "<"), ast.Gt: (">", ">="), ast.GtE: (">=", ">"),
+         ast.Is: (r"\bis\b", "is not"), ast.IsNot: (r"\bis\s+not\b", "is"),
+         ast.In: (r"\bin\b", "not in"), ast.NotIn: (r"\bnot\s+in\b", "in")}
+
+
+class Stop(Exception):
+    """The command ends here: exit code and message; nothing was written."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def queue_rules():
+    """`cepa-queue` loaded as a module: the item, the commits and the write of a
+    file in docs/proof follow its rules instead of a copy of them."""
+    loader = importlib.machinery.SourceFileLoader("cepa_queue_rules",
+                                                  str(HERE / "cepa-queue"))
+    module = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader("cepa_queue_rules", loader))
+    loader.exec_module(module)
+    return module
+
+
+# ── what changed ─────────────────────────────────────────────────────────────
+
+def changed_lines(q, tree, base, head, path):
+    rc, out, err = q._git(tree, "--literal-pathspecs", "diff", "-U0",
+                          "--no-renames", "--no-color", "--no-ext-diff",
+                          "--no-textconv", f"{base}..{head}", "--", path)
+    if rc != 0:
+        raise Stop(2, f"cannot read the diff of {path}: {err.strip()}")
+    lines = set()
+    for m in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", out, re.M):
+        start, count = int(m[1]), int(m[2] or 1)
+        lines.update(range(start, start + count))
+    return lines
+
+
+def is_python(path):
+    if path.suffix:
+        return path.suffix == ".py"
+    with path.open("rb") as f:
+        first = f.readline(200)
+    return first.startswith(b"#!") and b"python" in first
+
+
+# ── the breaks ───────────────────────────────────────────────────────────────
+
+def candidates(source):
+    """Every `(operator, start, end, replacement)` for `source` (bytes without
+    BOM). Positions are byte offsets, as `ast` counts columns in UTF-8 bytes."""
+    tree = ast.parse(source)
+    starts = [0]
+    for line in source.splitlines(keepends=True):
+        starts.append(starts[-1] + len(line))
+
+    def begin(node):
+        return starts[node.lineno - 1] + node.col_offset
+
+    def end(node):
+        return starts[node.end_lineno - 1] + node.end_col_offset
+
+    def text(node):
+        return source[begin(node):end(node)].decode("utf-8")
+
+    def between(left, right, pattern, new):
+        """The operator token in the gap between two operands."""
+        gap = source[end(left):begin(right)]
+        # Comments blanked byte for byte: they may mention the operator.
+        code = re.sub(rb"#[^\r\n]*", lambda m: b" " * len(m[0]), gap)
+        m = re.search(pattern.encode(), code)
+        return (end(left) + m.start(), end(left) + m.end(), new) if m else None
+
+    # Strings inside f-strings and annotations are not values of their own.
+    skip = set()
+    for node in ast.walk(tree):
+        inner = []
+        if isinstance(node, ast.JoinedStr):
+            inner = [node]
+        for field in ("annotation", "returns"):
+            if getattr(node, field, None) is not None:
+                inner.append(getattr(node, field))
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            inner.append(node)  # a docstring
+        for part in inner:
+            skip.update(id(n) for n in ast.walk(part))
+
+    for node in ast.walk(tree):
+        tests = []
+        if isinstance(node, (ast.If, ast.While, ast.IfExp)):
+            tests = [node.test]
+        elif isinstance(node, ast.comprehension):
+            tests = node.ifs
+        for t in tests:
+            if isinstance(t, ast.UnaryOp) and isinstance(t.op, ast.Not):
+                new = f"({text(t.operand)})"
+            else:
+                new = f"not ({text(t)})"
+            yield "negate-condition", begin(t), end(t), new
+
+        if isinstance(node, ast.Compare):
+            operands = [node.left, *node.comparators]
+            for i, op in enumerate(node.ops):
+                edit = between(operands[i], operands[i + 1], *SWAPS[type(op)])
+                if edit:
+                    yield ("swap-comparison", *edit)
+        elif isinstance(node, ast.BoolOp):
+            old, new = ("and", "or") if isinstance(node.op, ast.And) else ("or", "and")
+            for left, right in zip(node.values, node.values[1:]):
+                edit = between(left, right, rf"\b{old}\b", new)
+                if edit:
+                    yield ("swap-boolean-operator", *edit)
+        elif isinstance(node, ast.Return):
+            v = node.value
+            if v is not None and not (isinstance(v, ast.Constant) and v.value is None):
+                yield "return-none", begin(node), end(node), "return None"
+        elif isinstance(node, ast.Expr):
+            call = node.value.value if isinstance(node.value, ast.Await) else node.value
+            if isinstance(call, ast.Call):
+                yield "drop-call", begin(node), end(node), "pass"
+        elif isinstance(node, ast.Constant) and id(node) not in skip:
+            v = node.value
+            if isinstance(v, bool):
+                new = repr(not v)
+            elif isinstance(v, (int, float, complex)):
+                if v + 1 == v:  # 1e17, or `inf`, whose repr is not even a literal
+                    continue
+                new = repr(v + 1)
+            elif isinstance(v, str):
+                new = '""' if v else '"x"'
+            elif isinstance(v, bytes):
+                new = 'b""' if v else 'b"x"'
+            else:
+                continue
+            yield "swap-constant", begin(node), end(node), new
+
+
+def breaks_of(source, wanted):
+    """The breaks of `source` anchored on a line of `wanted`, in file order. A
+    mutated source that does not compile is not a break."""
+    found = []
+    for operator, start, end, new in sorted(candidates(source),
+                                            key=lambda c: (c[1], c[0])):
+        line = len(source[:start + 1].splitlines())
+        if line not in wanted:
+            continue
+        mutated = source[:start] + new.encode("utf-8") + source[end:]
+        try:
+            compile(mutated, "<mutant>", "exec")
+        except (SyntaxError, ValueError):
+            continue
+        head = source.rfind(b"\n", 0, start) + 1
+        tail = source.find(b"\n", end)
+        tail = len(source) if tail < 0 else tail
+        added = len(mutated) - len(source)
+        found.append({"line": line, "operator": operator,
+                      "original": source[head:tail].decode("utf-8").strip(),
+                      "mutated": mutated[head:tail + added].decode("utf-8").strip(),
+                      "bytes": mutated})
+    return found
+
+
+# ── the tests tied to a file ─────────────────────────────────────────────────
+
+def test_files(wt):
+    return sorted(p.relative_to(wt).as_posix() for p in (wt / "tests").rglob("*.py")
+                  if p.is_file())
+
+
+def is_test_name(path):
+    name = path.rsplit("/", 1)[-1]
+    return path.startswith("tests/") and name.endswith(".py") and (
+        name.startswith("test_") or name.endswith("_test.py"))
+
+
+def tied_tests(wt, path, changed):
+    """The tests named after `path` plus those the item changed. The ones that
+    call the real claude never run here (tests/run-all.sh leaves them out)."""
+    stem = Path(path).stem.replace("-", "_")
+    named = re.compile(rf"(^|/)test_{re.escape(stem)}(_[^/]*)?\.py$")
+    found = []
+    for t in test_files(wt):
+        if named.search(t) or (t in changed and is_test_name(t)):
+            body = (wt / t).read_text(encoding="utf-8", errors="replace")
+            if not re.search(r"^# real-claude check", body, re.M):
+                found.append(t)
+    return found
+
+
+def needs_pytest(source):
+    """False only for a file that really tests something when run as a script.
+    A pytest file run that way exits 0 and would forge `survived`."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return False  # either runner fails on it, loudly
+    for node in ast.walk(tree):
+        names = ([a.name for a in node.names] if isinstance(node, ast.Import)
+                 else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
+        if any(n.split(".")[0] == "pytest" for n in names):
+            return True
+    if any(isinstance(n, ast.If) and "__main__" in ast.dump(n.test) for n in tree.body):
+        return False
+    return any(
+        (isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+         and n.name.startswith("test"))
+        or (isinstance(n, ast.ClassDef)
+            and (n.name.startswith("Test")
+                 or any("TestCase" in ast.dump(b) for b in n.bases)))
+        for n in tree.body)
+
+
+# ── running them ─────────────────────────────────────────────────────────────
+
+def time_limit(baseline):
+    return max(MIN_LIMIT, round(3 * baseline))
+
+
+def isolated(command, cwd, env, timeout=None):
+    """`(exit code, output)` of `command` under `cepa isolate`; the code is None
+    past `timeout`, with the whole process group killed."""
+    with tempfile.TemporaryFile() as out:
+        proc = subprocess.Popen([ISOLATE, "--", *command], cwd=str(cwd), env=env,
+                                stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            rc = proc.wait(timeout=timeout)
+        except BaseException as e:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            proc.wait()
+            if not isinstance(e, subprocess.TimeoutExpired):
+                raise
+            rc = None
+        out.seek(0)
+        text = out.read().decode("utf-8", errors="replace")
+    if rc in (126, 127):
+        raise refusal(rc, text)
+    return rc, text
+
+
+def refusal(rc, text):
+    return Stop(3, f"`cepa isolate` cannot run the tests (exit {rc}), and they "
+                   f"never run unprotected; nothing written\n{text.strip()}")
+
+
+def run_tests(wt, env, tests, runners, limit):
+    """Runs `tests` in order until one fails: `(state, tests run, seconds)`."""
+    started = time.monotonic()
+    ran = []
+    state = "survived"
+    for t in tests:
+        ran.append(t)
+        left = max(limit - (time.monotonic() - started), 0.1)
+        rc, _ = isolated([*runners[t], t], wt, env, timeout=left)
+        if rc != 0:
+            state = "timeout" if rc is None else "killed"
+            break
+    return state, ran, round(time.monotonic() - started, 2)
+
+
+def mutate(q, wt, changed, lines_of, env):
+    """The `mutants` list, from the worktree `wt`."""
+    plan = []  # (path, breaks, tests)
+    for path in changed:
+        file = wt / path
+        if "tests" in path.split("/")[:-1] or file.is_symlink() or not file.is_file():
+            continue
+        if not is_python(file):
+            continue
+        data = file.read_bytes()
+        bom = data[:3] if data.startswith(b"\xef\xbb\xbf") else b""
+        try:
+            data[len(bom):].decode("utf-8")
+            breaks = breaks_of(data[len(bom):], lines_of(path))
+        except (SyntaxError, ValueError):
+            print(f"cepa mutate: {q.one_line(path)}: not parsable as UTF-8 Python, "
+                  "no break", file=sys.stderr)
+            continue
+        tests = tied_tests(wt, path, set(changed))
+        if breaks and tests:
+            plan.append((path, data, bom, breaks, tests))
+
+    python = sys.executable
+    every = sorted({t for *_, tests in plan for t in tests})
+    runners = {t: [python, "-m", "pytest", "-q"]
+               if needs_pytest((wt / t).read_bytes()) else [python] for t in every}
+    if any(len(r) > 1 for r in runners.values()):
+        rc, out = isolated([python, "-m", "pytest", "--version"], wt, env)
+        if rc != 0:
+            raise Stop(3, f"pytest is not installed in {python} and tied tests "
+                          f"need it; nothing written\n{out.strip()}")
+
+    baseline = {}
+    for t in every:
+        started = time.monotonic()
+        rc, out = isolated([*runners[t], t], wt, env)
+        baseline[t] = time.monotonic() - started
+        if rc != 0:
+            tail = "\n".join(out.strip().splitlines()[-15:])
+            raise Stop(1, f"baseline-red: {t} exits {rc} before any break; "
+                          f"nothing written\n{tail}")
+
+    mutants = []
+    for path, data, bom, breaks, tests in plan:
+        limit = time_limit(sum(baseline[t] for t in tests))
+        for b in breaks:
+            (wt / path).write_bytes(bom + b["bytes"])
+            try:
+                state, ran, seconds = run_tests(wt, env, tests, runners, limit)
+            finally:
+                (wt / path).write_bytes(data)
+            mutants.append({"id": f"M{len(mutants) + 1}", "file": path,
+                            "line": b["line"], "operator": b["operator"],
+                            "original": b["original"], "mutated": b["mutated"],
+                            "tests": ran, "state": state, "seconds": seconds,
+                            "limit_seconds": limit})
+    return mutants
+
+
+# ── the command ──────────────────────────────────────────────────────────────
+
+def run(args):
+    q = queue_rules()
+    root = q.main_root(args.repo)
+    if root is None:
+        raise Stop(2, f"{args.repo} is not a git repository")
+    tree = q.session_root(args.repo)
+    ident = args.item
+    if q.has_path_parts(ident):
+        raise Stop(2, f"item id '{q.one_line(ident)}' has a path separator or `..`; "
+                      "nothing written")
+    found = q.item_for_proof(root, ident, args.queue, tree)
+    if found is None:
+        raise Stop(2, "nothing written")
+    target, item = found
+    claimed = item.get("claimed_by")
+    claimed = claimed if isinstance(claimed, dict) else {}
+    if not claimed.get("base_commit"):
+        raise Stop(2, f"item '{ident}' has no base commit (`cepa queue start` "
+                      "records it): there is no diff to break")
+    if not claimed.get("cwd") or not q._same_tree(claimed["cwd"], tree):
+        raise Stop(2, f"the reservation of '{ident}' is held by another tree "
+                      f"({claimed.get('cwd')}), not by {tree}")
+    base = q.commit_id(tree, claimed["base_commit"])
+    if base is None:
+        raise Stop(2, f"base commit {q.one_line(str(claimed['base_commit']))} is "
+                      f"not a commit of {tree}")
+    head = q.commit_id(tree, "HEAD")
+    changed = None if head is None else q.diff_files(tree, base, head)
+    if changed is None:
+        raise Stop(2, f"cannot read the diff {base}..HEAD of {tree}")
+    dirty = q.dirty_paths(tree, q._queue_rel(root, target))
+    own = f"docs/proof/{ident}.mutants.yaml"
+    if dirty is None or [p for p in dirty if p != own]:
+        raise Stop(2, "uncommitted work in the tree: commit it first, only HEAD is "
+                      "broken (" + ", ".join((dirty or ["unreadable status"])[:5]) + ")")
+
+    tmp = Path(tempfile.mkdtemp(prefix="cepa-mutate-"))
+    wt = tmp / "tree"
+    try:
+        env = {k: v for k, v in os.environ.items() if k not in q.SESSION_ENV}
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        # Broken hooks must not write into the user's telemetry ledger.
+        env["CEPA_TELEMETRY_DIR"] = str(tmp / "telemetry")
+        rc, out = isolated([sys.executable, "-c", "pass"], tmp, env)
+        if rc != 0:
+            raise refusal(rc, out)
+        rc, _, err = q._git(tree, "worktree", "add", "--detach", "--quiet",
+                            str(wt), head)
+        if rc != 0:
+            raise Stop(2, f"cannot create the throwaway worktree: {err.strip()}")
+        mutants = mutate(q, wt, changed,
+                         lambda p: changed_lines(q, tree, base, head, p), env)
+    finally:
+        if wt.exists():
+            q._git(tree, "worktree", "remove", "--force", str(wt))
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    summary = {"total": len(mutants)}
+    for state in ("killed", "survived", "timeout"):
+        summary[state] = sum(m["state"] == state for m in mutants)
+    doc = {"schema_version": 1, "card": ident, "queue": target.parent.name,
+           "base_commit": base, "head_commit": head, "summary": summary,
+           "mutants": mutants}
+    failed = q.write_proof(tree, f"{ident}.mutants", doc)
+    if failed:
+        return failed
+    if args.json:
+        print(json.dumps(doc, ensure_ascii=False, indent=2))
+        return 0
+    print(f"{summary['total']} break(s): {summary['killed']} killed, "
+          f"{summary['survived']} survived, {summary['timeout']} timeout")
+    for m in mutants:
+        if m["state"] != "killed":
+            print(f"  {m['id']} {m['state']} {m['file']}:{m['line']} "
+                  f"{m['operator']}: {m['mutated']}")
+    print(f"written: {tree / own}")
+    return 0
+
+
+def parser():
+    ap = _clihelp.Parser(
+        prog="cepa mutate",
+        description=(
+            "Breaks the Python lines that the item added or changed (base commit of\n"
+            "its reservation up to HEAD), one break at a time, in a throwaway\n"
+            "worktree, and runs the tests tied to the file: tests/test_<name>.py,\n"
+            "tests/test_<name>_*.py and the test files the item changed. Every run\n"
+            "goes through `cepa isolate`. Each break is `killed` (a test failed),\n"
+            "`survived` (all passed) or `timeout` (not counted as killed), and the\n"
+            "list goes to docs/proof/<item>.mutants.yaml."),
+        examples=[("cepa mutate CS-1", "break what CS-1 changed, in this tree"),
+                  ("cepa mutate CS-1 --queue billing --json", "")],
+        exit_codes=[(0, "the result file was written"),
+                    (1, "baseline-red: the tied tests fail before any break"),
+                    (2, "refused: item, reservation, tree or destination"),
+                    (3, "tests cannot run safely: `cepa isolate` refused, or pytest "
+                        "is missing"),
+                    (4, "the result file could not be written")],
+        see_also=["docs/spec/mechanical-mutation-before-the-agent.md", "cepa isolate"])
+    ap.add_argument("item", help="id of the queue item")
+    ap.add_argument("--queue", metavar="NAME", help="queue of the item")
+    ap.add_argument("--repo", metavar="DIR", default=".",
+                    help="the session's tree (default: the current directory)")
+    ap.add_argument("--json", action="store_true", help="print the result as JSON")
+    return ap
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        return run(args)
+    except Stop as e:
+        print(f"✗ cepa mutate: {e}", file=sys.stderr)
+        return e.code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

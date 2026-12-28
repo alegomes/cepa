@@ -110,6 +110,8 @@ FOREIGN = {
     "EDITOR": "operating system", "VISUAL": "operating system",
     "COLUMNS": "terminal", "LINES": "terminal", "OLDPWD": "shell", "PWD": "shell",
     "SHELL": "operating system",
+    # the Python interpreter
+    "PYTHONDONTWRITEBYTECODE": "Python (`cepa mutate` sets it for its test runs)",
     # Claude Code (it sets them; Cepa only reads, or hands one down to claude -p)
     "CLAUDE_PROJECT_DIR": "Claude Code", "CLAUDE_PLUGIN_ROOT": "Claude Code",
     "CLAUDE_SESSION_ID": "Claude Code", "CLAUDE_CODE_SESSION_ID": "Claude Code",
