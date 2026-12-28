@@ -1229,6 +1229,38 @@ def test_clean_ignores_outside_settings(tmp):
     check("hooks: a config that cannot be read is refused",
           why.startswith("cannot read the hooks"), why)
 
+    # `clean` drops GIT_*, so its git reads the global config that an exported
+    # GIT_CONFIG_GLOBAL hides: the hook names have to be read the same way.
+    wt, gitdir, head = throwaway(tmp, "global-hook")
+    ran = tmp / "global-hook-ran"
+    home = tmp / "home"
+    put(home, {".gitconfig": '[hook "global"]\n\tevent = post-index-change\n'
+                             f'\tcommand = "touch \'{ran}\'; true"\n'})
+    before = {k: os.environ.get(k) for k in ("HOME", "GIT_CONFIG_GLOBAL")}
+    os.environ.update(HOME=str(home), GIT_CONFIG_GLOBAL=os.devnull)
+    try:
+        # The premise: git as `clean` runs it, with no hook settings, fires it.
+        subprocess.run(
+            ["git", f"--git-dir={gitdir}", f"--work-tree={wt}", "reset",
+             "--hard", "--quiet", head], cwd=str(wt), check=True,
+            capture_output=True,
+            env={k: v for k, v in os.environ.items()
+                 if not k.startswith("GIT_")})
+        if ran.exists():
+            ran.unlink()
+            put(wt, {"kept.txt": "changed\n"})
+            why = cleaned(mod, wt, gitdir, head)
+            check("clean: no hook from the global config runs",
+                  why is None and not ran.exists(), f"{why} ran={ran.exists()}")
+        else:
+            print("  skip  clean, hook in global config: this git has no config hooks")
+    finally:
+        for key, value in before.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
     # With `submodule.recurse`, `reset` follows the submodule's `.git`, here
     # pointed by a test at another repo.
     wt, gitdir, _ = throwaway(tmp, "sub")
@@ -1671,6 +1703,19 @@ def test_cs4_hooks(tmp):
         expected = {"fsmonitor"} if where == "fsmonitor" else set(HOOK_EVENTS)
         check(f"CS-4, hooks in {label}: they fire in this git", fired == expected,
               fired)
+        if where == "config":
+            # Left without a command, a hook makes git abort: the command has to
+            # switch it off too. Set after the probe, which it would stop.
+            bare, _, at = throwaway(tmp, f"{name}-bare")
+            git(bare, "config", "hook.no command.event", "post-checkout")
+            done = subprocess.run(
+                ["git", "-C", str(bare), "worktree", "add", "--detach",
+                 str(tmp / f"{name}-bare-probe"), at], capture_output=True,
+                text=True, env=dict(os.environ, **env))
+            check(f"CS-4, hooks in {label}: one with no command aborts git",
+                  done.returncode != 0 and "must be configured" in done.stderr,
+                  (done.returncode, done.stderr))
+            git(repo, "config", "hook.no command.event", "post-checkout")
         stale(2)  # a new time: the probe's `status` has recorded the other
         ran.unlink(missing_ok=True)
         index = (repo / ".git" / "index").read_bytes()
@@ -2142,6 +2187,25 @@ def test_diff_limit(tmp):
           got == [("diff", 60), ("b:x.py", 60)], got)
 
 
+def test_hooks_unlisted(tmp):
+    """A git that cannot list the hooks is a refusal, never "no hooks"."""
+    mod = load_mutate()
+    got = stopped(lambda: mod.no_hooks([str(tmp / "no-git")]))
+    check("hooks: a git that cannot be run is refused",
+          got and got[0] == 2 and got[1].startswith("cannot read the hooks"), got)
+
+    hung = tmp / "hung-git"
+    hung.write_text("#!/bin/sh\nexec sleep 20\n")
+    hung.chmod(0o755)
+    mod.DIFF_LIMIT = 1
+    started = time.monotonic()
+    got = stopped(lambda: mod.no_hooks([str(hung)]))
+    took = time.monotonic() - started
+    check("hooks: a git that hangs is refused within the limit",
+          got and got[0] == 2 and got[1].startswith("cannot read the hooks")
+          and took < 10, (got, took))
+
+
 def test_from_a_linked_worktree(tmp):
     """The session's tree is a linked worktree: the throwaway's entry is in the
     common git dir, not in the tree's own."""
@@ -2324,6 +2388,7 @@ def main():
              test_signal_in_final_cleanup, test_signal_to_the_pid_in_a_long_checkout,
              test_worktree_add_fails, test_group_is_gone,
              test_gone_limit, test_add_limit, test_diff_limit,
+             test_hooks_unlisted,
              test_from_a_linked_worktree, test_cleanup_error,
              test_cs4, test_cs4_hooks, test_cs4_git_variables,
              test_dot_git_folder]

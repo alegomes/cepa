@@ -25,7 +25,8 @@ of the session's tree. docs/spec/mechanical-mutation-before-the-agent.md (CS-1).
 
 Limit: `cepa isolate` confines signals, not writes, and a linked worktree shares
 refs and config with the repository, so a tied test that writes by absolute path
-or edits a shared ref can still reach it.
+or edits a shared ref can still reach it. A hook from an `includeIf` that
+matches only linked worktrees still runs at `git worktree add`.
 """
 from __future__ import annotations
 

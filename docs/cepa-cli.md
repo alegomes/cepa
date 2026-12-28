@@ -352,8 +352,11 @@ after `#!`.
 
 It works in a throwaway worktree at `HEAD`, never in your tree, and every test
 run goes through `cepa isolate`. The command's own git calls run no hook (a tied
-test that runs git there still does), and inherited git-location variables
-(`GIT_DIR` and the like, as inside a git hook) are dropped.
+test that runs git there still does; so does `git worktree add` for a hook from an
+`includeIf` that matches only linked worktrees), and inherited git-location
+variables (`GIT_DIR` and the like, as inside a git hook) are dropped.
+A tied test that writes by absolute path or edits a shared ref can still reach
+the repo.
 The tied tests must pass before the first break.
 Each break ends `killed` (a test failed), `survived` (all passed) or `timeout`
 (past the larger of 30 s and 3x the baseline; not counted as killed).
