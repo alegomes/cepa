@@ -9,6 +9,10 @@ cases run under both. The fallback is reached for real: a copy of the hook with
 no `_vendor/` beside it, run with `python3 -S` (no site-packages). Without PyYAML
 no `unproven` passes.
 
+CS-10: build-hex/agents/proof-reviewer.md, the file that tells the agent what to
+write, names the two fields and the same values as the hook's constant, in its
+YAML model and in "Verdict routing".
+
 Run with `tests/run-all.sh --quick test_proof_verdict_reasons`.
 """
 
@@ -1016,6 +1020,126 @@ check("`cepa metrics` counts the reasons of the hook's own event",
       r.returncode == 0 and "surviving-perturbation 1" in said
       and "vacuous-test 1" in said and "unrecorded 1" not in said,
       f"rc={r.returncode} {r.stdout[-900:]} {r.stderr[:300]}")
+
+# CS-10: the agent file and the hook speak the same vocabulary. A reason is
+# recognised as cited in these ways:
+# - YAML model: any word on the `unproven_reasons:` line and on the comment
+#   lines right below it (up to `unproven_reason_text`), so no prose goes there;
+# - "Verdict routing": the marked-up name after an arrow. Every arrow of the
+#   section must be followed by one. Without an arrow, any backticked lowercase
+#   kebab-case name of the section counts too: it must be a value of the hook or
+#   one of NOT_REASONS (so a new hyphenated name there goes into that set). A
+#   one-word invented name without an arrow is not seen.
+# The rules themselves (which condition gives which reason, when the field is
+# due) are pinned as exact sentences, whitespace collapsed.
+AGENT = (REPO / "build-hex" / "agents" / "proof-reviewer.md").read_text(
+    encoding="utf-8")
+
+
+def section(title):
+    found = re.search(rf"^## {title}\n(.*?)(?=^## |\Z)", AGENT, re.M | re.S)
+    return found.group(1) if found else ""
+
+
+fence = re.search(r"^```yaml\n(.*?)^```", section("Write the artifact"),
+                  re.M | re.S)
+MODEL = fence.group(1) if fence else ""
+ROUTING = section("Verdict routing")
+
+field = re.search(r"^.*\bunproven_reasons:.*\n"
+                  r"(?:[ \t]*#(?!.*unproven_reason_text).*\n)*", MODEL, re.M)
+in_model = re.findall(r"[\w-]+", field.group(0).replace(
+    "unproven_reasons:", "")) if field else []
+in_routing = re.findall(r"→\s*`([^`]*)`", ROUTING)
+
+for where, text, cited in (("YAML model", MODEL, in_model),
+                           ("Verdict routing", ROUTING, in_routing)):
+    for name in ("unproven_reasons", "unproven_reason_text"):
+        check(f"agent, {where}: names `{name}`",
+              re.search(rf"\b{name}\b", text) is not None)
+    check(f"agent, {where}: cites reasons", bool(cited), "none found")
+    missing = [v for v in guard.UNPROVEN_REASONS if v not in cited]
+    check(f"agent, {where}: cites every value of the hook", not missing,
+          f"missing: {missing}")
+    outside = [v for v in cited if v not in guard.UNPROVEN_REASONS]
+    check(f"agent, {where}: cites no value outside the hook's", not outside,
+          f"outside: {outside}")
+check("agent, Verdict routing: every arrow is followed by a marked-up name",
+      ROUTING.count("→") == len(in_routing),
+      f"{ROUTING.count('→')} arrows, {len(in_routing)} names")
+
+NOT_REASONS = {"needs-human", "capture-build-result", "green-at-base"}
+kebab = re.findall(r"`([a-z]+(?:-[a-z]+)+)`", ROUTING)
+stray = [t for t in kebab
+         if t not in guard.UNPROVEN_REASONS and t not in NOT_REASONS]
+check("agent, Verdict routing: no other hyphenated name", not stray,
+      f"stray: {stray}")
+
+PINNED = {
+    "Verdict routing": (ROUTING, (
+        ("surviving mutant reason",
+         "- surviving perturbation or surviving PIT mutant → "
+         "`surviving-perturbation`"),
+        ("uncovered line reason",
+         "- hard-uncovered changed line → `uncovered-line`"),
+        ("regression reason",
+         "- bug regression green at base → `regression-green-at-base`"),
+        ("zero tests reason",
+         "- green run with zero tests → `zero-tests-run`"),
+        ("vacuous test reason",
+         "- the perturbation survived because the test never exercises the "
+         "changed branch or asserts nothing about it (add it to the list) → "
+         "`vacuous-test`"),
+        ("other reason",
+         "- anything else → `other`, and say what it is in "
+         "`unproven_reason_text`"),
+        ("list of every reason, closed",
+         "a list of every reason that applies, from a closed vocabulary"),
+        ("when the field is due",
+         "It is required on `unproven`, refused on `proven` and not required "
+         "on `needs-human`."),
+    )),
+    "YAML model": (MODEL, (
+        ("fields only when unproven",
+         "# Only when `unproven` (see Verdict routing), uncomment:"),
+        ("text due with other",
+         '# unproven_reason_text: "" # required with `other`: what the reason '
+         "is"),
+    )),
+    "Write the artifact": (section("Write the artifact"), (
+        ("what the guard blocks",
+         "It also blocks an `unproven` without valid `unproven_reasons`, and a "
+         "`proven` that carries the field."),
+    )),
+}
+for where, (text, sentences) in PINNED.items():
+    flat = " ".join(text.split())
+    for label, sentence in sentences:
+        check(f"agent, {where}: {label}", sentence in flat,
+              f"missing: {sentence}")
+
+# the model is YAML as written, and filled in as `unproven` the hook takes it
+try:
+    parsed = yaml.safe_load(MODEL)
+except yaml.YAMLError as exc:
+    parsed = str(exc)
+check("agent, YAML model: parses", isinstance(parsed, dict), str(parsed))
+r = run("yaml", content=MODEL)
+check("agent, YAML model as written -> allowed", r.returncode == 0,
+      f"rc={r.returncode} {r.stderr[:300]}")
+filled, hits = MODEL, []
+for pattern, new in (
+        (r"^verdict: needs-human", "verdict: unproven"),
+        (r"^# unproven_reasons: \[[^\]]*\]",
+         f"unproven_reasons: [{', '.join(guard.UNPROVEN_REASONS)}]"),
+        (r'^# unproven_reason_text: ""', 'unproven_reason_text: "why"')):
+    filled, n = re.subn(pattern, new, filled, flags=re.M)
+    hits.append(n)
+check("agent, YAML model: the three lines to fill are there", hits == [1, 1, 1],
+      str(hits))
+r = run("yaml", content=filled)
+check("agent, YAML model filled as `unproven` -> allowed", r.returncode == 0,
+      f"rc={r.returncode} {r.stderr[:300]}")
 
 shutil.rmtree(TMP, ignore_errors=True)
 print()

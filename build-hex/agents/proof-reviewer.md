@@ -343,6 +343,18 @@ broken version here) — it MUST go **red**. Green-at-base → the test doesn't 
    pass, it is **UNPROVEN** with the reason named ("filter `-Dtest=X` matched
    zero tests"), never a generic NEEDS-HUMAN. `capture-build-result` records it
    as `status: EMPTY` in `.claude/last-build.json`; EMPTY is never green.
+
+   **On UNPROVEN, name why** in `unproven_reasons`, a list of every reason that
+   applies, from a closed vocabulary. It is required on `unproven`, refused on
+   `proven` and not required on `needs-human`.
+
+   - surviving perturbation or surviving PIT mutant → `surviving-perturbation`
+   - hard-uncovered changed line → `uncovered-line`
+   - bug regression green at base → `regression-green-at-base`
+   - green run with zero tests → `zero-tests-run`
+   - the perturbation survived because the test never exercises the changed
+     branch or asserts nothing about it (add it to the list) → `vacuous-test`
+   - anything else → `other`, and say what it is in `unproven_reason_text`
 2. **NEEDS-HUMAN** if not UNPROVEN AND: L4 found something; OR an external proof
    could not run (no-op test double, no `@QuarkusTest` covers the path,
    `base_commit` missing); OR a level is `assumed`/`skipped`. (No evidence to
@@ -391,6 +403,11 @@ edit the hook (see "Never edit enforcement" above).
 schema_version: 2
 card: WEGO-1698
 verdict: needs-human            # proven | unproven | needs-human
+# Only when `unproven` (see Verdict routing), uncomment:
+# unproven_reasons: []          # surviving-perturbation | vacuous-test |
+#                               # uncovered-line | regression-green-at-base |
+#                               # zero-tests-run | other
+# unproven_reason_text: ""      # required with `other`: what the reason is
 proof_level: full               # optional; never `none`
 reviewed_at: 2026-05-31T15:40:00-03:00
 base_commit: a47c52f
@@ -451,7 +468,8 @@ This rule is now enforced mechanically: a PreToolUse guard
 (`hooks/proof-verdict-guard.py`) recomputes the verdict from the level statuses
 when you Write the artifact and **blocks** a `verdict: proven` that any
 `skipped`/`assumed`/`survived`/`gap`/`findings` level contradicts, naming the
-verdict you must write instead.
+verdict you must write instead. It also blocks an `unproven` without valid
+`unproven_reasons`, and a `proven` that carries the field.
 
 **Os nomes dos níveis também são um conjunto fechado** — `l2_coverage`,
 `l3_load_bearing`, `l4_adversarial_input`, `bugfix_regression_red_at_base`.
