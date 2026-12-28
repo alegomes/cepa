@@ -194,6 +194,76 @@ def test_cs1(tmp):
           f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
 
 
+CS2_BASE = """seen = []
+def f(a, b):
+    total = 1
+    if a < b:
+        seen.append(a)
+    return None
+"""
+CS2_HEAD = """seen = []
+def f(a, b):
+    total = 1
+    if a > b:
+        seen.append(a)
+    return total
+"""
+# Pins the condition through `seen`; never looks at what `f` returns.
+CS2_TEST = script("import x\n"
+                  "x.f(3, 1)\nx.f(1, 3)\nx.f(2, 2)\nassert x.seen == [3]")
+
+
+def test_cs2(tmp):
+    repo, _, _ = make_repo(
+        tmp, {"lib/x.py": CS2_BASE},
+        {"lib/x.py": CS2_HEAD, "tests/test_x.py": CS2_TEST,
+         "tests/test_x_more.py": script("import x\nx.f(3, 1)")})
+    r = run(repo)
+    doc = result(repo)
+    check("CS-2: exit 0 with a survivor", r.returncode == 0 and doc,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    if not doc:
+        return
+    survived = [m for m in doc["mutants"] if m["state"] == "survived"]
+    check("CS-2: only the break of `return total` survives",
+          [(m["line"], m["operator"], m["original"], m["mutated"])
+           for m in survived]
+          == [(6, "return-none", "return total", "return None")], states(doc))
+    rest = [m for m in doc["mutants"] if m not in survived]
+    check("CS-2: every other break is killed",
+          rest and all(m["state"] == "killed" for m in rest), states(doc))
+    n = len(doc["mutants"])
+    check("CS-2: the summary has survived: 1",
+          doc["summary"] == {"total": n, "killed": n - 1, "survived": 1,
+                             "timeout": 0}, doc["summary"])
+    check("CS-2: the human output gives the counts",
+          f"{n} break(s): {n - 1} killed, 1 survived, 0 timeout" in r.stdout,
+          r.stdout)
+    if len(survived) != 1:
+        return
+    m = survived[0]
+    check("CS-2: survived means every tied test ran and passed",
+          m["tests"] == ["tests/test_x.py", "tests/test_x_more.py"], m["tests"])
+    check("CS-2: the human output names the survivor",
+          f"  {m['id']} survived lib/x.py:6 return-none: return None"
+          in r.stdout.splitlines(), r.stdout)
+
+    # The same source, with an assertion on the returned value.
+    repo, _, _ = make_repo(
+        tmp, {"lib/x.py": CS2_BASE},
+        {"lib/x.py": CS2_HEAD,
+         "tests/test_x.py": CS2_TEST.replace("x.f(3, 1)\n",
+                                             "assert x.f(3, 1) == 1\n")},
+        name="asserted")
+    r = run(repo)
+    doc = result(repo)
+    check("CS-2: with the assertion nothing survives",
+          r.returncode == 0 and doc and doc["summary"]["survived"] == 0
+          and (6, "return-none", "killed") in states(doc),
+          f"rc={r.returncode} err={r.stderr!r} "
+          f"states={doc and states(doc)}")
+
+
 OPS = """def cmp(a, b, s, n):
     r = [a == b, a != b, a < b, a <= b, a > b, a >= b]
     r += [a is b, a is not b, a in s, a not in s, a < b < n]
@@ -1619,7 +1689,7 @@ def test_dot_git_folder(tmp):
 
 
 def main():
-    tests = [test_cs1, test_operators, test_tied_tests, test_symlinked_source,
+    tests = [test_cs1, test_cs2, test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
              test_isolate, test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
