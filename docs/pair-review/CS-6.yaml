@@ -1,61 +1,35 @@
+# Este arquivo pertencia ao item CS-6 da fila unproven-reasons-reach-the-builder;
+# o conteúdo anterior segue no histórico do git.
 id: CS-6
-queue: unproven-reasons-reach-the-builder
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "3daf3ad2..3ce99dcb"
+reviewed_commit: "62b16684..7d18224f"
+base: "62b16684"
+head: "7d18224f"
 notes: |
-  Fila unproven-reasons-reach-the-builder, item CS-6
-  (docs/spec/unproven-reasons-reach-the-builder.md), sétima rodada. O arquivo
-  anterior com este id era da fila proof-proportional-to-risk e segue no
-  histórico do git.
+  Segunda passagem. O único bloqueio da primeira (NEEDS-FIX por falta da seção
+  `Breaks`) caiu: o orchestrator repassou o relatório do builder, com
+  `Breaks: none (só o arquivo de teste mudou)` e a tabela das quebras
+  temporárias em common/bin/cepa-mutate. O diff não muda comportamento, o motivo
+  está dito. As quebras não foram refeitas pelo revisor. common/ e tests/ na
+  árvore estão idênticos ao HEAD (`git diff --stat HEAD -- common tests` vazio).
 
-  RODADAS ANTERIORES
-  Primeira (NEEDS-FIX em 92c4b063) resolvida em 874b497a. Da segunda à quinta,
-  OK-WITH-NOTES em 874b497a, 965b0775, e96d24ee e 28fe391b. Sexta,
-  OK-WITH-NOTES em 6d502ef7. Esta cobre 3ce99dcb.
+  Faz o pedido: sim. tests/test_cepa_mutate.py:1126 (test_cs6) cobre saída
+  diferente de zero, motivo `baseline-red` e nenhum resultado gravado, com
+  `tests/test_x.py` vermelho no commit final. Bug óbvio: não. Escopo: um
+  arquivo, só o teste novo e o registro em main() (linha 2594).
 
-  3ce99dcb
-  Só dois casos novos em EMPTY_THEN_UNPROVEN (separador de linha U+2028 e
-  chave `unproven1`); o hook não mudou e nada foi enfraquecido. `Breaks`,
-  segundo o orquestrador: 3 linhas, cada uma vermelha no caso novo
-  correspondente. Não refiz. tests/run-all.sh test_proof_verdict_reasons:
-  tudo verde (22 s). As observações abaixo seguem valendo.
+  Passagem vazia: não encontrada no critério. `got == ran` (linha 1157) exige o
+  nome no registro, então registro mudo reprova. Segundo a tabela do builder,
+  "recusar só depois de rodar as quebras" deixa vermelho o "nenhuma quebra rodou".
 
-  6d502ef7
-  `_READ_AS_UNPROVEN_RE` faz o hook pedir motivos quando `cepa prove` ou
-  `cepa queue` leriam `unproven` (um `verdict:` vazio acima de uma linha que
-  começa com `unproven`). Só acrescenta uma condição; não abre caminho novo de
-  exceção. 200 mil quebras de linha depois de `verdict:` levam 0,3 s. Nos 468
-  docs/proof/*.yaml do repo, nenhum passa a casar só por causa dela.
-  Testes: só casos novos, nada enfraquecido. O diferencial usa semente fixa
-  (resultado determinístico). O arquivo de teste leva cerca de 29 s sozinho e
-  54 s na rodada paralela.
+  Observações, sem bloqueio:
+  - tests/test_cepa_mutate.py:1176: o registro da rodada verde é descartado sem
+    checagem. Um controle positivo (rodadas de quebra aparecem no registro)
+    deixaria no próprio teste o que hoje só a quebra temporária mostrou.
+  - tests/test_cepa_mutate.py:1183-1189: a rodada com resultado anterior em disco
+    não checa que nenhuma quebra rodou; confere só saída, motivo e bytes.
 
-  OBSERVAÇÕES, SEM BLOQUEIO
-  - A regex nova usa IGNORECASE também na palavra `verdict`; os dois leitores
-    só aceitam `verdict` minúsculo. Por isso um arquivo `proven` com uma linha
-    `Verdict: unproven` na coluna 0 (chave extra, ou continuação de texto entre
-    aspas) é recusado sem que ninguém o leia como `unproven` (reproduzido).
-    Caso raro e a recusa diz o que acrescentar. Se quiser fechar: trocar a flag
-    por `(?i:unproven)`.
-  - `verdict:` vazio seguido de `unproven_tests:` também pede motivos
-    (conhecido).
-  - docs/proof/CS-6.yaml e .claude/acceptance/CS-6.yaml estão modificados e não
-    commitados; a prova precisa valer para 6d502ef7.
-  - Sem PyYAML nenhum `unproven` é aceito, nem o bem formado. "[other] com texto
-    passa" (CS-7) e o evento com `reasons` (CS-9) só valem com PyYAML.
-  - Sem PyYAML, arquivo `proven`/`needs-human` com YAML inválido em outro ponto
-    continua passando. Não deixa passar um `unproven`.
-  - A dispensa CS-6/fallback-noncanonical-list-forms ficou com texto mais
-    estreito que o comportamento (o leitor reserva recusa todo `unproven`).
-  - Mensagem "declares verdict: unproven" também sai para arquivo já recusado
-    que só cita a palavra (conhecido).
-
-  PERGUNTAS
-  Faz o pedido: sim. Bug óbvio: não. Escopo: contido no hook e no teste.
-  `Breaks`: o orquestrador informa 11 linhas neste commit, cada uma com o caso
-  vermelho, e a suíte rápida 43 de 43. Não refiz.
-
-  RODADO
-  tests/run-all.sh --quick test_proof_verdict test_cepa_metrics_proof_levels:
-  tudo verde. tests/run-all.sh --quick test_proof_verdict_reasons: tudo verde.
-  Sonda chamando reasons_refusal direto (script em stdin, nada gravado).
+  Rodado na primeira passagem, sobre o mesmo HEAD: tests/run-all.sh --quick
+  test_cepa_mutate, tudo verde, com pytest instalado. Não repetido nesta.
+  Suíte completa não rodada.

@@ -1,25 +1,25 @@
 schema_version: 2
 card: CS-6
 verdict: proven
-reviewed_at: 2026-12-27T13:31:00-03:00
-base_commit: 3daf3ad2
-head_commit: 3ce99dcb
+proof_level: full
+reviewed_at: 2026-12-28T18:58:00-03:00
+base_commit: 62b16684
+head_commit: 7d18224f
 issue_type: Task
 # The id CS-6 is shared between queues. This replaces the artifact of queue
-# proof-proportional-to-risk (still in git history).
-queue: unproven-reasons-reach-the-builder
-round: 9
+# unproven-reasons-reach-the-builder (still in git history).
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - class: "build-hex/hooks/proof-verdict-guard.py"
-      module: build-hex-hooks
+    # The diff 62b16684..7d18224f changes only tests/test_cepa_mutate.py
+    # (test_cs6 and its registration in main()). The behaviour it claims lives
+    # in common/bin/cepa-mutate, which is what was broken.
+    - class: "common/bin/cepa-mutate"
+      module: common-bin
       external_observable: true
-      substituted_by_double: null   # the real hook runs as a subprocess; the fallback cases run a copy of it with no _vendor under python3 -S
+      substituted_by_double: null   # test_cs6 runs the real `cepa mutate` through the launcher, with the real `cepa isolate`
   base_commit_resolved: true
-  note: >-
-    The new test file is tests/test_proof_verdict_reasons.py; six existing proof
-    tests only had fixtures and expectations adapted.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -29,44 +29,43 @@ levels:
         - "Python repo, no PIT"
     perturbation:
       status: pass
-      run: "see results; each line names the head it comes from"
+      run: >-
+        cd /tmp/proof-mbm-CS-6 (detached worktree at 7d18224f) &&
+        cepa-isolate -- tests/run-all.sh --quick test_cepa_mutate
       results:
-        - "carry-over check: git diff 6d502ef7..3ce99dcb is two added cases in EMPTY_THEN_UNPROVEN (tests/test_proof_verdict_reasons.py), hook identical; an added case cannot turn a red run green"
-        - "FROM 3ce99dcb (throwaway detached worktrees, cepa-isolate): tests/run-all.sh test_proof_verdict_reasons -> arquivos rodados: 1 de 1, tudo verde"
-        - "FROM 3ce99dcb: tests/run-all.sh --quick test_proof test_cepa_metrics_proof_levels -> tudo verde"
-        - "FROM 3ce99dcb: :726 `\\s*` -> `[ \\r\\n]*` -> RED (FAIL empty verdict, unicode line separator -> blocked rc=0, and -> ledger)"
-        - "FROM 3ce99dcb: :726 flags `re.IGNORECASE | re.ASCII` -> RED (same two FAILs)"
-        - "FROM 3ce99dcb: :726 `unproven` -> `unproven\\b` -> RED (FAIL empty verdict, key that runs on into a digit -> blocked rc=0, and -> ledger)"
-        - "FROM 6d502ef7, not re-run: the other 147 of 153 edits of the hook, all red (column-0 search, new pattern, new condition, says_unproven and the earlier list)"
-        - "FROM 6d502ef7, equivalent and left out of the count: pattern `\\s*` -> `\\s+` (the only difference is `Verdict:`, which no reader reads); verdict separator ` +` -> ` *`; `\"unproven\"` added to the accepted declared verdicts"
+        - "baseline, unperturbed whole file: `ok tests/test_cepa_mutate.py (178s)`, arquivos rodados: 27 de 27, tudo verde"
+        - "harness for the perturbed runs, throwaway only: main() narrowed to [test_cs6]; FAIL detail removed and the runner's `head -12` raised so every failed check is listed; narrowed baseline green"
+        - "P1 baseline never refuses (`if rc != 0` -> `if False`) -> RED, 13 FAILs: `stderr says 'baseline-red'` (CS-6, --json, second tied test, pytest), `stderr names` (same four), `no break ran` (same four), `earlier result: still exit 1, baseline-red`"
+        - "P2 Stop(1) -> Stop(0) on baseline-red -> RED: `exit 1` (CS-6, --json, second, pytest), `earlier result: still exit 1`"
+        - "P3 Stop(1) -> Stop(2) -> RED: the same five checks as P2"
+        - "P4 reason `baseline-red` -> `tests failed` -> RED: `stderr says 'baseline-red'` and `stderr names` (CS-6, --json, second, pytest), `earlier result: still exit 1, baseline-red`"
+        - "P5 test name dropped from the message -> RED: `stderr names` (CS-6, --json, second, pytest)"
+        - "P6 baseline runs only the first tied test -> RED: second tied test and pytest, `stderr says`, `stderr names`, `no break ran`"
+        - "P7 baseline runs only the last tied test -> RED: `no break ran` (second tied test, pytest)"
+        - "P8 refusal postponed until after the breaks (repeat-green check also disabled) -> RED: `no break ran` (CS-6, --json, second, pytest)"
+        - "P9 no refusal and no repeat-green check, so the command completes and writes -> RED, 27 FAILs: `exit 1`, `stderr says`, `nothing written`, `stderr names`, `no break ran`, `repo stays clean` in the four stop cases, plus `--json: no result document on stdout`, `earlier result: still exit 1` and `earlier result: the file is left byte for byte`"
+        - "P10 refusal also writes the result file -> RED: `nothing written` and `repo stays clean` (CS-6, --json, second, pytest), `earlier result: the file is left byte for byte`"
+        - "P11 refusal deletes an earlier result -> RED: `earlier result: the file is left byte for byte` (only that check)"
+        - "P12 refusal leaves stray.txt in the repo and prints {} under --json -> RED: `repo stays clean` in the four stop cases, `with the test green the run succeeds`, others"
+        - "P13 refusal prints {} on stdout under --json, nothing else -> RED: `--json: no result document on stdout` (only that check)"
+        - "P14 refusal leaves a worktree behind -> RED: `no throwaway worktree left` (CS-6, --json, second, pytest)"
+        - "P15 pytest-run tied tests skipped in the baseline -> RED: pytest case, `stderr says`, `stderr names`, `no break ran`"
+        - "P16 baseline always refuses (`if True`) -> RED: `with the test green the run succeeds and writes the result`, `earlier result: the file is left byte for byte`, second and pytest `stderr names` and `no break ran`"
+        - "vacuity: every check of test_cs6 went red under at least one perturbation; the pytest case ran (not skipped), its checks are among the FAILs"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "line 726, the only gap at 6d502ef7: its 3 surviving edits are red at 3ce99dcb; the other changed lines were broken and went red at 6d502ef7 (hook identical)"
+    run: "no changed production line; the baseline loop and its refusal in mutate() were broken and went red (P1 to P16)"
   l4_adversarial_input:
-    status: waived
-    findings:
-      - id: CS-6/fallback-noncanonical-list-forms
-        summary: >-
-          Fallback reader refuses some valid, unusual spellings. Decided by the
-          owner; at this hook it refuses every `unproven`.
-        destination: "aceito"
-    waivers:
-      - .claude/waivers/achado-decidido--cs-6-fallback-noncanonical-list-forms.yaml
-    results:
-      - "all FROM 6d502ef7, hook identical at 3ce99dcb; not re-run"
-      - "round 3 finding CS-6/empty-verdict-followed-by-unproven-key: CLOSED (next line, blank lines, CRLF, lone CR, quoted keys, other case, longer key all refused)"
-      - "no `unproven` without a reason found: 150000 generated files (Unicode spaces and line breaks, tags, anchors, escapes, BOM) compared with the real `cepa prove` read_proof and the `cepa queue` regex -> 13543 read as unproven, 0 accepted without reasons"
-      - "25000 files with `verdict: unproven`, no reasons and odd types under `levels`, `scope` and other keys, through main(): all exit 2, no crash"
-      - "note, not a finding (the file has a reason): an empty `verdict:` above `unproven:` WITH `unproven_reasons` is allowed, and the hook's event records verdict `?`, so `cepa metrics` would not count it"
-      - "not judged by design: `ui-` named files"
-      - "not an item finding: the hook checks Write only, so an Edit that changes a proof to `unproven` is not judged (behaviour from before this range)"
+    status: n/a
+    reason: "test-only diff: it adds no code that parses outside input and touches no input-bearing module"
+    findings: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "not a bug card"
 routing_reason: >-
-  The three breaks that left the tests green at 6d502ef7 now turn them red at
-  3ce99dcb, which changes only the test file. Every other result stands from
-  6d502ef7 on an identical hook.
+  Criterion CS-6 is load-bearing at the CLI surface: all 16 breaks of
+  common/bin/cepa-mutate turned checks of test_cs6 red, and no check of
+  test_cs6 is vacuous. Full suite is left to the run supervisor.

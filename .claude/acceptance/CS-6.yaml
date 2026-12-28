@@ -1,53 +1,27 @@
 key: CS-6
-# CS-6 of queue unproven-reasons-reach-the-builder.
-# Replaces the artifact of queue proof-proportional-to-risk's CS-6, which reused
-# the id; the old one stays in git history.
-queue: unproven-reasons-reach-the-builder
-spec: docs/spec/unproven-reasons-reach-the-builder.md
-base_commit: 3daf3ad2
-audited_head: 3ce99dcb
-audited_diff: "3daf3ad2..3ce99dcb"
+# CS-6 of queue mechanical-mutation-before-the-agent.
+# Replaces the artifact of another queue's CS-6 (unproven-reasons-reach-the-builder),
+# which reused the id; the old one stays in git history.
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+base_commit: 62b16684
+audited_head: 7d18224f
+audited_diff: "62b16684..7d18224f"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "O hook recebe no stdin o Write de docs/proof/X.yaml com `verdict: unproven` sem `unproven_reasons`; sai 2 e o stderr lista os seis valores aceitos."
+    text: "Testes vermelhos antes da primeira quebra param o comando. Surface: cli. Red test: com `tests/test_x.py` falhando no commit final do item, o comando sai com código diferente de zero, motivo `baseline-red`, e não grava resultado."
     altitude: cli
-    surface: "build-hex/hooks/proof-verdict-guard.py (PreToolUse, stdin JSON): exit code and stderr"
-    test: "tests/test_proof_verdict_reasons.py ('field absent -> blocked' under both readers; 'the refusal lists `<value>`' x6)"
-    layer: "real subprocess of the hook"
+    surface: "cepa mutate <item> (common/bin/cepa -> common/bin/cepa-mutate): exit code, stderr, docs/proof/<item>.mutants.yaml"
+    test: "tests/test_cepa_mutate.py::test_cs6"
+    layer: "cli: the `cepa mutate` launcher as a subprocess over throwaway git repos with tests/test_x.py red at HEAD"
     evidence: verified
-    run: "tests/run-all.sh test_proof_verdict_reasons -> 'arquivos rodados: 1 de 1', 'tudo verde'; python3 tests/test_proof_verdict_reasons.py -> rc=0, 386 ok / 0 FAIL (HEAD 3ce99dcb)"
-    status: complete
-  - id: AC2
-    text: "Decisão do dono (2026-12-26/27): sem dispensa; nenhum arquivo de prova malformado passa sem motivo; o leitor reserva recusa YAML inválido e grafia fora da forma canônica da lista de motivos."
-    altitude: cli
-    surface: "same hook, run without PyYAML and with it: exit code"
-    test: "tests/test_proof_verdict_reasons.py (BLOCKED, ALLOWED/NONCANONICAL refused under [lines], UNREADABLE incl. 'proven continued on the next line', 'needs-human continued after a blank line', 'canonical reasons then broken'; SHAPE; EMPTY_THEN_UNPROVEN; both differentials, the PyYAML one against the regexes of cepa-prove and cepa-queue)"
-    layer: "real subprocess of the hook; copy with no _vendor, python3 -S"
-    evidence: verified
-    run: "tests/run-all.sh test_proof_verdict_reasons -> 'arquivos rodados: 1 de 1', 'tudo verde'; 386 ok / 0 FAIL at 3ce99dcb. Auditor probe at 6d502ef7 (hook unchanged since) (PyYAML rc / no-PyYAML rc): unproven without reasons 2/2; with inline reasons 0/2; 'verdict:\nunproven: true' 2/2 (also quoted key, other case, blank lines, form feed), with reasons 0/2; 'verdict: proven\n  unproven' 2/2; 'verdict: proven' and 'needs-human' 0/0; 'verdict: proven\nx: [' 0/0"
+    run: "at 7d18224f: PYTHON=<wrapper that only copies the output of test_cepa_mutate.py to a log> tests/run-all.sh --quick test_cepa_mutate -> rc=0, 'ok    tests/test_cepa_mutate.py  (176s)', 'arquivos rodados: 27 de 27', 'tudo verde'; the file printed 505 ok, 0 FAIL, no skip, including the 34 'CS-6' checks"
     status: complete
     notes:
-      - "3ce99dcb adds only two EMPTY_THEN_UNPROVEN cases (unicode line separator; key running on into a digit), 6 new assertions, all ok; the hook is unchanged."
-      - "Both gaps of the 874b497a audit remain closed."
-      - "6d502ef7: with PyYAML, reasons are also required when the text readers of cepa-prove / cepa-queue would read unproven (empty verdict: followed by a line starting with it); it only adds refusals, the path without PyYAML is unchanged."
-      - "28fe391b only adds a refusal on the PyYAML path (column-0 `verdict:` line that is not the root key); the path without PyYAML is unchanged."
-      - "e96d24ee: with PyYAML a repeated root `verdict` key is refused (tag unreadable_proof), also when neither value is unproven; a ui- proof is left alone."
-      - "Judged not a gap: a broken or library-less file whose verdict is proven/needs-human in the accepted form and never spells `unproven` passes ('verdict: proven\\nx: [' 0/0). The owner's answers are about failed proofs passing without a reason (2026-12-27 question: 'arquivos reprovados'), and such a file is not one. Read in isolation, the sentence 'arquivo de YAML inválido ... são recusados' of 2026-12-26 is wider than this; its closing 'nunca aceitos sem motivo' and the question asked bound it to failed files."
-      - "With PyYAML only (probed at 965b0775; the invalid-YAML path is unchanged at 6d502ef7): 'verdict: proven' + '\"verdict\": \"\\x75nproven\"' + broken YAML passes (0/2). No reader reads it as unproven (YAML invalid, the line reader reads proven); it is a deliberately escaped duplicate key."
-  - id: AC3
-    text: "Ponto aberto da fila: sem a biblioteca de YAML, lista entre colchetes na linha de baixo da chave é recusada."
-    altitude: cli
-    surface: "same hook, run without PyYAML: exit 2"
-    test: "tests/test_proof_verdict_reasons.py NONCANONICAL 'flow list on the line below the key' ([lines] requires exit 2)"
-    layer: "real subprocess of the hook without PyYAML"
-    evidence: verified
-    run: "same run as AC1: 386 ok / 0 FAIL"
-    status: complete
-    notes:
-      - "Without PyYAML every unproven is now refused, so this holds by the broader rule."
-
-notes:
-  - "Six other test files changed in the diff ran green at 6d502ef7 (run-all, 7 de 7); neither they nor the hook changed since, not rerun. Full suite not run, by instruction; owned by the run supervisor."
-  - "CS-7..CS-10 are separate items and were not judged."
+      - "Asserted: exit 1, 'baseline-red: tests/test_x.py' on stderr, no result file, no break ran, no worktree left, repo clean; same with --json, a second tied test red and a pytest-run red test; an earlier result file is left byte for byte; with the test green the same repo gets its result."
+      - "The behaviour predates this item (the baseline loop of mutate()); this item adds the test only. Red at base was not applicable and not run."
+      - "A plain run of the same command before it also ended green (test_cepa_mutate 172s). One run in between failed (exit 125 at 0s) because the auditor's first log wrapper also caught the per-file timeout helper; wrapper fixed, not a defect of the item."
+      - "Full suite not run, by instruction."
+gap: ""
