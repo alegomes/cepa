@@ -1192,14 +1192,14 @@ def left_nothing(label, repo, scratch, code, got, kept=()):
           list(scratch.iterdir()))
 
 
-def slow_checkout(tmp, repo, then="cat"):
-    """A smudge filter that records its pid and sleeps in the middle of the
-    checkout of lib/x.py. `smudge.pid.done` says the sleep was left to end."""
+def slow_checkout(tmp, repo, then="cat", path="lib/x.py", wait="sleep 4"):
+    """A smudge filter that records its pid and runs `wait` in the middle of the
+    checkout of `path`. `smudge.pid.done` says `wait` was left to end."""
     started = tmp / "smudge.pid"
     smudge = tmp / "smudge.sh"
     smudge.write_text(f'echo $$ > "{started}.tmp"\nmv "{started}.tmp" "{started}"\n'
-                      f'sleep 4\n: > "{started}.done"\n{then}\n', encoding="utf-8")
-    put(repo, {".git/info/attributes": "lib/x.py filter=slow\n"})
+                      f'{wait}\n: > "{started}.done"\n{then}\n', encoding="utf-8")
+    put(repo, {".git/info/attributes": f"{path} filter=slow\n"})
     git(repo, "config", "filter.slow.smudge", f'sh "{smudge}"')
     return started
 
@@ -1256,11 +1256,19 @@ def test_signal_during_worktree_add(tmp):
 
 def test_signal_to_the_pid_in_a_long_checkout(tmp):
     """git's checkout is a child of `git worktree add`: a signal to the command
-    alone must not leave it writing into the folder being removed."""
+    alone must not leave it writing into the folder being removed. The last
+    file's filter holds the checkout until `go` exists, so however loaded the
+    machine is it has not ended when the signal goes out."""
     many = {f"many/d{i % 40}/f{i}.txt": "x\n" for i in range(4000)}
+    many["zz/last.txt"] = "x\n"  # last in the index, so checked out last
     repo, _, _ = make_repo(tmp, dict(X_REPO[0], **many), X_REPO[1])
     scratch = tmp / "scratch"
     scratch.mkdir()
+    go = tmp / "go"
+    started = slow_checkout(  # gives up after about 60 s
+        tmp, repo, path="zz/last.txt",
+        wait=f'i=0; while [ ! -e "{go}" ] && [ $i -lt 600 ]; '
+             'do sleep 0.1; i=$((i+1)); done')
     proc = subprocess.Popen(
         [sys.executable, str(BIN), "IT-1", "--repo", str(repo)],
         env={**os.environ, "TMPDIR": str(scratch)}, stdout=subprocess.DEVNULL,
@@ -1270,9 +1278,14 @@ def test_signal_to_the_pid_in_a_long_checkout(tmp):
         while (not any(scratch.glob("*/*/many/*")) and proc.poll() is None
                and time.monotonic() < until):
             time.sleep(0.005)
-        check("long checkout: files are appearing", proc.poll() is None)
+        check("long checkout: the signal goes out in the middle of the checkout",
+              any(scratch.glob("*/*/many/*")) and proc.poll() is None
+              and not slept_through(started))
         proc.send_signal(signal.SIGTERM)
         proc.wait(timeout=60)
+        check("long checkout: no filter left running",
+              not started.exists() or not alive(started))
+        go.touch()  # a checkout that survived may now finish
         time.sleep(3)  # a checkout that survived would still be writing
         left_nothing("long checkout", repo, scratch,
                      128 + signal.SIGTERM, proc.returncode)
@@ -1280,26 +1293,41 @@ def test_signal_to_the_pid_in_a_long_checkout(tmp):
         if proc.poll() is None:
             proc.kill()
             proc.wait()
+        go.touch()
+        kill_recorded(started)
 
 
 def test_worktree_add_fails(tmp):
     """`git worktree add` past its limit, not starting, or exiting non-zero."""
     cases = {
-        "too slow": ("mod.ADD_LIMIT = 1\n", "cat", "timed out"),
+        # The 1 s limit counts only from when the filter has recorded its pid.
+        "too slow": ("import subprocess, time\n"
+                     "mod.ADD_LIMIT = 1\n"
+                     "class Ready(subprocess.Popen):\n"
+                     "    def wait(self, timeout=None):\n"
+                     "        until = time.monotonic() + 60\n"
+                     "        while (timeout == mod.ADD_LIMIT and self.poll() is None\n"
+                     "               and not os.path.exists(PIDFILE)\n"
+                     "               and time.monotonic() < until):\n"
+                     "            time.sleep(0.01)\n"
+                     "        return super().wait(timeout)\n"
+                     "subprocess.Popen = Ready\n", "cat", "timed out"),
         "no git": ("real = mod.in_group\n"
                    "def broken(command, *args, **kwargs):\n"
                    "    if command[0] == 'git':\n"
                    "        raise OSError('no git here')\n"
                    "    return real(command, *args, **kwargs)\n"
                    "mod.in_group = broken\n", "cat", "no git here"),
-        "git fails": ("", "exit 1", "smudge filter slow failed"),
+        "git fails": ("", "exit 1", "external filter"),
     }
     for i, (label, (patch, then, needle)) in enumerate(cases.items()):
         case = tmp / f"case{i}"
         repo, _, _ = make_repo(case, *X_REPO)
         scratch = case / "scratch"
         scratch.mkdir()
-        started = slow_checkout(case, repo, then)
+        started = slow_checkout(case, repo, then,
+                                wait="sleep 30" if label == "too slow" else "sleep 4")
+        patch = patch.replace("PIDFILE", repr(str(started)))
         if label == "git fails":
             git(repo, "config", "filter.slow.required", "true")
             git(repo, "config", "filter.slow.clean", "cat")
@@ -1307,10 +1335,13 @@ def test_worktree_add_fails(tmp):
             r = subprocess.run(
                 [sys.executable, str(patched(case, "add", patch)), "IT-1",
                  "--repo", str(repo)], env={**os.environ, "TMPDIR": str(scratch)},
-                capture_output=True, text=True, timeout=60)
+                capture_output=True, text=True, timeout=120)
             refused(f"add {label}", repo, r, "cannot create the throwaway worktree", 2)
-            check(f"add {label}: says why, without a traceback",
-                  needle in r.stderr and "Traceback" not in r.stderr, r.stderr[-800:])
+            marker = "cannot create the throwaway worktree: "
+            why = next((line.partition(marker)[2] for line in r.stderr.splitlines()
+                        if marker in line), "")
+            check(f"add {label}: says why on that line, without a traceback",
+                  needle in why and "Traceback" not in r.stderr, r.stderr[-800:])
             check(f"add {label}: no checkout left running",
                   not started.exists() or not alive(started))
             if label == "too slow":
@@ -1329,7 +1360,7 @@ def test_group_is_gone(tmp):
     member late, or never."""
     for label, late in (("late", 0.5), ("never", None)):
         mod = load_mutate()
-        mod.GONE_LIMIT = 5 if late else 1
+        mod.GONE_LIMIT = 60 if late else 1
         pidfile = tmp / f"{label}.pid"
         real, timers = os.killpg, []
 
@@ -1341,28 +1372,85 @@ def test_group_is_gone(tmp):
                 timers.append(threading.Timer(late, real, (group, sig)))
                 timers[-1].start()
 
+        class Ready(subprocess.Popen):
+            """The time limit counts only from when the member's pid is written."""
+
+            def wait(self, timeout=None):
+                until = time.monotonic() + 60
+                while (timeout is not None and time.monotonic() < until
+                       and not (pidfile.exists() and pidfile.read_text().endswith("\n"))):
+                    time.sleep(0.01)
+                return super().wait(timeout)
+
         os.killpg = killpg
-        started = time.monotonic()
+        mod.subprocess = argparse.Namespace(
+            Popen=Ready, DEVNULL=subprocess.DEVNULL,
+            TimeoutExpired=subprocess.TimeoutExpired)
         try:
             try:
-                mod.in_group(["/bin/sh", "-c", f'sleep 20 & echo $! > "{pidfile}"; wait'],
+                mod.in_group(["/bin/sh", "-c", f'sleep 60 & echo $! > "{pidfile}"; wait'],
                              0.5)
                 raised = False
             except subprocess.TimeoutExpired:
                 raised = True
-            took = time.monotonic() - started
             check(f"group {label}: the time limit is raised", raised)
             if late:
                 check("group late: no member is left on return",
                       pidfile.exists() and not alive(pidfile))
             else:
                 check("group never: the wait is bounded",
-                      pidfile.exists() and alive(pidfile) and took < 10, took)
+                      pidfile.exists() and alive(pidfile))
         finally:
             os.killpg = real
             for t in timers:
                 t.join()
             kill_recorded(pidfile)
+
+
+def test_gone_limit(tmp):
+    """The module's own GONE_LIMIT, with no process and a fake clock: the group
+    is empty `empties` seconds after the kill, or never."""
+    for label, empties in (("in 5 s", 5), ("never", None)):
+        mod = load_mutate()
+        clock = [0.0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        def wait(timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("x", timeout)
+
+        def killpg(group, sig):
+            if sig == 0 and empties is not None and clock[0] >= empties:
+                raise ProcessLookupError
+
+        mod.time = argparse.Namespace(monotonic=lambda: clock[0], sleep=sleep)
+        mod.os = argparse.Namespace(killpg=killpg)
+        mod.subprocess = argparse.Namespace(
+            Popen=lambda *a, **k: argparse.Namespace(pid=1, wait=wait),
+            DEVNULL=subprocess.DEVNULL, TimeoutExpired=subprocess.TimeoutExpired)
+        try:
+            mod.in_group(["x"], 1)
+            raised = False
+        except subprocess.TimeoutExpired:
+            raised = True
+        if empties:
+            check("gone limit: waits for a group that empties in 5 s",
+                  raised and clock[0] >= empties, clock[0])
+        else:
+            check("gone limit: gives up on a group that never empties",
+                  raised and clock[0] <= 60, clock[0])
+
+
+def test_add_limit(tmp):
+    """The time `git worktree add` is given, by the module's own ADD_LIMIT."""
+    mod = load_mutate()
+    got = []
+    mod.in_group = lambda command, timeout, **popen: got.append(
+        ("worktree" in command and "add" in command, timeout)) or 0
+    mod.add_worktree(tmp, tmp / "wt", "HEAD")
+    check("add limit: `git worktree add` gets 60 s", got == [(True, 60)], got)
 
 
 def test_from_a_linked_worktree(tmp):
@@ -1541,7 +1629,8 @@ def main():
              test_baseline_and_bom, test_interrupt, test_unreadable_git,
              test_signal_during_worktree_add, test_signal_with_half_made_entry,
              test_signal_in_final_cleanup, test_signal_to_the_pid_in_a_long_checkout,
-             test_worktree_add_fails, test_group_is_gone, test_from_a_linked_worktree, test_cleanup_error,
+             test_worktree_add_fails, test_group_is_gone,
+             test_gone_limit, test_add_limit, test_from_a_linked_worktree, test_cleanup_error,
              test_dot_git_folder]
     with tempfile.TemporaryDirectory() as d:
         root = Path(d).resolve()
