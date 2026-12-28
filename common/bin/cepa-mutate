@@ -22,6 +22,10 @@ of the session's tree. docs/spec/mechanical-mutation-before-the-agent.md (CS-1).
     functions or classes and no `__main__` block, runs under pytest. One with a
     `__main__` block runs as a script and is trusted to call its own tests. No
     `.pyc` is written, since a stale one hides a same-size edit.
+
+Limit: `cepa isolate` confines signals, not writes, and a linked worktree shares
+refs and config with the repository, so a tied test that writes by absolute path
+or edits a shared ref can still reach it.
 """
 from __future__ import annotations
 
@@ -49,6 +53,16 @@ MIN_LIMIT = 30  # seconds
 ADD_LIMIT = 60  # seconds for `git worktree add`, as `cepa queue` gives its git
 DIFF_LIMIT = 60  # seconds for each git read of one file, likewise
 GONE_LIMIT = 10  # seconds for a killed process group to empty
+# `git rev-parse --local-env-vars` also names these two: they carry `-c`
+# settings, not a place, and git itself keeps them for another repository.
+CONFIG_VARS = ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")
+# No hook runs: one could write anywhere in the repo. Hooks defined in config
+# (`hook.<name>.command`, git 2.54+) ignore `core.hooksPath` and have one switch
+# per event; a git that does not know a setting ignores it. These are the events
+# that our git commands fire.
+NO_HOOKS = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+for event in ("post-checkout", "post-index-change", "reference-transaction"):
+    NO_HOOKS += ["-c", f"hook.{event}.enabled=false"]
 SWAPS = {ast.Eq: ("==", "!="), ast.NotEq: ("!=", "=="), ast.Lt: ("<", "<="),
          ast.LtE: ("<=", "<"), ast.Gt: (">", ">="), ast.GtE: (">=", ">"),
          ast.Is: (r"\bis\b", "is not"), ast.IsNot: (r"\bis\s+not\b", "is"),
@@ -72,6 +86,15 @@ def queue_rules():
         importlib.util.spec_from_loader("cepa_queue_rules", loader))
     loader.exec_module(module)
     return module
+
+
+def forget_git_location():
+    """Started from a git hook, the command inherits GIT_DIR and the like, which
+    win over `-C` in its own git calls and in those of the tied tests."""
+    names = git_bytes(".", ["rev-parse", "--local-env-vars"], "git's variables")
+    for v in names.decode().split():
+        if v not in CONFIG_VARS:
+            os.environ.pop(v, None)
 
 
 # ── what changed ─────────────────────────────────────────────────────────────
@@ -325,9 +348,9 @@ def add_worktree(tree, wt, head):
     which would go on writing into `wt` if only git itself were killed."""
     with tempfile.TemporaryFile() as err:
         try:
-            rc = in_group(["git", "-C", str(tree), "worktree", "add", "--detach",
-                           "--quiet", str(wt), head], ADD_LIMIT,
-                          stdout=subprocess.DEVNULL, stderr=err)
+            rc = in_group(["git", "-C", str(tree), *NO_HOOKS, "worktree", "add",
+                           "--detach", "--quiet", str(wt), head],
+                          ADD_LIMIT, stdout=subprocess.DEVNULL, stderr=err)
             why = ""
         except (OSError, subprocess.TimeoutExpired) as e:
             rc, why = 1, str(e)
@@ -370,8 +393,8 @@ def clean(wt, gitdir, head):
     if wt.is_symlink() or not wt.is_dir() or wt.resolve() != wt:
         raise stop(f"{wt} is no longer the directory that was created")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    git = ["git", f"--git-dir={gitdir}", f"--work-tree={wt}",
-           "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false"]
+    git = ["git", f"--git-dir={gitdir}", f"--work-tree={wt}", *NO_HOOKS,
+           "-c", "submodule.recurse=false"]
     try:
         dot = wt / ".git"
         if dot.is_dir() and not dot.is_symlink():
@@ -496,7 +519,11 @@ def mutate(q, wt, changed, lines_of, committed_of, env, reset):
 # ── the command ──────────────────────────────────────────────────────────────
 
 def run(args):
+    forget_git_location()
     q = queue_rules()
+    # `status` runs the fsmonitor hook, and may rewrite the real index.
+    git = q._git
+    q._git = lambda root, *a: git(root, *NO_HOOKS, "--no-optional-locks", *a)
     root = q.main_root(args.repo)
     if root is None:
         raise Stop(2, f"{args.repo} is not a git repository")

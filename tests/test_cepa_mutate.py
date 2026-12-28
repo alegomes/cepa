@@ -1323,10 +1323,11 @@ def test_refusals(tmp):
           and result(repo)["queue"] == "r", f"rc={r.returncode} {r.stderr!r}")
 
     repo, _, _ = make_repo(tmp, *X_REPO, name="hook")
-    hook = repo / ".git" / "hooks" / "post-checkout"
-    hook.write_text("#!/bin/sh\necho hook-boom >&2\nexit 1\n")
-    hook.chmod(0o755)
-    refused("worktree cannot be created", repo, run(repo), "hook-boom", 2)
+    put(repo, {".git/info/attributes": "lib/x.py filter=boom\n"})
+    git(repo, "config", "filter.boom.smudge", "echo smudge-boom >&2; exit 1")
+    git(repo, "config", "filter.boom.clean", "cat")
+    git(repo, "config", "filter.boom.required", "true")
+    refused("worktree cannot be created", repo, run(repo), "smudge-boom", 2)
 
     repo, _, _ = make_repo(tmp, *X_REPO, name="nocwd", claimed={"cwd": None})
     refused("reservation without cwd", repo, run(repo), "held by another tree", 2)
@@ -1517,10 +1518,185 @@ def test_baseline_and_bom(tmp):
           [m["limit_seconds"] for m in mutants])
 
 
-def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
+def snapshot(repo, tree, scratch):
+    """Everything of the real repo that the command could touch, and the temp
+    dir it works in. `tree` is the session's tree, `repo` the main clone."""
+    seen = {}
+    for name, t in (("main", repo), ("session", tree)):
+        seen[name] = {
+            "status": git(t, "status", "--porcelain",
+                          "--untracked-files=all").splitlines(),
+            "commit": git(t, "rev-parse", "HEAD"),
+            "branch": git(t, "rev-parse", "--symbolic-full-name", "HEAD"),
+            "index": git(t, "ls-files", "--stage"),
+            "sources": {f: (t / f).read_bytes()
+                        for f in git(t, "ls-files").splitlines()},
+        }
+    seen["refs"] = git(repo, "for-each-ref")
+    seen["config"] = (repo / ".git" / "config").read_bytes()
+    seen["worktrees"] = git(repo, "worktree", "list", "--porcelain")
+    seen["entries"] = entries(repo)
+    seen["temp"] = sorted(os.listdir(scratch))
+    return seen
+
+
+def untouched(label, before, after, result_of=None):
+    """Nothing changed, but for the result file in the status of `result_of`."""
+    if result_of:
+        line = "?? docs/proof/IT-1.mutants.yaml"
+        for name in ({"main", "session"} if result_of == "both" else {"session"}):
+            before[name]["status"] = sorted(before[name]["status"] + [line])
+            after[name]["status"] = sorted(after[name]["status"])
+    for key in before:
+        check(f"{label}: {key} as before", after[key] == before[key],
+              f"before={before[key]} after={after[key]}")
+
+
+def session_repo(tmp, name, linked, base, head):
+    """`(main clone, session's tree)`, the tree on a branch of its own."""
+    tree = tmp / f"{name}-linked"
+    repo, _, head_id = make_repo(tmp, base, head, name=name,
+                                 claimed={"cwd": str(tree)} if linked else None)
+    if not linked:
+        return repo, repo
+    git(repo, "worktree", "add", "--quiet", "-b", "feat", str(tree), head_id)
+    return repo, tree
+
+
+def test_cs4(tmp):
+    """The real repo is never touched and the throwaway copy is gone at the end."""
+    for linked in (False, True):
+        label = f"CS-4, {'linked worktree' if linked else 'main clone'}"
+        name = "linked" if linked else "plain"
+        repo, tree = session_repo(
+            tmp, name, linked, {"lib/x.py": CS2_BASE},
+            {"lib/x.py": CS2_HEAD, "tests/test_x.py": CS2_TEST})
+        scratch = tmp / f"{name}-scratch"
+        scratch.mkdir()
+        before = snapshot(repo, tree, scratch)
+        r = run(tree, launcher=True, env={"TMPDIR": str(scratch)})
+        doc = result(tree)
+        check(f"{label}: exit 0, with killed and survived breaks",
+              r.returncode == 0 and doc and doc["summary"]["killed"]
+              and doc["summary"]["survived"],
+              (r.returncode, doc and doc["summary"], r.stderr[-800:]))
+        untouched(f"{label}, finished", before, snapshot(repo, tree, scratch),
+                  result_of="session" if linked else "both")
+
+        signalled(tmp, f"{label}, SIGINT on broken code", signal.SIGINT,
+                  name=f"{name}-int", linked=linked, whole=True)
+
+
+HOOK_EVENTS = ("post-checkout", "post-index-change", "reference-transaction")
+
+
+def test_cs4_hooks(tmp):
+    """No hook of the repo runs: in a folder, in config or the fsmonitor one."""
+    for where in (".git/hooks", "githooks", "config", "fsmonitor"):
+        name = "hooks-" + where.replace("/", "-").strip(".")
+        repo, _, _ = make_repo(tmp, *X_REPO, name=name)
+        ran = repo / "written-by-hook"
+        # A stale stat in the index: a `status` that may write it would.
+        stale = lambda t: os.utime(repo / "README.md", (t, t))
+        if where == "config":
+            for hook in HOOK_EVENTS:
+                git(repo, "config", f"hook.w-{hook}.event", hook)
+                git(repo, "config", f"hook.w-{hook}.command",
+                    f"echo {hook} >> '{ran}'; true")  # git adds arguments
+        else:
+            folder = repo / where if where == ".git/hooks" else tmp / f"{name}-folder"
+            folder.mkdir(exist_ok=True)
+            if where == "githooks":
+                git(repo, "config", "core.hooksPath", str(folder))
+            for hook in (("fsmonitor",) if where == "fsmonitor" else HOOK_EVENTS):
+                (folder / hook).write_text(f"#!/bin/sh\necho {hook} >> '{ran}'\n")
+                (folder / hook).chmod(0o755)
+            if where == "fsmonitor":
+                git(repo, "config", "core.fsmonitor", str(folder / "fsmonitor"))
+        # The premise: without the command's settings, these hooks do fire.
+        stale(1)
+        probe = tmp / f"{name}-probe"
+        git(repo, "worktree", "add", "--quiet", "--detach", str(probe))
+        git(repo, "status", "--porcelain")
+        fired = set(ran.read_text().split()) if ran.exists() else set()
+        git(repo, "worktree", "remove", "--force", str(probe))
+        if where == "config" and not fired:
+            print("  skip  CS-4, hooks in config: this git has no config hooks")
+            continue
+        expected = {"fsmonitor"} if where == "fsmonitor" else set(HOOK_EVENTS)
+        check(f"CS-4, hooks in {where}: they fire in this git", fired == expected,
+              fired)
+        stale(2)  # a new time: the probe's `status` has recorded the other
+        ran.unlink(missing_ok=True)
+        index = (repo / ".git" / "index").read_bytes()
+        r = run(repo)
+        check(f"CS-4, hooks in {where}: exit 0", r.returncode == 0,
+              (r.returncode, r.stderr[-800:]))
+        check(f"CS-4, hooks in {where}: no hook wrote in the repo",
+              not ran.exists(), ran.exists() and ran.read_text().split())
+        check(f"CS-4, hooks in {where}: the index is not rewritten",
+              (repo / ".git" / "index").read_bytes() == index)
+
+
+def test_cs4_git_variables(tmp):
+    """Started from a git hook: the inherited git-location variables reach
+    neither the command's own git calls nor the tied tests."""
+    names = subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True,
+                           capture_output=True, text=True).stdout.split()
+    kept = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "cepa.kept",
+            "GIT_CONFIG_VALUE_0": "yes", "GIT_CONFIG_PARAMETERS": "'cepa.p=1'",
+            "GIT_AUTHOR_NAME": "A U Thor", "GIT_COMMITTER_NAME": "C O Mitter"}
+    gone = [v for v in names if v not in kept]
+    body = ("import subprocess, tempfile\n"
+            "from x import g\n"
+            f"assert not [v for v in {gone!r} if v in os.environ]\n"
+            f"assert {{k: os.environ.get(k) for k in {sorted(kept)!r}}} == {kept!r}\n"
+            "with tempfile.TemporaryDirectory() as d:\n"
+            "    def git(*a):\n"
+            "        return subprocess.run(['git', '-C', d, *a], check=True,\n"
+            "                              capture_output=True, text=True).stdout\n"
+            "    git('init', '-q')\n"
+            "    git('config', 'user.email', 'u@u')\n"
+            "    git('commit', '-q', '--allow-empty', '-m', 'from a tied test')\n"
+            "    assert git('rev-list', '--count', 'HEAD').strip() == '1'\n"
+            "assert g() == 1")
+    head = {"lib/x.py": G1, "tests/test_x.py": script(body)}
+    for target in ("this repo", "another repo"):
+        name = target.split()[0]
+        repo, _, _ = make_repo(tmp, {"lib/x.py": G0}, head, name=name)
+        other = repo
+        if target == "another repo":
+            other = tmp / "victim"
+            victim_repo(other)
+        scratch = tmp / f"{name}-scratch"
+        scratch.mkdir()
+        dot = other / ".git"
+        env = dict(kept, TMPDIR=str(scratch), GIT_DIR=str(dot),
+                   GIT_WORK_TREE=str(other), GIT_INDEX_FILE=str(dot / "index"),
+                   GIT_COMMON_DIR=str(dot),
+                   GIT_OBJECT_DIRECTORY=str(dot / "objects"), GIT_PREFIX="")
+        before = snapshot(repo, repo, scratch)
+        count = git(other, "rev-list", "--all", "--count")
+        r = run(repo, env=env)
+        label = f"CS-4, git variables of {target}"
+        doc = result(repo)
+        check(f"{label}: exit 0, the break is killed",
+              r.returncode == 0 and doc
+              and doc["summary"]["killed"] == doc["summary"]["total"] > 0,
+              (r.returncode, doc, r.stderr[-800:]))
+        check(f"{label}: no commit in that repo",
+              git(other, "rev-list", "--all", "--count") == count)
+        untouched(label, before, snapshot(repo, repo, scratch), result_of="both")
+        if other != repo:
+            check(f"{label}: its uncommitted work is intact", intact(other))
+
+
+def signalled(tmp, label, sig, broken=True, ignored=False, again=False,
+              name=None, linked=False, whole=False):
     """Sends `sig` while a tied test runs: on broken code, or in the baseline.
     `ignored`: the command inherits `sig` ignored. `again`: a second SIGTERM
-    arrives before the final cleanup, as the running test is being killed."""
+    arrives before the final cleanup, as the running test is being killed.
+    `whole`: through the launcher, and the whole repo is compared (CS-4)."""
     pidfile, go = tmp / f"{label}.pid", tmp / f"{label}.go"
     body = ("import time\n"
             "from x import g\n"
@@ -1532,11 +1708,14 @@ def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
             f"    while not os.path.exists({str(go)!r}) and time.monotonic() < until:\n"
             "        time.sleep(0.05)\n"
             "assert g() == 1")
-    repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
-                           {"lib/x.py": G1, "tests/test_x.py": script(body)},
-                           name=label)
+    repo, tree = session_repo(tmp, name or label, linked, {"lib/x.py": G0},
+                              {"lib/x.py": G1, "tests/test_x.py": script(body)})
     command = ([sys.executable, str(signalling(tmp, label, "os.killpg", signal.SIGTERM))]
-               if again else [sys.executable, str(BIN)])
+               if again else [str(LAUNCHER), "mutate"] if whole
+               else [sys.executable, str(BIN)])
+    scratch = tmp / f"{name or label}-temp"
+    scratch.mkdir()
+    before = snapshot(repo, tree, scratch) if whole else None
 
     def dispositions():
         # A background parent (tests/run-all.sh) leaves SIGINT ignored.
@@ -1545,9 +1724,9 @@ def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
                           else signal.SIG_DFL)
 
     proc = subprocess.Popen(
-        [*command, "IT-1", "--repo", str(repo)],
+        [*command, "IT-1", "--repo", str(tree)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        preexec_fn=dispositions)
+        preexec_fn=dispositions, env={**os.environ, "TMPDIR": str(scratch)})
     try:
         until = time.monotonic() + 60
         while (not pidfile.exists() and proc.poll() is None
@@ -1565,7 +1744,7 @@ def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
         code = 0 if ignored else 128 + sig
         check(f"{label}: exit {code}", proc.returncode == code, proc.returncode)
         check(f"{label}: a result only if the signal was ignored",
-              (result(repo) is not None) == ignored, result(repo))
+              (result(tree) is not None) == ignored, result(tree))
         if pidfile.exists():
             left = subprocess.run(
                 ["ps", "-p", pidfile.read_text(), "-o", "stat="],
@@ -1573,7 +1752,9 @@ def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
             check(f"{label}: no tied test left running", left in ("", "Z"), left)
         trees = git(repo, "worktree", "list", "--porcelain")
         check(f"{label}: no throwaway worktree left",
-              trees.count("worktree ") == 1, trees)
+              trees.count("worktree ") == 1 + linked, trees)
+        if whole:
+            untouched(label, before, snapshot(repo, tree, scratch))
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -2099,6 +2280,7 @@ def main():
              test_worktree_add_fails, test_group_is_gone,
              test_gone_limit, test_add_limit, test_diff_limit,
              test_from_a_linked_worktree, test_cleanup_error,
+             test_cs4, test_cs4_hooks, test_cs4_git_variables,
              test_dot_git_folder]
     with tempfile.TemporaryDirectory() as d:
         root = Path(d).resolve()
