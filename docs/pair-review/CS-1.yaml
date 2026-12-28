@@ -1,48 +1,83 @@
 id: CS-1
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "8a3e1044^..033e74e5"
+reviewed_commit: "8a3e1044^..78cb6f17"
 notes: |
-  Segunda passagem. A primeira (NEEDS-FIX, sobre 8a3e1044) apontou `killed`
-  falso por sujeira deixada na cópia descartável. O arquivo anterior com este id,
-  da fila proof-proportional-to-risk, segue no histórico do git.
+  Sétima passagem (78cb6f17, só testes): asserções para o motivo da falha do
+  `git worktree add`, ADD_LIMIT e GONE_LIMIT, e testes de limite curto sem
+  depender da carga da máquina. Passagens anteriores: NEEDS-FIX sobre 8a3e1044
+  (`killed` falso por sujeira na cópia), resolvido em 033e74e5; 033e74e5,
+  62ddc653, 4394e986, 8eb92092 e 715c9b20 OK-WITH-NOTES. O arquivo anterior com
+  este id, da fila proof-proportional-to-risk, segue no histórico.
 
-  Teste: tests/run-all.sh --quick cepa_mutate cepa_prove, em primeiro plano,
-  28 de 28 arquivos, tudo verde. Suíte completa não rodada. A seção Breaks veio
-  no relatório do builder e não foi refeita.
+  Teste: tests/run-all.sh cepa_mutate, em primeiro plano, 1 de 1, tudo verde
+  (105s). Suíte completa não rodada. Breaks informado pelo builder para
+  715c9b20 (pendente na sexta passagem) e para 78cb6f17 (nenhum, só testes,
+  com os novos checks mostrados vermelhos). As quebras não foram refeitas.
 
-  RESOLVIDO
-  - Falso `killed`: a cópia volta ao HEAD antes de cada rodada e todo `killed`
-    exige o mesmo teste verde no código sem quebra (common/bin/cepa-mutate,
-    funções clean e mutate). Coberto por test_leftovers e
-    test_green_does_not_repeat.
-  - Teste que sai 126/127 conta como falha; só a mensagem do próprio
-    `cepa isolate` é recusa (confere com common/bin/cepa-isolate).
-  - `cepa prove` ignora *.mutants.yaml.
-  - common/bin/_run_digest.py:287 lê .claude/waivers e não docs/proof: o builder
-    está certo, a nota 8 da primeira passagem errou nesse arquivo.
-  - A frase do docstring sobre `__main__` agora diz o que o código faz.
+  CONFERIDO NESTA PASSAGEM (leitura do diff contra o código)
+  - Nenhum teste existente ficou vazio. "took < 10" saiu de
+    test_group_is_gone: um laço sem limite continua vermelho (o membro de
+    `sleep 60` acaba e `alive` falha), e o valor de GONE_LIMIT passou para
+    test_gone_limit (relógio falso; aceita entre 5 e 60s).
+  - test_add_limit fixa 60s; "git fails" agora exige a mensagem do git na mesma
+    linha do aviso, então motivo vazio fica vermelho.
+  - Falha não deixa processo permanente (deduzido, não forçado): o filtro do
+    checkout longo sai com `go` ou em cerca de 60s; no "too slow" pode sobrar
+    um `sleep 30` e no test_group_is_gone o membro é morto pelo pid gravado.
+    Todos terminam sozinhos.
+  - Nota 17 fechada: o 1s do "too slow" e o 0,5s do test_group_is_gone só
+    contam depois do pid gravado (espera de até 60s; sem pid, fica vermelho).
+  - Nota 18 fechada: o filtro no último arquivo segura o checkout até `go`, e o
+    check antes do sinal exige arquivo presente, comando vivo e filtro não
+    encerrado.
+  - Escopo: justo.
 
   CORRIGIR NESTE ITEM: nada.
 
-  NOTAS PARA ITENS POSTERIORES (deduzidas da leitura, não reproduzidas)
-  1. common/bin/cepa-mutate, clean(): o git da limpeza roda fora do
-     `cepa isolate` e lê o config compartilhado; um teste que grave nele
-     core.fsmonitor ou filtro faria comando rodar sem proteção. Mesma família do
-     limite já declarado (config compartilhado altera o repo real).
+  NOTAS ABERTAS (deduzidas da leitura, não reproduzidas, salvo indicação)
+  1. common/bin/cepa-mutate, clean(): o git da limpeza entre execuções roda fora
+     do `cepa isolate` e lê o config compartilhado; um teste que grave nele
+     core.fsmonitor ou filtro faria comando rodar sem proteção.
   2. common/bin/cepa-mutate, laço de mutate(): teste que alterna verde e vermelho
-     por estado fora da cópia passa na reconferência e dá `killed` falso. Uma
-     reconferência não elimina teste instável.
+     por estado fora da cópia passa na reconferência e dá `killed` falso.
   3. common/bin/cepa-mutate, put(): write_bytes sem tratamento de OSError; um
-     teste que tire a permissão de escrita do arquivo termina em traceback. Nada
-     é gravado.
+     teste que tire a permissão de escrita do arquivo termina em traceback.
   4. A limpeza (-x) apaga também o que um hook post-checkout tenha gerado na
      cópia; repo que dependa disso dá baseline-red. Falha para o lado seguro.
-  5. Seguem da primeira passagem: base sem limite de tempo (CS-7), SIGTERM deixa
-     cópia e teste vivos (CS-4), recusa no clone principal com outra fila sem
-     commit.
-  6. Já declarado pelo builder: mudança dentro de submódulo inicializado não é
+  5. Da primeira passagem: base sem limite de tempo (CS-7) e recusa no clone
+     principal com outra fila sem commit.
+  6. Declarado pelo builder: mudança dentro de submódulo inicializado não é
      desfeita pela limpeza.
+  7. changed_lines sem `--no-renames` x com: diretório que vira arquivo do mesmo
+     nome conta o arquivo inteiro (reproduzido na terceira passagem). Não pede
+     correção.
+  11. common/bin/cepa-mutate, in_group(): sinal entre o início do Popen e o
+      `try` (ou, no caminho do limite de tempo, antes do killpg) deixa o teste
+      ou o `git worktree add` vivo, em sessão própria. Janela de milissegundos;
+      agora vale também para o add.
+  12. Declarado pelo builder: SIGKILL e SIGQUIT não têm limpeza. Desde
+      715c9b20, também não alcançam o `git worktree add` pelo grupo do comando
+      (inclusive Ctrl-\ no terminal): ele segue sem o limite de 60s.
+  14. common/bin/cepa-mutate, run(): o `rev-parse --git-common-dir` fica entre o
+      mkdtemp e o `try`; sinal ou exceção ali deixa a pasta temporária vazia.
+      Calcular antes do mkdtemp resolve. Se o rev-parse falhar e o `add` passar,
+      o registro fica para o `git worktree prune`.
+  15. common/bin/cepa-mutate, finally de run(): os.walk(tmp) segue a raiz se ela
+      for link. Um teste que trocasse a pasta temporária inteira por um link
+      daria u+rwx às pastas do destino (nada é apagado). Exige teste hostil.
+  16. Sinal entre a entrada no finally e o ignore_signals() ainda pula a
+      limpeza. Janela de microssegundos.
+  19. common/bin/cepa-mutate, in_group(): o proc.wait() depois do SIGKILL não
+      tem limite (líder em espera ininterrompível). Já era assim antes; a
+      docstring "GONE_LIMIT at most" vale só para o resto do grupo.
 
-  Escopo: justo. Seis arquivos, todos ligados ao item; a linha em cepa-prove é
-  consequência direta do arquivo novo.
+  20. tests/test_cepa_mutate.py, test_signal_to_the_pid_in_a_long_checkout:
+      no caminho verde o checkout é morto antes do último arquivo, então "no
+      filter left running" passa sem filtro nenhum; e um checkout sobrevivente
+      que demore mais de 3s depois do `go` poderia escapar. Quem cobre a morte
+      do grupo de forma direta é test_signal_during_worktree_add. Não pede
+      correção.
+
+  Fechadas em 78cb6f17: 17 e 18. Em 715c9b20: 13 (checkout filho do
+  `git worktree add` sobrevivia ao sinal). Em 8eb92092: 9 e 10.

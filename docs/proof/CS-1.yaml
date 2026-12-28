@@ -1,23 +1,25 @@
 schema_version: 2
 card: CS-1
 verdict: proven
-reviewed_at: 2026-12-26T18:10:00-03:00
-base_commit: 36764d46
-head_commit: 70ff3092
+reviewed_at: 2026-12-28T08:05:00-03:00
+base_commit: 022878f0c08ee78ea052abf0f2a65e57041bb9ca
+head_commit: 78cb6f1738208e8416039822e9c3e43e82f79596
 issue_type: Story
-# CS-1 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# Replaces the artifact of queue full-build-per-batch (still in git history).
-# Round 1 (10b92c01): UNPROVEN, 9 surviving perturbations. Round 2 (92d8ca53): all 9 red,
-# NEEDS-HUMAN on two L4 findings. Round 3 (5aae85ac): both closed, one new finding.
-# Round 4 (0af779fe): that finding closed; one surviving perturbation on the new line,
-# one residual L4 finding. Round 5 (70ff3092): both closed.
-queue: proof-proportional-to-risk
+# CS-1 of queue mechanical-mutation-before-the-agent
+# (docs/spec/mechanical-mutation-before-the-agent.md, plus "Regras de qualidade").
+# Sixth proof pass. Passes 1 to 3 and 5 are in this file's git history or in the
+# previous uncommitted version; pass 4 (at 8eb92092) was killed before writing.
+# `git diff 715c9b20..78cb6f17 --name-only` -> tests/test_cepa_mutate.py only, so
+# the production code is the one pass 5 proved against.
+# `cepa mutate` is the code under proof and was NOT used as evidence: every
+# break below was applied by hand-written text replacement.
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-queue (subcommand `proof-level`)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_plan_finish_owner.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
-    - { class: "tests/test_proof_level.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-mutate (new, `cepa mutate <item>`)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-prove (ignores *.mutants.yaml)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_mutate.py, tests/test_cepa_prove.py, tests/test_env_names_in_english.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
 levels:
   l3_load_bearing:
@@ -26,36 +28,27 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "round 5: throwaway detached worktree /tmp/proof-CS-1 at 70ff3092 (removed), under cepa-isolate. Unperturbed: `tests/run-all.sh test_proof_level test_cepa_plan_finish_owner` -> 'arquivos rodados: 2 de 2', 'tudo verde'. Each perturbation: one replacement in common/bin/cepa-queue, then the same command; 27 applied, 24 rc 1 with a named FAIL line and '2 de 2', 3 rc 0 (explained below)."
+      run: "throwaway detached worktrees /tmp/proof-CS-1-p5-w{0..5} at 78cb6f17 (removed). Unperturbed: `cepa-isolate -- python3 tests/test_cepa_mutate.py` -> 291 ok, 0 FAIL, 'all ok'. Each break: `cepa-isolate -- python3 /tmp/proof5-scripts/apply.py <break>` then `cepa-isolate -- python3 /tmp/proof5-scripts/only.py test_worktree_add_fails test_group_is_gone test_signal_during_worktree_add test_signal_to_the_pid_in_a_long_checkout test_gone_limit test_add_limit`; every log shows the 6 functions run."
       results:
-        - "KILLED, all 11 on the lines of 70ff3092: except returns False; except clause made useless; rc check removed; rc `or` -> `and`; rule never true; startswith -> contains; split on newline; -z removed; --stage removed; may_hold_submodule call removed; `or` -> `and` at the call."
-        - "KILLED, 13 earlier breaks re-run because the new rule answers before them: --ignore-submodules=none removed from the diff; --no-renames removed; -z removed; except returns a .md path; base..HEAD -> HEAD~1..HEAD; --end-of-options removed; empty diff is none; --untracked-files=all removed; failed status read as clean; queue file counted as dirt; `dirty is None` removed; dirty check removed; other-tree check removed."
-        - "rc 0, equivalent: `if rc == 0 else []` removed from diff_files. Probed: with a missing subtree or root tree object git diff exits 128 with empty stdout, so both forms return []."
-        - "rc 0, outside the card's diff: dirty_paths' exclusion of untracked files widened from `<queue dir>/until/` to `<queue dir>/`, and the same-directory condition of `.yaml.bak` removed. dirty_paths is identical to base_commit (no hunk in 36764d46..70ff3092); these two exclusions are not pinned by these two files."
-        - "Other production code is unchanged since round 3; its red perturbations stand."
+        - "KILLED, open since pass 5, :301 `stderr=err` removed: 'add git fails: says why on that line, without a traceback'."
+        - "KILLED, open since pass 5, :50 GONE_LIMIT=0: 'gone limit: waits for a group that empties in 5 s  0.0'. GONE_LIMIT=3600: 'gone limit: gives up on a group that never empties  3600.0'."
+        - "KILLED, open since pass 5, :49 ADD_LIMIT=3600: 'add limit: `git worktree add` gets 60 s  [(True, 3600)]'."
+        - "KILLED, in_group()/add_worktree() breaks of pass 5 rerun against the rewritten tests (23 of 23 red): no-new-session, no-timeout, except narrowed to Exception and to TimeoutExpired, killpg -> proc.kill, gone loop off, killpg(0) removed, except OSError narrowed to ProcessLookupError, raise removed; old q._git call, -C removed, no limit, catch only TimeoutExpired, catch only OSError, rc=0 on error, empty why, rc check off, seek removed, read removed, exit code 1, ADD_LIMIT=1."
+        - "KILLED, green in pass 5, now red: `--quiet` removed ('add git fails: says why on that line' shows 'Preparing worktree (detached HEAD ...)')."
+        - "CARRIED from pass 5 (at 715c9b20, identical production code, tests not rewritten): stdin=DEVNULL; isolated(): cwd, env, stdout, stderr, except TimeoutExpired, rc=0 on timeout; --git-common-dir -> --git-dir, final rmtree raising, reservation check off, hooks re-enabled."
+        - "CARRIED from pass 4 (at 8eb92092): 25 further breaks, all red (names/paths, final cleanup, signal handlers, help sentence, sample of earlier breaks). Passes 1 to 3: see git history."
+        - "Green, carried from pass 5 and re-judged from the file, not rerun, no observable effect: add without `head` (`head` is the HEAD of the same -C tree, read at :488; differs only if HEAD moves in between); without `--detach` (a commit id detaches anyway); without `stdout=DEVNULL` (nothing is written there with --quiet); last `proc.wait()` of in_group removed (reached only after the child is reaped, unless killpg itself fails); `proc.wait()` after killpg removed (pass 5 observed on this macOS that killpg(0) on a zombie-only group raises, so the loop ends the same way; not checked on Linux); `time.sleep(0.01)` removed (busy wait only)."
+        - "Read of the rewritten tests: test_gone_limit and test_add_limit replace the process, clock or in_group, not the code under proof; the real in_group and add_worktree are still exercised with real processes by test_group_is_gone and test_worktree_add_fails. test_gone_limit accepts any GONE_LIMIT from 5 to 60 s (no spec value). 'group never' no longer times the wait; the bound is asserted by test_gone_limit. 'long checkout: no filter left running' is true without checking anything when the kill lands before the last file; the neighbouring checks were red under the breaks."
+        - "Not perturbed: docs/cepa-cli.md. No break touched the expressions that build the paths removed in the final cleanup, except the --git-dir swap inside fixture repos (pass 5)."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "every line of behavior changed by 0af779fe..70ff3092 turned a check red (11 of 11 above)"
+    run: "the four lines left uncovered by pass 5 (:49, :50 in both directions, :301) are red (see l3)"
   l4_adversarial_input:
     status: clean
-    run: "round 5: CLI probes in throwaway repos, same script at 70ff3092 and with common/bin/cepa-queue from 0af779fe (see round_5_checks)"
+    run: "CARRIED from pass 5 (715c9b20, identical production code): `cepa-isolate -- python3 probe.py <mode>`, SIGINT/SIGTERM/SIGHUP to pid and group during a slowed `git worktree add`, during checkouts of 500 to 4000 files, from a linked worktree and during a broken test; all exit 0 or 128+N, no extra entry in .git/worktrees, temp dir empty, broken test process dead."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-round_5_checks:
-  closed:
-    - "CS-1/submodule-untracked-hidden-by-other-config: untracked file in a submodule with status.showUntrackedFiles=no (global, submodule config, superproject), each with no hiding, diff.ignoreSubmodules=all and submodule.vendor/lib.ignore=all: 9 of 9 print `full` (at 0af779fe, 6 of the 9 printed `none`). Edit in a nested submodule hidden by the middle one: 6 of 6 print `full` (at 0af779fe, 4 printed `none`)."
-    - "Round 4 surviving perturbation: the line it was on (`--ignore-submodules=none` in dirty_paths) no longer exists."
-  observed_not_findings:
-    - "Print `full`: --repo or process cwd in a subdirectory of a repo with a submodule; uncommitted `git rm --cached` of a submodule, with and without diff.ignoreSubmodules=all; an untracked embedded repository. Control with no submodule and a docs-only commit prints `none`."
-    - "Carried from round 4, not re-run, print `none` and need a deliberate act in the reserving tree: a tracked file under `update-index --assume-unchanged` or `--skip-worktree` (now stated in the spec as outside the guarantee); an untracked .py placed under `<queue dir>/until/`; HEAD switched to another branch whose diff from base is docs only."
-round_4_checks:
-  closed:
-    - "CS-1/dirty-submodule-hidden-by-config: diff.ignoreSubmodules=all, submodule.<name>.ignore=all in the config and in committed .gitmodules, each with a modified file, an untracked file and a new commit inside the submodule, print `full` (9 of 9)."
-round_3_checks:
-  closed:
-    - "CS-1/prompt-md-outside-prompt-dirs: build-team/build-team-topology.md, common/advisors/lenses.md, common/gauntlet/angulos.md, common/glossario.md and CLAUDE.local.md, each committed alone, print `full`."
-    - "CS-1/uncommitted-code-is-invisible: docs/x.md committed plus untracked common/x.py prints `full`."
-routing_reason: "PROVEN: both open points of round 4 are closed at the CLI, and all 11 perturbations of the lines changed by 70ff3092 turn a test red. The sample of 16 earlier breaks has 13 red, 1 equivalent and 2 on dirty_paths lines that this card does not change."
+routing_reason: "PROVEN: the three lines that stayed green in pass 5 now turn a named test red, and every in_group/add_worktree break is still red against the rewritten tests. Production code is unchanged since pass 5. Remaining greens have no observable effect."

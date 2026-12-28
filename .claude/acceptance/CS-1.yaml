@@ -1,29 +1,24 @@
 key: CS-1
-# This key refers to CS-1 of queue proof-proportional-to-risk.
-# It replaces the artifact of another queue's CS-1 (full-build-per-batch).
-queue: proof-proportional-to-risk
-audited_commit: 70ff3092
-base_commit: 36764d46
+# This key refers to CS-1 of queue mechanical-mutation-before-the-agent.
+# It replaces the artifact of another queue's CS-1 (proof-proportional-to-risk).
+queue: mechanical-mutation-before-the-agent
+audited_commit: 78cb6f1738208e8416039822e9c3e43e82f79596
+base_commit: 022878f0c08ee78ea052abf0f2a65e57041bb9ca
 status: complete
 criteria:
   - id: AC1
-    text: "`cepa queue proof-level <item>` responde `none` para item cujo diff só mexe em `.md` que não é prompt. Red test: em repo de mentira com um commit que só muda `docs/x.md` e `README.md`, o comando imprime `none`. Hoje `cepa queue` recusa `proof-level` como subcomando desconhecido."
-    read_with:
-      - "Construção do CS-1 (2026-12-26): `.md` só conta como texto comum em `docs/`, na raiz do repo ou com o nome `README.md`; fora disso conta como prompt, assim como `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md` e `*-topology.md` em qualquer lugar."
-      - "Construção do CS-1 (2026-12-26): mudança ainda sem commit, ou comando rodado numa árvore que não é a que reservou o item, dá `full`."
-      - "Construção do CS-1 (2026-12-26): repositório com submódulo dá sempre `full`. Arquivo marcado com `--assume-unchanged` ou `--skip-worktree` fica fora desta garantia."
+    text: "em repo de mentira em que o item muda `lib/x.py` (um `if a > b:` e um `return total`) com `tests/test_x.py` cobrindo os dois, o comando sai com código 0 e o arquivo lista pelo menos uma quebra por linha mudada, cada uma com identificador (`M1`, `M2`...), arquivo, linha, operador, texto original, texto quebrado, testes rodados, estado `killed` e segundos. Hoje `cepa` recusa `mutate` como subcomando desconhecido."
     altitude: cli
-    surface: "cepa queue proof-level <item> (common/bin/cepa -> common/bin/cepa-queue): stdout and exit code"
-    test: "tests/test_proof_level.py (test_markdown_only_is_none, test_any_submodule_is_full, test_uncommitted_work_in_a_nested_submodule_is_full, test_uncommitted_work_in_a_hidden_submodule_is_full)"
+    surface: "cepa mutate <item> (common/bin/cepa -> common/bin/cepa-mutate): exit code and docs/proof/<item>.mutants.yaml"
+    test: "tests/test_cepa_mutate.py::test_cs1"
     layer: cli
     evidence: verified
-    run: "tests/run-all.sh test_proof_level -> 'ok    tests/test_proof_level.py  (22s)', 'arquivos rodados: 1 de 1', 'tudo verde', exit 0 (the file's main calls every test_ function; 37 defined; run-all does not print the per-check count)"
+    run: "tests/run-all.sh cepa_mutate (at 78cb6f17) -> exit 0, 'ok    tests/test_cepa_mutate.py  (106s)', 'arquivos rodados: 1 de 1', 'tudo verde' (main() of the file calls its 35 test_ functions, test_cs1 first, and exits 1 on any failed check; run-all does not print the per-check count, so 35 comes from reading main())"
     status: complete
     notes:
-      - "Literal red test through common/bin/cepa in a throwaway repo (docs/x.md + README.md): `none`, exit 0."
-      - "Original gap reproduced: nested submodule, diff.ignoreSubmodules=all on vendor/a, edit in vendor/a/in/lib.py: `none` with the tree of 0af779fe, `full` at 70ff3092, both exit 0."
-      - "At 70ff3092 the .gitmodules variant (submodule.in.ignore=all) also prints `full`; so does a gitlink removed from the index, uncommitted, with diff.ignoreSubmodules=all."
-      - "The new tests use an invoked CLI (subprocess on common/bin/cepa-queue); the common/bin/cepa dispatch was exercised by the manual reproductions."
-      - "Outside the guarantee by the 2026-12-26 line: --assume-unchanged, --skip-worktree. Not probed."
-      - "Red state at 36764d46 not executed. Full suite not run, by instruction."
+      - "test_cs1 runs common/bin/cepa mutate as a subprocess against a throwaway git repo; asserts exit 0, breaks on lines {3, 5} only, all ten fields on every break, ids M1.., all killed."
+      - "common/bin/cepa-mutate does not exist at 022878f0 (git ls-tree); the refusal of `mutate` at that commit was not executed."
+      - "Re-audit after 78cb6f17: the only commit since 715c9b20 changes tests/test_cepa_mutate.py alone (worktree add failure reason and time limits); test_cs1 did not change."
+      - "Every field the criterion names (id, file, line, operator, original, mutated, tests, state, seconds) is asserted present on every break; operator, texts, tests and the type of seconds are asserted by value on the first break only."
+      - "CS-2 to CS-15 are separate queue items and were not audited. Full suite not run, by instruction."
 gap: ""
