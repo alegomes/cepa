@@ -36,6 +36,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -541,7 +542,9 @@ def parser():
                     (2, "refused: item, reservation, tree or destination"),
                     (3, "tests cannot run safely: `cepa isolate` refused, pytest "
                         "is missing, or the throwaway tree cannot be cleaned"),
-                    (4, "the result file could not be written")],
+                    (4, "the result file could not be written"),
+                    ("128+N", "stopped by signal N (SIGINT, SIGTERM, SIGHUP): the "
+                              "throwaway tree is removed")],
         see_also=["docs/spec/mechanical-mutation-before-the-agent.md", "cepa isolate"])
     ap.add_argument("item", help="id of the queue item")
     ap.add_argument("--queue", metavar="NAME", help="queue of the item")
@@ -551,8 +554,27 @@ def parser():
     return ap
 
 
+def stop_on_signals():
+    """Ctrl-C, `kill` and a closed terminal end the command through its own
+    `finally` blocks, with exit 128+signal. A signal already ignored (nohup, a
+    background parent) stays ignored; only the main thread may set handlers."""
+    if threading.current_thread() is not threading.main_thread():
+        return
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+    def stop(signum, _frame):
+        for s in signals:  # a second signal must not cut the cleanup short
+            signal.signal(s, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    for s in signals:
+        if signal.getsignal(s) != signal.SIG_IGN:
+            signal.signal(s, stop)
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
+    stop_on_signals()
     try:
         return run(args)
     except Stop as e:

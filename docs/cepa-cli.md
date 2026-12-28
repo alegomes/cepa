@@ -361,7 +361,9 @@ own green (state left outside the tree, or flaky); `2` refused (no base commit,
 reservation of another tree, uncommitted work, bad id, symlinked destination);
 `3` `cepa isolate` refused, pytest is missing or the throwaway tree cannot be
 cleaned; `4` the file could not be
-written. On any non-zero exit no result is written.
+written; `128+N` stopped by signal N (SIGINT, SIGTERM, SIGHUP), with the running
+test killed and the throwaway tree removed (a signal that was already ignored,
+as under `nohup`, stays ignored). On any non-zero exit no result is written.
 
 ### `cepa-run`
 

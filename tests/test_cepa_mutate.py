@@ -22,6 +22,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -296,6 +297,8 @@ def test_tied_tests(tmp):
         "lib/a-b.py": flag,
         "lib/lone.py": flag,
         "lib/notes.txt": "x = 1\n",
+        # Valid, breakable Python: only the suffix keeps it from being broken.
+        "lib/run.sh": flag,
         "bin/tool": "#!/usr/bin/env python3\n" + flag,
         # Valid Python too, with a constant to swap: only the shebang keeps
         # it from being broken.
@@ -309,7 +312,7 @@ def test_tied_tests(tmp):
     }
     base = {"lib/a-b.py": old, "lib/lone.py": old,
             "bin/tool": "#!/usr/bin/env python3\n" + old,
-            "bin/sh-tool": "#!/bin/sh\nx=0\n"}
+            "bin/sh-tool": "#!/bin/sh\nx=0\n", "lib/run.sh": old}
     repo, _, _ = make_repo(tmp, base, head)
     # test_a_b.py is older than the item: tied by name alone.
     repo2, _, _ = make_repo(
@@ -1069,38 +1072,104 @@ def test_baseline_and_bom(tmp):
           [m["limit_seconds"] for m in mutants])
 
 
-def test_interrupt(tmp):
-    """Ctrl-C while a tied test runs takes the test with it."""
-    pidfile = tmp / "test.pid"
+def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
+    """Sends `sig` while a tied test runs: on broken code, or in the baseline.
+    `ignored`: the command inherits `sig` ignored. `again`: a second SIGTERM
+    arrives while the throwaway worktree is being removed."""
+    pidfile, go = tmp / f"{label}.pid", tmp / f"{label}.go"
     body = ("import time\n"
-            f"with open({str(pidfile) + '.tmp'!r}, 'w') as f:\n"
-            "    f.write(str(os.getpid()))\n"
-            f"os.rename({str(pidfile) + '.tmp'!r}, {str(pidfile)!r})\n"
-            "time.sleep(20)")
-    repo, _, _ = make_repo(tmp, {"lib/x.py": X_BASE},
-                           {"lib/x.py": X_HEAD, "tests/test_x.py": script(body)})
-    # A background parent (tests/run-all.sh) leaves SIGINT ignored.
+            "from x import g\n"
+            f"if {'g() != 1' if broken else 'True'}:\n"
+            f"    with open({str(pidfile) + '.tmp'!r}, 'w') as f:\n"
+            "        f.write(str(os.getpid()))\n"
+            f"    os.rename({str(pidfile) + '.tmp'!r}, {str(pidfile)!r})\n"
+            "    until = time.monotonic() + 20\n"
+            f"    while not os.path.exists({str(go)!r}) and time.monotonic() < until:\n"
+            "        time.sleep(0.05)\n"
+            "assert g() == 1")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
+                           {"lib/x.py": G1, "tests/test_x.py": script(body)},
+                           name=label)
+    env = dict(os.environ)
+    if again:
+        fake = tmp / f"{label}-bin" / "git"
+        fake.parent.mkdir()
+        fake.write_text('#!/bin/sh\ncase "$*" in *"worktree remove"*) '
+                        'kill -TERM $PPID; sleep 1;; esac\n'
+                        f'exec {shutil.which("git")} "$@"\n', encoding="utf-8")
+        fake.chmod(0o755)
+        env["PATH"] = f"{fake.parent}{os.pathsep}{env['PATH']}"
+
+    def dispositions():
+        # A background parent (tests/run-all.sh) leaves SIGINT ignored.
+        for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(s, signal.SIG_IGN if ignored and s == sig
+                          else signal.SIG_DFL)
+
     proc = subprocess.Popen(
-        [sys.executable, str(BIN), "IT-1", "--repo", str(repo)],
+        [sys.executable, str(BIN), "IT-1", "--repo", str(repo)], env=env,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        preexec_fn=dispositions)
     try:
-        until = time.monotonic() + 15
-        while not pidfile.exists() and time.monotonic() < until:
+        until = time.monotonic() + 60
+        while (not pidfile.exists() and proc.poll() is None
+               and time.monotonic() < until):
             time.sleep(0.05)
-        check("interrupt: the tied test started", pidfile.exists())
-        proc.send_signal(signal.SIGINT)
-        proc.wait(timeout=15)
+        check(f"{label}: the tied test started", pidfile.exists())
+        proc.send_signal(sig)
+        if ignored:
+            time.sleep(0.5)
+            go.touch()
+        try:
+            proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            pass
+        code = 0 if ignored else 128 + sig
+        check(f"{label}: exit {code}", proc.returncode == code, proc.returncode)
+        check(f"{label}: a result only if the signal was ignored",
+              (result(repo) is not None) == ignored, result(repo))
+        if pidfile.exists():
+            left = subprocess.run(
+                ["ps", "-p", pidfile.read_text(), "-o", "stat="],
+                capture_output=True, text=True).stdout.strip()
+            check(f"{label}: no tied test left running", left in ("", "Z"), left)
+        trees = git(repo, "worktree", "list", "--porcelain")
+        check(f"{label}: no throwaway worktree left",
+              trees.count("worktree ") == 1, trees)
     finally:
         if proc.poll() is None:
             proc.kill()
             proc.wait()
-    if pidfile.exists():
-        left = subprocess.run(["ps", "-p", pidfile.read_text(), "-o", "stat="],
-                              capture_output=True, text=True).stdout.strip()
-        check("interrupt: the running test is killed", left in ("", "Z"), left)
-    check("interrupt: no throwaway worktree left",
-          git(repo, "worktree", "list").count("\n") == 1)
+        if pidfile.exists():
+            try:
+                os.kill(int(pidfile.read_text()), signal.SIGKILL)
+            except OSError:
+                pass
+        for line in git(repo, "worktree", "list", "--porcelain").splitlines():
+            folder = Path(line.partition(" ")[2]).parent
+            if line.startswith("worktree ") and folder.name.startswith("cepa-mutate-"):
+                shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_interrupt(tmp):
+    """Ctrl-C, `kill` and a closed terminal take the running test and the
+    throwaway worktree with them, and no result is written."""
+    signalled(tmp, "SIGINT in the baseline", signal.SIGINT, broken=False)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signalled(tmp, f"{sig.name} on broken code", sig)
+    signalled(tmp, "second signal in the cleanup", signal.SIGINT, again=True)
+    signalled(tmp, "SIGHUP ignored", signal.SIGHUP, ignored=True)
+
+    r = subprocess.run([sys.executable, str(BIN), "--help"],
+                       capture_output=True, text=True, timeout=60)
+    check("signals: the help lists the exit code", "128+N" in r.stdout, r.stdout)
+
+    mod, got = load_mutate(), []
+    thread = threading.Thread(target=lambda: got.append(
+        mod.main(["IT-1", "--repo", str(tmp / "nowhere")])))
+    thread.start()
+    thread.join(60)
+    check("signals: main() runs outside the main thread", got == [2], got)
 
 
 def test_unreadable_git(tmp):
