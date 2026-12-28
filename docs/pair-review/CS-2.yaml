@@ -1,35 +1,28 @@
-# Este arquivo pertencia ao item CS-2 da fila full-build-per-batch; o conteúdo
-# anterior segue no histórico do git.
+# Este arquivo pertencia ao item CS-2 da fila proof-proportional-to-risk; o
+# conteúdo anterior segue no histórico do git.
 id: CS-2
-queue: proof-proportional-to-risk
-verdict: OK-WITH-NOTES
-reviewed_commit: "25a38113..7f548fee"
+queue: mechanical-mutation-before-the-agent
+verdict: OK
+reviewed_commit: "aea6bb03..2b6e5a57"
 notes: |
-  Rodada 2. Faz o pedido: quando arquivo do diff causa o `full`, o stderr sai
-  com uma linha `reason: not-plain-markdown: <primeiro caminho>` (mais
-  ` (and N more)`) e o stdout fica só com o nível. Os quatro casos da CS-2 na
-  spec (common/lib, tests, .claude, docs/ui-proof.yaml) estão nos testes, com o
-  arquivo citado. Nenhum bug encontrado.
+  Faz o pedido: com o teste de mentira sem afirmação sobre o `return total`, a
+  quebra dessa linha (return-none, linha 6) é a única `survived` e o resumo tem
+  `survived: 1`. O contraste, com afirmação sobre o retorno, dá `survived: 0` e
+  a mesma quebra `killed`; como as duas expectativas são opostas, um
+  `CS2_TEST.replace` que não casasse deixaria o contraste vermelho, não vazio.
+  test_cs2 está registrado em main(). Nenhum bug encontrado. O comportamento em
+  common/bin/cepa-mutate veio da CS-1 e não mudou neste intervalo.
 
-  48eadf0a..7f548fee: só um caso novo em tests/test_proof_level.py (exatamente
-  dois arquivos -> `(and 1 more)`), que fixa o limite `len(culprits) > 1`.
+  Teste: tests/run-all.sh cepa_mutate em 2b6e5a57, em primeiro plano, 1 de 1,
+  tudo verde (118s). Suíte completa não rodada.
 
-  Teste: tests/run-all.sh --quick test_proof_level em 7f548fee, 27 de 27
-  arquivos, tudo verde. A suíte completa não foi rodada (é do supervisor).
+  Breaks: seção do builder presente, `Breaks: none` com motivo (diff só de
+  testes). Ele relata quebras temporárias em cepa-mutate que deixaram checks
+  vermelhos; não foram refeitas.
 
-  Breaks: seção do builder recebida nesta rodada, resolvendo a pendência da
-  rodada 1. 48eadf0a traz dez quebras, cada uma com o teste que ficou vermelho;
-  7f548fee traz `Breaks: none` com motivo (diff só de testes). As quebras não
-  foram refeitas.
+  Os dois pontos levantados pelo builder não pedem correção: o replace depende
+  do texto de script(), coberto como acima; a ordem dos dois testes é a
+  alfabética que o comando usa.
 
-  Observações, nenhuma é defeito que exija correção:
-  A. Cosmética, conhecida: `_git` lê em modo texto, então um `\r` no nome do
-  arquivo aparece como `\n` no motivo. O nível não muda.
-  B. Cosmética, lida no código: a barra invertida literal não é escapada, então
-  um nome com os dois caracteres `\n` sai igual a um nome com quebra de linha.
-  C. Lida no código: o "primeiro" é o primeiro na ordem do git. Com registros
-  .yaml do harness commitados no intervalo, o citado pode ser um deles
-  (.claude/acceptance/...) e não o código. O nível continua certo.
-
-  Escopo: justo. common/bin/cepa-queue (motivo, escape e texto de ajuda),
-  docs/cepa-cli.md, uma linha na spec e os testes.
+  Escopo: justo, um arquivo (tests/test_cepa_mutate.py). Cosmético: a linha da
+  lista `tests` em main() ficou mais longa que as vizinhas.

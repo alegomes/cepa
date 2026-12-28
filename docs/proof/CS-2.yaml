@@ -1,21 +1,22 @@
 schema_version: 2
 card: CS-2
 verdict: proven
-reviewed_at: 2026-12-26T19:14:00-03:00
-base_commit: 25a38113
-head_commit: 7f548fee
+reviewed_at: 2026-12-28T09:31:00-03:00
+base_commit: aea6bb039485318f6d74ed686781894a2308da5f
+head_commit: 2b6e5a57f7442606a6b7894db6f525b33c256567
 issue_type: Story
-# CS-2 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# Replaces the artifact of queue full-build-per-batch (still in git history).
-queue: proof-proportional-to-risk
+# CS-2 of queue mechanical-mutation-before-the-agent
+# (docs/spec/mechanical-mutation-before-the-agent.md, plus "Regras de qualidade").
+# Replaces the artifact of queue proof-proportional-to-risk (still in git history).
+# The diff is test only (tests/test_cepa_mutate.py: test_cs2 and its registration);
+# the behaviour is in common/bin/cepa-mutate, from CS-1. So the breaks were made
+# in cepa-mutate and test_cs2 had to turn red. `cepa mutate` is the code under
+# proof and was not used as evidence: every break was a text replacement.
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
-rounds:
-  - "1 (48eadf0a): UNPROVEN. 24 of 25 perturbations red; `len(culprits) > 1` -> `> 2` survived (no test with exactly two files)."
-  - "2 (7f548fee): PROVEN. The commit only adds that test case (6 insertions in tests/test_proof_level.py); the survivor is now red."
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-queue (one_line, classify_proof_level, cmd_proof_level, help text)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_proof_level.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_mutate.py (test_cs2, test only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
 levels:
   l3_load_bearing:
@@ -24,25 +25,33 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktree /tmp/proof-CS-2-r2 at 7f548fee (removed), under cepa-isolate. Unperturbed `tests/run-all.sh test_proof_level` -> 'arquivos rodados: 1 de 1', 'tudo verde'. 5 replacements in common/bin/cepa-queue, one at a time, same command, each with a FAIL line and 'arquivos rodados: 1 de 1'. Restored tree green ('1 de 1', 'tudo verde')."
+      run: "throwaway detached worktree /tmp/proof-CS-2-wt at 2b6e5a57 (removed), under cepa-isolate. Unperturbed: `tests/run-all.sh cepa_mutate` -> 'arquivos rodados: 1 de 1', 'tudo verde'; `python3 tests/test_cepa_mutate.py` -> 299 ok, 8 of them CS-2, 'all ok'; test_cs2 alone -> 8 ok. 14 breaks of common/bin/cepa-mutate, one at a time, each running test_cs2 alone (the real `cepa mutate` CLI against its fake repos): all 14 rc=1. Restored tree: 8 ok, `git status --porcelain` empty."
       results:
-        - "KILLED (round 1 survivor): `if len(culprits) > 1` -> `> 2`; FAIL 'CS-2: two files outside markdown -> the first and `(and 1 more)`'."
-        - "KILLED, re-run sample: count without `- 1`; `> 1` -> `> 0`; suffix removed from the reason; cites the last culprit."
-        - "Carried from round 1 (48eadf0a, same production code, existing test cases unaltered): the other 20 red perturbations of one_line, classify_proof_level and cmd_proof_level; 25 of 25 are now killed."
-        - "No perturbation: docstrings, help strings, docs/cepa-cli.md and the spec line."
+        - "KILLED, passing tests give `killed`: 'only the break of `return total` survives', 'the summary has survived: 1', 'human output gives the counts'."
+        - "KILLED, no break on first failure so a later green overwrites it: 'only the break of `return total` survives', 'every other break is killed', summary, counts."
+        - "KILLED, only the first tied test runs: 'survived means every tied test ran and passed'."
+        - "KILLED, tied tests reduced to the exact name test_x.py: same check."
+        - "KILLED, summary `survived` forced to 0: summary, counts."
+        - "KILLED, summary counts the survivor as killed too: summary, counts."
+        - "KILLED, survivor left out of `mutants`: only-return-total, summary, counts."
+        - "KILLED, return-none operator off: only-return-total, summary, counts."
+        - "KILLED, failing tests give `survived`: only-return-total, every-other-killed, summary, counts."
+        - "KILLED, exit 1 when something survived: 'exit 0 with a survivor'."
+        - "KILLED, counts line says `alive`: 'human output gives the counts'."
+        - "KILLED, survivor not listed in the human output: 'the human output names the survivor'."
+        - "KILLED, return-none break never written to disk: 'with the assertion nothing survives'."
+        - "KILLED, return-none forced to `survived`: 'with the assertion nothing survives'."
+        - "Each of the 8 checks of test_cs2 was red under at least one break."
+        - "KILLED, registration: with the exit-1 break, the whole file shows 11 failures including 'CS-2: exit 0 with a survivor'; with test_cs2 also removed from the list in main(), 10 failures and no CS-2 line. Unperturbed, the file prints the 8 CS-2 lines, so test_cs2 is registered and its failures reach the file's exit code."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "every changed behavior hunk was broken and turned tests/test_proof_level.py red (l3)"
+    run: "the changed hunks are test_cs2 (all 8 checks seen red) and its entry in main() (removing it removes the 8 CS-2 lines from the run), see l3"
   l4_adversarial_input:
-    status: clean
-    run: "round 1, at 48eadf0a (same production code): CLI probes in throwaway repos from /tmp/proof-CS-2-l4 (removed), under cepa-isolate: accented name under PYTHONIOENCODING=ascii and LC_ALL=C; literal backslash-n; name imitating the suffix; RTL override and NEL; mode-change-only file; diff.relative=true; stderr to /dev/null and closed. No probe printed `none` for a diff with a file outside plain markdown."
+    status: n/a
+    reason: "the diff only adds a test and its registration; it parses nothing from outside and changes no production code"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-observed_not_findings:
-  - "With stderr closed (`2>&-`), Python prints the reason on stdout, before `full`. The output is then not `none`, so no proof is waived; it needs a caller that closes stderr."
-  - "With LC_ALL=C plus PYTHONUTF8=0 and PYTHONCOERCECLOCALE=0, an accented file name gives `full` with empty stderr (the git output does not decode)."
-  - "A name with a literal backslash-n prints the same as a name with a newline."
-routing_reason: "PROVEN: the round 1 survivor is red with the new two-file case, the sampled perturbations are still red, and the rest carries over because production code is identical. Full suite delegated to the supervisor."
+routing_reason: "PROVEN: test_cs2 turns red at the cli surface under every break of the CS-2 behaviour tried, each of its 8 checks can fail, and it runs from main(). Full suite delegated to the supervisor."

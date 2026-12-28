@@ -1,28 +1,24 @@
 key: CS-2
-# This key refers to CS-2 of queue proof-proportional-to-risk.
-# It replaces the artifact of another queue's CS-2 (full-build-per-batch).
-queue: proof-proportional-to-risk
-audited_commit: 7f548fee
-audited_diff: 25a38113..7f548fee
-base_commit: 25a38113
+# CS-2 of queue mechanical-mutation-before-the-agent.
+# It replaces the artifact of another queue's CS-2 (proof-proportional-to-risk).
+queue: mechanical-mutation-before-the-agent
+audited_commit: 2b6e5a57
+audited_diff: aea6bb03..2b6e5a57
+base_commit: aea6bb03
 status: complete
 criteria:
   - id: AC1
-    text: "Qualquer linha fora de `.md` dá `full`, inclusive em `tests/`, `.claude/` e `docs/`. Red test: quatro diffs de uma linha, cada um somado a uma mudança em `docs/x.md`: em `common/lib/x.py`, em `tests/test_x.py`, em `.claude/quick-check` e em `docs/ui-proof.yaml`. Os quatro dão `full`, com o arquivo citado no motivo."
-    read_with:
-      - "Construção do CS-2 (2026-12-26): o nível sai sozinho na saída padrão e o motivo sai na saída de erro, então um script que lê o nível nunca precisa recortar texto."
+    text: "Quebra que nenhum teste pega fica `survived`. Red test: com o teste de mentira sem afirmação sobre o `return total`, a quebra dessa linha fica `survived` e o resumo do arquivo traz `survived: 1`."
     altitude: cli
-    surface: "cepa queue proof-level <item> (common/bin/cepa -> common/bin/cepa-queue): stdout, stderr and exit code"
-    test: "tests/test_proof_level.py::test_one_line_outside_markdown_is_full_and_cited"
-    layer: "cli (subprocess of common/bin/cepa-queue in a throwaway git repo)"
+    surface: "cepa mutate <item> (common/bin/cepa -> common/bin/cepa-mutate): exit code, stdout and docs/proof/<item>.mutants.yaml"
+    test: "tests/test_cepa_mutate.py::test_cs2"
+    layer: "cli (subprocess of common/bin/cepa-mutate in a throwaway git repo, real cepa isolate)"
     evidence: verified
-    run: "at 7f548fee: tests/run-all.sh --quick test_proof_level -> 'ok    tests/test_proof_level.py  (36s)', 'arquivos rodados: 27 de 27', 'tudo verde', exit 0; python3 tests/test_proof_level.py (for the per-check count) -> 96 'ok' lines, '0 failure(s)', exit 0"
+    run: "at 2b6e5a57: tests/run-all.sh cepa_mutate -> 'ok    tests/test_cepa_mutate.py  (115s)', 'arquivos rodados: 1 de 1', 'tudo verde'; python3 calling test_cepa_mutate.test_cs2 alone (for the per-check count) -> 8 'ok  CS-2:' lines, 0 FAIL"
     status: complete
     notes:
-      - "The test makes the four one-line changes (new file, added line, removed line, deleted file), each with a line added to docs/x.md, and asserts exit 0, stdout 'full' and stderr exactly 'reason: not-plain-markdown: <path>'."
-      - "Manual run through common/bin/cepa, one added line in each of the four paths plus one in docs/x.md: all four print 'full', exit 0, with the reason citing the path."
-      - "Same four scenarios with common/ of 25a38113: 'full', exit 0, empty stderr. The verdict came with CS-1; the reason is what this diff adds."
-      - "In a repo with a submodule, or with uncommitted work, the answer is 'full' with no reason line (early return in cmd_proof_level). Outside the four declared scenarios; the reason codes of other cases belong to CS-4."
-      - "Re-audit at 7f548fee: git diff 48eadf0a 7f548fee only adds one case to tests/test_proof_level.py (two files outside markdown -> '(and 1 more)'), and it ran green. No production file changed, so the manual run and the 25a38113 comparison above, made at 48eadf0a, were not repeated."
+      - "The test reads the YAML written to disk: the only survivor is line 6, return-none, 'return total' -> 'return None'; every other break is killed; summary survived: 1. A control repo with an assertion on the returned value gives survived: 0."
+      - "test_cs2 calls the cepa-mutate binary directly; the `cepa mutate` dispatcher is exercised by test_cs1. A manual run of the CS-2 fixture through common/bin/cepa gave exit 0, '3 break(s): 2 killed, 1 survived, 0 timeout' and 'M3 survived lib/x.py:6 return-none: return None'."
+      - "The diff changes only the test file: the behaviour was delivered by CS-1, so no red run of this test is claimed."
       - "Full suite not run, by instruction."
 gap: ""
