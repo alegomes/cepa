@@ -1,60 +1,46 @@
 key: CS-10
-# CS-10 of queue proof-proportional-to-risk.
-# Replaces the artifact of an older queue's CS-10 (full-build-per-batch), which reused the id.
-queue: proof-proportional-to-risk
-spec: docs/spec/proof-proportional-to-risk.md
-base_commit: 6a3550c1
-audited_head: 514a05ac
-audited_diff: "6a3550c1..514a05ac"
+# CS-10 of queue unproven-reasons-reach-the-builder.
+# Replaces the artifact of queue proof-proportional-to-risk's CS-10, which reused
+# the id; the old one stays in git history.
+queue: unproven-reasons-reach-the-builder
+spec: docs/spec/unproven-reasons-reach-the-builder.md
+base_commit: f006fcd2
+audited_head: 5bdf3eb8
+audited_diff: "f006fcd2..5bdf3eb8"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "O evento `proof_verdict` leva o nível e o `cepa metrics` mostra quantas provas foram dispensadas. Surface: cli. Red test: a gravação de um arquivo de prova com `proof_level: none` deixa na telemetria um evento `proof_verdict` com `level: none`; `cepa metrics` sobre um ledger de mentira com 2 eventos `none`, 1 `full` e 1 sem o campo mostra `none 2`, `full 1`, `unrecorded 1`, e `--json` traz os mesmos números."
-    altitude: cli
+    text: "O `proof-reviewer` conhece o campo e o mesmo vocabulário do hook. Red test: no mesmo arquivo, os seis valores lidos da constante do hook aparecem todos no modelo de YAML e na seção `Verdict routing` de `build-hex/agents/proof-reviewer.md`, e nenhum valor citado ali fica fora da constante. Hoje o agente não cita o campo."
+    altitude: application
     surface: >
-      Both writers of a proof file (`cepa queue proof-level <item> --write`, and the Write tool seen by
-      build-hex/hooks/proof-verdict-guard.py) and the text and --json output of cepa metrics.
+      build-hex/agents/proof-reviewer.md: the YAML model in "Write the artifact" and the section
+      "Verdict routing", against UNPROVEN_REASONS in build-hex/hooks/proof-verdict-guard.py
     test: >
-      tests/test_cepa_metrics_proof_levels.py::test_write_leaves_one_event, ::test_hook_accepted_waiver,
-      ::test_metrics_fixture, ::test_metrics_json, ::test_end_to_end
-      (plus the refused, unreadable, unknown-value, multi-repo and empty cases in the same file)
-    layer: >
-      real subprocesses of common/bin/cepa-queue, of the guard (PreToolUse payload on stdin) and of
-      cepa metrics, over throwaway git repos and telemetry directories
+      tests/test_proof_verdict_reasons.py: 'agent, <YAML model|Verdict routing>: cites every value
+      of the hook' and '... cites no value outside the hook's', plus the field names, the pinned
+      sentences and the two hook runs over the YAML model (as written and filled as `unproven`)
+    layer: "the real agent file read by the test; values from the loaded hook constant; hook as subprocess"
     evidence: verified
     run: >
-      At 514a05ac, foreground: `tests/run-all.sh --quick test_cepa_metrics_proof_levels` -> exit 0,
-      'ok    tests/test_cepa_metrics_proof_levels.py  (7s)', 'arquivos rodados: 27 de 27',
+      At 5bdf3eb8, foreground: `tests/run-all.sh --quick test_proof_verdict_reasons` -> exit 0,
+      'ok    tests/test_proof_verdict_reasons.py  (38s)', 'arquivos rodados: 27 de 27',
       'tudo verde'.
-      Earlier, at 49af54fc, foreground: `tests/run-all.sh --quick test_cepa_metrics_proof_levels
-      test_proof_level_guard test_proof_level` -> 'arquivos rodados: 30 de 30', 'tudo verde'.
-      Same three files run directly with a throwaway CEPA_TELEMETRY_DIR for the check counts:
-      test_cepa_metrics_proof_levels exit=0, 121 ok, 0 FAIL; test_proof_level_guard exit=0, 695 ok,
-      0 FAIL; test_proof_level exit=0, 198 ok, 0 FAIL.
     red_run: >
-      The 49af54fc test file over `git archive 6a3550c1` in a temporary directory outside the repo,
-      `tests/run-all.sh --quick test_cepa_metrics_proof_levels`: 'com falha: 1' (exit 1 of that
-      file), 12 FAIL lines.
+      `git archive 5bdf3eb8` in a temporary directory outside the repo, with
+      build-hex/agents/proof-reviewer.md of f006fcd2: same command -> rc=1, 'com falha: 1'
+      (this file). The FAIL lines shown include 'cites every value of the hook  missing: [all six]'
+      for both the YAML model and Verdict routing.
+    supporting_run: >
+      Auditor read of the diff and of the printed "Verdict routing" section: both places cite
+      exactly the six values of the constant and no other reason.
     status: complete
     notes:
       - >
-        `git diff 49af54fc 514a05ac` is one added line in tests/test_cepa_metrics_proof_levels.py
-        (the 'unreadable, capital null' case); no production file changed. The verdict is unchanged.
-      - >
-        The check counts and red_run below were measured at 49af54fc and not repeated at 514a05ac.
-      - >
-        The guard only judges the Write tool (it exits on any other tool_name), so a proof file
-        changed by Edit or by shell leaves no event. The criterion's two writers are both covered.
-      - >
-        The count is of accepted writes, not of items: rewriting a waived file counts again
-        (recorded under "Decided without asking" in the spec).
-      - >
-        The guard event means the guard accepted the Write call; no test observes that the file
-        was then saved by the harness.
-      - >
-        tests/test_proof_level_guard.py now accepts either `none` or no level on refused unreadable
-        forms; the exact value per form is pinned in the new test file.
-      - "docs/pair-review/CS-10.yaml was already modified by another reviewer; not touched."
-      - "Full suite not run, by instruction; owned by the run supervisor."
+        The test recognises a cited reason only as a word on the `unproven_reasons` comment lines of
+        the model, after an arrow in Verdict routing, or as a backticked kebab-case name there; a
+        one-word invented name written without an arrow would not be seen (stated in the test).
+      - "That the agent, when run, writes the field was not exercised; the criterion is about the file's text."
+      - "docs/pair-review/CS-10.yaml was modified in the working tree by another reviewer; not touched."
+      - "Full suite not run, by instruction; owned by the run supervisor. CS-11 and later not judged."
 gap: null

@@ -1,53 +1,39 @@
 id: CS-10
-queue: proof-proportional-to-risk
-verdict: OK-WITH-NOTES
-reviewed_commit: "6a3550c1..514a05ac"
+queue: unproven-reasons-reach-the-builder
+verdict: OK
+reviewed_commit: "f006fcd2..5bdf3eb8"
 notes: |
-  Fila proof-proportional-to-risk, item CS-10 (docs/spec/proof-proportional-to-risk.md).
-  Este arquivo substitui o de mesmo id da fila full-build-per-batch, que segue no
-  histórico do git.
+  Fila unproven-reasons-reach-the-builder, item CS-10
+  (docs/spec/unproven-reasons-reach-the-builder.md). Este arquivo substitui o de
+  mesmo id da fila proof-proportional-to-risk, que segue no histórico do git.
 
   VEREDITO
-  OK-WITH-NOTES. Nada a corrigir neste item. Segunda passada, sobre o mesmo
-  intervalo: a anterior deu NEEDS-FIX só porque o relatório do pair-dev não tinha
-  sido entregue ao revisor. Agora ele veio com a seção `Breaks`: 20 quebras com o
-  teste que ficou vermelho e 2 pontos não quebrados, com o motivo. Os testes
-  citados existem em tests/test_cepa_metrics_proof_levels.py. As quebras não
-  foram refeitas.
+  Faz o que o CS-10 pede: build-hex/agents/proof-reviewer.md nomeia
+  `unproven_reasons` e `unproven_reason_text` no modelo de YAML e em "Verdict
+  routing", com os seis valores de UNPROVEN_REASONS e nenhum outro. Não achei
+  bug.
 
-  CÓDIGO (nada a corrigir)
-  - Faz o pedido: o evento leva `level`; o `--write` em `none` registra o próprio
-    evento; o `cepa metrics` mostra `none 2`, `full 1`, `unrecorded 1` no texto e
-    no `--json`.
-  - Guard: as 13 chamadas diretas viraram `emit_verdict` com os mesmos campos; os
-    `sys.exit` e as condições não mudaram. `ledger_level` nunca levanta exceção.
-  - `emit_waiver` falha em silêncio e só roda depois que o arquivo foi gravado.
-  - Valor desconhecido fica sem `level`; YAML ilegível usa a última linha.
-  - Sem fuga de escopo.
+  CONTRA O HOOK (lido em build-hex/hooks/proof-verdict-guard.py)
+  Os nomes batem um a um com a constante. "Obrigatório em `unproven`, recusado
+  em `proven`, não exigido em `needs-human`" e "`other` exige
+  `unproven_reason_text`" são o que `reasons_refusal` faz.
 
-  NOTAS (nenhuma obrigatória; lidas no código, não reproduzidas)
-  1. tests/test_proof_level_guard.py:125: a asserção nova aceita `none` ou
-     ausência de `level` em qualquer caso de `refused`, mais frouxa que o
-     necessário. A mudança em si é legítima (o evento recusado agora tem o campo)
-     e os valores exatos estão presos em tests/test_cepa_metrics_proof_levels.py.
-  2. common/bin/cepa-metrics, `proof_levels`: não olha o veredito. Um arquivo
-     `unproven` ou `needs-human` com `proof_level: null` ou vazio é aceito pelo
-     guard e conta como `none`, lido como "dispensada" sem ter havido dispensa.
-  3. A dispensa entra como `proven` na seção "vereditos escritos" e no divisor
-     "provados" da seção de devoluções, e por isso reduz a porcentagem de itens
-     devolvidos. A spec registra o divisor; vale o dono saber ao ler o número.
+  ROTEAMENTO E LEITURA
+  O diff só acrescenta linhas: as condições que levam a UNPROVEN não mudaram. O
+  bloco novo fica indentado dentro do item 1, e os itens 2 e 3 da lista numerada
+  seguem em sequência.
+
+  TESTE
+  Não achei checagem oca: lê a constante importada do hook, compara nos dois
+  sentidos (falta e sobra) e passa o modelo pelo hook real. Os limites que o
+  builder declarou (nome inventado de uma palavra só, sem hífen e sem seta, passa;
+  reescrever as frases exige atualizar o teste) conferem com o código e não pedem
+  correção.
+
+  ESCOPO
+  Só o arquivo do agente e a seção CS-10 do teste.
 
   RODADO
-  tests/run-all.sh --quick test_cepa_metrics test_proof_level: 33 de 33 verdes.
-  tests/run-all.sh --quick test_proof_coverage test_proof_status test_proof_waiver
-  test_waiver_write test_proof_l4 test_proof_double test_cepa_runs_without: verde.
-
-  DELTA 49af54fc..514a05ac (resposta à revisão de prova)
-  OK. Uma linha de teste em tests/test_cepa_metrics_proof_levels.py: `Null` com
-  maiúscula em arquivo ilegível conta como `none`. Cobre o `value.lower()` do
-  `ledger_level`; lido no código, sem ele o valor cairia fora de PROOF_LEVELS e
-  o evento sairia sem `level`. Nenhum código de produção mudou, sem fuga de
-  escopo. `Breaks` do delta entregue (1 quebra, vermelho no caso novo), não
-  refeita. As notas 1 a 3 continuam valendo.
-  Rodado: tests/run-all.sh --quick test_cepa_metrics_proof_levels: 27 de 27
-  arquivos verdes.
+  tests/run-all.sh --quick test_proof_verdict_reasons: 27 de 27 arquivos, tudo
+  verde. A seção `Breaks` veio no pedido do orquestrador; não refiz. Suíte
+  completa não rodada.
