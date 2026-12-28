@@ -12,14 +12,17 @@ No dependencies besides pytest (for the pytest family) — run with
 `python3 tests/test_cepa_mutate.py`.
 """
 
+import argparse
 import importlib.machinery
 import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -294,7 +297,9 @@ def test_tied_tests(tmp):
         "lib/lone.py": flag,
         "lib/notes.txt": "x = 1\n",
         "bin/tool": "#!/usr/bin/env python3\n" + flag,
-        "bin/sh-tool": "#!/bin/sh\nexit 1\n",
+        # Valid Python too, with a constant to swap: only the shebang keeps
+        # it from being broken.
+        "bin/sh-tool": "#!/bin/sh\nx=1\n",
         "tests/helper.py": flag,
         "tests/test_a_b_edges.py": script("assert os.path.exists(__file__)"),
         "tests/test_a_bc.py": script("assert True"),
@@ -304,7 +309,7 @@ def test_tied_tests(tmp):
     }
     base = {"lib/a-b.py": old, "lib/lone.py": old,
             "bin/tool": "#!/usr/bin/env python3\n" + old,
-            "bin/sh-tool": "#!/bin/sh\nexit 0\n"}
+            "bin/sh-tool": "#!/bin/sh\nx=0\n"}
     repo, _, _ = make_repo(tmp, base, head)
     # test_a_b.py is older than the item: tied by name alone.
     repo2, _, _ = make_repo(
@@ -491,6 +496,11 @@ def test_environment_and_families(tmp):
             "class Case(unittest.TestCase):\n    def test_g(self):\n"
             "        self.assertEqual(g(), 1)\n",
         "plain top-level asserts": head_path + "assert g() == 1\n",
+        # pytest would pass this one: its check only counts in `__main__`.
+        "soft check in a def test_ with a __main__ block":
+            head_path + "bad = []\ndef test_a():\n    if g() != 1:\n"
+            "        bad.append(1)\n"
+            "if __name__ == '__main__':\n    test_a()\n    sys.exit(len(bad))\n",
     }
     for i, (label, text) in enumerate(families.items()):
         repo, _, _ = make_repo(tmp, {"lib/x.py": "def g():\n    return 0\n"},
@@ -862,6 +872,9 @@ def test_refusals(tmp):
     hook.chmod(0o755)
     refused("worktree cannot be created", repo, run(repo), "hook-boom", 2)
 
+    repo, _, _ = make_repo(tmp, *X_REPO, name="nocwd", claimed={"cwd": None})
+    refused("reservation without cwd", repo, run(repo), "held by another tree", 2)
+
     repo, _, _ = make_repo(tmp, *X_REPO, name="link")
     target = tmp / "stolen.yaml"
     (repo / "docs" / "proof").mkdir(parents=True)
@@ -911,13 +924,234 @@ def test_timeout(tmp):
           == (30, 30, 75))
 
 
+def stopped(call):
+    """`(code, message)` of the `Stop` that `call` raised, or None."""
+    try:
+        call()
+    except Exception as e:  # noqa: BLE001 — each load has its own `Stop`
+        if type(e).__name__ == "Stop":
+            return e.code, str(e)
+        return None, repr(e)
+    return None
+
+
+def test_git_settings(tmp):
+    """The changed lines are the same whatever git is set to show."""
+    mod = load_mutate()
+    q = mod.queue_rules()
+    old, new = "a = 0\nb = 0\nc = 0\n", "a = 0\nb = 1\nc = 0\n"
+    settings = {
+        "color.ui=always": [("color.ui", "always")],
+        "diff.external": [("diff.external", "true")],
+        "textconv": [("diff.blank.textconv", "true")],
+    }
+    for i, (label, config) in enumerate(settings.items()):
+        repo, base, head = make_repo(tmp, {"x.py": old}, {"x.py": new},
+                                     name=f"set{i}")
+        put(repo, {".gitattributes": "*.py diff=blank\n"})
+        for key, value in config:
+            git(repo, "config", key, value)
+        got = mod.changed_lines(q, repo, base, head, "x.py")
+        check(f"changed lines: {label} is ignored", got == {2}, got)
+
+    # As a glob, `a[1].py` also matches `a1.py`, changed on another line.
+    repo, base, head = make_repo(
+        tmp, {"a[1].py": old, "a1.py": old},
+        {"a[1].py": new, "a1.py": "a = 0\nb = 0\nc = 1\n"}, name="brackets")
+    got = mod.changed_lines(q, repo, base, head, "a[1].py")
+    check("changed lines: brackets in a file name are not a glob", got == {2}, got)
+
+    class Failing:
+        def _git(self, *args):
+            return 128, "", "diff-boom"
+
+    got = stopped(lambda: mod.changed_lines(Failing(), tmp, "a", "b", "x.py"))
+    check("changed lines: a failed diff stops the command",
+          got and got[0] == 2 and "diff-boom" in got[1], got)
+
+
+def test_which_is_what(tmp):
+    """Line numbers, scripts and test file names, by direct call."""
+    mod = load_mutate()
+    got = [(b["line"], b["operator"])
+           for b in mod.breaks_of(b"x = 0\nprint(x)\n", {2})]
+    check("lines: a statement at column 0 is on its own line",
+          got == [(2, "drop-call")], got)
+
+    put(tmp, {"tool": "#!/bin/sh\ntrue\n"})
+    check("python: a sh script is not, even if it parses as Python",
+          mod.is_python(tmp / "tool") is False)
+
+    put(tmp, {"tests/a_test.py": "import os\n"})
+    got = mod.tied_tests(tmp, "lib/zzz.py", {"tests/a_test.py"})
+    check("tied: a changed *_test.py is a test", got == ["tests/a_test.py"], got)
+
+    check("pytest: an async test function needs it",
+          mod.needs_pytest(b"async def test_a():\n    pass\n") is True)
+
+
+def test_running(tmp):
+    """stdin, a refusal and the shared limit, by direct call."""
+    mod = load_mutate()
+    env = dict(os.environ)
+
+    read, write = os.pipe()
+    os.write(write, b"typed")
+    os.close(write)
+    saved = os.dup(0)
+    os.dup2(read, 0)
+    try:
+        got = mod.isolated([sys.executable, "-c",
+                            "import sys; print(repr(sys.stdin.read()))"], tmp, env)
+    finally:
+        os.dup2(saved, 0)
+        os.close(saved)
+        os.close(read)
+    check("running: stdin is not inherited", got == (0, "''\n"), got)
+
+    # Each fits in the limit alone, not the two together. Fake runner and clock,
+    # so that the load of the machine does not count: each run "takes" 2 s.
+    clock, limits = [0.0], []
+
+    def two_seconds(command, cwd, env, timeout=None):
+        limits.append(timeout)
+        clock[0] += 2
+        return (None if timeout < 2 else 0), ""
+
+    real = mod.isolated, mod.time
+    mod.isolated = two_seconds
+    mod.time = argparse.Namespace(monotonic=lambda: clock[0])
+    try:
+        runners = {t: [sys.executable] for t in ("a.py", "b.py")}
+        state, ran, _ = mod.run_tests(tmp, env, ["a.py", "b.py"], runners, 3.5,
+                                      lambda: None)
+    finally:
+        mod.isolated, mod.time = real
+    check("running: tied tests share one limit",
+          (state, ran, limits) == ("timeout", ["a.py", "b.py"], [3.5, 1.5]),
+          (state, ran, limits))
+
+    for code in (126, 127):
+        fake = tmp / f"isolate{code}"
+        fake.write_text("#!/bin/sh\necho '✗ cepa isolate: cannot run it' >&2\n"
+                        f"exit {code}\n", encoding="utf-8")
+        fake.chmod(0o755)
+        mod.ISOLATE = str(fake)
+        got = stopped(lambda: mod.isolated(["true"], tmp, env))
+        check(f"running: a wrapper refusal with {code} stops the command",
+              got and got[0] == 3, got)
+
+
+def test_baseline_and_bom(tmp):
+    """`mutate` with a fake runner and clock: each run "takes" 20 s."""
+    mod = load_mutate()
+    source = b"\xef\xbb\xbfx = 1 == 2\n"
+    put(tmp, {"tests/test_x.py": "import os\n", "tests/test_x_2.py": "import os\n",
+              "lib/x.py": ""})
+    (tmp / "lib" / "x.py").write_bytes(source)
+    clock, written = [0.0], []
+
+    def fake(command, cwd, env, timeout=None):
+        clock[0] += 20
+        written.append((tmp / "lib" / "x.py").read_bytes())
+        return 0, ""
+
+    mod.isolated = fake
+    mod.time = argparse.Namespace(monotonic=lambda: clock[0])
+    mutants = mod.mutate(None, tmp, ["lib/x.py"], lambda p: {1}, {}, lambda: None)
+    got = [m["mutated"] for m in mutants]
+    check("BOM: a break on line 1 is edited in place",
+          "x = 1 != 2" in got and "x = 2 == 2" in got, got)
+    check("BOM: it stays in the broken file",
+          b"\xef\xbb\xbfx = 1 != 2\n" in written, written)
+    check("time limit: 3x the baseline of the tied tests",
+          {m["limit_seconds"] for m in mutants} == {120},
+          [m["limit_seconds"] for m in mutants])
+
+
+def test_interrupt(tmp):
+    """Ctrl-C while a tied test runs takes the test with it."""
+    pidfile = tmp / "test.pid"
+    body = ("import time\n"
+            f"with open({str(pidfile) + '.tmp'!r}, 'w') as f:\n"
+            "    f.write(str(os.getpid()))\n"
+            f"os.rename({str(pidfile) + '.tmp'!r}, {str(pidfile)!r})\n"
+            "time.sleep(20)")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": X_BASE},
+                           {"lib/x.py": X_HEAD, "tests/test_x.py": script(body)})
+    # A background parent (tests/run-all.sh) leaves SIGINT ignored.
+    proc = subprocess.Popen(
+        [sys.executable, str(BIN), "IT-1", "--repo", str(repo)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    try:
+        until = time.monotonic() + 15
+        while not pidfile.exists() and time.monotonic() < until:
+            time.sleep(0.05)
+        check("interrupt: the tied test started", pidfile.exists())
+        proc.send_signal(signal.SIGINT)
+        proc.wait(timeout=15)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    if pidfile.exists():
+        left = subprocess.run(["ps", "-p", pidfile.read_text(), "-o", "stat="],
+                              capture_output=True, text=True).stdout.strip()
+        check("interrupt: the running test is killed", left in ("", "Z"), left)
+    check("interrupt: no throwaway worktree left",
+          git(repo, "worktree", "list").count("\n") == 1)
+
+
+def test_unreadable_git(tmp):
+    """git failing to give the diff or the status refuses the item."""
+    repo, _, _ = make_repo(tmp, *X_REPO)
+    cases = {"diff_files": "cannot read the diff",
+             "dirty_paths": "unreadable status"}
+    for name, needle in cases.items():
+        mod = load_mutate()
+        q = mod.queue_rules()
+        setattr(q, name, lambda *a: None)
+        mod.queue_rules = lambda: q
+        args = argparse.Namespace(item="IT-1", queue=None, repo=str(repo),
+                                  json=False)
+        got = stopped(lambda: mod.run(args))
+        check(f"unreadable git: {name} failing refuses the item",
+              got and got[0] == 2 and needle in got[1], got)
+
+
+def test_dot_git_folder(tmp):
+    """A test that turns the throwaway's `.git` into a folder."""
+    mod = load_mutate()
+    wt, gitdir, head = throwaway(tmp, "folder")
+    (wt / ".git").unlink()
+    put(wt, {".git/junk": "x\n"})
+    why = cleaned(mod, wt, gitdir, head)
+    check("clean: a `.git` folder is replaced by the file",
+          why is None and (wt / ".git").is_file(), why)
+
+    wt, gitdir, head = throwaway(tmp, "stuck")
+    (wt / ".git").unlink()
+    put(wt, {".git/locked/junk": "x\n"})
+    (wt / ".git" / "locked").chmod(0o500)
+    try:
+        why = cleaned(mod, wt, gitdir, head)
+    finally:
+        (wt / ".git" / "locked").chmod(0o700)
+    check("clean: a `.git` that cannot be removed stops the command",
+          why is not None and "cannot clean" in why, why)
+
+
 def main():
     tests = [test_cs1, test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
              test_isolate, test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
              test_green_does_not_repeat, test_wrapper_codes_from_the_test,
-             test_clean_ignores_outside_settings, test_link_out_of_the_throwaway]
+             test_clean_ignores_outside_settings, test_link_out_of_the_throwaway,
+             test_git_settings, test_which_is_what, test_running,
+             test_baseline_and_bom, test_interrupt, test_unreadable_git,
+             test_dot_git_folder]
     with tempfile.TemporaryDirectory() as d:
         root = Path(d).resolve()
         os.environ["CEPA_TELEMETRY_DIR"] = str(root / "telemetry")

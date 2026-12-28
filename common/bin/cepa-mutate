@@ -74,8 +74,8 @@ def queue_rules():
 
 def changed_lines(q, tree, base, head, path):
     rc, out, err = q._git(tree, "--literal-pathspecs", "diff", "-U0",
-                          "--no-renames", "--no-color", "--no-ext-diff",
-                          "--no-textconv", f"{base}..{head}", "--", path)
+                          "--no-color", "--no-ext-diff", "--no-textconv",
+                          f"{base}..{head}", "--", path)
     if rc != 0:
         raise Stop(2, f"cannot read the diff of {path}: {err.strip()}")
     lines = set()
@@ -218,7 +218,7 @@ def test_files(wt):
 
 def is_test_name(path):
     name = path.rsplit("/", 1)[-1]
-    return path.startswith("tests/") and name.endswith(".py") and (
+    return name.endswith(".py") and (
         name.startswith("test_") or name.endswith("_test.py"))
 
 
