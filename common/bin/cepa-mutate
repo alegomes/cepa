@@ -25,8 +25,7 @@ of the session's tree. docs/spec/mechanical-mutation-before-the-agent.md (CS-1).
 
 Limit: `cepa isolate` confines signals, not writes, and a linked worktree shares
 refs and config with the repository, so a tied test that writes by absolute path
-or edits a shared ref can still reach it. A hook from an `includeIf` that
-matches only linked worktrees still runs at `git worktree add`.
+or edits a shared ref can still reach it.
 """
 from __future__ import annotations
 
@@ -51,7 +50,7 @@ import _clihelp  # noqa: E402
 
 ISOLATE = str(HERE / "cepa-isolate")
 MIN_LIMIT = 30  # seconds
-ADD_LIMIT = 60  # seconds for `git worktree add`, as `cepa queue` gives its git
+ADD_LIMIT = 60  # seconds for `git worktree add` and for its checkout, each
 DIFF_LIMIT = 60  # seconds for each git read of one file, likewise
 GONE_LIMIT = 10  # seconds for a killed process group to empty
 # `git rev-parse --local-env-vars` also names these two: they carry `-c`
@@ -130,6 +129,11 @@ def no_hooks(git, env=None):
     names = {os.fsdecode(k).rsplit(".", 1)[0] for k in out.split(b"\0") if k}
     return NO_HOOKS + [f"--config-env={n}.enabled={HOOK_OFF}"
                        for n in sorted(names)]
+
+
+def throwaway_settings(git, env=None):
+    """The settings of a `git` command that writes the throwaway tree."""
+    return [*no_hooks(git, env), "-c", "submodule.recurse=false"]
 
 
 def committed(tree, head, path):
@@ -363,14 +367,19 @@ def in_group(command, timeout, **popen):
 
 
 def add_worktree(tree, wt, head):
-    """`git worktree add` in its own group: its checkout is another process,
-    which would go on writing into `wt` if only git itself were killed."""
+    """`git worktree add`, then the checkout as a command of its own, run in
+    `wt`: a hook from an `includeIf` on the new git dir is only read there. Each
+    in its own group: a filter of the checkout is another process, which would
+    go on writing into `wt` if only git itself were killed."""
+    add = ["worktree", "add", "--no-checkout", "--detach", "--quiet", str(wt), head]
     with tempfile.TemporaryFile() as err:
         try:
-            git = ["git", "-C", str(tree)]
-            rc = in_group([*git, *no_hooks(git), "worktree", "add",
-                           "--detach", "--quiet", str(wt), head],
-                          ADD_LIMIT, stdout=subprocess.DEVNULL, stderr=err)
+            for where, args in ((tree, add), (wt, ["reset", "--hard", "--quiet"])):
+                git = ["git", "-C", str(where)]
+                rc = in_group([*git, *throwaway_settings(git), *args], ADD_LIMIT,
+                              stdout=subprocess.DEVNULL, stderr=err)
+                if rc != 0:
+                    break
             why = ""
         except (OSError, subprocess.TimeoutExpired) as e:
             rc, why = 1, str(e)
@@ -424,7 +433,7 @@ def clean(wt, gitdir, head):
     except OSError as e:
         raise stop(str(e)) from None
     # Read at each clean: a tied test may have configured a hook since.
-    git += [*no_hooks(git, env), "-c", "submodule.recurse=false"]
+    git += throwaway_settings(git, env)
     # HEAD is detached first: a test that checked a branch out would otherwise
     # have `reset` move that branch, which the real repository shares.
     for args in (["update-ref", "--no-deref", "HEAD", head],

@@ -1662,9 +1662,11 @@ HOOK_NAMES = dict(zip(HOOK_EVENTS, ("a space", "a.dot", "an=equals")))
 
 
 def test_cs4_hooks(tmp):
-    """No hook of the repo runs: in a folder, in config or the fsmonitor one."""
+    """No hook of the repo runs: in a folder, in config (the repo's, or a file
+    included only in linked worktrees) or the fsmonitor one."""
     cases = [(w, w, None) for w in (".git/hooks", "githooks", "fsmonitor")]
-    cases += [("config", f"config, {version}", path) for version, path in gits()]
+    cases += [(where, f"{where}, {version}", path) for version, path in gits()
+              for where in ("config", "includeIf")]
     for n, (where, label, path) in enumerate(cases):
         name = f"hooks-{n}"
         env = {"PATH": path} if path else {}
@@ -1672,10 +1674,17 @@ def test_cs4_hooks(tmp):
         ran = repo / "written-by-hook"
         # A stale stat in the index: a `status` that may write it would.
         stale = lambda t: os.utime(repo / "README.md", (t, t))
-        if where == "config":
+        by_name = where in ("config", "includeIf")
+        if by_name:
+            into = []
+            if where == "includeIf":  # the main tree never reads these names
+                included = tmp / f"{name}-included"
+                into = ["-f", str(included)]
+                git(repo, "config", "includeIf.gitdir:**/worktrees/**.path",
+                    str(included))
             for event, hook in HOOK_NAMES.items():
-                git(repo, "config", f"hook.{hook}.event", event)
-                git(repo, "config", f"hook.{hook}.command",
+                git(repo, "config", *into, f"hook.{hook}.event", event)
+                git(repo, "config", *into, f"hook.{hook}.command",
                     f"echo {event} >> '{ran}'; true")  # git adds arguments
         else:
             folder = repo / where if where == ".git/hooks" else tmp / f"{name}-folder"
@@ -1697,10 +1706,12 @@ def test_cs4_hooks(tmp):
         fired = set(ran.read_text().split()) if ran.exists() else set()
         git(repo, "-c", "core.hooksPath=/dev/null", "worktree", "remove",
             "--force", str(probe))
-        if where == "config" and not fired:
+        if by_name and not fired:
             print(f"  skip  CS-4, hooks in {label}: this git has no config hooks")
             continue
         expected = {"fsmonitor"} if where == "fsmonitor" else set(HOOK_EVENTS)
+        if where == "includeIf":  # `worktree add` runs it from the main tree
+            expected -= {"post-checkout"}
         check(f"CS-4, hooks in {label}: they fire in this git", fired == expected,
               fired)
         if where == "config":
@@ -1939,7 +1950,7 @@ def kill_recorded(pidfile):
 
 
 def test_signal_during_worktree_add(tmp):
-    """The signal arrives while `git worktree add` is still checking out."""
+    """The signal arrives while the new worktree is still being checked out."""
     repo, _, _ = make_repo(tmp, *X_REPO, name="slowadd")
     scratch = tmp / "scratch"
     scratch.mkdir()
@@ -1971,7 +1982,7 @@ def test_signal_during_worktree_add(tmp):
 
 
 def test_signal_to_the_pid_in_a_long_checkout(tmp):
-    """git's checkout is a child of `git worktree add`: a signal to the command
+    """The checkout is git, in a group of its own: a signal to the command
     alone must not leave it writing into the folder being removed. The last
     file's filter holds the checkout until `go` exists, so however loaded the
     machine is it has not ended when the signal goes out."""
@@ -2014,7 +2025,8 @@ def test_signal_to_the_pid_in_a_long_checkout(tmp):
 
 
 def test_worktree_add_fails(tmp):
-    """`git worktree add` past its limit, not starting, or exiting non-zero."""
+    """Making the throwaway worktree: past its limit, not starting, or exiting
+    non-zero, the last two also in the checkout."""
     cases = {
         # The 1 s limit counts only from when the filter has recorded its pid.
         "too slow": ("import subprocess, time\n"
@@ -2159,14 +2171,45 @@ def test_gone_limit(tmp):
                   raised and clock[0] <= 60, clock[0])
 
 
+def test_add_refused(tmp):
+    """`git worktree add` itself fails: no checkout is tried, and the reason is
+    the one `add` gave."""
+    mod = load_mutate()
+    repo, _, _ = make_repo(tmp, *X_REPO)
+    got = stopped(lambda: mod.add_worktree(repo, tmp / "wt", "no-such-commit"))
+    check("add refused: the reason is git's own",
+          got and got[0] == 2
+          and got[1].startswith("cannot create the throwaway worktree: ")
+          and "no-such-commit" in got[1], got)
+
+
 def test_add_limit(tmp):
-    """The time `git worktree add` is given, by the module's own ADD_LIMIT."""
+    """The time `git worktree add` and the checkout after it are each given, by
+    the module's own ADD_LIMIT."""
     mod = load_mutate()
     got = []
     mod.in_group = lambda command, timeout, **popen: got.append(
-        ("worktree" in command and "add" in command, timeout)) or 0
+        (next(a for a in ("add", "reset") if a in command), timeout)) or 0
+    (tmp / "wt").mkdir()  # the fake `worktree add` makes none
     mod.add_worktree(tmp, tmp / "wt", "HEAD")
-    check("add limit: `git worktree add` gets 60 s", got == [(True, 60)], got)
+    check("add limit: `git worktree add` and the checkout get 60 s each",
+          got == [("add", 60), ("reset", 60)], got)
+
+
+def test_recursing_submodule(tmp):
+    """A repo set to recurse into submodules: the checkout of the new worktree,
+    which has none cloned, does not."""
+    mod = load_mutate()
+    sub, _, _ = make_repo(tmp, *X_REPO, name="sub")
+    repo, _, _ = make_repo(tmp, *X_REPO)
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+        str(sub), "sub")
+    git(repo, "commit", "-qm", "with a submodule")
+    git(repo, "config", "submodule.recurse", "true")
+    wt = tmp / "wt"
+    got = stopped(lambda: mod.add_worktree(repo, wt, "HEAD"))
+    check("recursing submodule: the throwaway worktree is checked out",
+          got is None and (wt / "lib" / "x.py").is_file(), got)
 
 
 def test_diff_limit(tmp):
@@ -2387,7 +2430,9 @@ def main():
              test_signal_during_worktree_add, test_signal_with_half_made_entry,
              test_signal_in_final_cleanup, test_signal_to_the_pid_in_a_long_checkout,
              test_worktree_add_fails, test_group_is_gone,
-             test_gone_limit, test_add_limit, test_diff_limit,
+             test_gone_limit, test_add_refused, test_add_limit,
+             test_recursing_submodule,
+             test_diff_limit,
              test_hooks_unlisted,
              test_from_a_linked_worktree, test_cleanup_error,
              test_cs4, test_cs4_hooks, test_cs4_git_variables,
