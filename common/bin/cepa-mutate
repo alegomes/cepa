@@ -56,13 +56,11 @@ GONE_LIMIT = 10  # seconds for a killed process group to empty
 # `git rev-parse --local-env-vars` also names these two: they carry `-c`
 # settings, not a place, and git itself keeps them for another repository.
 CONFIG_VARS = ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")
-# No hook runs: one could write anywhere in the repo. Hooks defined in config
-# (`hook.<name>.command`, git 2.54+) ignore `core.hooksPath` and have one switch
-# per event; a git that does not know a setting ignores it. These are the events
-# that our git commands fire.
+# No hook runs: one could write anywhere in the repo. These cover the hooks
+# folder and fsmonitor; hooks defined in config need `no_hooks`.
 NO_HOOKS = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
-for event in ("post-checkout", "post-index-change", "reference-transaction"):
-    NO_HOOKS += ["-c", f"hook.{event}.enabled=false"]
+HOOK_OFF = "CEPA_HOOK_OFF"  # holds the value `no_hooks` gives each hook
+os.environ[HOOK_OFF] = "false"
 SWAPS = {ast.Eq: ("==", "!="), ast.NotEq: ("!=", "=="), ast.Lt: ("<", "<="),
          ast.LtE: ("<=", "<"), ast.Gt: (">", ">="), ast.GtE: (">=", ">"),
          ast.Is: (r"\bis\b", "is not"), ast.IsNot: (r"\bis\s+not\b", "is"),
@@ -111,6 +109,26 @@ def git_bytes(tree, args, what, env=None):
     if rc != 0:
         raise Stop(2, f"cannot read {what}: {err.strip()}")
     return out
+
+
+def no_hooks(git, env=None):
+    """The settings with which the command `git` runs no hook. Hooks defined in
+    config (`hook.<name>.command`) ignore `core.hooksPath`, and only the switch
+    by name works in every git that has them (2.54.0 has none per event). The
+    names are those `git` itself reads. `--config-env`, because it splits at
+    the last `=` and `-c` at the first, and a name may hold one."""
+    try:
+        p = subprocess.run([*git, "config", "-z", "--name-only", "--get-regexp",
+                            r"^hook\..+\.(event|command)$"],
+                           capture_output=True, env=env, timeout=DIFF_LIMIT)
+        rc, out, err = p.returncode, p.stdout, p.stderr.decode(errors="replace")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        rc, out, err = 128, b"", str(e)
+    if rc not in (0, 1):  # 1: no such key
+        raise Stop(2, f"cannot read the hooks configured in git: {err.strip()}")
+    names = {os.fsdecode(k).rsplit(".", 1)[0] for k in out.split(b"\0") if k}
+    return NO_HOOKS + [f"--config-env={n}.enabled={HOOK_OFF}"
+                       for n in sorted(names)]
 
 
 def committed(tree, head, path):
@@ -348,7 +366,8 @@ def add_worktree(tree, wt, head):
     which would go on writing into `wt` if only git itself were killed."""
     with tempfile.TemporaryFile() as err:
         try:
-            rc = in_group(["git", "-C", str(tree), *NO_HOOKS, "worktree", "add",
+            git = ["git", "-C", str(tree)]
+            rc = in_group([*git, *no_hooks(git), "worktree", "add",
                            "--detach", "--quiet", str(wt), head],
                           ADD_LIMIT, stdout=subprocess.DEVNULL, stderr=err)
             why = ""
@@ -393,8 +412,7 @@ def clean(wt, gitdir, head):
     if wt.is_symlink() or not wt.is_dir() or wt.resolve() != wt:
         raise stop(f"{wt} is no longer the directory that was created")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    git = ["git", f"--git-dir={gitdir}", f"--work-tree={wt}", *NO_HOOKS,
-           "-c", "submodule.recurse=false"]
+    git = ["git", f"--git-dir={gitdir}", f"--work-tree={wt}"]
     try:
         dot = wt / ".git"
         if dot.is_dir() and not dot.is_symlink():
@@ -404,6 +422,8 @@ def clean(wt, gitdir, head):
         dot.write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
     except OSError as e:
         raise stop(str(e)) from None
+    # Read at each clean: a tied test may have configured a hook since.
+    git += [*no_hooks(git, env), "-c", "submodule.recurse=false"]
     # HEAD is detached first: a test that checked a branch out would otherwise
     # have `reset` move that branch, which the real repository shares.
     for args in (["update-ref", "--no-deref", "HEAD", head],
@@ -522,6 +542,7 @@ def run(args):
     forget_git_location()
     q = queue_rules()
     # `status` runs the fsmonitor hook, and may rewrite the real index.
+    # The constant is enough: unable to write a ref or index, these calls fire no config hook.
     git = q._git
     q._git = lambda root, *a: git(root, *NO_HOOKS, "--no-optional-locks", *a)
     root = q.main_root(args.repo)

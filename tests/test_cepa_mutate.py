@@ -1210,6 +1210,25 @@ def test_clean_ignores_outside_settings(tmp):
     check("clean: no git hook runs", why is None and not ran.exists(),
           f"{why} ran={ran.exists()}")
 
+    # A hook configured after the command started, as a tied test may do.
+    wt, gitdir, head = throwaway(tmp, "config-hook")
+    ran = tmp / "config-hook-ran"
+    git(wt, "config", "hook.late.event", "post-index-change")
+    git(wt, "config", "hook.late.command", f"touch '{ran}'; true")
+    why = cleaned(mod, wt, gitdir, head)
+    check("clean: no hook from config runs", why is None and not ran.exists(),
+          f"{why} ran={ran.exists()}")
+
+    wt, gitdir, head = throwaway(tmp, "bad-config")
+    (gitdir / "config").write_text("[broken\n")
+    try:
+        mod.no_hooks(["git", f"--git-dir={gitdir}"])
+        why = "no refusal"
+    except mod.Stop as e:
+        why = str(e)
+    check("hooks: a config that cannot be read is refused",
+          why.startswith("cannot read the hooks"), why)
+
     # With `submodule.recurse`, `reset` follows the submodule's `.git`, here
     # pointed by a test at another repo.
     wt, gitdir, _ = throwaway(tmp, "sub")
@@ -1590,19 +1609,42 @@ def test_cs4(tmp):
 HOOK_EVENTS = ("post-checkout", "post-index-change", "reference-transaction")
 
 
+def gits():
+    """`(label, PATH)` for each git to try config hooks with: the one on PATH
+    and macOS's own, when that is another one."""
+    found, seen = [], set()
+    for exe in (shutil.which("git"), "/usr/bin/git"):
+        if not exe or not os.path.exists(exe):
+            continue
+        done = subprocess.run([exe, "--version"], capture_output=True, text=True)
+        version = done.stdout.strip()
+        if done.returncode == 0 and version not in seen:
+            seen.add(version)
+            found.append((version, os.path.dirname(exe) + os.pathsep
+                          + os.environ["PATH"]))
+    return found
+
+
+# Names `-c hook.<name>.enabled=false` could trip on: `=` is where it splits.
+HOOK_NAMES = dict(zip(HOOK_EVENTS, ("a space", "a.dot", "an=equals")))
+
+
 def test_cs4_hooks(tmp):
     """No hook of the repo runs: in a folder, in config or the fsmonitor one."""
-    for where in (".git/hooks", "githooks", "config", "fsmonitor"):
-        name = "hooks-" + where.replace("/", "-").strip(".")
+    cases = [(w, w, None) for w in (".git/hooks", "githooks", "fsmonitor")]
+    cases += [("config", f"config, {version}", path) for version, path in gits()]
+    for n, (where, label, path) in enumerate(cases):
+        name = f"hooks-{n}"
+        env = {"PATH": path} if path else {}
         repo, _, _ = make_repo(tmp, *X_REPO, name=name)
         ran = repo / "written-by-hook"
         # A stale stat in the index: a `status` that may write it would.
         stale = lambda t: os.utime(repo / "README.md", (t, t))
         if where == "config":
-            for hook in HOOK_EVENTS:
-                git(repo, "config", f"hook.w-{hook}.event", hook)
-                git(repo, "config", f"hook.w-{hook}.command",
-                    f"echo {hook} >> '{ran}'; true")  # git adds arguments
+            for event, hook in HOOK_NAMES.items():
+                git(repo, "config", f"hook.{hook}.event", event)
+                git(repo, "config", f"hook.{hook}.command",
+                    f"echo {event} >> '{ran}'; true")  # git adds arguments
         else:
             folder = repo / where if where == ".git/hooks" else tmp / f"{name}-folder"
             folder.mkdir(exist_ok=True)
@@ -1616,25 +1658,28 @@ def test_cs4_hooks(tmp):
         # The premise: without the command's settings, these hooks do fire.
         stale(1)
         probe = tmp / f"{name}-probe"
-        git(repo, "worktree", "add", "--quiet", "--detach", str(probe))
-        git(repo, "status", "--porcelain")
+        for args in (["worktree", "add", "--quiet", "--detach", str(probe)],
+                     ["status", "--porcelain"]):
+            subprocess.run(["git", "-C", str(repo), *args], check=True,
+                           capture_output=True, env=dict(os.environ, **env))
         fired = set(ran.read_text().split()) if ran.exists() else set()
-        git(repo, "worktree", "remove", "--force", str(probe))
+        git(repo, "-c", "core.hooksPath=/dev/null", "worktree", "remove",
+            "--force", str(probe))
         if where == "config" and not fired:
-            print("  skip  CS-4, hooks in config: this git has no config hooks")
+            print(f"  skip  CS-4, hooks in {label}: this git has no config hooks")
             continue
         expected = {"fsmonitor"} if where == "fsmonitor" else set(HOOK_EVENTS)
-        check(f"CS-4, hooks in {where}: they fire in this git", fired == expected,
+        check(f"CS-4, hooks in {label}: they fire in this git", fired == expected,
               fired)
         stale(2)  # a new time: the probe's `status` has recorded the other
         ran.unlink(missing_ok=True)
         index = (repo / ".git" / "index").read_bytes()
-        r = run(repo)
-        check(f"CS-4, hooks in {where}: exit 0", r.returncode == 0,
+        r = run(repo, env=env)
+        check(f"CS-4, hooks in {label}: exit 0", r.returncode == 0,
               (r.returncode, r.stderr[-800:]))
-        check(f"CS-4, hooks in {where}: no hook wrote in the repo",
+        check(f"CS-4, hooks in {label}: no hook wrote in the repo",
               not ran.exists(), ran.exists() and ran.read_text().split())
-        check(f"CS-4, hooks in {where}: the index is not rewritten",
+        check(f"CS-4, hooks in {label}: the index is not rewritten",
               (repo / ".git" / "index").read_bytes() == index)
 
 

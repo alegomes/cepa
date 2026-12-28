@@ -351,8 +351,9 @@ A file with no extension is Python when its first line, as checked out, names `p
 after `#!`.
 
 It works in a throwaway worktree at `HEAD`, never in your tree, and every test
-run goes through `cepa isolate`. No hook of the repository runs, and inherited
-git-location variables (`GIT_DIR` and the like, as inside a git hook) are dropped.
+run goes through `cepa isolate`. The command's own git calls run no hook (a tied
+test that runs git there still does), and inherited git-location variables
+(`GIT_DIR` and the like, as inside a git hook) are dropped.
 The tied tests must pass before the first break.
 Each break ends `killed` (a test failed), `survived` (all passed) or `timeout`
 (past the larger of 30 s and 3x the baseline; not counted as killed).
