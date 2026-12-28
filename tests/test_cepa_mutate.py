@@ -546,8 +546,9 @@ def test_isolate(tmp):
     doc = result(repo)
     calls = [l for l in (log.read_text().splitlines() if log.exists() else [])
              if l.endswith("tests/test_x.py")]
-    check("isolate: the baseline and every break run under `cepa isolate`",
-          r.returncode == 0 and doc and len(calls) == len(doc["mutants"]) + 1
+    check("isolate: the baseline, every break and every re-check run under `cepa isolate`",
+          r.returncode == 0 and doc
+          and len(calls) == 1 + len(doc["mutants"]) + doc["summary"]["killed"]
           and all(c.startswith("-- ") for c in calls), f"{calls} err={r.stderr!r}")
 
     for code in (126, 127, 71):
@@ -559,10 +560,266 @@ def test_isolate(tmp):
               r.stderr)
 
     repo, _, _ = make_repo(tmp, *X_REPO, name="laterun")
-    binary = fake_common(tmp, "late", 'case "$*" in *tests/*) exit 126;; esac\n'
+    binary = fake_common(tmp, "late", 'case "$*" in *tests/*) '
+                         'echo "✗ cepa isolate: cannot run it" >&2; exit 126;; esac\n'
                          'exec "$(dirname "$0")/real-isolate" "$@"\n')
     r = run(repo, binary=binary)
     refused("isolate refuses a later run", repo, r, "cepa isolate", 3)
+
+
+# The tree a test script runs in.
+HERE_ = "root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
+G0, G1 = "def g():\n    return 0\n", "def g():\n    return 1\n"
+
+
+def test_leftovers(tmp):
+    """A test that leaves files behind must not make the next run fail."""
+    leave = (HERE_ +
+             "open(os.path.join(root, 'marker'), 'x')\n"
+             "open(os.path.join(root, 'ignored.log'), 'x')\n"
+             "os.mkdir(os.path.join(root, 'nested'))\n"
+             "os.system('git init -q ' + os.path.join(root, 'nested'))\n")
+    repo, _, _ = make_repo(
+        tmp, {"lib/a.py": G0, ".gitignore": "*.log\n"},
+        {"lib/a.py": G1 + "\n\ndef h():\n    return 2\n",
+         "tests/test_a.py": script(leave),
+         "tests/test_a_x.py": script(leave + "from a import g\nassert g() == 1")})
+    r = run(repo)
+    doc = result(repo)
+    got = [(m["line"], m["state"], m["tests"]) for m in (doc or {}).get("mutants", [])]
+    both = ["tests/test_a.py", "tests/test_a_x.py"]
+    check("leftovers: what nothing asserts survives; the break stays in place "
+          "while cleaning between two test files",
+          r.returncode == 0 and got
+          and {g[1] for g in got if g[0] == 2} == {"killed"}
+          and {g[1] for g in got if g[0] == 6} == {"survived"}
+          and all(g[2] == both for g in got), f"{got} err={r.stderr!r}")
+
+
+def victim_repo(path):
+    """A repo with uncommitted work that a stray reset or clean would destroy."""
+    path.mkdir()
+    git(path, "init", "-q")
+    git(path, "config", "user.email", "t@t")
+    git(path, "config", "user.name", "t")
+    commit(path, {"kept.txt": "committed\n"}, "victim")
+    put(path, {"kept.txt": "uncommitted\n", "untracked.txt": "x\n"})
+
+
+def intact(path):
+    return ((path / "kept.txt").is_file()
+            and (path / "kept.txt").read_text() == "uncommitted\n"
+            and (path / "untracked.txt").is_file())
+
+
+def test_cleaning_stays_in_the_throwaway(tmp):
+    # The throwaway sits inside another repo, and a test deletes its `.git`.
+    victim = tmp / "victim"
+    victim_repo(victim)
+    body = (HERE_ +
+            "assert os.path.isfile(os.path.join(root, '.git'))\n"
+            "os.remove(os.path.join(root, '.git'))\n"
+            "from x import g\nassert g() == 1")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
+                           {"lib/x.py": G1, "tests/test_x.py": script(body)})
+    r = run(repo, env={"TMPDIR": str(victim)})
+    doc = result(repo)
+    check("cleaning: a deleted `.git` is put back, the repo above is not touched",
+          r.returncode == 0 and doc
+          and {m["state"] for m in doc["mutants"]} == {"killed"} and intact(victim),
+          f"rc={r.returncode} err={r.stderr!r}")
+
+    # A test points the throwaway's own git config at another directory.
+    other = tmp / "other"
+    victim_repo(other)
+    body = (HERE_ +
+            "os.system('git -C %s config extensions.worktreeConfig true' % root)\n"
+            f"os.system('git -C %s config --worktree core.worktree {other}' % root)\n")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
+                           {"lib/x.py": G1, "tests/test_x.py": script(body)},
+                           name="config")
+    r = run(repo)
+    check("cleaning: a work tree set in the git config is not followed",
+          r.returncode == 0 and intact(other) and not (other / "lib").exists(),
+          f"rc={r.returncode} err={r.stderr!r} {sorted(os.listdir(other))}")
+
+    # A test checks a branch out in the throwaway: the reset must not move it.
+    body = (HERE_ + "os.system('git -C %s checkout -q side' % root)\n")
+    repo, base_id, _ = make_repo(tmp, {"lib/x.py": G0},
+                                 {"lib/x.py": G1, "tests/test_x.py": script(body)},
+                                 name="branch")
+    git(repo, "branch", "side", base_id)
+    r = run(repo)
+    check("cleaning: a branch checked out by a test does not move",
+          r.returncode == 0
+          and git(repo, "rev-parse", "side").strip() == base_id,
+          f"rc={r.returncode} side={git(repo, 'rev-parse', 'side')} {r.stderr!r}")
+
+    # A test swaps the throwaway for a link to the session's tree.
+    real = tmp / "swap"
+    body = (HERE_ + "os.rename(root, root + '.old')\n"
+            f"os.symlink({str(real)!r}, root)\n")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": G0, ".gitignore": "*.log\n"},
+                           {"lib/x.py": G1, "tests/test_x.py": script(body),
+                            "tests/test_x_2.py": script("assert True")},
+                           name="swap")
+    put(repo, {"keep.log": "x\n"})
+    r = run(repo)
+    refused("throwaway swapped for a link", repo, r, "cannot clean", 3)
+    check("throwaway swapped for a link: the session's tree is untouched",
+          (repo / "keep.log").is_file() and (repo / "lib" / "x.py").read_text() == G1)
+
+    # What cannot be removed stops the command.
+    body = (HERE_ + "d = os.path.join(root, 'locked')\nos.mkdir(d)\n"
+            "open(os.path.join(d, 'f'), 'w').close()\nos.chmod(d, 0o500)\n")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
+                           {"lib/x.py": G1, "tests/test_x.py": script(body)},
+                           name="locked")
+    scratch = tmp / "scratch"
+    scratch.mkdir()
+    r = run(repo, env={"TMPDIR": str(scratch)})
+    refused("cleaning fails", repo, r, "cannot clean", 3)
+    check("cleaning fails: the locked folder is removed all the same",
+          list(scratch.iterdir()) == [], list(scratch.iterdir()))
+
+
+def load_mutate():
+    loader = importlib.machinery.SourceFileLoader("cepa_mutate_mod", str(BIN))
+    mod = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader("cepa_mutate_mod", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def throwaway(tmp, name):
+    """A tree with its git dir apart, as `clean` receives them, with no worktree."""
+    wt, gitdir = tmp / name, tmp / f"{name}.git"
+    subprocess.run(["git", "init", "-q", f"--separate-git-dir={gitdir}", str(wt)],
+                   check=True)
+    git(wt, "config", "user.email", "t@t")
+    git(wt, "config", "user.name", "t")
+    head = commit(wt, {"kept.txt": "committed\n"}, "base")
+    put(wt, {"kept.txt": "changed\n", "untracked.txt": "x\n"})
+    return wt, gitdir, head
+
+
+def cleaned(mod, wt, gitdir, head):
+    """What stopped `clean`, or None when the tree is back to `head`."""
+    try:
+        mod.clean(wt, str(gitdir), head)
+    except mod.Stop as e:
+        return str(e)
+    if ((wt / "kept.txt").read_text() != "committed\n"
+            or (wt / "untracked.txt").exists()):
+        return "the tree is not back to HEAD"
+    return None
+
+
+def test_clean_ignores_outside_settings(tmp):
+    """`clean` called directly: an exported GIT_* or a repo setting would
+    already act on `worktree add`, before the command ever cleans."""
+    mod = load_mutate()
+
+    wt, gitdir, head = throwaway(tmp, "env")
+    index = tmp / "exported-index"
+    before = os.environ.get("GIT_INDEX_FILE")
+    os.environ["GIT_INDEX_FILE"] = str(index)
+    try:
+        why = cleaned(mod, wt, gitdir, head)
+    finally:
+        if before is None:
+            del os.environ["GIT_INDEX_FILE"]
+        else:
+            os.environ["GIT_INDEX_FILE"] = before
+    check("clean: an exported GIT_INDEX_FILE is not used",
+          why is None and not index.exists(), f"{why} index={index.exists()}")
+
+    wt, gitdir, head = throwaway(tmp, "hook")
+    ran = tmp / "hook-ran"
+    hook = gitdir / "hooks" / "post-index-change"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\ntouch '{ran}'\n")
+    hook.chmod(0o755)
+    why = cleaned(mod, wt, gitdir, head)
+    check("clean: no git hook runs", why is None and not ran.exists(),
+          f"{why} ran={ran.exists()}")
+
+    # With `submodule.recurse`, `reset` follows the submodule's `.git`, here
+    # pointed by a test at another repo.
+    wt, gitdir, _ = throwaway(tmp, "sub")
+    for name in ("lib", "victim"):
+        victim_repo(tmp / name)
+    git(wt, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+        str(tmp / "lib"), "sm")
+    git(wt, "commit", "-qm", "submodule", "--", ".gitmodules", "sm")
+    head = git(wt, "rev-parse", "HEAD").strip()
+    git(wt, "config", "submodule.recurse", "true")
+    put(wt, {"kept.txt": "changed\n", "untracked.txt": "x\n"})
+    (wt / "sm" / ".git").write_text(f"gitdir: {tmp / 'victim' / '.git'}\n")
+    why = cleaned(mod, wt, gitdir, head)
+    check("clean: submodules are not recursed into",
+          why is None and intact(tmp / "victim"), why)
+
+
+def test_link_out_of_the_throwaway(tmp):
+    """A link that survives the cleaning (`skip-worktree`) is not written through."""
+    outside = tmp / "outside.py"
+    outside.write_text(G1)
+    body = (HERE_ + "f = os.path.join(root, 'lib', 'x.py')\n"
+            "if not os.path.islink(f):\n"
+            "    os.system('git -C %s update-index --skip-worktree lib/x.py' % root)\n"
+            "    os.remove(f)\n"
+            f"    os.symlink({str(outside)!r}, f)\n")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
+                           {"lib/x.py": G1, "tests/test_x.py": script(body)})
+    r = run(repo)
+    refused("link out of the throwaway", repo, r, "leads out of it", 3)
+    check("link out of the throwaway: the target is not written",
+          outside.read_text() == G1, outside.read_text())
+
+
+def test_green_does_not_repeat(tmp):
+    """State left outside the tree: `killed` is only kept if the same test is
+    green again on the unbroken code."""
+    flag = str(tmp / "outside-flag")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
+                           {"lib/x.py": G1,
+                            "tests/test_x.py": script(f"open({flag!r}, 'x')")})
+    r = run(repo)
+    refused("green does not repeat", repo, r, "does not repeat its own green", 1)
+    check("green does not repeat: the test is named",
+          "tests/test_x.py" in r.stderr, r.stderr)
+
+    # The re-check is bounded by the break's limit (shortened in this copy).
+    binary = fake_common(tmp, "short", 'exec "$(dirname "$0")/real-isolate" "$@"\n')
+    text = binary.read_text()
+    assert "MIN_LIMIT = 30 " in text
+    binary.write_text(text.replace("MIN_LIMIT = 30 ", "MIN_LIMIT = 3 "))
+    log = str(tmp / "runs")
+    body = (f"with open({log!r}, 'a') as f:\n    f.write('r')\n"
+            f"n = len(open({log!r}).read())\n"
+            "if n == 2:\n    sys.exit(1)\n"
+            "if n > 2:\n    import time\n    time.sleep(60)")
+    repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
+                           {"lib/x.py": G1, "tests/test_x.py": script(body)},
+                           name="hang")
+    r = run(repo, binary=binary)
+    refused("re-check past the limit", repo, r, "does not repeat its own green", 1)
+
+
+def test_wrapper_codes_from_the_test(tmp):
+    for code in (126, 127):
+        repo, _, _ = make_repo(
+            tmp, {"lib/x.py": G0},
+            {"lib/x.py": G1, "tests/test_x.py": script(
+                f"from x import g\nif g() != 1:\n    raise SystemExit({code})")},
+            name=f"own{code}")
+        r = run(repo)
+        doc = result(repo)
+        check(f"a test that exits {code} on broken code is a kill, not a refusal",
+              r.returncode == 0 and doc
+              and {m["state"] for m in doc["mutants"]} == {"killed"},
+              f"rc={r.returncode} err={r.stderr!r}")
 
 
 def test_refusals(tmp):
@@ -657,7 +914,10 @@ def test_timeout(tmp):
 def main():
     tests = [test_cs1, test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
-             test_isolate, test_refusals, test_timeout]
+             test_isolate, test_refusals, test_timeout,
+             test_leftovers, test_cleaning_stays_in_the_throwaway,
+             test_green_does_not_repeat, test_wrapper_codes_from_the_test,
+             test_clean_ignores_outside_settings, test_link_out_of_the_throwaway]
     with tempfile.TemporaryDirectory() as d:
         root = Path(d).resolve()
         os.environ["CEPA_TELEMETRY_DIR"] = str(root / "telemetry")

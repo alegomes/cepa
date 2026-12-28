@@ -11,11 +11,17 @@ of the session's tree. docs/spec/mechanical-mutation-before-the-agent.md (CS-1).
 
   - `killed` only means something after a green baseline: a red one stops the
     command and nothing is written.
+  - A test must not inherit what an earlier run left: the throwaway tree goes
+    back to HEAD before every test run. After a `killed`, the same test has to be
+    green again on the unbroken code, or the command stops: state left outside
+    the tree, or a flaky test, cannot pass as a kill.
   - `timeout` is never `killed`.
   - Every test run, baseline included, goes through `cepa isolate`: broken code
     cannot signal a process outside itself. No sandbox, no run.
-  - `survived` must not be forged: a pytest file run as a plain script exits 0
-    having tested nothing, and a stale `.pyc` hides a same-size edit.
+  - Against a forged `survived`: a test file that imports pytest, or has test
+    functions or classes and no `__main__` block, runs under pytest. One with a
+    `__main__` block runs as a script and is trusted to call its own tests. No
+    `.pyc` is written, since a stale one hides a same-size edit.
 """
 from __future__ import annotations
 
@@ -231,8 +237,9 @@ def tied_tests(wt, path, changed):
 
 
 def needs_pytest(source):
-    """False only for a file that really tests something when run as a script.
-    A pytest file run that way exits 0 and would forge `survived`."""
+    """True for a file that imports pytest, or that defines test functions or
+    classes and has no `__main__` block: run as a script it would exit 0 and
+    forge `survived`. A `__main__` block is trusted to call the tests."""
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
@@ -279,7 +286,9 @@ def isolated(command, cwd, env, timeout=None):
             rc = None
         out.seek(0)
         text = out.read().decode("utf-8", errors="replace")
-    if rc in (126, 127):
+    # 126 and 127 are also codes a command may exit with: only the wrapper's own
+    # message, which is then all the output there is, means it did not run it.
+    if rc in (126, 127) and text.startswith("✗ cepa isolate:"):
         raise refusal(rc, text)
     return rc, text
 
@@ -289,13 +298,46 @@ def refusal(rc, text):
                    f"never run unprotected; nothing written\n{text.strip()}")
 
 
-def run_tests(wt, env, tests, runners, limit):
-    """Runs `tests` in order until one fails: `(state, tests run, seconds)`."""
+def clean(wt, gitdir, head):
+    """Puts the throwaway tree back to `head`. git is told the git dir and the
+    work tree, so it never discovers a repository from what a test left behind."""
+    def stop(why):
+        return Stop(3, f"cannot clean the throwaway tree, so no test can run in "
+                       f"it; nothing written\n{why}")
+
+    if wt.is_symlink() or not wt.is_dir() or wt.resolve() != wt:
+        raise stop(f"{wt} is no longer the directory that was created")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    git = ["git", f"--git-dir={gitdir}", f"--work-tree={wt}",
+           "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false"]
+    try:
+        dot = wt / ".git"
+        if dot.is_dir() and not dot.is_symlink():
+            shutil.rmtree(dot)
+        else:
+            dot.unlink(missing_ok=True)
+        dot.write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+    except OSError as e:
+        raise stop(str(e)) from None
+    # HEAD is detached first: a test that checked a branch out would otherwise
+    # have `reset` move that branch, which the real repository shares.
+    for args in (["update-ref", "--no-deref", "HEAD", head],
+                 ["reset", "--hard", "--quiet", head], ["clean", "-ffdxq"]):
+        done = subprocess.run(git + args, cwd=str(wt), env=env,
+                              capture_output=True, text=True)
+        if done.returncode != 0:
+            raise stop(done.stderr.strip())
+
+
+def run_tests(wt, env, tests, runners, limit, prepare):
+    """Runs `tests` in order until one fails: `(state, tests run, seconds)`.
+    `prepare` sets the tree up before each of them."""
     started = time.monotonic()
     ran = []
     state = "survived"
     for t in tests:
         ran.append(t)
+        prepare()
         left = max(limit - (time.monotonic() - started), 0.1)
         rc, _ = isolated([*runners[t], t], wt, env, timeout=left)
         if rc != 0:
@@ -304,8 +346,8 @@ def run_tests(wt, env, tests, runners, limit):
     return state, ran, round(time.monotonic() - started, 2)
 
 
-def mutate(q, wt, changed, lines_of, env):
-    """The `mutants` list, from the worktree `wt`."""
+def mutate(q, wt, changed, lines_of, env, reset):
+    """The `mutants` list, from the worktree `wt`, which `reset` puts back."""
     plan = []  # (path, breaks, tests)
     for path in changed:
         file = wt / path
@@ -338,6 +380,7 @@ def mutate(q, wt, changed, lines_of, env):
 
     baseline = {}
     for t in every:
+        reset()
         started = time.monotonic()
         rc, out = isolated([*runners[t], t], wt, env)
         baseline[t] = time.monotonic() - started
@@ -350,11 +393,29 @@ def mutate(q, wt, changed, lines_of, env):
     for path, data, bom, breaks, tests in plan:
         limit = time_limit(sum(baseline[t] for t in tests))
         for b in breaks:
-            (wt / path).write_bytes(bom + b["bytes"])
-            try:
-                state, ran, seconds = run_tests(wt, env, tests, runners, limit)
-            finally:
-                (wt / path).write_bytes(data)
+            def put(content):
+                reset()
+                file = wt / path
+                if file.resolve() != file:  # a link would be written through
+                    raise Stop(3, f"cannot clean the throwaway tree: {path} "
+                                  "leads out of it; nothing written")
+                file.write_bytes(content)
+
+            state, ran, seconds = run_tests(
+                wt, env, tests, runners, limit,
+                lambda: put(bom + b["bytes"]))
+            if state == "killed":
+                put(data)
+                rc, out = isolated([*runners[ran[-1]], ran[-1]], wt, env,
+                                   timeout=limit)
+                if rc != 0:
+                    how = (f"runs past {limit} s" if rc is None
+                           else f"exits {rc}")
+                    tail = "\n".join(out.strip().splitlines()[-15:])
+                    raise Stop(1, f"{ran[-1]} does not repeat its own green: on "
+                                  f"the unbroken code it now {how} (state left "
+                                  "outside the tree, or a flaky test); nothing "
+                                  f"written\n{tail}")
             mutants.append({"id": f"M{len(mutants) + 1}", "file": path,
                             "line": b["line"], "operator": b["operator"],
                             "original": b["original"], "mutated": b["mutated"],
@@ -401,8 +462,9 @@ def run(args):
         raise Stop(2, "uncommitted work in the tree: commit it first, only HEAD is "
                       "broken (" + ", ".join((dirty or ["unreadable status"])[:5]) + ")")
 
-    tmp = Path(tempfile.mkdtemp(prefix="cepa-mutate-"))
+    tmp = Path(tempfile.mkdtemp(prefix="cepa-mutate-")).resolve()
     wt = tmp / "tree"
+    added = False
     try:
         env = {k: v for k, v in os.environ.items() if k not in q.SESSION_ENV}
         env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -411,14 +473,28 @@ def run(args):
         rc, out = isolated([sys.executable, "-c", "pass"], tmp, env)
         if rc != 0:
             raise refusal(rc, out)
+        added = True  # a failed `add` (a hook) may leave the tree behind
         rc, _, err = q._git(tree, "worktree", "add", "--detach", "--quiet",
                             str(wt), head)
         if rc != 0:
             raise Stop(2, f"cannot create the throwaway worktree: {err.strip()}")
+        rc, gitdir, err = q._git(wt, "rev-parse", "--absolute-git-dir")
+        if rc != 0:
+            raise Stop(2, f"cannot read the throwaway worktree: {err.strip()}")
         mutants = mutate(q, wt, changed,
-                         lambda p: changed_lines(q, tree, base, head, p), env)
+                         lambda p: changed_lines(q, tree, base, head, p), env,
+                         lambda: clean(wt, gitdir.strip(), head))
     finally:
-        if wt.exists():
+        if added:
+            # `worktree remove` follows a link: one a test left here would have
+            # it delete the tree the link points to.
+            if wt.is_symlink():
+                wt.unlink()
+            for folder, _, _ in os.walk(wt):  # links are not followed
+                try:
+                    os.chmod(folder, os.stat(folder).st_mode | 0o700)
+                except OSError:
+                    pass
             q._git(tree, "worktree", "remove", "--force", str(wt))
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -454,14 +530,17 @@ def parser():
             "tests/test_<name>_*.py and the test files the item changed. Every run\n"
             "goes through `cepa isolate`. Each break is `killed` (a test failed),\n"
             "`survived` (all passed) or `timeout` (not counted as killed), and the\n"
-            "list goes to docs/proof/<item>.mutants.yaml."),
+            "list goes to docs/proof/<item>.mutants.yaml. The throwaway tree goes\n"
+            "back to HEAD before each test run. Each `killed` costs one more run of\n"
+            "the failing test, which must be green again on the unbroken code."),
         examples=[("cepa mutate CS-1", "break what CS-1 changed, in this tree"),
                   ("cepa mutate CS-1 --queue billing --json", "")],
         exit_codes=[(0, "the result file was written"),
-                    (1, "baseline-red: the tied tests fail before any break"),
+                    (1, "the tied tests are not green on unbroken code: baseline-red, "
+                        "or a test that does not repeat its green"),
                     (2, "refused: item, reservation, tree or destination"),
-                    (3, "tests cannot run safely: `cepa isolate` refused, or pytest "
-                        "is missing"),
+                    (3, "tests cannot run safely: `cepa isolate` refused, pytest "
+                        "is missing, or the throwaway tree cannot be cleaned"),
                     (4, "the result file could not be written")],
         see_also=["docs/spec/mechanical-mutation-before-the-agent.md", "cepa isolate"])
     ap.add_argument("item", help="id of the queue item")

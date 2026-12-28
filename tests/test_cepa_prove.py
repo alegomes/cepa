@@ -225,6 +225,24 @@ def test_rewritten_artifact_and_nonzero_exit_still_count():
               json.dumps(end)[:300])
 
 
+def test_mutation_results_are_not_proof_cards():
+    """`cepa mutate` writes <item>.mutants.yaml next to the proofs; it has no
+    verdict and must not show up as a card with `?`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp)
+        binv = fake_claude(tmp, [("proof", "WEGO-1", "proven")])
+        script = Path(binv) / "claude"
+        script.write_text(script.read_text().replace(
+            "print(json.dumps(",
+            "open('docs/proof/WEGO-1.mutants.yaml', 'w').write('card: WEGO-1\\n') "
+            "if n == 0 else None\nprint(json.dumps(", 1))
+        p, calls = run_prove(root, binv, tmp, ["--for", "2h"])
+        ends = [e for e in ledger_of(root) if e.get("evento") == "rodada_end"]
+        check("o .mutants.yaml não vira um segundo card",
+              ends and [c["arquivo"] for c in ends[0]["cards"]]
+              == ["docs/proof/WEGO-1.yaml"], json.dumps(ends)[:400] + p.stderr[-300:])
+
+
 def test_until_with_permissions_and_cwd():
     with tempfile.TemporaryDirectory() as tmp:
         root = build_repo(tmp)

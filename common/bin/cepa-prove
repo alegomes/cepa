@@ -133,6 +133,8 @@ def snapshot_proofs(repo):
         return {}
     out = {}
     for p in d.glob("*.yaml"):
+        if p.name.endswith(".mutants.yaml"):    # `cepa mutate`: not a proof
+            continue
         try:
             out[str(p.relative_to(repo))] = p.stat().st_mtime_ns
         except OSError:

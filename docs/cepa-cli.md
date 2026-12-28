@@ -346,16 +346,21 @@ closed list: `negate-condition`, `swap-comparison`, `swap-boolean-operator`,
 It works in a throwaway worktree at `HEAD`, never in your tree, and every test
 run goes through `cepa isolate`. The tied tests must pass before the first break.
 Each break ends `killed` (a test failed), `survived` (all passed) or `timeout`
-(past the larger of 30 s and 3x the baseline; not counted as killed). The result
+(past the larger of 30 s and 3x the baseline; not counted as killed).
+The throwaway tree goes back to `HEAD` before each test run. Each `killed` costs
+one more run of the failing test, which must be green again on the unbroken code,
+within the break's time limit. The result
 goes to `docs/proof/<item>.mutants.yaml` of the session's tree.
 
 ```
 cepa-mutate <item> [--queue NAME] [--repo DIR] [--json]
 ```
 
-Exit codes: `0` written; `1` `baseline-red`; `2` refused (no base commit,
+Exit codes: `0` written; `1` `baseline-red`, or a test that does not repeat its
+own green (state left outside the tree, or flaky); `2` refused (no base commit,
 reservation of another tree, uncommitted work, bad id, symlinked destination);
-`3` `cepa isolate` refused or pytest is missing; `4` the file could not be
+`3` `cepa isolate` refused, pytest is missing or the throwaway tree cannot be
+cleaned; `4` the file could not be
 written. On any non-zero exit no result is written.
 
 ### `cepa-run`
