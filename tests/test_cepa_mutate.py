@@ -1203,6 +1203,94 @@ def test_cs6(tmp):
     stopped_red("CS-6, red pytest test", repo, run(repo, launcher=True), t, [x, t])
 
 
+def test_cs7(tmp):
+    """A break that runs past the limit is `timeout`, never `killed`."""
+    # `f(True)` loops forever when the condition of `f` is inverted; `g` is an
+    # ordinary break, really killed.
+    def lib(condition, otherwise, g):
+        return (f"def f(flag):\n    if {condition}:\n        return 1\n"
+                f"    {otherwise}\n\n\ndef g():\n    return {g}\n")
+
+    tests = script("from x import f, g\nassert f(True) == 1\nassert g() == 1")
+
+    def repo_with(name, otherwise, test=tests):
+        repo, _, _ = make_repo(
+            tmp, {"lib/x.py": lib("flag is True", otherwise, 0)},
+            {"lib/x.py": lib("flag", otherwise, 1), "tests/test_x.py": test},
+            name=name)
+        return repo
+
+    def of(doc):
+        return {m["line"]: m for m in doc["mutants"]}
+
+    loop = "while True:\n        pass"
+    # One break of `f` (line 2) and two of the `return` of `g` (line 9).
+    apart = {"total": 3, "killed": 2, "survived": 0, "timeout": 1}
+
+    # The real constant: 3x this baseline is far below 30 s.
+    repo = repo_with("floor", loop)
+    r = run(repo, launcher=True)
+    doc = result(repo)
+    check("CS-7: a timeout break leaves the exit code 0",
+          r.returncode == 0 and doc,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    if not doc:
+        return
+    looping = of(doc)[2]
+    others = [m for m in doc["mutants"] if m["line"] != 2]
+    check("CS-7: the looping break is `timeout` with the 30 s limit it ran to",
+          (looping["state"], looping["limit_seconds"]) == ("timeout", 30)
+          and 29 < looping["seconds"] < 45, looping)
+    check("CS-7: the other breaks of the same run are `killed`",
+          [(m["line"], m["state"]) for m in others] == [(9, "killed")] * 2, others)
+    check("CS-7: the summary of the file does not add the timeout to `killed`",
+          doc["summary"] == apart, doc["summary"])
+    check("CS-7: the human counts keep the two apart",
+          "3 break(s): 2 killed, 0 survived, 1 timeout" in r.stdout, r.stdout)
+    check("CS-7: the human output names the timeout break and no killed one",
+          f"  {looping['id']} timeout lib/x.py:2 {looping['operator']}: "
+          f"{looping['mutated']}\n" in r.stdout
+          and not any(f"  {m['id']} " in r.stdout for m in others), r.stdout)
+
+    # A copy whose floor is 3 s instead of 30, to keep the runs below short.
+    binary = fake_common(tmp, "short", 'exec "$(dirname "$0")/real-isolate" "$@"\n')
+    text = binary.read_text()
+    assert "MIN_LIMIT = 30 " in text
+    binary.write_text(text.replace("MIN_LIMIT = 30 ", "MIN_LIMIT = 3 "))
+
+    r = run(repo, "--json", binary=binary, launcher=True)
+    printed = json.loads(r.stdout) if r.returncode == 0 else {}
+    check("CS-7, --json: `timeout` with the limit, not added to `killed`",
+          printed.get("summary") == apart
+          and (of(printed)[2]["state"], of(printed)[2]["limit_seconds"])
+          == ("timeout", 3), f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+
+    # Contrast: the same code and test, with a return where the loop was.
+    repo = repo_with("noloop", "return 2")
+    r = run(repo, binary=binary, launcher=True)
+    doc = result(repo)
+    check("CS-7: with no loop to enter, the same break is `killed`, no `timeout`",
+          r.returncode == 0 and doc and of(doc)[2]["state"] == "killed"
+          and doc["summary"]["timeout"] == 0,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+
+    # The other side of "the larger of": the unbroken test takes 2 s, so 3x the
+    # baseline is over the floor. The break loops before reaching the sleep.
+    slow = script("import time\nfrom x import f, g\nassert f(True) == 1\n"
+                  "time.sleep(2)")
+    repo = repo_with("baseline", loop, slow)
+    r = run(repo, binary=binary, launcher=True)
+    doc = result(repo)
+    m = of(doc)[2] if doc else {}
+    check("CS-7: 3x the baseline over the floor is the limit of the break",
+          r.returncode == 0 and m and m["state"] == "timeout"
+          and 6 <= m["limit_seconds"] <= 12,
+          f"rc={r.returncode} m={m} err={r.stderr!r}")
+    check("CS-7: the break is cut at that limit, not at the floor",
+          bool(m) and m["limit_seconds"] - 1 < m["seconds"]
+          < m["limit_seconds"] + 10, m)
+
+
 # The tree a test script runs in.
 HERE_ = "root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
 G0, G1 = "def g():\n    return 0\n", "def g():\n    return 1\n"
@@ -2592,6 +2680,7 @@ def main():
              test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
              test_isolate, test_isolate_unavailable, test_cs5, test_cs6,
+             test_cs7,
              test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
              test_green_does_not_repeat, test_wrapper_codes_from_the_test,
