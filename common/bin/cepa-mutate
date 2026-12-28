@@ -47,6 +47,7 @@ import _clihelp  # noqa: E402
 ISOLATE = str(HERE / "cepa-isolate")
 MIN_LIMIT = 30  # seconds
 ADD_LIMIT = 60  # seconds for `git worktree add`, as `cepa queue` gives its git
+DIFF_LIMIT = 60  # seconds for the `git diff` of one file, likewise
 GONE_LIMIT = 10  # seconds for a killed process group to empty
 SWAPS = {ast.Eq: ("==", "!="), ast.NotEq: ("!=", "=="), ast.Lt: ("<", "<="),
          ast.LtE: ("<=", "<"), ast.Gt: (">", ">="), ast.GtE: (">=", ">"),
@@ -75,14 +76,25 @@ def queue_rules():
 
 # ── what changed ─────────────────────────────────────────────────────────────
 
-def changed_lines(q, tree, base, head, path):
-    rc, out, err = q._git(tree, "--literal-pathspecs", "diff", "-U0",
-                          "--no-color", "--no-ext-diff", "--no-textconv",
-                          f"{base}..{head}", "--", path)
+def changed_lines(tree, base, head, path):
+    """The lines of `path` at `head` that the diff adds, numbered as git does.
+    The diff is read as bytes: in text mode a lone `\r` in the content starts a
+    line, which can then pass for a hunk header. What the user may set to widen
+    a hunk past its changed lines is overridden."""
+    env = {k: v for k, v in os.environ.items() if k != "GIT_DIFF_OPTS"}
+    try:
+        p = subprocess.run(
+            ["git", "-C", str(tree), "--literal-pathspecs", "diff", "-U0",
+             "--inter-hunk-context=0", "--no-color", "--no-ext-diff",
+             "--no-textconv", f"{base}..{head}", "--", path],
+            capture_output=True, env=env, timeout=DIFF_LIMIT)
+        rc, out, err = p.returncode, p.stdout, p.stderr.decode(errors="replace")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        rc, out, err = 1, b"", str(e)
     if rc != 0:
         raise Stop(2, f"cannot read the diff of {path}: {err.strip()}")
     lines = set()
-    for m in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", out, re.M):
+    for m in re.finditer(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", out, re.M):
         start, count = int(m[1]), int(m[2] or 1)
         lines.update(range(start, start + count))
     return lines
@@ -189,13 +201,14 @@ def candidates(source):
 
 def breaks_of(source, wanted):
     """The breaks of `source` whose replaced range lies on lines of `wanted`
-    only, every one of them, in file order; `line` is the first. A mutated
-    source that does not compile is not a break."""
+    only, every one of them, in file order; `line` is the first. Lines end at
+    `\n` alone, as in git (`ast` also ends one at a lone `\r`). A mutated source
+    that does not compile is not a break."""
     found = []
     for operator, start, end, new in sorted(candidates(source),
                                             key=lambda c: (c[1], c[0])):
-        line = len(source[:start + 1].splitlines())
-        last = len(source[:end].splitlines())  # `end` is past the range
+        line = source.count(b"\n", 0, start) + 1
+        last = source.count(b"\n", 0, end) + 1  # a node never ends in `\n`
         if not wanted.issuperset(range(line, last + 1)):
             continue
         mutated = source[:start] + new.encode("utf-8") + source[end:]
@@ -517,7 +530,7 @@ def run(args):
         if rc != 0:
             raise Stop(2, f"cannot read the throwaway worktree: {err.strip()}")
         mutants = mutate(q, wt, changed,
-                         lambda p: changed_lines(q, tree, base, head, p), env,
+                         lambda p: changed_lines(tree, base, head, p), env,
                          lambda: clean(wt, gitdir.strip(), head))
     finally:
         ignore_signals()

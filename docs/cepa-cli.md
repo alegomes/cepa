@@ -344,6 +344,9 @@ closed list: `negate-condition`, `swap-comparison`, `swap-boolean-operator`,
 `return-none`, `drop-call`, `swap-constant`.
 A break is made only when every line of the code it replaces is in the diff, so a
 multi-line statement changed in part is broken only inside its changed lines.
+Renames are not detected: a moved file counts as new, all its lines included. Known
+limit: a git `smudge` filter that adds or removes lines on checkout shifts the
+numbering.
 
 It works in a throwaway worktree at `HEAD`, never in your tree, and every test
 run goes through `cepa isolate`. The tied tests must pass before the first break.

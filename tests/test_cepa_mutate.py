@@ -56,7 +56,7 @@ def put(repo, files):
     for rel, text in files.items():
         p = repo / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8")
+        p.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
 
 
 def commit(repo, files, message):
@@ -449,6 +449,98 @@ def test_cs3(tmp):
         n = ln(text, after)
         check(f"CS-3: a {label} changed in every line has its whole break",
               whole in ops(n), ops(n))
+
+
+def test_cs3_lines(tmp):
+    """Only the lines git counts as added or changed, whatever the bytes of the
+    file or the user's git settings."""
+    def case(name, base, head, expected, config=(), env=None):
+        repo, _, _ = make_repo(
+            tmp, {"lib/x.py": base, "tests/test_x.py": "x = 0\n"},
+            {"lib/x.py": head, "tests/test_x.py": "x = 1\n"}, name=name)
+        for key, value in config:
+            git(repo, "config", key, value)
+        r = run(repo, env=env)
+        doc = result(repo)
+        got = sorted((m["line"], m["mutated"])
+                     for m in (doc or {}).get("mutants", []))
+        check(f"CS-3: {name}: breaks on the changed lines and on no other",
+              r.returncode == 0 and got == expected, f"{got} err={r.stderr!r}")
+
+    # A lone `\r` ends a line for Python, not for git.
+    old = "# c\r# d\ndef f(a):\n    x = a > 1\n    y = a > 1\n    return x\n"
+    case("lone-cr", old, old.replace("y = a > 1", "y = a > 2"),
+         [(4, "y = a > 3"), (4, "y = a >= 2")])
+
+    # Content that reads as a hunk header once `\r` is taken for a line end.
+    old = "def f(a):\n    x = a > 1\n    return x\n"
+    case("forged-header", old, old.replace(
+        "    return x\n", '    s = """\r@@ -1 +2 @@\n"""\n    return x\n'),
+        [(3, 's = ""')])
+
+    old = "def f(a):\n    x = a > 1\n    y = a > 1\n    z = a > 1\n"
+    new = old.replace("x = a > 1", "x = a > 2").replace("z = a > 1", "z = a > 2")
+    both = [(2, "x = a > 3"), (2, "x = a >= 2"), (4, "z = a > 3"),
+            (4, "z = a >= 2")]
+    case("inter-hunk-context", old, new, both,
+         config=[("diff.interHunkContext", "5")])
+    case("diff-opts-in-the-environment", old, new, both,
+         env={"GIT_DIFF_OPTS": "--unified=3"})
+
+    # The removed line, which the diff shows, is not UTF-8; the head is.
+    case("non-utf8-removed-line",
+         b"def f(a):\n    x = a > 1  # \xe9\n    return x\n",
+         "def f(a):\n    x = a > 2\n    return x\n",
+         [(2, "x = a > 3"), (2, "x = a >= 2")])
+
+
+def test_cs3_moved(tmp):
+    """Renames are not detected: a file moved without edits counts as new."""
+    repo, _, _ = make_repo(
+        tmp, {"lib/a.py": "def h(a):\n    x = a > 1\n    return x\n"},
+        {"tests/test_b.py": "import os\n"})
+    git(repo, "mv", "lib/a.py", "lib/b.py")
+    git(repo, "commit", "-qm", "moved")
+    r = run(repo)
+    got = sorted((m["file"], m["line"], m["mutated"])
+                 for m in (result(repo) or {}).get("mutants", []))
+    check("CS-3: a moved file has the breaks of all its lines",
+          r.returncode == 0 and got == [("lib/b.py", 2, "x = a > 2"),
+                                        ("lib/b.py", 2, "x = a >= 1"),
+                                        ("lib/b.py", 3, "return None")],
+          f"{got} err={r.stderr!r}")
+
+
+def test_cs3_unreadable_diff(tmp):
+    """git failing, hanging or missing when asked for the lines refuses."""
+    real = shutil.which("git")
+
+    def shim(name, body):
+        folder = tmp / name
+        put(folder, {"git": '#!/bin/sh\ncase " $* " in *" -U0 "*) ' + body
+                            + f';; esac\nexec "{real}" "$@"\n'})
+        (folder / "git").chmod(0o755)
+        return f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+    repo, base, head = make_repo(tmp, *X_REPO)
+    # The message holds a byte that is not UTF-8.
+    r = run(repo, env={"PATH": shim("fails", "printf 'boom \\351\\n' >&2; exit 9")})
+    refused("CS-3: git failing on the diff", repo, r,
+            "cannot read the diff of lib/x.py: boom \ufffd", 2)
+
+    mod = load_mutate()
+    mod.DIFF_LIMIT = 0.5
+    before = os.environ["PATH"]
+    for label, path, needle in [
+            ("hanging", shim("hangs", "exec sleep 5"), "timed out"),
+            ("missing", str(tmp / "nothing"), "No such file")]:
+        os.environ["PATH"] = path
+        try:
+            got = stopped(lambda: mod.changed_lines(repo, base, head, "lib/x.py"))
+        finally:
+            os.environ["PATH"] = before
+        check(f"CS-3: git {label} on the diff refuses",
+              got and got[0] == 2 and needle in got[1], got)
 
 
 OPS = """def cmp(a, b, s, n):
@@ -1198,7 +1290,6 @@ def stopped(call):
 def test_git_settings(tmp):
     """The changed lines are the same whatever git is set to show."""
     mod = load_mutate()
-    q = mod.queue_rules()
     old, new = "a = 0\nb = 0\nc = 0\n", "a = 0\nb = 1\nc = 0\n"
     settings = {
         "color.ui=always": [("color.ui", "always")],
@@ -1211,23 +1302,15 @@ def test_git_settings(tmp):
         put(repo, {".gitattributes": "*.py diff=blank\n"})
         for key, value in config:
             git(repo, "config", key, value)
-        got = mod.changed_lines(q, repo, base, head, "x.py")
+        got = mod.changed_lines(repo, base, head, "x.py")
         check(f"changed lines: {label} is ignored", got == {2}, got)
 
     # As a glob, `a[1].py` also matches `a1.py`, changed on another line.
     repo, base, head = make_repo(
         tmp, {"a[1].py": old, "a1.py": old},
         {"a[1].py": new, "a1.py": "a = 0\nb = 0\nc = 1\n"}, name="brackets")
-    got = mod.changed_lines(q, repo, base, head, "a[1].py")
+    got = mod.changed_lines(repo, base, head, "a[1].py")
     check("changed lines: brackets in a file name are not a glob", got == {2}, got)
-
-    class Failing:
-        def _git(self, *args):
-            return 128, "", "diff-boom"
-
-    got = stopped(lambda: mod.changed_lines(Failing(), tmp, "a", "b", "x.py"))
-    check("changed lines: a failed diff stops the command",
-          got and got[0] == 2 and "diff-boom" in got[1], got)
 
 
 def test_which_is_what(tmp):
@@ -1710,6 +1793,21 @@ def test_add_limit(tmp):
     check("add limit: `git worktree add` gets 60 s", got == [(True, 60)], got)
 
 
+def test_diff_limit(tmp):
+    """The time the `git diff` of one file is given, by the module's DIFF_LIMIT."""
+    mod = load_mutate()
+    got = []
+
+    def fake(command, **kwargs):
+        got.append(("diff" in command, kwargs.get("timeout")))
+        return argparse.Namespace(returncode=0, stdout=b"", stderr=b"")
+
+    mod.subprocess = argparse.Namespace(
+        run=fake, TimeoutExpired=subprocess.TimeoutExpired)
+    mod.changed_lines(tmp, "a", "b", "x.py")
+    check("diff limit: `git diff` gets 60 s", got == [(True, 60)], got)
+
+
 def test_from_a_linked_worktree(tmp):
     """The session's tree is a linked worktree: the throwaway's entry is in the
     common git dir, not in the tree's own."""
@@ -1876,7 +1974,8 @@ def test_dot_git_folder(tmp):
 
 
 def main():
-    tests = [test_cs1, test_cs2, test_cs3, test_operators, test_tied_tests, test_symlinked_source,
+    tests = [test_cs1, test_cs2, test_cs3, test_cs3_lines,
+             test_cs3_unreadable_diff, test_cs3_moved, test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
              test_isolate, test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
@@ -1887,7 +1986,8 @@ def main():
              test_signal_during_worktree_add, test_signal_with_half_made_entry,
              test_signal_in_final_cleanup, test_signal_to_the_pid_in_a_long_checkout,
              test_worktree_add_fails, test_group_is_gone,
-             test_gone_limit, test_add_limit, test_from_a_linked_worktree, test_cleanup_error,
+             test_gone_limit, test_add_limit, test_diff_limit,
+             test_from_a_linked_worktree, test_cleanup_error,
              test_dot_git_folder]
     with tempfile.TemporaryDirectory() as d:
         root = Path(d).resolve()
