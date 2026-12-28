@@ -188,13 +188,15 @@ def candidates(source):
 
 
 def breaks_of(source, wanted):
-    """The breaks of `source` anchored on a line of `wanted`, in file order. A
-    mutated source that does not compile is not a break."""
+    """The breaks of `source` whose replaced range lies on lines of `wanted`
+    only, every one of them, in file order; `line` is the first. A mutated
+    source that does not compile is not a break."""
     found = []
     for operator, start, end, new in sorted(candidates(source),
                                             key=lambda c: (c[1], c[0])):
         line = len(source[:start + 1].splitlines())
-        if line not in wanted:
+        last = len(source[:end].splitlines())  # `end` is past the range
+        if not wanted.issuperset(range(line, last + 1)):
             continue
         mutated = source[:start] + new.encode("utf-8") + source[end:]
         try:

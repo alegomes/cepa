@@ -13,6 +13,7 @@ No dependencies besides pytest (for the pytest family) — run with
 """
 
 import argparse
+import difflib
 import importlib.machinery
 import importlib.util
 import json
@@ -262,6 +263,192 @@ def test_cs2(tmp):
           and (6, "return-none", "killed") in states(doc),
           f"rc={r.returncode} err={r.stderr!r} "
           f"states={doc and states(doc)}")
+
+
+CS3_TOP = """def before(a, b, log):
+    if a == b:
+        log.append("before")
+    return a
+
+
+def mixed(a, b, log):
+    low = a < 10
+    if a > b:
+        log.append("hi")
+    both = a and low
+    either = a or b
+    log.append(
+        either)
+    log.append(both)
+    return either
+
+
+def partly(a, b, log):
+    log.append((a > 9,
+        a < b,
+        0))
+    if (a == 1 or
+            b == 2 or
+            a == 3):
+        pass
+    note = """ + '"""' + """one
+two
+three""" + '"""' + """
+    text = """ + '"""' + """four
+five
+six""" + '"""' + """
+    if (a is b and
+            a >= 4):
+        pass
+    return (a > 8,
+            b > 1)
+
+
+"""
+CS3_FULL = """def full(a, b, log):
+    log.append(
+        a != b)
+    if (a <= 5 and
+            b in log):
+        pass
+    note = """ + '"""' + """seven
+eight""" + '"""' + """
+    return (note,
+            a)
+
+
+"""
+CS3_BOTTOM = """def after(a, b, log):
+    if a not in b:
+        log.append(a is not None)
+    return True
+"""
+CS3_HEAD = CS3_TOP + CS3_FULL + CS3_BOTTOM
+# The lines the head commit rewrites, as they were before; `full` did not exist.
+CS3_OLD = {
+    "    if a > b:": "    if a > log:",
+    '        log.append("hi")': '        log.append("yo")',
+    "    either = a or b": "    either = b",
+    "    log.append(": "    print(",
+    "        either)": "        b)",
+    "    return either": "    return b",
+    "    log.append((a > 9,": "    log.extend((a > 9,",
+    "    if (a == 1 or": "    if (b == 1 or",
+    "            a == 3):": "            b == 3):",
+    '    note = """one': '    note = """uno',
+    'six"""': 'seis"""',
+    "            a >= 4):": "            a >= 5):",
+    "    return (a > 8,": "    return (b > 8,",
+}
+CS3_BASE = "".join(CS3_OLD.get(line, line) + "\n"
+                   for line in (CS3_TOP + CS3_BOTTOM).splitlines())
+CS3_SMALL = "def h(a):\n    return a > 1\n"
+CS3_OPERATORS = {"negate-condition", "swap-comparison", "swap-boolean-operator",
+                 "return-none", "drop-call", "swap-constant"}
+
+
+def test_cs3(tmp):
+    head_lines = CS3_HEAD.splitlines()
+    # The diff, worked out here and not by the command under test.
+    matcher = difflib.SequenceMatcher(None, CS3_BASE.splitlines(), head_lines,
+                                      autojunk=False)
+    changed = {n + 1 for tag, _, _, j1, j2 in matcher.get_opcodes()
+               if tag != "equal" for n in range(j1, j2)}
+
+    def ln(text, after="def before"):
+        start = next(i for i, l in enumerate(head_lines) if l.startswith(after))
+        return head_lines.index(text, start) + 1
+
+    base = {"lib/calc.py": CS3_BASE,
+            "tests/support/helper.py": "def h(a):\n    return a > 0\n",
+            "tests/test_helper.py": "x = 1\n",
+            "lib/twin.py": "def h(a):\n    return a > 0\n",
+            "tests/test_twin.py": "x = 1\n"}
+    head = {"lib/calc.py": CS3_HEAD, "lib/twin.py": CS3_SMALL,
+            "tests/support/helper.py": CS3_SMALL,
+            "tests/test_calc.py": "def ok(a):\n    return a > 0\nassert ok(1)\n"}
+    repo, _, _ = make_repo(tmp, base, head)
+    r = run(repo)
+    doc = result(repo)
+    check("CS-3: exit 0", r.returncode == 0 and doc, f"err={r.stderr!r}")
+    # The same head with every line new: what there is to leave out.
+    control, _, _ = make_repo(tmp, {"lib/calc.py": "x = 0\n"},
+                              {"lib/calc.py": CS3_HEAD,
+                               "tests/test_calc.py": "x = 1\n"}, name="control")
+    r = run(control)
+    every = result(control)
+    check("CS-3: control exits 0", r.returncode == 0 and every, f"err={r.stderr!r}")
+    if not doc or not every:
+        return
+
+    calc = [m for m in doc["mutants"] if m["file"] == "lib/calc.py"]
+
+    def ops(line, mutants=calc):
+        return sorted(m["operator"] for m in mutants if m["line"] == line)
+
+    check("CS-3: the operators are the six of the closed list, each one present",
+          {m["operator"] for m in doc["mutants"]} == CS3_OPERATORS,
+          sorted({m["operator"] for m in doc["mutants"]}))
+    check("CS-3: no file of tests/ has a break, the changed test and helper "
+          "included", {m["file"] for m in doc["mutants"]}
+          == {"lib/calc.py", "lib/twin.py"},
+          sorted({m["file"] for m in doc["mutants"]}))
+
+    outside = []
+    for m in calc:
+        span = range(m["line"], m["line"] + m["original"].count("\n") + 1)
+        source = "\n".join(head_lines[span.start - 1:span.stop - 1]).strip()
+        if source != m["original"] or not set(span) <= changed:
+            outside.append((m["line"], m["operator"], m["original"]))
+    check("CS-3: every line of every break is a line of the diff",
+          calc and not outside, outside)
+
+    untouched = [ln("    if a == b:"), ln('        log.append("before")'),
+                 ln("    return a"), ln("    low = a < 10"),
+                 ln("    both = a and low"), ln("    log.append(both)"),
+                 ln("    if a not in b:"), ln("        log.append(a is not None)"),
+                 ln("    return True")]
+    check("CS-3: breakable lines before, between and after the changed ones "
+          "stay whole",
+          all(n not in changed and ops(n, every["mutants"]) and not ops(n)
+              for n in untouched),
+          [(n, ops(n, every["mutants"]), ops(n)) for n in untouched])
+
+    both_ops = ["swap-comparison", "swap-constant"]
+    partly = [
+        ("call", "    log.append((a > 9,", "drop-call", both_ops),
+        ("condition", "    if (a == 1 or", "negate-condition",
+         ["swap-boolean-operator", *both_ops]),
+        ("string", '    note = """one', "swap-constant", []),
+        ("return", "    return (a > 8,", "return-none", both_ops),
+    ]
+    for label, text, whole, inner in partly:
+        n = ln(text)
+        check(f"CS-3: a {label} changed only in part has no whole break, and "
+              "keeps the inner ones",
+              n in changed and whole in ops(n, every["mutants"])
+              and ops(n) == inner, (ops(n, every["mutants"]), ops(n)))
+    check("CS-3: the changed last line of a condition keeps its breaks",
+          ops(ln("            a == 3):")) == both_ops
+          and ops(ln("            a >= 4):")) == both_ops,
+          (ops(ln("            a == 3):")), ops(ln("            a >= 4):"))))
+    for label, text in [("string", '    text = """four'),
+                        ("condition", "    if (a is b and")]:
+        n = ln(text)
+        check(f"CS-3: a {label} with only its last line changed has no break "
+              "on its first",
+              n not in changed and ops(n, every["mutants"]) and not ops(n), ops(n))
+
+    for label, text, after, whole in [
+            ("call between unchanged lines", "    log.append(", "def mixed",
+             "drop-call"),
+            ("call", "    log.append(", "def full", "drop-call"),
+            ("condition", "    if (a <= 5 and", "def full", "negate-condition"),
+            ("string", '    note = """seven', "def full", "swap-constant"),
+            ("return", "    return (note,", "def full", "return-none")]:
+        n = ln(text, after)
+        check(f"CS-3: a {label} changed in every line has its whole break",
+              whole in ops(n), ops(n))
 
 
 OPS = """def cmp(a, b, s, n):
@@ -1689,7 +1876,7 @@ def test_dot_git_folder(tmp):
 
 
 def main():
-    tests = [test_cs1, test_cs2, test_operators, test_tied_tests, test_symlinked_source,
+    tests = [test_cs1, test_cs2, test_cs3, test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
              test_isolate, test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
