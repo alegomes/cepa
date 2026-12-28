@@ -1,33 +1,29 @@
 key: CS-5
-# CS-5 of queue proof-proportional-to-risk.
-# Replaces the artifact of an older queue's CS-5 (full-build-per-batch), which reused the id.
-queue: proof-proportional-to-risk
-spec: docs/spec/proof-proportional-to-risk.md
-base_commit: 5b2b9337
-audited_head: 694ef65e7bb1b4d255c212dd6e5a934ba3782b7d
-audited_diff: "5b2b9337..694ef65e"
+# CS-5 of queue mechanical-mutation-before-the-agent.
+# It replaces the artifact of another queue's CS-5 (proof-proportional-to-risk).
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+audited_commit: 1c391ac5
+audited_diff: 4f9e0754..1c391ac5
+base_commit: 4f9e0754
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "`--json` devolve nível, motivo e os arquivos do diff. Red test: `cepa queue proof-level <item> --json` no cenário do CS-1 devolve `{\"level\": \"none\", \"reason\": \"markdown-only\", \"files\": [\"README.md\", \"docs/x.md\"]}`."
+    text: "Todo teste roda sob o `cepa isolate`, e sem ele o comando recusa. Surface: cli. Red test: com um `cepa isolate` de mentira que registra as chamadas, cada rodada de teste aparece no registro; com o `cepa isolate` saindo com código de recusa, `cepa mutate` sai com código diferente de zero, mensagem que cita `cepa isolate`, e não grava resultado."
     altitude: cli
-    surface: "cepa queue proof-level <item> --json (common/bin/cepa -> common/bin/cepa-queue): one JSON object on stdout, exit 0"
-    test: "tests/test_proof_level.py::test_json_of_markdown_only"
-    layer: "real subprocess of common/bin/cepa-queue over a throwaway git repo; asserts exit code, empty stderr and the exact stdout"
+    surface: "cepa mutate <item> (common/bin/cepa -> common/bin/cepa-mutate)"
+    test: "tests/test_cepa_mutate.py::test_cs5; supporting: test_isolate (exit 126, 127, 71 and a refusal on a later run), test_isolate_unavailable (wrapper that cannot be started)"
+    layer: "cli: subprocess over throwaway git repos with a copy of common/ whose cepa-isolate is a fake; test_cs5 goes through the `cepa mutate` launcher"
     evidence: verified
-    run: "tests/run-all.sh --quick test_proof_level -> exit 0, 'arquivos rodados: 27 de 27', 'tudo verde'; python3 tests/test_proof_level.py -> exit 0, 135 ok / 0 FAIL, '0 failure(s)', including 'CS-5: --json on docs/x.md and README.md' (HEAD 694ef65e)"
-    supporting_run: "common/bin/cepa queue proof-level CS-1 --json in a throwaway repo (commit adding README.md and docs/x.md) -> {\"level\": \"none\", \"reason\": \"markdown-only\", \"files\": [\"README.md\", \"docs/x.md\"]} (printed indented), rc=0"
-    supporting_tests: "tests/test_proof_level.py::test_json_of_a_file_that_asks_for_the_proof, ::test_json_keeps_the_real_names, ::test_json_without_a_diff_has_no_files, ::test_full_beyond_the_files_says_why_and_lists_them, ::test_refusal_with_json_leaves_stdout_empty"
+    run: "at 1c391ac5: tests/run-all.sh --quick test_cepa_mutate -> exit 0, 'ok    tests/test_cepa_mutate.py  (169s)', 'arquivos rodados: 27 de 27', 'tudo verde'; captured output of the file: 473 ok, 0 FAIL, 0 skip, including the 9 'CS-5' checks and every 'isolate ...' check"
     status: complete
     notes:
-      - "The test calls common/bin/cepa-queue directly; the `cepa queue` launcher is covered by the supporting run, not by the test."
-      - "Beyond the criterion, the diff makes every `full` without --json print a `reason:` line (another-tree, uncommitted-work, unreadable-status, may-hold-submodule). The CS-2 and CS-4 expectations of an empty stderr were changed to these exact lines; documented in the spec build note for CS-5, open to the owner's veto."
-      - "`files` is [] when no diff was read (no-base-commit, another-tree, unknown-commit, unreadable-diff) or it is empty."
-      - "694ef65e changes only tests/test_proof_level.py (+21): two tests pinning that uncommitted-work and unreadable-status are reported before may-hold-submodule. Both ran green; they were not perturbed to see them fail."
-      - "A first run through a PYTHON wrapper of the auditor's own failed with exit 125 on test_proof_level.py; the same command without the wrapper was green."
+      - "The record is compared, in order, with the runs the result file implies (baseline, each break, each re-check); each execution of a tied test also noted that it ran under the fake wrapper, script and pytest runners alike."
+      - "In cepa-mutate at HEAD every test run goes through `isolated()`; read, not only tested."
+      - "The run used a PYTHON wrapper in /tmp that only copies the output of test_cepa_mutate.py to a log, to count the checks."
+      - "Not covered by a test, from reading the code: a wrapper that passes the probe and later exits with a code other than 126/127 plus its own message is read as the test's exit code, so the command can stop with exit 1 without citing `cepa isolate`. The criterion's refusal (refusing from the first call) is covered."
       - "Red at base was not re-executed."
-      - "--write (CS-6) is out of scope."
-      - "docs/pair-review/CS-5.yaml was already modified in the working tree; not touched by the auditor."
-      - "Full suite not run, by instruction; owned by the run supervisor."
-gap: null
+      - "docs/pair-review/CS-5.yaml appeared modified in the working tree during the audit; not touched by the auditor."
+      - "Full suite not run, by instruction."
+gap: ""

@@ -1,44 +1,37 @@
-# Este arquivo pertencia ao item CS-5 da fila full-build-per-batch (uma fila
-# antiga que usou o mesmo id); o conteúdo anterior segue no histórico do git.
+# Este arquivo pertencia ao item CS-5 da fila proof-proportional-to-risk; o
+# conteúdo anterior segue no histórico do git.
 id: CS-5
-queue: proof-proportional-to-risk
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "5b2b9337..694ef65e"
+reviewed_commit: "4f9e0754..1c391ac5"
 notes: |
-  Faz o pedido: `cepa queue proof-level <item> --json` devolve level, reason e
-  files; o cenário do CS-1 é testado com o stdout exato pedido na
-  especificação. Todo `full` agora diz o motivo, em texto e em JSON
-  (another-tree, uncommitted-work, unreadable-status, may-hold-submodule).
-  Nenhum bug encontrado no diff. O relatório do pair-dev traz a seção
-  `Breaks`; as quebras não foram refeitas.
+  Segunda passada, mesmo diff. O NEEDS-FIX anterior era só a falta da seção
+  `Breaks`; o orquestrador a entregou depois (relatório do pair-dev, repassado
+  por ele). Ela cobre a recusa quando o wrapper não inicia, o motivo do sistema
+  na mensagem e rodadas de código quebrado por fora do wrapper. As duas últimas
+  quebras rodaram juntas, mas cada uma aponta um teste ou checagem própria. As
+  quebras não foram refeitas.
 
-  Nenhum nível muda em relação ao HEAD: as condições e a ordem são as mesmas,
-  o antigo `dirty is None or dirty or may_hold_submodule(tree)` virou três ifs
-  que respondem `full`, e classify_proof_level não mudou. A closure `answer`
-  lê `files` do escopo de cmd_proof_level, preenchido antes de qualquer
-  resposta que deva listá-lo.
+  Faz o pedido: um `cepa-isolate` ausente, sem permissão de execução ou com
+  interpretador inexistente vira recusa que cita `cepa isolate`, com o motivo
+  do sistema, sem nada gravado (common/bin/cepa-mutate:401-403). Nenhum bug
+  óbvio. Escopo restrito aos dois arquivos.
 
-  Escopo restrito: os quatro arquivos; --write não entrou. O teste removido
-  (test_no_file_to_blame_no_reason) foi repartido: a metade `none` continua,
-  a de trabalho sem commit passou para o teste novo com o motivo.
+  test_isolate_unavailable (tests/test_cepa_mutate.py:1036) depende do
+  `except` novo: sem ele o OSError sai como traceback. O caso "lost after the
+  probe" cobre também a falha depois da primeira chamada.
 
-  `tests/run-all.sh --quick test_proof_level test_cepa_help_layout
-  test_cepa_queue_rename_cli`: 29 de 29 arquivos, tudo verde. Suíte completa
-  não rodada (é do supervisor).
+  test_cs5 (tests/test_cepa_mutate.py:1064) prende todas as rodadas: a lista
+  esperada (base, cada quebra, cada reconferência) é comparada, na ordem, com o
+  registro do wrapper e com o que cada teste anotou ao executar, inclusive a
+  marca UNDER que só o wrapper põe. Sem pytest instalado, a parte de pytest é
+  pulada.
 
-  Nota, não bloqueia, anterior ao diff e não reproduzida: em
-  common/bin/cepa-queue, `dirty_paths` chama `git status` sem capturar
-  UnicodeDecodeError (diff_files e may_hold_submodule capturam). Com
-  core.quotePath=false e um nome não UTF-8 sem commit, o comando pode sair com
-  traceback em vez de `full` com `unreadable-status`. Não responde `none`.
+  Nota, não bloqueia: o `except OSError` cobre o in_group inteiro, então falha
+  de fork ou cwd sumido também saem como "`cepa isolate` cannot run the tests",
+  e o comentário "the wrapper itself did not start" diz um pouco mais do que se
+  sabe. A saída continua sendo recusa, com o erro do sistema na mensagem; pela
+  leitura, o cwd sumido é barrado antes por clean().
 
-  Segunda passada, 713430c8..694ef65e (resposta ao proof-reviewer): só
-  tests/test_proof_level.py, 21 linhas acrescentadas, nenhuma removida;
-  nenhuma linha de produção nem teste existente mudou. Os dois testes novos
-  estão corretos: com um submódulo presente, o motivo exato em stderr só sai
-  se a checagem de trabalho sem commit e a de `git status` que falha vierem
-  antes de may_hold_submodule. O shim falha apenas em `status --porcelain`,
-  então `ls-files` segue respondendo. Quebras relatadas pelo pair-dev (mover
-  may_hold_submodule para antes de um ou dos dois ifs deixa os testes
-  vermelhos) não foram refeitas.
-  `tests/run-all.sh --quick test_proof_level`: 27 de 27 arquivos, tudo verde.
+  `tests/run-all.sh --quick test_cepa_mutate`: 27 de 27 arquivos, tudo verde.
+  Suíte completa não rodada (é do supervisor).

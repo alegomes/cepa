@@ -1,24 +1,24 @@
 schema_version: 2
 card: CS-5
 verdict: proven
-reviewed_at: 2026-12-26T21:58:43-03:00
-base_commit: 5b2b9337
-head_commit: 694ef65e
-issue_type: Task
-# CS-5 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# The key was reused: this replaces the artifact of queue full-build-per-batch
-# (still in git history).
-queue: proof-proportional-to-risk
+reviewed_at: 2026-12-28T16:53:00-03:00
+base_commit: 4f9e07549fdf332659639e00980340a8d94ac367
+head_commit: 1c391ac59767a75b13cb2816104cf92330eb8143
+issue_type: Story
+# CS-5 of queue mechanical-mutation-before-the-agent
+# (docs/spec/mechanical-mutation-before-the-agent.md, CS-5).
+# The key was reused: this replaces the artifact of queue
+# proof-proportional-to-risk (still in git history).
+# `cepa mutate` is the code under proof and was not used as evidence: every
+# break was a text replacement in a throwaway worktree.
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
-rounds:
-  - "1 (713430c8): UNPROVEN. 23 of 25 perturbations red; `may_hold_submodule` asked before `if dirty`, or before both status checks, stayed green (no test combined a submodule with either)."
-  - "2 (694ef65e): PROVEN. The commit only adds two tests (21 insertions in tests/test_proof_level.py, no line removed; `git diff 713430c8 694ef65e` touches no other file). Both survivors are now red."
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-queue (cmd_proof_level, --json argument and dispatch; help text)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_proof_level.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-mutate (isolated(): except OSError -> Stop 3)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_cepa_mutate.py (test only: test_isolate_unavailable, test_cs5, run() launcher of a copy)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  note: "docs/cepa-cli.md and the spec line are prose. The covering test runs the real CLI in a throwaway git repo; its failing-git shim stands in for git only, not for the changed code."
+  note: "The tests run the real CLI in throwaway git repos. The fake `cepa-isolate` of a copy of common/ stands in for the wrapper, not for the changed code; in test_cs5 the recording fake execs the real wrapper."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -26,38 +26,38 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktree /tmp/proof-CS-5-r2 at 694ef65e (removed), under cepa-isolate. Unperturbed `tests/run-all.sh --quick test_proof_level` -> 'arquivos rodados: 27 de 27', 'tudo verde'; unperturbed `tests/run-all.sh test_proof_level` before and after the breaks -> 'arquivos rodados: 1 de 1', 'tudo verde'. 10 breaks of common/bin/cepa-queue, each applied alone, run with `tests/run-all.sh test_proof_level` ('arquivos rodados: 1 de 1' each) and restored: 10 of 10 exit 1."
+      run: "throwaway detached worktree /tmp/proof-CS-5-a at 1c391ac5 (removed), every run under cepa-isolate with the session variables removed. Unperturbed: `tests/run-all.sh --quick test_cepa_mutate` -> 'arquivos rodados: 27 de 27', 'tudo verde'; `python3 -B tests/test_cepa_mutate.py` -> rc=0, 473 ok, 0 FAIL, no skip, 'all ok'; selected tests -> test_isolate ok=20, test_isolate_unavailable ok=20, test_cs5 ok=9, FAILED=0. 23 breaks of common/bin/cepa-mutate, one at a time against those three tests: 23 of 23 red. Numbers in parentheses are failed checks."
       results:
-        - "KILLED (round 1 survivor), may_hold_submodule asked before `if dirty`: 1 FAIL, 'CS-5: a submodule and uncommitted work -> uncommitted-work'."
-        - "KILLED (round 1 survivor), may_hold_submodule asked before both status checks: 2 FAIL, the line above and 'CS-5: a submodule and `git status` fails -> unreadable-status'."
-        - "KILLED, may-hold-submodule check removed: 8 FAIL."
-        - "KILLED, --json ignored: 12 FAIL. main() not passing as_json: 12 FAIL."
-        - "KILLED, `files = changed` removed: 12 FAIL; moved after the dirty and submodule checks: 3 FAIL."
-        - "KILLED, markdown-only reason changed: 1 FAIL; `reason or` default removed (null): 1 FAIL."
-        - "KILLED, reason on stderr dropped from text mode: 12 FAIL."
-        - "Carried from round 1 (713430c8, same production code, no existing test line changed), not re-run: the other red perturbations (another-tree, unreadable-status, uncommitted-work and may-hold-submodule reasons and branches; reason on stderr with --json or for `none`; level line after the object; exit 1; ensure_ascii; indent; escaped file names; level forced to full; --json argument removed)."
-    level_parity_with_base:
-      status: pass
-      run: "carried from round 1, not re-run (production unchanged): 129 calls compared with cepa-queue of 5b2b9337, 0 differ in stdout level or exit code."
+        - "KILLED, except clause removed (same code as base 4f9e0754, so this is also red at base): test_isolate_unavailable (12, traceback, rc=1)."
+        - "KILLED, exit code 3 -> 2 and 3 -> 1: test_isolate_unavailable 'exit 3' (4 each)."
+        - "KILLED, message without `cepa isolate`: test_isolate_unavailable \"stderr says 'cepa isolate'\" (4)."
+        - "KILLED, `{e}` dropped, and `{e}` replaced by the exception class name: test_isolate_unavailable 'the refusal is the command's own, with the OS reason' (4 each)."
+        - "KILLED, except narrowed to FileNotFoundError (6) and to PermissionError (6): test_isolate_unavailable."
+        - "KILLED, OSError treated as timeout (6); OSError falls back to an unprotected run (16): test_isolate_unavailable."
+        - "KILLED, baseline around the wrapper: test_cs5 'every test run ... in the record' and 'every execution ... under `cepa isolate`' (2); test_isolate (1)."
+        - "KILLED, break runs around the wrapper: test_cs5 (2); test_isolate (1)."
+        - "KILLED, re-check around the wrapper: test_cs5 (2); test_isolate (1)."
+        - "KILLED, pytest probe around the wrapper: test_cs5 'pytest is probed and run through' (1), the only one of the three tests that sees it."
+        - "KILLED, pytest-family tests around the wrapper: test_cs5 (3), the only one of the three that sees it."
+        - "KILLED, script tests around the wrapper: test_cs5 (2); test_isolate (4); test_isolate_unavailable (4)."
+        - "KILLED, only the second tied test of a break around the wrapper: test_cs5 (2), the only one of the three that sees it."
+        - "KILLED, every test run around the wrapper (first probe still wrapped): test_cs5 (3); test_isolate (4); test_isolate_unavailable (4)."
+        - "KILLED, first probe refusal ignored: test_cs5 (1); test_isolate (6)."
+        - "KILLED, refusal exit code 1: test_cs5 (1); test_isolate (4). Refusal without `cepa isolate`: test_cs5 (1); test_isolate (3)."
+        - "KILLED, wrapper exit 71 falls back to unprotected: test_cs5 exit, message, 'nothing written', 'no test ran' (4); test_isolate (4)."
+        - "KILLED, refusal writes a result file: test_cs5 'nothing written' (1); test_isolate (3)."
+        - "NOTE: the 10 breaks of the new except clause turn test_isolate_unavailable red and leave test_cs5 green; test_cs5 covers the refusal by exit code of the wrapper."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed behavior hunk of common/bin/cepa-queue was broken and turned tests/test_proof_level.py red (l3, rounds 1 and 2)"
+    run: "no coverage tool; derived from perturbation: the 3 changed production lines were broken and turned tests/test_cepa_mutate.py red (l3)."
   l4_adversarial_input:
     status: clean
-    reason: >-
-      Carried from round 1, at 713430c8 (same production code): real CLI probed
-      under cepa-isolate with --json: base_commit as lone surrogate, U+2028 and a
-      mapping (unknown-commit, one object, exit 0), broken queue file (exit 2,
-      empty stdout), LANG=C with an accented file name (correct object). None
-      gave `none` wrongly.
     findings: []
-    waivers: []
+    run: "real CLI cepa-mutate of a copy of common/ under cepa-isolate, with cepa-isolate replaced by: a directory (Errno 13), a symlink loop (Errno 62), a dangling symlink (Errno 2), an empty file (Errno 8), binary junk (Errno 8). All five: rc=3, no traceback, message cites `cepa isolate` with the OS reason, no result file, no worktree left."
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Task, not a bug card."
-observed_not_findings:
-  - "With PYTHONIOENCODING=ascii forced by hand and a non-ASCII file name, --json ends in UnicodeEncodeError, rc=1, empty stdout. It never prints `none`. (round 1, not re-probed)"
-routing_reason: "PROVEN: both round 1 survivors are red with the two new tests, the 8 other sampled perturbations are red, and the rest carries over because production code is identical. Full suite delegated to the supervisor."
+    run: "Story, not a bug card."
+routing_reason: "PROVEN: the 3-line refusal is held by test_isolate_unavailable, and test_cs5 goes red for every run sent around the wrapper and for every perturbed exit-code refusal. Full suite delegated to the supervisor."
