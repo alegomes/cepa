@@ -544,6 +544,30 @@ def test_cs3_smudge(tmp):
           breaks_in(repo, "lib/y.py"))
 
 
+def test_cs3_smudge_warns(tmp):
+    """The warning does not depend on what the rewritten bytes hold: no changed
+    line left among them, or no Python at all."""
+    untied = {"lib/z.py": CHECKOUT_BASE}
+    for name, smudge in [("shifted", "echo; cat"),
+                         ("broken", "cat >/dev/null; echo '('")]:
+        repo, _, _ = make_repo(
+            tmp, {"lib/x.py": "b = 1\n", **untied},
+            {"lib/x.py": "b = 2\n", "tests/test_x.py": "x = 1\n",
+             "lib/z.py": CHECKOUT_HEAD}, name=name)
+        put(repo, {".git/info/attributes": "lib/x.py filter=odd\n"})
+        git(repo, "config", "filter.odd.smudge", smudge)
+        r = run(repo)
+        check(f"CS-3: smudge {name}: exit 0, no break in the rewritten file",
+              r.returncode == 0 and result(repo) is not None
+              and breaks_in(repo, "lib/x.py") == [], f"err={r.stderr!r}")
+        check(f"CS-3: smudge {name}: one warning, the filter one, and no other",
+              r.stderr.count("lib/x.py") == 1
+              and "lib/x.py: the checkout differs from the commit" in r.stderr
+              and "not parsable" not in r.stderr, f"err={r.stderr!r}")
+        check(f"CS-3: smudge {name}: no warning on an unfiltered, untied file",
+              "lib/z.py" not in r.stderr, f"err={r.stderr!r}")
+
+
 def test_cs3_line_endings(tmp):
     """A checkout that differs from the commit in `\\r\\n` alone is broken."""
     # The test file is red unless the file it runs against has `\r\n`.
@@ -2060,6 +2084,7 @@ def test_dot_git_folder(tmp):
 def main():
     tests = [test_cs1, test_cs2, test_cs3, test_cs3_lines,
              test_cs3_unreadable_diff, test_cs3_moved, test_cs3_smudge,
+             test_cs3_smudge_warns,
              test_cs3_line_endings, test_cs3_no_diff_attribute,
              test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,

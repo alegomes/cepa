@@ -344,9 +344,11 @@ closed list: `negate-condition`, `swap-comparison`, `swap-boolean-operator`,
 `return-none`, `drop-call`, `swap-constant`.
 A break is made only when every line of the code it replaces is in the diff, so a
 multi-line statement changed in part is broken only inside its changed lines.
-Renames are not detected: a moved file counts as new, all its lines included. A file
-whose checkout differs from the commit in more than line endings (a git `smudge`
-filter, for example) gets no break, with a warning on stderr.
+Renames are not detected: a moved file counts as new, all its lines included. A changed
+Python file outside `tests/` whose checkout differs from the commit in more than line
+endings (a git `smudge` filter, for example) gets no break, with a warning on stderr.
+A file with no extension is Python when its first line, as checked out, names `python`
+after `#!`.
 
 It works in a throwaway worktree at `HEAD`, never in your tree, and every test
 run goes through `cepa isolate`. The tied tests must pass before the first break.

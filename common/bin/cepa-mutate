@@ -420,6 +420,11 @@ def mutate(q, wt, changed, lines_of, committed_of, env, reset):
         if not is_python(file):
             continue
         data = file.read_bytes()
+        if (data.replace(b"\r\n", b"\n")
+                != committed_of(path).replace(b"\r\n", b"\n")):
+            print(f"cepa mutate: {q.one_line(path)}: the checkout differs from "
+                  "the commit (a git filter?), no break", file=sys.stderr)
+            continue
         bom = data[:3] if data.startswith(b"\xef\xbb\xbf") else b""
         try:
             data[len(bom):].decode("utf-8")
@@ -430,11 +435,6 @@ def mutate(q, wt, changed, lines_of, committed_of, env, reset):
             continue
         tests = tied_tests(wt, path, set(changed))
         if breaks and tests:
-            if (data.replace(b"\r\n", b"\n")
-                    != committed_of(path).replace(b"\r\n", b"\n")):
-                print(f"cepa mutate: {q.one_line(path)}: the checkout differs from "
-                      "the commit (a git filter?), no break", file=sys.stderr)
-                continue
             plan.append((path, data, bom, breaks, tests))
 
     python = sys.executable
