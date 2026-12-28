@@ -380,3 +380,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: proven-with-trailing-text-skips-the-checks
+  title: A proof file whose verdict is 'proven.' or 'proven (notes)' goes through
+    the same checks as 'proven'
+  why: 'gap found by CS-8 in run 2026-12-27-0744: proof-verdict-guard skips the
+    proven checks, cepa prove reads the file as proven (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
