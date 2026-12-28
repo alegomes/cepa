@@ -1144,10 +1144,8 @@ def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
                 shutil.rmtree(folder, ignore_errors=True)
 
 
-def signalling(tmp, label, function, sig):
-    """A `cepa mutate` that sends itself `sig` at each call of `function`:
-    `os.killpg` kills the running test after a first signal, `shutil.rmtree`
-    removes the throwaway folders in the final cleanup."""
+def patched(tmp, label, patch):
+    """A `cepa mutate` with `patch` run over the loaded module, `mod`."""
     script_file = tmp / f"{label}.wrapper.py"
     script_file.write_text(
         "import importlib.machinery, importlib.util, os, shutil, sys\n"
@@ -1155,13 +1153,21 @@ def signalling(tmp, label, function, sig):
         "mod = importlib.util.module_from_spec(\n"
         "    importlib.util.spec_from_loader('m', loader))\n"
         "loader.exec_module(mod)\n"
-        f"real = {function}\n"
-        "def hooked(*args, **kwargs):\n"
-        f"    os.kill(os.getpid(), {int(sig)})\n"
-        "    return real(*args, **kwargs)\n"
-        f"{function} = hooked\n"
+        f"{patch}"
         "sys.exit(mod.main(sys.argv[1:]))\n", encoding="utf-8")
     return script_file
+
+
+def signalling(tmp, label, function, sig):
+    """A `cepa mutate` that sends itself `sig` at each call of `function`:
+    `os.killpg` kills the running test after a first signal, `shutil.rmtree`
+    removes the throwaway folders in the final cleanup."""
+    return patched(tmp, label,
+                   f"real = {function}\n"
+                   "def hooked(*args, **kwargs):\n"
+                   f"    os.kill(os.getpid(), {int(sig)})\n"
+                   "    return real(*args, **kwargs)\n"
+                   f"{function} = hooked\n")
 
 
 def entries(repo):
@@ -1186,16 +1192,42 @@ def left_nothing(label, repo, scratch, code, got, kept=()):
           list(scratch.iterdir()))
 
 
+def slow_checkout(tmp, repo, then="cat"):
+    """A smudge filter that records its pid and sleeps in the middle of the
+    checkout of lib/x.py. `smudge.pid.done` says the sleep was left to end."""
+    started = tmp / "smudge.pid"
+    smudge = tmp / "smudge.sh"
+    smudge.write_text(f'echo $$ > "{started}.tmp"\nmv "{started}.tmp" "{started}"\n'
+                      f'sleep 4\n: > "{started}.done"\n{then}\n', encoding="utf-8")
+    put(repo, {".git/info/attributes": "lib/x.py filter=slow\n"})
+    git(repo, "config", "filter.slow.smudge", f'sh "{smudge}"')
+    return started
+
+
+def slept_through(started):
+    return Path(f"{started}.done").exists()
+
+
+def alive(pidfile):
+    stat = subprocess.run(["ps", "-p", pidfile.read_text().strip(), "-o", "stat="],
+                          capture_output=True, text=True).stdout.strip()
+    return stat not in ("", "Z")
+
+
+def kill_recorded(pidfile):
+    if pidfile.exists():
+        try:
+            os.kill(int(pidfile.read_text()), signal.SIGKILL)
+        except OSError:
+            pass
+
+
 def test_signal_during_worktree_add(tmp):
     """The signal arrives while `git worktree add` is still checking out."""
     repo, _, _ = make_repo(tmp, *X_REPO, name="slowadd")
-    started, scratch = tmp / "smudge.pid", tmp / "scratch"
+    scratch = tmp / "scratch"
     scratch.mkdir()
-    smudge = tmp / "smudge.sh"
-    smudge.write_text(f'echo $$ > "{started}.tmp"\nmv "{started}.tmp" "{started}"\n'
-                      'sleep 4\ncat\n', encoding="utf-8")
-    put(repo, {".git/info/attributes": "lib/x.py filter=slow\n"})
-    git(repo, "config", "filter.slow.smudge", f'sh "{smudge}"')
+    started = slow_checkout(tmp, repo)
     proc = subprocess.Popen(
         [sys.executable, str(BIN), "IT-1", "--repo", str(repo)],
         env={**os.environ, "TMPDIR": str(scratch)}, stdout=subprocess.DEVNULL,
@@ -1209,19 +1241,167 @@ def test_signal_during_worktree_add(tmp):
               started.exists() and len(entries(repo)) == 1, entries(repo))
         proc.send_signal(signal.SIGTERM)
         proc.wait(timeout=60)
-        # git's own checkout outlives the signal: look again once it is over.
-        time.sleep(5)
+        check("signal in worktree add: the checkout is dead when the command ends",
+              started.exists() and not alive(started))
+        check("signal in worktree add: the checkout was killed, not waited for",
+              not slept_through(started))
         left_nothing("signal in worktree add", repo, scratch,
                      128 + signal.SIGTERM, proc.returncode)
     finally:
         if proc.poll() is None:
             proc.kill()
             proc.wait()
-        if started.exists():
+        kill_recorded(started)
+
+
+def test_signal_to_the_pid_in_a_long_checkout(tmp):
+    """git's checkout is a child of `git worktree add`: a signal to the command
+    alone must not leave it writing into the folder being removed."""
+    many = {f"many/d{i % 40}/f{i}.txt": "x\n" for i in range(4000)}
+    repo, _, _ = make_repo(tmp, dict(X_REPO[0], **many), X_REPO[1])
+    scratch = tmp / "scratch"
+    scratch.mkdir()
+    proc = subprocess.Popen(
+        [sys.executable, str(BIN), "IT-1", "--repo", str(repo)],
+        env={**os.environ, "TMPDIR": str(scratch)}, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, preexec_fn=default_signals)
+    try:
+        until = time.monotonic() + 60
+        while (not any(scratch.glob("*/*/many/*")) and proc.poll() is None
+               and time.monotonic() < until):
+            time.sleep(0.005)
+        check("long checkout: files are appearing", proc.poll() is None)
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(timeout=60)
+        time.sleep(3)  # a checkout that survived would still be writing
+        left_nothing("long checkout", repo, scratch,
+                     128 + signal.SIGTERM, proc.returncode)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+
+def test_worktree_add_fails(tmp):
+    """`git worktree add` past its limit, not starting, or exiting non-zero."""
+    cases = {
+        "too slow": ("mod.ADD_LIMIT = 1\n", "cat", "timed out"),
+        "no git": ("real = mod.in_group\n"
+                   "def broken(command, *args, **kwargs):\n"
+                   "    if command[0] == 'git':\n"
+                   "        raise OSError('no git here')\n"
+                   "    return real(command, *args, **kwargs)\n"
+                   "mod.in_group = broken\n", "cat", "no git here"),
+        "git fails": ("", "exit 1", "smudge filter slow failed"),
+    }
+    for i, (label, (patch, then, needle)) in enumerate(cases.items()):
+        case = tmp / f"case{i}"
+        repo, _, _ = make_repo(case, *X_REPO)
+        scratch = case / "scratch"
+        scratch.mkdir()
+        started = slow_checkout(case, repo, then)
+        if label == "git fails":
+            git(repo, "config", "filter.slow.required", "true")
+            git(repo, "config", "filter.slow.clean", "cat")
+        try:
+            r = subprocess.run(
+                [sys.executable, str(patched(case, "add", patch)), "IT-1",
+                 "--repo", str(repo)], env={**os.environ, "TMPDIR": str(scratch)},
+                capture_output=True, text=True, timeout=60)
+            refused(f"add {label}", repo, r, "cannot create the throwaway worktree", 2)
+            check(f"add {label}: says why, without a traceback",
+                  needle in r.stderr and "Traceback" not in r.stderr, r.stderr[-800:])
+            check(f"add {label}: no checkout left running",
+                  not started.exists() or not alive(started))
+            if label == "too slow":
+                check("add too slow: the checkout was killed, not waited for",
+                      started.exists() and not slept_through(started))
+            check(f"add {label}: no entry or temp dir left",
+                  entries(repo) == [] and list(scratch.iterdir()) == [],
+                  (entries(repo), list(scratch.iterdir())))
+        finally:
+            kill_recorded(started)
+
+
+def test_group_is_gone(tmp):
+    """`in_group` returns from an exception only with its group empty, and does
+    not wait for ever. Here SIGKILL reaches the leader at once and the other
+    member late, or never."""
+    for label, late in (("late", 0.5), ("never", None)):
+        mod = load_mutate()
+        mod.GONE_LIMIT = 5 if late else 1
+        pidfile = tmp / f"{label}.pid"
+        real, timers = os.killpg, []
+
+        def killpg(group, sig):
+            if sig != signal.SIGKILL:
+                return real(group, sig)
+            os.kill(group, sig)
+            if late:
+                timers.append(threading.Timer(late, real, (group, sig)))
+                timers[-1].start()
+
+        os.killpg = killpg
+        started = time.monotonic()
+        try:
             try:
-                os.kill(int(started.read_text()), signal.SIGKILL)
-            except OSError:
-                pass
+                mod.in_group(["/bin/sh", "-c", f'sleep 20 & echo $! > "{pidfile}"; wait'],
+                             0.5)
+                raised = False
+            except subprocess.TimeoutExpired:
+                raised = True
+            took = time.monotonic() - started
+            check(f"group {label}: the time limit is raised", raised)
+            if late:
+                check("group late: no member is left on return",
+                      pidfile.exists() and not alive(pidfile))
+            else:
+                check("group never: the wait is bounded",
+                      pidfile.exists() and alive(pidfile) and took < 10, took)
+        finally:
+            os.killpg = real
+            for t in timers:
+                t.join()
+            kill_recorded(pidfile)
+
+
+def test_from_a_linked_worktree(tmp):
+    """The session's tree is a linked worktree: the throwaway's entry is in the
+    common git dir, not in the tree's own."""
+    linked = tmp / "linked"
+    repo, _, head_id = make_repo(tmp, *X_REPO, claimed={"cwd": str(linked)})
+    git(repo, "worktree", "add", "--quiet", "--detach", str(linked), head_id)
+    r = run(linked)
+    check("linked tree: exit 0", r.returncode == 0, (r.returncode, r.stderr[-800:]))
+    check("linked tree: the result is in the linked tree",
+          result(linked) is not None and result(repo) is None)
+    check("linked tree: .git/worktrees holds only the linked tree's entry",
+          entries(repo) == ["linked"], entries(repo))
+
+
+def test_cleanup_error(tmp):
+    """An error while the temp folder is removed does not stop the cleanup."""
+    repo, _, _ = make_repo(tmp, *X_REPO)
+    scratch, fired = tmp / "scratch", tmp / "fired"
+    scratch.mkdir()
+    # The hook stays in place: rmtree compares its steps with `os.rmdir`.
+    patch = ("real = os.rmdir\n"
+             "def rmdir(path, *args, **kwargs):\n"
+             "    if (os.path.basename(str(path)).startswith('cepa-mutate-')\n"
+             f"            and not os.path.exists({str(fired)!r})):\n"
+             f"        open({str(fired)!r}, 'w').close()\n"
+             "        raise OSError('busy')\n"
+             "    return real(path, *args, **kwargs)\n"
+             "os.rmdir = rmdir\n")
+    r = subprocess.run(
+        [sys.executable, str(patched(tmp, "busy", patch)), "IT-1", "--repo",
+         str(repo)], env={**os.environ, "TMPDIR": str(scratch)},
+        capture_output=True, text=True, timeout=120)
+    check("cleanup error: the removal did fail once", fired.exists())
+    check("cleanup error: exit 0", r.returncode == 0, (r.returncode, r.stderr[-800:]))
+    check("cleanup error: the result is written", result(repo) is not None)
+    check("cleanup error: our entry is removed all the same", entries(repo) == [],
+          entries(repo))
 
 
 def test_signal_with_half_made_entry(tmp):
@@ -1360,7 +1540,8 @@ def main():
              test_git_settings, test_which_is_what, test_running,
              test_baseline_and_bom, test_interrupt, test_unreadable_git,
              test_signal_during_worktree_add, test_signal_with_half_made_entry,
-             test_signal_in_final_cleanup,
+             test_signal_in_final_cleanup, test_signal_to_the_pid_in_a_long_checkout,
+             test_worktree_add_fails, test_group_is_gone, test_from_a_linked_worktree, test_cleanup_error,
              test_dot_git_folder]
     with tempfile.TemporaryDirectory() as d:
         root = Path(d).resolve()

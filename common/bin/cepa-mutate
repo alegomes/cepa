@@ -46,6 +46,8 @@ import _clihelp  # noqa: E402
 
 ISOLATE = str(HERE / "cepa-isolate")
 MIN_LIMIT = 30  # seconds
+ADD_LIMIT = 60  # seconds for `git worktree add`, as `cepa queue` gives its git
+GONE_LIMIT = 10  # seconds for a killed process group to empty
 SWAPS = {ast.Eq: ("==", "!="), ast.NotEq: ("!=", "=="), ast.Lt: ("<", "<="),
          ast.LtE: ("<=", "<"), ast.Gt: (">", ">="), ast.GtE: (">=", ">"),
          ast.Is: (r"\bis\b", "is not"), ast.IsNot: (r"\bis\s+not\b", "is"),
@@ -267,23 +269,53 @@ def time_limit(baseline):
     return max(MIN_LIMIT, round(3 * baseline))
 
 
+def in_group(command, timeout, **popen):
+    """The exit code of `command`, run in a process group of its own. On any
+    exception, the time limit and a signal included, the whole group is killed,
+    and this waits (GONE_LIMIT at most) until no member of it is left."""
+    proc = subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                            start_new_session=True, **popen)
+    try:
+        return proc.wait(timeout=timeout)
+    except BaseException:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            until = time.monotonic() + GONE_LIMIT
+            while time.monotonic() < until:
+                os.killpg(proc.pid, 0)  # raises once the group is empty
+                time.sleep(0.01)
+        except OSError:
+            pass
+        proc.wait()
+        raise
+
+
+def add_worktree(tree, wt, head):
+    """`git worktree add` in its own group: its checkout is another process,
+    which would go on writing into `wt` if only git itself were killed."""
+    with tempfile.TemporaryFile() as err:
+        try:
+            rc = in_group(["git", "-C", str(tree), "worktree", "add", "--detach",
+                           "--quiet", str(wt), head], ADD_LIMIT,
+                          stdout=subprocess.DEVNULL, stderr=err)
+            why = ""
+        except (OSError, subprocess.TimeoutExpired) as e:
+            rc, why = 1, str(e)
+        if rc != 0:
+            err.seek(0)
+            why = why or err.read().decode("utf-8", errors="replace").strip()
+            raise Stop(2, f"cannot create the throwaway worktree: {why}")
+
+
 def isolated(command, cwd, env, timeout=None):
     """`(exit code, output)` of `command` under `cepa isolate`; the code is None
     past `timeout`, with the whole process group killed."""
     with tempfile.TemporaryFile() as out:
-        proc = subprocess.Popen([ISOLATE, "--", *command], cwd=str(cwd), env=env,
-                                stdin=subprocess.DEVNULL, stdout=out,
-                                stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            rc = proc.wait(timeout=timeout)
-        except BaseException as e:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
-                pass
-            proc.wait()
-            if not isinstance(e, subprocess.TimeoutExpired):
-                raise
+            rc = in_group([ISOLATE, "--", *command], timeout, cwd=str(cwd),
+                          env=env, stdout=out, stderr=subprocess.STDOUT)
+        except subprocess.TimeoutExpired:
             rc = None
         out.seek(0)
         text = out.read().decode("utf-8", errors="replace")
@@ -478,10 +510,7 @@ def run(args):
         rc, out = isolated([sys.executable, "-c", "pass"], tmp, env)
         if rc != 0:
             raise refusal(rc, out)
-        rc, _, err = q._git(tree, "worktree", "add", "--detach", "--quiet",
-                            str(wt), head)
-        if rc != 0:
-            raise Stop(2, f"cannot create the throwaway worktree: {err.strip()}")
+        add_worktree(tree, wt, head)
         rc, gitdir, err = q._git(wt, "rev-parse", "--absolute-git-dir")
         if rc != 0:
             raise Stop(2, f"cannot read the throwaway worktree: {err.strip()}")
