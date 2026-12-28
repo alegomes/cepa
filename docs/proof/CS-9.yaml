@@ -1,75 +1,70 @@
 schema_version: 2
 card: CS-9
 verdict: proven
-proof_level: full
-reviewed_at: 2026-12-27T05:06:11-03:00
-base_commit: 7e68d4ce
-head_commit: 066b8849
+reviewed_at: 2026-12-27T21:03:00-03:00
+base_commit: 006c8e15
+head_commit: 46f35b1f
 issue_type: Task
-# CS-9 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# The key was reused: this replaces the artifact of queue full-build-per-batch
-# (still in git history).
-queue: proof-proportional-to-risk
+# The id CS-9 is shared between queues. This replaces the artifact of queue
+# proof-proportional-to-risk (still in git history).
+queue: unproven-reasons-reach-the-builder
 build: delegated-to-supervisor
-rounds:
-  - "1 (85bdada2): UNPROVEN. 74 breaks of the four prompts: 53 red, 21 green, 12 of them changing a rule, in 7 places (queue-run.md:333 and :453, prove.md:198, prove-drain.md:145 and :168, proof-reviewer.md:45 and :394); the other 9 restate or explain. One L4 finding, CS-9/board-rework-summary-only-markdown: a reworked board card whose latest summary lists only .md could be waived."
-  - "2 (066b8849): PROVEN. The test pins the surviving sentences; prove.md and prove-drain.md refuse the waiver when the card had an earlier attempt, and both card reads return what that rule needs. 75 breaks, all red: the 12 round 1 survivors, 38 of the new rules, 25 sampled round 1 breaks. Old against new test: the 45 old sentences are each contained in a new sentence of the same passage (67 now) and the 16 other checks are the same, so nothing was removed or loosened. `passage` now also drops leading `>` quote marks. The L4 finding is answered by the new text."
 scope:
   changed_classes:
-    - { class: "common/commands/queue-run.md (steps 3.b, 3.c, 4)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "board-flow/commands/prove.md (steps 1, 3, 4, report)", module: board-flow, external_observable: true, substituted_by_double: null }
-    - { class: "board-flow/commands/prove-drain.md (intro, steps 3, 4, 5, claim read, constraints)", module: board-flow, external_observable: true, substituted_by_double: null }
-    - { class: "build-hex/agents/proof-reviewer.md (Proof level, artifact template)", module: build-hex, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_proof_level_prompts.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
+    - class: "build-hex/hooks/proof-verdict-guard.py"
+      module: build-hex-hooks
+      external_observable: true
+      substituted_by_double: null   # the real hook runs as a subprocess and writes the ledger line; the fallback cases run a copy of it with no _vendor under python3 -S
   base_commit_resolved: true
   note: >-
-    docs/proof-gate.md, docs/commands.md and the spec line are prose. The
-    covering test reads the real prompt files and runs the real `cepa` on the
-    quoted command line. It proves the sentences are there, not that an agent
-    obeys them.
+    The covering test is tests/test_proof_verdict_reasons.py. The behavior change
+    is the not-proven branch of main(). The module docstring and
+    docs/internals/hooks.md are text only.
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
-      status: absent
+      status: n/a
+      results:
+        - "Python repo, no PIT"
     perturbation:
       status: pass
       run: >-
-        Throwaway detached worktree /tmp/proof-CS-9b at 066b8849 (removed), under
-        `cepa-isolate --`. Unperturbed `tests/run-all.sh
-        test_proof_level_prompts` green before and after the breaks ('arquivos
-        rodados: 1 de 1', 'tudo verde'). 75 breaks, each applied alone with the
-        same command and restored: 75 of 75 exit 1 with a FAIL line.
+        Throwaway detached worktrees /tmp/proof-CS-9-urb-1..4 and -drv at
+        46f35b1f (removed), under cepa-isolate, one telemetry directory per run.
+        GREEN first: python3 tests/test_proof_verdict_reasons.py unperturbed, 4
+        of 4 runs rc=0, 629 ok, 0 FAIL. Then 29 breaks of the hook, each applied
+        alone and run with the same command: 29 of 29 rc=1 with at least one
+        FAIL line.
       results:
-        - "KILLED (round 1 survivors, 12 of 12): order override inverted and deleted (queue-run.md:333); reviewer fix turned into an exception (:453); `done` rule deleted and turned into never transition (prove.md:206); do-not-repeat deleted and inverted (prove-drain.md:151); mark of waived cards deleted (:174); 'A caller that gets `none` does not invoke you' inverted and deleted (proof-reviewer.md:45); template `proof_level` set to none and deleted (:394)."
-        - "KILLED (new, card reads, 10): prove.md:69 and :79 and the drain claim read, each without the summary count, without the gate comment, narrowed to the latest or to 90 minutes, and deleted."
-        - "KILLED (new, earlier-attempt bullet of prove.md and prove-drain.md, 28): 'do not run' -> 'run'; 'call' -> 'skip'; more than one -> two; 'or' -> 'and'; gate condition dropped; NEEDS-HUMAN dropped; UNPROVEN dropped; unknown history deleted and inverted; earlier commits deleted and inverted; 'only raises' deleted and inverted; whole bullet deleted."
-        - "KILLED (sample of round 1, 25): waive only on none with exit 0, never by hand, run once, anything else runs the proof (3 callers each); resumed item, orphan mark, behavior judgment back, DONE row, later commits, commit of the file (queue-run.md); code in the summary and later commits (prove.md, prove-drain.md); never none, called means full, stale none (proof-reviewer.md)."
-        - "Carried, not re-run: the other round 1 red breaks. Each old test sentence is contained in a new one, so a break that turned the old test red turns the new one red."
+        - "RED: whole hook at base 006c8e15; reasons not passed to the event; block never entered; key renamed to `reason`"
+        - "RED, condition widened: needs-human included; every non-proven verdict; substring `unproven`; prefix `unproven`; `ui-*` files included; `ui` inverted"
+        - "RED, condition narrowed: raw verdict; no strip; no lower-case"
+        - "RED, list changed: sorted; repeats removed; reversed; first two; first only; `other` dropped; joined into a string"
+        - "RED, free text: `unproven_reason_text` added to the event; text appended to `reasons`"
+        - "RED, `reasons` on events that must not carry it: reasons refusal; unknown level name; unknown proof level; every event"
+        - "RED: verdict dropped from the event; raw verdict logged; accepted write exits 2"
+        - "The first try of the two widest condition breaks also crashed the cases without PyYAML (the mutated line imported it there); they were run again guarded by `not fallback`, and are red on the `reasons` assertions alone."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed rule left uncovered in round 1 and every rule of the delta was broken and turned tests/test_proof_level_prompts.py red"
+    run: "no coverage tool; every changed behavior line of the hook had at least one break turn the test red"
   l4_adversarial_input:
     status: clean
-    reason: >-
-      Round 1 finding re-judged against the new text. A card returned by the
-      proof carries a `## Proof gate` comment (the literal header of both return
-      templates, prove.md), and a reworked card that reached Review twice carries
-      two summaries; either one now forbids the command, and unknown history does
-      too. The command's behaviour is unchanged (round 1 reproduction carried):
-      what stops the waiver is the prompt. The board commands /execute and /fix
-      do not rewrite the queue reservation the command reads (only `cepa queue
-      start` does, common/bin/cepa-queue), and a card in no queue gets exit 2.
     findings: []
     waivers: []
+    results:
+      - "real hook at 46f35b1f, with and without PyYAML, one event per write and no traceback: anchor and alias, merge key, repeated field, BOM with CRLF, list of 20000 items, non-string item, !!set, !!python/tuple, two documents, flow mapping as the root, list root, scalar root, empty file. Accepted writes carry the list PyYAML reads; refused writes carry no `reasons`."
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not a bug card."
 observed_not_findings:
-  - "An earlier attempt that left no Jira comment is not detected by the two conditions. For that to waive code, a card would also have to be a queue item reserved a second time with `start`, finished outside queue-run (which has its own resumed rule), with a second attempt changing only .md. Read in the code, not reproduced."
-  - "The test searches exact sentences, so an added sentence that contradicts a pinned one stays green. Inherent to the technique."
-  - "Already recorded by pair review, outside this diff: an item returned to pending by `reconcile` or a hand edit with no evidence gets no resumed mark from `start`."
-routing_reason: "PROVEN: the 12 round 1 survivors and 38 breaks of the delta are red, no assertion was removed or loosened, and the L4 finding is answered by the new rule. Full suite delegated to the supervisor."
+  - "A list of 20000 valid repeated values writes one ledger line of 320 KB. The committed choice keeps repeats, and no real proof file looks like this."
+  - "An accepted `ui-*` unproven carries no `reasons`, so `cepa metrics` counts it as `unrecorded`. This is the committed choice."
+routing_reason: >-
+  The event of an accepted unproven, written by the real hook, carries the file's
+  list in the same order with repeats, the free text stays out, the other events
+  carry no `reasons`, and each of 29 breaks of the changed code turns the
+  covering test red. Full suite delegated to the supervisor.

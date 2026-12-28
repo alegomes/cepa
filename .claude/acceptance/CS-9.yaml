@@ -1,48 +1,44 @@
 key: CS-9
-# CS-9 of queue proof-proportional-to-risk. Second pass.
-# Replaces the artifact of an older queue's CS-9 (full-build-per-batch), which reused the id.
-queue: proof-proportional-to-risk
-spec: docs/spec/proof-proportional-to-risk.md
-base_commit: 7e68d4ce
-audited_head: 066b88499840ec52e79715ba3707028db9aa8ed2
-audited_diff: "7e68d4ce..066b8849"
-previous_pass: "85bdada271f691a844535d46b191048956e8f6bf (COMPLETE); this pass read the delta 85bdada2..066b8849"
+# CS-9 of queue unproven-reasons-reach-the-builder.
+# Replaces the artifact of queue proof-proportional-to-risk's CS-9, which reused
+# the id; the old one stays in git history.
+queue: unproven-reasons-reach-the-builder
+spec: docs/spec/unproven-reasons-reach-the-builder.md
+base_commit: 006c8e15
+audited_head: 46f35b1f
+audited_diff: "006c8e15..46f35b1f"
 status: complete
 build: delegated-to-supervisor
-rerun:
-  - "tests/run-all.sh --quick test_proof_level_prompts at 066b8849"
-  - "tests/test_proof_level_prompts.py run directly at 066b8849 (check count)"
-  - "red run: the 066b8849 test file over the 7e68d4ce tree"
-  - "the delta diff of prove.md, prove-drain.md, the test file and the spec line, read in full"
-carried:
-  - "merge.md also calls proof-reviewer and was not changed (not re-read; the spec line now records it)"
-  - "the judgment that the criterion covers the three files its red test names"
 criteria:
   - id: AC1
-    text: "Os comandos que chamam a prova rodam `cepa queue proof-level` antes e só dispensam o `proof-reviewer` no nível `none`. Surface: application. Red test: `common/commands/queue-run.md`, `board-flow/commands/prove.md` e `board-flow/commands/prove-drain.md` trazem o passo com `cepa queue proof-level <item> --write` antes da chamada ao `proof-reviewer` e a frase que dispensa o agente só no nível `none`; `build-hex/agents/proof-reviewer.md` cita o comando e os dois valores. Hoje nenhum dos quatro cita o comando."
-    altitude: application
-    surface: "prompt texts: queue-run.md, prove.md, prove-drain.md, proof-reviewer.md"
-    test: "tests/test_proof_level_prompts.py (passage rules and order per file; the quoted command lines run against the real common/bin/cepa)"
-    layer: "text assertions on the four prompts, plus a real subprocess of the CLI over throwaway git repos"
+    text: "O evento `proof_verdict` de um `unproven` carrega `reasons`. Red test: no mesmo arquivo, depois de o hook aceitar um `unproven` com `[surviving-perturbation, vacuous-test]`, a última linha do ledger de telemetria de teste é um `proof_verdict` com `reasons` igual a essa lista. Hoje o evento só tem `card` e `verdict`."
+    altitude: event
+    surface: "`proof_verdict` line in the telemetry ledger, written by build-hex/hooks/proof-verdict-guard.py on an accepted Write"
+    test: >
+      tests/test_proof_verdict_reasons.py: 'accepted unproven -> the event carries `reasons`',
+      'accepted unproven, <case> -> `reasons`' and '`cepa metrics` counts the reasons of the
+      hook's own event'
+    layer: "real subprocess of the hook, payload on stdin, last ledger line read back"
     evidence: verified
     run: >
-      At 066b8849, run by the auditor, foreground: `tests/run-all.sh --quick test_proof_level_prompts`
-      -> 'arquivos rodados: 27 de 27', 'ok tests/test_proof_level_prompts.py', 'tudo verde'.
-      `python3 tests/test_proof_level_prompts.py` -> exit 0, 99 'ok' lines, 'all ok'.
+      At 46f35b1f, `tests/run-all.sh --quick test_proof_verdict_reasons` -> 'arquivos rodados:
+      27 de 27', 'tudo verde'. With PYTHON set to a wrapper that copies this file's output:
+      629 'ok' lines, 0 'FAIL' lines; the cases named above are among them.
     red_run: >
-      At this pass: the 066b8849 test file over `git archive 7e68d4ce` in a temporary directory
-      outside the repo: exit 1, '75 failure(s)', 16 'ok' lines.
+      The 46f35b1f tree (git archive, temporary directory outside the repo) with the hook of
+      006c8e15: same command fails on this file, 621 'ok' and 8 'FAIL' lines, the 8 being the
+      `reasons` cases and the `cepa metrics` one.
+    supporting_run: >
+      Auditor probe, one Write of `unproven` with [surviving-perturbation, vacuous-test]: hook of
+      006c8e15 logs the event without `reasons`; hook of 46f35b1f logs it with that list, rc=0.
+      Also `reasons` present for tagged, next-line, merge-key, alias and byte-order-mark spellings.
     status: complete
     notes:
       - >
-        The delta only adds a case that runs the full proof (card with an earlier attempt, or
-        history unknown) and pins sentences in the test. It adds no new way to waive.
-      - >
-        "Antes da chamada" and "só no nível none" are instructions in prompts; the test checks the
-        sentences and their order. No agent following them was exercised.
-      - >
-        review-gate/commands/merge.md calls proof-reviewer, never runs the command and never waives.
-        Outside the criterion's three files; the CS-9 line under "Decided without asking" now says so.
-      - "docs/pair-review/CS-9.yaml and docs/proof/CS-9.yaml were already modified by other reviewers; not touched."
-      - "Full suite not run, by instruction; owned by the run supervisor."
+        The hook judges and logs `Write` only: an `unproven` set by Edit or MultiEdit emits no
+        event (probed). Behaviour older than this diff; outside the criterion's "accepts".
+      - "`verdict: unproven#x` and a two-line plain scalar are accepted and logged under that odd verdict, without `reasons`."
+      - "The hook's live dispatch by Claude Code was not exercised; the diff does not change its registration."
+      - "docs/pair-review/CS-9.yaml was already modified in the working tree; not touched."
+      - "Full suite not run, by instruction; owned by the run supervisor. CS-10 and later not judged."
 gap: null

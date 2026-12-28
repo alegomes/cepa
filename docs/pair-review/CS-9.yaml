@@ -1,53 +1,35 @@
 id: CS-9
-queue: proof-proportional-to-risk
-verdict: OK-WITH-NOTES
-reviewed_commit: "7e68d4ce..066b88499840ec52e79715ba3707028db9aa8ed2"
+queue: unproven-reasons-reach-the-builder
+verdict: OK
+reviewed_commit: "006c8e15..46f35b1f"
 notes: |
-  Fila proof-proportional-to-risk, item CS-9 (docs/spec/proof-proportional-to-risk.md).
-  Este arquivo substitui o de mesmo id da fila full-build-per-batch, que segue no
-  histórico do git.
+  Fila unproven-reasons-reach-the-builder, item CS-9
+  (docs/spec/unproven-reasons-reach-the-builder.md). Este arquivo substitui o de
+  mesmo id da fila proof-proportional-to-risk, que segue no histórico do git.
 
   VEREDITO
-  OK-WITH-NOTES. Nada a corrigir neste item. Terceira passada: o novo é
-  85bdada2..066b8849, a resposta ao UNPROVEN de docs/proof/CS-9.yaml. O
-  relatório do pair-dev traz a seção `Breaks`.
+  Faz o que o CS-9 pede: o evento `proof_verdict` de um `unproven` aceito leva
+  `reasons` igual à lista `unproven_reasons` do arquivo. Não achei bug.
 
-  O QUE FOI CONFERIDO NO NOVO
-  - A leitura de reserva (prove-drain.md, "Card reservation") pede os dois fatos
-    novos, quantidade de Implementation Summary e existência de comentário
-    `Proof gate`, sobre o histórico inteiro, e não só os 90 minutos. O passo 1
-    do prove.md pede os mesmos dois e diz que são reaproveitados dessa leitura.
-    Histórico que não dá para determinar leva à prova inteira.
-  - Os dois cabeçalhos que o prove.md publica (`Proof gate — UNPROVEN` e
-    `Proof gate — NEEDS-HUMAN`) casam com a regra; os `Proof summary` não.
-  - A regra só acrescenta condição para rodar a prova. Não achei contradição
-    com o passo 3b, o passo 4, o "Run it once" nem o "skip prove's step 1
-    fetch / do not repeat its proof-level command".
-  - A frase nova da spec sobre `/review-gate:merge` confere: ele chama o
-    proof-reviewer sobre base..HEAD e não consulta `proof-level`.
-  - O achado L4 da prova (card refeito cujo último resumo só lista `.md`) e a
-    nota 2 da passada anterior ficam fechados pela regra nova.
+  A LINHA NOVA NÃO É ALCANÇADA SEM LISTA VALIDADA
+  Ela exige `declared == "unproven"` e arquivo que não é `ui-*`, e vem depois de
+  `reasons_refusal` devolver None. Por leitura:
+  - arquivo lido pelo PyYAML: `says_unproven` é verdadeiro, então só há None com
+    lista não vazia de nomes do vocabulário;
+  - PyYAML carrega mas a leitura falhou: `declared` `unproven` é sempre recusado;
+  - PyYAML não carrega: None só com veredito `proven` ou `needs-human` na forma
+    canônica, logo `declared` nunca é `unproven` ali.
+  A releitura com `yaml.safe_load` usa o mesmo texto que já foi lido.
+  Sonda no hook real (chave por merge `<<`, `levels`/`scope` de tipo errado, BOM,
+  CRLF, tag `!!str`, alias, surrogate no texto livre, 3000 motivos): todos
+  aceitos saíram com rc=0 e `reasons` no ledger; dois documentos YAML saiu
+  recusado com rc=2. Nenhum caso com rc=1.
 
-  NOTAS (nenhuma obrigatória; lidas no texto, não reproduzidas)
-  1. board-flow/commands/prove.md: o aviso "cover the commits of the earlier
-     attempts too, not only `base_commit..HEAD`" convive com o texto da
-     delegação logo abaixo, "Reconstruct the diff (`base_commit..HEAD` ∩ touched
-     files)", que não muda. Os touched files são os do último resumo, então,
-     seguindo o modelo ao pé da letra, um arquivo que só a primeira tentativa
-     tocou pode ficar de fora. O aviso também não diz como achar os commits
-     anteriores. Vale uma frase na delegação em item próprio.
-  2. board-flow/agents/atlassian-expert.md, rotina "Claim de card", ainda
-     descreve a leitura só com comentários de claim. O pedido do prove-drain.md é
-     explícito e prevalece; se o agente devolver menos, "cannot be told" manda
-     rodar a prova.
-  3. Segue aberta: common/bin/cepa-queue, `reconcile` aplicado devolve item
-     morto para `pending` sem gravar `evidence`, e o `start` seguinte não
-     imprime nenhuma das duas marcas. Vale o mesmo para edição à mão.
-  4. Seguem sem mudança: nos comandos do quadro a dispensa quase nunca dispara;
-     `.claude/acceptance/` ignorado pelo git não torna a resposta `full`; o teste
-     procura frases presentes e não pega frase contraditória acrescentada ao
-     lado.
+  ESCOPO
+  Contido no hook, em docs/internals/hooks.md e no teste. Nada de CS-10 em
+  diante. Nenhum teste apagado ou enfraquecido.
 
   RODADO
-  tests/run-all.sh --quick test_proof_level_prompts em 066b8849: tudo verde.
-  As quebras do `Breaks` não foram refeitas nesta passada.
+  tests/run-all.sh --quick test_proof_verdict_reasons: 27 de 27 arquivos, tudo
+  verde. A seção `Breaks` veio no pedido do orquestrador (oito linhas, cada uma
+  com um teste vermelho); não refiz. Suíte completa não rodada.
