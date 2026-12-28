@@ -1,19 +1,26 @@
 schema_version: 2
 card: CS-3
 verdict: proven
-reviewed_at: 2026-12-26T19:42:06-03:00
-base_commit: 4624fce1
-head_commit: b17a2014
+reviewed_at: 2026-12-28T11:29:00-03:00
+base_commit: 4c63cb959be0d035d8a236e8c6dc61543b2b61c8
+head_commit: 0942f06844f2e18fc8e3455cba34c0f11ff24817
 issue_type: Story
-# CS-3 of queue proof-proportional-to-risk (docs/spec/proof-proportional-to-risk.md).
-# Replaces the artifact of queue full-build-per-batch (still in git history).
-queue: proof-proportional-to-risk
+# CS-3 of queue mechanical-mutation-before-the-agent
+# (docs/spec/mechanical-mutation-before-the-agent.md, plus "Regras de qualidade").
+# Fourth pass. The third (8e5d3e28) was NEEDS-HUMAN for one finding, a filtered
+# file skipped with no warning; 0942f068 moves the comparison to right after the
+# file is read. `cepa mutate` is the code under proof and was not used as
+# evidence for the load-bearing level: every break was a text replacement in a
+# throwaway worktree. Breaks on code that 8e5d3e28..0942f068 did not change are
+# carried, not rerun.
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - { class: "tests/test_proof_level.py (test only: new CS-3 test; CS-2 setup extracted into one_line_diff)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-mutate (git_bytes, committed, changed_lines, breaks_of, mutate, DIFF_LIMIT)", module: common, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_mutate.py (test_cs3*, test_diff_limit, test_baseline_and_bom, test_git_settings; test only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  note: "The behavior CS-3 names (common/bin/cepa-queue: PROMPT_DIRS, PROMPT_NAMES, is_plain_markdown) landed with CS-1/CS-2 and is unchanged in this diff. It was perturbed here anyway, driving the real CLI."
+  note: "docs/cepa-cli.md says which files get the filter warning: changed Python files outside tests/, with the shebang rule for files with no extension."
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -21,34 +28,29 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktree /tmp/proof-CS-3 at b17a2014 (removed), under cepa-isolate. Unperturbed `tests/run-all.sh test_proof_level` -> exit 0, 'arquivos rodados: 1 de 1', 'tudo verde'; green again after restoring. 14 breaks of common/bin/cepa-queue, one at a time, all red (the last two read with `python3 tests/test_proof_level.py`, because the runner trims the FAIL list)."
+      run: "throwaway detached worktree /tmp/proof-CS-3-r4 at 0942f068 (removed), under cepa-isolate. Whole file once, unperturbed: `tests/run-all.sh cepa_mutate` -> 'arquivos rodados: 1 de 1', 'tudo verde' (129s). test_cs3_smudge_warns, test_cs3_smudge and test_cs3_line_endings unperturbed -> 0 failed checks; 15 breaks of the comparison with the commit in mutate(), one at a time, each running those three functions: all 15 red."
       results:
-        - "KILLED, \"agents\" out of PROMPT_DIRS: FAIL 'an agent prompt under docs/' and 'a prompt directory under docs/, other case'."
-        - "KILLED, \"skills\" out of PROMPT_DIRS: FAIL 'a skill under docs/', 'a README.md under a prompt directory'."
-        - "KILLED, \"commands\" out of PROMPT_DIRS: FAIL 'a command under docs/'."
-        - "KILLED, \"claude.md\" out of PROMPT_NAMES: FAIL 'a top-level CLAUDE.md', 'a CLAUDE.md under docs/', 'CS-3: one line changed in CLAUDE.md alone'."
-        - "KILLED, docs/-or-root-or-README condition never refuses: FAIL the advisors prompt, the gauntlet prompt, the glossary, 'docs/ that is not top-level'."
-        - "KILLED, \"docs\" out of the allowlist: 12 FAIL lines shown, among them 'CS-1: docs/x.md and README.md -> none'."
-        - "KILLED, repo root out of the allowlist: FAIL 'at the root -> none'."
-        - "KILLED, no allowlist + \"agents\" out: FAIL includes 'CS-3: one line changed in build-solo/agents/pair-dev.md alone'."
-        - "KILLED, no allowlist + \"skills\" out: FAIL includes 'CS-3: one line changed in common/skills/x/SKILL.md alone'."
-        - "KILLED, no allowlist + \"commands\" out: FAIL includes 'CS-3: one line changed in common/commands/y.md alone'."
-        - "KILLED, diff_files ignores modified files: FAIL the four CS-3 cases, 'CS-2: tests/test_x.py (gains)', 'CS-2: .claude/quick-check (loses)'."
-        - "KILLED, diff_files ignores deleted files: FAIL 'CS-2: docs/ui-proof.yaml (deleted)'."
-        - "KILLED, diff_files ignores added files: FAIL includes 'CS-2: common/lib/x.py (new)'."
-        - "KILLED, reason cites files[0] instead of culprits[0]: FAIL includes 'CS-2: tests/test_x.py (gains)'."
+        - "KILLED, the comparison (run now): removed; inverted; raw comparison; only the checkout normalised; only the commit normalised; content never compared."
+        - "KILLED, what follows it (run now): no `continue`; `break` instead of `continue`; no warning; warning on stdout; warning without the file name."
+        - "KILLED, its position (run now): put back inside `if breaks and tests` as at 8e5d3e28; after the parse; after the parse and only if there are breaks; after tied_tests and only if there are tests."
+        - "Probe, not a break of a promised behaviour: the comparison moved before is_python stays green (no test has a filtered file that is not Python). It would only add a warning; no break would appear."
+        - "CARRIED from the pass at 8e5d3e28 (git_bytes, committed and the diff arguments are unchanged; their tests are unchanged): 21 red breaks = 8 git_bytes, 3 committed, 10 diff arguments."
+        - "CARRIED from the pass at 0ff2d10b (breaks_of, the hunk regex and loop, the tests/ exclusion and the operators are unchanged): 29 red breaks = 4 line numbering, 8 range check, 6 hunk reading, 3 tests/ exclusion, 8 operators."
+        - "test_cs3_smudge_warns is registered in main()."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "the diff changes no production line; each rule CS-3 names was broken and turned tests/test_proof_level.py red, and each of the four CS-3 paths went red under at least one break (l3)"
+    run: "each production behaviour changed by 8e5d3e28..0942f068 was broken and turned a test red, the rest of base..head is carried from the earlier passes, see l3"
   l4_adversarial_input:
-    status: n/a
-    reason: "test-only diff: it adds and reorganizes test cases and opens no input surface."
+    status: clean
     findings: []
+    run: "real `cepa mutate` CLI through common/bin/cepa at 0942f068, under cepa-isolate, a smudge filter on one changed file: the earlier repro ('a = 0\\n\\nb = 1' -> 'b = 2', `echo; cat`), the same with a final newline, output that is not Python, empty output, non-UTF-8 output, no tied test, lone CR endings, an extensionless file that keeps its shebang -> each exit 0, no break, the filter warning. Extensionless file whose shebang the filter pushes down a line -> no break, no warning, which is what docs/cepa-cli.md now states."
   bugfix_regression_red_at_base:
     status: n/a
-    run: "not a bug card. The CS-3 behavior already existed at 4624fce1, so there is no red-at-base to show."
+    run: "not a bug card"
 observed_not_findings:
-  - "Each of the three prompt directories is guarded twice (the allowlist and PROMPT_DIRS). Breaking PROMPT_DIRS alone leaves the new CS-3 cases green; the older docs/ cases of the same file catch it."
-routing_reason: "PROVEN: 14 of 14 breaks turned a test red, the four CS-3 paths each go red, and the refactored CS-2 cases still do. No survivor. Full suite delegated to the supervisor."
+  - "Earlier finding CS-3/rewritten-file-skipped-without-warning is closed: the earlier repro now warns, and test_cs3_smudge_warns turns red when the comparison goes back to its old place."
+  - "An extensionless Python file whose first line, as checked out, no longer names python is skipped in silence. No break is made on it, and the documentation states the rule."
+  - "No test pins that a filtered file that is not Python gets no warning (see the probe in l3)."
+routing_reason: "PROVEN: the 15 breaks of the changed code are red, 50 earlier red breaks are carried over unchanged code, the earlier repro now warns and no break falls on a line outside the diff. Full suite delegated to the supervisor."

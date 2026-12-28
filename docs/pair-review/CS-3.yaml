@@ -1,25 +1,29 @@
-# Este arquivo pertencia ao item CS-3 da fila full-build-per-batch; o conteúdo
-# anterior segue no histórico do git.
+# Este arquivo pertencia ao item CS-3 da fila proof-proportional-to-risk; o
+# conteúdo anterior segue no histórico do git.
 id: CS-3
-queue: proof-proportional-to-risk
-verdict: OK
-reviewed_commit: "4624fce1..b17a2014"
+queue: mechanical-mutation-before-the-agent
+verdict: OK-WITH-NOTES
+reviewed_commit: "4c63cb95..0942f068"
 notes: |
-  Faz o pedido. O teste novo cobre os quatro arquivos do critério CS-3
-  (build-solo/agents/pair-dev.md, common/skills/x/SKILL.md,
-  common/commands/y.md e CLAUDE.md), cada um já presente no commit base, com uma
-  linha trocada e nada mais no diff. Exige `full`, saída 0 e o caminho citado no
-  stderr. Nenhum bug encontrado.
+  Quarta passada: 8e5d3e28..0942f068, sobre o item inteiro 4c63cb95..0942f068.
 
-  CS-2: por leitura do diff, one_line_diff com beside=("docs/x.md",) e
-  existing=change is not new monta os mesmos quatro diffs de antes, na mesma
-  ordem de passos e com os mesmos nomes de caso.
+  A nota da passada anterior (arquivo reescrito pelo checkout saindo sem aviso)
+  está resolvida: em mutate() a comparação com o blob do commit vem logo depois
+  da leitura, antes do parse, do filtro de teste ligado e do filtro de quebras.
+  Todo .py mudado fora de tests/ que o checkout reescreveu dá um aviso só, e não
+  recebe quebra. test_cs3_smudge_warns cobre o texto deslocado e o conteúdo que
+  deixa de ser Python, e confere que arquivo não filtrado e sem teste não avisa.
+  A frase de docs/cepa-cli.md bate com o código. Nenhum erro óbvio encontrado.
 
-  Teste: tests/run-all.sh --quick test_proof_level em b17a2014, 27 de 27
-  arquivos, tudo verde. A suíte completa não foi rodada (é do supervisor).
+  Teste: tests/run-all.sh cepa_mutate em 0942f068, em primeiro plano, 1 de 1,
+  tudo verde (133s). Suíte completa não rodada.
 
-  Breaks: o relato do builder traz `Breaks: none (test-only)`, e o diff muda só
-  tests/test_proof_level.py. O teste nasceu verde porque o comportamento veio
-  com CS-1/CS-2 nesta branch.
+  Breaks: o relato do builder traz a seção, cobrindo a mudança de comportamento;
+  as quebras não foram refeitas.
 
-  Escopo: justo. Um arquivo de teste, sem mudança de produção.
+  Notas, sem correção exigida (ambas para a CS-8 listar em not_mutated):
+  1. Arquivo reescrito pelo checkout fica sem quebra e hoje só aparece no stderr.
+  2. Linha mudada dentro de comando de várias linhas pode ficar sem quebra.
+
+  Escopo: justo, três arquivos (common/bin/cepa-mutate, docs/cepa-cli.md,
+  tests/test_cepa_mutate.py).
