@@ -464,8 +464,12 @@ def run(args):
                       "broken (" + ", ".join((dirty or ["unreadable status"])[:5]) + ")")
 
     tmp = Path(tempfile.mkdtemp(prefix="cepa-mutate-")).resolve()
-    wt = tmp / "tree"
-    added = False
+    # git names the entry in .git/worktrees after this folder: with the unique
+    # name of `tmp`, the entry is ours even when `add` was killed half way.
+    wt = tmp / tmp.name
+    common = q._git(tree, "rev-parse", "--path-format=absolute",
+                    "--git-common-dir")[1].strip()
+    entry = Path(common) / "worktrees" / wt.name
     try:
         env = {k: v for k, v in os.environ.items() if k not in q.SESSION_ENV}
         env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -474,7 +478,6 @@ def run(args):
         rc, out = isolated([sys.executable, "-c", "pass"], tmp, env)
         if rc != 0:
             raise refusal(rc, out)
-        added = True  # a failed `add` (a hook) may leave the tree behind
         rc, _, err = q._git(tree, "worktree", "add", "--detach", "--quiet",
                             str(wt), head)
         if rc != 0:
@@ -486,18 +489,16 @@ def run(args):
                          lambda p: changed_lines(q, tree, base, head, p), env,
                          lambda: clean(wt, gitdir.strip(), head))
     finally:
-        if added:
-            # `worktree remove` follows a link: one a test left here would have
-            # it delete the tree the link points to.
-            if wt.is_symlink():
-                wt.unlink()
-            for folder, _, _ in os.walk(wt):  # links are not followed
-                try:
-                    os.chmod(folder, os.stat(folder).st_mode | 0o700)
-                except OSError:
-                    pass
-            q._git(tree, "worktree", "remove", "--force", str(wt))
+        ignore_signals()
+        for folder, _, _ in os.walk(tmp):  # links are not followed
+            try:
+                os.chmod(folder, os.stat(folder).st_mode | 0o700)
+            except OSError:
+                pass
+        # Not `git worktree remove`: it refuses the locked, half-made entry that
+        # a killed `add` leaves, and `prune` skips it.
         shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(entry, ignore_errors=True)
 
     summary = {"total": len(mutants)}
     for state in ("killed", "survived", "timeout"):
@@ -544,7 +545,9 @@ def parser():
                         "is missing, or the throwaway tree cannot be cleaned"),
                     (4, "the result file could not be written"),
                     ("128+N", "stopped by signal N (SIGINT, SIGTERM, SIGHUP): the "
-                              "throwaway tree is removed")],
+                              "throwaway tree is removed. Once the final cleanup "
+                              "starts, these signals are ignored and the command "
+                              "ends as it would have")],
         see_also=["docs/spec/mechanical-mutation-before-the-agent.md", "cepa isolate"])
     ap.add_argument("item", help="id of the queue item")
     ap.add_argument("--queue", metavar="NAME", help="queue of the item")
@@ -554,20 +557,28 @@ def parser():
     return ap
 
 
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def ignore_signals():
+    """Nothing cuts a cleanup short; only the main thread may set handlers."""
+    if threading.current_thread() is threading.main_thread():
+        for s in SIGNALS:
+            signal.signal(s, signal.SIG_IGN)
+
+
 def stop_on_signals():
     """Ctrl-C, `kill` and a closed terminal end the command through its own
     `finally` blocks, with exit 128+signal. A signal already ignored (nohup, a
     background parent) stays ignored; only the main thread may set handlers."""
     if threading.current_thread() is not threading.main_thread():
         return
-    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
     def stop(signum, _frame):
-        for s in signals:  # a second signal must not cut the cleanup short
-            signal.signal(s, signal.SIG_IGN)
+        ignore_signals()  # a second signal must not cut the cleanup short
         raise SystemExit(128 + signum)
 
-    for s in signals:
+    for s in SIGNALS:
         if signal.getsignal(s) != signal.SIG_IGN:
             signal.signal(s, stop)
 

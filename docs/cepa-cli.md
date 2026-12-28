@@ -363,7 +363,9 @@ reservation of another tree, uncommitted work, bad id, symlinked destination);
 cleaned; `4` the file could not be
 written; `128+N` stopped by signal N (SIGINT, SIGTERM, SIGHUP), with the running
 test killed and the throwaway tree removed (a signal that was already ignored,
-as under `nohup`, stays ignored). On any non-zero exit no result is written.
+as under `nohup`, stays ignored). Once the final cleanup starts, these signals
+are ignored and the command ends as it would have. On any non-zero exit no
+result is written.
 
 ### `cepa-run`
 

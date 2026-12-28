@@ -1075,7 +1075,7 @@ def test_baseline_and_bom(tmp):
 def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
     """Sends `sig` while a tied test runs: on broken code, or in the baseline.
     `ignored`: the command inherits `sig` ignored. `again`: a second SIGTERM
-    arrives while the throwaway worktree is being removed."""
+    arrives before the final cleanup, as the running test is being killed."""
     pidfile, go = tmp / f"{label}.pid", tmp / f"{label}.go"
     body = ("import time\n"
             "from x import g\n"
@@ -1090,15 +1090,8 @@ def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
     repo, _, _ = make_repo(tmp, {"lib/x.py": G0},
                            {"lib/x.py": G1, "tests/test_x.py": script(body)},
                            name=label)
-    env = dict(os.environ)
-    if again:
-        fake = tmp / f"{label}-bin" / "git"
-        fake.parent.mkdir()
-        fake.write_text('#!/bin/sh\ncase "$*" in *"worktree remove"*) '
-                        'kill -TERM $PPID; sleep 1;; esac\n'
-                        f'exec {shutil.which("git")} "$@"\n', encoding="utf-8")
-        fake.chmod(0o755)
-        env["PATH"] = f"{fake.parent}{os.pathsep}{env['PATH']}"
+    command = ([sys.executable, str(signalling(tmp, label, "os.killpg", signal.SIGTERM))]
+               if again else [sys.executable, str(BIN)])
 
     def dispositions():
         # A background parent (tests/run-all.sh) leaves SIGINT ignored.
@@ -1107,7 +1100,7 @@ def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
                           else signal.SIG_DFL)
 
     proc = subprocess.Popen(
-        [sys.executable, str(BIN), "IT-1", "--repo", str(repo)], env=env,
+        [*command, "IT-1", "--repo", str(repo)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         preexec_fn=dispositions)
     try:
@@ -1151,6 +1144,142 @@ def signalled(tmp, label, sig, broken=True, ignored=False, again=False):
                 shutil.rmtree(folder, ignore_errors=True)
 
 
+def signalling(tmp, label, function, sig):
+    """A `cepa mutate` that sends itself `sig` at each call of `function`:
+    `os.killpg` kills the running test after a first signal, `shutil.rmtree`
+    removes the throwaway folders in the final cleanup."""
+    script_file = tmp / f"{label}.wrapper.py"
+    script_file.write_text(
+        "import importlib.machinery, importlib.util, os, shutil, sys\n"
+        f"loader = importlib.machinery.SourceFileLoader('m', {str(BIN)!r})\n"
+        "mod = importlib.util.module_from_spec(\n"
+        "    importlib.util.spec_from_loader('m', loader))\n"
+        "loader.exec_module(mod)\n"
+        f"real = {function}\n"
+        "def hooked(*args, **kwargs):\n"
+        f"    os.kill(os.getpid(), {int(sig)})\n"
+        "    return real(*args, **kwargs)\n"
+        f"{function} = hooked\n"
+        "sys.exit(mod.main(sys.argv[1:]))\n", encoding="utf-8")
+    return script_file
+
+
+def entries(repo):
+    folder = repo / ".git" / "worktrees"
+    return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
+
+
+def default_signals():
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, signal.SIG_DFL)
+
+
+def left_nothing(label, repo, scratch, code, got, kept=()):
+    check(f"{label}: exit {code}", got == code, got)
+    check(f"{label}: no result", result(repo) is None, result(repo))
+    trees = git(repo, "worktree", "list", "--porcelain")
+    check(f"{label}: no throwaway worktree listed",
+          trees.count("worktree ") == 1, trees)
+    check(f"{label}: no entry of ours in .git/worktrees",
+          entries(repo) == list(kept), entries(repo))
+    check(f"{label}: no temp dir left", list(scratch.iterdir()) == [],
+          list(scratch.iterdir()))
+
+
+def test_signal_during_worktree_add(tmp):
+    """The signal arrives while `git worktree add` is still checking out."""
+    repo, _, _ = make_repo(tmp, *X_REPO, name="slowadd")
+    started, scratch = tmp / "smudge.pid", tmp / "scratch"
+    scratch.mkdir()
+    smudge = tmp / "smudge.sh"
+    smudge.write_text(f'echo $$ > "{started}.tmp"\nmv "{started}.tmp" "{started}"\n'
+                      'sleep 4\ncat\n', encoding="utf-8")
+    put(repo, {".git/info/attributes": "lib/x.py filter=slow\n"})
+    git(repo, "config", "filter.slow.smudge", f'sh "{smudge}"')
+    proc = subprocess.Popen(
+        [sys.executable, str(BIN), "IT-1", "--repo", str(repo)],
+        env={**os.environ, "TMPDIR": str(scratch)}, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, preexec_fn=default_signals)
+    try:
+        until = time.monotonic() + 60
+        while (not started.exists() and proc.poll() is None
+               and time.monotonic() < until):
+            time.sleep(0.05)
+        check("signal in worktree add: the checkout started, entry registered",
+              started.exists() and len(entries(repo)) == 1, entries(repo))
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(timeout=60)
+        # git's own checkout outlives the signal: look again once it is over.
+        time.sleep(5)
+        left_nothing("signal in worktree add", repo, scratch,
+                     128 + signal.SIGTERM, proc.returncode)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if started.exists():
+            try:
+                os.kill(int(started.read_text()), signal.SIGKILL)
+            except OSError:
+                pass
+
+
+def test_signal_with_half_made_entry(tmp):
+    """The states a killed `git worktree add` can leave, built by a git that
+    makes the worktree, locks it, removes a part and signals the command. A
+    locked entry that is not ours stays."""
+    states = {"no .git file": 'rm "$wt/.git"',
+              "no folder": 'rm -rf "$wt"',
+              "no gitdir file yet": 'rm "$common/gitdir"'}
+    for i, (label, damage) in enumerate(states.items()):
+        repo, _, _ = make_repo(tmp, *X_REPO, name=f"half{i}")
+        put(repo, {".git/worktrees/tree/locked": "someone else's\n"})
+        scratch = tmp / f"half{i}-scratch"
+        scratch.mkdir()
+        fake = tmp / f"half{i}-bin" / "git"
+        fake.parent.mkdir()
+        real = shutil.which("git")
+        fake.write_text(
+            '#!/bin/sh\ncase "$*" in *"worktree add"*)\n'
+            f'  {real} "$@" || exit 1\n'
+            '  eval "wt=\\${$(($# - 1))}"\n'
+            f'  common=$({real} -C "$wt" rev-parse --absolute-git-dir)\n'
+            f'  {real} -C "$2" worktree lock "$wt"\n'
+            f'  {damage}\n'
+            '  kill -TERM $PPID; sleep 1; exit 1;;\n'
+            f'esac\nexec {real} "$@"\n', encoding="utf-8")
+        fake.chmod(0o755)
+        done = subprocess.run(
+            [sys.executable, str(BIN), "IT-1", "--repo", str(repo)],
+            env={**os.environ, "TMPDIR": str(scratch),
+                 "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"},
+            capture_output=True, text=True, timeout=60,
+            preexec_fn=default_signals)
+        kept = ["tree"]
+        left_nothing(f"half-made, {label}", repo, scratch,
+                     128 + signal.SIGTERM, done.returncode, kept)
+
+
+def test_signal_in_final_cleanup(tmp):
+    """A first signal that arrives while a finished run cleans up is ignored."""
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        label = f"{sig.name} in the final cleanup"
+        repo, _, _ = make_repo(tmp, *X_REPO, name=sig.name)
+        scratch = tmp / f"{sig.name}-scratch"
+        scratch.mkdir()
+        done = subprocess.run(
+            [sys.executable, str(signalling(tmp, label, "shutil.rmtree", sig)), "IT-1",
+             "--repo", str(repo)], env={**os.environ, "TMPDIR": str(scratch)},
+            capture_output=True, text=True, timeout=120,
+            preexec_fn=default_signals)
+        check(f"{label}: exit 0", done.returncode == 0,
+              (done.returncode, done.stderr[-500:]))
+        check(f"{label}: the result is written", result(repo) is not None)
+        check(f"{label}: no entry or temp dir left",
+              entries(repo) == [] and list(scratch.iterdir()) == [],
+              (entries(repo), list(scratch.iterdir())))
+
+
 def test_interrupt(tmp):
     """Ctrl-C, `kill` and a closed terminal take the running test and the
     throwaway worktree with them, and no result is written."""
@@ -1163,6 +1292,8 @@ def test_interrupt(tmp):
     r = subprocess.run([sys.executable, str(BIN), "--help"],
                        capture_output=True, text=True, timeout=60)
     check("signals: the help lists the exit code", "128+N" in r.stdout, r.stdout)
+    check("signals: the help says the final cleanup ignores them",
+          "these signals are ignored" in " ".join(r.stdout.split()), r.stdout)
 
     mod, got = load_mutate(), []
     thread = threading.Thread(target=lambda: got.append(
@@ -1170,6 +1301,14 @@ def test_interrupt(tmp):
     thread.start()
     thread.join(60)
     check("signals: main() runs outside the main thread", got == [2], got)
+    repo, _, _ = make_repo(tmp, *X_REPO, name="thread")
+    got = []
+    thread = threading.Thread(target=lambda: got.append(
+        mod.main(["IT-1", "--repo", str(repo)])))
+    thread.start()
+    thread.join(120)
+    check("signals: a whole run and its cleanup, outside the main thread",
+          got == [0], got)
 
 
 def test_unreadable_git(tmp):
@@ -1220,6 +1359,8 @@ def main():
              test_clean_ignores_outside_settings, test_link_out_of_the_throwaway,
              test_git_settings, test_which_is_what, test_running,
              test_baseline_and_bom, test_interrupt, test_unreadable_git,
+             test_signal_during_worktree_add, test_signal_with_half_made_entry,
+             test_signal_in_final_cleanup,
              test_dot_git_folder]
     with tempfile.TemporaryDirectory() as d:
         root = Path(d).resolve()
