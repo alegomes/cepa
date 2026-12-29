@@ -168,13 +168,13 @@ def comment_rows(rows):
     """The numbers, from 1, of the `rows` (lines as Python splits them) that are
     a comment alone. `tokenize` tells a comment from a `#` inside a string; for
     a source it cannot read, every row that starts with `#` counts."""
-    source = io.BytesIO(b"".join(row + b"\n" for row in rows))
+    source = io.BytesIO(b"\n".join(rows))
     try:
         tokens = list(tokenize.tokenize(source.readline))
         encoding = tokens[0].string
         return {t.start[0] for t in tokens if t.type == tokenize.COMMENT
                 and rows[t.start[0] - 1].strip() == t.string.encode(encoding).strip()}
-    except (SyntaxError, ValueError, tokenize.TokenError):
+    except (SyntaxError, ValueError, LookupError, tokenize.TokenError):
         return {n for n, row in enumerate(rows, 1) if row.lstrip().startswith(b"#")}
 
 

@@ -1395,6 +1395,11 @@ def test_cs8_warned(tmp):
     repo, _, _ = make_repo(
         tmp, {}, {"lib/bad.py": "# c\n\ndef (:\n", "lib/x.py": code,
                   "lib/latin.py": b"# coding: latin-1\nx = '\xe9'\n",
+                  # Sources `tokenize` cannot read, one per way it fails.
+                  "lib/dedent.py": "if 1:\n        a = 1\n    b = 2\n",
+                  "lib/open.py": 'if 1:\n    # c\n    s = """\n',
+                  "lib/rot13.py": "# coding: rot13\n# c\nx = 1\n",
+                  "lib/undef.py": "# coding: undefined\n# c\nx = 1\n",
                   "tests/test_x.py": "x = 1\n"})
     put(repo, {".git/info/attributes": "lib/x.py filter=pad\n"})
     git(repo, "config", "filter.pad.smudge", "echo '# pad'; cat")
@@ -1403,7 +1408,12 @@ def test_cs8_warned(tmp):
     check("CS-8: not-parsable and checkout-differs list the changed lines",
           r.returncode == 0
           and got == [("lib/bad.py", 3, "not-parsable"),
+                      *[("lib/dedent.py", n, "not-parsable") for n in (1, 2, 3)],
                       ("lib/latin.py", 2, "not-parsable"),
+                      ("lib/open.py", 1, "not-parsable"),
+                      ("lib/open.py", 3, "not-parsable"),
+                      ("lib/rot13.py", 3, "not-parsable"),
+                      ("lib/undef.py", 3, "not-parsable"),
                       ("lib/x.py", 3, "checkout-differs")],
           f"{got} err={r.stderr!r}")
     check("CS-8: the warnings stay on stderr",
@@ -1446,23 +1456,29 @@ def test_cs8_comments(tmp):
     """A comment alone is left out wherever it is; a `#` inside a string is
     text of the string, and its line is listed."""
     files = {
+        # Without its blank line this valid file would not tokenize.
+        "lib/blank.py": ('if 1:\n        b = 1; b \\\n\nif b:\n'
+                         '    s = """\n# text\n"""\n'),
         "lib/bytes.py": 's = b"""\n# text\n"""\n',
         "lib/crlf.py": b"# c\r\nx = 1\r\n# d\r\r\n",
         "lib/fstr.py": 's = f"""{1}\n# text\n"""\n',
         "lib/joined.py": 's = (\n    "a"\n    # why\n    "b"\n)\n',
         "lib/latin.py": b"# coding: latin-1\n# \xe9\nx = '\xe9'\n",
         "lib/tail.py": 's = """\n# text"""  # why\n',
+        "lib/trail.py": "# c  \nx = 1\n",
     }
     repo, _, _ = make_repo(tmp, {}, files)
     r = run(repo)
     got = entries_of(result(repo))
     for name, lines, reason in (
+            ("blank", (1, 2, 4, 5, 6, 7), "no-test"),
             ("bytes", (1, 2, 3), "no-test"),
             ("crlf", (2,), "no-test"),
             ("fstr", (1, 2, 3), "no-test"),
             ("joined", (1, 2, 4, 5), "no-test"),
             ("latin", (3,), "not-parsable"),
-            ("tail", (1, 2), "no-test")):
+            ("tail", (1, 2), "no-test"),
+            ("trail", (2,), "no-test")):
         path = f"lib/{name}.py"
         mine = [e for e in got if e[0] == path]
         check(f"CS-8: comment lines of {path}",
