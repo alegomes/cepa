@@ -61,9 +61,13 @@ against git: the hook recomputes the diff `base_commit..head_commit` recorded in
 the file and blocks unless every changed file is plain markdown. A diff that
 cannot be computed, or an empty one, blocks too.
 
-A `proven` that cites the mechanical mutation (`technique` with `mechanical`) is
-checked against `docs/proof/<item>.mutants.yaml`, when that file exists: every
-break that is not `killed` and every `not_mutated` line must be cited in
+An artifact that cites the mechanical mutation (`technique` with `mechanical`)
+is checked against `docs/proof/<item>.mutants.yaml`. Under ANY verdict it blocks
+when that file does not exist, when its last line is not
+`digest: sha256:<hex>` of the text above it, or when its `head_commit` is not the
+artifact's (at least 7 characters of it). A file that is not readable YAML and
+cites the mutation blocks too. A `proven` must also cite every break that is not
+`killed` and every `not_mutated` line in
 `levels.l3_load_bearing.perturbation.results`.
 
 Exit codes:
@@ -72,6 +76,7 @@ Exit codes:
 """
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -629,8 +634,9 @@ def proof_level_problem(content, fallback, file_path, cwd):
 
 
 # ── the mechanical mutation: every break it did not kill has to be treated ───
-# docs/spec/mechanical-mutation-before-the-agent.md, CS-10. `cepa mutate` writes
-# `docs/proof/<item>.mutants.yaml`; a `proven` that cites it answers, in the
+# docs/spec/mechanical-mutation-before-the-agent.md, CS-10 and CS-11. `cepa
+# mutate` writes `docs/proof/<item>.mutants.yaml`; an artifact that cites it needs
+# that file, unedited and for its own head, and a `proven` answers, in the
 # perturbation results, for each `mutants` entry that is not `killed` (by `id`)
 # and each `not_mutated` entry (it has no id: `file:line` or `file:first-last`).
 _MECHANICAL_LINE_RE = re.compile(r"""technique["']?\s*:[^\n#]*mechanical""",
@@ -706,22 +712,73 @@ def untreated(result, text):
     return out
 
 
+def mutants_path(file_path, cwd):
+    return Path(artifact_root(file_path, cwd), "docs", "proof",
+                f"{Path(file_path).stem}.mutants.yaml")
+
+
+def head_commit_of(document):
+    """The `head_commit` of a YAML mapping as it is written, or "". Read with
+    `BaseLoader`: an abbreviated id such as `0123456` or `1234e56` is a number to
+    `safe_load`."""
+    import yaml
+    value = yaml.load(document, Loader=yaml.BaseLoader).get("head_commit")
+    return value if isinstance(value, str) else ""
+
+
+def result_problem(content, fallback, file_path, cwd):
+    """(ledger tag, message) when the artifact cites the mechanical mutation and
+    `<item>.mutants.yaml` is not the result for it, else None (CS-11)."""
+    item = one_line(Path(file_path).stem)
+    again = (f"  Run `cepa mutate {item}` again; never edit that file by hand. If "
+             f"the command refuses, do the breaks by hand and write "
+             f"`technique: perturbation`.")
+    try:
+        path = mutants_path(file_path, cwd)
+        cites = f"cites the mechanical mutation, but {one_line(str(path))}"
+        if fallback:
+            if not _MECHANICAL_LINE_RE.search(content):
+                return None
+            return ("mutants_unreadable",
+                    f"cites the mechanical mutation but could not be read as YAML, "
+                    f"so {one_line(str(path))} could not be checked against it.\n"
+                    f"  Fix the YAML and write the file again.")
+        import yaml
+        if mechanical_results(yaml.safe_load(content)) is None:
+            return None
+        if not path.exists():
+            return ("mutants_missing", f"{cites} does not exist.\n{again}")
+        raw = path.read_bytes()
+        # The rule of `cepa mutate`, restated: this plugin imports nothing from
+        # common/. Bytes, so a changed line ending counts as an edit.
+        body, _, digest = raw.rpartition(b"\ndigest: sha256:")
+        if digest != hashlib.sha256(body + b"\n").hexdigest().encode() + b"\n":
+            return ("mutants_digest_mismatch",
+                    f"{cites} was not left as `cepa mutate` wrote it: its last line "
+                    f"is not the `digest` of the text above it.\n{again}")
+        written, proven = head_commit_of(raw), head_commit_of(content)
+        if len(proven) < 7 or not written.startswith(proven):
+            return ("mutants_head_mismatch",
+                    f"{cites} is the result for head_commit `{cut_line(written)}`, "
+                    f"and the proof's head_commit is `{cut_line(proven)}` (it takes "
+                    f"at least 7 characters of that id).\n{again}")
+    except Exception as exc:  # an exit 1 would not block: refuse
+        cause = " ".join(f"{type(exc).__name__}: {exc}".split())
+        return ("mutants_unreadable",
+                f"{cites} could not be checked ({cut_line(cause)}).\n{again}")
+    return None
+
+
 def mutants_problem(content, fallback, file_path, cwd):
     """(ledger tag, message) when a `proven` artifact cites the mechanical
     mutation and leaves part of `<item>.mutants.yaml` untreated, else None.
-    Without that file the artifact is judged as before."""
-    path = Path(artifact_root(file_path, cwd), "docs", "proof",
-                f"{Path(file_path).stem}.mutants.yaml")
+    `result_problem` has already refused a missing or mismatched file."""
     if fallback:
-        if not (_MECHANICAL_LINE_RE.search(content) and path.exists()):
-            return None
-        return ("mutants_unreadable",
-                f"cites the mechanical mutation but could not be read as YAML, "
-                f"so {one_line(str(path))} could not be checked against it.\n"
-                f"  Fix the YAML and write the file again.")
+        return None
+    path = mutants_path(file_path, cwd)
     import yaml
     text = mechanical_results(yaml.safe_load(content))
-    if text is None or not path.exists():
+    if text is None:
         return None
     try:
         missing = untreated(yaml.safe_load(path.read_text(encoding="utf-8")), text)
@@ -1224,6 +1281,15 @@ def main():
         emit_verdict(verdict=declared
                      if tag in ("unreadable_proof", "reasons_on_proven")
                      else "unproven", blocked=tag)
+        sys.exit(2)
+
+    # The mutation result has to match. Under ANY verdict, like the level names.
+    mismatch = result_problem(content, fallback, file_path, hook_cwd)
+    if mismatch:
+        tag, body = mismatch
+        print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} {body}",
+              file=sys.stderr)
+        emit_verdict(verdict=declared, blocked=tag)
         sys.exit(2)
 
     if not isinstance(verdict, str) or verdict.strip().lower() != "proven":

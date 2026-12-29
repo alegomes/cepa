@@ -10,6 +10,9 @@ Every changed line it does not break is in `not_mutated` there, with the reason
 (CS-8). At most `--max` breaks run per item (40), one on each line before any
 line gets a second (CS-9).
 
+The last line of the result is `digest: sha256:<hex>`, over the UTF-8 text above
+it; `proof-verdict-guard` refuses a file edited after that (CS-11).
+
 ## Why the states can be trusted
 
   - `killed` only means something after a green baseline: a red one stops the
@@ -34,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import importlib.machinery
 import importlib.util
 import io
@@ -746,6 +750,9 @@ def run(args):
            "base_commit": base, "head_commit": head, "summary": summary,
            "max": args.max,
            "mutants": mutants, "not_mutated": not_mutated}
+    # Added last, so that it is the last line of the file: the digest of the text
+    # above it. `proof-verdict-guard` restates this rule.
+    doc["digest"] = "sha256:" + hashlib.sha256(q.proof_text(doc).encode()).hexdigest()
     failed = q.write_proof(tree, f"{ident}.mutants", doc)
     if failed:
         return failed
@@ -776,9 +783,11 @@ def parser():
             "tests/test_<name>_*.py and the test files the item changed. Every run\n"
             "goes through `cepa isolate`. Each break is `killed` (a test failed),\n"
             "`survived` (all passed) or `timeout` (not counted as killed), and the\n"
-            "list goes to docs/proof/<item>.mutants.yaml. The throwaway tree goes\n"
-            "back to HEAD before each test run. Each `killed` costs one more run of\n"
-            "the failing test, which must be green again on the unbroken code.\n\n"
+            "list goes to docs/proof/<item>.mutants.yaml, whose last line is a\n"
+            "`digest` of the rest: the proof guard refuses a file edited by hand.\n"
+            "The throwaway tree goes back to HEAD before each test run. Each\n"
+            "`killed` costs one more run of the failing test, which must be green\n"
+            "again on the unbroken code.\n\n"
             "Every changed line with no break goes to `not_mutated`, with its reason:\n"
             "`unsupported-language` (not Python), `no-test` (no tied test),\n"
             "`no-operator`, `checkout-differs`, `not-parsable` or `over-cap`. Blank\n"

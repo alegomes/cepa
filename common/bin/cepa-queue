@@ -4413,6 +4413,11 @@ def item_for_proof(root, ident, queue, tree):
     return None
 
 
+def proof_text(fields):
+    """The YAML of a proof file, as `write_proof` writes it."""
+    return yaml.safe_dump(fields, allow_unicode=True, sort_keys=False)
+
+
 def write_proof(tree, ident, fields):
     """Writes `docs/proof/<ident>.yaml` in `tree`, replacing what is there.
     Returns 0, or the exit code after saying why on stderr."""
@@ -4430,7 +4435,7 @@ def write_proof(tree, ident, fields):
         # Never written through: what is there goes, and "x" refuses a new one.
         tmp.unlink(missing_ok=True)
         with tmp.open("x", encoding="utf-8") as f:
-            f.write(yaml.safe_dump(fields, allow_unicode=True, sort_keys=False))
+            f.write(proof_text(fields))
         tmp.replace(path)
     except OSError as e:
         with contextlib.suppress(OSError):

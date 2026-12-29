@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """`proof-verdict-guard` against `docs/proof/<item>.mutants.yaml`
-(docs/spec/mechanical-mutation-before-the-agent.md, CS-10).
+(docs/spec/mechanical-mutation-before-the-agent.md, CS-10 and CS-11).
 
 A `proven` that cites the mechanical mutation (`technique: mechanical+
 perturbation`) must name, in the perturbation results, every break that is not
 `killed` (by its id) and every `not_mutated` line (as `file:line` or
 `file:first-last`). The result file has the shape `cepa mutate` writes.
+
+Under any verdict, an artifact that cites the mutation is refused when that file
+does not exist, when its last line is not the `digest` of the text above it, or
+when its `head_commit` is not the artifact's (CS-11).
 """
+import hashlib
 import json
 import os
 import shutil
@@ -22,10 +27,17 @@ TMP = Path(tempfile.mkdtemp(prefix="proof-mutants-guard-")).resolve()
 TELE = TMP / "tele"
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "common" / "_vendor"))
+import yaml  # noqa: E402
+
 HOOK = REPO / "build-hex" / "hooks" / "proof-verdict-guard.py"
 HEAD = "[build-hex proof-verdict-guard] BLOCKED: "
 TAG = "mutants_not_treated"
 UNREADABLE = "mutants_unreadable"
+MISSING = "mutants_missing"
+DIGEST = "mutants_digest_mismatch"
+OTHER_HEAD = "mutants_head_mismatch"
+COMMIT = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 FAILURES = []
 
 
@@ -54,22 +66,38 @@ LINES = [left("lib/x.py", 7)]
 THREE = ["M3: equivalent", "M5: manual break, red", "lib/x.py:7 is a constant"]
 
 
-def repo(name, mutants=MUTANTS, not_mutated=LINES, raw=None):
-    """A tree with `docs/proof/CS-1.mutants.yaml` (JSON is YAML)."""
+def sign(text):
+    """`text` with the last line `cepa mutate` writes."""
+    return f"{text}digest: sha256:{hashlib.sha256(text.encode()).hexdigest()}\n"
+
+
+def result_text(mutants=MUTANTS, not_mutated=LINES, commit=COMMIT):
+    doc = {"schema_version": 1, "card": "CS-1", "head_commit": commit,
+           "mutants": mutants, "not_mutated": not_mutated}
+    if commit is None:
+        del doc["head_commit"]
+    return yaml.safe_dump(doc, allow_unicode=True, sort_keys=False)
+
+
+def repo(name, mutants=MUTANTS, not_mutated=LINES, raw=None, commit=COMMIT,
+         data=None):
+    """A tree with `docs/proof/CS-1.mutants.yaml`: signed, unless `data` gives
+    the bytes of the file as they are."""
     folder = TMP / name / "docs" / "proof"
     folder.mkdir(parents=True)
-    if raw is None:
-        raw = json.dumps({"schema_version": 1, "card": "CS-1",
-                          "mutants": mutants, "not_mutated": not_mutated})
-    (folder / "CS-1.mutants.yaml").write_text(raw, encoding="utf-8")
+    if data is None:
+        data = sign(result_text(mutants, not_mutated, commit) if raw is None
+                    else f"head_commit: {commit}\n{raw}").encode()
+    (folder / "CS-1.mutants.yaml").write_bytes(data)
     return TMP / name
 
 
 def artifact(results, verdict="proven", technique="mechanical+perturbation",
-             head="", tail=""):
+             head="", tail="", commit=COMMIT):
     listed = "".join(f"        - {json.dumps(r)}\n" for r in results)
     reasons = ("unproven_reasons: [surviving-perturbation]\n"
                if verdict == "unproven" else "")
+    reasons += "" if commit is None else f"head_commit: {commit}\n"
     return (f"{head}schema_version: 2\ncard: CS-1\nverdict: {verdict}\n{reasons}"
             "levels:\n"
             "  l3_load_bearing:\n"
@@ -107,7 +135,7 @@ def tags():
     return [(e.get("event"), e.get("verdict"), e.get("blocked")) for e in ledger()]
 
 
-def refused(name, r, named=(), not_named=(), tag=TAG):
+def refused(name, r, named=(), not_named=(), tag=TAG, verdict="proven"):
     check(f"{name}: refused", r.returncode == 2 and r.stderr.startswith(HEAD),
           f"rc={r.returncode} err={r.stderr[-800:]!r}")
     # what is missing is listed one per line, as `    - <citation> ...`
@@ -120,7 +148,7 @@ def refused(name, r, named=(), not_named=(), tag=TAG):
             check(f"{name}: says {piece!r}", piece in r.stderr, r.stderr[-800:])
     for piece in not_named:
         check(f"{name}: does not say {piece!r}", piece not in r.stderr, r.stderr[-800:])
-    check(f"{name}: telemetry", tags() == [("proof_verdict", "proven", tag)], tags())
+    check(f"{name}: telemetry", tags() == [("proof_verdict", verdict, tag)], tags())
 
 
 def allowed(name, r, verdict="proven"):
@@ -192,7 +220,7 @@ for where, content in (
                                 head="technique: mechanical+perturbation\n")),
         ("as a list", artifact([], technique="[mechanical, perturbation]"))):
     refused(f"technique {where}", run(root, content), ["M3", "M5", "lib/x.py:7"])
-for verdict in ("unproven", "needs-human"):
+for verdict in ("unproven", "needs-human"):  # the citations are a `proven` matter
     allowed(f"verdict {verdict}", run(root, artifact([], verdict=verdict)),
             verdict=verdict)
 
@@ -209,14 +237,13 @@ refused("relative file_path", run(root, artifact([]), file_path="docs/proof/CS-1
 refused("proof under .claude/proof",
         run(root, artifact([]), file_path=str(root / ".claude/proof/CS-1.yaml")),
         ["M3", "M5", "lib/x.py:7"])
-# without the file, judged as before (refusing that is CS-11)
-allowed("no mutants file",
-        run(root, artifact([]), file_path=str(root / "docs/proof/CS-2.yaml")))
+refused("no mutants file",
+        run(root, artifact(THREE), file_path=str(root / "docs/proof/CS-2.yaml")),
+        ["CS-2.mutants.yaml does not exist"], tag=MISSING)
 
 # ── a result file that cannot be judged ──────────────────────────────────────
 for name, raw in (
         ("not-yaml", "mutants: [\n"),
-        ("not-a-mapping", "- M1\n"),
         ("no-lists", "schema_version: 1\n"),
         ("no-not-mutated", "mutants: []\n"),
         ("mutant-without-id", "mutants: [{state: survived}]\nnot_mutated: []\n"),
@@ -230,8 +257,9 @@ for name, raw in (
 broken = artifact(THREE) + "note: a: b\n"
 refused("unreadable proof", run(root, broken),
         ["could not be read as YAML"], tag=UNREADABLE)
-allowed("unreadable proof, no mutants file",
-        run(root, broken, file_path=str(root / "docs/proof/CS-2.yaml")))
+refused("unreadable proof, no mutants file",
+        run(root, broken, file_path=str(root / "docs/proof/CS-2.yaml")),
+        ["could not be read as YAML", "CS-2.mutants.yaml"], tag=UNREADABLE)
 allowed("unreadable proof without mechanical",
         run(root, artifact([], technique="perturbation") + "note: a: b\n"))
 
@@ -246,8 +274,7 @@ allowed("unreadable proof without mechanical",
     "    return _exists(self, *args, **kwargs)\n"
     "pathlib.Path.exists = exists\n", encoding="utf-8")
 refused("error inside the check", run(root, artifact(THREE), path=TMP / "inject"),
-        ["could not be checked against the mechanical mutation",
-         "PermissionError: injected"], tag=UNREADABLE)
+        ["could not be checked (PermissionError: injected)"], tag=UNREADABLE)
 
 # ── the result file is next to the proof, not under the payload's cwd ────────
 (TMP / "other-cwd").mkdir()
@@ -329,8 +356,7 @@ for field in ("file", "reason"):
           r.returncode == 2 and "FORGED" in r.stderr and forged not in r.stderr,
           r.stderr[-800:])
 
-for name, raw in (("result-as-list", "- M1\n"),
-                  ("mutants-as-mapping", "mutants: {}\nnot_mutated: []\n"),
+for name, raw in (("mutants-as-mapping", "mutants: {}\nnot_mutated: []\n"),
                   ("not-mutated-as-mapping", "mutants: []\nnot_mutated: {}\n")):
     refused(name, run(repo(name, raw=raw), artifact([])),
             ["ValueError: no `mutants` and `not_mutated` lists"], tag=UNREADABLE)
@@ -468,27 +494,217 @@ check("refusal says how to treat", "Treat each one" in r.stderr, r.stderr[-300:]
 r = run(root, broken)
 check("unreadable proof: names the result file and the fix",
       "CS-1.mutants.yaml" in r.stderr and "Fix the YAML" in r.stderr, r.stderr[-400:])
-r = run(repo("run-again", raw="mutants: [\n"), artifact([]))
+r = run(repo("run-again", raw="schema_version: 1\n"), artifact([]))
 check("unreadable result file: says to run again",
       "Run `cepa mutate` again" in r.stderr, r.stderr[-400:])
 
 # the result file is UTF-8 whatever the locale (written raw: json.dumps escapes)
 allowed("non-ASCII path under a latin-1 locale", run(
-    repo("latin-1", raw='{"mutants": [], "not_mutated": '
-                        '[{"file": "ção.py", "line": 3, "reason": "x"}]}'),
+    repo("latin-1", raw='mutants: []\nnot_mutated: '
+                        '[{"file": "ção.py", "line": 3, "reason": "x"}]\n'),
     artifact(["ção.py:3"]),
     extra_env={"LC_ALL": "en_US.ISO8859-1", "PYTHONUTF8": "0",
                "PYTHONCOERCECLOCALE": "0"}))
 
 # nor can the folder's name add lines to the refusal
-for name, raw, content in (("untreated", None, artifact([])),
-                           ("unreadable result", "mutants: [\n", artifact([])),
-                           ("unreadable proof", None, broken)):
-    r = run(repo(f"folder {name}{forged}", raw=raw), content,
+for name, extra, content in (
+        ("untreated", {}, artifact([])),
+        ("unreadable result", {"raw": "mutants: [\n"}, artifact([])),
+        ("unreadable proof", {}, broken),
+        ("edited result", {"data": b"mutants: []\n"}, artifact([])),
+        ("other head", {"commit": "f" * 40}, artifact([]))):
+    r = run(repo(f"folder {name}{forged}", **extra), content,
             file_path="docs/proof/CS-1.yaml")
     check(f"newline in the tree's path, {name}: refused on one line",
           r.returncode == 2 and "FORGED" in r.stderr and forged not in r.stderr,
           r.stderr[-800:])
+
+# ══ CS-11: the result has to be the one `cepa mutate` wrote for this head ═════
+FIX = ("  Run `cepa mutate CS-1` again; never edit that file by hand. If the "
+       "command refuses, do the breaks by hand and write "
+       "`technique: perturbation`.\n")
+
+
+def says(name, r, root, body, tag, verdict="proven", stem="CS-1"):
+    """The whole refusal, word for word."""
+    path = root / "docs/proof" / f"{stem}.mutants.yaml"
+    want = (f"{HEAD}{root / 'docs/proof' / (stem + '.yaml')} cites the mechanical "
+            f"mutation, but {path} {body}\n{FIX.replace('CS-1', stem)}")
+    check(f"{name}: refused", r.returncode == 2 and r.stderr == want,
+          f"rc={r.returncode}\n   got={r.stderr!r}\n  want={want!r}")
+    check(f"{name}: telemetry", tags() == [("proof_verdict", verdict, tag)], tags())
+
+
+BAD_DIGEST = ("was not left as `cepa mutate` wrote it: its last line is not the "
+              "`digest` of the text above it.")
+
+
+def bad_head(written, proven):
+    return (f"is the result for head_commit `{written}`, and the proof's "
+            f"head_commit is `{proven}` (it takes at least 7 characters of that "
+            f"id).")
+
+
+# ── the three refusals, under every verdict ──────────────────────────────────
+good = result_text()
+edited = repo("edited", data=sign(good).replace("return None", "return Nune").encode())
+moved = repo("moved", commit="f" * 40)
+for verdict in ("proven", "unproven", "needs-human"):
+    content = artifact(THREE, verdict=verdict)
+    says(f"no result file, {verdict}",
+         run(root, content, file_path=str(root / "docs/proof/CS-2.yaml")),
+         root, "does not exist.", MISSING, verdict, stem="CS-2")
+    says(f"edited result, {verdict}", run(edited, content), edited,
+         BAD_DIGEST, DIGEST, verdict)
+    says(f"another head, {verdict}", run(moved, content), moved,
+         bad_head("f" * 40, COMMIT), OTHER_HEAD, verdict)
+    allowed(f"the matching result, {verdict}", run(root, content), verdict=verdict)
+
+# a proof that does not cite the mutation owes no result file
+for name, tree, file_path in (
+        ("no result file", root, str(root / "docs/proof/CS-2.yaml")),
+        ("a result for another head", moved, None)):
+    allowed(f"perturbation only, {name}", run(
+        tree, artifact([], technique="perturbation"), file_path=file_path))
+
+# `ui-*` proofs too, like the level names
+ui = str(root / "docs/proof/ui-CS-1.yaml")
+says("ui proof without result file", run(root, artifact(THREE), file_path=ui),
+     root, "does not exist.", MISSING, stem="ui-CS-1")
+
+# an unreadable proof that cites the mutation, `needs-human`: nothing to compare
+refused("unreadable needs-human proof with the result on disk",
+        run(root, artifact(THREE, verdict="needs-human") + "note: a: b\n"),
+        ["could not be read as YAML", str(root / "docs/proof/CS-1.mutants.yaml"),
+         "Fix the YAML and write the file again."],
+        tag=UNREADABLE, verdict="needs-human")
+
+# ── the digest line ──────────────────────────────────────────────────────────
+signed = sign(good)
+line = signed[len(good):]
+hexa = line.split(":")[-1].strip()
+for name, data in (
+        ("no digest line", good),
+        ("a line after it", signed + "max: 40\n"),
+        ("a blank line after it", signed + "\n"),
+        ("no newline at the end", signed[:-1]),
+        ("a space after it", signed[:-1] + " \n"),
+        ("twice", signed + line),
+        ("63 characters", good + f"digest: sha256:{hexa[:-1]}\n"),
+        ("65 characters", good + f"digest: sha256:{hexa}0\n"),
+        ("uppercase", good + f"digest: sha256:{hexa.upper()}\n"),
+        ("another algorithm", good + f"digest: sha512:{hexa}\n"),
+        ("another key", good + f"xdigest: sha256:{hexa}\n"),
+        ("CRLF", signed.replace("\n", "\r\n")),
+        ("a comment added", "# x\n" + signed),
+        ("a blank line before it", good + "\n" + line),
+        ("one character of the digest", signed[:-2]
+         + ("0" if signed[-2] != "0" else "1") + "\n")):
+    tree = repo(f"digest {name}", data=data.encode())
+    says(f"digest: {name}", run(tree, artifact(THREE)), tree, BAD_DIGEST, DIGEST)
+
+# the digest is of the bytes, so a non-ASCII result holds under any locale
+text = result_text(mutants=[dict(mutant("M1", "killed", 1), original="é = 'ç'")],
+                   not_mutated=[])
+allowed("non-ASCII result under a latin-1 locale", run(
+    repo("latin-1-digest", data=sign(text).encode()), artifact([]),
+    extra_env={"LC_ALL": "en_US.ISO8859-1", "PYTHONUTF8": "0",
+               "PYTHONCOERCECLOCALE": "0"}))
+
+# ── the head ─────────────────────────────────────────────────────────────────
+for n in (7, 8, 39, 40):
+    allowed(f"head of {n} characters", run(root, artifact(THREE, commit=COMMIT[:n])))
+allowed("head quoted", run(root, artifact(THREE, commit=f'"{COMMIT[:8]}"')))
+for name, commit, shown in (
+        ("6 characters", COMMIT[:6], COMMIT[:6]),
+        ("one more than the id", COMMIT + "0", COMMIT + "0"),
+        ("uppercase", COMMIT.upper(), COMMIT.upper()),
+        ("a suffix of the id", COMMIT[-8:], COMMIT[-8:]),
+        ("a middle of the id", COMMIT[1:9], COMMIT[1:9]),
+        ("last character differs", COMMIT[:7] + "0", COMMIT[:7] + "0"),
+        ("not hex", "HEAD-of-the-branch", "HEAD-of-the-branch"),
+        ("missing", None, ""),
+        ("empty", "", ""),
+        ("a list", f"[{', '.join('abcdefg')}]", ""),
+        ("a mapping", "{a: b}", ""),
+        ("long", "e" * 100, "e" * 80 + "..."),
+        ("with a newline", '"0a1b2c3\\n    - FORGED"', "0a1b2c3\\n    - FORGED")):
+    says(f"proof head: {name}", run(root, artifact(THREE, commit=commit)), root,
+         bad_head(COMMIT, shown), OTHER_HEAD)
+
+# an abbreviation that `yaml.safe_load` would read as a number
+for abbreviation in ("1234567", "0123456", "1234e56", "1_23456", "0x12345"):
+    full = abbreviation + "a" * 33
+    allowed(f"head `{abbreviation}`", run(
+        repo(f"number-{abbreviation}", commit=full),
+        artifact(THREE, commit=abbreviation)))
+
+# the result's head: missing, not a text, or carrying a newline
+for name, commit, shown in (("missing", None, ""), ("a list", [COMMIT], ""),
+                            ("with a newline", "ab\n- FORGED", "ab\\n- FORGED")):
+    tree = repo(f"result-head {name}", commit=commit)
+    says(f"result head: {name}", run(tree, artifact(THREE)), tree,
+         bad_head(shown, COMMIT), OTHER_HEAD)
+tree = repo("result-head long", commit="e" * 100)
+says("result head: long", run(tree, artifact(THREE)), tree,
+     bad_head("e" * 80 + "...", COMMIT), OTHER_HEAD)
+
+# aliases in the head are not expanded
+try:
+    says("alias bomb as the proof's head", run(
+        root, artifact(THREE, head=bomb, commit="*z11"), timeout=20),
+        root, bad_head(COMMIT, ""), OTHER_HEAD)
+except subprocess.TimeoutExpired:
+    check("alias bomb as the proof's head: ends", False, "no answer in 20s")
+
+# ── the order of the checks ──────────────────────────────────────────────────
+tree = repo("edited-and-moved", data=(sign(result_text(commit="f" * 40)) + "\n").encode())
+says("digest before head", run(tree, artifact([])), tree, BAD_DIGEST, DIGEST)
+says("head before citations", run(moved, artifact([])), moved,
+     bad_head("f" * 40, COMMIT), OTHER_HEAD)
+says("digest before citations", run(edited, artifact([])), edited,
+     BAD_DIGEST, DIGEST)
+
+# ── a result that cannot be read at all ──────────────────────────────────────
+folder = TMP / "a-folder"
+(folder / "docs/proof/CS-1.mutants.yaml").mkdir(parents=True)
+r = run(folder, artifact(THREE, verdict="needs-human"))
+path = folder / "docs/proof/CS-1.mutants.yaml"
+says("result is a directory", r, folder,
+     "could not be checked ("
+     + f"IsADirectoryError: [Errno 21] Is a directory: '{path}'"[:80] + "...).",
+     UNREADABLE, "needs-human")
+tree = repo("no-permission")
+(tree / "docs/proof/CS-1.mutants.yaml").chmod(0)
+refused("result without read permission", run(tree, artifact(THREE)),
+        ["could not be checked (PermissionError"], tag=UNREADABLE)
+
+# the unreadable proof's refusal, word for word
+r = run(root, broken)
+check("unreadable proof: the whole refusal", r.stderr == (
+    f"{HEAD}{root / 'docs/proof/CS-1.yaml'} cites the mechanical mutation but "
+    f"could not be read as YAML, so {root / 'docs/proof/CS-1.mutants.yaml'} could "
+    f"not be checked against it.\n  Fix the YAML and write the file again.\n"),
+    repr(r.stderr))
+
+# nothing from a name or an error adds a line or a control character
+for name, file_path in (
+        ("item", f"docs/proof/CS{forged}.yaml"),
+        ("tree of a missing result", None)):
+    tree = root if file_path else repo(f"missing {name}{forged}")
+    r = run(tree, artifact(THREE), file_path=file_path or "docs/proof/CS-2.yaml")
+    said = r.stderr.partition(" cites ")[2]  # before it: the raw `file_path`
+    check(f"newline in the {name}: refused on one line",
+          r.returncode == 2 and "FORGED" in said and forged not in said
+          and "does not exist" in said, r.stderr[-800:])
+(TMP / "inject-escape").mkdir()
+(TMP / "inject-escape" / "sitecustomize.py").write_text(
+    (TMP / "inject" / "sitecustomize.py").read_text(encoding="utf-8").replace(
+        "'injected'", "'injected\\x1b[2J'"), encoding="utf-8")
+r = run(root, artifact(THREE), path=TMP / "inject-escape")
+check("control character in the cause: escaped",
+      r.returncode == 2 and "injected\\x1b[2J" in r.stderr and "\x1b" not in r.stderr,
+      repr(r.stderr[-800:]))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print()

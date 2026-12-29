@@ -14,6 +14,7 @@ No dependencies besides pytest (for the pytest family) — run with
 
 import argparse
 import difflib
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
@@ -33,6 +34,7 @@ import yaml  # noqa: E402
 
 BIN = REPO / "common" / "bin" / "cepa-mutate"
 LAUNCHER = REPO / "common" / "bin" / "cepa"
+GUARD = REPO / "build-hex" / "hooks" / "proof-verdict-guard.py"
 FIELDS = ("id", "file", "line", "operator", "original", "mutated", "tests",
           "state", "seconds", "limit_seconds")
 
@@ -173,6 +175,12 @@ def test_cs1(tmp):
     check("CS-1: header of the result",
           (doc["schema_version"], doc["card"], doc["queue"], doc["base_commit"],
            doc["head_commit"]) == (1, "IT-1", "q", base_id, head_id), doc)
+    body, _, last = (repo / "docs/proof/IT-1.mutants.yaml").read_bytes().rpartition(
+        b"digest: ")
+    digest = "sha256:" + hashlib.sha256(body).hexdigest()
+    check("CS-11: the last line is the digest of the text above it",
+          body.endswith(b"\n") and last == digest.encode() + b"\n", last)
+    check("CS-11: the digest is in the document", doc.get("digest") == digest, doc)
     n = len(doc["mutants"])
     check("CS-1: summary counts",
           doc["summary"] == {"total": n, "killed": n, "survived": 0, "timeout": 0,
@@ -196,6 +204,48 @@ def test_cs1(tmp):
     check("rerun with the result on disk exits 0, --json prints the document",
           r.returncode == 0 and json.loads(r.stdout or "{}").get("card") == "IT-1",
           f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    check("CS-11: --json gives the digest of the file it wrote",
+          json.loads(r.stdout or "{}").get("digest") == result(repo).get("digest")
+          is not None, r.stdout)
+
+
+def guard(repo, head_commit):
+    """The real proof guard over a `proven` proof of IT-1 that cites the mutation."""
+    proof = ("schema_version: 2\ncard: IT-1\nverdict: proven\n"
+             f"head_commit: {head_commit}\n"
+             "levels:\n  l3_load_bearing:\n"
+             "    technique: mechanical+perturbation\n"
+             "    perturbation:\n      status: pass\n      results: []\n")
+    payload = {"tool_name": "Write", "cwd": str(repo), "tool_input": {
+        "file_path": str(repo / "docs/proof/IT-1.yaml"), "content": proof}}
+    return subprocess.run([sys.executable, str(GUARD)], input=json.dumps(payload),
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_cs11(tmp):
+    """The writer and the guard agree on the digest and on the head."""
+    head = {"lib/x.py": X_HEAD.replace("return total", "return total  # ção"),
+            "tests/test_x.py": X_TEST}
+    repo, _, head_id = make_repo(tmp, X_REPO[0], head)
+    r = run(repo)
+    path = repo / "docs" / "proof" / "IT-1.mutants.yaml"
+    written = path.read_text(encoding="utf-8") if r.returncode == 0 else ""
+    check("CS-11: the run wrote a result with non-ASCII text, all killed",
+          "ção" in written and result(repo)["summary"]["killed"]
+          == result(repo)["summary"]["total"] > 0, f"rc={r.returncode} {r.stderr!r}")
+    r = guard(repo, head_id[:7])
+    check("CS-11: the guard accepts the file as written",
+          r.returncode == 0 and not r.stderr, f"rc={r.returncode} {r.stderr!r}")
+    path.write_text(written.replace("ção", "çao", 1), encoding="utf-8")
+    r = guard(repo, head_id[:7])
+    check("CS-11: one character edited is refused",
+          r.returncode == 2 and "`digest`" in r.stderr, f"rc={r.returncode} {r.stderr!r}")
+    path.write_text(written, encoding="utf-8")
+    later = commit(repo, {"README.md": "y\n"}, "later")
+    r = guard(repo, later)
+    check("CS-11: a proof of a newer head is refused",
+          r.returncode == 2 and "head_commit" in r.stderr and later in r.stderr,
+          f"rc={r.returncode} {r.stderr!r}")
 
 
 CS2_BASE = """seen = []
@@ -3011,7 +3061,7 @@ def main():
              test_cs7, test_cs8, test_cs8_left_out, test_cs8_warned,
              test_cs8_spanned, test_cs8_runs, test_cs8_comments,
              test_cs9, test_cs9_spread, test_cs9_files, test_cs9_multiline,
-             test_cs9_bad_max,
+             test_cs9_bad_max, test_cs11,
              test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
              test_green_does_not_repeat, test_wrapper_codes_from_the_test,
