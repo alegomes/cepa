@@ -1428,6 +1428,48 @@ def test_cs8_spanned(tmp):
           f"{got} err={r.stderr!r}")
 
 
+def test_cs8_runs(tmp):
+    """A range of the human output never goes from one file into the next."""
+    repo, _, _ = make_repo(tmp, {"lib/b.sh": "echo 1\necho 2\n"},
+                           {"lib/a.sh": "echo 1\necho 2\n",
+                            "lib/b.sh": "echo 1\necho 2\necho 3\n"})
+    r = run(repo, launcher=True)
+    printed = [line for line in r.stdout.splitlines() if "unsupported" in line]
+    check("CS-8: consecutive line numbers of two files are two ranges",
+          r.returncode == 0
+          and printed == ["  lib/a.sh:1-2 unsupported-language",
+                          "  lib/b.sh:3 unsupported-language"],
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+
+
+def test_cs8_comments(tmp):
+    """A comment alone is left out wherever it is; a `#` inside a string is
+    text of the string, and its line is listed."""
+    files = {
+        "lib/bytes.py": 's = b"""\n# text\n"""\n',
+        "lib/crlf.py": b"# c\r\nx = 1\r\n# d\r\r\n",
+        "lib/fstr.py": 's = f"""{1}\n# text\n"""\n',
+        "lib/joined.py": 's = (\n    "a"\n    # why\n    "b"\n)\n',
+        "lib/latin.py": b"# coding: latin-1\n# \xe9\nx = '\xe9'\n",
+        "lib/tail.py": 's = """\n# text"""  # why\n',
+    }
+    repo, _, _ = make_repo(tmp, {}, files)
+    r = run(repo)
+    got = entries_of(result(repo))
+    for name, lines, reason in (
+            ("bytes", (1, 2, 3), "no-test"),
+            ("crlf", (2,), "no-test"),
+            ("fstr", (1, 2, 3), "no-test"),
+            ("joined", (1, 2, 4, 5), "no-test"),
+            ("latin", (3,), "not-parsable"),
+            ("tail", (1, 2), "no-test")):
+        path = f"lib/{name}.py"
+        mine = [e for e in got if e[0] == path]
+        check(f"CS-8: comment lines of {path}",
+              r.returncode == 0 and mine == [(path, n, reason) for n in lines],
+              f"{mine} err={r.stderr!r}")
+
+
 # The tree a test script runs in.
 HERE_ = "root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n"
 G0, G1 = "def g():\n    return 0\n", "def g():\n    return 1\n"
@@ -2818,7 +2860,7 @@ def main():
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
              test_isolate, test_isolate_unavailable, test_cs5, test_cs6,
              test_cs7, test_cs8, test_cs8_left_out, test_cs8_warned,
-             test_cs8_spanned,
+             test_cs8_spanned, test_cs8_runs, test_cs8_comments,
              test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
              test_green_does_not_repeat, test_wrapper_codes_from_the_test,
