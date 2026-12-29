@@ -61,6 +61,11 @@ against git: the hook recomputes the diff `base_commit..head_commit` recorded in
 the file and blocks unless every changed file is plain markdown. A diff that
 cannot be computed, or an empty one, blocks too.
 
+A `proven` that cites the mechanical mutation (`technique` with `mechanical`) is
+checked against `docs/proof/<item>.mutants.yaml`, when that file exists: every
+break that is not `killed` and every `not_mutated` line must be cited in
+`levels.l3_load_bearing.perturbation.results`.
+
 Exit codes:
   0 — allowed (not a proof artifact, or verdict consistent)
   2 — blocked (stderr message reaches the agent so it can self-correct)
@@ -621,6 +626,120 @@ def proof_level_problem(content, fallback, file_path, cwd):
     if level != "none":
         return f"the diff base_commit..head_commit has something to prove: {reason}"
     return None
+
+
+# ── the mechanical mutation: every break it did not kill has to be treated ───
+# docs/spec/mechanical-mutation-before-the-agent.md, CS-10. `cepa mutate` writes
+# `docs/proof/<item>.mutants.yaml`; a `proven` that cites it answers, in the
+# perturbation results, for each `mutants` entry that is not `killed` (by `id`)
+# and each `not_mutated` entry (it has no id: `file:line` or `file:first-last`).
+_MECHANICAL_LINE_RE = re.compile(r"""technique["']?\s*:[^\n#]*mechanical""",
+                                 re.IGNORECASE)
+
+
+def strings_of(value):
+    """Every string in a parsed value, keys included. Each container is visited
+    once: with aliases the value can be huge when expanded."""
+    stack, seen = [value], set()
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            yield item
+        elif isinstance(item, (dict, list)) and id(item) not in seen:
+            seen.add(id(item))
+            stack.extend(item)
+            if isinstance(item, dict):
+                stack.extend(item.values())
+
+
+def mechanical_results(data):
+    """The text of the perturbation results when the artifact cites the
+    mechanical mutation (a `technique` with `mechanical` in it), else None."""
+    def mapping(value):
+        return value if isinstance(value, dict) else {}
+
+    l3 = mapping(mapping(mapping(data).get("levels")).get("l3_load_bearing"))
+    perturbation = mapping(l3.get("perturbation"))
+    techniques = [m.get("technique") for m in (mapping(data), l3, perturbation)]
+    if not any("mechanical" in s.lower() for s in strings_of(techniques)):
+        return None
+    return "\n".join(strings_of(perturbation.get("results")))
+
+
+def cites_id(text, ident):
+    """`M3` is not cited by `M30`, `M13` or `xM3`."""
+    return re.search(rf"(?<!\w){re.escape(ident)}(?!\w)", text) is not None
+
+
+def cites_line(text, path, line):
+    """`path:line`, or a `path:first-last` that holds it; `path` whole, so
+    `lib/x.py` is not cited through `other/lib/x.py`."""
+    pattern = rf"(?<![\w./-]){re.escape(path)}:(\d+)(?:-(\d+))?(?!\w)"
+    return any(int(m[1]) <= line <= int(m[2] or m[1])
+               for m in re.finditer(pattern, text))
+
+
+def untreated(result, text):
+    """The entries of the parsed mutants file that `text` does not cite, one
+    message line each. Raises ValueError when the file is not what `cepa mutate`
+    writes: what cannot be judged is not accepted."""
+    if not isinstance(result, dict) \
+            or not isinstance(result.get("mutants"), list) \
+            or not isinstance(result.get("not_mutated"), list):
+        raise ValueError("no `mutants` and `not_mutated` lists")
+    out = []
+    for m in result["mutants"]:
+        if not (isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]
+                and isinstance(m.get("state"), str)):
+            raise ValueError("a `mutants` entry without `id` or `state`")
+        if m["state"] != "killed" and not cites_id(text, m["id"]):
+            out.append(f"{one_line(m['id'])} ({one_line(m['state'])} "
+                       f"{one_line(str(m.get('file')))}:{m.get('line')})")
+    for e in result["not_mutated"]:
+        if not (isinstance(e, dict) and isinstance(e.get("file"), str)
+                and isinstance(e.get("line"), int)):
+            raise ValueError("a `not_mutated` entry without `file` or `line`")
+        if not cites_line(text, e["file"], e["line"]):
+            out.append(f"{one_line(e['file'])}:{e['line']} (not mutated: "
+                       f"{one_line(str(e.get('reason')))})")
+    return out
+
+
+def mutants_problem(content, fallback, file_path, cwd):
+    """(ledger tag, message) when a `proven` artifact cites the mechanical
+    mutation and leaves part of `<item>.mutants.yaml` untreated, else None.
+    Without that file the artifact is judged as before."""
+    path = Path(artifact_root(file_path, cwd), "docs", "proof",
+                f"{Path(file_path).stem}.mutants.yaml")
+    if fallback:
+        if not (_MECHANICAL_LINE_RE.search(content) and path.exists()):
+            return None
+        return ("mutants_unreadable",
+                f"cites the mechanical mutation but could not be read as YAML, "
+                f"so {one_line(str(path))} could not be checked against it.\n"
+                f"  Fix the YAML and write the file again.")
+    import yaml
+    text = mechanical_results(yaml.safe_load(content))
+    if text is None or not path.exists():
+        return None
+    try:
+        missing = untreated(yaml.safe_load(path.read_text(encoding="utf-8")), text)
+    except Exception as exc:  # an exit 1 would not block: refuse
+        cause = " ".join(f"{type(exc).__name__}: {exc}".split())
+        return ("mutants_unreadable",
+                f"cites the mechanical mutation, but {one_line(str(path))} could "
+                f"not be checked ({cut_line(cause)}).\n"
+                f"  Run `cepa mutate` again; do not edit that file by hand.")
+    if not missing:
+        return None
+    listed = "".join(f"    - {m}\n" for m in missing)
+    return ("mutants_not_treated",
+            f"declares verdict: proven with the mechanical mutation, but "
+            f"{one_line(str(path))} has entries that "
+            f"levels.l3_load_bearing.perturbation.results does not cite:\n{listed}"
+            f"  Treat each one (a manual break that turns a test red, or why the "
+            f"break changes no behavior) and cite it there: a break by its id "
+            f"(`M3`), a line with no break as `file:line` or `file:first-last`.")
 
 
 def ledger_level(content, fallback):
@@ -1239,6 +1358,19 @@ def main():
 
     forbidding = sorted({v for _, v in statuses if v in FORBIDDING_STATUSES})
     if not forbidding:
+        try:
+            untreated_mutants = mutants_problem(content, fallback, file_path,
+                                                hook_cwd)
+        except Exception as exc:  # an exit 1 would not block: refuse
+            untreated_mutants = ("mutants_unreadable", one_line(
+                f"could not be checked against the mechanical mutation "
+                f"({type(exc).__name__}: {exc})"))
+        if untreated_mutants:
+            tag, body = untreated_mutants
+            print(f"[build-hex proof-verdict-guard] BLOCKED: {file_path} {body}",
+                  file=sys.stderr)
+            emit_verdict(verdict="proven", blocked=tag)
+            sys.exit(2)
         emit_verdict(verdict="proven")
         sys.exit(0)  # proven is consistent with the levels
 
