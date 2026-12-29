@@ -6,6 +6,8 @@
 One break at a time, on the lines `base_commit..HEAD` added or changed, in a
 throwaway worktree at HEAD; the result goes to `docs/proof/<item>.mutants.yaml`
 of the session's tree. docs/spec/mechanical-mutation-before-the-agent.md (CS-1).
+Every changed line it does not break is in `not_mutated` there, with the reason
+(CS-8).
 
 ## Why the states can be trusted
 
@@ -160,6 +162,43 @@ def changed_lines(tree, base, head, path):
     return lines
 
 
+def string_ranges(source):
+    """The byte range of each string literal of `source`; none when it does not
+    parse."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return []
+    starts = [0]
+    for line in source.splitlines(keepends=True):
+        starts.append(starts[-1] + len(line))
+    return [(starts[n.lineno - 1] + n.col_offset,
+             starts[n.end_lineno - 1] + n.end_col_offset)
+            for n in ast.walk(tree)
+            if isinstance(n, ast.JoinedStr)
+            or (isinstance(n, ast.Constant) and isinstance(n.value, (str, bytes)))]
+
+
+def lines_with_code(data, numbers, python):
+    """The lines of `numbers` in `data` that are not blank and, in Python, not a
+    comment alone. A line that starts inside a string is text, not a comment."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    strings = string_ranges(data) if python else []
+    found, offset = [], 0
+    for number, line in enumerate(data.split(b"\n"), 1):
+        if number in numbers and line.strip():
+            # A lone `\r` ends a line for Python: each part must be a comment.
+            comment = (python
+                       and all(not part.strip() or part.lstrip().startswith(b"#")
+                               for part in line.split(b"\r"))
+                       and not any(a < offset < b for a, b in strings))
+            if not comment:
+                found.append(number)
+        offset += len(line) + 1
+    return found
+
+
 def is_python(path):
     if path.suffix:
         return path.suffix == ".py"
@@ -261,7 +300,8 @@ def candidates(source):
 
 def breaks_of(source, wanted):
     """The breaks of `source` whose replaced range lies on lines of `wanted`
-    only, every one of them, in file order; `line` is the first. Lines end at
+    only, every one of them, in file order; `line` and `last` are the first and
+    the last of those lines. Lines end at
     `\n` alone, as in git (`ast` also ends one at a lone `\r`). A mutated source
     that does not compile is not a break."""
     found = []
@@ -280,7 +320,7 @@ def breaks_of(source, wanted):
         tail = source.find(b"\n", end)
         tail = len(source) if tail < 0 else tail
         added = len(mutated) - len(source)
-        found.append({"line": line, "operator": operator,
+        found.append({"line": line, "last": last, "operator": operator,
                       "original": source[head:tail].decode("utf-8").strip(),
                       "mutated": mutated[head:tail + added].decode("utf-8").strip(),
                       "bytes": mutated})
@@ -465,21 +505,35 @@ def run_tests(wt, env, tests, runners, limit, prepare):
 
 
 def mutate(q, wt, changed, lines_of, committed_of, env, reset):
-    """The `mutants` list, from the worktree `wt`, which `reset` puts back.
-    `lines_of` numbers the committed content: a file that the checkout changed
-    in more than its line endings gets no break."""
+    """The `mutants` and `not_mutated` lists, from the worktree `wt`, which
+    `reset` puts back. `lines_of` numbers the committed content: a file that the
+    checkout changed in more than its line endings gets no break."""
     plan = []  # (path, breaks, tests)
+    not_mutated = []
     for path in changed:
         file = wt / path
         if "tests" in path.split("/")[:-1] or file.is_symlink() or not file.is_file():
             continue
+        # A result of this command, committed by an earlier round, is data.
+        if path.startswith("docs/proof/") and path.endswith(".mutants.yaml"):
+            continue
+
+        def leave(reason, content, python=True, broken=frozenset()):
+            left = lines_with_code(content, lines_of(path) - broken, python)
+            not_mutated.extend({"file": path, "line": n, "reason": reason}
+                               for n in left)
+
         if not is_python(file):
+            content = committed_of(path)
+            if b"\0" not in content[:8000]:  # git's test for a binary file
+                leave("unsupported-language", content, python=False)
             continue
         data = file.read_bytes()
-        if (data.replace(b"\r\n", b"\n")
-                != committed_of(path).replace(b"\r\n", b"\n")):
+        content = committed_of(path)
+        if data.replace(b"\r\n", b"\n") != content.replace(b"\r\n", b"\n"):
             print(f"cepa mutate: {q.one_line(path)}: the checkout differs from "
                   "the commit (a git filter?), no break", file=sys.stderr)
+            leave("checkout-differs", content)
             continue
         bom = data[:3] if data.startswith(b"\xef\xbb\xbf") else b""
         try:
@@ -488,9 +542,15 @@ def mutate(q, wt, changed, lines_of, committed_of, env, reset):
         except (SyntaxError, ValueError):
             print(f"cepa mutate: {q.one_line(path)}: not parsable as UTF-8 Python, "
                   "no break", file=sys.stderr)
+            leave("not-parsable", content)
             continue
         tests = tied_tests(wt, path, set(changed))
-        if breaks and tests:
+        if not tests:
+            leave("no-test", content)
+            continue
+        leave("no-operator", content,
+              broken={n for b in breaks for n in range(b["line"], b["last"] + 1)})
+        if breaks:
             plan.append((path, data, bom, breaks, tests))
 
     python = sys.executable
@@ -546,7 +606,20 @@ def mutate(q, wt, changed, lines_of, committed_of, env, reset):
                             "original": b["original"], "mutated": b["mutated"],
                             "tests": ran, "state": state, "seconds": seconds,
                             "limit_seconds": limit})
-    return mutants
+    return mutants, not_mutated
+
+
+def line_runs(not_mutated):
+    """`(file, "first-last", reason)` for each run of consecutive lines."""
+    runs = []
+    for e in not_mutated:
+        last = runs[-1] if runs else None
+        if last and (last[0], last[2], last[3]) == (e["file"], e["line"] - 1,
+                                                    e["reason"]):
+            last[2] = e["line"]
+        else:
+            runs.append([e["file"], e["line"], e["line"], e["reason"]])
+    return [(f, f"{a}-{b}" if b > a else str(a), why) for f, a, b, why in runs]
 
 
 # ── the command ──────────────────────────────────────────────────────────────
@@ -611,10 +684,10 @@ def run(args):
         rc, gitdir, err = q._git(wt, "rev-parse", "--absolute-git-dir")
         if rc != 0:
             raise Stop(2, f"cannot read the throwaway worktree: {err.strip()}")
-        mutants = mutate(q, wt, changed,
-                         lambda p: changed_lines(tree, base, head, p),
-                         lambda p: committed(tree, head, p), env,
-                         lambda: clean(wt, gitdir.strip(), head))
+        mutants, not_mutated = mutate(q, wt, changed,
+                                      lambda p: changed_lines(tree, base, head, p),
+                                      lambda p: committed(tree, head, p), env,
+                                      lambda: clean(wt, gitdir.strip(), head))
     finally:
         ignore_signals()
         for folder, _, _ in os.walk(tmp):  # links are not followed
@@ -630,9 +703,10 @@ def run(args):
     summary = {"total": len(mutants)}
     for state in ("killed", "survived", "timeout"):
         summary[state] = sum(m["state"] == state for m in mutants)
+    summary["not_mutated"] = len(not_mutated)
     doc = {"schema_version": 1, "card": ident, "queue": target.parent.name,
            "base_commit": base, "head_commit": head, "summary": summary,
-           "mutants": mutants}
+           "mutants": mutants, "not_mutated": not_mutated}
     failed = q.write_proof(tree, f"{ident}.mutants", doc)
     if failed:
         return failed
@@ -645,6 +719,10 @@ def run(args):
         if m["state"] != "killed":
             print(f"  {m['id']} {m['state']} {m['file']}:{m['line']} "
                   f"{m['operator']}: {m['mutated']}")
+    print(f"{summary['not_mutated']} line(s) not mutated:" if not_mutated
+          else "0 line(s) not mutated")
+    for path, lines, reason in line_runs(not_mutated):
+        print(f"  {q.one_line(path)}:{lines} {reason}")
     print(f"written: {tree / own}")
     return 0
 
@@ -661,7 +739,11 @@ def parser():
             "`survived` (all passed) or `timeout` (not counted as killed), and the\n"
             "list goes to docs/proof/<item>.mutants.yaml. The throwaway tree goes\n"
             "back to HEAD before each test run. Each `killed` costs one more run of\n"
-            "the failing test, which must be green again on the unbroken code."),
+            "the failing test, which must be green again on the unbroken code.\n\n"
+            "Every changed line with no break goes to `not_mutated`, with its reason:\n"
+            "`unsupported-language` (not Python), `no-test` (no tied test),\n"
+            "`no-operator`, `checkout-differs` or `not-parsable`. Blank lines, Python\n"
+            "comment-only lines and files under `tests/` are left out."),
         examples=[("cepa mutate CS-1", "break what CS-1 changed, in this tree"),
                   ("cepa mutate CS-1 --queue billing --json", "")],
         exit_codes=[(0, "the result file was written"),

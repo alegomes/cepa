@@ -175,10 +175,13 @@ def test_cs1(tmp):
            doc["head_commit"]) == (1, "IT-1", "q", base_id, head_id), doc)
     n = len(doc["mutants"])
     check("CS-1: summary counts",
-          doc["summary"] == {"total": n, "killed": n, "survived": 0, "timeout": 0},
+          doc["summary"] == {"total": n, "killed": n, "survived": 0, "timeout": 0,
+                             "not_mutated": 0},
           doc["summary"])
     check("CS-1: the human output gives the counts",
           f"{n} break(s): {n} killed, 0 survived, 0 timeout" in r.stdout, r.stdout)
+    check("CS-8: with every changed line broken, the output says none is left",
+          "0 line(s) not mutated" in r.stdout.splitlines(), r.stdout)
     check("real tree: only the result file is new",
           git(repo, "status", "--porcelain", "--untracked-files=all").split()
           == ["??", ".claude/queues/q/queue.yaml", "??",
@@ -236,7 +239,7 @@ def test_cs2(tmp):
     n = len(doc["mutants"])
     check("CS-2: the summary has survived: 1",
           doc["summary"] == {"total": n, "killed": n - 1, "survived": 1,
-                             "timeout": 0}, doc["summary"])
+                             "timeout": 0, "not_mutated": 0}, doc["summary"])
     check("CS-2: the human output gives the counts",
           f"{n} break(s): {n - 1} killed, 1 survived, 0 timeout" in r.stdout,
           r.stdout)
@@ -1225,7 +1228,8 @@ def test_cs7(tmp):
 
     loop = "while True:\n        pass"
     # One break of `f` (line 2) and two of the `return` of `g` (line 9).
-    apart = {"total": 3, "killed": 2, "survived": 0, "timeout": 1}
+    apart = {"total": 3, "killed": 2, "survived": 0, "timeout": 1,
+             "not_mutated": 0}
 
     # The real constant: 3x this baseline is far below 30 s.
     repo = repo_with("floor", loop)
@@ -1289,6 +1293,139 @@ def test_cs7(tmp):
     check("CS-7: the break is cut at that limit, not at the floor",
           bool(m) and m["limit_seconds"] - 1 < m["seconds"]
           < m["limit_seconds"] + 10, m)
+
+
+def entries_of(doc):
+    return [(e["file"], e["line"], e["reason"])
+            for e in (doc or {}).get("not_mutated", [])]
+
+
+def test_cs8(tmp):
+    """Every changed line the command does not break is listed with the reason."""
+    x = ("def f(a, b):\n"
+         "    total = a\n"
+         "    if a > b:\n"
+         "        total = a - b\n"
+         "    return total\n")
+    # The test of `x` is older than the item: a test the item changed would be
+    # tied to `w.py` too.
+    repo, _, _ = make_repo(
+        tmp,
+        {"tests/test_x.py": script("from x import f\n"
+                                   "assert f(3, 1) == 2\nassert f(1, 3) == 1")},
+        {"lib/x.py": x, "lib/w.py": "def g():\n    return 1\n",
+         "hooks/y.sh": "#!/bin/sh\n# greet\necho hi\n",
+         "agents/z.md": "# Z\n\nDo it.\n"})
+    expected = ([("agents/z.md", n, "unsupported-language") for n in (1, 3)]
+                + [("hooks/y.sh", n, "unsupported-language") for n in (1, 2, 3)]
+                + [("lib/w.py", n, "no-test") for n in (1, 2)]
+                + [("lib/x.py", n, "no-operator") for n in (1, 2, 4)])
+    r = run(repo, launcher=True)
+    doc = result(repo)
+    check("CS-8: exit 0", r.returncode == 0 and doc,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+    if not doc:
+        return
+    check("CS-8: the file lists each line not broken, with its reason, in diff order",
+          entries_of(doc) == expected, entries_of(doc))
+    check("CS-8: an entry is file, line, reason",
+          all(tuple(e) == ("file", "line", "reason")
+              for e in doc.get("not_mutated", [])), doc.get("not_mutated"))
+    broken = {(m["file"], m["line"]) for m in doc["mutants"]}
+    check("CS-8: the breakable lines are broken and not listed",
+          broken == {("lib/x.py", 3), ("lib/x.py", 5)}
+          and not broken & {(f, n) for f, n, _ in entries_of(doc)}, broken)
+    check("CS-8: the summary counts them",
+          doc["summary"].get("not_mutated") == 10, doc["summary"])
+    lines = r.stdout.splitlines()
+    check("CS-8: the human output says the count and lists the lines",
+          lines[lines.index("10 line(s) not mutated:") + 1:-1]
+          == ["  agents/z.md:1 unsupported-language",
+              "  agents/z.md:3 unsupported-language",
+              "  hooks/y.sh:1-3 unsupported-language",
+              "  lib/w.py:1-2 no-test",
+              "  lib/x.py:1-2 no-operator",
+              "  lib/x.py:4 no-operator"]
+          if "10 line(s) not mutated:" in lines else False, r.stdout)
+    r = run(repo, "--json", launcher=True)
+    printed = json.loads(r.stdout) if r.returncode == 0 else {}
+    check("CS-8, --json: one entry per line, and the count",
+          entries_of(printed) == expected
+          and printed["summary"].get("not_mutated") == 10,
+          f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+
+
+def test_cs8_left_out(tmp):
+    """What has no behaviour to break gets no entry."""
+    py = ("# head\n"                  # 1 comment
+          "\n"                        # 2 blank
+          "def f():\n"                # 3
+          "    # indented\n"          # 4 comment
+          "  \t\n"                    # 5 blank
+          "    s = \"\"\"\n"            # 6
+          "# inside a string\n"       # 7 text of the string, not a comment
+          "\"\"\"\n"                    # 8
+          "    # a\r    # b\n"        # 9 two comments, one line for git
+          "    # c\r    y = s\n"      # 10 code after a lone `\r`
+          "    z = y  # trailing\n")  # 11
+    repo, _, _ = make_repo(
+        tmp, {"lib/gone.py": "x = 1\n", "lib/gone.sh": "echo\n"},
+        {"lib/a.py": py, "tests/helper.py": "x = 1\n",
+         "tests/data.txt": "x\n", "lib/blob.bin": b"a\0b\nc\n",
+         "lib/bom.py": b"\xef\xbb\xbf# head\nx = 1\n",
+         "docs/proof/IT-0.mutants.yaml": "x: 1\n"})
+    os.symlink("a.py", repo / "lib" / "link.py")
+    os.symlink("a.py", repo / "lib" / "link.sh")
+    git(repo, "rm", "-q", "lib/gone.py", "lib/gone.sh")
+    git(repo, "add", "lib/link.py", "lib/link.sh")
+    git(repo, "commit", "-qm", "more")
+    r = run(repo)
+    got = entries_of(result(repo))
+    check("CS-8: no entry for blank or comment-only Python lines, tests/, "
+          "deleted, symlink, binary, or a result of this command",
+          r.returncode == 0
+          and got == ([("lib/a.py", n, "no-test") for n in (3, 6, 7, 8, 10, 11)]
+                      + [("lib/bom.py", 2, "no-test")]),
+          f"{got} err={r.stderr!r}")
+
+
+def test_cs8_warned(tmp):
+    """A file that gets a warning instead of breaks still lists its lines."""
+    code = "# c\n\nx = 1\n"
+    repo, _, _ = make_repo(
+        tmp, {}, {"lib/bad.py": "# c\n\ndef (:\n", "lib/x.py": code,
+                  "lib/latin.py": b"# coding: latin-1\nx = '\xe9'\n",
+                  "tests/test_x.py": "x = 1\n"})
+    put(repo, {".git/info/attributes": "lib/x.py filter=pad\n"})
+    git(repo, "config", "filter.pad.smudge", "echo '# pad'; cat")
+    r = run(repo)
+    got = entries_of(result(repo))
+    check("CS-8: not-parsable and checkout-differs list the changed lines",
+          r.returncode == 0
+          and got == [("lib/bad.py", 3, "not-parsable"),
+                      ("lib/latin.py", 2, "not-parsable"),
+                      ("lib/x.py", 3, "checkout-differs")],
+          f"{got} err={r.stderr!r}")
+    check("CS-8: the warnings stay on stderr",
+          "lib/bad.py: not parsable" in r.stderr
+          and "lib/latin.py: not parsable" in r.stderr
+          and "lib/x.py: the checkout differs from the commit" in r.stderr,
+          r.stderr)
+
+
+def test_cs8_spanned(tmp):
+    """A line inside the code a break replaces counts as broken."""
+    head = ("def f(a, b):\n"
+            "    if (a or\n"
+            "            b):\n"
+            "        return 1\n")
+    repo, _, _ = make_repo(tmp, {}, {"lib/x.py": head,
+                                     "tests/test_x.py": "x = 1\n"})
+    r = run(repo)
+    got = entries_of(result(repo))
+    check("CS-8: the second line of a broken condition is not listed",
+          r.returncode == 0 and got == [("lib/x.py", 1, "no-operator")],
+          f"{got} err={r.stderr!r}")
 
 
 # The tree a test script runs in.
@@ -1676,7 +1813,7 @@ def test_timeout(tmp):
           (m["state"], m["limit_seconds"]) == ("timeout", 30)
           and 29 < m["seconds"] < 40
           and doc["summary"] == {"total": 1, "killed": 0, "survived": 0,
-                                 "timeout": 1}, doc)
+                                 "timeout": 1, "not_mutated": 0}, doc)
     gone = subprocess.run(["ps", "-p", pidfile.read_text(), "-o", "stat="],
                           capture_output=True, text=True).stdout.strip()
     check("timeout: the whole process group is killed", gone in ("", "Z"), gone)
@@ -1815,8 +1952,8 @@ def test_baseline_and_bom(tmp):
 
     mod.isolated = fake
     mod.time = argparse.Namespace(monotonic=lambda: clock[0])
-    mutants = mod.mutate(None, tmp, ["lib/x.py"], lambda p: {1},
-                         lambda p: source, {}, lambda: None)
+    mutants, _ = mod.mutate(None, tmp, ["lib/x.py"], lambda p: {1},
+                            lambda p: source, {}, lambda: None)
     got = [m["mutated"] for m in mutants]
     check("BOM: a break on line 1 is edited in place",
           "x = 1 != 2" in got and "x = 2 == 2" in got, got)
@@ -2680,7 +2817,8 @@ def main():
              test_operators, test_tied_tests, test_symlinked_source,
              test_bytes_and_lines, test_between_breaks, test_unparsable, test_environment_and_families, test_baseline_red,
              test_isolate, test_isolate_unavailable, test_cs5, test_cs6,
-             test_cs7,
+             test_cs7, test_cs8, test_cs8_left_out, test_cs8_warned,
+             test_cs8_spanned,
              test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
              test_green_does_not_repeat, test_wrapper_codes_from_the_test,

@@ -364,6 +364,25 @@ one more run of the failing test, which must be green again on the unbroken code
 within the break's time limit. The result
 goes to `docs/proof/<item>.mutants.yaml` of the session's tree.
 
+Every changed line the command does not break is listed in the top-level
+`not_mutated` of that file, one `{file, line, reason}` per line, in the order of
+the diff, and counted in `summary.not_mutated`. The human output prints
+consecutive lines of one file and reason as a range. The reasons:
+
+| Reason | Lines |
+|---|---|
+| `unsupported-language` | every changed line of a file that is not Python |
+| `no-test` | every changed line of a Python file with no tied test |
+| `no-operator` | in a Python file with tied tests, a line that no break replaces |
+| `checkout-differs` | every changed line of a Python file whose checkout differs from the commit |
+| `not-parsable` | every changed line of a file that is not parsable as UTF-8 Python |
+
+A line inside the code that a break replaces counts as broken, even when the
+break is reported on an earlier line. No entry is made for blank lines, for
+comment-only lines of Python files, for files under a `tests` directory, for
+deleted files, symlinks and binary files (a NUL byte in a file that is not
+Python), or for a `docs/proof/*.mutants.yaml`.
+
 ```
 cepa-mutate <item> [--queue NAME] [--repo DIR] [--json]
 ```
