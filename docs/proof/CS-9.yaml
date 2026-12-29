@@ -1,25 +1,24 @@
 schema_version: 2
 card: CS-9
 verdict: proven
-reviewed_at: 2026-12-27T21:03:00-03:00
-base_commit: 006c8e15
-head_commit: 46f35b1f
+proof_level: full
+reviewed_at: 2026-12-29T02:59:00-03:00
+base_commit: 9a5dc68d87ce2ee25f8a908f7bfa84cef427837f
+head_commit: 2fc77816564045132aa76591c5c4bfae881d0acc
 issue_type: Task
 # The id CS-9 is shared between queues. This replaces the artifact of queue
-# proof-proportional-to-risk (still in git history).
-queue: unproven-reasons-reach-the-builder
+# unproven-reasons-reach-the-builder (still in git history).
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - class: "build-hex/hooks/proof-verdict-guard.py"
-      module: build-hex-hooks
+    - class: "common/bin/cepa-mutate"
+      module: common-bin
       external_observable: true
-      substituted_by_double: null   # the real hook runs as a subprocess and writes the ledger line; the fallback cases run a copy of it with no _vendor under python3 -S
+      substituted_by_double: null   # test_cs9* run the real command on a fake repo; the real `cepa isolate` runs
   base_commit_resolved: true
   note: >-
-    The covering test is tests/test_proof_verdict_reasons.py. The behavior change
-    is the not-proven branch of main(). The module docstring and
-    docs/internals/hooks.md are text only.
+    docs/cepa-cli.md, the module docstring and the help text are prose only.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -30,41 +29,37 @@ levels:
     perturbation:
       status: pass
       run: >-
-        Throwaway detached worktrees /tmp/proof-CS-9-urb-1..4 and -drv at
-        46f35b1f (removed), under cepa-isolate, one telemetry directory per run.
-        GREEN first: python3 tests/test_proof_verdict_reasons.py unperturbed, 4
-        of 4 runs rc=0, 629 ok, 0 FAIL. Then 29 breaks of the hook, each applied
-        alone and run with the same command: 29 of 29 rc=1 with at least one
-        FAIL line.
+        cd /tmp/proof-CS-9-mbm-7f3 (detached worktree at 2fc77816, removed) &&
+        cepa-isolate -- tests/run-all.sh test_cepa_mutate
       results:
-        - "RED: whole hook at base 006c8e15; reasons not passed to the event; block never entered; key renamed to `reason`"
-        - "RED, condition widened: needs-human included; every non-proven verdict; substring `unproven`; prefix `unproven`; `ui-*` files included; `ui` inverted"
-        - "RED, condition narrowed: raw verdict; no strip; no lower-case"
-        - "RED, list changed: sorted; repeats removed; reversed; first two; first only; `other` dropped; joined into a string"
-        - "RED, free text: `unproven_reason_text` added to the event; text appended to `reasons`"
-        - "RED, `reasons` on events that must not carry it: reasons refusal; unknown level name; unknown proof level; every event"
-        - "RED: verdict dropped from the event; raw verdict logged; accepted write exits 2"
-        - "The first try of the two widest condition breaks also crashed the cases without PyYAML (the mutated line imported it there); they were run again guarded by `not fallback`, and are red on the `reasons` assertions alone."
+        - "baseline, unperturbed whole file, `tests/run-all.sh --quick test_cepa_mutate`: rc 0, tudo verde (258s with the repo-wide checks)"
+        - "perturbed runs, throwaway only: main() narrowed to [test_cs1, test_cs3, test_cs8, test_cs8_left_out, test_cs8_spanned, test_cs8_runs, test_cs8_comments, test_cs9, test_cs9_spread, test_cs9_files, test_cs9_multiline, test_cs9_bad_max, test_baseline_and_bom]; narrowed baseline green before and after. One break per run, 39 runs, 38 RED, 1 green (equivalent under default git, below)"
+        - "spread, RED: rank always 0; no sort; no cut; cut at cap+1 and cap-1; sort without rank; rank then position then file; files in reverse within a rank; every break kept; output in rank order instead of file order; rank counter shared between files"
+        - "span, RED: last line excluded; first line only; first and last lines only"
+        - "over-cap block, RED: chosen lines also listed; extend removed; blank and comment lines not filtered; comments not filtered; reason changed; re-sort removed; sorted by line only; sorted by file only; file with no chosen break kept in the plan; all breaks run instead of the chosen ones"
+        - "break_count and --max, RED: n<0; n<=1; raise removed; returns n+1; type=int; no type; default None; MAX_BREAKS 41 and 39; args.max not passed to mutate; `max` key removed; `max` always MAX_BREAKS"
+        - "default `cap=MAX_BREAKS` of mutate(), RED: cap=1 (test_baseline_and_bom, `BOM: a break on line 1 is edited in place`); default removed (TypeError)"
+        - "green, equivalent under default git: re-sort keyed by file name instead of diff position. `git diff --name-only` lists paths in name order, so both give the same list. They differ only with the git setting diff.orderFile, which no test sets; the real code follows the order of the diff there (checked once, see l4)"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed behavior line of the hook had at least one break turn the test red"
+    run: "no coverage tool; every changed behavior hunk of common/bin/cepa-mutate had at least one break turn a test red"
   l4_adversarial_input:
     status: clean
     findings: []
     waivers: []
     results:
-      - "real hook at 46f35b1f, with and without PyYAML, one event per write and no traceback: anchor and alias, merge key, repeated field, BOM with CRLF, list of 20000 items, non-string item, !!set, !!python/tuple, two documents, flow mapping as the root, list root, scalar root, empty file. Accepted writes carry the list PyYAML reads; refused writes carry no `reasons`."
+      - "real command at 2fc77816 under cepa-isolate on a fake repo. --max 1, +2, ' 2 ', 1_0, 007, an Arabic-Indic digit and a 40-digit number: rc 0, `max` holds the integer read. '', 1.5, 1e3, 0x10, -0, nan, 5000 digits and no value: rc 2, nothing written, no traceback. --max given twice: the last one wins"
+      - "git config diff.orderFile putting lib/b.py first, --max 1: the break is on lib/b.py line 1 and not_mutated follows that order"
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not a bug card."
 observed_not_findings:
-  - "A list of 20000 valid repeated values writes one ledger line of 320 KB. The committed choice keeps repeats, and no real proof file looks like this."
-  - "An accepted `ui-*` unproven carries no `reasons`, so `cepa metrics` counts it as `unrecorded`. This is the committed choice."
+  - "The message for a non-integer --max reads `invalid break_count value`, the name of an internal function. Exit 2 and nothing written, as the item asks."
 routing_reason: >-
-  The event of an accepted unproven, written by the real hook, carries the file's
-  list in the same order with repeats, the free text stays out, the other events
-  carry no `reasons`, and each of 29 breaks of the changed code turns the
-  covering test red. Full suite delegated to the supervisor.
+  The cap, the spread over lines, the `over-cap` entries, --max and the `max`
+  key are each turned red by breaking them, through the real command. The one
+  green run is another spelling of the sort that gives the same result under
+  default git. Full suite is left to the run supervisor.

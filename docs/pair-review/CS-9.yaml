@@ -1,35 +1,50 @@
+# Este arquivo pertencia ao item CS-9 da fila unproven-reasons-reach-the-builder;
+# o conteúdo anterior segue no histórico do git.
 id: CS-9
-queue: unproven-reasons-reach-the-builder
-verdict: OK
-reviewed_commit: "006c8e15..46f35b1f"
+queue: mechanical-mutation-before-the-agent
+verdict: OK-WITH-NOTES
+reviewed_commit: "9a5dc68d..2fc77816"
+base: "9a5dc68d"
+head: "2fc77816"
 notes: |
-  Fila unproven-reasons-reach-the-builder, item CS-9
-  (docs/spec/unproven-reasons-reach-the-builder.md). Este arquivo substitui o de
-  mesmo id da fila proof-proportional-to-risk, que segue no histórico do git.
+  Faz o pedido: sim. Bug: não achei. Escopo: só common/bin/cepa-mutate,
+  docs/cepa-cli.md e tests/test_cepa_mutate.py. A chave `max` no resultado não
+  está na especificação; é pequena, está documentada e é testada.
 
-  VEREDITO
-  Faz o que o CS-9 pede: o evento `proof_verdict` de um `unproven` aceito leva
-  `reasons` igual à lista `unproven_reasons` do arquivo. Não achei bug.
+  SEÇÃO `Breaks`
+  A primeira gravação deste veredito foi NEEDS-FIX só porque o relatório do
+  pair-dev não tinha sido repassado. O orquestrador repassou a seção depois:
+  onze quebras, cada uma com o teste que ficou vermelho, e uma não quebrada
+  declarada (texto do help e de docs/cepa-cli.md, sem teste). Cobre as mudanças
+  de comportamento do diff. Não refiz as quebras. O pair-dev rodou só os cinco
+  testes do CS-9 durante as quebras e depois o arquivo inteiro; os cinco estão
+  na lista de `main()` no commit revisado.
 
-  A LINHA NOVA NÃO É ALCANÇADA SEM LISTA VALIDADA
-  Ela exige `declared == "unproven"` e arquivo que não é `ui-*`, e vem depois de
-  `reasons_refusal` devolver None. Por leitura:
-  - arquivo lido pelo PyYAML: `says_unproven` é verdadeiro, então só há None com
-    lista não vazia de nomes do vocabulário;
-  - PyYAML carrega mas a leitura falhou: `declared` `unproven` é sempre recusado;
-  - PyYAML não carrega: None só com veredito `proven` ou `needs-human` na forma
-    canônica, logo `declared` nunca é `unproven` ali.
-  A releitura com `yaml.safe_load` usa o mesmo texto que já foi lido.
-  Sonda no hook real (chave por merge `<<`, `levels`/`scope` de tipo errado, BOM,
-  CRLF, tag `!!str`, alias, surrogate no texto livre, 3000 motivos): todos
-  aceitos saíram com rc=0 e `reasons` no ledger; dois documentos YAML saiu
-  recusado com rc=2. Nenhum caso com rc=1.
+  Conferido por leitura:
+  - common/bin/cepa-mutate:329 (`spread`): ordena por (vez da quebra na linha,
+    arquivo na ordem de `changed`, posição no arquivo). Segue a ordem do diff com
+    teto menor, igual ou maior que o total e com várias quebras na mesma linha.
+  - common/bin/cepa-mutate:576-579: `over-cap` é o que as quebras cortadas cobrem
+    menos o que as escolhidas cobrem. Linha coberta por uma escolhida (inclusive
+    aninhada) conta como quebrada; não colide com `no-operator`.
+  - common/bin/cepa-mutate:580-581: toda entrada de `not_mutated` vem do laço
+    sobre `changed`, então `order[e["file"]]` não falha.
+  - common/bin/cepa-mutate:582-588: arquivo sem quebra escolhida não roda
+    baseline nem conta para a checagem do pytest. As linhas dele saem `over-cap`.
+  - Testes: teto por arquivo, "as N primeiras quebras", ordem (vez, linha,
+    arquivo) e `over-cap` calculado sem descontar as escolhidas ficariam
+    vermelhos (test_cs9_files, test_cs9_spread). Isto é raciocínio sobre os
+    testes, não rodei implementações erradas.
 
-  ESCOPO
-  Contido no hook, em docs/internals/hooks.md e no teste. Nada de CS-10 em
-  diante. Nenhum teste apagado ou enfraquecido.
+  NOTAS, NENHUMA PRECISA DE CORREÇÃO
+  - common/bin/cepa-mutate:337. A quebra conta para a primeira linha dela. Linha
+    que só é coberta por uma segunda quebra de várias linhas, começada antes,
+    pode sair `over-cap` enquanto o teto vai para outras linhas. É a regra
+    escrita em docs/cepa-cli.md; caso raro.
+  - common/bin/cepa-mutate:658. `--max x` é recusado com código 2, mas pelo
+    argparse a mensagem deve citar o nome da função (`invalid break_count value`).
+    Não executei esse caso à mão.
 
-  RODADO
-  tests/run-all.sh --quick test_proof_verdict_reasons: 27 de 27 arquivos, tudo
-  verde. A seção `Breaks` veio no pedido do orquestrador (oito linhas, cada uma
-  com um teste vermelho); não refiz. Suíte completa não rodada.
+  Rodado: tests/run-all.sh --quick test_cepa_mutate, em primeiro plano, sobre
+  2fc77816, 27 de 27 arquivos, tudo verde (este levou 234 s). Suíte completa não
+  rodada.

@@ -1,44 +1,31 @@
 key: CS-9
-# CS-9 of queue unproven-reasons-reach-the-builder.
-# Replaces the artifact of queue proof-proportional-to-risk's CS-9, which reused
-# the id; the old one stays in git history.
-queue: unproven-reasons-reach-the-builder
-spec: docs/spec/unproven-reasons-reach-the-builder.md
-base_commit: 006c8e15
-audited_head: 46f35b1f
-audited_diff: "006c8e15..46f35b1f"
+# CS-9 of queue mechanical-mutation-before-the-agent.
+# Replaces the artifact of another queue's CS-9 (unproven-reasons-reach-the-builder),
+# which reused the id; the old one stays in git history.
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+base_commit: 9a5dc68d
+audited_head: 2fc77816
+audited_diff: "9a5dc68d..2fc77816"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "O evento `proof_verdict` de um `unproven` carrega `reasons`. Red test: no mesmo arquivo, depois de o hook aceitar um `unproven` com `[surviving-perturbation, vacuous-test]`, a última linha do ledger de telemetria de teste é um `proof_verdict` com `reasons` igual a essa lista. Hoje o evento só tem `card` e `verdict`."
-    altitude: event
-    surface: "`proof_verdict` line in the telemetry ledger, written by build-hex/hooks/proof-verdict-guard.py on an accepted Write"
-    test: >
-      tests/test_proof_verdict_reasons.py: 'accepted unproven -> the event carries `reasons`',
-      'accepted unproven, <case> -> `reasons`' and '`cepa metrics` counts the reasons of the
-      hook's own event'
-    layer: "real subprocess of the hook, payload on stdin, last ledger line read back"
+    text: "No máximo 40 quebras, espalhadas pelas linhas antes de repetir linha. Surface: cli. Red test: item com 60 linhas mudadas quebráveis gera 40 quebras em 40 linhas diferentes, na ordem do diff, e as outras 20 linhas ficam em `not_mutated` com `over-cap`; `--max 10` baixa o teto para 10."
+    altitude: cli
+    surface: "cepa mutate <item> [--max N] (common/bin/cepa -> common/bin/cepa-mutate): mutants, not_mutated and max in docs/proof/<item>.mutants.yaml, human output"
+    test: "tests/test_cepa_mutate.py::test_cs9 (the red test, caps 40 and 10), test_cs9_spread and test_cs9_files (spread before repeating, one cap for the item, diff order across files), test_cs9_multiline, test_cs9_bad_max"
+    layer: "cli: subprocess over throwaway git repos; test_cs9 goes through the `cepa mutate` launcher, the other test_cs9_* run common/bin/cepa-mutate as a process"
     evidence: verified
-    run: >
-      At 46f35b1f, `tests/run-all.sh --quick test_proof_verdict_reasons` -> 'arquivos rodados:
-      27 de 27', 'tudo verde'. With PYTHON set to a wrapper that copies this file's output:
-      629 'ok' lines, 0 'FAIL' lines; the cases named above are among them.
-    red_run: >
-      The 46f35b1f tree (git archive, temporary directory outside the repo) with the hook of
-      006c8e15: same command fails on this file, 621 'ok' and 8 'FAIL' lines, the 8 being the
-      `reasons` cases and the `cepa metrics` one.
-    supporting_run: >
-      Auditor probe, one Write of `unproven` with [surviving-perturbation, vacuous-test]: hook of
-      006c8e15 logs the event without `reasons`; hook of 46f35b1f logs it with that list, rc=0.
-      Also `reasons` present for tagged, next-line, merge-key, alias and byte-order-mark spellings.
+    run: "at 2fc77816: PYTHON=<wrapper that only copies the output of test_cepa_mutate.py to a log> tests/run-all.sh --quick test_cepa_mutate -> rc=0, 'arquivos rodados: 27 de 27', 'tudo verde', tests/test_cepa_mutate.py 254s; the file printed 567 ok, 0 FAIL, including the 31 'CS-9' checks"
     status: complete
     notes:
-      - >
-        The hook judges and logs `Write` only: an `unproven` set by Edit or MultiEdit emits no
-        event (probed). Behaviour older than this diff; outside the criterion's "accepts".
-      - "`verdict: unproven#x` and a two-line plain scalar are accepted and logged under that odd verdict, without `reasons`."
-      - "The hook's live dispatch by Claude Code was not exercised; the diff does not change its registration."
+      - "40 on 40 different lines in diff order, the other 20 `over-cap`, and `--max 10`: test_cs9 asserts the exact (id, line) list, the exact not_mutated list, total, not_mutated count and `max`."
+      - "Spread before repeating: test_cs9 has one break per line, so this part rests on test_cs9_spread (--max 5 over three lines with several breaks each) and the 'across' case of test_cs9_files."
+      - "Read in the code, outside the criterion: a line is the one where a break starts; a line left without a break of its own but inside the replaced span of a chosen multi-line break is not listed `over-cap`."
+      - "The diff changes test_cs3 only to pass --max 1000; its checks are unchanged."
+      - "Red at base not run."
+      - "A first run with a faulty log wrapper of the auditor failed and left an empty log; the run above, with the wrapper fixed, is the evidence."
       - "docs/pair-review/CS-9.yaml was already modified in the working tree; not touched."
       - "Full suite not run, by instruction; owned by the run supervisor. CS-10 and later not judged."
 gap: null
