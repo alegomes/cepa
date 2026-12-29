@@ -326,6 +326,38 @@ many = repo("many", mutants=[], not_mutated=[left("a.sh", n, "unsupported-langua
                                              for n in range(1, 61)])
 refused("sixty lines", run(many, artifact([])), [f"a.sh:{n}" for n in range(1, 61)])
 allowed("sixty lines as one range", run(many, artifact(["a.sh:1-60: shell"])))
+allowed("two lines of one file, cited apart", run(
+    repo("two-lines", mutants=[],
+         not_mutated=[left("lib/x.py", 7), left("lib/x.py", 9)]),
+    artifact(["lib/x.py:7", "lib/x.py:9"])))
+
+# ── each shape check names the list that is wrong ────────────────────────────
+for name, raw, cause in (
+        ("mutant-as-text", "mutants: [M1]\nnot_mutated: []\n", "`mutants`"),
+        ("id-as-number", "mutants: [{id: 3, state: killed}]\nnot_mutated: []\n",
+         "`mutants`"),
+        ("state-null", "mutants: [{id: M1, state: null}]\nnot_mutated: []\n",
+         "`mutants`"),
+        ("line-entry-as-text", "mutants: []\nnot_mutated: [a.py]\n",
+         "`not_mutated`"),
+        ("line-without-file, cause", "mutants: []\nnot_mutated: [{line: 3}]\n",
+         "`not_mutated`")):
+    refused(name, run(repo(f"shape-{name}", raw=raw), artifact(["M1"])),
+            [f"ValueError: a {cause} entry"], tag=UNREADABLE)
+
+# ── the cause of an error stays on one line ──────────────────────────────────
+r = run(repo("multi-line-cause", raw="mutants: [\n"), artifact([]))
+check("cause of a broken result file: on one line",
+      r.returncode == 2 and "could not be checked" in r.stderr
+      and "\\n" not in r.stderr, r.stderr[-800:])
+(TMP / "inject-lines").mkdir()
+(TMP / "inject-lines" / "sitecustomize.py").write_text(
+    (TMP / "inject" / "sitecustomize.py").read_text(encoding="utf-8").replace(
+        "'injected'", "'injected\\n    - FORGED'"), encoding="utf-8")
+r = run(root, artifact(THREE), path=TMP / "inject-lines")
+check("cause of an error inside the check: on one line",
+      r.returncode == 2 and "FORGED" in r.stderr
+      and "\n    - FORGED" not in r.stderr, r.stderr[-800:])
 
 shutil.rmtree(TMP, ignore_errors=True)
 print()
