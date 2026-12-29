@@ -1,8 +1,8 @@
 id: CS-12
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-head_commit: bd3189ab946293459193161195e60fdbfc44da65
-reviewed_commit: "3952b7c4..bd3189ab"
+head_commit: 9bdbc1d72576ebe0b97be3e7415a1d228a6de4e4
+reviewed_commit: "3952b7c4..9bdbc1d7"
 notes: |
   Fila mechanical-mutation-before-the-agent, item CS-12
   (docs/spec/mechanical-mutation-before-the-agent.md). O arquivo anterior com o
@@ -97,3 +97,25 @@ notes: |
   (13 lidos da pasta mais o inventado). O revisor não refez quebras e não
   recebeu relatório do pair-dev para este delta, então a seção Breaks dele não
   foi conferida aqui.
+
+  DELTA bd3189ab..9bdbc1d7
+  Código e teste: só cinco casos DENY e um comentário em
+  tests/test_bash_path_lock_mutate.py (o resto do intervalo, em eee44b9a, são
+  registros dos gates). Os casos cobrem palavra que só parece `mutate`: `mut`,
+  `mutatex`, `xmutate`, `MUTATE` e vazio. Faz o pedido, sem bug óbvio nem fuga
+  de escopo, hook inalterado. `python3 tests/test_bash_path_lock_mutate.py`:
+  exit 0, 71 ok, 0 falhas. Relatório do pair-dev para os dois commits só de
+  teste (repassado pelo orquestrador): "Breaks: none (the diff only touches a
+  test)", com as variantes startswith/endswith/lower liberando cada uma um dos
+  casos novos e `endswith("reviewer")` / `endswith("proof-reviewer")` deixando
+  o laço de agentes vermelho. A seção Breaks está presente, o que cobre também
+  o delta 6290ae15..bd3189ab; quebras não refeitas.
+
+  4. NOTA, não bloqueia. O comentário dos casos novos diz que o `cepa` entrega
+     palavra desconhecida com argumento ao abridor de sessão. Lendo
+     common/bin/cepa (sem rodar): vale para `mut`, `mutatex` e `xmutate` (não
+     há cepa-<palavra>, e a sugestão "did you mean" só age com um argumento
+     só) e para o argumento vazio. Não vale para `MUTATE` em disco que ignora
+     maiúsculas, como este macOS: `test -x common/bin/cepa-MUTATE` é
+     verdadeiro, então `cepa MUTATE CS-12` executaria o cepa-mutate. A negação
+     continua correta; só o comentário generaliza demais nesse caso.

@@ -1,10 +1,9 @@
 schema_version: 2
 card: CS-12
-verdict: unproven
-unproven_reasons: [surviving-perturbation]
-reviewed_at: 2026-12-29T16:55:00-03:00
+verdict: proven
+reviewed_at: 2026-12-29T17:37:00-03:00
 base_commit: 3952b7c4
-head_commit: bd3189ab
+head_commit: 9bdbc1d7
 issue_type: Story
 scope:
   changed_classes:
@@ -20,30 +19,32 @@ levels:
     pit:
       status: absent
     perturbation:
-      status: survived
-      run: "third proof. Three throwaway detached worktrees /tmp/proof-CS-12-{a,b,c} at bd3189ab (removed afterwards), every run under cepa-isolate. Green unperturbed: tests/test_bash_path_lock_mutate.py -> rc 0, 66 cases ok, 0 failures; tests/test_lock_copies_drift.py -> all green; tests/test_proof_mutants_prompts.py -> 0 failures. Exact-string replacements, each asserted to match once, then the test, then restore: lock 84 breaks, 59 red, 25 survived; template 4 breaks, 4 red."
+      status: pass
+      run: "fourth proof. Three throwaway detached worktrees /tmp/proof-CS-12-{a,b,c} at 9bdbc1d7 (removed afterwards), code run under cepa-isolate. Green unperturbed: tests/test_bash_path_lock_mutate.py -> rc 0, 71 cases ok, 0 failures; tests/test_lock_copies_drift.py -> rc 0, all green; tests/test_proof_mutants_prompts.py -> rc 0, 0 failures. Exact-string replacements on build-hex/hooks/bash-path-lock.py, each asserted to match once, then the lock test, then restore: 40 breaks, 14 red, 26 survived (judged below)."
       results:
-        - "manual mode: the installed prompt and lock predate this item."
-        - "`git diff --stat 6290ae15..bd3189ab`: the only change outside the three verdict files is tests/test_bash_path_lock_mutate.py. Lock (7abc177a) and template (4cbff1a5) blobs are identical at 3521845a, 6290ae15 and bd3189ab."
-        - "the gap of the second proof is closed: agent check -> any `*reviewer`, + code-reviewer, + security-reviewer, + qa-engineer, + validation-lead, + domain-dev, any `*-dev` too, `endswith(\"proof-reviewer\")`, `\"reviewer\" not in` are all red. The 5 gaps of the first proof stay red."
-        - "SURVIVED gap, build-hex/hooks/bash-path-lock.py _is_cepa_mutate subcommand check -> `not vals or not \"mutate\".startswith(vals[0])`: head denies `cepa mut CS-12`, `cepa m CS-12` and `cepa '' CS-12` (rc 2), the broken copy allows them (rc 0). common/bin/cepa has no such subcommand, so the line falls through to the session launcher. Real run of common/bin/cepa with a stub claude, temp HOME, empty git repo, CEPA_PREFLIGHT=off: with CEPA_MODE=off or CEPA_MODE_DEFAULT=construction it starts claude with `--dangerously-skip-permissions mut CS-12` (rc 0); with neither set it stops at the mode requirement (rc 2)."
-        - "SURVIVED gap (same missing case), subcommand check -> `not vals or not vals[0].startswith(\"mutate\")`: `cepa mutatex CS-12` head rc 2, broken rc 0, same outcome in the launcher. The second proof judged `mut` and `mutatex` harmless as `no such subcommand`; that reason is wrong, as the runs above show."
-        - "SURVIVED, no observable difference (6): `ctx.agent.rsplit` removed (detect_agent strips the prefix); `self.first_segment` initial value (assigned before use); name regex accepting `$` (rc 2 both for `CS$IFS--json` and `'a$b'`); `flag.startswith(\"--queue\")` and `--queue` abbreviations (rc 2 both with value `q`; an extra flag name would only reach argparse, which rejects `--queuex` and reads `--queu` as `--queue`); first token `startswith(\"cepa\")` (`cepa-x/cepa`, `cepax/cepa` rc 0 both, decided by the script rule before this handler)."
-        - "SURVIVED, only for an agent that does not exist (2): + completion-auditor (build-hex has none; board-flow:completion-auditor is not held by this lock, rc 0 both); role `startswith(\"proof-reviewer\")`."
-        - "SURVIVED, the line the broken lock lets through still runs only `cepa mutate`, which refuses it with nothing written (14): name accepting leading `/` (item refused for path separator; `--queue /tmp` finds no queue) or leading `~` (`~x`, `--queue ~root` find nothing), inner space, `?[]`, `=`; --max accepting `-1`, `1.5`, `5x`, `1/2` (argparse rejects); `--maxx`, `-j` (unrecognized); `--ma`, `--js` (read as `--max`, `--json`, which are allowed flags); `..` check weakened so that `--queue a..b CS-12` passes (no such queue)."
-        - "SURVIVED, refused by the command it reaches (1): `mutate` or `prove` — `cepa prove CS-12` exits 2 on the positional argument."
-        - "template (4 breaks: agent check off, '..' check off, handler unregistered, first_segment without depth): tests/test_lock_copies_drift.py non-zero in all 4; checked on the handler one, it fails because the 6 rendered copies diverge from the template."
-        - "prompts: 76 breaks, 76 red, carried over from the proof at 3521845a. Blob hashes identical at 3521845a and bd3189ab: build-hex/agents/proof-reviewer.md fe5a57d2, common/commands/queue-run.md 8cb406e8, tests/test_proof_mutants_prompts.py e328c871."
+        - "manual mode: the installed lock and cepa predate this item."
+        - "`git diff --stat bd3189ab 9bdbc1d7`: apart from the three verdict files, only tests/test_bash_path_lock_mutate.py changed (+6 lines: five DENY cases and a comment). Lock blob 7abc177a, template 4cbff1a5."
+        - "carried over: the 59 lock breaks red in the third proof. Production code is identical and the older cases are unchanged; cases were only added, so a red break stays red."
+        - "the gap of the third proof is closed: `not \"mutate\".startswith(vals[0])` -> FAIL prefix, empty (rc 1, 69 ok); `not vals[0].startswith(\"mutate\")` -> FAIL longer word (rc 1, 70 ok)."
+        - "loosenings of the subcommand check, all red: check removed (8 FAIL), endswith, `\"mutate\".endswith`, contains, `vals[0] not in \"mutate\"`, mutate anywhere, mutate last, lower(), empty word accepted, first three letters `mut`."
+        - "other third-round survivors, variants now red: `--queue` abbreviations including `--que` (FAIL abbreviated flag with a number); `..` check reduced to startswith (FAIL item with .., --queue with ..). The narrower variants of both still survive and are counted below."
+        - "SURVIVED, no observable difference (7): `ctx.agent.rsplit` removed (the ALLOW cases pass the prefixed name, so the prefix is already stripped); `ctx.first_segment` initial value (assigned before use); name regex accepting `$`; `flag.startswith(\"--queue\")`; `--queu` added (argparse reads it as `--queue`); first token `startswith(\"cepa\")` (such a line is decided by the script rule before this handler); `vals and vals[0] != \"mutate\"` (bare `cepa` has no item, so items == 1 still refuses it)."
+        - "SURVIVED, only for an agent that does not exist (2): + completion-auditor (build-hex has none); role `startswith(\"proof-reviewer\")`."
+        - "SURVIVED, the line let through still runs only `cepa mutate`, which refuses it with nothing written (14; cepa behaviour as run in the third proof, CLI unchanged since): name accepting leading `/` or `~` (no such item or queue), inner space, `?[]`, `=`; --max accepting `-1`, `1.5`, `5x`, `1/2` (argparse rejects); `--maxx`, `-j` (unrecognized); `--ma`, `--js` (read as `--max`, `--json`, both allowed); `..` check skipped for `--queue` given before the item (no queue `a..b`)."
+        - "SURVIVED, refused by the command it reaches (1): `mutate` or `prove` (`cepa prove CS-12` exits 2 on the positional argument)."
+        - "SURVIVED, needs a normalization the shipped line does not have (2), NOT harmless if written: `vals[0].lstrip(\"-\")` would allow `cepa --mutate CS-12`, `vals[0].strip()` would allow `cepa ' mutate' CS-12`. Run of common/bin/cepa with a stub claude, temp HOME, empty git repo, CEPA_PREFLIGHT=off: with CEPA_MODE=off the stub receives `--dangerously-skip-permissions` plus those words (rc 0); without it, mode requirement (rc 2). Judged not a gap of this diff: the shipped check is exact list equality, its removal and every comparator loosening tried are red, and the shipped lock adds no transformation to the word. Optional follow-up: two DENY cases."
+        - "template: carried over from the third proof (4 breaks, 4 red by tests/test_lock_copies_drift.py); template blob identical and the drift test green at head."
+        - "prompts: 76 breaks, 76 red, carried over. build-hex/agents/proof-reviewer.md fe5a57d2, common/commands/queue-run.md 8cb406e8, tests/test_proof_mutants_prompts.py e328c871, same blobs as in the third proof."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "every changed behavior hunk has at least one red perturbation in l3; the survivors are a missing case on a line the test does execute."
+    run: "every changed behavior hunk has at least one red perturbation in l3."
   l4_adversarial_input:
     status: clean
-    run: "carried over from the proof at 3521845a, not rerun: the lock and template blobs are identical at both commits (7abc177a, 4cbff1a5). 26 command lines fed to the build-hex lock; none changes what runs or writes outside the lane."
+    run: "carried over from the proof at 3521845a, not rerun: lock and template blobs identical (7abc177a, 4cbff1a5). 26 command lines fed to the build-hex lock; none changes what runs or writes outside the lane."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "not a bug card"
-routing_reason: "A falta da segunda prova (outros agentes) foi coberta. Sobrou uma: se a exceção passar a aceitar palavra parecida com mutate (mut, m, mutatex), nenhum teste acusa, e essa linha chega ao lançador de sessão do cepa, que abre um claude sem pedir permissão quando CEPA_MODE=off ou CEPA_MODE_DEFAULT está definido. O cadeado de hoje nega essas linhas. Falta incluir `cepa mut CS-12` e `cepa mutatex CS-12` na lista DENY de tests/test_bash_path_lock_mutate.py."
+routing_reason: "A falta da terceira prova foi coberta: se a exceção passar a aceitar mut, m, mutatex, xmutate, MUTATE ou palavra vazia, o teste acusa. Sobram quebras que sobrevivem sem efeito, ou que exigiriam escrever no cadeado um tratamento de texto que ele não tem (cortar espaços ou hífens da palavra); para essas duas, incluir os casos é opcional."
