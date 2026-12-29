@@ -115,8 +115,15 @@ def main():
     for label, command in DENY:
         rc, err = run(command, root)
         check(f"deny: {label}", rc == 2, f"rc={rc} {command}")
-    for agent in ("build-hex:qa-engineer", "build-hex:engineering-lead",
-                  "build-hex:validation-lead"):
+    others = [f"build-hex:{f.stem}"
+              for f in sorted((REPO / "build-hex" / "agents").glob("*.md"))
+              if f"build-hex:{f.stem}" != PROVER]
+    expected = {"build-hex:code-reviewer", "build-hex:security-reviewer",
+                "build-hex:qa-engineer"}
+    check("the agent list was read from build-hex/agents",
+          expected <= set(others), f"got {others}")
+    # Made-up name that ends like the prover's: the role must match exactly.
+    for agent in others + ["build-hex:ui-proof-reviewer"]:
         rc, _ = run("cepa mutate CS-12", root, agent)
         check(f"deny: {agent}", rc == 2, f"rc={rc}")
     rc, err = run("cepa queue status", root)
