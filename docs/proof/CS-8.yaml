@@ -1,24 +1,23 @@
 schema_version: 2
 card: CS-8
 verdict: proven
-reviewed_at: 2026-12-27T20:02:10-03:00
-base_commit: fa5bb470
-head_commit: 0ddc19d2
+proof_level: full
+reviewed_at: 2026-12-29T01:13:00-03:00
+base_commit: 565b9f64
+head_commit: 9a0af3e3
 issue_type: Task
-# The id CS-8 is shared between queues. This replaces the artifact of queue
-# proof-proportional-to-risk (still in git history).
-queue: unproven-reasons-reach-the-builder
+# Third proof of CS-8 (the first was at 518fb7be, the second at d5e3eefc). The id
+# CS-8 is shared between queues; the artifact of queue
+# unproven-reasons-reach-the-builder is in git history.
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - class: "build-hex/hooks/proof-verdict-guard.py"
-      module: build-hex-hooks
+    - class: "common/bin/cepa-mutate"
+      module: common-bin
       external_observable: true
-      substituted_by_double: null   # the real hook runs as a subprocess; the fallback cases run a copy of it with no _vendor under python3 -S
+      substituted_by_double: null   # test_cs8* run the real command on a fake repo; the real `cepa isolate` runs
   base_commit_resolved: true
-  note: >-
-    The covering test is tests/test_proof_verdict_reasons.py. The module
-    docstring change is text only.
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -29,41 +28,42 @@ levels:
     perturbation:
       status: pass
       run: >-
-        Throwaway detached worktrees /tmp/proof-CS-8-urb[-1..-4] at 0ddc19d2
-        (removed), under cepa-isolate. GREEN first: tests/run-all.sh --quick
-        test_proof_verdict_reasons -> tudo verde; tests/run-all.sh
-        test_proof_verdict_reasons, started the same way as the breaks ->
-        rc=0, arquivos rodados: 1 de 1, tudo verde. Then 30 breaks of the hook,
-        each applied alone and run with tests/run-all.sh
-        test_proof_verdict_reasons: 30 of 30 rc=1 with at least one FAIL line,
-        arquivos rodados: 1 de 1 in each.
+        cd /tmp/proof-mbm-CS-8c (detached worktree at 9a0af3e3, removed) &&
+        cepa-isolate -- tests/run-all.sh --quick test_cepa_mutate
       results:
-        - "RED, :819 check with PyYAML: removed; `declared` condition removed, inverted, widened to needs-human; raw `data.get(\"verdict\")` instead of `declared`; key presence swapped for truthy, not-None, list-only, not-empty-list, or a substring of the file (nested counts)"
-        - "RED, :820 return: tag renamed; another message"
-        - "RED, :854-856 check without PyYAML: removed; `declared` condition removed; no line-start anchor; lone CR not a line break; start of file only; BOM not stripped; colon not required; value or space after the colon required"
-        - "RED, :857-859 return without PyYAML: tag renamed; restore sentence removed; restore talk added to the message with PyYAML"
-        - "RED, :799-802 message: first sentence, `must not carry it` and the `verdict: unproven` way out, each removed"
-        - "RED, :1101 ledger verdict: tag dropped from the tuple; always `unproven`"
-        - "RED: whole hook at base fa5bb470"
+        - "baseline, unperturbed whole file: 27 de 27 arquivos, tests/test_cepa_mutate.py 225s, tudo verde"
+        - "perturbed runs, throwaway only: main() narrowed to [test_cs1, test_cs8, test_cs8_left_out, test_cs8_warned, test_cs8_spanned, test_cs8_runs, test_cs8_comments], narrowed baseline green (26s). One break per run, 17 re-run, 16 RED, 1 green (equivalent, below)"
+        - "formerly green, token not stripped -> RED, `comment lines of lib/trail.py`"
+        - "formerly green, fallback without lstrip -> RED, `not-parsable and checkout-differs list the changed lines`"
+        - "formerly green, SyntaxError out of the except -> RED (IndentationError traceback, lib/dedent.py)"
+        - "formerly green, ValueError out of the except -> RED (UnicodeError `undefined encoding`, lib/undef.py)"
+        - "formerly green, `or [b\"\"]` removed -> RED, `comment lines of lib/blank.py`"
+        - "formerly green, rows joined without the final newline: this is now the code; `b\"\".join(rows)` -> RED (5 checks), `b\" \".join` -> RED (5), `b\"\\n\\n\".join` -> RED (4)"
+        - "rot13 crash: fixed; LookupError out of the except -> RED (LookupError traceback, lib/rot13.py)"
+        - "TokenError out of the except -> RED (TokenError traceback)"
+        - "green, equivalent: join put back to the d5e3eefc form (`row + b\"\\n\"` per row) -> tudo verde. The two forms differ by one trailing newline; comment_rows gave the same result for both on 11553 .py files (repo and stdlib), 0 differences. By reading the code, not run: the inputs where they could differ end in a backslash, which Python does not compile. Not a behaviour the item claims"
+        - "comment_rows re-run because its input changed: any token type, whole-row condition removed, row not stripped, encoding forced to utf-8, empty fallback, fallback counts every row -> all RED"
+        - "carried over from the second proof, 31 red breaks (`git diff d5e3eefc 9a0af3e3` changes two lines of comment_rows only; the test file only gained fixtures and expected entries): comment_rows always in fallback; lines_with_code L1, L2, L4-L12; P1-P9, P16-P22, P24, P25, P26"
+        - "carried over from the first proof: P32 --json without the list -> RED; P23 reason not compared in line_runs -> green, equivalent"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed behavior line of the hook had at least one break turn the test red"
+    run: "both production lines changed by 9a0af3e3 (the join and the except tuple) were broken and turned a test red; the other changed lines are covered by the carried-over red breaks"
   l4_adversarial_input:
     status: clean
     findings: []
-    waivers: []
-    results:
-      - "real hook at 0ddc19d2, with and without PyYAML, rc=2: false, 0, {}, quoted key, space before the colon, merge key, flow mapping as the root, indented mapping, document marker, lone surrogate, list of 20001 items, block scalar verdict"
+    reason: >-
+      Python 3.14.0rc1, under cepa-isolate. comment_rows/lines_with_code called
+      on 455 codec names x 6 bodies (2730 calls): 0 exceptions. The real command
+      run once on 452 changed files, one per codec name: rc 0, result written,
+      no traceback, every file has an entry or a break.
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Task, not a bug card."
-observed_not_findings:
-  - "Older behavior, not changed by this diff: with PyYAML, `verdict: proven.` or `verdict: proven (notes)` is not the word `proven` to the hook, so it passes with `unproven_reasons` (rc=0), while the VERDICT_RE of common/bin/cepa-prove reads `proven` from it. The same spelling already skips every other `proven` check of the hook (`only proven can be contradicted`). Without PyYAML it is refused."
+    run: "not a bug card"
 routing_reason: >-
-  The real hook refuses a proven file that carries the field, with and without
-  PyYAML, keeps accepting what the item says it keeps accepting, and each of 30
-  breaks of the changed code turns the covering test red. Full suite delegated to
-  the supervisor.
+  The criterion is met and every formerly green perturbation is now red. The
+  rot13 crash is fixed and no other codec name crashes the command. The one green
+  run restores the previous spelling of the join, which gives the same result on
+  every file tried. Full suite is left to the run supervisor.

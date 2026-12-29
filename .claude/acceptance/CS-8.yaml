@@ -1,40 +1,29 @@
 key: CS-8
-# CS-8 of queue unproven-reasons-reach-the-builder.
-# Replaces the artifact of queue proof-proportional-to-risk's CS-8, which reused
-# the id; the old one stays in git history.
-queue: unproven-reasons-reach-the-builder
-spec: docs/spec/unproven-reasons-reach-the-builder.md
-base_commit: fa5bb470
-audited_head: 0ddc19d2
-audited_diff: "fa5bb470..0ddc19d2"
+# CS-8 of queue mechanical-mutation-before-the-agent.
+# Replaces the artifact of another queue's CS-8 (unproven-reasons-reach-the-builder),
+# which reused the id; the old one stays in git history.
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+base_commit: 565b9f64
+audited_head: 9a0af3e3
+audited_diff: "565b9f64..9a0af3e3"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "`verdict: proven` e `needs-human` seguem sem exigir o campo. Red test: a escrita de um arquivo `proven` e de um `needs-human` sem `unproven_reasons` passa, e um arquivo `proven` que traz `unproven_reasons` é bloqueado. Hoje o terceiro caso passa."
+    text: "Linha que o comando não quebra é listada com o motivo. Surface: cli. Red test: item que muda `lib/x.py`, `hooks/y.sh`, `agents/z.md` e um `lib/w.py` sem teste de nome casado: `not_mutated` lista as linhas de `y.sh` e `z.md` com `unsupported-language`, as de `w.py` com `no-test`, e linha Python sem operador aplicável com `no-operator`."
     altitude: cli
-    surface: "build-hex/hooks/proof-verdict-guard.py (PreToolUse, stdin JSON): exit code and stderr"
-    test: >
-      tests/test_proof_verdict_reasons.py: '[yaml|lines] proven without the field -> allowed',
-      '[yaml|lines] needs-human without the field -> allowed',
-      '[yaml|lines] proven with the field, <case> -> blocked' and '-> ledger'
-    layer: "real subprocess of the hook, payload on stdin"
+    surface: "cepa mutate <item> (common/bin/cepa -> common/bin/cepa-mutate): not_mutated and summary.not_mutated in docs/proof/<item>.mutants.yaml and --json, human output"
+    test: "tests/test_cepa_mutate.py::test_cs8 (the red test), with test_cs8_left_out, test_cs8_warned, test_cs8_spanned, test_cs8_runs and test_cs8_comments"
+    layer: "cli: subprocess over throwaway git repos; test_cs8 and test_cs8_runs go through the `cepa mutate` launcher"
     evidence: verified
-    run: >
-      `tests/run-all.sh --quick test_proof_verdict_reasons` at 0ddc19d2 -> 'arquivos rodados: 27 de 27',
-      'tudo verde'. Same run with PYTHON set to a wrapper that copies this file's output:
-      602 'ok' lines, 0 'FAIL' lines; the cases named above are among them.
-    supporting_run: >
-      Auditor probe, one Write payload per case, hook of fa5bb470 against hook of 0ddc19d2:
-      proven and needs-human without the field 0/0; proven with the field 0/2 (red at base);
-      needs-human with the field 0/0. Also 0/2 for proven with the field written as tagged,
-      anchored, aliased, block-scalar, next-line or quoted-key verdict, flow or indented root,
-      and a merge key. Without PyYAML, six other spellings of the field key on a proven file: rc=2.
+    run: "at 9a0af3e3: PYTHON=<wrapper that only copies the output of test_cepa_mutate.py to a log> tests/run-all.sh --quick test_cepa_mutate -> rc=0, 'arquivos rodados: 27 de 27', 'tudo verde', tests/test_cepa_mutate.py 226s; the file printed 536 ok, 0 FAIL, including the 21 'CS-8' checks"
     status: complete
     notes:
-      - "`needs-human` carrying the field is not blocked: orchestrator decision, pinned by a test."
-      - "`ui-*` proof files are left to their own hook and schema, pinned by a test."
-      - "The hook's live dispatch by Claude Code was not exercised; the diff does not change its registration."
-      - "docs/pair-review/CS-8.yaml was already modified in the working tree; not touched."
-      - "Full suite not run, by instruction; owned by the run supervisor. CS-9 and CS-10 not judged."
-gap: null
+      - "The fixture of test_cs8 is the one the criterion names (x.py, y.sh, z.md, w.py with no name-matched test). It asserts the exact (file, line, reason) list in the file and in --json, the count 10, and the ranges in the human output."
+      - "Added since the audit at d5e3eefc (commit 9a0af3e3): a file with a coding line that is no text encoding is not-parsable instead of a crash, and more cases in test_cs8_warned and test_cs8_comments."
+      - "Left without an entry by decision of the item, documented in docs/cepa-cli.md and pinned by test_cs8_left_out and test_cs8_comments: blank lines, comment-only Python lines, files under a tests directory, deleted files, symlinks, binary files and docs/proof/*.mutants.yaml. The criterion's text does not name these exclusions."
+      - "Red at base not run."
+      - "docs/proof/CS-8.yaml and docs/pair-review/CS-8.yaml were already modified in the working tree; not touched."
+      - "Full suite not run, by instruction; owned by the run supervisor. CS-9, CS-10, CS-11 and CS-13 not judged."
+gap: ""

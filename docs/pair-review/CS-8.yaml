@@ -1,50 +1,41 @@
+# Este arquivo pertencia ao item CS-8 da fila unproven-reasons-reach-the-builder;
+# o conteúdo anterior segue no histórico do git.
 id: CS-8
-queue: unproven-reasons-reach-the-builder
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "fa5bb470..0ddc19d2"
+reviewed_commit: "565b9f64..9a0af3e3"
+base: "565b9f64"
+head: "9a0af3e3"
 notes: |
-  Fila unproven-reasons-reach-the-builder, item CS-8
-  (docs/spec/unproven-reasons-reach-the-builder.md). Este arquivo substitui o de
-  mesmo id da fila proof-proportional-to-risk, que segue no histórico do git.
+  Item inteiro no head 9a0af3e3. 518fb7be e d5e3eefc já tinham passado; esta
+  passada olha 9a0af3e3 (resposta à segunda prova).
 
-  VEREDITO
-  Faz o que o CS-8 pede, sem bug que bloqueie. `proven` com o campo
-  `unproven_reasons` no topo é recusado (marca `reasons_on_proven`) com e sem
-  PyYAML; `proven` e `needs-human` sem o campo passam.
+  Faz o pedido: sim. Bug que bloqueie: não achei. Escopo: só
+  common/bin/cepa-mutate e tests/test_cepa_mutate.py. A seção `Breaks` veio,
+  cobrindo cada mudança.
 
-  NADA RECUSADO ANTES PASSA AGORA
-  No hook, o diff só acrescenta dois retornos de recusa, troca o lugar da
-  variável `restore` e grava `proven` no evento da marca nova. Os dois retornos
-  exigem `declared == "proven"`; arquivo com YAML ilegível segue o caminho de
-  antes (e a palavra `unproven` dentro de `unproven_reasons` já o recusa).
-  Sem PyYAML, a forma canônica recusa chave entre aspas ou com espaço antes dos
-  dois pontos, então o regex de coluna 0 não deixa escapar grafia do campo
-  (conferido por leitura).
+  O que foi olhado em 9a0af3e3:
+  - common/bin/cepa-mutate:171, `b"\n".join(rows)`: entrega ao tokenize o
+    conteúdo como o arquivo tem (salvo o estilo de fim de linha), sem a linha
+    vazia a mais de antes. Arquivo terminado em `\` cai na regra de reserva; o
+    Python também não o lê.
+  - common/bin/cepa-mutate:177, LookupError: a nota 1 da passada anterior
+    (`# coding: rot13` derrubava o comando) está resolvida. Sondados todos os
+    codecs do Python em 3.9, 3.12, 3.13, 3.14 e 3.15: `lines_with_code` não
+    quebra em nenhum, e `ast.parse` só levanta SyntaxError.
+  - lib/blank.py e lib/undef.py: a sonda deu o mesmo resultado em 3.9, 3.12,
+    3.14 e 3.15 para as duas formas (a 3.13 só entrou na sonda de codecs).
 
-  NOTA, SEM BLOQUEIO
-  - build-hex/hooks/proof-verdict-guard.py:853-857. Sem PyYAML, uma linha
-    `unproven_reasons:` na coluna 0 que é continuação de um texto entre aspas é
-    recusada, e a mensagem fala de um campo que não existe. É mais estrito,
-    como o dono decidiu para o leitor sem PyYAML, e tirar a linha do texto
-    resolve. Lido, sem teste que o fixe.
+  NOTAS, NENHUMA PRECISA DE CORREÇÃO PARA FECHAR
+  - common/bin/cepa-mutate:178. Em arquivo que não tokeniza, uma linha `#` dentro
+    de string é tomada por comentário e some de `not_mutated`. É a regra
+    declarada e só vale para arquivo já quebrado.
+  - common/bin/cepa-mutate:191. Linha mudada em branco dentro de string de várias
+    linhas fica fora, embora mude o valor da string. A especificação não pede.
+  - Para o CS-10: yaml de prova ou de pair-review que entre no diff (retrabalho)
+    gera uma entrada unsupported-language por linha, e o guard vai exigir o
+    tratamento delas. Só `*.mutants.yaml` está de fora.
 
-  FALHA DE test_isolated_telemetry DURANTE UMA QUEBRA
-  Não parece defeito do diff: passou aqui junto com os demais. Esse teste roda
-  outros testes do hook (entre eles tests/test_proof_status_enum.py, que na
-  linha 140-143 espera que `needs-human` com `unproven_reasons` passe), então um
-  hook quebrado de propósito durante a execução o deixa vermelho. É hipótese;
-  não reproduzi e não sei em qual quebra ocorreu.
-
-  ESCOPO
-  Contido no hook e no teste. Nada de CS-9 ou CS-10. Nenhum teste apagado ou
-  enfraquecido.
-
-  TESTES
-  Cada ramo novo tem caso que ficaria vermelho (recusa nos dois leitores,
-  condição só em `proven`, chave aninhada, BOM, CR solto, chave mais longa,
-  veredito no evento, frase extra sem PyYAML).
-
-  RODADO
-  tests/run-all.sh --quick test_proof_verdict test_isolated_telemetry: 27 de 27
-  arquivos, tudo verde. A seção `Breaks` veio no pedido do orquestrador (onze
-  linhas, cada uma com um teste vermelho); não refiz. Suíte completa não rodada.
+  Rodado: tests/run-all.sh --quick test_cepa_mutate, em primeiro plano, sobre
+  9a0af3e3, 27 de 27 arquivos, tudo verde (este levou 225 s). As quebras do
+  pair-dev não foram refeitas. Suíte completa não rodada.
