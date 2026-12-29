@@ -3,13 +3,13 @@ card: CS-10
 verdict: unproven
 unproven_reasons: [surviving-perturbation]
 proof_level: full
-reviewed_at: 2026-12-29T06:30:00-03:00
+reviewed_at: 2026-12-29T08:41:00-03:00
 base_commit: b33f85ea
-head_commit: 29c69e7b
+head_commit: da4acf72
 issue_type: Task
-# The id CS-10 is shared between queues. Third proof of the item of queue
-# mechanical-mutation-before-the-agent; the first (UNPROVEN at 1ef58dd1) is in
-# 846daec7, the second (UNPROVEN at a44be7f9) in a69e944d.
+# The id CS-10 is shared between queues. Fourth proof of the item of queue
+# mechanical-mutation-before-the-agent. Earlier: UNPROVEN at 1ef58dd1 (846daec7),
+# at a44be7f9 (a69e944d) and at 29c69e7b (bf92bd15).
 queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
@@ -29,43 +29,174 @@ levels:
     perturbation:
       status: survived
       run: >-
-        Throwaway detached worktree at 29c69e7b (removed), under cepa isolate.
-        GREEN first: tests/run-all.sh --quick test_proof_mutants_guard,
-        unmodified tree, 27 of 27 files, tudo verde. For the breaks, the
-        `# repo-wide check` marker was removed in the throwaway tree from every
-        file but test_license_file.py, so the same command ran 2 files (green
-        before the batches). 105 breaks, one at a time: 99 RED, 6 green (4 are
-        gaps, 2 change nothing on this host).
+        Throwaway detached worktree at da4acf72 (removed), under cepa isolate.
+        GREEN first: python3 tests/test_proof_mutants_guard.py, "all proof
+        mutants guard tests passed"; at the end, tests/run-all.sh --quick
+        test_proof_mutants_guard on the restored tree, "tudo verde". 275 breaks,
+        one at a time, 4 copies in parallel, each RED read by its named failing
+        case: 199 RED, 76 green. Of the 76, 70 change behavior (listed in
+        `survivors`, each then RED against the cases in `closing_cases`, which
+        are green on the real code) and 6 change nothing (`equivalent`).
       results:
-        - "RED: all 8 former survivors, redone one by one, each by the case the builder named"
-        - "RED: 87 other breaks of the guard's new lines, re-run at 29c69e7b"
-        - "Carried from the second proof: the second proof does not list its 99 breaks, so any of them not among those re-run here is carried. Sound because `git diff a44be7f9..29c69e7b -- build-hex` is empty and `-- tests` has no removed line, and the added cases only append failures"
-        - "RED: guard at base b33f85ea, tests/test_proof_mutants_guard.py fails (exit 1)"
-        - "SURVIVED, proof-verdict-guard.py:677 (cites_line): `:(\\d+)(?:` reduced to `:(\\d)(?:`. A valid proven citing `lib/x.py:120` alone would be refused. Case `allowed(... artifact([\"lib/x.py:120\"]))` with not_mutated line 120: green on the real code, RED on the break"
-        - "SURVIVED, proof-verdict-guard.py:636 (_MECHANICAL_LINE_RE): `\\s*:` reduced to `:`. An unreadable proof with `technique : mechanical` would be allowed. Case `space before the colon`: green, then RED"
-        - "SURVIVED, :636: `[\"']?` reduced to `\"?`. An unreadable proof with `'technique': mechanical` would be allowed. Case `single-quoted key`: green, then RED"
-        - "SURVIVED, :636: `[^\\n#]*` reduced to `[^#]*`. An unreadable proof with `mechanical` only on a later line would be blocked. Case `mechanical on another line`: green, then RED"
-        - "Green, not counted: `one_line(str(path))` reduced to `str(path)` (:720, :731, :739; the same path is already printed raw as file_path in the message prefix); `encoding=\"utf-8\"` removed from read_text (:727; same result on a UTF-8 host)"
+        - "RED: the 4 former survivors. first `\\d+` reduced to `\\d` (case: a line with three digits, cited alone); `\\s*:` to `:` (unreadable proof, space before the colon); `[\"']?` to `\"?` (single-quoted key); `[^\\n#]*` to `[^#]*` (`mechanical` on another line)"
+        - "RED: guard at base b33f85ea, the committed test fails with 227 failures"
+        - "SURVIVED: 70 breaks, see `survivors`. 52 in the three regular expressions, 18 in the Python around them"
+        - "Carried from earlier proofs: nothing; every number above was run at da4acf72"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed hunk has at least one break that turned the test red"
+    run: "no coverage tool; every changed hunk has breaks that turned the committed test red"
   l4_adversarial_input:
     status: clean
     findings: []
     waivers: []
     results:
-      - "alias bomb under top-level `technique`: ends; the break of the visited set turns the test red (no answer in 20s)"
+      - "the closing cases feed the real hook non-ASCII ids and paths, a latin-1 locale, a newline in the tree's path and malformed result files: all behave as expected"
+      - "alias bomb under `technique`: ends; breaking the visited set turns the committed test red (no answer in 20s)"
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not a bug card."
+# No break in this list is a defect of the guard: the real code passes every
+# closing case. Each is a change to the code that no committed test notices.
+survivors:
+  line_regex_11: |-
+    ["']? -> .?   and -> \W?          (case: unreadable, dot after key)
+    ["'] -> ["'`]                     (backtick after key)
+    : -> [:=]                         (equals sign)
+    [^\n#]* -> [^\n#"]*               (quoted value)
+    [^\n#]* -> [^\n#\[]*              (flow list)
+    [^\n#]* -> [ \w+]*                (quoted value)
+    [^\n#]* -> [^\n#]{0,40}           (long value)
+    mechanical -> mechanica           (`mechanica`)
+    mechanical -> mechanical\b        (suffix glued)
+    mechanical -> \bmechanical        (prefix glued)
+  cites_id_11: |-
+    lookbehind \w -> [A-Za-z0-9_]     (id éM3)
+    lookbehind plus . - : , )         (5 breaks: id .M3, -M3, :M3, ,M3, )M3)
+    lookbehind \w -> [^\W\d]          (id 1M3)
+    lookahead \w -> [A-Za-z0-9_]      (id M3é)
+    lookahead plus . - (              (3 breaks: id M3., M3-, M3()
+  cites_line_30: |-
+    lookbehind \w -> [A-Za-z0-9_]     (path élib/x.py:7)
+    lookbehind plus ` : , )           (4 breaks: path `lib/x.py:7`, :lib..., ,lib..., )lib...)
+    : -> .                            (path lib/x.py.7)
+    first \d+ -> \d{1,3}              (range with four digits)
+    second \d+ -> \d{1,2}, \d{1,3}    (2 breaks: range with four digits)
+    second \d+ -> \w+                 (path lib/x.py:7-only)
+    \d+ -> [0-9]+, each of the two    (2 breaks: fullwidth digit as line / range end)
+    - -> .  \W  \D  " ?-"  "- ?"  " ?- ?"  [-.]  [-:]  [-,]  -+
+                                      (10 breaks: path lib/x.py:5.9, :5 -9, :5- 9, :5:9, :5,9, :5--9)
+    lookahead \w -> [A-Za-z0-9_]      (path lib/x.py:7é)
+    lookahead \w -> [^\W\d]           (path lib/x.py:70a)
+    lookahead plus - ( ` / ,          (5 breaks: path lib/x.py:7-, :7(, :7`, :7/, followed by a comma)
+    finditer with re.IGNORECASE       (path LIB/X.PY:7)
+  python_18: |-
+    "mechanical" in s -> "mechanic" in s                 (technique `mechanic` parsed)
+    results joined with " " instead of "\n"              (split over two results, reversed)
+    result.get("not_mutated") -> .get("not_mutated", [])  (no not_mutated, cause)
+    state != "killed" -> not startswith("kill")          (state killed-late)
+    state compared after .lower()                        (state KILLED)
+    str() removed from m.get('file')                     (break without file)
+    isinstance(e["file"], str) -> "file" in e            (file as number)
+    str() removed from e.get('reason')                   (line without reason)
+    one_line(str(path)) -> str(path), 3 sites            (newline in the tree's path: untreated, bad result, bad proof)
+    unreadable proof: message without the result file    (names the result file and the fix)
+    unreadable proof: without "Fix the YAML"             (names the result file and the fix)
+    unreadable result: without "Run `cepa mutate` again" (says to run again)
+    refusal without "Treat each one"                     (says how to treat)
+    listed only missing[:60]                             (sixty-one lines)
+    main(): refusal without {file_path}                  (refusal names the proof file)
+    read_text() without encoding="utf-8"                 (non-ascii path under a latin-1 locale)
+equivalent:
+  - "`\\s*` -> `\\s*?` and `[^\\n#]*` -> `[^\\n#]*?`: lazy and greedy give the same match or no match, and only that is read"
+  - "first `\\d+` -> `\\d+?`, second `\\d+` -> `\\d+?`: the negative lookahead forces the number to its full length"
+  - "second `\\d+` -> `\\d*`: it only adds consuming a trailing `-` with an empty end, which falls back to `m[1]`; the next match could not start after `-` anyway"
+  - "`-(\\d+)` -> `-?(\\d+)`: the greedy first number takes every digit, so the optional hyphen never splits it"
+# Goes into tests/test_proof_mutants_guard.py, just above `shutil.rmtree(TMP, ...)`.
+# Run as written here (plus one redundant first form of the split case, left out):
+# all green on the real code, and the 70 breaks turn it red.
+closing_cases: |
+  def unreadable(name, line, hit):
+      c = artifact([], technique="perturbation").replace("technique: perturbation", line) + "note: a: b\n"
+      if hit:
+          refused(f"P4 unreadable, {name}", run(root, c), ["could not be read as YAML"], tag=UNREADABLE)
+      else:
+          allowed(f"P4 unreadable, {name}", run(root, c))
+  unreadable("quoted value", 'technique: "mechanical"', True)
+  unreadable("flow list", "technique: [mechanical, perturbation]", True)
+  unreadable("long value", "technique: pit-and-mutation-and-a-long-tail-of-words-mechanical", True)
+  for n, l in (("dot after key", "technique.: mechanical"), ("backtick after key", "technique`: mechanical"),
+               ("equals sign", "technique= mechanical"), ("`mechanica`", "technique: mechanica")):
+      unreadable(n, l, False)
+  unreadable("suffix glued", "technique: mechanically", True)
+  unreadable("prefix glued", "technique: semimechanical", True)
+
+  only_m3 = repo("p4-m3", mutants=[mutant("M3", "survived", 3)], not_mutated=[])
+  for t in ("M3.", "`M3`.", ".M3", "-M3", "M3-", ":M3", ",M3", ")M3", "M3("):
+      allowed(f"P4 id `{t}`", run(only_m3, artifact([t])))
+  for t in ("éM3", "M3é", "1M3"):
+      refused(f"P4 id `{t}`", run(only_m3, artifact([t])), ["M3"])
+
+  for t in ("`lib/x.py:7`", ",lib/x.py:7", ":lib/x.py:7", ")lib/x.py:7", "lib/x.py:7-", "lib/x.py:7(",
+            "lib/x.py:7/", "lib/x.py:7-only", "lib/x.py:7`"):
+      allowed(f"P4 path `{t}`", run(root, artifact(["M3", "M5", t])))
+  for t in ("élib/x.py:7", "lib/x.py:7é", "lib/x.py:70a", "LIB/X.PY:7", "lib/x.py.7",
+            "lib/x.py:5.9", "lib/x.py:5 9", "lib/x.py:5 -9", "lib/x.py:5- 9", "lib/x.py:5 - 9",
+            "lib/x.py:5,9", "lib/x.py:5:9", "lib/x.py:5--9"):
+      refused(f"P4 path `{t}`", run(root, artifact(["M3", "M5", t])), ["lib/x.py:7"])
+  for label, line, cite in (("range with four digits", 1100, "lib/x.py:1000-1200"),
+                            ("range with three digits", 110, "lib/x.py:100-120"),
+                            ("line with four digits", 1200, "lib/x.py:1200")):
+      allowed(f"P4 {label}", run(repo(f"p4-{line}", mutants=[], not_mutated=[left("lib/x.py", line)]),
+                                 artifact([cite])))
+
+  allowed("P4 technique `mechanic` parsed", run(root, artifact([], technique="mechanic+perturbation")))
+  for st in ("KILLED", "killed-late"):
+      refused(f"P4 state {st}", run(repo(f"p4-{st}", mutants=[mutant("M1", st, 1)], not_mutated=[]),
+                                    artifact([])), ["M1"])
+  m = mutant("M3", "survived", 3); del m["file"]
+  refused("P4 break without file", run(repo("p4-nofile", mutants=[m], not_mutated=[]), artifact([])), ["M3"])
+  e = left("a.py", 3); del e["reason"]
+  refused("P4 line without reason", run(repo("p4-noreason", mutants=[], not_mutated=[e]), artifact([])), ["a.py:3"])
+  refused("P4 file as number", run(repo("p4-num", raw="mutants: []\nnot_mutated: [{file: 3, line: 1}]\n"), artifact([])),
+          ["ValueError: a `not_mutated` entry"], tag=UNREADABLE)
+  refused("P4 no not_mutated, cause", run(repo("p4-nonm", raw="mutants: []\n"), artifact([])),
+          ["ValueError: no `mutants` and `not_mutated` lists"], tag=UNREADABLE)
+  refused("P4 sixty-one lines", run(repo("p4-61", mutants=[], not_mutated=[left("a.sh", n) for n in range(1, 62)]),
+          artifact([])), [f"a.sh:{n}" for n in range(1, 62)])
+  r = run(root, artifact([]))
+  check("P4 refusal names the proof file",
+        r.stderr.startswith(HEAD + str(root / "docs/proof/CS-1.yaml") + " "), r.stderr[:300])
+  check("P4 refusal says how to treat", "Treat each one" in r.stderr, r.stderr[-300:])
+  r = run(root, broken)
+  check("P4 unreadable proof: names the result file and the fix",
+        "CS-1.mutants.yaml" in r.stderr and "Fix the YAML" in r.stderr, r.stderr[-400:])
+  r = run(repo("p4-bad", raw="mutants: [\n"), artifact([]))
+  check("P4 broken result file: says to run again", "Run `cepa mutate` again" in r.stderr, r.stderr[-400:])
+  utf = repo("p4-utf", raw='{"mutants": [], "not_mutated": [{"file": "ção.py", "line": 3, "reason": "x"}]}')
+  os.environ.update(LC_ALL="en_US.ISO8859-1", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+  allowed("P4 non-ascii path under a latin-1 locale", run(utf, artifact(["ção.py:3"])))
+  for k in ("LC_ALL", "PYTHONUTF8", "PYTHONCOERCECLOCALE"):
+      del os.environ[k]
+  allowed("P4 path followed by a comma", run(root, artifact(["M3", "M5", "lib/x.py:7, done"])))
+  allowed("P4 fullwidth digit as line", run(root, artifact(["M3", "M5", "lib/x.py:\uff17"])))
+  allowed("P4 fullwidth digit as range end", run(root, artifact(["M3", "M5", "lib/x.py:5-\uff19"])))
+  r = run(repo("p4-sp2", mutants=[], not_mutated=[left("a b.py", 3)]), artifact(["b.py:3", "see a"]))
+  check("P4 split over two results, reversed", r.returncode == 2 and "- a b.py:3 " in r.stderr, r.stderr[-300:])
+  for n, raw, body in (("untreated", None, artifact([])), ("bad result", "mutants: [\n", artifact([])),
+                       ("bad proof", None, broken)):
+      odd = repo(f"p4-{n}\n    - FORGED", raw=raw)
+      r = run(odd, body, file_path="docs/proof/CS-1.yaml")
+      check(f"P4 newline in the tree's path, {n}: stays on one line",
+            r.returncode == 2 and "FORGED" in r.stderr and "\n    - FORGED" not in r.stderr, r.stderr[-400:])
 observed_not_findings:
-  - "An alias bomb under levels.l3_load_bearing.perturbation.results makes the hook hang, at head and at base b33f85ea (seen by the first proof, not re-run): older than this item."
+  - "An alias bomb under levels.l3_load_bearing.perturbation.results makes the hook hang, at head and at base (seen by the first proof, not re-run here): older than this item."
 routing_reason: >-
-  The 8 former survivors are closed and the behavior is proven through the real
-  hook. Four finer breaks, not tried before or not listed, still leave the
-  covering test green: one in the line number of a citation and three in the
-  line read when the proof is not YAML. All four have a case verified green on
-  the real code and red on the break.
+  The 4 former survivors are closed and the guard behaves correctly on every
+  input tried. The committed test still does not notice 70 of 275 breaks, most
+  of them finer than the ones tried before (characters or bounds added to the
+  patterns, message text). They are listed at once with a test block that turns
+  all of them red, so a next round has nothing new to discover in this set. The
+  space of such breaks has no end; where to stop is the owner's call.

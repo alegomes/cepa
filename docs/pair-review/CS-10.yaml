@@ -3,13 +3,30 @@
 id: CS-10
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "b33f85ea..29c69e7b"
+reviewed_commit: "b33f85ea..da4acf72"
 base: "b33f85ea"
-head: "29c69e7b"
+head: "da4acf72"
 notes: |
   Faz o pedido: sim. Bug que precise de correção: não achei. Escopo: só
   build-hex/hooks/proof-verdict-guard.py e tests/test_proof_mutants_guard.py;
   nada de CS-11, CS-12 ou CS-15.
+
+  QUARTA PASSADA (29c69e7b..da4acf72, resposta à terceira prova UNPROVEN)
+  - Código: só tests/test_proof_mutants_guard.py (27 inserções, 2 remoções);
+    `git diff` confirma que o guard não mudou. O resto do intervalo são os
+    arquivos de prova, aceite e revisão. As 2 remoções são listas de casos que
+    ganharam itens; nenhuma asserção saiu.
+  - As quatro quebras que ficaram verdes têm caso correspondente (conferido por
+    leitura, sem refazer as quebras): `a line with three digits, cited alone`,
+    `space before the colon`, `single-quoted key` e `mechanical on another line`.
+  - Os `content.replace(...)` dos casos novos acham o alvo que artifact() escreve
+    por padrão. Se deixassem de achar, os casos de recusa ficariam verdes sem
+    provar nada; hoje não é o caso.
+  - Não há relatório do builder desta passada (a sessão morreu), então não há
+    seção `Breaks` nem lista de quebras repassadas. A passada não muda
+    comportamento (`Breaks: none`, só testes), por isso não é NEEDS-FIX, a pedido
+    do orquestrador. A prova independente em da4acf72 está sendo refeita em
+    paralelo pelo proof-reviewer; este veredito não a antecipa.
 
   TERCEIRA PASSADA (a44be7f9..29c69e7b, resposta à segunda prova UNPROVEN)
   - Só tests/test_proof_mutants_guard.py, 32 linhas acrescentadas; o guard não
@@ -82,6 +99,7 @@ notes: |
     grava; a especificação diz "pelo identificador" e a linha não tem um.
 
   RODADO
-  Terceira passada, em 29c69e7b (Python 3.14.0rc1):
-  tests/run-all.sh --quick test_proof_mutants_guard: 27 de 27 arquivos, tudo
-  verde. Não rodado em Python anterior ao 3.14. Suíte completa não rodada.
+  Quarta passada, em da4acf72: tests/run-all.sh --quick
+  test_proof_mutants_guard: tudo verde. Terceira passada, em 29c69e7b (Python
+  3.14.0rc1): 27 de 27 arquivos verdes. Não rodado em Python anterior ao 3.14.
+  Suíte completa não rodada.
