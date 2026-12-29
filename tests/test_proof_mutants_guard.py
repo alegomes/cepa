@@ -87,13 +87,13 @@ def ledger():
 
 
 def run(root, content, file_path=None, hook=HOOK, cwd=None, path=None,
-        timeout=None):
+        timeout=None, extra_env=None):
     """`cwd` is the payload's; `path` is a `PYTHONPATH` for the hook."""
     payload = json.dumps({
         "tool_name": "Write", "cwd": str(cwd or root),
         "tool_input": {"file_path": file_path or str(root / "docs/proof/CS-1.yaml"),
                        "content": content}})
-    env = dict(os.environ, CEPA_TELEMETRY_DIR=str(TELE))
+    env = dict(os.environ, CEPA_TELEMETRY_DIR=str(TELE), **(extra_env or {}))
     if path:
         env["PYTHONPATH"] = str(path)
     shutil.rmtree(TELE, ignore_errors=True)
@@ -383,6 +383,112 @@ r = run(root, artifact(THREE), path=TMP / "inject-lines")
 check("cause of an error inside the check: on one line",
       r.returncode == 2 and "FORGED" in r.stderr
       and "\n    - FORGED" not in r.stderr, r.stderr[-800:])
+
+# ── finer spellings, from the fourth proof ───────────────────────────────────
+# Each case is here because a small change to the guard left the ones above green.
+for name, line, cites in (
+        ("quoted value", 'technique: "mechanical"', True),
+        ("flow list", "technique: [mechanical, perturbation]", True),
+        ("long value", "technique: pit-and-mutation-and-a-long-tail-of-words-"
+                       "mechanical", True),
+        ("suffix glued", "technique: mechanically", True),
+        ("prefix glued", "technique: semimechanical", True),
+        ("dot after the key", "technique.: mechanical", False),
+        ("backtick after the key", "technique`: mechanical", False),
+        ("equals sign", "technique= mechanical", False),
+        ("`mechanica`", "technique: mechanica", False)):
+    r = run(root, artifact([]).replace("technique: mechanical+perturbation", line)
+            + "note: a: b\n")
+    if cites:
+        refused(f"unreadable proof, {name}", r, ["could not be read as YAML"],
+                tag=UNREADABLE)
+    else:
+        allowed(f"unreadable proof, {name}", r)
+allowed("technique `mechanic`, readable proof",
+        run(root, artifact([], technique="mechanic+perturbation")))
+
+only_m3 = repo("only-m3", mutants=[mutant("M3", "survived", 3)], not_mutated=[])
+for text in ("M3.", "`M3`.", ".M3", "-M3", "M3-", ":M3", ",M3", ")M3", "M3("):
+    allowed(f"`{text}` cites M3", run(only_m3, artifact([text])))
+for text in ("éM3", "M3é", "1M3"):
+    refused(f"`{text}` does not cite M3", run(only_m3, artifact([text])), ["M3"])
+
+for text in ("`lib/x.py:7`", ",lib/x.py:7", ":lib/x.py:7", ")lib/x.py:7",
+             "lib/x.py:7-", "lib/x.py:7(", "lib/x.py:7/", "lib/x.py:7-only",
+             "lib/x.py:7`", "lib/x.py:7, done", "lib/x.py:\uff17",
+             "lib/x.py:5-\uff19"):
+    allowed(f"`{text}` cites line 7", run(root, artifact(["M3", "M5", text])))
+for text in ("élib/x.py:7", "lib/x.py:7é", "lib/x.py:70a", "LIB/X.PY:7",
+             "lib/x.py.7", "lib/x.py:5.9", "lib/x.py:5 9", "lib/x.py:5 -9",
+             "lib/x.py:5- 9", "lib/x.py:5 - 9", "lib/x.py:5,9", "lib/x.py:5:9",
+             "lib/x.py:5--9"):
+    refused(f"`{text}` does not cite the line",
+            run(root, artifact(["M3", "M5", text])), ["lib/x.py:7"])
+for line, text in ((1100, "lib/x.py:1000-1200"), (110, "lib/x.py:100-120"),
+                   (1200, "lib/x.py:1200")):
+    allowed(f"`{text}` cites line {line}", run(
+        repo(f"line-{line}", mutants=[], not_mutated=[left("lib/x.py", line)]),
+        artifact([text])))
+r = run(repo("spaced-path", mutants=[], not_mutated=[left("a b.py", 3)]),
+        artifact(["b.py:3", "see a"]))
+check("a path split over two results is not cited",
+      r.returncode == 2 and "    - a b.py:3 " in r.stderr, r.stderr[-800:])
+
+# only the exact `killed` is killed
+for state in ("KILLED", "killed-late"):
+    refused(f"state {state}", run(
+        repo(f"state-{state}", mutants=[mutant("M1", state, 1)], not_mutated=[]),
+        artifact([])), ["M1"])
+
+# an entry without the fields that are only shown is still listed
+entry = mutant("M3", "survived", 3)
+del entry["file"]
+refused("a break without file", run(
+    repo("break-without-file", mutants=[entry], not_mutated=[]), artifact([])), ["M3"])
+entry = left("a.py", 3)
+del entry["reason"]
+refused("a line without reason", run(
+    repo("line-without-reason", mutants=[], not_mutated=[entry]), artifact([])),
+    ["a.py:3"])
+refused("file as a number", run(
+    repo("file-as-number", raw="mutants: []\nnot_mutated: [{file: 3, line: 1}]\n"),
+    artifact([])), ["ValueError: a `not_mutated` entry"], tag=UNREADABLE)
+refused("no `not_mutated`, cause", run(
+    repo("no-not-mutated-cause", raw="mutants: []\n"), artifact([])),
+    ["ValueError: no `mutants` and `not_mutated` lists"], tag=UNREADABLE)
+refused("sixty-one lines", run(
+    repo("sixty-one", mutants=[], not_mutated=[left("a.sh", n) for n in range(1, 62)]),
+    artifact([])), [f"a.sh:{n}" for n in range(1, 62)])
+
+# each refusal names the proof file and says what to do
+r = run(root, artifact([]))
+check("refusal names the proof file",
+      r.stderr.startswith(f"{HEAD}{root / 'docs/proof/CS-1.yaml'} "), r.stderr[:300])
+check("refusal says how to treat", "Treat each one" in r.stderr, r.stderr[-300:])
+r = run(root, broken)
+check("unreadable proof: names the result file and the fix",
+      "CS-1.mutants.yaml" in r.stderr and "Fix the YAML" in r.stderr, r.stderr[-400:])
+r = run(repo("run-again", raw="mutants: [\n"), artifact([]))
+check("unreadable result file: says to run again",
+      "Run `cepa mutate` again" in r.stderr, r.stderr[-400:])
+
+# the result file is UTF-8 whatever the locale (written raw: json.dumps escapes)
+allowed("non-ASCII path under a latin-1 locale", run(
+    repo("latin-1", raw='{"mutants": [], "not_mutated": '
+                        '[{"file": "ção.py", "line": 3, "reason": "x"}]}'),
+    artifact(["ção.py:3"]),
+    extra_env={"LC_ALL": "en_US.ISO8859-1", "PYTHONUTF8": "0",
+               "PYTHONCOERCECLOCALE": "0"}))
+
+# nor can the folder's name add lines to the refusal
+for name, raw, content in (("untreated", None, artifact([])),
+                           ("unreadable result", "mutants: [\n", artifact([])),
+                           ("unreadable proof", None, broken)):
+    r = run(repo(f"folder {name}{forged}", raw=raw), content,
+            file_path="docs/proof/CS-1.yaml")
+    check(f"newline in the tree's path, {name}: refused on one line",
+          r.returncode == 2 and "FORGED" in r.stderr and forged not in r.stderr,
+          r.stderr[-800:])
 
 shutil.rmtree(TMP, ignore_errors=True)
 print()
