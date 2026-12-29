@@ -3,27 +3,40 @@
 id: CS-10
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "b33f85ea..1ef58dd1"
+reviewed_commit: "b33f85ea..a44be7f9"
 base: "b33f85ea"
-head: "1ef58dd1"
+head: "a44be7f9"
 notes: |
   Faz o pedido: sim. Bug que precise de correção: não achei. Escopo: só
   build-hex/hooks/proof-verdict-guard.py e tests/test_proof_mutants_guard.py;
   nada de CS-11, CS-12 ou CS-15.
 
-  SEÇÃO `Breaks`
+  SEGUNDA PASSADA (1ef58dd1..a44be7f9, resposta à prova UNPROVEN)
+  - Guard: uma mudança só, o `line` de uma quebra passa por one_line(str(...)) na
+    mensagem de recusa. Para valor inteiro a mensagem é a mesma.
+  - Testes: afirmam comportamento (recusa ou aprovação, o que a mensagem lista, a
+    telemetria). As mudanças em run() são só parâmetros novos. A única asserção
+    removida é a do nome de arquivo longo, que só ficava vermelha antes do Python
+    3.14; `error inside the check` a substitui.
+  - `alias bomb`: subprocess.run mata o filho no timeout de 20s e o
+    TimeoutExpired vira um FAIL nomeado, então não trava a suíte. O arquivo
+    inteiro leva uns 5s, folga grande para máquina lenta.
+  - `sitecustomize`: o PYTHONPATH vai só no env daquele filho; o arquivo fica no
+    TMP, apagado no fim. Não alcança outros testes.
+  - `Breaks` desta passada foi repassada e cobre a mudança de comportamento. Não
+    refiz as quebras.
+
+  SEÇÃO `Breaks` (primeira passada)
   A primeira gravação deste veredito foi NEEDS-FIX só porque o relatório do
   pair-dev não tinha sido repassado. O orquestrador repassou a seção depois: 27
-  quebras no guard, cada uma com o teste que ficou vermelho (a do erro interno
-  só em Python 3.12; no 3.14 fica verde). Cobre as mudanças de comportamento do
-  diff. Não refiz as quebras.
+  quebras no guard, cada uma com o teste que ficou vermelho. Não refiz as quebras.
 
   FORMATO DO ARQUIVO
   Confere com common/bin/cepa-mutate (função `mutate` e `run`): `mutants` com
   `id`, `state`, `file`, `line`; `not_mutated` com `file`, `line` inteiro,
   `reason`; nome `docs/proof/<item>.mutants.yaml`. O `file:first-last` é o mesmo
-  formato que o comando imprime. Comparei por leitura do código; não há arquivo
-  .mutants.yaml real em docs/proof para alimentar o guard.
+  formato que o comando imprime. Comparei por leitura do código, na primeira
+  passada.
 
   ARQUIVOS DE PROVA ANTIGOS
   Sem `mechanical` em `technique`, mechanical_results devolve None
@@ -37,7 +50,7 @@ notes: |
     passa com sobrevivente não citado. A especificação usa
     `mechanical+perturbation`; o CS-12 (prompt do proof-reviewer) precisa mandar
     escrever exatamente isso em `l3_load_bearing.technique`.
-  - proof-verdict-guard.py:636 e 714. Caminho de YAML quebrado: a expressão exige
+  - proof-verdict-guard.py:636 e 715. Caminho de YAML quebrado: a expressão exige
     `mechanical` na mesma linha de `technique`. Sondado: `technique: >-` com o
     valor na linha de baixo, num arquivo com YAML inválido, passa. Exige dois
     desvios juntos; só registro.
@@ -47,7 +60,7 @@ notes: |
     uma também seria só menção. Não alcança quebras (essas exigem o id).
   - proof-verdict-guard.py:680 (untreated). Citar é só mencionar ("M3 não
     tratada" conta). O teste vermelho do CS-10 não exige mais que isso.
-  - proof-verdict-guard.py:735. A recusa lista uma linha por entrada, sem teto. O
+  - proof-verdict-guard.py:736. A recusa lista uma linha por entrada, sem teto. O
     cepa mutate põe em `not_mutated` também markdown e yaml do diff, então a
     lista pode ser longa. Só registro.
   - Arquivo .mutants.yaml ausente passa: é o CS-11.
@@ -55,7 +68,6 @@ notes: |
     grava; a especificação diz "pelo identificador" e a linha não tem um.
 
   RODADO
-  tests/run-all.sh --quick test_proof_mutants_guard test_proof_level_guard
-  test_proof_verdict_reasons: 29 de 29 arquivos, tudo verde. Numa cópia
-  temporária com o guard de b33f85ea, o teste novo fica vermelho. Suíte completa
-  não rodada.
+  Segunda passada, em a44be7f9 (Python 3.14.0rc1):
+  tests/run-all.sh --quick test_proof_mutants_guard: 27 de 27 arquivos, tudo
+  verde. Não rodado em Python anterior ao 3.14. Suíte completa não rodada.

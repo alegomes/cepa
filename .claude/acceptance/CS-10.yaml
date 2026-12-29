@@ -5,8 +5,8 @@ key: CS-10
 queue: mechanical-mutation-before-the-agent
 spec: docs/spec/mechanical-mutation-before-the-agent.md
 base_commit: b33f85ea
-audited_head: 1ef58dd1
-audited_diff: "b33f85ea..1ef58dd1"
+audited_head: a44be7f9
+audited_diff: "b33f85ea..a44be7f9"
 status: complete
 build: delegated-to-supervisor
 criteria:
@@ -17,14 +17,14 @@ criteria:
     test: "tests/test_proof_mutants_guard.py: 'nothing cited' (lists exactly M3, M5, lib/x.py:7; not M13, M30), 'only <M3|M5|lib/x.py:7> missing', 'all three cited', 'all three in one result'"
     layer: "cli: subprocess of the real hook file, JSON payload on stdin, returncode, stderr and telemetry event asserted; no function of the hook is imported"
     evidence: verified
-    run: "at 1ef58dd1: PYTHON=<wrapper that only copies the output of this test file to a log> tests/run-all.sh --quick test_proof_mutants_guard -> rc=0, 'arquivos rodados: 27 de 27', 'tudo verde'; the file printed 158 ok, 0 FAIL, 'all proof mutants guard tests passed'"
-    red_run: "git archive 1ef58dd1 in a temporary repo, with proof-verdict-guard.py of b33f85ea: same command -> rc=1, only this file failing, 37 ok and 121 FAIL; 'nothing cited' and each 'only X missing' got rc=0"
+    run: "at a44be7f9: PYTHON=<wrapper that only copies the output of this test file to a log> tests/run-all.sh --quick test_proof_mutants_guard -> rc=0, 'arquivos rodados: 27 de 27', 'tudo verde'; the file printed 220 ok, 0 FAIL, 'all proof mutants guard tests passed'"
+    red_run: "not repeated at a44be7f9; at 1ef58dd1, git archive 1ef58dd1 in a temporary repo, with proof-verdict-guard.py of b33f85ea: same command -> rc=1, only this file failing, 37 ok and 121 FAIL; 'nothing cited' and each 'only X missing' got rc=0"
     status: complete
     notes:
       - "Fixture shape checked against common/bin/cepa-mutate: it writes schema_version, card, queue, base_commit, head_commit, summary, max, mutants[id, file, line, operator, original, mutated, tests, state, seconds, limit_seconds] and not_mutated[file, line, reason] with yaml.safe_dump. The fixture has the same entry keys and omits only top-level keys the CS-10 check does not read; it is JSON, which parses as YAML."
       - "The fixture is hand-written: no test feeds a file produced by a real `cepa mutate` run into the guard."
       - "Not judged, later items: missing .mutants.yaml, head_commit, digest (CS-11), proof-reviewer prompt (CS-12), inner-only (CS-15)."
       - "A first wrapper of the auditor also caught the runner's time-limit launcher and made this file exit 125 with an empty log; the runs above use the fixed wrapper."
-      - "docs/pair-review/CS-10.yaml was already modified in the working tree; not touched."
+      - "Re-audit after a44be7f9: the hook changed only in escaping the line of a break in the refusal; the literal red-test cases are unchanged and still run the hook as a subprocess. docs/pair-review/CS-10.yaml was modified in the working tree by another agent; not touched."
       - "Full suite not run, by instruction; owned by the run supervisor."
 gap: null

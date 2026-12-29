@@ -1,14 +1,14 @@
 schema_version: 2
 card: CS-10
 verdict: unproven
-unproven_reasons: [surviving-perturbation, uncovered-line]
+unproven_reasons: [surviving-perturbation]
 proof_level: full
-reviewed_at: 2026-12-29T05:08:00-03:00
+reviewed_at: 2026-12-29T05:55:00-03:00
 base_commit: b33f85ea
-head_commit: 1ef58dd1
+head_commit: a44be7f9
 issue_type: Task
-# The id CS-10 is shared between queues. This replaces the artifact of queue
-# unproven-reasons-reach-the-builder (still in git history).
+# The id CS-10 is shared between queues. Second proof of the item of queue
+# mechanical-mutation-before-the-agent; the first (UNPROVEN at 1ef58dd1) is in 846daec7.
 queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
@@ -28,41 +28,39 @@ levels:
     perturbation:
       status: survived
       run: >-
-        Throwaway detached worktree /tmp/proof-CS-10-mbm-guard at 1ef58dd1
-        (removed), under cepa-isolate. GREEN first: tests/run-all.sh --quick
+        Throwaway detached worktree at a44be7f9 (removed), under cepa-isolate,
+        python3 3.14.0rc1. GREEN first: tests/run-all.sh --quick
         test_proof_mutants_guard, unmodified tree, 27 of 27 files, tudo verde.
         For the breaks, the `# repo-wide check` marker was removed in the
         throwaway tree from every file but test_license_file.py, so the same
-        command ran 2 files (green before each batch). 75 breaks, one at a time,
-        on python3 3.14.0rc1: 54 RED, 21 green.
+        command ran 2 files (green before the batches). 99 breaks, one at a
+        time: 91 RED, 8 green.
       results:
-        - "RED: guard at base b33f85ea, tests/test_proof_mutants_guard.py fails"
-        - "SURVIVED, lines 1364-1367 (outer `except Exception` in main): narrowed to ZeroDivisionError, and turned into allow; both green on 3.14, both RED on python3.12. With an injected PermissionError on Path.exists (sitecustomize via PYTHONPATH) the real hook exits 2 and the narrowed one exits 1, so the write would pass"
-        - "SURVIVED, line 712: `artifact_root(file_path, cwd)` replaced by `cwd`. With cwd outside the proof's tree the real hook exits 2, the broken one exits 0"
-        - "SURVIVED, lines 648-649 (visited set of strings_of): check removed, and `seen.add` removed. With an alias bomb under a top-level `technique` the real hook exits 0 in 0.1s, the broken one does not return in 20s"
-        - "SURVIVED, lines 636-637 (regex of the unreadable-YAML path): quoted key support removed; comment exclusion removed; re.IGNORECASE removed"
-        - "SURVIVED, smaller: mapping() returns any value (659); results joined with str() (666); re.escape removed from id (671) and from path (677); `.` and `-` removed from the path lookbehind (677); shape check of the mutants file off (686-689); empty id accepted (692); one_line removed from id (696) and from file (703); file:line of a break removed from the message (697); cause removed from the message and cut_line removed (731)"
-        - "RED, the other 54: technique detection, id and line citation, ranges, states, mutants and not_mutated entries, unreadable-YAML branch, inner except, listing of every missing entry, exit code, message and telemetry"
+        - "RED: guard at base b33f85ea, tests/test_proof_mutants_guard.py fails (exit 1, 27 files run)"
+        - "RED: all 21 former survivors, and the new one_line on the `line` of a break (removed, and replaced by str())"
+        - "SURVIVED, cites_line: `for m in re.finditer(pattern, text)` replaced by the first re.search match only. A valid proven that cites two lines of one file apart (`lib/x.py:7`, `lib/x.py:9`) would be refused. Proposed case run in the throwaway tree: green on the real code, RED on the break"
+        - "SURVIVED, untreated: `isinstance(m.get('id'), str) and m['id']` reduced to `m.get('id')` (id 3 with state killed then passes); `isinstance(m.get('state'), str)` removed (state null with the id cited then passes). Proposed cases: green on real code, RED on the break"
+        - "SURVIVED, untreated: dict check of a `mutants` entry, dict check and `file` check of a `not_mutated` entry. Still refused (exit 2, same tag), only the cause text changes. Proposed cases asserting the ValueError text: green, then RED"
+        - "SURVIVED, message only: cause no longer joined on one line (cut_line still escapes it); one_line replaced by str() in the outer except of main (a multi-line exception would add lines to the refusal). Proposed cases: green, then RED"
+        - "The 8 green ones are also green with the test as of 1ef58dd1: not a case lost with the removed python3.12 one"
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "build-hex/hooks/proof-verdict-guard.py:1364-1367"
+    uncovered_lines: []
     waivers: []
-    run: "no coverage tool; on python3 3.14 turning lines 1365-1367 into allow leaves the test green, so no case reaches them"
+    run: "no coverage tool; every changed hunk has at least one break that turned the test red"
   l4_adversarial_input:
     status: clean
     findings: []
     waivers: []
     results:
-      - "alias bomb under top-level `technique`: the new walk returns in 0.1s"
+      - "alias bomb under top-level `technique`: ends; the break of the visited set turns the test red (no answer in 20s)"
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not a bug card."
 observed_not_findings:
-  - "An alias bomb under levels.l3_load_bearing.perturbation.results makes the hook hang (more than 20s) both at 1ef58dd1 and at base b33f85ea: older than this item."
+  - "An alias bomb under levels.l3_load_bearing.perturbation.results makes the hook hang, at head and at base b33f85ea (seen by the first proof, not re-run): older than this item."
 routing_reason: >-
-  The main behavior is proven through the real hook. Three protections of the
-  new code can be removed with the covering test still green on the Python the
-  supervisor uses: the outer except (fail closed), looking for the mutants file
-  next to the proof instead of in cwd, and the visited set against YAML aliases.
+  The 21 former survivors are closed and the behavior is proven through the real
+  hook. Eight other breaks in the new lines still leave the covering test green;
+  one of them would refuse a valid proven that cites two lines of the same file.
