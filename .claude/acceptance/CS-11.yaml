@@ -2,8 +2,14 @@ key: CS-11
 # This key refers to CS-11 of queue mechanical-mutation-before-the-agent.
 queue: mechanical-mutation-before-the-agent
 spec: docs/spec/mechanical-mutation-before-the-agent.md
-head_commit: 8d5b672fba2443f73ad42b192e43a46d44711ec9
-audited_diff: "b99d1ab6..8d5b672f"
+head_commit: 8e3eaf116f83ef2f4ab125155506d473962a9fa2
+audited_diff: "b99d1ab6..8e3eaf11"
+second_pass: >
+  Delta 8d5b672f..8e3eaf11: no production code. One check added to
+  tests/test_proof_mutants_guard.py (a result file with two digest lines is accepted when the
+  last one signs everything before it), plus the CS-11 yaml files under .claude/acceptance,
+  docs/proof and docs/pair-review. The criterion was judged again and both test files were run
+  again at 8e3eaf11.
 status: complete
 build: delegated-to-supervisor
 criteria:
@@ -21,10 +27,10 @@ criteria:
     layer: "real subprocess of the guard and of cepa mutate over throwaway trees"
     evidence: verified
     run: >
-      At 8d5b672f, run by the auditor, foreground, stdin from /dev/null:
+      At 8e3eaf11, run by the auditor, foreground:
       `tests/run-all.sh --quick test_proof_mutants_guard test_cepa_mutate` = "ok
-      tests/test_proof_mutants_guard.py (25s) / ok tests/test_cepa_mutate.py (262s) /
-      arquivos rodados: 28 de 28 / tudo verde", exit=0.
+      tests/test_proof_mutants_guard.py (15s) / ok tests/test_cepa_mutate.py (237s) /
+      arquivos rodados: 28 de 28 / tudo verde".
     verdict: complete
     checks:
       - "No result file: exit 2, `does not exist`, ledger tag mutants_missing."

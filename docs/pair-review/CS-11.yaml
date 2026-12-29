@@ -1,8 +1,8 @@
 id: CS-11
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-head_commit: 8d5b672fba2443f73ad42b192e43a46d44711ec9
-reviewed_commit: "b99d1ab6..8d5b672f"
+head_commit: 8e3eaf116f83ef2f4ab125155506d473962a9fa2
+reviewed_commit: "b99d1ab6..8e3eaf11"
 notes: |
   Fila mechanical-mutation-before-the-agent, item CS-11
   (docs/spec/mechanical-mutation-before-the-agent.md). O arquivo anterior com o
@@ -37,3 +37,17 @@ notes: |
   tests/run-all.sh --quick test_proof_mutants_guard test_cepa_mutate, sem
   CEPA_RUN/CLAUDECODE/CLAUDE_SESSION_ID: 28 de 28 arquivos, tudo verde. Suíte
   inteira não rodada pelo revisor. Nenhum processo de teste ficou rodando.
+
+  REVISÃO DE 8e3eaf11 (resposta à prova)
+  `git diff 8d5b672f 8e3eaf11` traz só o teste novo em
+  tests/test_proof_mutants_guard.py (5 linhas) e os três arquivos de gate do
+  item (.claude/acceptance, docs/pair-review, docs/proof). Nenhum código de
+  produção mudou. O caso `two-digests` põe uma linha `digest:` falsa antes da
+  verdadeira; pela leitura do guard, trocar `rpartition` por `partition` (a
+  quebra que sobreviveu na prova) faria o hook recusar e o teste ficar
+  vermelho. A quebra não foi refeita. O veredito anterior e as observações
+  seguem valendo sobre b99d1ab6..8e3eaf11. Não recebi nem achei relatório do
+  pair-dev para este commit; a seção Breaks considerada é a do relatório do
+  item, e este commit não muda comportamento.
+  Rodado: tests/run-all.sh --quick test_proof_mutants_guard, sem
+  CEPA_RUN/CLAUDECODE/CLAUDE_SESSION_ID: 27 de 27 arquivos, tudo verde.

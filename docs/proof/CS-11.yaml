@@ -1,11 +1,10 @@
 schema_version: 2
 card: CS-11
-verdict: unproven
-unproven_reasons: [surviving-perturbation]
+verdict: proven
 proof_level: full
-reviewed_at: 2026-12-29T12:37:00-03:00
+reviewed_at: 2026-12-29T13:03:23-03:00
 base_commit: b99d1ab686e235ebcd38671cfabdc901b5379aa1
-head_commit: 8d5b672fba2443f73ad42b192e43a46d44711ec9
+head_commit: 8e3eaf116f83ef2f4ab125155506d473962a9fa2
 issue_type: Task
 # The key CS-11 refers to queue mechanical-mutation-before-the-agent
 # (docs/spec/mechanical-mutation-before-the-agent.md).
@@ -18,36 +17,40 @@ scope:
     - { class: "tests/test_proof_mutants_guard.py, tests/test_cepa_mutate.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   note: >-
-    Surface cli. The tests feed the real hook a PreToolUse payload on stdin and
-    run the real `cepa mutate` over a throwaway git repo.
+    Second proof of this item. Surface cli: the tests feed the real hook a
+    PreToolUse payload on stdin and run the real `cepa mutate` over a throwaway
+    git repo. From 8d5b672f (first proof, UNPROVEN) to 8e3eaf11 the only change
+    outside the gate files is one test added to tests/test_proof_mutants_guard.py
+    (5 lines). The git blob ids of proof-verdict-guard.py, cepa-mutate,
+    cepa-queue and test_cepa_mutate.py are the same at both commits.
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: absent
     perturbation:
-      status: survived
+      status: pass
       run: >-
-        Detached worktree /tmp/proof-CS-11 at 8d5b672f (removed), every run under
-        `cepa-isolate --`. GREEN baseline: `python3 tests/test_proof_mutants_guard.py`
-        rc=0, 581 "ok"; `python3 tests/test_cepa_mutate.py` rc=0, 574 "ok",
-        "all ok". RED at base (build-hex and common checked out from b99d1ab6,
-        head tests): guard test rc=1, 472 "ok", 109 failures; test_cs1 + test_cs11
-        rc=1 (digest last line, digest in the document, --json digest, one
-        character edited accepted rc=0, newer head accepted rc=0). Breaks: 79,
-        75 red, 4 survived. Writer breaks ran test_cs1 + test_cs11 only (21 "ok"
-        when green).
+        Detached worktree /tmp/proof-CS-11 at 8e3eaf11 (removed), every test run
+        under `cepa-isolate --`. GREEN at head: tests/test_proof_mutants_guard.py
+        rc=0, 583 "ok", 0 FAIL (includes "only the last digest line is the
+        digest"); test_cs1 + test_cs11 of tests/test_cepa_mutate.py rc=0, 21 "ok";
+        tests/test_cepa_help_layout.py rc=0, 531 "ok". R19
+        (`raw.rpartition(b"\ndigest: sha256:")` -> `raw.partition(...)`): guard
+        test rc=1, 581 "ok", 2 FAIL, "only the last digest line is the digest:
+        allowed rc=2 ... BLOCKED". RED at base (build-hex and common from
+        b99d1ab6, head tests): guard rc=1, 474 "ok", 109 FAIL; cs1+cs11 rc=1, 16
+        "ok", 5 FAIL. 17 breaks re-run at this head: 14 red, 3 survived.
       results:
-        - "SURVIVED, missing test. R19, proof-verdict-guard.py result_problem: `raw.rpartition(b\"\\ndigest: sha256:\")` -> `raw.partition(...)`. Guard test rc=0 (581 ok), cs1+cs11 rc=0. Behaviour differs only for a file with an earlier line starting at column 0 with `digest: sha256:` and a correct last line (`cepa mutate` never writes two): probe gave rc 0 as delivered, rc 2 with the edit."
-        - "SURVIVED, documentation text, not counted. C5, cepa-mutate help epilog: \"`digest` of the rest: the proof guard refuses a file edited by hand.\\n\" -> \"\\n\". cs1+cs11 rc=0. Only `cepa mutate --help` changes."
-        - "SURVIVED, equivalent. Q3, cepa-queue proof_text: `yaml.safe_dump(fields, ...)` -> `yaml.dump(fields, ...)`. Both suites rc=0. Same bytes for dict/list/str/int/float/bool/None, which is what the two callers of write_proof pass."
-        - "SURVIVED, equivalent. X7, mutants_problem: `if text is None:` -> `if text is None or not path.exists():` (the removed condition put back). Both suites rc=0. result_problem already refused a missing file before this line is reached."
-        - "RED, mutants_path: G1 (cwd instead of artifact_root), G2 (cwd '.'), G3 ('.claude'), G4 (.name)."
-        - "RED, head_commit_of: H1 (SafeLoader), H2 (base_commit), H3 (return value), H4 (str(value)), H5 (else None)."
-        - "RED, result_problem: R1-R18, R20-R41 (item, the retry text, one_line/cut_line, both fallback branches, mechanical_results condition, path.exists, read_bytes, separator, trailing newline, three loosened digest comparisons, head length 6/8/none, startswith replaced four ways, except narrowed, cause on one line)."
-        - "RED, tags and wiring: X1-X4 (the four ledger tags), X5 (written/proven swapped), X6 (path in mutants_problem), P1, P2."
-        - "RED, main(): M1 (block off), M2 (only for proven), M3 (no verdict event), M4 (verdict 'proven'), M5 (other tag), M6 (exit 1), M7, M8 (message), M9 (stdout), M10 (cwd '.'), M11 (fallback False)."
-        - "RED, writer: C1 (no digest), C2 (no 'sha256:' prefix), C3 (latin-1), C4 (digest over part of the document), Q1 (no allow_unicode), Q2 (sorted keys), Q4 (write_proof not using proof_text)."
+        - "REDONE, RED. R19 (rpartition -> partition): the survivor of the first proof, now caught by the added test (guard rc=1, 2 FAIL)."
+        - "REDONE, RED, refusal for a missing file: the `mutants_missing` return -> `return None` (12 FAIL)."
+        - "REDONE, RED, refusal for the digest: comparison -> `if False:` (40 FAIL); comparison -> `if not digest:` (40 FAIL); C1 no digest written (cs1+cs11 5 FAIL); C4 digest over part of the document (4 FAIL); Q4 write_proof not using proof_text (6 FAIL)."
+        - "REDONE, RED, refusal for head_commit: comparison -> `if False:` (44 FAIL); minimum length 7 -> 6 (2 FAIL); H2 reads base_commit (306 FAIL)."
+        - "REDONE, RED, fallback and wiring: the fallback branch never refuses (54 FAIL); M1 block off (157 FAIL); M2 only for proven (19 FAIL); G1 cwd instead of artifact_root (2 FAIL)."
+        - "REDONE, SURVIVED, equivalent. X7, mutants_problem: `if text is None:` -> `if text is None or not path.exists():`. Guard 583 ok, cs1+cs11 21 ok. main() calls result_problem first, with the same path and the same mechanical_results condition, and it refuses a missing file; the two differ only if the file is deleted between those two calls."
+        - "REDONE, SURVIVED, equivalent. Q3, cepa-queue proof_text: `yaml.safe_dump` -> `yaml.dump`. Guard 583 ok, cs1+cs11 21 ok. The callers (write_proof from cepa-mutate and from proof-level, and the digest in cepa-mutate) pass plain dict/list/str/int/float/bool/None, for which both write the same text."
+        - "REDONE, SURVIVED, documentation text, not counted as behaviour (judgement). C5, the sentence about `digest` in the `cepa mutate --help` epilog -> blank. cs1+cs11 21 ok, test_cepa_help_layout 531 ok. Only the help wording changes; no refusal and no file content depends on it. No test pins that sentence."
+        - "CARRIED from the proof at 8d5b672f, not re-run: the other breaks of its 79 (rest of G1-G4, H1-H5, R1-R41, X1-X6, P1, P2, M1-M11, C1-C4, Q1-Q4), all red there. They hold because the production files are byte-identical and the only test change adds a case."
         - "Not broken one by one: `import hashlib`, `import yaml` lines and docstrings."
   l2_coverage:
     status: pass
@@ -56,19 +59,19 @@ levels:
     waivers: []
     run: >-
       No coverage tool. Each changed behaviour hunk was executed: at least one
-      break in it turned a test red (75 of 79 red).
+      break in it turned a test red.
   l4_adversarial_input:
     status: clean
     findings: []
     probes:
-      - "Hook as delivered, proven + technique with the mutation: empty result file, only a digest line, signed list, signed non-UTF-8, signed two YAML documents, proof head in upper case, proof head as a list, proof without head_commit, result without final newline: all rc 2; the signed control rc 0."
+      - "CARRIED from the proof at 8d5b672f, not re-run (hook byte-identical): proven + technique with the mutation, empty result file, only a digest line, signed list, signed non-UTF-8, signed two YAML documents, proof head in upper case, proof head as a list, proof without head_commit, result without final newline: all rc 2; the signed control rc 0."
     waivers: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not Bug."
 routing_reason: >-
   The three refusals of the criterion (no .mutants.yaml, other head_commit,
-  digest not matching) are load-bearing and the new tests are red against the
-  base code. One changed line survives a break that changes behaviour (R19,
-  rpartition -> partition), so the proof is UNPROVEN until a test pins it. The
-  other three survivors are two equivalent changes and one help sentence.
+  digest not matching) are load-bearing at the hook and writer surface, and the
+  tests are red against the base code. The one missing test of the first proof
+  (R19) now exists and catches the break. The three remaining survivors are two
+  equivalent changes and one sentence of help text.
