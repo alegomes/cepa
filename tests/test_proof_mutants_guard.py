@@ -603,6 +603,11 @@ for name, data in (
     tree = repo(f"digest {name}", data=data.encode())
     says(f"digest: {name}", run(tree, artifact(THREE)), tree, BAD_DIGEST, DIGEST)
 
+allowed("only the last digest line is the digest", run(
+    repo("two-digests", data=sign(
+        f"head_commit: {COMMIT}\ndigest: sha256:0\nmutants: []\nnot_mutated: []\n").encode()),
+    artifact([])))
+
 # the digest is of the bytes, so a non-ASCII result holds under any locale
 text = result_text(mutants=[dict(mutant("M1", "killed", 1), original="é = 'ç'")],
                    not_mutated=[])
