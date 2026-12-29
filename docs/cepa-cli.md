@@ -208,6 +208,12 @@ Aggregates the telemetry ledgers (`~/.claude/cepa-telemetry/events-YYYY-MM.jsonl
 into a readable report: sessions per repo, gate blocks by reason, build
 trend, proof verdicts, turns before and after a routine.
 
+The mechanical mutation section sums, per repo, the `proof_mutation` events of
+`cepa mutate`: killed ÷ total breaks, survived, timeout (not counted as killed,
+kept in the total), lines without a break, runs and seconds. `--json` carries the
+same sums under `proof_mutations`. An event with a missing or non-numeric count
+is left out.
+
 ```
 cepa-metrics [--days N | --month YYYY-MM] [--repo NAME] [--json]
 cepa-metrics scorecard [--json]
@@ -363,6 +369,12 @@ The throwaway tree goes back to `HEAD` before each test run. Each `killed` costs
 one more run of the failing test, which must be green again on the unbroken code,
 within the break's time limit. The result
 goes to `docs/proof/<item>.mutants.yaml` of the session's tree.
+
+Each result written also leaves a `proof_mutation` event in the telemetry ledger,
+with the item (`card`), the counts of the result's `summary` (`total`, `killed`,
+`survived`, `timeout`, `not_mutated`) and `seconds`, the time of the whole
+command. A run that writes no result leaves no event, and a ledger that cannot be
+written changes neither the output nor the exit code.
 
 At most 40 breaks run per item; `--max N` (an integer from 1 up) changes that,
 and the cap used is the top-level `max` of the result. The breaks are spread over

@@ -329,6 +329,47 @@ def proof_level_lines(counts):
     return L
 
 
+# ── Mechanical mutation ────────────────────────────────────────────────
+MUTATION_FIELDS = ("total", "killed", "survived", "timeout", "not_mutated", "seconds")
+
+
+def proof_mutations(events):
+    """{repo: {"runs": n, <MUTATION_FIELDS>: sum}} from `proof_mutation` (CS-13 of
+    docs/spec/mechanical-mutation-before-the-agent.md). An event missing one of
+    the fields, or with one that is not a number, is left out."""
+    out = {}
+    for e in events:
+        if (e.get("event") != "proof_mutation"
+                or not all(type(e.get(f)) in (int, float) for f in MUTATION_FIELDS)):
+            continue
+        row = out.setdefault(e.get("repo") or "?",
+                             dict.fromkeys(("runs", *MUTATION_FIELDS), 0))
+        row["runs"] += 1
+        for f in MUTATION_FIELDS:
+            row[f] = round(row[f] + e[f], 2)
+    return out
+
+
+def proof_mutation_lines(sums):
+    """Lines of the mutation block, one per repo, with the arithmetic in the line."""
+    if not sums:
+        return ["    (nenhum)"]
+    L = []
+    for repo in sorted(sums):
+        s = sums[repo]
+        total, killed = s["total"], s["killed"]
+        rate = (f"{killed} ÷ {total} = {100 * killed / total:.0f}% de quebras mortas"
+                if total else "sem dados (0 quebras)")
+        L.append(f"    {repo}: {rate}; {s['survived']} sobrevivente(s), "
+                 f"{s['timeout']} timeout, {s['not_mutated']} linha(s) sem quebra; "
+                 f"{s['runs']} execução(ões), {s['seconds']} s")
+    L += ["    memória de cálculo: soma dos eventos proof_mutation (um por resultado",
+          "      gravado pelo `cepa mutate`; rodar o item de novo soma de novo).",
+          "      % = killed ÷ total × 100. `timeout` não é morta e fica no total.",
+          "      Evento com campo numérico ausente ou inválido fica fora da conta."]
+    return L
+
+
 def proof_bounces_json(events):
     """The numbers of the two bounce blocks for `--json` (CS-13), one object per
     repo. `proof_bounces` has every repo of `unproven_reasons`, because both take
@@ -582,7 +623,8 @@ def main():
     known = {"session_start", "session_end", "build_result", "gate_block", "gate_warn",
              "proof_verdict", "proof_block", "report_style", "prompt", "token_usage",
              "intent.written", "intent.cursor_advanced", "intent.asked",
-             "intent.finished_at_last_step", "mode_menu.shown", "mode_menu.chosen"}
+             "intent.finished_at_last_step", "mode_menu.shown", "mode_menu.chosen",
+             "proof_mutation"}
     menu_counts = mode_menu_counts(events)
     custom = Counter(e.get("event") for e in events if e.get("event") not in known)
 
@@ -599,6 +641,7 @@ def main():
             "proof_blocks": dict(proof_blocks),
             "proof_bounces": proof_bounces_json(events),
             "proof_levels": {r: dict(c) for r, c in proof_levels(events).items()},
+            "proof_mutations": proof_mutations(events),
             "report_style": {"medidos": reports, "fora": reports_off_format,
                              "bloqueados": reports_blocked,
                              "persistiram": reports_persisted,
@@ -676,6 +719,8 @@ def main():
     print("\n".join(unproven_reason_lines(unproven_reasons(events))))
     print("\n## Proof gate — nível da prova registrado (`none` = dispensada), por repo")
     print("\n".join(proof_level_lines(proof_levels(events))))
+    print("\n## Proof gate — mutação mecânica (quebras mortas pela máquina), por repo")
+    print("\n".join(proof_mutation_lines(proof_mutations(events))))
     if proof_blocks:
         print("\n## Proof gate — `proven` sobre-declarado barrado pelo guard ⚠")
         print(fmt_counter(proof_blocks))

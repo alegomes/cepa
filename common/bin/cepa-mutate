@@ -57,6 +57,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "hooks"))
 import _clihelp  # noqa: E402
+import _telemetry  # noqa: E402
 
 ISOLATE = str(HERE / "cepa-isolate")
 MAX_BREAKS = 40  # per item; `--max` changes it
@@ -666,6 +667,7 @@ def break_count(text):
 
 
 def run(args):
+    started = time.monotonic()
     forget_git_location()
     q = queue_rules()
     # `status` runs the fsmonitor hook, and may rewrite the real index.
@@ -756,6 +758,9 @@ def run(args):
     failed = q.write_proof(tree, f"{ident}.mutants", doc)
     if failed:
         return failed
+    # Only a recorded result leaves an event; `emit` never raises (CS-13).
+    _telemetry.emit("proof_mutation", cwd=str(tree), card=ident,
+                    seconds=round(time.monotonic() - started, 2), **summary)
     if args.json:
         print(json.dumps(doc, ensure_ascii=False, indent=2))
         return 0

@@ -55,7 +55,7 @@ GUINEA_PIG = TESTS / "test_proof_status_enum.py"
 EMITTER_HOOKS = [
     "capture-build-result", "gate-advance", "loop-budget", "maven-reactor-guard",
     "write-mode-gate", "proof-verdict-guard", "report-style-lint", "session-log",
-    "session-registry", "ui-proof-verdict-guard",
+    "session-registry", "ui-proof-verdict-guard", "cepa-mutate",
 ]
 
 
