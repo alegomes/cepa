@@ -1,69 +1,68 @@
 schema_version: 2
 card: CS-10
-verdict: proven
+verdict: unproven
+unproven_reasons: [surviving-perturbation, uncovered-line]
 proof_level: full
-reviewed_at: 2026-12-27T22:43:00-03:00
-base_commit: f006fcd2
-head_commit: 5bdf3eb8
+reviewed_at: 2026-12-29T05:08:00-03:00
+base_commit: b33f85ea
+head_commit: 1ef58dd1
 issue_type: Task
 # The id CS-10 is shared between queues. This replaces the artifact of queue
-# proof-proportional-to-risk (still in git history).
-queue: unproven-reasons-reach-the-builder
+# unproven-reasons-reach-the-builder (still in git history).
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - class: "build-hex/agents/proof-reviewer.md"
-      module: build-hex-agents
+    - class: "build-hex/hooks/proof-verdict-guard.py"
+      module: build-hex-hooks
       external_observable: true
-      substituted_by_double: null   # the test reads the real agent file and the real hook's constant, and feeds the YAML model to the real hook
+      substituted_by_double: null   # the test runs the real hook as a subprocess, on a real temporary tree
   base_commit_resolved: true
-  note: >-
-    The covering test is the CS-10 section of tests/test_proof_verdict_reasons.py.
-    The diff is instruction text plus that test; the hook is unchanged.
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: n/a
       results:
-        - "Python and markdown repo, no PIT"
+        - "Python repo, no PIT"
     perturbation:
-      status: pass
+      status: survived
       run: >-
-        Throwaway detached worktrees /tmp/proof-CS-10 and -2 to -5 at 5bdf3eb8
-        (removed), under cepa-isolate, one telemetry directory per run. GREEN
-        first: python3 tests/test_proof_verdict_reasons.py unperturbed, rc=0,
-        656 ok, 0 FAIL. Then 42 breaks, each applied alone: 41 rc=1 with at
-        least one FAIL line, 1 rc=0 (the bold lead-in, see observed_not_findings).
-        Also green on the unperturbed tree: test_green_without_test.py,
-        test_proof_agents_isolate.py, test_proof_level_prompts.py,
-        test_bash_path_lock_exec.py (the other tests that read the agent file).
+        Throwaway detached worktree /tmp/proof-CS-10-mbm-guard at 1ef58dd1
+        (removed), under cepa-isolate. GREEN first: tests/run-all.sh --quick
+        test_proof_mutants_guard, unmodified tree, 27 of 27 files, tudo verde.
+        For the breaks, the `# repo-wide check` marker was removed in the
+        throwaway tree from every file but test_license_file.py, so the same
+        command ran 2 files (green before each batch). 75 breaks, one at a time,
+        on python3 3.14.0rc1: 54 RED, 21 green.
       results:
-        - "RED: agent file at base f006fcd2 (21 FAIL)"
-        - "RED, one per value (12): each of the six renamed in Verdict routing; each of the six removed from the YAML model"
-        - "RED, extra names: value after an arrow; hyphenated name without arrow; arrow without markup; extra value in the model"
-        - "RED, fields: renamed or removed, `unproven_reasons` and `unproven_reason_text`, in routing and in the model; model field uncommented on needs-human; model made invalid YAML"
-        - "RED, rules: two conditions swapped; surviving-mutant condition; `add it to the list`; every reason; closed vocabulary; refused on proven; not required on needs-human; `Only when unproven`; `required with other`; guard sentence removed"
-        - "RED, hook drifts from the agent (7): value added to UNPROVEN_REASONS; each of the six renamed. For `value added` and `vacuous-test renamed` the CS-10 checks themselves were read and fail."
-        - "GREEN, 1: lead-in `On UNPROVEN, name why` changed to `On NEEDS-HUMAN, name why`"
+        - "RED: guard at base b33f85ea, tests/test_proof_mutants_guard.py fails"
+        - "SURVIVED, lines 1364-1367 (outer `except Exception` in main): narrowed to ZeroDivisionError, and turned into allow; both green on 3.14, both RED on python3.12. With an injected PermissionError on Path.exists (sitecustomize via PYTHONPATH) the real hook exits 2 and the narrowed one exits 1, so the write would pass"
+        - "SURVIVED, line 712: `artifact_root(file_path, cwd)` replaced by `cwd`. With cwd outside the proof's tree the real hook exits 2, the broken one exits 0"
+        - "SURVIVED, lines 648-649 (visited set of strings_of): check removed, and `seen.add` removed. With an alias bomb under a top-level `technique` the real hook exits 0 in 0.1s, the broken one does not return in 20s"
+        - "SURVIVED, lines 636-637 (regex of the unreadable-YAML path): quoted key support removed; comment exclusion removed; re.IGNORECASE removed"
+        - "SURVIVED, smaller: mapping() returns any value (659); results joined with str() (666); re.escape removed from id (671) and from path (677); `.` and `-` removed from the path lookbehind (677); shape check of the mutants file off (686-689); empty id accepted (692); one_line removed from id (696) and from file (703); file:line of a break removed from the message (697); cause removed from the message and cut_line removed (731)"
+        - "RED, the other 54: technique detection, id and line citation, ranges, states, mutants and not_mutated entries, unreadable-YAML branch, inner except, listing of every missing entry, exit code, message and telemetry"
   l2_coverage:
-    status: pass
+    status: gap
     technique: perturbation
-    uncovered_lines: []
+    uncovered_lines:
+      - "build-hex/hooks/proof-verdict-guard.py:1364-1367"
     waivers: []
-    run: "no coverage tool; each changed rule of the agent text had at least one break turn the test red"
+    run: "no coverage tool; on python3 3.14 turning lines 1365-1367 into allow leaves the test green, so no case reaches them"
   l4_adversarial_input:
-    status: n/a
-    reason: "The diff is agent instruction text and a test; no code that parses outside input changed, and the hook is as it was at base."
+    status: clean
     findings: []
     waivers: []
+    results:
+      - "alias bomb under top-level `technique`: the new walk returns in 0.1s"
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not a bug card."
 observed_not_findings:
-  - "The bold lead-in of the new paragraph is not pinned. The same rule is carried by the pinned sentence right after it (required on unproven, refused on proven, not required on needs-human), so breaking the lead-in alone leaves the rule in place."
-  - "Two additions stay green (not breaks of a changed line): a one-word invented name in Verdict routing without an arrow, such as `flaky` (limit written in the test's comment), and `| flaky` appended to the `unproven_reason_text` comment line of the model (that limit is not written). The committed text has neither."
+  - "An alias bomb under levels.l3_load_bearing.perturbation.results makes the hook hang (more than 20s) both at 1ef58dd1 and at base b33f85ea: older than this item."
 routing_reason: >-
-  The six values of the hook's constant appear in the YAML model and in Verdict
-  routing, no other value is cited there, and drift on either side turns the test
-  red. Full suite delegated to the supervisor.
+  The main behavior is proven through the real hook. Three protections of the
+  new code can be removed with the covering test still green on the Python the
+  supervisor uses: the outer except (fail closed), looking for the mutants file
+  next to the proof instead of in cwd, and the visited set against YAML aliases.
