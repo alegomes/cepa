@@ -65,6 +65,12 @@ DENY = [
     ("mutate not first", "cepa decide mutate"),
     ("cepa-mutate as the verb", "cepa-mutate CS-12"),
     ("cepa by a system path", "/usr/local/bin/cepa mutate CS-12"),
+    # exactly `mutate`: `cepa` hands an unknown word and an argument to its session starter
+    ("prefix", "cepa mut CS-12"),
+    ("longer word", "cepa mutatex CS-12"),
+    ("suffix match", "cepa xmutate CS-12"),
+    ("case", "cepa MUTATE CS-12"),
+    ("empty", "cepa '' CS-12"),
     # the arguments
     ("--repo", "cepa mutate CS-12 --repo /tmp/x"),
     ("--repo=", "cepa mutate CS-12 --repo=/tmp/x"),
