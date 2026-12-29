@@ -1,44 +1,39 @@
 id: CS-11
-queue: full-build-per-batch
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "9f2a2de4..8fbd5aea"
+head_commit: 8d5b672fba2443f73ad42b192e43a46d44711ec9
+reviewed_commit: "b99d1ab6..8d5b672f"
 notes: |
-  Fila full-build-per-batch, item CS-11 (docs/spec/full-build-per-batch.md).
-  O arquivo anterior com o mesmo id (outra fila) segue no histórico do git.
+  Fila mechanical-mutation-before-the-agent, item CS-11
+  (docs/spec/mechanical-mutation-before-the-agent.md). O arquivo anterior com o
+  mesmo id (fila full-build-per-batch) segue no histórico do git.
 
   FAZ O PEDIDO
-  `cepa run times <fila>/<run>` imprime `2 ÷ 5 = 0,4`, `--json` traz
-  full_builds, delivered e builds_per_item, e sem entregue a linha diz que não
-  há o que dividir. A regra de contagem confere com os escritores de `verify`
-  em common/bin/cepa-run: os que só repassam veredito (fora_com, lote não
-  julgado, verdes dos demais do lote) não têm `segundos`; as repetições só dos
-  testes que falharam têm `arquivos`; a suíte inteira (normal, adiada,
-  repetição sem arquivos, cobre_o_resto, fechamento, busca sem teste nomeado)
-  conta. `partida_conferida` fora segue a spec ("conta os eventos `verify`").
-  `fechamento` em run sem run_end conta, e o build rodou. Entregues usa a mesma
-  função da comparação. Sem fuga de escopo. A seção `Breaks` veio no relatório.
+  Em build-hex/hooks/proof-verdict-guard.py, result_problem() sai com 2 nos três
+  casos do critério: .mutants.yaml ausente, digest que não confere e head_commit
+  diferente. Vale sob qualquer veredito; a checagem de citações da CS-10 segue só
+  para `proven`. common/bin/cepa-mutate calcula o digest sobre o mesmo texto que
+  write_proof grava (cepa-queue proof_text), e test_cs11 confere gravador e guard
+  de ponta a ponta. Não vi bug óbvio nem fuga de escopo (CS-12 e CS-13 não foram
+  tocadas). O relatório do pair-dev (lido no registro do subagente) traz a seção
+  Breaks, cobrindo as mudanças de comportamento. As quebras não foram refeitas.
 
-  NOTAS (nenhuma precisa ser corrigida neste item)
-  1. common/bin/_run_times.py, full_builds(): um build que nem foi lançado
-     (run_verify, motivo "did not launch: ...") tem `segundos` e é contado.
-     Só acontece com OSError no Popen (árvore do run sumida, por exemplo).
-  2. common/bin/cepa-run, times_parser(): a ajuda não diz que o build do ponto
-     de partida fica fora da contagem, embora a etapa `starting-point build`
-     apareça na mesma saída. docs/cepa-until.md diz.
-  3. common/bin/_run_times.py, _delivered_keys (anterior ao diff): em run sem
-     run_end que morreu com lote aberto, os itens adiados contam como
-     entregues, e a razão sai menor que a real. FORA do item. Só lido.
+  PRECISA DE CORREÇÃO
+  Nada.
+
+  OBSERVAÇÕES (não pedem correção neste item)
+  1. build-hex/hooks/proof-verdict-guard.py, mutants_problem() (recusa "Run
+     `cepa mutate` again") e o ramo de prova ilegível de result_problem() não
+     usam o texto novo (comando com o id do item e saída para o modo manual).
+  2. O guard passa a exigir `head_commit` no topo da prova que cita a mutação,
+     com 7 caracteres ou mais. O esquema em build-hex/agents/proof-reviewer.md já
+     tem o campo; vale lembrar na CS-12.
+  3. Quem recalcula o hash à mão passa. Limite aceito.
+  4. Os casos `result-as-list` e `not-a-mapping` saíram: com a linha digest no
+     fim, uma lista deixa de ser YAML válido. O teste de mapeamento em
+     untreated() ficou sem caso próprio.
 
   RODADO
-  tests/run-all.sh --quick time_panel run_times, sem CEPA_RUN/CLAUDECODE/
-  CLAUDE_SESSION_ID: 30 de 30 arquivos verdes. Quebras do relatório não
-  refeitas. Suíte inteira não rodada pelo revisor.
-
-  SEGUNDA PASSADA (89409fdb..8fbd5aea)
-  Só 2 linhas em tests/test_cepa_run_time_panel.py: um `partida_conferida` no
-  grupo que não conta. Os campos (commit, verde, segundos, motivo, comando,
-  rodada) são os mesmos que o escritor em common/bin/cepa-run grava (linha
-  11692), com tipos compatíveis. Sem mudança de comportamento e sem fuga de
-  escopo. O orquestrador relata que, contando `partida_conferida`, o teste
-  falha com `5 ÷ 3 = 1,67`, e que restaurado os 30 arquivos ficam verdes; o
-  revisor não rodou de novo. As três notas acima continuam valendo.
+  tests/run-all.sh --quick test_proof_mutants_guard test_cepa_mutate, sem
+  CEPA_RUN/CLAUDECODE/CLAUDE_SESSION_ID: 28 de 28 arquivos, tudo verde. Suíte
+  inteira não rodada pelo revisor. Nenhum processo de teste ficou rodando.

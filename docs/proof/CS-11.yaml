@@ -1,79 +1,74 @@
 schema_version: 2
 card: CS-11
-verdict: proven
-reviewed_at: 2026-12-26T10:42:19-03:00
-base_commit: 9f2a2de42b6c07e3bbbc086cb87c33bf07f5ea21
-head_commit: 8fbd5aeae475eb7606aaf29802dbd080613a07ae
+verdict: unproven
+unproven_reasons: [surviving-perturbation]
+proof_level: full
+reviewed_at: 2026-12-29T12:37:00-03:00
+base_commit: b99d1ab686e235ebcd38671cfabdc901b5379aa1
+head_commit: 8d5b672fba2443f73ad42b192e43a46d44711ec9
 issue_type: Task
-# The key CS-11 refers to queue full-build-per-batch (docs/spec/full-build-per-batch.md).
-queue: full-build-per-batch
-build: delegated-to-supervisor
+# The key CS-11 refers to queue mechanical-mutation-before-the-agent
+# (docs/spec/mechanical-mutation-before-the-agent.md).
+queue: mechanical-mutation-before-the-agent
 scope:
   changed_classes:
-    - { class: "common/bin/_run_times.py (full_builds, after_end, full_builds/delivered/builds_per_item in breakdown)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "common/bin/cepa-run (cmd_times: the 'full builds per delivered item' line; times_parser help text)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_run_time_panel.py (tests only, four tests)", module: tests, external_observable: false, substituted_by_double: null }
-    - { class: "docs/cepa-until.md (the `cepa run times` paragraph)", module: docs, external_observable: false, substituted_by_double: null }
+    - { class: "build-hex/hooks/proof-verdict-guard.py (result_problem, head_commit_of, mutants_path, mutants_problem, call in main)", module: build-hex, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-mutate (doc digest; help text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-queue (proof_text)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "tests/test_proof_mutants_guard.py, tests/test_cepa_mutate.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   note: >-
-    Surface cli: the four new tests run the real `cepa run times` in a
-    subprocess over a hand-written run record in a throwaway repo; no double
-    stands in for the changed code.
-    Second pass: git diff 89409fdb..8fbd5aea adds only two lines (one
-    `partida_conferida` event) to
-    test_only_builds_that_ran_the_whole_suite_inside_the_run_are_counted;
-    production and docs are unchanged. Results marked "first pass" were
-    obtained at 89409fdb and carried over, not rerun.
+    Surface cli. The tests feed the real hook a PreToolUse payload on stdin and
+    run the real `cepa mutate` over a throwaway git repo.
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: absent
     perturbation:
-      status: pass
+      status: survived
       run: >-
-        Second pass: detached worktrees /tmp/proof-CS-11-base and
-        /tmp/proof-CS-11-m15 at 8fbd5aea (both removed), under `cepa-isolate --`.
-        BASELINE green: `tests/run-all.sh --quick time_panel`, "arquivos
-        rodados: 27 de 27", "tudo verde"; test_cepa_run_time_panel.py alone
-        prints 72 "ok" lines. M15 restored with git checkout: same command,
-        "arquivos rodados: 27 de 27", "tudo verde", rc=0.
-        First pass, at 89409fdb: detached worktree /tmp/proof-CS-11-a (removed).
-        BASELINE green: `tests/run-all.sh --quick time_panel run_times`,
-        "arquivos rodados: 30 de 30", "tudo verde". Each mutation ran
-        `tests/run-all.sh time_panel run_times` ("arquivos rodados: 4 de 4").
+        Detached worktree /tmp/proof-CS-11 at 8d5b672f (removed), every run under
+        `cepa-isolate --`. GREEN baseline: `python3 tests/test_proof_mutants_guard.py`
+        rc=0, 581 "ok"; `python3 tests/test_cepa_mutate.py` rc=0, 574 "ok",
+        "all ok". RED at base (build-hex and common checked out from b99d1ab6,
+        head tests): guard test rc=1, 472 "ok", 109 failures; test_cs1 + test_cs11
+        rc=1 (digest last line, digest in the document, --json digest, one
+        character edited accepted rc=0, newer head accepted rc=0). Breaks: 79,
+        75 red, 4 survived. Writer breaks ran test_cs1 + test_cs11 only (21 "ok"
+        when green).
       results:
-        - "M15 (second pass, at 8fbd5aea; common/bin/_run_times.py, full_builds: `evento == \"verify\"` widened to (\"verify\", \"partida_conferida\"); survived the first pass): now red, `tests/run-all.sh --quick time_panel` rc=1, test_cepa_run_time_panel.py fails 2 checks: '4 builds completos ÷ 3 entregues = 1,33' got 'full builds per delivered item: 5 ÷ 3 = 1,67', '--json: 4, 3, 1.33' got [5, 3, 1.67]."
-        - "M0 (first pass; cepa-run and _run_times.py back to 9f2a2de4): 9 failed checks, the four new tests red."
-        - "M1 (first pass; segundos clause removed): 2 red, 6 ÷ 3. M2 (arquivos clause removed): 2 red, 5 ÷ 3. M3 (no-worktree clause removed): 2 red, 5 ÷ 3. M4 (verify clause removed): 9 red."
-        - "M5 (first pass; builds after run_end counted): 2 red. M12 (after_end always False): 3 red, one of them the older 'pouso em after_run'."
-        - "M13 (first pass; build cut by the window excluded): 2 red, 3 ÷ 3."
-        - "M6 (first pass; delivered = items touched): 2 red. M7 (round to 1) and M8 (no round): 4 red each."
-        - "M9 (first pass; 0 instead of null with nothing delivered): 1 red (--json). M10 (dot instead of comma): 3 red. M11 (no line with nothing delivered): 1 red."
-        - "M14 (first pass; help text of `cepa run times`, the new sentence replaced): green. Treated as documentation, not behaviour; not counted against the item."
+        - "SURVIVED, missing test. R19, proof-verdict-guard.py result_problem: `raw.rpartition(b\"\\ndigest: sha256:\")` -> `raw.partition(...)`. Guard test rc=0 (581 ok), cs1+cs11 rc=0. Behaviour differs only for a file with an earlier line starting at column 0 with `digest: sha256:` and a correct last line (`cepa mutate` never writes two): probe gave rc 0 as delivered, rc 2 with the edit."
+        - "SURVIVED, documentation text, not counted. C5, cepa-mutate help epilog: \"`digest` of the rest: the proof guard refuses a file edited by hand.\\n\" -> \"\\n\". cs1+cs11 rc=0. Only `cepa mutate --help` changes."
+        - "SURVIVED, equivalent. Q3, cepa-queue proof_text: `yaml.safe_dump(fields, ...)` -> `yaml.dump(fields, ...)`. Both suites rc=0. Same bytes for dict/list/str/int/float/bool/None, which is what the two callers of write_proof pass."
+        - "SURVIVED, equivalent. X7, mutants_problem: `if text is None:` -> `if text is None or not path.exists():` (the removed condition put back). Both suites rc=0. result_problem already refused a missing file before this line is reached."
+        - "RED, mutants_path: G1 (cwd instead of artifact_root), G2 (cwd '.'), G3 ('.claude'), G4 (.name)."
+        - "RED, head_commit_of: H1 (SafeLoader), H2 (base_commit), H3 (return value), H4 (str(value)), H5 (else None)."
+        - "RED, result_problem: R1-R18, R20-R41 (item, the retry text, one_line/cut_line, both fallback branches, mechanical_results condition, path.exists, read_bytes, separator, trailing newline, three loosened digest comparisons, head length 6/8/none, startswith replaced four ways, except narrowed, cause on one line)."
+        - "RED, tags and wiring: X1-X4 (the four ledger tags), X5 (written/proven swapped), X6 (path in mutants_problem), P1, P2."
+        - "RED, main(): M1 (block off), M2 (only for proven), M3 (no verdict event), M4 (verdict 'proven'), M5 (other tag), M6 (exit 1), M7, M8 (message), M9 (stdout), M10 (cwd '.'), M11 (fallback False)."
+        - "RED, writer: C1 (no digest), C2 (no 'sha256:' prefix), C3 (latin-1), C4 (digest over part of the document), Q1 (no allow_unicode), Q2 (sorted keys), Q4 (write_proof not using proof_text)."
+        - "Not broken one by one: `import hashlib`, `import yaml` lines and docstrings."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
     run: >-
-      No coverage tool. Every changed behaviour hunk was executed and turned a
-      test red (M1-M13 in the first pass, M15 in the second). The help text
-      (M14) is prose.
+      No coverage tool. Each changed behaviour hunk was executed: at least one
+      break in it turned a test red (75 of 79 red).
   l4_adversarial_input:
     status: clean
     findings: []
     probes:
-      - "All carried over from the first pass, at 89409fdb (the delta adds no input surface)."
-      - "full_builds on a verify event with motivo null or a list, segundos as a string, arquivos empty: no error (1, 1, 0, 1)."
-      - "motivo as a number raises TypeError. The supervisor only writes a string or null there, so only a hand-corrupted record reaches it; noted, not a finding."
-      - "Not run: the command over the real run records of this machine (the path lock refused the call that named them)."
+      - "Hook as delivered, proven + technique with the mutation: empty result file, only a digest line, signed list, signed non-UTF-8, signed two YAML documents, proof head in upper case, proof head as a list, proof without head_commit, result without final newline: all rc 2; the signed control rc 0."
     waivers: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "Task, not Bug."
 routing_reason: >-
-  The line, the JSON field, the rounding, the nothing-to-divide case and each
-  exclusion are load-bearing: breaking them turns tests red (first pass). The one
-  gap of the first pass, the starting-point build being counted with every test
-  green (M15), is closed at 8fbd5aea. PROVEN.
+  The three refusals of the criterion (no .mutants.yaml, other head_commit,
+  digest not matching) are load-bearing and the new tests are red against the
+  base code. One changed line survives a break that changes behaviour (R19,
+  rpartition -> partition), so the proof is UNPROVEN until a test pins it. The
+  other three survivors are two equivalent changes and one help sentence.

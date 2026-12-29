@@ -1,50 +1,40 @@
 key: CS-11
-# This key refers to CS-11 of queue full-build-per-batch.
-queue: full-build-per-batch
-spec: docs/spec/full-build-per-batch.md
-audited_head: 8fbd5aea
-audited_diff: "9f2a2de4..8fbd5aea"
-second_pass: >
-  Delta 89409fdb..8fbd5aea is 2 lines in tests/test_cepa_run_time_panel.py (no production code,
-  no docs): test_only_builds_that_ran_the_whole_suite_inside_the_run_are_counted gets one
-  `partida_conferida` (starting-point build) event among those that do not count; the expected
-  4 and 4 ÷ 3 = 1,33 are unchanged and green. The test file was run again at 8fbd5aea. The check
-  on the real record and the notes are carried over from the audit at 89409fdb and were not
-  re-run.
+# This key refers to CS-11 of queue mechanical-mutation-before-the-agent.
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+head_commit: 8d5b672fba2443f73ad42b192e43a46d44711ec9
+audited_diff: "b99d1ab6..8d5b672f"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "`cepa run times` mostra quantos builds completos o run rodou por item entregue. Red test: sobre registro de mentira com 2 eventos `verify` e 5 itens entregues, a saída traz a linha com `2 ÷ 5 = 0,4`, e `--json` traz o campo com 0.4; com 0 itens entregues a linha diz que não há o que dividir. Hoje a linha e o campo não existem."
+    text: "CS-11: O guard recusa resultado de mutação que não bate com o item. Red test: arquivo de prova que cita a mutação mecânica é recusado com código 2 quando o `.mutants.yaml` não existe, quando o `head_commit` dele difere do `head_commit` da prova, e quando o campo `digest` não confere com o conteúdo (arquivo editado depois de o comando gravar)."
     altitude: cli
-    surface: "cepa run times <queue>/<run> [--json] (common/bin/cepa-run `times`, arithmetic in common/bin/_run_times.py): exit code, stdout line `full builds per delivered item`, JSON field `builds_per_item`"
+    surface: "build-hex/hooks/proof-verdict-guard.py run as a process, Write payload of docs/proof/<item>.yaml on stdin: exit code and stderr; the file it checks, docs/proof/<item>.mutants.yaml with its `digest` line, is written by `cepa mutate` (common/bin/cepa-mutate)"
     test: >
-      tests/test_cepa_run_time_panel.py::test_times_shows_full_builds_per_delivered_item,
-      ::test_times_with_nothing_delivered_says_there_is_nothing_to_divide,
-      ::test_only_builds_that_ran_the_whole_suite_inside_the_run_are_counted,
-      ::test_the_ratio_is_rounded_to_two_decimals
-    layer: "real subprocess of common/bin/cepa-run `times` over a fabricated run record in a throwaway git repo"
+      tests/test_proof_mutants_guard.py, section "CS-11" (the three refusals under proven,
+      unproven and needs-human; digest line variants; head variants; order of the checks);
+      tests/test_cepa_mutate.py::test_cs11 (real `cepa mutate` writes the result, the real
+      guard accepts it, refuses it with one character edited and refuses a proof of a newer
+      head); the two CS-11 checks on the digest line inside ::test_cs1 and ::test_cs1's
+      --json digest check
+    layer: "real subprocess of the guard and of cepa mutate over throwaway trees"
     evidence: verified
     run: >
-      At 8fbd5aea, run by the auditor, foreground, stdin from /dev/null, CEPA_RUN, CLAUDECODE and
-      CLAUDE_SESSION_ID unset: `tests/run-all.sh --quick time_panel` = "ok
-      tests/test_cepa_run_time_panel.py / arquivos rodados: 27 de 27 / tudo verde", exit=0;
-      `python3 tests/test_cepa_run_time_panel.py` = 72 ok, 0 FAIL, exit=0, including the checks
-      of the four tests above.
+      At 8d5b672f, run by the auditor, foreground, stdin from /dev/null:
+      `tests/run-all.sh --quick test_proof_mutants_guard test_cepa_mutate` = "ok
+      tests/test_proof_mutants_guard.py (25s) / ok tests/test_cepa_mutate.py (262s) /
+      arquivos rodados: 28 de 28 / tudo verde", exit=0.
     verdict: complete
     checks:
-      - "2 `verify` events and 5 delivered: line `2 ÷ 5 = 0,4`; --json full_builds 2, delivered 5, builds_per_item 0.4."
-      - "0 delivered: `nothing to divide (2 full build(s), 0 delivered)`; --json builds_per_item null."
-      - >
-        Not counted: passed-on verdicts, reruns of only the failed tests, worktree that did not
-        open, landing build stamped after run_end, starting-point build (added at 8fbd5aea).
-        4 ÷ 3 = 1,33.
-      - >
-        Carried over from 89409fdb: through the launcher, read only, on the real record
-        unproven-reasons-reach-the-builder/2026-12-24-0847: `7 ÷ 8 = 0,88`, matching the 7
-        `verify` events with `segundos` and no `arquivos` listed from the .jsonl.
+      - "No result file: exit 2, `does not exist`, ledger tag mutants_missing."
+      - "head_commit of the result differs from the proof's (or is missing, or shorter than 7 characters): exit 2, tag mutants_head_mismatch."
+      - "File edited after writing, or digest line missing or altered: exit 2, tag mutants_digest_mismatch."
+      - "The matching signed file is accepted; a proof that does not cite the mutation owes no file."
     notes:
-      - "The tests call common/bin/cepa-run directly, not the `cepa` launcher, which is unchanged in the diff."
-      - "The tests were not run against 9f2a2de4; that they fail without the change was not observed."
+      - "`Cites the mutation` is read as a `technique` field containing `mechanical` (top, l3_load_bearing or perturbation), the same reading as CS-10."
+      - "The guard judges only Write; a proof changed by Edit/MultiEdit is not checked. That is the hook's behavior from before this diff and was not exercised here."
+      - "The proof's head_commit may be an abbreviation of at least 7 characters of the result's id; the criterion says `differs`, and an abbreviation of the same commit is taken as the same."
+      - "The tests were not run against b99d1ab6; that they fail without the change was not observed."
       - "Full suite not run, by instruction."
 gap: null
