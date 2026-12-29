@@ -2,8 +2,8 @@ key: CS-12
 # This key refers to CS-12 of queue mechanical-mutation-before-the-agent.
 queue: mechanical-mutation-before-the-agent
 spec: docs/spec/mechanical-mutation-before-the-agent.md
-head_commit: 6290ae15fbd5f08f271a01a47a31c7b641695d2c
-audited_diff: "3952b7c4..6290ae15"
+head_commit: bd3189ab946293459193161195e60fdbfc44da65
+audited_diff: "3952b7c4..bd3189ab"
 status: complete
 build: delegated-to-supervisor
 criteria:
@@ -19,9 +19,9 @@ criteria:
     layer: "exact sentences searched in the real prompt file; real subprocess of the generated hook"
     evidence: verified
     run: >
-      At HEAD 6290ae15, run by the auditor, foreground:
-      `python3 tests/test_proof_mutants_prompts.py` exit 0, 62 ok, "0 failure(s)";
-      `python3 tests/test_bash_path_lock_mutate.py` exit 0, 54 ok, "0 failure(s)".
+      At HEAD bd3189ab, run by the auditor, foreground:
+      `python3 tests/test_proof_mutants_prompts.py` exit 0, 62 ok, 0 FAIL, "0 failure(s)";
+      `python3 tests/test_bash_path_lock_mutate.py` exit 0, 66 ok, 0 FAIL, "0 failure(s)".
     verdict: complete
     checks:
       - "`cepa mutate <item>` is ordered before the first manual perturbation; the section sits before `## The levels`."
@@ -40,6 +40,13 @@ criteria:
         Since 3521845a the only code change (`git diff --stat 3521845a HEAD`) is 6290ae15:
         five added DENY cases in tests/test_bash_path_lock_mutate.py, all ok; no production
         file or prompt changed and no existing case was removed or weakened.
+      - >
+        Since 6290ae15 the only code change (`git diff --stat 6290ae15 bd3189ab`) is in
+        tests/test_bash_path_lock_mutate.py; the other three files are gate records. The
+        denial of `cepa mutate` is now checked for every build-hex agent other than
+        proof-reviewer (list read from build-hex/agents) and for the made-up name
+        build-hex:ui-proof-reviewer, instead of three named agents. No production file or
+        prompt changed and no case was weakened; the criterion still holds.
     notes:
       - "`not_mutated` lines have no M identifier in the result; they are identified by file and line, which is taken as the identifier the criterion asks for."
       - "A prompt is verified by its text; no real proof-reviewer run following it was observed."

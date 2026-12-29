@@ -1,8 +1,8 @@
 id: CS-12
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-head_commit: 6290ae15fbd5f08f271a01a47a31c7b641695d2c
-reviewed_commit: "3952b7c4..6290ae15"
+head_commit: bd3189ab946293459193161195e60fdbfc44da65
+reviewed_commit: "3952b7c4..bd3189ab"
 notes: |
   Fila mechanical-mutation-before-the-agent, item CS-12
   (docs/spec/mechanical-mutation-before-the-agent.md). O arquivo anterior com o
@@ -81,3 +81,19 @@ notes: |
   de escopo, hook inalterado. `tests/run-all.sh --quick
   test_bash_path_lock_mutate`: 27 arquivos, tudo verde. A prova nova em
   6290ae15 não faz parte desta revisão.
+
+  DELTA 6290ae15..bd3189ab
+  Código e teste: só tests/test_bash_path_lock_mutate.py (o resto do intervalo,
+  em b56231ce, são registros dos gates). A lista de agentes negados deixou de
+  ter três nomes fixos e passou a ser lida de build-hex/agents/*.md, menos o
+  proof-reviewer, mais o nome inventado `ui-proof-reviewer`. Faz o pedido:
+  code-reviewer e security-reviewer, os dois que a segunda prova apontou em
+  docs/proof/CS-12.yaml, agora são negados por caso próprio. Uma checagem exige
+  que esses dois e o qa-engineer estejam na lista lida, então uma pasta vazia
+  ou um caminho errado não passa em silêncio. O nome inventado cobre a
+  comparação por final de nome, o que o comentário descreve. Sem bug óbvio nem
+  fuga de escopo; hook e prompts inalterados. `python3
+  tests/test_bash_path_lock_mutate.py`: exit 0, 0 falhas, 14 agentes negados
+  (13 lidos da pasta mais o inventado). O revisor não refez quebras e não
+  recebeu relatório do pair-dev para este delta, então a seção Breaks dele não
+  foi conferida aqui.

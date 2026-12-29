@@ -2,9 +2,9 @@ schema_version: 2
 card: CS-12
 verdict: unproven
 unproven_reasons: [surviving-perturbation]
-reviewed_at: 2026-12-29T16:13:19-03:00
+reviewed_at: 2026-12-29T16:55:00-03:00
 base_commit: 3952b7c4
-head_commit: 6290ae15
+head_commit: bd3189ab
 issue_type: Story
 scope:
   changed_classes:
@@ -13,7 +13,7 @@ scope:
     - { class: "common/commands/queue-run.md 3.c (prompt)", module: common, external_observable: true, substituted_by_double: null }
     - { class: "docs/cepa-cli.md, docs/internals/*.md (documentation only)", module: docs, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  full_build: "not run by this proof (no full suite); neighbours only"
+  full_build: "not run by this proof (no full suite); covering tests only"
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -21,24 +21,24 @@ levels:
       status: absent
     perturbation:
       status: survived
-      run: "second proof. Throwaway detached worktree /tmp/proof-CS-12 at 6290ae15 (removed afterwards), every run under cepa-isolate. Green unperturbed: tests/test_bash_path_lock_mutate.py -> 55 cases ok, 0 failures; tests/test_proof_mutants_prompts.py -> 0 failures; tests/test_lock_copies_drift.py -> all green. Batch of exact-string replacements, each asserted to match once, then the test, then restore: lock 76 breaks, 50 red; template 4 breaks, 4 red."
+      run: "third proof. Three throwaway detached worktrees /tmp/proof-CS-12-{a,b,c} at bd3189ab (removed afterwards), every run under cepa-isolate. Green unperturbed: tests/test_bash_path_lock_mutate.py -> rc 0, 66 cases ok, 0 failures; tests/test_lock_copies_drift.py -> all green; tests/test_proof_mutants_prompts.py -> 0 failures. Exact-string replacements, each asserted to match once, then the test, then restore: lock 84 breaks, 59 red, 25 survived; template 4 breaks, 4 red."
       results:
         - "manual mode: the installed prompt and lock predate this item."
-        - "`git diff 3521845a..6290ae15 --stat`: the only change outside the three verdict files is tests/test_bash_path_lock_mutate.py (+5 lines)."
-        - "first-round lock breaks redone (43): 41 red, 2 survived, both equivalent (`ctx.agent.rsplit` removed, because detect_agent already strips the prefix; `self.first_segment` initial value, because the only caller assigns it before use)."
-        - "the 5 gaps of the first round are now red: `a/b`, `.x`, `decide mutate`, `--que 5`, `--repo 5`, each by the case added for it."
-        - "SURVIVED gap, build-hex/hooks/bash-path-lock.py _is_cepa_mutate agent check -> `not ctx.agent.endswith(\"reviewer\")`: head denies `cepa mutate CS-12` to build-hex:code-reviewer and build-hex:security-reviewer (rc 2), the broken copy allows both (rc 0). No case names either agent, and `cepa mutate` does not check who calls it."
-        - "SURVIVED gap (same missing case), agent check -> `not in (\"proof-reviewer\", \"code-reviewer\")`: head rc 2, broken rc 0 for build-hex:code-reviewer."
-        - "SURVIVED, no observable difference in the probe (3 new): name regex accepting `$` (`'a$b'` rc 2 both); first token `startswith(\"cepa\")` (relative paths such as `cepa-x/cepa` are decided by the script rule before this handler, rc 0 both); agent set + completion-auditor (that agent is not held by the build-hex lock, rc 0 both)."
-        - "SURVIVED, harmless because `cepa` itself rejects the line or treats it as an allowed one (19 new): name accepting leading `/` or `~`, inner space, `?[]`, `=` (cepa-mutate refuses path separators and finds no such item); --max accepting `-1`, `1.5`, `5x`, `1/2` (break_count takes an integer from 1 up); `--maxx`, `--queuex`, `--ma`, `--queu`, `--js`, `-j` (argparse rejects, or resolves the abbreviation to an accepted flag); `mutatex`, `mut` (no such subcommand), `prove` (cepa-prove takes no positional argument); `..` check weakened so that `--queue a..b CS-12` passes (names a queue that does not exist)."
-        - "new breaks red (9): inner `*` in names, --max using the name regex, `--json=` accepted, `cepa` anywhere in the line, `mutate` in the first two words, `mutate` or `queue`, one or two items, first_segment with depth <= 1, first_segment with n_seg <= 1."
-        - "template (4 breaks: agent check off, '..' check off, handler unregistered, first_segment without depth): tests/test_lock_copies_drift.py non-zero in all 4."
-        - "prompts: 76 breaks, 76 red, carried over from the proof at 3521845a. Blob hashes identical at both commits: build-hex/agents/proof-reviewer.md fe5a57d2, common/commands/queue-run.md 8cb406e8, tests/test_proof_mutants_prompts.py e328c871."
+        - "`git diff --stat 6290ae15..bd3189ab`: the only change outside the three verdict files is tests/test_bash_path_lock_mutate.py. Lock (7abc177a) and template (4cbff1a5) blobs are identical at 3521845a, 6290ae15 and bd3189ab."
+        - "the gap of the second proof is closed: agent check -> any `*reviewer`, + code-reviewer, + security-reviewer, + qa-engineer, + validation-lead, + domain-dev, any `*-dev` too, `endswith(\"proof-reviewer\")`, `\"reviewer\" not in` are all red. The 5 gaps of the first proof stay red."
+        - "SURVIVED gap, build-hex/hooks/bash-path-lock.py _is_cepa_mutate subcommand check -> `not vals or not \"mutate\".startswith(vals[0])`: head denies `cepa mut CS-12`, `cepa m CS-12` and `cepa '' CS-12` (rc 2), the broken copy allows them (rc 0). common/bin/cepa has no such subcommand, so the line falls through to the session launcher. Real run of common/bin/cepa with a stub claude, temp HOME, empty git repo, CEPA_PREFLIGHT=off: with CEPA_MODE=off or CEPA_MODE_DEFAULT=construction it starts claude with `--dangerously-skip-permissions mut CS-12` (rc 0); with neither set it stops at the mode requirement (rc 2)."
+        - "SURVIVED gap (same missing case), subcommand check -> `not vals or not vals[0].startswith(\"mutate\")`: `cepa mutatex CS-12` head rc 2, broken rc 0, same outcome in the launcher. The second proof judged `mut` and `mutatex` harmless as `no such subcommand`; that reason is wrong, as the runs above show."
+        - "SURVIVED, no observable difference (6): `ctx.agent.rsplit` removed (detect_agent strips the prefix); `self.first_segment` initial value (assigned before use); name regex accepting `$` (rc 2 both for `CS$IFS--json` and `'a$b'`); `flag.startswith(\"--queue\")` and `--queue` abbreviations (rc 2 both with value `q`; an extra flag name would only reach argparse, which rejects `--queuex` and reads `--queu` as `--queue`); first token `startswith(\"cepa\")` (`cepa-x/cepa`, `cepax/cepa` rc 0 both, decided by the script rule before this handler)."
+        - "SURVIVED, only for an agent that does not exist (2): + completion-auditor (build-hex has none; board-flow:completion-auditor is not held by this lock, rc 0 both); role `startswith(\"proof-reviewer\")`."
+        - "SURVIVED, the line the broken lock lets through still runs only `cepa mutate`, which refuses it with nothing written (14): name accepting leading `/` (item refused for path separator; `--queue /tmp` finds no queue) or leading `~` (`~x`, `--queue ~root` find nothing), inner space, `?[]`, `=`; --max accepting `-1`, `1.5`, `5x`, `1/2` (argparse rejects); `--maxx`, `-j` (unrecognized); `--ma`, `--js` (read as `--max`, `--json`, which are allowed flags); `..` check weakened so that `--queue a..b CS-12` passes (no such queue)."
+        - "SURVIVED, refused by the command it reaches (1): `mutate` or `prove` — `cepa prove CS-12` exits 2 on the positional argument."
+        - "template (4 breaks: agent check off, '..' check off, handler unregistered, first_segment without depth): tests/test_lock_copies_drift.py non-zero in all 4; checked on the handler one, it fails because the 6 rendered copies diverge from the template."
+        - "prompts: 76 breaks, 76 red, carried over from the proof at 3521845a. Blob hashes identical at 3521845a and bd3189ab: build-hex/agents/proof-reviewer.md fe5a57d2, common/commands/queue-run.md 8cb406e8, tests/test_proof_mutants_prompts.py e328c871."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "every changed behavior hunk has at least one red perturbation in l3; the survivor is a missing case on a line the test does execute."
+    run: "every changed behavior hunk has at least one red perturbation in l3; the survivors are a missing case on a line the test does execute."
   l4_adversarial_input:
     status: clean
     run: "carried over from the proof at 3521845a, not rerun: the lock and template blobs are identical at both commits (7abc177a, 4cbff1a5). 26 command lines fed to the build-hex lock; none changes what runs or writes outside the lane."
@@ -46,4 +46,4 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "not a bug card"
-routing_reason: "Os 5 casos que faltavam foram cobertos. Sobrou uma falta: se alguém alargar a exceção para outros revisores (code-reviewer, security-reviewer), nenhum teste acusa. O cadeado de hoje nega os dois. Falta incluir esses agentes na lista de negados de tests/test_bash_path_lock_mutate.py."
+routing_reason: "A falta da segunda prova (outros agentes) foi coberta. Sobrou uma: se a exceção passar a aceitar palavra parecida com mutate (mut, m, mutatex), nenhum teste acusa, e essa linha chega ao lançador de sessão do cepa, que abre um claude sem pedir permissão quando CEPA_MODE=off ou CEPA_MODE_DEFAULT está definido. O cadeado de hoje nega essas linhas. Falta incluir `cepa mut CS-12` e `cepa mutatex CS-12` na lista DENY de tests/test_bash_path_lock_mutate.py."
