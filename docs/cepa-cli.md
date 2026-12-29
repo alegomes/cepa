@@ -390,6 +390,10 @@ comment-only lines of Python files, for files under a `tests` directory, for
 deleted files, symlinks and binary files (a NUL byte in a file that is not
 Python), or for a `docs/proof/*.mutants.yaml`.
 
+The `proof-reviewer` of build-hex runs it as its first step, from the session's
+tree. Its bash-path-lock denies `cepa` to locked agents, with that one exception:
+`cepa mutate <item> [--queue NAME] [--max N] [--json]` at the start of the line.
+
 ```
 cepa-mutate <item> [--queue NAME] [--repo DIR] [--max N] [--json]
 ```

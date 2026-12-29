@@ -108,6 +108,9 @@ built-in-agent fail-open fix, and debugging via
 
 Owners: same six topologies as `path-lock.py`.
 
+One exception to its denial of unlisted verbs: `proof-reviewer` may run
+`cepa mutate <item> [--queue NAME] [--max N] [--json]`, at the start of the line.
+
 The Bash half of the path-lock. `path-lock.py` only gates
 `Edit/Write/MultiEdit` — so an agent blocked from a `Write` could land the
 same write through the shell (`sed -i`, `cat > file`, `tee`, a heredoc). This

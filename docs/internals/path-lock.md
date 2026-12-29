@@ -582,6 +582,11 @@ statically (`python -c`, heredoc-to-interpreter) fail open but are logged to
 a sandbox; the agent's own discipline (its prompt + expertise) is the primary
 control.
 
+One exception to the denial of unlisted verbs: `cepa` passes only for
+`proof-reviewer`, as `cepa mutate <item> [--queue NAME] [--max N] [--json]` at
+the start of the line. It writes only `docs/proof/<item>.mutants.yaml` and runs
+tests in a throwaway tree of its own, under `cepa isolate`.
+
 ### `enforcement-guard.py` — the lock can't protect itself
 
 A path-lock keyed to in-project paths cannot, by construction, protect the

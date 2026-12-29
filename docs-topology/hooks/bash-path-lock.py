@@ -647,6 +647,8 @@ class _Ctx:
         self.would = []     # bucket 4 denials in shadow mode
         self.events = []    # (event, fields) for the ledger
         self.sub_base = 0   # global numbering of the substitutions
+        # is the segment being classified the first one of the call's own line?
+        self.first_segment = False
         # directories (`cd $X`, `git -C $X`) whose value this call does not know.
         # They deny nothing on their own; they go into the message of a denial
         # that comes later, because they are almost always its cause.
@@ -2168,7 +2170,50 @@ def _check_env_assign(name, arg, seg):
         _deny(4, name, f"`{name}` com agente JVM executa código arbitrário", seg)
 
 
+_CEPA_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")  # no path parts
+_CEPA_MAX_RE = re.compile(r"[0-9]+")
+
+
+def _h_cepa(ctx, verb, args, cwds, seg):
+    """`cepa` is denied, except the proof-reviewer's first step:
+    `cepa mutate <item> [--queue NAME] [--max N] [--json]`.
+
+    Safe because it writes only `docs/proof/<item>.mutants.yaml`, already in
+    that agent's lane, and runs the tests in a throwaway tree of its own, under
+    `cepa isolate`. The line has to start with `cepa`, so no assignment, wrapper
+    or earlier segment can change what runs (PATH, PYTHONPATH).
+    """
+    if not _is_cepa_mutate(ctx, args, seg):
+        _deny(4, verb, f"`{verb}` não está na lista de verbos inocentes", seg)
+
+
+def _is_cepa_mutate(ctx, args, seg):
+    if ctx.agent.rsplit(":", 1)[-1] != "proof-reviewer":
+        return False
+    if not ctx.first_segment or seg.split()[0] != "cepa":
+        return False
+    vals = _vals(args)
+    # A value the lock cannot know fails the exact matches and regexes below.
+    if vals[:1] != ["mutate"]:
+        return False
+    items, rest = 0, iter(vals[1:])
+    for v in rest:
+        flag, eq, value = v.partition("=")
+        if flag in ("--queue", "--max"):
+            rx = _CEPA_NAME_RE if flag == "--queue" else _CEPA_MAX_RE
+            value = value if eq else next(rest, "")
+        elif v == "--json":
+            continue
+        else:
+            rx, value = _CEPA_NAME_RE, v
+            items += 1
+        if not rx.fullmatch(value) or ".." in value:
+            return False
+    return items == 1
+
+
 _HANDLERS = {
+    "cepa": _h_cepa,
     "sed": _h_sed, "gsed": _h_sed,
     "awk": _h_awk, "gawk": _h_awk, "nawk": _h_awk, "mawk": _h_awk,
     "find": _h_find,
@@ -2361,6 +2406,7 @@ def _classify(ctx, command, cwds, depth=0):
             run_sub(int(sm.group(1)) - base, state_in)
         ok = fail = state_in
         ctx.last_cd = None
+        ctx.first_segment = depth == 0 and n_seg == 0
         if text.strip() and not text.startswith("(("):
             res = _guard(ctx, lambda: _classify_segment(ctx, text.strip(), state_in))
             if res is not None:

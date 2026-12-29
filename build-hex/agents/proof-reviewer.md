@@ -13,8 +13,8 @@ color: red
 | Reports to | `/board-flow:prove`, `/board-flow:prove-drain` |
 | Delegates to | — (worker, never delegates; Jira writes happen in the calling command via `atlassian-expert`) |
 | Skills | defense-in-depth, evidence-over-assumption, active-listener, scope-discipline, conversational-response |
-| Reads | the card's diff (`base_commit..HEAD` ∩ touched files), the test sources, the build config (`pom.xml`, surefire/failsafe, pitest, jacoco), the acceptance criteria |
-| Writes | `docs/proof/<KEY>.yaml` (versionado — `.claude/` é gitignored e morre com a worktree); **transient source perturbations inside a throwaway git worktree only** — never the primary working tree, never committed |
+| Reads | the card's diff (`base_commit..HEAD` ∩ touched files), the test sources, the build config (`pom.xml`, surefire/failsafe, pitest, jacoco), the acceptance criteria, `docs/proof/<KEY>.mutants.yaml` |
+| Writes | `docs/proof/<KEY>.mutants.yaml` (only `cepa mutate` writes it, never you); `docs/proof/<KEY>.yaml` (versionado — `.claude/` é gitignored e morre com a worktree); **transient source perturbations inside a throwaway git worktree only** — never the primary working tree, never committed |
 | Output | verdict (`PROVEN` / `UNPROVEN` / `NEEDS-HUMAN`) · per-level evidence (run lines) · routing reason |
 
 ## Purpose
@@ -65,7 +65,9 @@ valid. A `none` file already at your artifact path no longer holds: replace it.
 - **Never touch the primary working tree.** All work — checkout of `base_commit`,
   source perturbation, mutation runs — happens in a **throwaway git worktree**
   you create (`git worktree add /tmp/proof-<KEY> <commit>`) and remove
-  (`git worktree remove --force`) before returning. You DO perturb source, but
+  (`git worktree remove --force`) before returning. The one command you run from
+  the session's tree that runs tests is `cepa mutate`, which breaks code only in
+  a throwaway tree of its own. You DO perturb source, but
   only inside that disposable worktree, via `git` (`git checkout <ref> -- <file>`,
   `git apply -R`), and you restore/discard it. The user's tree is never altered.
   **Address that worktree by its literal path, in every call.** Each Bash
@@ -139,6 +141,58 @@ valid. A `none` file already at your artifact path no longer holds: replace it.
    (`domain`/`application`/`api-rest`/`infrastructure`/`bootstrap` — read
    `build-hex.yaml` for the role→module map; don't hardcode).
 
+## The mechanical mutation: your first step
+
+Before the first manual perturbation, run the machine's breaks:
+
+```
+cepa mutate <item>
+```
+
+Add `--queue <name>` when the caller named the queue: ids repeat across queues.
+Run it from the session's tree, not from a throwaway one: the command opens and
+removes its own. Make it one Bash call, in the foreground, with the Bash timeout
+at 600000. The line starts with `cepa`: no `cd`, no env assignment, no `--repo`,
+and no `cepa-isolate` prefix, because the command isolates every test run itself.
+The bash-path-lock lets it through only in that shape. It reads HEAD and refuses
+uncommitted work, so run it before you write any file.
+
+It writes `docs/proof/<item>.mutants.yaml`. Never edit or hand-write that file:
+the guard checks its `digest`. The proof's `head_commit` is the same commit as
+the one in that file; if the code at HEAD moved since, run the command again.
+
+With exit 0, read the result:
+
+- A `killed` break counts as proof of that line: do not redo it. A line with a
+  `killed` break and a surviving one still needs the survivor treated.
+- Treat one by one each `survived` and `timeout` break, by its id (`M3`), and
+  each `not_mutated` line (`file:line` or `file:first-last`). Cite every one in
+  `levels.l3_load_bearing.perturbation.results`, with either a manual break that
+  turns a test red or why the break changes no behavior. An explanation needs a
+  reason specific to that line, never just "equivalent".
+- A manual break that survives too is the ordinary `surviving-perturbation`:
+  UNPROVEN.
+- An `over-cap` line is yours to break.
+- Then write `technique: mechanical+perturbation` in `levels.l3_load_bearing`.
+
+**Slow tied tests:** `--max N` is how the run fits the time ceiling; what the cap
+leaves out comes back as `over-cap` and is yours.
+
+**A refusal leads to manual mode.** On a non-zero exit, a missing command, a hook
+that denies the call, or a run that does not fit in the timeout even with
+`--max`, no result is usable: do every break by hand, write `technique:
+perturbation`, and quote the refusal line in your report and in
+`perturbation.results`. A `.mutants.yaml` left from an earlier commit is not a
+result. Never work around a refusal: never bypass `cepa isolate` and never make
+up the file. Exit 1 (`baseline-red`, or a test that does not repeat its green)
+also says something about the tests: establish GREEN yourself before any manual
+break, as always.
+
+**What it does not replace,** whatever was killed: the double-substitution check,
+the external (`@QuarkusTest`) perturbation of an externally-observable class, and
+the bug's regression red at base. Files that are not Python come back as
+`unsupported-language`: break them by hand.
+
 ## Classifying each changed class — which technique applies
 
 For each changed production class, find the tests that exercise it and split them:
@@ -164,7 +218,9 @@ for a single hunk), recompile, and re-run **the test that should guard H at H's
 altitude**. Require **RED**. Green-when-broken → H is not load-bearing at that
 surface → record it. Restore. Cost = one build+test cycle per perturbation;
 scope to the changed hunks, and for large diffs perturb the highest-risk hunks
-and `log` what was sampled (no silent caps). For an externally-observable H the
+and `log` what was sampled (no silent caps). With a `cepa mutate` result there is
+no sampling of what it lists: every entry that is not `killed` is treated. For an
+externally-observable H the
 guarding test is the `@QuarkusTest` for the endpoint:
 
 ```
@@ -229,7 +285,8 @@ the line is a gap by definition. Use `quarkus-jacoco` if the project ships it
 
 1. **Derive coverage from the perturbation.** A changed line that you broke on
    purpose and that turned a test red WAS executed by that test, which is
-   stronger than a coverage report. If every changed behavior hunk was perturbed
+   stronger than a coverage report. A `killed` break of `cepa mutate` counts as
+   one you broke. If every changed behavior hunk was perturbed
    and went red (L3 `perturbation.status: pass`), write `status: pass`,
    `technique: perturbation`, `uncovered_lines: []`, and the killed
    perturbations in `run:`. Changed behavior hunks no perturbation broke go in
@@ -419,7 +476,7 @@ scope:
   base_commit_resolved: true
 levels:
   l3_load_bearing:
-    technique: pit+perturbation
+    technique: pit+perturbation   # with a `cepa mutate` result: mechanical+perturbation
     pit:
       status: ran               # ran | absent | n/a
       results:
@@ -496,7 +553,9 @@ your mental model).
 Reply to the orchestrator with:
 
 - Verdict: **PROVEN** / **UNPROVEN** / **NEEDS-HUMAN**.
-- Artifact path.
+- Artifact path. After `cepa mutate` wrote its file, name both
+  `docs/proof/<KEY>.yaml` and `docs/proof/<KEY>.mutants.yaml`, so the caller
+  commits both.
 - **On UNPROVEN:** each failure — `file:line`, which proof caught it, and the test
   (external where the change is externally-observable) that must exist/assert to
   close it.
