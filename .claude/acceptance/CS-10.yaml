@@ -1,46 +1,30 @@
 key: CS-10
-# CS-10 of queue unproven-reasons-reach-the-builder.
-# Replaces the artifact of queue proof-proportional-to-risk's CS-10, which reused
-# the id; the old one stays in git history.
-queue: unproven-reasons-reach-the-builder
-spec: docs/spec/unproven-reasons-reach-the-builder.md
-base_commit: f006fcd2
-audited_head: 5bdf3eb8
-audited_diff: "f006fcd2..5bdf3eb8"
+# CS-10 of queue mechanical-mutation-before-the-agent.
+# Replaces the artifact of another queue's CS-10 (unproven-reasons-reach-the-builder),
+# which reused the id; the old one stays in git history.
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+base_commit: b33f85ea
+audited_head: 1ef58dd1
+audited_diff: "b33f85ea..1ef58dd1"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "O `proof-reviewer` conhece o campo e o mesmo vocabulário do hook. Red test: no mesmo arquivo, os seis valores lidos da constante do hook aparecem todos no modelo de YAML e na seção `Verdict routing` de `build-hex/agents/proof-reviewer.md`, e nenhum valor citado ali fica fora da constante. Hoje o agente não cita o campo."
-    altitude: application
-    surface: >
-      build-hex/agents/proof-reviewer.md: the YAML model in "Write the artifact" and the section
-      "Verdict routing", against UNPROVEN_REASONS in build-hex/hooks/proof-verdict-guard.py
-    test: >
-      tests/test_proof_verdict_reasons.py: 'agent, <YAML model|Verdict routing>: cites every value
-      of the hook' and '... cites no value outside the hook's', plus the field names, the pinned
-      sentences and the two hook runs over the YAML model (as written and filled as `unproven`)
-    layer: "the real agent file read by the test; values from the loaded hook constant; hook as subprocess"
+    text: "O guard recusa prova `proven` que cita a mutação mecânica sem tratar cada sobrevivente. Surface: cli. Red test: `build-hex/hooks/proof-verdict-guard.py` recebe a gravação de um arquivo de prova com `verdict: proven` e `technique: mechanical+perturbation`, havendo um `docs/proof/<item>.mutants.yaml` com `M3` em `survived`, `M5` em `timeout` e uma linha em `not_mutated`; sem `M3`, `M5` e a linha citados nos resultados de perturbação do arquivo de prova, sai com código 2 e lista o que falta. Com os três citados, sai com código 0."
+    altitude: cli
+    surface: "build-hex/hooks/proof-verdict-guard.py run as the PreToolUse hook process (stdin payload of a Write of docs/proof/<item>.yaml; exit code and stderr); registered in build-hex/.claude-plugin/plugin.json for Edit|Write|MultiEdit|NotebookEdit"
+    test: "tests/test_proof_mutants_guard.py: 'nothing cited' (lists exactly M3, M5, lib/x.py:7; not M13, M30), 'only <M3|M5|lib/x.py:7> missing', 'all three cited', 'all three in one result'"
+    layer: "cli: subprocess of the real hook file, JSON payload on stdin, returncode, stderr and telemetry event asserted; no function of the hook is imported"
     evidence: verified
-    run: >
-      At 5bdf3eb8, foreground: `tests/run-all.sh --quick test_proof_verdict_reasons` -> exit 0,
-      'ok    tests/test_proof_verdict_reasons.py  (38s)', 'arquivos rodados: 27 de 27',
-      'tudo verde'.
-    red_run: >
-      `git archive 5bdf3eb8` in a temporary directory outside the repo, with
-      build-hex/agents/proof-reviewer.md of f006fcd2: same command -> rc=1, 'com falha: 1'
-      (this file). The FAIL lines shown include 'cites every value of the hook  missing: [all six]'
-      for both the YAML model and Verdict routing.
-    supporting_run: >
-      Auditor read of the diff and of the printed "Verdict routing" section: both places cite
-      exactly the six values of the constant and no other reason.
+    run: "at 1ef58dd1: PYTHON=<wrapper that only copies the output of this test file to a log> tests/run-all.sh --quick test_proof_mutants_guard -> rc=0, 'arquivos rodados: 27 de 27', 'tudo verde'; the file printed 158 ok, 0 FAIL, 'all proof mutants guard tests passed'"
+    red_run: "git archive 1ef58dd1 in a temporary repo, with proof-verdict-guard.py of b33f85ea: same command -> rc=1, only this file failing, 37 ok and 121 FAIL; 'nothing cited' and each 'only X missing' got rc=0"
     status: complete
     notes:
-      - >
-        The test recognises a cited reason only as a word on the `unproven_reasons` comment lines of
-        the model, after an arrow in Verdict routing, or as a backticked kebab-case name there; a
-        one-word invented name written without an arrow would not be seen (stated in the test).
-      - "That the agent, when run, writes the field was not exercised; the criterion is about the file's text."
-      - "docs/pair-review/CS-10.yaml was modified in the working tree by another reviewer; not touched."
-      - "Full suite not run, by instruction; owned by the run supervisor. CS-11 and later not judged."
+      - "Fixture shape checked against common/bin/cepa-mutate: it writes schema_version, card, queue, base_commit, head_commit, summary, max, mutants[id, file, line, operator, original, mutated, tests, state, seconds, limit_seconds] and not_mutated[file, line, reason] with yaml.safe_dump. The fixture has the same entry keys and omits only top-level keys the CS-10 check does not read; it is JSON, which parses as YAML."
+      - "The fixture is hand-written: no test feeds a file produced by a real `cepa mutate` run into the guard."
+      - "Not judged, later items: missing .mutants.yaml, head_commit, digest (CS-11), proof-reviewer prompt (CS-12), inner-only (CS-15)."
+      - "A first wrapper of the auditor also caught the runner's time-limit launcher and made this file exit 125 with an empty log; the runs above use the fixed wrapper."
+      - "docs/pair-review/CS-10.yaml was already modified in the working tree; not touched."
+      - "Full suite not run, by instruction; owned by the run supervisor."
 gap: null
