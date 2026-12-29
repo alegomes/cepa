@@ -364,6 +364,12 @@ one more run of the failing test, which must be green again on the unbroken code
 within the break's time limit. The result
 goes to `docs/proof/<item>.mutants.yaml` of the session's tree.
 
+At most 40 breaks run per item; `--max N` (an integer from 1 up) changes that,
+and the cap used is the top-level `max` of the result. The breaks are spread over
+the lines before any line is repeated: the first break of every line, in the
+order of the diff, then the second of every line that has one, and so on. A break
+belongs to its first line. The ones that run keep the order of the diff.
+
 Every changed line the command does not break is listed in the top-level
 `not_mutated` of that file, one `{file, line, reason}` per line, in the order of
 the diff, and counted in `summary.not_mutated`. The human output prints
@@ -376,6 +382,7 @@ consecutive lines of one file and reason as a range. The reasons:
 | `no-operator` | in a Python file with tied tests, a line that no break replaces |
 | `checkout-differs` | every changed line of a Python file whose checkout differs from the commit |
 | `not-parsable` | every changed line of a file that is not parsable as UTF-8 Python |
+| `over-cap` | a line that has a break, none of which ran because of the cap |
 
 A line inside the code that a break replaces counts as broken, even when the
 break is reported on an earlier line. No entry is made for blank lines, for
@@ -384,7 +391,7 @@ deleted files, symlinks and binary files (a NUL byte in a file that is not
 Python), or for a `docs/proof/*.mutants.yaml`.
 
 ```
-cepa-mutate <item> [--queue NAME] [--repo DIR] [--json]
+cepa-mutate <item> [--queue NAME] [--repo DIR] [--max N] [--json]
 ```
 
 Exit codes: `0` written; `1` `baseline-red`, or a test that does not repeat its

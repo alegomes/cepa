@@ -371,14 +371,15 @@ def test_cs3(tmp):
             "tests/support/helper.py": CS3_SMALL,
             "tests/test_calc.py": "def ok(a):\n    return a > 0\nassert ok(1)\n"}
     repo, _, _ = make_repo(tmp, base, head)
-    r = run(repo)
+    # More breaks than the cap: these cases are about which lines can be broken.
+    r = run(repo, "--max", "1000")
     doc = result(repo)
     check("CS-3: exit 0", r.returncode == 0 and doc, f"err={r.stderr!r}")
     # The same head with every line new: what there is to leave out.
     control, _, _ = make_repo(tmp, {"lib/calc.py": "x = 0\n"},
                               {"lib/calc.py": CS3_HEAD,
                                "tests/test_calc.py": "x = 1\n"}, name="control")
-    r = run(control)
+    r = run(control, "--max", "1000")
     every = result(control)
     check("CS-3: control exits 0", r.returncode == 0 and every, f"err={r.stderr!r}")
     if not doc or not every:
@@ -1484,6 +1485,138 @@ def test_cs8_comments(tmp):
         check(f"CS-8: comment lines of {path}",
               r.returncode == 0 and mine == [(path, n, reason) for n in lines],
               f"{mine} err={r.stderr!r}")
+
+
+# Sixty lines, one break each (the constant).
+SIXTY = "".join(f"a{n} = 0\n" for n in range(1, 61))
+
+
+def cut_lines(doc, reason="over-cap", path="lib/x.py"):
+    return [n for f, n, why in entries_of(doc) if (f, why) == (path, reason)]
+
+
+def test_cs9(tmp):
+    """At most 40 breaks (`--max N`), on the first lines in diff order."""
+    repo, _, _ = make_repo(tmp, {}, {"lib/x.py": SIXTY,
+                                     "tests/test_x.py": "import os\n"})
+    for args, cap in (((), 40), (("--max", "10"), 10)):
+        label = f"CS-9, cap {cap}"
+        r = run(repo, *args, launcher=True)
+        doc = result(repo)
+        check(f"{label}: exit 0", r.returncode == 0 and doc,
+              f"rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+        if not doc:
+            return
+        check(f"{label}: one break on each of the first {cap} lines, in diff order",
+              [(m["id"], m["line"]) for m in doc["mutants"]]
+              == [(f"M{n}", n) for n in range(1, cap + 1)], states(doc))
+        check(f"{label}: the other lines are `over-cap`",
+              entries_of(doc) == [("lib/x.py", n, "over-cap")
+                                  for n in range(cap + 1, 61)], entries_of(doc))
+        check(f"{label}: the summary and `max`",
+              (doc["summary"]["total"], doc["summary"]["not_mutated"], doc.get("max"))
+              == (cap, 60 - cap, cap), (doc["summary"], doc.get("max")))
+        check(f"{label}: the human output shows the run",
+              f"  lib/x.py:{cap + 1}-60 over-cap" in r.stdout.splitlines(), r.stdout)
+
+
+def test_cs9_spread(tmp):
+    """No line gets a second break while another line that has one has none."""
+    # Three candidates per `if`: condition, comparison, constant.
+    head = "a = 0\n" + "if a == 1:\n    pass\n" * 3
+    repo, _, _ = make_repo(tmp, {"lib/x.py": "a = 0\n"},
+                           {"lib/x.py": head, "tests/test_x.py": "import os\n"})
+    r = run(repo, "--max", "5")
+    doc = result(repo)
+    got = [(m["line"], m["operator"]) for m in (doc or {}).get("mutants", [])]
+    check("CS-9, spread: every line once, then the earliest lines again, in file "
+          "order", r.returncode == 0 and got == [
+              (2, "negate-condition"), (2, "swap-comparison"),
+              (4, "negate-condition"), (4, "swap-comparison"),
+              (6, "negate-condition")], f"{got} err={r.stderr!r}")
+    check("CS-9, spread: a line with a break is not `over-cap`",
+          entries_of(doc) == [("lib/x.py", n, "no-operator") for n in (3, 5, 7)],
+          entries_of(doc))
+
+
+def test_cs9_files(tmp):
+    """The cap is one for the item, and a file it empties runs no test."""
+    # The tests are older than the item, so each is tied by name alone.
+    repo, _, _ = make_repo(
+        tmp, {"tests/test_a.py": "import os\n",
+              "tests/test_b.py": "raise SystemExit(1)\n"},
+        {"lib/a.py": "x = 0\ny = 0\nz = 0\n",
+         "lib/b.py": "u = 0\npass\nv = 0\n"})
+    r = run(repo, "--max", "3")
+    doc = result(repo)
+    check("CS-9, two files: the test of the file left with no break does not run",
+          r.returncode == 0 and doc, f"rc={r.returncode} err={r.stderr!r}")
+    if doc:
+        check("CS-9, two files: the breaks are of the first file",
+              [(m["file"], m["line"]) for m in doc["mutants"]]
+              == [("lib/a.py", n) for n in (1, 2, 3)], states(doc))
+        check("CS-9, two files: the second is `over-cap`, `no-operator` stays, "
+              "all in line order",
+              entries_of(doc) == [("lib/b.py", 1, "over-cap"),
+                                  ("lib/b.py", 2, "no-operator"),
+                                  ("lib/b.py", 3, "over-cap")], entries_of(doc))
+
+    # A line of the second file comes before a second break in the first.
+    repo, _, _ = make_repo(
+        tmp, {"tests/test_a.py": "import os\n", "tests/test_b.py": "import os\n"},
+        {"lib/a.py": "x = 1 == 2\ny = 0\n", "lib/b.py": "u = 0\n"}, name="across")
+    r = run(repo, "--max", "3")
+    doc = result(repo)
+    got = [(m["file"], m["line"]) for m in (doc or {}).get("mutants", [])]
+    check("CS-9, two files: every line of both before any line again",
+          r.returncode == 0
+          and got == [("lib/a.py", 1), ("lib/a.py", 2), ("lib/b.py", 1)]
+          and entries_of(doc) == [], f"{got} {entries_of(doc)} err={r.stderr!r}")
+
+    # Diff order between a file cut by the cap and one listed before the cut.
+    repo, _, _ = make_repo(
+        tmp, {"tests/test_a.py": "import os\n"},
+        {"lib/a.py": "x = 0\ny = 0\n", "lib/c.sh": "echo\n"}, name="order")
+    r = run(repo, "--max", "1")
+    got = entries_of(result(repo))
+    check("CS-9: `not_mutated` keeps the order of the diff",
+          r.returncode == 0 and got == [("lib/a.py", 2, "over-cap"),
+                                        ("lib/c.sh", 1, "unsupported-language")],
+          f"{got} err={r.stderr!r}")
+
+
+def test_cs9_multiline(tmp):
+    """Each code line of a break the cap left out is `over-cap`."""
+    head = ("def f(a):\n"
+            "    x = 1\n"
+            "    return (\n"
+            "        a,\n"
+            "        # why\n"
+            "\n"
+            "        a)\n")
+    repo, _, _ = make_repo(tmp, {}, {"lib/x.py": head,
+                                     "tests/test_x.py": "import os\n"})
+    r = run(repo, "--max", "1")
+    doc = result(repo)
+    check("CS-9, multi-line: its code lines are `over-cap`",
+          r.returncode == 0 and cut_lines(doc) == [3, 4, 7]
+          and cut_lines(doc, "no-operator") == [1],
+          f"{entries_of(doc)} err={r.stderr!r}")
+    r = run(repo, "--max", "2")
+    doc = result(repo)
+    check("CS-9, cap not reached: every break, nothing `over-cap`",
+          r.returncode == 0 and doc
+          and [(m["line"], m["operator"]) for m in doc["mutants"]]
+          == [(2, "swap-constant"), (3, "return-none")]
+          and cut_lines(doc) == [] and doc.get("max") == 2,
+          f"{entries_of(doc)} err={r.stderr!r}")
+
+
+def test_cs9_bad_max(tmp):
+    repo, _, _ = make_repo(tmp, *X_REPO)
+    for value in ("0", "-1", "x"):
+        refused(f"CS-9, --max {value}", repo, run(repo, "--max", value),
+                "--max", 2)
 
 
 # The tree a test script runs in.
@@ -2877,6 +3010,8 @@ def main():
              test_isolate, test_isolate_unavailable, test_cs5, test_cs6,
              test_cs7, test_cs8, test_cs8_left_out, test_cs8_warned,
              test_cs8_spanned, test_cs8_runs, test_cs8_comments,
+             test_cs9, test_cs9_spread, test_cs9_files, test_cs9_multiline,
+             test_cs9_bad_max,
              test_refusals, test_timeout,
              test_leftovers, test_cleaning_stays_in_the_throwaway,
              test_green_does_not_repeat, test_wrapper_codes_from_the_test,

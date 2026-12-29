@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """cepa-mutate — breaks the changed Python lines of a queue item and runs its tests
 
-    cepa mutate <item> [--queue NAME] [--repo DIR] [--json]
+    cepa mutate <item> [--queue NAME] [--repo DIR] [--max N] [--json]
 
 One break at a time, on the lines `base_commit..HEAD` added or changed, in a
 throwaway worktree at HEAD; the result goes to `docs/proof/<item>.mutants.yaml`
 of the session's tree. docs/spec/mechanical-mutation-before-the-agent.md (CS-1).
 Every changed line it does not break is in `not_mutated` there, with the reason
-(CS-8).
+(CS-8). At most `--max` breaks run per item (40), one on each line before any
+line gets a second (CS-9).
 
 ## Why the states can be trusted
 
@@ -31,6 +32,7 @@ or edits a shared ref can still reach it.
 """
 from __future__ import annotations
 
+import argparse
 import ast
 import importlib.machinery
 import importlib.util
@@ -53,6 +55,7 @@ sys.path.insert(0, str(HERE.parent / "hooks"))
 import _clihelp  # noqa: E402
 
 ISOLATE = str(HERE / "cepa-isolate")
+MAX_BREAKS = 40  # per item; `--max` changes it
 MIN_LIMIT = 30  # seconds
 ADD_LIMIT = 60  # seconds for `git worktree add` and for its checkout, each
 DIFF_LIMIT = 60  # seconds for each git read of one file, likewise
@@ -323,6 +326,26 @@ def breaks_of(source, wanted):
     return found
 
 
+def spread(per_file, cap):
+    """At most `cap` breaks of `per_file` (lists of breaks, in diff order), one
+    list per file, each still in file order: the first break of every line, then
+    the second of every line that has one, and so on."""
+    ranked = []  # (rank within its line, file, position)
+    for f, breaks in enumerate(per_file):
+        seen = {}
+        for i, b in enumerate(breaks):
+            rank = seen[b["line"]] = seen.get(b["line"], -1) + 1
+            ranked.append((rank, f, i))
+    chosen = {(f, i) for _, f, i in sorted(ranked)[:cap]}
+    return [[b for i, b in enumerate(breaks) if (f, i) in chosen]
+            for f, breaks in enumerate(per_file)]
+
+
+def span(breaks):
+    """The lines that the code replaced by `breaks` lies on."""
+    return {n for b in breaks for n in range(b["line"], b["last"] + 1)}
+
+
 # ── the tests tied to a file ─────────────────────────────────────────────────
 
 def test_files(wt):
@@ -500,11 +523,12 @@ def run_tests(wt, env, tests, runners, limit, prepare):
     return state, ran, round(time.monotonic() - started, 2)
 
 
-def mutate(q, wt, changed, lines_of, committed_of, env, reset):
+def mutate(q, wt, changed, lines_of, committed_of, env, reset, cap=MAX_BREAKS):
     """The `mutants` and `not_mutated` lists, from the worktree `wt`, which
     `reset` puts back. `lines_of` numbers the committed content: a file that the
-    checkout changed in more than its line endings gets no break."""
-    plan = []  # (path, breaks, tests)
+    checkout changed in more than its line endings gets no break. At most `cap`
+    breaks run, over all files."""
+    plan = []  # (path, data, bom, content, breaks, tests)
     not_mutated = []
     for path in changed:
         file = wt / path
@@ -544,10 +568,19 @@ def mutate(q, wt, changed, lines_of, committed_of, env, reset):
         if not tests:
             leave("no-test", content)
             continue
-        leave("no-operator", content,
-              broken={n for b in breaks for n in range(b["line"], b["last"] + 1)})
+        leave("no-operator", content, broken=span(breaks))
         if breaks:
-            plan.append((path, data, bom, breaks, tests))
+            plan.append((path, data, bom, content, breaks, tests))
+
+    kept = spread([breaks for *_, breaks, _ in plan], cap)
+    for (path, _, _, content, breaks, _), chosen in zip(plan, kept):
+        cut = lines_with_code(content, span(breaks) - span(chosen), True)
+        not_mutated.extend({"file": path, "line": n, "reason": "over-cap"}
+                           for n in cut)
+    order = {path: i for i, path in enumerate(changed)}
+    not_mutated.sort(key=lambda e: (order[e["file"]], e["line"]))
+    plan = [(path, data, bom, chosen, tests)
+            for (path, data, bom, _, _, tests), chosen in zip(plan, kept) if chosen]
 
     python = sys.executable
     every = sorted({t for *_, tests in plan for t in tests})
@@ -620,6 +653,14 @@ def line_runs(not_mutated):
 
 # ── the command ──────────────────────────────────────────────────────────────
 
+def break_count(text):
+    """The value of `--max`: an integer from 1 up."""
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"must be 1 or more, not {n}")
+    return n
+
+
 def run(args):
     forget_git_location()
     q = queue_rules()
@@ -683,7 +724,8 @@ def run(args):
         mutants, not_mutated = mutate(q, wt, changed,
                                       lambda p: changed_lines(tree, base, head, p),
                                       lambda p: committed(tree, head, p), env,
-                                      lambda: clean(wt, gitdir.strip(), head))
+                                      lambda: clean(wt, gitdir.strip(), head),
+                                      args.max)
     finally:
         ignore_signals()
         for folder, _, _ in os.walk(tmp):  # links are not followed
@@ -702,6 +744,7 @@ def run(args):
     summary["not_mutated"] = len(not_mutated)
     doc = {"schema_version": 1, "card": ident, "queue": target.parent.name,
            "base_commit": base, "head_commit": head, "summary": summary,
+           "max": args.max,
            "mutants": mutants, "not_mutated": not_mutated}
     failed = q.write_proof(tree, f"{ident}.mutants", doc)
     if failed:
@@ -738,10 +781,14 @@ def parser():
             "the failing test, which must be green again on the unbroken code.\n\n"
             "Every changed line with no break goes to `not_mutated`, with its reason:\n"
             "`unsupported-language` (not Python), `no-test` (no tied test),\n"
-            "`no-operator`, `checkout-differs` or `not-parsable`. Blank lines, Python\n"
-            "comment-only lines and files under `tests/` are left out."),
+            "`no-operator`, `checkout-differs`, `not-parsable` or `over-cap`. Blank\n"
+            "lines, Python comment-only lines and files under `tests/` are left out.\n\n"
+            "At most `--max` breaks run per item. They are spread over the lines first:\n"
+            "one on each line, in diff order, before any line gets a second. A line\n"
+            "that only breaks left out by the cap would replace is `over-cap`."),
         examples=[("cepa mutate CS-1", "break what CS-1 changed, in this tree"),
-                  ("cepa mutate CS-1 --queue billing --json", "")],
+                  ("cepa mutate CS-1 --queue billing --json", ""),
+                  ("cepa mutate CS-1 --max 10", "run 10 breaks at most")],
         exit_codes=[(0, "the result file was written"),
                     (1, "the tied tests are not green on unbroken code: baseline-red, "
                         "or a test that does not repeat its green"),
@@ -758,6 +805,8 @@ def parser():
     ap.add_argument("--queue", metavar="NAME", help="queue of the item")
     ap.add_argument("--repo", metavar="DIR", default=".",
                     help="the session's tree (default: the current directory)")
+    ap.add_argument("--max", metavar="N", type=break_count, default=MAX_BREAKS,
+                    help=f"run at most N breaks (default: {MAX_BREAKS})")
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
     return ap
 
