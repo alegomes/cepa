@@ -41,10 +41,10 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 
-def passage(start, end):
+def passage(start, end, path=PROMPT):
     """From `start` up to `end`, quote marks dropped and whitespace collapsed;
     empty if either is gone."""
-    txt = (REPO / PROMPT).read_text(encoding="utf-8")
+    txt = (REPO / path).read_text(encoding="utf-8")
     i = txt.find(start)
     j = txt.find(end, i + len(start)) if i >= 0 else -1
     if j < 0:
@@ -103,6 +103,10 @@ SECTION = [
     ("manual survivor", "- A manual break that survives too is the ordinary "
                         "`surviving-perturbation`: UNPROVEN."),
     ("over-cap", "- An `over-cap` line is yours to break."),
+    ("earlier attempts", "- Changed code of the card from commits outside the "
+                         "result file's `base_commit..head_commit` (an earlier "
+                         "attempt of a resumed item) is in no list there and is "
+                         "still yours to break by hand."),
     ("technique", "- Then write `technique: mechanical+perturbation` in "
                   "`levels.l3_load_bearing`."),
     ("slow tests", "**Slow tied tests:** `--max N` is how the run fits the time "
@@ -170,6 +174,19 @@ def test_touches():
                        "`docs/proof/<KEY>.yaml` and "
                        "`docs/proof/<KEY>.mutants.yaml`, so the caller commits "
                        "both."),
+    ])
+
+
+def test_queue_run_clean_tree():
+    seg = passage("  c. **Go through both gates**", "  d. **Do not end the turn",
+                  path="common/commands/queue-run.md")
+    rules("queue-run 3.c", seg, [
+        ("clean tree for the proof",
+         "Before the `proof-reviewer` call, commit the files the other gates "
+         "wrote (`docs/pair-review/`, `docs/validation/`, `.claude/acceptance/`) "
+         "and make sure no other gate is still running: `cepa mutate`, its first "
+         "step, refuses uncommitted work, and the proof would fall back to manual "
+         "breaks."),
     ])
 
 
@@ -243,7 +260,7 @@ def test_command_is_accepted():
 
 def main():
     for test in (test_section, test_order, test_touches, test_preserved,
-                 test_command_is_accepted):
+                 test_queue_run_clean_tree, test_command_is_accepted):
         test()
     print(f"\n{len(FAILURES)} failure(s)")
     return 1 if FAILURES else 0

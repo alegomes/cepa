@@ -439,6 +439,11 @@ For each item of the batch, in order:
        reviewer records its file. `docs/pair-review/`, `docs/validation/` and
        `.claude/acceptance/` files are not markdown: in the diff, or
        uncommitted, they make the answer `full`.
+     - **Clean tree for the proof.** Before the `proof-reviewer` call, commit
+       the files the other gates wrote (`docs/pair-review/`,
+       `docs/validation/`, `.claude/acceptance/`) and make sure no other gate is
+       still running: `cepa mutate`, its first step, refuses uncommitted work,
+       and the proof would fall back to manual breaks.
      - **Waived.** Waive `proof-reviewer` only when the command prints `none`
        and exits 0: do not call it. The command has written
        `docs/proof/<id>.yaml` (`verdict: proven`, `proof_level: none`): commit

@@ -173,6 +173,9 @@ With exit 0, read the result:
 - A manual break that survives too is the ordinary `surviving-perturbation`:
   UNPROVEN.
 - An `over-cap` line is yours to break.
+- Changed code of the card from commits outside the result file's
+  `base_commit..head_commit` (an earlier attempt of a resumed item) is in no
+  list there and is still yours to break by hand.
 - Then write `technique: mechanical+perturbation` in `levels.l3_load_bearing`.
 
 **Slow tied tests:** `--max N` is how the run fits the time ceiling; what the cap
