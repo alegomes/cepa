@@ -1,26 +1,65 @@
 id: CS-13
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: bc757747
+head_commit: 05bb7a74e27921785c9a6c5c754e0c1ebb4c2569
+reviewed_commit: "5b648ce6..05bb7a74"
 notes: |
-  Arquivos do commit: common/bin/cepa-metrics e
-  tests/test_cepa_metrics_proof_bounces.py. Escopo restrito ao CS-13.
-  1. Faz o pedido: `--json` ganha proof_bounces.<repo> com itens provados,
-     devolvidos, rodadas, eventos sem card e o mapa de motivos. O teste
-     declarado cobre 3 / 2 / 3 e o mapa.
-  2. Repos: todo repo de unproven_reasons esta em proof_bounces. Os dois filtram
-     proof_verdict sem `blocked` verdadeiro (string vazia conta nos dois) e usam
-     repo ausente como "?"; todo evento aceito entra em verdicts (com card) ou
-     no_card (card ausente ou vazio). unproven_reasons ainda exige
-     verdict == unproven, logo e um subconjunto. Sem verdict: conta como item
-     provado nos dois relatorios.
-  3. JSON e texto usam as mesmas duas funcoes sobre a mesma lista de eventos;
-     nao achei como os numeros divergirem.
-  4. Testes: tests/run-all.sh --quick test_cepa_metrics_proof_bounces, 27 de 27
-     arquivos verdes, arvore limpa depois. Nao refiz as quebras nem o vermelho
-     anterior ao codigo (relato do pair-dev: 11 quebras, todas vermelhas).
-     Pela leitura, cada linha nova de codigo tem assercao que a cobre.
-  Notas menores, nao bloqueiam:
-  - common/bin/cepa-metrics:433: sem evento na janela, `--json` imprime texto e
-    nao JSON. Anterior a este commit; candidato a item proprio.
-  - As quebras chegaram ao revisor resumidas pelo orquestrador, sem as linhas
-    `broken: ... -> red: ...` do formato da secao Breaks.
+  Fila mechanical-mutation-before-the-agent, item CS-13
+  (docs/spec/mechanical-mutation-before-the-agent.md). O arquivo anterior com o
+  mesmo id (outra fila) segue no histórico do git. Revisado o diff não
+  commitado de common/bin/cepa-mutate, common/bin/cepa-metrics,
+  docs/cepa-cli.md e o novo tests/test_cepa_metrics_mutation.py.
+
+  FAZ O PEDIDO
+  `cepa mutate` grava o evento proof_mutation (card, total, killed, survived,
+  timeout, not_mutated, seconds) só depois de gravar o resultado. `cepa metrics`
+  mostra "13 ÷ 15 = 87%" por repo e --json leva as mesmas somas em
+  proof_mutations. _telemetry.emit engole qualquer erro. A doc confere com o
+  comportamento. Sem bug óbvio nem fuga de escopo.
+
+  CONFERIDO DO RELATO DO BUILDER
+  Campo `card`, descarte silencioso de evento com campo ausente, texto ou
+  booleano, soma repetida ao rodar de novo (dito na própria seção) e seconds
+  do comando inteiro: conferem com o código. Trocar o título da seção numa
+  cópia descartável (fora do repo) deixa o teste vermelho (3 falhas). O caso
+  SIGTERM é uma asserção de ausência: só fica vermelho se alguém emitir o
+  evento no finally ou no tratador de sinal; não foi quebrado aqui.
+  Pela leitura, cada linha, ramo e número novo tem asserção; fora disso só o
+  texto do título além de "mutação mecânica".
+
+  ISOLAMENTO
+  Os dois testes que executam o cepa mutate isolam a telemetria, e run-all.sh
+  e conftest.py também. Depois da rodada o ledger real tinha 0 eventos
+  proof_mutation.
+
+  SEGUNDA REVISÃO (05bb7a74, já commitado)
+  Desde a primeira, o relatado é mudança só em testes, e os três ajustes estão
+  certos: "cepa-mutate" em EMITTER_HOOKS, marker.exists() exigido no caso
+  SIGTERM e a linha inteira do título comparada em
+  tests/test_cepa_metrics_mutation.py.
+  common/ e docs/cepa-cli.md conferem com o descrito na primeira revisão.
+  cepa-mutate e a doc têm data de modificação anterior a ela. cepa-metrics tem
+  data posterior (20:04, contra 19:47 do veredito); a causa provável é a quebra
+  do título desfeita pelo builder (inferência). A versão não commitada não foi
+  guardada para comparar byte a byte; o diff commitado foi relido e os testes
+  passam.
+
+  SEÇÃO BREAKS (respondida)
+  Segundo o orquestrador, os dois relatórios do builder têm a seção. Principal:
+  quebras vermelhas de evento, campos, seconds, filtro, somas e linhas do
+  relatório; "falha de telemetria não muda o comando" como não quebrada (conta
+  com o contrato de _telemetry.emit, e test_unwritable_ledger a cobre).
+  Segundo: linha do título vermelha; marker.exists() não quebrado (só teste).
+  As quebras não foram refeitas aqui.
+
+  OBSERVAÇÕES (não bloqueiam)
+  1. RESPONDIDA. "cepa-mutate" entrou em EMITTER_HOOKS
+     (tests/test_isolated_telemetry.py:58). Resto pequeno: a varredura procura
+     o texto "cepa-mutate", e tests/test_cepa_metrics_mutation.py executa o
+     binário pelo BIN importado de test_cepa_mutate sem citar esse texto. Ele
+     isola a telemetria, então não há vazamento hoje.
+  2. RESPONDIDA. marker.exists() está na condição do caso SIGTERM.
+
+  RODADO
+  tests/run-all.sh --quick test_cepa_metrics_mutation test_isolated_telemetry
+  test_cepa_mutate: 28 de 28 arquivos, tudo verde. Suíte inteira não rodada.
