@@ -3,13 +3,41 @@
 id: CS-10
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "b33f85ea..da4acf72"
+reviewed_commit: "b33f85ea..10f0a10e"
 base: "b33f85ea"
-head: "da4acf72"
+head: "10f0a10e"
 notes: |
   Faz o pedido: sim. Bug que precise de correção: não achei. Escopo: só
   build-hex/hooks/proof-verdict-guard.py e tests/test_proof_mutants_guard.py;
   nada de CS-11, CS-12 ou CS-15.
+
+  QUINTA PASSADA (da4acf72..10f0a10e, resposta à quarta prova UNPROVEN)
+  - Código: só tests/test_proof_mutants_guard.py; `git diff` de build-hex e common
+    entre da4acf72 e 10f0a10e é vazio, o guard não mudou. Em run() entraram o
+    parâmetro extra_env e a linha que o usa; nenhuma asserção saiu.
+  - Os casos de `closing_cases` (docs/proof/CS-10.yaml em da4acf72) foram todos
+    levados, inclusive os que o bloco trazia no fim (vírgula, dígitos de largura
+    inteira, caminho dividido em dois resultados, nome de pasta com quebra de
+    linha). Conferido por leitura, um a um.
+  - Os casos afirmam comportamento: aprovação ou recusa, o que a recusa lista ou
+    diz, e a telemetria. Os que olham texto de mensagem ficam vermelhos se a
+    frase for reescrita, o que é a intenção deles.
+  - Passar em vão: não achei. `allowed` exige saída 0 e stderr vazio; `refused`
+    exige saída 2 e o cabeçalho do guard. Nos laços, se um `replace` deixasse de
+    achar o alvo, os casos de aprovação ficariam vermelhos. No caso de 61 linhas,
+    `a.sh:61` não é trecho de outra citação, e a lista é comparada inteira.
+  - Locale latin-1: nesta máquina o env do caso dá codificação ISO8859-1; um
+    locale inexistente dá US-ASCII, que também não lê o arquivo sem
+    encoding="utf-8". Em Linux sem o locale espero o mesmo, mas não testei.
+  - Quebra de linha no nome da pasta: válido em macOS e Linux (não em Windows).
+    A pasta fica no TMP, apagado no fim.
+  - extra_env não vaza: run() monta um dict novo a cada chamada, os.environ não é
+    alterado, e só o caso latin-1 passa o parâmetro.
+  - `Breaks` do builder: nenhum comportamento mudou, então não há quebra de código
+    novo a listar. Ele rodou o arquivo de teste sozinho e tests/run-all.sh
+    --quick test_proof_mutants_guard, ambos verdes, e NÃO refez as 70 quebras; o
+    proof-reviewer as refaz em paralelo em 10f0a10e. Não é motivo de NEEDS-FIX, e
+    este veredito não antecipa o resultado da prova.
 
   QUARTA PASSADA (29c69e7b..da4acf72, resposta à terceira prova UNPROVEN)
   - Código: só tests/test_proof_mutants_guard.py (27 inserções, 2 remoções);
@@ -99,7 +127,8 @@ notes: |
     grava; a especificação diz "pelo identificador" e a linha não tem um.
 
   RODADO
-  Quarta passada, em da4acf72: tests/run-all.sh --quick
+  Quinta passada, em 10f0a10e: python3 tests/test_proof_mutants_guard.py, saída
+  0, "all proof mutants guard tests passed". Quarta passada, em da4acf72: tests/run-all.sh --quick
   test_proof_mutants_guard: tudo verde. Terceira passada, em 29c69e7b (Python
   3.14.0rc1): 27 de 27 arquivos verdes. Não rodado em Python anterior ao 3.14.
   Suíte completa não rodada.
