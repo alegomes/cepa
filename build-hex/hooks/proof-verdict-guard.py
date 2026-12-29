@@ -694,7 +694,8 @@ def untreated(result, text):
             raise ValueError("a `mutants` entry without `id` or `state`")
         if m["state"] != "killed" and not cites_id(text, m["id"]):
             out.append(f"{one_line(m['id'])} ({one_line(m['state'])} "
-                       f"{one_line(str(m.get('file')))}:{m.get('line')})")
+                       f"{one_line(str(m.get('file')))}:"
+                       f"{one_line(str(m.get('line')))})")
     for e in result["not_mutated"]:
         if not (isinstance(e, dict) and isinstance(e.get("file"), str)
                 and isinstance(e.get("line"), int)):

@@ -86,16 +86,21 @@ def ledger():
             for line in f.read_text().splitlines()]
 
 
-def run(root, content, file_path=None, hook=HOOK):
+def run(root, content, file_path=None, hook=HOOK, cwd=None, path=None,
+        timeout=None):
+    """`cwd` is the payload's; `path` is a `PYTHONPATH` for the hook."""
     payload = json.dumps({
-        "tool_name": "Write", "cwd": str(root),
+        "tool_name": "Write", "cwd": str(cwd or root),
         "tool_input": {"file_path": file_path or str(root / "docs/proof/CS-1.yaml"),
                        "content": content}})
     env = dict(os.environ, CEPA_TELEMETRY_DIR=str(TELE))
+    if path:
+        env["PYTHONPATH"] = str(path)
     shutil.rmtree(TELE, ignore_errors=True)
     (TMP / "elsewhere").mkdir(exist_ok=True)
     return subprocess.run([sys.executable, str(hook)], input=payload, env=env,
-                          capture_output=True, text=True, cwd=str(TMP / "elsewhere"))
+                          capture_output=True, text=True, cwd=str(TMP / "elsewhere"),
+                          timeout=timeout)
 
 
 def tags():
@@ -219,14 +224,6 @@ for name, raw in (
     refused(name, run(repo(name, raw=raw), artifact([])),
             ["CS-1.mutants.yaml", "could not be checked"], tag=UNREADABLE)
 
-# an error inside the check never ends in exit 1, which would let the write pass:
-# the result file's name is too long to be looked up
-long_name = run(root, artifact([]),
-                file_path=str(root / "docs" / "proof" / ("x" * 250 + ".yaml")))
-check("name too long for the result file: exit 2, or 0 where Python says absent",
-      long_name.returncode == (2 if sys.version_info < (3, 14) else 0),
-      f"rc={long_name.returncode} err={long_name.stderr[-400:]!r}")
-
 # ── the proof file itself cannot be read ─────────────────────────────────────
 broken = artifact(THREE) + "note: a: b\n"
 refused("unreadable proof", run(root, broken),
@@ -235,6 +232,94 @@ allowed("unreadable proof, no mutants file",
         run(root, broken, file_path=str(root / "docs/proof/CS-2.yaml")))
 allowed("unreadable proof without mechanical",
         run(root, artifact([], technique="perturbation") + "note: a: b\n"))
+
+# ── an error inside the check never ends in exit 1, which lets the write pass ─
+(TMP / "inject").mkdir()
+(TMP / "inject" / "sitecustomize.py").write_text(
+    "import pathlib\n"
+    "_exists = pathlib.Path.exists\n"
+    "def exists(self, *args, **kwargs):\n"
+    "    if self.name.endswith('.mutants.yaml'):\n"
+    "        raise PermissionError('injected')\n"
+    "    return _exists(self, *args, **kwargs)\n"
+    "pathlib.Path.exists = exists\n", encoding="utf-8")
+refused("error inside the check", run(root, artifact(THREE), path=TMP / "inject"),
+        ["could not be checked against the mechanical mutation",
+         "PermissionError: injected"], tag=UNREADABLE)
+
+# ── the result file is next to the proof, not under the payload's cwd ────────
+(TMP / "other-cwd").mkdir()
+refused("cwd outside the proof's tree",
+        run(root, artifact([]), cwd=TMP / "other-cwd"), ["M3", "M5", "lib/x.py:7"])
+
+# ── aliases: each container is read once ─────────────────────────────────────
+bomb = "z0: &z0 [" + ", ".join(["x"] * 10) + "]\n" + "".join(
+    f"z{n}: &z{n} [" + ", ".join([f"*z{n - 1}"] * 10) + "]\n" for n in range(1, 12))
+try:
+    allowed("alias bomb under `technique`", run(root, artifact(
+        [], technique="perturbation", head=bomb + "technique: *z11\n"), timeout=20))
+except subprocess.TimeoutExpired:
+    check("alias bomb under `technique`: ends", False, "no answer in 20s")
+
+# ── the line read when the proof is not YAML ─────────────────────────────────
+for name, line in (("capital", "technique: Mechanical"),
+                   ("quoted key", '"technique": mechanical')):
+    content = artifact([]).replace("technique: mechanical+perturbation", line)
+    refused(f"unreadable proof, {name}", run(root, content + "note: a: b\n"),
+            ["could not be read as YAML"], tag=UNREADABLE)
+allowed("unreadable proof, `mechanical` only in a comment", run(
+    root, artifact([], technique="perturbation  # not mechanical") + "note: a: b\n"))
+
+# ── shapes and spellings ─────────────────────────────────────────────────────
+allowed("perturbation written as text", run(root, artifact(
+    [], technique="perturbation").split("    perturbation:\n")[0]
+    + "    perturbation: done\n"))
+allowed("block text, one citation per line", run(root, artifact([]).replace(
+    "      results:\n        []\n",
+    "      results: |\n        M3\n        M5\n        lib/x.py:7\n")))
+allowed("one result with several lines",
+        run(root, artifact(["M3\nM5\nlib/x.py:7"])))
+
+dotted = repo("dotted", mutants=[mutant("M.3", "survived", 3)])
+refused("an id is not a pattern", run(dotted, artifact(["Mx3", "lib/x.py:7"])),
+        ["M.3"])
+allowed("an id with a dot, cited", run(dotted, artifact(["M.3 lib/x.py:7"])))
+for text in ("lib/xapy:7", "a.lib/x.py:7", "a-lib/x.py:7"):
+    refused(f"`{text}` does not cite lib/x.py",
+            run(root, artifact(["M3", "M5", text])), ["lib/x.py:7"])
+
+refused("says where the break is", run(root, artifact(["M5", "lib/x.py:7"])), ["M3"])
+r = run(root, artifact(["M5", "lib/x.py:7"]))
+check("says where the break is: id, state, file:line",
+      "    - M3 (survived lib/x.py:3)\n" in r.stderr, r.stderr[-800:])
+
+# a value from the result file cannot add lines to the refusal
+forged = "\n    - FORGED"
+for field in ("id", "state", "file", "line"):
+    entry = dict(mutant("M3", "survived", 3), **{field: f"v{forged}"})
+    r = run(repo(f"forged-{field}", mutants=[entry], not_mutated=[]), artifact([]))
+    check(f"newline in a break's {field}: refused on one line",
+          r.returncode == 2 and "FORGED" in r.stderr and forged not in r.stderr,
+          r.stderr[-800:])
+for field in ("file", "reason"):
+    entry = dict(left("a.py", 3), **{field: f"v{forged}"})
+    r = run(repo(f"forged-left-{field}", mutants=[], not_mutated=[entry]), artifact([]))
+    check(f"newline in an unbroken line's {field}: refused on one line",
+          r.returncode == 2 and "FORGED" in r.stderr and forged not in r.stderr,
+          r.stderr[-800:])
+
+for name, raw in (("result-as-list", "- M1\n"),
+                  ("mutants-as-mapping", "mutants: {}\nnot_mutated: []\n"),
+                  ("not-mutated-as-mapping", "mutants: []\nnot_mutated: {}\n")):
+    refused(name, run(repo(name, raw=raw), artifact([])),
+            ["ValueError: no `mutants` and `not_mutated` lists"], tag=UNREADABLE)
+refused("empty id", run(repo("empty-id", mutants=[mutant("", "killed", 1)]),
+                        artifact(THREE)),
+        ["ValueError: a `mutants` entry without `id` or `state`"], tag=UNREADABLE)
+# the cause is said, and cut
+r = run(repo("long-cause", raw="mutants: *" + "a" * 300 + "\n"), artifact([]))
+refused("long cause", r, ["ComposerError: found undefined alias"],
+        not_named=["a" * 100], tag=UNREADABLE)
 
 # ── many missing: each one is listed ─────────────────────────────────────────
 many = repo("many", mutants=[], not_mutated=[left("a.sh", n, "unsupported-language")
