@@ -1,10 +1,10 @@
 schema_version: 2
 card: CS-12
 verdict: unproven
-unproven_reasons: [surviving-perturbation, vacuous-test]
-reviewed_at: 2026-12-29T15:36:05-03:00
+unproven_reasons: [surviving-perturbation]
+reviewed_at: 2026-12-29T16:13:19-03:00
 base_commit: 3952b7c4
-head_commit: 3521845a
+head_commit: 6290ae15
 issue_type: Story
 scope:
   changed_classes:
@@ -21,30 +21,29 @@ levels:
       status: absent
     perturbation:
       status: survived
-      run: "throwaway detached worktrees /tmp/proof-CS-12-{a,b,c} at 3521845a (removed afterwards), every run under cepa-isolate. Green unperturbed: tests/run-all.sh --quick test_bash_path_lock test_proof_mutants_prompts test_proof_level_prompts test_proof_agents_isolate -> 33 of 33 files, tudo verde; tests/test_lock_copies_drift.py -> all green. Each break is an exact-string replacement matched once, then the covering test, then restore."
+      run: "second proof. Throwaway detached worktree /tmp/proof-CS-12 at 6290ae15 (removed afterwards), every run under cepa-isolate. Green unperturbed: tests/test_bash_path_lock_mutate.py -> 55 cases ok, 0 failures; tests/test_proof_mutants_prompts.py -> 0 failures; tests/test_lock_copies_drift.py -> all green. Batch of exact-string replacements, each asserted to match once, then the test, then restore: lock 76 breaks, 50 red; template 4 breaks, 4 red."
       results:
-        - "manual mode: the installed prompt and lock predate this item and the `cepa` on PATH has no `mutate`."
-        - "lock (build-hex/hooks/bash-path-lock.py, tests/test_bash_path_lock_mutate.py): 43 breaks, 36 red, 7 survived (5 gaps, 2 equivalent)."
-        - "SURVIVED gap 1, bash-path-lock.py _CEPA_NAME_RE: '/' added to the allowed characters. Probe: head denies `cepa mutate a/b`, the broken copy allows it."
-        - "SURVIVED gap 2, _CEPA_NAME_RE: leading '.' accepted. Probe: head denies `cepa mutate .x`, the broken copy allows it."
-        - "SURVIVED gap 3, _is_cepa_mutate: `vals[:1] != [\"mutate\"]` -> `\"mutate\" not in vals`. Probe: head denies `cepa decide mutate`, the broken copy allows it. The case 'flag before mutate' passes for another reason (two items)."
-        - "SURVIVED gap 4, _is_cepa_mutate: `flag in (\"--queue\", \"--max\")` -> `flag.startswith(\"--q\") or flag == \"--max\"`. Probe: head denies `cepa mutate CS-12 --que 5`, the broken copy allows it. The case 'abbreviated flag' uses a non-numeric value and passes for another reason."
-        - "SURVIVED gap 5, _is_cepa_mutate: \"--repo\" added to the accepted flags. Probe: head denies `cepa mutate CS-12 --repo 5`, the broken copy allows it. The '--repo' cases use a path and pass for another reason."
-        - "SURVIVED equivalent, `ctx.agent.rsplit(\":\", 1)[-1]` -> `ctx.agent`: detect_agent (build-hex/hooks/path-lock.py:308) already strips the plugin prefix before _Ctx gets the name."
-        - "SURVIVED equivalent, `self.first_segment = False` -> True: the field is read only in _is_cepa_mutate, reached through _dispatch from _classify_segment, whose only caller (line 2411) assigns the field right before."
-        - "lock, red: name regex accepting a leading dash / anything / empty; max regex accepting anything / empty; handler never or always denying; agent check off or inverted; first-segment check off; first-token check off or endswith; `or`->`and`; mutate check off; --queue or --max dropped; regexes swapped; `=` form or space form ignored; --json branch off, prefix match, any flag ignored; item counter; `== 1` -> `>= 1`, `<= 1`, True; fullmatch -> match or off; '..' check off; bad value skipped; handler unregistered; first_segment assignment True, False, removed, without depth, without n_seg."
-        - "template only (4 breaks: agent check off, '..' check off, handler unregistered, first_segment without depth): tests/test_lock_copies_drift.py red in all 4."
-        - "prompts (tests/test_proof_mutants_prompts.py): 76 breaks, 76 red. Each of the 37 new sentences (29 of the section, 7 elsewhere in proof-reviewer.md, 1 in queue-run.md 3.c) deleted and inverted, plus the section moved after the levels and a contradicting sentence added to it."
+        - "manual mode: the installed prompt and lock predate this item."
+        - "`git diff 3521845a..6290ae15 --stat`: the only change outside the three verdict files is tests/test_bash_path_lock_mutate.py (+5 lines)."
+        - "first-round lock breaks redone (43): 41 red, 2 survived, both equivalent (`ctx.agent.rsplit` removed, because detect_agent already strips the prefix; `self.first_segment` initial value, because the only caller assigns it before use)."
+        - "the 5 gaps of the first round are now red: `a/b`, `.x`, `decide mutate`, `--que 5`, `--repo 5`, each by the case added for it."
+        - "SURVIVED gap, build-hex/hooks/bash-path-lock.py _is_cepa_mutate agent check -> `not ctx.agent.endswith(\"reviewer\")`: head denies `cepa mutate CS-12` to build-hex:code-reviewer and build-hex:security-reviewer (rc 2), the broken copy allows both (rc 0). No case names either agent, and `cepa mutate` does not check who calls it."
+        - "SURVIVED gap (same missing case), agent check -> `not in (\"proof-reviewer\", \"code-reviewer\")`: head rc 2, broken rc 0 for build-hex:code-reviewer."
+        - "SURVIVED, no observable difference in the probe (3 new): name regex accepting `$` (`'a$b'` rc 2 both); first token `startswith(\"cepa\")` (relative paths such as `cepa-x/cepa` are decided by the script rule before this handler, rc 0 both); agent set + completion-auditor (that agent is not held by the build-hex lock, rc 0 both)."
+        - "SURVIVED, harmless because `cepa` itself rejects the line or treats it as an allowed one (19 new): name accepting leading `/` or `~`, inner space, `?[]`, `=` (cepa-mutate refuses path separators and finds no such item); --max accepting `-1`, `1.5`, `5x`, `1/2` (break_count takes an integer from 1 up); `--maxx`, `--queuex`, `--ma`, `--queu`, `--js`, `-j` (argparse rejects, or resolves the abbreviation to an accepted flag); `mutatex`, `mut` (no such subcommand), `prove` (cepa-prove takes no positional argument); `..` check weakened so that `--queue a..b CS-12` passes (names a queue that does not exist)."
+        - "new breaks red (9): inner `*` in names, --max using the name regex, `--json=` accepted, `cepa` anywhere in the line, `mutate` in the first two words, `mutate` or `queue`, one or two items, first_segment with depth <= 1, first_segment with n_seg <= 1."
+        - "template (4 breaks: agent check off, '..' check off, handler unregistered, first_segment without depth): tests/test_lock_copies_drift.py non-zero in all 4."
+        - "prompts: 76 breaks, 76 red, carried over from the proof at 3521845a. Blob hashes identical at both commits: build-hex/agents/proof-reviewer.md fe5a57d2, common/commands/queue-run.md 8cb406e8, tests/test_proof_mutants_prompts.py e328c871."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "every changed behavior hunk has at least one red perturbation in l3; the survivors are missing cases on lines the test does execute."
+    run: "every changed behavior hunk has at least one red perturbation in l3; the survivor is a missing case on a line the test does execute."
   l4_adversarial_input:
     status: clean
-    run: "26 command lines fed to the build-hex lock of 3521845a as proof-reviewer (subshell, group, &, newline, braces, tilde, substitutions, process substitution, stdin redirects, comment, continuation, time, !, function definition, quoted verb, $'...', redirect into docs/proof). Allowed: `(cepa mutate CS-12)`, `cepa mutate CS-12 &`, `< /etc/hosts`, `<<< x`, `>docs/proof/CS-12.yaml`; none changes what runs or writes outside the lane. `(export PYTHONPATH=...; cepa mutate CS-12)` and every other injection is denied."
+    run: "carried over from the proof at 3521845a, not rerun: the lock and template blobs are identical at both commits (7abc177a, 4cbff1a5). 26 command lines fed to the build-hex lock; none changes what runs or writes outside the lane."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "not a bug card"
-routing_reason: "O cadeado se comporta certo hoje, mas o teste não acusa 5 afrouxamentos dele (nome com barra, nome começando com ponto, palavra antes de mutate, --que abreviado, --repo com número). Faltam 5 casos na lista DENY de tests/test_bash_path_lock_mutate.py. As regras novas dos prompts estão todas protegidas."
+routing_reason: "Os 5 casos que faltavam foram cobertos. Sobrou uma falta: se alguém alargar a exceção para outros revisores (code-reviewer, security-reviewer), nenhum teste acusa. O cadeado de hoje nega os dois. Falta incluir esses agentes na lista de negados de tests/test_bash_path_lock_mutate.py."

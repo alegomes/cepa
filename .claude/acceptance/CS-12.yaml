@@ -2,8 +2,8 @@ key: CS-12
 # This key refers to CS-12 of queue mechanical-mutation-before-the-agent.
 queue: mechanical-mutation-before-the-agent
 spec: docs/spec/mechanical-mutation-before-the-agent.md
-head_commit: 3521845a566fe8233c1b1da295df10ff10402956
-audited_diff: "3952b7c4..3521845a"
+head_commit: 6290ae15fbd5f08f271a01a47a31c7b641695d2c
+audited_diff: "3952b7c4..6290ae15"
 status: complete
 build: delegated-to-supervisor
 criteria:
@@ -19,11 +19,9 @@ criteria:
     layer: "exact sentences searched in the real prompt file; real subprocess of the generated hook"
     evidence: verified
     run: >
-      At 3521845a, run by the auditor, foreground:
-      `tests/run-all.sh --quick test_proof_mutants_prompts test_bash_path_lock_mutate` =
-      "arquivos rodados: 28 de 28 / tudo verde", both target files in the run. Each file
-      run directly: test_proof_mutants_prompts exit 0, 62 ok, "0 failure(s)";
-      test_bash_path_lock_mutate exit 0, 49 ok, "0 failure(s)".
+      At HEAD 6290ae15, run by the auditor, foreground:
+      `python3 tests/test_proof_mutants_prompts.py` exit 0, 62 ok, "0 failure(s)";
+      `python3 tests/test_bash_path_lock_mutate.py` exit 0, 54 ok, "0 failure(s)".
     verdict: complete
     checks:
       - "`cepa mutate <item>` is ordered before the first manual perturbation; the section sits before `## The levels`."
@@ -38,6 +36,10 @@ criteria:
         queue-run 3.c (commit the other gates' files before the proof, because
         `cepa mutate` refuses uncommitted work) and the checks for both. No existing rule
         was removed; the criterion still holds.
+      - >
+        Since 3521845a the only code change (`git diff --stat 3521845a HEAD`) is 6290ae15:
+        five added DENY cases in tests/test_bash_path_lock_mutate.py, all ok; no production
+        file or prompt changed and no existing case was removed or weakened.
     notes:
       - "`not_mutated` lines have no M identifier in the result; they are identified by file and line, which is taken as the identifier the criterion asks for."
       - "A prompt is verified by its text; no real proof-reviewer run following it was observed."

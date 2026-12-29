@@ -1,8 +1,8 @@
 id: CS-12
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-head_commit: 3521845a566fe8233c1b1da295df10ff10402956
-reviewed_commit: "3952b7c4..3521845a"
+head_commit: 6290ae15fbd5f08f271a01a47a31c7b641695d2c
+reviewed_commit: "3952b7c4..6290ae15"
 notes: |
   Fila mechanical-mutation-before-the-agent, item CS-12
   (docs/spec/mechanical-mutation-before-the-agent.md). O arquivo anterior com o
@@ -64,3 +64,20 @@ notes: |
   inteira e `cepa mutate` não rodados pelo revisor.
   No delta: `tests/run-all.sh --quick test_proof_mutants_prompts`, 27 arquivos,
   tudo verde.
+
+  DELTA 3521845a..6290ae15
+  Código e teste: só cinco casos DENY em tests/test_bash_path_lock_mutate.py
+  (o resto do intervalo são registros dos gates). Respondem às cinco quebras
+  que sobreviveram em docs/proof/CS-12.yaml. Os rótulos descrevem o que cada
+  linha testa, e a leitura de _is_cepa_mutate mostra o motivo de cada negação:
+  - "mutate not first": o primeiro argumento não é `mutate`.
+  - "--repo with a number": `--repo` não é flag aceita; o 5 sozinho não o
+    reprovaria.
+  - "abbreviated flag with a number": `--que` não é aceita; idem.
+  - "item with an inner slash": a barra não casa com _CEPA_NAME_RE.
+  - "item starting with a dot": o ponto inicial não casa com _CEPA_NAME_RE.
+  O pair-dev quebrou uma cópia do hook dos cinco jeitos e cada cópia quebrada
+  liberou o seu comando (informado pelo orquestrador, não refeito). Sem fuga
+  de escopo, hook inalterado. `tests/run-all.sh --quick
+  test_bash_path_lock_mutate`: 27 arquivos, tudo verde. A prova nova em
+  6290ae15 não faz parte desta revisão.
