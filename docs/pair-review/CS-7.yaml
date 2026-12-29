@@ -1,182 +1,46 @@
+# Este arquivo pertencia ao item CS-7 da fila unproven-reasons-reach-the-builder;
+# o conteúdo anterior segue no histórico do git.
 id: CS-7
-queue: unproven-reasons-reach-the-builder
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "76aa4594..0bef48f8"
+reviewed_commit: "65a6b248..2c079014"
+base: "65a6b248"
+head: "2c079014"
 notes: |
-  RODADA 6 (commits 3e92b5be e 0bef48f8, só testes)
-  Os dois commits estão corretos, sem pedido de mudança. Só
-  tests/test_proof_verdict_reasons.py mudou, com 12 linhas acrescentadas: nada
-  enfraquecido nem apagado. O hook não mudou.
+  Segunda passagem. O único bloqueio da primeira (NEEDS-FIX por falta da seção
+  `Breaks`) caiu: o orquestrador informou que a omissão foi dele ao repassar o
+  relatório e entregou a linha do pair-dev: "Breaks: none (a mudança é só em
+  teste, nenhum comportamento do comando mudou)". O diff de fato só toca
+  tests/test_cepa_mutate.py. HEAD segue em 2c079014.
 
-  Três casos novos em `OUTSIDE` (valor errado junto de um texto; valor errado
-  ao lado de `other` com texto; valor errado num arquivo com `levels` e
-  `routing_reason`) e um em `NO_TEXT` (`other` sem texto num arquivo com
-  `levels`, `routing_reason` e `proof_level`). Cada um espera o que o hook faz:
-  os três primeiros caem em `unknown_unproven_reason`, o quarto em
-  `other_without_reason_text`, todos recusados com e sem PyYAML.
+  Faz o pedido: sim. test_cs7 (tests/test_cepa_mutate.py:1206) cobre `timeout`,
+  o limite usado (30 s real e 3x a base) e o resumo sem somar em `killed`, pelo
+  launcher. Bug óbvio: não. Escopo: um arquivo, o teste novo e o registro em
+  main().
 
-  NOTA, SEM BLOQUEIO
-  - O caso de valor errado num arquivo inteiro não traz `proof_level`. Pela
-    leitura, uma condição como `if unknown and "proof_level" not in data`
-    continuaria verde (não apliquei). Não está entre as quebras informadas e
-    não peço mudança.
+  - Asserção vazia: nenhuma. A checagem "cut at that limit" é relativa ao
+    limite e só diz algo junto da anterior (6 <= limite <= 12), que existe.
+  - Linhas 2 e 9: certas com o laço (duas linhas). Na versão `return 2` o
+    `return` de g fica na linha 8, mas ali só a linha 2 é lida.
+  - fake_common "short" não colide: main() dá um diretório a cada teste
+    (root/<nome do teste>).
+  - O launcher é o da cópia: run() usa `cepa` ao lado do binary, e o launcher
+    despacha por SCRIPT_DIR. O `limit_seconds` 3 no --json confirma (o original
+    daria 30).
 
-  ESCOPO
-  Dentro do CS-7: valor fora do vocabulário é recusado e `other` pede texto.
+  Observações, sem bloqueio e sem correção pedida:
+  - Janela sob carga, casos com piso de 3 s: o `--json` exige limite 3 (base
+    abaixo de ~1,17 s: round(3 x base) <= 3) e duas quebras `killed` em menos de
+    3 s. Medido na primeira passagem, `cepa isolate -- python3 -c pass` leva
+    0,05 s, com carga ~9 em 16 núcleos: folga grande.
+  - Caso "baseline": limite 6 a 12 aceita base de ~1,83 a 4,17 s. O sleep de 2 s
+    garante o lado de baixo; o de cima tolera ~2 s de custo extra.
+  - Caso de 30 s: 29 < segundos < 45 deixa ~15 s de folga.
+  - "3x a base" ponta a ponta só contra o piso encurtado, como o relatório diz.
+  - No caso "baseline", as quebras de g sobrevivem (o teste lento não confere
+    g()). Nada depende disso, mas cada uma custa ~2 s à toa.
 
-  RODADO NA RODADA 6
-  tests/run-all.sh --quick test_proof_verdict_reasons: 27 de 27 arquivos, tudo
-  verde; este arquivo levou 37 s. A seção `Breaks` veio no pedido do
-  orquestrador (seis linhas, cada uma com um teste vermelho); não refiz. Suíte
-  completa não rodada.
-
-  RODADA 5 (commit b5891b47, só testes)
-  O commit está correto, sem pedido de mudança. Só
-  tests/test_proof_verdict_reasons.py mudou, com um bloco novo (32 linhas
-  acrescentadas): nada enfraquecido nem apagado. O hook não mudou.
-
-  O bloco não é vazio. Os laços são fixos (comprimentos 1 a 10, cada posição),
-  cada falha entra em `MISSED` e cada uma das cinco linhas `check` só passa com
-  a lista vazia. Os casos de recusa exigem o código de saída 2 e o evento com a
-  marca certa, ou os nomes entre crases; `wrong-1` não se confunde com
-  `wrong-10`. Os itens de preenchimento são os cinco valores sem `other`,
-  repetidos quando a lista passa de cinco, e repetição não é julgada.
-
-  CUSTO
-  São 175 execuções do hook (55 posições x 3, mais 10 listas de valores
-  errados). Nesta rodada o arquivo levou 59 s rodando em paralelo com os outros
-  e é o mais lento do recorte; o orquestrador mediu ~45 s sozinho, contra ~30 s
-  antes. Aceitável.
-
-  NOTAS, SEM BLOQUEIO
-  - O bloco cobre listas de até 10 itens; um corte acima disso (`reasons[:10]`)
-    passaria. É o limite que o próprio teste declara.
-  - Na linha "every wrong value named", o detalhe da falha diz
-    "(length, place)", mas traz só o comprimento. Cosmético.
-
-  ESCOPO
-  Dentro do CS-7: todo item da lista é julgado pelo vocabulário e `other` pede
-  texto em qualquer posição.
-
-  RODADO NA RODADA 5
-  tests/run-all.sh --quick test_proof_verdict_reasons: 27 de 27 arquivos, tudo
-  verde. A seção `Breaks` deste commit veio no pedido do orquestrador (sete
-  linhas, cada uma com um teste vermelho); não refiz. Suíte completa não rodada.
-
-  O veredito geral segue OK-WITH-NOTES pelas notas da rodada 1, abaixo (o hook
-  é o mesmo), e pelas duas acima.
-
-  RODADA 4 (commit 0e5e3423, só testes)
-  O commit está correto, sem pedido de mudança. Só
-  tests/test_proof_verdict_reasons.py mudou, com três linhas novas: nada
-  enfraquecido nem apagado. O hook não mudou.
-
-  Dois casos novos em `NO_TEXT`: os seis valores em ordem invertida (`other`
-  primeiro) sem texto, e `[other, other]` sem texto. Os dois esperam o que o
-  hook faz: recusa nos dois leitores (com e sem PyYAML) e, com PyYAML, pedido do
-  texto e evento `other_without_reason_text`.
-
-  ESCOPO
-  Dentro do CS-7: texto obrigatório quando a lista tem `other`.
-
-  RODADO NA RODADA 4
-  tests/run-all.sh --quick test_proof_verdict_reasons: 27 de 27 arquivos, tudo
-  verde. A seção `Breaks` deste commit veio no pedido do orquestrador (duas
-  linhas, `reasons[-2:]` e `reasons.count("other") == 1`, cada uma com um teste
-  vermelho); não refiz. Suíte completa não rodada.
-
-  RODADA 3 (commit 1c64e396, só testes)
-  O commit está correto, sem pedido de mudança. Só
-  tests/test_proof_verdict_reasons.py mudou, e só com linhas novas: nada
-  enfraquecido nem apagado. O hook não mudou.
-
-  Dois casos novos em `OUTSIDE` (`[vacuous_test]`, `["vacuous-test."]`) e quatro
-  em `NO_TEXT` (`other` antes de outro motivo, `other` no meio, texto em
-  `routing_reason`, os seis valores com `other` por último e sem texto). Cada um
-  espera o que o hook faz: os dois primeiros caem em
-  `unknown_unproven_reason`, os quatro outros em `other_without_reason_text`,
-  e todos são recusados nos dois leitores (com e sem PyYAML). O caso dos seis
-  valores pega também um corte `reasons[:5]`, porque `other` é o sexto.
-
-  ESCOPO
-  Dentro do CS-7: comparação exata do vocabulário e texto obrigatório quando a
-  lista tem `other`.
-
-  RODADO NA RODADA 3
-  tests/run-all.sh --quick test_proof_verdict_reasons: 27 de 27 arquivos, tudo
-  verde. A seção `Breaks` deste commit veio no pedido do orquestrador (cinco
-  linhas, cada uma com um teste vermelho); não refiz. Suíte completa não rodada.
-
-  RODADA 2 (commit 9d961a73, só testes)
-  O commit está correto, sem pedido de mudança. O hook não mudou. Só o arquivo
-  tests/test_proof_verdict_reasons.py foi alterado: quatro casos novos na tabela
-  `OUTSIDE` (`[test]`, `[uncovered]`, `[vacuous-test-x]`,
-  `["vacuous-test, other"]`) e uma condição a mais em `names()`. Nada
-  enfraquecido nem apagado; `names()` só ficou mais estrito.
-
-  `names()` é correto para todos os casos que o usam (só os de `OUTSIDE`, com
-  PyYAML). A comparação é pelo valor inteiro entre crases, então
-  `" vacuous-test "`, `Vacuous-test`, `OTHER`, `test`, `uncovered` e
-  `vacuous-test, other` não são confundidos com um valor aceito. Nos casos
-  mistos, o valor aceito que está na entrada não aparece antes de
-  `Accepted values:`, como o hook atual faz.
-
-  Dentro do item: os casos cobrem a comparação exata e a mensagem de recusa do
-  CS-7.
-
-  RODADO NA RODADA 2
-  tests/run-all.sh --quick test_proof_verdict_reasons: 27 de 27 arquivos, tudo
-  verde. Segundo o orquestrador, cada uma das duas sobreviventes reaplicada no
-  hook deixa o arquivo vermelho; não refiz. Não recebi relatório do autor com a
-  seção `Breaks` para este commit; como ele não muda comportamento e as duas
-  quebras acima foram conferidas pelo orquestrador, não bloqueei por isso.
-  Suíte completa não rodada.
-
-  RODADA 1 (76aa4594..b5e8ea7d)
-  Fila unproven-reasons-reach-the-builder, item CS-7
-  (docs/spec/unproven-reasons-reach-the-builder.md). O arquivo anterior com este
-  id era da fila proof-proportional-to-risk e segue no histórico do git.
-
-  VEREDITO
-  Faz o que o CS-7 pede, sem bug que bloqueie. Os quatro casos da especificação
-  têm teste: `[flaky]` bloqueado nomeando o valor e os seis aceitos; `[other]`
-  sem texto bloqueado pedindo o texto; `[other]` com texto e
-  `[surviving-perturbation, vacuous-test]` passam (os dois só com PyYAML, por
-  decisão do CS-6). As escolhas do item estão implementadas como descritas:
-  comparação exata, texto top-level não vazio quando há `other`, valor fora do
-  vocabulário reportado antes da falta de texto, texto sem `other` e repetição
-  não julgados.
-
-  ESCOPO
-  Contido no hook e nos testes. Nada de CS-8, CS-9 ou CS-10.
-
-  TESTES ALTERADOS
-  Nada enfraquecido nem apagado. A troca `[other]` por `[vacuous-test]` é
-  necessária porque `other` agora exige texto. No diferencial aleatório, o modelo
-  `usable` ficou mais estrito, igual à regra nova, e os dois casos usáveis
-  seguem sorteados (um deles `[other]` com texto).
-
-  PONTOS DO AUTOR
-  1. Evento de telemetria invertido em main(): correto. Para as recusas que já
-     existiam o valor gravado não muda, e as duas novas gravam `unproven`.
-     `cepa metrics` ignora evento com `blocked`, então a contagem não muda.
-  2. Mensagem de "sem unproven_reasons" lista `other` sem dizer que pede texto:
-     custa no máximo uma recusa a mais, e a segunda diz o que acrescentar. Não
-     bloqueia. Se quiser fechar, basta acrescentar em `how`: "`other` also needs
-     `unproven_reason_text:`".
-  3. Lista de valores recusados sem teto de quantidade: a saída cresce em linha
-     com o arquivo que o próprio agente escreveu, cada valor cortado em 80
-     caracteres. Não bloqueia.
-
-  OBSERVAÇÃO, SEM BLOQUEIO
-  - build-hex/hooks/proof-verdict-guard.py:815-834. Lista que mistura um valor
-    desconhecido com um que não é texto ou é vazio (`[flaky, 1]`,
-    `[flaky, ""]`) cai na mensagem "without `unproven_reasons`" e não nomeia
-    `flaky`. Continua bloqueada; o caminho vem do CS-6.
-
-  RODADO
-  tests/run-all.sh --quick test_proof_verdict test_cepa_metrics_proof_levels
-  test_proof_double test_proof_level test_proof_status test_proof_waiver:
-  34 de 34 arquivos, tudo verde. A seção `Breaks` existe segundo o orquestrador
-  (16 linhas, cada uma com um teste vermelho); não refiz. Suíte completa não
-  rodada.
+  Rodado na primeira passagem, sobre o mesmo HEAD: tests/run-all.sh --quick
+  test_cepa_mutate, em primeiro plano, 27 de 27 arquivos, tudo verde; este
+  arquivo levou 222 s. Não repetido nesta. As perturbações do pair-dev não foram
+  refeitas. Suíte completa não rodada.

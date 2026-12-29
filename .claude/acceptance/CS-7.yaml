@@ -1,60 +1,28 @@
 key: CS-7
-# CS-7 of queue unproven-reasons-reach-the-builder.
-# Replaces the artifact of queue proof-proportional-to-risk's CS-7, which reused
-# the id; the old one stays in git history.
-queue: unproven-reasons-reach-the-builder
-spec: docs/spec/unproven-reasons-reach-the-builder.md
-base_commit: 76aa4594
-audited_head: 0bef48f8
-audited_diff: "76aa4594..0bef48f8"
+# CS-7 of queue mechanical-mutation-before-the-agent.
+# Replaces the artifact of another queue's CS-7 (unproven-reasons-reach-the-builder),
+# which reused the id; the old one stays in git history.
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+base_commit: 65a6b248
+audited_head: 2c079014
+audited_diff: "65a6b248..2c079014"
 status: complete
 build: delegated-to-supervisor
 criteria:
   - id: AC1
-    text: "Write de docs/proof/X.yaml com `verdict: unproven` e `unproven_reasons: [flaky]` é bloqueado nomeando `flaky` e os valores aceitos."
+    text: "Quebra que estoura o tempo fica `timeout`, não `killed`. Surface: cli. Red test: com um teste de mentira que entra em laço quando a condição é invertida, a quebra fica `timeout` com o limite usado (o maior entre 30 segundos e 3 vezes a rodada de base), e o resumo não a soma em `killed`."
     altitude: cli
-    surface: "build-hex/hooks/proof-verdict-guard.py (PreToolUse, stdin JSON): exit code and stderr"
-    test: "tests/test_proof_verdict_reasons.py OUTSIDE ('[yaml] unproven, unknown value -> blocked', '[yaml] unknown value: names the value and the accepted ones', '[yaml] unknown value: ledger'; also a piece of a value, the start of one, a suffix, two values in one string, underscore for the dash, trailing full stop; a wrong value beside a text, beside `other` with its text, and inside a whole proof)"
-    layer: "real subprocess of the hook, payload on stdin"
+    surface: "cepa mutate <item> (common/bin/cepa -> common/bin/cepa-mutate): state and limit_seconds in docs/proof/<item>.mutants.yaml and --json, summary counts, human output"
+    test: "tests/test_cepa_mutate.py::test_cs7"
+    layer: "cli: the `cepa mutate` launcher as a subprocess over throwaway git repos; the real 30 s floor in the first case, the launcher of a copy of common/ with MIN_LIMIT=3 in the others"
     evidence: verified
-    run: "tests/run-all.sh --quick test_proof_verdict_reasons -> 'arquivos rodados: 27 de 27', 'tudo verde'; python3 tests/test_proof_verdict_reasons.py -> rc=0, 554 ok / 0 FAIL (HEAD 0bef48f8, PyYAML 6.0.3); the block 'lists of 1 to 10 reasons, each place' (wrong value refused, only it named, every wrong value named) is ok. Auditor probe: hook of 76aa4594 rc=0 (red at base), hook at HEAD rc=2 naming `flaky` and the six values."
-    status: complete
-  - id: AC2
-    text: "`unproven_reasons: [other]` sem `unproven_reason_text` é bloqueado pedindo o texto."
-    altitude: cli
-    surface: "same hook: exit code and stderr"
-    test: "tests/test_proof_verdict_reasons.py NO_TEXT ('[yaml] unproven, text absent -> blocked', '[yaml] text absent: asks for the text', ledger; also null, empty, blank, non-string and nested text, `other` before/between/last/first among other reasons, `other` twice, `other` in a whole proof, text under another name)"
-    layer: "real subprocess of the hook, payload on stdin"
-    evidence: verified
-    run: "same run as AC1; '[yaml] lists of 1 to 10 reasons, each place: `other` without text refused' is ok. Auditor probe: base rc=0, HEAD rc=2 asking for `unproven_reason_text:`."
-    status: complete
-  - id: AC3
-    text: "`[other]` com texto passa."
-    altitude: cli
-    surface: "same hook: exit 0"
-    test: "tests/test_proof_verdict_reasons.py PASSES ('[yaml] unproven, `other` with its text')"
-    layer: "real subprocess of the hook, payload on stdin"
-    evidence: verified
-    run: "same run as AC1 ('[yaml] lists of 1 to 10 reasons, each place: `other` with text passes' ok). Auditor probe: HEAD rc=0."
+    run: "at 2c079014: PYTHON=<wrapper that only copies the output of test_cepa_mutate.py to a log> tests/run-all.sh --quick test_cepa_mutate -> rc=0, 'ok    tests/test_cepa_mutate.py  (231s)', 'arquivos rodados: 27 de 27', 'tudo verde'; the file printed 515 ok, 0 FAIL, including the 10 'CS-7' checks, the 3 'timeout:' checks and the 2 'time limit:' checks"
     status: complete
     notes:
-      - "With PyYAML only; without it every unproven is refused (owner decision inherited from CS-6, not reopened)."
-  - id: AC4
-    text: "`[surviving-perturbation, vacuous-test]` passa."
-    altitude: cli
-    surface: "same hook: exit 0"
-    test: "tests/test_proof_verdict_reasons.py ALLOWED ('[yaml] unproven, flow list of two')"
-    layer: "real subprocess of the hook, payload on stdin"
-    evidence: verified
-    run: "same run as AC1. Auditor probe: HEAD rc=0."
-    status: complete
-    notes:
-      - "With PyYAML only, as AC3."
-
-notes:
-  - "Since the audit at b5891b47: 3e92b5be and 0bef48f8 are tests only, four table cases (three in OUTSIDE, one in NO_TEXT); the hook did not change. Case count went from 538 to 554 (3 x 4 + 1 x 4 = 16)."
-  - "Auditor probe re-run at 0bef48f8 with the four literal cases: the hook of 76aa4594 returns rc=0 on all four; the hook at HEAD returns 2, 2, 0, 0."
-  - "The five other test files changed in the diff swap the fixture value `other` (which now needs a text) for `vacuous-test`; no assertion removed or loosened."
-  - "Full suite not run, by instruction; owned by the run supervisor."
-  - "CS-8, CS-9 and CS-10 are separate items and were not judged."
-gap: null
+      - "Real floor, real command: the looping break is `timeout` with limit_seconds 30 and 29-45 s spent; summary total 3, killed 2, timeout 1; the human output keeps the two apart."
+      - "Larger-of clause, other side: in the copy with the floor at 3 s, a 2 s baseline gives a limit of 6-12 s and the break is cut there. Only the constant differs from the shipped command; the max() and the round(3 * baseline) are the same code."
+      - "Precision limit, not a gap of the criterion: the 6-12 range at the cli would also accept a factor of 4 or 5 (by arithmetic, not run). The output does not report the baseline, so the cli can only bound the factor. The exact 3 is held below the cli by test_timeout (time_limit(25.0) == 75) and test_baseline_and_bom (limit 120 for two 20 s tied tests, fake clock), both green in the same run."
+      - "The behaviour predates this item (time_limit, run_tests, summary); this item adds the test only. Red at base was not applicable and not run."
+      - "Full suite not run, by instruction."
+gap: ""

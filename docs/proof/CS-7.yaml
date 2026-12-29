@@ -1,25 +1,25 @@
 schema_version: 2
 card: CS-7
 verdict: proven
-reviewed_at: 2026-12-27T18:53:00-03:00
-base_commit: 76aa4594
-head_commit: 0bef48f8
+proof_level: full
+reviewed_at: 2026-12-28T21:28:00-03:00
+base_commit: 65a6b248497da1aaea5f7ee5fece423a7107f28b
+head_commit: 2c079014f96b564f651d309aa166b76879cdd5d1
 issue_type: Task
 # The id CS-7 is shared between queues. This replaces the artifact of queue
-# proof-proportional-to-risk (still in git history).
-queue: unproven-reasons-reach-the-builder
-round: 6
+# unproven-reasons-reach-the-builder (still in git history).
+queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
   changed_classes:
-    - class: "build-hex/hooks/proof-verdict-guard.py"
-      module: build-hex-hooks
+    # The diff 65a6b248..2c079014 changes only tests/test_cepa_mutate.py
+    # (test_cs7 and its registration in main()). The behaviour it claims lives
+    # in common/bin/cepa-mutate, which is what was broken.
+    - class: "common/bin/cepa-mutate"
+      module: common-bin
       external_observable: true
-      substituted_by_double: null   # the real hook runs as a subprocess; the fallback cases run a copy of it with no _vendor under python3 -S
+      substituted_by_double: null   # the first case runs the real `cepa mutate` through the launcher; the other cases run a copy of common/ with only MIN_LIMIT replaced by 3; the real `cepa isolate` runs in all
   base_commit_resolved: true
-  note: >-
-    The covering test is tests/test_proof_verdict_reasons.py; five other proof
-    tests had one fixture line changed ([other] -> [vacuous-test]).
 levels:
   l3_load_bearing:
     technique: perturbation
@@ -30,41 +30,46 @@ levels:
     perturbation:
       status: pass
       run: >-
-        Throwaway detached worktrees /tmp/proof-CS-7-r6[-1..-5] at 0bef48f8
-        (removed), under cepa-isolate. GREEN first: tests/run-all.sh
-        test_proof_verdict_reasons and the five other touched proof tests ->
-        arquivos rodados: 6 de 6, tudo verde. Then 119 breaks of the hook, each
-        applied alone and run with tests/run-all.sh test_proof_verdict_reasons
-        (arquivos rodados: 1 de 1 in each): 109 red (rc=1), 10 survived (rc=0).
-        None of the 10 is a changed line removed, inverted or left unguarded.
+        cd /tmp/proof-mbm-CS-7 (detached worktree at 2c079014, removed) &&
+        cepa-isolate -- tests/run-all.sh --quick test_cepa_mutate
       results:
-        - "the 5 counted survivors of round 5 are RED: `if unknown and not data.get(\"unproven_reason_text\")`, `... not (\"other\" in reasons and data.get(\"unproven_reason_text\"))`, `... not isinstance(data.get(\"unproven_reason_text\"), str)`, `... \"routing_reason\" not in data`, `... not data.get(\"levels\")`"
-        - "RED: whole hook at base 76aa4594; vocabulary check off, inverted, sliced or length-limited; match by lower/casefold/strip/substring/prefix/split/underscore/full stop; names, cut, tags and messages; text read from another key or with another type test; every `other` position test; check order; final return; telemetry line variants; exit code"
-        - "survived, not counted, same refusals: `set(reasons)`; values joined with a space instead of a comma"
-        - "survived, not counted, bound of a finite test: `reasons[:19]` (longest list tested is 20)"
-        - "survived, not counted, loosened spellings nobody wrote: `r.replace(' ', '-')`, `r.rstrip(',')`, `r.strip('\"')`"
-        - "survived, not counted, stricter rewrite: `len(text.strip()) > 1` (no test uses a one-character text; the real hook accepts `x`)"
-        - "survived, not counted, condition added on something the change does not read: `if unknown and \"proof_level\" not in data`, `... \"scope\" not in data`, `... data.get(\"verdict\") is not None`. A test cannot exclude every such condition: each fixture key added leaves another one out. Round 5 counted two of this family (`routing_reason`, `levels`); they are red now. Real hook with `[flaky]` and `proof_level: full`: rc=2"
+        - "baseline, unperturbed whole file: `ok tests/test_cepa_mutate.py (228s)`, arquivos rodados: 27 de 27, tudo verde"
+        - "harness for the perturbed runs, throwaway only: main() narrowed to [test_timeout, test_running, test_baseline_and_bom, test_cs7], FAIL detail removed and the runner's `head -12` raised; narrowed baseline green (81s). One break per run"
+        - "P1 timed-out run reported as `killed` -> RED in CS-7: looping break, summary, human counts, human names, --json, 3x over floor. Neighbours red: timeout, running"
+        - "P2 summary adds `timeout` into `killed`, per-break state left right -> RED in CS-7: summary, human counts, --json. Neighbours red: timeout"
+        - "P3 time_limit always the floor -> RED in CS-7: 3x over floor. Neighbours red: time limit (test_timeout), time limit (test_baseline_and_bom)"
+        - "P4 time_limit without the floor -> RED in CS-7: exit code 0 only (limit 0, the command stops and the test returns early). Neighbours red: timeout, time limit (test_timeout)"
+        - "P17 floor lowered to 5 s -> RED in CS-7: looping break, --json. Neighbours red: timeout, time limit (test_timeout)"
+        - "P5 recorded limit_seconds is the floor, limit used unchanged -> RED in CS-7: 3x over floor. Neighbours red: time limit (test_baseline_and_bom)"
+        - "P6 recorded limit_seconds is limit + 1 -> RED in CS-7: looping break, --json, cut at that limit. Neighbours red: timeout, time limit (test_baseline_and_bom)"
+        - "P7 limit used is twice the recorded one -> RED in CS-7: looping break. Neighbours red: timeout, running"
+        - "P8 limit used is the floor, recorded one is 3x the baseline -> RED in CS-7: cut at that limit. Neighbours red: running"
+        - "P9 human list drops the timeout break -> RED in CS-7: human names. Neighbours green"
+        - "P10 human `killed` count adds timeout -> RED in CS-7: human counts. Neighbours green"
+        - "P11 human counts line drops the timeout count -> RED in CS-7: human counts. Neighbours green"
+        - "P12 --json summary adds timeout into killed, file left right -> RED in CS-7: --json. Neighbours green"
+        - "P13 exit code 1 when a break times out -> RED in CS-7: exit code 0, 3x over floor. Neighbours red: timeout (exit 0)"
+        - "P14 every failing run is `timeout` -> RED in CS-7: other breaks killed, summary, human counts, human names, --json, no loop. Neighbours green"
+        - "P16 time_limit 2x the baseline -> RED in CS-7: 3x over floor. Neighbours red: time limit (test_timeout), time limit (test_baseline_and_bom)"
+        - "P15 time_limit 4x the baseline -> RED in the file, only by the neighbours: time limit (test_timeout: time_limit(25.0) == 75) and time limit (test_baseline_and_bom: 120). No CS-7 check went red: test_cs7 accepts 6 <= limit_seconds <= 12 and its baseline is about 2 s, so 4x (about 8) fits. The multiplier 3 is pinned exactly only by those two direct calls, not through the CLI"
+        - "vacuity: each of the 10 checks of test_cs7 went red under at least one perturbation"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool; every changed behavior line of the hook had at least one break turn the test red"
+    run: "no changed production line; time_limit, run_tests and the summary and output of run() were broken and every break turned test_cepa_mutate red (P1 to P17)"
   l4_adversarial_input:
-    status: clean
+    status: n/a
+    reason: "test-only diff: it adds no code that parses outside input and touches no input-bearing module"
     findings: []
-    waivers: []
-    results:
-      - "real hook at 0bef48f8 with PyYAML, spec cases: [flaky] rc=2, [other] rc=2, [other] + text rc=0, two good values rc=0; events carry the expected tag"
-      - "rc=2, no crash: surrogate value, NBSP-only text, !!binary text, last duplicate text blank, newline in value, aliased wrong value, !!set, nested list, wrong value in place 5001, odd verdict [unproven]"
-      - "note, not counted: a zero-width space or a lone surrogate as `unproven_reason_text` is accepted (rc=0)"
-      - "note, not counted: 20001 wrong values are all named (180 KB message); refused, no crash"
   bugfix_regression_red_at_base:
     status: n/a
-    run: "Task, not a bug card."
+    run: "not a bug card"
 routing_reason: >-
-  The hook refuses and accepts what the item claims, seen from the real process,
-  and breaking any changed line turns the test red, including the five breaks
-  round 5 found alive. What still survives either refuses the same files, sits
-  past a test bound, or adds a rule the change does not have.
+  Criterion CS-7 is load-bearing: all 17 breaks of common/bin/cepa-mutate turned
+  tests/test_cepa_mutate.py red, 16 of them in checks of test_cs7 at the CLI.
+  The exception is the exact multiplier (4x passes test_cs7), held by two older
+  direct-call checks of the same file. The copy with MIN_LIMIT = 3 is accepted:
+  the real floor of 30 s is exercised by the first case through the real
+  launcher. Full suite is left to the run supervisor.
