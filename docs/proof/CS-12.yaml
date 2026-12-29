@@ -1,42 +1,50 @@
 schema_version: 2
 card: CS-12
-verdict: proven
-reviewed_at: 2026-12-24T18:40:40-03:00
-base_commit: 7adaf5bc
-head_commit: 29e58305
+verdict: unproven
+unproven_reasons: [surviving-perturbation, vacuous-test]
+reviewed_at: 2026-12-29T15:36:05-03:00
+base_commit: 3952b7c4
+head_commit: 3521845a
 issue_type: Story
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-metrics (unproven_reasons, unproven_reason_lines, the two print lines of the new section)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_metrics_proof_bounces.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/hooks/_templates/bash-path-lock.py.tmpl and the six rendered */hooks/bash-path-lock.py (_h_cepa, _is_cepa_mutate, _CEPA_NAME_RE, _CEPA_MAX_RE, ctx.first_segment)", module: hooks, external_observable: true, substituted_by_double: null }
+    - { class: "build-hex/agents/proof-reviewer.md (prompt)", module: build-hex, external_observable: true, substituted_by_double: null }
+    - { class: "common/commands/queue-run.md 3.c (prompt)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "docs/cepa-cli.md, docs/internals/*.md (documentation only)", module: docs, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
-  full_build: "delegated to the supervisor (tests/run-all.sh with no terms was not run by this proof)"
+  full_build: "not run by this proof (no full suite); neighbours only"
 levels:
   l3_load_bearing:
     technique: perturbation
     pit:
       status: absent
     perturbation:
-      status: pass
-      run: "round 2: throwaway detached worktree /tmp/proof-CS-12 at 29e58305 (removed afterwards), each run under cepa-isolate: tests/run-all.sh --quick test_cepa_metrics_proof_bounces. Green unperturbed: exit 0, 27 of 27 files. The 3 perturbations that survived round 1 are red: exit 1, 27 of 27 files."
+      status: survived
+      run: "throwaway detached worktrees /tmp/proof-CS-12-{a,b,c} at 3521845a (removed afterwards), every run under cepa-isolate. Green unperturbed: tests/run-all.sh --quick test_bash_path_lock test_proof_mutants_prompts test_proof_level_prompts test_proof_agents_isolate -> 33 of 33 files, tudo verde; tests/test_lock_copies_drift.py -> all green. Each break is an exact-string replacement matched once, then the covering test, then restore."
       results:
-        - "Round 1 survivor now red: line 291 of common/bin/cepa-metrics replaced by an empty string -> FAIL 'reasons note says: cada motivo do campo reasons soma 1' and 'a soma pode passar do número de eventos'."
-        - "Round 1 survivor now red: line 292 replaced by an empty string -> FAIL 'reasons note says: a soma pode passar do número de eventos' and 'Motivo repetido no mesmo evento conta uma vez'."
-        - "Round 1 survivor now red: line 273 `or e.get(\"blocked\")` -> `or \"blocked\" in e` -> FAIL 'empty blocked: the reason is counted'."
-        - "Carried from round 1 (6d7f0cf6, not re-run): 27 red perturbations. common/bin/cepa-metrics is unchanged since then, and the test diff 6d7f0cf6..29e58305 only adds three expected sentences and one case; no assertion was removed or changed."
-        - "KILLED in round 1, count: event-name filter; verdict filter; blocked filter; list check; string check; empty-string check; unrecorded renamed; unrecorded removed; dedup removed; only first reason; repo get-default only; repo fallback other value; repos merged."
-        - "KILLED in round 1, text: empty guard; (nenhum) text; repo order unsorted and reversed; reason order by name only, by count only, ascending; line format; repo header; note lines 1, 4 and 5."
-        - "KILLED in round 1, report: section header dropped; section body dropped; section fed an empty event list."
+        - "manual mode: the installed prompt and lock predate this item and the `cepa` on PATH has no `mutate`."
+        - "lock (build-hex/hooks/bash-path-lock.py, tests/test_bash_path_lock_mutate.py): 43 breaks, 36 red, 7 survived (5 gaps, 2 equivalent)."
+        - "SURVIVED gap 1, bash-path-lock.py _CEPA_NAME_RE: '/' added to the allowed characters. Probe: head denies `cepa mutate a/b`, the broken copy allows it."
+        - "SURVIVED gap 2, _CEPA_NAME_RE: leading '.' accepted. Probe: head denies `cepa mutate .x`, the broken copy allows it."
+        - "SURVIVED gap 3, _is_cepa_mutate: `vals[:1] != [\"mutate\"]` -> `\"mutate\" not in vals`. Probe: head denies `cepa decide mutate`, the broken copy allows it. The case 'flag before mutate' passes for another reason (two items)."
+        - "SURVIVED gap 4, _is_cepa_mutate: `flag in (\"--queue\", \"--max\")` -> `flag.startswith(\"--q\") or flag == \"--max\"`. Probe: head denies `cepa mutate CS-12 --que 5`, the broken copy allows it. The case 'abbreviated flag' uses a non-numeric value and passes for another reason."
+        - "SURVIVED gap 5, _is_cepa_mutate: \"--repo\" added to the accepted flags. Probe: head denies `cepa mutate CS-12 --repo 5`, the broken copy allows it. The '--repo' cases use a path and pass for another reason."
+        - "SURVIVED equivalent, `ctx.agent.rsplit(\":\", 1)[-1]` -> `ctx.agent`: detect_agent (build-hex/hooks/path-lock.py:308) already strips the plugin prefix before _Ctx gets the name."
+        - "SURVIVED equivalent, `self.first_segment = False` -> True: the field is read only in _is_cepa_mutate, reached through _dispatch from _classify_segment, whose only caller (line 2411) assigns the field right before."
+        - "lock, red: name regex accepting a leading dash / anything / empty; max regex accepting anything / empty; handler never or always denying; agent check off or inverted; first-segment check off; first-token check off or endswith; `or`->`and`; mutate check off; --queue or --max dropped; regexes swapped; `=` form or space form ignored; --json branch off, prefix match, any flag ignored; item counter; `== 1` -> `>= 1`, `<= 1`, True; fullmatch -> match or off; '..' check off; bad value skipped; handler unregistered; first_segment assignment True, False, removed, without depth, without n_seg."
+        - "template only (4 breaks: agent check off, '..' check off, handler unregistered, first_segment without depth): tests/test_lock_copies_drift.py red in all 4."
+        - "prompts (tests/test_proof_mutants_prompts.py): 76 breaks, 76 red. Each of the 37 new sentences (29 of the section, 7 elsewhere in proof-reviewer.md, 1 in queue-run.md 3.c) deleted and inverted, plus the section moved after the levels and a contradicting sentence added to it."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "every changed behavior hunk (count, text and report lines) has killed perturbations in l3, so the test executes them."
+    run: "every changed behavior hunk has at least one red perturbation in l3; the survivors are missing cases on lines the test does execute."
   l4_adversarial_input:
     status: clean
-    run: "round 1, cepa-metrics of 6d7f0cf6 (byte-identical at 29e58305) over a hostile temp ledger (reasons null, number, nested list and dict, non-ASCII repeated, blank string, string with newline, empty card, repo null, empty blocked, refused event, uppercase verdict, non-JSON line, blank line), without --repo, with --repo r and --repo nope: exit 0, empty stderr; counts follow the documented rule. A blank or multi-line reason is printed as is (cosmetic; not reachable through a closed vocabulary)."
+    run: "26 command lines fed to the build-hex lock of 3521845a as proof-reviewer (subshell, group, &, newline, braces, tilde, substitutions, process substitution, stdin redirects, comment, continuation, time, !, function definition, quoted verb, $'...', redirect into docs/proof). Allowed: `(cepa mutate CS-12)`, `cepa mutate CS-12 &`, `< /etc/hosts`, `<<< x`, `>docs/proof/CS-12.yaml`; none changes what runs or writes outside the lane. `(export PYTHONPATH=...; cepa mutate CS-12)` and every other injection is denied."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "not a bug card. Declared red test re-run at round 2 against cepa-metrics of 7adaf5bc: runner exit 1, 27 of 27 files, no Traceback; fails 'output contains: surviving-perturbation 2', 'vacuous-test 1', 'unrecorded 1', 'reasons: most frequent first, ties by name' and the reasons note checks. Green at 29e58305."
-routing_reason: "A contagem dos motivos e as frases da memória de cálculo estão protegidas por teste: os três pontos que passavam sem acusar na rodada 1 agora deixam o teste vermelho, e o teste continua vermelho no código anterior."
+    run: "not a bug card"
+routing_reason: "O cadeado se comporta certo hoje, mas o teste não acusa 5 afrouxamentos dele (nome com barra, nome começando com ponto, palavra antes de mutate, --que abreviado, --repo com número). Faltam 5 casos na lista DENY de tests/test_bash_path_lock_mutate.py. As regras novas dos prompts estão todas protegidas."
