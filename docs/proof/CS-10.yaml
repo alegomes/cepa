@@ -3,12 +3,13 @@ card: CS-10
 verdict: unproven
 unproven_reasons: [surviving-perturbation]
 proof_level: full
-reviewed_at: 2026-12-29T05:55:00-03:00
+reviewed_at: 2026-12-29T06:30:00-03:00
 base_commit: b33f85ea
-head_commit: a44be7f9
+head_commit: 29c69e7b
 issue_type: Task
-# The id CS-10 is shared between queues. Second proof of the item of queue
-# mechanical-mutation-before-the-agent; the first (UNPROVEN at 1ef58dd1) is in 846daec7.
+# The id CS-10 is shared between queues. Third proof of the item of queue
+# mechanical-mutation-before-the-agent; the first (UNPROVEN at 1ef58dd1) is in
+# 846daec7, the second (UNPROVEN at a44be7f9) in a69e944d.
 queue: mechanical-mutation-before-the-agent
 build: delegated-to-supervisor
 scope:
@@ -28,21 +29,23 @@ levels:
     perturbation:
       status: survived
       run: >-
-        Throwaway detached worktree at a44be7f9 (removed), under cepa-isolate,
-        python3 3.14.0rc1. GREEN first: tests/run-all.sh --quick
-        test_proof_mutants_guard, unmodified tree, 27 of 27 files, tudo verde.
-        For the breaks, the `# repo-wide check` marker was removed in the
-        throwaway tree from every file but test_license_file.py, so the same
-        command ran 2 files (green before the batches). 99 breaks, one at a
-        time: 91 RED, 8 green.
+        Throwaway detached worktree at 29c69e7b (removed), under cepa isolate.
+        GREEN first: tests/run-all.sh --quick test_proof_mutants_guard,
+        unmodified tree, 27 of 27 files, tudo verde. For the breaks, the
+        `# repo-wide check` marker was removed in the throwaway tree from every
+        file but test_license_file.py, so the same command ran 2 files (green
+        before the batches). 105 breaks, one at a time: 99 RED, 6 green (4 are
+        gaps, 2 change nothing on this host).
       results:
-        - "RED: guard at base b33f85ea, tests/test_proof_mutants_guard.py fails (exit 1, 27 files run)"
-        - "RED: all 21 former survivors, and the new one_line on the `line` of a break (removed, and replaced by str())"
-        - "SURVIVED, cites_line: `for m in re.finditer(pattern, text)` replaced by the first re.search match only. A valid proven that cites two lines of one file apart (`lib/x.py:7`, `lib/x.py:9`) would be refused. Proposed case run in the throwaway tree: green on the real code, RED on the break"
-        - "SURVIVED, untreated: `isinstance(m.get('id'), str) and m['id']` reduced to `m.get('id')` (id 3 with state killed then passes); `isinstance(m.get('state'), str)` removed (state null with the id cited then passes). Proposed cases: green on real code, RED on the break"
-        - "SURVIVED, untreated: dict check of a `mutants` entry, dict check and `file` check of a `not_mutated` entry. Still refused (exit 2, same tag), only the cause text changes. Proposed cases asserting the ValueError text: green, then RED"
-        - "SURVIVED, message only: cause no longer joined on one line (cut_line still escapes it); one_line replaced by str() in the outer except of main (a multi-line exception would add lines to the refusal). Proposed cases: green, then RED"
-        - "The 8 green ones are also green with the test as of 1ef58dd1: not a case lost with the removed python3.12 one"
+        - "RED: all 8 former survivors, redone one by one, each by the case the builder named"
+        - "RED: 87 other breaks of the guard's new lines, re-run at 29c69e7b"
+        - "Carried from the second proof: the second proof does not list its 99 breaks, so any of them not among those re-run here is carried. Sound because `git diff a44be7f9..29c69e7b -- build-hex` is empty and `-- tests` has no removed line, and the added cases only append failures"
+        - "RED: guard at base b33f85ea, tests/test_proof_mutants_guard.py fails (exit 1)"
+        - "SURVIVED, proof-verdict-guard.py:677 (cites_line): `:(\\d+)(?:` reduced to `:(\\d)(?:`. A valid proven citing `lib/x.py:120` alone would be refused. Case `allowed(... artifact([\"lib/x.py:120\"]))` with not_mutated line 120: green on the real code, RED on the break"
+        - "SURVIVED, proof-verdict-guard.py:636 (_MECHANICAL_LINE_RE): `\\s*:` reduced to `:`. An unreadable proof with `technique : mechanical` would be allowed. Case `space before the colon`: green, then RED"
+        - "SURVIVED, :636: `[\"']?` reduced to `\"?`. An unreadable proof with `'technique': mechanical` would be allowed. Case `single-quoted key`: green, then RED"
+        - "SURVIVED, :636: `[^\\n#]*` reduced to `[^#]*`. An unreadable proof with `mechanical` only on a later line would be blocked. Case `mechanical on another line`: green, then RED"
+        - "Green, not counted: `one_line(str(path))` reduced to `str(path)` (:720, :731, :739; the same path is already printed raw as file_path in the message prefix); `encoding=\"utf-8\"` removed from read_text (:727; same result on a UTF-8 host)"
   l2_coverage:
     status: pass
     technique: perturbation
@@ -61,6 +64,8 @@ levels:
 observed_not_findings:
   - "An alias bomb under levels.l3_load_bearing.perturbation.results makes the hook hang, at head and at base b33f85ea (seen by the first proof, not re-run): older than this item."
 routing_reason: >-
-  The 21 former survivors are closed and the behavior is proven through the real
-  hook. Eight other breaks in the new lines still leave the covering test green;
-  one of them would refuse a valid proven that cites two lines of the same file.
+  The 8 former survivors are closed and the behavior is proven through the real
+  hook. Four finer breaks, not tried before or not listed, still leave the
+  covering test green: one in the line number of a citation and three in the
+  line read when the proof is not YAML. All four have a case verified green on
+  the real code and red on the break.

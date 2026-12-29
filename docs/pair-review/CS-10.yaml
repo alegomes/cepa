@@ -3,13 +3,27 @@
 id: CS-10
 queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "b33f85ea..a44be7f9"
+reviewed_commit: "b33f85ea..29c69e7b"
 base: "b33f85ea"
-head: "a44be7f9"
+head: "29c69e7b"
 notes: |
   Faz o pedido: sim. Bug que precise de correção: não achei. Escopo: só
   build-hex/hooks/proof-verdict-guard.py e tests/test_proof_mutants_guard.py;
   nada de CS-11, CS-12 ou CS-15.
+
+  TERCEIRA PASSADA (a44be7f9..29c69e7b, resposta à segunda prova UNPROVEN)
+  - Só tests/test_proof_mutants_guard.py, 32 linhas acrescentadas; o guard não
+    mudou. Nenhuma asserção anterior foi alterada ou removida.
+  - Os casos novos afirmam comportamento: aprovação com duas linhas do mesmo
+    arquivo citadas em separado, recusa que nomeia a lista errada, causa do erro
+    em uma linha só.
+  - Observação, sem correção agora: `cause of a broken result file` depende de a
+    mensagem do PyYAML ter mais de uma linha. Se deixasse de ter, o caso ficaria
+    verde sem provar nada, mas não quebraria em outra máquina.
+  - Observação, sem correção agora: `inject-lines` troca o texto 'injected' do
+    sitecustomize anterior. Se a troca não pegar, o `"FORGED" in r.stderr` falha,
+    então não passa em vão.
+  - `Breaks` desta passada foi repassada (8 quebras). Não refiz as quebras.
 
   SEGUNDA PASSADA (1ef58dd1..a44be7f9, resposta à prova UNPROVEN)
   - Guard: uma mudança só, o `line` de uma quebra passa por one_line(str(...)) na
@@ -68,6 +82,6 @@ notes: |
     grava; a especificação diz "pelo identificador" e a linha não tem um.
 
   RODADO
-  Segunda passada, em a44be7f9 (Python 3.14.0rc1):
+  Terceira passada, em 29c69e7b (Python 3.14.0rc1):
   tests/run-all.sh --quick test_proof_mutants_guard: 27 de 27 arquivos, tudo
   verde. Não rodado em Python anterior ao 3.14. Suíte completa não rodada.
