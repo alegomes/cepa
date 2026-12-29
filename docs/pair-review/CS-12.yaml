@@ -1,28 +1,66 @@
 id: CS-12
+queue: mechanical-mutation-before-the-agent
 verdict: OK-WITH-NOTES
-reviewed_commit: "7adaf5bc + mudança não commitada (common/bin/cepa-metrics, tests/test_cepa_metrics_proof_bounces.py), já com a contagem única de motivo repetido"
-notes:
-  - tipo: conferido
-    onde: common/bin/cepa-metrics:276
-    texto: >-
-      A observação sobre motivo repetido foi corrigida: o set() faz o motivo
-      contar uma vez por evento, e test_repeated_reason_counts_once_per_event
-      cobre o caso. A docstring e a memória de cálculo dizem o mesmo. A
-      especificação não define o caso, e o exemplo do CS-12 não muda.
-  - tipo: observação
-    onde: common/bin/cepa-metrics:292
-    texto: >-
-      A frase nova da memória de cálculo ("Motivo repetido no mesmo evento conta
-      uma vez") não tem teste que confira o texto; o pair-dev a declarou como
-      "not broken" no Breaks. Não bloqueia.
-  - tipo: conferido
-    texto: >-
-      Atende ao CS-12, sem bug encontrado e sem escopo a mais (--json e o hook
-      não mudaram). O relatório do pair-dev traz a seção Breaks; as quebras e o
-      vermelho antes da correção não foram reexecutados pelo revisor.
-  - tipo: testes
-    texto: >-
-      tests/run-all.sh --quick test_cepa_metrics_proof_bounces, duas vezes sobre
-      o mesmo código. A primeira deu 26 de 27: falhou tests/test_state_deposits.py,
-      fora dos arquivos do diff, com a causa não apurada. A segunda deu tudo
-      verde, 27 de 27. O arquivo de teste deste item passou nas duas.
+head_commit: 3521845a566fe8233c1b1da295df10ff10402956
+reviewed_commit: "3952b7c4..3521845a"
+notes: |
+  Fila mechanical-mutation-before-the-agent, item CS-12
+  (docs/spec/mechanical-mutation-before-the-agent.md). O arquivo anterior com o
+  mesmo id (outra fila) segue no histórico do git.
+
+  FAZ O PEDIDO
+  build-hex/agents/proof-reviewer.md manda rodar `cepa mutate <item>` antes da
+  primeira quebra manual, diz o que fazer com `killed`, `survived`, `timeout`,
+  `not_mutated` e recusa, e mantém as checagens de dublê, teste externo e bug
+  vermelho no commit de antes. As afirmações do texto conferem com
+  common/bin/cepa-mutate e com o proof-verdict-guard (head_commit no topo,
+  citação por id ou `arquivo:linha`, `technique` com `mechanical`). Sem bug
+  óbvio nem fuga de escopo: a exceção no bash-path-lock é necessária para o
+  comando rodar. O relatório do pair-dev traz a seção Breaks; as quebras não
+  foram refeitas.
+
+  EXCEÇÃO DO CADEADO
+  Não passou nada além de `cepa mutate <item> [--queue][--max][--json]`:
+  função, alias, atribuição, comentário na linha anterior, segundo comando,
+  substituição, heredoc e outros agentes do build-hex foram negados. Um fuzz
+  comparando o que o hook libera com o argv que o bash entrega a um `cepa` de
+  mentira (cerca de 3.650 linhas liberadas, alfabeto de aspas, barras, `>`,
+  `<`, `$`, chaves, quebra de linha) não achou nenhum `--repo` nem outro
+  subcomando. Passam, por regras que já valiam antes para qualquer verbo:
+  `2> arquivo` fora da pista (stderr nunca é conferido), o modo sombra
+  (CEPA_BASHLOCK_ENFORCE=0) e linha rodando fora da raiz (`cd /tmp && ...`).
+  Os cadeados de build-team e discovery deixam agente de outro plugin passar,
+  como sempre; o do build-hex é quem nega.
+
+  PRECISA DE CORREÇÃO
+  Nada neste item.
+
+  OBSERVAÇÕES
+  1. RESPONDIDA em 3521845a. O passo 3.c do queue-run manda commitar os
+     arquivos dos outros gates e não deixar gate rodando antes do
+     proof-reviewer. Confere com cepa-mutate, que recusa qualquer arquivo não
+     commitado além do próprio .mutants.yaml, da fila e dos registros do run.
+     Vale só para o queue-run; chamada por fora que deixe a árvore suja cai no
+     modo manual, que não aprova menos.
+  2. RESPONDIDA em 3521845a, no prompt. Código do card fora de
+     `base_commit..head_commit` do resultado (tentativa anterior) continua com
+     o agente. Confere com o comando (base é a da reserva) e com o item
+     retomado do queue-run. Segue sem checagem mecânica: o guard não compara o
+     base_commit da prova com o do .mutants.yaml.
+  3. AINDA VALE. A negação ao proof-reviewer para um `cepa mutate` em formato
+     errado (por exemplo com `# comentário` no fim) não mostra o formato
+     aceito, e o prompt trata negação de hook como modo manual.
+
+  DELTA d2b12412..3521845a
+  As duas frases são coerentes com os outros itens do passo 3.c e estão presas
+  literalmente em tests/test_proof_mutants_prompts.py. O relatório do pair-dev
+  traz Breaks (cada frase apagada deixou sua checagem vermelha), não refeito.
+  Sem fuga de escopo.
+
+  RODADO
+  tests/run-all.sh --quick test_bash_path_lock_mutate
+  test_proof_mutants_prompts: tudo verde. `bin/gen-locks.py --check`: as 6
+  cópias iguais ao molde. Hook real com payloads diretos e o fuzz acima. Suíte
+  inteira e `cepa mutate` não rodados pelo revisor.
+  No delta: `tests/run-all.sh --quick test_proof_mutants_prompts`, 27 arquivos,
+  tudo verde.

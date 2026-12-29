@@ -1,20 +1,46 @@
 key: CS-12
+# This key refers to CS-12 of queue mechanical-mutation-before-the-agent.
+queue: mechanical-mutation-before-the-agent
+spec: docs/spec/mechanical-mutation-before-the-agent.md
+head_commit: 3521845a566fe8233c1b1da295df10ff10402956
+audited_diff: "3952b7c4..3521845a"
 status: complete
+build: delegated-to-supervisor
 criteria:
-  - id: CS-12
-    text: "`cepa metrics` conta os motivos, e evento sem motivo entra como `unrecorded`. Red test: no mesmo arquivo, com eventos `unproven` de `reasons` `[surviving-perturbation]`, `[surviving-perturbation, vacuous-test]` e um sem `reasons`, a saída traz `surviving-perturbation 2`, `vacuous-test 1` e `unrecorded 1`. Hoje não há contagem por motivo."
-    altitude: cli
-    surface: "cepa metrics (common/bin/cepa -> common/bin/cepa-metrics): exit code e stdout"
-    head: 29e58305
-    test: "tests/test_cepa_metrics_proof_bounces.py::test_unproven_reasons_are_counted"
-    layer: "subprocess real de common/bin/cepa-metrics com ledger de fixture em CEPA_TELEMETRY_DIR; asserts sobre rc 0, 'surviving-perturbation 2', 'vacuous-test 1', 'unrecorded 1', a ordem das linhas e as frases da memoria de calculo"
+  - id: AC1
+    text: "CS-12: O `proof-reviewer` roda `cepa mutate` como primeiro passo e mantém as checagens de hoje. Red test: `build-hex/agents/proof-reviewer.md` manda rodar `cepa mutate <item>` antes da primeira perturbação manual, diz que quebra `killed` não se refaz, que `survived`, `timeout` e `not_mutated` são tratados um a um com o identificador, e que a recusa do comando leva ao modo manual; as seções da checagem de dublê, do teste externo e do bug vermelho no commit de antes continuam no arquivo."
+    altitude: application
+    surface: "build-hex/agents/proof-reviewer.md (the prompt the agent receives); so that the order can be executed, build-hex/hooks/bash-path-lock.py on a Bash payload from build-hex:proof-reviewer"
+    test: >
+      tests/test_proof_mutants_prompts.py (test_section, test_order, test_touches,
+      test_preserved, test_command_is_accepted: the quoted command goes through the real
+      parser of cepa mutate and the real build-hex lock);
+      tests/test_bash_path_lock_mutate.py (allowed shapes, denied shapes and other agents)
+    layer: "exact sentences searched in the real prompt file; real subprocess of the generated hook"
     evidence: verified
-    run: "PYTHON=<wrapper que copia a saida do arquivo alvo> tests/run-all.sh --quick test_cepa_metrics_proof_bounces -> rc 0, 'arquivos rodados: 27 de 27 / tudo verde'; arquivo alvo: 78 checks ok, 0 FAIL (N > 0)"
-    status: complete
+    run: >
+      At 3521845a, run by the auditor, foreground:
+      `tests/run-all.sh --quick test_proof_mutants_prompts test_bash_path_lock_mutate` =
+      "arquivos rodados: 28 de 28 / tudo verde", both target files in the run. Each file
+      run directly: test_proof_mutants_prompts exit 0, 62 ok, "0 failure(s)";
+      test_bash_path_lock_mutate exit 0, 49 ok, "0 failure(s)".
+    verdict: complete
+    checks:
+      - "`cepa mutate <item>` is ordered before the first manual perturbation; the section sits before `## The levels`."
+      - "A `killed` break is not redone; `survived`, `timeout` (by id, `M3`) and `not_mutated` (by file:line) are treated one by one."
+      - "A refusal (non-zero exit, missing command, hook denial, timeout) leads to manual mode."
+      - "Double-substitution check, external `@QuarkusTest` perturbation and regression-red-at-base are still in the file; the diff of the prompt removes no rule of theirs."
+      - "`git show 3952b7c4:build-hex/agents/proof-reviewer.md` has 0 lines citing `cepa mutate`."
+      - "The lock lets `cepa mutate <item>` through for proof-reviewer only, as the first segment of the line."
+      - >
+        3521845a only adds: one bullet in the prompt (changed code of an earlier attempt,
+        outside the result file's range, is still broken by hand), one paragraph in
+        queue-run 3.c (commit the other gates' files before the proof, because
+        `cepa mutate` refuses uncommitted work) and the checks for both. No existing rule
+        was removed; the criterion still holds.
     notes:
-      - "De 6d7f0cf6 para 29e58305 mudou so o arquivo de teste (mais asserts na memoria de calculo e um caso de `blocked` vazio); common/bin/cepa-metrics nao mudou."
-      - "O teste chama common/bin/cepa-metrics direto, nao o launcher. Conferido a parte em 6d7f0cf6, nao repetido: `common/bin/cepa metrics --repo r` com os tres eventos do criterio, rc 0, imprime 'surviving-perturbation 2', 'unrecorded 1', 'vacuous-test 1' sob o repo r."
-      - "tests/test_state_deposits.py passou na primeira tentativa nas duas rodadas desta auditoria."
-      - "--json (CS-13) e a emissao de `reasons` pelo hook (CS-9) ficam fora deste veredito."
-      - "Suite completa nao rodada por instrucao; fica com o supervisor."
-gap: []
+      - "`not_mutated` lines have no M identifier in the result; they are identified by file and line, which is taken as the identifier the criterion asks for."
+      - "A prompt is verified by its text; no real proof-reviewer run following it was observed."
+      - "That `cepa` resolves on PATH inside an agent session was not exercised."
+      - "Full suite not run, by instruction."
+gap: null
