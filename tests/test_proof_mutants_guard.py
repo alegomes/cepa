@@ -147,10 +147,12 @@ allowed("all three in one result",
 
 # ── no accidental citation ───────────────────────────────────────────────────
 others = ["M5", "lib/x.py:7"]
-for text in ("M30 broken by hand", "M13 too", "xM3", "M3a", "m3"):
+for text in ("M30 broken by hand", "M13 too", "xM3", "M3a", "m3", "_M3", "M3_"):
     refused(f"`{text}` does not cite M3", run(root, artifact([text, *others])), ["M3"])
 for text in ("lib/x.py:70", "other/lib/x.py:7", "_lib/x.py:7", "lib/x.py line 7",
-             "lib/x.py:17", "lib/x.py:1-6", "lib/x.py:8-9", "lib/x.py:7a"):
+             "lib/x.py:17", "lib/x.py:1-6", "lib/x.py:8-9", "lib/x.py:7a",
+             "lib/x.py:7_", "2lib/x.py:7", "lib/x.py7", "lib/x.py: 7",
+             "lib/x.py:1-6-9"):
     refused(f"`{text}` does not cite the line",
             run(root, artifact(["M3", "M5", text])), ["lib/x.py:7"])
 for text in ("lib/x.py:5-9", "lib/x.py:7-9", "lib/x.py:5-7", "lib/x.py:7."):
@@ -269,6 +271,25 @@ for name, line in (("capital", "technique: Mechanical"),
             ["could not be read as YAML"], tag=UNREADABLE)
 allowed("unreadable proof, `mechanical` only in a comment", run(
     root, artifact([], technique="perturbation  # not mechanical") + "note: a: b\n"))
+allowed("unreadable proof, `mechanical` on another line", run(
+    root, artifact([], technique="perturbation",
+                   tail="routing_reason: not mechanical\n") + "note: a: b\n"))
+for name, line in (("space before the colon", "technique : mechanical"),
+                   ("space and tab before the colon", "technique \t: mechanical"),
+                   ("colon on the next line", "? technique\n    : mechanical"),
+                   ("single-quoted key", "'technique': mechanical"),
+                   ("no space after the colon", "technique:mechanical"),
+                   ("`mechanical` last", "technique: perturbation+mechanical")):
+    content = artifact([]).replace("technique: mechanical+perturbation", line)
+    refused(f"unreadable proof, {name}", run(root, content + "note: a: b\n"),
+            ["could not be read as YAML"], tag=UNREADABLE)
+for name, line in (("no colon", "technique was not mechanical"),
+                   ("two quotes after the key", 'technique"": mechanical'),
+                   ("`mechanic`", "technique: mechanic"),
+                   ("`echanical`", "technique: echanical"),
+                   ("`echnique`", "echnique: mechanical")):
+    content = artifact([], technique="perturbation", tail=f"{line}\n")
+    allowed(f"unreadable proof, {name}", run(root, content + "note: a: b\n"))
 
 # ── shapes and spellings ─────────────────────────────────────────────────────
 allowed("perturbation written as text", run(root, artifact(
@@ -330,6 +351,10 @@ allowed("two lines of one file, cited apart", run(
     repo("two-lines", mutants=[],
          not_mutated=[left("lib/x.py", 7), left("lib/x.py", 9)]),
     artifact(["lib/x.py:7", "lib/x.py:9"])))
+allowed("a line with three digits, cited alone", run(
+    repo("long-file", mutants=[], not_mutated=[left("lib/x.py", 120)]),
+    artifact(["lib/x.py:120"])))
+allowed("an id between brackets", run(root, artifact(["(M3) M5 lib/x.py:7"])))
 
 # ── each shape check names the list that is wrong ────────────────────────────
 for name, raw, cause in (
