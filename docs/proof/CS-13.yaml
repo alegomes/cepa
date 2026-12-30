@@ -1,14 +1,16 @@
 schema_version: 2
 card: CS-13
 verdict: proven
-reviewed_at: 2026-12-24T19:38:00-03:00
-base_commit: 8b706d5c
-head_commit: bc757747
+reviewed_at: 2026-12-29T22:20:00-03:00
+base_commit: 5b648ce6
+head_commit: 05bb7a74
 issue_type: Story
 scope:
   changed_classes:
-    - { class: "common/bin/cepa-metrics (proof_bounces_json, the proof_bounces key of the --json dump)", module: common, external_observable: true, substituted_by_double: null }
-    - { class: "tests/test_cepa_metrics_proof_bounces.py (test only)", module: tests, external_observable: false, substituted_by_double: null }
+    - { class: "common/bin/cepa-mutate (run: the proof_mutation event and its seconds)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "common/bin/cepa-metrics (proof_mutations, proof_mutation_lines, the section, the known set, the --json key)", module: common, external_observable: true, substituted_by_double: null }
+    - { class: "docs/cepa-cli.md (documentation only)", module: docs, external_observable: false, substituted_by_double: null }
+    - { class: "tests/test_cepa_metrics_mutation.py, tests/test_isolated_telemetry.py (tests only)", module: tests, external_observable: false, substituted_by_double: null }
   base_commit_resolved: true
   full_build: "delegated to the supervisor (tests/run-all.sh with no terms was not run by this proof)"
 levels:
@@ -18,24 +20,26 @@ levels:
       status: absent
     perturbation:
       status: pass
-      run: "throwaway detached worktree /tmp/proof-CS-13 at bc757747 (removed afterwards), under cepa-isolate: tests/run-all.sh --quick test_cepa_metrics_proof_bounces, which runs the command as a subprocess. Green unperturbed: exit 0, 'tudo verde'. 25 of 25 perturbations of common/bin/cepa-metrics: exit 1, failing file test_cepa_metrics_proof_bounces.py. Green again after restoring: exit 0."
+      run: "throwaway detached worktree /tmp/proof-CS-13 at 05bb7a74 (removed afterwards), under cepa-isolate. Green unperturbed: tests/test_cepa_metrics_mutation.py -> all ok; tests/run-all.sh --quick test_isolated_telemetry test_cepa_metrics_proof_bounces test_cepa_mutate -> 28 of 28 files, 'tudo verde'. Exact-string replacements, each matching once, then the new test, then restore: 43 of 43 red, plus 1 SIGTERM break red. Green again after restoring: all ok."
       results:
-        - "KILLED, call site: key removed; key renamed; function fed an empty event list."
-        - "KILLED, values: proven +1; bounced +1; rounds +1; rounds replaced by bounced; events_without_card forced to 0 and +1."
-        - "KILLED, key names: proven_items, bounced_items, bounce_rounds, events_without_card and unproven_reasons renamed."
-        - "KILLED, reasons map: always empty; null default; reasons[repo] (Traceback); names without counts; summed over repos."
-        - "KILLED, repo set: repo without proven item dropped; never-bounced repo dropped; repo without reasons dropped; only the first repo."
-        - "KILLED, blocked filter: blocked event entering the reasons; blocked event entering the bounce counts."
+        - "manual mode: `cepa mutate CS-13 --queue mechanical-mutation-before-the-agent` was denied by the installed bash-path-lock ('`cepa` não está na lista de verbos inocentes'); not worked around, so no proof_mutation event reached the real ledger."
+        - "KILLED, event: removed; emitted before the write; before the failed check; only in text mode; in the finally; at the start of the run; event name; card removed and wrong; cwd removed."
+        - "KILLED, seconds and counts: seconds removed, unrounded, 1 decimal, sum of the breaks, clock started one step late; summary dropped; killed counting timeouts."
+        - "KILLED, 'a telemetry failure never changes the command' (builder reported it not broken): `_telemetry.emit` made to raise, and made to print to stderr, both red."
+        - "KILLED, SIGTERM absence assertion (builder reported it not broken): an emit inside the signal handler -> only FAIL 'an interrupted run leaves no event' (True, 143, one proof_mutation event). The assertion is not vacuous."
+        - "KILLED, metrics: event filter; any instead of all; bool accepted; int only; no type check; repo default; repos merged; runs not counted; last event wins; no rounding; empty line; unsorted; rate integer division; rate without timeouts; zero total; survived, not_mutated, runs and seconds swapped or truncated; memo line; known set; --json key; section removed; title."
+        - "test list entry: with EMITTERS emptied to leave only the static sweep, a probe file citing cepa-mutate without isolation -> FAIL with the entry, ok without it."
+        - "not completed: tests/test_isolated_telemetry.py run directly under cepa-isolate with a probe file and all emitter tests did not finish in 10 minutes and was stopped by the harness (it was inside test_session_anchor_root.py, gate-advance.py). The same file unperturbed passed in 30s under run-all.sh --quick. Outside this diff; the list entry was checked by the static sweep above."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "both changed hunks (the function and the key in the dump) have killed perturbations in l3, so the test executes them."
+    run: "every changed behavior hunk has at least one red perturbation in l3."
   l4_adversarial_input:
     status: clean
-    run: "second throwaway worktree at bc757747, under cepa-isolate: cepa-metrics --json over a hostile temp ledger (reasons null, number, nested list and dict, blank string, repeated non-ASCII, string with newline, empty card, repo null, verdict uppercase and missing, empty blocked, refused event, non-JSON line, blank line), without --repo, with --repo r and --repo nope: exit 0, empty stderr; counts follow the documented rule. With --repo nope (no event in the window) the output is plain text, not JSON; that path is older than this commit."
+    run: "cepa-metrics over temp ledgers (NaN, Infinity, 10**400, negative total, broken JSON line, sum overflow, non-string repo): only a ledger mixing a numeric `repo` with a text one exits 1 (TypeError in sorted); the same crash happens at base 5b648ce6 with proof_verdict events, and `emit` derives repo as a string from the git folder. NaN, inf or negative values print as such; they need a hand-edited ledger. Not a gap of this diff."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-    run: "not a bug card. Declared red test against cepa-metrics of 8b706d5c with the tests of bc757747: exit 1, 27 of 27 files; FAIL 'json: proof_bounces of the two fixtures', 'json: one object per repo, zeros and empty map for the missing part', 'json: a blocked event adds no round and no reason' and 'json: no proof_verdict gives an empty object', each with None."
-routing_reason: "Os números que o --json passa a trazer estão protegidos por teste: as 25 quebras feitas deixaram o teste vermelho, e o teste novo fica vermelho no código anterior."
+    run: "not a bug card"
+routing_reason: "O evento que o cepa mutate grava e a seção nova do cepa metrics estão protegidos por teste: as 44 quebras de propósito deixaram o teste vermelho, inclusive as duas que o construtor não tinha feito (falha ao gravar a telemetria e interrupção por SIGTERM)."
