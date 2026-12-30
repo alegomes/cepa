@@ -6075,3 +6075,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: stale-docs-build-solo
+  title: Correct the docs that say build-solo has no commands
+  why: 'docs/topologies.md lists build-solo with no commands and board-flow/commands/fix.md
+    says it has no reproduce-fix-verify, and it has both since 2026-09-25 (ainda
+    não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
