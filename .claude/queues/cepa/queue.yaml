@@ -6055,3 +6055,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: tests-leak-into-telemetry
+  title: Stop the test suite from writing to the real telemetry ledger
+  why: '7,675 of 72,051 events in the 30 days to 2026-12-30 (11%) carry repository
+    names made by the tests (isol-proj-*, tmp*, repo), which inflates every count
+    that does not filter them (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
