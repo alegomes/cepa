@@ -66,6 +66,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _shellscan as S  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 _GATED_FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 _LITERAL = ".claude/waivers"
@@ -187,6 +189,7 @@ def deny(what: str, target: str) -> None:
         f"  Pare e relate o que a dispensa cobriria, em vez de escrevê-la.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="waiver-write-guard")
     sys.exit(2)
 
 

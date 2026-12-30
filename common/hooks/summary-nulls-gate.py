@@ -47,6 +47,8 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _jiramut as J  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 # Structural markers that can introduce a heading or a labeled field.
 # Jira comments are written in WIKI markup (`h3. Label`), not markdown, so a
@@ -256,6 +258,7 @@ def main():
         f"  to dodge the gate.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="summary-nulls-gate")
     sys.exit(2)
 
 

@@ -132,6 +132,8 @@ from pathlib import Path
 # (item 3 of O2'): one rule for what counts as a decision and as a verdict.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _decisions  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 GATED_TOOLS = ("Write", "Edit", "MultiEdit")
 
@@ -652,6 +654,7 @@ def block_epic(problems, status="ready"):
         "resposta certa é voltar a perguntar ao dono, não relaxar o campo.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="spec-readiness-gate")
     sys.exit(2)
 
 
@@ -822,6 +825,7 @@ def main():
         "resposta certa é continuar o interrogatório, não relaxar o campo.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="spec-readiness-gate")
     sys.exit(2)
 
 

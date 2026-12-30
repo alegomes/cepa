@@ -48,6 +48,9 @@ import json
 import re
 import sys
 from pathlib import Path
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 GATED_TOOLS = ("Write", "Edit", "MultiEdit")
 
@@ -199,6 +202,7 @@ def main():
         "  Na dúvida entre strategic e tactical, use tactical.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="decision-altitude-gate")
     sys.exit(2)
 
 

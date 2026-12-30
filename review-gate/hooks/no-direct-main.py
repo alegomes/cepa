@@ -196,6 +196,7 @@ def main():
         f"  create .claude/allow-direct-main, or set CEPA_REVIEW_GATE_ALLOW_DIRECT=1.",
         file=sys.stderr,
     )
+    C.emit_refusal("no-direct-main", cwd)
     sys.exit(2)
 
 

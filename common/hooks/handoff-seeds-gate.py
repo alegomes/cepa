@@ -47,6 +47,9 @@ Exit codes:
 import json
 import re
 import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 # Structural markers that can introduce a labeled field. handoff.md is
 # markdown, but the wiki forms are kept so a brief pasted from/to a Jira
@@ -180,6 +183,7 @@ def gate_session_handoff(content: str) -> None:
         "  Add the line and re-write; never drop the section to dodge the gate.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="handoff-seeds-gate")
     sys.exit(2)
 
 
@@ -252,6 +256,7 @@ def main():
         f"  re-write; never drop the section to dodge the gate.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="handoff-seeds-gate")
     sys.exit(2)
 
 

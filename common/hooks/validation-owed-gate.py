@@ -42,6 +42,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _cepaenv as E  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 
 def owed_dir(session_id):
@@ -107,6 +109,7 @@ def main():
     entries = owed(sid)
     if not entries:
         return 0
+    T.emit("hook_refusal", hook="validation-owed-gate")
     print(json.dumps({"decision": "block", "reason": message(entries)},
                      ensure_ascii=False))
     return 0

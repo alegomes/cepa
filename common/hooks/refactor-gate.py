@@ -34,6 +34,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _modes  # noqa: E402
 import _cepaenv as E  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 # Tests that assert observable behavior from the outside. A repo with another
 # layout overrides the list in .claude/external-tests.
@@ -159,6 +161,7 @@ def main():
                 f".claude/external-tests (one glob per line).",
                 file=sys.stderr,
             )
+            T.emit("hook_refusal", hook="refactor-gate")
             sys.exit(2)
     except Exception as e:  # noqa: BLE001
         print(f"[refactor-gate] {e}", file=sys.stderr)

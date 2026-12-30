@@ -52,6 +52,8 @@ from pathlib import Path
 # 5 cópias do bash-path-lock, e o commit de várias linhas repetiu a história.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _shellscan as S  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 _REDIR_RE = S._REDIR_RE
 _PSEUDO = S._PSEUDO
@@ -185,6 +187,7 @@ def main():
                 f"which a reinstall overwrites.",
                 file=sys.stderr,
             )
+            T.emit("hook_refusal", hook="enforcement-guard")
             sys.exit(2)
 
     sys.exit(0)

@@ -33,6 +33,8 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _jiramut as J  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 # Same structural markers as summary-nulls-gate: Jira comments arrive in wiki
 # markup (`h3. Label`) as often as in markdown, and a markdown-only gate is
@@ -206,6 +208,7 @@ def main():
         f"  the heading to dodge the gate.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="bounce-reason-gate")
     sys.exit(2)
 
 

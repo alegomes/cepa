@@ -668,6 +668,7 @@ def main():
                     f"again. Allowed destinations: {', '.join(patterns)}",
                     file=sys.stderr,
                 )
+                T.emit("hook_refusal", hook="write-mode-gate")
                 sys.exit(2)
             rel = relative_to(target, root)
             if (rel is None or allowed(rel, _modes.ALWAYS_WRITABLE)
@@ -688,6 +689,7 @@ def main():
                 f"has a cost, and that cost is what the mode exists to charge.",
                 file=sys.stderr,
             )
+            T.emit("hook_refusal", hook="write-mode-gate")
             sys.exit(2)
 
         # No READABLE target outside the list — but the line may have written

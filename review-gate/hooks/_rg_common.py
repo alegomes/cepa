@@ -50,3 +50,32 @@ def protected_branch(cwd):
     except OSError:
         pass
     return "main"
+
+
+def emit_refusal(hook, cwd=None):
+    """Records one refusal in the Cepa telemetry ledger (event `hook_refusal`).
+
+    Minimal mirror of common/hooks/_telemetry.py: a cross-plugin import is
+    fragile across versioned cache directories. Strictly fail-silent."""
+    try:
+        import json
+        import os
+        from datetime import datetime, timezone
+        from pathlib import Path
+        d = str(cwd or os.getcwd())
+        rc, common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], d)
+        if rc != 0:
+            common = ""
+        if common.endswith("/.git"):
+            repo = Path(common).parent.name
+        else:
+            repo = Path(common).name if common else Path(d).name
+        ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        tdir = Path(os.environ.get("CEPA_TELEMETRY_DIR")
+                    or (Path.home() / ".claude" / "cepa-telemetry"))
+        tdir.mkdir(parents=True, exist_ok=True)
+        with open(tdir / f"events-{ts[:7]}.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": ts, "event": "hook_refusal", "repo": repo,
+                                "hook": hook}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass

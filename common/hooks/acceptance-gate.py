@@ -82,6 +82,8 @@ import _yamlwarn as _YW  # noqa: E402
 # The plugin's own PyYAML copy goes FIRST so it wins over any installed one
 # (docs/spec/cepa-roda-sem-pyyaml-instalado.md).
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_vendor"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 
 STATUS_RE = re.compile(r"^status:\s*([A-Za-z_-]+)", re.MULTILINE)
@@ -254,6 +256,7 @@ def block_empty(key: str, target: str | None, state: dict, cwd: Path):
         f"  clears this. Bouncing the card back (e.g. to in_progress) stays allowed.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="acceptance-gate")
     sys.exit(2)
 
 
@@ -271,6 +274,7 @@ def block_no_artifact(key: str, session: Path, main: Path):
         f"  back (e.g. to in_progress) stays allowed.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="acceptance-gate")
     sys.exit(2)
 
 
@@ -403,6 +407,7 @@ def main():
         f"{unresolved_note}",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="acceptance-gate")
     sys.exit(2)
 
 

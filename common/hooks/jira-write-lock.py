@@ -33,6 +33,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _jiramut as J  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 
 AUTHORIZED = "board-flow:atlassian-expert"
 
@@ -65,6 +67,7 @@ def main():
         f"  ao {AUTHORIZED}.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="jira-write-lock")
     sys.exit(2)
 
 

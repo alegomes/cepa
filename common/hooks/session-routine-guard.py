@@ -58,6 +58,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _telemetry as T  # noqa: E402
 try:
     from _cmdmeta import CONVERSATIONAL, find_command, interaction
 except Exception:  # noqa: BLE001 — without the helper this gate knows nothing, and
@@ -121,6 +124,7 @@ def main():
         "em volta.",
         file=sys.stderr,
     )
+    T.emit("hook_refusal", hook="session-routine-guard")
     sys.exit(2)
 
 

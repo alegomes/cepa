@@ -478,4 +478,9 @@ def block(m: dict, gate: str):
         f"  Se o caminho opaco for mesmo necessário, quem libera é uma pessoa, não o agente.",
         file=sys.stderr,
     )
+    try:
+        import _telemetry as T
+        T.emit("hook_refusal", hook=gate, reason="unreadable-jira-call")
+    except Exception:  # telemetry never breaks a gate
+        pass
     sys.exit(2)
