@@ -36,10 +36,18 @@ items:
     entra algo novo se sair algo do mesmo tamanho, e o teto sobe uma vez por item
     que já estava em fila em 2026-12-29 (menos os de test-selection-by-impact enquanto
     suspensa)'
-  status: pending
+  status: in_progress
   blocked_by: []
   human_pending: null
   block: A
+  claimed_by:
+    session_id: 862e03b1-5629-49e1-94f2-a88783b99ec3
+    pid: 75299
+    hostname: Alexandres-MacBook-Pro.local
+    cwd: /Users/alegomes/cepa-worktrees/cepa-until-2026-12-30-2005
+    branch: until/2026-12-30-2005
+    started_at: '2026-12-30T23:44:17+00:00'
+    base_commit: 0d419d716ca20ab65d834ecd3a83ae88e3eee427
 - id: v-next-delete-maestro
   title: O plugin maestro sai do repo, com uma tag criada antes de apagar
   why: 'antes dos nomes novos porque é menos a renomear (ordem da fase 1, seção
