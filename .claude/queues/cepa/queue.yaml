@@ -6045,3 +6045,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: gate-block-names-agent
+  title: Add agent and session to the gate_block event
+  why: 'Of 668 refused commits in 30 days 312 were a green build that ran only part
+    of the tests, and the event does not say which agent tried, so the cause cannot
+    be traced (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
