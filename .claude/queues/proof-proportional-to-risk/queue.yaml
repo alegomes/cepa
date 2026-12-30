@@ -416,22 +416,34 @@ items:
     check
   why: 'open note of run 2026-12-26-1412, CS-7 point 1: older defect still in the
     code (ainda não priorizado: entrou no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'Commits no branch until/2026-12-30-0009: 9e7e0e01 (fix: spelled_verdict
-    em build-hex/hooks/proof-verdict-guard.py, mais testes), 472d0307 (pair-reviewer
-    OK-WITH-NOTES e completion-auditor COMPLETE em 9e7e0e01), b497696f (proof-reviewer
-    rodada 1 UNPROVEN, 3 quebras sobreviventes), f430f705 (testes que fixam as 3
-    quebras), HEAD (proof-reviewer rodada 2 NEEDS-HUMAN em f430f705: as 3 quebras
-    ficam vermelhas, regressão vermelha em 827f3e33, 12 mutantes do cepa mutate
-    mortos na rodada 1). Falta só a decisão do dono sobre dois achados L4 em docs/proof/quoted-verdict-in-malformed-proof-file.yaml:
-    tagged-value (verdict: !!str proven em ui-* ilegível passa com rc=0; já passava
-    antes do fix com a chave simples) e flow-style ({"verdict": "proven", ... passa
-    com rc=0). Com sim: gravar a decisão de aceitar em cada achado L4 e repetir
-    só o veredito da prova; o código não muda. Com não: ler essas duas formas no
-    leitor linha a linha, com teste vermelho antes. tests/run-all.sh --quick com
-    os arquivos tocados: tudo verde. Notas fora do item: common/hooks/ui-proof-verdict-guard.py:160
+  evidence: 'Resposta do dono em 2026-12-30: não aceito a brecha: arquivo de prova
+    quebrado com o veredito escrito como ''!!str proven'' ou em estilo de chaves
+    ({"verdict": "proven"}) também é recusado. Retomar o código de until/2026-12-30-0009-travado-quoted-verdict-in-malformed-proof-file,
+    que inclui os commits de until/2026-12-30-0009-vermelho-resumed-item-keeps-first-starting-commit-v2,
+    e fechar as duas formas, sem dispensa.. Dada no chat, na mensagem do dono de
+    2026-12-30 21:50:04 UTC («devolve os quatro itens à fila, e não aceito a brecha»),
+    e gravada pelo agente. O item voltou de `blocked` para `pending`. Pergunta respondida:
+    Aceito as duas formas raras de escrever o veredito sem corrigir e fecho o item?
+    Recomendo sim: estão fora do defeito pedido. O que cada opção prometia: se sim,
+    o trabalho fecha como está, com as duas formas raras registradas como aceitas;
+    se não, o trabalho fica parado até as duas formas raras também serem recusadas
+    pela conferência. O dono escolheu o "não". Evidência anterior: Commits no branch
+    until/2026-12-30-0009: 9e7e0e01 (fix: spelled_verdict em build-hex/hooks/proof-verdict-guard.py,
+    mais testes), 472d0307 (pair-reviewer OK-WITH-NOTES e completion-auditor COMPLETE
+    em 9e7e0e01), b497696f (proof-reviewer rodada 1 UNPROVEN, 3 quebras sobreviventes),
+    f430f705 (testes que fixam as 3 quebras), HEAD (proof-reviewer rodada 2 NEEDS-HUMAN
+    em f430f705: as 3 quebras ficam vermelhas, regressão vermelha em 827f3e33, 12
+    mutantes do cepa mutate mortos na rodada 1). Falta só a decisão do dono sobre
+    dois achados L4 em docs/proof/quoted-verdict-in-malformed-proof-file.yaml: tagged-value
+    (verdict: !!str proven em ui-* ilegível passa com rc=0; já passava antes do
+    fix com a chave simples) e flow-style ({"verdict": "proven", ... passa com rc=0).
+    Com sim: gravar a decisão de aceitar em cada achado L4 e repetir só o veredito
+    da prova; o código não muda. Com não: ler essas duas formas no leitor linha
+    a linha, com teste vermelho antes. tests/run-all.sh --quick com os arquivos
+    tocados: tudo verde. Notas fora do item: common/hooks/ui-proof-verdict-guard.py:160
     também só lê verdict: sem aspas em YAML quebrado; chave de dispensa e status
     entre aspas não são vistos pelo leitor linha a linha; cepa mutate passou de
     10 minutos duas vezes com a máquina carregada. [supervisor] The item''s commits,
@@ -440,20 +452,20 @@ items:
     the run branch went back to 827f3e336b.'
   sem_epic: true
   first_base_commit: 827f3e336b633bfa2a2bfba1fd2eb3a12ed03f7b
-  owner_question: 'Aceito as duas formas raras de escrever o veredito sem corrigir
-    e fecho o item? Recomendo sim: estão fora do defeito pedido'
-  owner_summary:
-    pedido: fazer a conferência do arquivo de prova recusar um arquivo quebrado
-      em que a palavra do veredito vem entre aspas
-    pronto: a conferência já recusa esse arquivo, os testes novos falham sem a correção
-      e a revisão e os critérios de aceite passaram
-    impede: a prova independente achou duas outras formas raras de escrever o veredito,
-      fora do defeito pedido, que ainda passam sem conferência, e só o dono decide
-      se ficam assim
-    se_sim: o trabalho fecha como está, com as duas formas raras registradas como
+  owner_answers:
+  - date: '2026-12-30'
+    question: 'Aceito as duas formas raras de escrever o veredito sem corrigir e
+      fecho o item? Recomendo sim: estão fora do defeito pedido'
+    answer: 'não aceito a brecha: arquivo de prova quebrado com o veredito escrito
+      como ''!!str proven'' ou em estilo de chaves ({"verdict": "proven"}) também
+      é recusado. Retomar o código de until/2026-12-30-0009-travado-quoted-verdict-in-malformed-proof-file,
+      que inclui os commits de until/2026-12-30-0009-vermelho-resumed-item-keeps-first-starting-commit-v2,
+      e fechar as duas formas, sem dispensa.'
+    if_yes: o trabalho fecha como está, com as duas formas raras registradas como
       aceitas
-    se_nao: o trabalho fica parado até as duas formas raras também serem recusadas
+    if_no: o trabalho fica parado até as duas formas raras também serem recusadas
       pela conferência
+    outcome: pending
 - id: proof-request-says-how-to-find-earlier-commits
   title: The proof request of a card proved again says how to find the commits of
     earlier attempts
