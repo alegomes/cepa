@@ -19,7 +19,7 @@ pieces:
   - docs/epics/cepa-em-espiral.md (cycle 1)
 harness_needs: [start an interactive session with a first prompt, know the id of the session that just ended, run a script at session start]
 next_version: keep
-next_version_note: Proposed, not decided. It is the base the conductor needs (sessions opened by the program, second for Pi), and it lives in the launcher, outside the harness.
+next_version_note: Destination confirmed by the owner on 2026-12-30. It is the base the conductor needs (sessions opened by the program, second for Pi), and it lives in the launcher, outside the harness.
 ---
 ## How it works
 

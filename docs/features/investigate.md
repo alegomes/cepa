@@ -16,7 +16,7 @@ pieces:
   - build-hex/agents/integration-analyst.md
 harness_needs: [run a command file as a slash command, start a subagent with read-only tools]
 next_version: later
-next_version_note: Proposed, not decided. It exists only for build-hex and was not typed once in 30 days.
+next_version_note: Destination confirmed by the owner on 2026-12-30. It exists only for build-hex and was not typed once in 30 days.
 ---
 ## How it works
 

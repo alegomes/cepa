@@ -15,7 +15,7 @@ pieces:
   - common/hooks/capture-build-result.py
 harness_needs: [refuse a shell command before it runs, read the output of a shell command after it runs]
 next_version: keep
-next_version_note: Proposed, not decided. Everyday locks go to Pi First and this one still refuses (97 in November and December), but it serves one build tool. It could ship as an optional rule for Maven projects.
+next_version_note: Destination confirmed by the owner on 2026-12-30. Everyday locks go to Pi First and this one still refuses (97 in November and December), but it serves one build tool. It could ship as an optional rule for Maven projects.
 ---
 ## How it works
 

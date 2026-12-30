@@ -23,7 +23,7 @@ pieces:
   - common/skills/design-craft/SKILL.md
 harness_needs: [load an instruction file by name into an agent, give a helper agent its own instructions]
 next_version: keep
-next_version_note: Proposed, not decided. Skills are to be written once in the standard SKILL.md format that all three harnesses read. Ten rules with no measurement are a candidate for merging into fewer.
+next_version_note: Destination confirmed by the owner on 2026-12-30. Skills are to be written once in the standard SKILL.md format that all three harnesses read. Ten rules with no measurement are a candidate for merging into fewer.
 ---
 ## How it works
 

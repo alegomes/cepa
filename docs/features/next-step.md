@@ -19,7 +19,7 @@ pieces:
   - docs/spec/proximo-passo-sem-fila.md
 harness_needs: [run a command-line program from the agent]
 next_version: keep
-next_version_note: Proposed, not decided. Keep the terminal readers, which need no harness. The three slash commands are candidates to become one, given 5 typed uses in the client in 30 days.
+next_version_note: Destination confirmed by the owner on 2026-12-30. Keep the terminal readers, which need no harness. The three slash commands are candidates to become one, given 5 typed uses in the client in 30 days.
 ---
 ## How it works
 

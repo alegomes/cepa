@@ -5959,44 +5959,12 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
-- id: apagar-maestro
-  title: Apagar o plugin maestro e as menções a ele no README e nos comandos do
-    common
-  why: 'Decisão do dono em 2026-12-24 (docs/reviews/2026-12-24-painel-is-cepa-worth-it.md,
-    D5): congelado há onze semanas e ainda no repo; a tag do repositório é o caminho
-    de volta (ainda não priorizado: entrou no fim da fila)'
-  status: pending
-  blocked_by: []
-  human_pending: null
-  evidence: null
-  sem_epic: true
 - id: readme-51-recusas
   title: Corrigir no README a frase das 51 recusas do hook para o que a auditoria
     sustenta
   why: 'A auditoria de 2026-12-24 (docs/strategy-is-cepa-worth-it.md, seção 8.2)
     decidiu 29 das 51: 16 lacuna real, 13 não; o README lê as 51 como exagero do
     revisor (ainda não priorizado: entrou no fim da fila)'
-  status: pending
-  blocked_by: []
-  human_pending: null
-  evidence: null
-  sem_epic: true
-- id: hook-guarda-arquivo-recusado
-  title: proof-verdict-guard guarda o arquivo que recusa
-  why: '22 das 51 recusas não são auditáveis porque o revisor sobrescreveu o arquivo
-    minutos depois; em 3 casos trocou o rótulo sem rodar nada (seção 8.2) (ainda
-    não priorizado: entrou no fim da fila)'
-  status: pending
-  blocked_by: []
-  human_pending: null
-  evidence: null
-  sem_epic: true
-- id: bancada-de-medicao
-  title: Especificar e construir a bancada de medição em tests/eval (3 braços, 30
-    itens já entregues)
-  why: 'É o experimento que responde se a hierarquia e o Cepa compensam (docs/strategy-is-cepa-worth-it.md,
-    seção 8.4); precisa de spec em sessão discovery antes de construir (ainda não
-    priorizado: entrou no fim da fila)'
   status: pending
   blocked_by: []
   human_pending: null
@@ -6085,3 +6053,50 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: apagar-maestro
+  title: Apagar o plugin maestro e as menções a ele no README e nos comandos do
+    common
+  why: 'Decisão do dono em 2026-12-24 (docs/reviews/2026-12-24-painel-is-cepa-worth-it.md,
+    D5): congelado há onze semanas e ainda no repo; a tag do repositório é o caminho
+    de volta (ainda não priorizado: entrou no fim da fila)'
+  status: dropped
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  anotacoes:
+  - texto: 'Descartado aqui por decisão do dono em 2026-12-30: o trabalho está na
+      fila proxima-versao-fase-1 (v-next-delete-maestro)'
+    em: '2026-12-30T23:04:40+00:00'
+    autor: b7087e54-850a-42cb-a055-d871092c9a99
+- id: hook-guarda-arquivo-recusado
+  title: proof-verdict-guard guarda o arquivo que recusa
+  why: '22 das 51 recusas não são auditáveis porque o revisor sobrescreveu o arquivo
+    minutos depois; em 3 casos trocou o rótulo sem rodar nada (seção 8.2) (ainda
+    não priorizado: entrou no fim da fila)'
+  status: dropped
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  anotacoes:
+  - texto: 'Descartado aqui por decisão do dono em 2026-12-30: o trabalho está na
+      fila proxima-versao-fase-1 (v-next-keep-refused-proof)'
+    em: '2026-12-30T23:04:40+00:00'
+    autor: b7087e54-850a-42cb-a055-d871092c9a99
+- id: bancada-de-medicao
+  title: Especificar e construir a bancada de medição em tests/eval (3 braços, 30
+    itens já entregues)
+  why: 'É o experimento que responde se a hierarquia e o Cepa compensam (docs/strategy-is-cepa-worth-it.md,
+    seção 8.4); precisa de spec em sessão discovery antes de construir (ainda não
+    priorizado: entrou no fim da fila)'
+  status: dropped
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  anotacoes:
+  - texto: 'Descartado aqui por decisão do dono em 2026-12-30: o trabalho está na
+      fila proxima-versao-fase-1 (bench-1 a bench-12)'
+    em: '2026-12-30T23:04:41+00:00'
+    autor: b7087e54-850a-42cb-a055-d871092c9a99

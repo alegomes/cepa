@@ -20,7 +20,7 @@ pieces:
   - docs/e2e-cycle.md
 harness_needs: [run a command file as a slash command, start a subagent, limit where a subagent may write]
 next_version: later
-next_version_note: Proposed, not decided. Four commands with no typed use in 30 days, and the spec file is present in 2 of 13 backends.
+next_version_note: Destination confirmed by the owner on 2026-12-30. Four commands with no typed use in 30 days, and the spec file is present in 2 of 13 backends.
 ---
 ## How it works
 

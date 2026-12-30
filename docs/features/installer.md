@@ -18,7 +18,7 @@ pieces:
   - ~/.claude/ops/last-install.json (what the last install replaced and how it ended)
 harness_needs: [install plugins from a local folder by command, a known place where the harness keeps installed plugins]
 next_version: keep
-next_version_note: Proposed, not decided. Gap 21 of docs/pi-migration.md asks for a Pi package from the same repository and a doctor that knows both. The Claude Code half stays as it is.
+next_version_note: Destination confirmed by the owner on 2026-12-30. Gap 21 of docs/pi-migration.md asks for a Pi package from the same repository and a doctor that knows both. The Claude Code half stays as it is.
 ---
 ## How it works
 

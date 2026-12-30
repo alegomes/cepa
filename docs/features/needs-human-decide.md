@@ -19,7 +19,7 @@ pieces:
   - board-flow/bin/cepa-autonomy (shortcut to the one above)
 harness_needs: [run a command file as a slash command, read and move cards on the tracker, ask the owner and wait for the answer]
 next_version: keep
-next_version_note: Proposed, not decided. It belongs to the Jira plugin (Second for Pi) and had no use in 30 days. The seven reasons are the part worth carrying, whatever asks the questions.
+next_version_note: Destination confirmed by the owner on 2026-12-30. It belongs to the Jira plugin (Second for Pi) and had no use in 30 days. The seven reasons are the part worth carrying, whatever asks the questions.
 ---
 ## How it works
 

@@ -16,7 +16,7 @@ pieces:
   - docs/spec/pergunta-do-cepa-aparece-no-herdr.md
 harness_needs: [run a script when the agent ends a turn, read the last message of the turn, write to the terminal the session runs in]
 next_version: keep
-next_version_note: Proposed, not decided. The owner works from this panel every day. The signal is a terminal escape sequence, so only the end-of-turn trigger changes per harness.
+next_version_note: Destination confirmed by the owner on 2026-12-30. The owner works from this panel every day. The signal is a terminal escape sequence, so only the end-of-turn trigger changes per harness.
 ---
 ## How it works
 

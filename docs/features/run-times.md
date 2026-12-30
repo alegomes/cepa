@@ -18,7 +18,7 @@ pieces:
   - common/bin/cepa-clock (where the wall-clock time of one session went)
 harness_needs: [read a session's transcript with a time per tool call and per subagent]
 next_version: keep
-next_version_note: Proposed, not decided. Gap 14 of the Pi migration is a reader for Pi's session files, which this needs for the time per agent.
+next_version_note: Destination confirmed by the owner on 2026-12-30. Gap 14 of the Pi migration is a reader for Pi's session files, which this needs for the time per agent.
 ---
 ## How it works
 

@@ -17,7 +17,7 @@ pieces:
   - .claude/queues/proof-proportional-to-risk/queue.yaml
 harness_needs: [read the item's diff, refuse a write]
 next_version: keep
-next_version_note: Proposed, not decided. It is small and lives inside the queue program, but it has not skipped a single proof so far. Review the count before porting.
+next_version_note: Destination confirmed by the owner on 2026-12-30. It is small and lives inside the queue program, but it has not skipped a single proof so far. Review the count before porting.
 ---
 ## How it works
 

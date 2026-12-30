@@ -15,7 +15,7 @@ pieces:
   - common/commands/recap.md
 harness_needs: [run a script on every prompt, read the prompt text]
 next_version: keep
-next_version_note: Proposed, not decided. Keep the log, which the handoff and the intent depend on, and cut the slash command, which nobody types.
+next_version_note: Destination confirmed by the owner on 2026-12-30. Keep the log, which the handoff and the intent depend on, and cut the slash command, which nobody types.
 ---
 ## How it works
 

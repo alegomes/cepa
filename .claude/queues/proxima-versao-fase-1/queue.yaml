@@ -1,0 +1,288 @@
+# queue.yaml — fila `single-track`, escrita por /common:queue.
+#
+# ORDEM DA LISTA = ordem de execução; é o dado. O `why` de cada item é o
+# critério que colocou ele nessa posição — sem ele a fila guarda a ordem e
+# perde o motivo. Schema anotado: common/plan-schema.yaml.
+#
+# Quem lê: /common:next (nomeia UM próximo passo). `human_pending` só o humano
+# fecha — agente nenhum troca o texto por null por conta própria.
+#
+# Fonte das demandas: docs/next-major-version.md seção 5.3, fase 1, e docs/spec/bancada-de-medicao.md; aprovado pelo dono em 2026-12-30
+# Escrito em: 2026-12-30
+
+schema_version: 2
+mode: single-track
+queue: proxima-versao-fase-1
+source: docs/next-major-version.md seção 5.3, fase 1, e docs/spec/bancada-de-medicao.md;
+  aprovado pelo dono em 2026-12-30
+blocks:
+- id: A
+  name: Enxugar e renomear
+  objective: A main fica com teto de tamanho, sem o maestro e com um só conjunto
+    de nomes
+- id: B
+  name: Construir e julgar
+  objective: A bancada reconstrói um item e o julga sem saber qual configuração
+    o fez
+- id: C
+  name: Comparar e começar
+  objective: A bancada compara as configurações, protege os dados do cliente e começa
+    a rodar
+items:
+- id: v-next-line-ceiling
+  title: Um teste falha quando `cepa run` mais `cepa queue` passam do teto de linhas
+  why: 'primeiro porque segura o tamanho dos dois arquivos enquanto o resto da fase
+    é feito; decisão 9 e mudança 5 da seção 5.3 de docs/next-major-version.md: só
+    entra algo novo se sair algo do mesmo tamanho, e o teto sobe uma vez por item
+    que já estava em fila em 2026-12-29 (menos os de test-selection-by-impact enquanto
+    suspensa)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: v-next-delete-maestro
+  title: O plugin maestro sai do repo, com uma tag criada antes de apagar
+  why: 'antes dos nomes novos porque é menos a renomear (ordem da fase 1, seção
+    5.3 de docs/next-major-version.md; corte aprovado pelo dono, decisão 12). Inclui
+    as menções no README, instalador, marketplace, comandos do common e testes.
+    Os outros nove cortes não entram aqui: o plano só põe o maestro na fase 1'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: A
+- id: v-next-land-names
+  title: Os nomes novos dos 12 plugins chegam à main
+  why: 'depois do maestro, pela ordem da fase 1 (seção 5.3 de docs/next-major-version.md).
+    A branch session/reforma-de-nomes tem 39 commits fora da main e 18 conflitos
+    com ela, medidos em 2026-12-30 com git merge-tree; conferir se arquivos novos
+    em common/ (ex.: cepa-mutate) caem na pasta renomeada. Não pode ser feito por
+    um cepa run, porque exige nenhum run aberto'
+  status: pending
+  blocked_by:
+  - v-next-delete-maestro
+  human_pending: Escolher o momento de juntar os nomes novos, sem nenhum run aberto
+  route_kind: open-question
+  owner_question: Todos os runs já terminaram e posso juntar os nomes novos à versão
+    principal? Recomendo sim assim que terminarem.
+  owner_summary:
+    se_sim: Uma sessão resolve os conflitos, roda todos os testes e junta os nomes
+      novos.
+    se_nao: Os nomes novos esperam, e o resto da fila segue sem eles.
+  block: A
+- id: v-next-keep-refused-proof
+  title: O hook que confere o veredito guarda o arquivo de prova que recusa
+  why: 'antes da bancada porque o gate de prova é o juiz dela (docs/next-major-version.md,
+    seção 5, e docs/spec/bancada-de-medicao.md: a corrida depende disto). 22 das
+    51 recusas não puderam ser auditadas porque o arquivo foi sobrescrito'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: bench-1
+  title: o juiz roda em sessão separada sobre um diff que o `build-hex` não construiu
+  why: 'CS-1 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_judge_real_claude.py` (opcional,
+    gasta modelo, no molde de `tests/test_run_close_session_real_claude.py`): num
+    repo de brinquedo com um diff de uma função e seu teste, `tests/eval/bench judge`
+    sai com código 0 nos dois casos de topologia e o registro traz veredito do conjunto
+    fechado e os dois hooks na lista de hooks carregados. Falha hoje porque `tests/eval/bench`
+    não existe.'
+  status: pending
+  blocked_by:
+  - v-next-keep-refused-proof
+  human_pending: null
+  block: B
+- id: bench-2
+  title: a lista de itens é escrita e congelada antes da primeira construção
+  why: 'CS-2 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_list.py`: sobre um repo de brinquedo
+    com quatro itens em registro falso de `cepa run` (um elegível, um sem critérios,
+    um sem sessão, um só de UI), `bench list` escreve um item e três recusas com
+    motivo; depois de editar uma linha da lista, `bench rebuild` sai com código
+    diferente de zero e a mensagem nomeia a lista alterada. Falha hoje porque o
+    comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: bench-3
+  title: '`rebuild` constrói um item sob uma configuração nomeada, e só com o que
+    a configuração declara'
+  why: 'CS-3 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_rebuild.py`: com uma configuração
+    de teste cujo comando é um script que aplica um patch e imprime um evento de
+    início declarando um plugin a mais do que a configuração permite, `bench rebuild`
+    marca a construção como inválida; com o evento correto, grava o registro completo,
+    o ramo `bench/<id opaco>` existe com o patch, e `git status` da árvore principal
+    do repo de brinquedo continua limpo. Falha hoje porque o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: bench-4
+  title: o braço A vem do histórico, no commit em que o juiz o viu pela primeira
+    vez
+  why: 'CS-4 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_historical.py`: num repo de brinquedo
+    em que o arquivo de prova de um item tem duas versões no git (a primeira `unproven`
+    com `head_commit` X, a segunda `proven` com `head_commit` Y), o ramo montado
+    contém o diff até X e não até Y, e o registro traz os tokens da transcrição
+    falsa. Falha hoje porque o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: bench-5
+  title: o julgamento não sabe qual braço está julgando
+  why: 'CS-5 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_judge_blind.py`: com um juiz falso
+    que grava em arquivo tudo o que recebeu (prompt, diretório, nome do ramo, `git
+    log`), nenhuma das strings `build-hex`, `build-solo`, `no-cepa`, `historical`
+    aparece no que foi gravado para três construções de braços diferentes; e `bench
+    table` sai com erro quando dois registros de julgamento trazem versões diferentes
+    do plugin. Falha hoje porque o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: bench-6
+  title: a devolução volta para a mesma sessão, até três vezes, e as duas contagens
+    ficam gravadas
+  why: 'CS-6 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_bounce.py`: com um juiz falso que
+    responde `unproven`, `unproven`, `proven`, o registro final mostra primeira
+    passada `unproven`, duas devoluções e final `proven`, e o construtor falso foi
+    chamado duas vezes com o texto do motivo; com um juiz que sempre responde `unproven`,
+    a bancada para na terceira devolução. Falha hoje porque o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: bench-7
+  title: construção inválida é refeita uma vez, e o item cai de todos os braços
+    na segunda
+  why: 'CS-7 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_validity.py`: com um construtor
+    falso que falha duas vezes para um item no braço B, `bench table` lista o item
+    como descartado nos três braços e não o conta; com um que falha uma vez e passa
+    na segunda, o item conta e o registro mostra uma refação. Falha hoje porque
+    o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: B
+- id: bench-8
+  title: a etapa de ruído vem antes dos 30 e barra o resto se o braço discordar
+    de si mesmo
+  why: 'CS-8 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_noise.py`: com registros falsos
+    em que 2 dos 5 itens têm vereditos diferentes entre as duas construções de B,
+    `bench rebuild --all` sai com código diferente de zero sem lançar construção;
+    com 1 de 5, lança. Sem a etapa de ruído no registro, recusa. Falha hoje porque
+    o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: bench-9
+  title: '`table` imprime as medidas, a conta e a decisão que a regra manda'
+  why: 'CS-9 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da especificação;
+    ninguém priorizou os critérios entre si · superfície onde se observa: cli ·
+    teste vermelho declarado: `tests/test_bench_table.py`: três conjuntos de registros
+    falsos. Com A ganhando 7 a 1, a saída diz que a hierarquia fica. Com 3 a 2 e
+    o braço B custando 59% de A, diz que a hierarquia é aposentada para o `build-hex`.
+    Com 3 a 2 e B custando 85%, diz que fica com o registro "sem diferença grande
+    de qualidade, sem economia grande". Cada saída traz a conta do teste do sinal
+    e do percentual. Falha hoje porque o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: bench-10
+  title: o pacote da leitura cega sai com 12 diffs sem identificação
+  why: 'CS-10 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da
+    especificação; ninguém priorizou os critérios entre si · superfície onde se
+    observa: cli · teste vermelho declarado: `tests/test_bench_blind_read.py`: a
+    pasta gerada tem 12 diffs e nenhum deles nem o formulário contêm nome de braço
+    ou de configuração; a chave está fora da pasta e mostra 4 por braço; a mesma
+    semente gera a mesma ordem. Falha hoje porque o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: bench-11
+  title: '`clean` só apaga os ramos depois que o resultado está escrito'
+  why: 'CS-11 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da
+    especificação; ninguém priorizou os critérios entre si · superfície onde se
+    observa: cli · teste vermelho declarado: `tests/test_bench_clean.py`: num repo
+    de brinquedo com os ramos `bench/a1`, `bench/b2` e `feature/x`, `bench clean`
+    antes do resultado sai com erro e os três ramos continuam; depois do resultado,
+    só `feature/x` e o ramo principal sobram. Falha hoje porque o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: bench-12
+  title: dado do cliente não entra no repo Cepa
+  why: 'CS-12 de docs/spec/bancada-de-medicao.md · herdado da ordem do texto da
+    especificação; ninguém priorizou os critérios entre si · superfície onde se
+    observa: cli · teste vermelho declarado: `tests/test_bench_data_stays_out.py`:
+    depois de `list`, `rebuild`, `judge` e `table` sobre o repo de brinquedo, `git
+    status` do repo Cepa não mostra arquivo novo fora de `tests/`; e a saída de
+    `--aggregate` não contém o nome do repo de brinquedo, nenhum id de item da lista
+    e nenhum dos commits. Falha hoje porque o comando não existe.'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: v-next-feature-usage
+  title: Um comando recalcula uso e benefício de cada ficha de docs/features e grava
+    uma tabela datada
+  why: 'decisão 14 do dono em 2026-12-30 (docs/next-major-version.md): faz parte
+    da bancada, mas não está na especificação dela. Cada ficha declara qual evento
+    conta como uso e qual conta como benefício. Antes da etapa de ruído porque não
+    gasta cota. Contar só repositórios wego-*, porque os testes do Cepa gravam no
+    mesmo arquivo de eventos'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  block: C
+- id: bench-noise-run
+  title: A etapa de ruído da bancada roda e mostra quanto custa a corrida dos 30
+    itens
+  why: 'última porque usa a bancada pronta; a fase 1 termina com a bancada rodando
+    (seção 5.3 de docs/next-major-version.md). A especificação entrega a ferramenta
+    e não a corrida, e não estima o custo dela: são até 65 construções e 95 julgamentos,
+    fora as devoluções; esta etapa mede o custo médio antes'
+  status: pending
+  blocked_by:
+  - bench-1
+  - bench-2
+  - bench-3
+  - bench-4
+  - bench-5
+  - bench-6
+  - bench-7
+  - bench-8
+  - bench-9
+  - bench-10
+  - bench-11
+  - bench-12
+  human_pending: Autorizar o gasto de cota da primeira etapa da medição
+  route_kind: open-question
+  owner_question: Posso gastar cota na primeira etapa da medição, que repete cinco
+    itens e revela o custo do resto? Recomendo sim, fora do horário de cliente.
+  owner_summary:
+    se_sim: A etapa roda e você recebe o custo estimado antes de decidir sobre os
+      30 itens.
+    se_nao: A ferramenta fica pronta e parada, e a fase 2 segue sem o resultado
+      dela.
+  block: C

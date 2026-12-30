@@ -15,7 +15,7 @@ pieces:
   - common/bin/cepa-queue
 harness_needs: [stop the agent from finishing, know the session's identity, cap how many times an agent is sent back]
 next_version: keep
-next_version_note: Proposed, not decided. It is one of the six end-of-turn hooks the Pi migration must translate. It only matters for the team topologies, whose queue asks for a validation verdict.
+next_version_note: Destination confirmed by the owner on 2026-12-30. It is one of the six end-of-turn hooks the Pi migration must translate. It only matters for the team topologies, whose queue asks for a validation verdict.
 ---
 ## How it works
 

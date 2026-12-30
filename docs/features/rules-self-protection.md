@@ -14,7 +14,7 @@ pieces:
   - common/hooks/enforcement-guard.py
 harness_needs: [know which agent is calling, refuse a file write before it runs, refuse a shell command before it runs]
 next_version: keep
-next_version_note: Proposed, not decided. It closes a hole in the write lock by role, which is kept. On Pi each role is its own process, so the same rule can be a path the process is never given. Add a refusal count first.
+next_version_note: Destination confirmed by the owner on 2026-12-30. It closes a hole in the write lock by role, which is kept. On Pi each role is its own process, so the same rule can be a path the process is never given. Add a refusal count first.
 ---
 ## How it works
 
