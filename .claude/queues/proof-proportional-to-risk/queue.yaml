@@ -346,48 +346,151 @@ items:
   why: 'open note of run 2026-12-26-1412, CS-9 point 1: an item sent back with no
     record of its earlier attempt could still skip the proof (ainda não priorizado:
     entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
+    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
+    in the `.log` of run 2026-12-30-0009. The commits of every attempt are in `until/2026-12-30-0009-vermelho-resumed-item-keeps-first-starting-commit-v2`
+    and the run branch went back to d2f1f4b8ef. Marked `blocked`: the item already
+    came back with the note and went red again. The card in Jira may have moved
+    to Review before the build — check it. [supervisor] Route closed by the supervisor,
+    not answered by the owner, because the delivery it referred to was undone. Route
+    text: "Decidir se entra na fila um item para a revisão do par e a quebra automática
+    de código também julgarem o item retomado a partir do primeiro commit de partida".
+    Its question was: "Coloco na fila um item para a revisão do par e a quebra automática
+    usarem o primeiro commit de partida? Recomendo sim.". If it still applies, the
+    next attempt must open it again.'
   sem_epic: true
+  pendencias:
+  - texto: 'A exigência de revisão do par no fechamento do item e a mutação mecânica
+      ainda olham só o commit de partida da última reserva: um item retomado escapa
+      das duas para o código da primeira tentativa. Vale um item próprio na fila.'
+    aberta_em: '2026-12-30'
+    resolvida_em: '2026-12-30'
+    como: 'Return 1 resolved. Side branch until/2026-12-30-0009-vermelho-resumed-item-keeps-first-starting-commit
+      fast-forwarded into the run branch (a1c46571, dc3b31c2, 157abe51, 6257228d,
+      02032f58). The red of the supervisor''s full build was one check in tests/test_common_drain_plan.py
+      (''fixture: a linha base_commit existia e foi removida''): the legacy-queue
+      fixture dropped every line holding ''base_commit'' and expected one; start
+      now also writes first_base_commit. Fix cab49b00 (test only): the fixture names
+      both lines. No production change after dc3b31c2. Gates at this attempt: pair-reviewer
+      OK-WITH-NOTES at cab49b00 (d1105f4c), completion-auditor COMPLETE 6/6 at cab49b00
+      (d1105f4c), proof-reviewer PROVEN full, base d2f1f4b8 head d1105f4c (827f3e33),
+      covering all attempts; perturbing the early return of missing_pair_review
+      turns the fixed test red. Ran: tests/run-all.sh tests/test_common_drain_plan.py
+      green; --quick test_proof_level test_cepa_queue_resolve_conflict 30/30 green.
+      Full suite left to the supervisor. Proof-reviewer note: cepa mutate and one
+      --quick run passed 10 min and went to background, both finished and were collected
+      before its verdict. Open point 1 (pair-review gate and mechanical mutation
+      still read only the last reservation''s base) moved to the owner question
+      below.'
+  first_base_commit: d2f1f4b8ef1af721b6d7d884f2b8d0df6767218e
+  decisions:
+  - texto: Um item retomado tem a prova decidida pelo que mudou desde a primeira
+      vez que foi reservado, não desde a última; se outros itens puseram código
+      no meio, a prova completa roda. Na junção de duas cópias da fila com commits
+      de partida diferentes fica o ancestral comum, ou um valor que força a prova
+      completa quando o git não sabe dizer.
+    commit: dc3b31c2abe25ad7d04715d893250220ddbcabd6
+  - texto: No teste que simula uma fila antiga, removo os dois campos de commit
+      de partida (o da reserva e o primeiro do item), em vez de só o da reserva,
+      para não fixar em teste a brecha que ainda vai ser corrigida
+    commit: cab49b000755599a4006877e9f4f5dbbaab117a1
+  owner_summary:
+    impede: the agent delivered, but the project's full test suite failed after
+      it, and failed again when the item came back to be fixed.
 - id: quoted-verdict-in-malformed-proof-file
   title: A malformed proof file with the word verdict in quotes is refused by the
     check
   why: 'open note of run 2026-12-26-1412, CS-7 point 1: older defect still in the
     code (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: 'Commits no branch until/2026-12-30-0009: 9e7e0e01 (fix: spelled_verdict
+    em build-hex/hooks/proof-verdict-guard.py, mais testes), 472d0307 (pair-reviewer
+    OK-WITH-NOTES e completion-auditor COMPLETE em 9e7e0e01), b497696f (proof-reviewer
+    rodada 1 UNPROVEN, 3 quebras sobreviventes), f430f705 (testes que fixam as 3
+    quebras), HEAD (proof-reviewer rodada 2 NEEDS-HUMAN em f430f705: as 3 quebras
+    ficam vermelhas, regressão vermelha em 827f3e33, 12 mutantes do cepa mutate
+    mortos na rodada 1). Falta só a decisão do dono sobre dois achados L4 em docs/proof/quoted-verdict-in-malformed-proof-file.yaml:
+    tagged-value (verdict: !!str proven em ui-* ilegível passa com rc=0; já passava
+    antes do fix com a chave simples) e flow-style ({"verdict": "proven", ... passa
+    com rc=0). Com sim: gravar a decisão de aceitar em cada achado L4 e repetir
+    só o veredito da prova; o código não muda. Com não: ler essas duas formas no
+    leitor linha a linha, com teste vermelho antes. tests/run-all.sh --quick com
+    os arquivos tocados: tudo verde. Notas fora do item: common/hooks/ui-proof-verdict-guard.py:160
+    também só lê verdict: sem aspas em YAML quebrado; chave de dispensa e status
+    entre aspas não são vistos pelo leitor linha a linha; cepa mutate passou de
+    10 minutos duas vezes com a máquina carregada. [supervisor] The item''s commits,
+    which did not go through the supervisor''s build (it only runs after `done`),
+    are in `until/2026-12-30-0009-travado-quoted-verdict-in-malformed-proof-file`;
+    the run branch went back to 827f3e336b.'
   sem_epic: true
+  first_base_commit: 827f3e336b633bfa2a2bfba1fd2eb3a12ed03f7b
+  owner_question: 'Aceito as duas formas raras de escrever o veredito sem corrigir
+    e fecho o item? Recomendo sim: estão fora do defeito pedido'
+  owner_summary:
+    pedido: fazer a conferência do arquivo de prova recusar um arquivo quebrado
+      em que a palavra do veredito vem entre aspas
+    pronto: a conferência já recusa esse arquivo, os testes novos falham sem a correção
+      e a revisão e os critérios de aceite passaram
+    impede: a prova independente achou duas outras formas raras de escrever o veredito,
+      fora do defeito pedido, que ainda passam sem conferência, e só o dono decide
+      se ficam assim
+    se_sim: o trabalho fecha como está, com as duas formas raras registradas como
+      aceitas
+    se_nao: o trabalho fica parado até as duas formas raras também serem recusadas
+      pela conferência
 - id: proof-request-says-how-to-find-earlier-commits
   title: The proof request of a card proved again says how to find the commits of
     earlier attempts
   why: 'open note of run 2026-12-26-1412, CS-9 point 2 (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: '2 consecutive `cepa run` attempts in the same window without moving
+    the item. This is NOT a verdict on the work nor an outside condition: it is
+    the supervisor taking the item out of the way so the queue keeps moving. The
+    `claude` output of each attempt is in the run''s `.log`; put the item back to
+    `pending` once you know what got it stuck.'
   sem_epic: true
+  owner_summary:
+    impede: the executor tried 2 times in a row and the item did not move. Nobody
+      has investigated why yet.
 - id: test-pins-ignored-queue-files
   title: A test pins the list of ignored queue files used by proof-level
   why: 'open note of run 2026-12-26-1412, CS-1 point 1: nothing would catch the
     list being widened by mistake (ainda não priorizado: entrou no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: '2 consecutive `cepa run` attempts in the same window without moving
+    the item. This is NOT a verdict on the work nor an outside condition: it is
+    the supervisor taking the item out of the way so the queue keeps moving. The
+    `claude` output of each attempt is in the run''s `.log`; put the item back to
+    `pending` once you know what got it stuck.'
   sem_epic: true
+  owner_summary:
+    impede: the executor tried 2 times in a row and the item did not move. Nobody
+      has investigated why yet.
 - id: proven-with-trailing-text-skips-the-checks
   title: A proof file whose verdict is 'proven.' or 'proven (notes)' goes through
     the same checks as 'proven'
   why: 'gap found by CS-8 in run 2026-12-27-0744: proof-verdict-guard skips the
     proven checks, cepa prove reads the file as proven (ainda não priorizado: entrou
     no fim da fila)'
-  status: pending
+  status: blocked
   blocked_by: []
   human_pending: null
-  evidence: null
+  evidence: '2 consecutive `cepa run` attempts in the same window without moving
+    the item. This is NOT a verdict on the work nor an outside condition: it is
+    the supervisor taking the item out of the way so the queue keeps moving. The
+    `claude` output of each attempt is in the run''s `.log`; put the item back to
+    `pending` once you know what got it stuck.'
   sem_epic: true
+  owner_summary:
+    impede: the executor tried 2 times in a row and the item did not move. Nobody
+      has investigated why yet.
