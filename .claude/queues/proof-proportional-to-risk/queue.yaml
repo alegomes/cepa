@@ -481,18 +481,24 @@ items:
   title: A test pins the list of ignored queue files used by proof-level
   why: 'open note of run 2026-12-26-1412, CS-1 point 1: nothing would catch the
     list being widened by mistake (ainda não priorizado: entrou no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: '2 consecutive `cepa run` attempts in the same window without moving
-    the item. This is NOT a verdict on the work nor an outside condition: it is
-    the supervisor taking the item out of the way so the queue keeps moving. The
-    `claude` output of each attempt is in the run''s `.log`; put the item back to
-    `pending` once you know what got it stuck.'
+  evidence: 'Resposta do dono em 2026-12-30: devolve à fila: não começou, o login
+    do Claude apareceu como vencido em 2026-12-30.. Dada no chat, na mensagem do
+    dono de 2026-12-30 21:50:04 UTC («devolve os quatro itens à fila, e não aceito
+    a brecha»), e gravada pelo agente. O item voltou de `blocked` para `pending`.
+    Evidência anterior: 2 consecutive `cepa run` attempts in the same window without
+    moving the item. This is NOT a verdict on the work nor an outside condition:
+    it is the supervisor taking the item out of the way so the queue keeps moving.
+    The `claude` output of each attempt is in the run''s `.log`; put the item back
+    to `pending` once you know what got it stuck.'
   sem_epic: true
-  owner_summary:
-    impede: the executor tried 2 times in a row and the item did not move. Nobody
-      has investigated why yet.
+  owner_answers:
+  - date: '2026-12-30'
+    answer: 'devolve à fila: não começou, o login do Claude apareceu como vencido
+      em 2026-12-30.'
+    outcome: pending
 - id: proven-with-trailing-text-skips-the-checks
   title: A proof file whose verdict is 'proven.' or 'proven (notes)' goes through
     the same checks as 'proven'
