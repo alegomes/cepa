@@ -4748,6 +4748,18 @@ items:
   evidence: null
   sem_epic: true
   block: A
+- id: refuse-second-run-of-same-queue-across-worktrees
+  title: cepa run refuses a second live run of the same queue started from another
+    worktree
+  why: 'on 2026-12-24 two runs of unproven-reasons-reach-the-builder ran together
+    (08:02 from the clone, 08:03 from a session worktree) and nothing refused the
+    second; related: fb-20261227-1 (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
