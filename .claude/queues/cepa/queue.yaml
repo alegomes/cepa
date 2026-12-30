@@ -6065,3 +6065,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: state-deposits-test-flaky
+  title: Make tests/test_state_deposits.py stable in the parallel round
+  why: 'It failed once in a round of 96 files on 2026-12-30 and passed alone three
+    times, with and without the change under test (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
