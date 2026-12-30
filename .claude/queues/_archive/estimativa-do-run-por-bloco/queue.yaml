@@ -13,7 +13,7 @@
 schema_version: 2
 mode: single-track
 queue: estimativa-do-run-por-bloco
-source: docs/spec/estimativa-do-run-por-bloco.md (6 critérios de sucesso; ordem
+source: docs/spec/_archive/estimativa-do-run-por-bloco.md (6 critérios de sucesso; ordem
   herdada do texto)
 items:
 - id: CS-1
