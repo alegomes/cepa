@@ -6100,3 +6100,16 @@ items:
       fila proxima-versao-fase-1 (bench-1 a bench-12)'
     em: '2026-12-30T23:04:41+00:00'
     autor: b7087e54-850a-42cb-a055-d871092c9a99
+- id: cut-the-other-nine-features
+  title: Apagar as outras nove funcionalidades com corte aprovado para a próxima
+    versão
+  why: 'corte aprovado pelo dono em 2026-12-30 (docs/next-major-version.md, decisão
+    12): autonomous-mode, session-routine, context-fork, decision-debrief, editorial-lint,
+    prompt-coverage, dor-and-hotspots, jira-drain e repeat-loop-budget; é trabalho
+    da fase 2, e a fila proxima-versao-fase-1 só leva o maestro. Criar uma tag do
+    repo antes de apagar (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
