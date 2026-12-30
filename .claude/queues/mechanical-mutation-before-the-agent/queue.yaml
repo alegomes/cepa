@@ -496,3 +496,13 @@ items:
     CS-15 (scope field in the result + external perturbation required by build-hex/hooks/proof-verdict-guard.py).
     Espera por CS-14: o item voltou para `pending` atrás dele e roda sozinho depois
     que fechar `done`; nada foi perguntado ao dono.'
+- id: mutate-baseline-has-a-time-limit
+  title: The baseline test run of cepa mutate has a time limit
+  why: 'open note on CS-1, run 2026-12-27-2317: before the first break the tests
+    run with no limit, so a hanging test holds the command until someone interrupts
+    it (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
