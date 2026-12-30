@@ -346,12 +346,19 @@ items:
   why: 'open note of run 2026-12-26-1412, CS-9 point 1: an item sent back with no
     record of its earlier attempt could still skip the proof (ainda não priorizado:
     entrou no fim da fila)'
-  status: blocked
+  status: pending
   blocked_by: []
   human_pending: null
-  evidence: 'This is return 2 of 2: the item closed `done`, but the full build of
-    the run branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output
-    in the `.log` of run 2026-12-30-0009. The commits of every attempt are in `until/2026-12-30-0009-vermelho-resumed-item-keeps-first-starting-commit-v2`
+  evidence: 'Resposta do dono em 2026-12-30: devolve à fila. O código está pronto
+    e aprovado em until/2026-12-30-0009-vermelho-resumed-item-keeps-first-starting-commit-v2
+    (8 commits): retomar de lá, sem reconstruir. O build vermelho de 2026-12-30
+    veio da queda da sessão de login do macOS; os mesmos 4 arquivos de teste falharam
+    também no código anterior à rodada.. Dada no chat, na mensagem do dono de 2026-12-30
+    21:50:04 UTC («devolve os quatro itens à fila, e não aceito a brecha»), e gravada
+    pelo agente. O item voltou de `blocked` para `pending`. Evidência anterior:
+    This is return 2 of 2: the item closed `done`, but the full build of the run
+    branch (`tests/run-all.sh`) exited 1, and the 2nd build exited 1. Output in
+    the `.log` of run 2026-12-30-0009. The commits of every attempt are in `until/2026-12-30-0009-vermelho-resumed-item-keeps-first-starting-commit-v2`
     and the run branch went back to d2f1f4b8ef. Marked `blocked`: the item already
     came back with the note and went red again. The card in Jira may have moved
     to Review before the build — check it. [supervisor] Route closed by the supervisor,
@@ -397,9 +404,13 @@ items:
       de partida (o da reserva e o primeiro do item), em vez de só o da reserva,
       para não fixar em teste a brecha que ainda vai ser corrigida
     commit: cab49b000755599a4006877e9f4f5dbbaab117a1
-  owner_summary:
-    impede: the agent delivered, but the project's full test suite failed after
-      it, and failed again when the item came back to be fixed.
+  owner_answers:
+  - date: '2026-12-30'
+    answer: 'devolve à fila. O código está pronto e aprovado em until/2026-12-30-0009-vermelho-resumed-item-keeps-first-starting-commit-v2
+      (8 commits): retomar de lá, sem reconstruir. O build vermelho de 2026-12-30
+      veio da queda da sessão de login do macOS; os mesmos 4 arquivos de teste falharam
+      também no código anterior à rodada.'
+    outcome: pending
 - id: quoted-verdict-in-malformed-proof-file
   title: A malformed proof file with the word verdict in quotes is refused by the
     check
