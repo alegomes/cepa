@@ -4734,6 +4734,20 @@ items:
       de ponta a ponta com partida lenta ficou fora da suíte por custar 26 s por
       build
     commit: 68baa054b41da6673cef2af36b6dfae4bfefd3aa
+- id: explain-why-work-per-item-tripled
+  title: Explain why the work time per item tripled and take the final measurement
+    of the delivery-time queues
+  why: 'session chain-1224-0801, 2026-12-30: work per item went from 53 min (1709/32,
+    five runs of 2026-12-20 and 21) to 161 min (4511/28, three runs with batched
+    builds), while build per item fell from 18.5 to 8.7 min; suspect: repeated proof
+    rounds, not isolated; cepa mutate not measured yet (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
+  block: A
 - id: path-lock-raiz-pelo-git
   title: A trava de caminhos aplica as regras do repo da sessão a um arquivo de
     outro repo
