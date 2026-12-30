@@ -37,20 +37,53 @@ items:
     lista pelo menos uma quebra por linha mudada, cada uma com identificador (`M1`,
     `M2`...), arquivo, linha, operador, texto original, texto quebrado, testes rodados,
     estado `killed` e segundos. Hoje `cepa` recusa `mutate` como subcomando desconhecido.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'New command cepa mutate <item> (common/bin/cepa-mutate), tests/test_cepa_mutate.py
+    (35 test functions), cepa-prove ignores *.mutants.yaml, docs/cepa-cli.md. Commits
+    8a3e1044..aea6bb03 on the run branch. Gates, all at 78cb6f17: proof PROVEN (6th
+    pass), acceptance COMPLETE, pair review OK-WITH-NOTES. This run resumed an orphan
+    reservation: the 4th proof pass had died; its results were read from its transcript.
+    Answered in 715c9b20 (a signal during git worktree add left files in the temp
+    dir) and 78cb6f17 (tests for three uncovered lines). Quick check plus cepa_mutate
+    and cepa_prove green, 28 of 28 files; full build left to the supervisor. Left
+    out on purpose: not_mutated, cap/--max, digest, telemetry, guard and proof-reviewer
+    prompt (CS-8 to CS-13). Notes for later items are in docs/pair-review/CS-1.yaml;
+    interruption by signal, asked by CS-4, already exists here with tests.'
+  pendencias:
+  - texto: 'A rodada de base dos testes, antes da primeira quebra, não tem limite
+      de tempo: um teste que trava deixa o comando preso até alguém interromper'
+    aberta_em: '2026-12-28'
+    resolvida_em: null
+  head_commit: aea6bb039485318f6d74ed686781894a2308da5f
+  decisions:
+  - texto: Depois de cada quebra morta, o mesmo teste roda de novo no código sem
+      quebra; se ele não voltar a ficar verde, o comando para e não grava resultado
+    commit: 033e74e5c062ea80649950b0a7369e61dfc9617b
 - id: CS-2
   title: Quebra que nenhum teste pega fica `survived`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
     entre si · superfície onde se observa: cli · teste vermelho declarado: com o
     teste de mentira sem afirmação sobre o `return total`, a quebra dessa linha
     fica `survived` e o resumo do arquivo traz `survived: 1`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Test-only delivery: the behaviour (a break no tied test catches ends
+    survived) was already in common/bin/cepa-mutate from CS-1; test_cs2 in tests/test_cepa_mutate.py
+    now covers the declared mixed case (3 breaks, 2 killed, 1 survived, summary
+    survived: 1) and its contrast with an assertion on the return. Commits 2b6e5a57
+    (test) and 4c63cb95 (gate files). Gates at 2b6e5a57: proof PROVEN (14 breaks
+    of cepa-mutate, all red), acceptance COMPLETE, pair review OK. Quick check plus
+    cepa_mutate green; full build left to the supervisor. Code is on until/2026-12-27-2317.'
+  head_commit: 4c63cb959be0d035d8a236e8c6dc61543b2b61c8
+  decisions:
+  - texto: Só acrescentei o teste e não mudei o comando, porque o CS-1 já deixava
+      a quebra não percebida como sobrevivente
+    commit: 2b6e5a57f7442606a6b7894db6f525b33c256567
 - id: CS-3
   title: Os operadores são uma lista fechada e só tocam linhas do diff
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -59,10 +92,24 @@ items:
     `swap-boolean-operator`, `return-none`, `drop-call`, `swap-constant`; nenhuma
     quebra cai em linha fora do diff `base_commit..head_commit` nem em arquivo de
     `tests/`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Code at 0942f068 on until/2026-12-27-2317 (68b4af34, 0ff2d10b, 8e5d3e28,
+    0942f068). proof PROVEN, acceptance COMPLETE, pair review OK-WITH-NOTES, all
+    at 0942f068. tests/run-all.sh cepa_mutate green; full suite left to the supervisor.
+    A break now needs every line it replaces in the diff; line numbers follow git
+    (lone CR, diff.interHunkContext, GIT_DIFF_OPTS, -diff/binary attributes, checkout
+    filters). For CS-8 (not_mutated): list the changed lines inside a multi-line
+    statement left without a break, and the files skipped because the checkout differs
+    from the commit (today only a stderr warning).'
+  head_commit: e0eb4a2d7a8f23f3fd081df05fa6970c918a3a7d
+  decisions:
+  - texto: Um comando de várias linhas só é quebrado por inteiro quando o item mudou
+      todas as suas linhas; um arquivo movido conta como novo; e um arquivo que
+      o git reescreve ao copiar não é quebrado, só gera aviso.
+    commit: 0942f06844f2e18fc8e3455cba34c0f11ff24817
 - id: CS-4
   title: O repo de verdade nunca é tocado e a cópia descartável some no fim
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -70,10 +117,30 @@ items:
     do comando, `git status --porcelain` do repo só mostra o arquivo de resultado,
     o commit atual é o mesmo, e `git worktree list` não lista a cópia; o mesmo vale
     quando o comando é interrompido no meio com SIGINT.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits c015e1f7, b13ab98b, b63dc4f8, f5269a19 (code, tests, docs)
+    and the verdicts commit after them, on until/2026-12-27-2317. Proof PROVEN,
+    acceptance COMPLETE, pair review OK-WITH-NOTES, all at f5269a19. The cleanup
+    and SIGINT handling already came with CS-1; CS-4 adds the whole criterion as
+    a CLI test (finished run and SIGINT, main clone and linked worktree) and closes
+    real leaks: hooks of the repo run by the command''s git calls (hooks folder,
+    fsmonitor, config-defined, includeIf; git 2.56 and 2.54) and inherited GIT_DIR
+    and the like, which left the real HEAD detached. Not run: the full suite (supervisor).
+    Left out: a tied test that writes by absolute path or edits a shared ref can
+    still reach the repo, documented in docs/cepa-cli.md. Review note, no fix required:
+    docstring of test_worktree_add_fails overstates which cases reach the checkout
+    step.'
+  head_commit: 4f9e07549fdf332659639e00980340a8d94ac367
+  decisions:
+  - texto: cepa mutate runs none of the repository's git hooks in its own git calls,
+      nor the user's global ones
+    commit: f5269a198e639e1acd9b2040cf27c024e8a1e4ee
+  - texto: 'A test that on purpose writes to the real repository by absolute path,
+      or changes a shared branch, is not blocked: it is a documented limit'
+    commit: f5269a198e639e1acd9b2040cf27c024e8a1e4ee
 - id: CS-5
   title: Todo teste roda sob o `cepa isolate`, e sem ele o comando recusa
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -82,20 +149,58 @@ items:
     no registro; com o `cepa isolate` saindo com código de recusa, `cepa mutate`
     sai com código diferente de zero, mensagem que cita `cepa isolate`, e não grava
     resultado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Code at 1c391ac5 on until/2026-12-27-2317 (no merge, no push): common/bin/cepa-mutate
+    isolated() turns an OSError from starting cepa-isolate (file gone, not executable,
+    no interpreter, lost after the probe) into Stop(3) citing `cepa isolate` with
+    the OS reason, instead of a traceback with exit 1; tests/test_cepa_mutate.py
+    gains test_isolate_unavailable and test_cs5 (criterion whole through the cepa
+    launcher, script and pytest runs). Gates at 1c391ac5: proof PROVEN (docs/proof/CS-5.yaml,
+    23 breaks all red, build delegated-to-supervisor), acceptance COMPLETE (.claude/acceptance/CS-5.yaml),
+    pair review OK-WITH-NOTES (docs/pair-review/CS-5.yaml). tests/run-all.sh --quick
+    test_cepa_mutate: 27 of 27 green, 473 ok. Full build not run: it is the supervisor''s.
+    Left out, noted by the auditor: a wrapper that passes the probe and later exits
+    with a code other than its own 126/127 message is read as the test''s own failure
+    (baseline-red or killed).'
+  head_commit: 62b16684166acb8f94c3cc62b3bf2f3dcf40d8ff
+  decisions:
+  - texto: Qualquer falha do sistema ao iniciar o cepa isolate (arquivo ausente,
+      sem permissão, interpretador inexistente) vira recusa do cepa mutate com código
+      3 e o motivo do sistema na mensagem, sem gravar resultado
+    commit: 1c391ac59767a75b13cb2816104cf92330eb8143
 - id: CS-6
   title: Testes vermelhos antes da primeira quebra param o comando
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
     entre si · superfície onde se observa: cli · teste vermelho declarado: com `tests/test_x.py`
     falhando no commit final do item, o comando sai com código diferente de zero,
     motivo `baseline-red`, e não grava resultado.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Code on the run branch until/2026-12-27-2317 (no merge, no push). Commits:
+    7d18224f (tests/test_cepa_mutate.py: test_cs6 states CS-6 whole at the CLI,
+    through the cepa launcher: exit 1, baseline-red naming the red tied test, nothing
+    written, no break ran, --json prints nothing, an earlier result is left byte
+    for byte, second tied test and pytest-run test also stop it, green contrast
+    writes the result) and the gate commit after it. common/bin/cepa-mutate was
+    not changed: the baseline-red refusal came with CS-1. Gates at 7d18224f: proof-level
+    full; proof-reviewer PROVEN (16 perturbations of cepa-mutate in a throwaway
+    worktree, all red in test_cs6; docs/proof/CS-6.yaml); completion-auditor COMPLETE
+    (.claude/acceptance/CS-6.yaml); pair-reviewer OK-WITH-NOTES (docs/pair-review/CS-6.yaml;
+    two non-blocking notes: the record of the green run at tests/test_cepa_mutate.py:1176
+    is dropped unchecked, and the run with an earlier result on disk, lines 1183-1189,
+    does not check that no break ran). tests/run-all.sh --quick test_cepa_mutate
+    green (27 of 27 files). Full build left to the supervisor. Left out: a baseline
+    test that never ends has no time limit (not asked by CS-6).'
+  head_commit: 65a6b248497da1aaea5f7ee5fece423a7107f28b
+  decisions:
+  - texto: 'Quando os testes já falham antes da primeira quebra, o cepa mutate não
+      apaga um resultado gravado por uma rodada anterior: ele só não grava um novo'
+    commit: 7d18224f962f105797810cc4e510d375be736bdf
 - id: CS-7
   title: Quebra que estoura o tempo fica `timeout`, não `killed`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -103,10 +208,27 @@ items:
     teste de mentira que entra em laço quando a condição é invertida, a quebra fica
     `timeout` com o limite usado (o maior entre 30 segundos e 3 vezes a rodada de
     base), e o resumo não a soma em `killed`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Code commit 2c079014 (tests/test_cepa_mutate.py: test_cs7, through
+    the cepa launcher); gates commit 565b9f64. common/bin/cepa-mutate unchanged:
+    the timeout behavior was already there from earlier items. pair-reviewer OK-WITH-NOTES,
+    completion-auditor COMPLETE, proof-reviewer PROVEN (17 perturbations of cepa-mutate,
+    all red; every one of the 10 CS-7 checks red at least once), all at 2c079014.
+    Known and accepted: the 3x-baseline case runs a copy of common/ with MIN_LIMIT
+    3 and accepts limit 6..12, so a factor of 4 passes test_cs7 and is caught by
+    test_timeout (time_limit(25.0)==75) and test_baseline_and_bom (limit 120). tests/run-all.sh
+    --quick test_cepa_mutate green (27/27 files, ~226 s for this file, +47 s). Full
+    build delegated to the supervisor.'
+  head_commit: 565b9f6449c8c111f9e466a2a42416f0642a456b
+  decisions:
+  - texto: 'O teste novo do CS-7 confere o ''3 vezes a rodada de base'' pela linha
+      de comando com uma faixa (limite entre 6 e 12 s para base de 2 s), e não com
+      o número exato: a faixa estreita falharia em máquina carregada, e o 3 exato
+      já é travado por duas checagens antigas do mesmo arquivo'
+    commit: 2c079014f96b564f651d309aa166b76879cdd5d1
 - id: CS-8
   title: Linha que o comando não quebra é listada com o motivo
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -114,10 +236,42 @@ items:
     que muda `lib/x.py`, `hooks/y.sh`, `agents/z.md` e um `lib/w.py` sem teste de
     nome casado: `not_mutated` lista as linhas de `y.sh` e `z.md` com `unsupported-language`,
     as de `w.py` com `no-test`, e linha Python sem operador aplicável com `no-operator`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Commits na branch until/2026-12-27-2317: 518fb7be (not_mutated no cepa
+    mutate), d5e3eefc (resposta à 1a prova: comentário achado com tokenize), 9a0af3e3
+    (resposta à 2a prova: LookupError tratado, casos de teste), 9a5dc68d (arquivos
+    dos portões). Portões em 9a0af3e3: proof-reviewer PROVEN (docs/proof/CS-8.yaml,
+    proof_level full; 3a passada, as duas primeiras UNPROVEN), completion-auditor
+    COMPLETE (.claude/acceptance/CS-8.yaml), pair-reviewer OK-WITH-NOTES (docs/pair-review/CS-8.yaml).
+    Testes: tests/run-all.sh --quick test_cepa_mutate 27 de 27 verdes. Build completo
+    fica com o supervisor. Notas não bloqueantes do pair review: linha em branco
+    mudada dentro de string de várias linhas fica fora da lista; em arquivo que
+    o tokenize não lê, linha # dentro de string é tratada como comentário; para
+    o CS-10, YAML de prova ou de revisão no diff gera uma entrada unsupported-language
+    por linha (só *.mutants.yaml fica de fora). Código fica na branch do run, sem
+    merge nem push.'
+  head_commit: 9a5dc68d87ce2ee25f8a908f7bfa84cef427837f
+  decisions:
+  - texto: 'Linha sem nada para quebrar não entra na lista de linhas não quebradas:
+      linha em branco, linha Python só de comentário, arquivo dentro de uma pasta
+      tests, arquivo apagado, link simbólico, binário e o próprio arquivo de resultado
+      do comando.'
+    commit: 9a0af3e332eca929d911f42c6f8bc2963b8ddc5f
+  - texto: 'Dois motivos além dos três da especificação: checkout-differs (o arquivo
+      baixado difere do commit) e not-parsable (o Python não consegue ler o arquivo).
+      Sem eles essas linhas sumiriam da lista.'
+    commit: 9a0af3e332eca929d911f42c6f8bc2963b8ddc5f
+  - texto: Todo arquivo mudado que não é Python entra na lista com unsupported-language,
+      inclusive markdown e YAML de documentação, como a especificação diz.
+    commit: 9a0af3e332eca929d911f42c6f8bc2963b8ddc5f
+  - texto: Quando uma quebra troca um trecho de várias linhas, todas as linhas do
+      trecho contam como quebradas; a saída na tela junta linhas seguidas do mesmo
+      arquivo e motivo num intervalo, e o arquivo de resultado mantém uma entrada
+      por linha.
+    commit: 9a0af3e332eca929d911f42c6f8bc2963b8ddc5f
 - id: CS-9
   title: No máximo 40 quebras, espalhadas pelas linhas antes de repetir linha
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -125,10 +279,35 @@ items:
     com 60 linhas mudadas quebráveis gera 40 quebras em 40 linhas diferentes, na
     ordem do diff, e as outras 20 linhas ficam em `not_mutated` com `over-cap`;
     `--max 10` baixa o teto para 10.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: A
+  evidence: 'Code at 2fc77816 (common/bin/cepa-mutate, tests/test_cepa_mutate.py,
+    docs/cepa-cli.md); gate files at b33f85ea, branch until/2026-12-27-2317. pair-reviewer
+    OK-WITH-NOTES (docs/pair-review/CS-9.yaml), completion-auditor COMPLETE (.claude/acceptance/CS-9.yaml),
+    proof-reviewer PROVEN (docs/proof/CS-9.yaml): 38 of 39 perturbations red, the
+    one green is equivalent under default git (sort of not_mutated by diff position
+    vs by name differs only with diff.orderFile). proof-level answered full. tests/run-all.sh
+    --quick test_cepa_mutate green, 27 of 27 files. Full build left to the supervisor.
+    Notes that do not block: --max x prints argparse''s ''invalid break_count value'';
+    a line covered only by the unchosen break of a multi-line span is over-cap,
+    as docs/cepa-cli.md states.'
+  head_commit: b33f85eaa3fa8ec23570cbbe23eeccc65306f32a
+  decisions:
+  - texto: O teto de quebras vale para o item inteiro, não para cada arquivo
+    commit: 2fc77816564045132aa76591c5c4bfae881d0acc
+  - texto: Cada quebra conta para a primeira linha que ela ocupa; a segunda quebra
+      de uma linha só entra depois que todas as linhas com quebra receberam uma
+    commit: 2fc77816564045132aa76591c5c4bfae881d0acc
+  - texto: As quebras escolhidas rodam e são numeradas na ordem do diff, não na
+      ordem em que foram escolhidas
+    commit: 2fc77816564045132aa76591c5c4bfae881d0acc
+  - texto: O arquivo de resultado grava o teto usado, num campo novo chamado max
+    commit: 2fc77816564045132aa76591c5c4bfae881d0acc
+  - texto: --max só aceita número inteiro a partir de 1; qualquer outro valor é
+      recusado sem gravar nada
+    commit: 2fc77816564045132aa76591c5c4bfae881d0acc
 - id: CS-10
   title: O guard recusa prova `proven` que cita a mutação mecânica sem tratar cada
     sobrevivente
@@ -140,10 +319,30 @@ items:
     e a linha citados nos resultados de perturbação do arquivo de prova, sai com
     código 2 e lista o que falta. Com os três citados, sai com código 0. Hoje o
     guard não lê esse arquivo.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Commits 1ef58dd1 (guard), a44be7f9 (one line of the refusal escaped,
+    tests), 29c69e7b, da4acf72 and 10f0a10e (tests only), artifacts in b99d1ab6.
+    At 10f0a10e: proof-reviewer PROVEN (fifth proof: 80 breaks redone, 80 red, among
+    them the 70 survivors of the fourth; the rest carried because the guard is byte-identical),
+    completion-auditor COMPLETE, pair-reviewer OK-WITH-NOTES with nothing to fix.
+    The four earlier proofs were UNPROVEN for missing tests, never for a defect
+    of the guard. This run recovered an orphan reservation that had died after da4acf72.
+    Left out: a missing .mutants.yaml still passes (CS-11). For CS-12: the guard
+    reads the mark only from technique at the top, in l3_load_bearing or in perturbation,
+    and needs the word mechanical. Older than this item, not fixed: chained YAML
+    aliases under the perturbation results make the hook hang, also at base b33f85ea
+    (seen by the first proof, not re-run). Full build delegated to the supervisor.'
+  head_commit: b99d1ab686e235ebcd38671cfabdc901b5379aa1
+  decisions:
+  - texto: Uma linha que a mutação mecânica não conseguiu quebrar não tem identificador,
+      então a prova a cita como arquivo:linha ou como um intervalo de linhas
+    commit: 1ef58dd11c7d994207e830bcfbd8422fa803af47
+  - texto: Se o arquivo com o resultado da mutação mecânica existe mas não dá para
+      ler, a prova é recusada em vez de passar
+    commit: 1ef58dd11c7d994207e830bcfbd8422fa803af47
 - id: CS-11
   title: O guard recusa resultado de mutação que não bate com o item
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -152,10 +351,31 @@ items:
     não existe, quando o `head_commit` dele difere do `head_commit` da prova, e
     quando o campo `digest` não confere com o conteúdo (arquivo editado depois de
     o comando gravar).'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Commits 8d5b672f (guard, digest written by cepa mutate, tests), 8e3eaf11
+    (one more test), artifacts in 3952b7c4. At 8e3eaf11: proof-reviewer PROVEN (second
+    proof; the first, at 8d5b672f, was UNPROVEN for one missing test: 75 of 79 breaks
+    red; the second redid 17 breaks, 14 red, and carried the rest because production
+    code is byte-identical; the 3 not red are one help sentence and two equivalent
+    changes), completion-auditor COMPLETE, pair-reviewer OK-WITH-NOTES with nothing
+    to fix. For CS-12: a proof that cites the mutation needs a top-level head_commit
+    of 7 or more characters equal to that of <item>.mutants.yaml, under any verdict;
+    when cepa mutate refuses, technique must be plain perturbation. Known limits:
+    whoever recomputes the hash by hand passes; the guard sees only Write, not Edit
+    (older than this item, reported by the auditor, not exercised). Full build delegated
+    to the supervisor.'
+  head_commit: 3952b7c4bfecba6c192ed0f34465db71e3b505b1
+  decisions:
+  - texto: 'A recusa vale para qualquer veredito da prova, não só para a aprovada:
+      quem cita a mutação automática precisa do resultado dela, sem edição e do
+      mesmo commit'
+    commit: 8d5b672fba2443f73ad42b192e43a46d44711ec9
+  - texto: O commit abreviado na prova é aceito como igual quando tem pelo menos
+      7 letras, porque a maioria das provas já gravadas abrevia
+    commit: 8d5b672fba2443f73ad42b192e43a46d44711ec9
 - id: CS-12
   title: O `proof-reviewer` roda `cepa mutate` como primeiro passo e mantém as checagens
     de hoje
@@ -167,10 +387,29 @@ items:
     recusa do comando leva ao modo manual; as seções da checagem de dublê, do teste
     externo e do bug vermelho no commit de antes continuam no arquivo. Hoje o arquivo
     não cita `cepa mutate`.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Commits d2b12412, 3521845a, 6290ae15, bd3189ab, 9bdbc1d7 (code and
+    tests) plus the verdict commits. Proof PROVEN at 9bdbc1d7 on the fourth round
+    (rounds 1 to 3 UNPROVEN: 5 loosenings, the agent list and look-alike words had
+    no test; production lines unchanged since d2b12412). completion-auditor COMPLETE
+    and pair-reviewer OK-WITH-NOTES at 9bdbc1d7. Tests: test_proof_mutants_prompts
+    62 ok, test_bash_path_lock_mutate 71 ok. Left out: no real proof-reviewer run
+    was observed following the prompt; full build belongs to the supervisor. Transition:
+    a cepa launcher without the mutate subcommand treats it as a session start,
+    so the plugins and the clone on PATH have to move together at landing. Optional,
+    not done: deny cases for '' mutate'' and --mutate, both denied by today''s lock.'
+  head_commit: 5b648ce66c37346b167dc7ba12e2eacf449e26ce
+  decisions:
+  - texto: The shell lock now lets the proof agent run cepa mutate, and only that
+      command, only for that agent and only at the start of the line; before, the
+      lock refused it and the new first step would never have run
+    commit: 3521845a566fe8233c1b1da295df10ff10402956
+  - texto: The queue command now tells the session to commit the other reviewers'
+      files before calling the proof, because cepa mutate refuses uncommitted work
+    commit: 3521845a566fe8233c1b1da295df10ff10402956
 - id: CS-13
   title: A telemetria e o `cepa metrics` mostram o que a máquina matou
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -180,10 +419,24 @@ items:
     sobre um ledger de mentira com dois eventos (10 quebras e 8 mortas, 5 quebras
     e 5 mortas) mostra `13 ÷ 15 = 87%` de mortas por repo, e `--json` traz os mesmos
     números. Hoje o evento e a seção não existem.'
-  status: pending
+  status: done
   blocked_by: []
   human_pending: null
   block: B
+  evidence: 'Code in 05bb7a74 (cepa mutate emits proof_mutation; cepa metrics section
+    and --json key proof_mutations; docs/cepa-cli.md; tests/test_cepa_metrics_mutation.py).
+    Gates at 05bb7a74: pair review OK-WITH-NOTES (no open fix), acceptance COMPLETE,
+    proof PROVEN (43 of 43 breaks red plus the SIGTERM case, by hand: the installed
+    bash-path-lock still denies cepa mutate to the proof-reviewer, so the machine
+    step has not run on a real item yet). Left out: full suite (belongs to the supervisor);
+    cepa metrics raises TypeError in sorted when a hand-edited event has a non-text
+    repo, already so at base 5b648ce6. All on until/2026-12-27-2317.'
+  head_commit: 421cc5170d8f6ce46073cd69f1f7013c67e8477f
+  decisions:
+  - texto: Rodar o cepa mutate de novo no mesmo item soma outra vez no relatório,
+      e a própria seção avisa isso; evento com número ausente ou inválido fica fora
+      da conta
+    commit: 05bb7a74e27921785c9a6c5c754e0c1ebb4c2569
 - id: CS-14
   title: Em repo Maven com PIT configurado, `cepa mutate` roda o PIT só nas classes
     mudadas e grava o resultado no mesmo formato
@@ -196,8 +449,26 @@ items:
     ficam em `not_mutated` com `no-pit`.'
   status: pending
   blocked_by: []
-  human_pending: null
+  human_pending: A especificação só libera a parte Java, que usa o PIT (ferramenta
+    que quebra código Java para testar os testes), depois de pelo menos 20 itens
+    provados no repositório Cepa com a parte Python do comando cepa mutate e da
+    comparação do tempo de prova por item com o de antes; essa medida ainda não
+    existe, porque a parte Python nem foi construída, e só o dono pode dispensar
+    a espera.
   block: C
+  evidence: 'Pre-read at launch found a missing pre-condition: A especificação só
+    libera a parte Java, que usa o PIT (ferramenta que quebra código Java para testar
+    os testes), depois de pelo menos 20 itens provados no repositório Cepa com a
+    parte Python do comando cepa mutate e da comparação do tempo de prova por item
+    com o de antes; essa medida ainda não existe, porque a parte Python nem foi
+    construída, e só o dono pode dispensar a espera.'
+  route_kind: external-block
+  owner_question: O que falta para este item, descrito em "Blocked outside" acima,
+    já existe?
+  owner_summary:
+    se_sim: o item volta para a fila e o próximo run tenta de novo
+    se_nao: o item continua esperando essa condição
+    item_se_nao: nenhum
 - id: CS-15
   title: Em classe Java que alcança HTTP, quebra morta por teste interno fica `inner-only`
   why: 'herdado da ordem do texto da especificação; ninguém priorizou os critérios
@@ -207,6 +478,21 @@ items:
     arquivo de prova uma perturbação externa para essa classe mesmo com todas as
     quebras mortas.'
   status: pending
-  blocked_by: []
+  blocked_by:
+  - CS-14
   human_pending: null
   block: C
+  evidence: 'Nothing built, no commit. CS-15 labels breaks killed by PIT in a Java
+    class as scope: inner-only; those breaks only exist after CS-14 (PIT in cepa
+    mutate), which is not built: at 421cc517 common/bin/cepa-mutate leaves every
+    non-Python line in not_mutated with unsupported-language, tests/test_cepa_mutate_pit.py
+    does not exist, and no hook knows inner-only. The spec also puts CS-14 and CS-15
+    together in the second cut, queued only after at least 20 items proven in cepa
+    with the first cut and the proof time compared (docs/spec/mechanical-mutation-before-the-agent.md,
+    Decided without asking). State of that measure today: 0 docs/proof/*.mutants.yaml
+    on this branch and 0 proof_mutation events in ~/.claude/cepa-telemetry. The
+    first cut (CS-1 to CS-13) is done on this branch, so the CS-14 route text saying
+    the Python part was not built is out of date. Next run: build CS-14 first, then
+    CS-15 (scope field in the result + external perturbation required by build-hex/hooks/proof-verdict-guard.py).
+    Espera por CS-14: o item voltou para `pending` atrás dele e roda sozinho depois
+    que fechar `done`; nada foi perguntado ao dono.'
