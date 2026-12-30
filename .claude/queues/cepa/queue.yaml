@@ -6024,3 +6024,14 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: cota-5h-reading-empty
+  title: Restore the 5-hour usage reading in cepa run
+  why: 'The cota_5h field of item_end came filled in 176 of 197 items in October,
+    1 of 395 in November and 0 of 541 in December, so the rule that holds an item
+    when the quota is nearly gone runs with no data (ainda não priorizado: entrou
+    no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
