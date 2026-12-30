@@ -6113,3 +6113,15 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: cepa-until-test-timing-under-load
+  title: test_cepa_until.py deixa de falhar quando a máquina está carregada
+  why: 'na suíte inicial do run proxima-versao-fase-1/2026-12-30-2005, com carga
+    acima de 50, a checagem "herdr (b): a run lenta leva menos de 2 s a mais por
+    chamada" falhou (base 8,1 s, lenta 29,6 s, 3 chamadas) e passou na repetição;
+    uma falha dessas pode parar um run na largada. Parente de testes-que-oscilam-com-carga,
+    que não cita este arquivo (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
