@@ -6035,3 +6035,13 @@ items:
   human_pending: null
   evidence: null
   sem_epic: true
+- id: path-lock-records-refusals
+  title: Record refusals of the role write lock on the editing tools
+  why: 'path-lock.py refuses Edit and Write without a telemetry event while its
+    shell half records, so refusals per hook cannot be counted for it (docs/next-major-version.md
+    section 5.3) (ainda não priorizado: entrou no fim da fila)'
+  status: pending
+  blocked_by: []
+  human_pending: null
+  evidence: null
+  sem_epic: true
