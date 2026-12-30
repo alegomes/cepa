@@ -15,6 +15,7 @@
 9. **The bench runs first; the version ends with Pi and the conductor, and Codex is the next minor version; a growth lock holds during the migration** (section 5.3).
 10. **The feature inventory uses the format of section 5.4**, and `common` is renamed `cepa`, as already built in the rename.
 11. Only decisions that are irreversible, costly or a matter of preference become questions. `~/.claude/CLAUDE.md` was corrected the same day.
+12. **The feature inventory is written (2026-12-30):** 72 sheets in `docs/features/`, indexed in `docs/features/README.md` by `bin/features-index.py`. Proposed destination: 54 keep, 10 cut, 8 later. **The owner approved the ten cuts on 2026-12-30:** `maestro` (already decided), `autonomous-mode`, `session-routine`, `context-fork`, `decision-debrief`, `editorial-lint`, `prompt-coverage`, `dor-and-hotspots`, `jira-drain` and `repeat-loop-budget`. Each had no measured use in the 30 days to 2026-12-30. A repository tag taken before the deletion is the way back.
 
 **What this is.** Since August, Cepa was reviewed or redesigned in four separate rounds. Each left its own document, and some later decisions cancel earlier ones. This document puts the four together, says what still holds, checks what was built, and proposes a scope for the next major version.
 
@@ -300,7 +301,7 @@ I recommend A, using `cepa-pi` as a source of parts.
 
 ## 7. Questions still open
 
-1. **Does the inventory start now?** It is also the piece-by-piece list of what enters the version and what does not, which the owner wants closed before any construction.
+1. ~~Does the inventory start now?~~ Done on 2026-12-30, see decision 12. Still open in the inventory: the destinations marked "Proposed, not decided" among the sheets that are kept or left for later.
 
 Decided without asking, veto here:
 
