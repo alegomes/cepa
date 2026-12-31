@@ -73,9 +73,11 @@ def lines(*items):
 
 class History:
     """An item proven twice: `unproven` at X (two commits on the base), then
-    `proven` at Y."""
+    `proven` at Y. With `side`, a branch forked at the base is merged into the
+    first pass, its two commits dated around the second one of the main line, and
+    X is the merge."""
 
-    def __init__(self, tmp, name):
+    def __init__(self, tmp, name, side=False):
         w = self.w = World(tmp, name)
         # Its own: every history has the same session id.
         w.config = w.root / "config"
@@ -85,7 +87,20 @@ class History:
         self.base = w.git("rev-parse", "HEAD")
         w.start("IT", SESSION)
         self.first = w.work("IT", "one\n")
+        if side:
+            w.git("checkout", "-q", "-b", "side", self.base)
+            one = w.commit("side one", {"src/side1.txt": "one\n"})
+            w.git("checkout", "-q", "main")
         self.x = w.commit("more work", {"src/more.txt": "more\n"})
+        self.commits = [self.first, self.x]
+        if side:
+            w.git("checkout", "-q", "side")
+            two = w.commit("side two", {"src/side2.txt": "two\n"})
+            w.git("checkout", "-q", "main")
+            w.git("merge", "-q", "--no-ff", "-m", "merge side", "side", at=w.now())
+            merge = w.git("rev-parse", "HEAD")
+            self.commits = [self.first, one, self.x, two, merge]
+            self.x = merge
         w.proof("IT", self.x, "unproven")
         self.y = w.work("IT", "two, after the bounce\n")
         w.proof("IT", self.y, "proven")
@@ -127,7 +142,7 @@ class History:
             "item_text": "A title\n\nbecause\n\nAcceptance criteria:\n- it works",
             "item": "IT", "config": "historical", "valid": True,
             "invalid_reasons": [], "head_commit": self.x,
-            "commits": [self.first, self.x], "leftover_commit": None,
+            "commits": self.commits, "leftover_commit": None,
             "session_id": SESSION,
             "plugins": [{"name": "common", "version": "common-4.2",
                          "path": "/p/common"}],
@@ -151,7 +166,8 @@ class History:
         equal(f"{name}: exit, stdout, stderr", (p.returncode, p.stdout, p.stderr), (
             1 if reasons else 0,
             "\n  - ".join([f"{'INVALID' if reasons else 'valid'} id={ident} item=IT "
-                           f"commits=2 dir={self.builds.resolve() / ident}",
+                           f"commits={len(self.commits)} "
+                           f"dir={self.builds.resolve() / ident}",
                            *reasons]) + "\n", ""))
         check(f"{name}: the branch is at X", bool(ident) and self.w.git(
             "for-each-ref", "--format=%(objectname)", f"refs/heads/bench/{ident}")
@@ -218,6 +234,11 @@ def test_declared_red_test(tmp):
     equal("publish: it stays where it was", w.git("rev-parse", "bench/new"), h.x)
 
 
+def test_merge_in_the_first_pass(tmp):
+    """Every commit since the base, the merged ones too, in the order made."""
+    History(tmp, "merged", side=True).built("merged")
+
+
 def test_which_log(tmp):
     """The log is the one beside the last record that starts the session."""
     h = History(tmp, "logs")
@@ -278,6 +299,8 @@ def test_missing_data(tmp):
             duration_s=0.0)
     transcript(cost_state(totalCostUSD=...))
     h.built("no cost in dollars", cost_usd=None)
+    transcript(cost_state(totalCostUSD="3.5"))
+    h.built("cost a text", cost_usd=None)
 
     transcript(cost_state())
     no_init = "no system/init event in the stream"
