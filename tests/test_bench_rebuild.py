@@ -476,6 +476,9 @@ def test_invalid(tmp):
         ("a huge number", result(modelUsage={"a": {"inputTokens": 10 ** 400}}),
          [NO_USAGE], {"tokens": {"a": {}}}),
         ("plugin missing", plugins("p1"), [missing.format("['p1']")], {}),
+        ("a plugin loaded twice", plugins("p1", "p1", "p2"),
+         [missing.format("['p1', 'p1', 'p2']"), "the session registered 2 hooks"],
+         {}),
         ("plugins not a list", lambda w: w.scenario["events"][1].update(plugins=5),
          ["`plugins` of system/init is not a list of objects",
           missing.format("[]"), "the session registered 2 hooks"], {}),
@@ -509,6 +512,11 @@ def test_invalid(tmp):
          ["HEAD does not descend from the base commit",
           "commits not reachable from HEAD are on refs/heads/item"],
          {"head_commit": published}),
+        ("HEAD elsewhere and a lock", scenario(shell=[
+            "git checkout -q --orphan z", commit("orphan"), "mkdir .git/index.lock"]),
+         ["HEAD does not descend from the base commit",
+          "cannot remove .git/index.lock: ",
+          "commits not reachable from HEAD are on refs/heads/item"], {}),
         ("HEAD unborn", scenario(shell=["git checkout -q --orphan z",
                                         "git rm -rfq ."]),
          lambda w, j: ["HEAD does not descend from the base commit",
@@ -658,6 +666,49 @@ def test_submodule_of_the_base(tmp):
           (0, []))
     check("a submodule of the base: it is still in the branch", dep in
           git(w.repo, "ls-tree", f"bench/{j.get('id')}", "dep"))
+
+
+def test_token_shapes(tmp):
+    for name, usage, want in (
+            ("the split without the total", {"cacheCreationEphemeral5mInputTokens": 8},
+             10.0),
+            ("a fraction", {"inputTokens": 1, "cacheReadInputTokens": 1}, 1.1)):
+        w = World(tmp)
+        w.scenario["events"][3] = {**RESULT, "modelUsage": {"m": usage}}
+        w.rebuild()
+        equal(f"weighted tokens: {name}", w.record().get("weighted_tokens"), want)
+
+
+def test_claude_md_after_the_base(tmp):
+    """A CLAUDE.md the client got later says nothing about this build."""
+    w = World(tmp)
+    (w.repo / "CLAUDE.md").write_text("later\n")
+    git(w.repo, "add", "-A")
+    git(w.repo, "commit", "-qm", "later")
+    w.solution = git(w.repo, "rev-parse", "HEAD")
+    w.refs = w.ref_list()
+    w.rebuild()
+    equal("a CLAUDE.md later than the base: valid",
+          w.record().get("invalid_reasons"), [])
+
+
+def test_program_by_relative_path(tmp):
+    """Found from where `bench` was called, not from inside the client's code."""
+    w = World(tmp)
+    (w.root / "run.sh").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    (w.root / "run.sh").chmod(0o755)
+    w.config("toy", CONFIG.format(python="./run.sh", fake=w.fake))
+    p = subprocess.run(w.argv(), env=w.env(), cwd=w.root, capture_output=True,
+                       text=True, timeout=60, stdin=subprocess.DEVNULL)
+    equal("a program by a relative path: exit 0 " + p.stderr, p.returncode, 0)
+
+
+def test_timeout_zero(tmp):
+    w = World(tmp)
+    p = w.rebuild("--timeout", "0")
+    check("--timeout 0: usage error, nothing launched",
+          p.returncode == 2 and "usage:" in p.stderr and not w.captured()
+          and not w.builds.exists(), p.stderr)
 
 
 def broken_git(w, tokens, outcome):
@@ -1023,7 +1074,8 @@ TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invali
          test_hook_shapes, test_instructions_inside, test_commits,
          test_only_untracked, test_git_that_fails_after_the_session,
          test_config_env_wins, test_instructions_of_the_base,
-         test_submodule_of_the_base, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
+         test_submodule_of_the_base, test_token_shapes, test_claude_md_after_the_base,
+         test_program_by_relative_path, test_timeout_zero, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
          test_id_retry, test_shipped_configs)
 
 
