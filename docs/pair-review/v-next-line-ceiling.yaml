@@ -1,0 +1,25 @@
+id: v-next-line-ceiling
+queue: proxima-versao-fase-1
+verdict: OK-WITH-NOTES
+reviewed_commit: "0d419d71..bdb79615"
+notes: |
+  Faz o que foi pedido, sem escopo extra (um teste novo e uma frase na doc).
+  `tests/run-all.sh --quick test_line_ceiling`: 27 de 27 arquivos verdes.
+  Total medido: 13123 + 10844 = 23967, igual a START.
+  Lista conferida nas filas de 34f35cc9: cepa 12 (11 pending + 1 blocked),
+  cepa-espiral-c2 2, destructive-shell-guard 10,
+  mechanical-mutation-before-the-agent 2, proof-proportional-to-risk 5 = 31
+  nomes, iguais aos do teste; test-selection-by-impact 12, suspensos.
+  Relatório do builder traz a seção Breaks (as quebras não foram refeitas).
+
+  Notas, nenhuma bloqueia:
+  1. docs/next-major-version.md:229 diz 32 e o teste tem 31. O motivo (CS-13
+     fechado em 421cc517) está só no comentário do teste.
+  2. A trava mede só os dois arquivos (tests/test_line_ceiling.py:28). Mover
+     código para um módulo novo baixa o total sem reduzir nada. O pedido cita
+     só esses dois.
+  3. Item renomeado (ex.: v-next-keep-refused-proof) precisa lançar no CHANGES
+     o nome original; a mensagem de erro não diz isso, só o comentário nas
+     linhas 34-38.
+  4. v-next-land-names vai renomear common/: o teste acusa "missing file" e
+     FILES precisa ser atualizado na mesma junção.
