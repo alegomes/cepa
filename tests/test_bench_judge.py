@@ -1334,14 +1334,39 @@ def test_dead_streams(tmp):
     w.scenario["sleep"] = 60
     run(w, "interrupted", 128 + signal.SIGTERM, sig=signal.SIGTERM)
 
+    ascii_only = {"LC_ALL": "en_US.US-ASCII", "PYTHONUTF8": "0",
+                  "PYTHONCOERCECLOCALE": "0"}
     w = World(tmp)  # the warning quotes a character the locale does not have
     w.scenario["files"][f".claude/acceptance/{w.id}.yaml"] = "status: \u00c9\n"
-    p = dead_stream(w.argv(), w.env(LC_ALL="en_US.US-ASCII", PYTHONUTF8="0",
-                                    PYTHONCOERCECLOCALE="0"), "stderr", "closed")
+    p = dead_stream(w.argv(), w.env(**ascii_only), "stderr", "closed")
     out, _ = p.communicate(timeout=60)
     check("stderr is closed, an ASCII locale: valid, record written",
           p.returncode == 0 and out.startswith("valid ")
           and w.judgment().get("valid") is True, f"rc={p.returncode} {out}")
+
+    # Two messages, the second with such a character: while the clone is made
+    # another process creates /tmp/proof-<id>, and then git fails.
+    w = World(tmp)
+    (w.bin / "git").write_text(
+        f'#!/bin/sh\ncase " $* " in *" clone "*) mkdir {w.reviewer}; '
+        f"printf '\\303\\211\\n' >&2; exit 1;; esac\n"
+        f'exec {shutil.which("git", path=SAFE_PATH)} "$@"\n')
+    (w.bin / "git").chmod(0o755)
+    try:
+        p = dead_stream(w.argv(), w.env(**ascii_only), "stderr", DEAD[0])
+        p.communicate(timeout=60)
+        check(f"stderr is {DEAD[0]}, an ASCII locale, a warning and a refusal: "
+              "exit 2", p.returncode == 2 and w.reviewer.is_dir()
+              and not w.captured(), f"rc={p.returncode}")
+    finally:
+        shutil.rmtree(w.reviewer, ignore_errors=True)
+
+    not_utf8 = ["judge", "x", "--run", "r", os.fsdecode(b"--\xff")]
+    p = dead_stream([sys.executable, str(BENCH), *not_utf8], safe_env(tmp),
+                    "stderr", "closed")
+    p.communicate(timeout=60)
+    check("stderr is closed, an argument that is not UTF-8: exit 2",
+          p.returncode == 2, f"rc={p.returncode}")
 
     for kind in DEAD:
         for name, args, code in (("stderr", ["judge"], 2), ("stdout", ["--help"], 0)):
