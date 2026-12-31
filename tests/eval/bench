@@ -155,16 +155,24 @@ def load_build(home, run, build_id):
     if git(repo, "merge-base", "--is-ancestor", base, head).returncode:
         raise Refused(f"base_commit {base[:12]} is not an ancestor of the tip "
                       f"of {record['branch']}")
-    proof = f"docs/proof/{build_id}.yaml"
-    if git(repo, "cat-file", "-e", f"{head}:{proof}").returncode == 0:
-        raise Refused(f"the branch already carries {proof}: a stale proof would "
-                      "pass as this judgment")
     reviewer = Path("/tmp") / f"proof-{build_id}"
     if os.path.lexists(reviewer):
         # The cleanup removes it, so one that is already there is not ours.
         raise Refused(f"{reviewer} already exists: another proof of this key is "
                       "running or left it behind. Remove it and run again")
     return record, repo, base, head
+
+
+def refuse_stale_proof(tree, build_id):
+    """Asked of the clone's disk, which may ignore case where git does not."""
+    for name in ("docs", "docs/proof"):
+        if os.path.islink(tree / name):
+            raise Refused(f"the branch carries {name} as a symlink: the proof "
+                          "could come from elsewhere")
+    proof = f"docs/proof/{build_id}.yaml"
+    if os.path.lexists(tree / proof):
+        raise Refused(f"the branch already carries {proof}: a stale proof would "
+                      "pass as this judgment")
 
 
 def new_judgment_dir(parent):
@@ -181,6 +189,10 @@ def new_judgment_dir(parent):
 
 def kill_group(proc):
     """Ends the session and everything left in its process group."""
+    # A second signal during the grace would skip the SIGKILL. They stay
+    # ignored: what is left after the session is short.
+    for sig in SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
     for sig, grace in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
         try:
             os.killpg(proc.pid, sig)
@@ -224,8 +236,9 @@ def launch(tree, jdir, prompt, model, timeout):
 
 
 def read_stream(path):
-    """(init event, result event, number of hook_started events)."""
-    init, result, started = {}, {}, 0
+    """(init event, result event, number of hook_started events, whether
+    `proof-reviewer` was delegated to)."""
+    init, result, started, delegated = {}, {}, 0, False
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             event = json.loads(line)
@@ -240,7 +253,20 @@ def read_stream(path):
             started += 1
         elif event.get("type") == "result":
             result = event
-    return init, result, started
+        elif event.get("type") == "assistant":
+            delegated = delegated or delegates_proof(event)
+    return init, result, started, delegated
+
+
+def delegates_proof(event):
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return isinstance(content, list) and any(
+        isinstance(block, dict) and block.get("type") == "tool_use"
+        and block.get("name") in ("Agent", "Task")
+        and isinstance(block.get("input"), dict)
+        and block["input"].get("subagent_type") == "build-hex:proof-reviewer"
+        for block in content)
 
 
 def loaded_hooks(plugins, debug_log, started):
@@ -314,7 +340,7 @@ def judge_in(tree, jdir, attempt, record, base, head, args):
     rc = launch(tree, jdir, prompt, args.model, args.timeout)
     duration = round(time.monotonic() - clock, 1)
 
-    init, result, hook_runs = read_stream(jdir / "stream.jsonl")
+    init, result, hook_runs, delegated = read_stream(jdir / "stream.jsonl")
     plugins = [{k: p.get(k) for k in ("name", "version", "path")}
                for p in init.get("plugins") or []
                if not str(p.get("source", "")).endswith("@builtin")]
@@ -337,6 +363,8 @@ def judge_in(tree, jdir, attempt, record, base, head, args):
     for guard in GUARDS:
         if not any(h.endswith(f":{guard}.py") for h in hooks):
             reasons.append(f"{guard} is not in hooks_loaded")
+    if not delegated:
+        reasons.append("no delegation to build-hex:proof-reviewer in the stream")
 
     for source, name in ((proof, "proof.yaml"), (acceptance, "acceptance.yaml")):
         if source.is_file() and not (source == acceptance
@@ -400,6 +428,7 @@ def judge(args):
         tree = os.path.realpath(
             tempfile.mkdtemp(prefix=f"{args.build_id}-", dir=scratch))
         clone_build(repo, record["branch"], head, tree)
+        refuse_stale_proof(Path(tree), args.build_id)
         attempt, jdir = new_judgment_dir(
             home / args.run / "judgments" / args.build_id)
         judgment = judge_in(Path(tree), jdir, attempt, record, base, head, args)

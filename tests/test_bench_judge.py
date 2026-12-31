@@ -25,7 +25,7 @@ BENCH = REPO / "tests" / "eval" / "bench"
 FAILURES = []
 
 FAKE = r'''#!/usr/bin/env python3
-import json, os, subprocess, sys, time
+import json, os, signal, subprocess, sys, time
 from pathlib import Path
 
 s = json.loads(Path(os.environ["FAKE_SCENARIO"]).read_text())
@@ -56,9 +56,13 @@ for path, text in s["files"].items():
     Path(path).write_text(text)
 if s.get("sleep"):
     child = subprocess.Popen(["sleep", str(s["sleep"])])
+    if s.get("stubborn"):  # after the child started: it still dies of SIGTERM
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
     Path(s["capture"] + ".child").write_text(str(child.pid))
     if not s.get("leave"):
         child.wait()
+    if s.get("stubborn"):
+        time.sleep(s["sleep"])
 sys.exit(s["rc"])
 '''
 
@@ -104,12 +108,21 @@ RESULT_EVENT = {"type": "result", "subtype": "success", "total_cost_usd": 1.25,
                 "modelUsage": {"claude-sonnet-x": {}, "claude-haiku-x": {}}}
 
 
+def tool_use(name="Agent", subagent="build-hex:proof-reviewer", kind="tool_use"):
+    return {"type": "assistant", "message": {"content": [
+        {"type": kind, "name": name, "input": {"subagent_type": subagent}}]}}
+
+
+DELEGATION = tool_use()
+
+
 class World:
     """A toy repo, a bench home and a fake claude."""
 
     count = 0
 
-    def __init__(self, tmp, topology="build-solo\n", extra_files=None):
+    def __init__(self, tmp, topology="build-solo\n", extra_files=None,
+                 links=None):
         World.count += 1
         self.id = f"tbj-{os.getpid()}-{World.count}"
         self.root = Path(tmp) / self.id
@@ -136,6 +149,9 @@ class World:
         for path, text in (extra_files or {}).items():
             (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / path).write_text(text)
+        for path, target in (links or {}).items():
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / path).symlink_to(target)
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-qm", "change")
         self.head = git(self.repo, "rev-parse", "HEAD")
@@ -153,7 +169,7 @@ class World:
             "capture": str(self.capture), "rc": 0,
             "events": ["not json", init_event([plugin("common"), BUILTIN,
                                                plugin("build-hex")]),
-                       HOOK_EVENT, RESULT_EVENT],
+                       HOOK_EVENT, DELEGATION, RESULT_EVENT],
             "debug": f"x\nRegistered {REGISTERED} hooks from 9 plugins\n",
             "files": {f"docs/proof/{self.id}.yaml": "verdict: proven\n",
                       f".claude/acceptance/{self.id}.yaml": "status: complete\n"},
@@ -430,6 +446,58 @@ def test_invalid(tmp):
             "`verdict` is 'PROVEN'", verdict=None)
 
 
+def test_delegation(tmp):
+    def said(*events):
+        def change(w):
+            w.scenario["events"].remove(DELEGATION)
+            w.scenario["events"].extend(events)
+        return change
+
+    for name, events in (
+            ("no delegation", ()),
+            ("other subagent", (tool_use(subagent="common:completion-auditor"),)),
+            ("other tool", (tool_use(name="Bash"),)),
+            ("not a tool_use", (tool_use(kind="text"),)),
+            ("not an assistant event", ({**DELEGATION, "type": "user"},))):
+        invalid(tmp, name, said(*events),
+                "no delegation to build-hex:proof-reviewer", verdict="proven")
+
+    w = World(tmp)
+    odd = [{"type": "assistant"}, {"type": "assistant", "message": "text"},
+           {"type": "assistant", "message": {"content": "text"}},
+           {"type": "assistant", "message": {"content": [
+               "text", {"type": "tool_use", "name": "Agent", "input": "text"}]}}]
+    said(*odd, tool_use(name="Task"), *odd)(w)
+    p = w.judge()
+    check("delegation by `Task`, among events of other shapes: valid",
+          p.returncode == 0, p.stdout + p.stderr)
+
+
+def test_second_signal(tmp):
+    w = World(tmp)
+    w.scenario.update(sleep=60, stubborn=True)
+    p = subprocess.Popen(w.argv(), env=w.env(), stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True)
+    child = Path(str(w.capture) + ".child")
+    end = time.monotonic() + 30
+    while not (child.is_file() and child.read_text()) and time.monotonic() < end:
+        time.sleep(0.05)
+    p.send_signal(signal.SIGINT)
+    # The child gone means the bench is now in the grace after its SIGTERM.
+    in_grace = gone(int(child.read_text()))
+    p.send_signal(signal.SIGTERM)
+    out, err = p.communicate(timeout=30)
+    pid = w.captured()["pid"]
+    dead = gone(pid)
+    if not dead:
+        os.kill(pid, signal.SIGKILL)
+    check("second signal: sent during the grace, exit is the first one's",
+          in_grace and p.returncode == 128 + signal.SIGINT,
+          f"rc={p.returncode} {out} {err}")
+    check("second signal: the session that ignores SIGTERM dies", dead)
+    check("second signal: cleaned up", w.clean())
+
+
 def test_timeout(tmp):
     w = World(tmp)
     w.scenario.update(sleep=60, reviewer_tree=str(w.reviewer))
@@ -565,6 +633,26 @@ def test_refusals(tmp):
     w = World(tmp, extra_files={f"docs/proof/{name}.yaml": "verdict: proven\n"})
     refused(w, "stale proof", "stale proof")
 
+    name = f"tbj-{os.getpid()}-{World.count + 1}"
+    w = World(tmp, links={f"docs/proof/{name}.yaml": "nowhere"})
+    refused(w, "stale proof as a dangling link", "stale proof")
+
+    for link in ("docs", "docs/proof"):
+        w = World(tmp, links={link: "nowhere"})
+        refused(w, f"{link} symlink", f"carries {link} as a symlink")
+
+    name = f"tbj-{os.getpid()}-{World.count + 1}"
+    w = World(tmp, extra_files={f"docs/proof/{name.upper()}.yaml": "verdict: proven\n"})
+    w.scenario["files"] = {}
+    if (w.repo.parent / "REPO").exists():
+        refused(w, "stale proof in another case", "stale proof")
+    else:
+        print("  skip refused stale proof in another case (case-sensitive disk)")
+        p = w.judge()
+        check("a proof in another case is not this judgment's",
+              p.returncode == 1 and w.judgment().get("verdict", 0) is None,
+              p.stdout + p.stderr)
+
 
 def test_default_home(tmp):
     w = World(tmp)
@@ -583,7 +671,8 @@ def test_default_home(tmp):
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         for test in (test_valid, test_variants, test_invalid, test_timeout,
-                     test_signals, test_cleanup, test_leftovers,
+                     test_signals, test_second_signal,
+                     test_delegation, test_cleanup, test_leftovers,
                      test_refusals, test_default_home):
             try:
                 test(tmp)
