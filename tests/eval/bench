@@ -202,11 +202,12 @@ def read_attempts(repo):
                         "folder": path.parent.parent,
                         "at": datetime.datetime.fromisoformat(
                             event["quando"]).timestamp(),
-                        "head": event.get("head"), "commits": 0,
+                        "head": event.get("head"),
+                        "commits": None,  # not known until the attempt ends
                         "session": event.get("session_id")}
                     items.setdefault(ident, []).append(last[ident])
                 elif kind == "item_end" and ident in last:
-                    last[ident]["commits"] = event.get("commits") or 0
+                    last[ident]["commits"] = event.get("commits")
             except (ValueError, TypeError, KeyError):
                 continue  # a cut line, or an event that is not of an item
     for attempts in items.values():
@@ -267,20 +268,21 @@ def first_proof(repo, ident):
 
 def opening_session(repo, attempts, proof_at, first_pass):
     """The attempt that built what the first proof judged: the last one that
-    started before that proof, from a commit the judged one descends from."""
+    started before that proof, from a commit the judged one descends from, and
+    did not end with nothing committed."""
     def before(old, new):
         return old != new and not git(repo, "merge-base", "--is-ancestor",
                                       old, new).returncode
 
     if not any(a["session"] for a in attempts):
         raise NotEligible("no session in the run record")
-    built = [a for a in attempts if a["at"] <= proof_at
+    built = [a for a in attempts if a["at"] <= proof_at and a["commits"] != 0
              and a["head"] and before(a["head"], first_pass)]
     if not built:
         raise NotEligible("no recorded attempt led to the commit the first proof "
                           "judged")
     chosen = built[-1]
-    if any(a["commits"] and before(a["head"], chosen["head"]) for a in built):
+    if any(before(a["head"], chosen["head"]) for a in built):
         raise NotEligible("the first pass was built by more than one session")
     session = str(chosen["session"] or "")
     if not session:
@@ -310,6 +312,10 @@ def list_entry(repo, ident, attempts):
     """The line of the item in the list, or NotEligible."""
     if not NAME.fullmatch(ident):
         raise NotEligible("the id cannot name a file")
+    queues = sorted({a["queue"] for a in attempts})
+    if len(queues) > 1:
+        raise NotEligible(f"the id is in more than one queue ({', '.join(queues)}) "
+                          "and its proof file does not say which")
     queue = attempts[-1]["queue"]
     source, items = read_queue(attempts[-1]["folder"], queue)
     item = items.get(ident)

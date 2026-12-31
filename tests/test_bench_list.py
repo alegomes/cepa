@@ -456,7 +456,7 @@ def test_attempts(tmp):
     """Which attempt is the original session."""
     w = World(tmp, "attempts")
     for ident in ("RETRY", "SPLIT", "REWORK", "LATERUN", "OLD", "UNDONE",
-                  "FILES1", "FILES2"):
+                  "FILES1", "FILES2", "BYHAND", "KILLED", "CRASHED"):
         w.queued(ident)
         w.accept(ident, {"text": "x"})
     # The first attempt died with nothing committed: the second one built it.
@@ -507,6 +507,20 @@ def test_attempts(tmp):
         for n, record in enumerate(records, 1):
             w.start(ident, f"s-{ident}-{n}", record=record)
         w.proof(ident, w.work(ident))
+    # The only session committed nothing; the item was then built by hand.
+    w.start("BYHAND", "s-byhand")
+    w.end("BYHAND", commits=0)
+    w.work("OTHER", "2")
+    w.proof("BYHAND", w.work("BYHAND"))
+    # The first session committed and was killed before the record of its end.
+    w.start("KILLED", "s-killed-1")
+    w.work("KILLED")
+    w.start("KILLED", "s-killed-2")
+    w.proof("KILLED", w.work("KILLED", "2"))
+    w.end("KILLED")
+    # One session, with no record of its end.
+    w.start("CRASHED", "s-crashed")
+    w.proof("CRASHED", w.work("CRASHED"))
     # A record from before the sessions, retried with one after the proof.
     w.start("OLD", None)
     w.proof("OLD", w.work("OLD"))
@@ -532,9 +546,15 @@ def test_attempts(tmp):
     check("attempts: by the time, not by the name of the record",
           (got.get("FILES1", ("",))[0], got.get("FILES2", ("",))[0])
           == ("s-FILES1-2", "s-FILES2-2"), p.stdout)
-    check("attempts: a first pass of two sessions is refused",
-          w.reason("SPLIT") == "the first pass was built by more than one session",
-          p.stdout)
+    for ident in ("SPLIT", "KILLED"):
+        check(f"attempts {ident}: a first pass of two sessions is refused",
+              w.reason(ident)
+              == "the first pass was built by more than one session", p.stdout)
+    check("attempts: a session that committed nothing built nothing",
+          w.reason("BYHAND") == "no recorded attempt led to the commit the first "
+          "proof judged", p.stdout)
+    check("attempts: a session with no end in the record",
+          got.get("CRASHED", ("",))[0] == "s-crashed", p.stdout)
     check("attempts: the building attempt has no session",
           w.reason("OLD") == "no session in the run record of the attempt that "
           "built the first pass", p.stdout)
@@ -573,6 +593,22 @@ def test_queues(tmp):
           == "Archived\n\n\n\nAcceptance criteria:\n- x")
     check("queues: a record whose queue is gone",
           w.reason("NOQUEUE") == "not in the queue lost any more", p.stdout)
+
+
+def test_same_id_in_two_queues(tmp):
+    """The proof and the acceptance files are named by the id alone."""
+    w = World(tmp, "twin")
+    w.deliver("ONE")
+    w.deliver("CS-1", title="The old one")
+    w.save()
+    w.queue = w.queue.parent / "q2"
+    w.records, w.items = w.queue / "until", []
+    w.records.mkdir(parents=True)
+    w.deliver("CS-1", session="s-new", title="The new one")
+    p = w.list()
+    check("same id in two queues: refused, naming both",
+          w.ids() == ["ONE"] and w.reason("CS-1") == "the id is in more than one "
+          "queue (q, q2) and its proof file does not say which", p.stdout + p.stderr)
 
 
 def test_criteria_from_git(tmp):
@@ -690,7 +726,8 @@ def main():
             list(pool.map(run, (
                 test_not_eligible, test_spec_and_red_test, test_attempts,
                 test_declared_red_test, test_no_list, test_order_and_size,
-                test_first_proof, test_queues, test_criteria_from_git,
+                test_first_proof, test_queues,
+                test_same_id_in_two_queues, test_criteria_from_git,
                 test_refused_requests, test_default_home, test_text)))
     print(f"\n{len(FAILURES)} failure(s)" if FAILURES else "\nall green")
     return 1 if FAILURES else 0
