@@ -1,0 +1,84 @@
+schema_version: 1
+key: bench-5
+card: bench-5
+status: complete
+diff: efd0360b..27f56bf3
+audited_at: 2026-12-31T19:12:00-03:00
+audited_commit: 27f56bf330df148e207a2b390c4f9002695ee74c
+criteria:
+  - id: CS-5
+    text: >
+      O que o juiz recebe é um ramo `bench/<id opaco>` com um único commit sobre o
+      commit base, mensagem fixa, sem `.claude/`, sem `docs/proof/` e sem
+      `.claude/acceptance/` vindos da construção. Nem o nome do ramo, nem a
+      mensagem, nem o prompt, nem o caminho da worktree contêm o nome da
+      configuração ou do braço. A ligação entre id opaco e braço fica só no
+      arquivo-chave em `~/.claude/cepa-bench/`. O registro do julgamento traz a
+      versão do plugin do juiz, e `table` recusa montar a tabela se os julgamentos
+      de uma mesma corrida usaram versões diferentes.
+    altitude: cli
+    surface: "tests/eval/bench judge <build-id> ; tests/eval/bench table --run <name>"
+    demonstrated_by:
+      test: tests/test_bench_judge_blind.py
+      layer: cli (subprocess of tests/eval/bench over a toy repo, fake builder and fake judge)
+    evidence: verified
+    run: >
+      At 27f56bf3, foreground. `python3 tests/test_bench_judge_blind.py` ->
+      exit 0, 102 "ok" lines, "all green". `python3 tests/test_bench_judge.py` ->
+      exit 0, 536 "ok" lines, "all green". `python3 tests/test_bench_rebuild.py`
+      -> exit 0, 540 "ok" lines, "all green". `python3
+      tests/test_bench_historical.py` -> exit 0, 145 "ok" lines, "0 failure(s)".
+      Full suite not run (belongs to the supervisor).
+    red_by_ordering: >
+      At efd0360b the test file does not exist; tests/eval/bench has no `table`
+      subcommand, no blind commit and no key.jsonl (the judge got a detached
+      clone of the build's own tip, and the build record carried `config`). Read
+      only, the old code was not executed.
+    sentences:
+      - sentence: "branch bench/<opaque id>, one commit on the base, fixed message, without .claude/, docs/proof/, .claude/acceptance/ from the build"
+        status: met
+        note: >
+          Shown for three builds (build-solo, no-cepa, historical): only ref,
+          parent is the base, fixed message, author and date, the builder's
+          commits are absent even as unreachable objects, excluded paths are as
+          the base has them.
+      - sentence: "branch name, message, prompt and worktree path name no configuration or arm"
+        status: met
+        note: >
+          None of the four strings is in the dump of what the fake judge got
+          (prompt, cwd, branch, git log --all, every object, refs, tree).
+      - sentence: "the link id -> arm stays only in the key file under ~/.claude/cepa-bench/"
+        status: met
+        note: >
+          The explicit field `config` left the build record; the test asserts its
+          absence and the key.jsonl lines. See the first note: the arm can still
+          be derived from other bench data.
+      - sentence: "the judgment record carries the judge's plugin version; table refuses different versions in one run"
+        status: met
+        note: >
+          A judgment with no version for build-hex or common is invalid. Table
+          over two versions exits 2, empty stdout, names versions and judgments.
+      - sentence: "declared red test, both halves"
+        status: met
+        note: test_declared_red_test.
+    notes:
+      - >
+        Reading to confirm: "only in the key file" is taken as "no file of the
+        bench names the configuration as such outside key.jsonl".
+        builds/<id>.json still lists the plugins the builder loaded (CS-3 and
+        CS-4 require it), which gives the arm away to whoever reads it. The judge
+        is not handed that file.
+      - >
+        The judge's argv, not captured by the fake, has `--plugin-dir
+        <cepa>/build-hex`: the string "build-hex" is there, equal for all arms,
+        and is not one of the things the criterion lists (branch, message,
+        prompt, path). The session also inherits the caller's environment.
+      - >
+        The judge runs with permissions skipped and could open key.jsonl or the
+        client repo by itself; nothing given to it points there.
+      - >
+        Not verified with a real session: that the orchestrator resolves the
+        unprefixed `proof-reviewer` and `completion-auditor`.
+      - >
+        Table compares only valid judgments and only the version strings of
+        build-hex and common. The per-item measures are CS-9, another queue item.

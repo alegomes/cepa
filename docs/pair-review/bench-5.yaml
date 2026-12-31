@@ -1,0 +1,33 @@
+id: bench-5
+verdict: OK-WITH-NOTES
+reviewed_commit: efd0360b..27f56bf3
+notes: |
+  Sem bloqueio. Faz o que o CS-5 pede; não achei bug no caminho do julgamento, limpeza perdida
+  nem escopo além do item (o `table` mínimo é o que o teste vermelho declarado exige).
+
+  Conferido:
+  - O juiz recebe um repo próprio em `bench/<id>`, um commit sobre a base com mensagem, autor e data
+    fixos, sem os commits do construtor, sem remoto e sem alternates. Prompt, ramo e caminho da
+    worktree não nomeiam braço. O registro da construção não tem mais `config`.
+  - O staging sai antes da sessão; em falha ou sinal, o `finally` o remove depois do `cleanup`.
+  - Asserções antigas: os casos que passaram de `extra_files`/`links` para `base_files`/`base_links`
+    mudaram porque os caminhos agora são excluídos da construção; continuam exercendo a mesma recusa.
+    Nenhuma foi afrouxada.
+  - `tests/run-all.sh --quick bench_judge_blind`: 29 de 29 arquivos, tudo verde.
+  - A seção Breaks existe no pedido (77 quebras). Não refiz.
+
+  Notas (nenhuma precisa de conserto neste item):
+  - O ponteiro para a pasta da bancada não é só o `--debug-file`: o ambiente do juiz traz
+    `CEPA_TELEMETRY_DIR=<home>/<run>/judgments/<id>/<n>/telemetry` (tests/eval/bench, `session_env`).
+    Um `env` na sessão leva a `key.jsonl`. Já era assim antes (o registro tinha `config`); o CS-5 fala
+    de nome, ramo, mensagem, prompt e caminho, e esses estão limpos.
+  - A lista padrão não cobre `docs/ui-proof/`, onde o `ui-proof-reviewer` do `common` grava specs do
+    Playwright (common/agents/ui-proof-reviewer.md:17). Se uma construção passar por ele, o juiz vê.
+    Vale conferir na etapa de ruído, por `excluded-paths.txt`.
+  - O prompt sem prefixo abre uma chance pequena: um `completion-auditor` homônimo em `.claude/agents`
+    da base do cliente seria ambíguo, e a delegação do auditor não é conferida no stream (só a do
+    `proof-reviewer`). Não verifiquei se `--setting-sources local` carrega agentes do projeto.
+  - `table` compara só a versão dos plugins: julgamentos feitos antes deste commit (não cegos) ou com
+    `excluded_paths` diferentes na mesma corrida entram juntos. Fica para o CS-9.
+  - `docs` virando arquivo numa base sem `docs/` não é recusado; o julgamento pago provavelmente sai
+    inválido.
