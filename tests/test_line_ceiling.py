@@ -125,7 +125,8 @@ def real_check(root, changes):
 # --- each rule goes red on its own defect ----------------------------------
 
 def run_main(total, changes):
-    """main() on a temp tree of `total` lines: (exit code, its problem lines), output captured."""
+    """main() on a temp tree of `total` lines, output captured:
+    (exit code, its problem lines, its summary lines)."""
     real = {key: globals()[key] for key in ("REPO", "CHANGES", "FAILURES", "self_test")}
     out, code = io.StringIO(), 0
     with tempfile.TemporaryDirectory() as tmp:
@@ -140,8 +141,9 @@ def run_main(total, changes):
             code = stop.code
         finally:
             globals().update(real)
-    return code, [line for line in out.getvalue().splitlines()
-                  if line.startswith("FAIL  line ceiling")]
+    lines = out.getvalue().splitlines()
+    return (code, [line for line in lines if line.startswith("FAIL  line ceiling")],
+            [line for line in lines if "are at the line ceiling" in line])
 
 def self_test():
     def counts(total):
@@ -184,6 +186,9 @@ def self_test():
     got = problems({FILES[0]: None, FILES[1]: 100}, [])
     check("self-test: a missing file is named, not counted as 0",
           len(got) == 1 and f"missing file {FILES[0]}" in got[0], got)
+    got = problems({FILES[0]: None, FILES[1]: 100}, [("q/new", 5)])
+    check("self-test: a missing file does not hide a ledger problem",
+          len(got) == 2 and "q/new" in got[0] and f"missing file {FILES[0]}" in got[1], got)
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -198,19 +203,24 @@ def self_test():
         check("self-test: a file gone from disk is None",
               got == {FILES[0]: 3, FILES[1]: None}, got)
 
-    code, lines = run_main(START + 1, [])
+    code, lines, _ = run_main(START + 1, [])
     check("self-test: main() exits 1 and its FAIL line has the total, the ceiling and the way out",
           code == 1 and len(lines) == 1 and all(
               text in lines[0] for text in
               (f"total {START + 1}", f"ceiling {START} by 1", "Remove 1 line(s)")),
           (code, lines))
-    code, lines = run_main(START, [("q/new", 5)])
+    code, lines, summary = run_main(START, [("q/new", 5)])
     check("self-test: main() prints one FAIL line per problem",
           code == 1 and len(lines) == 2 and "q/new" in lines[0] and "under the ceiling" in lines[1],
           (code, lines))
-    got = run_main(START - 4, [("q/new", -4)])
+    check("self-test: main() sums up the problems with their number",
+          len(summary) == 1 and summary[0].startswith("FAIL  ") and "2 problem(s)" in summary[0],
+          summary)
+    code, lines, summary = run_main(START - 4, [("q/new", -4)])
     check("self-test: main() passes at the ceiling its ledger sets, with no FAIL line",
-          got == (0, []), got)
+          (code, lines) == (0, []), (code, lines))
+    check("self-test: main() sums up a fine tree with an ok line",
+          len(summary) == 1 and summary[0].startswith("  ok  "), summary)
     with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
         fine = real_check(Path(tmp), [])
     check("self-test: real_check reads the tree it is given, not REPO", not fine)
