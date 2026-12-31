@@ -1,0 +1,909 @@
+#!/usr/bin/env python3
+"""`tests/eval/bench rebuild` (CS-3 of docs/spec/bancada-de-medicao.md), offline.
+
+A fake builder plays the construction session: it records what it was given,
+runs the shell lines of the scenario in the tree (a patch, commits) and writes
+the stream, the debug log and `instructions.jsonl`. What only a real session
+shows is in `tests/test_bench_rebuild_real_claude.py`.
+
+    python3 tests/test_bench_rebuild.py
+"""
+
+import hashlib
+import importlib.util
+import itertools
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+BENCH = REPO / "tests" / "eval" / "bench"
+CONFIGS = REPO / "tests" / "eval" / "configs"
+# No directory with a `claude` in it: a broken `bench` must not reach a real one.
+SAFE_PATH = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep)
+                            if not os.path.exists(os.path.join(d, "claude")))
+sys.dont_write_bytecode = True
+_loader = SourceFileLoader("bench_under_test", str(BENCH))
+bench = importlib.util.module_from_spec(
+    importlib.util.spec_from_loader("bench_under_test", _loader))
+_loader.exec_module(bench)
+FAILURES = []
+
+FAKE = r'''#!/usr/bin/env python3
+import json, os, subprocess, sys, time
+from pathlib import Path
+
+# Before anything else: a `bench` that is broken may launch this in a real repo.
+here = os.path.realpath(os.getcwd())
+if not here.startswith(os.path.realpath("/tmp/cepa-bench") + os.sep):
+    sys.exit(f"fake builder: refused to run in {here}, not under /tmp/cepa-bench")
+
+s = json.loads(Path(os.environ["FAKE_SCENARIO"]).read_text())
+argv = sys.argv[1:]
+git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+everything = "".join(p.read_text(errors="replace") for p in Path(".git").rglob("*")
+                     if p.is_file() and "objects" not in p.parts)
+Path(s["capture"]).write_text(json.dumps({
+    "argv": argv, "env": dict(os.environ), "cwd": os.getcwd(), "stdin": sys.stdin.read(),
+    "pid": os.getpid(), "pgid": os.getpgid(0), "head": git("rev-parse", "HEAD"),
+    "branch": git("branch", "--show-current"), "remotes": git("remote"),
+    "refs": git("for-each-ref", "--format=%(refname)"),
+    "subjects": git("log", "--all", "--reflog", "--format=%s"),
+    "has_solution": subprocess.run(["git", "cat-file", "-e", s["solution"]],
+                                   capture_output=True).returncode == 0,
+    "names_client": s["client"] in everything,
+    "fetch_head": os.path.exists(".git/FETCH_HEAD"),
+    "hooks_dir": os.path.exists(".git/hooks"),
+    "status": git("status", "--porcelain")}))
+for line in s["shell"]:
+    subprocess.run(["sh", "-c", line], check=True, stdout=subprocess.DEVNULL)
+
+debug = Path(argv[argv.index("--debug-file") + 1])
+if s["debug"] is not None:
+    debug.write_text(s["debug"])
+if s["instructions"] is not None:
+    (debug.parent / "instructions.jsonl").write_text(
+        s["instructions"].replace("{tree}", os.getcwd()).replace("{real}", here))
+if "--settings" in argv and s.get("hook_inputs"):  # what Claude Code does
+    settings = json.loads(argv[argv.index("--settings") + 1])
+    command = settings["hooks"]["InstructionsLoaded"][0]["hooks"][0]["command"]
+    for text in s["hook_inputs"]:
+        subprocess.run(["sh", "-c", command], check=True, text=True,
+                       input=text.replace("{tree}", here))
+for event in s["events"]:
+    print(json.dumps(event) if isinstance(event, dict) else event, flush=True)
+print("fake stderr", file=sys.stderr)
+if s.get("sleep"):
+    child = subprocess.Popen(["sleep", str(s["sleep"])])
+    Path(s["capture"] + ".child").write_text(str(child.pid))
+    child.wait()
+sys.exit(s["rc"])
+'''
+
+
+def check(name, ok, detail=""):
+    print(f"  ok  {name}" if ok else f"FAIL {name}")
+    if not ok:
+        FAILURES.append(name)
+        if detail:
+            print(f"       {detail}")
+
+
+def equal(name, got, want):
+    check(name, got == want, f"got  {got!r}\n       want {want!r}")
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                          cwd=str(cwd), capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+HOOKS = ["p1:PreToolUse:guard.py", "p1:PreToolUse:other.sh"]
+BUILTIN = {"name": "cowork", "path": "/builtin", "source": "cowork@builtin",
+           "version": "1"}
+HOOK_EVENT = {"type": "system", "subtype": "hook_started"}
+USAGE = {
+    # 100 + 5*10 + 0.1*1000 + 1.25*40 + 2*60 = 420
+    "m-big": {"inputTokens": 100, "outputTokens": 10, "cacheReadInputTokens": 1000,
+              "cacheCreationInputTokens": 100,
+              "cacheCreationEphemeral5mInputTokens": 40,
+              "cacheCreationEphemeral1hInputTokens": 60, "costUSD": 0.5,
+              "contextWindow": 200000},
+    # no split: the 8 are 5m writes. 1 + 1.25*8 = 11
+    "m-small": {"inputTokens": 1, "cacheCreationInputTokens": 8},
+}
+RESULT = {"type": "result", "subtype": "success", "is_error": False,
+          "total_cost_usd": 1.25, "modelUsage": USAGE}
+WEIGHTED = 431.0
+
+CONFIG = """\
+plugins: [p2, p1]
+model: model-x
+command:
+  - {python}
+  - {fake}
+  - "{{task}}"
+  - --model
+  - "{{model}}"
+  - --cepa
+  - "{{cepa}}"
+  - --json
+  - '{{"a": {{"b": "{{dir}}"}}}}'
+  - --debug-file
+  - "{{dir}}/debug.log"
+env:
+  CEPA_AUTONOMOUS_RUN_ID: unattended
+  BUILD_DIR: "{{dir}}/x"
+  BRACES: "{{other}} {{model}}"
+"""
+
+ITEM_TEXT = "Add the discount\n\nkeep {dir} and {task} as written\n- AC1: works"
+TASK = (
+    "Implement this item in this repository.\n\n" + ITEM_TEXT + "\n\n"
+    "The specification of the item is in docs/spec/a.md, in this repository.\n\n"
+    "Red test declared for this item. Write it first, see it fail, and leave it "
+    "passing:\ntests/test_a.py fails\n\n"
+    "Nobody will answer questions: decide and go on. Commit your work on the "
+    "current branch. Do not push.")
+
+
+class World:
+    """A toy client repo, a bench home, a configuration and a fake builder."""
+
+    numbers = itertools.count(1)
+
+    def __init__(self, tmp):
+        self.root = Path(tmp).resolve() / f"w{next(World.numbers)}"
+        self.repo = self.root / "client-shop"
+        self.home = self.root / "home"
+        self.configs = self.root / "configs"
+        self.bin = self.root / "bin"
+        self.capture = self.root / "capture.json"
+        for d in (self.repo, self.home / "r1", self.configs, self.bin):
+            d.mkdir(parents=True)
+        self.fake = self.root / "fake.py"
+        self.fake.write_text(FAKE)
+        self.fake.chmod(0o755)
+        for name, hooks in (("p1", {"PreToolUse": [{"hooks": [
+                {"command": "bash /x/guard.py"}, {"command": "/x/other.sh -v"}]}]}),
+                            ("p2", {}), ("p3", {})):
+            manifest = self.root / "plugins" / name / ".claude-plugin"
+            manifest.mkdir(parents=True)
+            (manifest / "plugin.json").write_text(json.dumps({"hooks": hooks}))
+        self.config("toy", CONFIG.format(python=sys.executable, fake=self.fake))
+        git(self.repo, "init", "-q", "-b", "main")
+        (self.repo / ".gitignore").write_text("ignored/\n")
+        (self.repo / "a.py").write_text("x = 1\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "history")
+        (self.repo / "keep.py").write_text("k = 1\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "base")
+        self.base = git(self.repo, "rev-parse", "HEAD")
+        (self.repo / "a.py").write_text("x = 'the delivered solution'\n")
+        git(self.repo, "commit", "-qam", "delivered")
+        self.solution = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "tag", "v1")
+        self.entry = {"id": "IT-1", "repo": str(self.repo), "base_commit": self.base,
+                      "item_text": ITEM_TEXT, "spec": "docs/spec/a.md",
+                      "red_test": "tests/test_a.py fails"}
+        self.freeze([self.entry])
+        self.refs = self.ref_list()
+        self.scenario = {
+            "capture": str(self.capture), "solution": self.solution,
+            "client": str(self.repo), "rc": 0,
+            "shell": ["echo 'x = 2' > a.py",
+                      "git -c user.name=b -c user.email=b@b commit -qam patch"],
+            "events": ["not json", self.init("p1", "p2"), HOOK_EVENT, RESULT],
+            "debug": "x\nRegistered 2 hooks from 9 plugins\n",
+            "instructions": None,
+        }
+
+    def init(self, *names):
+        return {"type": "system", "subtype": "init", "session_id": "sess-1",
+                "claude_code_version": "2.1.358",
+                "plugins": [BUILTIN, *[self.plugin(n) for n in names]]}
+
+    def plugin(self, name):
+        return {"name": name, "path": str(self.root / "plugins" / name),
+                "source": f"{name}@inline", "version": "9"}
+
+    def config(self, name, text):
+        (self.configs / f"{name}.yaml").write_text(text)
+
+    def freeze(self, items):
+        data = json.dumps({"run": "r1", "items": items}).encode()
+        (self.home / "r1" / "list.json").write_bytes(data)
+        (self.home / "r1" / "list.sha256").write_text(
+            hashlib.sha256(data).hexdigest())
+
+    def env(self, **extra):
+        path = self.root / "scenario.json"
+        path.write_text(json.dumps(self.scenario))
+        env = dict(os.environ)
+        env.update(PATH=f"{self.bin}{os.pathsep}{SAFE_PATH}",
+                   CEPA_BENCH_HOME=str(self.home), FAKE_SCENARIO=str(path),
+                   CEPA_BENCH_CONFIGS=str(self.configs))
+        env.update(extra)
+        return env
+
+    def argv(self, *extra, item="IT-1", config="toy", run="r1"):
+        return [sys.executable, str(BENCH), "rebuild", item, "--run", run,
+                "--config", config, *extra]
+
+    def rebuild(self, *extra, env=None, **kw):
+        return subprocess.run(self.argv(*extra, **kw), env=env or self.env(),
+                              capture_output=True, text=True, timeout=60,
+                              input="what the caller had on stdin")
+
+    @property
+    def builds(self):
+        return self.home / "r1" / "builds"
+
+    def records(self):
+        return sorted(self.builds.glob("*.json"))
+
+    def record(self):
+        found = self.records()
+        return json.loads(found[0].read_text()) if len(found) == 1 else {}
+
+    def captured(self):
+        return json.loads(self.capture.read_text()) if self.capture.is_file() else {}
+
+    def ref_list(self):
+        return git(self.repo, "for-each-ref").splitlines()
+
+    def new_refs(self):
+        return [r for r in self.ref_list() if r not in self.refs]
+
+    def show(self, spec):
+        return git(self.repo, "show", spec)
+
+    def untouched(self):
+        """The main tree, index, HEAD and every ref that was there."""
+        return (git(self.repo, "status", "--porcelain", "--untracked-files=all") == ""
+                and git(self.repo, "symbolic-ref", "HEAD") == "refs/heads/main"
+                and git(self.repo, "rev-parse", "HEAD") == self.solution
+                and [r for r in self.ref_list() if r in self.refs] == self.refs
+                and git(self.repo, "worktree", "list").count("\n") == 0
+                and git(self.repo, "remote") == ""
+                and not (self.repo / ".git" / "FETCH_HEAD").exists())
+
+    def tree_gone(self):
+        cwd = self.captured().get("cwd")
+        return bool(cwd) and not os.path.lexists(cwd)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def test_declared_red_test(tmp):
+    """The red test CS-3 declares."""
+    w = World(tmp)
+    w.scenario["events"][1] = w.init("p1", "p2", "p3")
+    p = w.rebuild()
+    j = w.record()
+    equal("extra plugin: exit 1", p.returncode, 1)
+    equal("extra plugin: valid is false", j.get("valid"), False)
+    equal("extra plugin: the reason", j.get("invalid_reasons"),
+          ["the non-builtin plugins loaded are ['p1', 'p2', 'p3'], expected "
+           "['p1', 'p2']"])
+    check("extra plugin: the branch is published all the same",
+          w.new_refs() and w.show(f"bench/{j.get('id')}:a.py") == "x = 2",
+          p.stdout + p.stderr)
+
+    w = World(tmp)
+    env = w.env(CLAUDECODE="leak", CEPA_RUN="leak", CLAUDE_SESSION_ID="leak",
+                CLAUDE_CODE_OAUTH_TOKEN="tok")
+    p = w.rebuild(env=env)
+    equal("right event: exit 0 " + p.stderr, p.returncode, 0)
+    j = w.record()
+    ident = j.get("id", "")
+    check("the id is 8 hex digits",
+          len(ident) == 8 and not set(ident) - set("0123456789abcdef"), ident)
+    d = w.builds / ident
+    head = git(w.repo, "rev-parse", f"bench/{ident}")
+    check("the branch has the patch on top of the base",
+          w.show(f"{head}:a.py") == "x = 2"
+          and git(w.repo, "rev-parse", f"{head}^") == w.base)
+    equal("the only new ref", [r.split()[-1] for r in w.new_refs()],
+          [f"refs/heads/bench/{ident}"])
+    check("main tree, index, HEAD, refs, remotes untouched", w.untouched())
+    equal("the summary line", p.stdout,
+          f"valid id={ident} item=IT-1 commits=1 dir={d}\n")
+    equal("the session warns of nothing", p.stderr, "")
+    exact = {
+        "id": ident, "repo": str(w.repo), "base_commit": w.base,
+        "branch": f"bench/{ident}", "item_text": ITEM_TEXT, "item": "IT-1",
+        "config": "toy", "valid": True, "invalid_reasons": [],
+        "head_commit": head, "commits": [head], "leftover_commit": None,
+        "session_id": "sess-1",
+        "plugins": [{"name": n, "version": "9", "path": str(w.root / "plugins" / n)}
+                    for n in ("p1", "p2")],
+        "hooks_loaded": HOOKS, "hooks_registered": 2, "instructions": [],
+        "claude_code_version": "2.1.358", "model": "model-x",
+        "models": ["m-big", "m-small"],
+        "tokens": {"m-big": {k: v for k, v in USAGE["m-big"].items()
+                             if k != "contextWindow"},
+                   "m-small": USAGE["m-small"]},
+        "weighted_tokens": WEIGHTED, "cost_usd": 1.25,
+    }
+    for key, value in exact.items():
+        equal(f"record {key}", j.get(key, "<absent>"), value)
+    equal("record: no other key", sorted(j),
+          sorted([*exact, "started_at", "duration_s", "tree"]))
+    check("record: started_at, duration_s",
+          str(j.get("started_at", "")).endswith("+00:00")
+          and isinstance(j.get("duration_s"), float))
+
+    c = w.captured()
+    equal("record: tree is where the session ran", j.get("tree"), c.get("cwd"))
+    check("the tree is under /tmp/cepa-bench, named by the id alone",
+          Path(c.get("cwd", "/")).parent == Path("/tmp/cepa-bench").resolve()
+          and Path(c.get("cwd", "/")).name.startswith(f"{ident}-"), c.get("cwd"))
+    check("the tree is removed", w.tree_gone())
+    equal("the command, placeholders replaced in one pass", c.get("argv"),
+          [TASK, "--model", "model-x", "--cepa", str(REPO), "--json",
+           '{"a": {"b": "%s"}}' % d, "--debug-file", f"{d}/debug.log"])
+    child = c.get("env", {})
+    for key, value in (("BUILD_DIR", f"{d}/x"), ("BRACES", "{other} model-x"),
+                       ("CEPA_AUTONOMOUS_RUN_ID", "unattended"),
+                       ("CEPA_TELEMETRY_DIR", f"{d}/telemetry"),
+                       ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
+                       ("CLAUDE_CODE_OAUTH_TOKEN", "tok"),
+                       ("PATH", env["PATH"]), ("CLAUDECODE", None),
+                       ("CEPA_RUN", None), ("CLAUDE_SESSION_ID", None)):
+        equal(f"env {key}", child.get(key), value)
+    equal("stdin is empty", c.get("stdin"), "")
+    check("the session leads its own process group", c.get("pid") == c.get("pgid"))
+    equal("the builder starts at the base", c.get("head"), w.base)
+    equal("on a neutral branch, the only ref", (c.get("branch"), c.get("refs")),
+          ("item", "refs/heads/item"))
+    equal("with the history of the base only", sorted(c.get("subjects", "").split()),
+          ["base", "history"])
+    for key in ("has_solution", "names_client", "fetch_head", "hooks_dir"):
+        equal(f"tree: {key}", c.get(key), False)
+    equal("tree: no remote, clean", (c.get("remotes"), c.get("status")), ("", ""))
+    check("stream, stderr and debug are kept",
+          (d / "stream.jsonl").read_text().startswith("not json\n")
+          and (d / "stderr.log").read_text() == "fake stderr\n"
+          and (d / "debug.log").is_file())
+    check("no half record is left", not list(w.builds.glob("*.tmp")))
+    record, repo, base, tip = bench.load_build(w.home, "r1", ident)
+    equal("judge's load accepts the record", (record, repo, base, tip),
+          (j, w.repo, w.base, head))
+
+
+def test_task_without_spec_or_red_test(tmp):
+    w = World(tmp)
+    w.freeze([{**w.entry, "spec": "", "red_test": ""}])
+    p = w.rebuild()
+    equal("no spec, no red test: neither is named " + p.stderr,
+          w.captured().get("argv", [None])[0],
+          "Implement this item in this repository.\n\n" + ITEM_TEXT + "\n\n"
+          "Nobody will answer questions: decide and go on. Commit your work on "
+          "the current branch. Do not push.")
+
+
+def invalid(tmp, name, change, reasons, **expected):
+    w = World(tmp)
+    change(w)
+    p = w.rebuild()
+    j = w.record()
+    check(f"{name}: exit 1, INVALID", p.returncode == 1 and j.get("valid") is False,
+          p.stdout + p.stderr)
+    got = j.get("invalid_reasons", [])
+    if callable(reasons):
+        reasons = reasons(w, j)
+    check(f"{name}: the reasons",
+          len(got) == len(reasons)
+          and all(g.startswith(r) for g, r in zip(got, reasons)),
+          f"{got} != {reasons}")
+    check(f"{name}: the summary, then each reason",
+          p.stdout.split("\n")[1:-1] == [f"  - {r}" for r in got]
+          and p.stdout.startswith("INVALID id="), p.stdout)
+    for key, value in expected.items():
+        equal(f"{name}: {key}", j.get(key, "<absent>"),
+              value(w, j) if callable(value) else value)
+    check(f"{name}: client untouched, tree removed",
+          w.untouched() and w.tree_gone())
+
+
+def event(index, value):
+    return lambda w: w.scenario["events"].__setitem__(index, value)
+
+
+def result(**changes):
+    return event(3, {**RESULT, **changes})
+
+
+def scenario(**changes):
+    return lambda w: w.scenario.update(changes)
+
+
+def commit(message="patch"):
+    return f"git -c user.name=b -c user.email=b@b commit -qam {message}"
+
+
+def published(w, j):
+    return git(w.repo, "rev-parse", f"bench/{j.get('id')}")
+
+
+NO_USAGE = "no token usage in the result event"
+NO_INIT = "no system/init event in the stream"
+
+
+def test_invalid(tmp):
+    def plugins(*names):
+        return lambda w: w.scenario["events"].__setitem__(1, w.init(*names))
+
+    missing = "the non-builtin plugins loaded are {}, expected ['p1', 'p2']"
+    cases = [
+        ("exit code", scenario(rc=3), ["the session exited with code 3"], {}),
+        ("no init", lambda w: w.scenario["events"].pop(1),
+         [NO_INIT, missing.format("[]"), "the session registered 2 hooks and "
+          "the manifests declare 0"], {"session_id": None, "hooks_loaded": []}),
+        ("no result", lambda w: w.scenario["events"].pop(3),
+         ["the session ended without a result event", NO_USAGE],
+         {"tokens": {}, "weighted_tokens": 0, "cost_usd": None}),
+        ("is_error", result(is_error=True), ["the result event says `is_error`"], {}),
+        ("no usage", result(modelUsage={}), [NO_USAGE], {"tokens": {}}),
+        ("usage of any shape", result(
+            modelUsage={"a": 5, "b": {"inputTokens": "9", "outputTokens": True,
+                                      "cacheReadInputTokens": -1,
+                                      "cacheCreationInputTokens": float("nan"),
+                                      "costUSD": float("inf")}},
+            total_cost_usd="x"),
+         [NO_USAGE], {"tokens": {"a": {}, "b": {}}, "weighted_tokens": 0,
+                      "cost_usd": None, "models": ["a", "b"]}),
+        ("usage not an object", result(modelUsage=[1]),
+         ["`modelUsage` of the result event is not an object", NO_USAGE], {}),
+        ("a huge number", result(modelUsage={"a": {"inputTokens": 10 ** 400}}),
+         [NO_USAGE], {"tokens": {"a": {}}}),
+        ("plugin missing", plugins("p1"), [missing.format("['p1']")], {}),
+        ("plugins not a list", lambda w: w.scenario["events"][1].update(plugins=5),
+         ["`plugins` of system/init is not a list of objects",
+          missing.format("[]"), "the session registered 2 hooks"], {}),
+        ("registered count", scenario(debug="Registered 1 hooks from 9 plugins\n"),
+         ["the session registered 1 hooks and the manifests declare 2"],
+         {"hooks_loaded": [], "hooks_registered": 1}),
+        ("no hook ran", lambda w: w.scenario["events"].pop(2),
+         ["no hook_started event: the hooks did not run"], {}),
+        ("no debug log", scenario(debug=None),
+         ["cannot read ", "the debug log has no `Registered N hooks` line"], {}),
+        ("instructions outside", scenario(
+            instructions='{"file_path": "{tree}/CLAUDE.md"}\n'
+                         '{"file_path": "/etc/CLAUDE.md"}\n'
+                         '{"file_path": "{tree}/../x.md"}\n'),
+         lambda w, j: ["instructions loaded from outside the tree: /etc/CLAUDE.md",
+                       "instructions loaded from outside the tree: "
+                       f"{j.get('tree')}/../x.md"],
+         {"instructions": lambda w, j: [f"{j.get('tree')}/CLAUDE.md",
+                                        "/etc/CLAUDE.md",
+                                        f"{j.get('tree')}/../x.md"]}),
+        ("instructions that cannot be read", scenario(
+            instructions='nope\n[1]\n{"file_path": 5}\n{}\n'
+                         '{"file_path": "a\\u0000"}\n' + "[" * 100000 + "\n"),
+         ["a line of instructions.jsonl cannot be read"], {"instructions": []}),
+        ("instructions.jsonl a directory",
+         scenario(shell=['mkdir "${BUILD_DIR%/x}/instructions.jsonl"',
+                         "echo 'x = 2' > a.py", commit()]),
+         ["cannot read "], {"instructions": []}),
+        ("HEAD elsewhere", scenario(shell=[
+            "git checkout -q --orphan z", commit("orphan")]),
+         ["HEAD does not descend from the base commit"],
+         {"head_commit": published}),
+        ("HEAD unborn", scenario(shell=["git checkout -q --orphan z",
+                                        "git rm -rfq ."]),
+         lambda w, j: ["HEAD does not descend from the base commit",
+                       f"the branch bench/{j.get('id')} was not published: "],
+         {"head_commit": None}),
+        ("no .git left", scenario(shell=["rm -rf .git"]),
+         lambda w, j: ["the tree is no longer a git repository",
+                       f"the branch bench/{j.get('id')} was not published"],
+         {"head_commit": None, "commits": [], "leftover_commit": None}),
+        ("work that cannot be committed", scenario(shell=[
+            "echo new > n.py", "chmod -R a-w .git/objects"]),
+         ["the uncommitted work could not be committed: "],
+         {"leftover_commit": None, "commits": [], "head_commit": published}),
+    ]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda c: invalid(tmp, c[0], c[1], c[2], **c[3]), cases))
+
+
+def test_hook_shapes(tmp):
+    """A configuration with no plugin, or with plugins that have no hook."""
+    for name, plugins, registered, valid in (
+            ("no plugin, 0 hooks", [], 0, True),
+            ("plugins with no hook, 0 hooks", ["p2", "p3"], 0, True),
+            ("no plugin, 3 hooks", [], 3, False)):
+        w = World(tmp)
+        w.config("toy", CONFIG.format(python=sys.executable, fake=w.fake)
+                 .replace("[p2, p1]", json.dumps(plugins)))
+        w.scenario["events"] = [w.init(*plugins), RESULT]  # no hook_started
+        w.scenario["debug"] = f"Registered {registered} hooks from 7 plugins\n"
+        p = w.rebuild()
+        j = w.record()
+        equal(f"{name}: valid", j.get("valid"), valid)
+        equal(f"{name}: hooks", (j.get("hooks_loaded"), j.get("hooks_registered")),
+              ([], registered))
+        equal(f"{name}: exit", p.returncode, 0 if valid else 1)
+
+
+def test_instructions_inside(tmp):
+    w = World(tmp)
+    w.scenario["instructions"] = (
+        '{"file_path": "{tree}/CLAUDE.md", "memory_type": "Project"}\n\n'
+        '{"file_path": "{real}/sub/CLAUDE.md"}\n'
+        '{"file_path": "{tree}/CLAUDE.md"}\n')
+    p = w.rebuild()
+    j = w.record()
+    equal("instructions of the tree: valid, each once " + p.stdout,
+          (p.returncode, j.get("instructions")),
+          (0, [f"{j.get('tree')}/CLAUDE.md",
+               f"{os.path.realpath(j.get('tree', ''))}/sub/CLAUDE.md"]))
+
+
+def test_commits(tmp):
+    w = World(tmp)
+    w.scenario["shell"] = [
+        "echo 'x = 2' > a.py", commit("one"), "echo 'x = 3' > a.py", commit("two"),
+        "git config status.showUntrackedFiles no", "git config commit.gpgsign true",
+        "git config gpg.program false", "git config user.name someone",
+        "printf '#!/bin/sh\\nexit 1\\n' > hook; mkdir -p .git/hooks",
+        "mv hook .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit",
+        "echo left > left.py", "echo 'k = 2' > keep.py", "mkdir ignored",
+        "echo no > ignored/no", "touch .git/index.lock"]
+    env = w.env(GIT_AUTHOR_NAME="someone", GIT_COMMITTER_EMAIL="s@s")
+    p = w.rebuild(env=env)
+    j = w.record()
+    equal("several commits and leftovers: valid " + p.stdout + p.stderr,
+          p.returncode, 0)
+    commits = j.get("commits", [])
+    equal("three commits, oldest first",
+          [git(w.repo, "log", "-1", "--format=%s", c) for c in commits],
+          ["one", "two", "Uncommitted work left by the session"])
+    equal("the last one is the leftover commit and the head",
+          (j.get("leftover_commit"), j.get("head_commit")),
+          (commits[-1:] and commits[-1], commits[-1:] and commits[-1]))
+    check("the leftover commit: fixed identity",
+          commits and git(w.repo, "log", "-1", "--format=%an <%ae> %cn <%ce>",
+                          commits[-1])
+          == "session <session@localhost> session <session@localhost>")
+    equal("it takes the changed and the untracked, not the ignored",
+          git(w.repo, "show", "--format=", "--name-only", j.get("head_commit", "")),
+          "keep.py\nleft.py")
+    equal("the summary counts them", p.stdout.split()[3], "commits=3")
+
+    w = World(tmp)
+    w.scenario["shell"] = []
+    p = w.rebuild()
+    j = w.record()
+    equal("nothing done: valid, no commit, the branch at the base",
+          (p.returncode, j.get("commits"), j.get("leftover_commit"),
+           j.get("head_commit"), published(w, j)), (0, [], None, w.base, w.base))
+
+
+def test_only_untracked(tmp):
+    w = World(tmp)
+    w.scenario["shell"] = ["git config status.showUntrackedFiles no",
+                           "echo n > new.py"]
+    p = w.rebuild()
+    j = w.record()
+    check("an untracked file is work too, whatever git is configured to show",
+          j.get("leftover_commit")
+          and w.show(f"bench/{j.get('id')}:new.py") == "n", p.stdout + p.stderr)
+
+
+def test_publication(tmp):
+    w = World(tmp)
+    hooks = w.repo / ".git" / "hooks" / "reference-transaction"
+    hooks.write_text(f"#!/bin/sh\ntouch {w.root}/hook-ran\n")
+    hooks.chmod(0o755)
+    git(w.repo, "config", "fetch.recurseSubmodules", "true")
+    w.scenario["shell"].append("git tag -a v2 -m v2")
+    p = w.rebuild()
+    equal("publication: only the branch, no tag of the tree " + p.stderr,
+          len(w.new_refs()), 1)
+    check("publication: no hook of the client runs",
+          not (w.root / "hook-ran").exists())
+
+
+def test_default_timeout(tmp):
+    p = subprocess.run([sys.executable, str(BENCH), "rebuild", "--help"],
+                       env=World(tmp).env(COLUMNS="200"), capture_output=True,
+                       text=True, timeout=60)
+    check("the default timeout is two hours",
+          "seconds before the session is killed (default 7200)" in p.stdout,
+          p.stdout + p.stderr)
+
+
+def test_timeout(tmp):
+    w = World(tmp)
+    w.scenario.update(sleep=60, shell=["echo half > half.py"])
+    p = w.rebuild("--timeout", "2")
+    j = w.record()
+    equal("timeout: exit 1", p.returncode, 1)
+    equal("timeout: the reason", j.get("invalid_reasons"),
+          ["the session timed out after 2s"])
+    check("timeout: the work is kept in a leftover commit",
+          j.get("leftover_commit") and w.show(f"bench/{j.get('id')}:half.py")
+          == "half", str(j))
+    child = Path(str(w.capture) + ".child")
+    check("timeout: the group is killed, the tree removed",
+          child.is_file() and not alive(int(child.read_text())) and w.tree_gone())
+
+
+def test_signal(tmp):
+    w = World(tmp)
+    w.scenario.update(sleep=60)
+    proc = subprocess.Popen(w.argv(), env=w.env(), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    child = Path(str(w.capture) + ".child")
+    end = time.monotonic() + 30
+    while not (child.is_file() and child.read_text()) and time.monotonic() < end:
+        time.sleep(0.05)
+    proc.send_signal(signal.SIGTERM)
+    out, err = proc.communicate(timeout=30)
+    equal("signal: exit 128+15", proc.returncode, 143)
+    equal("signal: one line", err, "bench: interrupted by signal 15\n")
+    check("signal: group killed, tree removed, no record, no branch",
+          child.is_file() and not alive(int(child.read_text())) and w.tree_gone()
+          and w.records() == [] and w.new_refs() == [] and w.untouched())
+    check("signal: what the session wrote stays",
+          len(list(w.builds.glob("*/stream.jsonl"))) == 1)
+
+
+def refused(w, p, name, message):
+    equal(f"{name}: refused, exit 2", p.returncode, 2)
+    check(f"{name}: the line", p.stderr.startswith(f"bench: refused: {message}")
+          and p.stderr.count("\n") == 1 and p.stdout == "", p.stderr + p.stdout)
+    check(f"{name}: nothing launched or left behind",
+          not w.capture.exists() and not list(w.builds.glob("*"))
+          and w.new_refs() == [] and w.untouched())
+
+
+def test_refusals(tmp):
+    def config_path(w, name="toy"):
+        return w.configs / f"{name}.yaml"
+
+    def case(name, change, message, **kw):
+        w = World(tmp)
+        change(w)
+        refused(w, w.rebuild(**kw), name, message(w))
+
+    def damaged(w):
+        (w.home / "r1" / "list.json").write_text("{}")
+
+    def entry(**changes):
+        return lambda w: w.freeze([{**w.entry, **changes}])
+
+    def command(first):
+        return lambda w: w.config("toy", CONFIG.format(python=first, fake=w.fake))
+
+    def nothing(w):
+        pass
+
+    cases = [
+        ("list changed, before the config", damaged,
+         lambda w: "the item list ", {"config": "nope"}),
+        ("unknown config, before the item", nothing,
+         lambda w: f"there is no configuration {config_path(w, 'nope')}",
+         {"config": "nope", "item": "nope"}),
+        ("bad config name", nothing,
+         lambda w: "invalid configuration name '../toy'", {"config": "../toy"}),
+        ("item not in the list, before the command", command("no-such-program"),
+         lambda w: "the item 'NOPE' is not in the list of run 'r1'",
+         {"item": "NOPE"}),
+        ("item twice", lambda w: w.freeze(
+            [w.entry, {**w.entry, "repo": "/other"}]),
+         lambda w: "the item 'IT-1' is in the list of run 'r1' more than once: "
+                   f"{w.repo}, /other", {}),
+        ("command not found, before the repo",
+         lambda w: (command("no-such-program")(w), entry(repo="/nonexistent")(w)),
+         lambda w: "'no-such-program' is not on the PATH", {}),
+        ("{cepa} in the program", command("'{cepa}/no-such-program'"),
+         lambda w: f"'{REPO}/no-such-program' is not on the PATH", {}),
+        ("no repo", entry(repo="/nonexistent"),
+         lambda w: "not a git repository: /nonexistent", {}),
+        ("no base commit", entry(base_commit="0" * 40),
+         lambda w: f"bad base_commit '{'0' * 40}' in {w.repo}", {}),
+    ]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda c: case(c[0], c[1], c[2], **c[3]), cases))
+
+    whole = CONFIG.format(python=sys.executable, fake="x")
+    lines = whole.split("command:")[0]
+    command_of = "plugins: []\nmodel: m\ncommand: "
+
+    def must(key, what):
+        return lambda path: f"in the configuration {path}, `{key}` must be {what}"
+
+    def lacks(key):
+        return lambda path: f"the configuration {path} lacks the key `{key}`"
+
+    strings, one = "a list of strings", "a non-empty string"
+    cmd = "a non-empty list of strings, one of them with {task}"
+    env = "a mapping of strings to strings"
+    shapes = [
+        ("not YAML", "a: [", lambda p: f"cannot read the configuration {p}: "),
+        ("not a mapping", "- a\n",
+         lambda p: f"the configuration {p} is not a mapping"),
+        ("unknown key", whole + "extra: 1\n",
+         lambda p: f"the configuration {p} has an unknown key `extra`"),
+        ("no plugins", "model: m\ncommand: ['{task}']\n", lacks("plugins")),
+        ("no model", "plugins: []\ncommand: ['{task}']\n", lacks("model")),
+        ("no command", lines, lacks("command")),
+        ("plugins a string", whole.replace("[p2, p1]", "p1"),
+         must("plugins", strings)),
+        ("plugins of numbers", whole.replace("[p2, p1]", "[1]"),
+         must("plugins", strings)),
+        ("model a number", whole.replace("model: model-x", "model: 5"),
+         must("model", one)),
+        ("model empty", whole.replace("model: model-x", "model: ''"),
+         must("model", one)),
+        ("command a string", command_of + "'{task}'\n", must("command", cmd)),
+        ("command empty", command_of + "[]\n", must("command", cmd)),
+        ("command of numbers", command_of + "['{task}', 1]\n",
+         must("command", cmd)),
+        ("command without {task}", command_of + "[claude, task]\n",
+         must("command", cmd)),
+        ("env a list", command_of + "['{task}']\nenv: [a]\n", must("env", env)),
+        ("env value a number", command_of + "['{task}']\nenv: {A: 1}\n",
+         must("env", env)),
+        ("env key a number", command_of + "['{task}']\nenv: {1: a}\n",
+         must("env", env)),
+    ]
+
+    def shape(c):
+        name, text, message = c
+        case(f"config {name}", lambda w: w.config("toy", text),
+             lambda w: message(config_path(w)))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(shape, shapes))
+
+    # A failure after the tree exists still leaves nothing.
+    w = World(tmp)
+    (w.bin / "git").write_text(
+        '#!/bin/sh\ncase "$*" in *" fetch "*) printf %s "$2" > '
+        f'"{w.root}/tree"; echo boom >&2; exit 1 ;; esac\n'
+        f'exec "{shutil.which("git")}" "$@"\n')
+    (w.bin / "git").chmod(0o755)
+    p = w.rebuild()
+    (w.bin / "git").unlink()
+    refused(w, p, "fetch fails", "cannot prepare the tree: boom")
+    tree = w.root / "tree"
+    check("fetch fails: the tree is removed",
+          tree.is_file() and not os.path.lexists(tree.read_text()))
+
+
+def test_id_retry(tmp):
+    w = World(tmp)
+    patch = w.root / "patch"
+    patch.mkdir()
+    ids = ["aaaaaaaa", "bbbbbbbb", "cccccccc", "dddddddd"]
+    (patch / "sitecustomize.py").write_text(
+        f"import secrets\n_ids = iter({ids!r})\n"
+        "secrets.token_hex = lambda n=None: next(_ids)\n")
+    w.builds.mkdir()
+    (w.builds / "aaaaaaaa.json").write_text("{}")
+    git(w.repo, "branch", "bench/bbbbbbbb")
+    (w.builds / "cccccccc").mkdir()  # an interrupted build
+    w.refs = w.ref_list()
+    p = w.rebuild(env=w.env(PYTHONPATH=str(patch)))
+    check("an id with a record, a branch or a directory is not reused",
+          p.returncode == 0 and p.stdout.startswith("valid id=dddddddd "),
+          p.stdout + p.stderr)
+
+
+def test_shipped_configs(tmp):
+    loaded = {n: bench.read_config(n) for n in ("no-cepa", "build-solo")}
+    none, solo = loaded["no-cepa"], loaded["build-solo"]
+    equal("shipped: the files", sorted(p.name for p in CONFIGS.iterdir()),
+          ["build-solo.yaml", "no-cepa.yaml"])
+    equal("shipped: plugins", (none["plugins"], solo["plugins"]),
+          ([], ["common", "build-solo"]))
+    equal("shipped: the same model", (none["model"], solo["model"]),
+          ("claude-opus-5-6", "claude-opus-5-6"))
+    equal("shipped: env", (none["env"], solo["env"]),
+          ({"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
+           {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+            "CEPA_AUTONOMOUS_RUN_ID": "unattended"}))
+    stripped = list(solo["command"])
+    for name in ("common", "build-solo"):
+        at = stripped.index("{cepa}/" + name)
+        equal(f"shipped: --plugin-dir {name}", stripped[at - 1], "--plugin-dir")
+        del stripped[at - 1:at + 1]
+    at = stripped.index("/build-solo:plan-build-validate {task}")
+    stripped[at] = "{task}"
+    equal("shipped: they differ in plugins and prompt prefix only",
+          stripped, none["command"])
+
+    for name in ("no-cepa", "build-solo"):
+        w = World(tmp)
+        (w.bin / "claude").write_text(FAKE)
+        (w.bin / "claude").chmod(0o755)
+        plugins = [{"name": n, "path": str(REPO / n), "source": f"{n}@inline",
+                    "version": "1"} for n in loaded[name]["plugins"]]
+        hooks = 0
+        for p in plugins:
+            manifest = json.loads(
+                (REPO / p["name"] / ".claude-plugin" / "plugin.json").read_text())
+            hooks += sum(len(g["hooks"]) for groups in
+                         manifest.get("hooks", {}).values() for g in groups)
+        w.scenario["events"] = [{**w.init(), "plugins": plugins}, HOOK_EVENT, RESULT]
+        w.scenario["debug"] = f"Registered {hooks} hooks from 9 plugins\n"
+        w.scenario["hook_inputs"] = ['{"file_path": "{tree}/CLAUDE.md"}',
+                                     '{"file_path": "{tree}/b/CLAUDE.md"}']
+        env = w.env()
+        del env["CEPA_BENCH_CONFIGS"]
+        p = w.rebuild(config=name, env=env)
+        j = w.record()
+        check(f"{name}: valid with a fake claude on the PATH",
+              p.returncode == 0, p.stdout + p.stderr)
+        d = w.builds / str(j.get("id"))
+        tree = os.path.realpath(j.get("tree", ""))
+        equal(f"{name}: the hook of --settings records each instruction file",
+              j.get("instructions"), [f"{tree}/CLAUDE.md", f"{tree}/b/CLAUDE.md"])
+        dirs = [] if name == "no-cepa" else [
+            "--plugin-dir", f"{REPO}/common", "--plugin-dir", f"{REPO}/build-solo"]
+        argv = w.captured().get("argv", [None] * 3)
+        task = TASK if name == "no-cepa" else (
+            "/build-solo:plan-build-validate " + TASK)
+        settings = {"disableAllHooks": False, "hooks": {"InstructionsLoaded": [
+            {"hooks": [{"type": "command", "command":
+                        f"{{ cat; echo; }} >> '{d}/instructions.jsonl'"}]}]}}
+        if "--settings" in argv:
+            at = argv.index("--settings") + 1
+            argv[at] = json.loads(argv[at])
+        equal(f"{name}: the command", argv,
+              ["-p", task, *dirs, "--model", "claude-opus-5-6",
+               "--setting-sources", "project,local", "--strict-mcp-config",
+               "--dangerously-skip-permissions",
+               "--disallowedTools", "Bash(git push:*)",
+               "--output-format", "stream-json", "--verbose",
+               "--include-hook-events", "--debug-file", f"{d}/debug.log",
+               "--settings", settings])
+        equal(f"{name}: auto memory is off",
+              w.captured().get("env", {}).get("CLAUDE_CODE_DISABLE_AUTO_MEMORY"),
+              "1")
+
+
+TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invalid,
+         test_hook_shapes, test_instructions_inside, test_commits,
+         test_only_untracked, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
+         test_id_retry, test_shipped_configs)
+
+
+def run(test, tmp):
+    try:
+        test(tmp)
+    except Exception as e:
+        check(f"{test.__name__} ran to the end", False,
+              f"{type(e).__name__}: {str(e)[:500]}")
+
+
+if __name__ == "__main__":
+    tmp = tempfile.mkdtemp(prefix="bench-rebuild-")
+    try:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(lambda t: run(t, tmp), TESTS))
+    finally:
+        subprocess.run(["chmod", "-R", "u+rwx", tmp])
+        shutil.rmtree(tmp, ignore_errors=True)
+    print(f"\n{len(FAILURES)} failure(s)" if FAILURES else "\nall green")
+    sys.exit(1 if FAILURES else 0)

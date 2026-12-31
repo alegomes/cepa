@@ -201,11 +201,14 @@ def test_declared_red_test(tmp):
     check("list: leaves two files in the run", sorted(
         f.name for f in w.path.parent.iterdir()) == ["list.json", "list.sha256"])
 
-    rebuild = ("rebuild", "GOOD", "--run", "r1", "--config", "build-solo")
+    # A configuration that does not exist: nothing can be launched, and the
+    # refusal is the one that comes after the list was accepted.
+    rebuild = ("rebuild", "GOOD", "--run", "r1", "--config", "none-such")
     p = w.bench(*rebuild)
-    check("rebuild with the list intact: refused only for not existing yet",
-          p.returncode == 2 and "the list is intact" in p.stderr
-          and "CS-3" in p.stderr, p.stderr)
+    check("rebuild with the list intact: the list is accepted",
+          p.returncode == 2
+          and p.stderr.startswith("bench: refused: there is no configuration "),
+          p.stderr)
     whole = w.path.read_text()
     w.path.write_text(whole.replace("asked twice", "asked once"))
     changed = f"the item list {w.path.resolve()} changed after it was frozen"

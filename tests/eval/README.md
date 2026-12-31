@@ -180,3 +180,33 @@ Regras que valem a pena respeitar:
   `dificuldade` existe para que isso seja verificável em vez de torcido.
 - **Barata o bastante para rodar.** Uma suíte que ninguém roda por custo é uma
   suíte que não existe.
+
+## Bench: build configurations
+
+`tests/eval/bench` (docs/spec/bancada-de-medicao.md) is a second, separate
+measurement. `bench rebuild <item> --run <name> --config <config>` builds one item
+of a frozen list in a session started as `tests/eval/configs/<config>.yaml` says:
+
+```yaml
+plugins: [common, build-solo]   # the non-builtin plugins the session must load
+model: claude-opus-5-6
+command:                        # one element must contain {task}
+  - claude
+  - -p
+  - "{task}"
+env:                            # optional
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1"
+```
+
+No other key is accepted. `{task}`, `{model}`, `{cepa}` (this repo) and `{dir}`
+(the directory of the build's logs) are replaced in `command` and `env`, in one
+pass. The command has to write the stream-json to stdout and the debug log to
+`{dir}/debug.log`; an `InstructionsLoaded` hook writing to
+`{dir}/instructions.jsonl` records the instruction files it loaded. A build whose
+loaded plugins differ from `plugins`, or that loaded an instruction file from
+outside its tree, is invalid.
+
+Shipped: `no-cepa` (no plugin, no user settings, only what the item's repo
+commits) and `build-solo`. They differ only in the plugins, the prompt prefix and
+`CEPA_AUTONOMOUS_RUN_ID`. Another directory of configurations:
+`CEPA_BENCH_CONFIGS`.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Measurement bench (docs/spec/bancada-de-medicao.md). Today `list` and `judge`.
+"""Measurement bench (docs/spec/bancada-de-medicao.md). Today `list`, `rebuild` and
+`judge`.
 
     tests/eval/bench list --run <name> --repo <path>... [--n 30]
-    tests/eval/bench rebuild <item> --run <name> --config <name>
+    tests/eval/bench rebuild <item> --run <name> --config <name> [--timeout SEC]
     tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
 
 `list` reads the `cepa run` records of the repos, newest item first, and writes
@@ -12,7 +13,12 @@ the repos. The list is frozen as it is written (its hash goes to `list.sha256`):
 `list` never replaces one, and `rebuild` and `judge` refuse to run without it or
 with a list that changed.
 
-`rebuild` only checks the list today; building is CS-3 of the specification.
+`rebuild` builds one item of the list in a session started as the configuration
+`tests/eval/configs/<name>.yaml` says (another directory: `CEPA_BENCH_CONFIGS`),
+in a throwaway repo that holds only the history of the base commit. What the
+session did is published as the branch `bench/<opaque id>` of the item's repo;
+nothing else there changes. The record goes to `<home>/<run>/builds/<id>.json`
+and the logs to `<home>/<run>/builds/<id>/`.
 
 `judge` reads `<home>/<run>/builds/<id>.json`, makes a throwaway clone of the
 build's branch, detached at its tip and with no remote, and runs there one
@@ -23,8 +29,9 @@ there). The result goes to
 `<home>/<run>/judgments/<id>/<n>/`. `<home>` is `~/.claude/cepa-bench`, or
 `CEPA_BENCH_HOME`.
 
-Exit: 0 list written or valid judgment, 1 invalid judgment (record written, reasons printed)
-or an error after the launch (one line on stderr, no record guaranteed),
+Exit: 0 list written, valid build or valid judgment, 1 invalid build or judgment
+(record written, reasons printed) or an error after the launch (one line on
+stderr, no record guaranteed),
 2 refused (nothing launched: any error before the session starts), 128+N
 interrupted by signal N.
 """
@@ -38,6 +45,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import stat
@@ -67,6 +75,12 @@ CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH
 CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN
 CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS
 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS""".split()
+CONFIG_KEYS = ("plugins", "model", "command", "env")  # only `env` is optional
+PLACEHOLDER = re.compile(r"\{(task|model|cepa|dir)\}")
+TOKEN_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens",
+                "cacheCreationInputTokens", "cacheCreationEphemeral5mInputTokens",
+                "cacheCreationEphemeral1hInputTokens", "costUSD")
+LEFTOVER_MESSAGE = "Uncommitted work left by the session"
 NO_GIT_HOOKS = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
@@ -133,9 +147,9 @@ def tell(text, name="stderr", end="\n"):
         nowhere(name)  # the exit flushes the stream again
 
 
-def git(repo, *args):
+def git(repo, *args, env=None):
     return subprocess.run(["git", "-C", str(repo), *NO_GIT_HOOKS, *args],
-                          capture_output=True, text=True, errors="replace")
+                          capture_output=True, text=True, errors="replace", env=env)
 
 
 def clone_build(repo, branch, head, tree):
@@ -424,12 +438,6 @@ def write_list(args):
     return 0
 
 
-def rebuild(args):
-    frozen_list(bench_home(), args.run)
-    raise Refused("the list is intact, but `rebuild` builds nothing yet (CS-3 of "
-                  "docs/spec/bancada-de-medicao.md)")
-
-
 def load_build(home, run, build_id):
     """The build record, checked against the repo it points to."""
     check_name("build id", build_id)
@@ -516,28 +524,19 @@ def kill_group(proc):
             pass
 
 
-def launch(claude, tree, jdir, prompt, args):
-    """Runs the session. Returns its exit code, or None on timeout."""
+def session_env(out_dir):
+    """The environment of a session whose logs go to `out_dir`."""
     env = {k: v for k, v in os.environ.items() if k not in SESSION_VARS}
-    env["PATH"] = f"{CEPA / 'common' / 'bin'}{os.pathsep}{env.get('PATH', '')}"
-    env["CEPA_TELEMETRY_DIR"] = str(jdir / "telemetry")
+    env["CEPA_TELEMETRY_DIR"] = str(out_dir / "telemetry")
     # The result of a delegation has to be the report, not "launched".
     env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
-    # By its path: by name, one that cannot be executed is skipped for the next.
-    cmd = [claude, "-p", prompt,
-           "--plugin-dir", str(CEPA / "common"),
-           "--plugin-dir", str(CEPA / "build-hex"),
-           "--setting-sources", "local",
-           "--settings", '{"disableAllHooks": false}',
-           "--strict-mcp-config",
-           "--dangerously-skip-permissions",
-           "--disallowedTools", "Bash(git push:*)",
-           "--model", args.model,
-           "--output-format", "stream-json", "--verbose",
-           "--include-hook-events",
-           "--debug-file", str(jdir / "debug.log")]
-    with open(jdir / "stream.jsonl", "wb") as out, \
-            open(jdir / "stderr.log", "wb") as err:
+    return env
+
+
+def launch(cmd, tree, out_dir, env, args):
+    """Runs a session. Returns its exit code, or None on timeout."""
+    with open(out_dir / "stream.jsonl", "wb") as out, \
+            open(out_dir / "stderr.log", "wb") as err:
         proc = subprocess.Popen(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=err, start_new_session=True)
         try:
@@ -547,6 +546,22 @@ def launch(claude, tree, jdir, prompt, args):
             return None
         finally:
             kill_group(proc)
+
+
+def judge_command(claude, jdir, prompt, model):
+    # By its path: by name, one that cannot be executed is skipped for the next.
+    return [claude, "-p", prompt,
+            "--plugin-dir", str(CEPA / "common"),
+            "--plugin-dir", str(CEPA / "build-hex"),
+            "--setting-sources", "local",
+            "--settings", '{"disableAllHooks": false}',
+            "--strict-mcp-config",
+            "--dangerously-skip-permissions",
+            "--disallowedTools", "Bash(git push:*)",
+            "--model", model,
+            "--output-format", "stream-json", "--verbose",
+            "--include-hook-events",
+            "--debug-file", str(jdir / "debug.log")]
 
 
 def read_stream(text):
@@ -592,6 +607,7 @@ def read_stream(text):
         bad.append("the session ended without a result event")
     cost = result.get("total_cost_usd")
     return {
+        "usage": usage, "is_error": bool(result.get("is_error")),
         "session_id": text(init.get("session_id")),
         "claude_code_version": text(init.get("claude_code_version")),
         "plugins": [{k: text(p.get(k)) for k in ("name", "version", "path")}
@@ -641,7 +657,7 @@ def loaded_hooks(plugins, debug_text, started):
     if registered != len(declared):
         return [], registered, (f"the session registered {registered} hooks and "
                                 f"the manifests declare {len(declared)}")
-    if not started:
+    if declared and not started:
         return [], registered, "no hook_started event: the hooks did not run"
     return list(dict.fromkeys(declared)), registered, None
 
@@ -695,7 +711,10 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
                            item_text=record["item_text"])
     started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
     clock = time.monotonic()
-    rc = launch(claude, tree, jdir, prompt, args)
+    env = session_env(jdir)
+    env["PATH"] = f"{CEPA / 'common' / 'bin'}{os.pathsep}{env.get('PATH', '')}"
+    rc = launch(judge_command(claude, jdir, prompt, args.model), tree, jdir, env,
+                args)
     duration = round(time.monotonic() - clock, 1)
 
     def log(name):
@@ -775,18 +794,20 @@ def unlock(directory):
 
 def remove_clone(tree, build_id):
     """Removes the clone, whatever permissions the session left in it, and
-    first the reviewer's worktree of it, if the session left one."""
+    first the reviewer's worktree of it, if the session left one. A tree of
+    `rebuild` has no reviewer: `build_id` is None."""
     unlock(tree)
     if not os.path.islink(tree):  # `walk` would enter a symlink given as the top
         for root, dirs, _ in os.walk(tree):
             for name in dirs:  # before `walk` lists it
                 unlock(os.path.join(root, name))
-    # Before the clone goes: git removes it only if it is the clone's tree.
-    reviewer = f"/tmp/proof-{build_id}"
-    git(tree, "worktree", "remove", "--force", reviewer)
-    if os.path.lexists(reviewer):  # not there before: `load_build` refuses it
-        tell(f"warning: {reviewer} stayed after the session: remove it before "
-             "judging this build again")
+    if build_id:
+        # Before the clone goes: git removes it only if it is the clone's tree.
+        reviewer = f"/tmp/proof-{build_id}"
+        git(tree, "worktree", "remove", "--force", reviewer)
+        if os.path.lexists(reviewer):  # not there before: `load_build` refuses it
+            tell(f"warning: {reviewer} stayed after the session: remove it before "
+                 "judging this build again")
     shutil.rmtree(tree, ignore_errors=True)
     if os.path.lexists(tree):
         tell(f"warning: the clone {tree} could not be removed")
@@ -801,6 +822,291 @@ def cleanup(tree, build_id):
 
 def on_signal(signum, _frame):
     raise Interrupted(signum)
+
+
+def fill(text, values):
+    """One pass: a `{dir}` inside the item text stays as written, and so does
+    any other brace."""
+    return PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group()), text)
+
+
+def read_config(name):
+    """The build configuration `<name>.yaml`."""
+    check_name("configuration name", name)
+    path = Path(os.environ.get("CEPA_BENCH_CONFIGS")
+                or CEPA / "tests" / "eval" / "configs").resolve() / f"{name}.yaml"
+    if not path.is_file():
+        raise Refused(f"there is no configuration {path}")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except Exception as e:  # the parser raises more than YAMLError
+        raise Refused(f"cannot read the configuration {path}: "
+                      f"{type(e).__name__}: {e}") from None
+    if not isinstance(data, dict):
+        raise Refused(f"the configuration {path} is not a mapping")
+    for key in data:
+        if key not in CONFIG_KEYS:
+            raise Refused(f"the configuration {path} has an unknown key `{key}`")
+    for key in CONFIG_KEYS[:-1]:
+        if key not in data:
+            raise Refused(f"the configuration {path} lacks the key `{key}`")
+
+    def strings(value):
+        return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+    env = data.setdefault("env", {})
+    for key, ok, what in (
+            ("plugins", strings(data["plugins"]), "a list of strings"),
+            ("model", isinstance(data["model"], str) and data["model"] != "",
+             "a non-empty string"),
+            ("command", strings(data["command"])
+             and any("{task}" in part for part in data["command"]),
+             "a non-empty list of strings, one of them with {task}"),
+            ("env", isinstance(env, dict) and strings([*env, *env.values()]),
+             "a mapping of strings to strings")):
+        if not ok:
+            raise Refused(f"in the configuration {path}, `{key}` must be {what}")
+    return data
+
+
+def task_text(entry):
+    """What the builder is asked, the same in every configuration."""
+    parts = ["Implement this item in this repository.", entry["item_text"]]
+    if entry["spec"]:
+        parts.append(f"The specification of the item is in {entry['spec']}, in "
+                     "this repository.")
+    if entry["red_test"]:
+        parts.append("Red test declared for this item. Write it first, see it "
+                     f"fail, and leave it passing:\n{entry['red_test']}")
+    parts.append("Nobody will answer questions: decide and go on. Commit your "
+                 "work on the current branch. Do not push.")
+    return "\n\n".join(parts)
+
+
+def prepare_tree(repo, base, tree):
+    """A repo of its own with the history of `base` and nothing else: the builder
+    must not find the delivered solution, nor the way to the client repo."""
+    for args in (("init", "--quiet", "--template="),
+                 ("-c", "protocol.version=2", "fetch", "--quiet", "--no-tags",
+                  "--no-write-fetch-head", str(repo), base),
+                 ("checkout", "--quiet", "-B", "item", base)):
+        p = git(tree, *args)
+        if p.returncode:
+            raise Refused(f"cannot prepare the tree: {p.stderr.strip()}")
+
+
+def collect_build(repo, base, tree, build_id):
+    """Commits what the session left uncommitted and publishes its HEAD as the
+    branch `bench/<id>` of `repo`. Returns (the record keys, the reasons)."""
+    found = {"head_commit": None, "commits": [], "leftover_commit": None}
+    reasons = []
+    # Without it git would act on whatever repo is above the tree.
+    if not (tree / ".git").is_dir():
+        reasons.append("the tree is no longer a git repository")
+    else:
+        def head():
+            return git(tree, "rev-parse", "--verify", "--quiet",
+                       "HEAD^{commit}").stdout.strip() or None
+
+        # The session is dead: a lock it left behind is nobody's.
+        (tree / ".git" / "index.lock").unlink(missing_ok=True)
+        dirty = git(tree, "status", "--porcelain", "--untracked-files=all")
+        if dirty.stdout or dirty.returncode:
+            who = {f"GIT_{role}_{key}": value
+                   for role in ("AUTHOR", "COMMITTER")
+                   for key, value in (("NAME", "session"),
+                                      ("EMAIL", "session@localhost"))}
+            env = {**os.environ, **who}
+            p = git(tree, "add", "-A", env=env)
+            if not p.returncode:
+                p = git(tree, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                        "--no-verify", "-m", LEFTOVER_MESSAGE, env=env)
+            if p.returncode:
+                reasons.append("the uncommitted work could not be committed: "
+                               + " ".join(p.stderr.split()))
+            else:
+                found["leftover_commit"] = head()
+        found["head_commit"] = head()
+        found["commits"] = git(tree, "rev-list", "--reverse",
+                               f"{base}..HEAD").stdout.split()
+        if git(tree, "merge-base", "--is-ancestor", base, "HEAD").returncode:
+            reasons.insert(0, "HEAD does not descend from the base commit")
+    said = "no repository to publish from"
+    if (tree / ".git").is_dir():
+        p = git(repo, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+                "--no-auto-maintenance", "--no-recurse-submodules", str(tree),
+                f"HEAD:refs/heads/bench/{build_id}")
+        said = " ".join(p.stderr.split()) if p.returncode else None
+    if said is not None:
+        reasons.append(f"the branch bench/{build_id} was not published: {said}")
+    return found, reasons
+
+
+def token_usage(usage):
+    """(the counts of each model, their sum weighted by list price relative to an
+    input token)."""
+    tokens, total = {}, 0
+    for model, counts in usage.items():
+        counts = counts if isinstance(counts, dict) else {}
+        # The bounds leave out NaN, the infinities and what no float holds.
+        kept = tokens[model] = {
+            k: counts[k] for k in TOKEN_FIELDS
+            if type(counts.get(k)) in (int, float) and 0 <= counts[k] < 1e15}
+        entered, out, read, created, short, long, _ = (
+            kept.get(k, 0) for k in TOKEN_FIELDS)
+        short += max(created - short - long, 0)  # without the split: 5m writes
+        total += entered + 5 * out + 0.1 * read + 1.25 * short + 2 * long
+    return tokens, round(total, 2)
+
+
+def instruction_files(path, tree, unread):
+    """(the instruction files the session loaded, why that cannot be accepted),
+    from what the `InstructionsLoaded` hook of the configuration wrote."""
+    if not os.path.lexists(path):
+        return [], []  # none was loaded
+    loaded, reasons = [], {}
+    top = Path(tree).resolve()
+    for line in (read_bytes(path, unread) or b"").decode(errors="replace").split("\n"):
+        if not line.strip():
+            continue
+        try:
+            name = json.loads(line)["file_path"]
+            inside = Path(name).resolve().is_relative_to(top)
+        except Exception:  # any shape of line
+            reasons["a line of instructions.jsonl cannot be read"] = None
+            continue
+        if name not in loaded:
+            loaded.append(name)
+            if not inside:
+                reasons[f"instructions loaded from outside the tree: {name}"] = None
+    return loaded, list(reasons)
+
+
+def build_in(cmd, tree, bdir, env, repo, base, build_id, config, args):
+    """Runs the session in `tree` and publishes what it did. Returns the record
+    keys that come from it."""
+    started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    clock = time.monotonic()
+    rc = launch(cmd, tree, bdir, env, args)
+    duration = round(time.monotonic() - clock, 1)
+    unread = []
+
+    def log(name):
+        data = read_bytes(bdir / name, unread) or b""
+        return data.decode("utf-8", errors="replace")
+
+    said = read_stream(log("stream.jsonl"))
+    hooks, registered, no_hooks = loaded_hooks(said["plugins"], log("debug.log"),
+                                               said["hook_runs"])
+    tokens, weighted = token_usage(said["usage"])
+    instructions, outside = instruction_files(bdir / "instructions.jsonl", tree,
+                                              unread)
+
+    reasons = []
+    if rc is None:
+        reasons.append(f"the session timed out after {args.timeout}s")
+    elif rc != 0:
+        reasons.append(f"the session exited with code {rc}")
+    reasons += unread
+    reasons += dict.fromkeys(said["bad"])
+    if said["is_error"]:
+        reasons.append("the result event says `is_error`")
+    if not weighted:
+        reasons.append("no token usage in the result event")
+    loaded = sorted(str(p["name"]) for p in said["plugins"])
+    if loaded != sorted(config["plugins"]):
+        reasons.append(f"the non-builtin plugins loaded are {loaded}, expected "
+                       f"{sorted(config['plugins'])}")
+    if no_hooks:
+        reasons.append(no_hooks)
+    reasons += outside
+    found, lost = collect_build(repo, base, Path(tree), build_id)
+    reasons += lost
+    return {
+        "valid": not reasons, "invalid_reasons": reasons, **found,
+        "session_id": said["session_id"], "plugins": said["plugins"],
+        "hooks_loaded": hooks, "hooks_registered": registered,
+        "instructions": instructions,
+        "claude_code_version": said["claude_code_version"],
+        "model": config["model"], "models": said["models"], "tokens": tokens,
+        "weighted_tokens": weighted, "cost_usd": said["cost_usd"],
+        "started_at": started_at, "duration_s": duration,
+    }
+
+
+def new_build(builds, repo):
+    """(an id that says nothing, its directory), free in the run and in `repo`."""
+    builds.mkdir(parents=True, exist_ok=True)
+    while True:
+        build_id = secrets.token_hex(4)
+        if (os.path.lexists(builds / f"{build_id}.json")
+                or not git(repo, "rev-parse", "--verify", "--quiet",
+                           f"refs/heads/bench/{build_id}").returncode):
+            continue
+        try:
+            (builds / build_id).mkdir()
+        except FileExistsError:
+            continue
+        return build_id, builds / build_id
+
+
+def rebuild(args):
+    home = bench_home()
+    items = frozen_list(home, args.run)
+    config = read_config(args.config)
+    entries = [i for i in items["items"] if i["id"] == args.item]
+    if not entries:
+        raise Refused(f"the item {args.item!r} is not in the list of run "
+                      f"{args.run!r}")
+    if len(entries) > 1:
+        raise Refused(f"the item {args.item!r} is in the list of run {args.run!r} "
+                      "more than once: "
+                      + ", ".join(str(e["repo"]) for e in entries))
+    entry = entries[0]
+    program = fill(config["command"][0], {"cepa": str(CEPA)})
+    found = shutil.which(program)
+    if not found:
+        raise Refused(f"{program!r} is not on the PATH")
+    repo = Path(entry["repo"])
+    if git(repo, "rev-parse", "--git-dir").returncode:
+        raise Refused(f"not a git repository: {repo}")
+    base = git(repo, "rev-parse", "--verify",
+               f"{entry['base_commit']}^{{commit}}").stdout.strip()
+    if not base:
+        raise Refused(f"bad base_commit {entry['base_commit']!r} in {repo}")
+
+    for sig in SIGNALS:
+        signal.signal(sig, on_signal)
+    tree = bdir = None
+    try:
+        build_id, bdir = new_build(home / args.run / "builds", repo)
+        scratch = Path("/tmp/cepa-bench")
+        scratch.mkdir(exist_ok=True)
+        tree = os.path.realpath(tempfile.mkdtemp(prefix=f"{build_id}-", dir=scratch))
+        prepare_tree(repo, base, tree)
+        values = {"task": task_text(entry), "model": config["model"],
+                  "cepa": str(CEPA), "dir": str(bdir)}
+        cmd = [os.path.abspath(found),
+               *(fill(part, values) for part in config["command"][1:])]
+        env = session_env(bdir)
+        env.update({k: fill(v, values) for k, v in config["env"].items()})
+        build = build_in(cmd, tree, bdir, env, repo, base, build_id, config, args)
+        record = {"id": build_id, "repo": str(repo), "base_commit": base,
+                  "branch": f"bench/{build_id}", "item_text": entry["item_text"],
+                  "item": args.item, "config": args.config, **build, "tree": tree}
+        partial = bdir.with_suffix(".json.tmp")
+        partial.write_text(json.dumps(record, indent=2) + "\n")
+        os.replace(partial, bdir.with_suffix(".json"))
+    finally:
+        if bdir and not args.launched:  # a refusal leaves no build behind
+            shutil.rmtree(bdir, ignore_errors=True)
+        cleanup(tree, None)
+
+    state = "valid" if record["valid"] else "INVALID"
+    tell("\n  - ".join([f"{state} id={build_id} item={args.item} "
+                        f"commits={len(record['commits'])} dir={bdir}",
+                        *record["invalid_reasons"]]), "stdout")
+    return 0 if record["valid"] else 1
 
 
 def judge(args):
@@ -854,10 +1160,12 @@ def main():
     p.add_argument("--n", type=positive, default=30,
                    help="items to list (default %(default)s)")
     p.set_defaults(func=write_list, launched=False)
-    p = commands.add_parser("rebuild", help="checks the list; builds nothing yet")
+    p = commands.add_parser("rebuild", help="build one item in its own session")
     p.add_argument("item")
     p.add_argument("--run", required=True, help="name of the bench run")
     p.add_argument("--config", required=True, help="name of the configuration")
+    p.add_argument("--timeout", type=positive, default=7200,
+                   help="seconds before the session is killed (default %(default)s)")
     p.set_defaults(func=rebuild, launched=False)
     p = commands.add_parser("judge", help="judge one build in its own session")
     p.add_argument("build_id")
