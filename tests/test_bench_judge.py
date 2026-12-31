@@ -87,7 +87,7 @@ for path in s.get("frozen", ()):  # macOS: no `chmod` undoes it
     os.chflags(path, stat.UF_IMMUTABLE)
 if s.get("moved_to"):  # the clone goes elsewhere and leaves a symlink
     os.rename(here, s["moved_to"])
-    os.symlink(s["moved_to"], here)
+    os.symlink(s.get("link_to", s["moved_to"]), here)
 if s.get("sleep"):
     child = subprocess.Popen(["sleep", str(s["sleep"])])
     if s.get("stubborn"):  # after the child started: it still dies of SIGTERM
@@ -487,6 +487,12 @@ def test_other_shapes(tmp):
           p.returncode == 0 and w.judgment().get("topology", 0) is None,
           p.stdout + p.stderr)
 
+    w = World(tmp, topology="")
+    p = w.judge()
+    check("an empty topology file: empty string in the record, valid",
+          p.returncode == 0 and w.judgment().get("topology") == "",
+          p.stdout + p.stderr)
+
     # The branch removes a file whose name is not UTF-8. macOS cannot check such
     # a file out, so the two commits are made without a working tree.
     w = World(tmp)
@@ -662,7 +668,10 @@ def test_invalid(tmp):
             f"the manifests declare {manifest_hooks(REPO / 'common')}")
     invalid(tmp, "no registered line", lambda w: w.scenario.update(debug="x\n"),
             "no `Registered N hooks` line", hooks_loaded=[], hooks_registered=None)
-    invalid(tmp, "no hook ran", lambda w: w.scenario["events"].remove(HOOK_EVENT),
+    other = {"type": "system", "subtype": "hook_response"}  # not a hook started
+    invalid(tmp, "no hook ran",
+            lambda w: w.scenario["events"].__setitem__(
+                w.scenario["events"].index(HOOK_EVENT), other),
             "no hook_started event", hooks_loaded=[])
     invalid(tmp, "unreadable manifest",
             plugins(plugin("common"), plugin("build-hex", "/nonexistent")),
@@ -832,6 +841,31 @@ def test_locked_clone(tmp):
         if (moved / "inner").is_dir():
             (moved / "inner").chmod(0o755)
 
+    w = World(tmp)
+    w.scenario.update(moved_to=str(w.root / "moved"),
+                      link_to=str(w.root / "nowhere"))
+    try:
+        p = w.judge()
+        check("a dangling symlink where the clone was: warned",
+              len(left(w)) == 1 and "warning: the clone" in p.stderr,
+              p.stdout + p.stderr)
+    finally:
+        sweep(w)
+
+    # git follows the link and removes the tree behind it: the link stays.
+    w = World(tmp)
+    real = w.root / "reviewer-tree"
+    w.scenario.update(reviewer_tree=str(real),
+                      links={str(w.reviewer): str(real)})
+    try:
+        p = w.judge()
+        check("a /tmp/proof-<id> left dangling by the removal: warned",
+              w.reviewer.is_symlink() and not real.exists()
+              and f"warning: the reviewer's worktree {w.reviewer} could not be "
+              "removed" in p.stderr, p.stdout + p.stderr)
+    finally:
+        w.reviewer.unlink(missing_ok=True)
+
     if not hasattr(os, "chflags"):
         print("  skip a clone that cannot be removed (no chflags)")
         return
@@ -909,6 +943,17 @@ def test_stream_shapes(tmp):
                 cost_usd=None)
 
     w = World(tmp)
+    w.scenario["events"][-1] = {**RESULT_EVENT, "subtype": "error_max_turns"}
+    w.scenario["rc"] = 1
+    p = w.judge()
+    j = w.judgment()
+    check("an error result is still the result: cost and models recorded",
+          j.get("cost_usd") == 1.25
+          and j.get("models") == ["claude-haiku-x", "claude-sonnet-x"]
+          and j.get("invalid_reasons") == ["claude exited with code 1"],
+          p.stdout + p.stderr)
+
+    w = World(tmp)
     cut(w, sleep=60)
     p = w.judge("--timeout", "3")
     check("timeout with no result event: record written with both reasons",
@@ -974,11 +1019,12 @@ def test_stream_shapes(tmp):
 
     w = World(tmp)
     w.scenario["files"].update({
-        f"docs/proof/{w.id}.yaml": "verdict: proven\nx: {verdict: a}\n",
+        f"docs/proof/{w.id}.yaml":
+            "verdict: proven\nx: {verdict: a}\nx: 1\n",
         f".claude/acceptance/{w.id}.yaml":
             "status: incomplete\nstatus: complete\n"})
     p = w.judge()
-    check("a nested verdict key is fine; two status keys are not an audit",
+    check("a nested or other repeated key is fine; two status keys are not",
           p.returncode == 0 and w.judgment().get("verdict") == "proven"
           and w.judgment().get("acceptance_verdict", 0) is None
           and "more than one `status` key" in p.stderr, p.stdout + p.stderr)
@@ -996,6 +1042,8 @@ def test_delegation(tmp):
             ("other subagent", (tool_use(subagent="common:completion-auditor"),)),
             ("other tool", (tool_use(name="Bash"),)),
             ("not a tool_use", (tool_use(kind="text"),)),
+            ("empty content",
+             ({"type": "assistant", "message": {"content": []}},)),
             ("not an assistant event", ({**DELEGATION, "type": "user"},))):
         invalid(tmp, name, said(*events),
                 "no delegation to build-hex:proof-reviewer", verdict="proven")
@@ -1005,9 +1053,11 @@ def test_delegation(tmp):
            {"type": "assistant", "message": {"content": "text"}},
            {"type": "assistant", "message": {"content": [
                "text", {"type": "tool_use", "name": "Agent", "input": "text"}]}}]
-    said(*odd, tool_use(name="Task"), *odd)(w)
+    beside_text = tool_use(name="Task")
+    beside_text["message"]["content"].insert(0, {"type": "text", "text": "now"})
+    said(*odd, beside_text, *odd)(w)
     p = w.judge()
-    check("delegation by `Task`, among events of other shapes: valid",
+    check("delegation by `Task` next to a text block, among other shapes: valid",
           p.returncode == 0, p.stdout + p.stderr)
 
 
@@ -1383,6 +1433,28 @@ def test_refusals(tmp):
               p.stdout + p.stderr)
 
 
+# `bench` with a `mkdtemp` that fails: the real /tmp/cepa-bench is shared.
+NO_SCRATCH = """
+import runpy, sys, tempfile
+def mkdtemp(*args, **kwargs):
+    raise OSError("no space for the clone")
+tempfile.mkdtemp = mkdtemp
+del sys.argv[0]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def test_no_clone_dir(tmp):
+    w = World(tmp)
+    argv = w.argv()
+    argv[1:1] = ["-c", NO_SCRATCH]
+    p = subprocess.run(argv, env=w.env(), capture_output=True, text=True, timeout=60)
+    check("no directory for the clone: refused with the real cause",
+          p.returncode == 2 and p.stderr
+          == "bench: refused: OSError: no space for the clone\n"
+          and not w.captured() and w.clean(), f"rc={p.returncode} {p.stderr}")
+
+
 def test_largest_item(tmp):
     w = World(tmp)
     w.write_record({**w.record, "item_text": "x" * 100_000})
@@ -1445,7 +1517,7 @@ def main():
                 test_stream_shapes, test_largest_item,
                 test_after_launch, test_locale, test_locked_artifacts,
                 test_unreadable_after_launch, test_locked_clone,
-                test_partial_clone)))
+                test_partial_clone, test_no_clone_dir)))
         check("every call of `bench` has the safe env", seen and not unsafe,
               str(unsafe))
         left = clones_of(tmp)
