@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-3
 card: bench-3
 status: complete
-diff: 0a8a8a28..621bafaf
-audited_at: 2026-12-31T10:29:00-03:00
-audited_commit: 621bafaf
+diff: 0a8a8a28..7971b1c4
+audited_at: 2026-12-31T10:59:39-03:00
+audited_commit: 7971b1c4
 criteria:
   - id: CS-3
     text: >
@@ -25,9 +25,11 @@ criteria:
       real_claude: tests/test_bench_rebuild_real_claude.py
     evidence: verified
     run: >
-      At 621bafaf, foreground. `tests/run-all.sh --quick bench_rebuild` ->
-      "ok tests/test_bench_rebuild.py (33s)", "arquivos rodados: 29 de 29",
-      "tudo verde". Auditor probe with the real claude, API pointed at a closed
+      At 7971b1c4, foreground. `tests/run-all.sh --quick bench_rebuild` ->
+      "ok tests/test_bench_rebuild.py (22s)", "arquivos rodados: 29 de 29",
+      "tudo verde". tests/eval/bench is unchanged from 621bafaf to 7971b1c4
+      (tests and process files only), so the probe below still applies.
+      Auditor probe at 621bafaf with the real claude, API pointed at a closed
       local port (no model spent), `bench rebuild G --run <c> --config <c>`:
       no-cepa -> plugins [], 0 hooks registered, 0 hook runs, instructions = only
       the tree's CLAUDE.md (~/.claude/CLAUDE.md exists on this machine);
@@ -37,11 +39,10 @@ criteria:
       (exit 1, is_error, no tokens); none of the reasons added since 2b8ddf01
       fired.
     reported_run_not_repeated: >
-      The real-claude files were running in the coordinator's session during this
-      re-audit; their result on 621bafaf was not seen. The last one read is
-      /tmp/b3-real.log at 2b8ddf01 (1 of 1 file, 61s, "tudo verde"). A real
-      session completing with tokens counted has not been observed here on
-      621bafaf.
+      Real-claude files at 621bafaf, run by the coordinator; logs read, not
+      re-run. /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
+      "tudo verde". /tmp/b3/r2.log: test_bench_judge_real_claude.py, 1 of 1 file,
+      77s, "tudo verde".
     sentences:
       - sentence: "creates a throwaway tree at the item's base commit"
         status: met
