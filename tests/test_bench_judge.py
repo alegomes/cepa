@@ -9,6 +9,7 @@ shows is in `tests/test_bench_judge_real_claude.py`.
     python3 tests/test_bench_judge.py
 """
 
+import hashlib
 import itertools
 import json
 import os
@@ -175,6 +176,10 @@ class World:
         self.reviewer = Path("/tmp") / f"proof-{self.id}"
         for d in (self.repo, self.home / "r1" / "builds", self.bin):
             d.mkdir(parents=True)
+        # `judge` needs a frozen list; what is in it is `test_bench_list.py`'s.
+        (self.home / "r1" / "list.json").write_text("{}")
+        (self.home / "r1" / "list.sha256").write_text(
+            hashlib.sha256(b"{}").hexdigest())
         (self.bin / "claude").write_text(FAKE)
         (self.bin / "claude").chmod(0o755)
         git(self.repo, "init", "-q", "-b", "main")

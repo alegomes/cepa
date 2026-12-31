@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
-"""Measurement bench (docs/spec/bancada-de-medicao.md). Today only `judge`.
+"""Measurement bench (docs/spec/bancada-de-medicao.md). Today `list` and `judge`.
 
+    tests/eval/bench list --run <name> --repo <path>... [--n 30]
+    tests/eval/bench rebuild <item> --run <name> --config <name>
     tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
+
+`list` reads the `cepa run` records of the repos, newest item first, and writes
+`<home>/<run>/list.json` with the first N delivered items every arm can be
+measured on, and each item it refused on the way with the reason. It only reads
+the repos. The list is frozen as it is written (its hash goes to `list.sha256`):
+`list` never replaces one, and `rebuild` and `judge` refuse to run without it or
+with a list that changed.
+
+`rebuild` only checks the list today; building is CS-3 of the specification.
 
 `judge` reads `<home>/<run>/builds/<id>.json`, makes a throwaway clone of the
 build's branch, detached at its tip and with no remote, and runs there one
@@ -12,7 +23,7 @@ there). The result goes to
 `<home>/<run>/judgments/<id>/<n>/`. `<home>` is `~/.claude/cepa-bench`, or
 `CEPA_BENCH_HOME`.
 
-Exit: 0 valid judgment, 1 invalid judgment (record written, reasons printed)
+Exit: 0 list written or valid judgment, 1 invalid judgment (record written, reasons printed)
 or an error after the launch (one line on stderr, no record guaranteed),
 2 refused (nothing launched: any error before the session starts), 128+N
 interrupted by signal N.
@@ -21,6 +32,8 @@ interrupted by signal N.
 import argparse
 import contextlib
 import datetime
+import functools
+import hashlib
 import io
 import json
 import os
@@ -86,8 +99,20 @@ Item text (the acceptance criteria):
 """
 
 
+# What `cepa queue` and the owner write in the `why` of an item.
+SPEC_PATH = re.compile(r"(?<![\w./-])(?:docs/(?:specs?|epics)|specs)/[\w./-]+\.md\b")
+RED_TEST = re.compile(r"teste vermelho declarado: *(.+?)(?= · |\Z)", re.S)
+SPEC_CRITERION = re.compile(r"^### (CS-\d+)\b(.*?)(?=^#{1,3} |\Z)", re.M | re.S)
+SPEC_RED_TEST = re.compile(
+    r"^\*\*(?:Red test|Teste vermelho):\*\* *(.+?)(?=\n\s*\n|^\*\*|\Z)", re.M | re.S)
+
+
 class Refused(Exception):
     """Something is wrong with the request: nothing is launched."""
+
+
+class NotEligible(Exception):
+    """Why one item stays out of the list."""
 
 
 class Interrupted(BaseException):
@@ -126,12 +151,266 @@ def clone_build(repo, branch, head, tree):
             raise Refused(f"cannot clone the build: {p.stderr.strip()}")
 
 
+def bench_home():
+    return Path(os.environ.get("CEPA_BENCH_HOME")
+                or Path.home() / ".claude" / "cepa-bench").resolve()
+
+
+def check_name(what, value):
+    if not NAME.fullmatch(value):
+        raise Refused(f"invalid {what} {value!r}: use letters, digits, "
+                      "'.', '_', '-', starting with a letter or digit")
+
+
+def frozen_list(home, run):
+    """The item list of the run, only if it is as `list` wrote it."""
+    check_name("run name", run)
+    path = home / run / "list.json"
+    if not path.is_file():
+        raise Refused(f"there is no item list {path}: write it with `bench list`")
+    data = path.read_bytes()
+    seal = path.with_name("list.sha256")
+    if not seal.is_file():
+        raise Refused(f"the item list {path} was never frozen: {seal} is missing")
+    if seal.read_text(errors="replace").strip() != hashlib.sha256(data).hexdigest():
+        raise Refused(f"the item list {path} changed after it was frozen")
+    return json.loads(data)
+
+
+def main_root(path):
+    """The main clone of the repo at `path`: queues and run records live there."""
+    p = git(Path(path).expanduser(), "rev-parse", "--path-format=absolute",
+            "--git-common-dir")
+    if p.returncode:
+        raise Refused(f"not a git repository: {path}")
+    return Path(p.stdout.strip()).parent
+
+
+def read_attempts(repo):
+    """{item id: its attempts, oldest first}, from every run record of the repo."""
+    items = {}
+    for path in (repo / ".claude" / "queues").glob("**/until/*.jsonl"):
+        last = {}
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                event = json.loads(line)
+                kind, ident = event["evento"], str(event["id"])
+                if kind == "item_start":
+                    last[ident] = {
+                        # A run over all the queues names the queue per event.
+                        "queue": event.get("fila") or path.parent.parent.name,
+                        "folder": path.parent.parent,
+                        "at": datetime.datetime.fromisoformat(
+                            event["quando"]).timestamp(),
+                        "head": event.get("head"), "commits": 0,
+                        "session": event.get("session_id")}
+                    items.setdefault(ident, []).append(last[ident])
+                elif kind == "item_end" and ident in last:
+                    last[ident]["commits"] = event.get("commits") or 0
+            except (ValueError, TypeError, KeyError):
+                continue  # a cut line, or an event that is not of an item
+    for attempts in items.values():
+        attempts.sort(key=lambda a: a["at"])
+    return items
+
+
+@functools.lru_cache(maxsize=None)
+def read_queue(folder, name):
+    """(the `source` of the queue, {item id: item}). A run over all the queues
+    has its records outside the folder of the queue."""
+    for path in (folder / "queue.yaml", folder.parent / name / "queue.yaml"):
+        if path.is_file():
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            return (str(data.get("source") or ""),
+                    {str(i["id"]): i for i in data["items"]})
+    return "", {}
+
+
+def read_criteria(repo, ident):
+    """The criteria of the acceptance audit: from the disk, or the last one in
+    git when the main clone no longer has it."""
+    name = f".claude/acceptance/{ident}.yaml"
+    if (repo / name).is_file():
+        text = (repo / name).read_text(encoding="utf-8")
+    else:
+        last = git(repo, "log", "--all", "-1", "--diff-filter=AM", "--format=%H",
+                   "--", name).stdout.strip()
+        text = git(repo, "show", f"{last}:{name}").stdout if last else ""
+    data = yaml.safe_load(text)
+    found = data.get("criteria") if isinstance(data, dict) else None
+    return [c for c in found or [] if isinstance(c, dict)
+            and str(c.get("text") or "").strip()]
+
+
+def first_proof(repo, ident):
+    """(when it was committed, the commit it judged), from the first version of
+    the proof file in any branch. A rebase copies that version: its author date
+    stays."""
+    name = f"docs/proof/{ident}.yaml"
+    added = [line.split() for line in git(
+        repo, "log", "--all", "--full-history", "--diff-filter=A",
+        "--format=%at %H", "--", name).stdout.splitlines()]
+    if not added:
+        raise NotEligible(f"no version of {name} in git")
+    at, commit = min(added, key=lambda a: int(a[0]))
+    # Every scalar as text: a commit made only of digits is not a number.
+    data = yaml.load(git(repo, "show", f"{commit}:{name}").stdout, yaml.BaseLoader)
+    said = data.get("head_commit") if isinstance(data, dict) else None
+    sha = re.match(r"[0-9a-f]{7,40}\b", said if isinstance(said, str) else "")
+    head = sha and git(repo, "rev-parse", "--verify", "--quiet",
+                       f"{sha.group()}^{{commit}}").stdout.strip()
+    if not head:
+        raise NotEligible(f"the first version of {name} ({commit[:12]}) names no "
+                          "`head_commit` that git has")
+    return int(at), head
+
+
+def opening_session(repo, attempts, proof_at, first_pass):
+    """The attempt that built what the first proof judged: the last one that
+    started before that proof, from a commit the judged one descends from."""
+    def before(old, new):
+        return old != new and not git(repo, "merge-base", "--is-ancestor",
+                                      old, new).returncode
+
+    if not any(a["session"] for a in attempts):
+        raise NotEligible("no session in the run record")
+    built = [a for a in attempts if a["at"] <= proof_at
+             and a["head"] and before(a["head"], first_pass)]
+    if not built:
+        raise NotEligible("no recorded attempt led to the commit the first proof "
+                          "judged")
+    chosen = built[-1]
+    if any(a["commits"] and before(a["head"], chosen["head"]) for a in built):
+        raise NotEligible("the first pass was built by more than one session")
+    session = str(chosen["session"] or "")
+    if not session:
+        raise NotEligible("no session in the run record of the attempt that "
+                          "built the first pass")
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    if not (NAME.fullmatch(session)
+            and any(config.glob(f"projects/*/{session}.jsonl"))):
+        raise NotEligible(f"the transcript of session {session} is not on disk")
+    return chosen
+
+
+def red_test_of(why, spec_text):
+    """The red test declared in the item or, when the item only names criteria
+    of the spec, the ones declared there."""
+    declared = RED_TEST.search(why)
+    if declared:
+        return declared.group(1).strip()
+    named = set(re.findall(r"\bCS-\d+\b", why))
+    return "\n".join(f"{m.group(1)}: {' '.join(red.group(1).split())}"
+                     for m in SPEC_CRITERION.finditer(spec_text)
+                     if m.group(1) in named
+                     and (red := SPEC_RED_TEST.search(m.group(2))))
+
+
+def list_entry(repo, ident, attempts):
+    """The line of the item in the list, or NotEligible."""
+    if not NAME.fullmatch(ident):
+        raise NotEligible("the id cannot name a file")
+    queue = attempts[-1]["queue"]
+    source, items = read_queue(attempts[-1]["folder"], queue)
+    item = items.get(ident)
+    if not item:
+        raise NotEligible(f"not in the queue {queue} any more")
+    if item.get("status") != "done":
+        raise NotEligible(f"not delivered: {item.get('status')} in the queue {queue}")
+    criteria = read_criteria(repo, ident)
+    if not criteria:
+        raise NotEligible("no acceptance criteria")
+    if all(str(c.get("altitude")).strip().lower() == "ui" for c in criteria):
+        raise NotEligible("UI only")
+    proof_at, first_pass = first_proof(repo, ident)
+    attempt = opening_session(repo, attempts, proof_at, first_pass)
+    base = git(repo, "rev-parse", f"{attempt['head']}^{{commit}}").stdout.strip()
+
+    why = str(item.get("why") or "")
+    text = "\n".join([str(item.get("title") or ""), "", why, "",
+                      "Acceptance criteria:",
+                      *(f"- {str(c['text']).strip()}" for c in criteria)])
+    if len(text.encode()) > MAX_ITEM_BYTES:
+        raise NotEligible(f"the item text is over {MAX_ITEM_BYTES} bytes")
+    in_why = SPEC_PATH.search(why)
+    named = in_why or SPEC_PATH.search(source)
+    spec = named.group() if named else ""
+    shown = git(repo, "show", f"{base}:{spec}") if spec else None
+    if shown and shown.returncode:
+        tell(f"warning: {ident}: {spec} is not in the base commit: the list "
+             "leaves the spec empty")
+    red_test = red_test_of(why, shown.stdout if shown else "")
+    return {
+        "id": ident, "repo": str(repo), "queue": queue,
+        "base_commit": base, "first_pass_commit": first_pass,
+        "session_id": attempt["session"], "item_text": text,
+        "spec": spec if shown and not shown.returncode else "",
+        "red_test": red_test,
+        # An item somebody added by hand to the queue of a spec may declare a red
+        # test too: the item itself has to say it came from the spec.
+        "from_spec_with_red_test": bool(
+            red_test and spec and not spec.startswith("docs/epics/")
+            and (in_why or "da especificação" in why)),
+    }
+
+
+def write_list(args):
+    home = bench_home()
+    check_name("run name", args.run)
+    path = home / args.run / "list.json"
+    if os.path.lexists(path):
+        raise Refused(f"the item list {path} already exists and is frozen: use "
+                      "another run name")
+    repos = list(dict.fromkeys(main_root(r) for r in args.repo))
+    found = [(repo, ident, attempts) for repo in repos
+             for ident, attempts in read_attempts(repo).items()]
+    found.sort(key=lambda f: f[2][-1]["at"], reverse=True)
+    items, refused = [], []
+    for repo, ident, attempts in found:
+        if len(items) == args.n:
+            break
+        try:
+            items.append(list_entry(repo, ident, attempts))
+        except (NotEligible, yaml.YAMLError, OSError, ValueError, TypeError,
+                KeyError, AttributeError) as e:
+            # Only the item is lost to a file somebody wrote by hand.
+            reason = str(e) if isinstance(e, NotEligible) else (
+                f"unreadable file ({type(e).__name__}: {' '.join(str(e).split())})")
+            refused.append({"id": ident, "repo": str(repo), "reason": reason})
+            tell(f"refused {ident} ({repo.name}): {reason}", "stdout")
+    if not items:
+        raise Refused(f"no eligible item among the {len(found)} recorded in "
+                      f"{', '.join(map(str, repos))}: no list written")
+
+    data = (json.dumps({"run": args.run, "asked": args.n, "items": items,
+                        "refused": refused}, indent=2, ensure_ascii=False)
+            + "\n").encode()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # The list last: a cut in the middle leaves no list, never an unfrozen one.
+    path.with_name("list.sha256").write_text(hashlib.sha256(data).hexdigest() + "\n")
+    partial = path.with_name("list.json.tmp")
+    partial.write_bytes(data)
+    os.replace(partial, path)
+    for item in items:
+        tell(f"item {item['id']} ({Path(item['repo']).name}) "
+             f"{item['base_commit'][:12]}..{item['first_pass_commit'][:12]}", "stdout")
+    tell(f"{len(items)} item(s) of {args.n} asked, {len(refused)} refused, "
+         f"list={path}", "stdout")
+    if len(items) < args.n:
+        tell(f"warning: only {len(items)} of {args.n}: the sign test loses strength")
+    return 0
+
+
+def rebuild(args):
+    frozen_list(bench_home(), args.run)
+    raise Refused("the list is intact, but `rebuild` builds nothing yet (CS-3 of "
+                  "docs/spec/bancada-de-medicao.md)")
+
+
 def load_build(home, run, build_id):
     """The build record, checked against the repo it points to."""
-    for what, value in (("build id", build_id), ("run name", run)):
-        if not NAME.fullmatch(value):
-            raise Refused(f"invalid {what} {value!r}: use letters, digits, "
-                          "'.', '_', '-', starting with a letter or digit")
+    check_name("build id", build_id)
+    frozen_list(home, run)
     path = home / run / "builds" / f"{build_id}.json"
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
@@ -502,8 +781,7 @@ def on_signal(signum, _frame):
 
 
 def judge(args):
-    home = Path(os.environ.get("CEPA_BENCH_HOME")
-                or Path.home() / ".claude" / "cepa-bench").resolve()
+    home = bench_home()
     record, repo, base, head = load_build(home, args.run, args.build_id)
     claude = shutil.which("claude")
     if not claude:
@@ -546,6 +824,18 @@ def main():
             nowhere(name)
     parser = argparse.ArgumentParser(description="Measurement bench.")
     commands = parser.add_subparsers(dest="command", required=True)
+    p = commands.add_parser("list", help="write and freeze the item list of a run")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.add_argument("--repo", required=True, nargs="+", action="extend",
+                   help="repos whose `cepa run` records are read")
+    p.add_argument("--n", type=positive, default=30,
+                   help="items to list (default %(default)s)")
+    p.set_defaults(func=write_list, launched=False)
+    p = commands.add_parser("rebuild", help="checks the list; builds nothing yet")
+    p.add_argument("item")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.add_argument("--config", required=True, help="name of the configuration")
+    p.set_defaults(func=rebuild, launched=False)
     p = commands.add_parser("judge", help="judge one build in its own session")
     p.add_argument("build_id")
     p.add_argument("--run", required=True, help="name of the bench run")

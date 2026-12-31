@@ -22,6 +22,7 @@ It is NOT part of the suite (marker line above). Run it after changing
     python3 tests/test_bench_judge_real_claude.py --keep   # keeps the tmp
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -117,6 +118,9 @@ def build_fixture(root, home, run, build_id, topology):
     git(root, "switch", "-q", "main")
     builds = home / run / "builds"
     builds.mkdir(parents=True, exist_ok=True)
+    # `judge` needs a frozen list; it reads nothing from it.
+    (home / run / "list.json").write_text("{}")
+    (home / run / "list.sha256").write_text(hashlib.sha256(b"{}").hexdigest())
     (builds / f"{build_id}.json").write_text(json.dumps(
         {"id": build_id, "repo": str(root), "base_commit": base,
          "branch": f"bench/{build_id}", "item_text": ITEM_TEXT}), encoding="utf-8")
