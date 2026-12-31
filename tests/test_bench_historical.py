@@ -289,6 +289,26 @@ def test_missing_data(tmp):
     h.log.write_bytes(lines(broken))
     h.built("plugins not a list",
             ["`plugins` of system/init is not a list of objects"], plugins=None)
+
+    def told(name, reasons, drop=(), **changes):
+        event = {k: v for k, v in init().items() if k not in drop}
+        h.log.write_bytes(lines({**event, **changes}))
+        nulls = {k: None for k in (*drop, *changes)}
+        h.built(name, reasons, **nulls)
+
+    no = {k: f"no `{k}` in the system/init event"
+          for k in ("claude_code_version", "model")}
+    for key, reason in no.items():
+        told(f"{key} absent", [reason], drop=(key,))
+        told(f"{key} not a string", [reason], **{key: 5})
+        told(f"{key} empty", [reason], **{key: ""})
+    told("no version and no model", [*no.values()], drop=tuple(no))
+    no_plugin = "no plugin besides builtins in the system/init event"
+    told("plugins empty", [no_plugin], plugins=[])
+    told("plugins only builtins", [no_plugin], plugins=init(plugins=())["plugins"])
+    told("plugins absent", ["`plugins` of system/init is not a list of objects"],
+         drop=("plugins",))
+    told("nothing told", [*no.values(), no_plugin], drop=tuple(no), plugins=[])
     h.log.unlink()
     h.built("no log", ["cannot read {log} (no regular file there)", no_init],
             **no_session)

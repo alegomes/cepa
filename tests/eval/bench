@@ -1171,11 +1171,18 @@ def original_session(repo, item, session):
               "total_cost_usd": cost.get("totalCostUSD")}
     said = read_stream("\n".join(map(json.dumps, [*said_of, result])))
     reasons += said["bad"]
+    # An init that is there must tell what arm A is reported by.
+    if "no system/init event in the stream" not in said["bad"]:
+        for key in ("claude_code_version", "model"):
+            if not said[key]:
+                reasons.append(f"no `{key}` in the system/init event")
+        if not said["plugins"] and not any("`plugins`" in b for b in said["bad"]):
+            reasons.append("no plugin besides builtins in the system/init event")
     # None, never an empty list: history not telling is not "there was none".
     return {
         "plugins": said["plugins"] or None,
-        "claude_code_version": said["claude_code_version"],
-        "model": said["model"], "models": said["models"] or None,
+        "claude_code_version": said["claude_code_version"] or None,
+        "model": said["model"] or None, "models": said["models"] or None,
         "tokens": tokens or None, "weighted_tokens": weighted or None,
         "cost_usd": said["cost_usd"],
         "started_at": None if start is None else datetime.datetime.fromtimestamp(
