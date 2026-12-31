@@ -12,7 +12,8 @@ there). The result goes to
 `<home>/<run>/judgments/<id>/<n>/`. `<home>` is `~/.claude/cepa-bench`, or
 `CEPA_BENCH_HOME`.
 
-Exit: 0 valid judgment, 1 invalid judgment (record written, reasons printed),
+Exit: 0 valid judgment, 1 invalid judgment (record written, reasons printed)
+or an error after the launch (one line on stderr, no record guaranteed),
 2 refused (nothing launched: any error before the session starts), 128+N
 interrupted by signal N.
 """
@@ -455,13 +456,22 @@ def unlock(directory):
         pass  # the warning of `remove_clone` tells what stayed
 
 
-def remove_clone(tree):
-    """Removes the clone, whatever permissions the session left in it."""
+def remove_clone(tree, build_id):
+    """Removes the clone, whatever permissions the session left in it, and
+    first the reviewer's worktree of it, if the session left one."""
     unlock(tree)
     if not os.path.islink(tree):  # `walk` would enter a symlink given as the top
         for root, dirs, _ in os.walk(tree):
             for name in dirs:  # before `walk` lists it
                 unlock(os.path.join(root, name))
+    # Before the clone goes: git removes it only if it is the clone's tree.
+    reviewer = f"/tmp/proof-{build_id}"
+    listed = git(tree, "worktree", "list", "--porcelain").stdout.splitlines()
+    ours = f"worktree {os.path.realpath(reviewer)}" in listed
+    git(tree, "worktree", "remove", "--force", reviewer)
+    if ours and os.path.lexists(reviewer):
+        print(f"warning: the reviewer's worktree {reviewer} could not be "
+              "removed", file=sys.stderr)
     shutil.rmtree(tree, ignore_errors=True)
     if os.path.lexists(tree):
         print(f"warning: the clone {tree} could not be removed", file=sys.stderr)
@@ -471,9 +481,7 @@ def cleanup(tree, build_id):
     for sig in SIGNALS:
         signal.signal(sig, signal.SIG_IGN)
     if tree:
-        # Before the clone goes: git removes it only if it is the clone's tree.
-        git(tree, "worktree", "remove", "--force", f"/tmp/proof-{build_id}")
-        remove_clone(tree)
+        remove_clone(tree, build_id)
 
 
 def on_signal(signum, _frame):

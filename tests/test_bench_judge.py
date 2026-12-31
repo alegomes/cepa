@@ -805,6 +805,18 @@ def test_locked_clone(tmp):
     finally:
         sweep(w)
 
+    for shut in (".", ".git"):
+        w = World(tmp)
+        w.scenario.update(reviewer_tree=str(w.reviewer), locked=[shut])
+        try:
+            p = w.judge()
+            check(f"chmod 000 on {shut!r} of the clone: the reviewer's tree is "
+                  "removed too", not left(w) and not os.path.lexists(w.reviewer)
+                  and "warning: the" not in p.stderr, p.stdout + p.stderr)
+        finally:
+            sweep(w)
+            shutil.rmtree(w.reviewer, ignore_errors=True)
+
     w = World(tmp)
     moved = w.root / "moved"
     w.scenario["files"]["inner/f"] = "x"
@@ -824,8 +836,8 @@ def test_locked_clone(tmp):
         print("  skip a clone that cannot be removed (no chflags)")
         return
     w = World(tmp)
-    w.scenario["files"]["stuck"] = "x"
-    w.scenario["frozen"] = ["stuck"]
+    w.scenario["files"].update({"stuck": "x", "shut/f": "x"})
+    w.scenario["frozen"] = ["stuck", "shut"]  # `shut` refuses the `chmod` too
     try:
         p = w.judge()
         stayed = left(w)
@@ -837,6 +849,20 @@ def test_locked_clone(tmp):
               in p.stderr.replace("/private", ""), p.stderr)
     finally:
         sweep(w)
+
+    w = World(tmp)
+    w.scenario.update(reviewer_tree=str(w.reviewer),
+                      frozen=[str(w.reviewer / "a.py")])
+    try:
+        p = w.judge()
+        check("a reviewer's tree that cannot be removed: a warning with its path",
+              p.returncode == 0 and w.reviewer.is_dir() and not left(w)
+              and f"warning: the reviewer's worktree {w.reviewer} could not be "
+              "removed" in p.stderr, p.stdout + p.stderr)
+    finally:
+        subprocess.run(["chflags", "-R", "nouchg", str(w.reviewer)],
+                       capture_output=True)
+        shutil.rmtree(w.reviewer, ignore_errors=True)
 
 
 def test_partial_clone(tmp):
@@ -1056,7 +1082,8 @@ def test_cleanup(tmp):
     try:
         p = w.judge()
         check("a /tmp/proof-<id> that is no worktree of the repo is left alone",
-              p.returncode == 0 and w.reviewer.is_dir(), p.stdout + p.stderr)
+              p.returncode == 0 and w.reviewer.is_dir()
+              and "warning" not in p.stderr, p.stdout + p.stderr)
     finally:
         shutil.rmtree(w.reviewer, ignore_errors=True)
 
