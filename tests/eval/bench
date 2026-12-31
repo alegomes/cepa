@@ -191,14 +191,17 @@ def read_attempts(repo):
     items = {}
     for path in (repo / ".claude" / "queues").glob("**/until/*.jsonl"):
         last = {}
+        # A run over all the queues names the queue in each event; the old ones
+        # did not, and then no queue is known.
+        folder = path.parent.parent.name
+        folder = None if folder == "_all" else folder
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 event = json.loads(line)
                 kind, ident = event["evento"], str(event["id"])
                 if kind == "item_start":
                     last[ident] = {
-                        # A run over all the queues names the queue per event.
-                        "queue": event.get("fila") or path.parent.parent.name,
+                        "queue": event.get("fila") or folder,
                         "at": datetime.datetime.fromisoformat(
                             event["quando"]).timestamp(),
                         "head": event.get("head"),
@@ -320,14 +323,15 @@ def list_entry(repo, ident, attempts):
     if not NAME.fullmatch(ident):
         raise NotEligible("the id cannot name a file")
     homes = read_queues(repo).get(ident, [])
-    ran_in = {a["queue"] for a in attempts} - {Path(name).name for name, _, _ in homes}
+    ran_in = ({a["queue"] for a in attempts} - {None}
+              - {Path(name).name for name, _, _ in homes})
     queues = sorted([name for name, _, _ in homes] + list(ran_in))
     if len(queues) > 1:
         # The proof and the acceptance files are named by the id alone.
         raise NotEligible(f"the id is in more than one queue ({', '.join(queues)}) "
                           "and its proof file does not say which")
     if not homes:
-        raise NotEligible(f"not in the queue {queues[0]} any more")
+        raise NotEligible("in no queue of the repo any more")
     queue, source, item = homes[0]
     if item.get("status") != "done":
         raise NotEligible(f"not delivered: {item.get('status')} in the queue {queue}")

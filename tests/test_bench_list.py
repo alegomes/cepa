@@ -374,7 +374,7 @@ def test_not_eligible(tmp):
         "bad/id": ("the id cannot name a file",),
         "LOST": ("the transcript of session sess-spoiled-LOST is not on disk",),
         "GLOB": ("the transcript of session sess-* is not on disk",),
-        "GONE": ("not in the queue q any more",),
+        "GONE": ("in no queue of the repo any more",),
         "NOPROOF": ("no version of docs/proof/NOPROOF.yaml in git",),
         "NOHEAD": no_head, "BADHEAD": no_head, "NOTHEX": no_head,
         "BROKEN": ("unreadable file (ParserError:",),
@@ -585,6 +585,12 @@ def test_queues(tmp):
     w.accept("LATER", {"text": "x"})
     w.start("LATER", fila="gone")
     w.proof("LATER", w.work("LATER"))
+    # An old record of such a run did not name the queue.
+    w.queued("UNNAMED")
+    w.accept("UNNAMED", {"text": "x"})
+    w.start("UNNAMED")
+    w.proof("UNNAMED", w.work("UNNAMED"))
+    w.start("NOWHERE")
     gone = w.queue.parent / "_archive" / "gone"
     gone.mkdir()
     (gone / "queue.yaml").write_text(yaml.safe_dump({"items": [
@@ -598,10 +604,12 @@ def test_queues(tmp):
     p = w.list()
     check("queues: the run over all of them, an archived one, a numeric id",
           [(i["id"], i["queue"]) for i in w.written()["items"]]
-          == [("LATER", "_archive/gone"), ("7", "_archive/old"), ("ALL", "q"), ("INQ", "q")], p.stdout + p.stderr)
+          == [("UNNAMED", "q"), ("LATER", "_archive/gone"), ("7", "_archive/old"), ("ALL", "q"), ("INQ", "q")], p.stdout + p.stderr)
     check("queues: an item with no title or reason still has its criteria",
           w.item("7").get("item_text")
           == "Archived\n\n\n\nAcceptance criteria:\n- x")
+    check("queues: in no queue, and the record names none",
+          w.reason("NOWHERE") == "in no queue of the repo any more", p.stdout)
     broken = w.queue.parent / "empty" / "queue.yaml"
     broken.write_text("items: [")
     p = w.list(run="r2")
@@ -609,7 +617,7 @@ def test_queues(tmp):
           p.returncode == 2 and f"cannot read the queue {broken.resolve()}: "
           "ParserError" in p.stderr and not (w.home / "r2").exists(), p.stderr)
     check("queues: a record whose queue is gone",
-          w.reason("NOQUEUE") == "not in the queue lost any more", p.stdout)
+          w.reason("NOQUEUE") == "in no queue of the repo any more", p.stdout)
 
 
 def test_same_id_in_two_queues(tmp):
