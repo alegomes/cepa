@@ -580,6 +580,17 @@ def test_queues(tmp):
     w.accept(7, {"text": "x"})
     w.start(7)
     w.proof(7, w.work(7))
+    # Run by a run over all the queues; its queue was archived afterwards.
+    w.records = w.queue.parent / "_all" / "until"
+    w.accept("LATER", {"text": "x"})
+    w.start("LATER", fila="gone")
+    w.proof("LATER", w.work("LATER"))
+    gone = w.queue.parent / "_archive" / "gone"
+    gone.mkdir()
+    (gone / "queue.yaml").write_text(yaml.safe_dump({"items": [
+        {"id": "LATER", "title": "Later", "why": "", "status": "done"}]}))
+    (w.queue.parent / "empty").mkdir()
+    (w.queue.parent / "empty" / "queue.yaml").write_text("items:\n")
     lost = w.queue.parent / "lost"
     w.records = lost / "until"
     w.records.mkdir(parents=True)
@@ -587,10 +598,16 @@ def test_queues(tmp):
     p = w.list()
     check("queues: the run over all of them, an archived one, a numeric id",
           [(i["id"], i["queue"]) for i in w.written()["items"]]
-          == [("7", "old"), ("ALL", "q"), ("INQ", "q")], p.stdout + p.stderr)
+          == [("LATER", "_archive/gone"), ("7", "_archive/old"), ("ALL", "q"), ("INQ", "q")], p.stdout + p.stderr)
     check("queues: an item with no title or reason still has its criteria",
           w.item("7").get("item_text")
           == "Archived\n\n\n\nAcceptance criteria:\n- x")
+    broken = w.queue.parent / "empty" / "queue.yaml"
+    broken.write_text("items: [")
+    p = w.list(run="r2")
+    check("queues: one that cannot be read refuses the list, by its name",
+          p.returncode == 2 and f"cannot read the queue {broken.resolve()}: "
+          "ParserError" in p.stderr and not (w.home / "r2").exists(), p.stderr)
     check("queues: a record whose queue is gone",
           w.reason("NOQUEUE") == "not in the queue lost any more", p.stdout)
 
@@ -598,17 +615,27 @@ def test_queues(tmp):
 def test_same_id_in_two_queues(tmp):
     """The proof and the acceptance files are named by the id alone."""
     w = World(tmp, "twin")
-    w.deliver("ONE")
-    w.deliver("CS-1", title="The old one")
-    w.save()
-    w.queue = w.queue.parent / "q2"
-    w.records, w.items = w.queue / "until", []
-    w.records.mkdir(parents=True)
-    w.deliver("CS-1", session="s-new", title="The new one")
+    top = w.queue.parent
+
+    def other_queue(name, *idents):
+        (top / name).mkdir(parents=True)
+        (top / name / "queue.yaml").write_text(yaml.safe_dump({"items": [
+            {"id": i, "title": "Another", "why": "", "status": "done"}
+            for i in idents]}))
+
+    for ident in ("ONE", "NORECORD", "MOVED", "RAN"):
+        w.deliver(ident)
+    w.items = [i for i in w.items if i["id"] != "MOVED"]
+    other_queue("q2", "NORECORD", "MOVED")  # delivered with no run record
+    other_queue("_archive/q", "RAN")  # archived, and a new queue took the name
     p = w.list()
-    check("same id in two queues: refused, naming both",
-          w.ids() == ["ONE"] and w.reason("CS-1") == "the id is in more than one "
-          "queue (q, q2) and its proof file does not say which", p.stdout + p.stderr)
+    check("same id in two queues: only the other one is listed",
+          w.ids() == ["ONE"] and p.returncode == 0, p.stdout + p.stderr)
+    for ident, names in (("NORECORD", "q, q2"), ("MOVED", "q, q2"),
+                         ("RAN", "_archive/q, q")):
+        check(f"same id in two queues, {ident}: refused, naming both",
+              w.reason(ident) == f"the id is in more than one queue ({names}) "
+              "and its proof file does not say which", p.stdout)
 
 
 def test_criteria_from_git(tmp):
@@ -690,6 +717,22 @@ def test_spec_and_red_test(tmp):
           "warning: ABSENT: docs/spec/late.md is not in the base commit: the "
           "list leaves the spec empty\n" in p.stderr
           and p.stderr.count("base commit") == 1, p.stderr)
+
+    w = World(tmp, "archived")
+    w.commit("specs", {"docs/spec/a.md": SPEC, "docs/spec/_archive/b.md": SPEC})
+    w.source = "docs/spec/_archive/a.md"
+    w.deliver("MOVEDSPEC", why="da especificação, CS-2")
+    w.deliver("WASTHERE", why="docs/spec/_archive/b.md, CS-2")
+    w.deliver("NEVER", why="docs/spec/_archive/c.md")
+    p = w.list()
+    check("spec: archived after the item was built",
+          [w.item("MOVEDSPEC").get(k) for k in
+           ("spec", "red_test", "from_spec_with_red_test")]
+          == ["docs/spec/a.md", "CS-2: the second", True], p.stdout + p.stderr)
+    check("spec: already archived in the base commit",
+          w.item("WASTHERE").get("spec") == "docs/spec/_archive/b.md")
+    check("spec: archived and never in the base commit", w.item("NEVER").get("spec")
+          == "" and "docs/spec/c.md is not in the base commit" in p.stderr, p.stderr)
 
     w = World(tmp, "nospec")
     w.deliver("ALONE", why=f"da especificação · {declared}it fails")

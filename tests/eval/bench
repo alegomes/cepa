@@ -199,7 +199,6 @@ def read_attempts(repo):
                     last[ident] = {
                         # A run over all the queues names the queue per event.
                         "queue": event.get("fila") or path.parent.parent.name,
-                        "folder": path.parent.parent,
                         "at": datetime.datetime.fromisoformat(
                             event["quando"]).timestamp(),
                         "head": event.get("head"),
@@ -216,15 +215,23 @@ def read_attempts(repo):
 
 
 @functools.lru_cache(maxsize=None)
-def read_queue(folder, name):
-    """(the `source` of the queue, {item id: item}). A run over all the queues
-    has its records outside the folder of the queue."""
-    for path in (folder / "queue.yaml", folder.parent / name / "queue.yaml"):
-        if path.is_file():
+def read_queues(repo):
+    """{item id: [(queue, the `source` of the queue, item)]}, from every queue of
+    the repo, the archived ones included (`_archive/<name>`)."""
+    found = {}
+    top = repo / ".claude" / "queues"
+    for path in sorted(top.glob("**/queue.yaml")):
+        try:
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
-            return (str(data.get("source") or ""),
-                    {str(i["id"]): i for i in data["items"]})
-    return "", {}
+            for item in data.get("items") or []:
+                found.setdefault(str(item["id"]), []).append(
+                    (str(path.parent.relative_to(top)),
+                     str(data.get("source") or ""), item))
+        except Exception as e:
+            # Without it no id of the repo is known to be in one queue only.
+            raise Refused(f"cannot read the queue {path}: {type(e).__name__}: {e}"
+                          ) from None
+    return found
 
 
 def read_criteria(repo, ident):
@@ -312,15 +319,16 @@ def list_entry(repo, ident, attempts):
     """The line of the item in the list, or NotEligible."""
     if not NAME.fullmatch(ident):
         raise NotEligible("the id cannot name a file")
-    queues = sorted({a["queue"] for a in attempts})
+    homes = read_queues(repo).get(ident, [])
+    ran_in = {a["queue"] for a in attempts} - {Path(name).name for name, _, _ in homes}
+    queues = sorted([name for name, _, _ in homes] + list(ran_in))
     if len(queues) > 1:
+        # The proof and the acceptance files are named by the id alone.
         raise NotEligible(f"the id is in more than one queue ({', '.join(queues)}) "
                           "and its proof file does not say which")
-    queue = attempts[-1]["queue"]
-    source, items = read_queue(attempts[-1]["folder"], queue)
-    item = items.get(ident)
-    if not item:
-        raise NotEligible(f"not in the queue {queue} any more")
+    if not homes:
+        raise NotEligible(f"not in the queue {queues[0]} any more")
+    queue, source, item = homes[0]
     if item.get("status") != "done":
         raise NotEligible(f"not delivered: {item.get('status')} in the queue {queue}")
     criteria = read_criteria(repo, ident)
@@ -342,6 +350,10 @@ def list_entry(repo, ident, attempts):
     named = in_why or SPEC_PATH.search(source)
     spec = named.group() if named else ""
     shown = git(repo, "show", f"{base}:{spec}") if spec else None
+    if shown and shown.returncode and "/_archive/" in spec:
+        # `cepa queue archive` moved the spec after the item was built.
+        spec = spec.replace("/_archive/", "/")
+        shown = git(repo, "show", f"{base}:{spec}")
     if shown and shown.returncode:
         tell(f"warning: {ident}: {spec} is not in the base commit: the list "
              "leaves the spec empty")
