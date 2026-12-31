@@ -14,9 +14,10 @@ import re
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from importlib.machinery import SourceFileLoader
 
-from test_bench_list import BENCH, FAILURES, World, check
+from test_bench_list import BENCH, FAILURES, START, World, check
 
 sys.dont_write_bytecode = True
 _loader = SourceFileLoader("bench_under_test", str(BENCH))
@@ -73,9 +74,12 @@ def lines(*items):
 
 class History:
     """An item proven twice: `unproven` at X (two commits on the base), then
-    `proven` at Y. With `side`, a branch forked at the base is merged into the
-    first pass, its two commits dated around the second one of the main line, and
-    X is the merge."""
+    `proven` at Y. With `side`, a branch born before the base is merged into the
+    first pass and X is the merge. The base is itself a merge, and has the commit
+    that branch was born at only as a second parent. The dates are shaped for the
+    order of `commits`: the branch takes the first commit of the pass in a commit
+    dated before it (a skewed clock), and its own commit was authored long before
+    it was committed."""
 
     def __init__(self, tmp, name, side=False):
         w = self.w = World(tmp, name)
@@ -84,23 +88,39 @@ class History:
         (w.config / "projects" / "p").mkdir(parents=True)
         w.queued("IT")
         w.accept("IT", {"text": "it works"})
+
+        def merge(branch, at):
+            w.git("merge", "-q", "--no-ff", "-m", f"merge {branch}", branch, at=at)
+            return w.git("rev-parse", "HEAD")
+
+        if side:
+            w.git("checkout", "-q", "-b", "old")
+            fork = w.commit("old", {"src/old.txt": "old\n"})
+            w.git("checkout", "-q", "main")
+            w.commit("before the item", {"src/before.txt": "before\n"})
+            merge("old", w.now())
         self.base = w.git("rev-parse", "HEAD")
         w.start("IT", SESSION)
         self.first = w.work("IT", "one\n")
         if side:
-            w.git("checkout", "-q", "-b", "side", self.base)
-            one = w.commit("side one", {"src/side1.txt": "one\n"})
+            skewed = (START + timedelta(hours=w.hours, minutes=-30)).isoformat()
+            w.git("checkout", "-q", "-b", "side", fork)
+            (w.repo / "src" / "side.txt").write_text("side\n")
+            w.git("add", "-A")
+            w.git("commit", "-q", "-m", "side one", at=START.isoformat(),
+                  committed=w.now())
+            one = w.git("rev-parse", "HEAD")
             w.git("checkout", "-q", "main")
         self.x = w.commit("more work", {"src/more.txt": "more\n"})
         self.commits = [self.first, self.x]
         if side:
             w.git("checkout", "-q", "side")
-            two = w.commit("side two", {"src/side2.txt": "two\n"})
+            two = merge(self.first, skewed)
             w.git("checkout", "-q", "main")
-            w.git("merge", "-q", "--no-ff", "-m", "merge side", "side", at=w.now())
-            merge = w.git("rev-parse", "HEAD")
-            self.commits = [self.first, one, self.x, two, merge]
-            self.x = merge
+            top = merge("side", w.now())
+            # By commit date, not parents first: `two` comes before its parent.
+            self.commits = [one, two, self.first, self.x, top]
+            self.x = top
         w.proof("IT", self.x, "unproven")
         self.y = w.work("IT", "two, after the bounce\n")
         w.proof("IT", self.y, "proven")
@@ -235,7 +255,8 @@ def test_declared_red_test(tmp):
 
 
 def test_merge_in_the_first_pass(tmp):
-    """Every commit since the base, the merged ones too, in the order made."""
+    """Every commit since the base, those of a branch older than the base too, in
+    the order of the commit dates."""
     History(tmp, "merged", side=True).built("merged")
 
 
