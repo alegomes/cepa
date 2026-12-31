@@ -168,7 +168,8 @@ test_async_delegation_specs test_cepa_topology test_commands_catalog
 test_commands_english test_component_headers test_decisions_reader
 test_default_yes_inject test_docs_skills_header test_env_names_in_english
 test_flags_hint_variables test_guiding_thread test_isolated_telemetry
-test_leads_prefix_workers test_license_file test_lock_copies_drift
+test_leads_prefix_workers test_license_file test_line_ceiling
+test_lock_copies_drift
 test_marketplace_common_description test_messages_use_cepa_sub test_modes_single_source
 test_plugin_summary_derived test_prompt_placeholder_hosts test_readme_commands
 test_slash_command_rename test_slash_flags_in_english test_state_deposits
@@ -178,13 +179,13 @@ real_marked = sorted(
     f.stem for f in (ROOT / "tests").glob("test_*.py")
     if any(ln.startswith(MARK) for ln in
            f.read_text(encoding="utf-8", errors="replace").splitlines()))
-check("os arquivos reais com o marcador são exatamente os 26 esperados",
+check("os arquivos reais com o marcador são exatamente os 27 esperados",
       real_marked == sorted(EXPECTED_MARKED),
       f"The marked set changed. If deliberate, update EXPECTED_MARKED in "
       f"tests/test_run_all_quick.py.\n  added: "
       f"{sorted(set(real_marked) - set(EXPECTED_MARKED))}\n  removed: "
       f"{sorted(set(EXPECTED_MARKED) - set(real_marked))}")
-check("...e são 26", len(EXPECTED_MARKED) == 26 and len(real_marked) == 26,
+check("...e são 27", len(EXPECTED_MARKED) == 27 and len(real_marked) == 27,
       str(len(real_marked)))
 
 # ── the instruction text of the docs that tell agents what to run ───────────
