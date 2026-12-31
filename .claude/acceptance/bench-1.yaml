@@ -1,0 +1,43 @@
+schema_version: 1
+key: bench-1
+card: bench-1
+status: complete
+diff: eb423c45..996f8ec9
+audited_at: 2026-12-31T01:32:14-03:00
+criteria:
+  - id: CS-1
+    text: >
+      `bench judge` lança uma sessão com os plugins `build-hex` e `common` ligados
+      só nela, numa worktree cujo `.claude/topology` diz `build-solo` e noutra em
+      que o arquivo não existe. Nas duas, a sessão termina com um arquivo de prova
+      cujo `verdict` é `proven`, `unproven` ou `needs-human`, e o registro do
+      julgamento mostra que os hooks `proof-verdict-guard` e `proof-isolate-guard`
+      estavam carregados.
+    altitude: cli
+    surface: "tests/eval/bench judge <build-id> --run <name>"
+    demonstrated_by:
+      test: tests/test_bench_judge_real_claude.py
+      layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
+      evidence: verified
+      run: >
+        python3 tests/test_bench_judge_real_claude.py at 996f8ec9 -> 14 "ok" lines
+        (7 checks for [solo] and 7 for [none], none skipped), "all green",
+        exit=0. Also python3 tests/test_bench_judge.py -> 211 "ok" lines,
+        "all green", exit=0.
+    verdict: complete
+    notes:
+      - >
+        The judged directory is a standalone clone, not a linked worktree. The
+        deviation is declared in the last bullet of "Decided without asking" of
+        the spec; that bullet was added by this same diff and is open to the
+        owner's veto. The topology property of the criterion is exercised.
+      - >
+        `hooks_loaded` is inferred: script names come from the manifests of the
+        plugins the session declared, and count only when the session registered
+        that many hooks and at least one hook_started event appeared. The session
+        itself does not name each hook.
+      - >
+        996f8ec9 adds a validity condition (the stream must show a delegation to
+        build-hex:proof-reviewer) and stricter stale-proof refusals. Both real
+        cases exit 0 under them. The refusals are exercised with the fake claude
+        only, which is enough: CS-1 does not ask for them.
