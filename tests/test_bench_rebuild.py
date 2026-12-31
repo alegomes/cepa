@@ -141,6 +141,7 @@ command:
   - '{{"a": {{"b": "{{dir}}"}}}}'
   - --debug-file
   - "{{dir}}/debug.log"
+  - ""
 env:
   CEPA_AUTONOMOUS_RUN_ID: unattended
   BUILD_DIR: "{{dir}}/x"
@@ -372,7 +373,8 @@ def test_declared_red_test(tmp):
     check("the tree is removed", w.tree_gone())
     equal("the command, placeholders replaced in one pass", c.get("argv"),
           [TASK, "--model", "model-x", "--cepa", str(REPO), "--json",
-           '{"a": {"b": "%s"}}' % d, "--debug-file", f"{d}/debug.log"])
+           '{"a": {"b": "%s"}}' % d, "--debug-file", f"{d}/debug.log",
+           ""])
     child = c.get("env", {})
     for key, value in (("BUILD_DIR", f"{d}/x"), ("BRACES", "{other} model-x"),
                        ("CEPA_AUTONOMOUS_RUN_ID", "unattended"),
@@ -396,6 +398,8 @@ def test_declared_red_test(tmp):
           (d / "stream.jsonl").read_text().startswith("not json\n")
           and (d / "stderr.log").read_text() == "fake stderr\n"
           and (d / "debug.log").is_file())
+    equal("the record is indented JSON", (w.builds / f"{ident}.json").read_text(),
+          json.dumps(j, indent=2) + "\n")
     check("no half record is left", not list(w.builds.glob("*.tmp")))
     record, repo, base, tip = bench.load_build(w.home, "r1", ident)
     equal("judge's load accepts the record", (record, repo, base, tip),
@@ -418,6 +422,8 @@ def test_task_without_spec_or_red_test(tmp):
 
 
 def invalid(tmp, name, change, reasons, **expected):
+    """An expected reason that ends in a space is only the beginning of the real
+    one: the rest is the system's own text. Any other is the whole reason."""
     w = World(tmp)
     change(w)
     p = w.rebuild()
@@ -429,7 +435,8 @@ def invalid(tmp, name, change, reasons, **expected):
         reasons = reasons(w, j)
     check(f"{name}: the reasons",
           len(got) == len(reasons)
-          and all(g.startswith(r) for g, r in zip(got, reasons)),
+          and all(g == r or r.endswith(" ") and g.startswith(r) and g != r
+                  for g, r in zip(got, reasons)),
           f"{got} != {reasons}")
     check(f"{name}: the summary, then each reason",
           p.stdout.split("\n")[1:-1] == [f"  - {r}" for r in got]
@@ -508,7 +515,8 @@ def test_invalid(tmp):
          lambda w, j: [f"the branch bench/{j.get('id')} was not published: "], {}),
         ("no event at all", scenario(events=[]),
          [NO_INIT, "the session ended without a result event", NO_USAGE,
-          missing.format("[]"), "the session registered 2 hooks"], {}),
+          missing.format("[]"), "the session registered 2 hooks and the "
+          "manifests declare 0"], {}),
         ("is_error not a boolean", result(is_error=1),
          ["the result event says `is_error`"], {}),
         ("no init", lambda w: w.scenario["events"].pop(1),
@@ -553,14 +561,16 @@ def test_invalid(tmp):
          [NO_USAGE], {"tokens": {"a": {}}}),
         ("plugin missing", plugins("p1"), [missing.format("['p1']")], {}),
         ("a plugin loaded twice", plugins("p1", "p1", "p2"),
-         [missing.format("['p1', 'p1', 'p2']"), "the session registered 2 hooks"],
+         [missing.format("['p1', 'p1', 'p2']"), "the session registered 2 hooks and "
+          "the manifests declare 4"],
          {}),
         ("a plugin with no name", lambda w: w.scenario["events"][1]["plugins"].append(
             {"path": str(w.root / "plugins" / "p3")}),
          [missing.format("['None', 'p1', 'p2']")], {}),
         ("plugins not a list", lambda w: w.scenario["events"][1].update(plugins=5),
          ["`plugins` of system/init is not a list of objects",
-          missing.format("[]"), "the session registered 2 hooks"], {}),
+          missing.format("[]"), "the session registered 2 hooks and the "
+          "manifests declare 0"], {}),
         ("registered count", scenario(debug="Registered 1 hooks from 9 plugins\n"),
          ["the session registered 1 hooks and the manifests declare 2"],
          {"hooks_loaded": [], "hooks_registered": 1}),
@@ -587,6 +597,13 @@ def test_invalid(tmp):
             instructions='{"file_path": "{tree}-other/CLAUDE.md"}\n'),
          lambda w, j: ["instructions loaded from outside the tree: "
                        f"{j.get('tree')}-other/CLAUDE.md"], {}),
+        ("instructions outside, in the order they were loaded", scenario(
+            instructions='{"file_path": "/z.md"}\n{"file_path": "/etc/a.md"}\n'
+                         'nope\n'),
+         ["instructions loaded from outside the tree: /z.md",
+          "instructions loaded from outside the tree: /etc/a.md",
+          "a line of instructions.jsonl cannot be read"],
+         {"instructions": ["/z.md", "/etc/a.md"]}),
         ("instructions outside after a line that cannot be read", scenario(
             instructions='nope\n{"file_path": "/etc/CLAUDE.md"}\n'),
          ["a line of instructions.jsonl cannot be read",
@@ -626,11 +643,13 @@ def test_invalid(tmp):
          {"head_commit": None}),
         ("no .git left", scenario(shell=["rm -rf .git"]),
          lambda w, j: ["the tree is no longer a git repository",
-                       f"the branch bench/{j.get('id')} was not published"],
+                       f"the branch bench/{j.get('id')} was not published: "
+                       "no repository to publish from"],
          {"head_commit": None, "commits": [], "leftover_commit": None}),
         ("a tree nobody can read", scenario(shell=["chmod 0 ."]),
          lambda w, j: ["the tree is no longer a git repository",
-                       f"the branch bench/{j.get('id')} was not published"],
+                       f"the branch bench/{j.get('id')} was not published: "
+                       "no repository to publish from"],
          {"head_commit": None}),
         ("index.lock a directory", scenario(shell=[
             "echo 'x = 2' > a.py", commit(), "echo new > n.py",
@@ -640,7 +659,7 @@ def test_invalid(tmp):
          {"head_commit": published, "leftover_commit": None}),
         ("index.lock in a read-only .git", scenario(shell=[
             "echo new > n.py", "touch .git/index.lock", "chmod a-w .git"]),
-         ["cannot remove .git/index.lock: ",
+         ["cannot remove .git/index.lock: PermissionError",
           "the uncommitted work could not be committed: "],
          {"head_commit": published}),
         ("work left on a side branch", scenario(shell=[
@@ -906,6 +925,7 @@ def test_token_shapes(tmp):
             ("a zero is kept, not a missing count",
              {"inputTokens": 3, "outputTokens": 0}, 3),
             ("a fraction", {"inputTokens": 1, "cacheReadInputTokens": 1}, 1.1),
+            ("two decimals", {"cacheCreationInputTokens": 1}, 1.25),
             ("no float noise", {"cacheReadInputTokens": 3}, 0.3)):
         w = World(tmp)
         w.scenario["events"][3] = {**RESULT, "modelUsage": {"m": usage}}
@@ -969,6 +989,7 @@ def test_clock(tmp):
           f"{before} {started} {w.captured()['started']}")
     check("duration_s covers the session, and no more than the command",
           2 <= j["duration_s"] <= whole + 0.1, f"{j['duration_s']} of {whole}")
+    equal("duration_s has one decimal", j["duration_s"], round(j["duration_s"], 1))
 
 
 def test_settings_of_the_base(tmp):
