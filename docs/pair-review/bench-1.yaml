@@ -1,33 +1,30 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..94ccb814
+reviewed_commit: eb423c45..498530dd
 notes: |
-  Décima revisão, concentrada no commit 94ccb814 (tests/eval/bench e tests/test_bench_judge.py).
-  Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2; NEEDS-FIX em
-  3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8, f8359907 e e159e6c4.
+  Décima primeira revisão, concentrada no commit 498530dd (tests/eval/bench e
+  tests/test_bench_judge.py). Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e
+  6c01e4a2; NEEDS-FIX em 3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8, f8359907,
+  e159e6c4 e 94ccb814.
 
   Nada bloqueia.
-  - O commit faz o pedido pela quinta prova: as mensagens que o próprio bench imprime em stderr
-    passam por `tell`, que sobrevive a um leitor que fechou o pipe; assim o aviso de /tmp/proof-<id>
-    não impede mais a remoção do clone. As duas checagens de test_locked_clone voltam a exigir a
-    ausência do aviso novo (`stays(w)`). test_nobody_reads_stderr cobre as cinco mensagens.
-  - Escopo restrito. Não vi bug óbvio.
-  - Breaks: o relatório do construtor traz as quebras; a única verde (`flush=True`) não tinha efeito
-    e saiu do código. Não refiz.
-  - `python3 tests/test_bench_judge.py`: rc=0, 513 linhas "ok", "all green". Não rodei a suíte
-    inteira nem o teste com o claude real (outro agente está rodando).
+  - O commit responde à sexta prova e à nota do argparse: tell recebe o stream e faz flush; o resumo
+    sai numa chamada só; main troca stream que o chamador fechou e faz flush do que o argparse deixou.
+    test_dead_streams cobre três tipos de stream morto, nos dois streams, mais uso e ajuda.
+  - Escopo restrito. Não vi bug que afete o julgamento, o registro ou a limpeza.
+  - Breaks: o construtor relata 15 de 15 vermelhas. Não refiz.
+  - python3 tests/test_bench_judge.py (Python 3.14.0rc1): rc=0, 525 linhas "ok", "all green". Não rodei
+    a suíte inteira nem o teste com o claude real (outro agente está rodando).
 
   Notas (não bloqueiam):
-  - As mensagens de erro de uso do argparse não passam por `tell`: `bench judge` sem argumentos, com
-    o stderr fechado pelo leitor, sai com 120 em vez de 2 (rodado nesta revisão). Acontece antes de
-    existir clone ou registro, então nada se perde; só o código de saída muda.
-  - Com dois julgamentos simultâneos do mesmo id (caso já aberto abaixo), o que termina primeiro
-    avisa "remove it" sobre um /tmp/proof-<id> que pode ser a árvore viva do outro. Só texto; nada
-    é apagado.
-  - test_no_clone_dir: a chamada com `-c` só entra na checagem de ambiente seguro porque o bench fica
-    na posição 3 e watch_bench_calls olha argv[:4]; uma flag a mais antes dele tira a chamada da
-    checagem sem falhar.
-  - O caso do /tmp/proof-<id> pendurado depende de o `git worktree remove` seguir o symlink (visto com
+  - Com /usr/bin/python3 (3.9.6) e stderr só para leitura, "bench judge" sem argumentos sai com 120
+    (1 com PYTHONUNBUFFERED=1) em vez de 2 (rodado nesta revisão). O shebang usa o python3 do PATH;
+    nada foi criado ainda, então só o código de saída muda.
+  - watch_bench_calls olha argv[:6], e o invólucro com sh põe o bench na posição 5: uma flag a mais
+    antes dele tira a chamada da checagem de ambiente seguro sem falhar.
+  - Com dois julgamentos simultâneos do mesmo id, o que termina primeiro avisa "remove it" sobre um
+    /tmp/proof-<id> que pode ser a árvore viva do outro. Só texto; nada é apagado.
+  - O caso do /tmp/proof-<id> pendurado depende de o git worktree remove seguir o symlink (visto com
     git 2.56.0). Se outra versão não seguir, o caso fica vermelho; não passa em falso.
 
   Seguem abertas, de revisões anteriores (não reconferidas):
@@ -37,5 +34,5 @@ notes: |
     head_commit da prova não comparado; --setting-sources local carrega .claude/settings.local.json do
     ramo julgado (CS-5 remove).
 
-  Registros que ainda não cobrem 94ccb814: docs/proof/bench-1.yaml é o `unproven` de 17b0fbd0 e
-  .claude/acceptance/bench-1.yaml é de eb423c45..e159e6c4.
+  Registros que ainda não cobrem 498530dd: docs/proof/bench-1.yaml é o unproven de b5d2e2a1 e a
+  aceitação é anterior a este commit.
