@@ -2,13 +2,13 @@ schema_version: 1
 card: bench-1
 queue: proxima-versao-fase-1
 base_commit: 3e084274a416d9d5793c516cbf4a197b2a4d68b4
-head_commit: b5d2e2a184622a0acdb2cbe3178c533f239f3b73
+head_commit: 6c5374fcb5c4a26aa344d14248747ec7a098d6d9
 summary:
   total: 0
   killed: 0
   survived: 0
   timeout: 0
-  not_mutated: 97
+  not_mutated: 105
 max: 10
 mutants: []
 not_mutated:
@@ -120,6 +120,33 @@ not_mutated:
 - file: .claude/acceptance/bench-1.yaml
   line: 84
   reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 85
+  reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 86
+  reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 87
+  reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 88
+  reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 89
+  reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 90
+  reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 91
+  reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 92
+  reason: unsupported-language
+- file: .claude/acceptance/bench-1.yaml
+  line: 93
+  reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
   line: 3
   reason: unsupported-language
@@ -133,7 +160,7 @@ not_mutated:
   line: 7
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
-  line: 9
+  line: 8
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
   line: 10
@@ -163,7 +190,7 @@ not_mutated:
   line: 18
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
-  line: 20
+  line: 19
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
   line: 21
@@ -187,9 +214,6 @@ not_mutated:
   line: 27
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
-  line: 28
-  reason: unsupported-language
-- file: docs/pair-review/bench-1.yaml
   line: 29
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
@@ -199,28 +223,19 @@ not_mutated:
   line: 31
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
+  line: 32
+  reason: unsupported-language
+- file: docs/pair-review/bench-1.yaml
   line: 33
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
   line: 34
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
-  line: 35
-  reason: unsupported-language
-- file: docs/pair-review/bench-1.yaml
   line: 36
   reason: unsupported-language
 - file: docs/pair-review/bench-1.yaml
   line: 37
-  reason: unsupported-language
-- file: docs/pair-review/bench-1.yaml
-  line: 38
-  reason: unsupported-language
-- file: docs/pair-review/bench-1.yaml
-  line: 40
-  reason: unsupported-language
-- file: docs/pair-review/bench-1.yaml
-  line: 41
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
   line: 8
@@ -274,33 +289,42 @@ not_mutated:
   line: 41
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
-  line: 43
+  line: 42
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
-  line: 45
+  line: 44
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
   line: 46
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
-  line: 49
+  line: 47
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
-  line: 51
+  line: 50
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
   line: 52
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
-  line: 56
+  line: 53
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
-  line: 57
+  line: 54
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
-  line: 58
+  line: 55
   reason: unsupported-language
 - file: docs/proof/bench-1.yaml
   line: 59
   reason: unsupported-language
-digest: sha256:cba43c4014c978c5fe9edf86fb36258b2706d9efb7bfa0b3e25857b5effd6dd8
+- file: docs/proof/bench-1.yaml
+  line: 60
+  reason: unsupported-language
+- file: docs/proof/bench-1.yaml
+  line: 61
+  reason: unsupported-language
+- file: docs/proof/bench-1.yaml
+  line: 62
+  reason: unsupported-language
+digest: sha256:33b6671865316169b381a98d9524a02dad7d7f75a0d771be10b9b55b657e2c83

@@ -1,13 +1,10 @@
 schema_version: 2
 card: bench-1
-verdict: unproven
-unproven_reasons:
-  - surviving-perturbation
-  - vacuous-test
+verdict: needs-human
 proof_level: full
-reviewed_at: 2026-12-31T05:55:00-03:00
+reviewed_at: 2026-12-31T06:25:00-03:00
 base_commit: eb423c45acd5b0d15329d35ed047f44baaa13960
-head_commit: b5d2e2a184622a0acdb2cbe3178c533f239f3b73
+head_commit: 6c5374fcb5c4a26aa344d14248747ec7a098d6d9
 issue_type: Feature
 scope:
   changed_classes:
@@ -22,41 +19,42 @@ levels:
     pit:
       status: n/a
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 97 lines not_mutated (all yaml). tests/eval/bench is in neither `mutants` nor `not_mutated`, so every break of it was manual."
-        - ".claude/acceptance/bench-1.yaml:5-6, .claude/acceptance/bench-1.yaml:23-27, .claude/acceptance/bench-1.yaml:56-84 -> acceptance record; neither tests/eval/bench nor its tests read this file of the Cepa repo."
-        - "docs/pair-review/bench-1.yaml:3, docs/pair-review/bench-1.yaml:5-7, docs/pair-review/bench-1.yaml:9-18, docs/pair-review/bench-1.yaml:20-31, docs/pair-review/bench-1.yaml:33-38, docs/pair-review/bench-1.yaml:40-41 -> pair review record; not read by the command or its tests."
-        - "docs/proof/bench-1.yaml:8, docs/proof/bench-1.yaml:10, docs/proof/bench-1.yaml:27-41, docs/proof/bench-1.yaml:43, docs/proof/bench-1.yaml:45-46, docs/proof/bench-1.yaml:49, docs/proof/bench-1.yaml:51-52, docs/proof/bench-1.yaml:56-59 -> previous proof record of this item, replaced by this file; `judge` reads only the proof of the judged clone."
-        - "GREEN baseline at HEAD: cd /tmp/proof-bench-1-p7-w1 && cepa-isolate -- python3 .p7/drv.py 0 1 -> BASE: rc=0 ok=513 fail=0 24s."
-        - "This round: 40 breaks of tests/eval/bench at HEAD, each against the whole of tests/test_bench_judge.py in 4 linked worktrees (cepa-isolate -- python3 .p7/drv.py 1 41): 36 red, 4 green (T03, T04, T05, T06)."
-        - "The survivor of the fifth proof is closed: stayed read before `git worktree remove` (R11) -> rc=1 ok=511 fail=2 (both 'the reviewer's tree is removed too' checks)."
-        - "tell(), red: no try fail=6; `except: pass` with no devnull fail=5; re-raise fail=6; silent tell fail=69; print to stdout fail=73; os._exit(0) fail=6; os.close(2) fail=5."
-        - "Call sites, red: raw print at acceptance fail=1, reviewer warning fail=2, clone warning fail=1, refused fail=1, interrupted fail=1; call removed at each: fail=4, 6, 3, 53, 3. All five messages and their non-raising path are load-bearing."
-        - "SURVIVED T03 (tests/eval/bench:100, changed line): `except OSError` -> `except BrokenPipeError` -> rc=0 ok=513 fail=0. Behavior differs: with a hung terminal (write gives errno 5, EIO) or a read-only stderr, HEAD gives rc=0 and a record; T03 gives rc=120 and NO judgment.json (probe: cepa-isolate -- python3 .p7/probe.py). The test only closes a pipe (EPIPE). A case with stderr opened read-only would turn it red."
-        - "SURVIVED T05 and T06 (tests/eval/bench:101, changed line): `sys.stderr = open(os.devnull)` -> `= None` or `= sys.stdout` -> rc=0 ok=513 fail=0 each. Behavior differs from the second message on: the warning goes to stdout, before the `valid ...` line (probe: closed stderr, no acceptance file and a /tmp/proof-<id> that stays; HEAD stdout has one line, T05/T06 two). Every case of test_nobody_reads_stderr has one message."
-        - "GREEN T04 (tests/eval/bench:100): `except OSError` -> `except Exception`: a superset; print of a str to stderr (backslashreplace) raises nothing else here, bench never closes sys.stderr. No reachable change of behavior."
-        - "Sample of carried-over red breaks, all red again: never warn fail=6; always warn fail=15; exists for lexists (reviewer) fail=1; no git remove fail=8; no --force fail=1; return after the warning fail=6; also delete the dir fail=4; no unlock of the top fail=2; walk through a symlink fail=1; no unlock in walk fail=2; no rmtree fail=116; exists for lexists (clone) fail=1; cleanup not ignoring signals fail=2; stale reviewer path accepted fail=5; hooks not counted fail=9; timeout 0 accepted fail=8; only the last content block fail=1; first result wins fail=1."
-        - "Carried from earlier rounds, not rerun: the other red breaks (fourth round at c65ce762, fifth at 17b0fbd0), on lines of tests/eval/bench identical since. `git diff 17b0fbd0..HEAD -- tests/eval/bench` changes only tell() and its call sites. The test diff was read: no check removed or weakened; two checks got `stays(w) not in p.stderr` added and test_nobody_reads_stderr is new."
-        - "Carried from the fifth round: D7 `isinstance(content, list) and any(` -> `bool(content) and any(` stays green on an unchanged line; it differs only for a non-iterable truthy `content`, which the message format does not give (reasoned from the format). Not gating."
-        - "External, real model: tests/test_bench_judge_real_claude.py NOT run by this round (it spends model); the caller reports the acceptance auditor ran it green at 94ccb814 (exit 0, 14 ok)."
+        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 105 lines not_mutated (all yaml). tests/eval/bench is in neither list, so every break of it was manual."
+        - ".claude/acceptance/bench-1.yaml:5-6, .claude/acceptance/bench-1.yaml:23-27, .claude/acceptance/bench-1.yaml:56-93 -> acceptance record; neither tests/eval/bench nor its tests read this file of the Cepa repo."
+        - "docs/pair-review/bench-1.yaml:3, docs/pair-review/bench-1.yaml:5-8, docs/pair-review/bench-1.yaml:10-19, docs/pair-review/bench-1.yaml:21-27, docs/pair-review/bench-1.yaml:29-34, docs/pair-review/bench-1.yaml:36-37 -> pair review record; not read by the command or its tests."
+        - "docs/proof/bench-1.yaml:8, docs/proof/bench-1.yaml:10, docs/proof/bench-1.yaml:27-42, docs/proof/bench-1.yaml:44, docs/proof/bench-1.yaml:46-47, docs/proof/bench-1.yaml:50, docs/proof/bench-1.yaml:52-55, docs/proof/bench-1.yaml:59-62 -> previous proof record of this item, replaced by this file; `judge` reads only the proof of the judged clone."
+        - "GREEN baseline at HEAD, cepa-isolate -- python3 .p8/par.py <py> BASE...: python3 (3.14.0rc1) rc=0 ok=525 fail=0, 9 of 9 runs; /usr/bin/python3 (3.9.6) rc=0 ok=525 fail=0 in 9 runs and with PYTHONUNBUFFERED=1; one first 3.9 run, started together with three others in new worktrees, had 2 fail ('timeout: SIGTERM first...', 'timeout: the whole process group dies', unchanged timing checks)."
+        - "tell(), 16 breaks on python3, 15 red: no try fail=14; except BrokenPipeError fail=5 (read-only cases; closes T03 of the sixth proof); devnull -> None fail=2 and -> sys.__stdout__/sys.stdout fail=6 (closes T05/T06); pass fail=13; re-raise fail=14; flush=False fail=4; print to sys.stderr fail=106 / sys.stdout fail=83; set only stderr fail=4 / only stdout fail=9; end dropped fail=6; default name stdout fail=83; os._exit fail=10."
+        - "Summary, 6 of 6 red: raw print fail=2; to stderr fail=100; separator fail=48; reasons dropped fail=90; call dropped fail=97; only the first reason fail=29."
+        - "main(), closed streams: loop removed fail=3; only stdout fail=2; only stderr fail=1; redirect to sys.__stdout__ fail=4. All red."
+        - "main(), except SystemExit, red: stdout tell dropped fail=3; stderr tell dropped fail=4; return/SystemExit(2)/SystemExit(0) instead of raise fail=3/3/7; end='' dropped on either fail=3; streams swapped on either fail=6/7; sys.stdout.write / sys.stderr.write instead of tell fail=2/2."
+        - "Call sites of tell (acceptance, reviewer, clone, refused, interrupted), raw print: fail=3, 2, 1, 1, 1; call dropped: fail=4, 6, 3, 53, 3. All red."
+        - "Green on python3, redirect_stderr dropped (tests/eval/bench:553): red on 3.9.6, fail=2 in the dead-stderr `judge` checks, buffered and unbuffered. On 3.14 argparse._print_message swallows OSError and tell flushes after, so the line changes nothing there (read in the 3.14.0rc1 and 3.14.10 sources)."
+        - "Green on python3, redirect_stdout dropped (tests/eval/bench:553): also green on 3.9.6 buffered (tell's flush rescues it); red on 3.9.6 with PYTHONUNBUFFERED=1, fail=2 in the dead-stdout `--help` checks, which is the only setting where the line changes behaviour. Both redirects dropped: red on 3.9.6 (fail=2 beyond the 2 timing ones; unbuffered fail=4)."
+        - "Green, `except OSError` -> `except Exception` (tests/eval/bench:102): behaviour differs only for UnicodeEncodeError on the strict devnull, which is the defect in bench-1/closed-stderr-non-utf8-loses-record; the break would hide it, not add behaviour. `except SystemExit` -> `except BaseException` (tests/eval/bench:555): parse_args raises nothing else that would print differently; the exception is re-raised."
+        - "Carried-over sample, all red: never warn fail=6; no --force fail=1; no unlock of the top fail=2; no rmtree fail=122; cleanup not ignoring signals fail=2; timeout 0 accepted fail=8; refusal leaves the judgment dir fail=28; invalid judgment exit 0 fail=54."
+        - "Carried from earlier rounds, not rerun: the other red breaks (fourth at c65ce762, fifth at 17b0fbd0, sixth at b5d2e2a1), on lines identical since. `git diff b5d2e2a1..HEAD -- tests` changes only tell, the summary print, main and two imports. test_nobody_reads_stderr was compared with test_dead_streams: its five cases are all kept (pipe on stderr), the stderr cases now also require one line on stdout, the watch hook looks at argv[:6] instead of [:4] (broader). Nothing removed or weakened."
+        - "Carried from the fifth round: `isinstance(content, list) and any(` -> `bool(content) and any(` stays green on an unchanged line; differs only for a non-iterable truthy `content`, which the message format does not give (reasoned). Not gating."
+        - "External, real model: tests/test_bench_judge_real_claude.py NOT run here (it spends model); the caller reports the acceptance auditor ran it green at 5865fb45 (exit 0, 14 ok)."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "no coverage tool; tell() and its five call sites turned tests red under T01, T02, T07-T11, C1-C5, D1-D5"
+    run: "no coverage tool; tell, its call sites, the summary and every new block of main() turned checks red (redirect_stdout only on 3.9.6 unbuffered)"
   l4_adversarial_input:
     status: findings
-    reason: "cd /tmp/proof-bench-1-p7-w1 && cepa-isolate -- python3 .p7/probe.py, at HEAD. The finding of the fifth round (bench-1/closed-stderr-leaves-clone) is closed: closed stderr + a tree that stays -> rc=0, clone_left=0, record valid. Also clean: hung terminal and read-only stderr -> rc=0, record written. With fd 2 closed (2>&-) the warnings go to stdout before the `valid` line (rc=0; print behavior, not changed by this diff; observation, not listed)."
+    reason: "cepa-isolate -- python3 .p8/probe.py all|locale (3.14.0rc1 and 3.9.6) and .p8/probe2.py. Both findings of the sixth proof are closed: `--timeout 0` with dead stderr -> rc=2; valid judgment with dead stdout -> rc=0, record valid, clone removed; same for pipe, read-only, closed, both streams, fds 0,1,2 closed, unbuffered. New findings below."
     findings:
-      - id: "bench-1/argparse-closed-stderr-exit-120"
-        summary: "Known limit from the pair review, open: a usage error (--timeout 0) with nobody reading stderr exits 120 instead of 2. Nothing is launched, no clone or record exists."
-      - id: "bench-1/closed-stdout-exit-120"
-        summary: "With nobody reading stdout, a valid judgment exits 120 instead of 0 (also with stderr closed too). The record is written valid and the clone removed; only the exit code and the summary line are lost."
+      - id: "bench-1/closed-stderr-non-utf8-loses-record"
+        summary: "Regression of this round. With LC_ALL=en_US.ISO8859-1 or en_US.US-ASCII, stderr closed (2>&-) and a non-encodable character in a message (acceptance `status` written by the judged session, or a non-latin argument), tell raises UnicodeEncodeError: rc=1, no judgment.json, the paid session is lost; with arguments, rc=1 instead of 2. At b5d2e2a1 the same acceptance case gave rc=0 and a valid record. Cause: main() opens devnull with strict errors, the real stderr uses backslashreplace. UTF-8 locales are not affected. Likely fix: errors='backslashreplace' on the devnull opens of main() and tell()."
+      - id: "bench-1/suite-red-on-python-3.14.10-and-3.15"
+        summary: "tests/test_bench_judge.py gives 4 failures (rc=1, ok=521) at HEAD on /opt/homebrew python 3.15.3 and 3.14.10: the 'nested too deep' cases use depth 100000, which no longer overflows there. The command behaves acceptably (record refused as not an object; the nested line is ignored; depth 1000000 still refused/invalid). Green on 3.14.0rc1 and 3.9.6. Test assumption on unchanged lines, not seen by earlier rounds."
   bugfix_regression_red_at_base:
     status: n/a
 incidents:
-  - "bash-path-lock refused `git worktree add` with a shell variable in the path (redone with literal paths); proof-isolate-guard refused a bare `date` run inside a proof worktree (dropped)."
-  - "Removed 5 /tmp/proof-tbj-{57758,58272}-* directories left by this round's own broken copies (R07, R08); the 29 older ones and /tmp/cepa-bench/tbj-78418-20-767c_ver were not touched."
-  - "No waiver proposal written although the run is autonomous (CEPA_RUN=1): the caller limited writes in the primary tree to this file and the mutants file."
-routing_reason: "The code at HEAD behaves as intended and both gaps of the fifth proof are closed, but breaks of the two changed lines of tell() stay green while changing behavior: a narrower except loses the record on a hung terminal (T03), and another redirect target sends later warnings to stdout (T05, T06)."
+  - "bash-path-lock refused `git worktree add` with a shell variable and a `python3 -c` (redone with literal paths and without inline code); proof-isolate-guard refused a `wait` and a heredoc run without cepa-isolate (redone)."
+  - "Removed 2 /tmp/proof-tbj-{42486,79008}-8 directories left by this round's own broken copies; the 29 older ones and /tmp/cepa-bench/tbj-78418-20-767c_ver were not touched. The 4 p8 worktrees were removed."
+  - "No waiver proposal written: the caller limited writes in the primary tree to this file and the mutants file."
+routing_reason: "Every changed line of behaviour is load-bearing and both gaps of the sixth proof are closed. Two open findings need the owner: a narrow regression that loses the record (closed stderr under a non-UTF-8 locale), and the covering test being red on newer Python versions installed on this machine."
