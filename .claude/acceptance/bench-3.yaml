@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-3
 card: bench-3
 status: complete
-diff: 0a8a8a28..1e522d82
-audited_at: 2026-12-31T14:39:44-03:00
-audited_commit: 1e522d82e9cf1ebf32af4e8378a0ef013763727c
+diff: 0a8a8a28..84ae1d65
+audited_at: 2026-12-31T14:45:47-03:00
+audited_commit: 84ae1d65aa55e7d41044d34b4bb4ed2d49f498ef
 criteria:
   - id: CS-3
     text: >
@@ -25,27 +25,22 @@ criteria:
       real_claude: tests/test_bench_rebuild_real_claude.py
     evidence: verified
     run: >
-      At 1e522d82, foreground. `tests/run-all.sh --quick bench_rebuild` ->
-      "arquivos rodados: 29 de 29", "25s  tests/test_bench_rebuild.py",
-      "tudo verde". `python3 tests/test_bench_rebuild.py` -> exit 0, 476 "ok"
-      lines, "all green". `git diff 0aecb313..1e522d82` changes only
-      tests/test_bench_rebuild.py. Two existing tests were edited:
-      test_task_without_spec_or_red_test now derives the expected prompt from the
-      TASK literal (same string for the old case, two cases added);
-      test_unreadable_instructions_of_the_base now also removes the hook event and
-      expects three reasons. Its old combination (hooks ran, unreadable line,
-      CLAUDE.md in the base) is no longer one single case; each half is still
-      asserted (unreadable line in test_invalid, HOOK_DID_NOT_RUN with hooks in
-      test_instructions_of_the_base). Nothing the audit relied on was lost.
-      tests/eval, run-all.sh and test_bench_rebuild_real_claude.py are unchanged
-      since 621bafaf.
+      At 84ae1d65, foreground. `tests/run-all.sh --quick bench_rebuild` ->
+      "arquivos rodados: 29 de 29", "tests/test_bench_rebuild.py (28s)",
+      "tudo verde". `python3 tests/test_bench_rebuild.py` -> exit 0, 479 "ok"
+      lines, "all green", including "a client with a queue and a remote:
+      valid" and "the queue, the remote and its refs are as they were". Among
+      code and tests, `git diff 1e522d82..84ae1d65` changes only
+      tests/test_bench_rebuild.py (the rest: this file and
+      docs/pair-review/bench-3.yaml). tests/eval, run-all.sh and the
+      real-claude test files are unchanged since 621bafaf.
     earlier_probe_at_277c07bc: >
-      Not repeated at 0aecb313 nor at 1e522d82 (tests/eval unchanged). Throwaway script, fake
+      Not repeated at 0aecb313, 1e522d82 nor 84ae1d65 (tests/eval unchanged); the queue and remote case is now in the test. Throwaway script, fake
       builder: client with an ignored .claude/queues/q/queue.yaml and a bare
       remote `origin` -> `bench rebuild` valid, every file under .claude/ and
       every ref of the remote unchanged, build tree with no remote.
     probe_not_repeated: >
-      (not repeated at 1e522d82)
+      (not repeated at 1e522d82 nor 84ae1d65)
       Auditor probe of the previous audits, at 621bafaf with the real claude, API
       pointed at a closed local port (no model spent),
       `bench rebuild G --run <c> --config <c>`: no-cepa -> plugins [], 0 hooks
@@ -56,7 +51,7 @@ criteria:
       bench/<id>. Both INVALID only for the absent API.
     reported_run_not_repeated: >
       Real-claude files at 621bafaf, run by the coordinator; logs read, not
-      re-run (not repeated at 0aecb313 nor 1e522d82; logs not re-read). /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
+      re-run (not repeated at 0aecb313, 1e522d82 nor 84ae1d65; logs not re-read). /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
       "tudo verde". /tmp/b3/r2.log: test_bench_judge_real_claude.py, 1 of 1 file,
       77s, "tudo verde".
     sentences:
@@ -95,16 +90,19 @@ criteria:
         status: met
         note: >
           Asserted over main tree, index, HEAD, refs, remotes, FETCH_HEAD and client
-          hooks. The test's toy repo has no queue directory or remote of its own;
-          the queue (a file of the client tree) is covered by the unchanged-tree
-          check, which would not see a change to an ignored file, and the remote
-          by the build tree having none. The probe above covered both directly.
+          hooks. test_queue_and_remote_of_the_client adds a client with a queue
+          git ignores and a bare `origin`: valid build, origin refs, `remote -v`,
+          .git/config, queue content and mtime unchanged.
       - sentence: "declared red test"
         status: met
         note: >
           test_declared_red_test: extra plugin -> invalid; correct event -> full
           record, bench/<id> with the patch, main tree clean.
     notes:
+      - >
+        Closed at 84ae1d65: the scenario the 1e522d82 audit noted as no longer a
+        single case (CLAUDE.md in the base, unreadable line, no hook ran, three
+        reasons) is asserted again, beside the case with hooks run.
       - >
         The spec now records the build's standalone repo under "Decided without
         asking", closing the note of the 2b8ddf01 audit.
