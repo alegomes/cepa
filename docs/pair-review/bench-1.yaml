@@ -1,37 +1,31 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..6c01e4a2
+reviewed_commit: eb423c45..e2aca621
 notes: |
-  Quarta revisão, sobre o item inteiro em 6c01e4a2. Primeira: NEEDS-FIX em 16db99ea; segunda e
-  terceira: OK-WITH-NOTES em 996f8ec9 e 9729887b.
-  Faz o que o CS-1 e as decisões sobre a segunda prova pedem, sem escopo extra (o commit novo só toca
-  tests/eval/bench e o teste dele). O relatório traz a seção Breaks (não refiz as quebras).
-  `python3 tests/test_bench_judge.py`: rc 0, "all green", 22 s. Não rodei o teste com o claude real
-  nem a suíte inteira. kill_group e cleanup reescritos: sem bug que bloqueie.
+  Sexta revisão, com foco em 3e084274..e2aca621 e na seção Breaks. Anteriores: NEEDS-FIX em 16db99ea;
+  OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2; NEEDS-FIX em 3e084274, só porque faltava a Breaks.
 
-  Notas (não bloqueiam; as três primeiras conferidas rodando o bench com o claude falso):
-  - tests/eval/bench:255 e :391 (read_stream, read_bytes do debug.log): se a sessão tirar a permissão
-    de leitura de debug.log ou de stream.jsonl, sai com PermissionError, código 1 e sem judgment.json.
-    Contraria "depois do lançamento o registro sempre é escrito", mas só com a sessão sabotando o
-    próprio arquivo de log.
-  - tests/eval/bench:450 (cleanup, rmtree com ignore_errors): um diretório chmod 000 dentro do clone
-    deixa o clone em /tmp/cepa-bench, com código 0 e stderr vazio.
-  - tests/test_bench_judge.py, clones_of: não vê esse resto, porque o rmtree já apagou o .git/objects
-    que a função lê. O check "no clone of this run is left" passa com o diretório no disco.
-  - tests/test_bench_judge.py:981, :1024 e :1032 (test_usage, test_help): chamam o bench sem env, com o
-    PATH real (com o claude real) e o HOME real, fora da regra do SAFE_PATH. Com o bench atual nada é
-    lançado (--help e erro de uso saem antes); passar env com SAFE_PATH fecha a regra.
-  - tests/eval/bench, kill_group (só leitura): um segundo sinal que chegue entre a entrada no finally e
-    o SIG_IGN pula o SIGKILL; um sinal entre o Popen e o try deixa a sessão viva. Janelas mínimas.
-  - tests/eval/bench, kill_group: um primeiro Ctrl-C/SIGTERM após o fim da sessão é descartado.
-    Deliberado.
-  - tests/eval/bench, new_judgment_dir: dois julgamentos simultâneos do mesmo build podem disputar o
-    número; o que perde agora sai como recusa (código 2), sem sobrescrever nada.
-  - tests/eval/bench, delegates_proof: conta a chamada mesmo que ela tenha voltado com erro (limite já
-    declarado).
-  - Seguem abertas, da primeira revisão (não reconferidas agora): caminho dos plugins não é conferido
-    (só os nomes); head_commit da prova não é comparado; --setting-sources local carrega
-    .claude/settings.local.json versionado no ramo julgado (o CS-5 remove); não verificado se o Bash do
-    claude real cria grupo de processo próprio e sobrevive ao killpg.
-  - docs/proof/bench-1.yaml ainda é a prova UNPROVEN de eb3cbfb2 e .claude/acceptance/bench-1.yaml audita
-    eb423c45..9729887b; nenhum dos dois cobre o HEAD.
+  Nada bloqueia.
+  - Breaks: o relatório do construtor agora cobre o 3e084274 e o e2aca621 (35 de 35 vermelhas, cópia
+    intacta verde com 494 checagens). Não refiz as quebras.
+  - e2aca621 faz o que responde: destranca o clone antes do `git worktree remove`, avisa quando a
+    worktree /tmp/proof-<id> sobra e corrige a docstring sobre o código 1. Sem escopo extra.
+  - `tests/run-all.sh --quick test_bench_judge`: "tudo verde" (o arquivo levou 26 s). Não rodei o teste
+    com o claude real nem a suíte inteira.
+  - Chamando remove_clone direto: worktree comum sai sem aviso; worktree com `git worktree lock` ou com
+    chmod 000 nela mesma fica, com aviso.
+
+  Notas (não bloqueiam):
+  - tests/eval/bench, remove_clone (linhas 469-472): o limite apontado pelo construtor existe.
+    Reproduzido: com chmod 000 em .git/config ou em .git/HEAD do clone, o clone sai, /tmp/proof-<id>
+    fica e nada é avisado; a próxima corrida desse id recusa. Exige sessão sabotando o próprio clone.
+    Correção, se quiserem: avisar também quando o `git worktree list` sai com código diferente de zero e
+    /tmp/proof-<id> existe.
+  - tests/eval/bench, main: erro depois do lançamento não mostra traceback; um bug do próprio bench
+    depois de uma sessão paga aparece sem arquivo nem linha. Deliberado e testado.
+  - Seguem abertas, de revisões anteriores (não reconferidas): sinal entre o Popen e o try ou antes do
+    SIG_IGN do kill_group; dois julgamentos simultâneos disputando o número; delegates_proof conta
+    chamada com erro; caminho dos plugins não conferido; head_commit da prova não comparado;
+    --setting-sources local carrega .claude/settings.local.json do ramo julgado (CS-5 remove).
+  - docs/proof/bench-1.yaml e .claude/acceptance/bench-1.yaml não cobrem o HEAD e2aca621; precisam ser
+    atualizados por quem cuida deles antes de fechar o item.
