@@ -1,23 +1,38 @@
 id: bench-3
 verdict: OK-WITH-NOTES
-reviewed_commit: 621bafaf
+reviewed_commit: 7971b1c4
 notes: |
-  Segunda rodada, `git diff 2b8ddf01..621bafaf`. Sem bloqueio. As notas 1 a 6 da primeira foram
-  respondidas (6 por registro de `hook_runs` e texto no README); a 7 foi aceita como limite.
+  Terceira rodada, curta: `git diff 621bafaf..7971b1c4 -- tests` (tests/eval/bench não mudou).
+  Sem bloqueio e sem nota nova.
 
   Conferido:
-  - `tests/run-all.sh --quick bench_rebuild`: tudo verde; o arquivo também no /usr/bin/python3 3.9.6.
-  - 6 quebras em cópias descartáveis: 5 vermelhas, 1 verde (nota 2).
-  - Escopo: bench, seu teste, README e uma linha na spec sobre o repo próprio da construção.
+  - Os testes novos afirmam o que dizem. 8 quebras em cópias descartáveis, todas vermelhas, cada uma
+    em uma única asserção, a do seu teste: os 6 sobreviventes da primeira prova, o submódulo do
+    commit base (nota 2 da segunda rodada, fechada) e a ordem dos motivos (insert -> append).
+  - Sem sinal de instabilidade: o arquivo passou 12 vezes em 12 (3 levas de 4 em paralelo);
+    `tests/run-all.sh --quick bench_rebuild` tudo verde.
+  - As notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda rodada continuam valendo.
 
-  Notas (não bloqueiam):
-  1. lost_work: commit feito em HEAD destacado e abandonado (`checkout --detach`, commit,
-     `checkout item`) ainda sai VÁLIDO com 0 commits, porque nenhum ref o segura (reproduzido com o
-     construtor falso). Só o reflog o mostraria.
-  2. Trocar `links[1] - links[0]` por `links[1]` fica verde: nenhum teste tem submódulo já no commit
-     base. O código está certo.
-  3. Não verificado: CLAUDE.md vazio no commit base. Se o claude não disparar InstructionsLoaded
-     para arquivo vazio, toda construção daquele repo sai inválida.
+second_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 2b8ddf01..621bafaf
+  notes: |
+    Segunda rodada, `git diff 2b8ddf01..621bafaf`. Sem bloqueio. As notas 1 a 6 da primeira foram
+    respondidas (6 por registro de `hook_runs` e texto no README); a 7 foi aceita como limite.
+
+    Conferido:
+    - `tests/run-all.sh --quick bench_rebuild`: tudo verde; o arquivo também no /usr/bin/python3 3.9.6.
+    - 6 quebras em cópias descartáveis: 5 vermelhas, 1 verde (nota 2).
+    - Escopo: bench, seu teste, README e uma linha na spec sobre o repo próprio da construção.
+
+    Notas (não bloqueiam):
+    1. lost_work: commit feito em HEAD destacado e abandonado (`checkout --detach`, commit,
+       `checkout item`) ainda sai VÁLIDO com 0 commits, porque nenhum ref o segura (reproduzido com o
+       construtor falso). Só o reflog o mostraria.
+    2. Trocar `links[1] - links[0]` por `links[1]` fica verde: nenhum teste tem submódulo já no commit
+       base. O código está certo.
+    3. Não verificado: CLAUDE.md vazio no commit base. Se o claude não disparar InstructionsLoaded
+       para arquivo vazio, toda construção daquele repo sai inválida.
 
 first_round:
   verdict: OK-WITH-NOTES
