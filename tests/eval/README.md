@@ -241,6 +241,44 @@ ignored; no pattern). Without the file: `.claude`, `docs/proof`,
 `docs/validation`, `docs/waivers`. `.claude` and `docs/proof` are excluded even
 when the file omits them.
 
+## Bench: bounces
+
+`bench judge <build-id> --run <name> --bounce` judges the build and, while the
+verdict is not `proven` (`needs-human` counts as not proven), resumes the session
+that built it, at most three times, with the verdict and the text the judge wrote
+(`proof.yaml` and `acceptance.yaml`), and judges the new tip as blind as the first
+one. The tree is recreated at the path of the build, at the commit just judged.
+The command is the one of the configuration, with the whole element that holds
+`{task}` replaced by that text and `--resume <session id>` at the end: **a custom
+build command has to accept `--resume`** and report the same `session_id` in
+`system/init`. The configuration must still have the model and plugins of the
+build. `--timeout` is the judge's; `--bounce-timeout` (default 7200) is the
+resumed session's.
+
+Each bounce publishes `bench/<id>-<n>` (`bench/<id>` stays the first pass) and
+keeps its logs and `bounce.json` in `builds/<id>/bounces/<n>/`. **The tokens and
+the cost in `bounce.json` are cumulative for the whole session**, first build
+included (that is what Claude Code reports for a resumed session); `duration_s`
+is of that run alone.
+
+`judgments/<id>/bounces.json` has `first_pass_verdict`, `bounces`,
+`final_verdict` (null until the chain ends) and `passes` (build head, branch,
+judgment number, verdict, and `bounce`, the `<n>` of the bounce that made it).
+The first pass reuses the first valid judgment of the build's tip, if there is
+one. An invalid judgment or bounce stops the chain (exit 1); an invalid bounce
+does not count. The same command goes on from where it stopped, and a finished
+chain only prints its result (exit 0, whatever the verdict).
+
+For a `historical` build nothing is resumed: the bench judges the first pass, and
+`bounces` and `final_verdict` are read from the versions of
+`docs/proof/<item>.yaml` in git (any branch but `bench/*`, by author date, up to
+the first `proven`; not limited to three). A version that judged another commit
+after a non-proven one is a bounce. `repo_first_verdict` keeps what the first
+version said, which may differ from the bench's. A version without a readable
+`verdict` or `head_commit` makes the result invalid.
+
+## Bench: the table
+
 `bench table --run <name>` exits 2 when the valid judgments of the run used
 different versions of the judge's plugins (`build-hex`, `common`). A judgment
 whose session declared no version for one of them is invalid. The measures per

@@ -5,6 +5,7 @@
     tests/eval/bench list --run <name> --repo <path>... [--n 30]
     tests/eval/bench rebuild <item> --run <name> --config <name> [--timeout SEC]
     tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
+                     [--bounce] [--bounce-timeout SEC]
     tests/eval/bench table --run <name>
 
 `list` reads the `cepa run` records of the repos, newest item first, and writes
@@ -38,11 +39,23 @@ goes to `<home>/<run>/judgments/<id>/<n>/`. `<home>` is `~/.claude/cepa-bench`,
 or `CEPA_BENCH_HOME`. The excluded paths are the lines of
 `<home>/<run>/excluded-paths.txt`, or `DEFAULT_EXCLUDED` without that file.
 
+`judge --bounce` goes on while the build is not `proven`: it recreates the tree
+of the build where it was, at the commit just judged, resumes the build session
+with what the judge wrote, publishes the result as `bench/<id>-<n>` (logs and
+`bounce.json` in `builds/<id>/bounces/<n>/`) and judges it again, as blind as the
+first time, at most `MAX_BOUNCES` times. `judgments/<id>/bounces.json` keeps each
+pass, the first verdict, the number of bounces and the final verdict; it names no
+arm. An invalid judgment or bounce stops the chain, and the same command goes on
+from there. The tokens and the cost of a resumed session are those of the whole
+session, first build included. For a historical build nothing is resumed: bounces
+and final verdict are what the versions of the proof file in git tell.
+
 `table` refuses the valid judgments of a run that did not all use the same
 version of the judge's plugins, and otherwise says how many there are. The
 measures per item and arm and the decision of the spec are not there yet.
 
-Exit: 0 list written, valid build or judgment or table, 1 invalid build or judgment
+Exit: 0 list written, valid build or judgment or table, or a chain that ended
+(whatever its verdict), 1 invalid build or judgment
 (record written, reasons printed) or an error after the launch (one line on
 stderr, no record guaranteed),
 2 refused (nothing launched: any error before the session starts), 128+N
@@ -103,6 +116,21 @@ DEFAULT_EXCLUDED = (
     "docs/investigations", "docs/pair-review", "docs/security-reviews",
     "docs/tasks", "docs/validation", "docs/waivers")
 BLIND_MESSAGE = "The change under review"
+MAX_BOUNCES = 3
+BOUNCE = """\
+An independent reviewer judged your work on this item and did not accept it.
+Verdict: {verdict}.
+
+This directory holds your work as it was judged; anything done after that is not
+here. The reviewer saw it as a single commit, {blind}, which does not exist here.
+
+Fix what the reviewer points at and commit on the current branch. Do not push.
+Nobody will answer questions: decide and go on.
+
+What the reviewer wrote:
+
+{said}"""
+CUT = "\n[cut: the rest does not fit on the command line]"
 LEFTOVER_MESSAGE = "Uncommitted work left by the session"
 NO_GIT_HOOKS = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -326,6 +354,50 @@ def read_criteria(repo, ident):
             and str(c.get("text") or "").strip()]
 
 
+def proof_version(repo, commit, name):
+    """(the mapping of the proof file as `commit` has it, the commit it says it
+    judged or None)."""
+    # Every scalar as text: a commit made only of digits is not a number.
+    data = yaml.load(git(repo, "show", f"{commit}:{name}").stdout, yaml.BaseLoader)
+    data = data if isinstance(data, dict) else {}
+    sha = re.match(r"[0-9a-f]{7,40}\b", str(data.get("head_commit")))
+    head = sha and git(repo, "rev-parse", "--verify", "--quiet",
+                       f"{sha.group()}^{{commit}}").stdout.strip()
+    return data, head or None
+
+
+def proof_history(repo, ident):
+    """(first verdict, bounces, final verdict) as the versions of the proof file
+    in git tell, up to the first `proven`. A bounce is a version that judged
+    another commit after a version that was not `proven`."""
+    name = f"docs/proof/{ident}.yaml"
+    # Not the bench branches: another arm may have written a proof of the item.
+    found = [line.split() for line in git(
+        repo, "log", "--exclude=refs/heads/bench/*", "--all", "--full-history",
+        "--diff-filter=AM", "--format=%at %H", "--", name).stdout.splitlines()]
+    if not found:
+        raise NotEligible(f"no version of {name} in git")
+    first = final = judged = None
+    bounces = 0
+    # By author date, which a rebase keeps: its copies repeat a commit judged.
+    for _, commit in sorted(reversed(found), key=lambda a: int(a[0])):
+        try:
+            data, head = proof_version(repo, commit, name)
+        except Exception as e:  # the parser raises more than YAMLError
+            raise NotEligible(f"the version of {name} in {commit[:12]} is "
+                              f"unreadable ({type(e).__name__})") from None
+        final = data.get("verdict")
+        if final not in VERDICTS or not head:
+            raise NotEligible(f"the version of {name} in {commit[:12]} lacks a "
+                              "`verdict` or a `head_commit` that git has")
+        if judged and head != judged:
+            bounces += 1
+        first, judged = first or final, head
+        if final == "proven":
+            break
+    return first, bounces, final
+
+
 def first_proof(repo, ident):
     """(when it was committed, the commit it judged), from the first version of
     the proof file in any branch. A rebase copies that version: its author date
@@ -337,12 +409,7 @@ def first_proof(repo, ident):
     if not added:
         raise NotEligible(f"no version of {name} in git")
     at, commit = min(added, key=lambda a: int(a[0]))
-    # Every scalar as text: a commit made only of digits is not a number.
-    data = yaml.load(git(repo, "show", f"{commit}:{name}").stdout, yaml.BaseLoader)
-    said = data.get("head_commit") if isinstance(data, dict) else None
-    sha = re.match(r"[0-9a-f]{7,40}\b", str(said))
-    head = sha and git(repo, "rev-parse", "--verify", "--quiet",
-                       f"{sha.group()}^{{commit}}").stdout.strip()
+    head = proof_version(repo, commit, name)[1]
     if not head:
         raise NotEligible(f"the first version of {name} ({commit[:12]}) names no "
                           "`head_commit` that git has")
@@ -546,12 +613,16 @@ def load_build(home, run, build_id):
     if git(repo, "merge-base", "--is-ancestor", base, head).returncode:
         raise Refused(f"base_commit {base[:12]} is not an ancestor of the tip "
                       f"of {record['branch']}")
+    refuse_reviewer(build_id)
+    return record, repo, base, head
+
+
+def refuse_reviewer(build_id):
     reviewer = Path("/tmp") / f"proof-{build_id}"
     if os.path.lexists(reviewer):
         # The cleanup removes it, so one that is already there is not ours.
         raise Refused(f"{reviewer} already exists: another proof of this key is "
                       "running or left it behind. Remove it and run again")
-    return record, repo, base, head
 
 
 def refuse_stale_proof(tree, build_id):
@@ -567,6 +638,8 @@ def refuse_stale_proof(tree, build_id):
 
 
 def new_judgment_dir(parent):
+    """(the next free number under `parent`, its new directory): of a judgment,
+    or of a bounce."""
     parent.mkdir(parents=True, exist_ok=True)
     taken = [int(p.name) for p in parent.iterdir() if p.name.isdecimal()]
     n = max(taken, default=0) + 1
@@ -1363,44 +1436,278 @@ def rebuild(args):
     return report(record, bdir)
 
 
-def judge(args):
-    home = bench_home()
-    record, repo, base, head = load_build(home, args.run, args.build_id)
-    excluded = excluded_paths(home / args.run)
-    claude = shutil.which("claude")
-    if not claude:
-        raise Refused("`claude` is not on the PATH")
+def arm_signals():
+    """Before each session: the cleanup of the last one left them ignored."""
     for sig in SIGNALS:
         signal.signal(sig, on_signal)
+
+
+def judge_once(home, args, claude, excluded, record, repo, base, head):
+    """One judging of the build at `head`, as blind the second time as the first.
+    Returns (its number, its directory, the judgment)."""
+    build_id = record["id"]
+    arm_signals()
+    # Of this session alone: an earlier one must not keep a refused directory.
+    session = argparse.Namespace(model=args.model, timeout=args.timeout,
+                                 launched=False)
     tree = jdir = staging = None
     try:
+        refuse_reviewer(build_id)
         scratch = Path("/tmp/cepa-bench")
         scratch.mkdir(exist_ok=True)
-        staging = tempfile.mkdtemp(prefix=f"{args.build_id}-", dir=scratch)
+        staging = tempfile.mkdtemp(prefix=f"{build_id}-", dir=scratch)
         blind = blind_commit(repo, base, head, excluded, staging)
-        tree = tempfile.mkdtemp(prefix=f"{args.build_id}-", dir=scratch)
-        prepare_tree(staging, blind, tree, f"bench/{args.build_id}")
+        tree = tempfile.mkdtemp(prefix=f"{build_id}-", dir=scratch)
+        prepare_tree(staging, blind, tree, f"bench/{build_id}")
         # Gone before the session: it leads to the builder's commits.
         shutil.rmtree(staging)
-        refuse_stale_proof(Path(tree), args.build_id)
-        attempt, jdir = new_judgment_dir(
-            home / args.run / "judgments" / args.build_id)
-        judgment = judge_in(os.path.abspath(claude), Path(tree), jdir, attempt,
-                            record, base, blind,
+        refuse_stale_proof(Path(tree), build_id)
+        attempt, jdir = new_judgment_dir(home / args.run / "judgments" / build_id)
+        judgment = judge_in(claude, Path(tree), jdir, attempt, record, base, blind,
                             {"build_head_commit": head, "excluded_paths": excluded},
-                            args)
+                            session)
     finally:
-        if jdir and not args.launched:  # a refusal leaves no judgment behind
+        args.launched = args.launched or session.launched
+        if jdir and not session.launched:  # a refusal leaves no judgment behind
             shutil.rmtree(jdir, ignore_errors=True)
-        cleanup(tree, args.build_id)
+        cleanup(tree, build_id)
         if staging:  # after `cleanup`, which has the signals ignored
             shutil.rmtree(staging, ignore_errors=True)
+    return attempt, jdir, judgment
 
+
+def say_judgment(judgment, jdir):
     state = "valid" if judgment["valid"] else "INVALID"
     tell("\n  - ".join([f"{state} verdict={judgment['verdict']} "
                        f"acceptance={judgment['acceptance_verdict']} dir={jdir}",
                        *judgment["invalid_reasons"]]), "stdout")
+
+
+def find_claude():
+    claude = shutil.which("claude")
+    if not claude:
+        raise Refused("`claude` is not on the PATH")
+    return os.path.abspath(claude)
+
+
+def judge(args):
+    home = bench_home()
+    if args.bounce:
+        return bounce_chain(home, args)
+    record, repo, base, head = load_build(home, args.run, args.build_id)
+    excluded = excluded_paths(home / args.run)
+    _, jdir, judgment = judge_once(home, args, find_claude(), excluded, record,
+                                   repo, base, head)
+    say_judgment(judgment, jdir)
     return 0 if judgment["valid"] else 1
+
+
+def built_by(home, run, build_id):
+    """The configuration the key file has for the build."""
+    path = home / run / "key.jsonl"
+    data = path.read_bytes() if path.is_file() else b""
+    for line in events_of(data):
+        if line.get("id") == build_id and isinstance(line.get("config"), str):
+            return line["config"]
+    raise Refused(f"no line of {build_id} in {path}: which configuration built "
+                  "it is not known")
+
+
+def free_tree(record):
+    """Where the tree of the build was, to be made there again: a session is
+    resumed only in its directory."""
+    tree = Path(record["tree"])
+    if (tree.parent != Path("/tmp/cepa-bench").resolve()
+            or not tree.name.startswith(f"{record['id']}-")):
+        raise Refused(f"the tree of the build record, {tree}, is not one of this "
+                      "build in /tmp/cepa-bench")
+    if os.path.lexists(tree):
+        raise Refused(f"{tree} already exists: another bounce of this build is "
+                      "running or left it behind. Remove it and run again")
+    return tree
+
+
+def resumable(record, name):
+    """(the configuration, its program) to resume the session of the build."""
+    if record.get("valid") is not True:
+        raise Refused("the build is not valid: there is nothing to resume")
+    for key in ("session_id", "tree"):
+        if not isinstance(record.get(key), str) or not record[key]:
+            raise Refused(f"the build record has no `{key}`")
+    free_tree(record)
+    config = read_config(name)
+    made_with = (record.get("model"),
+                 sorted(str(p["name"]) for p in record.get("plugins") or []))
+    if (config["model"], sorted(config["plugins"])) != made_with:
+        raise Refused("the configuration no longer has the model and plugins the "
+                      f"build was made with: {made_with[0]}, {made_with[1]}")
+    program = fill(config["command"][0], {"cepa": str(CEPA)})
+    found = shutil.which(program)
+    if not found:
+        raise Refused(f"{program!r} is not on the PATH")
+    return config, os.path.abspath(found)
+
+
+def bounce_text(jdir):
+    """What the resumed session is told, from what the judge of `jdir` left."""
+    judgment = json.loads((jdir / "judgment.json").read_text())
+    said = "\n\n".join(
+        f"--- {name} ---\n" + (jdir / name).read_text(errors="replace")
+        for name in ("proof.yaml", "acceptance.yaml") if (jdir / name).is_file())
+    frame = BOUNCE.format(verdict=judgment["verdict"],
+                          blind=judgment["head_commit"], said="")
+    room = MAX_ITEM_BYTES - len(frame.encode())
+    if len(said.encode()) > room:
+        said = said.encode()[:room - len(CUT)].decode(errors="ignore") + CUT
+    return frame + said
+
+
+def bounce(home, args, record, repo, base, head, jdir, config, program):
+    """Resumes the build session on the work judged in `jdir`, whose tip is
+    `head`. Returns (the number of the bounce, its directory, its record)."""
+    build_id = record["id"]
+    tree = free_tree(record)
+    arm_signals()
+    session = argparse.Namespace(timeout=args.bounce_timeout, launched=False)
+    made = bdir = None
+    try:
+        n, bdir = new_judgment_dir(
+            home / args.run / "builds" / build_id / "bounces")
+        tree.parent.mkdir(exist_ok=True)
+        tree.mkdir()
+        made = str(tree)
+        prepare_tree(repo, head, made)
+        values = {"task": bounce_text(jdir), "model": config["model"],
+                  "cepa": str(CEPA), "dir": str(bdir)}
+        # The whole element with {task}: a slash command before it would run again.
+        cmd = [program,
+               *(fill("{task}" if "{task}" in part else part, values)
+                 for part in config["command"][1:]),
+               "--resume", record["session_id"]]
+        env = session_env(bdir)
+        env.update({k: fill(v, values) for k, v in config["env"].items()})
+        build = build_in(cmd, made, bdir, env, repo, base, f"{build_id}-{n}",
+                         config, session)
+        if build["session_id"] != record["session_id"]:
+            build["valid"] = False
+            build["invalid_reasons"].append(
+                f"the session is {build['session_id']}, not the one resumed, "
+                f"{record['session_id']}")
+        build = {"id": build_id, "bounce": n, "resumed_from": head,
+                 "branch": f"bench/{build_id}-{n}", **build}
+        write_json(bdir / "bounce.json", build)
+    finally:
+        args.launched = args.launched or session.launched
+        if bdir and not session.launched:  # a refusal leaves no bounce behind
+            shutil.rmtree(bdir, ignore_errors=True)
+        cleanup(made, None)
+    return n, bdir, build
+
+
+def write_json(path, data):
+    partial = path.with_name(path.name + ".tmp")
+    partial.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(partial, path)
+
+
+def judged_already(judgments, head, after):
+    """(number, judgment) of the first valid judgment of `head` numbered above
+    `after`, or None."""
+    taken = sorted(int(p.name) for p in judgments.glob("*") if p.name.isdecimal())
+    for n in taken:
+        path = judgments / str(n) / "judgment.json"
+        if n > after and path.is_file():
+            judgment = json.loads(path.read_text())
+            if judgment["valid"] and judgment["build_head_commit"] == head:
+                return n, judgment
+
+
+def a_pass(head, branch, number=None):
+    """A tip of the build that is to be judged, and then what came of it."""
+    return {"build_head": head, "branch": branch, "judgment": None,
+            "verdict": None, "bounce": number}
+
+
+def say_chain(state, path):
+    tell(f"chain id={state['id']} first_pass={state['first_pass_verdict']} "
+         f"bounces={state['bounces']} final={state['final_verdict']} record={path}",
+         "stdout")
+
+
+def bounce_chain(home, args):
+    """`judge --bounce`: each step is written as it is done, so that the same
+    command goes on from where the last one stopped."""
+    check_name("build id", args.build_id)
+    frozen_list(home, args.run)
+    judgments = home / args.run / "judgments" / args.build_id
+    path = judgments / "bounces.json"
+    state = json.loads(path.read_text()) if path.is_file() else None
+    if state and state["final_verdict"]:
+        say_chain(state, path)
+        return 0
+    record, repo, base, head = load_build(home, args.run, args.build_id)
+    excluded = excluded_paths(home / args.run)
+    claude = find_claude()
+    name = built_by(home, args.run, args.build_id)
+    if name == HISTORICAL:
+        item = record.get("item")
+        if not isinstance(item, str) or not NAME.fullmatch(item):
+            raise Refused("the build record has no usable `item`")
+    else:
+        config, program = resumable(record, name)
+    if not state:
+        state = {"id": args.build_id, "first_pass_verdict": None, "bounces": 0,
+                 "final_verdict": None,
+                 # What git already told of the item, where nothing is resumed.
+                 "repo_first_verdict": None,
+                 "passes": [a_pass(head, f"bench/{args.build_id}")]}
+        judgments.mkdir(parents=True, exist_ok=True)
+        write_json(path, state)
+    passes = state["passes"]
+    while True:
+        last = passes[-1]
+        if not last["verdict"]:
+            found = judged_already(judgments, last["build_head"],
+                                   passes[-2]["judgment"] if passes[1:] else 0)
+            if found:
+                number, judgment = found
+            else:
+                number, jdir, judgment = judge_once(
+                    home, args, claude, excluded, record, repo, base,
+                    last["build_head"])
+                say_judgment(judgment, jdir)
+                if not judgment["valid"]:
+                    say_chain(state, path)
+                    return 1
+            last.update(judgment=number, verdict=judgment["verdict"])
+            state["first_pass_verdict"] = passes[0]["verdict"]
+            write_json(path, state)
+        if name == HISTORICAL:
+            try:
+                first, count, final = proof_history(repo, item)
+            except NotEligible as e:
+                tell(f"INVALID history item={item}\n  - {e}", "stdout")
+                say_chain(state, path)
+                return 1
+            state.update(repo_first_verdict=first, bounces=count,
+                         final_verdict=final)
+        elif last["verdict"] == "proven" or state["bounces"] == MAX_BOUNCES:
+            state["final_verdict"] = last["verdict"]
+        if state["final_verdict"]:
+            write_json(path, state)
+            say_chain(state, path)
+            return 0
+        n, bdir, build = bounce(home, args, record, repo, base,
+                                last["build_head"],
+                                judgments / str(last["judgment"]), config, program)
+        if not build["valid"]:
+            tell("\n  - ".join([f"INVALID bounce={n} dir={bdir}",
+                               *build["invalid_reasons"]]), "stdout")
+            say_chain(state, path)
+            return 1
+        passes.append(a_pass(build["head_commit"], build["branch"], n))
+        state["bounces"] += 1
+        write_json(path, state)
 
 
 def table(args):
@@ -1466,6 +1773,11 @@ def main():
     p.add_argument("--model", default="sonnet")
     p.add_argument("--timeout", type=positive, default=3600,
                    help="seconds before the session is killed (default %(default)s)")
+    p.add_argument("--bounce", action="store_true",
+                   help="while not proven, resume the build session and judge again")
+    p.add_argument("--bounce-timeout", type=positive, default=7200,
+                   help="seconds before a resumed session is killed "
+                        "(default %(default)s)")
     p.set_defaults(func=judge, launched=False)
     p = commands.add_parser("table", help="check the judgments of a run")
     p.add_argument("--run", required=True, help="name of the bench run")
