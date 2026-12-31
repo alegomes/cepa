@@ -6615,3 +6615,33 @@ Desde o item `build-completo-em-paralelo` (run `cepa/2026-12-17-1625`), o `tests
 Os filhos nascem num grupo de processos próprio e cada um vigia o pai (sai quando o pai some), já que `kill -9` não deixa o pai limpar nada. Nunca `kill -- -1`: o risco é o mesmo que a fila `mutacao-nao-mata-processos` trata. Teste que falta: `kill -9` no `run-all.sh` com 8 testes lentos, e depois de alguns segundos nenhum deles segue vivo, sem tocar em processo de fora do grupo.
 
 ---
+
+## Rodar vários blocos num `cepa run`, com um land a cada bloco, e um comando que prioriza filas e blocos
+
+**Status:** aberto · **Lar provável:** common (`common/bin/cepa-run`, `common/bin/cepa-queue`, comando novo em `common/commands/`) · **Origem:** pedido do dono em 2026-12-31, sessão no `wego-assinatura-backend`
+
+### Problema
+
+O `wego-assinatura-backend` tem 3 filas (`WEGO`, `auditoria-e-login`, `camada-abstracao-provedor`) cujos blocos dependem uns dos outros entre filas. A ordem aprovada tem 15 passos que alternam de fila, e cada passo precisa estar na `main` antes do seguinte. O Cepa não cobre isso em dois pontos (lido no código em 2026-12-31):
+
+1. **Execução.** `cepa run <fila> --block A,B` já aceita vários blocos, mas só de uma fila, na ordem da fila e com um land só, no fim. `cepa run --all` atravessa filas e recusa `--block`. O dono precisa disparar à mão 15 vezes o par `cepa run` e `cepa run land`.
+2. **Priorização.** Nenhum comando ordena blocos de filas diferentes. A ordem foi montada à mão numa sessão: ler as 3 filas, cruzar dependências, propor etapas, regravar `block` e `why` nas filas e escrever `docs/ordem-de-construcao.md`. Esse arquivo é texto: o `cepa run` e o `cepa queue ready` não o leem.
+
+### Palavras do dono
+
+> Registre no Cepa um novo item de backlog: eu quero ser capaz de especificar múltiplos blocos por run. A cada bloco, um land é feito. E também quero um comando para priorizar filas e blocos, tal qual foi feito aqui para criação de docs/ordem-de-construcao.md.
+>
+> 2026-12-31 · wego-assinatura-backend · main · construction
+
+### Esboço
+
+Proposta do agente, ainda não decidida pelo dono:
+
+1. **Vários blocos, um land por bloco.** O run recebe uma sequência de pares fila e bloco (por exemplo `cepa run auditoria-e-login:E1 camada-abstracao-provedor:E1 WEGO:E1`), na ordem dada. No fim de cada bloco faz o que o `cepa run land` faz (merge, build completo e push), e o bloco seguinte parte da `main` já atualizada. Se um bloco termina com item travado, build vermelho ou pergunta ao dono, o run para ali, sem land desse bloco e sem começar o próximo.
+2. **Comando de priorização.** Lê todas as filas abertas do repo, cruza dependências entre itens e blocos, propõe a ordem com o porquê de cada passo e só grava depois do sim do dono. Grava num arquivo que o Cepa lê, além da versão legível nos moldes de `docs/ordem-de-construcao.md`. O `cepa queue ready` passa a mostrar o próximo passo dessa ordem, e o run da parte 1 pode segui-la sem a sequência digitada.
+
+A decidir na especificação: como o `--block A,B` atual convive com o land por bloco (muda de comportamento ou ganha uma opção), e se o push de cada land pede um sim único na largada.
+
+Testes que faltam: (a) run com dois blocos de filas diferentes faz dois lands, e o segundo bloco parte do commit do primeiro; (b) primeiro bloco com item travado: nenhum land e o segundo bloco não começa; (c) com a ordem gravada, `cepa queue ready` aponta o primeiro bloco incompleto dela.
+
+---
