@@ -1,7 +1,7 @@
 id: v-next-line-ceiling
 queue: proxima-versao-fase-1
 verdict: OK-WITH-NOTES
-reviewed_commit: "0d419d71..01dab038"
+reviewed_commit: "0d419d71..fa01f0b1"
 notes: |
   Faz o que foi pedido, sem escopo extra (um teste novo e uma frase na doc).
   Total medido em bdb79615: 13123 + 10844 = 23967, igual a START.
@@ -17,8 +17,19 @@ notes: |
   sem a linha de resumo, com contagem errada ou sem a linha ok caem os casos
   "main() sums up ...". `tests/run-all.sh test_line_ceiling`: 1 de 1 verde.
   Relatório do builder traz a seção Breaks (as quebras não foram refeitas).
-  A prova (docs/proof/v-next-line-ceiling.yaml) ainda diz unproven em 99cf5fe0,
-  antes deste commit.
+  Naquela rodada a prova (docs/proof/v-next-line-ceiling.yaml) dizia unproven em
+  99cf5fe0.
+
+  Re-revisão de 01dab038..fa01f0b1 -- tests/ (só test_line_ceiling.py, 18
+  linhas novas de self-test, sem mudança em problems(), real_check() ou main()):
+  dois casos respondem à segunda prova. Pela leitura, cortar a lista de arquivos
+  ausentes ou limpar `found` nos ramos zero/suspenso/fora da lista/duas vezes
+  derruba "every problem of one run is kept, in order"; limpar antes do aviso de
+  "over" derruba "over the ceiling does not hide a ledger problem"; antes do de
+  "under", "main() prints one FAIL line per problem". Sem bug visível e sem
+  escopo extra. `tests/run-all.sh test_line_ceiling`: 1 de 1 verde. O builder
+  informou as Breaks (não foram refeitas). A prova ainda não foi refeita sobre
+  fa01f0b1.
 
   Notas, nenhuma bloqueia:
   1. docs/next-major-version.md:229 diz 32 e o teste tem 31. O motivo (CS-13

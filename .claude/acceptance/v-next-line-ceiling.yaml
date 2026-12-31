@@ -1,5 +1,5 @@
 key: v-next-line-ceiling
-commit: 01dab038
+commit: fa01f0b1
 base: 0d419d71
 status: complete
 audited_at: "2026-12-30"
@@ -58,5 +58,5 @@ criteria:
     layer: cli
     status: complete
     evidence: verified
-    run: "tests/run-all.sh --quick test_line_ceiling -> 'ok tests/test_line_ceiling.py', 'arquivos rodados: 27 de 27', 'tudo verde'; .claude/quick-check declares 'tests/run-all.sh --quick' (read by common/bin/cepa-queue finish, line 5644)"
+    run: "tests/run-all.sh --quick test_line_ceiling -> 'ok tests/test_line_ceiling.py', 'arquivos rodados: 27 de 27', 'tudo verde'; .claude/quick-check declares 'tests/run-all.sh --quick' (read by common/bin/cepa-queue finish, QUICK_CHECK_FILE)"
     note: "Full suite not run (unattended run constraint); the runner selects every tests/test_*.py without the real-claude marker."
