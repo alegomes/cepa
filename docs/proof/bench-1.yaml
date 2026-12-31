@@ -1,0 +1,66 @@
+schema_version: 2
+card: bench-1
+verdict: unproven
+unproven_reasons:
+  - surviving-perturbation
+  - vacuous-test
+  - uncovered-line
+proof_level: full
+reviewed_at: 2026-12-31T01:57:00-03:00
+base_commit: eb423c45acd5b0d15329d35ed047f44baaa13960
+head_commit: 5e756601b7107d31681c4beb24afd263e017a379
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (judge subcommand)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs; the double is the fake `claude` at the far boundary
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: survived
+      results:
+        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 70 lines not_mutated. tests/eval/bench (475 lines, the whole feature) is in NEITHER `mutants` nor `not_mutated`, so every break of it was manual."
+        - ".claude/acceptance/bench-1.yaml:1-43 -> record of the acceptance audit, written by the auditor; no code in tests/eval/bench or in the tests reads this file, so breaking a line changes no behavior of the command."
+        - "docs/pair-review/bench-1.yaml:1-8 -> header of the pair review record; not read by the command or its tests."
+        - "docs/pair-review/bench-1.yaml:10-14 -> text of the pair review record; not read by the command or its tests."
+        - "docs/pair-review/bench-1.yaml:16-28 -> findings of the pair review record; not read by the command or its tests."
+        - "docs/spec/bancada-de-medicao.md:144 -> one bullet of prose under the spec's decisions, explaining the clone; nothing parses it."
+        - "tests/run-all.sh -> diff is comment lines only (checked with git diff eb423c45..HEAD)."
+        - "GREEN baseline: cepa-isolate -- python3 tests/test_bench_judge.py in throwaway worktree -> 211 ok, all green."
+        - "129 manual breaks of tests/eval/bench, each against the whole of tests/test_bench_judge.py: 92 turned a test red, 37 stayed green. Of the 37, 7 change no behavior (below) and 30 do."
+        - "No behavior change: P16 (L63 prompt 'do not push'): the clone has no remote (P22 red) and `Bash(git push:*)` is disallowed (P56 red)."
+        - "No behavior change: P17 (L64 'say what each returned'): the final text of the session is only stored in stream.jsonl; no field of judgment.json or the exit code reads it."
+        - "No behavior change: P19 (L100 --shared): only changes how git stores the objects of the throwaway clone."
+        - "No behavior change: P23 (L103 --detach): `head` is a full commit sha, and checking out a sha already detaches."
+        - "No behavior change: P25 (L112 realpath): `git worktree list` already prints resolved paths (/private/tmp/...)."
+        - "No behavior change: P33 (L137 resolve): every later use of `repo` runs in the caller's cwd, so the relative path means the same directory."
+        - "No behavior change: Q22 (L318 isinstance str): a list or mapping never compares equal to a string of the closed set, so it is refused either way."
+        - "SURVIVED P04 L39: 'incomplete' removed from ACCEPTANCE. No test feeds `status: incomplete`."
+        - "SURVIVED Q18 L300: a session that registered MORE hooks than the two manifests declare is accepted as valid. Only the 'fewer' side is tested."
+        - "SURVIVED P13 L56 (prompt lets both subagents run at the same time), P14 L60 (ordering sentence dropped), P15 L62 (orchestrator may write the proof and acceptance files itself)."
+        - "SURVIVED input checks: P07 L41 (no name length limit), P09 L50 (core.fsmonitor on), P26 L119 (match instead of fullmatch: a run name with '/' after a first letter passes), P30 L130 (blank item_text accepted), P32 L137 (no expanduser), P37 L149 (no refs/heads prefix: no test uses a branch without '/')."
+        - "SURVIVED robustness: P18 L94 (git output not UTF-8), P45 L181 (non-numeric entry such as .DS_Store in judgments/<id>/), Q59 L182 (len instead of max, loops on a numbering gap), P46 L186 (no retry), Q06 L242, Q07 L247, Q14 L283, Q15 L280 (missing debug log), Q16 L295, Q17 L296 (malformed manifest), Q23 L324, Q35 L386, R01 L33 (vendored yaml path; this machine has another PyYAML to fall back on)."
+        - "SURVIVED stream and shutdown: Q08 L250 (last init event wins), P48 L196 (no SIGTERM before SIGKILL), P50 L196 (zero grace), Q39 L402 (signals not ignored during cleanup), Q51 L460 (no default timeout), R08 L470 (no message on interrupt)."
+        - "Red only with a clean /tmp: Q44 L427 (scratch mkdir removed) stayed green while /tmp/cepa-bench existed; rerun with the directory absent (Q44b) -> RED, 97 failures."
+        - "External, real model, unperturbed, at 5e756601: cepa-isolate -- python3 tests/test_bench_judge_real_claude.py -> 14 ok (7 [solo], 7 [none]), all green. Run once."
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "tests/eval/bench:186-187"
+    run: "no coverage tool; lines 186-187 (retry on FileExistsError) need two judgments racing for the same number, which no test does (P46 green)"
+  l4_adversarial_input:
+    status: skipped
+    reason: "not run as a separate level: the verdict is already unproven at L3; the survivors P07, P26, P30, P32, P37 name the inputs no test sends"
+    findings: []
+  bugfix_regression_red_at_base:
+    status: n/a
+incidents:
+  - "Manual break Q03 (session launched with cwd=None) made the FAKE session of the test run inside a throwaway worktree of this repo, so it wrote 'handoff of the judge' over /Users/alegomes/coding/cepa/.claude/handoffs/HEAD.md (primary tree, mtime 01:41) and registered 4 worktrees /tmp/proof-tbj-34919-{18..21}. The 4 registrations and the temp directories were removed. The handoff file was NOT restored or deleted; its previous content, if any, is unknown."
+routing_reason: "CS-1 holds on the real model, but 30 behavior-changing breaks of tests/eval/bench leave the suite green, among them the 'incomplete' audit value, the extra-hooks validity check and the prompt rules that keep the orchestrator from writing the verdict itself."
