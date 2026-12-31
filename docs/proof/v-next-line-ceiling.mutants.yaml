@@ -2,13 +2,13 @@ schema_version: 1
 card: v-next-line-ceiling
 queue: proxima-versao-fase-1
 base_commit: 0d419d716ca20ab65d834ecd3a83ae88e3eee427
-head_commit: 99cf5fe0e2287632a13a3b9877dca5f20e4b36f0
+head_commit: 9f9ae1e1db98ff79a02351bc3f5ca30e8b61dfd0
 summary:
   total: 0
   killed: 0
   survived: 0
   timeout: 0
-  not_mutated: 87
+  not_mutated: 153
 max: 40
 mutants: []
 not_mutated:
@@ -235,10 +235,10 @@ not_mutated:
   line: 11
   reason: unsupported-language
 - file: docs/pair-review/v-next-line-ceiling.yaml
-  line: 12
+  line: 13
   reason: unsupported-language
 - file: docs/pair-review/v-next-line-ceiling.yaml
-  line: 13
+  line: 14
   reason: unsupported-language
 - file: docs/pair-review/v-next-line-ceiling.yaml
   line: 15
@@ -262,9 +262,6 @@ not_mutated:
   line: 21
   reason: unsupported-language
 - file: docs/pair-review/v-next-line-ceiling.yaml
-  line: 22
-  reason: unsupported-language
-- file: docs/pair-review/v-next-line-ceiling.yaml
   line: 23
   reason: unsupported-language
 - file: docs/pair-review/v-next-line-ceiling.yaml
@@ -273,4 +270,205 @@ not_mutated:
 - file: docs/pair-review/v-next-line-ceiling.yaml
   line: 25
   reason: unsupported-language
-digest: sha256:bf8d7f697f9da3ebcf11314709d13d837086876d0029aef81bfe62337d70c258
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 26
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 27
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 28
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 29
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 30
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 31
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 32
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 33
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 1
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 2
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 3
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 4
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 5
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 6
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 7
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 8
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 9
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 10
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 11
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 12
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 13
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 14
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 15
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 16
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 17
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 18
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 19
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 20
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 21
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 22
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 23
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 24
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 25
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 26
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 27
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 28
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 29
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 30
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 31
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 32
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 33
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 34
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 35
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 36
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 37
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 38
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 39
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 40
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 44
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 45
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 46
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 47
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 48
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 49
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 50
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 51
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 52
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 53
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 54
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 55
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 56
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 57
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 58
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 59
+  reason: unsupported-language
+digest: sha256:65111516057c0880ce62134738b2c24a30c21716b81d5e5341e10dfb0f9d113b
