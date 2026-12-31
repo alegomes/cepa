@@ -1,25 +1,24 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..498530dd
+reviewed_commit: eb423c45..5865fb45
 notes: |
-  Décima primeira revisão, concentrada no commit 498530dd (tests/eval/bench e
-  tests/test_bench_judge.py). Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e
-  6c01e4a2; NEEDS-FIX em 3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8, f8359907,
-  e159e6c4 e 94ccb814.
+  Décima segunda revisão, concentrada no commit 5865fb45 (10 linhas de main em tests/eval/bench).
+  Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2; NEEDS-FIX em
+  3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8, f8359907, e159e6c4, 94ccb814 e
+  498530dd.
 
   Nada bloqueia.
-  - O commit responde à sexta prova e à nota do argparse: tell recebe o stream e faz flush; o resumo
-    sai numa chamada só; main troca stream que o chamador fechou e faz flush do que o argparse deixou.
-    test_dead_streams cobre três tipos de stream morto, nos dois streams, mais uso e ajuda.
-  - Escopo restrito. Não vi bug que afete o julgamento, o registro ou a limpeza.
-  - Breaks: o construtor relata 15 de 15 vermelhas. Não refiz.
-  - python3 tests/test_bench_judge.py (Python 3.14.0rc1): rc=0, 525 linhas "ok", "all green". Não rodei
-    a suíte inteira nem o teste com o claude real (outro agente está rodando).
+  - O commit responde à nota do 3.9.6 da revisão anterior: a saída do argparse vai para a memória e
+    é impressa por tell. Rodado com python3 (3.14.0rc1) e /usr/bin/python3 (3.9.6): stderr só para
+    leitura, sem argumentos, sai 2 (antes 120 no 3.9); stdout só para leitura com --help sai 0;
+    stderr fechado sai 2; stdout fechado com --help sai 0; --timeout 0 mostra uso e erro e sai 2.
+  - Escopo restrito (só main e dois imports). Não vi bug.
+  - Breaks: presente no relato do construtor. Não refiz. As duas verdes (sem redirect_stderr ou sem
+    redirect_stdout no 3.14) têm explicação; a de stderr é a falha já vista vermelha no 3.9.
+  - python3 tests/test_bench_judge.py (3.14.0rc1): rc=0, 525 linhas "ok", "all green". Não rodei o
+    teste no 3.9, a suíte inteira nem o teste com o claude real (outro agente está rodando).
 
   Notas (não bloqueiam):
-  - Com /usr/bin/python3 (3.9.6) e stderr só para leitura, "bench judge" sem argumentos sai com 120
-    (1 com PYTHONUNBUFFERED=1) em vez de 2 (rodado nesta revisão). O shebang usa o python3 do PATH;
-    nada foi criado ainda, então só o código de saída muda.
   - watch_bench_calls olha argv[:6], e o invólucro com sh põe o bench na posição 5: uma flag a mais
     antes dele tira a chamada da checagem de ambiente seguro sem falhar.
   - Com dois julgamentos simultâneos do mesmo id, o que termina primeiro avisa "remove it" sobre um
@@ -34,5 +33,5 @@ notes: |
     head_commit da prova não comparado; --setting-sources local carrega .claude/settings.local.json do
     ramo julgado (CS-5 remove).
 
-  Registros que ainda não cobrem 498530dd: docs/proof/bench-1.yaml é o unproven de b5d2e2a1 e a
-  aceitação é anterior a este commit.
+  Registros que não cobrem 5865fb45: a prova em docs/proof/bench-1.yaml e a aceitação em
+  .claude/acceptance/bench-1.yaml são de commits anteriores.

@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-1
 card: bench-1
 status: complete
-diff: eb423c45..498530dd
-audited_at: 2026-12-31T06:00:30-03:00
+diff: eb423c45..5865fb45
+audited_at: 2026-12-31T06:04:50-03:00
 criteria:
   - id: CS-1
     text: >
@@ -20,7 +20,7 @@ criteria:
       layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
       evidence: verified
       run: >
-        Both run at 498530dd, at the same time, in the foreground. Real claude:
+        Both run at 5865fb45, at the same time, in the foreground. Real claude:
         python3 tests/test_bench_judge_real_claude.py -> 14 "ok" lines (7 checks
         for [solo] and 7 for [none], none skipped), 0 FAIL, "all green", exit=0.
         Fake claude: python3 tests/test_bench_judge.py -> 525 "ok" lines,
@@ -87,3 +87,7 @@ criteria:
         stderr when a stream is closed, read-only or a pipe nobody reads,
         including the help and usage output. None changes what CS-1 asks for;
         both real cases were rerun at 498530dd and pass.
+      - >
+        HEAD 5865fb45 (answer to the pair review) captures the argparse help and
+        usage output and prints it through `tell`. None changes what CS-1 asks
+        for; both real cases were rerun at 5865fb45 and pass.
