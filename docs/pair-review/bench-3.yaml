@@ -1,32 +1,62 @@
 id: bench-3
 verdict: OK-WITH-NOTES
-reviewed_commit: 84ae1d65
+reviewed_commit: a8f2d4b4
 notes: |
-  Sétima rodada, muito curta: `git show 84ae1d65 -- tests` (só tests/test_bench_rebuild.py). Sem
-  bloqueio.
+  Oitava rodada, curta: `git show a8f2d4b4 -- tests` (só tests/test_bench_rebuild.py; tests/eval não
+  mudou desde 84ae1d65, conferido). Responde à quinta prova (UNPROVEN em af838fee). Sem bloqueio.
 
   Conferido:
-  - A nota 1 da sexta rodada está fechada: test_unreadable_instructions_of_the_base roda com e sem o
-    HOOK_EVENT, cada caso num mundo novo. Nada afrouxou: o caso sem o evento pede os mesmos três
-    motivos, na mesma ordem.
-  - test_queue_and_remote_of_the_client afirma o que diz: construção válida, e refs do origin,
-    `remote -v`, `.git/config`, conteúdo e mtime da fila ignorada iguais antes e depois.
-  - Nada novo depende de tempo ou de ordem por sorte.
-  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 32 s).
-  - Linha 1067, em cópias descartáveis com o arquivo inteiro: `and not no_hooks`,
-    `and (no_hooks or not outside)` e `and not outside` ficam vermelhas.
+  - Os testes novos afirmam o que os nomes dizem. invalid() compara a quantidade e o começo de cada
+    motivo, então o caso "everything wrong at once" falha se qualquer um sumir ou sobrar.
+  - Nada afrouxou: test_signal mantém as mesmas asserções, agora para SIGTERM, SIGINT e SIGHUP, cada
+    um num mundo novo; o caso do merge continua e ganha a branch a partir de HEAD~1;
+    HOOK_DID_NOT_RUN só mudou de lugar, com o mesmo texto.
+  - test_clock: started_at fica entre o relógio antes do comando e o do builder falso; a duração tem
+    piso (o `sleep 2`) e teto (o tempo do comando inteiro). Carga só alarga os dois lados.
+  - test_signal_before_the_launch: a ordem é forçada, o falso `git fetch` manda o SIGTERM e depois
+    dorme. Não depende de sorte.
+  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 29 s), sem processo
+    do teste vivo depois.
+  - 5 quebras em cópias descartáveis, todas vermelhas no teste delas (duração fixa em 0; SIGHUP sem
+    handler; motivos de instructions só quando não há outro; idem para o trabalho perdido; pasta da
+    construção não removida em interrupção). Controle sem quebra verde. As demais do coordenador não
+    repeti.
 
   Notas (não bloqueiam):
-  1. A quebra do `git push origin` não reproduziu aqui como o coordenador relatou. Com
-     `git(repo, "push", "origin")` na entrada de build_in, e também logo depois do collect_build, o
-     arquivo inteiro fica VERDE. Leitura minha do motivo: a `main` do cliente de teste não tem
-     upstream, o push simples falha, o `git()` do bench não levanta erro e nada muda no origin. O
-     teste pega um push que de fato muda o origin: `HEAD:refs/heads/x` antes do lançamento e
-     `push --all origin` depois da publicação ficam vermelhos. `push origin HEAD` antes do lançamento
-     fica verde porque o origin já está igual (não muda nada). Qual forma exata o coordenador mediu
-     não sei; não registrar o push simples como coberto. Se quiserem cobri-lo (sugestão não
-     executada): dar upstream à `main` e deixar o origin um commit atrás antes do `before`.
-  As notas 1 (locale) e 2 (timeout) da quinta rodada e as notas 1 e 3 da segunda continuam valendo.
+  1. Só quando o código está quebrado, test_signal deixa o builder falso e o `sleep 60` dele vivos por
+     até 60 s (vi na minha quebra do SIGHUP e encerrei os dois). Com o código certo não sobra nada.
+  A nota 1 da sétima rodada (push simples não coberto), as notas 1 (locale) e 2 (timeout) da quinta e
+  as notas 1 e 3 da segunda continuam valendo.
+
+seventh_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 84ae1d65
+  notes: |
+    Sétima rodada, muito curta: `git show 84ae1d65 -- tests` (só tests/test_bench_rebuild.py). Sem
+    bloqueio.
+
+    Conferido:
+    - A nota 1 da sexta rodada está fechada: test_unreadable_instructions_of_the_base roda com e sem o
+      HOOK_EVENT, cada caso num mundo novo. Nada afrouxou: o caso sem o evento pede os mesmos três
+      motivos, na mesma ordem.
+    - test_queue_and_remote_of_the_client afirma o que diz: construção válida, e refs do origin,
+      `remote -v`, `.git/config`, conteúdo e mtime da fila ignorada iguais antes e depois.
+    - Nada novo depende de tempo ou de ordem por sorte.
+    - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 32 s).
+    - Linha 1067, em cópias descartáveis com o arquivo inteiro: `and not no_hooks`,
+      `and (no_hooks or not outside)` e `and not outside` ficam vermelhas.
+
+    Notas (não bloqueiam):
+    1. A quebra do `git push origin` não reproduziu aqui como o coordenador relatou. Com
+       `git(repo, "push", "origin")` na entrada de build_in, e também logo depois do collect_build, o
+       arquivo inteiro fica VERDE. Leitura minha do motivo: a `main` do cliente de teste não tem
+       upstream, o push simples falha, o `git()` do bench não levanta erro e nada muda no origin. O
+       teste pega um push que de fato muda o origin: `HEAD:refs/heads/x` antes do lançamento e
+       `push --all origin` depois da publicação ficam vermelhos. `push origin HEAD` antes do lançamento
+       fica verde porque o origin já está igual (não muda nada). Qual forma exata o coordenador mediu
+       não sei; não registrar o push simples como coberto. Se quiserem cobri-lo (sugestão não
+       executada): dar upstream à `main` e deixar o origin um commit atrás antes do `before`.
+    As notas 1 (locale) e 2 (timeout) da quinta rodada e as notas 1 e 3 da segunda continuam valendo.
 
 sixth_round:
   verdict: OK-WITH-NOTES

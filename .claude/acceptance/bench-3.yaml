@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-3
 card: bench-3
 status: complete
-diff: 0a8a8a28..84ae1d65
-audited_at: 2026-12-31T14:45:47-03:00
-audited_commit: 84ae1d65aa55e7d41044d34b4bb4ed2d49f498ef
+diff: 0a8a8a28..a8f2d4b4
+audited_at: 2026-12-31T15:07:55-03:00
+audited_commit: a8f2d4b41b26be47ca960a44e1b2f772b60f9c7a
 criteria:
   - id: CS-3
     text: >
@@ -25,22 +25,24 @@ criteria:
       real_claude: tests/test_bench_rebuild_real_claude.py
     evidence: verified
     run: >
-      At 84ae1d65, foreground. `tests/run-all.sh --quick bench_rebuild` ->
-      "arquivos rodados: 29 de 29", "tests/test_bench_rebuild.py (28s)",
-      "tudo verde". `python3 tests/test_bench_rebuild.py` -> exit 0, 479 "ok"
-      lines, "all green", including "a client with a queue and a remote:
-      valid" and "the queue, the remote and its refs are as they were". Among
-      code and tests, `git diff 1e522d82..84ae1d65` changes only
-      tests/test_bench_rebuild.py (the rest: this file and
-      docs/pair-review/bench-3.yaml). tests/eval, run-all.sh and the
-      real-claude test files are unchanged since 621bafaf.
+      At a8f2d4b4, foreground. `tests/run-all.sh --quick bench_rebuild` ->
+      "arquivos rodados: 29 de 29", "tests/test_bench_rebuild.py (30s)",
+      "tudo verde". `python3 tests/test_bench_rebuild.py` -> exit 0, 517 "ok"
+      lines, "all green", including "started_at is before the session starts"
+      and "duration_s covers the session, and no more than the command". Among
+      code and tests, `git diff 84ae1d65..a8f2d4b4` changes only
+      tests/test_bench_rebuild.py; no assertion the previous audit relied on
+      was removed or weakened (the SIGTERM case is now one of a loop with
+      SIGINT and SIGHUP, the merged-branch case one of two start points,
+      HOOK_DID_NOT_RUN only moved). tests/eval, run-all.sh and the real-claude
+      test files are unchanged since 621bafaf.
     earlier_probe_at_277c07bc: >
-      Not repeated at 0aecb313, 1e522d82 nor 84ae1d65 (tests/eval unchanged); the queue and remote case is now in the test. Throwaway script, fake
+      Not repeated at 0aecb313, 1e522d82, 84ae1d65 nor a8f2d4b4 (tests/eval unchanged); the queue and remote case is now in the test. Throwaway script, fake
       builder: client with an ignored .claude/queues/q/queue.yaml and a bare
       remote `origin` -> `bench rebuild` valid, every file under .claude/ and
       every ref of the remote unchanged, build tree with no remote.
     probe_not_repeated: >
-      (not repeated at 1e522d82 nor 84ae1d65)
+      (not repeated at 1e522d82, 84ae1d65 nor a8f2d4b4)
       Auditor probe of the previous audits, at 621bafaf with the real claude, API
       pointed at a closed local port (no model spent),
       `bench rebuild G --run <c> --config <c>`: no-cepa -> plugins [], 0 hooks
@@ -51,7 +53,7 @@ criteria:
       bench/<id>. Both INVALID only for the absent API.
     reported_run_not_repeated: >
       Real-claude files at 621bafaf, run by the coordinator; logs read, not
-      re-run (not repeated at 0aecb313, 1e522d82 nor 84ae1d65; logs not re-read). /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
+      re-run (not repeated at 0aecb313, 1e522d82, 84ae1d65 nor a8f2d4b4; logs not re-read). /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
       "tudo verde". /tmp/b3/r2.log: test_bench_judge_real_claude.py, 1 of 1 file,
       77s, "tudo verde".
     sentences:
@@ -73,7 +75,14 @@ criteria:
         note: "argv and env asserted for a toy config and both shipped ones; malformed configs refused."
       - sentence: "record: session, plugins, hooks, Claude Code version, model, weighted tokens, wall time, commits"
         status: met
-        note: "every key asserted by value (duration_s by type), hook_runs included; no extra key."
+        note: >
+          Every key asserted by value, hook_runs included; no extra key. Wall
+          time, checked only by type until 84ae1d65, is now bounded by
+          test_clock: with a session that sleeps 2s, 2 <= duration_s <= the
+          whole command's time + 0.1, and started_at falls between the call and
+          the session's own start. The upper bound is loose: a duration that
+          also counted tree preparation would pass (the code, read, times only
+          the session).
       - sentence: "plugins different from the declared ones make the build invalid"
         status: met
         note: >
