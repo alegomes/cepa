@@ -1,7 +1,7 @@
 id: v-next-line-ceiling
 queue: proxima-versao-fase-1
 verdict: OK-WITH-NOTES
-reviewed_commit: "0d419d71..fa01f0b1"
+reviewed_commit: "0d419d71..3ad20399"
 notes: |
   Faz o que foi pedido, sem escopo extra (um teste novo e uma frase na doc).
   Total medido em bdb79615: 13123 + 10844 = 23967, igual a START.
@@ -42,3 +42,18 @@ notes: |
      linhas 34-38.
   4. v-next-land-names vai renomear common/: o teste acusa "missing file" e
      FILES precisa ser atualizado na mesma junção.
+
+  Re-revisão de 0d419d71..3ad20399 (itens reaplicados com shas novos; o que
+  acima é fa01f0b1 agora é 24f04007, com `git diff fa01f0b1 24f04007` vazio).
+  Único código novo: 3ad20399 inclui test_line_ceiling em EXPECTED_MARKED
+  (tests/test_run_all_quick.py:171) e leva a contagem de 26 para 27. Não
+  afrouxa: as duas asserções seguem exatas (igualdade da lista e tamanho dos
+  dois lados). `tests/run-all.sh --quick test_line_ceiling test_run_all
+  test_cepa_plan_finish_quick_check test_hook_refusal_telemetry
+  test_memory_validity`: 36 de 36 verdes (os 27 marcados mais os que casam os
+  termos). Não achei outra lista ou contagem em tests/ ou docs que o arquivo
+  novo quebre; a suíte completa não foi rodada. Total hoje: 13123 + 10844 =
+  23967, igual a START. O builder informou as Breaks (não foram refeitas).
+  docs/proof/v-next-line-ceiling.yaml registra proven em 86636ba9; de lá até
+  3ad20399, em tests/, common/ e docs/next-major-version.md só muda
+  test_run_all_quick.py. As notas 1 a 4 continuam valendo, nenhuma bloqueia.
