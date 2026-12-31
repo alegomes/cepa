@@ -221,7 +221,9 @@ for name, content in (
           (r.returncode, r.stderr[-400:], [f.read_bytes()[-60:] for f in files]))
 
 # ── a very long stem is cut so the name fits ─────────────────────────────────
-for name, stem in (("ascii", "A" * 300), ("multibyte", "é測" * 120)):
+for name, stem in (("ascii", "A" * 300), ("multibyte", "é測" * 120),
+                   # the 150-byte cut falls inside a character
+                   ("split", "a" + "é測" * 120)):
     fresh()
     r = run(first, stem=stem)
     files = kept()
@@ -233,6 +235,22 @@ for name, stem in (("ascii", "A" * 300), ("multibyte", "é測" * 120)):
         check(f"long {name} stem: the name starts with the cut stem",
               len(cut) >= 50 and stem.startswith(cut)
               and len(files[0].name.encode()) <= 255, files[0].name)
+
+# ── odd stems: the refusal stands ────────────────────────────────────────────
+fresh()
+r = run(first, stem="a\ud800")
+check("surrogate stem: refused and content kept",
+      r.returncode == 2 and [f.read_bytes() for f in kept()] == [first.encode()],
+      (r.returncode, r.stderr[-400:], kept()))
+
+# no file can be named with a NUL byte, so a copy may or may not be kept
+fresh()
+good = run(first)
+fresh()
+r = run(first, stem="a\0b")
+check("NUL stem: same exit and refusal message",
+      (r.returncode, r.stderr) == (2, good.stderr.replace("CS-1", "a\0b")),
+      (r.returncode, r.stderr[-600:]))
 
 # ── never overwrite: same clock, same process ────────────────────────────────
 spec = importlib.util.spec_from_file_location("guard", HOOK)
