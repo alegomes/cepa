@@ -826,7 +826,8 @@ def test_locked_clone(tmp):
             p = w.judge()
             check(f"chmod 000 on {shut!r} of the clone: the reviewer's tree is "
                   "removed too", not left(w) and not os.path.lexists(w.reviewer)
-                  and "warning: the" not in p.stderr, p.stdout + p.stderr)
+                  and stays(w) not in p.stderr and "warning: the" not in p.stderr,
+                  p.stdout + p.stderr)
         finally:
             sweep(w)
             shutil.rmtree(w.reviewer, ignore_errors=True)
@@ -1266,6 +1267,51 @@ def test_after_launch(tmp):
           and p.stderr.count("\n") == 1, p.stderr)
 
 
+def test_nobody_reads_stderr(tmp):
+    def run(w, name, code, sig=None):
+        """`bench` with a closed pipe as stderr. Every case has one message."""
+        reader, writer = os.pipe()
+        os.close(reader)
+        p = subprocess.Popen(w.argv(), env=w.env(), stdout=subprocess.PIPE,
+                             stderr=writer, stdin=subprocess.DEVNULL, text=True)
+        os.close(writer)
+        child = Path(str(w.capture) + ".child")
+        end = time.monotonic() + 30
+        while sig and not child.is_file() and time.monotonic() < end:
+            time.sleep(0.05)
+        if sig:
+            p.send_signal(sig)
+        out, _ = p.communicate(timeout=60)
+        left = list(Path("/tmp/cepa-bench").glob(f"{w.id}-*"))
+        for link in filter(Path.is_symlink, left):  # the clone that was moved
+            link.unlink()
+            left.remove(link)
+        check(f"nobody reads stderr, {name}: as usual, the clone removed",
+              p.returncode == code and not left
+              and (code != 0 or (out.startswith("valid ")
+                                 and w.judgment().get("valid") is True)),
+              f"rc={p.returncode} left={left} {out}")
+
+    w = World(tmp)
+    del w.scenario["files"][f".claude/acceptance/{w.id}.yaml"]
+    run(w, "no acceptance", 0)
+    w = World(tmp)
+    w.scenario["reviewer_dir"] = str(w.reviewer)
+    try:
+        run(w, "a /tmp/proof-<id> stays", 0)
+    finally:
+        shutil.rmtree(w.reviewer, ignore_errors=True)
+    w = World(tmp)
+    w.scenario["moved_to"] = str(w.root / "moved")
+    run(w, "a symlink where the clone was", 0)
+    w = World(tmp)
+    w.write_record("not json")
+    run(w, "refused", 2)
+    w = World(tmp)
+    w.scenario["sleep"] = 60
+    run(w, "interrupted", 128 + signal.SIGTERM, signal.SIGTERM)
+
+
 def test_locale(tmp):
     """The record, the manifests and the artifacts are UTF-8 in any locale."""
     w = World(tmp)
@@ -1541,7 +1587,7 @@ def main():
                 test_leftovers, test_refusals, test_default_home,
                 test_fake_guard, test_help, test_usage,
                 test_stream_shapes, test_largest_item,
-                test_after_launch, test_locale, test_locked_artifacts,
+                test_after_launch, test_nobody_reads_stderr, test_locale, test_locked_artifacts,
                 test_unreadable_after_launch, test_locked_clone,
                 test_partial_clone, test_no_clone_dir)))
         check("every call of `bench` has the safe env", seen and not unsafe,

@@ -92,6 +92,15 @@ class Interrupted(BaseException):
     """Its argument is the number of the signal."""
 
 
+def tell(text):
+    """One line on stderr. Nobody reading it must not cost the record, the
+    cleanup or the exit code."""
+    try:
+        print(text, file=sys.stderr)
+    except OSError:
+        sys.stderr = open(os.devnull, "w")  # the exit would flush the old one
+
+
 def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *NO_GIT_HOOKS, *args],
                           capture_output=True, text=True, errors="replace")
@@ -424,8 +433,7 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
     audit, why = (failed.get("acceptance.yaml")
                   or yaml_field(jdir / "acceptance.yaml", "status", ACCEPTANCE))
     if why:
-        print(f"warning: acceptance .claude/acceptance/{build_id}.yaml: {why}",
-              file=sys.stderr)
+        tell(f"warning: acceptance .claude/acceptance/{build_id}.yaml: {why}")
 
     judgment = {
         "id": build_id, "attempt": attempt,
@@ -468,11 +476,11 @@ def remove_clone(tree, build_id):
     reviewer = f"/tmp/proof-{build_id}"
     git(tree, "worktree", "remove", "--force", reviewer)
     if os.path.lexists(reviewer):  # not there before: `load_build` refuses it
-        print(f"warning: {reviewer} stayed after the session: remove it before "
-              "judging this build again", file=sys.stderr)
+        tell(f"warning: {reviewer} stayed after the session: remove it before "
+             "judging this build again")
     shutil.rmtree(tree, ignore_errors=True)
     if os.path.lexists(tree):
-        print(f"warning: the clone {tree} could not be removed", file=sys.stderr)
+        tell(f"warning: the clone {tree} could not be removed")
 
 
 def cleanup(tree, build_id):
@@ -544,10 +552,10 @@ def main():
         why = e if isinstance(e, Refused) else f"{type(e).__name__}: {e}"
         kind, code = (("error after the launch:", 1) if args.launched
                       else ("refused:", 2))
-        print("bench:", kind, " ".join(str(why).split()), file=sys.stderr)
+        tell(f"bench: {kind} {' '.join(str(why).split())}")
         return code
     except Interrupted as e:
-        print(f"bench: interrupted by signal {e.args[0]}", file=sys.stderr)
+        tell(f"bench: interrupted by signal {e.args[0]}")
         return 128 + e.args[0]
 
 
