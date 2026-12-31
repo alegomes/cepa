@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-3
 card: bench-3
 status: complete
-diff: 0a8a8a28..6789f5d6
-audited_at: 2026-12-31T15:43:47-03:00
-audited_commit: 6789f5d631051d952d6eff60bd998737d900fde5
+diff: 0a8a8a28..294015c9
+audited_at: 2026-12-31T16:09:02-03:00
+audited_commit: 294015c9d8509618eeeb759259081642a987b447
 criteria:
   - id: CS-3
     text: >
@@ -25,22 +25,23 @@ criteria:
       real_claude: tests/test_bench_rebuild_real_claude.py
     evidence: verified
     run: >
-      At 6789f5d6, foreground. `tests/run-all.sh --quick bench_rebuild` -> exit 0,
-      "arquivos rodados: 29 de 29", "tudo verde". `python3 tests/test_bench_rebuild.py`
-      -> exit 0, 526 "ok" lines, "all green". `git diff --name-only
-      a8f2d4b4..6789f5d6` lists, among code and tests, only
-      tests/test_bench_rebuild.py (+43 -1; the one replaced line is the TESTS
-      tuple), so no case or assertion was removed. New cases, all green: gitlink
-      names git would quote, a program planted in core.fsmonitor, models in
-      order, short base commit. tests/eval, run-all.sh and the real-claude test
-      files are unchanged since 621bafaf.
+      At 294015c9, foreground. `python3 tests/test_bench_rebuild.py` -> exit 0,
+      535 "ok" lines, 0 FAIL lines, "all green". `git diff --stat
+      0f2686c8..294015c9` is one file, tests/test_bench_rebuild.py (+11 -6).
+      The 6 replaced lines, read: an expected reason ending in a space no longer
+      matches a reason equal to it (text has to follow), and the four
+      `cannot read` expectations in test_invalid went from that prefix to the
+      whole reason, path and cause included (new helper `unread`). Same cases,
+      none removed, every change stricter. `git diff --stat 621bafaf..294015c9
+      -- tests/eval tests/run-all.sh tests/test_bench_rebuild_real_claude.py`
+      is empty. `tests/run-all.sh` and the real-claude test were not run.
     earlier_probe_at_277c07bc: >
-      Not repeated at 0aecb313, 1e522d82, 84ae1d65, a8f2d4b4 nor 6789f5d6 (tests/eval unchanged); the queue and remote case is now in the test. Throwaway script, fake
+      Not repeated at 0aecb313, 1e522d82, 84ae1d65, a8f2d4b4, 6789f5d6, 0f2686c8 nor 294015c9 (tests/eval unchanged); the queue and remote case is now in the test. Throwaway script, fake
       builder: client with an ignored .claude/queues/q/queue.yaml and a bare
       remote `origin` -> `bench rebuild` valid, every file under .claude/ and
       every ref of the remote unchanged, build tree with no remote.
     probe_not_repeated: >
-      (not repeated at 1e522d82, 84ae1d65, a8f2d4b4 nor 6789f5d6)
+      (not repeated at 1e522d82, 84ae1d65, a8f2d4b4, 6789f5d6, 0f2686c8 nor 294015c9)
       Auditor probe of the previous audits, at 621bafaf with the real claude, API
       pointed at a closed local port (no model spent),
       `bench rebuild G --run <c> --config <c>`: no-cepa -> plugins [], 0 hooks
@@ -51,7 +52,7 @@ criteria:
       bench/<id>. Both INVALID only for the absent API.
     reported_run_not_repeated: >
       Real-claude files at 621bafaf, run by the coordinator; logs read, not
-      re-run (not repeated at 0aecb313, 1e522d82, 84ae1d65, a8f2d4b4 nor 6789f5d6; logs not re-read). /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
+      re-run (not repeated at 0aecb313, 1e522d82, 84ae1d65, a8f2d4b4, 6789f5d6, 0f2686c8 nor 294015c9; logs not re-read). /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
       "tudo verde". /tmp/b3/r2.log: test_bench_judge_real_claude.py, 1 of 1 file,
       77s, "tudo verde".
     sentences:

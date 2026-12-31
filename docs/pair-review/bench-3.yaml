@@ -1,31 +1,95 @@
 id: bench-3
-verdict: OK-WITH-NOTES
-reviewed_commit: 6789f5d6
+verdict: OK
+reviewed_commit: 294015c9
 notes: |
-  Nona rodada, curta: `git show 6789f5d6 -- tests` (só tests/test_bench_rebuild.py; tests/eval não
-  está no `git diff --stat a8f2d4b4 6789f5d6`, conferido). Responde à sexta prova (UNPROVEN em
-  eed2b04f). Sem bloqueio.
+  Décima primeira rodada, curta: `git show 294015c9` (só tests/test_bench_rebuild.py). Responde às
+  notas 1 e 2 da décima. As duas estão fechadas. Sem nota nova.
 
   Conferido:
-  - Os quatro casos novos afirmam o que os nomes dizem: os dois nomes (tab e `módulo`) saem como
-    foram escritos; o programa plantado em core.fsmonitor não roda, o que sobrou é commitado e o
-    controle mostra que o script funciona; `models` sai ordenado com o evento em ordem inversa
-    (USAGE está em ordem, então a inversão troca de fato); hash de 12 caracteres na lista vira o de
-    40 no registro.
-  - Nada afrouxou: o diff só soma (a única linha trocada é a da tupla TESTS).
-  - Nada novo depende de sorte ou de tempo. Plataforma: rodado só no macOS. Lido, não executado:
-    nada ali me parece específico de macOS (hook de fsmonitor e nomes com tab ou acento valem no
-    Linux).
-  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 30 s).
-  - 4 quebras em cópias descartáveis sem `.git`, 2 por vez, cada uma com 1 FAIL e só no caso dela:
-    `ls-tree` sem `-z`; NO_GIT_HOOKS sem core.fsmonitor=false; `list(usage)`; base_commit do registro
-    tirado da lista. Controle sem quebra: 526 ok, verde. Nada ficou rodando.
-  - Escopo: só o teste, só os casos que a prova apontou.
+  - Nota 1 (prefixo nu): a regra agora exige texto depois do prefixo. `said = ""` fica vermelha em
+    "a client branch named bench" e "HEAD unborn" (antes ficava verde).
+  - Nota 2 (`cannot read`): os 4 casos comparam o motivo inteiro. `cannot read x` e outro texto no
+    lugar de "no regular file there" ficam vermelhos nos 4.
+  - Nada afrouxou: motivo terminado em espaço ficou mais estrito, os demais continuam por igualdade.
+  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde.
+  - Quebras em cópias descartáveis, no máximo 2 por vez, controle verde (535 ok): as 4 acima e o
+    motivo do lock sem o nome da classe da exceção, todas vermelhas. Também vermelha: o motivo de
+    publicação que levanta exceção sem o nome da classe.
+  - Escopo: só o teste.
 
-  Sem nota nova. Continuam valendo: a nota 1 da oitava rodada (com o código quebrado, test_signal
-  deixa o builder falso vivo por até 60 s), a nota 1 da sétima (push simples não coberto), as notas 1
-  (locale) e 2 (timeout) da quinta e as notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda.
-  O relatório do construtor não veio no pedido, então a seção `Breaks` dele não foi conferida.
+  Continuam valendo: a nota 1 da oitava rodada (com o código quebrado, test_signal deixa o builder
+  falso vivo por até 60 s), a nota 1 da sétima (push simples não coberto), as notas 1 (locale) e 2
+  (timeout) da quinta e as notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda.
+  A seção `Breaks` do construtor veio resumida no pedido.
+
+tenth_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 0f2686c8
+  notes: |
+    Décima rodada, curta: `git show 0f2686c8` (só tests/test_bench_rebuild.py; tests/eval não está no
+    `git diff --stat 6789f5d6..0f2686c8`, conferido). Responde à sétima prova (UNPROVEN em 27b283b3).
+    Sem bloqueio, mas a nota 1 é um conserto de uma linha que vale fazer antes da próxima prova.
+
+    Conferido:
+    - Os casos novos afirmam o que os nomes dizem (dois decimais, ordem dos motivos de instructions,
+      argumento vazio, uma casa em duration_s, texto JSON do registro, motivos inteiros).
+    - Nada afrouxou: onde a comparação mudou ela ficou igual ou mais estrita, e os textos encurtados
+      foram completados.
+    - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde.
+    - Quebras em cópias descartáveis, 2 por vez, controle verde. Vermelhas, cada uma no caso dela:
+      round(total, 1); motivos ordenados; texto da exceção no lugar do nome da classe no lock;
+      argumento vazio descartado; outro texto em "no repository to publish from"; registro sem indent;
+      duração com 2 casas; texto do git retirado de "could not be committed" (vermelha por "an add that
+      exits 1/128", não por invalid()).
+    - PermissionError no .git sem escrita: vale no macOS e no Linux como usuário comum (lido); como root
+      o chmod não barra, e o caso já dependia disso antes.
+    - Sorte e tempo: nada novo falha com o código certo. "duration_s has one decimal" só pega a quebra
+      quando a segunda casa não é zero (cerca de 9 em 10, estimado, não medido).
+    - Escopo: só o teste, só os pontos da prova.
+
+    Notas (não bloqueiam):
+    1. A regra de prefixo de invalid() tem um furo: `g != r` nunca age, porque `g == r or ...` aceita
+       antes o motivo igual ao prefixo nu. Medido: `said = "" if p.returncode else None` (o motivo
+       "was not published: " perde o texto do git) deixa o arquivo VERDE. Não é regressão (o
+       startswith antigo também aceitava). Conserto, testado em cópia (controle verde; a mesma quebra
+       fica vermelha em "a client branch named bench" e "HEAD unborn"):
+         all(g.startswith(r) and g != r if r.endswith(" ") else g == r
+    2. O que vem depois de um prefixo continua livre: trocar `cannot read {path} ({why})` por
+       `cannot read x` fica verde. Só o texto do motivo muda; a construção segue inválida.
+    Continuam valendo: a nota 1 da oitava rodada (com o código quebrado, test_signal deixa o builder
+    falso vivo por até 60 s), a nota 1 da sétima (push simples não coberto), as notas 1 (locale) e 2
+    (timeout) da quinta e as notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda.
+    O relatório do construtor veio só resumido no pedido (18 quebras, 17 vermelhas, 1 verde), com a
+    lista das quebras; não repeti a verde (splitlines no lugar de split).
+
+ninth_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 6789f5d6
+  notes: |
+    Nona rodada, curta: `git show 6789f5d6 -- tests` (só tests/test_bench_rebuild.py; tests/eval não
+    está no `git diff --stat a8f2d4b4 6789f5d6`, conferido). Responde à sexta prova (UNPROVEN em
+    eed2b04f). Sem bloqueio.
+
+    Conferido:
+    - Os quatro casos novos afirmam o que os nomes dizem: os dois nomes (tab e `módulo`) saem como
+      foram escritos; o programa plantado em core.fsmonitor não roda, o que sobrou é commitado e o
+      controle mostra que o script funciona; `models` sai ordenado com o evento em ordem inversa
+      (USAGE está em ordem, então a inversão troca de fato); hash de 12 caracteres na lista vira o de
+      40 no registro.
+    - Nada afrouxou: o diff só soma (a única linha trocada é a da tupla TESTS).
+    - Nada novo depende de sorte ou de tempo. Plataforma: rodado só no macOS. Lido, não executado:
+      nada ali me parece específico de macOS (hook de fsmonitor e nomes com tab ou acento valem no
+      Linux).
+    - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 30 s).
+    - 4 quebras em cópias descartáveis sem `.git`, 2 por vez, cada uma com 1 FAIL e só no caso dela:
+      `ls-tree` sem `-z`; NO_GIT_HOOKS sem core.fsmonitor=false; `list(usage)`; base_commit do registro
+      tirado da lista. Controle sem quebra: 526 ok, verde. Nada ficou rodando.
+    - Escopo: só o teste, só os casos que a prova apontou.
+
+    Sem nota nova. Continuam valendo: a nota 1 da oitava rodada (com o código quebrado, test_signal
+    deixa o builder falso vivo por até 60 s), a nota 1 da sétima (push simples não coberto), as notas 1
+    (locale) e 2 (timeout) da quinta e as notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda.
+    O relatório do construtor não veio no pedido, então a seção `Breaks` dele não foi conferida.
 
 eighth_round:
   verdict: OK-WITH-NOTES
