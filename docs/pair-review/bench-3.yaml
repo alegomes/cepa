@@ -1,25 +1,53 @@
 id: bench-3
 verdict: OK-WITH-NOTES
-reviewed_commit: 24b3f0b6
+reviewed_commit: 277c07bc
 notes: |
-  Quarta rodada, curta: `git diff 7971b1c4..24b3f0b6 -- tests` (só tests/test_bench_rebuild.py;
-  tests/eval/bench não mudou). Sem bloqueio.
+  Quinta rodada, curta: `git diff 24b3f0b6..277c07bc -- tests` (só tests/test_bench_rebuild.py;
+  tests/eval/bench não mudou, conferido). Responde à terceira prova. Sem bloqueio.
 
   Conferido:
-  - Os testes novos afirmam o que dizem e nenhuma asserção foi afrouxada. 12 quebras em 2 cópias
-    descartáveis (os 10 verdes da segunda prova, com o `.git` contado nas suas duas linhas, mais o
-    plugin sem nome), todas vermelhas, cada uma na asserção do seu teste.
-  - `dies` continua exigindo a morte: o filho dorme 60 s e a espera é de no máximo 10 s.
-  - A ordem dos seis gitlinks só passaria sem o `sorted` se o conjunto saísse em ordem por acaso
-    (cerca de 1 em 720 = 6!).
-  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 38 s), com carga
-    acima de 300.
-  - Varredura de 183 quebras mecânicas: informada no pedido, não repetida.
+  - Os testes novos afirmam o que os nomes dizem. Nenhuma asserção foi afrouxada: os blocos
+    reescritos (status que falha, fetch que falha) mantêm as asserções antigas e somam os códigos
+    de saída 1 e 128.
+  - `git config`, submódulos, branch `bench` e clone bare ficam todos em repos dos mundos de teste.
+  - Nada novo depende de tempo ou de ordem por sorte.
+  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 40 s), com carga
+    perto de 280.
+  - 3 quebras em cópias descartáveis, todas vermelhas: publicação só acusa com saída 128 (branch
+    `bench` do cliente); commit do que sobrou só acusa com 128 (arquivo dentro de submódulo e `add`
+    que sai com 1); só o último motivo do stream (nenhum evento).
+  - As 16 + 3 quebras e a varredura maior: medidas pelo coordenador. Li os logs dela: os verdes que
+    sobraram parecem equivalentes ou cosméticos (leitura, não executado).
 
-  Nota (não bloqueia):
-  1. O teste de timeout ainda depende de tempo: o construtor falso precisa subir, rodar o shell e
-     criar o filho em menos de 8 s. Passou na única rodada daqui; não repeti para medir a folga.
+  Notas (não bloqueiam):
+  1. O teste da configuração em outro locale usa `en_US.ISO8859-1`, que existe no macOS daqui; não
+     verificado em máquina sem esse locale.
+  2. O teste de timeout continua dependendo de tempo (nota 1 da quarta rodada).
   As notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda rodada continuam valendo.
+  O relatório do construtor não veio no pedido, então a seção `Breaks` dele não foi conferida.
+
+fourth_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 24b3f0b6
+  notes: |
+    Quarta rodada, curta: `git diff 7971b1c4..24b3f0b6 -- tests` (só tests/test_bench_rebuild.py;
+    tests/eval/bench não mudou). Sem bloqueio.
+
+    Conferido:
+    - Os testes novos afirmam o que dizem e nenhuma asserção foi afrouxada. 12 quebras em 2 cópias
+      descartáveis (os 10 verdes da segunda prova, com o `.git` contado nas suas duas linhas, mais o
+      plugin sem nome), todas vermelhas, cada uma na asserção do seu teste.
+    - `dies` continua exigindo a morte: o filho dorme 60 s e a espera é de no máximo 10 s.
+    - A ordem dos seis gitlinks só passaria sem o `sorted` se o conjunto saísse em ordem por acaso
+      (cerca de 1 em 720 = 6!).
+    - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 38 s), com carga
+      acima de 300.
+    - Varredura de 183 quebras mecânicas: informada no pedido, não repetida.
+
+    Nota (não bloqueia):
+    1. O teste de timeout ainda depende de tempo: o construtor falso precisa subir, rodar o shell e
+       criar o filho em menos de 8 s. Passou na única rodada daqui; não repeti para medir a folga.
+    As notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda rodada continuam valendo.
 
 third_round:
   verdict: OK-WITH-NOTES

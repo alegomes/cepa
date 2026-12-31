@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-3
 card: bench-3
 status: complete
-diff: 0a8a8a28..24b3f0b6
-audited_at: 2026-12-31T11:51:56-03:00
-audited_commit: 24b3f0b65b73d154b7f5a25e1ebce72d42fb93a4
+diff: 0a8a8a28..277c07bc
+audited_at: 2026-12-31T13:43:04-03:00
+audited_commit: 277c07bc232d33388753fc501aac615548228005
 criteria:
   - id: CS-3
     text: >
@@ -25,26 +25,32 @@ criteria:
       real_claude: tests/test_bench_rebuild_real_claude.py
     evidence: verified
     run: >
-      At 24b3f0b6, foreground. `tests/run-all.sh --quick bench_rebuild` ->
-      "arquivos rodados: 29 de 29", "27s  tests/test_bench_rebuild.py",
-      "tudo verde". tests/eval is unchanged from 621bafaf to 24b3f0b6, so the
-      probe below still applies. Of the tests, only test_bench_rebuild.py
-      changed since 7971b1c4: assertions and cases were added, none removed.
-      Two checks changed form: `not alive(pid)` became `dies(pid)` (up to 10s
-      for the system to reap; the child sleeps 60s, so a survivor still fails),
-      and the timeout case went from 2s to 8s with the same exact reason string.
-      Auditor probe at 621bafaf with the real claude, API pointed at a closed
-      local port (no model spent), `bench rebuild G --run <c> --config <c>`:
-      no-cepa -> plugins [], 0 hooks registered, 0 hook runs, instructions = only
-      the tree's CLAUDE.md (~/.claude/CLAUDE.md exists on this machine);
-      build-solo -> plugins [common, build-solo], 60 hooks registered, 8 hook
-      runs, same single instruction file. Both toy clients: HEAD and status
-      unchanged, only new ref bench/<id>. Both INVALID only for the absent API
-      (exit 1, is_error, no tokens); none of the reasons added since 2b8ddf01
-      fired.
+      At 277c07bc, foreground. `tests/run-all.sh --quick bench_rebuild` ->
+      "arquivos rodados: 29 de 29", "40s  tests/test_bench_rebuild.py",
+      "tudo verde". `python3 tests/test_bench_rebuild.py` -> exit 0, 458 "ok"
+      lines, "all green"; all 31 test_ functions are in TESTS.
+      `git diff 24b3f0b6..277c07bc` on code and tests touches only
+      test_bench_rebuild.py; tests/eval, run-all.sh and
+      test_bench_rebuild_real_claude.py are unchanged since 621bafaf. Diff read:
+      cases and assertions added or extended (some single cases became loops that
+      keep the old value), no assertion or test removed or weakened;
+      test_declared_red_test is untouched.
+      Auditor probe at 277c07bc (throwaway script, fake builder): client with an
+      ignored .claude/queues/q/queue.yaml and a bare remote `origin` ->
+      `bench rebuild` valid, every file under .claude/ and every ref of the
+      remote unchanged, build tree with no remote.
+    probe_not_repeated: >
+      Auditor probe of the previous audits, at 621bafaf with the real claude, API
+      pointed at a closed local port (no model spent),
+      `bench rebuild G --run <c> --config <c>`: no-cepa -> plugins [], 0 hooks
+      registered, 0 hook runs, instructions = only the tree's CLAUDE.md
+      (~/.claude/CLAUDE.md exists on this machine); build-solo -> plugins
+      [common, build-solo], 60 hooks registered, 8 hook runs, same single
+      instruction file. Both toy clients: HEAD and status unchanged, only new ref
+      bench/<id>. Both INVALID only for the absent API.
     reported_run_not_repeated: >
       Real-claude files at 621bafaf, run by the coordinator; logs read, not
-      re-run. /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
+      re-run (not repeated at 277c07bc either). /tmp/b3/r1.log: test_bench_rebuild_real_claude.py, 1 of 1 file, 74s,
       "tudo verde". /tmp/b3/r2.log: test_bench_judge_real_claude.py, 1 of 1 file,
       77s, "tudo verde".
     sentences:
@@ -83,9 +89,10 @@ criteria:
         status: met
         note: >
           Asserted over main tree, index, HEAD, refs, remotes, FETCH_HEAD and client
-          hooks. The toy repo has no queue directory or remote of its own; the
-          queue is covered by the unchanged-tree check and the remote by the tree
-          having none.
+          hooks. The test's toy repo has no queue directory or remote of its own;
+          the queue (a file of the client tree) is covered by the unchanged-tree
+          check, which would not see a change to an ignored file, and the remote
+          by the build tree having none. The probe above covered both directly.
       - sentence: "declared red test"
         status: met
         note: >
