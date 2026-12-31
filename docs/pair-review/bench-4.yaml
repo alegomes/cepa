@@ -1,0 +1,29 @@
+id: bench-4
+verdict: OK-WITH-NOTES
+reviewed_commit: f226907c..d30f1bcf
+notes: |
+  Sem bloqueio. `bench rebuild --config historical` faz o que o CS-4 pede. Segunda passada: a
+  ressalva 2 da primeira (init sem versão ou modelo ficava válido) está corrigida em d30f1bcf.
+
+  Conferido nesta passada:
+  - `original_session` (tests/eval/bench): init sem versão, modelo ou plugin (ausente, vazio ou de
+    tipo errado) dá registro inválido com motivo e campo nulo. Sem init, continua saindo só o motivo
+    do init. Plugins que não são lista não ganham um segundo motivo.
+  - Nada mais se moveu: o diff 18c4318f..d30f1bcf toca só esse trecho e os casos novos em
+    tests/test_bench_historical.py. `read_stream` não mudou.
+  - `tests/run-all.sh --quick bench_historical`: 29 de 29 arquivos, tudo verde. O build completo é
+    do supervisor.
+  - Os 389 casos reais válidos na primeira passada não tinham versão, modelo nem plugins nulos,
+    então a regra nova não invalida nenhum deles (inferido daquela leitura, não refeita).
+  - Breaks: o pedido desta passada informa que o construtor entregou a seção nas duas (101 quebras
+    e um caso faltante acrescentado; depois 14 quebras, todas vermelhas). Não refiz.
+
+  Da primeira passada, seguem sem precisar de conserto agora:
+  - Sem tratamento de sinal, e falha ao gravar o registro depois de publicar o ramo deixa ramo
+    `bench/<id>` sem registro. Fica para o `clean`.
+  - Sem o log saem dois motivos, ambos verdadeiros.
+
+  Nota (dado, não defeito):
+  - O `.log` é ignorado pelo git (.gitignore:48-49). Neste repo, 470 tentativas têm transcrição e
+    393 têm também o `.log`; as outras 77 (470 - 393) dariam braço A inválido. Nos repos do cliente
+    não medi. Vale olhar antes do CS-7, que descarta o item inválido de todos os braços.
