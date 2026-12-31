@@ -1,28 +1,27 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..f8359907
+reviewed_commit: eb423c45..e159e6c4
 notes: |
-  Oitava revisão, concentrada no commit f8359907 (tests/eval/bench e tests/test_bench_judge.py).
+  Nona revisão, concentrada no commit e159e6c4 (tests/eval/bench e tests/test_bench_judge.py).
   Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2; NEEDS-FIX em
-  3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621 e 6d5fdbe8.
+  3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8 e f8359907.
 
   Nada bloqueia.
-  - O conserto faz o pedido: com `git worktree list` falhando, o /tmp/proof-<id> que sobra é avisado
-    (tests/eval/bench, remove_clone). Só muda o aviso; o `git worktree remove` já rodava sempre. Tratar
-    como nosso é seguro porque load_build recusa começar se o caminho já existe.
-  - Fecha o achado "reviewer-tree-left-silently" de docs/proof/bench-1.yaml e a nota aberta desta
-    revisão sobre chmod 000 em .git/config ou .git/HEAD. As duas checagens novas cobrem os dois casos.
-  - As outras duas mudanças de teste (texto antes e depois da delegação; dois eventos `result`) testam
-    o que os nomes dizem. Escopo restrito.
-  - Breaks: o relatório do construtor traz três, todas vermelhas. Não refiz as quebras.
-  - `python3 tests/test_bench_judge.py`: "all green". Não rodei a suíte inteira nem o teste com o
-    claude real.
+  - O conserto faz o pedido: remove_clone não pergunta mais ao `git worktree list` de quem é o
+    /tmp/proof-<id>; o que sobrar lá é avisado. A premissa confere: load_build recusa com `lexists`
+    (inclusive symlink pendurado) antes de existir clone. Nada é apagado além do que o
+    `git worktree remove --force` já apagava.
+  - Fecha a nota anterior sobre .git/worktrees ilegível: o aviso não depende mais de o git responder.
+    A checagem nova tranca .git/worktrees/<x>/gitdir.
+  - Escopo restrito. Nenhuma referência à mensagem antiga sobrou nos testes.
+  - Breaks: o relatório do construtor traz as quebras, todas vermelhas. Não refiz.
+  - `python3 tests/test_bench_judge.py`: rc=0, 508 linhas "ok", "all green". Não rodei a suíte
+    inteira nem o teste com o claude real (outro agente está rodando).
 
   Notas (não bloqueiam):
-  - Não verificado, só raciocínio: se .git/worktrees do clone ficar ilegível, `git worktree list` pode
-    sair com 0 sem listar a worktree do revisor, e ela sobraria sem aviso. A sonda exigia criar uma
-    worktree e o hook no-worktree-in-run bloqueou; não contornei. Caso artificial; a próxima rodada
-    do proof-reviewer pode conferir.
+  - Com dois julgamentos simultâneos do mesmo id (caso já aberto abaixo), o que termina primeiro
+    agora avisa "remove it" sobre um /tmp/proof-<id> que pode ser a árvore viva do outro. Só texto;
+    nada é apagado.
   - test_no_clone_dir: a chamada com `-c` só entra na checagem de ambiente seguro porque o bench fica
     na posição 3 e watch_bench_calls olha argv[:4]; uma flag a mais antes dele tira a chamada da
     checagem sem falhar.
@@ -36,5 +35,5 @@ notes: |
     head_commit da prova não comparado; --setting-sources local carrega .claude/settings.local.json do
     ramo julgado (CS-5 remove).
 
-  Registros que ainda não cobrem f8359907: docs/proof/bench-1.yaml é o `needs-human` de c65ce762 e
-  .claude/acceptance/bench-1.yaml foi atualizado para 6d5fdbe8 (não revisei o conteúdo dele).
+  Registros que ainda não cobrem e159e6c4: docs/proof/bench-1.yaml é o `needs-human` de c65ce762 e
+  .claude/acceptance/bench-1.yaml é de eb423c45..f8359907.

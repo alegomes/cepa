@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-1
 card: bench-1
 status: complete
-diff: eb423c45..f8359907
-audited_at: 2026-12-31T05:26:50-03:00
+diff: eb423c45..e159e6c4
+audited_at: 2026-12-31T05:30:34-03:00
 criteria:
   - id: CS-1
     text: >
@@ -20,10 +20,10 @@ criteria:
       layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
       evidence: verified
       run: >
-        Both run at f8359907, at the same time, in the foreground. Real claude:
+        Both run at e159e6c4, at the same time, in the foreground. Real claude:
         python3 tests/test_bench_judge_real_claude.py -> 14 "ok" lines (7 checks
         for [solo] and 7 for [none], none skipped), 0 FAIL, "all green", exit=0.
-        Fake claude: python3 tests/test_bench_judge.py -> 507 "ok" lines,
+        Fake claude: python3 tests/test_bench_judge.py -> 508 "ok" lines,
         0 FAIL, "all green", exit=0.
     verdict: complete
     notes:
@@ -71,3 +71,8 @@ criteria:
         that stays is warned also when git cannot list the clone's worktrees.
         None changes what CS-1 asks for; both real cases were rerun at f8359907
         and leave no clone or worktree behind.
+      - >
+        e159e6c4 changes remove_clone in tests/eval/bench: whatever stays at
+        /tmp/proof-<id> is warned, without asking git, and the warning text
+        changed. None changes what CS-1 asks for; both real cases were rerun at
+        e159e6c4 and leave no clone or worktree behind.
