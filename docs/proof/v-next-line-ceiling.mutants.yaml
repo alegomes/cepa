@@ -2,13 +2,13 @@ schema_version: 1
 card: v-next-line-ceiling
 queue: proxima-versao-fase-1
 base_commit: 0d419d716ca20ab65d834ecd3a83ae88e3eee427
-head_commit: 9f9ae1e1db98ff79a02351bc3f5ca30e8b61dfd0
+head_commit: 86636ba9edf6532510df16e009f0f2730f093810
 summary:
   total: 0
   killed: 0
   survived: 0
   timeout: 0
-  not_mutated: 153
+  not_mutated: 167
 max: 40
 mutants: []
 not_mutated:
@@ -292,7 +292,37 @@ not_mutated:
   line: 32
   reason: unsupported-language
 - file: docs/pair-review/v-next-line-ceiling.yaml
-  line: 33
+  line: 34
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 35
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 36
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 37
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 38
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 39
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 40
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 44
   reason: unsupported-language
 - file: docs/proof/v-next-line-ceiling.yaml
   line: 1
@@ -471,4 +501,16 @@ not_mutated:
 - file: docs/proof/v-next-line-ceiling.yaml
   line: 59
   reason: unsupported-language
-digest: sha256:65111516057c0880ce62134738b2c24a30c21716b81d5e5341e10dfb0f9d113b
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 60
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 61
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 62
+  reason: unsupported-language
+- file: docs/proof/v-next-line-ceiling.yaml
+  line: 63
+  reason: unsupported-language
+digest: sha256:799984a2fd2cc96c71c1531ce211ae43312a779290bf23c41cf36cfd3526024d

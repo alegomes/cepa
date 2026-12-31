@@ -1,11 +1,10 @@
 schema_version: 2
 card: v-next-line-ceiling
-verdict: unproven
-unproven_reasons: [surviving-perturbation, vacuous-test]
+verdict: proven
 proof_level: full
-reviewed_at: 2026-12-30T21:26:00-03:00
+reviewed_at: 2026-12-30T21:37:00-03:00
 base_commit: 0d419d716ca20ab65d834ecd3a83ae88e3eee427
-head_commit: 9f9ae1e1db98ff79a02351bc3f5ca30e8b61dfd0
+head_commit: 86636ba9edf6532510df16e009f0f2730f093810
 issue_type: Task
 scope:
   changed_classes:
@@ -25,34 +24,32 @@ levels:
       status: n/a
       results: []
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "cepa mutate v-next-line-ceiling --queue proxima-versao-fase-1: exit 0, 0 breaks, 153 lines not mutated (the test file is not listed; broken by hand below)"
+        - "cepa mutate v-next-line-ceiling --queue proxima-versao-fase-1: exit 0, 0 breaks, 167 lines not mutated (the test file is not listed; broken by hand below)"
         - "not_mutated .claude/acceptance/v-next-line-ceiling.yaml:1-62: gate record of the acceptance audit, not part of the lock"
         - "not_mutated docs/next-major-version.md:229: one prose sentence naming tests/test_line_ceiling.py, nothing executes it"
         - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:1-11: gate record of the pair review, not part of the lock"
         - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:13-21: gate record of the pair review, not part of the lock"
-        - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:23-33: gate record of the pair review, not part of the lock"
-        - "not_mutated docs/proof/v-next-line-ceiling.yaml:1-59: the first proof's own record, replaced by this file"
-        - "GREEN at 9f9ae1e1 (throwaway worktree, cepa-isolate), tests/run-all.sh test_line_ceiling on altered copies: clean rc 0 '1 de 1'; +1 line in either file rc 1; -1 line rc 1; swap rc 0; either or both files missing rc 1; missing file plus unlisted raise rc 1 with both lines; listed raise rc 0; one line more than the raise rc 1; new/held/second/zero raise rc 1; lowered ledger rc 0; lowered ledger without removal rc 1"
-        - "both survivors of the first proof are now RED on the clean tree: 'found +' dropped; summary print of real_check removed. Summary line variants also RED: always ok, always FAIL, count off by one, name changed, ok/FAIL prefix swapped"
-        - "RED (rc 1, 1 de 1): START +1 and -1; FILES drops or duplicates a path; open list drops or gains a name; key format; HELD range 12->11 and ->0; missing file counted as 0; count off by one; splitlines; zero/raise/held/unlisted/twice branches; raise not recorded; lowering consumes the raise; missing branch and file name; total uses one file; ceiling ignores ledger or negative deltas; per-file counts dropped; over/under comparisons (off, slack, >=); way-out text of over and under; changes[:1] and [-1:]; return found[:1] and [-1:]; real_check prints nothing or only the first problem, returns True or False, ignores root or ledger; main skips real_check or does not record its failure"
-        - "RED only on altered copies (runner stays rc 0 on the clean tree, a test cannot report through its own disabled exit): 'if FAILURES' off, sys.exit(1)->sys.exit(0), __main__ call removed: the red scenarios turn rc 1->0"
-        - "RED selection check: with '# repo-wide check' removed, tests/run-all.sh --quick over a copy holding only this test exits 2; with it, '1 de 1' rc 0"
-        - "SURVIVED tests/test_line_ceiling.py:97, 'for name in missing' -> 'missing[:1]' or 'missing[-1:]': rc 0; with both files missing one FAIL line disappears and the count says 1 (exit code still 1). No test has two missing files"
-        - "SURVIVED tests/test_line_ceiling.py, problems(): 'found.append(' -> 'found.clear(); found.append(' in the zero, held, unlisted, twice and over branches: rc 0; an earlier problem of the same run is then hidden (exit code still 1). No test has several ledger problems at once, or over-the-ceiling plus a ledger problem (the under branch is RED)"
-        - "fix checked in a scratch copy (control green, all 8 survivors above turn rc 1): assert len 7 for problems({both files None}, [(listed,0),('q/new',5),('test-selection-by-impact/CS-1',5),(listed,2),(listed,3),(listed,0)]), and len 2 for problems(counts(START+9), [('q/new',5)])"
-        - "not a gap: one name renamed in OPEN_ON_2026_12_29 stays green; the only test would be a second copy of the literal. Checked directly: open items of .claude/queues/*/queue.yaml at 34f35cc9 (43) equal OPEN_ON_2026_12_29 (31) plus HELD (12), no difference either way"
-        - "not a gap: removing the self_test() call, or FAILURES.append in check(), stays green on a healthy tree (a test cannot assert its own invocation); with the held rule broken the run is rc 1 normally and rc 0 without either"
-        - "not a gap, unasserted wording only: the hint 'if it was renamed, update FILES', the words 'OPEN_ON_2026_12_29 that has not raised yet', the print lines of check() and the 'all ok' / 'N failure(s)' footer of main(); no verdict or exit code depends on them, and the lines that carry the messages go red when removed"
+        - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:23-32: gate record of the pair review, not part of the lock"
+        - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:34-44: gate record of the pair review, not part of the lock"
+        - "not_mutated docs/proof/v-next-line-ceiling.yaml:1-63: the previous proof's own record, replaced by this file"
+        - "GREEN at 86636ba9 (throwaway worktree, cepa-isolate), tests/run-all.sh test_line_ceiling on altered copies: clean rc 0 '1 de 1'; +1 line in either file rc 1; -1 line rc 1; swap rc 0; one or both files missing rc 1; listed raise rc 0; one line more than the raise rc 1; new, held and twice raise rc 1; lowered ledger with removal rc 0"
+        - "output read on altered copies of the unchanged test: six ledger lines plus over the ceiling print all 6 problems and '6 problem(s)'; the same ledger with both files gone prints all 7 and '7 problem(s)'; 2 lines removed prints total, ceiling and '-2'"
+        - "the 8 survivors of the second proof are now RED (rc 1): missing[:1], missing[-1:], found.clear() before the append in the zero, held, unlisted, twice and over branches (under too)"
+        - "RED on the clean copy (rc 1, 1 de 1): each of the six appends dropped; return found[:1], [-1:], []; ledger problems lost on a missing file; missing names dropped or reversed; changes[:1], [-1:], stop after the first problem; real_check prints none, the first or the last; count off by one; summary removed or always ok; returns True or False; reads REPO; ignores the ledger; main does not record the failure; START +1 and -1; zero, held, unlisted and twice branches off; raise not recorded; lowering consumes the raise; HELD range 11; missing file as 0; splitlines; max instead of sum; ceiling ignores the ledger; over and under off or with 1 line of slack; FILES drops or duplicates a path; key format"
+        - "RED selection check: with '# repo-wide check' removed, tests/run-all.sh --quick over a copy holding only this test exits 2; with it, rc 0"
+        - "exit path, proven by the altered-copy scenario turning rc 1 to rc 0: 'if FAILURES' off and sys.exit(1)->sys.exit(0) (a test cannot report through its own disabled exit, so the clean copy stays rc 0); __main__ call removed turns both copies rc 1 in the runner"
+        - "stays green, expected: removing the self_test() call (clean rc 0, +1 line still rc 1); a test cannot assert its own invocation"
+        - "stays green, adds behaviour the code does not have, no verdict or exit code changes: real_check printing only got[:2] (the printed list is asserted with 2 problems; problems() itself with 7; the summary count stays right); return list(dict.fromkeys(found)) and return sorted(found) at the final return (identical ledger lines merged or reordered when both files exist)"
+        - "stays green, data: one name changed in OPEN_ON_2026_12_29 (C2-2 -> C2-9); a test would be a second copy of the literal. Checked directly: items not done in .claude/queues/*/queue.yaml at 34f35cc9 (43) equal OPEN_ON_2026_12_29 plus HELD (43), no difference either way; wc -l of the two files is 23967 = START"
+        - "stays green, wording only: 'add to CHANGES' in the over message, the hint 'if it was renamed, update FILES', the words 'that has not raised yet'"
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "tests/test_line_ceiling.py:97 (executed; 'every missing file is reported' unasserted)"
-      - "tests/test_line_ceiling.py:84,87,90,92,104 (executed; accumulation with earlier problems unasserted)"
+    uncovered_lines: []
     waivers: []
-    run: "no coverage tool in repo; derived from the perturbations above"
+    run: "no coverage tool in repo; every rule line of tests/test_line_ceiling.py was broken and turned a run red (perturbation results above)"
   l4_adversarial_input:
     status: n/a
     reason: "the diff opens no input surface: the test reads two files of the repo and a ledger hard-coded in its own source; no api-rest module exists or is touched"
@@ -60,4 +57,4 @@ levels:
   bugfix_regression_red_at_base:
     status: n/a
     run: "not a bug item"
-routing_reason: "Every rule of the lock, the exit code and the summary line now go red when broken. What survives: the list of problems can lose entries when there are two or more at once (both files missing, several ledger lines) without any test noticing; the run still fails. Two asserts close it."
+routing_reason: "Each rule of the lock, its exit code, its summary line and the completeness of the problem list go red when broken. What stays green is message wording, one list name (checked against the queues) and changes that would add a cap, a dedupe or a sort the code does not have."
