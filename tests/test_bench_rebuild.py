@@ -767,6 +767,13 @@ def test_submodule_touched(tmp):
           str(got))
 
     w = World(tmp)
+    with_submodule(w, "dep")
+    w.scenario["shell"] = ["git rm -q dep", commit("removed")]
+    p = w.rebuild()
+    equal("a submodule removed by the build is no lost work " + p.stderr,
+          (p.returncode, w.record().get("invalid_reasons")), (0, []))
+
+    w = World(tmp)
     with_submodule(w, "a lib")
     w.scenario["shell"] = [f"git init -q 'b lib' && git -C 'b lib' {INNER}"]
     w.rebuild()
@@ -879,6 +886,25 @@ def test_config_without_env(tmp):
              .partition("env:")[0])
     p = w.rebuild()
     equal("a configuration without `env`: exit 0 " + p.stderr, p.returncode, 0)
+
+
+def test_old_git_protocol(tmp):
+    """The base commit is asked for by its hash, which protocol 0 refuses."""
+    w = World(tmp)
+    config = w.root / "gitconfig"
+    config.write_text("[protocol]\n\tversion = 0\n")
+    p = w.rebuild(env=w.env(GIT_CONFIG_GLOBAL=str(config)))
+    equal("a caller whose git is set to protocol 0: exit 0 " + p.stderr,
+          p.returncode, 0)
+
+
+def test_file_named_like_a_gitlink(tmp):
+    """160000 is the mode git gives a submodule, and may be in a file name."""
+    w = World(tmp)
+    w.scenario["shell"] = ["echo n > '160000 v.py'"]
+    w.rebuild()
+    equal("a file named after the gitlink mode: valid",
+          w.record().get("invalid_reasons"), [])
 
 
 def test_debug_log_not_utf8(tmp):
@@ -1321,6 +1347,7 @@ TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invali
          test_config_env_wins, test_instructions_of_the_base,
          test_submodule_of_the_base, test_token_shapes, test_claude_md_after_the_base,
          test_program_by_relative_path, test_timeout_zero, test_config_without_env,
+         test_old_git_protocol, test_file_named_like_a_gitlink,
          test_debug_log_not_utf8, test_git_dir_moved, test_publication,
          test_submodule_touched, test_hook_runs, test_bare_client,
          test_no_room_for_the_tree, test_config_in_another_locale,
