@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-1
 card: bench-1
 status: complete
-diff: eb423c45..5865fb45
-audited_at: 2026-12-31T06:04:50-03:00
+diff: eb423c45..d2ee859c
+audited_at: 2026-12-31T06:29:38-03:00
 criteria:
   - id: CS-1
     text: >
@@ -20,10 +20,10 @@ criteria:
       layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
       evidence: verified
       run: >
-        Both run at 5865fb45, at the same time, in the foreground. Real claude:
+        Both run at d2ee859c, at the same time, in the foreground. Real claude:
         python3 tests/test_bench_judge_real_claude.py -> 14 "ok" lines (7 checks
         for [solo] and 7 for [none], none skipped), 0 FAIL, "all green", exit=0.
-        Fake claude: python3 tests/test_bench_judge.py -> 525 "ok" lines,
+        Fake claude: python3 tests/test_bench_judge.py -> 526 "ok" lines,
         0 FAIL, "all green", exit=0.
     verdict: complete
     notes:
@@ -91,3 +91,8 @@ criteria:
         HEAD 5865fb45 (answer to the pair review) captures the argparse help and
         usage output and prints it through `tell`. None changes what CS-1 asks
         for; both real cases were rerun at 5865fb45 and pass.
+      - >
+        HEAD d2ee859c (answer to the seventh proof) replaces a closed stream
+        with a devnull that takes any text in any locale (`nowhere`) and
+        deepens the nesting input of the fake-claude checks. None changes what
+        CS-1 asks for; both real cases were rerun at d2ee859c and pass.

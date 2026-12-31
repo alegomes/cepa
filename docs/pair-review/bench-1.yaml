@@ -1,22 +1,24 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..5865fb45
+reviewed_commit: eb423c45..d2ee859c
 notes: |
-  Décima segunda revisão, concentrada no commit 5865fb45 (10 linhas de main em tests/eval/bench).
+  Décima terceira revisão, concentrada no commit d2ee859c, que responde à sétima prova
+  (docs/proof/bench-1.yaml, NEEDS-HUMAN em 6c5374fc).
   Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2; NEEDS-FIX em
-  3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8, f8359907, e159e6c4, 94ccb814 e
-  498530dd.
+  3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8, f8359907, e159e6c4, 94ccb814,
+  498530dd e 5865fb45.
 
   Nada bloqueia.
-  - O commit responde à nota do 3.9.6 da revisão anterior: a saída do argparse vai para a memória e
-    é impressa por tell. Rodado com python3 (3.14.0rc1) e /usr/bin/python3 (3.9.6): stderr só para
-    leitura, sem argumentos, sai 2 (antes 120 no 3.9); stdout só para leitura com --help sai 0;
-    stderr fechado sai 2; stdout fechado com --help sai 0; --timeout 0 mostra uso e erro e sai 2.
-  - Escopo restrito (só main e dois imports). Não vi bug.
-  - Breaks: presente no relato do construtor. Não refiz. As duas verdes (sem redirect_stderr ou sem
-    redirect_stdout no 3.14) têm explicação; a de stderr é a falha já vista vermelha no 3.9.
-  - python3 tests/test_bench_judge.py (3.14.0rc1): rc=0, 525 linhas "ok", "all green". Não rodei o
-    teste no 3.9, a suíte inteira nem o teste com o claude real (outro agente está rodando).
+  - Os dois achados da sétima prova estão respondidos. O substituto de um fluxo morto é aberto num só
+    lugar (nowhere, tests/eval/bench:97-99), com errors="backslashreplace", usado por tell e por main.
+    O stdout vivo já era tratado pelo reconfigure (tests/eval/bench:564). Os dois casos de
+    aninhamento usam DEEP com 1.000.000.
+  - Há uma checagem nova: stderr fechado sob locale ASCII, com registro gravado.
+  - Escopo restrito (só o que a prova pediu). Não vi bug.
+  - Breaks: presente no relato do construtor, quatro quebras, todas vermelhas. Não refiz.
+  - python3 tests/test_bench_judge.py: rc=0, 526 linhas "ok", "all green" em 3.14.0rc1, 3.9.6
+    (/usr/bin/python3) e 3.15.3 (/opt/homebrew/bin/python3). Não rodei no 3.14.10, nem a suíte
+    inteira, nem o teste com o claude real (outro agente está rodando).
 
   Notas (não bloqueiam):
   - watch_bench_calls olha argv[:6], e o invólucro com sh põe o bench na posição 5: uma flag a mais
@@ -33,5 +35,5 @@ notes: |
     head_commit da prova não comparado; --setting-sources local carrega .claude/settings.local.json do
     ramo julgado (CS-5 remove).
 
-  Registros que não cobrem 5865fb45: a prova em docs/proof/bench-1.yaml e a aceitação em
+  Registros que não cobrem d2ee859c: a prova em docs/proof/bench-1.yaml (6c5374fc) e a aceitação em
   .claude/acceptance/bench-1.yaml são de commits anteriores.
