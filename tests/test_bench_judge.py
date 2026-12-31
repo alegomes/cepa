@@ -24,6 +24,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 BENCH = REPO / "tests" / "eval" / "bench"
+# No directory with a `claude` in it: a broken `bench` must not reach a real one.
+SAFE_PATH = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep)
+                            if not os.path.exists(os.path.join(d, "claude")))
 FAILURES = []
 
 FAKE = r'''#!/usr/bin/env python3
@@ -66,9 +69,14 @@ if s.get("junk"):  # bytes that are not UTF-8
 print("fake stderr", file=sys.stderr)
 if s["debug"] is not None:
     Path(argv[argv.index("--debug-file") + 1]).write_text(s["debug"])
+    if s.get("debug_junk"):  # a byte that is not UTF-8
+        with open(argv[argv.index("--debug-file") + 1], "ab") as f:
+            f.write(b"\xff\n")
 for path, text in s["files"].items():
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(text)
+    Path(path).write_text(text, encoding="utf-8")
+for path in s.get("locked", ()):
+    os.chmod(path, 0)
 if s.get("sleep"):
     child = subprocess.Popen(["sleep", str(s["sleep"])])
     if s.get("stubborn"):  # after the child started: it still dies of SIGTERM
@@ -211,7 +219,7 @@ class World:
         path = self.root / "scenario.json"
         path.write_text(json.dumps(self.scenario))
         env = dict(os.environ)
-        env.update(PATH=f"{self.bin}{os.pathsep}{env['PATH']}",
+        env.update(PATH=f"{self.bin}{os.pathsep}{SAFE_PATH}",
                    CEPA_BENCH_HOME=str(self.home), FAKE_SCENARIO=str(path))
         env.update(extra)
         return env
@@ -272,8 +280,13 @@ def test_valid(tmp):
     hook = w.root / "hooks" / "post-checkout"
     hook.parent.mkdir()
     monitor = hook.parent / "fsmonitor"
+    template = w.root / "template" / "hooks"  # copied into a new clone
+    template.mkdir(parents=True)
+    (template / "post-checkout").write_text(f"#!/bin/sh\ntouch {w.root}/template-ran\n")
+    (template / "post-checkout").chmod(0o755)
     (w.root / "gitconfig").write_text(
-        f"[core]\n\thooksPath = {hook.parent}\n\tfsmonitor = {monitor}\n")
+        f"[core]\n\thooksPath = {hook.parent}\n\tfsmonitor = {monitor}\n"
+        f"[init]\n\ttemplateDir = {template.parent}\n")
     for script, mark in ((hook, "git-hook-ran"), (monitor, "fsmonitor-ran")):
         script.write_text(f"#!/bin/sh\ntouch {w.root}/{mark}\n")
         script.chmod(0o755)
@@ -299,7 +312,8 @@ def test_valid(tmp):
             str(w.jdir().resolve() / "debug.log")]
     check("valid: the session flags", argv[:1] == ["-p"] and tail == want, str(tail))
     prompt = argv[1] if len(argv) > 1 else ""
-    for piece in (w.id, w.base, w.head, "- a.py\n", "- b file.py\n",
+    for piece in (f"\nKey: {w.id}\n", f"\nBase commit: {w.base}\n",
+                  f"\nHead commit: {w.head}\n", "- a.py\n", "- b file.py\n",
                   "AC1: x is 2 {braces}", "run_in_background: false",
                   f"docs/proof/{w.id}.yaml", f".claude/acceptance/{w.id}.yaml",
                   "no queue item", "Do not fix any code", "not commit",
@@ -319,6 +333,18 @@ def test_valid(tmp):
           prompt and "SECRET-ARM-NAME" not in prompt and "bench/x1" not in prompt
           and not re.search(r"proven|unproven", prompt), prompt)
     cwd = c.get("cwd", "")
+    for piece in ("only the orchestrator of an independent judgment",
+                  "over the Docker ports.",
+                  "Give each one everything between the <change> tags.",
+                  "say what each returned.",
+                  "\nTouched files:\n- a.py\n- b file.py\nThe proof goes to",
+                  "\nItem text (the acceptance criteria):\nAC1: x is 2 {braces}\n"
+                  "</change>\n"):
+        check(f"valid: the prompt has {piece!r}",
+              piece in prompt or piece in flat, prompt)
+    check("valid: judgment.json is indented and ends in a newline",
+          (w.jdir() / "judgment.json").read_text()
+          == json.dumps(j, indent=2) + "\n")
     check("valid: a detached throwaway clone at the branch tip",
           cwd.startswith(os.path.realpath("/tmp/cepa-bench") + os.sep)
           and c.get("head") == w.head and c.get("branch") == "", str(c)[:300])
@@ -327,6 +353,8 @@ def test_valid(tmp):
     check("valid: no other branch or tag of the judged repo is there",
           seen["refs"] == "refs/heads/bench/x1", str(seen))
     check("valid: git hooks are off", not (w.root / "git-hook-ran").exists())
+    check("valid: no hook of the clone's template runs",
+          not (w.root / "template-ran").exists())
     check("valid: git fsmonitor is off", not (w.root / "fsmonitor-ran").exists())
     check("valid: stdin is empty", c.get("stdin") == "")
     check("valid: the session leads its own process group",
@@ -371,8 +399,9 @@ def test_valid(tmp):
           and "Registered" in (d / "debug.log").read_text()
           and (d / "proof.yaml").read_text() == "verdict: proven\n"
           and (d / "acceptance.yaml").read_text() == "status: complete\n")
-    check("valid: the summary names verdict and dir",
-          "verdict=proven" in p.stdout and str(d.resolve()) in p.stdout, p.stdout)
+    check("valid: the summary line",
+          p.stdout == "valid verdict=proven acceptance=complete "
+          f"dir={d.resolve()}\n", p.stdout)
     check("valid: no warning", "warning" not in p.stderr, p.stderr)
     check("valid: judged repo untouched, no clone left", w.clean())
 
@@ -475,6 +504,52 @@ def test_other_shapes(tmp):
           p.stdout + p.stderr)
 
     w = World(tmp)
+    w.write_record({**w.record, "base_commit": w.base[:7].upper()})
+    p = w.judge()
+    check("7 digits of the commit id, in upper case, are enough", p.returncode == 0,
+          p.stdout + p.stderr)
+
+    w = World(tmp)
+    (w.root / "-repo").symlink_to(w.repo)
+    w.write_record({**w.record, "repo": "-repo"})
+    p = subprocess.run(w.argv(), env=w.env(), cwd=w.root, capture_output=True,
+                       text=True, timeout=60)
+    check("a relative repo that looks like an option", p.returncode == 0,
+          p.stdout + p.stderr)
+
+    w = World(tmp)
+    p = subprocess.run(w.argv(), cwd=w.root, capture_output=True, text=True,
+                       env=w.env(PATH=f"bin{os.pathsep}{SAFE_PATH}"), timeout=60)
+    check("a `claude` found through a relative PATH entry runs from the clone",
+          p.returncode == 0, p.stdout + p.stderr)
+
+    w = World(tmp)
+    (w.root / "bench").symlink_to(BENCH)
+    argv = w.argv()
+    argv[argv.index(str(BENCH))] = str(w.root / "bench")
+    p = subprocess.run(argv, env=w.env(), capture_output=True, text=True, timeout=60)
+    check("`bench` called through a symlink finds its tree",
+          p.returncode == 0 and str(REPO / "common") in w.captured()["argv"],
+          p.stdout + p.stderr)
+
+    w = World(tmp)  # git warns in bytes that are not UTF-8
+    (w.bin / "git").write_text(
+        '#!/bin/sh\ncase "$*" in *" clone "*) printf "\\377\\n" >&2 ;; esac\n'
+        f'exec "{shutil.which("git")}" "$@"\n')
+    (w.bin / "git").chmod(0o755)
+    p = w.judge()
+    check("a clone warning that is not UTF-8: valid", p.returncode == 0,
+          p.stdout + p.stderr)
+
+    same = "status: complete\nverdict: proven\n"
+    w = World(tmp, extra_files={".claude/acceptance/{id}.yaml": same})
+    w.scenario["files"] = {f"docs/proof/{w.id}.yaml": same}
+    p = w.judge()
+    check("a proof with the bytes of the carried acceptance is still the proof",
+          p.returncode == 0 and w.judgment().get("verdict") == "proven",
+          p.stdout + p.stderr)
+
+    w = World(tmp)
     w.write_record({**w.record, "repo": "~/repo"})
     p = w.judge(env=w.env(HOME=str(w.root)))
     check("`~` in the repo of the record is expanded", p.returncode == 0,
@@ -484,18 +559,23 @@ def test_other_shapes(tmp):
     manifest = json.loads(
         (REPO / "build-hex" / ".claude-plugin" / "plugin.json").read_text())
     manifest["hooks"].setdefault("Stop", []).append({"hooks": [
-        {"type": "command", "command": "true"}, {"type": "prompt"}]})
+        {"type": "command", "command": "true"}, {"type": "prompt"},
+        {"type": "command", "command": "bash '/x/y.sh' --now"},
+        {"type": "command", "command": "run.pyx"}]})
     other = w.root / "build-hex" / ".claude-plugin"
     other.mkdir(parents=True)
     (other / "plugin.json").write_text(json.dumps(manifest))
     w.scenario["events"][1] = init_event(
         [plugin("common"), plugin("build-hex", w.root / "build-hex")])
-    w.scenario["debug"] = f"Registered {REGISTERED + 2} hooks from 9 plugins\n"
+    w.scenario["debug"] = f"Registered {REGISTERED + 4} hooks from 9 plugins\n"
     p = w.judge()
     hooks = w.judgment().get("hooks_loaded", [])
     check("a hook with no script file, or no command, is listed: valid",
           p.returncode == 0 and "build-hex:Stop:true" in hooks
           and "build-hex:Stop:" in hooks, p.stdout + p.stderr)
+    check("a shell hook is named by its script; `.pyx` is not a script",
+          "build-hex:Stop:y.sh" in hooks and "build-hex:Stop:run.pyx" in hooks,
+          str(hooks))
 
 
 def invalid(tmp, name, change, reason, **expected):
@@ -508,6 +588,13 @@ def invalid(tmp, name, change, reason, **expected):
           p.returncode == 1 and j.get("valid") is False, p.stdout + p.stderr)
     check(f"invalid {name}: reason recorded and printed",
           reason in got and reason in p.stdout, f"{got} // {p.stdout}")
+    summary = (f"INVALID verdict={j.get('verdict')} "
+               f"acceptance={j.get('acceptance_verdict')} dir={w.jdir().resolve()}")
+    printed = [f"  - {r}".encode(errors="backslashreplace").decode()
+               for r in j.get("invalid_reasons", [])]
+    check(f"invalid {name}: the summary line, then one line per reason, once",
+          p.stdout.split("\n")[:-1] == [summary, *printed]
+          and len(printed) == len(set(printed)), p.stdout)
     for key, value in expected.items():
         check(f"invalid {name}: {key}", j.get(key, "<absent>") == value,
               f"{j.get(key)!r}")
@@ -521,7 +608,7 @@ def test_invalid(tmp):
     def plugins(*items):
         return lambda w: w.scenario["events"].__setitem__(1, init_event(list(items)))
 
-    invalid(tmp, "rc", lambda w: w.scenario.update(rc=3), "exited with code 3",
+    invalid(tmp, "rc", lambda w: w.scenario.update(rc=1), "exited with code 1",
             verdict="proven")
     invalid(tmp, "no init", lambda w: w.scenario["events"].pop(1),
             "no system/init event", session_id=None, hooks_loaded=[])
@@ -530,7 +617,8 @@ def test_invalid(tmp):
                     plugin("build-solo", source="build-solo@cepa")),
             "non-builtin plugins loaded are ['build-hex', 'build-solo', 'common']")
     invalid(tmp, "missing plugin", plugins(plugin("common")),
-            "non-builtin plugins loaded are ['common']")
+            "non-builtin plugins loaded are ['common'], expected "
+            "['build-hex', 'common']")
     invalid(tmp, "registered count",
             lambda w: w.scenario.update(
                 debug=f"Registered {REGISTERED - 1} hooks from 9 plugins\n"),
@@ -552,7 +640,15 @@ def test_invalid(tmp):
             (fake / "plugin.json").write_text(text)
             plugins(plugin("common"), plugin("build-hex", w.root / "build-hex"))(w)
         invalid(tmp, f"manifest {name}", malformed, "cannot read the hooks of",
-                hooks_loaded=[])
+                hooks_loaded=[], hooks_registered=REGISTERED)
+
+    def no_hooks_key(w):
+        fake = w.root / "build-hex" / ".claude-plugin"
+        fake.mkdir(parents=True)
+        (fake / "plugin.json").write_text("{}")
+        plugins(plugin("common"), plugin("build-hex", w.root / "build-hex"))(w)
+    invalid(tmp, "manifest with no hooks", no_hooks_key,
+            f"the manifests declare {manifest_hooks(REPO / 'common')}")
     invalid(tmp, "no registered line", lambda w: w.scenario.update(debug="x\n"),
             "no `Registered N hooks` line", hooks_loaded=[], hooks_registered=None)
     invalid(tmp, "no hook ran", lambda w: w.scenario["events"].remove(HOOK_EVENT),
@@ -579,11 +675,147 @@ def test_invalid(tmp):
 
     invalid(tmp, "no proof", lambda w: w.scenario.update(files={}), "no file",
             verdict=None)
-    invalid(tmp, "broken yaml", proof("verdict: [\n"), "unreadable", verdict=None)
-    invalid(tmp, "list document", proof("- verdict: proven\n"), "unreadable",
+    invalid(tmp, "broken yaml", proof("verdict: [\n"), "unreadable (ParserError)",
             verdict=None)
+    invalid(tmp, "list document", proof("- verdict: proven\n"),
+            "unreadable (AttributeError)", verdict=None)
     invalid(tmp, "open verdict", proof("verdict: PROVEN\n"),
-            "`verdict` is 'PROVEN'", verdict=None)
+            "`verdict` is 'PROVEN', not one of proven, unproven, needs-human",
+            verdict=None)
+
+
+# Deep enough for the JSON parser to give up.
+DEEP = "[" * 100_000 + "]" * 100_000
+
+
+def test_locked_artifacts(tmp):
+    """A file the session left unreadable does not cost the record."""
+    def lock(path):
+        return lambda w: w.scenario.update(locked=[path.format(w.id)])
+
+    invalid(tmp, "unreadable proof", lock("docs/proof/{}.yaml"),
+            "cannot be copied (PermissionError)", verdict=None,
+            acceptance_verdict="complete")
+
+    w = World(tmp)
+    lock(".claude/acceptance/{}.yaml")(w)
+    p = w.judge()
+    j = w.judgment()
+    check("unreadable acceptance file: valid, null and warned",
+          p.returncode == 0 and j.get("verdict") == "proven"
+          and j.get("acceptance_verdict", 0) is None
+          and "warning: acceptance" in p.stderr
+          and "cannot be copied (PermissionError)" in p.stderr,
+          p.stdout + p.stderr)
+    check("unreadable acceptance file: cleaned up", w.clean())
+
+
+def test_stream_shapes(tmp):
+    """Whatever the session emits, the record is written."""
+    def event(index, value):
+        return lambda w: w.scenario["events"].__setitem__(index, value)
+
+    def usage(value):
+        return event(-1, {**RESULT_EVENT, "modelUsage": value})
+
+    good = [plugin("common"), plugin("build-hex")]
+    for name, value in (("null", None), ("a string", "common"), ("a number", 5),
+                        ("a list with a non-object", [*good, 1])):
+        invalid(tmp, f"plugins {name}", event(1, init_event(value)),
+                "`plugins` of system/init is not a list of objects", plugins=[],
+                models=["claude-haiku-x", "claude-sonnet-x"])
+    for name, value in (("null", None), ("a number", 7)):
+        invalid(tmp, f"modelUsage {name}", usage(value),
+                "`modelUsage` of the result event is not an object", models=[],
+                cost_usd=1.25)
+
+    def deep(w):
+        w.scenario["events"][-1:-1] = [DEEP, DEEP]
+    invalid(tmp, "nested stream line", deep, "nested too deep to read",
+            verdict="proven")
+
+    def cut(w, **how):
+        w.scenario["events"].remove(RESULT_EVENT)
+        w.scenario.update(how)
+    for name, rc in (("exit 0", 0), ("crash", 1)):
+        invalid(tmp, f"no result event, {name}", lambda w: cut(w, rc=rc),
+                "the session ended without a result event", models=[],
+                cost_usd=None)
+
+    w = World(tmp)
+    cut(w, sleep=60)
+    p = w.judge("--timeout", "3")
+    check("timeout with no result event: record written with both reasons",
+          p.returncode == 1 and w.judgment().get("models") == []
+          and "timed out after 3s" in p.stdout
+          and "without a result event" in p.stdout, p.stdout + p.stderr)
+
+    w = World(tmp)
+    w.scenario["events"] = []
+    p = w.judge()
+    reasons = " | ".join(w.judgment().get("invalid_reasons", []))
+    check("an empty stream: both events missed, no shape reason",
+          p.returncode == 1 and "no system/init event" in reasons
+          and "without a result event" in reasons
+          and "is not a" not in reasons, p.stdout + p.stderr)
+
+    w = World(tmp)
+    w.scenario["debug_junk"] = True
+    p = w.judge()
+    j = w.judgment()
+    check("a debug log with a byte that is not UTF-8: valid, hooks loaded",
+          p.returncode == 0 and j.get("valid") is True
+          and j.get("hooks_registered") == REGISTERED
+          and "build-hex:PreToolUse:proof-verdict-guard.py"
+          in j.get("hooks_loaded", []), p.stdout + p.stderr)
+
+    def odd(w):
+        w.scenario["events"][1] = {
+            **init_event([{"name": 1, "version": [], "path": {}, "source": 2}]),
+            "session_id": {"a": 1}, "claude_code_version": 3}
+        w.scenario["events"][-1] = {**RESULT_EVENT, "total_cost_usd": "free"}
+    invalid(tmp, "values of other types", odd, "plugins loaded are ['None']",
+            session_id=None, claude_code_version=None, cost_usd=None,
+            plugins=[{"name": None, "version": None, "path": None}])
+    invalid(tmp, "integer cost",
+            lambda w: (w.scenario["events"].__setitem__(
+                -1, {**RESULT_EVENT, "total_cost_usd": 2}),
+                w.scenario.update(rc=3)), "code 3", cost_usd=2)
+
+    invalid(tmp, "a path that cannot be printed",
+            event(1, init_event([plugin("common"),
+                                 plugin("build-hex", "/x\ud800")])),
+            "cannot read the hooks of /x")
+    invalid(tmp, "huge registered count",
+            lambda w: w.scenario.update(
+                debug=f"Registered {'9' * 5000} hooks from 9 plugins\n"),
+            "no `Registered N hooks` line")
+
+    def deep_manifest(w):
+        fake = w.root / "build-hex" / ".claude-plugin"
+        fake.mkdir(parents=True)
+        (fake / "plugin.json").write_text(DEEP)
+        w.scenario["events"][1] = init_event(
+            [plugin("common"), plugin("build-hex", w.root / "build-hex")])
+    invalid(tmp, "nested manifest", deep_manifest, "cannot read the hooks of")
+
+    for name, text in (("plain", "verdict: unproven\nverdict: proven\n"),
+                       ("quoted", 'verdict: unproven\n"verdict": proven\n')):
+        invalid(tmp, f"two verdict keys, {name}",
+                lambda w: w.scenario["files"].update(
+                    {f"docs/proof/{w.id}.yaml": text}),
+                "more than one `verdict` key", verdict=None)
+
+    w = World(tmp)
+    w.scenario["files"].update({
+        f"docs/proof/{w.id}.yaml": "verdict: proven\nx: {verdict: a}\n",
+        f".claude/acceptance/{w.id}.yaml":
+            "status: incomplete\nstatus: complete\n"})
+    p = w.judge()
+    check("a nested verdict key is fine; two status keys are not an audit",
+          p.returncode == 0 and w.judgment().get("verdict") == "proven"
+          and w.judgment().get("acceptance_verdict", 0) is None
+          and "more than one `status` key" in p.stderr, p.stdout + p.stderr)
 
 
 def test_delegation(tmp):
@@ -641,6 +873,7 @@ def test_second_signal(tmp):
 def test_timeout(tmp):
     w = World(tmp)
     w.scenario.update(sleep=60, reviewer_tree=str(w.reviewer), on_term=True)
+    w.scenario["files"][f"{w.reviewer}/broken.py"] = "left by the reviewer\n"
     start = time.monotonic()
     p = w.judge("--timeout", "3")
     check("timeout: the session is killed in time", time.monotonic() - start < 30)
@@ -690,8 +923,24 @@ def test_cleanup(tmp):
     w = World(tmp)
     (w.home / "r1" / "judgments").write_text("a file where the dir goes")
     p = w.judge()
-    check("an exception midway still removes the clone",
-          p.returncode != 0 and not w.captured() and w.clean(), p.stderr)
+    check("a file where the judgments dir goes: refused, the clone removed",
+          p.returncode == 2 and p.stderr.startswith("bench: refused: ")
+          and p.stderr.count("\n") == 1 and not w.captured() and w.clean(),
+          p.stderr)
+
+    w = World(tmp)
+    (w.bin / "claude").write_text("not a program")
+    later = w.root / "later"  # a second `claude`, that would run if tried
+    later.mkdir()
+    (later / "claude").write_text(FAKE)
+    (later / "claude").chmod(0o755)
+    p = w.judge(env=w.env(PATH=os.pathsep.join(
+        (str(w.bin), str(later), SAFE_PATH))))
+    check("a `claude` that cannot be executed: refused",
+          p.returncode == 2 and p.stderr.startswith("bench: refused: OSError: ")
+          and p.stderr.count("\n") == 1 and not w.captured() and w.clean()
+          and not w.jdir().exists(),
+          f"rc={p.returncode} {p.stderr}")
 
 
 def test_signal_during_cleanup(tmp):
@@ -701,7 +950,7 @@ def test_signal_during_cleanup(tmp):
     sent = w.root / "signal-sent"
     wrapper = w.bin / "git"
     wrapper.write_text(f'''#!/bin/sh
-case "$*" in *"/cepa-bench/{w.id}-"*" worktree list "*)
+case "$*" in *"/cepa-bench/{w.id}-"*" worktree remove "*)
     : > "{sent}"; kill -INT "$PPID" ;;
 esac
 exec "{shutil.which("git")}" "$@"
@@ -726,11 +975,66 @@ def test_fake_guard(tmp):
           and not (w.root / "made-by-the-fake").exists(), p.stderr)
 
 
+def test_usage(tmp):
+    for name, argv in (("no --run", ["judge", "x"]), ("no subcommand", [])):
+        p = subprocess.run([sys.executable, str(BENCH), *argv],
+                           capture_output=True, text=True, timeout=60)
+        check(f"{name}: usage and exit 2",
+              p.returncode == 2 and p.stderr.startswith("usage: bench")
+              and "Traceback" not in p.stderr, f"rc={p.returncode} {p.stderr}")
+
+
+def test_after_launch(tmp):
+    w = World(tmp)  # a directory where the record goes: it cannot be written
+    w.scenario["files"][f"{w.jdir().resolve()}/judgment.json/x"] = ""
+    p = w.judge()
+    check("an error after the launch is not reported as a refusal",
+          p.returncode == 1 and "IsADirectoryError" in p.stderr
+          and "refused" not in p.stderr and w.clean(), p.stderr)
+
+
+def test_locale(tmp):
+    """The record, the manifests and the artifacts are UTF-8 in any locale."""
+    w = World(tmp)
+    manifest = json.loads(
+        (REPO / "build-hex" / ".claude-plugin" / "plugin.json").read_text())
+    manifest["hooks"].setdefault("Stop", []).append(
+        {"hooks": [{"type": "command", "command": "\u00c9.py"}]})
+    other = w.root / "build-hex" / ".claude-plugin"
+    other.mkdir(parents=True)
+    (other / "plugin.json").write_text(
+        json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    w.scenario["events"][1] = init_event(
+        [plugin("common"), plugin("build-hex", w.root / "build-hex")])
+    w.scenario["debug"] = f"Registered {REGISTERED + 1} hooks from 9 plugins\n"
+    w.scenario["files"][f"docs/proof/{w.id}.yaml"] = "verdict: proven # \u00c9\n"
+    (w.home / "r1" / "builds" / f"{w.id}.json").write_text(
+        json.dumps({**w.record, "item_text": "\u00c9"}, ensure_ascii=False),
+        encoding="utf-8")
+    p = w.judge(env=w.env(LC_ALL="en_US.ISO8859-1", PYTHONUTF8="0",
+                          PYTHONCOERCECLOCALE="0"))
+    check("a latin-1 locale: valid, with the names and the text intact",
+          p.returncode == 0
+          and "build-hex:Stop:\u00c9.py" in w.judgment().get("hooks_loaded", [])
+          and "\n\u00c9\n</change>" in w.captured()["argv"][1],
+          p.stdout + p.stderr)
+
+
 def test_help(tmp):
     p = subprocess.run([sys.executable, str(BENCH), "judge", "--help"],
                        capture_output=True, text=True, timeout=60)
     check("the default timeout is one hour",
           "(default 3600)" in " ".join(p.stdout.split()), p.stdout)
+    helps = " ".join(p.stdout.split())
+    check("help: says what each argument is",
+          "name of the bench run" in helps
+          and "seconds before the session is killed" in helps, p.stdout)
+    p = subprocess.run([sys.executable, str(BENCH), "--help"],
+                       capture_output=True, text=True, timeout=60)
+    top = " ".join(p.stdout.split())
+    check("help: says what the bench and `judge` are",
+          "Measurement bench." in top
+          and "judge one build in its own session" in top, p.stdout)
 
 
 def test_leftovers(tmp):
@@ -762,10 +1066,15 @@ def test_leftovers(tmp):
 def refused(w, name, message, *extra, **kw):
     w.capture.unlink(missing_ok=True)
     p = w.judge(*extra, **kw)
+    one_line = (p.stderr.startswith("bench: refused: ")
+                and not p.stderr.startswith("bench: refused: Refused")
+                and p.stderr.count("\n") == 1)
     check(f"refused {name}: exit 2 with a message",
-          p.returncode == 2 and message in p.stderr, f"rc={p.returncode} {p.stderr}")
+          p.returncode == 2 and message in p.stderr
+          and (one_line or p.stderr.startswith("usage: ")),
+          f"rc={p.returncode} {p.stderr[:2000]}")
     check(f"refused {name}: nothing launched or written",
-          not w.captured() and not (w.home / "r1" / "judgments").exists()
+          not w.captured() and not list(w.home.glob("r1/judgments/*/*"))
           and w.clean())
 
 
@@ -781,22 +1090,47 @@ def test_refusals(tmp):
     refused(w, "non-object record", "not a JSON object")
     for key in ("id", "repo", "base_commit", "branch", "item_text"):
         w.write_record({k: v for k, v in good.items() if k != key})
-        refused(w, f"missing {key}", f"lacks the key `{key}`")
+        refused(w, f"missing {key}",
+                f"lacks the key `{key}` (a non-empty string)")
     w.write_record({**good, "item_text": 5})
     refused(w, "non-string value", "lacks the key `item_text`")
     w.write_record({**good, "item_text": " \n "})
     refused(w, "blank item_text", "lacks the key `item_text`")
 
+    for key in ("repo", "base_commit", "branch", "item_text"):
+        for what, char, message in (("NUL", "\0", ""),
+                                    ("a lone surrogate", "\udcff",
+                                     "UnicodeEncodeError")):
+            w.write_record({**good, key: good[key] + char})
+            refused(w, f"{what} in {key}", message)
+    w.write_record({**good, "repo": "~no-such-user-here/r"})
+    refused(w, "unknown `~user`", "RuntimeError")
+    w.write_record("[" * 100_000 + "]" * 100_000)
+    refused(w, "record nested too deep", "RecursionError")
+    w.write_record({**good, "item_text": "\u00e9" * 50_001})
+    refused(w, "item_text too large", "`item_text` is 100002 bytes, over the "
+            "limit of 100000: it goes on the command line")
+    w.write_record({**good, "branch": "b" * 100_001})
+    refused(w, "only item_text has a size limit", "bad branch")
+    w.write_record({**good, "base_commit": w.base[:6]})
+    refused(w, "a commit id under 7 digits", "bad base_commit")
+    w.write_record({**good, "branch": "a\nb"})
+    refused(w, "a branch with a newline", "bad branch")
+    w.write_record({**good, "repo": str(w.root / "a\nb")})
+    refused(w, "a message with a newline", "not a git repository")
+
     tree = git(w.repo, "rev-parse", "main^{tree}")
     orphan = git(w.repo, "commit-tree", tree, "-m", "orphan")
     for name, patch, message in (
-            ("id mismatch", {"id": "other"}, "is for id 'other'"),
+            ("id mismatch", {"id": "other"}, f"is for id 'other', not '{w.id}'"),
             ("not a repo", {"repo": str(w.root / "bin")}, "not a git repository"),
             ("unknown commit", {"base_commit": "0" * 40}, "bad base_commit"),
             ("commit by name", {"base_commit": "main"}, "bad base_commit"),
             ("unknown branch", {"branch": "nope"}, "bad branch"),
             ("revision as branch", {"branch": "bench/x1~0"}, "bad branch"),
-            ("not an ancestor", {"base_commit": orphan}, "not an ancestor")):
+            ("not an ancestor", {"base_commit": orphan},
+             f"base_commit {orphan[:12]} is not an ancestor of the tip of "
+             "bench/x1")):
         w.write_record({**good, **patch})
         refused(w, name, message)
     w.write_record(good)
@@ -804,27 +1138,41 @@ def test_refusals(tmp):
     refused(w, "bad run name", "invalid run name", run="..")
     refused(w, "run name with a path", "invalid run name", run="r/../x")
     refused(w, "run name too long", "invalid run name", run="r" * 101)
-    refused(w, "zero timeout", "greater than zero", "--timeout", "0")
+    refused(w, "zero timeout", "from 1 to 10000000", "--timeout", "0")
+    refused(w, "huge timeout", "from 1 to 10000000", "--timeout", "10000001")
+    w.write_record("[1]")
+    for seconds in ("1", "10000000"):  # accepted: the refusal is the record's
+        refused(w, f"record, timeout {seconds}", "not a JSON object",
+                "--timeout", seconds)
+    w.write_record(good)
     w.reviewer.mkdir()
     try:
-        refused(w, "leftover proof tree", "already exists")
+        refused(w, "leftover proof tree", "already exists: another proof of this "
+                "key is running or left it behind. Remove it and run again")
         check("refused leftover proof tree: it is left alone", w.reviewer.is_dir())
     finally:
         shutil.rmtree(w.reviewer, ignore_errors=True)
+    w.reviewer.symlink_to("nowhere")
+    try:
+        refused(w, "leftover dangling link", "already exists")
+    finally:
+        w.reviewer.unlink()
     only_git = w.root / "only-git"
     only_git.mkdir()
     (only_git / "git").symlink_to(shutil.which("git"))
     refused(w, "no claude", "not on the PATH", env=w.env(PATH=str(only_git)))
 
     w = World(tmp, extra_files={"docs/proof/{id}.yaml": "verdict: proven\n"})
-    refused(w, "stale proof", "stale proof")
+    refused(w, "stale proof", f"already carries docs/proof/{w.id}.yaml: a stale "
+            "proof would pass as this judgment")
 
     w = World(tmp, links={"docs/proof/{id}.yaml": "nowhere"})
     refused(w, "stale proof as a dangling link", "stale proof")
 
     for link in ("docs", "docs/proof"):
         w = World(tmp, links={link: "nowhere"})
-        refused(w, f"{link} symlink", f"carries {link} as a symlink")
+        refused(w, f"{link} symlink", f"carries {link} as a symlink: the proof "
+                "could come from elsewhere")
 
     w = World(tmp, extra_files={"docs/proof/{ID}.yaml": "verdict: proven\n"})
     w.scenario["files"] = {}
@@ -836,6 +1184,14 @@ def test_refusals(tmp):
         check("a proof in another case is not this judgment's",
               p.returncode == 1 and w.judgment().get("verdict", 0) is None,
               p.stdout + p.stderr)
+
+
+def test_largest_item(tmp):
+    w = World(tmp)
+    w.write_record({**w.record, "item_text": "x" * 100_000})
+    p = w.judge()
+    check("an item_text at the limit is judged", p.returncode == 0,
+          p.stdout + p.stderr[:2000])
 
 
 def test_default_home(tmp):
@@ -850,6 +1206,21 @@ def test_default_home(tmp):
           p.returncode == 0 and (fake_home / ".claude" / "cepa-bench" / "r1"
                                  / "judgments" / w.id / "1" / "judgment.json").is_file(),
           p.stdout + p.stderr)
+
+
+def clones_of(tmp):
+    """The clones in /tmp/cepa-bench of repos under `tmp`, whatever their name:
+    a shared clone records where it borrows its objects from."""
+    root = os.path.realpath(tmp) + os.sep
+    found = []
+    for clone in Path("/tmp/cepa-bench").glob("*"):
+        try:
+            borrows = (clone / ".git" / "objects" / "info" / "alternates").read_text()
+        except OSError:
+            continue
+        if borrows.startswith(root):
+            found.append(clone)
+    return found
 
 
 def main():
@@ -867,7 +1238,13 @@ def main():
                 test_timeout, test_signals, test_second_signal,
                 test_signal_during_cleanup, test_delegation, test_cleanup,
                 test_leftovers, test_refusals, test_default_home,
-                test_fake_guard, test_help)))
+                test_fake_guard, test_help, test_usage,
+                test_stream_shapes, test_largest_item,
+                test_after_launch, test_locale, test_locked_artifacts)))
+        left = clones_of(tmp)
+        check("no clone of this run is left in /tmp/cepa-bench", not left, str(left))
+        for clone in left:
+            shutil.rmtree(clone, ignore_errors=True)
     print(f"\n{len(FAILURES)} failure(s)" if FAILURES else "\nall green")
     return 1 if FAILURES else 0
 

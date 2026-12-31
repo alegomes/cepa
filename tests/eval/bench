@@ -13,7 +13,8 @@ there). The result goes to
 `CEPA_BENCH_HOME`.
 
 Exit: 0 valid judgment, 1 invalid judgment (record written, reasons printed),
-2 refused (nothing launched), 128+N interrupted by signal N.
+2 refused (nothing launched: any error before the session starts), 128+N
+interrupted by signal N.
 """
 
 import argparse
@@ -39,6 +40,8 @@ VERDICTS = ("proven", "unproven", "needs-human")
 ACCEPTANCE = ("complete", "incomplete")
 RECORD_KEYS = ("id", "repo", "base_commit", "branch", "item_text")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+# The prompt is one argument of the command line; Linux takes 128 KiB of one.
+MAX_ITEM_BYTES = 100_000
 # The agent-session variables `tests/run-all.sh` unsets. Auth and config stay.
 SESSION_VARS = """CEPA_RUN CEPA_UNTIL_RUN CEPA_AUTONOMOUS_RUN_ID
 CLAUDE_AUTONOMOUS_RUN_ID CLAUDECODE CLAUDE_PROJECT_DIR CLAUDE_SESSION_ID
@@ -84,9 +87,7 @@ class Refused(Exception):
 
 
 class Interrupted(BaseException):
-    def __init__(self, signum):
-        super().__init__(signum)
-        self.signum = signum
+    """Its argument is the number of the signal."""
 
 
 def git(repo, *args):
@@ -107,12 +108,6 @@ def clone_build(repo, branch, head, tree):
             raise Refused(f"cannot clone the build: {p.stderr.strip()}")
 
 
-def worktrees(repo):
-    out = git(repo, "worktree", "list", "--porcelain").stdout
-    return {os.path.realpath(line[len("worktree "):])
-            for line in out.splitlines() if line.startswith("worktree ")}
-
-
 def load_build(home, run, build_id):
     """The build record, checked against the repo it points to."""
     for what, value in (("build id", build_id), ("run name", run)):
@@ -130,17 +125,21 @@ def load_build(home, run, build_id):
         if not isinstance(record.get(key), str) or not record[key].strip():
             raise Refused(f"the build record {path} lacks the key `{key}` "
                           "(a non-empty string)")
+        size = len(record[key].encode())  # raises on a lone surrogate
+        if key == "item_text" and size > MAX_ITEM_BYTES:
+            raise Refused(f"`item_text` is {size} bytes, over the limit of "
+                          f"{MAX_ITEM_BYTES}: it goes on the command line")
     if record["id"] != build_id:
         raise Refused(f"the build record {path} is for id {record['id']!r}, "
                       f"not {build_id!r}")
 
     repo = Path(record["repo"]).expanduser().resolve()
-    if not repo.is_dir() or git(repo, "rev-parse", "--git-dir").returncode:
+    if git(repo, "rev-parse", "--git-dir").returncode:
         raise Refused(f"not a git repository: {repo}")
 
     def commit(ref):
-        p = git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
-        return p.stdout.strip() if p.returncode == 0 else None
+        # Prints nothing when there is no such commit.
+        return git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").stdout.strip()
 
     base = record["base_commit"]
     base = commit(base) if re.fullmatch(r"[0-9a-fA-F]{7,64}", base) else None
@@ -192,22 +191,20 @@ def kill_group(proc):
     for sig, grace in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
         try:
             os.killpg(proc.pid, sig)
-        except OSError:
-            break  # the group is empty
-        try:
             proc.wait(timeout=grace)
-        except subprocess.TimeoutExpired:
+        except (OSError, subprocess.TimeoutExpired):  # OSError: empty group
             pass
 
 
-def launch(tree, jdir, prompt, model, timeout):
+def launch(claude, tree, jdir, prompt, args):
     """Runs the session. Returns its exit code, or None on timeout."""
     env = {k: v for k, v in os.environ.items() if k not in SESSION_VARS}
     env["PATH"] = f"{CEPA / 'common' / 'bin'}{os.pathsep}{env.get('PATH', '')}"
     env["CEPA_TELEMETRY_DIR"] = str(jdir / "telemetry")
     # The result of a delegation has to be the report, not "launched".
     env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
-    cmd = ["claude", "-p", prompt,
+    # By its path: by name, one that cannot be executed is skipped for the next.
+    cmd = [claude, "-p", prompt,
            "--plugin-dir", str(CEPA / "common"),
            "--plugin-dir", str(CEPA / "build-hex"),
            "--setting-sources", "local",
@@ -215,7 +212,7 @@ def launch(tree, jdir, prompt, model, timeout):
            "--strict-mcp-config",
            "--dangerously-skip-permissions",
            "--disallowedTools", "Bash(git push:*)",
-           "--model", model,
+           "--model", args.model,
            "--output-format", "stream-json", "--verbose",
            "--include-hook-events",
            "--debug-file", str(jdir / "debug.log")]
@@ -224,7 +221,8 @@ def launch(tree, jdir, prompt, model, timeout):
         proc = subprocess.Popen(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=err, start_new_session=True)
         try:
-            return proc.wait(timeout=timeout)
+            args.launched = True  # from here on, an error is not a refusal
+            return proc.wait(timeout=args.timeout)
         except subprocess.TimeoutExpired:
             return None
         finally:
@@ -232,13 +230,16 @@ def launch(tree, jdir, prompt, model, timeout):
 
 
 def read_stream(path):
-    """(init event, result event, number of hook_started events, whether
-    `proof-reviewer` was delegated to)."""
-    init, result, started, delegated = {}, {}, 0, False
+    """What the stream says, in the shapes the record takes, whatever the
+    session emitted. `bad` lists why the stream cannot be trusted."""
+    init, result, started, delegated, bad = {}, {}, 0, False, []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             event = json.loads(line)
         except ValueError:
+            continue
+        except RecursionError:
+            bad.append("a stream line is nested too deep to read")
             continue
         if not isinstance(event, dict):
             continue
@@ -251,7 +252,35 @@ def read_stream(path):
             result = event
         elif event.get("type") == "assistant":
             delegated = delegated or delegates_proof(event)
-    return init, result, started, delegated
+
+    def text(value):
+        return value if isinstance(value, str) else None
+
+    plugins, usage = init.get("plugins"), result.get("modelUsage")
+    if not (isinstance(plugins, list)
+            and all(isinstance(p, dict) for p in plugins)):
+        if init:
+            bad.append("`plugins` of system/init is not a list of objects")
+        plugins = []
+    if not isinstance(usage, dict):
+        if result:
+            bad.append("`modelUsage` of the result event is not an object")
+        usage = {}
+    if not init:
+        bad.append("no system/init event in the stream")
+    if not result:
+        bad.append("the session ended without a result event")
+    cost = result.get("total_cost_usd")
+    return {
+        "session_id": text(init.get("session_id")),
+        "claude_code_version": text(init.get("claude_code_version")),
+        "plugins": [{k: text(p.get(k)) for k in ("name", "version", "path")}
+                    for p in plugins
+                    if not str(p.get("source")).endswith("@builtin")],
+        "models": sorted(usage),
+        "cost_usd": cost if isinstance(cost, (int, float)) else None,
+        "hook_runs": started, "delegated": delegated, "bad": bad,
+    }
 
 
 def delegates_proof(event):
@@ -265,17 +294,13 @@ def delegates_proof(event):
         for block in content)
 
 
-def loaded_hooks(plugins, debug_log, started):
+def loaded_hooks(plugins, debug_text, started):
     """(hooks_loaded, hooks_registered, why the list is empty or None).
 
     The stream never names the script of a hook, so the names come from the
     manifests of the plugins the session declared, and count only when the
     session registered that many hooks AND ran at least one."""
-    try:
-        text = debug_log.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        text = ""
-    found = re.findall(r"Registered (\d+) hooks from \d+ plugins", text)
+    found = re.findall(r"Registered (\d{1,9}) hooks from \d+ plugins", debug_text)
     registered = int(found[-1]) if found else None
     declared = []
     for plugin in plugins:
@@ -289,7 +314,7 @@ def loaded_hooks(plugins, debug_log, started):
                         script = re.search(r"[^/\"'\s]+\.(?:py|sh)\b", command)
                         declared.append(f"{plugin.get('name')}:{event}:"
                                         f"{script.group() if script else command}")
-        except (OSError, ValueError, AttributeError, TypeError, KeyError) as e:
+        except Exception as e:  # a manifest of any shape is only a reason
             return [], registered, f"cannot read the hooks of {manifest}: {e}"
     if registered is None:
         return [], None, "the debug log has no `Registered N hooks` line"
@@ -302,17 +327,22 @@ def loaded_hooks(plugins, debug_log, started):
 
 
 def yaml_field(path, field, allowed):
-    """(value of `field` in the YAML mapping at `path` if it is in the closed
-    set `allowed`, else None; why it is None)."""
+    """(value of `field` in the YAML mapping at `path` if it is there once and
+    in the closed set `allowed`, else None; why it is None)."""
     if not path.is_file():
         return None, "no file"
     try:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
-        value = document.get(field)
+        text = path.read_text(encoding="utf-8")
+        value = yaml.safe_load(text).get(field)
+        # The loaded mapping keeps only the last of a repeated key.
+        pairs = yaml.compose(text, Loader=yaml.SafeLoader).value
+        if [key.value for key, _ in pairs].count(field) > 1:
+            return None, f"more than one `{field}` key"
+        if value not in allowed:
+            return None, (f"`{field}` is {value!r}, not one of "
+                          f"{', '.join(allowed)}")
     except Exception as e:  # the parser raises more than YAMLError
         return None, f"unreadable ({type(e).__name__})"
-    if value not in allowed:
-        return None, f"`{field}` is {value!r}, not one of {', '.join(allowed)}"
     return value, None
 
 
@@ -320,7 +350,7 @@ def read_bytes(path):
     return path.read_bytes() if path.is_file() else None
 
 
-def judge_in(tree, jdir, attempt, record, base, head, args):
+def judge_in(claude, tree, jdir, attempt, record, base, head, args):
     """Runs the session in `tree` and writes judgment.json. Returns it."""
     build_id = record["id"]
     proof = tree / "docs" / "proof" / f"{build_id}.yaml"
@@ -333,23 +363,23 @@ def judge_in(tree, jdir, attempt, record, base, head, args):
                            item_text=record["item_text"])
     started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
     clock = time.monotonic()
-    rc = launch(tree, jdir, prompt, args.model, args.timeout)
+    rc = launch(claude, tree, jdir, prompt, args)
     duration = round(time.monotonic() - clock, 1)
 
-    init, result, hook_runs, delegated = read_stream(jdir / "stream.jsonl")
-    plugins = [{k: p.get(k) for k in ("name", "version", "path")}
-               for p in init.get("plugins") or []
-               if not str(p.get("source", "")).endswith("@builtin")]
-    hooks, registered, no_hooks = loaded_hooks(plugins, jdir / "debug.log",
-                                               hook_runs)
+    said = read_stream(jdir / "stream.jsonl")
+    plugins = said["plugins"]
+    # A character cut in half must not throw a paid judgment away.
+    debug_text = (read_bytes(jdir / "debug.log") or b"").decode("utf-8",
+                                                                errors="replace")
+    hooks, registered, no_hooks = loaded_hooks(plugins, debug_text,
+                                               said["hook_runs"])
 
     reasons = []
     if rc is None:
         reasons.append(f"the session timed out after {args.timeout}s")
     elif rc != 0:
         reasons.append(f"claude exited with code {rc}")
-    if not init:
-        reasons.append("no system/init event in the stream")
+    reasons += dict.fromkeys(said["bad"])
     loaded = sorted(str(p["name"]) for p in plugins)
     if loaded != list(PLUGINS):
         reasons.append(f"the non-builtin plugins loaded are {loaded}, expected "
@@ -359,17 +389,23 @@ def judge_in(tree, jdir, attempt, record, base, head, args):
     for guard in GUARDS:
         if not any(h.endswith(f":{guard}.py") for h in hooks):
             reasons.append(f"{guard} is not in hooks_loaded")
-    if not delegated:
+    if not said["delegated"]:
         reasons.append("no delegation to build-hex:proof-reviewer in the stream")
 
+    failed = {}  # what the session left and the judgment dir could not take
     for source, name in ((proof, "proof.yaml"), (acceptance, "acceptance.yaml")):
-        if source.is_file() and not (source == acceptance
-                                     and read_bytes(source) == carried):
-            shutil.copyfile(source, jdir / name)
-    verdict, why = yaml_field(jdir / "proof.yaml", "verdict", VERDICTS)
+        try:
+            if source.is_file() and not (source == acceptance
+                                         and read_bytes(source) == carried):
+                shutil.copyfile(source, jdir / name)
+        except OSError as e:
+            failed[name] = None, f"cannot be copied ({type(e).__name__})"
+    verdict, why = (failed.get("proof.yaml")
+                    or yaml_field(jdir / "proof.yaml", "verdict", VERDICTS))
     if why:
         reasons.append(f"proof docs/proof/{build_id}.yaml: {why}")
-    audit, why = yaml_field(jdir / "acceptance.yaml", "status", ACCEPTANCE)
+    audit, why = (failed.get("acceptance.yaml")
+                  or yaml_field(jdir / "acceptance.yaml", "status", ACCEPTANCE))
     if why:
         print(f"warning: acceptance .claude/acceptance/{build_id}.yaml: {why}",
               file=sys.stderr)
@@ -381,27 +417,24 @@ def judge_in(tree, jdir, attempt, record, base, head, args):
         "topology": None if topology is None
         else topology.decode("utf-8", errors="replace").strip(),
         "base_commit": base, "head_commit": head,
-        "session_id": init.get("session_id"),
-        "claude_code_version": init.get("claude_code_version"),
-        "models": sorted(result.get("modelUsage") or {}),
+        "session_id": said["session_id"],
+        "claude_code_version": said["claude_code_version"],
+        "models": said["models"],
         "plugins": plugins,
         "hooks_loaded": hooks, "hooks_registered": registered,
-        "cost_usd": result.get("total_cost_usd"),
+        "cost_usd": said["cost_usd"],
         "started_at": started_at, "duration_s": duration,
     }
-    (jdir / "judgment.json").write_text(json.dumps(judgment, indent=2) + "\n",
-                                        encoding="utf-8")
+    (jdir / "judgment.json").write_text(json.dumps(judgment, indent=2) + "\n")
     return judgment
 
 
 def cleanup(tree, build_id):
     for sig in SIGNALS:
         signal.signal(sig, signal.SIG_IGN)
-    reviewer = os.path.realpath(f"/tmp/proof-{build_id}")
     if tree:
-        # Asked before the clone goes: only its list says the tree is ours.
-        if reviewer in worktrees(tree):
-            git(tree, "worktree", "remove", "--force", reviewer)
+        # Before the clone goes: git removes it only if it is the clone's tree.
+        git(tree, "worktree", "remove", "--force", f"/tmp/proof-{build_id}")
         shutil.rmtree(tree, ignore_errors=True)
 
 
@@ -413,22 +446,25 @@ def judge(args):
     home = Path(os.environ.get("CEPA_BENCH_HOME")
                 or Path.home() / ".claude" / "cepa-bench").resolve()
     record, repo, base, head = load_build(home, args.run, args.build_id)
-    if not shutil.which("claude"):
+    claude = shutil.which("claude")
+    if not claude:
         raise Refused("`claude` is not on the PATH")
     for sig in SIGNALS:
         signal.signal(sig, on_signal)
-    tree = None
+    tree = jdir = None
     try:
         scratch = Path("/tmp/cepa-bench")
         scratch.mkdir(exist_ok=True)
-        tree = os.path.realpath(
-            tempfile.mkdtemp(prefix=f"{args.build_id}-", dir=scratch))
+        tree = tempfile.mkdtemp(prefix=f"{args.build_id}-", dir=scratch)
         clone_build(repo, record["branch"], head, tree)
         refuse_stale_proof(Path(tree), args.build_id)
         attempt, jdir = new_judgment_dir(
             home / args.run / "judgments" / args.build_id)
-        judgment = judge_in(Path(tree), jdir, attempt, record, base, head, args)
+        judgment = judge_in(os.path.abspath(claude), Path(tree), jdir, attempt,
+                            record, base, head, args)
     finally:
+        if jdir and not args.launched:  # a refusal leaves no judgment behind
+            shutil.rmtree(jdir, ignore_errors=True)
         cleanup(tree, args.build_id)
 
     state = "valid" if judgment["valid"] else "INVALID"
@@ -441,13 +477,13 @@ def judge(args):
 
 def positive(text):
     value = int(text)
-    if value <= 0:
-        raise argparse.ArgumentTypeError("must be greater than zero")
+    if not 0 < value <= 10_000_000:  # a huge wait overflows after the launch
+        raise argparse.ArgumentTypeError("must be from 1 to 10000000")
     return value
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="bench", description="Measurement bench.")
+    parser = argparse.ArgumentParser(description="Measurement bench.")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("judge", help="judge one build in its own session")
     p.add_argument("build_id")
@@ -455,16 +491,20 @@ def main():
     p.add_argument("--model", default="sonnet")
     p.add_argument("--timeout", type=positive, default=3600,
                    help="seconds before the session is killed (default %(default)s)")
-    p.set_defaults(func=judge)
+    p.set_defaults(func=judge, launched=False)
     args = parser.parse_args()
+    sys.stdout.reconfigure(errors="backslashreplace")  # reasons quote the stream
     try:
         return args.func(args)
-    except Refused as e:
-        print(f"bench: {e}", file=sys.stderr)
+    except Exception as e:
+        if args.launched:
+            raise
+        why = e if isinstance(e, Refused) else f"{type(e).__name__}: {e}"
+        print("bench: refused:", " ".join(str(why).split()), file=sys.stderr)
         return 2
     except Interrupted as e:
-        print(f"bench: interrupted by signal {e.signum}", file=sys.stderr)
-        return 128 + e.signum
+        print(f"bench: interrupted by signal {e.args[0]}", file=sys.stderr)
+        return 128 + e.args[0]
 
 
 if __name__ == "__main__":
