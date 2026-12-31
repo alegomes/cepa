@@ -283,12 +283,16 @@ class World:
         return bool(cwd) and not os.path.lexists(cwd)
 
 
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    return True
+def dies(pid):
+    """A killed orphan stays a zombie until the system reaps it."""
+    end = time.monotonic() + 10
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def test_declared_red_test(tmp):
@@ -444,6 +448,8 @@ def published(w, j):
     return git(w.repo, "rev-parse", f"bench/{j.get('id')}")
 
 
+# Deeper than any Python reads.
+DEEP = "[" * 1_000_000 + "]" * 1_000_000
 NO_USAGE = "no token usage in the result event"
 NO_INIT = "no system/init event in the stream"
 
@@ -479,6 +485,9 @@ def test_invalid(tmp):
         ("a plugin loaded twice", plugins("p1", "p1", "p2"),
          [missing.format("['p1', 'p1', 'p2']"), "the session registered 2 hooks"],
          {}),
+        ("a plugin with no name", lambda w: w.scenario["events"][1]["plugins"].append(
+            {"path": str(w.root / "plugins" / "p3")}),
+         [missing.format("['None', 'p1', 'p2']")], {}),
         ("plugins not a list", lambda w: w.scenario["events"][1].update(plugins=5),
          ["`plugins` of system/init is not a list of objects",
           missing.format("[]"), "the session registered 2 hooks"], {}),
@@ -487,6 +496,8 @@ def test_invalid(tmp):
          {"hooks_loaded": [], "hooks_registered": 1}),
         ("no hook ran", lambda w: w.scenario["events"].pop(2),
          ["no hook_started event: the hooks did not run"], {}),
+        ("lines nested too deep", lambda w: w.scenario["events"].extend([DEEP, DEEP]),
+         ["a stream line is nested too deep to read"], {}),
         ("no debug log", scenario(debug=None),
          ["cannot read ", "the debug log has no `Registered N hooks` line"], {}),
         ("instructions outside", scenario(
@@ -502,6 +513,12 @@ def test_invalid(tmp):
         ("instructions that cannot be read", scenario(
             instructions='nope\n[1]\n{"file_path": 5}\n{}\n'
                          '{"file_path": "a\\u0000"}\n' + "[" * 100000 + "\n"),
+         ["a line of instructions.jsonl cannot be read"], {"instructions": []}),
+        ("instructions.jsonl a dangling link", scenario(shell=[
+            'ln -s /nonexistent "${BUILD_DIR%/x}/instructions.jsonl"']),
+         ["cannot read "], {"instructions": []}),
+        ("instructions.jsonl not UTF-8", scenario(shell=[
+            "printf '\\377\\n' > \"${BUILD_DIR%/x}/instructions.jsonl\""]),
          ["a line of instructions.jsonl cannot be read"], {"instructions": []}),
         ("instructions.jsonl a directory",
          scenario(shell=['mkdir "${BUILD_DIR%/x}/instructions.jsonl"',
@@ -555,6 +572,11 @@ def test_invalid(tmp):
             "commit -q --allow-empty -m inner"]),
          ["gitlink added by the build, its files are not in the branch: sub"],
          {"head_commit": published}),
+        ("several repos inside the tree", scenario(shell=[
+            f"git init -q s{n} && git -C s{n} -c user.name=b -c user.email=b@b "
+            "commit -q --allow-empty -m inner" for n in range(6)]),
+         ["gitlink added by the build, its files are not in the branch: "
+          f"s{n}" for n in range(6)], {}),
         ("work that cannot be committed", scenario(shell=[
             "echo new > n.py", "chmod -R a-w .git/objects"]),
          ["the uncommitted work could not be committed: "],
@@ -586,7 +608,7 @@ def test_hook_shapes(tmp):
 def test_instructions_inside(tmp):
     w = World(tmp)
     w.scenario["instructions"] = (
-        '{"file_path": "{tree}/CLAUDE.md", "memory_type": "Project"}\n\n'
+        '{"file_path": "{tree}/CLAUDE.md", "memory_type": "Project"}\n\n  \n'
         '{"file_path": "{real}/sub/CLAUDE.md"}\n'
         '{"file_path": "{tree}/CLAUDE.md"}\n')
     p = w.rebuild()
@@ -672,11 +694,14 @@ def test_token_shapes(tmp):
     for name, usage, want in (
             ("the split without the total", {"cacheCreationEphemeral5mInputTokens": 8},
              10.0),
+            ("a zero is kept, not a missing count",
+             {"inputTokens": 3, "outputTokens": 0}, 3),
             ("a fraction", {"inputTokens": 1, "cacheReadInputTokens": 1}, 1.1)):
         w = World(tmp)
         w.scenario["events"][3] = {**RESULT, "modelUsage": {"m": usage}}
         w.rebuild()
         equal(f"weighted tokens: {name}", w.record().get("weighted_tokens"), want)
+        equal(f"tokens: {name}", w.record().get("tokens"), {"m": usage})
 
 
 def test_claude_md_after_the_base(tmp):
@@ -701,6 +726,39 @@ def test_program_by_relative_path(tmp):
     p = subprocess.run(w.argv(), env=w.env(), cwd=w.root, capture_output=True,
                        text=True, timeout=60, stdin=subprocess.DEVNULL)
     equal("a program by a relative path: exit 0 " + p.stderr, p.returncode, 0)
+
+
+def test_config_without_env(tmp):
+    w = World(tmp)
+    w.config("toy", CONFIG.format(python=sys.executable, fake=w.fake)
+             .partition("env:")[0])
+    p = w.rebuild()
+    equal("a configuration without `env`: exit 0 " + p.stderr, p.returncode, 0)
+
+
+def test_debug_log_not_utf8(tmp):
+    """A character cut in half must not throw a paid build away."""
+    w = World(tmp)
+    w.scenario["debug"] = None
+    w.scenario["shell"].append("printf 'Registered 2 hooks from 9 plugins\\n\\377\\n'"
+                               ' > "${BUILD_DIR%/x}/debug.log"')
+    p = w.rebuild()
+    equal("a debug log that is not UTF-8: valid " + p.stderr,
+          (p.returncode, w.record().get("invalid_reasons")), (0, []))
+
+
+def test_git_dir_moved(tmp):
+    """`.git` turned into a pointer to elsewhere: nothing is published from it."""
+    w = World(tmp)
+    away = w.root / "gd"
+    w.scenario["shell"].append(f"mv .git '{away}' && echo 'gitdir: {away}' > .git")
+    w.rebuild()
+    equal("a .git that points elsewhere: no branch", w.new_refs(), [])
+    equal("a .git that points elsewhere: the reasons",
+          w.record().get("invalid_reasons"),
+          ["the tree is no longer a git repository",
+           f"the branch bench/{w.record().get('id')} was not published: "
+           "no repository to publish from"])
 
 
 def test_timeout_zero(tmp):
@@ -822,17 +880,17 @@ def test_default_timeout(tmp):
 def test_timeout(tmp):
     w = World(tmp)
     w.scenario.update(sleep=60, shell=["echo half > half.py"])
-    p = w.rebuild("--timeout", "2")
+    p = w.rebuild("--timeout", "8")
     j = w.record()
     equal("timeout: exit 1", p.returncode, 1)
     equal("timeout: the reason", j.get("invalid_reasons"),
-          ["the session timed out after 2s"])
+          ["the session timed out after 8s"])
     check("timeout: the work is kept in a leftover commit",
           j.get("leftover_commit") and w.show(f"bench/{j.get('id')}:half.py")
           == "half", str(j))
     child = Path(str(w.capture) + ".child")
     check("timeout: the group is killed, the tree removed",
-          child.is_file() and not alive(int(child.read_text())) and w.tree_gone())
+          child.is_file() and dies(int(child.read_text())) and w.tree_gone())
 
 
 def test_signal(tmp):
@@ -849,7 +907,7 @@ def test_signal(tmp):
     equal("signal: exit 128+15", proc.returncode, 143)
     equal("signal: one line", err, "bench: interrupted by signal 15\n")
     check("signal: group killed, tree removed, no record, no branch",
-          child.is_file() and not alive(int(child.read_text())) and w.tree_gone()
+          child.is_file() and dies(int(child.read_text())) and w.tree_gone()
           and w.records() == [] and w.new_refs() == [] and w.untouched())
     check("signal: what the session wrote stays",
           len(list(w.builds.glob("*/stream.jsonl"))) == 1)
@@ -896,6 +954,8 @@ def test_refusals(tmp):
         ("item not in the list, before the command", command("no-such-program"),
          lambda w: "the item 'NOPE' is not in the list of run 'r1'",
          {"item": "NOPE"}),
+        ("the start of an id", nothing,
+         lambda w: "the item 'IT' is not in the list of run 'r1'", {"item": "IT"}),
         ("item twice", lambda w: w.freeze(
             [w.entry, {**w.entry, "repo": "/other"}]),
          lambda w: "the item 'IT-1' is in the list of run 'r1' more than once: "
@@ -1075,7 +1135,8 @@ TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invali
          test_only_untracked, test_git_that_fails_after_the_session,
          test_config_env_wins, test_instructions_of_the_base,
          test_submodule_of_the_base, test_token_shapes, test_claude_md_after_the_base,
-         test_program_by_relative_path, test_timeout_zero, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
+         test_program_by_relative_path, test_timeout_zero, test_config_without_env,
+         test_debug_log_not_utf8, test_git_dir_moved, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
          test_id_retry, test_shipped_configs)
 
 
