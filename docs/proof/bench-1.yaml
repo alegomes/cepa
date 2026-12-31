@@ -5,9 +5,9 @@ unproven_reasons:
   - surviving-perturbation
   - vacuous-test
 proof_level: full
-reviewed_at: 2026-12-31T05:42:00-03:00
+reviewed_at: 2026-12-31T05:55:00-03:00
 base_commit: eb423c45acd5b0d15329d35ed047f44baaa13960
-head_commit: 17b0fbd058d92d720632ea44ba8c1451343bea93
+head_commit: b5d2e2a184622a0acdb2cbe3178c533f239f3b73
 issue_type: Feature
 scope:
   changed_classes:
@@ -24,36 +24,39 @@ levels:
     perturbation:
       status: survived
       results:
-        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 90 lines not_mutated (all yaml). tests/eval/bench is in neither `mutants` nor `not_mutated`, so every break of it was manual."
-        - ".claude/acceptance/bench-1.yaml:5-6, .claude/acceptance/bench-1.yaml:23-27, .claude/acceptance/bench-1.yaml:56-78 -> acceptance record; neither tests/eval/bench nor its tests read this file of the Cepa repo."
-        - "docs/pair-review/bench-1.yaml:3, docs/pair-review/bench-1.yaml:5-7, docs/pair-review/bench-1.yaml:9-19, docs/pair-review/bench-1.yaml:21-29, docs/pair-review/bench-1.yaml:31-36, docs/pair-review/bench-1.yaml:38-39 -> pair review record; not read by the command or its tests."
-        - "docs/proof/bench-1.yaml:3, docs/proof/bench-1.yaml:5, docs/proof/bench-1.yaml:7, docs/proof/bench-1.yaml:22, docs/proof/bench-1.yaml:24-38, docs/proof/bench-1.yaml:40, docs/proof/bench-1.yaml:42-43, docs/proof/bench-1.yaml:46, docs/proof/bench-1.yaml:48-49, docs/proof/bench-1.yaml:53-55 -> previous proof record of this item, replaced by this file; `judge` reads only the proof of the judged clone."
-        - "GREEN baseline at HEAD: cd /tmp/proof-bench-1-p6-w1 && cepa-isolate -- python3 .p6/drv.py base 1 -> rc=0 ok=508 fail=0 24s."
-        - "This round: 38 breaks of tests/eval/bench at HEAD, each against the whole of tests/test_bench_judge.py in 4 linked worktrees (.p6/drv.py 0 20 and 20 45): 36 red, 2 green (R11, D7)."
-        - "SURVIVED R11 (tests/eval/bench:469-470, changed lines): `stayed = os.path.lexists(reviewer)` read BEFORE `git worktree remove`, then `if stayed:` -> rc=0 ok=508 fail=0. Effect: every judgment whose reviewer tree is removed normally prints the false warning 'stayed after the session: remove it before judging this build again'."
-        - "R11 is green because of the test diff since c65ce762: the two 'the reviewer's tree is removed too' checks assert `\"warning: the\" not in p.stderr`, and the new message starts with `warning: /tmp/proof-`. Control: tests/eval/bench and the test checked out at c65ce762, same break -> 2 failures (both 'removed too' checks)."
-        - "Changed lines, red: R01 never warn fail=6; R02 always fail=13; R03 exists fail=1; R04 isdir fail=1; R05 islink fail=5; R06 negated fail=19; R07 no git remove fail=8; R08 no --force fail=1; R09 stdout fail=6; R10 wrong path fail=6; R12 text fail=6; R13 return after warning fail=5; R14 also delete the dir fail=4; R15 old `ours` logic fail=4; R16 warn only if git failed fail=1; R17 git rc only fail=14."
-        - "The two green breaks of the fourth round are now red: N04 `content[-1:]` fail=1 and `content[:1]` fail=1 'delegation by `Task` between text blocks'; N07 first result wins fail=1 'two result events'."
-        - "Delegation breaks (their check was modified): D1-D6, D8, D9 red."
-        - "GREEN D7 L289 `isinstance(content, list) and any(` -> `bool(content) and any(`: differs only for a `content` that is a non-iterable truthy value (number, true); the message format gives a list or a string. Reasoned from the format, no real stream inspected. Not gating."
-        - "Sample of carried-over red breaks, all red again: unlock(tree) dropped fail=2; walk through a symlink fail=1; no unlock in walk fail=2; no rmtree fail=113; exists for lexists on the clone fail=1; cleanup not ignoring signals fail=2; stale reviewer path accepted fail=5; hooks not counted fail=39; timeout 0 accepted fail=8."
-        - "Carried from the fourth round (c65ce762), not rerun: the other red breaks of its 301. `git diff c65ce762 HEAD -- tests/eval/bench` changes only remove_clone. The test diff was read: apart from the `\"warning: the\"` checks described above (weakened for the reviewer warning), no check was removed; the other edits add scenarios or expect the new warning text."
-        - "External, real model: tests/test_bench_judge_real_claude.py NOT run by this round (it spends model); the caller reports the acceptance auditor ran it green at e159e6c4 (exit 0, 14 ok)."
+        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 97 lines not_mutated (all yaml). tests/eval/bench is in neither `mutants` nor `not_mutated`, so every break of it was manual."
+        - ".claude/acceptance/bench-1.yaml:5-6, .claude/acceptance/bench-1.yaml:23-27, .claude/acceptance/bench-1.yaml:56-84 -> acceptance record; neither tests/eval/bench nor its tests read this file of the Cepa repo."
+        - "docs/pair-review/bench-1.yaml:3, docs/pair-review/bench-1.yaml:5-7, docs/pair-review/bench-1.yaml:9-18, docs/pair-review/bench-1.yaml:20-31, docs/pair-review/bench-1.yaml:33-38, docs/pair-review/bench-1.yaml:40-41 -> pair review record; not read by the command or its tests."
+        - "docs/proof/bench-1.yaml:8, docs/proof/bench-1.yaml:10, docs/proof/bench-1.yaml:27-41, docs/proof/bench-1.yaml:43, docs/proof/bench-1.yaml:45-46, docs/proof/bench-1.yaml:49, docs/proof/bench-1.yaml:51-52, docs/proof/bench-1.yaml:56-59 -> previous proof record of this item, replaced by this file; `judge` reads only the proof of the judged clone."
+        - "GREEN baseline at HEAD: cd /tmp/proof-bench-1-p7-w1 && cepa-isolate -- python3 .p7/drv.py 0 1 -> BASE: rc=0 ok=513 fail=0 24s."
+        - "This round: 40 breaks of tests/eval/bench at HEAD, each against the whole of tests/test_bench_judge.py in 4 linked worktrees (cepa-isolate -- python3 .p7/drv.py 1 41): 36 red, 4 green (T03, T04, T05, T06)."
+        - "The survivor of the fifth proof is closed: stayed read before `git worktree remove` (R11) -> rc=1 ok=511 fail=2 (both 'the reviewer's tree is removed too' checks)."
+        - "tell(), red: no try fail=6; `except: pass` with no devnull fail=5; re-raise fail=6; silent tell fail=69; print to stdout fail=73; os._exit(0) fail=6; os.close(2) fail=5."
+        - "Call sites, red: raw print at acceptance fail=1, reviewer warning fail=2, clone warning fail=1, refused fail=1, interrupted fail=1; call removed at each: fail=4, 6, 3, 53, 3. All five messages and their non-raising path are load-bearing."
+        - "SURVIVED T03 (tests/eval/bench:100, changed line): `except OSError` -> `except BrokenPipeError` -> rc=0 ok=513 fail=0. Behavior differs: with a hung terminal (write gives errno 5, EIO) or a read-only stderr, HEAD gives rc=0 and a record; T03 gives rc=120 and NO judgment.json (probe: cepa-isolate -- python3 .p7/probe.py). The test only closes a pipe (EPIPE). A case with stderr opened read-only would turn it red."
+        - "SURVIVED T05 and T06 (tests/eval/bench:101, changed line): `sys.stderr = open(os.devnull)` -> `= None` or `= sys.stdout` -> rc=0 ok=513 fail=0 each. Behavior differs from the second message on: the warning goes to stdout, before the `valid ...` line (probe: closed stderr, no acceptance file and a /tmp/proof-<id> that stays; HEAD stdout has one line, T05/T06 two). Every case of test_nobody_reads_stderr has one message."
+        - "GREEN T04 (tests/eval/bench:100): `except OSError` -> `except Exception`: a superset; print of a str to stderr (backslashreplace) raises nothing else here, bench never closes sys.stderr. No reachable change of behavior."
+        - "Sample of carried-over red breaks, all red again: never warn fail=6; always warn fail=15; exists for lexists (reviewer) fail=1; no git remove fail=8; no --force fail=1; return after the warning fail=6; also delete the dir fail=4; no unlock of the top fail=2; walk through a symlink fail=1; no unlock in walk fail=2; no rmtree fail=116; exists for lexists (clone) fail=1; cleanup not ignoring signals fail=2; stale reviewer path accepted fail=5; hooks not counted fail=9; timeout 0 accepted fail=8; only the last content block fail=1; first result wins fail=1."
+        - "Carried from earlier rounds, not rerun: the other red breaks (fourth round at c65ce762, fifth at 17b0fbd0), on lines of tests/eval/bench identical since. `git diff 17b0fbd0..HEAD -- tests/eval/bench` changes only tell() and its call sites. The test diff was read: no check removed or weakened; two checks got `stays(w) not in p.stderr` added and test_nobody_reads_stderr is new."
+        - "Carried from the fifth round: D7 `isinstance(content, list) and any(` -> `bool(content) and any(` stays green on an unchanged line; it differs only for a non-iterable truthy `content`, which the message format does not give (reasoned from the format). Not gating."
+        - "External, real model: tests/test_bench_judge_real_claude.py NOT run by this round (it spends model); the caller reports the acceptance auditor ran it green at 94ccb814 (exit 0, 14 ok)."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "no coverage tool; the changed lines of remove_clone turned tests red under R01-R10 and R12-R17"
+    run: "no coverage tool; tell() and its five call sites turned tests red under T01, T02, T07-T11, C1-C5, D1-D5"
   l4_adversarial_input:
     status: findings
-    reason: "cd /tmp/proof-bench-1-p6-w3 && cepa-isolate -- python3 .p6probe.py. The finding of the fourth round (bench-1/reviewer-tree-left-silently) is closed: with chmod 000 on .git/config or .git/HEAD the tree stays and is warned (also worktrees/<x>/HEAD, commondir, gitdir, the tree itself, its .git file, `git worktree lock`, a plain file and a dangling link at the path). One new observation: stderr closed by its reader while the tree stays."
+    reason: "cd /tmp/proof-bench-1-p7-w1 && cepa-isolate -- python3 .p7/probe.py, at HEAD. The finding of the fifth round (bench-1/closed-stderr-leaves-clone) is closed: closed stderr + a tree that stays -> rc=0, clone_left=0, record valid. Also clean: hung terminal and read-only stderr -> rc=0, record written. With fd 2 closed (2>&-) the warnings go to stdout before the `valid` line (rc=0; print behavior, not changed by this diff; observation, not listed)."
     findings:
-      - id: "bench-1/closed-stderr-leaves-clone"
-        summary: "If whoever reads stderr is gone AND /tmp/proof-<id> stays, the print of the warning raises before rmtree: rc=120, clone left in /tmp/cepa-bench, no judgment line on stdout (probe: reviewer_stays=True clone_left=1). Printing after the clone is removed avoids it."
+      - id: "bench-1/argparse-closed-stderr-exit-120"
+        summary: "Known limit from the pair review, open: a usage error (--timeout 0) with nobody reading stderr exits 120 instead of 2. Nothing is launched, no clone or record exists."
+      - id: "bench-1/closed-stdout-exit-120"
+        summary: "With nobody reading stdout, a valid judgment exits 120 instead of 0 (also with stderr closed too). The record is written valid and the clone removed; only the exit code and the summary line are lost."
   bugfix_regression_red_at_base:
     status: n/a
 incidents:
-  - "bash-path-lock refused `git worktree add` with a shell variable in the path (redone with literal paths) and a stray `python3 -c 1` no-op (dropped, not retried); proof-isolate-guard refused a stray empty `python3 -` heredoc (dropped)."
-  - "Removed 5 /tmp/proof-tbj-{65645,65646}-* directories left by this round's own broken copies (R07, R08); the 29 older ones were not touched."
+  - "bash-path-lock refused `git worktree add` with a shell variable in the path (redone with literal paths); proof-isolate-guard refused a bare `date` run inside a proof worktree (dropped)."
+  - "Removed 5 /tmp/proof-tbj-{57758,58272}-* directories left by this round's own broken copies (R07, R08); the 29 older ones and /tmp/cepa-bench/tbj-78418-20-767c_ver were not touched."
   - "No waiver proposal written although the run is autonomous (CEPA_RUN=1): the caller limited writes in the primary tree to this file and the mutants file."
-routing_reason: "The code at HEAD behaves as intended and the previous finding is closed, but one break of the changed warning lines stays green (false warning on every normal judgment), because the new message text escaped the `warning: the` checks."
+routing_reason: "The code at HEAD behaves as intended and both gaps of the fifth proof are closed, but breaks of the two changed lines of tell() stay green while changing behavior: a narrower except loses the record on a hung terminal (T03), and another redirect target sends later warnings to stdout (T05, T06)."
