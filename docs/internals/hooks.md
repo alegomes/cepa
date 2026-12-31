@@ -962,6 +962,11 @@ exactly `unproven` (any case) also carries `reasons`, the file's
 `unproven_reasons` list as written (same order, repeats kept), which
 `cepa metrics` counts. Refused writes, other verdicts and `ui-*` files carry no
 `reasons`, and `unproven_reason_text` never goes to the ledger.
+A refused file never reaches disk, so the hook keeps a copy of it, byte for byte,
+in `refused-proofs/` under the telemetry folder, and the event of the refusal
+names the copy in `refused_file` (null when saving failed; the refusal stands).
+Files refused by `ui-proof-verdict-guard.py` are not kept
+(`tests/test_proof_refused_file_kept.py`).
 
 ### no-direct-main.py (PreToolUse, matcher `Bash`)
 

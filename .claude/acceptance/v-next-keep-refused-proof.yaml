@@ -1,0 +1,57 @@
+key: v-next-keep-refused-proof
+commit: 4a187381
+base: 0908f65c
+status: complete
+audited_at: "2026-12-31"
+criteria_source: "Derived by the caller from the queue title and its why (no spec). The auditor found them to cover the request."
+criteria:
+  - id: AC1
+    text: "Every refusal (exit 2) of build-hex/hooks/proof-verdict-guard.py, run as the PreToolUse hook process, leaves a copy with the exact content the agent tried to write."
+    altitude: cli
+    surface: "hook process: JSON payload on stdin, exit code, files under <telemetry dir>/refused-proofs/"
+    test: "tests/test_proof_refused_file_kept.py (REFUSALS loop with refused(); 'bytes as written'; long stems)"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick proof_refused test_proof_ at 4a187381 -> ok tests/test_proof_refused_file_kept.py; arquivos rodados: 42 de 42, tudo verde"
+    note: "'Every' rests on the test plus a static reading. An AST pass over the hook found 15 sys.exit(2) sites, each immediately preceded by emit_verdict(blocked=...) or by the proof_block _t_emit with refused_file=keep_refused(...). The test drives 7 of the 15 (lines 1156, 1178, 1242, 1301, 1312, 1412, 1490), covering both saving paths. The other 8 (1321, 1349, 1364, 1376, 1393, 1428, 1452, 1468) use the same emit_verdict and are not asserted one by one. A future exit(2) that skips both paths would not be caught by this test."
+  - id: AC2
+    text: "The copy survives the reviewer's next write of the same proof file, and a second refusal does not overwrite the first copy."
+    altitude: cli
+    surface: "hook process run twice on the same proof path"
+    test: "tests/test_proof_refused_file_kept.py ('rewrite: refused copy intact', 'two refusals: two files', 'exclusive: ...')"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "same run: ok tests/test_proof_refused_file_kept.py; 42 de 42, tudo verde"
+  - id: AC3
+    text: "The telemetry event of the refusal names the copy, so an auditor can go from the event to the content."
+    altitude: event
+    surface: "refused_file in events-YYYY-MM.jsonl (proof_block and blocked proof_verdict)"
+    test: "tests/test_proof_refused_file_kept.py ('<name>: event points to the copy', 'relative name')"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "same run: ok tests/test_proof_refused_file_kept.py; 42 de 42, tudo verde"
+  - id: AC4
+    text: "An accepted write leaves no copy."
+    altitude: cli
+    surface: "hook process with accepted proven, unproven and needs-human"
+    test: "tests/test_proof_refused_file_kept.py ('accepted <name>: nothing saved', 'event without refused_file')"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "same run: ok tests/test_proof_refused_file_kept.py; 42 de 42, tudo verde"
+  - id: AC5
+    text: "A failure to save changes neither the exit code nor the message."
+    altitude: cli
+    surface: "hook process with refused-proofs/ or the whole telemetry dir unusable"
+    test: "tests/test_proof_refused_file_kept.py ('unwritable <name>: same exit and stderr', 'unwritable telemetry dir: same exit and stderr')"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "same run: ok tests/test_proof_refused_file_kept.py; 42 de 42, tudo verde"
+out_of_scope_by_decision:
+  - "common/hooks/ui-proof-verdict-guard.py (screen proofs)"
+  - "README sentence about the 51 refused proofs"
+  - "retention limit for refused-proofs/"

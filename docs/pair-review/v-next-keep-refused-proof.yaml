@@ -1,0 +1,33 @@
+id: v-next-keep-refused-proof
+queue: proxima-versao-fase-1
+verdict: OK-WITH-NOTES
+reviewed_commit: "0908f65c..4a187381"
+notes: |
+  Faz o que o item pede, dentro do escopo decidido (só
+  build-hex/hooks/proof-verdict-guard.py; o irmão de prova de tela ficou de
+  fora; cópia fora do repo, ao lado do registro de eventos; falha ao salvar não
+  muda a recusa; sem limite de retenção). Sem bug óbvio e sem escopo extra.
+
+  Saídas de recusa: são 15 `sys.exit(2)`. 14 vêm logo depois de `emit_verdict`
+  com `blocked` preenchido (salva a cópia) e 1 (linha 1490) é o evento
+  `proof_block`, que também salva. As demais saídas são `sys.exit(0)`.
+
+  Consumidores: cepa-metrics, docs/assets/collect_numbers.py e
+  session-registry.py leem só `events-*.jsonl` (glob sem recursão), então a
+  subpasta `refused-proofs/` não é lida; o campo `refused_file` é ignorado por
+  eles. cepa-doctor só testa se a pasta é gravável.
+
+  Testes: `tests/run-all.sh --quick proof_refused proof telemetry metrics
+  collect_numbers doctor`, 64 de 64 arquivos, tudo verde. A suíte completa não
+  foi rodada.
+
+  `Breaks`: recebi o relatório do builder só resumido pelo orquestrador (17
+  quebras, todas vermelhas). Não refiz as quebras.
+
+  Notas, nenhuma bloqueia:
+  1. docs/internals/hooks.md:937-965: a seção do proof-verdict-guard não fala
+     da cópia em `refused-proofs/` nem do campo `refused_file`. O restante dos
+     documentos alterados bate com o comportamento.
+  2. build-hex/hooks/proof-verdict-guard.py:109-115: se o disco encher no meio
+     da escrita, fica uma cópia truncada e o evento sai com
+     `refused_file: null` (já declarado pelo builder).
