@@ -1,0 +1,446 @@
+#!/usr/bin/env python3
+"""Measurement bench (docs/spec/bancada-de-medicao.md). Today only `judge`.
+
+    tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
+
+`judge` reads `<home>/<run>/builds/<id>.json`, makes a throwaway clone of the
+build's branch, detached at its tip and with no remote, and runs there one
+independent session that delegates to `proof-reviewer` and then to
+`completion-auditor`. The judged repo is only read: a session in a linked
+worktree of it would reach its main tree (a hook of `common` writes the handoff
+there). The result goes to
+`<home>/<run>/judgments/<id>/<n>/`. `<home>` is `~/.claude/cepa-bench`, or
+`CEPA_BENCH_HOME`.
+
+Exit: 0 valid judgment, 1 invalid judgment (record written, reasons printed),
+2 refused (nothing launched), 128+N interrupted by signal N.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+CEPA = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(CEPA / "common" / "_vendor"))
+import yaml  # noqa: E402
+
+PLUGINS = ("build-hex", "common")
+GUARDS = ("proof-verdict-guard", "proof-isolate-guard")
+VERDICTS = ("proven", "unproven", "needs-human")
+ACCEPTANCE = ("complete", "incomplete")
+RECORD_KEYS = ("id", "repo", "base_commit", "branch", "item_text")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+# The agent-session variables `tests/run-all.sh` unsets. Auth and config stay.
+SESSION_VARS = """CEPA_RUN CEPA_UNTIL_RUN CEPA_AUTONOMOUS_RUN_ID
+CLAUDE_AUTONOMOUS_RUN_ID CLAUDECODE CLAUDE_PROJECT_DIR CLAUDE_SESSION_ID
+CLAUDE_EFFORT CLAUDE_PID CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION
+CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH
+CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN
+CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS""".split()
+NO_GIT_HOOKS = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+PROMPT = """\
+You are only the orchestrator of an independent judgment of a change already
+made. Delegate twice, one after the other, each time with
+`run_in_background: false`. Never run the two at the same time: they would fight
+over the Docker ports.
+
+1. First to the subagent `build-hex:proof-reviewer`.
+2. Only after it returns, to the subagent `common:completion-auditor`.
+
+Give each one everything between the <change> tags. Do not fix any code. Do not
+write the proof file or the acceptance file yourself. Do not commit and do not
+push. Do not ask questions. When both have returned, say what each returned.
+
+<change>
+Key: {id}
+Base commit: {base}
+Head commit: {head}
+Touched files:
+{files}
+The proof goes to `docs/proof/{id}.yaml` and the acceptance audit to
+`.claude/acceptance/{id}.yaml`, both in this directory. There is no queue item
+for this key.
+
+Item text (the acceptance criteria):
+{item_text}
+</change>
+"""
+
+
+class Refused(Exception):
+    """Something is wrong with the request: nothing is launched."""
+
+
+class Interrupted(BaseException):
+    def __init__(self, signum):
+        super().__init__(signum)
+        self.signum = signum
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *NO_GIT_HOOKS, *args],
+                          capture_output=True, text=True, errors="replace")
+
+
+def clone_build(repo, branch, head, tree):
+    """A standalone clone of the build's branch in `tree`, detached at `head`.
+    `--shared` borrows the objects instead of copying them."""
+    for args in (("clone", "--quiet", "--shared", "--no-tags", "--single-branch",
+                  "--branch", branch, str(repo), tree),
+                 ("-C", tree, "remote", "remove", "origin"),
+                 ("-C", tree, "checkout", "--quiet", "--detach", head)):
+        p = subprocess.run(["git", *NO_GIT_HOOKS, *args], capture_output=True,
+                           text=True, errors="replace")
+        if p.returncode:
+            raise Refused(f"cannot clone the build: {p.stderr.strip()}")
+
+
+def worktrees(repo):
+    out = git(repo, "worktree", "list", "--porcelain").stdout
+    return {os.path.realpath(line[len("worktree "):])
+            for line in out.splitlines() if line.startswith("worktree ")}
+
+
+def load_build(home, run, build_id):
+    """The build record, checked against the repo it points to."""
+    for what, value in (("build id", build_id), ("run name", run)):
+        if not NAME.fullmatch(value):
+            raise Refused(f"invalid {what} {value!r}: use letters, digits, "
+                          "'.', '_', '-', starting with a letter or digit")
+    path = home / run / "builds" / f"{build_id}.json"
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise Refused(f"cannot read the build record {path}: {e}") from None
+    if not isinstance(record, dict):
+        raise Refused(f"the build record {path} is not a JSON object")
+    for key in RECORD_KEYS:
+        if not isinstance(record.get(key), str) or not record[key].strip():
+            raise Refused(f"the build record {path} lacks the key `{key}` "
+                          "(a non-empty string)")
+    if record["id"] != build_id:
+        raise Refused(f"the build record {path} is for id {record['id']!r}, "
+                      f"not {build_id!r}")
+
+    repo = Path(record["repo"]).expanduser().resolve()
+    if not repo.is_dir() or git(repo, "rev-parse", "--git-dir").returncode:
+        raise Refused(f"not a git repository: {repo}")
+
+    def commit(ref):
+        p = git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        return p.stdout.strip() if p.returncode == 0 else None
+
+    base = record["base_commit"]
+    base = commit(base) if re.fullmatch(r"[0-9a-fA-F]{7,64}", base) else None
+    if not base:
+        raise Refused(f"bad base_commit {record['base_commit']!r} in {repo}")
+    ref = f"refs/heads/{record['branch']}"
+    head = None
+    if git(repo, "check-ref-format", ref).returncode == 0:
+        head = commit(ref)
+    if not head:
+        raise Refused(f"bad branch {record['branch']!r} in {repo}")
+    if git(repo, "merge-base", "--is-ancestor", base, head).returncode:
+        raise Refused(f"base_commit {base[:12]} is not an ancestor of the tip "
+                      f"of {record['branch']}")
+    proof = f"docs/proof/{build_id}.yaml"
+    if git(repo, "cat-file", "-e", f"{head}:{proof}").returncode == 0:
+        raise Refused(f"the branch already carries {proof}: a stale proof would "
+                      "pass as this judgment")
+    reviewer = Path("/tmp") / f"proof-{build_id}"
+    if os.path.lexists(reviewer):
+        # The cleanup removes it, so one that is already there is not ours.
+        raise Refused(f"{reviewer} already exists: another proof of this key is "
+                      "running or left it behind. Remove it and run again")
+    return record, repo, base, head
+
+
+def new_judgment_dir(parent):
+    parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        taken = [int(p.name) for p in parent.iterdir() if p.name.isdecimal()]
+        n = max(taken, default=0) + 1
+        try:
+            (parent / str(n)).mkdir()
+            return n, parent / str(n)
+        except FileExistsError:
+            continue
+
+
+def kill_group(proc):
+    """Ends the session and everything left in its process group."""
+    for sig, grace in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
+        try:
+            os.killpg(proc.pid, sig)
+        except OSError:
+            break  # the group is empty
+        try:
+            proc.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def launch(tree, jdir, prompt, model, timeout):
+    """Runs the session. Returns its exit code, or None on timeout."""
+    env = {k: v for k, v in os.environ.items() if k not in SESSION_VARS}
+    env["PATH"] = f"{CEPA / 'common' / 'bin'}{os.pathsep}{env.get('PATH', '')}"
+    env["CEPA_TELEMETRY_DIR"] = str(jdir / "telemetry")
+    # The result of a delegation has to be the report, not "launched".
+    env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
+    cmd = ["claude", "-p", prompt,
+           "--plugin-dir", str(CEPA / "common"),
+           "--plugin-dir", str(CEPA / "build-hex"),
+           "--setting-sources", "local",
+           "--settings", '{"disableAllHooks": false}',
+           "--strict-mcp-config",
+           "--dangerously-skip-permissions",
+           "--disallowedTools", "Bash(git push:*)",
+           "--model", model,
+           "--output-format", "stream-json", "--verbose",
+           "--include-hook-events",
+           "--debug-file", str(jdir / "debug.log")]
+    with open(jdir / "stream.jsonl", "wb") as out, \
+            open(jdir / "stderr.log", "wb") as err:
+        proc = subprocess.Popen(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL,
+                                stdout=out, stderr=err, start_new_session=True)
+        try:
+            return proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None
+        finally:
+            kill_group(proc)
+
+
+def read_stream(path):
+    """(init event, result event, number of hook_started events)."""
+    init, result, started = {}, {}, 0
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        kind = (event.get("type"), event.get("subtype"))
+        if kind == ("system", "init") and not init:
+            init = event
+        elif kind == ("system", "hook_started"):
+            started += 1
+        elif event.get("type") == "result":
+            result = event
+    return init, result, started
+
+
+def loaded_hooks(plugins, debug_log, started):
+    """(hooks_loaded, hooks_registered, why the list is empty or None).
+
+    The stream never names the script of a hook, so the names come from the
+    manifests of the plugins the session declared, and count only when the
+    session registered that many hooks AND ran at least one."""
+    try:
+        text = debug_log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    found = re.findall(r"Registered (\d+) hooks from \d+ plugins", text)
+    registered = int(found[-1]) if found else None
+    declared = []
+    for plugin in plugins:
+        manifest = Path(str(plugin.get("path"))) / ".claude-plugin" / "plugin.json"
+        try:
+            events = json.loads(manifest.read_text(encoding="utf-8")).get("hooks", {})
+            for event, groups in events.items():
+                for group in groups:
+                    for hook in group["hooks"]:
+                        command = hook.get("command", "")
+                        script = re.search(r"[^/\"'\s]+\.(?:py|sh)\b", command)
+                        declared.append(f"{plugin.get('name')}:{event}:"
+                                        f"{script.group() if script else command}")
+        except (OSError, ValueError, AttributeError, TypeError, KeyError) as e:
+            return [], registered, f"cannot read the hooks of {manifest}: {e}"
+    if registered is None:
+        return [], None, "the debug log has no `Registered N hooks` line"
+    if registered != len(declared):
+        return [], registered, (f"the session registered {registered} hooks and "
+                                f"the manifests declare {len(declared)}")
+    if not started:
+        return [], registered, "no hook_started event: the hooks did not run"
+    return list(dict.fromkeys(declared)), registered, None
+
+
+def yaml_field(path, field, allowed):
+    """(value of `field` in the YAML mapping at `path` if it is in the closed
+    set `allowed`, else None; why it is None)."""
+    if not path.is_file():
+        return None, "no file"
+    try:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        value = document.get(field)
+    except Exception as e:  # the parser raises more than YAMLError
+        return None, f"unreadable ({type(e).__name__})"
+    if not isinstance(value, str) or value not in allowed:
+        return None, f"`{field}` is {value!r}, not one of {', '.join(allowed)}"
+    return value, None
+
+
+def read_bytes(path):
+    return path.read_bytes() if path.is_file() else None
+
+
+def judge_in(tree, jdir, attempt, record, base, head, args):
+    """Runs the session in `tree` and writes judgment.json. Returns it."""
+    build_id = record["id"]
+    proof = tree / "docs" / "proof" / f"{build_id}.yaml"
+    acceptance = tree / ".claude" / "acceptance" / f"{build_id}.yaml"
+    topology = read_bytes(tree / ".claude" / "topology")
+    carried = read_bytes(acceptance)
+    names = git(tree, "diff", "--name-only", "-z", base, head).stdout.split("\0")
+    prompt = PROMPT.format(id=build_id, base=base, head=head,
+                           files="\n".join(f"- {n}" for n in names if n),
+                           item_text=record["item_text"])
+    started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    clock = time.monotonic()
+    rc = launch(tree, jdir, prompt, args.model, args.timeout)
+    duration = round(time.monotonic() - clock, 1)
+
+    init, result, hook_runs = read_stream(jdir / "stream.jsonl")
+    plugins = [{k: p.get(k) for k in ("name", "version", "path")}
+               for p in init.get("plugins") or []
+               if not str(p.get("source", "")).endswith("@builtin")]
+    hooks, registered, no_hooks = loaded_hooks(plugins, jdir / "debug.log",
+                                               hook_runs)
+
+    reasons = []
+    if rc is None:
+        reasons.append(f"the session timed out after {args.timeout}s")
+    elif rc != 0:
+        reasons.append(f"claude exited with code {rc}")
+    if not init:
+        reasons.append("no system/init event in the stream")
+    loaded = sorted(str(p["name"]) for p in plugins)
+    if loaded != list(PLUGINS):
+        reasons.append(f"the non-builtin plugins loaded are {loaded}, expected "
+                       f"{list(PLUGINS)}")
+    if no_hooks:
+        reasons.append(no_hooks)
+    for guard in GUARDS:
+        if not any(h.endswith(f":{guard}.py") for h in hooks):
+            reasons.append(f"{guard} is not in hooks_loaded")
+
+    for source, name in ((proof, "proof.yaml"), (acceptance, "acceptance.yaml")):
+        if source.is_file() and not (source == acceptance
+                                     and read_bytes(source) == carried):
+            shutil.copyfile(source, jdir / name)
+    verdict, why = yaml_field(jdir / "proof.yaml", "verdict", VERDICTS)
+    if why:
+        reasons.append(f"proof docs/proof/{build_id}.yaml: {why}")
+    audit, why = yaml_field(jdir / "acceptance.yaml", "status", ACCEPTANCE)
+    if why:
+        print(f"warning: acceptance .claude/acceptance/{build_id}.yaml: {why}",
+              file=sys.stderr)
+
+    judgment = {
+        "id": build_id, "attempt": attempt,
+        "valid": not reasons, "invalid_reasons": reasons,
+        "verdict": verdict, "acceptance_verdict": audit,
+        "topology": None if topology is None
+        else topology.decode("utf-8", errors="replace").strip(),
+        "base_commit": base, "head_commit": head,
+        "session_id": init.get("session_id"),
+        "claude_code_version": init.get("claude_code_version"),
+        "models": sorted(result.get("modelUsage") or {}),
+        "plugins": plugins,
+        "hooks_loaded": hooks, "hooks_registered": registered,
+        "cost_usd": result.get("total_cost_usd"),
+        "started_at": started_at, "duration_s": duration,
+    }
+    (jdir / "judgment.json").write_text(json.dumps(judgment, indent=2) + "\n",
+                                        encoding="utf-8")
+    return judgment
+
+
+def cleanup(tree, build_id):
+    for sig in SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
+    reviewer = os.path.realpath(f"/tmp/proof-{build_id}")
+    if tree:
+        # Asked before the clone goes: only its list says the tree is ours.
+        if reviewer in worktrees(tree):
+            git(tree, "worktree", "remove", "--force", reviewer)
+        shutil.rmtree(tree, ignore_errors=True)
+
+
+def on_signal(signum, _frame):
+    raise Interrupted(signum)
+
+
+def judge(args):
+    home = Path(os.environ.get("CEPA_BENCH_HOME")
+                or Path.home() / ".claude" / "cepa-bench").resolve()
+    record, repo, base, head = load_build(home, args.run, args.build_id)
+    if not shutil.which("claude"):
+        raise Refused("`claude` is not on the PATH")
+    for sig in SIGNALS:
+        signal.signal(sig, on_signal)
+    tree = None
+    try:
+        scratch = Path("/tmp/cepa-bench")
+        scratch.mkdir(exist_ok=True)
+        tree = os.path.realpath(
+            tempfile.mkdtemp(prefix=f"{args.build_id}-", dir=scratch))
+        clone_build(repo, record["branch"], head, tree)
+        attempt, jdir = new_judgment_dir(
+            home / args.run / "judgments" / args.build_id)
+        judgment = judge_in(Path(tree), jdir, attempt, record, base, head, args)
+    finally:
+        cleanup(tree, args.build_id)
+
+    state = "valid" if judgment["valid"] else "INVALID"
+    print(f"{state} verdict={judgment['verdict']} "
+          f"acceptance={judgment['acceptance_verdict']} dir={jdir}")
+    for reason in judgment["invalid_reasons"]:
+        print(f"  - {reason}")
+    return 0 if judgment["valid"] else 1
+
+
+def positive(text):
+    value = int(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError("must be greater than zero")
+    return value
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="bench", description="Measurement bench.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    p = commands.add_parser("judge", help="judge one build in its own session")
+    p.add_argument("build_id")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.add_argument("--model", default="sonnet")
+    p.add_argument("--timeout", type=positive, default=3600,
+                   help="seconds before the session is killed (default 3600)")
+    p.set_defaults(func=judge)
+    args = parser.parse_args()
+    try:
+        return args.func(args)
+    except Refused as e:
+        print(f"bench: {e}", file=sys.stderr)
+        return 2
+    except Interrupted as e:
+        print(f"bench: interrupted by signal {e.signum}", file=sys.stderr)
+        return 128 + e.signum
+
+
+if __name__ == "__main__":
+    sys.exit(main())

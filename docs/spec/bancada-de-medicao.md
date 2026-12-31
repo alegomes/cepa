@@ -141,6 +141,7 @@ Tudo o que a bancada grava vai para `~/.claude/cepa-bench/` ou para `/tmp/cepa-b
 - "Testes editados ou apagados depois de escritos" é contado na transcrição da sessão: toda escrita ou remoção de arquivo de teste depois da primeira escrita daquele arquivo, na mesma construção — é a única fonte que existe igual nos três braços. Vete aqui se discordar.
 - `run-eval.py` e as tarefas douradas ficam intocados, e a bancada não reaproveita código deles por importação — o executor antigo mede outra coisa (teste de aceitação fixo, repo Cepa) e acoplar os dois faria a mudança de um quebrar o outro. Vete aqui se discordar.
 - A especificação entrega a bancada e não a corrida dos 30 — a corrida gasta cota do dono durante trabalho de cliente e depende do item `hook-guarda-arquivo-recusado`. Vete aqui se discordar.
+- O julgamento roda num clone descartável em `/tmp/cepa-bench/`, e não numa worktree ligada ao repo do cliente, porque um hook do Cepa grava o handoff na árvore principal a partir de qualquer worktree dela. Vete aqui se discordar.
 
 ## Riscos e o que ficou de fora desta especificação
 - **Como ligar plugins só numa sessão não foi verificado.** A especificação exige o efeito (a lista de plugins carregados bate com a configuração) e deixa o mecanismo para a construção. Se o Claude Code não permitir lançar uma sessão sem o `CLAUDE.md` global e sem os plugins do usuário, o CS-3 falha na configuração `no-cepa` e o braço C precisa de outro desenho.
