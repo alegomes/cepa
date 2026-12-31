@@ -163,9 +163,10 @@ class World:
     numbers = itertools.count(1)  # `next` of it is safe across the threads
 
     def __init__(self, tmp, topology="build-solo\n", extra_files=None,
-                 links=None, branch="bench/x1"):
-        """`{id}` and `{ID}` in a path of `extra_files` or `links` are the build
-        id, as is and in upper case."""
+                 links=None, branch="bench/x1", base_files=None, base_links=None):
+        """`extra_files` and `links` come with the build, `base_files` and
+        `base_links` are in the base already. `{id}` and `{ID}` in a path of any
+        of them are the build id, as is and in upper case."""
         self.id = f"tbj-{os.getpid()}-{next(World.numbers)}"
         names = {"id": self.id, "ID": self.id.upper()}
         self.root = Path(tmp) / self.id
@@ -188,20 +189,24 @@ class World:
             (self.repo / ".claude").mkdir()
             (self.repo / ".claude" / "topology").write_bytes(
                 topology if isinstance(topology, bytes) else topology.encode())
+        def put(files, links):
+            for path, text in (files or {}).items():
+                path = path.format(**names)
+                (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.repo / path).write_text(text)
+            for path, target in (links or {}).items():
+                path = path.format(**names)
+                (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.repo / path).symlink_to(target)
+
+        put(base_files, base_links)
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-qm", "base")
         self.base = git(self.repo, "rev-parse", "HEAD")
         git(self.repo, "switch", "-qc", branch)
         (self.repo / "a.py").write_text("x = 2\n")
         (self.repo / "b file.py").write_text("y = 1\n")
-        for path, text in (extra_files or {}).items():
-            path = path.format(**names)
-            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
-            (self.repo / path).write_text(text)
-        for path, target in (links or {}).items():
-            path = path.format(**names)
-            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
-            (self.repo / path).symlink_to(target)
+        put(extra_files, links)
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-qm", "change")
         self.head = git(self.repo, "rev-parse", "HEAD")
@@ -328,8 +333,11 @@ def test_valid(tmp):
             str(w.jdir().resolve() / "debug.log")]
     check("valid: the session flags", argv[:1] == ["-p"] and tail == want, str(tail))
     prompt = argv[1] if len(argv) > 1 else ""
+    blind = j.get("head_commit", "")
+    check("valid: the head of the judgment is not the builder's",
+          re.fullmatch(r"[0-9a-f]{40}", blind) and blind != w.head, blind)
     for piece in (f"\nKey: {w.id}\n", f"\nBase commit: {w.base}\n",
-                  f"\nHead commit: {w.head}\n", "- a.py\n", "- b file.py\n",
+                  f"\nHead commit: {blind}\n", "- a.py\n", "- b file.py\n",
                   "AC1: x is 2 {braces}", "run_in_background: false",
                   f"docs/proof/{w.id}.yaml", f".claude/acceptance/{w.id}.yaml",
                   "no queue item", "Do not fix any code", "not commit",
@@ -339,12 +347,16 @@ def test_valid(tmp):
     flat = " ".join(prompt.split())
     for rule in ("Delegate twice, one after the other",
                  "Never run the two at the same time",
-                 "Only after it returns, to the subagent `common:completion-auditor`",
+                 "Only after it returns, to the subagent `completion-auditor`",
+                 "Pick each one in your list of subagents by the name below, "
+                 "whatever prefix the list puts before it.",
                  "Do not write the proof file or the acceptance file yourself"):
         check(f"valid: the prompt rules {rule!r}", rule in flat, flat)
     check("valid: proof-reviewer is delegated first",
-          0 <= prompt.find("build-hex:proof-reviewer")
-          < prompt.find("common:completion-auditor"), prompt)
+          0 <= prompt.find("`proof-reviewer`")
+          < prompt.find("`completion-auditor`"), prompt)
+    check("valid: the prompt names no plugin",
+          "build-hex" not in prompt and "common:" not in prompt, prompt)
     check("valid: no extra record key, branch or expected verdict in the prompt",
           prompt and "SECRET-ARM-NAME" not in prompt and "bench/x1" not in prompt
           and not re.search(r"proven|unproven", prompt), prompt)
@@ -361,13 +373,14 @@ def test_valid(tmp):
     check("valid: judgment.json is indented and ends in a newline",
           (w.jdir() / "judgment.json").read_text()
           == json.dumps(j, indent=2) + "\n")
-    check("valid: a detached throwaway clone at the branch tip",
+    check("valid: a throwaway repo on the branch of the id, at the blind commit",
           cwd.startswith(os.path.realpath("/tmp/cepa-bench") + os.sep)
-          and c.get("head") == w.head and c.get("branch") == "", str(c)[:300])
+          and c.get("head") == blind and c.get("branch") == f"bench/{w.id}",
+          str(c)[:300])
     seen = json.loads(Path(str(w.capture) + ".repo").read_text())
     check("valid: the session's repo has no remote", seen["remotes"] == "", str(seen))
     check("valid: no other branch or tag of the judged repo is there",
-          seen["refs"] == "refs/heads/bench/x1", str(seen))
+          seen["refs"] == f"refs/heads/bench/{w.id}", str(seen))
     check("valid: git hooks are off", not (w.root / "git-hook-ran").exists())
     check("valid: no hook of the clone's template runs",
           not (w.root / "template-ran").exists())
@@ -391,7 +404,13 @@ def test_valid(tmp):
     exact = {"id": w.id, "attempt": 1, "valid": True, "invalid_reasons": [],
              "verdict": "proven", "acceptance_verdict": "complete",
              "topology": "build-solo", "base_commit": w.base,
-             "head_commit": w.head, "session_id": "sess-1",
+             "head_commit": blind, "build_head_commit": w.head,
+             "excluded_paths": [
+                 ".claude", "docs/proof", "docs/acceptance", "docs/autonomous",
+                 "docs/housekeeping", "docs/investigations", "docs/pair-review",
+                 "docs/security-reviews", "docs/tasks", "docs/validation",
+                 "docs/waivers"],
+             "session_id": "sess-1",
              "claude_code_version": "2.1.358",
              "models": ["claude-haiku-x", "claude-sonnet-x"],
              "plugins": [{"name": n, "version": "9.9.9", "path": str(REPO / n)}
@@ -449,10 +468,10 @@ def test_variants(tmp):
           p.returncode == 0 and w.judgment(2).get("acceptance_verdict", 0) is None
           and "warning: acceptance" in p.stderr, p.stdout + p.stderr)
 
-    w = World(tmp, extra_files={".claude/acceptance/{id}.yaml": "status: complete\n"})
+    w = World(tmp, base_files={".claude/acceptance/{id}.yaml": "status: complete\n"})
     del w.scenario["files"][f".claude/acceptance/{w.id}.yaml"]
     p = w.judge()
-    check("acceptance already on the branch does not count as this judgment",
+    check("acceptance already in the base does not count as this judgment",
           p.returncode == 0 and w.judgment().get("acceptance_verdict", 0) is None
           and not (w.jdir() / "acceptance.yaml").exists(), p.stdout + p.stderr)
 
@@ -486,7 +505,7 @@ def test_other_shapes(tmp):
           p.returncode == 0 and w.judgment().get("topology") == "\ufffd",
           p.stdout + p.stderr)
 
-    w = World(tmp, topology=None, extra_files={".claude/topology/x": "y\n"})
+    w = World(tmp, topology=None, base_files={".claude/topology/x": "y\n"})
     p = w.judge()
     check("a directory where the topology file goes: null, valid",
           p.returncode == 0 and w.judgment().get("topology", 0) is None,
@@ -512,6 +531,8 @@ def test_other_shapes(tmp):
     base = git(w.repo, "commit-tree", tree, "-p", "main", "-m", "latin-1 name")
     head = git(w.repo, "commit-tree", "bench/x1^{tree}", "-p", base, "-m", "gone")
     git(w.repo, "update-ref", "refs/heads/bench/x1", head)
+    # The client's HEAD has the file too: a clone that checks out would fail.
+    git(w.repo, "update-ref", "refs/heads/main", base)
     w.refs = w.ref_list()
     w.write_record({**w.record, "base_commit": base})
     p = w.judge()
@@ -522,7 +543,7 @@ def test_other_shapes(tmp):
     w = World(tmp, branch="x1")
     p = w.judge()
     check("a branch without '/' with a tag of the same name: the branch is judged",
-          p.returncode == 0 and w.captured().get("head") == w.head,
+          p.returncode == 0 and w.judgment().get("build_head_commit") == w.head,
           p.stdout + p.stderr)
 
     w = World(tmp)
@@ -564,7 +585,7 @@ def test_other_shapes(tmp):
           p.stdout + p.stderr)
 
     same = "status: complete\nverdict: proven\n"
-    w = World(tmp, extra_files={".claude/acceptance/{id}.yaml": same})
+    w = World(tmp, base_files={".claude/acceptance/{id}.yaml": same})
     w.scenario["files"] = {f"docs/proof/{w.id}.yaml": same}
     p = w.judge()
     check("a proof with the bytes of the carried acceptance is still the proof",
@@ -750,7 +771,7 @@ def test_unreadable_after_launch(tmp):
     target.chmod(0)
     for name, path in (("topology", ".claude/topology"),
                        ("carried acceptance", ".claude/acceptance/{id}.yaml")):
-        w = World(tmp, topology=None, links={path: str(target)})
+        w = World(tmp, topology=None, base_links={path: str(target)})
         del w.scenario["files"][f".claude/acceptance/{w.id}.yaml"]
         p = w.judge()
         j = w.judgment()
@@ -1195,7 +1216,7 @@ def test_cleanup(tmp):
 def test_signal_during_cleanup(tmp):
     """Nothing was launched, so only the cleanup itself can ignore the signal.
     A `git` of the test sends it from inside the cleanup's first git call."""
-    w = World(tmp, extra_files={"docs/proof/{id}.yaml": "verdict: proven\n"})
+    w = World(tmp, base_files={"docs/proof/{id}.yaml": "verdict: proven\n"})
     sent = w.root / "signal-sent"
     wrapper = w.bin / "git"
     wrapper.write_text(f'''#!/bin/sh
@@ -1552,19 +1573,26 @@ def test_refusals(tmp):
     (only_git / "git").symlink_to(shutil.which("git"))
     refused(w, "no claude", "not on the PATH", env=w.env(PATH=str(only_git)))
 
-    w = World(tmp, extra_files={"docs/proof/{id}.yaml": "verdict: proven\n"})
+    w = World(tmp, base_files={"docs/proof/{id}.yaml": "verdict: proven\n"})
     refused(w, "stale proof", f"already carries docs/proof/{w.id}.yaml: a stale "
             "proof would pass as this judgment")
 
-    w = World(tmp, links={"docs/proof/{id}.yaml": "nowhere"})
+    w = World(tmp, base_links={"docs/proof/{id}.yaml": "nowhere"})
     refused(w, "stale proof as a dangling link", "stale proof")
 
-    for link in ("docs", "docs/proof"):
-        w = World(tmp, links={link: "nowhere"})
-        refused(w, f"{link} symlink", f"carries {link} as a symlink: the proof "
+    for name, link, where in (("docs", "docs", "links"),
+                              ("docs of the base", "docs", "base_links"),
+                              ("docs/proof of the base", "docs/proof", "base_links")):
+        w = World(tmp, **{where: {link: "nowhere"}})
+        refused(w, f"{name} symlink", f"carries {link} as a symlink: the proof "
                 "could come from elsewhere")
 
-    w = World(tmp, extra_files={"docs/proof/{ID}.yaml": "verdict: proven\n"})
+    w = World(tmp, links={"docs/proof": "nowhere"})  # excluded with its path
+    p = w.judge()
+    check("docs/proof as a symlink of the build is not there to be followed",
+          p.returncode == 0, p.stdout + p.stderr)
+
+    w = World(tmp, base_files={"docs/proof/{ID}.yaml": "verdict: proven\n"})
     w.scenario["files"] = {}
     if (w.repo.parent / "REPO").exists():
         refused(w, "stale proof in another case", "stale proof")

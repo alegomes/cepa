@@ -343,7 +343,7 @@ def test_declared_red_test(tmp):
     exact = {
         "id": ident, "repo": str(w.repo), "base_commit": w.base,
         "branch": f"bench/{ident}", "item_text": ITEM_TEXT, "item": "IT-1",
-        "config": "toy", "valid": True, "invalid_reasons": [],
+        "valid": True, "invalid_reasons": [],
         "head_commit": head, "commits": [head], "leftover_commit": None,
         "session_id": "sess-1",
         "plugins": [{"name": n, "version": "9", "path": str(w.root / "plugins" / n)}
@@ -359,6 +359,9 @@ def test_declared_red_test(tmp):
     }
     for key, value in exact.items():
         equal(f"record {key}", j.get(key, "<absent>"), value)
+    equal("the key file says which configuration built the id",
+          (w.home / "r1" / "key.jsonl").read_text(),
+          json.dumps({"id": ident, "config": "toy"}) + "\n")
     equal("record: no other key", sorted(j),
           sorted([*exact, "started_at", "duration_s", "tree"]))
     check("record: started_at, duration_s",

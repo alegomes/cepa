@@ -218,3 +218,30 @@ the record takes tokens, cost, time, plugins, Claude Code version and model from
 the transcript and the run log of the original session. What history cannot tell
 (hooks, instructions, the tree) is null. A build with no transcript, no
 `cost-state` line or no run log is written as invalid.
+
+The key `id -> configuration` is not in the record: `rebuild` appends it as one
+line to `<home>/<run>/key.jsonl`.
+
+## Bench: judging without knowing the arm
+
+`bench judge <build-id> --run <name>` does not hand the build's branch to the
+judge. It makes one commit on top of the base commit, with the files of the
+build's tip and a fixed message, author and date (the date of the base commit),
+so the same build always gives the same sha. The judge works in a repo of its
+own that holds that commit, on `bench/<id>`, and the history of the base: no
+commit of the builder, no remote. The record has `head_commit` (the commit the
+judge saw), `build_head_commit` and `excluded_paths`.
+
+The excluded paths stay as the base has them, so what the build wrote there is
+not judged. They are the lines of `<home>/<run>/excluded-paths.txt` (one path
+from the top of the repo per line; blank lines and lines starting with `#` are
+ignored; no pattern). Without the file: `.claude`, `docs/proof`,
+`docs/acceptance`, `docs/autonomous`, `docs/housekeeping`,
+`docs/investigations`, `docs/pair-review`, `docs/security-reviews`, `docs/tasks`,
+`docs/validation`, `docs/waivers`. `.claude` and `docs/proof` are excluded even
+when the file omits them.
+
+`bench table --run <name>` exits 2 when the valid judgments of the run used
+different versions of the judge's plugins (`build-hex`, `common`). A judgment
+whose session declared no version for one of them is invalid. The measures per
+item and arm and the decision (CS-9) are not there yet.

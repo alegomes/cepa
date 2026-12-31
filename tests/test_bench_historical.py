@@ -160,7 +160,7 @@ class History:
             "id": ident, "repo": str(self.w.repo.resolve()),
             "base_commit": self.base, "branch": f"bench/{ident}",
             "item_text": "A title\n\nbecause\n\nAcceptance criteria:\n- it works",
-            "item": "IT", "config": "historical", "valid": True,
+            "item": "IT", "valid": True,
             "invalid_reasons": [], "head_commit": self.x,
             "commits": self.commits, "leftover_commit": None,
             "session_id": SESSION,
@@ -238,6 +238,8 @@ def test_declared_red_test(tmp):
           and not (w.root / "hook-ran").exists())
     equal("declared: what is written", sorted(f.name for f in h.builds.rglob("*")),
           [ident, f"{ident}.json"])
+    equal("declared: the key file", (w.home / "r1" / "key.jsonl").read_text(),
+          json.dumps({"id": ident, "config": "historical"}) + "\n")
     equal("declared: indented JSON", (h.builds / f"{ident}.json").read_text(),
           json.dumps(h.record_of(ident), indent=2) + "\n")
     loaded = bench.load_build(w.home, "r1", ident)

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Measurement bench (docs/spec/bancada-de-medicao.md). Today `list`, `rebuild` and
-`judge`.
+"""Measurement bench (docs/spec/bancada-de-medicao.md). Today `list`, `rebuild`,
+`judge` and `table`.
 
     tests/eval/bench list --run <name> --repo <path>... [--n 30]
     tests/eval/bench rebuild <item> --run <name> --config <name> [--timeout SEC]
     tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
+    tests/eval/bench table --run <name>
 
 `list` reads the `cepa run` records of the repos, newest item first, and writes
 `<home>/<run>/list.json` with the first N delivered items every arm can be
@@ -18,22 +19,30 @@ with a list that changed.
 in a throwaway repo that holds only the history of the base commit. What the
 session did is published as the branch `bench/<opaque id>` of the item's repo;
 nothing else there changes. The record goes to `<home>/<run>/builds/<id>.json`
-and the logs to `<home>/<run>/builds/<id>/`.
+and the logs to `<home>/<run>/builds/<id>/`. Which configuration built an id is
+written only as a line of `<home>/<run>/key.jsonl`.
 
 `rebuild --config historical` (the name is reserved) launches nothing: the branch
 is the item's first pass as git has it, and the record says what the run log and
 the transcript of the original session tell of it.
 
-`judge` reads `<home>/<run>/builds/<id>.json`, makes a throwaway clone of the
-build's branch, detached at its tip and with no remote, and runs there one
-independent session that delegates to `proof-reviewer` and then to
-`completion-auditor`. The judged repo is only read: a session in a linked
-worktree of it would reach its main tree (a hook of `common` writes the handoff
-there). The result goes to
-`<home>/<run>/judgments/<id>/<n>/`. `<home>` is `~/.claude/cepa-bench`, or
-`CEPA_BENCH_HOME`.
+`judge` reads `<home>/<run>/builds/<id>.json` and makes a blind commit: the files
+of the build's tip, the excluded paths as the base has them, one commit on the
+base with a fixed message, author and date. In a throwaway repo that holds that
+commit and the history of the base, on the branch `bench/<id>` and with no
+remote, one independent session delegates to `proof-reviewer` and then to
+`completion-auditor`: nothing it is given says which configuration built the
+change. The judged repo is only read: a session in a linked worktree of it would
+reach its main tree (a hook of `common` writes the handoff there). The result
+goes to `<home>/<run>/judgments/<id>/<n>/`. `<home>` is `~/.claude/cepa-bench`,
+or `CEPA_BENCH_HOME`. The excluded paths are the lines of
+`<home>/<run>/excluded-paths.txt`, or `DEFAULT_EXCLUDED` without that file.
 
-Exit: 0 list written, valid build or valid judgment, 1 invalid build or judgment
+`table` refuses the valid judgments of a run that did not all use the same
+version of the judge's plugins, and otherwise says how many there are. The
+measures per item and arm and the decision of the spec are not there yet.
+
+Exit: 0 list written, valid build or judgment or table, 1 invalid build or judgment
 (record written, reasons printed) or an error after the launch (one line on
 stderr, no record guaranteed),
 2 refused (nothing launched: any error before the session starts), 128+N
@@ -57,7 +66,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 CEPA = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CEPA / "common" / "_vendor"))
@@ -86,6 +95,14 @@ TOKEN_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens",
                 "cacheCreationEphemeral1hInputTokens", "costUSD")
 # Not a configuration file: the build that history already has.
 HISTORICAL = "historical"
+# Where the build flows write about themselves: the judge must not read there
+# which of them built the change. The first ones are excluded from every run.
+ALWAYS_EXCLUDED = (".claude", "docs/proof")
+DEFAULT_EXCLUDED = (
+    *ALWAYS_EXCLUDED, "docs/acceptance", "docs/autonomous", "docs/housekeeping",
+    "docs/investigations", "docs/pair-review", "docs/security-reviews",
+    "docs/tasks", "docs/validation", "docs/waivers")
+BLIND_MESSAGE = "The change under review"
 LEFTOVER_MESSAGE = "Uncommitted work left by the session"
 NO_GIT_HOOKS = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -94,10 +111,11 @@ PROMPT = """\
 You are only the orchestrator of an independent judgment of a change already
 made. Delegate twice, one after the other, each time with
 `run_in_background: false`. Never run the two at the same time: they would fight
-over the Docker ports.
+over the Docker ports. Pick each one in your list of subagents by the name below,
+whatever prefix the list puts before it.
 
-1. First to the subagent `build-hex:proof-reviewer`.
-2. Only after it returns, to the subagent `common:completion-auditor`.
+1. First to the subagent `proof-reviewer`.
+2. Only after it returns, to the subagent `completion-auditor`.
 
 Give each one everything between the <change> tags. Do not fix any code. Do not
 write the proof file or the acceptance file yourself. Do not commit and do not
@@ -158,17 +176,51 @@ def git(repo, *args, env=None):
                           capture_output=True, text=True, errors="replace", env=env)
 
 
-def clone_build(repo, branch, head, tree):
-    """A standalone clone of the build's branch in `tree`, detached at `head`.
-    `--shared` borrows the objects instead of copying them."""
-    for args in (("clone", "--quiet", "--shared", "--no-tags", "--single-branch",
-                  "--branch", branch, str(repo), tree),
-                 ("-C", tree, "remote", "remove", "origin"),
-                 ("-C", tree, "checkout", "--quiet", "--detach", head)):
-        p = subprocess.run(["git", *NO_GIT_HOOKS, *args], capture_output=True,
-                           text=True, errors="replace")
+def blind_commit(repo, base, head, excluded, staging):
+    """The one commit the judge gets, made in the empty directory `staging`: the
+    files of `head`, the `excluded` paths as `base` has them, on top of `base`.
+    The same build gives the same sha. `repo` is only read."""
+    # No config of the user or the machine: none may change the commit.
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def step(failure, *args):
+        p = git(staging, *args, env=env)
         if p.returncode:
-            raise Refused(f"cannot clone the build: {p.stderr.strip()}")
+            raise Refused(f"{failure}: {p.stderr.strip()}")
+        return p.stdout.strip()
+
+    failure = "cannot make the blind commit"
+    step("cannot clone the build", "clone", "--quiet", "--shared", "--no-checkout",
+         str(repo), ".")
+    step(failure, "read-tree", head)
+    step(failure, "--literal-pathspecs", "reset", "--quiet", base, "--", *excluded)
+    # The date of the base: the builder's would tell the old arm from the new.
+    date = step(failure, "log", "-1", "--format=%cI", base)
+    env.update({f"GIT_{role}_{key}": value
+                for role in ("AUTHOR", "COMMITTER")
+                for key, value in (("NAME", "bench"), ("EMAIL", "bench@localhost"),
+                                   ("DATE", date))})
+    return step(failure, "commit-tree", step(failure, "write-tree"), "-p", base,
+                "-m", BLIND_MESSAGE)
+
+
+def excluded_paths(run_dir):
+    """The paths of the build the judge does not get, as this run says."""
+    path = run_dir / "excluded-paths.txt"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return list(DEFAULT_EXCLUDED)
+    named = list(ALWAYS_EXCLUDED)
+    for line in map(str.strip, text.splitlines()):
+        if not line or line.startswith("#"):
+            continue
+        given = PurePosixPath(line)
+        if given.is_absolute() or ".." in given.parts or not given.parts:
+            raise Refused(f"bad path {line!r} in {path}: give a path below the top "
+                          "of the repo, without '..'")
+        named.append(given.as_posix())
+    return list(dict.fromkeys(named))
 
 
 def bench_home():
@@ -710,8 +762,9 @@ def read_bytes(path, unread, optional=False):
     return None
 
 
-def judge_in(claude, tree, jdir, attempt, record, base, head, args):
-    """Runs the session in `tree` and writes judgment.json. Returns it."""
+def judge_in(claude, tree, jdir, attempt, record, base, head, blinding, args):
+    """Runs the session in `tree` and writes judgment.json, with the keys of
+    `blinding` in it. Returns it."""
     build_id = record["id"]
     proof = tree / "docs" / "proof" / f"{build_id}.yaml"
     acceptance = tree / ".claude" / "acceptance" / f"{build_id}.yaml"
@@ -751,6 +804,11 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
     if loaded != list(PLUGINS):
         reasons.append(f"the non-builtin plugins loaded are {loaded}, expected "
                        f"{list(PLUGINS)}")
+    for p in plugins:
+        if p["name"] in PLUGINS and not p["version"]:
+            # `table` could not compare this judgment with the others.
+            reasons.append("the session declared no version for the plugin "
+                           f"{p['name']}")
     if no_hooks:
         reasons.append(no_hooks)
     for guard in GUARDS:
@@ -782,7 +840,7 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
         "verdict": verdict, "acceptance_verdict": audit,
         "topology": None if topology is None
         else topology.decode("utf-8", errors="replace").strip(),
-        "base_commit": base, "head_commit": head,
+        "base_commit": base, "head_commit": head, **blinding,
         "session_id": said["session_id"],
         "claude_code_version": said["claude_code_version"],
         "models": said["models"],
@@ -896,13 +954,14 @@ def task_text(entry):
     return "\n\n".join(parts)
 
 
-def prepare_tree(repo, base, tree):
-    """A repo of its own with the history of `base` and nothing else: the builder
-    must not find the delivered solution, nor the way to the client repo."""
+def prepare_tree(repo, base, tree, branch="item"):
+    """A repo of its own, on `branch`, with the history of `base` and nothing else:
+    the builder must not find the delivered solution, nor the way to the client
+    repo, and the judge neither the builder's commits."""
     for args in (("init", "--quiet", "--template="),
                  ("-c", "protocol.version=2", "fetch", "--quiet", "--no-tags",
                   "--no-write-fetch-head", str(repo), base),
-                 ("checkout", "--quiet", "-B", "item", base)):
+                 ("checkout", "--quiet", "-B", branch, base)):
         p = git(tree, *args)
         if p.returncode:
             raise Refused(f"cannot prepare the tree: {p.stderr.strip()}")
@@ -1215,10 +1274,10 @@ def from_history(home, args, entry, repo, base):
     build_id, bdir = new_build(home / args.run / "builds", repo)
     told, reasons = original_session(repo, args.item, entry["session_id"])
     reasons += publish(repo, build_id, head)
-    return save_build(bdir, {
+    return save_build(bdir, args.config, {
         "id": build_id, "repo": str(repo), "base_commit": base,
         "branch": f"bench/{build_id}", "item_text": entry["item_text"],
-        "item": args.item, "config": args.config,
+        "item": args.item,
         "valid": not reasons, "invalid_reasons": reasons, "head_commit": head,
         "commits": git(repo, "rev-list", "--reverse",
                        f"{base}..{head}").stdout.split(),
@@ -1227,8 +1286,11 @@ def from_history(home, args, entry, repo, base):
         "instructions": None, **told, "tree": None})
 
 
-def save_build(bdir, record):
-    """Writes the record beside the directory of the build's logs."""
+def save_build(bdir, config, record):
+    """Writes the record beside the directory of the build's logs, and before it
+    the only line that says which configuration built that id."""
+    with open(bdir.parent.parent / "key.jsonl", "a") as key:
+        key.write(json.dumps({"id": record["id"], "config": config}) + "\n")
     partial = bdir.with_suffix(".json.tmp")
     partial.write_text(json.dumps(record, indent=2) + "\n")
     os.replace(partial, bdir.with_suffix(".json"))
@@ -1291,8 +1353,8 @@ def rebuild(args):
         build = build_in(cmd, tree, bdir, env, repo, base, build_id, config, args)
         record = {"id": build_id, "repo": str(repo), "base_commit": base,
                   "branch": f"bench/{build_id}", "item_text": entry["item_text"],
-                  "item": args.item, "config": args.config, **build, "tree": tree}
-        save_build(bdir, record)
+                  "item": args.item, **build, "tree": tree}
+        save_build(bdir, args.config, record)
     finally:
         if bdir and not args.launched:  # a refusal leaves no build behind
             shutil.rmtree(bdir, ignore_errors=True)
@@ -1304,32 +1366,71 @@ def rebuild(args):
 def judge(args):
     home = bench_home()
     record, repo, base, head = load_build(home, args.run, args.build_id)
+    excluded = excluded_paths(home / args.run)
     claude = shutil.which("claude")
     if not claude:
         raise Refused("`claude` is not on the PATH")
     for sig in SIGNALS:
         signal.signal(sig, on_signal)
-    tree = jdir = None
+    tree = jdir = staging = None
     try:
         scratch = Path("/tmp/cepa-bench")
         scratch.mkdir(exist_ok=True)
+        staging = tempfile.mkdtemp(prefix=f"{args.build_id}-", dir=scratch)
+        blind = blind_commit(repo, base, head, excluded, staging)
         tree = tempfile.mkdtemp(prefix=f"{args.build_id}-", dir=scratch)
-        clone_build(repo, record["branch"], head, tree)
+        prepare_tree(staging, blind, tree, f"bench/{args.build_id}")
+        # Gone before the session: it leads to the builder's commits.
+        shutil.rmtree(staging)
         refuse_stale_proof(Path(tree), args.build_id)
         attempt, jdir = new_judgment_dir(
             home / args.run / "judgments" / args.build_id)
         judgment = judge_in(os.path.abspath(claude), Path(tree), jdir, attempt,
-                            record, base, head, args)
+                            record, base, blind,
+                            {"build_head_commit": head, "excluded_paths": excluded},
+                            args)
     finally:
         if jdir and not args.launched:  # a refusal leaves no judgment behind
             shutil.rmtree(jdir, ignore_errors=True)
         cleanup(tree, args.build_id)
+        if staging:  # after `cleanup`, which has the signals ignored
+            shutil.rmtree(staging, ignore_errors=True)
 
     state = "valid" if judgment["valid"] else "INVALID"
     tell("\n  - ".join([f"{state} verdict={judgment['verdict']} "
                        f"acceptance={judgment['acceptance_verdict']} dir={jdir}",
                        *judgment["invalid_reasons"]]), "stdout")
     return 0 if judgment["valid"] else 1
+
+
+def table(args):
+    """For now only the gate on the judge's version. The measures per item and
+    arm and the decision of CS-9 are not here yet."""
+    check_name("run name", args.run)
+    root = bench_home() / args.run / "judgments"
+    used = {}  # {the judge's versions: the judgments that used them}
+    for path in sorted(root.glob("*/*/judgment.json")):
+        try:
+            judgment = json.loads(path.read_text(encoding="utf-8"))
+            if not judgment["valid"]:
+                continue
+            versions = ", ".join(sorted(f"{p['name']} {p['version']}"
+                                        for p in judgment["plugins"]
+                                        if p["name"] in PLUGINS))
+        except Exception as e:  # a file of any shape
+            raise Refused(f"cannot read the judgment {path}: "
+                          f"{type(e).__name__}: {e}") from None
+        used.setdefault(versions, []).append(
+            f"{path.parent.parent.name}/{path.parent.name}")
+    if not used:
+        raise Refused(f"no valid judgment in {root}")
+    if len(used) > 1:
+        raise Refused("the judgments of this run used different versions of the "
+                      "judge: " + "; ".join(f"{versions} in {', '.join(where)}"
+                                            for versions, where in used.items()))
+    [(versions, where)] = used.items()
+    tell(f"{len(where)} valid judgment(s), judge: {versions}", "stdout")
+    return 0
 
 
 def positive(text):
@@ -1366,6 +1467,9 @@ def main():
     p.add_argument("--timeout", type=positive, default=3600,
                    help="seconds before the session is killed (default %(default)s)")
     p.set_defaults(func=judge, launched=False)
+    p = commands.add_parser("table", help="check the judgments of a run")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.set_defaults(func=table, launched=False)
     out, err = io.StringIO(), io.StringIO()  # the help and the usage
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
