@@ -19,7 +19,9 @@ interrupted by signal N.
 """
 
 import argparse
+import contextlib
 import datetime
+import io
 import json
 import os
 import re
@@ -546,11 +548,13 @@ def main():
     p.add_argument("--timeout", type=positive, default=3600,
                    help="seconds before the session is killed (default %(default)s)")
     p.set_defaults(func=judge, launched=False)
+    out, err = io.StringIO(), io.StringIO()  # the help and the usage
     try:
-        args = parser.parse_args()
-    except SystemExit:  # the help or the usage may still be in the buffer
-        tell("", "stdout", end="")
-        tell("", end="")
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            args = parser.parse_args()
+    except SystemExit:
+        tell(out.getvalue(), "stdout", end="")
+        tell(err.getvalue(), end="")
         raise
     sys.stdout.reconfigure(errors="backslashreplace")  # reasons quote the stream
     try:
