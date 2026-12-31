@@ -3,9 +3,9 @@ card: bench-3
 verdict: unproven
 unproven_reasons: [surviving-perturbation]
 proof_level: full
-reviewed_at: 2026-12-31T15:39:00-03:00
+reviewed_at: 2026-12-31T15:56:00-03:00
 base_commit: 0a8a8a28
-head_commit: eed2b04f43434975f5852ddbdf43ad35c7baa7b0   # last commit with code or tests: a8f2d4b4
+head_commit: 27b283b3c2573f23133e216d013ca7a1ff6706f0   # last commit with code or tests: 6789f5d6
 issue_type: Feature
 scope:
   changed_classes:
@@ -26,29 +26,28 @@ levels:
     perturbation:
       status: survived
       results:
-        - "cepa mutate bench-3 --queue proxima-versao-fase-1 -> exit 0, 0 breaks, 0 not_mutated; its range is eed2b04f..eed2b04f (empty), so it covers nothing of 0a8a8a28..HEAD and every break here is manual. It rewrote docs/proof/bench-3.mutants.yaml with that empty result."
-        - "tests/eval/bench unchanged since f8062157. git diff 84ae1d65..a8f2d4b4 of tests/test_bench_rebuild.py read: nothing loosened (SIGTERM case is now one of SIGTERM/SIGINT/SIGHUP; merged branch case runs from HEAD and HEAD~1; 'publication' cases expect 0 branches for both publication failures; HOOK_DID_NOT_RUN only moved; a form feed line added to the instructions case; the rest are new cases)."
-        - "GREEN, main tree: tests/run-all.sh --quick bench_rebuild bench_list bench_judge -> 'arquivos rodados: 31 de 31', 'tudo verde'. GREEN control in a copy, under cepa-isolate, alone and with 4 copies: test_bench_rebuild.py 514-515 ok."
-        - "Setup of the breaks: 4 throwaway copies at eed2b04f, own scratch each, the whole driver under cepa-isolate, stop at first FAIL."
-        - "The survivors of the fifth proof are all RED now (16 breaks, SIGHUP and SIGINT counted apart): duration_s from a late clock or 0.0; SIGNALS[:2] and SIGNALS[1:]; .claude/CLAUDE.md -> .claude; for-each-ref refs/heads refs/stash only; rev-list --ancestry-path; is_error only when alone; started_at after launch; CEPA_BENCH_CONFIGS='' taken literally; item id stripped; build dir kept after a signal before launch; hooks reason dropped when rc != 0; `if said:`; checkout failure ignored; strip(' \\t\\r'). The clock, started_at and signal reds (tests/eval/bench:1032-1035, :1125, :1148) were repeated alone, all RED with the control green (load average above 200)."
-        - "78 fresh breaks: 66 RED, 12 GREEN. 5 of the 78 are shared code run against test_bench_judge.py (common/bin on PATH, reviewer worktree removal, telemetry dir, session variables, --model): all 5 RED on the assertion of their own subject. The judge control under cepa-isolate fails one unrelated check, alone too ('a signal during the cleanup is ignored: the clone is removed'); the same file is green outside the sandbox in the main tree. The reviewer-removal red was repeated alone."
-        - "SURVIVED, probed, COUNTED (cosmetic) -- tests/eval/bench:946,950 `ls-tree -r -z` + split('\\0') -> no -z + split('\\n'): a build that adds a submodule named `módulo`. HEAD: 'gitlink added by the build, its files are not in the branch: módulo'. Broken: '...: \"m\\303\\263dulo\"'. Same detection, build invalid both ways; only the spelling of the name in the record differs, and no test uses a non-ASCII path. Would catch it: such a name in the gitlink scenario, assert the exact reason."
-        - "SURVIVED, probed, no change for any list `list` writes -- tests/eval/bench:1141 record base_commit taken from the list entry instead of the resolved hash. Differs only if the entry holds a short hash (probe: 12 chars recorded as 12 instead of 40); `list` takes it from the run record's `head`, which cepa-run fills with `git rev-parse HEAD` (40 chars)."
-        - "SURVIVED, probed, equivalent -- tests/eval/bench:890 prepare_tree fetch without --no-tags: with tags (light and annotated) on the base history the builder still sees only refs/heads/item (a fetch from a path, with no destination ref, follows no tag)."
-        - "SURVIVED, artificial -- tests/eval/bench:848 unknown-key check made to accept one invented key (`envs`): the break adds behaviour instead of breaking the line; HEAD refuses `envs` and `extra` (probed)."
-        - "SURVIVED, equivalent, read -- :920 --no-verify removed (core.hooksPath=/dev/null already disables every hook); :1010 Path(tree) without resolve (tree is already a realpath); :1050 `not rc and rc != 0` (true only for None); :1086 builds.mkdir without parents (the run directory exists, list.json is in it); :1131 scratch.mkdir with parents (/tmp exists); :1143 `config` placed after **build (build has no `config` key)."
-        - "SURVIVED, lines this item did not change, so not counted -- :84 NO_GIT_HOOKS without core.fsmonitor=false: probe, a session plants core.fsmonitor in its tree; HEAD does not run it, broken runs it when bench calls `git status` after the session (record the same). The protection holds on HEAD and has no test. :616 `models` list(usage) instead of sorted: order of the list only."
+        - "cepa mutate bench-3 --queue proxima-versao-fase-1 -> exit 0, 0 breaks, 83 lines not_mutated (unsupported-language); its range is eed2b04f..27b283b3, review files only (acceptance, pair-review, proof YAML), so it covers no code of 0a8a8a28..HEAD and every break here is manual. None of those YAML lines changes behaviour of the product: they are review records."
+        - "tests/eval/bench unchanged since f8062157. git diff eed2b04f..HEAD of tests/test_bench_rebuild.py read: additions only (one case in test_invalid, three new tests, their names in TESTS); no assertion removed or loosened."
+        - "GREEN, main tree: tests/run-all.sh --quick bench_rebuild bench_list bench_judge -> 'arquivos rodados: 31 de 31', 'tudo verde'. GREEN control in a copy under cepa-isolate, with 4 copies in parallel: test_bench_rebuild.py 524 ok."
+        - "Setup: 4 detached copies at 27b283b3, own scratch each, the whole driver under cepa-isolate, stop at first FAIL. No break was pointed at test_bench_judge.py this round."
+        - "The counted survivor of the sixth proof is RED now, both ways: `-z` removed and split on newline (tests/eval/bench:946-951) and `-z` removed alone -> FAIL 'repos whose names git would quote' / 'a repo inside the tree'."
+        - "Other sixth-proof survivors: record base_commit taken from the list entry (:1141) RED; NO_GIT_HOOKS without core.fsmonitor=false (:84) RED; models list(usage) (:616) RED; fetch without --no-tags (:890) GREEN, equivalent (probed by the sixth proof on the same source: a fetch from a path with no destination ref follows no tag)."
+        - "41 breaks not in the lists of the third and fourth proofs (the fifth and sixth kept no list to compare): 36 RED on the assertion of their own subject, 5 GREEN. None of the reds is a clock, signal or timeout case."
+        - "SURVIVED, probed, COUNTED (cosmetic) -- tests/eval/bench:1001 round(total, 2) -> round(total, 1): the record's weighted_tokens changes. Probe: {cacheCreationInputTokens: 1} HEAD 1.25, broken 1.2; {inputTokens: 100, cacheReadInputTokens: 7, cacheCreationInputTokens: 3} HEAD 104.45, broken 104.5. At most 0.05 of a weighted token per build. Would catch it: in test_token_shapes, a case ({'cacheCreationInputTokens': 1}, 1.25)."
+        - "SURVIVED, not counted, wording only -- tests/eval/bench:909 {type(e).__name__} -> {e} in 'cannot remove .git/index.lock: ': same reason, same invalid build; the suffix reads '[Errno 1] Operation not permitted: <path>' instead of 'PermissionError' (probed). Both name the error; the test checks the prefix."
+        - "SURVIVED, not counted, order only, read -- tests/eval/bench:1024 list(reasons) -> sorted(reasons): same reasons, same invalid build; only the order of the instruction-file reasons."
+        - "SURVIVED, not counted, precision of a noisy measurement, read -- tests/eval/bench:1035 duration_s rounded to 2 places instead of 1: the second decimal of a wall-clock reading; the spec (CS-3) asks for wall-clock time with no precision."
+        - "SURVIVED, artificial, read -- tests/eval/bench:1137 empty command parts filtered out: adds behaviour; no shipped configuration has an empty argument."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "tests/eval/bench:946-950"
-    run: "no coverage tool; the lines run, but no assertion tells `-z` from its absence (name with a non-ASCII character)"
+    uncovered_lines: []
+    run: "no coverage tool; line 1001 and its neighbours run and go red when broken (this round and earlier proofs on the same source); what survives is the precision of line 1001, recorded under l3"
   l4_adversarial_input:
     status: clean
     reason: ""
     findings: []
-    run: "probes on HEAD: tagged base history (builder sees no tag), submodule `módulo` (named as written), 12-char base hash in the list (recorded in full), core.fsmonitor planted by the session (not run, leftover committed), unknown config keys (refused) -> all as the code documents."
+    run: "probes on HEAD under cepa-isolate: lone surrogate in session_id and model name, NaN total_cost_usd -> exit 0, record written (cost_usd NaN, a value only a made-up stream has), client untouched, tree removed; index.lock as a directory plus a nested repo with a newline in its name -> exit 1, record written with two reasons, client untouched, tree removed."
   bugfix_regression_red_at_base:
     status: n/a
-routing_reason: "All survivors of the fifth proof are red, nothing in the test was loosened and no defect was found in the code. One natural break of a changed line still leaves the suite green and changes the text of the record: without `ls-tree -z` a submodule with a non-ASCII name is written escaped in an invalid build's reason. It is cosmetic, but the rule counts a surviving break that changes behaviour; accepting it is the owner's call. Not run: real-claude tests, full suite and build."
+routing_reason: "The sixth proof's counted survivor is red, the test change only adds, and no defect was found in the code. One break of a changed line still leaves the suite green and changes a number in the record: weighted_tokens rounded to 1 decimal instead of 2 (1.25 written as 1.2). It is cosmetic, but the rule counts a surviving break that changes behaviour; accepting it is the owner's call. Not run: tests/test_bench_rebuild_real_claude.py and test_bench_judge_real_claude.py (real claude, costs money), full suite and build."
