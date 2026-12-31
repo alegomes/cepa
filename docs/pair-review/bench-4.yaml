@@ -1,24 +1,23 @@
 id: bench-4
 verdict: OK-WITH-NOTES
-reviewed_commit: f226907c..d30f1bcf
+reviewed_commit: f226907c..27e01b94
 notes: |
-  Sem bloqueio. `bench rebuild --config historical` faz o que o CS-4 pede. Segunda passada: a
-  ressalva 2 da primeira (init sem versão ou modelo ficava válido) está corrigida em d30f1bcf.
+  Sem bloqueio. Terceira passada: o único commit de conteúdo desde d30f1bcf é 27e01b94, que toca só
+  tests/test_bench_historical.py e responde a docs/proof/bench-4.yaml. tests/eval/bench não mudou.
 
   Conferido nesta passada:
-  - `original_session` (tests/eval/bench): init sem versão, modelo ou plugin (ausente, vazio ou de
-    tipo errado) dá registro inválido com motivo e campo nulo. Sem init, continua saindo só o motivo
-    do init. Plugins que não são lista não ganham um segundo motivo.
-  - Nada mais se moveu: o diff 18c4318f..d30f1bcf toca só esse trecho e os casos novos em
-    tests/test_bench_historical.py. `read_stream` não mudou.
+  - Nenhum caso antigo foi afrouxado. Sem `side`, `self.commits` é [first, x], a mesma lista que
+    `whole` fixava antes, e o `commits={len(self.commits)}` de `built` continua dando 2.
+  - Merge na primeira passada: ramo saído da base, commits com datas intercaladas com os da linha
+    principal e X no próprio merge. O caso compara a lista `commits` inteira (5, na ordem em que
+    foram feitos), o registro todo, a saída e o ramo.
+  - Custo como texto: `totalCostUSD: "3.5"` continua build válido, com `cost_usd` nulo.
   - `tests/run-all.sh --quick bench_historical`: 29 de 29 arquivos, tudo verde. O build completo é
     do supervisor.
-  - Os 389 casos reais válidos na primeira passada não tinham versão, modelo nem plugins nulos,
-    então a regra nova não invalida nenhum deles (inferido daquela leitura, não refeita).
-  - Breaks: o pedido desta passada informa que o construtor entregou a seção nas duas (101 quebras
-    e um caso faltante acrescentado; depois 14 quebras, todas vermelhas). Não refiz.
+  - Breaks: o pedido informa cinco do construtor (`--first-parent`, `--no-merges`, `--topo-order`,
+    sem `--reverse`, `cost_usd` lido cru), todos vermelhos. Não refiz.
 
-  Da primeira passada, seguem sem precisar de conserto agora:
+  Das passadas anteriores, seguem sem precisar de conserto agora:
   - Sem tratamento de sinal, e falha ao gravar o registro depois de publicar o ramo deixa ramo
     `bench/<id>` sem registro. Fica para o `clean`.
   - Sem o log saem dois motivos, ambos verdadeiros.

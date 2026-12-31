@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-4
 card: bench-4
 status: complete
-diff: f226907c..d30f1bcf
-audited_at: 2026-12-31T17:26:00-03:00
-audited_commit: d30f1bcf6e98194002cc3a5a5b61b6187f61aaf6
+diff: f226907c..27e01b94
+audited_at: 2026-12-31T17:41:41-03:00
+audited_commit: 27e01b94610d304f3424ccba814133e260847410
 criteria:
   - id: CS-4
     text: >
@@ -20,10 +20,12 @@ criteria:
       layer: cli (subprocess of tests/eval/bench over toy repos, fake records, logs and transcripts)
     evidence: verified
     run: >
-      At d30f1bcf, foreground. `tests/run-all.sh --quick bench_historical` ->
-      29 of 29 files, "tudo verde", tests/test_bench_historical.py ok (14s).
-      `python3 tests/test_bench_historical.py` -> exit 0, 138 "ok" lines,
-      "0 failure(s)", no skip line. Full suite not run.
+      At 27e01b94, foreground. `python3 tests/test_bench_historical.py` ->
+      exit 0, 144 "ok" lines, "0 failure(s)", no skip line. `git diff --stat
+      d30f1bcf -- tests/eval/bench` is empty (code unchanged); the only test
+      change adds two cases (a merge in the first pass, a cost that is a text).
+      `tests/run-all.sh --quick bench_historical` was last run at d30f1bcf
+      (29 of 29, green), not repeated here. Full suite not run.
     red_by_ordering: >
       At f226907c the test file does not exist and tests/eval/bench has no
       occurrence of "historical" (`--config historical` would be read as a
