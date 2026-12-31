@@ -2,13 +2,13 @@ schema_version: 1
 card: v-next-line-ceiling
 queue: proxima-versao-fase-1
 base_commit: 0d419d716ca20ab65d834ecd3a83ae88e3eee427
-head_commit: 86636ba9edf6532510df16e009f0f2730f093810
+head_commit: 42d5e9d27c9d7456b0e1f78b559dc3478eaa5386
 summary:
   total: 0
   killed: 0
   survived: 0
   timeout: 0
-  not_mutated: 167
+  not_mutated: 187
 max: 40
 mutants: []
 not_mutated:
@@ -198,6 +198,33 @@ not_mutated:
 - file: .claude/acceptance/v-next-line-ceiling.yaml
   line: 62
   reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 63
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 64
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 65
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 66
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 67
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 68
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 69
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 70
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-line-ceiling.yaml
+  line: 71
+  reason: unsupported-language
 - file: docs/next-major-version.md
   line: 229
   reason: unsupported-language
@@ -323,6 +350,48 @@ not_mutated:
   reason: unsupported-language
 - file: docs/pair-review/v-next-line-ceiling.yaml
   line: 44
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 46
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 47
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 48
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 49
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 50
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 51
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 52
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 53
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 54
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 55
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 56
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 57
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 58
+  reason: unsupported-language
+- file: docs/pair-review/v-next-line-ceiling.yaml
+  line: 59
   reason: unsupported-language
 - file: docs/proof/v-next-line-ceiling.yaml
   line: 1
@@ -504,13 +573,4 @@ not_mutated:
 - file: docs/proof/v-next-line-ceiling.yaml
   line: 60
   reason: unsupported-language
-- file: docs/proof/v-next-line-ceiling.yaml
-  line: 61
-  reason: unsupported-language
-- file: docs/proof/v-next-line-ceiling.yaml
-  line: 62
-  reason: unsupported-language
-- file: docs/proof/v-next-line-ceiling.yaml
-  line: 63
-  reason: unsupported-language
-digest: sha256:799984a2fd2cc96c71c1531ce211ae43312a779290bf23c41cf36cfd3526024d
+digest: sha256:6ca464e55582aad4dec9935096b8b7101f2e6c4d48fd0d530d5758f0893b1b1b

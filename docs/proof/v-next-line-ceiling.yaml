@@ -2,9 +2,9 @@ schema_version: 2
 card: v-next-line-ceiling
 verdict: proven
 proof_level: full
-reviewed_at: 2026-12-30T21:37:00-03:00
+reviewed_at: 2026-12-30T22:45:00-03:00
 base_commit: 0d419d716ca20ab65d834ecd3a83ae88e3eee427
-head_commit: 86636ba9edf6532510df16e009f0f2730f093810
+head_commit: 42d5e9d27c9d7456b0e1f78b559dc3478eaa5386
 issue_type: Task
 scope:
   changed_classes:
@@ -12,6 +12,10 @@ scope:
       module: tests
       external_observable: true
       substituted_by_double: null        # the real file runs through tests/run-all.sh; run_main replaces only REPO/CHANGES/self_test inside its own self-test
+    - class: "tests/test_run_all_quick.py (EXPECTED_MARKED and the two counts, 26 to 27; commit 3ad20399)"
+      module: tests
+      external_observable: true
+      substituted_by_double: null
     - class: "docs/next-major-version.md (one sentence)"
       module: docs
       external_observable: false
@@ -26,35 +30,35 @@ levels:
     perturbation:
       status: pass
       results:
-        - "cepa mutate v-next-line-ceiling --queue proxima-versao-fase-1: exit 0, 0 breaks, 167 lines not mutated (the test file is not listed; broken by hand below)"
-        - "not_mutated .claude/acceptance/v-next-line-ceiling.yaml:1-62: gate record of the acceptance audit, not part of the lock"
+        - "cepa mutate v-next-line-ceiling --queue proxima-versao-fase-1: exit 0, 0 breaks, 187 lines not mutated (the two test files are not listed; broken by hand below)"
+        - "not_mutated .claude/acceptance/v-next-line-ceiling.yaml:1-71: gate record of the acceptance audit, not part of the lock"
         - "not_mutated docs/next-major-version.md:229: one prose sentence naming tests/test_line_ceiling.py, nothing executes it"
         - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:1-11: gate record of the pair review, not part of the lock"
         - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:13-21: gate record of the pair review, not part of the lock"
         - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:23-32: gate record of the pair review, not part of the lock"
         - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:34-44: gate record of the pair review, not part of the lock"
-        - "not_mutated docs/proof/v-next-line-ceiling.yaml:1-63: the previous proof's own record, replaced by this file"
-        - "GREEN at 86636ba9 (throwaway worktree, cepa-isolate), tests/run-all.sh test_line_ceiling on altered copies: clean rc 0 '1 de 1'; +1 line in either file rc 1; -1 line rc 1; swap rc 0; one or both files missing rc 1; listed raise rc 0; one line more than the raise rc 1; new, held and twice raise rc 1; lowered ledger with removal rc 0"
-        - "output read on altered copies of the unchanged test: six ledger lines plus over the ceiling print all 6 problems and '6 problem(s)'; the same ledger with both files gone prints all 7 and '7 problem(s)'; 2 lines removed prints total, ceiling and '-2'"
-        - "the 8 survivors of the second proof are now RED (rc 1): missing[:1], missing[-1:], found.clear() before the append in the zero, held, unlisted, twice and over branches (under too)"
-        - "RED on the clean copy (rc 1, 1 de 1): each of the six appends dropped; return found[:1], [-1:], []; ledger problems lost on a missing file; missing names dropped or reversed; changes[:1], [-1:], stop after the first problem; real_check prints none, the first or the last; count off by one; summary removed or always ok; returns True or False; reads REPO; ignores the ledger; main does not record the failure; START +1 and -1; zero, held, unlisted and twice branches off; raise not recorded; lowering consumes the raise; HELD range 11; missing file as 0; splitlines; max instead of sum; ceiling ignores the ledger; over and under off or with 1 line of slack; FILES drops or duplicates a path; key format"
-        - "RED selection check: with '# repo-wide check' removed, tests/run-all.sh --quick over a copy holding only this test exits 2; with it, rc 0"
-        - "exit path, proven by the altered-copy scenario turning rc 1 to rc 0: 'if FAILURES' off and sys.exit(1)->sys.exit(0) (a test cannot report through its own disabled exit, so the clean copy stays rc 0); __main__ call removed turns both copies rc 1 in the runner"
-        - "stays green, expected: removing the self_test() call (clean rc 0, +1 line still rc 1); a test cannot assert its own invocation"
-        - "stays green, adds behaviour the code does not have, no verdict or exit code changes: real_check printing only got[:2] (the printed list is asserted with 2 problems; problems() itself with 7; the summary count stays right); return list(dict.fromkeys(found)) and return sorted(found) at the final return (identical ledger lines merged or reordered when both files exist)"
-        - "stays green, data: one name changed in OPEN_ON_2026_12_29 (C2-2 -> C2-9); a test would be a second copy of the literal. Checked directly: items not done in .claude/queues/*/queue.yaml at 34f35cc9 (43) equal OPEN_ON_2026_12_29 plus HELD (43), no difference either way; wc -l of the two files is 23967 = START"
-        - "stays green, wording only: 'add to CHANGES' in the over message, the hint 'if it was renamed, update FILES', the words 'that has not raised yet'"
+        - "not_mutated docs/pair-review/v-next-line-ceiling.yaml:46-59: gate record of the pair review, not part of the lock"
+        - "not_mutated docs/proof/v-next-line-ceiling.yaml:1-60: the earlier proof's own record, replaced by this file"
+        - "GREEN at 42d5e9d2 (throwaway worktree, cepa isolate): tests/run-all.sh --quick test_line_ceiling test_run_all_quick rc 0, 28 de 28; --quick run_all finish_quick_check rc 0, 34 de 34"
+        - "re-run on altered copies of the real files, tests/run-all.sh test_line_ceiling, each 1 de 1: clean rc 0; +1 line in cepa-run or cepa-queue rc 1; -1 line rc 1; swap rc 0; cepa-run gone rc 1; listed raise rc 0; one line over the raise rc 1; new, held and twice raise rc 1; lowered ledger with removal rc 0"
+        - "re-run breaks on the clean copy, each rc 1, 1 de 1: zero, held, unlisted and twice branches; raise not recorded; missing file as 0; missing names cut to one; ledger problems lost on a missing file; over and under off or with 1 line of slack; ceiling ignores ledger; START +1 and -1; splitlines; max instead of sum; return found[:1]; real_check prints none, prints [:1], returns True, reads REPO; main does not record; summary removed; FILES duplicated; HELD range 11; key format"
+        - "new commit 3ad20399, tests/run-all.sh test_run_all_quick, each 1 de 1: green rc 0; name removed from EXPECTED_MARKED rc 1; either count back to 26 rc 1; marker removed from test_line_ceiling.py rc 1; base version of test_run_all_quick.py against HEAD rc 1 (26 expected)"
+        - "--quick selection at HEAD: +1 line rc 1 with the ceiling FAIL, 27 de 27; marker removed plus +1 line rc 0, 26 de 26, so the marker is what puts the lock in --quick; the removal itself is caught by test_run_all_quick (rc 1 above), which runs by term or in the full suite"
+        - "exit path: with 'if FAILURES' off or sys.exit(0), +1 line in cepa-run turns rc 1 into rc 0; the self-test still prints FAIL lines but a script cannot report through its own disabled exit, so no committed test goes red by exit code"
+        - "stays green, expected: self_test() call removed (rc 0); a test cannot assert its own invocation"
+        - "cited from the earlier proof at 86636ba9, not re-run; tests/test_line_ceiling.py is byte-identical there and at HEAD (git blob 5fc93a639b2f23d77e3c2d26c89f1605f3c8de84): real_check printing got[:2], dedupe or sort of the problem list, one name changed in OPEN_ON_2026_12_29 and message wording stay green; the open list was checked there against the queues at 34f35cc9"
+        - "not breaks of the card: a first driver restored cepa-run without its executable bit and two --quick runs showed unrelated help-walk FAILs; bit restored with git checkout and those cases re-run (results above)"
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
     waivers: []
-    run: "no coverage tool in repo; every rule line of tests/test_line_ceiling.py was broken and turned a run red (perturbation results above)"
+    run: "no coverage tool in repo; the rule lines of tests/test_line_ceiling.py and the changed lines of tests/test_run_all_quick.py were broken and turned a run red (perturbation results above)"
   l4_adversarial_input:
     status: n/a
-    reason: "the diff opens no input surface: the test reads two files of the repo and a ledger hard-coded in its own source; no api-rest module exists or is touched"
+    reason: "the diff opens no input surface: the lock reads two files of the repo and a ledger hard-coded in its own source; no api-rest module exists or is touched"
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
     run: "not a bug item"
-routing_reason: "Each rule of the lock, its exit code, its summary line and the completeness of the problem list go red when broken. What stays green is message wording, one list name (checked against the queues) and changes that would add a cap, a dedupe or a sort the code does not have."
+routing_reason: "Each rule of the lock, its summary line, the completeness of the problem list and the pinned list of marked files go red when broken. What stays green is message wording, one list name checked against the queues, changes that would add a cap, a dedupe or a sort the code does not have, and a test disabling its own exit or self-test call."
