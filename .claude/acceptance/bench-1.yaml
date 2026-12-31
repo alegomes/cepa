@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-1
 card: bench-1
 status: complete
-diff: eb423c45..996f8ec9
-audited_at: 2026-12-31T01:32:14-03:00
+diff: eb423c45..9729887b
+audited_at: 2026-12-31T02:12:40-03:00
 criteria:
   - id: CS-1
     text: >
@@ -20,10 +20,10 @@ criteria:
       layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
       evidence: verified
       run: >
-        python3 tests/test_bench_judge_real_claude.py at 996f8ec9 -> 14 "ok" lines
+        python3 tests/test_bench_judge_real_claude.py at 9729887b -> 14 "ok" lines
         (7 checks for [solo] and 7 for [none], none skipped), "all green",
-        exit=0. Also python3 tests/test_bench_judge.py -> 211 "ok" lines,
-        "all green", exit=0.
+        exit=0. Also python3 tests/test_bench_judge.py -> 265 "ok" lines,
+        0 FAIL, "all green", exit=0.
     verdict: complete
     notes:
       - >
@@ -41,3 +41,8 @@ criteria:
         build-hex:proof-reviewer) and stricter stale-proof refusals. Both real
         cases exit 0 under them. The refusals are exercised with the fake claude
         only, which is enough: CS-1 does not ask for them.
+      - >
+        996f8ec9..9729887b changes tests/eval/bench in four places: no retry in
+        new_judgment_dir, the last `system/init` event wins in read_stream, no
+        isinstance check in yaml_field, and the --timeout help text. None
+        changes what CS-1 asks for; both real cases were rerun at 9729887b.
