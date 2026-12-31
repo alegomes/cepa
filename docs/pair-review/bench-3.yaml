@@ -1,32 +1,61 @@
 id: bench-3
 verdict: OK-WITH-NOTES
-reviewed_commit: a8f2d4b4
+reviewed_commit: 6789f5d6
 notes: |
-  Oitava rodada, curta: `git show a8f2d4b4 -- tests` (só tests/test_bench_rebuild.py; tests/eval não
-  mudou desde 84ae1d65, conferido). Responde à quinta prova (UNPROVEN em af838fee). Sem bloqueio.
+  Nona rodada, curta: `git show 6789f5d6 -- tests` (só tests/test_bench_rebuild.py; tests/eval não
+  está no `git diff --stat a8f2d4b4 6789f5d6`, conferido). Responde à sexta prova (UNPROVEN em
+  eed2b04f). Sem bloqueio.
 
   Conferido:
-  - Os testes novos afirmam o que os nomes dizem. invalid() compara a quantidade e o começo de cada
-    motivo, então o caso "everything wrong at once" falha se qualquer um sumir ou sobrar.
-  - Nada afrouxou: test_signal mantém as mesmas asserções, agora para SIGTERM, SIGINT e SIGHUP, cada
-    um num mundo novo; o caso do merge continua e ganha a branch a partir de HEAD~1;
-    HOOK_DID_NOT_RUN só mudou de lugar, com o mesmo texto.
-  - test_clock: started_at fica entre o relógio antes do comando e o do builder falso; a duração tem
-    piso (o `sleep 2`) e teto (o tempo do comando inteiro). Carga só alarga os dois lados.
-  - test_signal_before_the_launch: a ordem é forçada, o falso `git fetch` manda o SIGTERM e depois
-    dorme. Não depende de sorte.
-  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 29 s), sem processo
-    do teste vivo depois.
-  - 5 quebras em cópias descartáveis, todas vermelhas no teste delas (duração fixa em 0; SIGHUP sem
-    handler; motivos de instructions só quando não há outro; idem para o trabalho perdido; pasta da
-    construção não removida em interrupção). Controle sem quebra verde. As demais do coordenador não
-    repeti.
+  - Os quatro casos novos afirmam o que os nomes dizem: os dois nomes (tab e `módulo`) saem como
+    foram escritos; o programa plantado em core.fsmonitor não roda, o que sobrou é commitado e o
+    controle mostra que o script funciona; `models` sai ordenado com o evento em ordem inversa
+    (USAGE está em ordem, então a inversão troca de fato); hash de 12 caracteres na lista vira o de
+    40 no registro.
+  - Nada afrouxou: o diff só soma (a única linha trocada é a da tupla TESTS).
+  - Nada novo depende de sorte ou de tempo. Plataforma: rodado só no macOS. Lido, não executado:
+    nada ali me parece específico de macOS (hook de fsmonitor e nomes com tab ou acento valem no
+    Linux).
+  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 30 s).
+  - 4 quebras em cópias descartáveis sem `.git`, 2 por vez, cada uma com 1 FAIL e só no caso dela:
+    `ls-tree` sem `-z`; NO_GIT_HOOKS sem core.fsmonitor=false; `list(usage)`; base_commit do registro
+    tirado da lista. Controle sem quebra: 526 ok, verde. Nada ficou rodando.
+  - Escopo: só o teste, só os casos que a prova apontou.
 
-  Notas (não bloqueiam):
-  1. Só quando o código está quebrado, test_signal deixa o builder falso e o `sleep 60` dele vivos por
-     até 60 s (vi na minha quebra do SIGHUP e encerrei os dois). Com o código certo não sobra nada.
-  A nota 1 da sétima rodada (push simples não coberto), as notas 1 (locale) e 2 (timeout) da quinta e
-  as notas 1 e 3 da segunda continuam valendo.
+  Sem nota nova. Continuam valendo: a nota 1 da oitava rodada (com o código quebrado, test_signal
+  deixa o builder falso vivo por até 60 s), a nota 1 da sétima (push simples não coberto), as notas 1
+  (locale) e 2 (timeout) da quinta e as notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda.
+  O relatório do construtor não veio no pedido, então a seção `Breaks` dele não foi conferida.
+
+eighth_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: a8f2d4b4
+  notes: |
+    Oitava rodada, curta: `git show a8f2d4b4 -- tests` (só tests/test_bench_rebuild.py; tests/eval não
+    mudou desde 84ae1d65, conferido). Responde à quinta prova (UNPROVEN em af838fee). Sem bloqueio.
+
+    Conferido:
+    - Os testes novos afirmam o que os nomes dizem. invalid() compara a quantidade e o começo de cada
+      motivo, então o caso "everything wrong at once" falha se qualquer um sumir ou sobrar.
+    - Nada afrouxou: test_signal mantém as mesmas asserções, agora para SIGTERM, SIGINT e SIGHUP, cada
+      um num mundo novo; o caso do merge continua e ganha a branch a partir de HEAD~1;
+      HOOK_DID_NOT_RUN só mudou de lugar, com o mesmo texto.
+    - test_clock: started_at fica entre o relógio antes do comando e o do builder falso; a duração tem
+      piso (o `sleep 2`) e teto (o tempo do comando inteiro). Carga só alarga os dois lados.
+    - test_signal_before_the_launch: a ordem é forçada, o falso `git fetch` manda o SIGTERM e depois
+      dorme. Não depende de sorte.
+    - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 29 s), sem processo
+      do teste vivo depois.
+    - 5 quebras em cópias descartáveis, todas vermelhas no teste delas (duração fixa em 0; SIGHUP sem
+      handler; motivos de instructions só quando não há outro; idem para o trabalho perdido; pasta da
+      construção não removida em interrupção). Controle sem quebra verde. As demais do coordenador não
+      repeti.
+
+    Notas (não bloqueiam):
+    1. Só quando o código está quebrado, test_signal deixa o builder falso e o `sleep 60` dele vivos por
+       até 60 s (vi na minha quebra do SIGHUP e encerrei os dois). Com o código certo não sobra nada.
+    A nota 1 da sétima rodada (push simples não coberto), as notas 1 (locale) e 2 (timeout) da quinta e
+    as notas 1 e 3 da segunda continuam valendo.
 
 seventh_round:
   verdict: OK-WITH-NOTES
