@@ -1,30 +1,62 @@
 id: bench-3
 verdict: OK-WITH-NOTES
-reviewed_commit: 277c07bc
+reviewed_commit: 1e522d82
 notes: |
-  Quinta rodada, curta: `git diff 24b3f0b6..277c07bc -- tests` (só tests/test_bench_rebuild.py;
-  tests/eval/bench não mudou, conferido). Responde à terceira prova. Sem bloqueio.
+  Sexta rodada, curta: `git diff 277c07bc..1e522d82 -- tests` (só tests/test_bench_rebuild.py;
+  tests/eval/bench não mudou, conferido). Commits 0aecb313 (quarta prova) e 1e522d82 (casos do
+  coordenador). Sem bloqueio.
 
   Conferido:
-  - Os testes novos afirmam o que os nomes dizem. Nenhuma asserção foi afrouxada: os blocos
-    reescritos (status que falha, fetch que falha) mantêm as asserções antigas e somam os códigos
-    de saída 1 e 128.
-  - `git config`, submódulos, branch `bench` e clone bare ficam todos em repos dos mundos de teste.
-  - Nada novo depende de tempo ou de ordem por sorte.
-  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 40 s), com carga
-    perto de 280.
-  - 3 quebras em cópias descartáveis, todas vermelhas: publicação só acusa com saída 128 (branch
-    `bench` do cliente); commit do que sobrou só acusa com 128 (arquivo dentro de submódulo e `add`
-    que sai com 1); só o último motivo do stream (nenhum evento).
-  - As 16 + 3 quebras e a varredura maior: medidas pelo coordenador. Li os logs dela: os verdes que
-    sobraram parecem equivalentes ou cosméticos (leitura, não executado).
+  - Os testes novos afirmam o que os nomes dizem. Nada novo depende de tempo ou de ordem por sorte.
+  - test_task_without_spec_or_red_test: não afrouxou. O texto esperado vem da constante literal TASK
+    do teste, o caso antigo continua e entram dois (só sem spec, só sem red test).
+  - test_config_env_wins: só somou.
+  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 32 s), com carga
+    perto de 200.
+  - A dúvida da tentativa interrompida (tudo verde nas cópias) está resolvida: repeti 9 quebras, com
+    `diff` mostrando cada uma dentro da cópia que rodou, e as 9 ficaram vermelhas, cada uma no teste
+    dela (`-` para `^`; sem protocol.version=2; `"160000 " in`; `and not no_hooks`;
+    `and not is_error`; `--first-parent`; caminho resolvido contra a árvore (3 asserções do mesmo
+    caso); env só com dir e model). O controle sem quebra ficou verde. Bate com o coordenador. Por
+    que a tentativa anterior viu verde não foi apurado; a suspeita dela (troca não aplicada) é
+    compatível com o que medi. A décima, a da linha :952 sem o espaço final, e as duas do :875/:878
+    e a do id em outra caixa não repeti.
 
-  Notas (não bloqueiam):
-  1. O teste da configuração em outro locale usa `en_US.ISO8859-1`, que existe no macOS daqui; não
-     verificado em máquina sem esse locale.
-  2. O teste de timeout continua dependendo de tempo (nota 1 da quarta rodada).
-  As notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda rodada continuam valendo.
-  O relatório do construtor não veio no pedido, então a seção `Breaks` dele não foi conferida.
+  Nota (não bloqueia):
+  1. test_unreadable_instructions_of_the_base perdeu um cenário: ele passou a tirar o HOOK_EVENT, e
+     "os hooks rodaram, há linha ilegível e há CLAUDE.md na base" não é mais testado. Medido: trocar
+     a condição por `if ruled and not instructions and (no_hooks or not outside):` fica verde com o
+     teste novo e vermelha com o de 277c07bc. A quebra é artificial, por isso não bloqueia. Conserto,
+     se quiserem: rodar os dois cenários (com e sem HOOK_EVENT) em vez de substituir um pelo outro.
+  As notas 1 (locale) e 2 (timeout) da quinta rodada e as notas 1 e 3 da segunda continuam valendo.
+
+fifth_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 277c07bc
+  notes: |
+    Quinta rodada, curta: `git diff 24b3f0b6..277c07bc -- tests` (só tests/test_bench_rebuild.py;
+    tests/eval/bench não mudou, conferido). Responde à terceira prova. Sem bloqueio.
+
+    Conferido:
+    - Os testes novos afirmam o que os nomes dizem. Nenhuma asserção foi afrouxada: os blocos
+      reescritos (status que falha, fetch que falha) mantêm as asserções antigas e somam os códigos
+      de saída 1 e 128.
+    - `git config`, submódulos, branch `bench` e clone bare ficam todos em repos dos mundos de teste.
+    - Nada novo depende de tempo ou de ordem por sorte.
+    - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 40 s), com carga
+      perto de 280.
+    - 3 quebras em cópias descartáveis, todas vermelhas: publicação só acusa com saída 128 (branch
+      `bench` do cliente); commit do que sobrou só acusa com 128 (arquivo dentro de submódulo e `add`
+      que sai com 1); só o último motivo do stream (nenhum evento).
+    - As 16 + 3 quebras e a varredura maior: medidas pelo coordenador. Li os logs dela: os verdes que
+      sobraram parecem equivalentes ou cosméticos (leitura, não executado).
+
+    Notas (não bloqueiam):
+    1. O teste da configuração em outro locale usa `en_US.ISO8859-1`, que existe no macOS daqui; não
+       verificado em máquina sem esse locale.
+    2. O teste de timeout continua dependendo de tempo (nota 1 da quarta rodada).
+    As notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda rodada continuam valendo.
+    O relatório do construtor não veio no pedido, então a seção `Breaks` dele não foi conferida.
 
 fourth_round:
   verdict: OK-WITH-NOTES

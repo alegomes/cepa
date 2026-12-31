@@ -1046,18 +1046,42 @@ HOOK_DID_NOT_RUN = ("the base commit has a CLAUDE.md and no instruction file was
 
 
 def test_unreadable_instructions_of_the_base(tmp):
+    for ran, reasons in ((True, []),
+                         (False, ["no hook_started event: the hooks did not run"])):
+        w = World(tmp)
+        (w.repo / "CLAUDE.md").write_text("rules\n")
+        git(w.repo, "add", "-A")
+        git(w.repo, "commit", "-qm", "instructions")
+        w.base_is_head()
+        w.scenario["instructions"] = "nope\n"
+        if not ran:
+            w.scenario["events"].remove(HOOK_EVENT)
+        w.rebuild()
+        equal("CLAUDE.md in the base, a line that cannot be read, plugin hooks ran: "
+              f"{ran}: all the reasons", w.record().get("invalid_reasons"),
+              [*reasons, "a line of instructions.jsonl cannot be read",
+               HOOK_DID_NOT_RUN])
+
+
+def test_queue_and_remote_of_the_client(tmp):
+    """A queue git ignores shows in no status, and a remote may be pushed to."""
     w = World(tmp)
-    (w.repo / "CLAUDE.md").write_text("rules\n")
-    git(w.repo, "add", "-A")
-    git(w.repo, "commit", "-qm", "instructions")
-    w.base_is_head()
-    w.scenario["instructions"] = "nope\n"
-    w.scenario["events"].remove(HOOK_EVENT)
-    w.rebuild()
-    equal("CLAUDE.md in the base, no hook ran, a line that cannot be read: "
-          "all the reasons", w.record().get("invalid_reasons"),
-          ["no hook_started event: the hooks did not run",
-           "a line of instructions.jsonl cannot be read", HOOK_DID_NOT_RUN])
+    origin = w.root / "origin.git"
+    git(w.root, "clone", "-q", "--bare", str(w.repo), str(origin))
+    git(w.repo, "remote", "add", "origin", str(origin))
+    queue = w.repo / "ignored" / "queue.yaml"
+    queue.parent.mkdir()
+    queue.write_text("items: []\n")
+
+    def state():
+        return (git(origin, "for-each-ref"), git(w.repo, "remote", "-v"),
+                (w.repo / ".git" / "config").read_text(),
+                {str(p): p.stat().st_mtime_ns for p in queue.parent.iterdir()},
+                queue.read_text())
+    before = state()
+    p = w.rebuild()
+    equal("a client with a queue and a remote: valid " + p.stderr, p.returncode, 0)
+    equal("the queue, the remote and its refs are as they were", state(), before)
 
 
 def test_instructions_of_the_base(tmp):
@@ -1378,7 +1402,8 @@ TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invali
          test_debug_log_not_utf8, test_git_dir_moved, test_publication,
          test_submodule_touched, test_hook_runs, test_bare_client,
          test_no_room_for_the_tree, test_config_in_another_locale,
-         test_unreadable_instructions_of_the_base, test_default_timeout,
+         test_unreadable_instructions_of_the_base,
+         test_queue_and_remote_of_the_client, test_default_timeout,
          test_timeout, test_signal, test_refusals, test_id_retry,
          test_shipped_configs)
 
