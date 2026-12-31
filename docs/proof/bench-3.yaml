@@ -1,0 +1,68 @@
+schema_version: 2
+card: bench-3
+verdict: unproven
+unproven_reasons: [surviving-perturbation]
+proof_level: full
+reviewed_at: 2026-12-31T10:55:00-03:00
+base_commit: 0a8a8a28
+head_commit: 5a81095ea106459ddd6e8b17adef755b5e632c6d   # last commit with code or tests: aec6b171
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (rebuild, and the shared launch, session_env, judge_command, loaded_hooks, remove_clone)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos; only the builder (claude) is fake
+    - class: "tests/eval/configs/no-cepa.yaml, tests/eval/configs/build-solo.yaml"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: survived
+      results:
+        - "cepa mutate bench-3 --queue proxima-versao-fase-1 --max 10 -> 0 breaks. tests/eval/bench and the configs are not in its lists; 158 lines not_mutated, all unsupported-language, all prose or records that no code of the change reads, so breaking them changes no behaviour of bench:"
+        - ".claude/acceptance/bench-3.yaml:1-96 (acceptance audit record)"
+        - "docs/pair-review/bench-3.yaml:1-6, 8-11, 13-20, 22-27, 29-38, 40-65 (pair review record)"
+        - "docs/spec/bancada-de-medicao.md:145, :150 (specification prose)"
+        - "GREEN in the main tree: tests/run-all.sh --quick bench_rebuild bench_list bench_judge -> 31 of 31 files, all green."
+        - "GREEN in isolated copies under cepa-isolate: rebuild ok=345 fail=0, list ok=108 fail=0, judge ok=527 fail=1. That one failure comes from the copies renaming /tmp/cepa-bench (the test's git shim matches that literal); it is green in the main tree and was discounted in every copy."
+        - "109 manual breaks, one copy each, 5 in parallel, under cepa-isolate: 98 red, 11 green."
+        - "Red: every invalidity reason and exit code of build_in and rebuild; leftover commit (identity, gpgsign, untracked, add -A, order); lost_work (refs, gitlinks, git failures); publication (tags, FETCH_HEAD, client hooks, OSError); prepare_tree (template, FETCH_HEAD, extra refs, branch name, failure); token bounds and 5m/1h split; instruction_files; fill, task_text, read_config and each refusal of rebuild; new_build; record atomicity and cleanup; timeout, signals; session_env, loaded_hooks, judge PATH, reviewer removal; both shipped configs."
+        - "GREEN, changes observable behaviour (the code is right, no test fails). Each check below was run: passes on HEAD, fails under its break."
+        - "tests/eval/bench:1136 `os.path.abspath(found)` -> `found`. Check: command[0] './py' (symlink to sys.executable in the cwd of bench), rebuild exits 0. Without abspath a relative program is looked up inside the tree of the base commit."
+        - "tests/eval/bench:1214 `type=positive` -> `type=int`. Check: `rebuild ... --timeout 0` exits 2 and launches nothing."
+        - "tests/eval/bench:1061 `loaded != sorted(config['plugins'])` -> `set(loaded) != set(config['plugins'])`. Check: init with plugins p1, p1, p2 has the 'non-builtin plugins loaded' reason."
+        - "tests/eval/bench:1031 `ls-tree base` -> `ls-tree HEAD`. Check: base without CLAUDE.md, client HEAD adds one, nothing recorded: invalid_reasons == []."
+        - "tests/eval/bench:999 `max(created - short - long, 0)` -> `(created - short - long)`. Check: usage {cacheCreationEphemeral5mInputTokens: 8} gives weighted_tokens 10.0."
+        - "tests/eval/bench:1001 `round(total, 2)` -> `round(total)`. Check: usage {inputTokens: 1, cacheReadInputTokens: 1} gives weighted_tokens 1.1."
+        - "GREEN, changes no behaviour the criterion asks for:"
+        - "tests/eval/bench:930 `reasons.insert(0, ...)` -> `reasons.append(...)`: only the order of the reasons, and only when a collection reason precedes it (check: orphan HEAD plus .git/index.lock as a directory, first reason starts with 'HEAD does not')."
+        - "tests/eval/bench:920 drop `--no-verify`: NO_GIT_HOOKS already sets core.hooksPath=/dev/null, so the failing pre-commit of test_commits still does not run."
+        - "tests/eval/bench:1010 `Path(tree).resolve()` -> `Path(tree)`: rebuild already passes os.path.realpath of the tree (that realpath is load-bearing, its break is red)."
+        - "tests/eval/bench:975 `if os.path.isdir(tree / '.git'):` -> `if True:`: the fetch from a directory without .git also fails and the build records 'was not published'; only the text after it differs."
+        - "tests/eval/bench:804 `if build_id:` -> `if True:`: with None it asks git to remove /tmp/proof-None, which does not exist."
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines:
+      - "tests/eval/bench:999"
+      - "tests/eval/bench:1001"
+      - "tests/eval/bench:1031"
+      - "tests/eval/bench:1061"
+      - "tests/eval/bench:1136"
+      - "tests/eval/bench:1214"
+    run: "no coverage tool; these lines are executed by tests/test_bench_rebuild.py but the break listed in l3 leaves it green"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "cepa-isolate -- python3 runner.py (probe): NUL in an env value, NUL in model, '=' in an env name, lone surrogate in env, empty command[0] -> each exit 2 'bench: refused:', nothing launched, no build left, client untouched"
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "No defect found in the code. Six changed lines can be broken in a way that changes what `bench rebuild` does while tests/test_bench_rebuild.py stays green; one small check each closes them. Real-claude tests not run here (they spend model)."
