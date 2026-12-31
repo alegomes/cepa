@@ -826,6 +826,19 @@ def test_locked_clone(tmp):
             sweep(w)
             shutil.rmtree(w.reviewer, ignore_errors=True)
 
+    for shut in (".git/config", ".git/HEAD"):  # git cannot read the clone
+        w = World(tmp)
+        w.scenario.update(reviewer_tree=str(w.reviewer), locked=[shut])
+        try:
+            p = w.judge()
+            check(f"chmod 000 on {shut!r}: the reviewer's tree that stays is warned",
+                  not left(w) and w.reviewer.is_dir()
+                  and f"warning: the reviewer's worktree {w.reviewer} could not "
+                  "be removed" in p.stderr, p.stdout + p.stderr)
+        finally:
+            sweep(w)
+            shutil.rmtree(w.reviewer, ignore_errors=True)
+
     w = World(tmp)
     moved = w.root / "moved"
     w.scenario["files"]["inner/f"] = "x"
@@ -954,6 +967,14 @@ def test_stream_shapes(tmp):
           p.stdout + p.stderr)
 
     w = World(tmp)
+    w.scenario["events"].insert(-1, {**RESULT_EVENT, "total_cost_usd": 0.5,
+                                     "modelUsage": {}})
+    p = w.judge()
+    check("two result events: the last one counts",
+          p.returncode == 0 and w.judgment().get("cost_usd") == 1.25
+          and len(w.judgment().get("models")) == 2, p.stdout + p.stderr)
+
+    w = World(tmp)
     cut(w, sleep=60)
     p = w.judge("--timeout", "3")
     check("timeout with no result event: record written with both reasons",
@@ -1054,10 +1075,12 @@ def test_delegation(tmp):
            {"type": "assistant", "message": {"content": [
                "text", {"type": "tool_use", "name": "Agent", "input": "text"}]}}]
     beside_text = tool_use(name="Task")
-    beside_text["message"]["content"].insert(0, {"type": "text", "text": "now"})
+    words = {"type": "text", "text": "now"}
+    beside_text["message"]["content"][:] = [
+        words, *beside_text["message"]["content"], words]
     said(*odd, beside_text, *odd)(w)
     p = w.judge()
-    check("delegation by `Task` next to a text block, among other shapes: valid",
+    check("delegation by `Task` between text blocks, among other shapes: valid",
           p.returncode == 0, p.stdout + p.stderr)
 
 

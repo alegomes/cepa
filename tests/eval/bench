@@ -466,8 +466,10 @@ def remove_clone(tree, build_id):
                 unlock(os.path.join(root, name))
     # Before the clone goes: git removes it only if it is the clone's tree.
     reviewer = f"/tmp/proof-{build_id}"
-    listed = git(tree, "worktree", "list", "--porcelain").stdout.splitlines()
-    ours = f"worktree {os.path.realpath(reviewer)}" in listed
+    # It did not exist before the session: if git cannot say, it counts as ours.
+    listed = git(tree, "worktree", "list", "--porcelain")
+    ours = (listed.returncode != 0 or f"worktree {os.path.realpath(reviewer)}"
+            in listed.stdout.splitlines())
     git(tree, "worktree", "remove", "--force", reviewer)
     if ours and os.path.lexists(reviewer):
         print(f"warning: the reviewer's worktree {reviewer} could not be "
