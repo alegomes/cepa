@@ -1,0 +1,91 @@
+key: v-next-delete-maestro
+commit: c07feb2c
+base: 4d1f8084
+status: complete
+audited_at: "2026-12-30"
+criteria:
+  - id: AC1
+    text: "A tag is created before the deletion and holds the plugin (way back)."
+    altitude: cli
+    surface: "git refs and tree of before-maestro-removal"
+    test: "direct git evidence (no automated test)"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "git rev-parse before-maestro-removal^{commit} -> 4d1f8084 (= base, annotated, 22:49:46, deletion commit 23:06:09); git ls-tree -r tag maestro -> 32 files, same as base; diff tag..base on maestro/ empty"
+    note: "The tag is local only: git ls-remote --tags origin does not list it. README and agents-overview point to it, so it has to be pushed with the branch."
+  - id: AC2
+    text: "The maestro plugin leaves the repo."
+    altitude: cli
+    surface: "working tree"
+    test: "tests/test_maestro_removed.py ('the maestro/ folder is gone', 'no live ... points into the removed plugin')"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_maestro_removed; git ls-files maestro | wc -l -> 0"
+  - id: AC3
+    text: "Marketplace no longer offers maestro."
+    altitude: cli
+    surface: ".claude-plugin/marketplace.json"
+    test: "tests/test_maestro_removed.py ('marketplace.json does not list maestro')"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_maestro_removed; grep -c maestro in marketplace.json -> 0"
+  - id: AC4
+    text: "Installer: the plugin is not installed, and a machine that had it gets it uninstalled."
+    altitude: cli
+    surface: "bin/install.sh run against a temp HOME and fake claude"
+    test: "tests/test_install_retired_plugin.py (plain, --clean, never had it, uninstall fails, project/local/all-three scopes)"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes ok tests/test_install_retired_plugin.py"
+    note: "Project and local copies are not removed automatically; the installer prints one command per copy and the test runs them as printed against a fake claude (the real CLI was only checked for the --scope flag in --help). If a recorded project folder no longer exists, the printed cd fails; no test covers that."
+  - id: AC5
+    text: "README and docs mentions are removed or turned into a statement that it was removed."
+    altitude: cli
+    surface: "README.md, agents-overview.md, docs/"
+    test: "tests/test_maestro_removed.py (pointer scan, feature sheet 'removed'); tests/test_readme_commands.py"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_maestro_removed, test_readme_commands; git cat-file -e before-maestro-removal:docs/maestro.md -> exists"
+    note: "BACKLOG.md still has Maestro entries marked pendente (e.g. maestro-merge-train-nao-roda). Outside the list the item names."
+  - id: AC6
+    text: "Common commands (and bins and hooks) no longer point at the plugin."
+    altitude: cli
+    surface: "cepa queue / cepa dor / cepa doctor / common commands"
+    test: "tests/test_maestro_removed.py (waves plan refusals, session routines, pointer scan); test_common_plan; test_common_drain_plan; test_doctor_*"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_common_plan, test_common_drain_plan, test_queue_rename, test_doctor_*"
+  - id: AC7
+    text: "Tests of the plugin are removed and the remaining ones are green."
+    altitude: cli
+    surface: "tests/run-all.sh"
+    test: "tests changed by the diff plus the marked set"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; no deletion or test removal added since 8bfd11ea"
+    note: "Nine deleted test files read at base: all test maestro or promote. Full suite delegated to the supervisor."
+  - id: AC8
+    text: "cepa queue promote is deleted too (launch pre-read default)."
+    altitude: cli
+    surface: "cepa queue promote"
+    test: "tests/test_maestro_removed.py ('promote is refused as an unknown subcommand')"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_maestro_removed (promote refused); cepa-queue unchanged since 8bfd11ea"
+  - id: AC9
+    text: "The other nine approved cuts do not enter this item."
+    altitude: cli
+    surface: "git diff 4d1f8084..c07feb2c"
+    test: "direct diff evidence; tests/test_cepa_hotspots.py, tests/test_cepa_promptcov.py"
+    layer: cli
+    status: complete
+    evidence: verified
+    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_cepa_hotspots, test_cepa_promptcov; 8bfd11ea..c07feb2c only modifies 5 files, deletes none"
