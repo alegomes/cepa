@@ -1,17 +1,40 @@
 id: bench-3
 verdict: OK-WITH-NOTES
-reviewed_commit: 7971b1c4
+reviewed_commit: 24b3f0b6
 notes: |
-  Terceira rodada, curta: `git diff 621bafaf..7971b1c4 -- tests` (tests/eval/bench não mudou).
-  Sem bloqueio e sem nota nova.
+  Quarta rodada, curta: `git diff 7971b1c4..24b3f0b6 -- tests` (só tests/test_bench_rebuild.py;
+  tests/eval/bench não mudou). Sem bloqueio.
 
   Conferido:
-  - Os testes novos afirmam o que dizem. 8 quebras em cópias descartáveis, todas vermelhas, cada uma
-    em uma única asserção, a do seu teste: os 6 sobreviventes da primeira prova, o submódulo do
-    commit base (nota 2 da segunda rodada, fechada) e a ordem dos motivos (insert -> append).
-  - Sem sinal de instabilidade: o arquivo passou 12 vezes em 12 (3 levas de 4 em paralelo);
-    `tests/run-all.sh --quick bench_rebuild` tudo verde.
-  - As notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda rodada continuam valendo.
+  - Os testes novos afirmam o que dizem e nenhuma asserção foi afrouxada. 12 quebras em 2 cópias
+    descartáveis (os 10 verdes da segunda prova, com o `.git` contado nas suas duas linhas, mais o
+    plugin sem nome), todas vermelhas, cada uma na asserção do seu teste.
+  - `dies` continua exigindo a morte: o filho dorme 60 s e a espera é de no máximo 10 s.
+  - A ordem dos seis gitlinks só passaria sem o `sorted` se o conjunto saísse em ordem por acaso
+    (cerca de 1 em 720 = 6!).
+  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 38 s), com carga
+    acima de 300.
+  - Varredura de 183 quebras mecânicas: informada no pedido, não repetida.
+
+  Nota (não bloqueia):
+  1. O teste de timeout ainda depende de tempo: o construtor falso precisa subir, rodar o shell e
+     criar o filho em menos de 8 s. Passou na única rodada daqui; não repeti para medir a folga.
+  As notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda rodada continuam valendo.
+
+third_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 621bafaf..7971b1c4
+  notes: |
+    Terceira rodada, curta: `git diff 621bafaf..7971b1c4 -- tests` (tests/eval/bench não mudou).
+    Sem bloqueio e sem nota nova.
+
+    Conferido:
+    - Os testes novos afirmam o que dizem. 8 quebras em cópias descartáveis, todas vermelhas, cada uma
+      em uma única asserção, a do seu teste: os 6 sobreviventes da primeira prova, o submódulo do
+      commit base (nota 2 da segunda rodada, fechada) e a ordem dos motivos (insert -> append).
+    - Sem sinal de instabilidade: o arquivo passou 12 vezes em 12 (3 levas de 4 em paralelo);
+      `tests/run-all.sh --quick bench_rebuild` tudo verde.
+    - As notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda rodada continuam valendo.
 
 second_round:
   verdict: OK-WITH-NOTES

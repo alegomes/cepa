@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-3
 card: bench-3
 status: complete
-diff: 0a8a8a28..7971b1c4
-audited_at: 2026-12-31T10:59:39-03:00
-audited_commit: 7971b1c4
+diff: 0a8a8a28..24b3f0b6
+audited_at: 2026-12-31T11:51:56-03:00
+audited_commit: 24b3f0b65b73d154b7f5a25e1ebce72d42fb93a4
 criteria:
   - id: CS-3
     text: >
@@ -25,10 +25,14 @@ criteria:
       real_claude: tests/test_bench_rebuild_real_claude.py
     evidence: verified
     run: >
-      At 7971b1c4, foreground. `tests/run-all.sh --quick bench_rebuild` ->
-      "ok tests/test_bench_rebuild.py (22s)", "arquivos rodados: 29 de 29",
-      "tudo verde". tests/eval/bench is unchanged from 621bafaf to 7971b1c4
-      (tests and process files only), so the probe below still applies.
+      At 24b3f0b6, foreground. `tests/run-all.sh --quick bench_rebuild` ->
+      "arquivos rodados: 29 de 29", "27s  tests/test_bench_rebuild.py",
+      "tudo verde". tests/eval is unchanged from 621bafaf to 24b3f0b6, so the
+      probe below still applies. Of the tests, only test_bench_rebuild.py
+      changed since 7971b1c4: assertions and cases were added, none removed.
+      Two checks changed form: `not alive(pid)` became `dies(pid)` (up to 10s
+      for the system to reap; the child sleeps 60s, so a survivor still fails),
+      and the timeout case went from 2s to 8s with the same exact reason string.
       Auditor probe at 621bafaf with the real claude, API pointed at a closed
       local port (no model spent), `bench rebuild G --run <c> --config <c>`:
       no-cepa -> plugins [], 0 hooks registered, 0 hook runs, instructions = only
@@ -92,6 +96,7 @@ criteria:
         The spec now records the build's standalone repo under "Decided without
         asking", closing the note of the 2b8ddf01 audit.
       - >
-        Not verified: whether Claude Code fires InstructionsLoaded for an empty
-        CLAUDE.md. If it does not, an item whose base commit has one would be
-        marked invalid.
+        Known limit: an EMPTY CLAUDE.md fires no InstructionsLoaded, so a build
+        whose base commit has one comes out invalid. Measured with the real
+        claude, and none of the four client repos has an empty one (both
+        reported by the coordinator, not repeated by the auditor).
