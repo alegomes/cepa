@@ -1,28 +1,36 @@
 id: bench-4
 verdict: OK-WITH-NOTES
-reviewed_commit: f226907c..27e01b94
+reviewed_commit: f226907c..b99b38ae
 notes: |
-  Sem bloqueio. Terceira passada: o único commit de conteúdo desde d30f1bcf é 27e01b94, que toca só
-  tests/test_bench_historical.py e responde a docs/proof/bench-4.yaml. tests/eval/bench não mudou.
+  Sem bloqueio. Quarta passada: o único commit de conteúdo desde 27e01b94 é b99b38ae, que toca só
+  tests/test_bench_historical.py e responde a docs/proof/bench-4.yaml (`--ancestry-path` sobrevivia).
+  tests/eval/bench não mudou.
 
   Conferido nesta passada:
-  - Nenhum caso antigo foi afrouxado. Sem `side`, `self.commits` é [first, x], a mesma lista que
-    `whole` fixava antes, e o `commits={len(self.commits)}` de `built` continua dando 2.
-  - Merge na primeira passada: ramo saído da base, commits com datas intercaladas com os da linha
-    principal e X no próprio merge. O caso compara a lista `commits` inteira (5, na ordem em que
-    foram feitos), o registro todo, a saída e o ramo.
-  - Custo como texto: `totalCostUSD: "3.5"` continua build válido, com `cost_usd` nulo.
+  - Nenhum caso antigo foi afrouxado. Sem `side`, a base e `self.commits` ([first, x]) seguem iguais.
+    Só o caso com merge mudou, e continua comparando a lista `commits` inteira, o registro, a saída e
+    o ramo.
+  - O ramo lateral agora nasce em `fork`, anterior à base e alcançável por ela só como segundo pai.
+  - A ordem esperada [one, two, first, x, top] é determinística: todas as datas são explícitas e
+    distintas. A ordem padrão do git, a partir do topo, pela data de commit mais recente, é
+    top (N+3), x (N+2), first (N), two (N-30min), one (N+1, só entra na fila depois de two);
+    `--reverse` devolve a lista esperada. É o que o comando faz, não um valor errado aceito.
   - `tests/run-all.sh --quick bench_historical`: 29 de 29 arquivos, tudo verde. O build completo é
     do supervisor.
-  - Breaks: o pedido informa cinco do construtor (`--first-parent`, `--no-merges`, `--topo-order`,
-    sem `--reverse`, `cost_usd` lido cru), todos vermelhos. Não refiz.
+  - Breaks: o pedido informa sete do construtor (`--ancestry-path`, `--first-parent`, `--no-merges`,
+    `--topo-order`, `--date-order`, `--author-date-order`, sem `--reverse`), todos vermelhos. Não refiz.
+
+  Notas (dado, não defeito):
+  - Com relógio torto, `commits` pode listar um filho antes do pai (`two` antes de `first`), e o teste
+    agora fixa isso. Dentro de tests/eval/bench a lista só é contada; se algum consumidor futuro
+    precisar de ordem pai-antes-do-filho, o caso muda junto.
+  - Na hora desta revisão, .claude/acceptance/bench-4.yaml estava modificado sem commit. Não é desta
+    revisão e não foi tocado.
 
   Das passadas anteriores, seguem sem precisar de conserto agora:
   - Sem tratamento de sinal, e falha ao gravar o registro depois de publicar o ramo deixa ramo
     `bench/<id>` sem registro. Fica para o `clean`.
   - Sem o log saem dois motivos, ambos verdadeiros.
-
-  Nota (dado, não defeito):
   - O `.log` é ignorado pelo git (.gitignore:48-49). Neste repo, 470 tentativas têm transcrição e
     393 têm também o `.log`; as outras 77 (470 - 393) dariam braço A inválido. Nos repos do cliente
     não medi. Vale olhar antes do CS-7, que descarta o item inválido de todos os braços.
