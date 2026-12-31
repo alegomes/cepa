@@ -2,13 +2,13 @@ schema_version: 1
 card: bench-4
 queue: proxima-versao-fase-1
 base_commit: f226907c734a5fa42300248984c40b86ce0f9ab9
-head_commit: 8d6d66568be72ff037d8dd03304385381d7c75a7
+head_commit: b9f73dfd580bc1684b435451d77ee89658390055
 summary:
   total: 0
   killed: 0
   survived: 0
   timeout: 0
-  not_mutated: 92
+  not_mutated: 140
 max: 40
 mutants: []
 not_mutated:
@@ -207,6 +207,12 @@ not_mutated:
 - file: .claude/acceptance/bench-4.yaml
   line: 65
   reason: unsupported-language
+- file: .claude/acceptance/bench-4.yaml
+  line: 66
+  reason: unsupported-language
+- file: .claude/acceptance/bench-4.yaml
+  line: 67
+  reason: unsupported-language
 - file: docs/pair-review/bench-4.yaml
   line: 1
   reason: unsupported-language
@@ -259,7 +265,7 @@ not_mutated:
   line: 18
   reason: unsupported-language
 - file: docs/pair-review/bench-4.yaml
-  line: 19
+  line: 20
   reason: unsupported-language
 - file: docs/pair-review/bench-4.yaml
   line: 21
@@ -271,7 +277,7 @@ not_mutated:
   line: 23
   reason: unsupported-language
 - file: docs/pair-review/bench-4.yaml
-  line: 24
+  line: 25
   reason: unsupported-language
 - file: docs/pair-review/bench-4.yaml
   line: 26
@@ -282,10 +288,148 @@ not_mutated:
 - file: docs/pair-review/bench-4.yaml
   line: 28
   reason: unsupported-language
-- file: docs/pair-review/bench-4.yaml
+- file: docs/proof/bench-4.yaml
+  line: 1
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 2
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 3
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 4
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 5
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 6
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 7
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 8
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 9
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 10
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 11
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 12
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 13
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 14
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 15
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 16
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 17
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 18
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 19
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 20
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 21
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 22
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 23
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 24
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 25
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 26
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 27
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 28
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
   line: 29
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 30
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 31
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 32
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 33
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 34
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 35
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 36
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 37
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 38
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 39
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 40
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 44
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 45
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 46
+  reason: unsupported-language
+- file: docs/proof/bench-4.yaml
+  line: 47
   reason: unsupported-language
 - file: docs/spec/bancada-de-medicao.md
   line: 151
   reason: unsupported-language
-digest: sha256:a2df83a37107126d50ab32c1cbf55ebc94427d7231428a2b37a2b078703341b1
+digest: sha256:e353fa4dabcf19309e880ed6ea8dfa50ef119a07f97ae56647ebfd74c419df76
