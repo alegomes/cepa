@@ -1,0 +1,47 @@
+schema_version: 2
+card: bench-4
+verdict: unproven
+unproven_reasons: [surviving-perturbation]
+proof_level: full
+reviewed_at: 2026-12-31T17:40:00-03:00
+base_commit: f226907c
+head_commit: 8d6d66568be72ff037d8dd03304385381d7c75a7   # last commit with code or tests: d30f1bcf
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (rebuild --config historical: from_history, original_session, events_of, seconds, publish; refactored transcript_of, save_build, report, read_attempts, read_stream)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos; records, logs and transcripts are fixtures
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: survived
+      results:
+        - "cepa mutate bench-4 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 92 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, review records and a spec note that change no behaviour of the command: .claude/acceptance/bench-4.yaml:1-65 docs/pair-review/bench-4.yaml:1-6 docs/pair-review/bench-4.yaml:8-19 docs/pair-review/bench-4.yaml:21-24 docs/pair-review/bench-4.yaml:26-29 docs/spec/bancada-de-medicao.md:151"
+        - "GREEN, throwaway worktree at 8d6d6656 under cepa-isolate: test_bench_historical 138 ok, test_bench_list 108 ok, test_bench_judge 528 ok, test_bench_rebuild 540 ok; 0 FAIL each."
+        - "96 manual breaks of tests/eval/bench, one at a time, 6 worktrees in parallel: 90 RED, 6 GREEN in test_bench_historical. Red covers: transcript_of (config dir, ~/.claude fallback, name check, the check in list); read_attempts record key; read_stream model; events_of; seconds bounds and division; every invalid reason of original_session and each None value; which log and which session; publish old value, return code and message; from_history refusals, ancestry, record fields; save_build; report (state, exit, stream, reasons, count); rebuild dispatch."
+        - "SURVIVED, COUNTED, missing test case (the code at HEAD is right) -- tests/eval/bench:1227 '--first-parent' added to the rev-list of from_history. Probe: first pass with a side branch merged in. HEAD: exit 0, commits 7. Broken: exit 0, valid, commits 6. No case of test_bench_historical.py has a merge between base_commit and first_pass_commit. Close it with such a case asserting the whole 'commits' list."
+        - "SURVIVED, not counted, contrived -- original_session cost_usd read from the cost-state instead of through read_stream. Probe: totalCostUSD '3.5' as a string. HEAD: cost_usd null. Broken: '3.5'. Needs a transcript Claude Code does not write. A case would be cheap, beside the ones for startTime and totalDuration."
+        - "SURVIVED, equivalent -- record head_commit 'first' instead of 'head': bench list writes first_pass_commit as the full sha rev-parse returned (first_proof), so both strings are the same."
+        - "SURVIVED, equivalent -- from_history given entry['base_commit'] instead of the resolved base: list takes it from the item_start head, 40 characters in all 588 real events of this repo that carry one, so it equals the resolved sha."
+        - "SURVIVED, equivalent -- record repo from entry['repo'] instead of str(Path(entry['repo'])): list writes str() of an already resolved path (main_root)."
+        - "SURVIVED, equivalent -- said_of narrowed to system events: read_stream takes from the log only the system/init event (the result event is replaced by the one appended), and hook_runs and delegated are not used by this path."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed behaviour hunk has a break that turns a test red (list in l3). The survivor of :1227 is on a line the suite executes (removing --reverse there, or the base.. range, is red)."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "probes on HEAD under cepa-isolate: merge in the first pass -> valid, 7 commits; totalCostUSD as a string -> valid, cost_usd null. Non-UTF-8 bytes, deep nesting, Unicode line separator and wrong types are cases of the suite. Read-only check of this repo's real run logs: of 17106 non-builtin plugin entries, 496 have no version, all third-party (humanizer, frontend-design); no Cepa plugin lacks it."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "One break survives that changes what a reachable rebuild records: with a merge in the first pass, commits could be dropped from the record and no test would say so. It is a missing test case, not a defect in the code. The other 5 survivors are equivalent (4) or need a transcript Claude Code does not write (1). Not run: full suite and build (supervisor), real claude tests."
