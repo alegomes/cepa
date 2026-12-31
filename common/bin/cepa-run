@@ -2532,7 +2532,11 @@ def verify_at(repo, commit, command, limit_sec, log, on_launch=None,
         base = Path(tempfile.mkdtemp(prefix="cepa-pair-", dir=home))
     except OSError as e:
         return False, 0, f"{NO_WORKTREE} at {commit[:10]}: {e}"
-    where = base / "tree"
+    # The folder name itself is unique, not only its parent: a project may key a
+    # shared resource by it (wego-faturamento names its Postgres test schema after
+    # the folder), and with a fixed "tree" two runs dropped each other's tables
+    # (run lotes-de-faturamento-c5/2026-12-30-2121, red before any item).
+    where = base / base.name
     code, output = git(["worktree", "add", "-q", "--detach", str(where), commit],
                        repo)
     if code != 0:

@@ -356,6 +356,43 @@ def test_innocent_second_item_loses_its_open_route_when_it_goes_back_to_pending(
               and "route_kind" not in a5, str(a5))
 
 
+def test_two_throwaway_builds_never_share_the_folder_name():
+    """wego-faturamento names its test schema after the folder the build runs
+    in: with a fixed name, two runs at once dropped each other's tables."""
+    import importlib.machinery
+    import importlib.util
+    import os
+    import subprocess
+    loader = importlib.machinery.SourceFileLoader(
+        "cepa_run_pair", str(Path(__file__).resolve().parent.parent
+                             / "common" / "bin" / "cepa-run"))
+    mod = importlib.util.module_from_spec(
+        importlib.util.spec_from_loader("cepa_run_pair", loader))
+    loader.exec_module(mod)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = build_repo(tmp, [item("a1")])
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                              capture_output=True, text=True).stdout.strip()
+        home, seen = Path(tmp) / "home", Path(tmp) / "folders"
+        before = os.environ.get(mod.ENV_WORKTREE_HOME)
+        os.environ[mod.ENV_WORKTREE_HOME] = str(home)
+        try:
+            got = [mod.verify_at(root, head, f"basename \"$PWD\" >> '{seen}'", 60,
+                                 Path(tmp) / "log") for _ in range(2)]
+        finally:
+            if before is None:
+                os.environ.pop(mod.ENV_WORKTREE_HOME, None)
+            else:
+                os.environ[mod.ENV_WORKTREE_HOME] = before
+        names = seen.read_text().split() if seen.exists() else []
+        check("os dois builds rodaram", all(g[0] for g in got) and len(names) == 2,
+              f"{got} {names}")
+        check("cada build roda numa pasta de nome próprio", len(set(names)) == 2,
+              str(names))
+        check("nada sobra depois dos builds", not list(home.iterdir()),
+              str(list(home.iterdir())))
+
+
 def main():
     print("cepa-run — suíte por par de itens\n")
     for name, fn in sorted(globals().items()):
