@@ -1,10 +1,13 @@
 schema_version: 2
 card: bench-1
-verdict: needs-human
+verdict: unproven
+unproven_reasons:
+  - surviving-perturbation
+  - vacuous-test
 proof_level: full
-reviewed_at: 2026-12-31T05:24:00-03:00
+reviewed_at: 2026-12-31T05:42:00-03:00
 base_commit: eb423c45acd5b0d15329d35ed047f44baaa13960
-head_commit: c65ce762d9b4aa5a2fab5eeb38c3f9518bd23fce
+head_commit: 17b0fbd058d92d720632ea44ba8c1451343bea93
 issue_type: Feature
 scope:
   changed_classes:
@@ -19,37 +22,38 @@ levels:
     pit:
       status: n/a
     perturbation:
-      status: pass
+      status: survived
       results:
-        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 93 lines not_mutated (all yaml). tests/eval/bench is in neither `mutants` nor `not_mutated`, so every break of it was manual."
-        - ".claude/acceptance/bench-1.yaml:5-6, .claude/acceptance/bench-1.yaml:23-29, .claude/acceptance/bench-1.yaml:58-70 -> range, date, run text and notes of the acceptance record; neither tests/eval/bench nor its tests read this file of the Cepa repo."
-        - "docs/pair-review/bench-1.yaml:3, docs/pair-review/bench-1.yaml:5-7, docs/pair-review/bench-1.yaml:9-16, docs/pair-review/bench-1.yaml:18-23, docs/pair-review/bench-1.yaml:25-27, docs/pair-review/bench-1.yaml:29-39 -> reviewed commit and notes of the pair review record; not read by the command or its tests."
-        - "docs/proof/bench-1.yaml:8, docs/proof/bench-1.yaml:10, docs/proof/bench-1.yaml:27-49, docs/proof/bench-1.yaml:54-57, docs/proof/bench-1.yaml:59-62, docs/proof/bench-1.yaml:65, docs/proof/bench-1.yaml:67-68, docs/proof/bench-1.yaml:72-74 -> the previous proof record of this item, replaced by this file; `judge` reads only the proof of the judged clone, never this one."
-        - "docs/spec/bancada-de-medicao.md -> one bullet of prose; nothing parses it. tests/run-all.sh -> comment lines (checked by the first round, unchanged since 5e756601)."
-        - "tests/eval/bench is byte-identical to b07ba26e: git rev-parse b07ba26e:tests/eval/bench HEAD:tests/eval/bench -> 95d0b25c87783f3fa1394fe3493469dd4ef54670 twice."
-        - "git diff b07ba26e HEAD -- tests/test_bench_judge.py read in full: only new scenarios and stronger inputs (hook event replaced by a hook_response one, text block before the Task delegation, repeated other key beside the nested verdict, optional link_to with the old value as default). No check removed or weakened."
-        - "GREEN baseline: cd /tmp/proof-bench-1-p5-w1 && cepa-isolate -- python3 .p5/drv.py run -> base GREEN ok=504 fail=0 29s."
-        - "This round, same command: 301 breaks of tests/eval/bench at HEAD, each against the whole of tests/test_bench_judge.py in 4 linked worktrees: 290 red, 11 green. 276 are definitions of earlier rounds whose replaced text is still found exactly once at HEAD (this includes the breaks that rely on the modified checks), 25 are the 8 survivors plus 17 new."
-        - "The 8 survivors of the third proof are now red: S-G12 (L251) fail=4 'invalid no hook ran'; S-G05 (L291) fail=4 'invalid empty content'; S-K24 (L253) fail=1 'an error result is still the result'; S-K123 (L434) fail=1 'an empty topology file'; S-K54 (L341) fail=1 'a nested or other repeated key'; S-K90 (L476) fail=1 'a dangling symlink where the clone was'; S-E09 (L472) fail=1 'a /tmp/proof-<id> left dangling'; S-E12 (L483) fail=1 'no directory for the clone'."
-        - "Carried from the third round (b07ba26e), not rerun because their definitions were lost with that round's worktrees: the red breaks of its G, E and later series, and G01 L96 (git() without NO_GIT_HOOKS, green, no behavior change: the git subcommands used run no hook or fsmonitor). The command is unchanged and no check was weakened."
-        - "No behavior change, green again: P16 prompt 'do not push' (no remote, push disallowed), P19 --shared, P23 --detach of a full sha, Q08 first init wins (two init events have no stated rule), Q44 and Z44 scratch mkdir removed (/tmp/cepa-bench present; with it absent the second proof had it RED ok=86 fail=134), N03 mkdir exist_ok of the judgment number, N05 help literal, K81 chmod to S_IRWXU alone (the directory is removed right after)."
-        - "GREEN N04 L294 `for block in content` -> `content[-1:]` (only the last block is read): changes nothing for a delegation that is the last block of its message. By the message format, no text follows a tool_use in one turn and the prompt forbids two delegations at once; this is reasoned from that format, no real stream was inspected. A hand-made stream with text after the delegation is valid at HEAD (probe rc 0) and no test has that order."
-        - "GREEN N07 L254 `result = event` -> `result = result or event` (first result wins): differs only with two result events (probe: HEAD records the last cost, 9). One `claude -p` session with background tasks disabled ends in one result; two have no stated rule, same class as Q08."
-        - "External, real model: tests/test_bench_judge_real_claude.py NOT run by this round (it spends model); the acceptance audit records it green at e2aca621 (exit 0, 14 ok) and tests/eval/bench is identical since."
+        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 90 lines not_mutated (all yaml). tests/eval/bench is in neither `mutants` nor `not_mutated`, so every break of it was manual."
+        - ".claude/acceptance/bench-1.yaml:5-6, .claude/acceptance/bench-1.yaml:23-27, .claude/acceptance/bench-1.yaml:56-78 -> acceptance record; neither tests/eval/bench nor its tests read this file of the Cepa repo."
+        - "docs/pair-review/bench-1.yaml:3, docs/pair-review/bench-1.yaml:5-7, docs/pair-review/bench-1.yaml:9-19, docs/pair-review/bench-1.yaml:21-29, docs/pair-review/bench-1.yaml:31-36, docs/pair-review/bench-1.yaml:38-39 -> pair review record; not read by the command or its tests."
+        - "docs/proof/bench-1.yaml:3, docs/proof/bench-1.yaml:5, docs/proof/bench-1.yaml:7, docs/proof/bench-1.yaml:22, docs/proof/bench-1.yaml:24-38, docs/proof/bench-1.yaml:40, docs/proof/bench-1.yaml:42-43, docs/proof/bench-1.yaml:46, docs/proof/bench-1.yaml:48-49, docs/proof/bench-1.yaml:53-55 -> previous proof record of this item, replaced by this file; `judge` reads only the proof of the judged clone."
+        - "GREEN baseline at HEAD: cd /tmp/proof-bench-1-p6-w1 && cepa-isolate -- python3 .p6/drv.py base 1 -> rc=0 ok=508 fail=0 24s."
+        - "This round: 38 breaks of tests/eval/bench at HEAD, each against the whole of tests/test_bench_judge.py in 4 linked worktrees (.p6/drv.py 0 20 and 20 45): 36 red, 2 green (R11, D7)."
+        - "SURVIVED R11 (tests/eval/bench:469-470, changed lines): `stayed = os.path.lexists(reviewer)` read BEFORE `git worktree remove`, then `if stayed:` -> rc=0 ok=508 fail=0. Effect: every judgment whose reviewer tree is removed normally prints the false warning 'stayed after the session: remove it before judging this build again'."
+        - "R11 is green because of the test diff since c65ce762: the two 'the reviewer's tree is removed too' checks assert `\"warning: the\" not in p.stderr`, and the new message starts with `warning: /tmp/proof-`. Control: tests/eval/bench and the test checked out at c65ce762, same break -> 2 failures (both 'removed too' checks)."
+        - "Changed lines, red: R01 never warn fail=6; R02 always fail=13; R03 exists fail=1; R04 isdir fail=1; R05 islink fail=5; R06 negated fail=19; R07 no git remove fail=8; R08 no --force fail=1; R09 stdout fail=6; R10 wrong path fail=6; R12 text fail=6; R13 return after warning fail=5; R14 also delete the dir fail=4; R15 old `ours` logic fail=4; R16 warn only if git failed fail=1; R17 git rc only fail=14."
+        - "The two green breaks of the fourth round are now red: N04 `content[-1:]` fail=1 and `content[:1]` fail=1 'delegation by `Task` between text blocks'; N07 first result wins fail=1 'two result events'."
+        - "Delegation breaks (their check was modified): D1-D6, D8, D9 red."
+        - "GREEN D7 L289 `isinstance(content, list) and any(` -> `bool(content) and any(`: differs only for a `content` that is a non-iterable truthy value (number, true); the message format gives a list or a string. Reasoned from the format, no real stream inspected. Not gating."
+        - "Sample of carried-over red breaks, all red again: unlock(tree) dropped fail=2; walk through a symlink fail=1; no unlock in walk fail=2; no rmtree fail=113; exists for lexists on the clone fail=1; cleanup not ignoring signals fail=2; stale reviewer path accepted fail=5; hooks not counted fail=39; timeout 0 accepted fail=8."
+        - "Carried from the fourth round (c65ce762), not rerun: the other red breaks of its 301. `git diff c65ce762 HEAD -- tests/eval/bench` changes only remove_clone. The test diff was read: apart from the `\"warning: the\"` checks described above (weakened for the reviewer warning), no check was removed; the other edits add scenarios or expect the new warning text."
+        - "External, real model: tests/test_bench_judge_real_claude.py NOT run by this round (it spends model); the caller reports the acceptance auditor ran it green at e159e6c4 (exit 0, 14 ok)."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "no coverage tool; the eight lines listed as uncovered by the third proof (251, 253, 291, 341, 434, 472, 476, 483) each turned a test red in this round (S-G12, S-K24, S-G05, S-K54, S-K123, S-E09, S-K90, S-E12)"
+    run: "no coverage tool; the changed lines of remove_clone turned tests red under R01-R10 and R12-R17"
   l4_adversarial_input:
     status: findings
-    reason: "the adversarial run of the third round (names, records, locale, streams, proofs, cli; no traceback, no injection, no clone left) carries over: same command, byte for byte. Its one finding was reproduced again at HEAD: cd /tmp/proof-bench-1-p5-w1 && cepa-isolate -- python3 .p5/probe.py -> '.git/config rc 0 reviewer stays True', '.git/HEAD rc 0 reviewer stays True', empty stderr. No signed waiver for it in .claude/waivers/."
+    reason: "cd /tmp/proof-bench-1-p6-w3 && cepa-isolate -- python3 .p6probe.py. The finding of the fourth round (bench-1/reviewer-tree-left-silently) is closed: with chmod 000 on .git/config or .git/HEAD the tree stays and is warned (also worktrees/<x>/HEAD, commondir, gitdir, the tree itself, its .git file, `git worktree lock`, a plain file and a dangling link at the path). One new observation: stderr closed by its reader while the tree stays."
     findings:
-      - id: "bench-1/reviewer-tree-left-silently"
-        summary: "With chmod 000 on .git/config or .git/HEAD of the clone, /tmp/proof-<id> stays, exit 0, no warning. The next run of that id refuses and names the path. First reported by the pair review, non-blocking there."
+      - id: "bench-1/closed-stderr-leaves-clone"
+        summary: "If whoever reads stderr is gone AND /tmp/proof-<id> stays, the print of the warning raises before rmtree: rc=120, clone left in /tmp/cepa-bench, no judgment line on stdout (probe: reviewer_stays=True clone_left=1). Printing after the clone is removed avoids it."
   bugfix_regression_red_at_base:
     status: n/a
 incidents:
-  - "bash-path-lock refused a call containing `cepa queue proof-level` (verb not in the innocent list); the call was redone without it."
+  - "bash-path-lock refused `git worktree add` with a shell variable in the path (redone with literal paths) and a stray `python3 -c 1` no-op (dropped, not retried); proof-isolate-guard refused a stray empty `python3 -` heredoc (dropped)."
+  - "Removed 5 /tmp/proof-tbj-{65645,65646}-* directories left by this round's own broken copies (R07, R08); the 29 older ones were not touched."
   - "No waiver proposal written although the run is autonomous (CEPA_RUN=1): the caller limited writes in the primary tree to this file and the mutants file."
-routing_reason: "The 8 survivors of the third proof are closed and no break that changes behavior on a real stream stays green. One adversarial finding remains without the owner's signed decision, so the verdict cannot be proven."
+routing_reason: "The code at HEAD behaves as intended and the previous finding is closed, but one break of the changed warning lines stays green (false warning on every normal judgment), because the new message text escaped the `warning: the` checks."
