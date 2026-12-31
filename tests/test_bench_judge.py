@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -30,7 +31,7 @@ SAFE_PATH = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep)
 FAILURES = []
 
 FAKE = r'''#!/usr/bin/env python3
-import json, os, signal, subprocess, sys, time
+import json, os, signal, stat, subprocess, sys, time
 from pathlib import Path
 
 # Before anything else: a `bench` that is broken may launch this in a real repo.
@@ -75,8 +76,18 @@ if s["debug"] is not None:
 for path, text in s["files"].items():
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text, encoding="utf-8")
+for path in s.get("swapped", ()):  # a directory where the file was
+    os.remove(path)
+    os.mkdir(path)
+for path, target in s.get("links", {}).items():
+    os.symlink(target, path)
 for path in s.get("locked", ()):
     os.chmod(path, 0)
+for path in s.get("frozen", ()):  # macOS: no `chmod` undoes it
+    os.chflags(path, stat.UF_IMMUTABLE)
+if s.get("moved_to"):  # the clone goes elsewhere and leaves a symlink
+    os.rename(here, s["moved_to"])
+    os.symlink(s["moved_to"], here)
 if s.get("sleep"):
     child = subprocess.Popen(["sleep", str(s["sleep"])])
     if s.get("stubborn"):  # after the child started: it still dies of SIGTERM
@@ -710,6 +721,135 @@ def test_locked_artifacts(tmp):
     check("unreadable acceptance file: cleaned up", w.clean())
 
 
+def test_unreadable_after_launch(tmp):
+    """A log or a carried file that cannot be read: invalid, record written."""
+    for name in ("debug.log", "stream.jsonl"):
+        for how, key, why in (("locked", "locked", "PermissionError"),
+                              ("a directory", "swapped", "no regular file there")):
+            invalid(tmp, f"{name} {how}",
+                    lambda w: w.scenario.update(
+                        {key: [str(w.jdir().resolve() / name)]}),
+                    f"{name} ({why})", verdict="proven")
+
+    target = Path(tmp) / "locked-target"
+    target.write_text("status: complete\n")
+    target.chmod(0)
+    for name, path in (("topology", ".claude/topology"),
+                       ("carried acceptance", ".claude/acceptance/{id}.yaml")):
+        w = World(tmp, topology=None, links={path: str(target)})
+        del w.scenario["files"][f".claude/acceptance/{w.id}.yaml"]
+        p = w.judge()
+        j = w.judgment()
+        reason = f"{path.format(id=w.id)} (PermissionError)"
+        check(f"unreadable {name}: invalid, record written with the reason",
+              p.returncode == 1 and j.get("verdict") == "proven"
+              and reason in " | ".join(j.get("invalid_reasons", [])),
+              p.stdout + p.stderr)
+
+    w = World(tmp)  # nothing can be read from or written to the judgment dir
+    jdir = w.jdir().resolve()
+    w.scenario["locked"] = [str(jdir)]
+    w.scenario["files"] = {}  # nothing to copy: the dir itself is what is read
+    try:
+        p = w.judge()
+    finally:
+        if jdir.is_dir():
+            jdir.chmod(0o755)
+    last = (p.stderr.splitlines() or [""])[-1]
+    check("a locked judgment dir: one line naming judgment.json, exit 1",
+          p.returncode == 1 and last.startswith("bench: error after the launch: ")
+          and "judgment.json" in last and "Traceback" not in p.stderr
+          and w.clean(), f"rc={p.returncode} {p.stderr}")
+
+
+def test_locked_clone(tmp):
+    def left(w):
+        return list(Path("/tmp/cepa-bench").glob(f"{w.id}-*"))
+
+    def sweep(w):  # a broken `bench` must not leave the clone behind
+        for clone in left(w):
+            if hasattr(os, "chflags"):
+                subprocess.run(["chflags", "-R", "nouchg", str(clone)])
+            if clone.is_symlink():
+                clone.unlink()
+                continue
+            subprocess.run(["chmod", "-R", "u+rwx", str(clone)])
+            shutil.rmtree(clone, ignore_errors=True)
+
+    w = World(tmp)
+    outside = w.root / "outside"
+    outside.mkdir()
+    outside.chmod(0o500)
+    w.scenario["files"]["shut/deeper/f"] = "x"
+    w.scenario["links"] = {"way-out": str(outside)}
+    w.scenario["locked"] = ["shut/deeper", "shut"]
+    try:
+        p = w.judge()
+        check("chmod 000 directories in the clone: removed, no warning",
+              p.returncode == 0 and not left(w) and "warning" not in p.stderr,
+              p.stdout + p.stderr)
+        check("a symlink in the clone is not followed",
+              stat.S_IMODE(outside.stat().st_mode) == 0o500,
+              oct(outside.stat().st_mode))
+    finally:
+        sweep(w)
+        outside.chmod(0o755)
+
+    w = World(tmp)
+    w.scenario["locked"] = ["."]
+    try:
+        p = w.judge()
+        check("a chmod 000 clone itself: removed",
+              p.returncode == 1 and not left(w) and "warning: the clone" not in p.stderr,
+              p.stdout + p.stderr)
+    finally:
+        sweep(w)
+
+    w = World(tmp)
+    moved = w.root / "moved"
+    w.scenario["files"]["inner/f"] = "x"
+    w.scenario["locked"] = ["inner"]
+    w.scenario["moved_to"] = str(moved)
+    try:
+        p = w.judge()
+        check("a symlink where the clone was: not entered, and warned",
+              stat.S_IMODE((moved / "inner").stat().st_mode) == 0
+              and "warning: the clone" in p.stderr, p.stdout + p.stderr)
+    finally:
+        sweep(w)
+        if (moved / "inner").is_dir():
+            (moved / "inner").chmod(0o755)
+
+    if not hasattr(os, "chflags"):
+        print("  skip a clone that cannot be removed (no chflags)")
+        return
+    w = World(tmp)
+    w.scenario["files"]["stuck"] = "x"
+    w.scenario["frozen"] = ["stuck"]
+    try:
+        p = w.judge()
+        stayed = left(w)
+        warned = [f"warning: the clone {c} could not be removed"
+                  for c in map(os.path.realpath, stayed)]
+        check("a clone that cannot be removed: a warning with its path",
+              p.returncode == 0 and len(stayed) == 1
+              and warned[0].replace("/private", "")
+              in p.stderr.replace("/private", ""), p.stderr)
+    finally:
+        sweep(w)
+
+
+def test_partial_clone(tmp):
+    """The last check of this file has to see a clone that lost its `.git`."""
+    Path("/tmp/cepa-bench").mkdir(exist_ok=True)
+    partial = Path("/tmp/cepa-bench") / f"tbj-{os.getpid()}-0-partial"
+    partial.mkdir()
+    try:
+        check("a partly removed clone counts as left", partial in clones_of(tmp))
+    finally:
+        partial.rmdir()
+
+
 def test_stream_shapes(tmp):
     """Whatever the session emits, the record is written."""
     def event(index, value):
@@ -975,9 +1115,36 @@ def test_fake_guard(tmp):
           and not (w.root / "made-by-the-fake").exists(), p.stderr)
 
 
+def safe_env(tmp):
+    """For a call of `bench` that needs no World."""
+    return {**os.environ, "PATH": SAFE_PATH, "HOME": tmp}
+
+
+def watch_bench_calls(tmp):
+    """(calls of `bench` seen, those that could reach the real claude or HOME),
+    both filled as this process starts them."""
+    seen, unsafe = [], []
+    home = os.environ.get("HOME")
+
+    def hook(event, details):
+        if event != "subprocess.Popen":
+            return
+        _, argv, _, env = details
+        if not any(os.path.basename(str(a)) == "bench" for a in argv[:4]):
+            return
+        seen.append(argv)
+        claude = env and shutil.which("claude", path=env.get("PATH", ""))
+        if (env is None or (claude and not claude.startswith(tmp))
+                or ("CEPA_BENCH_HOME" not in env and env.get("HOME") == home)):
+            unsafe.append(argv[1:])
+
+    sys.addaudithook(hook)
+    return seen, unsafe
+
+
 def test_usage(tmp):
     for name, argv in (("no --run", ["judge", "x"]), ("no subcommand", [])):
-        p = subprocess.run([sys.executable, str(BENCH), *argv],
+        p = subprocess.run([sys.executable, str(BENCH), *argv], env=safe_env(tmp),
                            capture_output=True, text=True, timeout=60)
         check(f"{name}: usage and exit 2",
               p.returncode == 2 and p.stderr.startswith("usage: bench")
@@ -991,6 +1158,9 @@ def test_after_launch(tmp):
     check("an error after the launch is not reported as a refusal",
           p.returncode == 1 and "IsADirectoryError" in p.stderr
           and "refused" not in p.stderr and w.clean(), p.stderr)
+    check("an error after the launch is one line",
+          p.stderr.startswith("bench: error after the launch: ")
+          and p.stderr.count("\n") == 1, p.stderr)
 
 
 def test_locale(tmp):
@@ -1022,7 +1192,7 @@ def test_locale(tmp):
 
 def test_help(tmp):
     p = subprocess.run([sys.executable, str(BENCH), "judge", "--help"],
-                       capture_output=True, text=True, timeout=60)
+                       env=safe_env(tmp), capture_output=True, text=True, timeout=60)
     check("the default timeout is one hour",
           "(default 3600)" in " ".join(p.stdout.split()), p.stdout)
     helps = " ".join(p.stdout.split())
@@ -1030,7 +1200,7 @@ def test_help(tmp):
           "name of the bench run" in helps
           and "seconds before the session is killed" in helps, p.stdout)
     p = subprocess.run([sys.executable, str(BENCH), "--help"],
-                       capture_output=True, text=True, timeout=60)
+                       env=safe_env(tmp), capture_output=True, text=True, timeout=60)
     top = " ".join(p.stdout.split())
     check("help: says what the bench and `judge` are",
           "Measurement bench." in top
@@ -1209,11 +1379,15 @@ def test_default_home(tmp):
 
 
 def clones_of(tmp):
-    """The clones in /tmp/cepa-bench of repos under `tmp`, whatever their name:
-    a shared clone records where it borrows its objects from."""
+    """The clones in /tmp/cepa-bench of this run: by the name of the build id,
+    which a partly removed one keeps, or, whatever their name, by where a shared
+    clone borrows its objects from (a repo under `tmp`)."""
     root = os.path.realpath(tmp) + os.sep
     found = []
     for clone in Path("/tmp/cepa-bench").glob("*"):
+        if clone.name.startswith(f"tbj-{os.getpid()}-"):
+            found.append(clone)
+            continue
         try:
             borrows = (clone / ".git" / "objects" / "info" / "alternates").read_text()
         except OSError:
@@ -1225,6 +1399,8 @@ def clones_of(tmp):
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
+        seen, unsafe = watch_bench_calls(tmp)
+
         def run(test):
             try:
                 test(tmp)
@@ -1240,7 +1416,11 @@ def main():
                 test_leftovers, test_refusals, test_default_home,
                 test_fake_guard, test_help, test_usage,
                 test_stream_shapes, test_largest_item,
-                test_after_launch, test_locale, test_locked_artifacts)))
+                test_after_launch, test_locale, test_locked_artifacts,
+                test_unreadable_after_launch, test_locked_clone,
+                test_partial_clone)))
+        check("every call of `bench` has the safe env", seen and not unsafe,
+              str(unsafe))
         left = clones_of(tmp)
         check("no clone of this run is left in /tmp/cepa-bench", not left, str(left))
         for clone in left:

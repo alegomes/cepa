@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-1
 card: bench-1
 status: complete
-diff: eb423c45..9729887b
-audited_at: 2026-12-31T02:12:40-03:00
+diff: eb423c45..6c01e4a2
+audited_at: 2026-12-31T03:14:02-03:00
 criteria:
   - id: CS-1
     text: >
@@ -20,10 +20,10 @@ criteria:
       layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
       evidence: verified
       run: >
-        python3 tests/test_bench_judge_real_claude.py at 9729887b -> 14 "ok" lines
-        (7 checks for [solo] and 7 for [none], none skipped), "all green",
-        exit=0. Also python3 tests/test_bench_judge.py -> 265 "ok" lines,
-        0 FAIL, "all green", exit=0.
+        At 6c01e4a2: python3 tests/test_bench_judge_real_claude.py -> 14 "ok"
+        lines (7 checks for [solo] and 7 for [none], none skipped), "all green",
+        exit=0. python3 tests/test_bench_judge.py -> 460 "ok" lines, 0 FAIL,
+        "all green", exit=0.
     verdict: complete
     notes:
       - >
@@ -46,3 +46,9 @@ criteria:
         new_judgment_dir, the last `system/init` event wins in read_stream, no
         isinstance check in yaml_field, and the --timeout help text. None
         changes what CS-1 asks for; both real cases were rerun at 9729887b.
+      - >
+        6c01e4a2 adds refusals before the launch, makes a stream without a
+        result event and a repeated verdict key invalid, launches `claude` by
+        its absolute path and drops the worktree-list check before removing
+        /tmp/proof-<id>. None changes what CS-1 asks for; both real cases exit 0
+        and leave no clone or worktree behind.

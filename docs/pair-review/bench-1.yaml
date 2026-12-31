@@ -1,27 +1,37 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..9729887b
+reviewed_commit: eb423c45..6c01e4a2
 notes: |
-  Terceira revisão, sobre o item inteiro em 9729887b. Primeira: NEEDS-FIX em 16db99ea; segunda:
-  OK-WITH-NOTES em 996f8ec9.
-  Faz o que o CS-1 pede, sem escopo extra. O relatório traz a seção Breaks (não refiz as quebras).
-  O commit novo, em tests/eval/bench, só apaga três trechos e mostra o prazo padrão no --help; o resto
-  é teste e a trava que impede o claude falso de agir fora de /tmp/cepa-bench.
-  `python3 tests/test_bench_judge.py`: rc 0, 265 linhas ok. Não rodei o teste com o claude real nem a
-  suíte inteira.
+  Quarta revisão, sobre o item inteiro em 6c01e4a2. Primeira: NEEDS-FIX em 16db99ea; segunda e
+  terceira: OK-WITH-NOTES em 996f8ec9 e 9729887b.
+  Faz o que o CS-1 e as decisões sobre a segunda prova pedem, sem escopo extra (o commit novo só toca
+  tests/eval/bench e o teste dele). O relatório traz a seção Breaks (não refiz as quebras).
+  `python3 tests/test_bench_judge.py`: rc 0, "all green", 22 s. Não rodei o teste com o claude real
+  nem a suíte inteira. kill_group e cleanup reescritos: sem bug que bloqueie.
 
-  Notas (não bloqueiam):
-  - tests/eval/bench:178-183 (new_judgment_dir): sem o laço de repetição, dois julgamentos simultâneos do
-    mesmo build na mesma rodada podem disputar o número; o que perde sai com FileExistsError não tratado
-    (traceback, código 1, o mesmo de julgamento inválido), sem sobrescrever nada. Importa só se a bancada
-    passar a julgar o mesmo build em paralelo.
-  - tests/eval/bench, delegates_proof: conta a chamada mesmo que ela tenha voltado com erro ou bloqueio;
-    faz parte do limite já declarado (a chamada não prova quem escreveu o arquivo).
-  - tests/eval/bench, kill_group: os sinais ficam ignorados depois dele; um primeiro Ctrl-C/SIGTERM que
-    chegue após o fim da sessão é descartado e o bench sai 0 ou 1, não 128+sinal. Deliberado.
-  - Seguem abertas, da primeira revisão: caminho dos plugins não é conferido (só os nomes); head_commit
-    da prova não é comparado; --setting-sources local carrega .claude/settings.local.json versionado no
-    ramo julgado (o CS-5 remove); não verificado se o Bash do claude real cria grupo de processo próprio e
-    sobrevive ao killpg.
-  - docs/proof/bench-1.yaml ainda é a prova UNPROVEN de 5e756601 e .claude/acceptance/bench-1.yaml audita
-    eb423c45..16db99ea; nenhum dos dois cobre o HEAD.
+  Notas (não bloqueiam; as três primeiras conferidas rodando o bench com o claude falso):
+  - tests/eval/bench:255 e :391 (read_stream, read_bytes do debug.log): se a sessão tirar a permissão
+    de leitura de debug.log ou de stream.jsonl, sai com PermissionError, código 1 e sem judgment.json.
+    Contraria "depois do lançamento o registro sempre é escrito", mas só com a sessão sabotando o
+    próprio arquivo de log.
+  - tests/eval/bench:450 (cleanup, rmtree com ignore_errors): um diretório chmod 000 dentro do clone
+    deixa o clone em /tmp/cepa-bench, com código 0 e stderr vazio.
+  - tests/test_bench_judge.py, clones_of: não vê esse resto, porque o rmtree já apagou o .git/objects
+    que a função lê. O check "no clone of this run is left" passa com o diretório no disco.
+  - tests/test_bench_judge.py:981, :1024 e :1032 (test_usage, test_help): chamam o bench sem env, com o
+    PATH real (com o claude real) e o HOME real, fora da regra do SAFE_PATH. Com o bench atual nada é
+    lançado (--help e erro de uso saem antes); passar env com SAFE_PATH fecha a regra.
+  - tests/eval/bench, kill_group (só leitura): um segundo sinal que chegue entre a entrada no finally e
+    o SIG_IGN pula o SIGKILL; um sinal entre o Popen e o try deixa a sessão viva. Janelas mínimas.
+  - tests/eval/bench, kill_group: um primeiro Ctrl-C/SIGTERM após o fim da sessão é descartado.
+    Deliberado.
+  - tests/eval/bench, new_judgment_dir: dois julgamentos simultâneos do mesmo build podem disputar o
+    número; o que perde agora sai como recusa (código 2), sem sobrescrever nada.
+  - tests/eval/bench, delegates_proof: conta a chamada mesmo que ela tenha voltado com erro (limite já
+    declarado).
+  - Seguem abertas, da primeira revisão (não reconferidas agora): caminho dos plugins não é conferido
+    (só os nomes); head_commit da prova não é comparado; --setting-sources local carrega
+    .claude/settings.local.json versionado no ramo julgado (o CS-5 remove); não verificado se o Bash do
+    claude real cria grupo de processo próprio e sobrevive ao killpg.
+  - docs/proof/bench-1.yaml ainda é a prova UNPROVEN de eb3cbfb2 e .claude/acceptance/bench-1.yaml audita
+    eb423c45..9729887b; nenhum dos dois cobre o HEAD.

@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -229,11 +230,11 @@ def launch(claude, tree, jdir, prompt, args):
             kill_group(proc)
 
 
-def read_stream(path):
+def read_stream(text):
     """What the stream says, in the shapes the record takes, whatever the
     session emitted. `bad` lists why the stream cannot be trusted."""
     init, result, started, delegated, bad = {}, {}, 0, False, []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in text.splitlines():
         try:
             event = json.loads(line)
         except ValueError:
@@ -329,9 +330,9 @@ def loaded_hooks(plugins, debug_text, started):
 def yaml_field(path, field, allowed):
     """(value of `field` in the YAML mapping at `path` if it is there once and
     in the closed set `allowed`, else None; why it is None)."""
-    if not path.is_file():
-        return None, "no file"
     try:
+        if not path.is_file():
+            return None, "no file"
         text = path.read_text(encoding="utf-8")
         value = yaml.safe_load(text).get(field)
         # The loaded mapping keeps only the last of a repeated key.
@@ -346,8 +347,19 @@ def yaml_field(path, field, allowed):
     return value, None
 
 
-def read_bytes(path):
-    return path.read_bytes() if path.is_file() else None
+def read_bytes(path, unread, optional=False):
+    """The bytes of the file at `path`, or None; `unread` then gets why. With
+    `optional`, no file there is not a reason."""
+    try:
+        if path.is_file():
+            return path.read_bytes()
+        if optional:
+            return None
+        why = "no regular file there"
+    except OSError as e:
+        why = type(e).__name__
+    unread.append(f"cannot read {path} ({why})")
+    return None
 
 
 def judge_in(claude, tree, jdir, attempt, record, base, head, args):
@@ -355,8 +367,9 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
     build_id = record["id"]
     proof = tree / "docs" / "proof" / f"{build_id}.yaml"
     acceptance = tree / ".claude" / "acceptance" / f"{build_id}.yaml"
-    topology = read_bytes(tree / ".claude" / "topology")
-    carried = read_bytes(acceptance)
+    unread = []  # reasons: what the record needs and could not be read
+    topology = read_bytes(tree / ".claude" / "topology", unread, optional=True)
+    carried = read_bytes(acceptance, unread, optional=True)
     names = git(tree, "diff", "--name-only", "-z", base, head).stdout.split("\0")
     prompt = PROMPT.format(id=build_id, base=base, head=head,
                            files="\n".join(f"- {n}" for n in names if n),
@@ -366,12 +379,14 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
     rc = launch(claude, tree, jdir, prompt, args)
     duration = round(time.monotonic() - clock, 1)
 
-    said = read_stream(jdir / "stream.jsonl")
+    def log(name):
+        # A character cut in half must not throw a paid judgment away.
+        data = read_bytes(jdir / name, unread) or b""
+        return data.decode("utf-8", errors="replace")
+
+    said = read_stream(log("stream.jsonl"))
     plugins = said["plugins"]
-    # A character cut in half must not throw a paid judgment away.
-    debug_text = (read_bytes(jdir / "debug.log") or b"").decode("utf-8",
-                                                                errors="replace")
-    hooks, registered, no_hooks = loaded_hooks(plugins, debug_text,
+    hooks, registered, no_hooks = loaded_hooks(plugins, log("debug.log"),
                                                said["hook_runs"])
 
     reasons = []
@@ -379,6 +394,7 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
         reasons.append(f"the session timed out after {args.timeout}s")
     elif rc != 0:
         reasons.append(f"claude exited with code {rc}")
+    reasons += unread
     reasons += dict.fromkeys(said["bad"])
     loaded = sorted(str(p["name"]) for p in plugins)
     if loaded != list(PLUGINS):
@@ -396,7 +412,7 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
     for source, name in ((proof, "proof.yaml"), (acceptance, "acceptance.yaml")):
         try:
             if source.is_file() and not (source == acceptance
-                                         and read_bytes(source) == carried):
+                                         and source.read_bytes() == carried):
                 shutil.copyfile(source, jdir / name)
         except OSError as e:
             failed[name] = None, f"cannot be copied ({type(e).__name__})"
@@ -429,13 +445,35 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, args):
     return judgment
 
 
+def unlock(directory):
+    """u+rwx back on a directory; a symlink is not followed."""
+    try:
+        mode = os.lstat(directory).st_mode
+        if stat.S_ISDIR(mode):
+            os.chmod(directory, stat.S_IMODE(mode) | stat.S_IRWXU)
+    except OSError:
+        pass  # the warning of `remove_clone` tells what stayed
+
+
+def remove_clone(tree):
+    """Removes the clone, whatever permissions the session left in it."""
+    unlock(tree)
+    if not os.path.islink(tree):  # `walk` would enter a symlink given as the top
+        for root, dirs, _ in os.walk(tree):
+            for name in dirs:  # before `walk` lists it
+                unlock(os.path.join(root, name))
+    shutil.rmtree(tree, ignore_errors=True)
+    if os.path.lexists(tree):
+        print(f"warning: the clone {tree} could not be removed", file=sys.stderr)
+
+
 def cleanup(tree, build_id):
     for sig in SIGNALS:
         signal.signal(sig, signal.SIG_IGN)
     if tree:
         # Before the clone goes: git removes it only if it is the clone's tree.
         git(tree, "worktree", "remove", "--force", f"/tmp/proof-{build_id}")
-        shutil.rmtree(tree, ignore_errors=True)
+        remove_clone(tree)
 
 
 def on_signal(signum, _frame):
@@ -497,11 +535,11 @@ def main():
     try:
         return args.func(args)
     except Exception as e:
-        if args.launched:
-            raise
         why = e if isinstance(e, Refused) else f"{type(e).__name__}: {e}"
-        print("bench: refused:", " ".join(str(why).split()), file=sys.stderr)
-        return 2
+        kind, code = (("error after the launch:", 1) if args.launched
+                      else ("refused:", 2))
+        print("bench:", kind, " ".join(str(why).split()), file=sys.stderr)
+        return code
     except Interrupted as e:
         print(f"bench: interrupted by signal {e.args[0]}", file=sys.stderr)
         return 128 + e.args[0]
