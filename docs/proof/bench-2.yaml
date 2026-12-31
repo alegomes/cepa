@@ -1,11 +1,10 @@
 schema_version: 2
 card: bench-2
-verdict: unproven
-unproven_reasons: [surviving-perturbation, vacuous-test]
+verdict: proven
 proof_level: full
-reviewed_at: 2026-12-31T09:05:00-03:00
+reviewed_at: 2026-12-31T09:10:00-03:00
 base_commit: 4408c948518aa9546ae38b8a42d1d8c94e8c350a
-head_commit: 3e6c68f4201eb6c4dd873010e621ebf00005c1bf
+head_commit: 5c4d9eb80a7880391ad7a424fe8b7a700541b70e   # last commit with code or tests: a156ea6d
 issue_type: Feature
 scope:
   changed_classes:
@@ -20,40 +19,28 @@ levels:
     pit:
       status: n/a
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "cepa mutate bench-2 --queue proxima-versao-fase-1 --max 10 -> 0 breaks. tests/eval/bench is not in its lists; 239 lines not_mutated, all unsupported-language, all in records of this item with no behaviour: .claude/acceptance/bench-2.yaml:1-61; docs/pair-review/bench-2.yaml:1-5, 7-14, 16-18, 20-25, 27-36, 38, 40-45, 47-60, 62-73, 75-80, 82-87, 89-93, 95-101, 103-105, 107-108, 110-115, 117-123; docs/proof/bench-2.yaml:1-71."
-        - "GREEN baseline under cepa isolate: tests/test_bench_list.py in a throwaway copy rc=0 ok=104 fail=0; tests/test_bench_judge.py in a throwaway worktree ok=528 fail=0, all green."
-        - "88 manual breaks against tests/test_bench_list.py in this second proof: 74 red, 14 green."
-        - "The 25 of the first proof: 21 red (two adapted as narrowings of `except Exception` without ValueError / without TypeError). 4 green: OSError, KeyError, AttributeError (the type names no longer exist; see below) and the head_commit fallback."
-        - "Changed since a7d310c1: `except Refused: raise` removed or turned into continue -> red; `except Exception` narrowed to NotEligible, or to a tuple without ValueError, TypeError or YAMLError -> red; str(said) -> said, repr(said) -> red; base = attempt['head'] -> first_pass, [:12] -> red; the reason branch forced either way -> red."
-        - "GAP 1, probe: line 356 `{base}:{spec}` -> `HEAD:{spec}`: a red test edited after the base goes into the list (HEAD 'CS-1: at the base', broken 'CS-1: written after'). No toy spec changes after its base commit."
-        - "GAP 2, probe: line 360 `{base}:{spec}` -> `HEAD:{spec}` in the archived-spec re-read: with the spec moved to _archive after the build, broken lists spec='' red_test='' (HEAD: docs/spec/a.md, 'CS-1: at the base'). The checks 'spec: archived after the item was built' never move the file, so they pass."
-        - "GAP 3, probe: lines 396-398, `except OSError: raise` added before the handlers (the adapted form of 'OSError removed'): an acceptance file with mode 000 refuses the whole list (exit 2, PermissionError) instead of the one item. No test raises OSError."
-        - "GAP 4, probe: line 270 `str(said)` -> `said or \"\"`: `head_commit: [<sha>]` gives 'unreadable file (TypeError ...)' instead of 'names no `head_commit`'. str(said) -> said is red only through the missing key."
-        - "GAP 5, probe: line 350 `str(c['text']).strip()` -> `str(c['text'])`: a criterion text ending in a newline puts a blank line inside item_text."
-        - "GAP 6, probe: line 401 `' '.join(str(e).split())` -> `str(e)`: the refusal reason of a broken YAML becomes five lines in stdout and in list.json."
-        - "Not counted, KeyError and AttributeError (narrowings stay green): no input was found that raises either one inside list_entry. Restoring the whole old tuple also stays green; OSError is in it, and no realistic input outside it was found."
-        - "Equivalent among the green: str(said) -> str(said or \"\") ('None' is not hex); source `or \"\"` removed ('None' holds no spec path); line 289 `<=` -> `<` (differs only for an attempt that starts in the same second as the proof commit)."
-        - "Carried from the first proof, not rerun: the other breaks already red on lines unchanged since a7d310c1, among them check_name fullmatch -> match, red only in test_bench_judge.py. 33 other already-red or nearby breaks were rerun and are red. Its remaining equivalents (sorted, lru_cache, else \"\", --diff-filter=A, write_bytes without replace) stand."
+        - "cepa mutate bench-2 --queue proxima-versao-fase-1 --max 10 -> 0 breaks. tests/eval/bench is not in its lists; 246 lines not_mutated, all unsupported-language, all in records of this item that no code of the change reads, so breaking them changes no behaviour of bench:"
+        - ".claude/acceptance/bench-2.yaml:1-66 (acceptance audit record)"
+        - "docs/pair-review/bench-2.yaml:1-139 (pair review record)"
+        - "docs/proof/bench-2.yaml:1-59 (previous proof record)"
+        - "GREEN baseline under cepa isolate: tests/test_bench_list.py in a throwaway copy rc=0 ok=108 fail=0."
+        - "The 6 survivors of the second proof, all red now (rc=1): line 356 base->HEAD (2 fail); line 360 base->HEAD (1, archived spec); `except OSError: raise` added (27), also with PermissionError (27); str(said)->said or \"\" (1, INLIST); `str(c['text']).strip()` removed (1), also only rstrip (1) and only lstrip (1); `' '.join(str(e).split())`->str(e) (1, BROKEN)."
+        - "Sample of breaks already red, rerun, all red: except Refused removed; except Exception->NotEligible; str(said)->said and ->repr(said); base = first_pass; reason branch forced either way; head_commit regex \\b removed; re.match->re.search; queues >1 -> >2; status check off; UI all->any; bytes->chars; commits != 0 off; transcript check off; epics exclusion off; in_why dropped; newest-first sort reversed; archived re-read off; spec field filled when not shown; queue source ignored."
+        - "Own breaks, red: criterion blank filter removed (two forms); altitude without strip and without lower; --diff-filter=AM->A; --all removed from the criteria log; red test lines not joined; declared red test not stripped; named-criteria filter removed."
+        - "3 green, each changes no behaviour the criterion asks for. (a) read_criteria ` if last else \"\"` removed: with no commit, `git show :<path>` also finds nothing; it differs only for a file staged and deleted from disk. (b) `commit[:12]` -> `commit` in the no-head_commit reason: the same commit written in full. (c) line 401 `' '.join(str(e).split())` -> `str(e).splitlines()[0]`: the item is still refused and listed with the error type and the first line of its message; only the trailing detail of the parser message (line and column) is lost. Line 401 itself is load-bearing (the str(e) break is red)."
+        - "Carried from the second proof, not rerun (tests/eval/bench is byte-identical; the test diff only adds cases and checks and moves one spec file): the other red breaks, among them check_name fullmatch->match, red only in test_bench_judge.py, and test_bench_judge.py GREEN ok=528; its remaining equivalents (sorted, lru_cache, spec else \"\", --diff-filter=A on the proof file, write_bytes without replace, str(said or \"\"), source `or \"\"`, line 289 `<=`->`<`); narrowings of except Exception that drop only KeyError or AttributeError, for which no input was found."
         - "Not run: tests/test_bench_judge_real_claude.py (spends model; only a two-line fixture was added). Full build not run (belongs to the supervisor)."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines:
-      - "tests/eval/bench:270"
-      - "tests/eval/bench:350"
-      - "tests/eval/bench:356"
-      - "tests/eval/bench:360"
-      - "tests/eval/bench:396-398"
-      - "tests/eval/bench:401"
-    run: "no coverage tool; these are the lines with a behaviour that was broken and stayed green"
+    uncovered_lines: []
+    run: "cepa isolate -- python3 runner.py over throwaway copies in /tmp/proof-bench-2: the lines uncovered in the second proof (270, 350, 356, 360, 396-398, 401) each have a break that turns tests/test_bench_list.py red"
   l4_adversarial_input:
     status: clean
-    reason: "Probes at HEAD: spec edited after the base, spec moved to _archive after the base, acceptance file without read permission, head_commit as a list, criterion text ending in a newline, broken YAML. HEAD behaved correctly in all; no input defect found."
+    reason: "tests/eval/bench did not change since the second proof, whose probes (spec edited or archived after the base, unreadable acceptance file, head_commit as a list, criterion ending in a newline, broken YAML) found no input defect. Those inputs are now cases of the test."
     findings: []
   bugfix_regression_red_at_base:
     status: n/a
-incidents:
-  - "proof-isolate-guard refused one call (an inline script editing the break runner without cepa isolate) and bash-path-lock refused one (a `;` segment after the cd into the throwaway tree). Both redone in the accepted form; no file of the project was written by them."
-routing_reason: "No defect found at HEAD. Six breaks stay green. Two of them let the list take the spec and the red test from HEAD instead of the base commit, which would contaminate the measurement; one loses the whole list to an unreadable file."
+routing_reason: "No defect. The 6 breaks of the second proof are red, the sampled earlier ones stay red, and the 3 green ones only change wording or an edge with no effect on the list."
