@@ -640,6 +640,26 @@ def test_only_untracked(tmp):
           and w.show(f"bench/{j.get('id')}:new.py") == "n", p.stdout + p.stderr)
 
 
+def test_submodule_of_the_base(tmp):
+    """A gitlink the base already had is not work the build lost."""
+    w = World(tmp)
+    dep = git(w.repo, "commit-tree", "-m", "dep", f"{w.base}^{{tree}}")
+    env = {**os.environ, "GIT_INDEX_FILE": str(w.root / "index")}
+    for args in (("read-tree", w.base),
+                 ("update-index", "--add", "--cacheinfo", f"160000,{dep},dep")):
+        subprocess.run(["git", *args], cwd=w.repo, env=env, check=True)
+    tree = subprocess.run(["git", "write-tree"], cwd=w.repo, env=env, check=True,
+                          capture_output=True, text=True).stdout.strip()
+    base = git(w.repo, "commit-tree", "-p", w.base, "-m", "submodule", tree)
+    w.freeze([{**w.entry, "base_commit": base}])
+    p = w.rebuild()
+    j = w.record()
+    equal("a submodule of the base: valid", (p.returncode, j.get("invalid_reasons")),
+          (0, []))
+    check("a submodule of the base: it is still in the branch", dep in
+          git(w.repo, "ls-tree", f"bench/{j.get('id')}", "dep"))
+
+
 def broken_git(w, tokens, outcome):
     """An environment where the git call of `bench` that has all of `tokens`
     ends in `outcome`, a Python statement."""
@@ -1002,7 +1022,8 @@ def test_shipped_configs(tmp):
 TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invalid,
          test_hook_shapes, test_instructions_inside, test_commits,
          test_only_untracked, test_git_that_fails_after_the_session,
-         test_config_env_wins, test_instructions_of_the_base, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
+         test_config_env_wins, test_instructions_of_the_base,
+         test_submodule_of_the_base, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
          test_id_retry, test_shipped_configs)
 
 
