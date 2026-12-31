@@ -190,6 +190,24 @@ def self_test():
     check("self-test: a missing file does not hide a ledger problem",
           len(got) == 2 and "q/new" in got[0] and f"missing file {FILES[0]}" in got[1], got)
 
+    def several(name, got, *expected):
+        check(f"self-test: {name}",
+              len(got) == len(expected) and all(text in line for text, line in zip(expected, got)),
+              got)
+
+    zero = f"{listed}: a delta of 0"
+    several("every problem of one run is kept, in order",
+            problems({FILES[0]: None, FILES[1]: None},
+                     [(listed, 0), ("q/new", 5), ("test-selection-by-impact/CS-1", 5),
+                      (listed, 2), (listed, 3), (listed, 0)]),
+            zero, "q/new may not raise the ceiling: it was not open",
+            "test-selection-by-impact/CS-1 may not raise the ceiling: its queue is held",
+            f"{listed} raised the ceiling twice", zero,
+            f"missing file {FILES[0]}", f"missing file {FILES[1]}")
+    several("over the ceiling does not hide a ledger problem",
+            problems(counts(START + 9), [("q/new", 5)]),
+            "q/new may not raise", f"over the ceiling {START + 5} by 4")
+
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for name, text in zip(FILES, ("a\nb\nc\n", "d\n\nno newline at the end")):
