@@ -52,7 +52,7 @@ ROUTINES = {
     "board-flow:execute", "board-flow:fix", "board-flow:prove",
     "board-flow:decide", "board-flow:plan-track-build-validate",
     "common:autonomous-start", "common:autonomous-resume", "common:session",
-    "docs:survey", "docs:author", "maestro:run", "review-gate:review",
+    "docs:survey", "docs:author", "review-gate:review",
 }
 CLOSING = {"common:wrap-up", "common:handoff"}
 

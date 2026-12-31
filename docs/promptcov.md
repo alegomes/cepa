@@ -1,7 +1,7 @@
 # Cobertura de checkpoints em comandos conversacionais
 
-Um comando com `interaction: conversational` no frontmatter (ex.
-`maestro/commands/program-plan.md`) é prosa que um agente Claude segue numa
+Um comando com `interaction: conversational` no frontmatter (ex. o planejador de
+ondas do plugin maestro, removido em 2026-12-30) é prosa que um agente Claude segue numa
 sessão — não código que um interpretador executa. Não existe função para
 chamar, e por isso não existe "cobertura de linha" no sentido usual.
 
@@ -19,16 +19,15 @@ cada `check()`. `cepa-promptcov <comando.md> <teste.py>` cruza os dois
 conjuntos e aponta todo `id` do comando sem nenhuma checagem correspondente.
 
 ```
-python3 common/bin/cepa-promptcov --tag sweep maestro/commands/program-plan.md tests/test_program_plan_sweep.py
-python3 common/bin/cepa-promptcov --tag from-plan maestro/commands/program-plan.md tests/test_program_plan_from_plan.py
+python3 common/bin/cepa-promptcov --tag sweep tests/fixtures/promptcov/command.md tests/fixtures/promptcov/test_command.py
+python3 common/bin/cepa-promptcov --tag carry tests/fixtures/promptcov/command.md tests/fixtures/promptcov/test_command.py
 ```
 
 A ferramenta aceita um arquivo de teste só. Quando um comando tem mais de uma
-família de checkpoints e cada família é vigiada por um teste diferente (o
-`program-plan.md` tem `sweep:*` e `from-plan:*`), meça uma família por vez com
-`--tag <família>`. Sem `--tag`, ela conta todas as `[tag:id]` do comando contra
-o único teste passado, e o exemplo acima sem `--tag` sai com exit 1 e "4/11
-cobertos", porque os sete `from-plan:*` são vigiados por outro arquivo.
+família de checkpoints e cada família é vigiada por um teste diferente, meça uma
+família por vez com `--tag <família>`. Sem `--tag`, ela conta todas as `[tag:id]`
+do comando contra o único teste passado, e as famílias vigiadas por outro arquivo
+saem como sem cobertura.
 
 `--json` troca o relatório legível por um objeto com `measured`,
 `checkpoints`, `covered` e `uncovered`, para outro script (um revisor de prova,

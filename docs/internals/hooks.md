@@ -73,9 +73,8 @@ the full design):
 ### path-lock.py × 6 (PreToolUse, matcher `Edit\|Write\|MultiEdit\|NotebookEdit`)
 
 Owners: `build-team/hooks/`, `build-hex/hooks/`, `discovery/hooks/`,
-`design/hooks/`, `docs-topology/hooks/`, `marketing/hooks/`. (`build-solo` and
-`maestro` ship no path-lock: `build-solo` is deliberately hookless,
-`maestro` has no agents of its own to lock.)
+`design/hooks/`, `docs-topology/hooks/`, `marketing/hooks/`. (`build-solo`
+ships no path-lock: it is deliberately hookless.)
 
 Enforces per-agent write allowlists. Each instance has a `PLUGIN_NAME`
 constant and an `ALLOWED_WRITES` dict keyed by agent name.

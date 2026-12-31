@@ -219,7 +219,7 @@ def test_triage_with_plan_real_error_does_not_undo_the_triage():
     only in the process output: a `write()` that only runs conditioned on the success
     of `add` would go unnoticed if the assertion looked only at stdout."""
     with Box() as c:
-        # `mode: waves` is a WAVES plan (/maestro:program-plan) — the
+        # `mode: waves` is a WAVES plan (not a queue) — the
         # `cepa-queue add` refuses with a real error (exit 3), different from the
         # exit 4 of "id already in the queue".
         wave_plan = PLAN_TEXT.replace("mode: single-track", "mode: waves")

@@ -132,22 +132,14 @@ the source's open items) **as an unordered set**, labelled as such.
 ### 2. Read the plan
 
 Parse it (schema `common/plan-schema.yaml`). Refuse `mode: parallel-waves`:
-that's a maestro program — point at `/maestro:run`, don't try to linearise it.
+that's a waves plan of the maestro plugin, removed on 2026-12-30, and nothing
+runs it any more (way back: tag `before-maestro-removal`). Don't try to
+linearise it.
 
 Collect, in plan order:
 
 - **open human debt** — every item (any status, including `done`) whose
   `human_pending` is a real route rather than the explicit null;
-- **maestro waves waiting to land** — run
-  `python3 maestro/bin/maestro-programs . --aguardando-merge` (it reads the same
-  main-clone root). Each line it prints is a program whose slices finished
-  (`DONE`) and nobody merged. That is human debt too: the merge train only runs
-  while the `/maestro:run` session is alive, and when it dies the branches sit
-  there with nothing on disk saying so (WEGO-paralelo wave 1, 2026-08-24: five
-  ready branches, merged by hand hours later). List each line verbatim under
-  "Pendente com você" (pending with you) — "5 slices terminadas esperando merge"
-  (5 finished slices waiting for merge) — with
-  `/maestro:resume <programa>` as the route. Empty output means nothing waits;
 - **`cepa-until` runs waiting to land** — run
   `python3 common/bin/cepa-until pending --repo .` (same main-clone root).
   Each line is a night whose branch `until/<run>` is waiting for the owner: the
@@ -269,8 +261,6 @@ Default precedence, to be overridden with a stated reason:
    through `/common:queue`; the reconcile never does it for them.
 2. **Human debt that blocks the queue** — a route that must pass before the next
    card is meaningful (e.g. the next card builds on the one awaiting validation).
-   A maestro wave waiting to land counts here: finished work that isn't in the
-   integration branch is invisible to everything built after it.
 3. **The candidate card.**
 4. **Non-blocking human debt** — real, but it can ride along; list it, don't lead
    with it.
@@ -350,4 +340,4 @@ Rules for the report:
   answer is "these have no position yet" plus the way to give them one.
 - **Doesn't execute anything.** It names the next step; `/board-flow:execute`,
   `/fix` and `/drain` do the work where a tracker exists.
-- **Refuses a parallel-waves plan** — that's `/maestro:run`'s document.
+- **Refuses a parallel-waves plan**: it is a plan of the removed maestro plugin.

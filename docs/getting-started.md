@@ -43,7 +43,6 @@ That single command:
    - `design`: Product-design topology
    - `marketing`: Content-production topology
    - `review-gate`: Pre-merge review gate
-   - `maestro`: Multi-harness orchestration
    - `compass`: Mod do Claude Code
    <!-- plugins:end -->
 3. Symlinks `./.claude/expertise/` → the plugin's centralized expertise

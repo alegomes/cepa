@@ -58,5 +58,5 @@ sozinho: um lead só segue a ordem se a regra estiver escrita na própria
 definição dele. Um lead que
 absorve um conflito entre camadas — decidindo em silêncio que a sessão ganha do
 contrato — está tomando uma decisão do usuário disfarçada de execução. A
-disciplina é a mesma da fronteira de mutação do [A8](../maestro/commands/run.md):
+disciplina é a mesma da fronteira de mutação do A8 (do plugin maestro, removido em 2026-12-30):
 achou uma decisão que não é sua, não a resolva; devolva-a nomeada.

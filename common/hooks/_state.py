@@ -21,8 +21,8 @@ The five deposits (each has exactly one writer family):
   autonomo   autonomous-mode run state: `docs/autonomous/<run>/state.yaml`.
              Written by `autonomous-checkpoint.py`.
 
-Maestro's `wave-state.yaml` (frozen orchestrator) lives inside
-`.claude/programs/<n>/`; it is catalogued, never read for decisions here.
+`wave-state.yaml` of the maestro plugin (removed on 2026-12-30) is still on disk
+in `.claude/programs/<n>/`; it is catalogued, never read for decisions here.
 
 The catalogue (`CATALOGUE`) lists EVERY known entry under `.claude/`, tagged
 with its deposit or `None` ("not a state deposit": an artifact, a config, a
@@ -61,7 +61,7 @@ DEPOSITS = {
 CATALOGUE = {
     # the five deposits
     "queues": ("fila", "cepa-queue (layout novo; `until/` guarda os runs do cepa-until)"),
-    "programs": ("fila", "cepa-queue (layout legado); maestro-wave-state grava wave-state.yaml aqui"),
+    "programs": ("fila", "cepa-queue (layout legado); wave-state.yaml do maestro removido fica aqui"),
     "handoffs": ("handoff", "_handoff.py, via /common:handoff e os hooks de sessão"),
     "sessions": ("sessao", "session-registry.py, session-launch.py, session-next.py, session-chain.py"),
     # not state deposits: artifacts, caches, configuration, logs
@@ -135,7 +135,7 @@ HANDOFFS_KINDS = {
 # Deposits that live OUTSIDE `.claude/`.
 EXTERNAL = {
     "docs/autonomous/<run>/state.yaml": ("autonomo", "autonomous-checkpoint.py"),
-    ".claude/programs/<n>/wave-state.yaml": ("fila", "maestro-wave-state (orquestrador congelado)"),
+    ".claude/programs/<n>/wave-state.yaml": ("fila", "plugin maestro, removido em 2026-12-30; arquivos antigos"),
 }
 
 

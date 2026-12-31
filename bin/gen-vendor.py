@@ -5,13 +5,13 @@
 
 Cepa runs on a `python3` that may have no PyYAML installed
 (docs/spec/cepa-roda-sem-pyyaml-instalado.md), so each plugin that reads YAML
-carries its own copy of PyYAML 6.0.3 in `<plugin>/_vendor/yaml/`. Four plugins
-means four copies, and a human rule ("touch all four") is the kind that
+carries its own copy of PyYAML 6.0.3 in `<plugin>/_vendor/yaml/`. Three plugins
+means three copies, and a human rule ("touch all three") is the kind that
 silently fails: one copy lags and the same YAML parses differently depending
 on which plugin's script reads it.
 
-`common/_vendor/yaml/` is the single source. `board-flow`, `maestro` and
-`build-hex` are a function of it. This script checks that and regenerates them.
+`common/_vendor/yaml/` is the single source. `board-flow` and `build-hex` are
+a function of it. This script checks that and regenerates them.
 
 ## What is compared
 
@@ -25,7 +25,7 @@ are reported, each naming the repo-relative path inside the copy:
 - a file the copy has that the source does not.
 
 Because the source is the truth, a changed byte in `common/_vendor/yaml/` is
-reported as the three copies diverging, not as a problem of the source.
+reported as the two copies diverging, not as a problem of the source.
 
 ## Upgrading PyYAML
 
@@ -35,8 +35,8 @@ that downloads anything.
 
 ## Usage
 
-    python3 bin/gen-vendor.py --check   # are the three copies equal to the source?
-    python3 bin/gen-vendor.py --write   # regenerates the three from the source
+    python3 bin/gen-vendor.py --check   # are the two copies equal to the source?
+    python3 bin/gen-vendor.py --write   # regenerates the two from the source
 
     --root DIR   operate on another tree with the same layout (the test uses a
                  temporary copy, so drift cases never touch the real repo)
@@ -63,7 +63,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SOURCE = "common/_vendor/yaml"
-COPIES = ["board-flow/_vendor/yaml", "maestro/_vendor/yaml", "build-hex/_vendor/yaml"]
+COPIES = ["board-flow/_vendor/yaml", "build-hex/_vendor/yaml"]
 
 
 def files_of(folder: Path) -> set:

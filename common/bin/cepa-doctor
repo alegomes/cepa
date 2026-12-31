@@ -617,7 +617,6 @@ def check_project(cwd: Path):
     check_env_manifest(root)
     check_twg_version(root)
     check_plan_divergence(root)
-    check_awaiting_merge(root)
     check_until_waiting(root)
     check_queue_layout(root)
     check_decisions(root)
@@ -1050,15 +1049,6 @@ def check_plan_divergence(root: Path):
     warn("plano", f"fila `{queue}` × BACKLOG.md diverge — " + "; ".join(parts))
 
 
-def maestro_programs():
-    """The maestro plugin's lister: sibling of this file in the cepa repo, or in the
-    marketplace clone. Without it (maestro not installed), None."""
-    for base in (Path(__file__).resolve().parents[2], cepa_repo_root()):
-        if base and (base / "maestro" / "bin" / "maestro-programs").is_file():
-            return base / "maestro" / "bin" / "maestro-programs"
-    return None
-
-
 def check_queue_layout(root: Path):
     """The queue moved from `.claude/programs/<n>/plan.yaml` to
     `.claude/queues/<n>/queue.yaml`. A name in both layouts is a warning (the new one
@@ -1085,40 +1075,10 @@ def check_queue_layout(root: Path):
                    "`cepa queue migrate --all` move para .claude/queues")
 
 
-def check_awaiting_merge(root: Path):
-    """A Maestro wave that finished and nobody landed is a human action.
-
-    The merge train only runs while the maestro session is alive. When it dies, the
-    DONE slices wait without anything saying they are waiting (wave 1 of WEGO-paralelo,
-    2026-08-24: five branches ready, merged by hand hours later). The rule
-    belongs to maestro-wave-state; here it is only translated into ⚠.
-    """
-    mp = maestro_programs()
-    if mp is None or not has_plans_dir(root):
-        return
-    try:
-        p = subprocess.run([sys.executable, str(mp), str(root),
-                            "--aguardando-merge", "--json"],
-                           capture_output=True, text=True, timeout=30)
-        if p.returncode != 0:
-            return  # outside a git repo — the project check already said so
-        programs = json.loads(p.stdout).get("programas") or []
-    except Exception as e:  # noqa: BLE001 — a diagnostic must not break the doctor
-        warn("maestro", f"checagem de merge pendente não rodou: {e}")
-        return
-    for program in programs:
-        pending = program["aguardando_merge"]
-        warn("maestro", f"programa `{program['nome']}`: {len(pending)} slice(s) "
-                        f"terminada(s) esperando merge na onda {program['wave']} "
-                        f"({', '.join(pending)}) — /maestro:resume {program['nome']} "
-                        f"vai direto ao merge train")
-
-
 def check_until_waiting(root: Path):
     """A `cepa-until` run that finished with the night's branch waiting for the
     owner (C6 of docs/estrategia-fim-do-cepa-until.md). The run does not touch the main
-    branch, and without this warning nothing reminds anyone it is waiting: the same failure
-    mode as the maestro wave nobody landed."""
+    branch, and without this warning nothing reminds anyone it is waiting."""
     until = Path(__file__).resolve().parent / "cepa-run"
     if not until.is_file() or not has_plans_dir(root):
         return

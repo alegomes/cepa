@@ -9,9 +9,9 @@ topology per project**
 as plugins but not wired by `--topology` (see
 [design](#design-product-design-upstream-of-the-build) and
 [marketing](#marketing-content-production)).
-The `maestro` plugin, which runs several work slices in parallel
-worktrees, is also installed; it is frozen since 2026-10-08 and is not a topology. See
-[`maestro.md`](maestro.md).
+The `maestro` plugin, which ran several work slices in parallel worktrees, was
+removed on 2026-12-30; the way back is
+`git show before-maestro-removal:docs/maestro.md` (that tag holds the whole plugin).
 
 | Topology | Agents | Best for | Path-lock | Commands |
 |---|---|---|---|---|

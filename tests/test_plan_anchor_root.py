@@ -27,7 +27,7 @@ DOC = REPO / "docs" / "execution-plan.md"
 NEXT = REPO / "common" / "commands" / "next.md"
 
 # Every command prose that resolves a plan path, and the token each one uses for
-# the main clone (English plugins vs the pt-BR maestro).
+# the main clone.
 COMMANDS = {
     REPO / "common" / "commands" / "next.md": "<main-root>",
     # the queue WRITER: if it resolves the wrong root, the plan is born inside the
@@ -38,9 +38,6 @@ COMMANDS = {
     REPO / "board-flow" / "commands" / "fix.md": "<main-root>",
     REPO / "board-flow" / "commands" / "prove.md": "<main-root>",
     REPO / "board-flow" / "commands" / "execute.md": "<main-root>",
-    REPO / "maestro" / "commands" / "run.md": "<main-root>",
-    REPO / "maestro" / "commands" / "program-plan.md": "<main-root>",
-    REPO / "maestro" / "commands" / "resume.md": "<main-root>",
 }
 
 FAILURES = []

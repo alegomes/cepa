@@ -282,6 +282,22 @@ PYOPS
 )"
 ops_write "in_progress"
 
+# --- Retired plugins --------------------------------------------------------
+# A plugin that left the marketplace stays installed and enabled on a machine
+# that had it, as a dead entry. Uninstall it, before the marketplace is
+# re-registered. `uninstall` fails when the plugin is not there, so the normal
+# case is silent; a failure with the plugin still on record is said out loud.
+RETIRED_PLUGINS="maestro"   # removed 2026-12-30
+for PLUGIN in ${RETIRED_PLUGINS}; do
+  ENTRY="${PLUGIN}@${MARKETPLACE_NAME}"
+  if claude plugin uninstall "${ENTRY}" > /dev/null 2>&1; then
+    echo "▶ Uninstalled the retired plugin ${ENTRY}"
+  elif grep -qF "\"${ENTRY}\"" "${HOME}/.claude/plugins/installed_plugins.json" 2>/dev/null; then
+    echo "  ⚠ The retired plugin ${ENTRY} is still installed. Remove it with:"
+    echo "    claude plugin uninstall ${ENTRY}"
+  fi
+done
+
 if [ "${CLEAN}" -eq 1 ]; then
   echo "▶ --clean: uninstalling existing plugins (errors ignored)"
   for PLUGIN in ${PLUGINS}; do

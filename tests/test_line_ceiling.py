@@ -28,6 +28,7 @@ START = 23967  # `wc -l` on 2026-12-30: 13123 + 10844
 
 # Ordered ledger: ("<queue>/<item>", +lines or -lines). Append, do not rewrite.
 CHANGES = [
+    ("proxima-versao-fase-1/v-next-delete-maestro", -274),
 ]
 
 # The closed list of items that may raise. No new item gets in.

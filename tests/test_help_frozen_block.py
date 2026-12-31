@@ -4,15 +4,15 @@
 No third-party deps — run with `python3 tests/test_help_frozen_block.py`.
 
 reforma-de-nomes, CS-9 (docs/spec/reforma-de-nomes-dos-comandos.md, P7): the
-Maestro has been frozen since 2026-10-08, and `cepa dor` and `cepa hotspots`
-only serve its wave plans. Before this, `cepa help` listed `dor` and `hotspots`
+maestro plugin was frozen on 2026-10-08 (and removed on 2026-12-30), and
+`cepa dor` and `cepa hotspots` only served its wave plans. Before this, `cepa help` listed `dor` and `hotspots`
 in alphabetical order among the current subcommands, and docs/commands.md and
-docs/cepa-cli.md mixed the three in with everything else. The contract:
+docs/cepa-cli.md mixed them in with everything else. The contract:
 
   - `cepa help` (and its no-python3 fallback) lists `dor` and `hotspots` after
     a `frozen:` line and after every other subcommand;
   - docs/commands.md and docs/cepa-cli.md end in a `## Frozen` section that
-    holds `/maestro:*`, `cepa dor` and `cepa hotspots`, and neither appears in
+    holds `cepa dor` and `cepa hotspots`, and neither appears in
     a table row or reference heading before that section.
 """
 
@@ -29,7 +29,6 @@ BIN = REPO / "common" / "bin"
 CEPA = BIN / "cepa"
 FROZEN = ["dor", "hotspots"]
 SHIMS = {"plan", "until", "until-digest"}
-MAESTRO = ["/maestro:program-plan", "/maestro:run", "/maestro:resume"]
 
 FAILURES = []
 ENV = {k: v for k, v in os.environ.items() if k not in ("CEPA_COLOR", "NO_COLOR")}
@@ -130,13 +129,9 @@ def check_doc(name, needles, ref_headings=()):
 
 
 def test_docs():
-    check_doc("commands.md", MAESTRO + ["cepa dor", "cepa hotspots"])
-    check_doc("cepa-cli.md", ["/maestro:program-plan", "cepa dor", "cepa hotspots"],
+    check_doc("commands.md", ["cepa dor", "cepa hotspots"])
+    check_doc("cepa-cli.md", ["cepa dor", "cepa hotspots"],
               ref_headings=["cepa-dor", "cepa-hotspots"])
-    cli = (REPO / "docs" / "cepa-cli.md").read_text()
-    frozen = cli[cli.rfind("\n## Frozen"):] if "\n## Frozen" in cli else ""
-    for cmd in MAESTRO:
-        check(f"cepa-cli.md: Frozen names `{cmd}`", f"`{cmd}`" in frozen)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,9 @@ design).
 The marketplace ships **eleven plugins**: `common` (skills + expertise),
 seven topologies (`build-team`, `build-solo`, `build-hex`, `discovery`,
 `design`, `marketing`, `docs`), two cross-cutting layers (`board-flow`,
-`review-gate`), and the experimental `maestro` orchestrator. Every one of
-them is documented below.
+`review-gate`), and `compass`, an orientation panel. Every one of them except
+`compass` is documented below. The `maestro` orchestrator was removed on
+2026-12-30; the way back is `git show before-maestro-removal:docs/maestro.md` (that tag holds the whole plugin).
 
 ---
 
@@ -328,28 +329,6 @@ never a direct push.
 default branch and redirects to the flow) and `push-nudge.py` (suggests a
 PR after a feature-branch push). Optional `board-flow` seam maps
 open → In Review, merge → Done.
-
----
-
-## maestro (experimental)
-
-Multi-session orchestrator. **Not a topology** and ships no agents. It
-plans a set of demands into waves of slices with disjoint write surfaces,
-forks each slice into its own worktree as a separate Claude Code
-session, and lands the wave through a merge train. Requires
-`common@cepa`; `/maestro:run` also needs `herdr` running. See
-[docs/maestro.md](docs/maestro.md).
-
-**Commands:**
-
-| Command | Purpose |
-|---|---|
-| `/maestro:program-plan [name]` | Plan a program: propose waves of slices, write `.claude/programs/<name>/plan.yaml`, run the intake gate (`cepa-dor`) until each slice is READY or its gap is named. Executes nothing. |
-| `/maestro:run [name] [--wave N]` | Run the current wave: fork each slice into a worktree, run the event loop, land the wave through the merge train, report. With no name, lists what this repo can run. |
-| `/maestro:resume <name>` | Recover an interrupted wave from `.claude/programs/<name>/wave-state.yaml` and continue where it stopped. |
-
-**Deterministic helpers** live in `maestro/bin/` (`maestro-gatekeeper`,
-`maestro-poll`, `maestro-wave-state`, and others).
 
 ---
 

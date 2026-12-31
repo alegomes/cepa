@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """cepa-dor — checks the Definition of Ready of each slice of a wave plan.
 
-Deliberately decoupled primitive (Maestro v1 design, Component 4): the maestro
-is the first client, but /board-flow:triage and /board-flow:drain can reuse the
-checks that are not wave-specific. 100% read-only.
+A decoupled primitive: its first client was the maestro plugin (removed on
+2026-12-30, tag before-maestro-removal), and /board-flow:triage and
+/board-flow:drain can reuse the checks that are not wave-specific. 100%
+read-only.
 
 Verdict per slice: READY / NOT-READY with named gaps, in pt-BR.
 
@@ -123,8 +124,8 @@ def main() -> int:
         prog="cepa dor",
         description=(
             "Verdict per slice: READY or NOT-READY, with the gaps named. 100%\n"
-            "read-only. First client: /maestro:program-plan, which iterates the plan\n"
-            "with you until every slice comes out READY.\n"
+            "read-only. It checks a wave plan you wrote or one left on disk; the maestro\n"
+            "plugin that ran such plans was removed on 2026-12-30.\n"
             "\n"
             "What it checks (each check exists because the failure already cost a wave):\n"
             "  - schema_version 1 or 2 and mode parallel-waves (a single-track queue\n"
@@ -242,7 +243,7 @@ def main() -> int:
     if len(demands) < 4:
         problems_global.append(
             f"programa com {len(demands)} demanda(s) — piso é 4 (D7): abaixo "
-            "disso /board-flow:drain ou sessão única ganham do overhead do maestro")
+            "disso /board-flow:drain ou sessão única ganham do overhead das ondas")
 
     # target wave
     wave = None

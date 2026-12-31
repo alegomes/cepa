@@ -314,7 +314,9 @@ def test_queue_refuses_waves_and_missing_queue(base):
                                "program": "w", "waves": []}), encoding="utf-8")
     r, _ = queue(d, "w")
     check("recusa montar lote sobre um plano de ondas", r.returncode == 3, r.stdout)
-    check("manda para o executor certo", "/maestro:run" in r.stderr, r.stderr)
+    check("diz que nada mais executa o plano e aponta a volta",
+          "nada mais o executa" in r.stderr
+          and "before-maestro-removal" in r.stderr, r.stderr)
 
     r, _ = queue(d, "nao-existe")
     check("fila inexistente é exit 2, não estouro", r.returncode == 2, r.stdout)

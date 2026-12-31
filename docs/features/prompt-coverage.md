@@ -6,7 +6,7 @@ pain: A prose command has no lines to instrument, so nobody can say how much of 
 group: session
 state: partial
 evidence: None beyond its first case. It let the proof of one item (P1-sweep-mode) stop recording coverage as assumed. Only one command in the repository carries the marks it reads
-evidence_source: docs/promptcov.md and a search for the mark pattern in every commands, agents and skills folder (1 file, maestro/commands/program-plan.md)
+evidence_source: docs/promptcov.md and a search for the mark pattern in every commands, agents and skills folder (1 file, the wave planner of maestro, removed on 2026-12-30; today only the fixture in tests/fixtures/promptcov carries marks)
 use_30d: not measured
 use_source: Nothing is recorded. The repository's own test suite runs it (tests/test_cepa_promptcov.py). It would need an event per run with the command file and the result
 where_seen: a count such as 4 of 11 marks covered in the terminal, with the list of unwatched marks, and exit code 1 when any mark has no test
@@ -14,10 +14,10 @@ pieces:
   - common/bin/cepa-promptcov
   - docs/promptcov.md
   - tests/test_cepa_promptcov.py
-  - maestro/commands/program-plan.md (the only command that carries the marks)
+  - tests/fixtures/promptcov/command.md (a fixture; no shipped command carries the marks)
 harness_needs: [none beyond reading files]
 next_version: cut
-next_version_note: Decided by the owner on 2026-12-30. The only marked command belongs to maestro, which is deleted. Keep it only if the commands rewritten as SKILL.md files get marks.
+next_version_note: Cut decided by the owner on 2026-12-30, not done yet. The only marked command belonged to maestro, removed that day. Keep it only if the commands rewritten as SKILL.md files get marks.
 ---
 ## How it works
 
@@ -28,7 +28,7 @@ next_version_note: Decided by the owner on 2026-12-30. The only marked command b
 
 ## Why it exists
 
-An item called P1-sweep-mode changed `program-plan`, a command of the `maestro` plugin that is prose an agent follows. The reviewer of the proof gate could not give a clean verdict: the coverage level stayed "assumed", because no tool measured how much of the prose had a check watching it. The spec that item belongs to was opened on 2026-08-23.
+An item called P1-sweep-mode changed `program-plan`, a command of the `maestro` plugin (removed on 2026-12-30) that was prose an agent follows. The reviewer of the proof gate could not give a clean verdict: the coverage level stayed "assumed", because no tool measured how much of the prose had a check watching it. The spec that item belongs to was opened on 2026-08-23.
 
 The document is explicit about the limit. The tool shows that each marked paragraph has at least one mechanical check. It does not show that the check is right, or that an agent followed the prose in a real session.
 

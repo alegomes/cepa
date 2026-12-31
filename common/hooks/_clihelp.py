@@ -346,7 +346,8 @@ class _NoColor:
 
 
 # Subcommands that are frozen: they keep working, but nobody starts new work on
-# them (the Maestro, frozen since 2026-10-08, and its two helpers). `cepa help`
+# them (the two helpers of the maestro plugin, frozen with it on 2026-10-08 and
+# kept when the plugin was removed on 2026-12-30). `cepa help`
 # lists them last, under a "frozen:" line (reforma-de-nomes, CS-9).
 FROZEN = ("dor", "hotspots")
 

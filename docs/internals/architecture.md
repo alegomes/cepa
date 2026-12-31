@@ -36,7 +36,7 @@ Every topology except `build-solo` follows the same shape:
 | Guarantee | How | Bypassable? |
 |---|---|---|
 | Leads can't write code | tool allowlist (no `Edit`/`Write`/`MultiEdit` in `tools:` frontmatter) | No — CC enforces tool allowlists |
-| Workers stay in their domain | `path-lock.py` PreToolUse hook, exit 2 | No (build-team, build-hex, discovery, design, docs, marketing); build-solo and maestro have no hook |
+| Workers stay in their domain | `path-lock.py` PreToolUse hook, exit 2 | No (build-team, build-hex, discovery, design, docs, marketing); build-solo has no hook |
 | Orchestrator delegates instead of coding | prompt-only (`zero-micromanagement` skill + topology snippet) | **Yes** — strong tendency, not a hard block |
 | Plan → build → validate ordering | prompt-only (in command + topology) | Yes — orchestrator can reorder |
 | board-flow only mutates Jira via MCP | tool allowlist (`atlassian-expert` is the only agent with Atlassian MCP tools) | No |
@@ -113,7 +113,6 @@ cepa/
 ├── docs-topology/                     # documentation/onboarding topology (plugin name: docs)
 ├── board-flow/                        # Jira lifecycle layer
 ├── review-gate/                       # pre-merge PR gate
-├── maestro/                           # multi-worktree wave orchestration (no agents; commands + hooks)
 ├── marketing/                         # content production topology (brief → redação → revisão)
 ├── docs/                              # user-facing documentation
 │   └── internals/                     # this directory
@@ -134,10 +133,9 @@ cepa/
 | docs | 9 | 6 |
 | board-flow | 1 | 11 |
 | review-gate | 1 | 4 |
-| maestro | 0 | 3 |
 | marketing | 5 | 1 |
 
-Total: 55 agents, 64 commands across 11 plugins (counted from `find . -path
+Total: 55 agents, 61 commands across 10 plugins (counted from `find . -path
 "*/agents/*.md"` / `*/commands/*.md`, cross-checked per-plugin against the
 table above; `git-history-report/` has neither `agents/` nor a `plugin.json`
 and isn't counted as a plugin). Hook and skill counts vary per plugin; see
@@ -187,7 +185,6 @@ Every agent also gets a structural pass to write its own
 | E2E spec | `specs/e2e-assertions.md` | `integration-analyst` (write); `qa-engineer` (read) | Per project; team-edited |
 | Proof verdicts | `docs/proof/<KEY>.yaml` | `proof-reviewer` (write; `.claude/proof/` is no longer writable, since it's gitignored and dies with the throwaway worktree) | Per card; versioned, outlives the worktree |
 | Session handoffs | `.claude/handoffs/<branch-slug>.md` | `session-checkpoint` hook (mechanical AUTO zone, every turn); `/common:handoff` (narrative NOTE zone) | Per branch, in the main worktree; read on the next session's `SessionStart` |
-| Maestro program/wave state | `.claude/programs/<name>/{plan.yaml,wave-state.yaml}` | `/maestro:program-plan` (write plan), `maestro-wave-state` + wave hooks (write state) | Per program; read by `/maestro:resume` after a crash or token-limit |
 
 ## When you can stop reading
 

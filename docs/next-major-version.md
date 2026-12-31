@@ -53,7 +53,7 @@ These points survived every round that touched them, so I treat them as settled.
 | Subject | Earlier position | Later position | What holds today |
 |---|---|---|---|
 | Order of work | October: scorecard, Epic, conductor, then pruning | December: prune first, conductor has no date | Prune first, and the conductor is in this version (2026-12-29). |
-| `maestro`, the plugin that runs several sessions in parallel | October: reuse its parts in the conductor, retire it later | December: delete it, a repository tag is the way back | December. Not deleted yet. |
+| `maestro`, the plugin that runs several sessions in parallel | October: reuse its parts in the conductor, retire it later | December: delete it, a repository tag is the way back | December. Deleted on 2026-12-30, the tag is `before-maestro-removal`. |
 | The team of leads and workers in `build-hex` | August: merge or drop some roles | December: measure the whole team against a short one before touching it | December. No role was merged. |
 | New features in `cepa run`, the command that works through a queue unattended | October: grow it into the conductor | December: fixes only, until the first measurement exists | The conductor is in, as a separate program. `cepa run` itself still takes only fixes. In practice it keeps growing (section 4). |
 | Plugin versions | November: each plugin keeps its own version | 2026-12-29: one milestone for the whole of Cepa | Both. The milestone has one name and each plugin keeps its number. |
@@ -80,7 +80,7 @@ Checked on 2026-12-29 in the repository, unless the row says otherwise.
 | 3 | New names for commands, flags and variables (10 of 15 items) | On `main` |
 | 3 | New names for the 12 plugins and their folders (5 of 15 items) | Built on `session/reforma-de-nomes`, not on `main`. The queue on `main` already says done. |
 | 3 | A command that repeats the naming review | Specified, not built |
-| 4 | Delete `maestro` | Pending |
+| 4 | Delete `maestro` | Done on 2026-12-30, tag `before-maestro-removal` |
 | 4 | Review the questions `cepa run` asks the owner (3,385 lines on 2026-12-24) | Pending |
 | 4 | Measurement bench: 30 delivered items rebuilt with `build-hex`, with `build-solo` and with no Cepa | Specified, not built |
 | 4 | Correct the README sentence on the 51 refused proofs, and keep the file the hook refuses | Pending |
@@ -256,7 +256,7 @@ name: Proof gate
 promise: A change only counts as done after someone tried to break it and a test noticed.
 pain: The agent says "done" and the tests pass, but no test would fail if the change were wrong.
 group: verification          # verification | unattended run | queue | session | integrations | teams
-state: works                 # works | partial | frozen
+state: works                 # works | partial | frozen | removed
 evidence: 224 of 656 client items were sent back at least once (34%)
 evidence_source: docs/strategy-is-cepa-worth-it.md
 use_30d: 913 calls to proof-reviewer in the WeGo repositories (2026-12-29)
@@ -272,6 +272,8 @@ The incident that created it, with date and numbers.
 ## Content angle
 One sentence a reader outside the project would stop for.
 ```
+
+A sheet with `state: removed` is kept as history of a deleted feature. The paths in its `pieces` are not checked against the tree, and its note names the git tag that holds them.
 
 "Why it exists" is the richest field for content, and much of it is already written: many hooks open with the measured incident that created them.
 

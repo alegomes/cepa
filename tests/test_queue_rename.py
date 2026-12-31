@@ -32,7 +32,6 @@ import yaml
 REPO = Path(__file__).resolve().parent.parent
 CEPA_PLAN = REPO / "common" / "bin" / "cepa-queue"
 CEPA_UNTIL = REPO / "common" / "bin" / "cepa-run"
-MAESTRO_PROGRAMS = REPO / "maestro" / "bin" / "maestro-programs"
 
 
 def run(script, repo, *args):
@@ -375,24 +374,6 @@ def test_cepa_until_resolves_ledger_and_queue_through_the_resolver(d):
     assert cu.qp.queue_name_of({}, "z") == "z"
 
 
-# ── (h) maestro-programs --check-name sees the new layout ───────────────────
-
-@with_repo
-def test_maestro_programs_check_name_refuses_new_queue_name(d):
-    folder = d / ".claude" / "queues" / "minha"
-    folder.mkdir(parents=True)
-    (folder / "queue.yaml").write_text(
-        LEGACY.format(nome="minha").replace("program:", "queue:"), encoding="utf-8")
-    r = run(MAESTRO_PROGRAMS, d, str(d), "--check-name", "minha")
-    assert r.returncode == 3, r.stdout + r.stderr
-    assert "minha" in r.stderr
-    r = run(MAESTRO_PROGRAMS, d, str(d), "--check-name", "livre")
-    assert r.returncode == 0, r.stderr
-    r = run(MAESTRO_PROGRAMS, d, str(d), "--json")
-    names = [p["nome"] for p in json.loads(r.stdout)["programas"]]
-    assert "minha" in names, names
-
-
 @with_repo
 def test_cepa_plan_check_name_sees_legacy_wave(d):
     waves = d / ".claude" / "programs" / "ondas"
@@ -694,15 +675,13 @@ def test_doctor_cli_warns_name_in_both_layouts():
         assert "dois layouts" in out, out[-1500:]
 
 
-# [MP] maestro-programs lists the queues of the new layout
+# [MP] the resolver lists the queues of both layouts, each name once
 
 @with_repo
-def test_maestro_programs_lists_new_queues_with_waves_and_dedupes(d):
+def test_queue_files_lists_both_layouts_new_wins(d):
     waves = d / ".claude" / "programs" / "ondas"
     waves.mkdir(parents=True)
-    (waves / "plan.yaml").write_text(yaml.dump(
-        {"schema_version": 2, "mode": "parallel-waves", "program": "ondas",
-         "waves": [{"id": 1, "status": "pending", "slices": []}]}), encoding="utf-8")
+    (waves / "plan.yaml").write_text("mode: parallel-waves\n", encoding="utf-8")
     legacy_queue(d, name="dupla", commit_all=False)           # in both layouts
     legacy_queue(d, name="so-velha", commit_all=False)
     for name in ("dupla", "so-nova"):
@@ -711,19 +690,13 @@ def test_maestro_programs_lists_new_queues_with_waves_and_dedupes(d):
         (folder / "queue.yaml").write_text(
             LEGACY.format(nome=name).replace("program:", "queue:"), encoding="utf-8")
     (d / ".claude" / "queues" / "sem-arquivo").mkdir()      # folder without queue.yaml
-    r = run(MAESTRO_PROGRAMS, d, str(d), "--json")
-    assert r.returncode == 0, r.stderr
-    listing = json.loads(r.stdout)["programas"]
-    assert len(listing) == len({p["nome"] for p in listing}), \
-        f"nome nos dois layouts aparece uma vez só: {[p['nome'] for p in listing]}"
-    progs = {p["nome"]: p for p in listing}
-    assert sorted(progs) == ["dupla", "ondas", "so-nova", "so-velha"], sorted(progs)
-    for name in ("dupla", "so-nova"):
-        assert progs[name]["dir"].endswith(f".claude/queues/{name}"), progs[name]
-        assert progs[name]["mode"] == "single-track" and not progs[name]["elegivel"]
-        assert ".claude/queues" in progs[name]["motivo"]
-    assert progs["so-velha"]["dir"].endswith(".claude/programs/so-velha")
-    assert progs["ondas"]["elegivel"] is True
+    listed = load_until().qp.queue_files(d)
+    names = [n for n, _ in listed]
+    assert names == ["dupla", "ondas", "so-nova", "so-velha"], names
+    where = {n: str(f.relative_to(d)) for n, f in listed}
+    assert where["dupla"] == ".claude/queues/dupla/queue.yaml", where
+    assert where["so-nova"] == ".claude/queues/so-nova/queue.yaml", where
+    assert where["so-velha"] == ".claude/programs/so-velha/plan.yaml", where
 
 
 if __name__ == "__main__":

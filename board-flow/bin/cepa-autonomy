@@ -19,9 +19,7 @@ This file reimplements nothing of cepa-queue: it finds the real script in
 argv and preserving the exit code — whoever reads the output does not notice
 it went through here.
 
-Layouts considered, in order (same pattern as
-`maestro/bin/maestro-gatekeeper::_carregar_shellscan`, which resolves
-`common` from inside `maestro` the same way):
+Layouts considered, in order:
 
   Repo:   <repo>/board-flow/bin/cepa-queue  → <repo>/common/bin/cepa-queue
   Cache:  <mkt>/board-flow/<ver>/bin/      → <mkt>/common/<ver>/bin/cepa-queue

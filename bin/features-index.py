@@ -10,7 +10,9 @@ of the index: edit a sheet, run it again.
 
 A sheet fails the check when a required key is missing, `group`, `state`
 or `next_version` is outside its list, `id` differs from the file name,
-or a path in `pieces` does not exist in the repository.
+or a path in `pieces` does not exist in the repository. The pieces of a sheet
+with `state: removed` are not checked: the feature was deleted and they live in
+the git tag its note names.
 """
 
 import sys
@@ -28,7 +30,7 @@ REQUIRED = [
     "harness_needs", "next_version", "next_version_note",
 ]
 GROUPS = ["verification", "unattended run", "queue", "session", "integrations", "teams"]
-STATES = ["works", "partial", "frozen"]
+STATES = ["works", "partial", "frozen", "removed"]
 NEXT = ["keep", "cut", "later"]
 SECTIONS = ["## How it works", "## Why it exists", "## Content angle"]
 
@@ -51,7 +53,8 @@ def problems(path, head, body):
     for key, allowed in (("group", GROUPS), ("state", STATES), ("next_version", NEXT)):
         if key in head and head[key] not in allowed:
             out.append(f"{key} `{head[key]}` is not one of {allowed}")
-    for piece in head.get("pieces") or []:
+    checked = [] if head.get("state") == "removed" else head.get("pieces") or []
+    for piece in checked:
         target = str(piece).split(" (")[0].strip()
         # not checked: a glob, a file of each project (`<project>/...`), a path in the home folder
         if "*" in target or "<" in target or target.startswith("~"):

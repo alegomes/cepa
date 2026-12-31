@@ -8,7 +8,7 @@ state: frozen
 evidence: The measurement behind them, on the client's repositories. 441 pairs of merges with no file in common gave 0 conflicts. Demanding fully separate file lists would have forbidden 184 of 461 pairs (184 / 461 = 40%), and 132 of those (132 / 184 = 72%) would have merged cleanly. No evidence from use after they were built
 evidence_source: docs/spec/planejador-de-lotes-paralelos.md, measurement list at the top
 use_30d: not measured
-use_source: Terminal commands are not recorded. Their only caller, the maestro plugin, had 0 typed commands in WeGo repositories and in cepa from 2026-11-30 to 2026-12-30 (prompt events in ~/.claude/cepa-telemetry)
+use_source: Terminal commands are not recorded. Their only caller, the maestro plugin (removed on 2026-12-30), had 0 typed commands in WeGo repositories and in cepa from 2026-11-30 to 2026-12-30 (prompt events in ~/.claude/cepa-telemetry)
 where_seen: READY or NOT-READY per piece of work with the gaps named, and a ranked list of files with a conflict count
 pieces:
   - common/bin/cepa-dor
@@ -17,7 +17,7 @@ pieces:
   - docs/cepa-cli.md (section Frozen)
 harness_needs: [none beyond git and reading files]
 next_version: cut
-next_version_note: Listed with the frozen pieces to be kept or deleted in docs/next-major-version.md, section 5. They only serve maestro's plans. The measurement is worth keeping as a document.
+next_version_note: Cut approved on 2026-12-30, not done yet. They only serve the wave plans of maestro, removed that day (tag before-maestro-removal). The measurement is worth keeping as a document.
 ---
 ## How it works
 

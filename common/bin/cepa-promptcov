@@ -2,16 +2,16 @@
 """cepa-promptcov — measures checkpoint coverage of a conversational command.
 
 Born from the P1-sweep-mode card (docs/spec/planejador-de-lotes-paralelos.md):
-a command with `interaction: conversational` (e.g.
-`maestro/commands/program-plan.md`) is PROSE that a Claude agent follows in a
+a command with `interaction: conversational` (e.g. the wave
+planner of the maestro plugin, removed on 2026-12-30) is PROSE that a Claude agent follows in a
 session, not code an interpreter executes. There is no function to call and no
 line to instrument with coverage in the usual sense. The proof-reviewer pinned
 that card's PROVEN verdict to `l2_coverage: assumed` for exactly this reason:
 no tool measured "how much of the prose was actually exercised".
 
 This script measures something narrower and more honest: given a command whose
-behaviour blocks are tagged with `**[tag:id]**` (a new convention, see
-`maestro/commands/program-plan.md`), and a regression test whose checks embed
+behaviour blocks are tagged with `**[tag:id]**` (see
+`tests/fixtures/promptcov/command.md`), and a regression test whose checks embed
 the same `tag:id` in their name, it crosses the two sets and flags every
 command `id` that NO test check references.
 
@@ -93,8 +93,8 @@ def main() -> int:
             "With no [tag:id] in the command there is nothing to measure, and it says\n"
             "so (it never declares 100% vacuously)."),
         examples=[
-            ("cepa promptcov maestro/commands/program-plan.md "
-             "tests/test_program_plan_sweep.py", "coverage of every tag"),
+            ("cepa promptcov tests/fixtures/promptcov/command.md "
+             "tests/fixtures/promptcov/test_command.py", "coverage of every tag"),
             ("cepa promptcov cmd.md test.py --tag sweep --json",
              "only the sweep family, JSON for code"),
         ],
