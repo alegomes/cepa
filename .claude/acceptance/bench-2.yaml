@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-2
 card: bench-2
 status: complete
-diff: 4408c948..78aec731
-audited_at: 2026-12-31T08:55:44-03:00
+diff: 4408c948..a156ea6d
+audited_at: 2026-12-31T09:05:35-03:00
 criteria:
   - id: CS-2
     text: >
@@ -23,8 +23,8 @@ criteria:
       layer: cli (subprocess of tests/eval/bench over toy repos)
     evidence: verified
     run: >
-      At 78aec731, foreground, both at once: python3 tests/test_bench_list.py ->
-      104 "ok" lines, 0 FAIL, "all green", exit=0. python3
+      At a156ea6d, foreground, both at once: python3 tests/test_bench_list.py ->
+      108 "ok" lines, 0 FAIL, "all green", exit=0. python3
       tests/test_bench_judge.py -> 528 "ok" lines, 0 FAIL, "all green", exit=0.
     sentences:
       - sentence: "list walks the run records, newest first, and writes the nine fields"
@@ -43,6 +43,11 @@ criteria:
         result: "Holds: test_declared_red_test."
     verdict: complete
     notes:
+      - >
+        Refresh at a156ea6d: since 78aec731 no file of the script or of the
+        spec changed; in tests only tests/test_bench_list.py did, and its diff
+        only adds cases and tightens one check (the reason has no newline). No
+        assertion was removed or weakened.
       - >
         Refresh after a7d310c1. The three simplifications in tests/eval/bench
         (str(said), base = attempt["head"], except Refused then except
