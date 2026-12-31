@@ -1,27 +1,29 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..e159e6c4
+reviewed_commit: eb423c45..94ccb814
 notes: |
-  Nona revisão, concentrada no commit e159e6c4 (tests/eval/bench e tests/test_bench_judge.py).
+  Décima revisão, concentrada no commit 94ccb814 (tests/eval/bench e tests/test_bench_judge.py).
   Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2; NEEDS-FIX em
-  3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8 e f8359907.
+  3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8, f8359907 e e159e6c4.
 
   Nada bloqueia.
-  - O conserto faz o pedido: remove_clone não pergunta mais ao `git worktree list` de quem é o
-    /tmp/proof-<id>; o que sobrar lá é avisado. A premissa confere: load_build recusa com `lexists`
-    (inclusive symlink pendurado) antes de existir clone. Nada é apagado além do que o
-    `git worktree remove --force` já apagava.
-  - Fecha a nota anterior sobre .git/worktrees ilegível: o aviso não depende mais de o git responder.
-    A checagem nova tranca .git/worktrees/<x>/gitdir.
-  - Escopo restrito. Nenhuma referência à mensagem antiga sobrou nos testes.
-  - Breaks: o relatório do construtor traz as quebras, todas vermelhas. Não refiz.
-  - `python3 tests/test_bench_judge.py`: rc=0, 508 linhas "ok", "all green". Não rodei a suíte
+  - O commit faz o pedido pela quinta prova: as mensagens que o próprio bench imprime em stderr
+    passam por `tell`, que sobrevive a um leitor que fechou o pipe; assim o aviso de /tmp/proof-<id>
+    não impede mais a remoção do clone. As duas checagens de test_locked_clone voltam a exigir a
+    ausência do aviso novo (`stays(w)`). test_nobody_reads_stderr cobre as cinco mensagens.
+  - Escopo restrito. Não vi bug óbvio.
+  - Breaks: o relatório do construtor traz as quebras; a única verde (`flush=True`) não tinha efeito
+    e saiu do código. Não refiz.
+  - `python3 tests/test_bench_judge.py`: rc=0, 513 linhas "ok", "all green". Não rodei a suíte
     inteira nem o teste com o claude real (outro agente está rodando).
 
   Notas (não bloqueiam):
+  - As mensagens de erro de uso do argparse não passam por `tell`: `bench judge` sem argumentos, com
+    o stderr fechado pelo leitor, sai com 120 em vez de 2 (rodado nesta revisão). Acontece antes de
+    existir clone ou registro, então nada se perde; só o código de saída muda.
   - Com dois julgamentos simultâneos do mesmo id (caso já aberto abaixo), o que termina primeiro
-    agora avisa "remove it" sobre um /tmp/proof-<id> que pode ser a árvore viva do outro. Só texto;
-    nada é apagado.
+    avisa "remove it" sobre um /tmp/proof-<id> que pode ser a árvore viva do outro. Só texto; nada
+    é apagado.
   - test_no_clone_dir: a chamada com `-c` só entra na checagem de ambiente seguro porque o bench fica
     na posição 3 e watch_bench_calls olha argv[:4]; uma flag a mais antes dele tira a chamada da
     checagem sem falhar.
@@ -35,5 +37,5 @@ notes: |
     head_commit da prova não comparado; --setting-sources local carrega .claude/settings.local.json do
     ramo julgado (CS-5 remove).
 
-  Registros que ainda não cobrem e159e6c4: docs/proof/bench-1.yaml é o `needs-human` de c65ce762 e
-  .claude/acceptance/bench-1.yaml é de eb423c45..f8359907.
+  Registros que ainda não cobrem 94ccb814: docs/proof/bench-1.yaml é o `unproven` de 17b0fbd0 e
+  .claude/acceptance/bench-1.yaml é de eb423c45..e159e6c4.
