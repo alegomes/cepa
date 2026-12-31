@@ -217,6 +217,14 @@ class World:
         return {"name": name, "path": str(self.root / "plugins" / name),
                 "source": f"{name}@inline", "version": "9"}
 
+    def base_is_head(self):
+        """What was just committed in the client is where the item starts."""
+        self.solution = self.base = git(self.repo, "rev-parse", "HEAD")
+        self.entry["base_commit"] = self.base
+        self.freeze([self.entry])
+        self.scenario["solution"] = "0" * 40
+        self.refs = self.ref_list()
+
     def config(self, name, text):
         (self.configs / f"{name}.yaml").write_text(text)
 
@@ -448,6 +456,21 @@ def published(w, j):
     return git(w.repo, "rev-parse", f"bench/{j.get('id')}")
 
 
+def killed_builder(w):
+    """The session ends by a signal after a whole stream."""
+    wrap = w.root / "killed.py"
+    wrap.write_text("import os, subprocess, sys\n"
+                    f"subprocess.run([sys.executable, {str(w.fake)!r}, *sys.argv[1:]])\n"
+                    "os.kill(os.getpid(), 9)\n")
+    w.config("toy", CONFIG.format(python=sys.executable, fake=wrap))
+
+
+def branch_named_bench(w):
+    """No `bench/<id>` can be created next to it."""
+    git(w.repo, "branch", "bench")
+    w.refs = w.ref_list()
+
+
 # Deeper than any Python reads.
 DEEP = "[" * 1_000_000 + "]" * 1_000_000
 NO_USAGE = "no token usage in the result event"
@@ -461,6 +484,15 @@ def test_invalid(tmp):
     missing = "the non-builtin plugins loaded are {}, expected ['p1', 'p2']"
     cases = [
         ("exit code", scenario(rc=3), ["the session exited with code 3"], {}),
+        ("killed by a signal", killed_builder, ["the session exited with code -9"],
+         {}),
+        ("a client branch named bench", branch_named_bench,
+         lambda w, j: [f"the branch bench/{j.get('id')} was not published: "], {}),
+        ("no event at all", scenario(events=[]),
+         [NO_INIT, "the session ended without a result event", NO_USAGE,
+          missing.format("[]"), "the session registered 2 hooks"], {}),
+        ("is_error not a boolean", result(is_error=1),
+         ["the result event says `is_error`"], {}),
         ("no init", lambda w: w.scenario["events"].pop(1),
          [NO_INIT, missing.format("[]"), "the session registered 2 hooks and "
           "the manifests declare 0"], {"session_id": None, "hooks_loaded": []}),
@@ -510,6 +542,15 @@ def test_invalid(tmp):
          {"instructions": lambda w, j: [f"{j.get('tree')}/CLAUDE.md",
                                         "/etc/CLAUDE.md",
                                         f"{j.get('tree')}/../x.md"]}),
+        ("instructions of a directory next to the tree", scenario(
+            instructions='{"file_path": "{tree}-other/CLAUDE.md"}\n'),
+         lambda w, j: ["instructions loaded from outside the tree: "
+                       f"{j.get('tree')}-other/CLAUDE.md"], {}),
+        ("instructions outside after a line that cannot be read", scenario(
+            instructions='nope\n{"file_path": "/etc/CLAUDE.md"}\n'),
+         ["a line of instructions.jsonl cannot be read",
+          "instructions loaded from outside the tree: /etc/CLAUDE.md"],
+         {"instructions": ["/etc/CLAUDE.md"]}),
         ("instructions that cannot be read", scenario(
             instructions='nope\n[1]\n{"file_path": 5}\n{}\n'
                          '{"file_path": "a\\u0000"}\n' + "[" * 100000 + "\n"),
@@ -534,6 +575,9 @@ def test_invalid(tmp):
          ["HEAD does not descend from the base commit",
           "cannot remove .git/index.lock: ",
           "commits not reachable from HEAD are on refs/heads/item"], {}),
+        ("HEAD before the base", scenario(shell=["git reset -q --hard HEAD~1"]),
+         ["HEAD does not descend from the base commit"],
+         {"commits": [], "head_commit": published}),
         ("HEAD unborn", scenario(shell=["git checkout -q --orphan z",
                                         "git rm -rfq ."]),
          lambda w, j: ["HEAD does not descend from the base commit",
@@ -610,13 +654,15 @@ def test_instructions_inside(tmp):
     w.scenario["instructions"] = (
         '{"file_path": "{tree}/CLAUDE.md", "memory_type": "Project"}\n\n  \n'
         '{"file_path": "{real}/sub/CLAUDE.md"}\n'
-        '{"file_path": "{tree}/CLAUDE.md"}\n')
+        '{"file_path": "{tree}/CLAUDE.md"}\n'
+        '{"file_path": "{tree}/a\u2028b.md"}\n')  # raw: legal inside JSON
     p = w.rebuild()
     j = w.record()
     equal("instructions of the tree: valid, each once " + p.stdout,
           (p.returncode, j.get("instructions")),
           (0, [f"{j.get('tree')}/CLAUDE.md",
-               f"{os.path.realpath(j.get('tree', ''))}/sub/CLAUDE.md"]))
+               f"{os.path.realpath(j.get('tree', ''))}/sub/CLAUDE.md",
+               f"{j.get('tree')}/a\u2028b.md"]))
 
 
 def test_commits(tmp):
@@ -690,13 +736,112 @@ def test_submodule_of_the_base(tmp):
           git(w.repo, "ls-tree", f"bench/{j.get('id')}", "dep"))
 
 
+def with_submodule(w, name):
+    """The base gets a submodule `name`, cloned in the client's main tree too.
+    Returns (the submodule's own repo, its commit)."""
+    dep = w.root / "dep"
+    git(w.root, "init", "-q", str(dep))
+    (dep / "f").write_text("1\n")
+    git(dep, "add", "-A")
+    git(dep, "commit", "-qm", "dep")
+    git(w.repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add",
+        str(dep), name)
+    git(w.repo, "commit", "-qm", "submodule")
+    w.base_is_head()
+    return dep, git(dep, "rev-parse", "HEAD")
+
+
+INNER = "-c user.name=b -c user.email=b@b commit -q --allow-empty -m inner"
+
+
+def test_submodule_touched(tmp):
+    w = World(tmp)
+    dep, _ = with_submodule(w, "dep")
+    w.scenario["shell"] = [f"git clone -q '{dep}' dep", "echo new > dep/new"]
+    w.rebuild()
+    j = w.record()
+    got = j.get("invalid_reasons") or [""]
+    check("a file left inside a submodule: invalid, git cannot commit it",
+          len(got) == 1 and j.get("leftover_commit") is None
+          and got[0].startswith("the uncommitted work could not be committed"),
+          str(got))
+
+    w = World(tmp)
+    with_submodule(w, "a lib")
+    w.scenario["shell"] = [f"git init -q 'b lib' && git -C 'b lib' {INNER}"]
+    w.rebuild()
+    equal("a gitlink whose name ends like a submodule of the base",
+          w.record().get("invalid_reasons"),
+          ["gitlink added by the build, its files are not in the branch: b lib"])
+
+    # The client asks git to follow submodules: the build must not reach into its.
+    w = World(tmp)
+    dep, old = with_submodule(w, "dep")
+    git(w.repo, "config", "fetch.recurseSubmodules", "true")
+    git(w.repo, "config", "protocol.file.allow", "always")
+    git(dep, "commit", "-q", "--allow-empty", "-m", "newer")
+    new = git(dep, "rev-parse", "HEAD")
+    w.scenario["shell"] = [f"git clone -q '{dep}' dep", commit("bump")]
+    p = w.rebuild()
+    check("a submodule moved by the build: the branch has the new commit",
+          new in git(w.repo, "ls-tree", f"bench/{w.record().get('id')}", "dep"),
+          p.stdout + p.stderr)
+    objects = git(w.repo / "dep", "cat-file", "--batch-all-objects",
+                  "--batch-check=%(objectname)").split()
+    check("a submodule moved by the build: the client's own copy did not get it",
+          old in objects and new not in objects, str(objects))
+
+
+def test_hook_runs(tmp):
+    w = World(tmp)
+    w.scenario["events"].insert(2, HOOK_EVENT)
+    w.rebuild()
+    equal("hook_runs counts each hook event", w.record().get("hook_runs"), 2)
+
+
+def test_bare_client(tmp):
+    w = World(tmp)
+    bare = w.root / "bare.git"
+    git(w.root, "clone", "-q", "--bare", str(w.repo), str(bare))
+    w.freeze([{**w.entry, "repo": str(bare)}])
+    p = w.rebuild()
+    equal("a bare repo is a client too " + p.stderr, p.returncode, 0)
+    equal("a bare repo gets the branch",
+          git(bare, "show", f"bench/{w.record().get('id')}:a.py"), "x = 2")
+
+
+def test_no_room_for_the_tree(tmp):
+    w = World(tmp)
+    patch = w.root / "patch"
+    patch.mkdir()
+    (patch / "sitecustomize.py").write_text(
+        "import tempfile\ndef full(*a, **k): raise OSError('full')\n"
+        "tempfile.mkdtemp = full\n")
+    p = w.rebuild(env=w.env(PYTHONPATH=str(patch)))
+    check("no tree can be made: nothing launched, no build left behind",
+          p.returncode not in (0, 1) and "full" in p.stderr and not w.captured()
+          and w.builds.is_dir() and not list(w.builds.iterdir()), p.stderr)
+
+
+def test_config_in_another_locale(tmp):
+    """The configuration is UTF-8 whatever the caller's locale is."""
+    w = World(tmp)
+    text = CONFIG.format(python=sys.executable, fake=w.fake)
+    (w.configs / "toy.yaml").write_bytes(
+        text.replace("model-x", "modelo-ção").encode("utf-8"))
+    p = w.rebuild(env=w.env(LC_ALL="en_US.ISO8859-1", PYTHONUTF8="0"))
+    equal("a model name read as UTF-8 " + p.stderr, w.record().get("model"),
+          "modelo-ção")
+
+
 def test_token_shapes(tmp):
     for name, usage, want in (
             ("the split without the total", {"cacheCreationEphemeral5mInputTokens": 8},
              10.0),
             ("a zero is kept, not a missing count",
              {"inputTokens": 3, "outputTokens": 0}, 3),
-            ("a fraction", {"inputTokens": 1, "cacheReadInputTokens": 1}, 1.1)):
+            ("a fraction", {"inputTokens": 1, "cacheReadInputTokens": 1}, 1.1),
+            ("no float noise", {"cacheReadInputTokens": 3}, 0.3)):
         w = World(tmp)
         w.scenario["events"][3] = {**RESULT, "modelUsage": {"m": usage}}
         w.rebuild()
@@ -784,7 +929,9 @@ def broken_git(w, tokens, outcome):
     return w.env(PYTHONPATH=str(patch))
 
 
-FAILS = "return subprocess.CompletedProcess(cmd, 128, '', 'boom')"
+# git ends in 1 for some failures and in 128 for others.
+FAILS, FAILS_1 = (f"return subprocess.CompletedProcess(cmd, {rc}, '', 'boom')"
+                  for rc in (128, 1))
 RAISES = "raise OSError('boom')"
 
 
@@ -797,7 +944,11 @@ def test_git_that_fails_after_the_session(tmp):
              "the branch bench/{id} was not published: OSError: boom"),
             ("the ref check fails", ["for-each-ref", "--no-merged"], FAILS,
              "cannot check the other refs of the tree: boom"),
+            ("the ref check fails with 1", ["for-each-ref", "--no-merged"], FAILS_1,
+             "cannot check the other refs of the tree: boom"),
             ("the gitlink check fails", ["ls-tree", "-r"], FAILS,
+             "cannot check the tree for gitlinks: boom"),
+            ("the gitlink check fails with 1", ["ls-tree", "-r"], FAILS_1,
              "cannot check the tree for gitlinks: boom")):
         w = World(tmp)
         p = w.rebuild(env=broken_git(w, tokens, outcome))
@@ -808,14 +959,25 @@ def test_git_that_fails_after_the_session(tmp):
         equal(f"{name}: the branch", len(w.new_refs()),
               0 if name == "publication raises" else 1)
 
-    w = World(tmp)
-    w.scenario["shell"] = ["echo left > left.py"]
-    p = w.rebuild(env=broken_git(w, ["status"], FAILS))
-    j = w.record()
-    check("a status that fails and says nothing: the work is committed anyway",
-          j.get("leftover_commit")
-          and w.show(f"bench/{j.get('id')}:left.py") == "left",
-          p.stdout + p.stderr)
+    for rc, outcome in ((128, FAILS), (1, FAILS_1)):
+        w = World(tmp)
+        w.scenario["shell"] = ["echo left > left.py"]
+        p = w.rebuild(env=broken_git(w, ["status"], outcome))
+        j = w.record()
+        check(f"a status that exits {rc} and says nothing: the work is committed "
+              "anyway", j.get("leftover_commit")
+              and w.show(f"bench/{j.get('id')}:left.py") == "left",
+              p.stdout + p.stderr)
+
+        # Half of the work must not pass for all of it.
+        w = World(tmp)
+        w.scenario["shell"] = ["echo 'x = 2' > a.py", "git add a.py",
+                               "echo left > left.py"]
+        w.rebuild(env=broken_git(w, ["add", "-A"], outcome))
+        j = w.record()
+        equal(f"an add that exits {rc}: what was staged is not committed alone",
+              (j.get("invalid_reasons"), j.get("leftover_commit")),
+              (["the uncommitted work could not be committed: boom"], None))
 
 
 def test_config_env_wins(tmp):
@@ -833,6 +995,19 @@ def test_config_env_wins(tmp):
 
 HOOK_DID_NOT_RUN = ("the base commit has a CLAUDE.md and no instruction file was "
                     "recorded: the InstructionsLoaded hook did not run")
+
+
+def test_unreadable_instructions_of_the_base(tmp):
+    w = World(tmp)
+    (w.repo / "CLAUDE.md").write_text("rules\n")
+    git(w.repo, "add", "-A")
+    git(w.repo, "commit", "-qm", "instructions")
+    w.base_is_head()
+    w.scenario["instructions"] = "nope\n"
+    w.rebuild()
+    equal("CLAUDE.md in the base, a line that cannot be read: both reasons",
+          w.record().get("invalid_reasons"),
+          ["a line of instructions.jsonl cannot be read", HOOK_DID_NOT_RUN])
 
 
 def test_instructions_of_the_base(tmp):
@@ -965,6 +1140,11 @@ def test_refusals(tmp):
          lambda w: "'no-such-program' is not on the PATH", {}),
         ("{cepa} in the program", command("'{cepa}/no-such-program'"),
          lambda w: f"'{REPO}/no-such-program' is not on the PATH", {}),
+        ("another placeholder in the program", command("'{dir}/x'"),
+         lambda w: "'{dir}/x' is not on the PATH", {}),
+        ("a directory for a config", lambda w: config_path(w, "d").mkdir(),
+         lambda w: f"there is no configuration {config_path(w, 'd')}",
+         {"config": "d"}),
         ("no repo", entry(repo="/nonexistent"),
          lambda w: "not a git repository: /nonexistent", {}),
         ("no base commit", entry(base_commit="0" * 40),
@@ -988,6 +1168,8 @@ def test_refusals(tmp):
     env = "a mapping of strings to strings"
     shapes = [
         ("not YAML", "a: [", lambda p: f"cannot read the configuration {p}: "),
+        ("a date that does not exist", "model: 2026-13-45\n",
+         lambda p: f"cannot read the configuration {p}: ValueError"),
         ("not a mapping", "- a\n",
          lambda p: f"the configuration {p} is not a mapping"),
         ("unknown key", whole + "extra: 1\n",
@@ -1023,19 +1205,22 @@ def test_refusals(tmp):
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(shape, shapes))
 
-    # A failure after the tree exists still leaves nothing.
-    w = World(tmp)
-    (w.bin / "git").write_text(
-        '#!/bin/sh\ncase "$*" in *" fetch "*) printf %s "$2" > '
-        f'"{w.root}/tree"; echo boom >&2; exit 1 ;; esac\n'
-        f'exec "{shutil.which("git")}" "$@"\n')
-    (w.bin / "git").chmod(0o755)
-    p = w.rebuild()
-    (w.bin / "git").unlink()
-    refused(w, p, "fetch fails", "cannot prepare the tree: boom")
-    tree = w.root / "tree"
-    check("fetch fails: the tree is removed",
-          tree.is_file() and not os.path.lexists(tree.read_text()))
+    # A failure after the tree exists still leaves nothing, even with the build
+    # directory already gone.
+    for rc, gone in ((1, ""), (128, ""), (1, "rmdir")):
+        w = World(tmp)
+        (w.bin / "git").write_text(
+            '#!/bin/sh\ncase "$*" in *" fetch "*) printf %s "$2" > '
+            f'"{w.root}/tree"; {gone or ":"} "{w.builds}"/*; echo boom >&2; '
+            f'exit {rc} ;; esac\nexec "{shutil.which("git")}" "$@"\n')
+        (w.bin / "git").chmod(0o755)
+        p = w.rebuild()
+        (w.bin / "git").unlink()
+        name = f"fetch fails with {rc} {gone}".strip()
+        refused(w, p, name, "cannot prepare the tree: boom")
+        tree = w.root / "tree"
+        check(f"{name}: the tree is removed",
+              tree.is_file() and not os.path.lexists(tree.read_text()))
 
 
 def test_id_retry(tmp):
@@ -1136,8 +1321,12 @@ TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invali
          test_config_env_wins, test_instructions_of_the_base,
          test_submodule_of_the_base, test_token_shapes, test_claude_md_after_the_base,
          test_program_by_relative_path, test_timeout_zero, test_config_without_env,
-         test_debug_log_not_utf8, test_git_dir_moved, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
-         test_id_retry, test_shipped_configs)
+         test_debug_log_not_utf8, test_git_dir_moved, test_publication,
+         test_submodule_touched, test_hook_runs, test_bare_client,
+         test_no_room_for_the_tree, test_config_in_another_locale,
+         test_unreadable_instructions_of_the_base, test_default_timeout,
+         test_timeout, test_signal, test_refusals, test_id_retry,
+         test_shipped_configs)
 
 
 def run(test, tmp):
