@@ -1,22 +1,41 @@
 id: bench-2
 verdict: OK-WITH-NOTES
-reviewed_commit: 4408c948..a7d310c1
+reviewed_commit: 4408c948..78aec731
 notes: |
-  Quarta rodada, curta: só `git diff 924644eb..a7d310c1` (tests/eval/bench e
-  tests/test_bench_list.py). Sem bloqueio e sem nota nova.
+  Quinta rodada, curta: só `git diff a7d310c1..78aec731 -- tests`. Sem bloqueio.
 
   Conferido:
-  - Registro antigo em _all/until sem `fila` passa a ter fila desconhecida (None) e é descartado
-    antes da contagem de filas e do sorted; a fila gravada na lista vem do queue.yaml, não do
-    registro, então None não vaza para a saída.
-  - Item em nenhuma fila sai recusado com motivo (CS-2), sem depender de `queues[0]`, que ficaria
-    vazio nesse caso.
-  - Testes novos cobrem UNNAMED (listado em q), NOWHERE (recusado) e MOVEDALL (id em duas filas).
+  - `str(said)`: mesmo resultado de antes (None, lista e mapa não começam por hexadecimal).
+  - `except Refused: raise` / `except Exception`: fila ilegível continua recusando a lista inteira;
+    erro nos arquivos de um item recusa só o item (CS-2).
+  - `base = attempt["head"]`: o cepa-run grava o sha completo (head_of, rev-parse HEAD).
   - python3 tests/test_bench_list.py: all green.
-  - Breaks: relatado no pedido (6 linhas alteradas, todas vermelhas). Não refeito.
-  - Escopo restrito aos dois arquivos.
+  - Breaks: relatado no pedido (83 quebras, todas vermelhas). Não refeito.
+  - Escopo: tests/eval/bench e tests/test_bench_list.py.
 
-  As notas não bloqueantes da terceira rodada (abaixo) continuam valendo.
+  Nota nova (não bloqueia): com `except Exception`, um erro de programação em list_entry sai como
+  "unreadable file (NameError: ...)" item a item, em vez de traceback. O tipo do erro aparece no motivo.
+  As notas não bloqueantes da terceira rodada continuam valendo.
+
+fourth_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 4408c948..a7d310c1
+  notes: |
+    Quarta rodada, curta: só `git diff 924644eb..a7d310c1` (tests/eval/bench e
+    tests/test_bench_list.py). Sem bloqueio e sem nota nova.
+
+    Conferido:
+    - Registro antigo em _all/until sem `fila` passa a ter fila desconhecida (None) e é descartado
+      antes da contagem de filas e do sorted; a fila gravada na lista vem do queue.yaml, não do
+      registro, então None não vaza para a saída.
+    - Item em nenhuma fila sai recusado com motivo (CS-2), sem depender de `queues[0]`, que ficaria
+      vazio nesse caso.
+    - Testes novos cobrem UNNAMED (listado em q), NOWHERE (recusado) e MOVEDALL (id em duas filas).
+    - python3 tests/test_bench_list.py: all green.
+    - Breaks: relatado no pedido (6 linhas alteradas, todas vermelhas). Não refeito.
+    - Escopo restrito aos dois arquivos.
+
+    As notas não bloqueantes da terceira rodada (abaixo) continuam valendo.
 
 third_round:
   verdict: OK-WITH-NOTES

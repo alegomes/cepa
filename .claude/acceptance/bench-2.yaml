@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-2
 card: bench-2
 status: complete
-diff: 4408c948..a7d310c1
-audited_at: 2026-12-31T08:32:00-03:00
+diff: 4408c948..78aec731
+audited_at: 2026-12-31T08:55:44-03:00
 criteria:
   - id: CS-2
     text: >
@@ -23,8 +23,8 @@ criteria:
       layer: cli (subprocess of tests/eval/bench over toy repos)
     evidence: verified
     run: >
-      At a7d310c1, foreground, both at once: python3 tests/test_bench_list.py ->
-      88 "ok" lines, 0 FAIL, "all green", exit=0. python3
+      At 78aec731, foreground, both at once: python3 tests/test_bench_list.py ->
+      104 "ok" lines, 0 FAIL, "all green", exit=0. python3
       tests/test_bench_judge.py -> 528 "ok" lines, 0 FAIL, "all green", exit=0.
     sentences:
       - sentence: "list walks the run records, newest first, and writes the nine fields"
@@ -44,12 +44,15 @@ criteria:
     verdict: complete
     notes:
       - >
-        `bench list --run audit --repo . --n 1000` on the cepa repo itself,
-        temporary bench home, exit 0: 56 listed, 166 refused, no reason names
-        _all; skills-docs-sem-cabecalho is listed, L1 and licenca-mit are refused
-        for their true reasons. rebuild exit 2 on the intact list (builds
-        nothing), rebuild and judge exit 2 on an altered list, judge exit 2 with
-        no list. Main clone status unchanged. No client repo was read.
+        Refresh after a7d310c1. The three simplifications in tests/eval/bench
+        (str(said), base = attempt["head"], except Refused then except
+        Exception) keep every sentence: `bench list --run a --repo . --n 1000`
+        on the cepa repo, temporary bench homes, gives byte-identical list.json
+        and stdout with the script of a7d310c1 and of 78aec731 (56 listed, 166
+        refused, no reason names _all, every base_commit has 40 characters).
+        An unreadable queue still refuses the whole run (Refused is re-raised);
+        any error in the files of one item refuses only that item, with its type
+        in the reason. No client repo was read.
       - "The CLI also requires --run, which the criterion's command line does not show; same convention as `judge --run` of CS-1."
       - >
         list also refuses items the criterion does not name (not done, more than
