@@ -402,14 +402,18 @@ def test_declared_red_test(tmp):
 
 
 def test_task_without_spec_or_red_test(tmp):
-    w = World(tmp)
-    w.freeze([{**w.entry, "spec": "", "red_test": ""}])
-    p = w.rebuild()
-    equal("no spec, no red test: neither is named " + p.stderr,
-          w.captured().get("argv", [None])[0],
-          "Implement this item in this repository.\n\n" + ITEM_TEXT + "\n\n"
-          "Nobody will answer questions: decide and go on. Commit your work on "
-          "the current branch. Do not push.")
+    whole = TASK.split("\n\n")
+    spec = next(p for p in whole if p.startswith("The specification"))
+    red = next(p for p in whole if p.startswith("Red test"))
+    for name, changes, left_out in (
+            ("no spec, no red test", {"spec": "", "red_test": ""}, (spec, red)),
+            ("no spec", {"spec": ""}, (spec,)),
+            ("no red test", {"red_test": ""}, (red,))):
+        w = World(tmp)
+        w.freeze([{**w.entry, **changes}])
+        p = w.rebuild()
+        equal(f"{name}: not named " + p.stderr, w.captured().get("argv", [None])[0],
+              "\n\n".join(p for p in whole if p not in left_out))
 
 
 def invalid(tmp, name, change, reasons, **expected):
@@ -501,6 +505,8 @@ def test_invalid(tmp):
          {"tokens": {}, "weighted_tokens": 0, "cost_usd": None}),
         ("is_error", result(is_error=True), ["the result event says `is_error`"], {}),
         ("no usage", result(modelUsage={}), [NO_USAGE], {"tokens": {}}),
+        ("is_error and no usage", result(is_error=True, modelUsage={}),
+         ["the result event says `is_error`", NO_USAGE], {}),
         ("usage of any shape", result(
             modelUsage={"a": 5, "b": {"inputTokens": "9", "outputTokens": True,
                                       "cacheReadInputTokens": -1,
@@ -542,6 +548,9 @@ def test_invalid(tmp):
          {"instructions": lambda w, j: [f"{j.get('tree')}/CLAUDE.md",
                                         "/etc/CLAUDE.md",
                                         f"{j.get('tree')}/../x.md"]}),
+        ("instructions by a relative path", scenario(
+            instructions='{"file_path": "CLAUDE.md"}\n'),
+         ["instructions loaded from outside the tree: CLAUDE.md"], {}),
         ("instructions of a directory next to the tree", scenario(
             instructions='{"file_path": "{tree}-other/CLAUDE.md"}\n'),
          lambda w, j: ["instructions loaded from outside the tree: "
@@ -695,6 +704,16 @@ def test_commits(tmp):
           git(w.repo, "show", "--format=", "--name-only", j.get("head_commit", "")),
           "keep.py\nleft.py")
     equal("the summary counts them", p.stdout.split()[3], "commits=3")
+
+    w = World(tmp)
+    w.scenario["shell"] = [
+        "git checkout -q -b side", "echo 'x = 2' > a.py", commit("side"),
+        "git checkout -q item", "git -c user.name=b -c user.email=b@b merge -q "
+        "--no-ff -m merge side"]
+    w.rebuild()
+    equal("a branch the session merged: its commits count",
+          [git(w.repo, "log", "-1", "--format=%s", c)
+           for c in w.record().get("commits", [])], ["side", "merge"])
 
     w = World(tmp)
     w.scenario["shell"] = []
@@ -1010,13 +1029,16 @@ def test_config_env_wins(tmp):
     w = World(tmp)
     w.config("toy", CONFIG.format(python=sys.executable, fake=w.fake)
              + '  CEPA_TELEMETRY_DIR: "{dir}/mine"\n'
-             + '  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "0"\n')
+             + '  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "0"\n'
+             + '  WHERE: "{cepa}"\n  WHAT: "{task}"\n')
     p = w.rebuild()
     child = w.captured().get("env", {})
     equal("the env of the configuration wins over the bench's " + p.stderr,
           (child.get("CEPA_TELEMETRY_DIR"),
            child.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS")),
           (f"{w.builds / w.record().get('id', '')}/mine", "0"))
+    equal("the env of the configuration takes every placeholder",
+          (child.get("WHERE"), child.get("WHAT")), (str(REPO), TASK))
 
 
 HOOK_DID_NOT_RUN = ("the base commit has a CLAUDE.md and no instruction file was "
@@ -1030,10 +1052,12 @@ def test_unreadable_instructions_of_the_base(tmp):
     git(w.repo, "commit", "-qm", "instructions")
     w.base_is_head()
     w.scenario["instructions"] = "nope\n"
+    w.scenario["events"].remove(HOOK_EVENT)
     w.rebuild()
-    equal("CLAUDE.md in the base, a line that cannot be read: both reasons",
-          w.record().get("invalid_reasons"),
-          ["a line of instructions.jsonl cannot be read", HOOK_DID_NOT_RUN])
+    equal("CLAUDE.md in the base, no hook ran, a line that cannot be read: "
+          "all the reasons", w.record().get("invalid_reasons"),
+          ["no hook_started event: the hooks did not run",
+           "a line of instructions.jsonl cannot be read", HOOK_DID_NOT_RUN])
 
 
 def test_instructions_of_the_base(tmp):
@@ -1157,6 +1181,9 @@ def test_refusals(tmp):
          {"item": "NOPE"}),
         ("the start of an id", nothing,
          lambda w: "the item 'IT' is not in the list of run 'r1'", {"item": "IT"}),
+        ("an id in another case", nothing,
+         lambda w: "the item 'it-1' is not in the list of run 'r1'",
+         {"item": "it-1"}),
         ("item twice", lambda w: w.freeze(
             [w.entry, {**w.entry, "repo": "/other"}]),
          lambda w: "the item 'IT-1' is in the list of run 'r1' more than once: "
