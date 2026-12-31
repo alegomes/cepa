@@ -1,26 +1,60 @@
 id: bench-3
-verdict: OK
-reviewed_commit: 294015c9
+verdict: OK-WITH-NOTES
+reviewed_commit: 2a9b92ad
 notes: |
-  Décima primeira rodada, curta: `git show 294015c9` (só tests/test_bench_rebuild.py). Responde às
-  notas 1 e 2 da décima. As duas estão fechadas. Sem nota nova.
+  Décima segunda rodada, curta: `git show 2a9b92ad` (só tests/test_bench_rebuild.py; tests/eval/bench
+  não está no `git diff --stat bd424774 2a9b92ad`, conferido). Responde à oitava prova (UNPROVEN em
+  bd424774). Sem bloqueio.
 
   Conferido:
-  - Nota 1 (prefixo nu): a regra agora exige texto depois do prefixo. `said = ""` fica vermelha em
-    "a client branch named bench" e "HEAD unborn" (antes ficava verde).
-  - Nota 2 (`cannot read`): os 4 casos comparam o motivo inteiro. `cannot read x` e outro texto no
-    lugar de "no regular file there" ficam vermelhos nos 4.
-  - Nada afrouxou: motivo terminado em espaço ficou mais estrito, os demais continuam por igualdade.
-  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde.
-  - Quebras em cópias descartáveis, no máximo 2 por vez, controle verde (535 ok): as 4 acima e o
-    motivo do lock sem o nome da classe da exceção, todas vermelhas. Também vermelha: o motivo de
-    publicação que levanta exceção sem o nome da classe.
+  - Os casos novos afirmam o que os nomes dizem (nome que não é UTF-8, o que o git do usuário ignora,
+    motivo de uma linha só, fração do started_at, linha de recusa inteira). O construtor falso roda o
+    shell com check=True, então o caso do nome não passa se o commit dos bytes falhar.
+  - Nada afrouxou: refused() passou de prefixo para linha inteira; só quem termina em espaço segue
+    prefixo, e exige texto depois. test_checkout_fails continua com 'boom' e agora compara exato.
+  - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde (o arquivo em 32 s, carga ~250).
+  - Quebras em cópias descartáveis (`git archive`) sob cepa-isolate, 2 por vez, controle verde (540
+    ok), todas vermelhas no caso delas: sem errors="replace"; env sem os.environ; strip no motivo das
+    refs, do gitlink e da publicação; splitlines no commit do que sobrou; started_at do rebuild em
+    segundos; texto de "is not in the list of run" acrescido. Não repeti as de "more than once" e
+    "not a git repository".
   - Escopo: só o teste.
 
+  Notas (não bloqueiam):
+  1. test_ignored_by_the_user troca o HOME do bench. Numa máquina em que o PyYAML só esteja no
+     site-packages do usuário (pip --user), o Python deixa de achá-lo e o caso falha com o código
+     certo. Lido, não executado; aqui o yaml está na instalação do pyenv e passa. Conserto, se
+     quiserem: passar PYTHONUSERBASE=site.getuserbase() no env do caso.
+  2. "started_at has the fraction of the second" falha com o código certo quando o relógio cai em
+     microssegundo 0 (isoformat omite a fração): cerca de 1 em 1 milhão. Desprezível.
   Continuam valendo: a nota 1 da oitava rodada (com o código quebrado, test_signal deixa o builder
   falso vivo por até 60 s), a nota 1 da sétima (push simples não coberto), as notas 1 (locale) e 2
   (timeout) da quinta e as notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda.
   A seção `Breaks` do construtor veio resumida no pedido.
+
+eleventh_round:
+  verdict: OK
+  reviewed_commit: 294015c9
+  notes: |
+    Décima primeira rodada, curta: `git show 294015c9` (só tests/test_bench_rebuild.py). Responde às
+    notas 1 e 2 da décima. As duas estão fechadas. Sem nota nova.
+
+    Conferido:
+    - Nota 1 (prefixo nu): a regra agora exige texto depois do prefixo. `said = ""` fica vermelha em
+      "a client branch named bench" e "HEAD unborn" (antes ficava verde).
+    - Nota 2 (`cannot read`): os 4 casos comparam o motivo inteiro. `cannot read x` e outro texto no
+      lugar de "no regular file there" ficam vermelhos nos 4.
+    - Nada afrouxou: motivo terminado em espaço ficou mais estrito, os demais continuam por igualdade.
+    - `tests/run-all.sh --quick bench_rebuild`: 29 de 29, tudo verde.
+    - Quebras em cópias descartáveis, no máximo 2 por vez, controle verde (535 ok): as 4 acima e o
+      motivo do lock sem o nome da classe da exceção, todas vermelhas. Também vermelha: o motivo de
+      publicação que levanta exceção sem o nome da classe.
+    - Escopo: só o teste.
+
+    Continuam valendo: a nota 1 da oitava rodada (com o código quebrado, test_signal deixa o builder
+    falso vivo por até 60 s), a nota 1 da sétima (push simples não coberto), as notas 1 (locale) e 2
+    (timeout) da quinta e as notas 1 (HEAD destacado) e 3 (CLAUDE.md vazio) da segunda.
+    A seção `Breaks` do construtor veio resumida no pedido.
 
 tenth_round:
   verdict: OK-WITH-NOTES
