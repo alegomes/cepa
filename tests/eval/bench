@@ -94,13 +94,18 @@ class Interrupted(BaseException):
     """Its argument is the number of the signal."""
 
 
+def nowhere(name):
+    """From here on `sys.<name>` takes any text, in any locale, and drops it."""
+    setattr(sys, name, open(os.devnull, "w", errors="backslashreplace"))
+
+
 def tell(text, name="stderr", end="\n"):
     """Prints and flushes. Nobody reading the stream must not cost the record,
     the cleanup or the exit code."""
     try:
         print(text, file=getattr(sys, name), end=end, flush=True)
     except OSError:
-        setattr(sys, name, open(os.devnull, "w"))  # the exit flushes it again
+        nowhere(name)  # the exit flushes the stream again
 
 
 def git(repo, *args):
@@ -538,7 +543,7 @@ def positive(text):
 def main():
     for name in ("stdout", "stderr"):
         if getattr(sys, name) is None:  # closed by the caller
-            setattr(sys, name, open(os.devnull, "w"))
+            nowhere(name)
     parser = argparse.ArgumentParser(description="Measurement bench.")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("judge", help="judge one build in its own session")

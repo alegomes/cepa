@@ -705,7 +705,7 @@ def test_invalid(tmp):
 
 
 # Deep enough for the JSON parser to give up.
-DEEP = "[" * 100_000 + "]" * 100_000
+DEEP = "[" * 1_000_000 + "]" * 1_000_000  # 3.14.10 reads 100,000
 
 
 def test_locked_artifacts(tmp):
@@ -1334,6 +1334,15 @@ def test_dead_streams(tmp):
     w.scenario["sleep"] = 60
     run(w, "interrupted", 128 + signal.SIGTERM, sig=signal.SIGTERM)
 
+    w = World(tmp)  # the warning quotes a character the locale does not have
+    w.scenario["files"][f".claude/acceptance/{w.id}.yaml"] = "status: \u00c9\n"
+    p = dead_stream(w.argv(), w.env(LC_ALL="en_US.US-ASCII", PYTHONUTF8="0",
+                                    PYTHONCOERCECLOCALE="0"), "stderr", "closed")
+    out, _ = p.communicate(timeout=60)
+    check("stderr is closed, an ASCII locale: valid, record written",
+          p.returncode == 0 and out.startswith("valid ")
+          and w.judgment().get("valid") is True, f"rc={p.returncode} {out}")
+
     for kind in DEAD:
         for name, args, code in (("stderr", ["judge"], 2), ("stdout", ["--help"], 0)):
             p = dead_stream([sys.executable, str(BENCH), *args], safe_env(tmp),
@@ -1456,7 +1465,7 @@ def test_refusals(tmp):
             refused(w, f"{what} in {key}", message)
     w.write_record({**good, "repo": "~no-such-user-here/r"})
     refused(w, "unknown `~user`", "RuntimeError")
-    w.write_record("[" * 100_000 + "]" * 100_000)
+    w.write_record(DEEP)
     refused(w, "record nested too deep", "RecursionError")
     w.write_record({**good, "item_text": "\u00e9" * 50_001})
     refused(w, "item_text too large", "`item_text` is 100002 bytes, over the "
