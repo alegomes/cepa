@@ -215,6 +215,10 @@ def test_declared_red_test(tmp):
               p.returncode == 2 and p.stderr == f"bench: refused: {changed}\n",
               p.stderr)
     w.path.write_text(whole)
+    (w.path.parent / "list.sha256").write_bytes(b"\xff\n")
+    p = w.bench(*rebuild)
+    check("rebuild with a damaged seal: refused as a changed list",
+          p.stderr == f"bench: refused: {changed}\n", p.stderr)
     p = w.list()
     check("list again: refused, the frozen one stays",
           p.returncode == 2 and "already exists and is frozen" in p.stderr
@@ -282,6 +286,10 @@ def test_order_and_size(tmp):
           p.stderr)
     check("order: the repo is the main clone, not the worktree",
           a.item("A2").get("repo") == str(a.repo.resolve()))
+    a.list(run="r3", repos=[tree])
+    alone = json.loads((a.home / "r3" / "list.json").read_text())
+    check("order: given only a worktree, it reads the main clone",
+          [i["id"] for i in alone["items"]] == ["A2", "A1"], str(alone))
     a.hours = b.hours + 9
     a.start("A1", "s-later")
     p = a.list("--n", "9", run="r2", repos=[a.repo, b.repo])
@@ -307,6 +315,15 @@ def test_refused_requests(tmp):
     p = w.list(repos=[w.repo, plain], GIT_CEILING_DIRECTORIES=str(w.root))
     check("not a repo: refused", p.returncode == 2 and p.stderr
           == f"bench: refused: not a git repository: {plain}\n", p.stderr)
+    w.deliver("B")
+    w.path.parent.mkdir(parents=True)
+    w.path.symlink_to("nowhere")
+    p = w.list()
+    check("a list that is a dangling link: refused, not replaced",
+          p.returncode == 2 and "already exists and is frozen" in p.stderr
+          and w.path.is_symlink(), p.stderr)
+    p = w.list(run="r2", repos=["~/shop"], HOME=str(w.root))
+    check("a repo under ~, not expanded by the shell", p.returncode == 0, p.stderr)
     p = w.list("--n", "0")
     check("--n 0: usage error", p.returncode == 2 and "usage:" in p.stderr)
 
@@ -322,7 +339,7 @@ def test_not_eligible(tmp):
     w.deliver("BIG", why="x" * 100_000)
     w.deliver("EDGE", why="x" * (100_000 - len(
         "A title\n\n\n\nAcceptance criteria:\n- EDGE works")))
-    w.deliver("TWICE")
+    w.deliver("BYTES", why="é" * 60_000)
     w.deliver("bad/id", session="s-bad")
     session = w.deliver("LOST") and "sess-spoiled-LOST"
     (w.config / "projects" / "p" / f"{session}.jsonl").unlink()
@@ -339,14 +356,32 @@ def test_not_eligible(tmp):
     w.end("NOPROOF")
 
     for ident, said in (("NOHEAD", ""), ("BADHEAD", "abcdef123"),
-                        ("NOTHEX", "HEAD")):
+                        ("NOTHEX", "HEAD"), ("SHORT", "{:.6}"),
+                        ("GLUED", "{:.10}z"), ("SECOND", "before {}"),
+                        ("TREE", "{}^{{tree}}")):
         w.queued(ident)
         w.accept(ident, {"text": "x"})
         w.start(ident)
-        w.work(ident)
+        said = said.format(w.work(ident))
+        if ident == "TREE":
+            said = w.git("rev-parse", said)
         w.proof(ident, said)
+    w.queued("ASLIST")
+    w.accept("ASLIST", {"text": "x"})
+    w.start("ASLIST")
+    w.commit("proof", {"docs/proof/ASLIST.yaml":
+                       f"- head_commit: {w.work('ASLIST')}\n"})
+    # An old record did not say the commit the attempt started from.
+    w.queued("NOSTART")
+    w.accept("NOSTART", {"text": "x"})
+    w.event(evento="item_start", id="NOSTART", session_id="s-bad")
+    w.proof("NOSTART", w.work("NOSTART"))
     w.deliver("BROKEN")
     (w.repo / ".claude" / "acceptance" / "BROKEN.yaml").write_text("a: [")
+    w.deliver("LATIN")
+    (w.repo / ".claude" / "acceptance" / "LATIN.yaml").write_bytes(b"a: \xe9\n")
+    w.deliver("NUMBER")
+    (w.repo / ".claude" / "acceptance" / "NUMBER.yaml").write_text("criteria: 5")
     w.deliver("SCALAR")
     (w.repo / ".claude" / "acceptance" / "SCALAR.yaml").write_text("complete")
 
@@ -363,7 +398,7 @@ def test_not_eligible(tmp):
 
     p = w.list("--n", "50")
     check("spoiled: the good ones are listed", p.returncode == 0
-          and sorted(w.ids()) == ["EDGE", "MIXED", "OK", "TWICE"],
+          and sorted(w.ids()) == ["EDGE", "MIXED", "OK"],
           f"{w.ids()} {p.stderr}")
     no_head = ("the first version of docs/proof/{}.yaml (", "names no `head_commit`")
     for ident, pieces in {
@@ -377,7 +412,13 @@ def test_not_eligible(tmp):
         "GONE": ("in no queue of the repo any more",),
         "NOPROOF": ("no version of docs/proof/NOPROOF.yaml in git",),
         "NOHEAD": no_head, "BADHEAD": no_head, "NOTHEX": no_head,
+        "SHORT": no_head, "GLUED": no_head, "SECOND": no_head, "TREE": no_head,
+        "ASLIST": no_head,
+        "BYTES": ("the item text is over 100000 bytes",),
+        "NOSTART": ("no recorded attempt led to the commit",),
         "BROKEN": ("unreadable file (ParserError:",),
+        "LATIN": ("unreadable file (UnicodeDecodeError:",),
+        "NUMBER": ("unreadable file (TypeError:",),
         "OLDPROOF": ("no recorded attempt led to the commit",),
         "NOTHING": ("no recorded attempt led to the commit",),
     }.items():
@@ -424,13 +465,13 @@ def test_first_proof(tmp):
     w.git("merge", "-q", "-s", "ours", "-m", "merge", "merged", at=w.now())
     w.git("branch", "-qD", "merged")
 
-    # A commit id made only of digits, and one followed by a comment.
+    # A commit id made only of digits (octal, to YAML), and one followed by a comment.
     w.queued("DIGITS")
     w.accept("DIGITS", {"text": "x"})
     w.start("DIGITS")
     digits = w.work("DIGITS")
-    w.git("update-ref", f"refs/heads/{'1' * 7}", digits)  # a ref git resolves
-    w.commit("proof", {"docs/proof/DIGITS.yaml": f"head_commit: {'1' * 7}\n"})
+    w.git("update-ref", "refs/heads/0111111", digits)  # a ref git resolves
+    w.commit("proof", {"docs/proof/DIGITS.yaml": "head_commit: 0111111\n"})
     w.queued("NOTED")
     w.accept("NOTED", {"text": "x"})
     w.start("NOTED")
@@ -491,7 +532,8 @@ def test_attempts(tmp):
     w.end("LATERUN")
     w.git("switch", "-q", "main")
     w.start("LATERUN", "s-later-2")
-    w.end("LATERUN", commits=0)
+    w.work("LATERUN", "again")
+    w.end("LATERUN")
     # Undone before any proof: the second attempt starts from the same commit.
     w.git("switch", "-qc", "lost2")
     w.start("UNDONE", "s-undone-1")
@@ -594,7 +636,7 @@ def test_queues(tmp):
     gone = w.queue.parent / "_archive" / "gone"
     gone.mkdir()
     (gone / "queue.yaml").write_text(yaml.safe_dump({"items": [
-        {"id": "LATER", "title": "Later", "why": "", "status": "done"}]}))
+        {"id": "LATER", "status": "done"}]}))
     (w.queue.parent / "empty").mkdir()
     (w.queue.parent / "empty" / "queue.yaml").write_text("items:\n")
     lost = w.queue.parent / "lost"
@@ -605,7 +647,7 @@ def test_queues(tmp):
     check("queues: the run over all of them, an archived one, a numeric id",
           [(i["id"], i["queue"]) for i in w.written()["items"]]
           == [("UNNAMED", "q"), ("LATER", "_archive/gone"), ("7", "_archive/old"), ("ALL", "q"), ("INQ", "q")], p.stdout + p.stderr)
-    check("queues: an item with no title or reason still has its criteria",
+    check("queues: an item with no reason still has its criteria",
           w.item("7").get("item_text")
           == "Archived\n\n\n\nAcceptance criteria:\n- x")
     check("queues: in no queue, and the record names none",
@@ -616,6 +658,9 @@ def test_queues(tmp):
     check("queues: one that cannot be read refuses the list, by its name",
           p.returncode == 2 and f"cannot read the queue {broken.resolve()}: "
           "ParserError" in p.stderr and not (w.home / "r2").exists(), p.stderr)
+    check("queues: an item with neither",
+          w.item("LATER").get("item_text")
+          == "\n\n\n\nAcceptance criteria:\n- x", str(w.item("LATER")))
     check("queues: a record whose queue is gone",
           w.reason("NOQUEUE") == "in no queue of the repo any more", p.stdout)
 
@@ -661,6 +706,11 @@ def test_criteria_from_git(tmp):
             w.accept(ident, {"text": f"the {text} version"})
             w.git("add", "-f", ".claude/acceptance")
             w.git("commit", "-qm", text, at=w.now())
+    w.deliver("BRANCH")
+    w.git("switch", "-qc", "audits")
+    w.git("add", "-f", ".claude/acceptance")
+    w.git("commit", "-qm", "audit", at=w.now())
+    w.git("switch", "-q", "main")  # takes the file away
     (w.repo / ".claude" / "acceptance" / "COMMITTED.yaml").unlink()
     w.git("add", "-A")
     w.git("commit", "-qm", "clean the audits", at=w.now())
@@ -669,6 +719,8 @@ def test_criteria_from_git(tmp):
     check("criteria: the last version in git when the disk has none",
           w.item("COMMITTED").get("item_text", "").endswith(
               "criteria:\n- the second version"), p.stdout)
+    check("criteria: committed only in another branch",
+          "BRANCH works" in w.item("BRANCH").get("item_text", ""), p.stdout)
     check("criteria: the disk first",
           w.item("DISK").get("item_text", "").endswith("- the one on disk"))
 
@@ -696,14 +748,16 @@ A paragraph after it.
 def test_spec_and_red_test(tmp):
     w = World(tmp, "specs")
     w.commit("specs", {"docs/spec/a.md": SPEC, "specs/b.md": "# no criteria\n",
+                       "docs/specs/c.md": "### CS-1: x\n**Red test:** the last words",
                        "docs/epics/e.md": SPEC})
     declared = "teste vermelho declarado: "
     whys = {
         "INHERITS": f"herdado da ordem do texto da especificação · {declared}it "
                     "fails\ntoday · blocked by nobody",
         "BYHAND": f"found by hand · {declared}it fails",
-        "NAMED": f"criterion of specs/b.md. {declared}it fails",
-        "BYCS": "criteria of docs/spec/a.md: CS-1, CS-2, CS-3 and CS-10",
+        "NAMED": f"criterion of specs/b.md. {declared}it fails \n",
+        "BYCS": "criteria of docs/spec/a.md: CS-1, CS-2, CS-3, CS-9 and CS-10",
+        "ATEND": "CS-1 of docs/specs/c.md",
         "NOCS": "asked in docs/spec/a.md",
         "EPIC": f"da especificação docs/epics/e.md · {declared}it fails",
         "ABSENT": f"from docs/spec/late.md · {declared}it fails",
@@ -720,7 +774,9 @@ def test_spec_and_red_test(tmp):
         "BYHAND": ("docs/spec/a.md", "it fails", False),
         "NAMED": ("specs/b.md", "it fails", True),
         "BYCS": ("docs/spec/a.md",
-                 "CS-1: the first fails today.\nCS-2: the second", True),
+                 "CS-1: the first fails today.\nCS-2: the second\n"
+                 "CS-9: the ninth", True),
+        "ATEND": ("docs/specs/c.md", "CS-1: the last words", True),
         "NOCS": ("docs/spec/a.md", "", False),
         "EPIC": ("docs/epics/e.md", "it fails", False),
         "ABSENT": ("", "it fails", True),

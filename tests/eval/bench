@@ -267,7 +267,7 @@ def first_proof(repo, ident):
     # Every scalar as text: a commit made only of digits is not a number.
     data = yaml.load(git(repo, "show", f"{commit}:{name}").stdout, yaml.BaseLoader)
     said = data.get("head_commit") if isinstance(data, dict) else None
-    sha = re.match(r"[0-9a-f]{7,40}\b", said if isinstance(said, str) else "")
+    sha = re.match(r"[0-9a-f]{7,40}\b", str(said))
     head = sha and git(repo, "rev-parse", "--verify", "--quiet",
                        f"{sha.group()}^{{commit}}").stdout.strip()
     if not head:
@@ -342,7 +342,7 @@ def list_entry(repo, ident, attempts):
         raise NotEligible("UI only")
     proof_at, first_pass = first_proof(repo, ident)
     attempt = opening_session(repo, attempts, proof_at, first_pass)
-    base = git(repo, "rev-parse", f"{attempt['head']}^{{commit}}").stdout.strip()
+    base = attempt["head"]
 
     why = str(item.get("why") or "")
     text = "\n".join([str(item.get("title") or ""), "", why, "",
@@ -393,8 +393,9 @@ def write_list(args):
             break
         try:
             items.append(list_entry(repo, ident, attempts))
-        except (NotEligible, yaml.YAMLError, OSError, ValueError, TypeError,
-                KeyError, AttributeError) as e:
+        except Refused:
+            raise
+        except Exception as e:
             # Only the item is lost to a file somebody wrote by hand.
             reason = str(e) if isinstance(e, NotEligible) else (
                 f"unreadable file ({type(e).__name__}: {' '.join(str(e).split())})")
