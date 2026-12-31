@@ -1,0 +1,58 @@
+schema_version: 2
+card: v-next-keep-refused-proof
+verdict: unproven
+unproven_reasons: [surviving-perturbation, vacuous-test]
+proof_level: full
+reviewed_at: 2026-12-31T00:41:18-03:00
+base_commit: 0908f65c7e3fe877772e812fcbe77f38a9d46c44
+head_commit: 307358aea04866cfa23174d65641bf624bcd9123   # code head 4a187381; 307358ae adds only docs and gate files
+issue_type: Task
+scope:
+  changed_classes:
+    - class: "build-hex/hooks/proof-verdict-guard.py (_telemetry_dir, keep_refused, emit_verdict, proof_block event)"
+      module: build-hex
+      external_observable: true
+      substituted_by_double: null        # the real hook runs as a process
+    - class: "common/hooks/_telemetry.py (docstring only)"
+      module: common
+      external_observable: false
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "cepa mutate v-next-keep-refused-proof at 307358ae: 23 breaks, 19 killed, 4 survived, 0 timeout, 115 lines not mutated"
+        - "GREEN, unbroken (throwaway worktree, cepa-isolate): python3 tests/test_proof_refused_file_kept.py rc 0, 89 ok"
+        - "M10 SURVIVED, the gap: build-hex/hooks/proof-verdict-guard.py:105, decode error handler 'ignore' emptied, rc 0, 0 FAIL. It changes behaviour when the 150-byte cut splits a character: no copy is saved. The test's multibyte stem ('é測' * 120, 5 bytes per pair) cuts exactly on a boundary. With a stem 'a' + 'é測' * 120 added to the test, the unbroken hook saves the copy and M10 turns 'long split stem: refused and kept' red (rc 1)"
+        - "M7 SURVIVED: line 105, encode error handler 'replace' emptied, rc 0. Differs only for a file name holding a lone surrogate (no copy saved); no case has one. A surrogate stem case added to the test turns 'refused and kept' red (rc 1)"
+        - "M8 survived, no behaviour change: line 105, 150 -> 151. The limit is a margin; 151 + stamp + pid + '.yaml' stays under the 255 bytes a name holds"
+        - "M23 survived, predates the card: line 1488, declared=\"proven\" existed at base; the card's change on that line is the trailing comma, and removing the refused_file argument that follows turns the test red (9 FAIL)"
+        - "manual, red: cut removed (2 FAIL); cut by characters (1 FAIL); stamp fixed (10 FAIL); pid dropped (9 FAIL); 'except Exception' re-raising (5 FAIL); ledger dir no longer _telemetry_dir() (8 FAIL); no refused_file in proof_block (9 FAIL); no save in emit_verdict (13 FAIL)"
+        - "manual, SURVIVED: build-hex/hooks/proof-verdict-guard.py:113-114, 'except Exception' narrowed to 'except OSError', rc 0. With a NUL byte in the file name the narrowed hook exits 1 (ValueError) and the write is not blocked; unbroken it exits 2 with refused_file null. No Write can create such a name; a NUL stem case in the test would hold the line"
+        - "all 15 sys.exit(2) sites driven: hook instrumented in the throwaway worktree, tests/run-all.sh --quick proof_refused test_proof_ (42 de 42, tudo verde). Every refusal saved a byte-identical copy, except 3 runs that match the test's 3 deliberately unwritable cases (lines 1412 once, 1490 twice)"
+        - "not_mutated code, covered by the manual breaks above: build-hex/hooks/proof-verdict-guard.py:95, build-hex/hooks/proof-verdict-guard.py:99-103, build-hex/hooks/proof-verdict-guard.py:107-108, build-hex/hooks/proof-verdict-guard.py:113-114, build-hex/hooks/proof-verdict-guard.py:138, build-hex/hooks/proof-verdict-guard.py:1489"
+        - "not_mutated docstrings, no behaviour: build-hex/hooks/proof-verdict-guard.py:56-58, common/hooks/_telemetry.py:17-19"
+        - "not_mutated prose, nothing executes it: common/commands/metrics.md:108-110, docs/features/proof-gate.md:31, docs/internals/hooks.md:965-969, docs/next-major-version.md:86-87, docs/next-major-version.md:119"
+        - "not_mutated gate records, not product behaviour: .claude/acceptance/v-next-keep-refused-proof.yaml:1-57, docs/pair-review/v-next-keep-refused-proof.yaml:1-9, docs/pair-review/v-next-keep-refused-proof.yaml:11-13, docs/pair-review/v-next-keep-refused-proof.yaml:15-18, docs/pair-review/v-next-keep-refused-proof.yaml:20-22, docs/pair-review/v-next-keep-refused-proof.yaml:24-25, docs/pair-review/v-next-keep-refused-proof.yaml:27-33"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behaviour line was broken and turned a run red at least once. What stayed green is in the perturbation results"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "real hook process in the throwaway worktree: NUL byte, lone surrogate, '..', 255+ and 5000 character names, 5 MB content, empty content; every case exit 2. NUL name keeps no copy (refused_file null path, refusal unchanged, within AC5); surrogate name keeps the copy but writes no event"
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a bug item"
+routing_reason: "The hook behaves as described and all 15 refusal points keep the copy. One changed line is not held by the test: emptying the decode error handler loses the copy for a long non-ASCII name and the test stays green. One added stem in the test closes it."
