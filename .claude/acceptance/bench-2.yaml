@@ -1,0 +1,58 @@
+schema_version: 1
+key: bench-2
+card: bench-2
+status: complete
+diff: 4408c948..a7d310c1
+audited_at: 2026-12-31T08:32:00-03:00
+criteria:
+  - id: CS-2
+    text: >
+      `bench list --repo <caminho>... --n 30` percorre os registros de `cepa run`
+      dos repos dados, do mais recente para trás, e escreve a lista com: id do
+      item, repo, commit base, commit da primeira passada, sessão original, texto
+      do item, caminho da spec, teste vermelho de abertura (ou vazio) e a coluna
+      "veio de spec com teste vermelho declarado". Só entra item que tem critérios
+      de aceite, não é só de UI, tem a sessão no registro com a transcrição ainda
+      em disco e tem a primeira versão do arquivo de prova recuperável no git. Cada
+      item recusado sai listado com o motivo. `rebuild` e `judge` recusam rodar
+      sem a lista, ou com a lista alterada depois de congelada.
+    altitude: cli
+    surface: "tests/eval/bench list / rebuild / judge"
+    demonstrated_by:
+      test: tests/test_bench_list.py
+      layer: cli (subprocess of tests/eval/bench over toy repos)
+    evidence: verified
+    run: >
+      At a7d310c1, foreground, both at once: python3 tests/test_bench_list.py ->
+      88 "ok" lines, 0 FAIL, "all green", exit=0. python3
+      tests/test_bench_judge.py -> 528 "ok" lines, 0 FAIL, "all green", exit=0.
+    sentences:
+      - sentence: "list walks the run records, newest first, and writes the nine fields"
+        result: "Holds: test_order_and_size, test_spec_and_red_test, test_attempts, test_declared_red_test."
+      - sentence: "only an item with criteria, not UI only, with session and transcript, and with the first proof in git"
+        result: "Holds: test_declared_red_test, test_not_eligible, test_first_proof, test_attempts."
+      - sentence: "each refused item is listed with the reason"
+        result: >
+          Holds. The gap of the previous audit (old record under _all with no
+          `fila` counted as a queue) is closed: test_queues (UNNAMED listed,
+          NOWHERE refused as in no queue) and test_same_id_in_two_queues
+          (MOVEDALL, `fila` named under _all).
+      - sentence: "rebuild and judge refuse without the list or with it altered"
+        result: "Holds: test_declared_red_test, test_no_list, and reproduced by CLI."
+      - sentence: "Red test"
+        result: "Holds: test_declared_red_test."
+    verdict: complete
+    notes:
+      - >
+        `bench list --run audit --repo . --n 1000` on the cepa repo itself,
+        temporary bench home, exit 0: 56 listed, 166 refused, no reason names
+        _all; skills-docs-sem-cabecalho is listed, L1 and licenca-mit are refused
+        for their true reasons. rebuild exit 2 on the intact list (builds
+        nothing), rebuild and judge exit 2 on an altered list, judge exit 2 with
+        no list. Main clone status unchanged. No client repo was read.
+      - "The CLI also requires --run, which the criterion's command line does not show; same convention as `judge --run` of CS-1."
+      - >
+        list also refuses items the criterion does not name (not done, more than
+        one session, id in two queues, id that cannot name a file, text over the
+        limit), each with its reason.
+      - "Building in rebuild is CS-3 (item bench-3), outside this criterion."
