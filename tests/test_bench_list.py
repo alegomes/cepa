@@ -366,6 +366,10 @@ def test_not_eligible(tmp):
         if ident == "TREE":
             said = w.git("rev-parse", said)
         w.proof(ident, said)
+    w.queued("INLIST")
+    w.accept("INLIST", {"text": "x"})
+    w.start("INLIST")
+    w.proof("INLIST", f"[{w.work('INLIST')}]")
     w.queued("ASLIST")
     w.accept("ASLIST", {"text": "x"})
     w.start("ASLIST")
@@ -378,6 +382,8 @@ def test_not_eligible(tmp):
     w.proof("NOSTART", w.work("NOSTART"))
     w.deliver("BROKEN")
     (w.repo / ".claude" / "acceptance" / "BROKEN.yaml").write_text("a: [")
+    w.deliver("LOCKED")
+    (w.repo / ".claude" / "acceptance" / "LOCKED.yaml").chmod(0)
     w.deliver("LATIN")
     (w.repo / ".claude" / "acceptance" / "LATIN.yaml").write_bytes(b"a: \xe9\n")
     w.deliver("NUMBER")
@@ -413,10 +419,11 @@ def test_not_eligible(tmp):
         "NOPROOF": ("no version of docs/proof/NOPROOF.yaml in git",),
         "NOHEAD": no_head, "BADHEAD": no_head, "NOTHEX": no_head,
         "SHORT": no_head, "GLUED": no_head, "SECOND": no_head, "TREE": no_head,
-        "ASLIST": no_head,
+        "ASLIST": no_head, "INLIST": no_head,
         "BYTES": ("the item text is over 100000 bytes",),
         "NOSTART": ("no recorded attempt led to the commit",),
         "BROKEN": ("unreadable file (ParserError:",),
+        "LOCKED": ("unreadable file (PermissionError:",),
         "LATIN": ("unreadable file (UnicodeDecodeError:",),
         "NUMBER": ("unreadable file (TypeError:",),
         "OLDPROOF": ("no recorded attempt led to the commit",),
@@ -424,7 +431,8 @@ def test_not_eligible(tmp):
     }.items():
         said = w.reason(ident) or ""
         check(f"spoiled {ident}: the reason",
-              all(piece.format(ident) in said for piece in pieces), said)
+              all(piece.format(ident) in said for piece in pieces)
+              and "\n" not in said, said)
 
 
 def test_first_proof(tmp):
@@ -793,6 +801,8 @@ def test_spec_and_red_test(tmp):
     w.commit("specs", {"docs/spec/a.md": SPEC, "docs/spec/_archive/b.md": SPEC})
     w.source = "docs/spec/_archive/a.md"
     w.deliver("MOVEDSPEC", why="da especificação, CS-2")
+    w.git("mv", "docs/spec/a.md", "docs/spec/_archive/a.md")
+    w.commit("archive the spec")
     w.deliver("WASTHERE", why="docs/spec/_archive/b.md, CS-2")
     w.deliver("NEVER", why="docs/spec/_archive/c.md")
     p = w.list()
@@ -804,6 +814,16 @@ def test_spec_and_red_test(tmp):
           w.item("WASTHERE").get("spec") == "docs/spec/_archive/b.md")
     check("spec: archived and never in the base commit", w.item("NEVER").get("spec")
           == "" and "docs/spec/c.md is not in the base commit" in p.stderr, p.stderr)
+
+    w = World(tmp, "edited")
+    red = "### CS-1: x\n**Red test:** {}\n"
+    w.commit("spec", {"docs/spec/a.md": red.format("as the item found it")})
+    w.deliver("A", why="CS-1 of docs/spec/a.md")
+    w.commit("spec", {"docs/spec/a.md": red.format("written after")})
+    p = w.list()
+    check("spec: read at the base commit, not as it is today",
+          w.item("A").get("red_test") == "CS-1: as the item found it",
+          p.stdout + p.stderr)
 
     w = World(tmp, "nospec")
     w.deliver("ALONE", why=f"da especificação · {declared}it fails")
@@ -817,12 +837,15 @@ def test_spec_and_red_test(tmp):
 def test_text(tmp):
     """The text of the item is kept as written, whatever the locale."""
     w = World(tmp, "text")
+    w.deliver("LINES", criteria=[{"text": "one\n"}, {"text": " two"}])
     w.deliver("ACCENT", title="Atenção {braces}", why="não · ok")
     p = w.list(LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
     check("text: accents survive an ASCII locale", p.returncode == 0
           and w.item("ACCENT").get("item_text", "").startswith(
               "Atenção {braces}\n\nnão · ok\n") and "Atenção" in w.path.read_text(
                   encoding="utf-8"), p.stdout + p.stderr)
+    check("text: one line per criterion", w.item("LINES").get("item_text", "")
+          .endswith("Acceptance criteria:\n- one\n- two"), str(w.item("LINES")))
     seal = (w.path.parent / "list.sha256").read_text().strip()
     check("text: the seal is the SHA-256 of the file",
           seal == hashlib.sha256(w.path.read_bytes()).hexdigest())
