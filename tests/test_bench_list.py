@@ -633,13 +633,20 @@ def test_same_id_in_two_queues(tmp):
 
     for ident in ("ONE", "NORECORD", "MOVED", "RAN"):
         w.deliver(ident)
-    w.items = [i for i in w.items if i["id"] != "MOVED"]
-    other_queue("q2", "NORECORD", "MOVED")  # delivered with no run record
+    w.records = top / "_all" / "until"  # here the event names the queue
+    w.records.mkdir(parents=True)
+    w.queued("MOVEDALL")
+    w.accept("MOVEDALL", {"text": "x"})
+    w.start("MOVEDALL", fila="q")
+    w.proof("MOVEDALL", w.work("MOVEDALL"))
+    w.items = [i for i in w.items if not i["id"].startswith("MOVED")]
+    other_queue("q2", "NORECORD", "MOVED", "MOVEDALL")  # delivered with no run record
     other_queue("_archive/q", "RAN")  # archived, and a new queue took the name
     p = w.list()
     check("same id in two queues: only the other one is listed",
           w.ids() == ["ONE"] and p.returncode == 0, p.stdout + p.stderr)
     for ident, names in (("NORECORD", "q, q2"), ("MOVED", "q, q2"),
+                         ("MOVEDALL", "q, q2"),
                          ("RAN", "_archive/q, q")):
         check(f"same id in two queues, {ident}: refused, naming both",
               w.reason(ident) == f"the id is in more than one queue ({names}) "
