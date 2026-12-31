@@ -1,31 +1,39 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..e2aca621
+reviewed_commit: eb423c45..6d5fdbe8
 notes: |
-  Sexta revisão, com foco em 3e084274..e2aca621 e na seção Breaks. Anteriores: NEEDS-FIX em 16db99ea;
-  OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2; NEEDS-FIX em 3e084274, só porque faltava a Breaks.
+  Sétima revisão, só do commit 6d5fdbe8 (tests/test_bench_judge.py; tests/eval/bench é idêntico ao de
+  e2aca621). Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2;
+  NEEDS-FIX em 3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621.
 
   Nada bloqueia.
-  - Breaks: o relatório do construtor agora cobre o 3e084274 e o e2aca621 (35 de 35 vermelhas, cópia
-    intacta verde com 494 checagens). Não refiz as quebras.
-  - e2aca621 faz o que responde: destranca o clone antes do `git worktree remove`, avisa quando a
-    worktree /tmp/proof-<id> sobra e corrige a docstring sobre o código 1. Sem escopo extra.
-  - `tests/run-all.sh --quick test_bench_judge`: "tudo verde" (o arquivo levou 26 s). Não rodei o teste
-    com o claude real nem a suíte inteira.
-  - Chamando remove_clone direto: worktree comum sai sem aviso; worktree com `git worktree lock` ou com
-    chmod 000 nela mesma fica, com aviso.
+  - As checagens novas testam o que os nomes dizem, uma para cada uma das 8 quebras da terceira prova.
+    Escopo restrito ao arquivo de teste.
+  - Breaks: o relatório do construtor traz as 8, todas vermelhas. Não refiz as quebras.
+  - `python3 tests/test_bench_judge.py` 4 vezes seguidas: "all green" em todas (24 s na medida). Não
+    rodei a suíte inteira nem o teste com o claude real.
+  - /tmp: depois das corridas, nenhum proof-* ou tbj-* novo em /tmp e /tmp/cepa-bench. Os casos de
+    symlink pendurado limpam o que criam no finally.
 
-  Notas (não bloqueiam):
-  - tests/eval/bench, remove_clone (linhas 469-472): o limite apontado pelo construtor existe.
-    Reproduzido: com chmod 000 em .git/config ou em .git/HEAD do clone, o clone sai, /tmp/proof-<id>
-    fica e nada é avisado; a próxima corrida desse id recusa. Exige sessão sabotando o próprio clone.
-    Correção, se quiserem: avisar também quando o `git worktree list` sai com código diferente de zero e
-    /tmp/proof-<id> existe.
-  - tests/eval/bench, main: erro depois do lançamento não mostra traceback; um bug do próprio bench
-    depois de uma sessão paga aparece sem arquivo nem linha. Deliberado e testado.
-  - Seguem abertas, de revisões anteriores (não reconferidas): sinal entre o Popen e o try ou antes do
-    SIG_IGN do kill_group; dois julgamentos simultâneos disputando o número; delegates_proof conta
-    chamada com erro; caminho dos plugins não conferido; head_commit da prova não comparado;
-    --setting-sources local carrega .claude/settings.local.json do ramo julgado (CS-5 remove).
-  - docs/proof/bench-1.yaml e .claude/acceptance/bench-1.yaml não cobrem o HEAD e2aca621; precisam ser
-    atualizados por quem cuida deles antes de fechar o item.
+  Notas do 6d5fdbe8 (não bloqueiam):
+  - test_no_clone_dir: a chamada com `-c` só entra na checagem de ambiente seguro porque o bench fica
+    na posição 3 e watch_bench_calls olha argv[:4]; uma flag a mais antes dele tira a chamada da
+    checagem sem falhar.
+  - O caso do /tmp/proof-<id> pendurado depende de o `git worktree remove` seguir o symlink (visto com
+    git 2.56.0). Se outra versão não seguir, o caso fica vermelho; não passa em falso.
+
+  Sobras em /tmp anteriores a esta revisão (não apaguei): /tmp/cepa-bench/tbj-78418-20-767c_ver
+  (03:51), nove /tmp/proof-tbj-* (03:33 a 03:42) e as worktrees /private/tmp/proof-bench-1-w1 a w4,
+  em 3e084274, ainda registradas no repositório.
+
+  Seguem abertas, de revisões anteriores (não reconferidas, o bench não mudou):
+  - remove_clone: chmod 000 em .git/config ou .git/HEAD do clone deixa /tmp/proof-<id> sem aviso
+    (a terceira prova também registra).
+  - main: erro depois do lançamento não mostra traceback (deliberado e testado).
+  - sinal entre o Popen e o try ou antes do SIG_IGN do kill_group; dois julgamentos simultâneos
+    disputando o número; delegates_proof conta chamada com erro; caminho dos plugins não conferido;
+    head_commit da prova não comparado; --setting-sources local carrega .claude/settings.local.json do
+    ramo julgado (CS-5 remove).
+  - docs/proof/bench-1.yaml ainda é o `unproven` de b07ba26e e não cobre 6d5fdbe8. O
+    .claude/acceptance/bench-1.yaml foi atualizado para 6d5fdbe8 por outro processo durante esta
+    revisão (sem commit; não o revisei).
