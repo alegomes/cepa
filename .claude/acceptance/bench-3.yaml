@@ -1,0 +1,96 @@
+schema_version: 1
+key: bench-3
+card: bench-3
+status: complete
+diff: 0a8a8a28..621bafaf
+audited_at: 2026-12-31T10:29:00-03:00
+audited_commit: 621bafaf
+criteria:
+  - id: CS-3
+    text: >
+      `bench rebuild <item> --config <nome>` cria uma worktree descartável no commit
+      base do item, entrega o texto do item, a spec e o teste vermelho de abertura,
+      lança a sessão como a configuração diz e grava um registro com: sessão,
+      plugins carregados, hooks carregados, versão do Claude Code, modelo, tokens
+      ponderados por custo, tempo de relógio e commits produzidos. Se os plugins
+      carregados forem diferentes dos declarados na configuração, a construção é
+      inválida. Para a configuração `no-cepa` a lista de plugins carregados é vazia
+      e nenhuma instrução de `~/.claude/CLAUDE.md` entra (P2). A árvore principal do
+      repo do cliente, a fila e o remoto ficam intocados.
+    altitude: cli
+    surface: "tests/eval/bench rebuild"
+    demonstrated_by:
+      test: tests/test_bench_rebuild.py
+      layer: cli (subprocess of tests/eval/bench over toy repos, fake builder)
+      real_claude: tests/test_bench_rebuild_real_claude.py
+    evidence: verified
+    run: >
+      At 621bafaf, foreground. `tests/run-all.sh --quick bench_rebuild` ->
+      "ok tests/test_bench_rebuild.py (33s)", "arquivos rodados: 29 de 29",
+      "tudo verde". Auditor probe with the real claude, API pointed at a closed
+      local port (no model spent), `bench rebuild G --run <c> --config <c>`:
+      no-cepa -> plugins [], 0 hooks registered, 0 hook runs, instructions = only
+      the tree's CLAUDE.md (~/.claude/CLAUDE.md exists on this machine);
+      build-solo -> plugins [common, build-solo], 60 hooks registered, 8 hook
+      runs, same single instruction file. Both toy clients: HEAD and status
+      unchanged, only new ref bench/<id>. Both INVALID only for the absent API
+      (exit 1, is_error, no tokens); none of the reasons added since 2b8ddf01
+      fired.
+    reported_run_not_repeated: >
+      The real-claude files were running in the coordinator's session during this
+      re-audit; their result on 621bafaf was not seen. The last one read is
+      /tmp/b3-real.log at 2b8ddf01 (1 of 1 file, 61s, "tudo verde"). A real
+      session completing with tokens counted has not been observed here on
+      621bafaf.
+    sentences:
+      - sentence: "creates a throwaway tree at the item's base commit"
+        status: met
+        note: >
+          Standalone repo under /tmp/cepa-bench with only the base commit's history,
+          not a `git worktree`. Meets the intent (disposable, at base, client main
+          tree unreachable by git, delivered solution absent); test asserts
+          has_solution false, no remote, no client path in .git, tree removed.
+      - sentence: "delivers item text, spec and opening red test"
+        status: met
+        note: >
+          Text and red test go verbatim in the prompt; the spec goes as a path, and
+          `list` names it only when it exists at the base commit. Exact prompt
+          asserted, with and without spec/red test.
+      - sentence: "launches the session as the configuration says"
+        status: met
+        note: "argv and env asserted for a toy config and both shipped ones; malformed configs refused."
+      - sentence: "record: session, plugins, hooks, Claude Code version, model, weighted tokens, wall time, commits"
+        status: met
+        note: "every key asserted by value (duration_s by type), hook_runs included; no extra key."
+      - sentence: "plugins different from the declared ones make the build invalid"
+        status: met
+        note: >
+          extra, missing and malformed plugin lists. Builtin plugins are not
+          counted. 621bafaf adds more invalid reasons (work on another ref, added
+          gitlink, base CLAUDE.md with nothing recorded, git failing after the
+          session) without removing any.
+      - sentence: "no-cepa: empty plugin list, nothing from ~/.claude/CLAUDE.md (P2)"
+        status: met
+        note: >
+          Real claude (probe above and reported real-claude test). Offline, an
+          instruction file outside the tree invalidates the build.
+      - sentence: "client main tree, queue and remote untouched"
+        status: met
+        note: >
+          Asserted over main tree, index, HEAD, refs, remotes, FETCH_HEAD and client
+          hooks. The toy repo has no queue directory or remote of its own; the
+          queue is covered by the unchanged-tree check and the remote by the tree
+          having none.
+      - sentence: "declared red test"
+        status: met
+        note: >
+          test_declared_red_test: extra plugin -> invalid; correct event -> full
+          record, bench/<id> with the patch, main tree clean.
+    notes:
+      - >
+        The spec now records the build's standalone repo under "Decided without
+        asking", closing the note of the 2b8ddf01 audit.
+      - >
+        Not verified: whether Claude Code fires InstructionsLoaded for an empty
+        CLAUDE.md. If it does not, an item whose base commit has one would be
+        marked invalid.

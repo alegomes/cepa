@@ -1,0 +1,65 @@
+id: bench-3
+verdict: OK-WITH-NOTES
+reviewed_commit: 621bafaf
+notes: |
+  Segunda rodada, `git diff 2b8ddf01..621bafaf`. Sem bloqueio. As notas 1 a 6 da primeira foram
+  respondidas (6 por registro de `hook_runs` e texto no README); a 7 foi aceita como limite.
+
+  Conferido:
+  - `tests/run-all.sh --quick bench_rebuild`: tudo verde; o arquivo também no /usr/bin/python3 3.9.6.
+  - 6 quebras em cópias descartáveis: 5 vermelhas, 1 verde (nota 2).
+  - Escopo: bench, seu teste, README e uma linha na spec sobre o repo próprio da construção.
+
+  Notas (não bloqueiam):
+  1. lost_work: commit feito em HEAD destacado e abandonado (`checkout --detach`, commit,
+     `checkout item`) ainda sai VÁLIDO com 0 commits, porque nenhum ref o segura (reproduzido com o
+     construtor falso). Só o reflog o mostraria.
+  2. Trocar `links[1] - links[0]` por `links[1]` fica verde: nenhum teste tem submódulo já no commit
+     base. O código está certo.
+  3. Não verificado: CLAUDE.md vazio no commit base. Se o claude não disparar InstructionsLoaded
+     para arquivo vazio, toda construção daquele repo sai inválida.
+
+first_round:
+  verdict: OK-WITH-NOTES
+  reviewed_commit: 0a8a8a28..2b8ddf01
+  notes: |
+    Primeira rodada, `git diff 0a8a8a28..2b8ddf01`. Sem bloqueio. O CS-3 é atendido, o escopo ficou
+    nos arquivos do item e o `judge` se comporta como antes.
+
+    Conferido:
+    - `tests/run-all.sh --quick bench_rebuild bench_list bench_judge`: 31 arquivos, tudo verde (61 s).
+      Não rodei o teste com o claude real nem a suíte inteira.
+    - `judge`: ambiente e linha de comando do lançamento são os mesmos de antes. A única mudança de
+      regra é `if declared and not started` em loaded_hooks, que não muda validade de julgamento
+      (build-hex e common sempre declaram hooks e os dois guardas continuam exigidos).
+    - `instruction_files`: a árvore e cada caminho passam por resolve(), então /tmp e /private/tmp
+      casam. Trocar por comparação textual deixa o teste vermelho.
+    - Breaks: a seção veio no relato. Além dela, 14 quebras em cópias descartáveis: 12 vermelhas,
+      2 verdes (nota 5).
+
+    Notas (não bloqueiam; 1 a 3 reproduzidas com o construtor falso, todas pedem um estado que não vi
+    uma sessão real produzir):
+    1. tests/eval/bench, collect_build (linha do `index.lock`): o `unlink` não trata OSError. Se
+       `.git/index.lock` for um diretório, ou existir dentro de um `.git` sem escrita, sai "error
+       after the launch: PermissionError", sem registro e sem ramo, e a árvore é apagada: a
+       construção paga se perde. Contraria o "nada que a sessão deixe derruba o registro". Conserto:
+       `try/except OSError` somando um motivo de invalidez.
+    2. tests/eval/bench, collect_build (publicação de HEAD): trabalho commitado num ramo lateral, com
+       a sessão voltando para `item` no fim, sai como construção VÁLIDA com 0 commits, e o trabalho
+       some com a árvore. Conserto possível: invalidar quando outro ramo local tem commit fora de HEAD.
+    3. tests/eval/bench, collect_build (`git add -A`): um repo git criado dentro da árvore, com commit
+       próprio, entra no ramo como gitlink (160000) e os arquivos dele se perdem, com construção
+       VÁLIDA. Conserto possível: invalidar quando o diff base..HEAD traz modo 160000 novo.
+    4. tests/eval/bench, instruction_files: sem `instructions.jsonl` a construção é válida. Se o hook
+       InstructionsLoaded deixar de disparar numa versão nova do claude, a garantia de "nenhuma
+       instrução de fora" vira vazia sem aviso. Só o teste com o claude real pega. Lido no código,
+       também: dois hooks desse tipo em paralelo poderiam misturar as linhas, e isso invalida a
+       construção (falha para o lado seguro).
+    5. tests/test_bench_rebuild.py fica verde com duas quebras: ignorar o código de saída do
+       `git status` em collect_build (`if dirty.stdout:`), e aplicar o `env` da configuração antes do
+       ambiente da sessão (nenhum teste declara em `env` uma variável que o bench também define).
+    6. Lido no código: `hooks_loaded` lista só hooks de plugin; os de `.claude/settings.json`
+       commitado no repo do item carregam e não aparecem no registro. O CS-3 pede "hooks carregados".
+    7. Lido no código: o construtor recebe no comando o diretório da corrida
+       (`--debug-file <home>/<run>/builds/<id>/`), e dois níveis acima está list.json com o caminho
+       do repo do cliente e o commit da primeira passada. Só chega à solução se for procurar.
