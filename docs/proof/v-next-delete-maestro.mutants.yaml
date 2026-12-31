@@ -2,13 +2,13 @@ schema_version: 1
 card: v-next-delete-maestro
 queue: proxima-versao-fase-1
 base_commit: 4d1f8084c2dbbf6ca5f341796923f034c0e70207
-head_commit: af411d5b2cb65b34219a4a7ab1ef4dbf9f713544
+head_commit: faf7dc0c016ac83cb45658a24ffd4ad86ff75e67
 summary:
   total: 4
   killed: 2
   survived: 2
   timeout: 0
-  not_mutated: 328
+  not_mutated: 425
 max: 4
 mutants:
 - id: M1
@@ -36,8 +36,8 @@ mutants:
   - tests/test_run_all_quick.py
   - tests/test_vendor_copies_drift.py
   state: survived
-  seconds: 89.89
-  limit_seconds: 263
+  seconds: 88.61
+  limit_seconds: 273
 - id: M2
   file: bin/features-index.py
   line: 56
@@ -60,8 +60,8 @@ mutants:
   - tests/test_line_ceiling.py
   - tests/test_maestro_removed.py
   state: killed
-  seconds: 67.41
-  limit_seconds: 263
+  seconds: 67.65
+  limit_seconds: 273
 - id: M3
   file: bin/gen-vendor.py
   line: 66
@@ -87,8 +87,8 @@ mutants:
   - tests/test_run_all_quick.py
   - tests/test_vendor_copies_drift.py
   state: killed
-  seconds: 86.0
-  limit_seconds: 263
+  seconds: 87.87
+  limit_seconds: 273
 - id: M4
   file: common/bin/cepa-promptcov
   line: 96
@@ -115,8 +115,8 @@ mutants:
   - tests/test_run_all_quick.py
   - tests/test_vendor_copies_drift.py
   state: survived
-  seconds: 89.29
-  limit_seconds: 263
+  seconds: 91.58
+  limit_seconds: 273
 not_mutated:
 - file: .claude/acceptance/v-next-delete-maestro.yaml
   line: 1
@@ -390,6 +390,9 @@ not_mutated:
   reason: unsupported-language
 - file: .claude/acceptance/v-next-delete-maestro.yaml
   line: 91
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-delete-maestro.yaml
+  line: 92
   reason: unsupported-language
 - file: README.md
   line: 75
@@ -1063,6 +1066,36 @@ not_mutated:
 - file: docs/pair-review/v-next-delete-maestro.yaml
   line: 33
   reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 35
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 36
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 37
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 38
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 39
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 40
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/pair-review/v-next-delete-maestro.yaml
+  line: 44
+  reason: unsupported-language
 - file: docs/precedencia-de-instrucoes.md
   line: 61
   reason: unsupported-language
@@ -1090,6 +1123,264 @@ not_mutated:
 - file: docs/promptcov.md
   line: 30
   reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 1
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 2
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 3
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 4
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 5
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 6
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 7
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 8
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 9
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 10
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 11
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 12
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 13
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 14
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 15
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 16
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 17
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 18
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 19
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 20
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 21
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 22
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 23
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 24
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 25
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 26
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 27
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 28
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 29
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 30
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 31
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 32
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 33
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 34
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 35
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 36
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 37
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 38
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 39
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 40
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 44
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 45
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 46
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 47
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 48
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 49
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 50
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 51
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 52
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 53
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 54
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 55
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 56
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 57
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 58
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 59
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 60
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 61
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 62
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 63
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 64
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 65
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 66
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 67
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 68
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 69
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 70
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 71
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 72
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 73
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 74
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 75
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 76
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 77
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 78
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 79
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 80
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 81
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 82
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 83
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 84
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 85
+  reason: unsupported-language
+- file: docs/proof/v-next-delete-maestro.yaml
+  line: 86
+  reason: unsupported-language
 - file: docs/topologies.md
   line: 12
   reason: unsupported-language
@@ -1102,4 +1393,4 @@ not_mutated:
 - file: docs/versionamento.md
   line: 3
   reason: unsupported-language
-digest: sha256:13e084a0a14fe0fbcfdae38168372ba27684fcf42488f05094ccb3b11a880f9e
+digest: sha256:081d22b056e46a202b3fe12cbd8f2d675fa57e6c7bff1052da50c60eda338be5
