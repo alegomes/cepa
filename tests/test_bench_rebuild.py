@@ -989,6 +989,8 @@ def test_clock(tmp):
     whole = time.time() - before
     j = w.record()
     started = datetime.datetime.fromisoformat(j["started_at"]).timestamp()
+    check("started_at has the fraction of the second", "." in j["started_at"],
+          j["started_at"])
     check("started_at is before the session starts",
           before <= started <= w.captured()["started"],
           f"{before} {started} {w.captured()['started']}")
@@ -1023,6 +1025,39 @@ def test_file_named_with_question_marks(tmp):
     w.scenario["shell"] = ["echo n > '??'"]
     w.rebuild()
     check("a file named ??: committed", w.record().get("leftover_commit"))
+
+
+def test_file_name_not_utf8(tmp):
+    """`ls-tree -z` prints the bytes of the name. macOS has no such file on disk,
+    so the session puts it in the index alone."""
+    w = World(tmp)
+    w.scenario["shell"] = [
+        "n=$(printf 'a\\351') && b=$(git hash-object -w a.py) && "
+        "git update-index --add --cacheinfo \"100644,$b,$n\" && "
+        "git -c user.name=b -c user.email=b@b commit -qm bytes && "
+        "git update-index --skip-worktree \"$n\"",
+        "git ls-tree -z HEAD | LC_ALL=C grep -q \"$(printf 'a\\351')\""]
+    p = w.rebuild()
+    equal("a file name that is not UTF-8: valid, recorded " + p.stderr[-300:],
+          (p.returncode, w.record().get("invalid_reasons")), (0, []))
+
+
+def test_ignored_by_the_user(tmp):
+    """What the user's own git ignores does not enter the leftover commit."""
+    w = World(tmp)
+    home = w.root / "user"
+    home.mkdir()
+    (home / "ignored").write_text("*.swp\n")
+    (home / ".gitconfig").write_text(
+        f"[core]\n\texcludesFile = {home / 'ignored'}\n")
+    w.scenario["shell"] = ["echo n > n.py", "echo s > x.swp"]
+    env = w.env(HOME=str(home))
+    env.pop("GIT_CONFIG_GLOBAL", None)
+    env.pop("XDG_CONFIG_HOME", None)
+    w.rebuild(env=env)
+    equal("the leftover commit: not what the user's git ignores",
+          git(w.repo, "show", "--format=", "--name-only",
+              w.record().get("leftover_commit") or "HEAD"), "n.py")
 
 
 def test_program_planted_in_the_tree(tmp):
@@ -1117,8 +1152,10 @@ def broken_git(w, tokens, outcome):
     return w.env(PYTHONPATH=str(patch))
 
 
-# git ends in 1 for some failures and in 128 for others.
-FAILS, FAILS_1 = (f"return subprocess.CompletedProcess(cmd, {rc}, '', 'boom')"
+# git ends in 1 for some failures and in 128 for others, and may use many lines:
+# a reason is always one line.
+LINES, ONE_LINE = "error: one\n  two\n", "error: one two"
+FAILS, FAILS_1 = (f"return subprocess.CompletedProcess(cmd, {rc}, '', {LINES!r})"
                   for rc in (128, 1))
 RAISES = "raise OSError('boom')"
 
@@ -1131,15 +1168,18 @@ def test_git_that_fails_after_the_session(tmp):
             ("publication raises", ["--no-auto-maintenance"], RAISES,
              "the branch bench/{id} was not published: OSError: boom"),
             ("publication fails and says nothing", ["--no-auto-maintenance"],
-             FAILS.replace("boom", ""), "the branch bench/{id} was not published: "),
+             FAILS.replace(repr(LINES), "''"),
+             "the branch bench/{id} was not published: "),
+            ("publication fails", ["--no-auto-maintenance"], FAILS,
+             "the branch bench/{id} was not published: " + ONE_LINE),
             ("the ref check fails", ["for-each-ref", "--no-merged"], FAILS,
-             "cannot check the other refs of the tree: boom"),
+             "cannot check the other refs of the tree: " + ONE_LINE),
             ("the ref check fails with 1", ["for-each-ref", "--no-merged"], FAILS_1,
-             "cannot check the other refs of the tree: boom"),
+             "cannot check the other refs of the tree: " + ONE_LINE),
             ("the gitlink check fails", ["ls-tree", "-r"], FAILS,
-             "cannot check the tree for gitlinks: boom"),
+             "cannot check the tree for gitlinks: " + ONE_LINE),
             ("the gitlink check fails with 1", ["ls-tree", "-r"], FAILS_1,
-             "cannot check the tree for gitlinks: boom")):
+             "cannot check the tree for gitlinks: " + ONE_LINE)):
         w = World(tmp)
         p = w.rebuild(env=broken_git(w, tokens, outcome))
         j = w.record()
@@ -1167,7 +1207,7 @@ def test_git_that_fails_after_the_session(tmp):
         j = w.record()
         equal(f"an add that exits {rc}: what was staged is not committed alone",
               (j.get("invalid_reasons"), j.get("leftover_commit")),
-              (["the uncommitted work could not be committed: boom"], None))
+              (["the uncommitted work could not be committed: " + ONE_LINE], None))
 
 
 def test_config_env_wins(tmp):
@@ -1324,7 +1364,9 @@ def test_signal_before_the_launch(tmp):
 
 def refused(w, p, name, message):
     equal(f"{name}: refused, exit 2", p.returncode, 2)
-    check(f"{name}: the line", p.stderr.startswith(f"bench: refused: {message}")
+    line = f"bench: refused: {message}"  # one that ends in a space goes on
+    check(f"{name}: the line", (p.stderr.startswith(line) and p.stderr != line + "\n"
+                               if line.endswith(" ") else p.stderr == line + "\n")
           and p.stderr.count("\n") == 1 and p.stdout == "", p.stderr + p.stdout)
     check(f"{name}: nothing launched or left behind",
           not w.capture.exists() and not list(w.builds.glob("*"))
@@ -1359,7 +1401,8 @@ def test_refusals(tmp):
          lambda w: f"there is no configuration {config_path(w, 'nope')}",
          {"config": "nope", "item": "nope"}),
         ("bad config name", nothing,
-         lambda w: "invalid configuration name '../toy'", {"config": "../toy"}),
+         lambda w: "invalid configuration name '../toy': use letters, digits, "
+                   "'.', '_', '-', starting with a letter or digit", {"config": "../toy"}),
         ("item not in the list, before the command", command("no-such-program"),
          lambda w: "the item 'NOPE' is not in the list of run 'r1'",
          {"item": "NOPE"}),
@@ -1388,7 +1431,7 @@ def test_refusals(tmp):
         ("no repo", entry(repo="/nonexistent"),
          lambda w: "not a git repository: /nonexistent", {}),
         ("a directory that is no repo", entry(repo="/"),
-         lambda w: "not a git repository: /\n", {}),
+         lambda w: "not a git repository: /", {}),
         ("no base commit", entry(base_commit="0" * 40),
          lambda w: f"bad base_commit '{'0' * 40}' in {w.repo}", {}),
     ]
@@ -1411,7 +1454,7 @@ def test_refusals(tmp):
     shapes = [
         ("not YAML", "a: [", lambda p: f"cannot read the configuration {p}: "),
         ("a date that does not exist", "model: 2026-13-45\n",
-         lambda p: f"cannot read the configuration {p}: ValueError"),
+         lambda p: f"cannot read the configuration {p}: ValueError: "),
         ("not a mapping", "- a\n",
          lambda p: f"the configuration {p} is not a mapping"),
         ("unknown key", whole + "extra: 1\n",
@@ -1467,7 +1510,8 @@ def test_refusals(tmp):
 
 def test_checkout_fails(tmp):
     w = World(tmp)
-    p = w.rebuild(env=broken_git(w, ["checkout"], FAILS))
+    p = w.rebuild(env=broken_git(
+        w, ["checkout"], FAILS.replace(repr(LINES), "'boom'")))
     refused(w, p, "checkout fails", "cannot prepare the tree: boom")
 
 
@@ -1572,6 +1616,7 @@ TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invali
          test_clock, test_settings_of_the_base, test_empty_configs_variable,
          test_file_named_with_question_marks, test_old_git_protocol,
          test_file_named_like_a_gitlink, test_program_planted_in_the_tree,
+         test_file_name_not_utf8, test_ignored_by_the_user,
          test_models_out_of_order, test_short_base_commit,
          test_debug_log_not_utf8, test_git_dir_moved, test_publication,
          test_submodule_touched, test_hook_runs, test_bare_client,
