@@ -518,6 +518,10 @@ def test_invalid(tmp):
          lambda w, j: ["the tree is no longer a git repository",
                        f"the branch bench/{j.get('id')} was not published"],
          {"head_commit": None, "commits": [], "leftover_commit": None}),
+        ("a tree nobody can read", scenario(shell=["chmod 0 ."]),
+         lambda w, j: ["the tree is no longer a git repository",
+                       f"the branch bench/{j.get('id')} was not published"],
+         {"head_commit": None}),
         ("index.lock a directory", scenario(shell=[
             "echo 'x = 2' > a.py", commit(), "echo new > n.py",
             "mkdir .git/index.lock"]),

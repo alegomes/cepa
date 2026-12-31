@@ -962,7 +962,7 @@ def collect_build(repo, base, tree, build_id):
     found = {"head_commit": None, "commits": [], "leftover_commit": None}
     reasons = []
     # Without it git would act on whatever repo is above the tree.
-    if not (tree / ".git").is_dir():
+    if not os.path.isdir(tree / ".git"):
         reasons.append("the tree is no longer a git repository")
     else:
         try:
@@ -972,7 +972,7 @@ def collect_build(repo, base, tree, build_id):
                            f"{type(e).__name__}: {e}")
     said = "no repository to publish from"
     try:
-        if (tree / ".git").is_dir():
+        if os.path.isdir(tree / ".git"):
             p = git(repo, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
                     "--no-auto-maintenance", "--no-recurse-submodules", str(tree),
                     f"HEAD:refs/heads/bench/{build_id}")
