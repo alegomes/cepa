@@ -5,9 +5,9 @@ unproven_reasons:
   - surviving-perturbation
   - vacuous-test
 proof_level: full
-reviewed_at: 2026-12-31T02:30:00-03:00
+reviewed_at: 2026-12-31T04:35:00-03:00
 base_commit: eb423c45acd5b0d15329d35ed047f44baaa13960
-head_commit: eb3cbfb28ffb3d88aebbd4eb23cb53bc12409832
+head_commit: b07ba26e5450f4456c870b4c8dace6ef689def6a
 issue_type: Feature
 scope:
   changed_classes:
@@ -24,67 +24,51 @@ levels:
     perturbation:
       status: survived
       results:
-        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 141 lines not_mutated. tests/eval/bench (the whole feature) is in neither `mutants` nor `not_mutated`, so every break of it was manual."
-        - ".claude/acceptance/bench-1.yaml:1-48 -> record of the acceptance audit, written by the auditor; neither tests/eval/bench nor its tests read this file."
-        - "docs/pair-review/bench-1.yaml:1-11 -> header and text of the pair review record; not read by the command or its tests."
-        - "docs/pair-review/bench-1.yaml:13-27 -> findings of the pair review record; not read by the command or its tests."
-        - "docs/proof/bench-1.yaml:1-66 -> the previous proof of this item, replaced by this file; bench reads docs/proof/<id>.yaml only of the clone it judges, under the judged build's id."
-        - "docs/spec/bancada-de-medicao.md:144 -> one bullet of prose under the spec's decisions; nothing parses it."
-        - "tests/run-all.sh -> not listed by cepa mutate; the first round checked the diff is comment lines only, and the file did not change since 5e756601 (git diff --stat 5e756601..HEAD)."
-        - "GREEN baseline: cd /tmp/proof-bench-1-w1 && cepa-isolate -- python3 /tmp/proof-bench-1-r2/scripts/drv.py base -> base GREEN ok=265 fail=0 10s."
-        - "184 distinct manual breaks of tests/eval/bench at HEAD, each against the whole of tests/test_bench_judge.py in 4 linked worktrees: 162 turned a test red, 22 stayed green. Of the 22, 13 change no behavior the command promises and 9 do (on 8 lines)."
-        - "The 30 survivors of the first round: 28 are RED now (P04 Q18 P13 P14 P15 P07 P09 P26 P30 P32 P37 P18 P45 Q59 Q06 Q07 Q14 Q15 Q16 Q17 Q23 Q35 R01 P48 P50 Q39 Q51 R08); P46 (retry) and Q08 (`and not init`) were removed from the code."
-        - "Q44 (L423 scratch mkdir removed) is GREEN while /tmp/cepa-bench exists; rerun alone with the directory absent -> RED ok=86 fail=134."
-        - "Q03 (session launched with cwd=None) not run: only linked worktrees were allowed (git clone is denied to this agent). Cited from the builder: 'session launched outside the clone -> red'."
-        - "No behavior change: P16 (L63-64 prompt 'do not push'): the clone has no remote and `Bash(git push:*)` is disallowed; both are red when broken."
-        - "No behavior change: P17 (L64 'say what each returned'): the session's final text is only kept in stream.jsonl; no field or exit code reads it."
-        - "No behavior change: P19 (L100 --shared): only how git stores the objects of the throwaway clone."
-        - "No behavior change: P23 (L103 --detach): `head` is a full sha, and checking out a sha already detaches."
-        - "No behavior change: P25 (L112 realpath): `git worktree list` already prints resolved paths."
-        - "No behavior change: P33 (L137 resolve): every later use of `repo` runs in the caller's cwd."
-        - "No behavior change: X15 (L138 is_dir dropped): `git -C <not a directory> rev-parse` fails and the same refusal follows."
-        - "No behavior change: X14 (L424 realpath of the clone dropped): the path is only used as cwd and as `git -C`; the reviewer tree is compared on its own realpath."
-        - "No behavior change: N05 (L457 help literal): argparse prints the same text for %(default)s and 3600."
-        - "No behavior change: N40 (L32 resolve of __file__): differs only if the script file itself is reached through a symlink; the documented call is tests/eval/bench."
-        - "No behavior change: N07 (L124 encoding of the record read): differs only under a non-UTF-8 locale other than C; a raw UTF-8 record under LC_ALL=C judged valid at HEAD."
-        - "No behavior change: N03 (L182 mkdir exist_ok): n is max+1 of the names just listed, so the directory exists only if another judgment of the same run and id races; HEAD then fails loudly instead of overwriting."
-        - "Not counted as a gap: Q08 (L246 first init wins, the removed code put back): differs only with two system/init events; docstring and tests state no rule for that case."
-        - "SURVIVED X13 L386 (`or {}` removed from modelUsage): a session with no result event (timeout, crash) ends in TypeError and writes no judgment.json. Every fake session, the timeout one included, prints the result event first."
-        - "SURVIVED N16 L434 (state always 'valid'): the summary line says `valid` for an invalid judgment (seen: 'valid verdict=proven ... - the non-builtin plugins loaded are []')."
-        - "SURVIVED N18 L436 (acceptance= dropped from the summary line): no test reads it."
-        - "SURVIVED N06/X01 L454 (--run not required): `bench judge x` ends in TypeError traceback, exit 1, instead of usage error, exit 2."
-        - "SURVIVED X02 L451 (subcommand not required): bare `bench` ends in AttributeError traceback, exit 1, instead of exit 2."
-        - "SURVIVED X08 L67 (prompt `Key: {id}` -> `Key: x`): the session is told the wrong key and no test reads that line."
-        - "SURVIVED X11 L275 (debug log read without errors=replace): one non-UTF-8 byte ends in UnicodeDecodeError with no record."
-        - "SURVIVED N10 L341 (`init.get('plugins') or []` -> `init.get('plugins', [])`): differs only for \"plugins\": null, which then crashes with no record; the plain removal of `or []` (X12) is red."
-        - "External, real model: tests/test_bench_judge_real_claude.py was NOT run by this round (reported green twice at this code by the orchestrator and the auditor)."
+        - "cepa mutate bench-1 --queue proxima-versao-fase-1 --max 10 -> 0 breaks, 42 lines not_mutated (all yaml). tests/eval/bench is in neither `mutants` nor `not_mutated`, so every break of it was manual."
+        - ".claude/acceptance/bench-1.yaml:5-6, .claude/acceptance/bench-1.yaml:23-26, .claude/acceptance/bench-1.yaml:56-65 -> diff range, date, run text and notes of the acceptance record; neither tests/eval/bench nor its tests read this file of the Cepa repo."
+        - "docs/pair-review/bench-1.yaml:3, docs/pair-review/bench-1.yaml:5-6, docs/pair-review/bench-1.yaml:8-16, docs/pair-review/bench-1.yaml:18-31 -> reviewed commit and notes of the pair review record; not read by the command or its tests."
+        - "docs/spec/bancada-de-medicao.md -> one bullet of prose; nothing parses it. tests/run-all.sh -> comment lines (checked by the first round, unchanged since 5e756601)."
+        - "GREEN baseline: cd /tmp/proof-bench-1-p4-w1 && cepa-isolate -- python3 .p4/drv.py run -> base GREEN ok=494 fail=0 26s."
+        - "This round: 172 breaks of tests/eval/bench at HEAD, each against the whole of tests/test_bench_judge.py in 4 linked worktrees: 161 red, 11 green."
+        - "Carried from the round that died at 3e084274 (/tmp/proof-bench-1-r3/results.txt, read, not rerun): 135 breaks whose replaced text is still found exactly once in HEAD, 128 red, 7 green. e2aca621 only added checks to the test file."
+        - "Q03 (session launched with cwd=None), rerun here: cepa-isolate -- python3 .p4/probe2.py -> RED ok=315 fail=131 ('valid: exit 0')."
+        - "Total 308 breaks, 290 red, 18 green: 8 green ones change behavior, 10 do not. The 9 survivors of the second proof are closed (X02, X01, X08, N16, N18 red; X11, X13, N10 removed code, their successors K68, K33, K26, K29 red)."
+        - "Builder's 35 breaks on 3e084274 and e2aca621: not rerun one by one; the lines they name (log reading, unlock, remove_clone) are covered by K58-K69, K79-K92 and E01-E16 of this round."
+        - "SURVIVED G12 L251 `kind == ('system','hook_started')` -> `event.get('type') == 'system'`: with init + one `system/status` event and no hook run, HEAD says INVALID (no hook_started, guards missing), the broken copy says valid (cepa-isolate -- python3 .p4/probe.py). Missing: a no-hook-ran scenario that also emits another system event."
+        - "SURVIVED G05 L291 `return ... any(` -> `all(`: an assistant event with `content: []` counts as a delegation (probe: HEAD INVALID 'no delegation', broken copy valid); a delegation next to a text block stops counting. Missing: a session without delegation whose assistant event has empty content, or a delegation in a mixed content list."
+        - "SURVIVED K24 L253 `event.get('type') == 'result'` -> `kind == ('result','success')`: a result of subtype error_max_turns is then lost (probe: HEAD keeps cost_usd 1.25 and models, broken copy records null, [] and 'ended without a result event'). Missing: a result event with an error subtype."
+        - "SURVIVED K123 L434 `None if topology is None else ...` -> `topology and ...`: an empty .claude/topology ends in TypeError, no judgment.json (probe: HEAD records '', broken copy 'error after the launch'). Missing: an empty topology file."
+        - "SURVIVED K54 L341 count of `field` -> any repeated key: a proof with `verdict: proven` and another key repeated becomes INVALID (probe). Missing: a proof with a repeated key other than the field stays valid. Low."
+        - "SURVIVED K90 L476 `os.path.lexists(tree)` -> `exists`: a session that leaves a dangling symlink where the clone was gets no warning. Missing: the symlink-where-the-clone-was scenario with a missing target. Low, needs a sabotaging session. Reasoned, not run apart."
+        - "SURVIVED E09 L472 `os.path.lexists(reviewer)` -> `exists`: differs only when /tmp/proof-<id> becomes a dangling symlink that git still lists and cannot remove. Low, contrived. Reasoned, not run apart."
+        - "SURVIVED E12 L483-484 guard `if tree:` removed: when the clone directory cannot be created, unlock(None) raises TypeError and the refusal names it instead of the real cause. Missing: an audit hook that makes tempfile.mkdtemp fail, checking the message. Low."
+        - "No behavior change: G01 L96 (git() without NO_GIT_HOOKS): run with core.fsmonitor and hooks set, rev-parse, check-ref-format, merge-base, diff of two commits, worktree list and worktree remove --force run nothing; the control `git status` runs it (cepa-isolate -- python3 .p4/fsm.py)."
+        - "No behavior change: K81 L454 (chmod to S_IRWXU alone): the directory is removed right after; only group/other bits of a directory that stays would differ, and no output or exit code reads them."
+        - "No behavior change where the directory exists: Z44 and Q44 L503 (scratch mkdir removed): GREEN with /tmp/cepa-bench present; the second proof reran it with the directory absent -> RED ok=86 fail=134, the line is the same."
+        - "No behavior change (lines identical to the second proof): P16 prompt 'do not push' (no remote, push disallowed), P19 --shared, P23 --detach of a full sha, Q08 first init wins (two init events have no stated rule), N03 mkdir exist_ok of the judgment number, N05 help literal."
+        - "External, real model: tests/test_bench_judge_real_claude.py NOT run by this round; the acceptance audit records it green at e2aca621 (exit 0, 14 ok)."
   l2_coverage:
     status: gap
     technique: perturbation
     uncovered_lines:
-      - "tests/eval/bench:67"
-      - "tests/eval/bench:275"
+      - "tests/eval/bench:251"
+      - "tests/eval/bench:253"
+      - "tests/eval/bench:291"
+      - "tests/eval/bench:341"
       - "tests/eval/bench:434"
-      - "tests/eval/bench:451"
-      - "tests/eval/bench:454"
-    run: "no coverage tool; these lines are executed by the tests, but no break of them turned a test red (X08, X11, N16, X02, X01)"
+      - "tests/eval/bench:472"
+      - "tests/eval/bench:476"
+      - "tests/eval/bench:483"
+    run: "no coverage tool; these lines are executed by the tests, but a break of each turned nothing red (G12, K24, G05, K54, K123, E09, K90, E12)"
   l4_adversarial_input:
     status: findings
-    reason: "run at HEAD against the real CLI with the fake claude: cd /tmp/proof-bench-1-w1 && cepa-isolate -- python3 /tmp/proof-bench-1-r2/scripts/l4.py {names,records,locale,streams,proofs,cli}. Hostile ids and run names all refused with exit 2; no injection ran; no clone or reviewer tree left in any case."
+    reason: "run at HEAD against the real CLI with the fake claude: cd /tmp/proof-bench-1-p4-w1 && cepa-isolate -- python3 .p4/l4.py {names,records,locale,streams,proofs,cli}. No traceback in any case, hostile ids refused with exit 2, no injection ran, no clone left. The 5 findings of the second proof are closed."
     findings:
-      - id: "bench-1/record-strings-traceback"
-        summary: "A record with NUL or a lone surrogate in repo/branch/item_text, repo '~no_such_user/r', JSON nested 100000 deep, or a 2 MB item_text ends in a Python traceback with exit 1 (the code that means 'invalid judgment, record written') instead of exit 2 'refused'. Nothing is launched."
-      - id: "bench-1/stream-shapes-traceback"
-        summary: "A stream with `plugins` as a string or [1], `modelUsage` as a number, or a 100000-deep JSON line ends in a traceback after the paid session, with no judgment.json. Only a malformed CLI output would send these."
-      - id: "bench-1/judgments-path-is-file"
-        summary: "A file where <home>/<run>/judgments goes ends in a NotADirectoryError traceback, exit 1."
-      - id: "bench-1/no-result-event-valid"
-        summary: "A session with exit 0 and no result event is recorded as valid, with cost_usd null and models []."
-      - id: "bench-1/duplicate-verdict-key"
-        summary: "A proof with `verdict: unproven` then `verdict: proven` is read as proven (YAML keeps the last key)."
+      - id: "bench-1/reviewer-tree-left-silently"
+        summary: "With chmod 000 on .git/config or .git/HEAD of the clone, /tmp/proof-<id> stays, exit 0, no warning (reproduced: cepa-isolate -- python3 .p4/probe2.py). The next run of that id refuses and names the path. First reported by the pair review, non-blocking there."
   bugfix_regression_red_at_base:
     status: n/a
 incidents:
-  - "Path-lock refused three command shapes of this round (git clone; cepa-isolate inside a for loop; find -exec rm). Each was replaced by the form the protocol prescribes: linked worktrees, one `cd && cepa-isolate` call per run, plain rm of the test leftovers."
-  - "Broken copies left tbj-* dirs under /tmp/cepa-bench and /tmp/proof-tbj-*; all removed. /Users/alegomes/coding/cepa/.claude/handoffs/HEAD.md does not exist; no tbj or proof-bench worktree remains."
-routing_reason: "28 of the 30 earlier survivors are red and the other 2 were removed from the code, but 9 breaks outside that list still leave the suite green, one of them (modelUsage fallback) losing the record of any timed-out session if it regressed."
+  - "Path-lock refused a `python3 -` heredoc and a `git worktree add` inside a for loop; replaced by script files in the throwaway trees and one literal call per worktree."
+  - "Removed the /tmp/proof-tbj-* leftovers of this round's broken copies. The /tmp/proof-tbj-* dirs dated 03:33-03:42 (tbj-15217, tbj-18898, tbj-48497) are from the dead round and were left."
+routing_reason: "The earlier survivors are closed, but 8 breaks that change behavior still leave the suite green; four matter for the record (a session with no hook run judged valid, empty content counted as delegation, cost lost on an error result, no record with an empty topology)."
