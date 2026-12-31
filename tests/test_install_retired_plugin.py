@@ -183,11 +183,30 @@ def test_other_scopes():
                   codes == [0] * len(expected) and entries() == [], f"{codes} {entries()}")
 
 
+def test_unreadable_record():
+    """A state file the report cannot make sense of never aborts the install."""
+    for label, records, content in (("record is a string", ["garbage"], None),
+                                    ("corrupted file", [], "{not json")):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d).resolve()
+            install, _, _ = world(tmp, [(ENTRY, records)])
+            if content is not None:
+                (tmp / "home" / ".claude" / "plugins" / "installed_plugins.json").write_text(
+                    content, encoding="utf-8")
+            r, calls = install()
+            check(f"{label}: the install still finishes",
+                  r.returncode == 0 and "plugin install common@cepa" in calls,
+                  f"{r.returncode} {r.stderr[-400:]}")
+            check(f"{label}: and says nothing about the retired plugin",
+                  mentions(r) == [], mentions(r))
+
+
 def main():
     test_installed_then_gone()
     test_other_scopes()
     test_never_had_it()
     test_uninstall_fails()
+    test_unreadable_record()
     if FAILURES:
         print(f"\n{len(FAILURES)} failure(s): {', '.join(FAILURES)}")
         sys.exit(1)
