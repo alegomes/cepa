@@ -211,3 +211,10 @@ Shipped: `no-cepa` (no plugin, no user settings, only what the item's repo
 commits) and `build-solo`. They differ only in the plugins, the prompt prefix and
 `CEPA_AUTONOMOUS_RUN_ID`. Another directory of configurations:
 `CEPA_BENCH_CONFIGS`.
+
+`--config historical` is a reserved name, not a file: no session is launched. The
+branch is the item's first pass, `base_commit..first_pass_commit` of the list, and
+the record takes tokens, cost, time, plugins, Claude Code version and model from
+the transcript and the run log of the original session. What history cannot tell
+(hooks, instructions, the tree) is null. A build with no transcript, no
+`cost-state` line or no run log is written as invalid.

@@ -20,6 +20,10 @@ session did is published as the branch `bench/<opaque id>` of the item's repo;
 nothing else there changes. The record goes to `<home>/<run>/builds/<id>.json`
 and the logs to `<home>/<run>/builds/<id>/`.
 
+`rebuild --config historical` (the name is reserved) launches nothing: the branch
+is the item's first pass as git has it, and the record says what the run log and
+the transcript of the original session tell of it.
+
 `judge` reads `<home>/<run>/builds/<id>.json`, makes a throwaway clone of the
 build's branch, detached at its tip and with no remote, and runs there one
 independent session that delegates to `proof-reviewer` and then to
@@ -80,6 +84,8 @@ PLACEHOLDER = re.compile(r"\{(task|model|cepa|dir)\}")
 TOKEN_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens",
                 "cacheCreationInputTokens", "cacheCreationEphemeral5mInputTokens",
                 "cacheCreationEphemeral1hInputTokens", "costUSD")
+# Not a configuration file: the build that history already has.
+HISTORICAL = "historical"
 LEFTOVER_MESSAGE = "Uncommitted work left by the session"
 NO_GIT_HOOKS = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -220,7 +226,8 @@ def read_attempts(repo):
                             event["quando"]).timestamp(),
                         "head": event.get("head"),
                         "commits": None,  # not known until the attempt ends
-                        "session": event.get("session_id")}
+                        "session": event.get("session_id"),
+                        "record": path}
                     items.setdefault(ident, []).append(last[ident])
                 elif kind == "item_end" and ident in last:
                     last[ident]["commits"] = event.get("commits")
@@ -290,6 +297,13 @@ def first_proof(repo, ident):
     return int(at), head
 
 
+def transcript_of(session):
+    """The transcript of `session` on disk, or None."""
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    if NAME.fullmatch(session):
+        return next(config.glob(f"projects/*/{session}.jsonl"), None)
+
+
 def opening_session(repo, attempts, proof_at, first_pass):
     """The attempt that built what the first proof judged: the last one that
     started before that proof, from a commit the judged one descends from, and
@@ -312,9 +326,7 @@ def opening_session(repo, attempts, proof_at, first_pass):
     if not session:
         raise NotEligible("no session in the run record of the attempt that "
                           "built the first pass")
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    if not (NAME.fullmatch(session)
-            and any(config.glob(f"projects/*/{session}.jsonl"))):
+    if not transcript_of(session):
         raise NotEligible(f"the transcript of session {session} is not on disk")
     return chosen
 
@@ -610,6 +622,7 @@ def read_stream(text):
         "usage": usage, "is_error": bool(result.get("is_error")),
         "session_id": text(init.get("session_id")),
         "claude_code_version": text(init.get("claude_code_version")),
+        "model": text(init.get("model")),
         "plugins": [{k: text(p.get(k)) for k in ("name", "version", "path")}
                     for p in plugins
                     if not str(p.get("source")).endswith("@builtin")],
@@ -1097,10 +1110,137 @@ def new_build(builds, repo):
         return build_id, builds / build_id
 
 
+def events_of(data):
+    """The JSON objects among the lines of `data`; the other lines are skipped."""
+    for line in data.decode("utf-8", errors="replace").split("\n"):
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def seconds(cost, key):
+    """The milliseconds of `cost[key]` in seconds, or None if it holds none."""
+    value = cost.get(key)
+    if type(value) in (int, float) and 0 <= value < 1e14:
+        return value / 1000
+
+
+def original_session(repo, item, session):
+    """(the record keys history tells of the session that built the item, why
+    the build cannot be measured)."""
+    reasons, cost, data = [], {}, None
+    transcript = transcript_of(session)
+    if transcript:
+        data = read_bytes(transcript, reasons)
+    else:
+        reasons.append(f"the transcript of session {session} is not on disk")
+    if data is not None:
+        found = [e for e in events_of(data) if e.get("type") == "cost-state"]
+        if found:
+            cost = found[-1]
+        else:
+            reasons.append(f"the transcript of session {session} has no "
+                           "cost-state line")
+    usage = cost.get("modelUsage")
+    usage = usage if isinstance(usage, dict) else {}
+    tokens, weighted = token_usage(usage)
+    start, spent = seconds(cost, "startTime"), seconds(cost, "totalDuration")
+    if cost:
+        if not weighted:
+            reasons.append("no token usage in the cost-state line")
+        if start is None:
+            reasons.append("no usable `startTime` in the cost-state line")
+        if spent is None:
+            reasons.append("no usable `totalDuration` in the cost-state line")
+
+    # The run log has the stream of every session of the run.
+    said_of = []
+    records = [a["record"] for a in read_attempts(repo).get(item, [])
+               if a["session"] == session]
+    if records:
+        log = read_bytes(records[-1].with_suffix(".log"), reasons) or b""
+        said_of = [e for e in events_of(log) if e.get("session_id") == session]
+    else:
+        reasons.append("no run record of the item has the start of session "
+                       f"{session}")
+    # A transcript has no result event: its cost-state says what one would.
+    result = {"type": "result", "modelUsage": usage,
+              "total_cost_usd": cost.get("totalCostUSD")}
+    said = read_stream("\n".join(map(json.dumps, [*said_of, result])))
+    reasons += said["bad"]
+    # None, never an empty list: history not telling is not "there was none".
+    return {
+        "plugins": said["plugins"] or None,
+        "claude_code_version": said["claude_code_version"],
+        "model": said["model"], "models": said["models"] or None,
+        "tokens": tokens or None, "weighted_tokens": weighted or None,
+        "cost_usd": said["cost_usd"],
+        "started_at": None if start is None else datetime.datetime.fromtimestamp(
+            start, datetime.timezone.utc).isoformat(),
+        "duration_s": None if spent is None else round(spent, 1),
+    }, reasons
+
+
+def publish(repo, build_id, head):
+    """Creates the branch `bench/<id>` at `head`, only if it is not there.
+    Returns the reasons it was not."""
+    # The empty old value: the ref must not exist yet.
+    p = git(repo, "update-ref", f"refs/heads/bench/{build_id}", head, "")
+    if p.returncode:
+        return [f"the branch bench/{build_id} was not published: "
+                + " ".join(p.stderr.split())]
+    return []
+
+
+def from_history(home, args, entry, repo, base):
+    """`rebuild` of the arm that is already built: no session is launched."""
+    first = entry["first_pass_commit"]
+    head = git(repo, "rev-parse", "--verify",
+               f"{first}^{{commit}}").stdout.strip()
+    if not head:
+        raise Refused(f"bad first_pass_commit {first!r} in {repo}")
+    if git(repo, "merge-base", "--is-ancestor", base, head).returncode:
+        raise Refused(f"first_pass_commit {head[:12]} does not descend from "
+                      f"base_commit {base[:12]}")
+    build_id, bdir = new_build(home / args.run / "builds", repo)
+    told, reasons = original_session(repo, args.item, entry["session_id"])
+    reasons += publish(repo, build_id, head)
+    return save_build(bdir, {
+        "id": build_id, "repo": str(repo), "base_commit": base,
+        "branch": f"bench/{build_id}", "item_text": entry["item_text"],
+        "item": args.item, "config": args.config,
+        "valid": not reasons, "invalid_reasons": reasons, "head_commit": head,
+        "commits": git(repo, "rev-list", "--reverse",
+                       f"{base}..{head}").stdout.split(),
+        "leftover_commit": None, "session_id": entry["session_id"],
+        "hooks_loaded": None, "hooks_registered": None, "hook_runs": None,
+        "instructions": None, **told, "tree": None})
+
+
+def save_build(bdir, record):
+    """Writes the record beside the directory of the build's logs."""
+    partial = bdir.with_suffix(".json.tmp")
+    partial.write_text(json.dumps(record, indent=2) + "\n")
+    os.replace(partial, bdir.with_suffix(".json"))
+    return record
+
+
+def report(record, bdir):
+    """Prints how the build came out. Returns the exit code."""
+    state = "valid" if record["valid"] else "INVALID"
+    tell("\n  - ".join([f"{state} id={record['id']} item={record['item']} "
+                        f"commits={len(record['commits'])} dir={bdir}",
+                        *record["invalid_reasons"]]), "stdout")
+    return 0 if record["valid"] else 1
+
+
 def rebuild(args):
     home = bench_home()
     items = frozen_list(home, args.run)
-    config = read_config(args.config)
+    config = None if args.config == HISTORICAL else read_config(args.config)
     entries = [i for i in items["items"] if i["id"] == args.item]
     if not entries:
         raise Refused(f"the item {args.item!r} is not in the list of run "
@@ -1110,10 +1250,11 @@ def rebuild(args):
                       "more than once: "
                       + ", ".join(str(e["repo"]) for e in entries))
     entry = entries[0]
-    program = fill(config["command"][0], {"cepa": str(CEPA)})
-    found = shutil.which(program)
-    if not found:
-        raise Refused(f"{program!r} is not on the PATH")
+    if config:
+        program = fill(config["command"][0], {"cepa": str(CEPA)})
+        found = shutil.which(program)
+        if not found:
+            raise Refused(f"{program!r} is not on the PATH")
     repo = Path(entry["repo"])
     if git(repo, "rev-parse", "--git-dir").returncode:
         raise Refused(f"not a git repository: {repo}")
@@ -1121,6 +1262,9 @@ def rebuild(args):
                f"{entry['base_commit']}^{{commit}}").stdout.strip()
     if not base:
         raise Refused(f"bad base_commit {entry['base_commit']!r} in {repo}")
+    if not config:
+        record = from_history(home, args, entry, repo, base)
+        return report(record, home / args.run / "builds" / record["id"])
 
     for sig in SIGNALS:
         signal.signal(sig, on_signal)
@@ -1141,19 +1285,13 @@ def rebuild(args):
         record = {"id": build_id, "repo": str(repo), "base_commit": base,
                   "branch": f"bench/{build_id}", "item_text": entry["item_text"],
                   "item": args.item, "config": args.config, **build, "tree": tree}
-        partial = bdir.with_suffix(".json.tmp")
-        partial.write_text(json.dumps(record, indent=2) + "\n")
-        os.replace(partial, bdir.with_suffix(".json"))
+        save_build(bdir, record)
     finally:
         if bdir and not args.launched:  # a refusal leaves no build behind
             shutil.rmtree(bdir, ignore_errors=True)
         cleanup(tree, None)
 
-    state = "valid" if record["valid"] else "INVALID"
-    tell("\n  - ".join([f"{state} id={build_id} item={args.item} "
-                        f"commits={len(record['commits'])} dir={bdir}",
-                        *record["invalid_reasons"]]), "stdout")
-    return 0 if record["valid"] else 1
+    return report(record, bdir)
 
 
 def judge(args):
