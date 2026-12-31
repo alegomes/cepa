@@ -1,24 +1,24 @@
 id: bench-1
 verdict: OK-WITH-NOTES
-reviewed_commit: eb423c45..d2ee859c
+reviewed_commit: eb423c45..edfcf549
 notes: |
-  Décima terceira revisão, concentrada no commit d2ee859c, que responde à sétima prova
-  (docs/proof/bench-1.yaml, NEEDS-HUMAN em 6c5374fc).
+  Décima quarta revisão, concentrada no que mudou desde d2ee859c. Em código, só
+  tests/test_bench_judge.py: duas checagens em test_dead_streams, para as duas lacunas da oitava
+  prova (docs/proof/bench-1.yaml, UNPROVEN em ed948fa1, sem defeito). tests/eval/bench não mudou.
   Anteriores: NEEDS-FIX em 16db99ea; OK-WITH-NOTES em 996f8ec9, 9729887b e 6c01e4a2; NEEDS-FIX em
   3e084274 (faltava a Breaks); OK-WITH-NOTES em e2aca621, 6d5fdbe8, f8359907, e159e6c4, 94ccb814,
-  498530dd e 5865fb45.
+  498530dd, 5865fb45 e d2ee859c.
 
   Nada bloqueia.
-  - Os dois achados da sétima prova estão respondidos. O substituto de um fluxo morto é aberto num só
-    lugar (nowhere, tests/eval/bench:97-99), com errors="backslashreplace", usado por tell e por main.
-    O stdout vivo já era tratado pelo reconfigure (tests/eval/bench:564). Os dois casos de
-    aninhamento usam DEEP com 1.000.000.
-  - Há uma checagem nova: stderr fechado sob locale ASCII, com registro gravado.
-  - Escopo restrito (só o que a prova pediu). Não vi bug.
-  - Breaks: presente no relato do construtor, quatro quebras, todas vermelhas. Não refiz.
-  - python3 tests/test_bench_judge.py: rc=0, 526 linhas "ok", "all green" em 3.14.0rc1, 3.9.6
-    (/usr/bin/python3) e 3.15.3 (/opt/homebrew/bin/python3). Não rodei no 3.14.10, nem a suíte
-    inteira, nem o teste com o claude real (outro agente está rodando).
+  - Primeira checagem: o git falso cria /tmp/proof-<id> durante o clone e falha, o que produz aviso
+    e recusa com stderr morto sob locale ASCII; exige exit 2. Cobre a chamada de nowhere em tell.
+  - Segunda: argumento que não é UTF-8 com stderr fechado; exige exit 2. Cobre o
+    errors="backslashreplace" de nowhere.
+  - A primeira remove o /tmp/proof-<id> que criou (finally). Escopo restrito. Não vi bug.
+  - Breaks: presente no relato do construtor, três quebras, todas vermelhas. Não refiz.
+  - python3 tests/test_bench_judge.py: rc=0, 528 linhas "ok", "all green" em 3.14.0rc1, 3.9.6
+    (/usr/bin/python3) e 3.14.10. Não rodei no 3.15, nem a suíte inteira, nem o teste com o claude
+    real.
 
   Notas (não bloqueiam):
   - watch_bench_calls olha argv[:6], e o invólucro com sh põe o bench na posição 5: uma flag a mais
@@ -27,6 +27,8 @@ notes: |
     /tmp/proof-<id> que pode ser a árvore viva do outro. Só texto; nada é apagado.
   - O caso do /tmp/proof-<id> pendurado depende de o git worktree remove seguir o symlink (visto com
     git 2.56.0). Se outra versão não seguir, o caso fica vermelho; não passa em falso.
+  - Há diretórios /tmp/proof-tbj-* de execuções anteriores na máquina; as minhas três não
+    acrescentaram nenhum. Não apaguei nada.
 
   Seguem abertas, de revisões anteriores (não reconferidas):
   - main: erro depois do lançamento não mostra traceback (deliberado e testado).
@@ -35,5 +37,5 @@ notes: |
     head_commit da prova não comparado; --setting-sources local carrega .claude/settings.local.json do
     ramo julgado (CS-5 remove).
 
-  Registros que não cobrem d2ee859c: a prova em docs/proof/bench-1.yaml (6c5374fc) e a aceitação em
-  .claude/acceptance/bench-1.yaml são de commits anteriores.
+  Registros que não cobrem edfcf549: a prova em docs/proof/bench-1.yaml (ed948fa1) é de commit
+  anterior.

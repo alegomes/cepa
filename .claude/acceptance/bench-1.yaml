@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-1
 card: bench-1
 status: complete
-diff: eb423c45..d2ee859c
-audited_at: 2026-12-31T06:29:38-03:00
+diff: eb423c45..edfcf549
+audited_at: 2026-12-31T06:44:21-03:00
 criteria:
   - id: CS-1
     text: >
@@ -20,11 +20,13 @@ criteria:
       layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
       evidence: verified
       run: >
-        Both run at d2ee859c, at the same time, in the foreground. Real claude:
-        python3 tests/test_bench_judge_real_claude.py -> 14 "ok" lines (7 checks
-        for [solo] and 7 for [none], none skipped), 0 FAIL, "all green", exit=0.
-        Fake claude: python3 tests/test_bench_judge.py -> 526 "ok" lines,
-        0 FAIL, "all green", exit=0.
+        Real claude, run at d2ee859c (not rerun; git diff d2ee859c..edfcf549 is
+        empty for tests/eval/bench, common/, build-hex/ and the real-claude
+        test): python3 tests/test_bench_judge_real_claude.py -> 14 "ok" lines
+        (7 checks for [solo] and 7 for [none], none skipped), 0 FAIL,
+        "all green", exit=0. Fake claude, run at edfcf549 in the foreground:
+        python3 tests/test_bench_judge.py -> 528 "ok" lines, 0 FAIL,
+        "all green", exit=0.
     verdict: complete
     notes:
       - >
@@ -96,3 +98,7 @@ criteria:
         with a devnull that takes any text in any locale (`nowhere`) and
         deepens the nesting input of the fake-claude checks. None changes what
         CS-1 asks for; both real cases were rerun at d2ee859c and pass.
+      - >
+        HEAD edfcf549 (answer to the eighth proof) changes only
+        tests/test_bench_judge.py among code files (two new checks with the
+        fake claude). None changes what CS-1 asks for.
