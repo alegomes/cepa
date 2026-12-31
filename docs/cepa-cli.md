@@ -465,7 +465,8 @@ Exit `0` ok, `2` the ledger does not exist.
 
 Frozen commands still work, but nobody starts new work on them. `cepa dor` and
 `cepa hotspots` only serve the parallel-waves plans of the `maestro` plugin,
-removed on 2026-12-30 (the way back is `git show before-maestro-removal:docs/maestro.md` (that tag holds the whole plugin)).
+removed on 2026-12-30. The git tag `before-maestro-removal` holds the whole
+plugin; `git show before-maestro-removal:docs/maestro.md` prints its guide.
 `cepa help` lists the two last, under a `frozen:` line.
 
 | You want to... | Command |

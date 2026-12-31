@@ -286,16 +286,31 @@ ops_write "in_progress"
 # A plugin that left the marketplace stays installed and enabled on a machine
 # that had it, as a dead entry. Uninstall it, before the marketplace is
 # re-registered. `uninstall` fails when the plugin is not there, so the normal
-# case is silent; a failure with the plugin still on record is said out loud.
+# case is silent. It only reaches the user scope: whatever stays on record (a
+# failure, or a copy installed for one project) is said out loud, each with the
+# command that removes it.
 RETIRED_PLUGINS="maestro"   # removed 2026-12-30
 for PLUGIN in ${RETIRED_PLUGINS}; do
   ENTRY="${PLUGIN}@${MARKETPLACE_NAME}"
   if claude plugin uninstall "${ENTRY}" > /dev/null 2>&1; then
     echo "▶ Uninstalled the retired plugin ${ENTRY}"
-  elif grep -qF "\"${ENTRY}\"" "${HOME}/.claude/plugins/installed_plugins.json" 2>/dev/null; then
-    echo "  ⚠ The retired plugin ${ENTRY} is still installed. Remove it with:"
-    echo "    claude plugin uninstall ${ENTRY}"
   fi
+  python3 - "${HOME}/.claude/plugins/installed_plugins.json" "${ENTRY}" <<'PYRETIRED'
+import json, shlex, sys
+path, entry = sys.argv[1:]
+try:
+    records = [r for r in json.load(open(path))["plugins"][entry] if isinstance(r, dict)]
+except Exception:
+    records = []
+if records:
+    print(f"  ⚠ The retired plugin {entry} is still installed. Remove it with:")
+for r in records:
+    command = f"claude plugin uninstall {entry}"
+    scope, project = r.get("scope"), r.get("projectPath")
+    if scope in ("project", "local") and project:
+        command = f"(cd {shlex.quote(project)} && {command} --scope {scope})"
+    print(f"    {command}")
+PYRETIRED
 done
 
 if [ "${CLEAN}" -eq 1 ]; then

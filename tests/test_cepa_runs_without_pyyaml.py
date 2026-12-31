@@ -38,7 +38,7 @@ Cases:
         classify_needs_human.py, board-flow-fleet-validate.sh, acceptance-gate,
         build-hex proof-verdict-guard), plus _jiramut.logical_status
         (function level, where a wrong order would be swallowed by its try/except);
-        CS-6 sim: the other eight files too (cepa-until, cepa-until-digest,
+        CS-6 sim: the other nine files too (cepa-until, cepa-until-digest,
         waivers.py, merge-truth-gate, _autonomy, ui-proof-verdict-guard, expertise-append,
         reflection-gate, jira-create-fields-gate), each on the path that imports yaml
 
@@ -604,7 +604,7 @@ def cs6(tmp, shim, real):
                                        "  uniq_bogus_level:\n    status: pass\n"},
              "cwd": str(pv)}
 
-    # CS-6 sim: the other eight files. Fixtures first.
+    # CS-6 sim: the other nine files. Fixtures first.
     # cepa-until-digest: status of the touched item comes from the plan YAML.
     dprog = root / ".claude" / "programs" / "F"
     write(dprog / "plan.yaml",
@@ -722,7 +722,7 @@ def cs6(tmp, shim, real):
               r.stdout.strip() == "'in_review'", r.stdout + r.stderr[-300:])
         clean(f"{n} _jiramut.logical_status", r)
 
-        # ---- CS-6 sim: the other eight files ----
+        # ---- CS-6 sim: the other nine files ----
         r = run_direct(BIN / "cepa-run", ["q", "--for", "1h", "--dry-run",
                                             "--dirty-ok", "--no-verify"],
                        root, sh, extra_env=env)

@@ -301,7 +301,8 @@ The card-lifecycle workflow plugin (talks to Jira today). Pairs with any team.
 
 Frozen commands still work, but nobody starts new work on them: `cepa dor` and
 `cepa hotspots` only serve the wave plans of the `maestro` plugin, removed on
-2026-12-30 (the way back is `git show before-maestro-removal:docs/maestro.md` (that tag holds the whole plugin)).
+2026-12-30. The git tag `before-maestro-removal` holds the whole plugin;
+`git show before-maestro-removal:docs/maestro.md` prints its guide.
 They are listed here, last, so they are not read as part of the current toolset;
 `cepa help` does the same, under a `frozen:` line.
 

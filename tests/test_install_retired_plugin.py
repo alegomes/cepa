@@ -33,11 +33,21 @@ with open(os.environ["FAKE_CLAUDE_LOG"], "a") as f:
     f.write(" ".join(args) + "\\n")
 state = os.path.join(os.environ["HOME"], ".claude", "plugins", "installed_plugins.json")
 if args[:2] == ["plugin", "uninstall"]:
+    name = args[2]
+    scope = args[args.index("--scope") + 1] if "--scope" in args else "user"
     data = json.load(open(state)) if os.path.exists(state) else {"plugins": {}}
-    if args[2] not in data["plugins"] or os.environ.get("FAKE_UNINSTALL_BROKEN"):
-        print("error: uninstall failed for " + args[2], file=sys.stderr)
+    records = data["plugins"].get(name, [])
+    # user scope is machine-wide; project and local belong to the folder we are in
+    here = [r for r in records if r["scope"] == scope
+            and (scope == "user" or os.path.realpath(r["projectPath"]) == os.getcwd())]
+    if not here or os.environ.get("FAKE_UNINSTALL_BROKEN"):
+        print("error: uninstall failed for " + name, file=sys.stderr)
         sys.exit(1)
-    del data["plugins"][args[2]]
+    left = [r for r in records if r not in here]
+    if left:
+        data["plugins"][name] = left
+    else:
+        del data["plugins"][name]
     json.dump(data, open(state, "w"))
 """ % sys.executable
 
@@ -58,6 +68,7 @@ def build_repo(dest):
 
 
 def world(tmp, installed):
+    """`installed`: plugin name, or (name, records) for scopes other than user."""
     home, repo, host, fakebin = (tmp / n for n in ("home", "repo", "host", "fakebin"))
     for d in (home / ".claude" / "plugins", host, fakebin):
         d.mkdir(parents=True)
@@ -66,7 +77,8 @@ def world(tmp, installed):
     (fakebin / "claude").write_text(FAKE_CLAUDE, encoding="utf-8")
     (fakebin / "claude").chmod(0o755)
     state = home / ".claude" / "plugins" / "installed_plugins.json"
-    state.write_text(json.dumps({"plugins": {name: [] for name in installed}}), encoding="utf-8")
+    records = dict(p if isinstance(p, tuple) else (p, [{"scope": "user"}]) for p in installed)
+    state.write_text(json.dumps({"plugins": records}), encoding="utf-8")
     env = dict(os.environ, HOME=str(home), FAKE_CLAUDE_LOG=str(tmp / "claude.log"),
                PATH=f"{fakebin}:{os.environ['PATH']}")
 
@@ -81,7 +93,19 @@ def world(tmp, installed):
     def entries():
         return sorted(json.loads(state.read_text(encoding="utf-8"))["plugins"])
 
-    return install, entries
+    def follow(r):
+        """Runs, as printed, each command the warning suggests."""
+        lines = r.stdout.splitlines()
+        advice = []
+        for line in lines[lines.index(WARNING) + 1:] if WARNING in lines else []:
+            if not line.startswith("    "):
+                break
+            advice.append(line.strip())
+        codes = [subprocess.run(["sh", "-c", c], env=env, cwd=str(tmp),
+                                capture_output=True).returncode for c in advice]
+        return advice, codes
+
+    return install, entries, follow
 
 
 def mentions(r):
@@ -92,7 +116,7 @@ def test_installed_then_gone():
     for flags in ((), ("--clean",)):
         label = " ".join(flags) or "plain"
         with tempfile.TemporaryDirectory() as d:
-            install, entries = world(Path(d).resolve(), [ENTRY, "other@elsewhere"])
+            install, entries, _ = world(Path(d).resolve(), [ENTRY, "other@elsewhere"])
             r, calls = install(*flags)
             check(f"{label}: install exits 0", r.returncode == 0, r.stdout[-400:] + r.stderr[-400:])
             check(f"{label}: the retired plugin is uninstalled, nothing else",
@@ -112,7 +136,7 @@ def test_installed_then_gone():
 
 def test_never_had_it():
     with tempfile.TemporaryDirectory() as d:
-        install, entries = world(Path(d).resolve(), [])
+        install, entries, _ = world(Path(d).resolve(), [])
         r, _ = install()
         check("absent: exits 0 and is silent", r.returncode == 0 and mentions(r) == [],
               r.stderr[-400:] + str(mentions(r)))
@@ -120,7 +144,7 @@ def test_never_had_it():
 
 def test_uninstall_fails():
     with tempfile.TemporaryDirectory() as d:
-        install, entries = world(Path(d).resolve(), [ENTRY])
+        install, entries, follow = world(Path(d).resolve(), [ENTRY])
         r, calls = install(FAKE_UNINSTALL_BROKEN="1")
         check("broken uninstall: the install still finishes",
               r.returncode == 0 and "plugin install common@cepa" in calls, r.stderr[-400:])
@@ -128,8 +152,40 @@ def test_uninstall_fails():
               mentions(r) == [WARNING, f"    claude plugin uninstall {ENTRY}"], mentions(r))
 
 
+def test_other_scopes():
+    """A copy installed for one project is not reached by a plain uninstall:
+    the command the warning suggests has to work as printed."""
+    for scopes in (("project",), ("local",), ("user", "project", "local")):
+        label = "+".join(scopes)
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d).resolve()
+            records, projects = [], []
+            for scope in scopes:
+                record = {"scope": scope}
+                if scope != "user":
+                    project = tmp / f"project {scope}"   # a space: the path is quoted
+                    project.mkdir()
+                    projects.append((scope, project))
+                    record["projectPath"] = str(project)
+                records.append(record)
+            install, entries, follow = world(tmp, [(ENTRY, records)])
+            r, _ = install()
+            check(f"{label}: install exits 0", r.returncode == 0, r.stderr[-400:])
+            check(f"{label}: it reports the uninstall only if a user copy was there",
+                  (REPORT in r.stdout) == ("user" in scopes), mentions(r))
+            check(f"{label}: it warns about what is left", WARNING in r.stdout, mentions(r))
+            advice, codes = follow(r)
+            expected = [f"(cd '{project}' && claude plugin uninstall {ENTRY} --scope {scope})"
+                        for scope, project in projects]
+            check(f"{label}: one command per project copy, with its scope and folder",
+                  advice == expected, advice)
+            check(f"{label}: the suggested commands work and leave nothing installed",
+                  codes == [0] * len(expected) and entries() == [], f"{codes} {entries()}")
+
+
 def main():
     test_installed_then_gone()
+    test_other_scopes()
     test_never_had_it()
     test_uninstall_fails()
     if FAILURES:
