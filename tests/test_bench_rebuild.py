@@ -662,6 +662,12 @@ def test_invalid(tmp):
             "commit -q --allow-empty -m inner" for n in range(6)]),
          ["gitlink added by the build, its files are not in the branch: "
           f"s{n}" for n in range(6)], {}),
+        ("repos whose names git would quote", scenario(shell=[
+            f"git init -q '{name}' && git -C '{name}' -c user.name=b "
+            "-c user.email=b@b commit -q --allow-empty -m inner"
+            for name in ("a\tb", "módulo")]),
+         ["gitlink added by the build, its files are not in the branch: "
+          + name for name in ("a\tb", "módulo")], {}),
         ("work that cannot be committed", scenario(shell=[
             "echo new > n.py", "chmod -R a-w .git/objects"]),
          ["the uncommitted work could not be committed: "],
@@ -991,6 +997,41 @@ def test_file_named_with_question_marks(tmp):
     w.scenario["shell"] = ["echo n > '??'"]
     w.rebuild()
     check("a file named ??: committed", w.record().get("leftover_commit"))
+
+
+def test_program_planted_in_the_tree(tmp):
+    """Git runs `core.fsmonitor` on `git status`: the session may not leave a
+    program there for `bench` to run after it."""
+    w = World(tmp)
+    planted, ran = w.root / "planted.sh", w.root / "planted-ran"
+    planted.write_text(f"#!/bin/sh\ntouch '{ran}'\n")
+    planted.chmod(0o755)
+    w.scenario["shell"] = ["echo 'x = 2' > a.py",
+                           f"git config core.fsmonitor '{planted}'"]
+    p = w.rebuild()
+    check("a program planted in core.fsmonitor: the leftover is committed",
+          w.record().get("leftover_commit"), p.stdout + p.stderr)
+    check("a program planted in core.fsmonitor: it did not run", not ran.exists())
+    # The plant works: git with no protection runs it.
+    git(w.repo, "-c", f"core.fsmonitor={planted}", "status")
+    check("a program planted in core.fsmonitor: plain git runs it", ran.exists())
+
+
+def test_models_out_of_order(tmp):
+    w = World(tmp)
+    w.scenario["events"][3] = {
+        **RESULT, "modelUsage": dict(reversed(list(USAGE.items())))}
+    w.rebuild()
+    equal("models: in order, whatever the order of the event",
+          w.record().get("models"), ["m-big", "m-small"])
+
+
+def test_short_base_commit(tmp):
+    w = World(tmp)
+    w.freeze([{**w.entry, "base_commit": w.base[:12]}])
+    p = w.rebuild()
+    equal("a short base commit in the list: the whole one in the record "
+          + p.stderr, (p.returncode, w.record().get("base_commit")), (0, w.base))
 
 
 def test_file_named_like_a_gitlink(tmp):
@@ -1504,7 +1545,8 @@ TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invali
          test_program_by_relative_path, test_timeout_zero, test_config_without_env,
          test_clock, test_settings_of_the_base, test_empty_configs_variable,
          test_file_named_with_question_marks, test_old_git_protocol,
-         test_file_named_like_a_gitlink,
+         test_file_named_like_a_gitlink, test_program_planted_in_the_tree,
+         test_models_out_of_order, test_short_base_commit,
          test_debug_log_not_utf8, test_git_dir_moved, test_publication,
          test_submodule_touched, test_hook_runs, test_bare_client,
          test_no_room_for_the_tree, test_config_in_another_locale,
