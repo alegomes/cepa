@@ -92,13 +92,13 @@ class Interrupted(BaseException):
     """Its argument is the number of the signal."""
 
 
-def tell(text):
-    """One line on stderr. Nobody reading it must not cost the record, the
-    cleanup or the exit code."""
+def tell(text, name="stderr", end="\n"):
+    """Prints and flushes. Nobody reading the stream must not cost the record,
+    the cleanup or the exit code."""
     try:
-        print(text, file=sys.stderr)
+        print(text, file=getattr(sys, name), end=end, flush=True)
     except OSError:
-        sys.stderr = open(os.devnull, "w")  # the exit would flush the old one
+        setattr(sys, name, open(os.devnull, "w"))  # the exit flushes it again
 
 
 def git(repo, *args):
@@ -520,10 +520,9 @@ def judge(args):
         cleanup(tree, args.build_id)
 
     state = "valid" if judgment["valid"] else "INVALID"
-    print(f"{state} verdict={judgment['verdict']} "
-          f"acceptance={judgment['acceptance_verdict']} dir={jdir}")
-    for reason in judgment["invalid_reasons"]:
-        print(f"  - {reason}")
+    tell("\n  - ".join([f"{state} verdict={judgment['verdict']} "
+                       f"acceptance={judgment['acceptance_verdict']} dir={jdir}",
+                       *judgment["invalid_reasons"]]), "stdout")
     return 0 if judgment["valid"] else 1
 
 
@@ -535,6 +534,9 @@ def positive(text):
 
 
 def main():
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:  # closed by the caller
+            setattr(sys, name, open(os.devnull, "w"))
     parser = argparse.ArgumentParser(description="Measurement bench.")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("judge", help="judge one build in its own session")
@@ -544,7 +546,12 @@ def main():
     p.add_argument("--timeout", type=positive, default=3600,
                    help="seconds before the session is killed (default %(default)s)")
     p.set_defaults(func=judge, launched=False)
-    args = parser.parse_args()
+    try:
+        args = parser.parse_args()
+    except SystemExit:  # the help or the usage may still be in the buffer
+        tell("", "stdout", end="")
+        tell("", end="")
+        raise
     sys.stdout.reconfigure(errors="backslashreplace")  # reasons quote the stream
     try:
         return args.func(args)

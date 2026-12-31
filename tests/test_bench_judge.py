@@ -1234,7 +1234,7 @@ def watch_bench_calls(tmp):
         if event != "subprocess.Popen":
             return
         _, argv, _, env = details
-        if not any(os.path.basename(str(a)) == "bench" for a in argv[:4]):
+        if not any(os.path.basename(str(a)) == "bench" for a in argv[:6]):
             return
         seen.append(argv)
         claude = env and shutil.which("claude", path=env.get("PATH", ""))
@@ -1267,40 +1267,63 @@ def test_after_launch(tmp):
           and p.stderr.count("\n") == 1, p.stderr)
 
 
-def test_nobody_reads_stderr(tmp):
-    def run(w, name, code, sig=None):
-        """`bench` with a closed pipe as stderr. Every case has one message."""
-        reader, writer = os.pipe()
+def dead_stream(argv, env, name, kind, **kw):
+    """Starts `argv` with its stdout or stderr (`name`) unable to take a byte."""
+    if kind == "closed":
+        fd = {"stdout": 1, "stderr": 2}[name]
+        argv = ["/bin/sh", "-c", f'exec "$@" {fd}>&-', "sh", *argv]
+        end = subprocess.PIPE
+    elif kind == "read-only":
+        end = os.open(os.devnull, os.O_RDONLY)
+    else:
+        reader, end = os.pipe()
         os.close(reader)
-        p = subprocess.Popen(w.argv(), env=w.env(), stdout=subprocess.PIPE,
-                             stderr=writer, stdin=subprocess.DEVNULL, text=True)
-        os.close(writer)
+    streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, name: end}
+    try:
+        return subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL,
+                                text=True, **streams)
+    finally:
+        if end != subprocess.PIPE:
+            os.close(end)
+
+
+DEAD = ("a pipe nobody reads", "read-only", "closed")
+
+
+def test_dead_streams(tmp):
+    def run(w, case, code, name="stderr", kind=DEAD[0], sig=None):
+        p = dead_stream(w.argv(), w.env(), name, kind)
         child = Path(str(w.capture) + ".child")
         end = time.monotonic() + 30
         while sig and not child.is_file() and time.monotonic() < end:
             time.sleep(0.05)
         if sig:
             p.send_signal(sig)
-        out, _ = p.communicate(timeout=60)
+        out, err = p.communicate(timeout=60)
         left = list(Path("/tmp/cepa-bench").glob(f"{w.id}-*"))
         for link in filter(Path.is_symlink, left):  # the clone that was moved
             link.unlink()
             left.remove(link)
-        check(f"nobody reads stderr, {name}: as usual, the clone removed",
+        shutil.rmtree(w.reviewer, ignore_errors=True)
+        told = (err == "" if name == "stdout" else
+                out.startswith("valid ") and out.count("\n") == 1)
+        check(f"{name} is {kind}, {case}: as usual, the clone removed",
               p.returncode == code and not left
-              and (code != 0 or (out.startswith("valid ")
-                                 and w.judgment().get("valid") is True)),
-              f"rc={p.returncode} left={left} {out}")
+              and (code != 0 or (told and w.judgment().get("valid") is True)),
+              f"rc={p.returncode} left={left} {out} {err}")
 
+    for kind in DEAD:
+        run(World(tmp), "valid", 0, "stdout", kind)
+        w = World(tmp)
+        del w.scenario["files"][f".claude/acceptance/{w.id}.yaml"]
+        w.scenario["reviewer_dir"] = str(w.reviewer)
+        run(w, "two warnings", 0, "stderr", kind)
     w = World(tmp)
     del w.scenario["files"][f".claude/acceptance/{w.id}.yaml"]
     run(w, "no acceptance", 0)
     w = World(tmp)
     w.scenario["reviewer_dir"] = str(w.reviewer)
-    try:
-        run(w, "a /tmp/proof-<id> stays", 0)
-    finally:
-        shutil.rmtree(w.reviewer, ignore_errors=True)
+    run(w, "a /tmp/proof-<id> stays", 0)
     w = World(tmp)
     w.scenario["moved_to"] = str(w.root / "moved")
     run(w, "a symlink where the clone was", 0)
@@ -1309,7 +1332,16 @@ def test_nobody_reads_stderr(tmp):
     run(w, "refused", 2)
     w = World(tmp)
     w.scenario["sleep"] = 60
-    run(w, "interrupted", 128 + signal.SIGTERM, signal.SIGTERM)
+    run(w, "interrupted", 128 + signal.SIGTERM, sig=signal.SIGTERM)
+
+    for kind in DEAD:
+        for name, args, code in (("stderr", ["judge"], 2), ("stdout", ["--help"], 0)):
+            p = dead_stream([sys.executable, str(BENCH), *args], safe_env(tmp),
+                            name, kind)
+            out, err = p.communicate(timeout=60)
+            check(f"{name} is {kind}, {args[0]}: exit {code} and nothing said",
+                  p.returncode == code and not out and not err,
+                  f"rc={p.returncode} {out} {err}")
 
 
 def test_locale(tmp):
@@ -1587,7 +1619,7 @@ def main():
                 test_leftovers, test_refusals, test_default_home,
                 test_fake_guard, test_help, test_usage,
                 test_stream_shapes, test_largest_item,
-                test_after_launch, test_nobody_reads_stderr, test_locale, test_locked_artifacts,
+                test_after_launch, test_dead_streams, test_locale, test_locked_artifacts,
                 test_unreadable_after_launch, test_locked_clone,
                 test_partial_clone, test_no_clone_dir)))
         check("every call of `bench` has the safe env", seen and not unsafe,
