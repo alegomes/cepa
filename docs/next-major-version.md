@@ -83,7 +83,8 @@ Checked on 2026-12-29 in the repository, unless the row says otherwise.
 | 4 | Delete `maestro` | Done on 2026-12-30, tag `before-maestro-removal` |
 | 4 | Review the questions `cepa run` asks the owner (3,385 lines on 2026-12-24) | Pending |
 | 4 | Measurement bench: 30 delivered items rebuilt with `build-hex`, with `build-solo` and with no Cepa | Specified, not built |
-| 4 | Correct the README sentence on the 51 refused proofs, and keep the file the hook refuses | Pending |
+| 4 | Correct the README sentence on the 51 refused proofs | Pending |
+| 4 | Keep the file the hook refuses | Done on 2026-12-31 |
 
 **The code kept growing while the plan said shrink.**
 
@@ -115,7 +116,7 @@ It has two large additions: working on more than one harness, starting with Pi, 
 | 8 | **Measure** | A table comparing `build-hex`, `build-solo` and no Cepa on the same 30 items | It decides the future of the team of leads and workers |
 | 9 | **Codex** | The same shared tests pass on a third harness | By then the separation has been tested by a harness that is very different from Claude Code |
 
-Two small corrections can enter at any time: the README sentence, and keeping the file the hook refuses. The second should come before block 8, because the proof gate is the judge there.
+One small correction can enter at any time: the README sentence. A second one, keeping the file the hook refuses, was done on 2026-12-31, before block 8, where the proof gate is the judge.
 
 ### 5.1 Working with Claude Code, Codex and Pi
 

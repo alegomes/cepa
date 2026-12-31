@@ -14,7 +14,9 @@ Design:
   - Strictly fail-silent as a library: telemetry must NEVER break a hook or a
     gate. Any error is swallowed (stderr note only under CEPA_TELEMETRY_DEBUG=1).
   - No PII / no payloads: events carry categories, statuses, and short labels —
-    never command lines, file contents, or Jira descriptions.
+    never command lines, file contents, or Jira descriptions. Beside the ledger,
+    `refused-proofs/` does hold the full files the proof gate refused
+    (build-hex/hooks/proof-verdict-guard.py).
 
 Library use (from other hooks):
     import _telemetry as T

@@ -28,7 +28,7 @@ next_version_note: The reviewer becomes a separate process started by the runner
 
 1. An agent that did not write the change (`proof-reviewer`) takes the item's diff and, in a throwaway copy of the repository, breaks each changed behaviour on purpose.
 2. It re-runs the test that should guard that behaviour. The test must fail. If the change is visible from outside (an HTTP endpoint), only a test at that outside surface counts.
-3. It writes one file per item with what it found at each level. A hook (a script the harness runs before a write, able to refuse it) recomputes the verdict from those levels and refuses a file that says "proven" next to a check that was skipped or failed.
+3. It writes one file per item with what it found at each level. A hook (a script the harness runs before a write, able to refuse it) recomputes the verdict from those levels and refuses a file that says "proven" next to a check that was skipped or failed. It keeps a copy of every file it refuses in `refused-proofs/` under the telemetry folder (`~/.claude/cepa-telemetry/` by default), outside the repository, so the refusal can be audited later.
 
 The verdict sends the item on (PROVEN), back to the builder with the exact gap (UNPROVEN), or to the owner (NEEDS-HUMAN, when a check could not run or the adversarial inputs found something).
 

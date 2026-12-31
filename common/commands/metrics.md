@@ -105,5 +105,6 @@ under `proof_levels`.
   custom") via:
   `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/_telemetry.py" emit <event> key=value ...`
 - The ledger keeps no payloads or full commands — only categories, statuses and
-  short labels. Deleting `~/.claude/cepa-telemetry/` resets the history without
-  breaking anything.
+  short labels. The `refused-proofs/` folder beside it does hold the full proof
+  files the proof gate refused. Deleting `~/.claude/cepa-telemetry/` resets the
+  history, deletes those files too and breaks nothing.
