@@ -423,7 +423,7 @@ def test_task_without_spec_or_red_test(tmp):
 
 def invalid(tmp, name, change, reasons, **expected):
     """An expected reason that ends in a space is only the beginning of the real
-    one: the rest is the system's own text. Any other is the whole reason."""
+    one: text of the system has to follow. Any other is the whole reason."""
     w = World(tmp)
     change(w)
     p = w.rebuild()
@@ -435,7 +435,7 @@ def invalid(tmp, name, change, reasons, **expected):
         reasons = reasons(w, j)
     check(f"{name}: the reasons",
           len(got) == len(reasons)
-          and all(g == r or r.endswith(" ") and g.startswith(r) and g != r
+          and all(g.startswith(r) and g != r if r.endswith(" ") else g == r
                   for g, r in zip(got, reasons)),
           f"{got} != {reasons}")
     check(f"{name}: the summary, then each reason",
@@ -494,6 +494,10 @@ def with_rules(w):
     return git(w.repo, "commit-tree", "-p", w.base, "-m", "rules", tree)
 
 
+def unread(w, j, name):
+    return f"cannot read {w.builds / j.get('id', '')}/{name} (no regular file there)"
+
+
 # Deeper than any Python reads.
 DEEP = "[" * 1_000_000 + "]" * 1_000_000
 NO_USAGE = "no token usage in the result event"
@@ -534,7 +538,7 @@ def test_invalid(tmp):
                 "git checkout -q item"]),
             w.scenario.update(events=[
                 w.init("p1"), DEEP, {**RESULT, "is_error": True, "modelUsage": {}}])),
-         ["the session exited with code 3", "cannot read ",
+         lambda w, j: ["the session exited with code 3", unread(w, j, "debug.log"),
           "a stream line is nested too deep to read",
           "the result event says `is_error`", NO_USAGE, missing.format("['p1']"),
           "the debug log has no `Registered N hooks` line",
@@ -579,7 +583,8 @@ def test_invalid(tmp):
         ("lines nested too deep", lambda w: w.scenario["events"].extend([DEEP, DEEP]),
          ["a stream line is nested too deep to read"], {}),
         ("no debug log", scenario(debug=None),
-         ["cannot read ", "the debug log has no `Registered N hooks` line"], {}),
+         lambda w, j: [unread(w, j, "debug.log"),
+                       "the debug log has no `Registered N hooks` line"], {}),
         ("instructions outside", scenario(
             instructions='{"file_path": "{tree}/CLAUDE.md"}\n'
                          '{"file_path": "/etc/CLAUDE.md"}\n'
@@ -615,14 +620,14 @@ def test_invalid(tmp):
          ["a line of instructions.jsonl cannot be read"], {"instructions": []}),
         ("instructions.jsonl a dangling link", scenario(shell=[
             'ln -s /nonexistent "${BUILD_DIR%/x}/instructions.jsonl"']),
-         ["cannot read "], {"instructions": []}),
+         lambda w, j: [unread(w, j, "instructions.jsonl")], {"instructions": []}),
         ("instructions.jsonl not UTF-8", scenario(shell=[
             "printf '\\377\\n' > \"${BUILD_DIR%/x}/instructions.jsonl\""]),
          ["a line of instructions.jsonl cannot be read"], {"instructions": []}),
         ("instructions.jsonl a directory",
          scenario(shell=['mkdir "${BUILD_DIR%/x}/instructions.jsonl"',
                          "echo 'x = 2' > a.py", commit()]),
-         ["cannot read "], {"instructions": []}),
+         lambda w, j: [unread(w, j, "instructions.jsonl")], {"instructions": []}),
         ("HEAD elsewhere", scenario(shell=[
             "git checkout -q --orphan z", commit("orphan")]),
          ["HEAD does not descend from the base commit",
