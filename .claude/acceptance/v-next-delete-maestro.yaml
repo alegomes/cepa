@@ -1,8 +1,9 @@
 key: v-next-delete-maestro
-commit: c07feb2c
+commit: 4b9d7a9f
 base: 4d1f8084
 status: complete
-audited_at: "2026-12-30"
+audited_at: "2026-12-31"
+reaudit: "c07feb2c..4b9d7a9f changes only tests/test_install_retired_plugin.py (19 added lines, two cases) plus the acceptance and pair-review records. Re-run at 4b9d7a9f: arquivos rodados: 29 de 29, tudo verde (marked set plus the two terms). Run lines citing c07feb2c carry over for tests not in this set."
 criteria:
   - id: AC1
     text: "A tag is created before the deletion and holds the plugin (way back)."
@@ -22,7 +23,7 @@ criteria:
     layer: cli
     status: complete
     evidence: verified
-    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_maestro_removed; git ls-files maestro | wc -l -> 0"
+    run: "tests/run-all.sh --quick test_install_retired_plugin test_maestro_removed at 4b9d7a9f -> arquivos rodados: 29 de 29, tudo verde; includes ok tests/test_maestro_removed.py"
   - id: AC3
     text: "Marketplace no longer offers maestro."
     altitude: cli
@@ -31,16 +32,16 @@ criteria:
     layer: cli
     status: complete
     evidence: verified
-    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_maestro_removed; grep -c maestro in marketplace.json -> 0"
+    run: "tests/run-all.sh --quick test_install_retired_plugin test_maestro_removed at 4b9d7a9f -> arquivos rodados: 29 de 29, tudo verde; includes ok tests/test_maestro_removed.py"
   - id: AC4
     text: "Installer: the plugin is not installed, and a machine that had it gets it uninstalled."
     altitude: cli
     surface: "bin/install.sh run against a temp HOME and fake claude"
-    test: "tests/test_install_retired_plugin.py (plain, --clean, never had it, uninstall fails, project/local/all-three scopes)"
+    test: "tests/test_install_retired_plugin.py (plain, --clean, never had it, uninstall fails, project/local/all-three scopes, unreadable or corrupted plugin record)"
     layer: cli
     status: complete
     evidence: verified
-    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes ok tests/test_install_retired_plugin.py"
+    run: "tests/run-all.sh --quick test_install_retired_plugin test_maestro_removed at 4b9d7a9f -> arquivos rodados: 29 de 29, tudo verde; includes ok tests/test_install_retired_plugin.py"
     note: "Project and local copies are not removed automatically; the installer prints one command per copy and the test runs them as printed against a fake claude (the real CLI was only checked for the --scope flag in --help). If a recorded project folder no longer exists, the printed cd fails; no test covers that."
   - id: AC5
     text: "README and docs mentions are removed or turned into a statement that it was removed."
@@ -79,7 +80,7 @@ criteria:
     layer: cli
     status: complete
     evidence: verified
-    run: "tests/run-all.sh --quick (13 terms) at c07feb2c -> arquivos rodados: 52 de 52, tudo verde; includes test_maestro_removed (promote refused); cepa-queue unchanged since 8bfd11ea"
+    run: "tests/run-all.sh --quick test_install_retired_plugin test_maestro_removed at 4b9d7a9f -> arquivos rodados: 29 de 29, tudo verde; includes ok tests/test_maestro_removed.py"
   - id: AC9
     text: "The other nine approved cuts do not enter this item."
     altitude: cli

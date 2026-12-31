@@ -1,0 +1,86 @@
+schema_version: 2
+card: v-next-delete-maestro
+verdict: unproven
+unproven_reasons: [surviving-perturbation]
+proof_level: full
+reviewed_at: 2026-12-30T23:56:24-03:00
+base_commit: 4d1f8084c2dbbf6ca5f341796923f034c0e70207
+head_commit: af411d5b2cb65b34219a4a7ab1ef4dbf9f713544
+issue_type: Task
+scope:
+  changed_classes:
+    - class: "bin/install.sh (retired plugin block)"
+      module: bin
+      external_observable: true
+      substituted_by_double: null        # the real install.sh runs; only the claude CLI (vendor boundary) is faked
+    - class: "common/bin/cepa-queue (promote removed; refusals of mode parallel-waves)"
+      module: common
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/hooks/_queuepath.py (REMOVED_WAVES), session-log.py, _state.py"
+      module: common
+      external_observable: true
+      substituted_by_double: null
+    - class: "bin/gen-vendor.py, bin/features-index.py"
+      module: bin
+      external_observable: true
+      substituted_by_double: null
+    - class: "common/bin/cepa-doctor, cepa-dor, cepa-promptcov"
+      module: common
+      external_observable: true
+      substituted_by_double: null
+    - class: ".claude-plugin/marketplace.json, maestro/ (deleted), command prose, docs, tests"
+      module: repo
+      external_observable: true
+      substituted_by_double: null
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+      results: []
+    perturbation:
+      status: survived
+      results:
+        - "SURVIVED bin/install.sh:302: filter 'if isinstance(r, dict)' removed; tests/run-all.sh install (8 files) shows no failure beyond the 2 that also fail unbroken in a /tmp worktree. With a non-dict record the installer then exits 1"
+        - "SURVIVED bin/install.sh:303: 'except Exception' narrowed to 'except (KeyError, OSError)'; same 8 files, no new failure. With a installed_plugins.json that is not JSON the installer then exits 1"
+        - "closing test verified only in a throwaway worktree, not committed: two cases added to tests/test_install_retired_plugin.py (state file '{not json' and a record that is a string; expect exit 0, common@cepa installed, no line naming maestro@cepa): green on the real install.sh, red with each of the two breaks"
+        - "first cepa mutate run (no --max) did not fit in 600s and was stopped without a result file; second run with --max 4: 2 killed, 2 survived, 0 timeout, 328 lines not mutated"
+        - "M2 killed bin/features-index.py:56"
+        - "M3 killed bin/gen-vendor.py:66"
+        - "M1 survived bin/features-index.py:33 ('works' emptied; 'works' predates the card): the card's change on that line is 'removed', and removing it turns test_maestro_removed red"
+        - "M4 survived common/bin/cepa-promptcov:96 (help example path emptied): restoring the base file (old example pointing into maestro/) turns test_maestro_removed red; emptying only changes an example line that --help prints and no code runs"
+        - "GREEN at c07feb2c (throwaway worktree, cepa isolate): tests/run-all.sh --quick on the 9 main test terms, 33 de 33, green"
+        - "install.sh, each red in test_install_retired_plugin: empty RETIRED_PLUGINS; report line removed; uninstall out of the 'if' guard; records always empty; warning header removed; scope only project; scope only local; no shlex.quote; no --scope; only first record; marketplace removed before the block"
+        - "install.sh 'except KeyError' only: test_install_ops and test_install_live_dir red (absent state file)"
+        - "over-cap and no-operator cepa-queue:777-778, 2097-2098, 2596-2597, 3408-3409, 6961-6962, 7275-7277, 7791-7792, 8068-8069: each refusal text broken (batch, status, show, reconcile, check-name, write, migrate, validate note) red; note always added red"
+        - "cepa-queue:9301 'promote' put back in the help group: help tests red; base cepa-queue: promote and waves checks of test_maestro_removed red, test_line_ceiling red"
+        - "cepa-queue:16-17, 52, 565, 780, 9278, 9292-9293, 9354 (docstrings, help prose, unchanged f-string tail): base file turns the pointer scan red; 780 is covered by the validate break"
+        - "_queuepath.py:22-23 tag or plugin name dropped from REMOVED_WAVES: red; _queuepath.py:7 docstring"
+        - "session-log.py:55 maestro:run put back: red"
+        - "_state.py:24-25, 64, 138: docstring and catalogue notes that are never printed; base file turns the pointer scan red"
+        - "gen-vendor.py:66 maestro put back: red; build-hex dropped: test_vendor_copies_drift red; lines 8-39 are docstring"
+        - "features-index.py:56 removed sheets checked again, no sheet checked, 'removed' out of STATES: red; 13-15 docstring, 57 covered by these"
+        - "cepa-dor:246 base file: red (floor message); cepa-dor:4-7, 127-128, cepa-doctor:1081, cepa-promptcov:5-6, 13-14, cepa-autonomy:22 and the four cepa-queue wrappers:22 are docstrings or help prose; base cepa-doctor and cepa-promptcov turn the pointer scan red"
+        - "marketplace.json base: red; command prose queue-run.md, queue.md, drain.md, triage.md and plan-schema.yaml at base: red; next.md tag dropped: test_guiding_thread red"
+        - "promptcov fixture id removed: test_cepa_promptcov red; line ceiling entry -273, -275 and removed: red; repo-wide marker removed from test_maestro_removed.py: test_run_all_quick red"
+        - "stays green, expected: README.md at base (prose; its pointers are not the /maestro: or maestro/ patterns)"
+        - "not_mutated docs/**, README.md, agents-overview.md, common/glossario.md, gate records (.claude/acceptance, docs/pair-review): prose and records, nothing executes them"
+        - "plugin.json version and description lines: release metadata; base common and board-flow plugin.json turn test_maestro_removed red"
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    waivers: []
+    run: "no coverage tool in repo; every changed behaviour line was broken and turned a run red at least once (perturbation results above); the two survivors are second breaks on lines that another break does cover"
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    waivers: []
+    run: "installed_plugins.json as '{not json' and with a string record, real install.sh in a throwaway worktree: tests/run-all.sh test_install_retired_plugin green with the two added cases"
+  bugfix_regression_red_at_base:
+    status: n/a
+    run: "not a bug item"
+routing_reason: "The removal, the refusals of old waves plans, the uninstall of the retired plugin and the ceiling go red when broken. Two breaks in the installer's handling of a bad installed_plugins.json stay green: the code is correct today, but no committed test holds it, and losing it aborts the whole install. Full suite not run (supervisor)."

@@ -1,7 +1,7 @@
 id: v-next-delete-maestro
 queue: proxima-versao-fase-1
 verdict: OK-WITH-NOTES
-reviewed_commit: "4d1f8084..c07feb2c"
+reviewed_commit: "4d1f8084..4b9d7a9f"
 notes: |
   Segunda revisão. O bloqueio da primeira (seção `Breaks` não entregue) está
   resolvido: o builder a entregou. Conferi uma amostra lendo os testes
@@ -31,3 +31,14 @@ notes: |
   2. Os comandos com `--scope project|local` só foram exercitados contra o
      `claude` falso do teste; a máquina só tem registros de escopo user, e não
      rodei o CLI real.
+
+  Terceira passada (4b9d7a9f, pedida pela etapa de prova): o único código novo
+  são dois casos em tests/test_install_retired_plugin.py (registro que é uma
+  string; installed_plugins.json corrompido). Cada um confere que a instalação
+  termina e que nada é dito sobre o plugin aposentado, que é o pedido. Sem bug
+  e sem escopo extra; bin/install.sh não mudou desde c07feb2c. O builder
+  declarou as quebras: sem `if isinstance(r, dict)`, o caso da string fica
+  vermelho (exit 1, AttributeError); com `except (KeyError, OSError)`, o do
+  arquivo corrompido fica vermelho (exit 1, JSONDecodeError). Não as refiz.
+  `tests/run-all.sh --quick test_install_retired_plugin`: 29 de 29 arquivos,
+  tudo verde. As notas 1 e 2 acima continuam valendo.
