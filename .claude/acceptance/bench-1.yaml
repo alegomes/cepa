@@ -2,8 +2,8 @@ schema_version: 1
 key: bench-1
 card: bench-1
 status: complete
-diff: eb423c45..6d5fdbe8
-audited_at: 2026-12-31T04:39:39-03:00
+diff: eb423c45..f8359907
+audited_at: 2026-12-31T05:26:50-03:00
 criteria:
   - id: CS-1
     text: >
@@ -20,13 +20,11 @@ criteria:
       layer: cli (subprocess of tests/eval/bench with the real claude, two topology cases)
       evidence: verified
       run: >
-        Real claude, run at e2aca621 and not rerun at 6d5fdbe8 (the judge,
-        common/, build-hex/ and this test are identical in both, checked with
-        git diff): python3 tests/test_bench_judge_real_claude.py -> 14 "ok"
-        lines (7 checks for [solo] and 7 for [none], none skipped), 0 FAIL,
-        "all green", exit=0. Run at 6d5fdbe8 (fake claude): python3
-        tests/test_bench_judge.py -> 504 "ok" lines, 0 FAIL, "all green",
-        exit=0.
+        Both run at f8359907, at the same time, in the foreground. Real claude:
+        python3 tests/test_bench_judge_real_claude.py -> 14 "ok" lines (7 checks
+        for [solo] and 7 for [none], none skipped), 0 FAIL, "all green", exit=0.
+        Fake claude: python3 tests/test_bench_judge.py -> 507 "ok" lines,
+        0 FAIL, "all green", exit=0.
     verdict: complete
     notes:
       - >
@@ -68,3 +66,8 @@ criteria:
       - >
         6d5fdbe8 changes only tests/test_bench_judge.py among code files (new
         cases with the fake claude). None changes what CS-1 asks for.
+      - >
+        f8359907 changes remove_clone in tests/eval/bench: the reviewer's tree
+        that stays is warned also when git cannot list the clone's worktrees.
+        None changes what CS-1 asks for; both real cases were rerun at f8359907
+        and leave no clone or worktree behind.

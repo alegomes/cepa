@@ -771,6 +771,11 @@ def test_unreadable_after_launch(tmp):
           and w.clean(), f"rc={p.returncode} {p.stderr}")
 
 
+def stays(w):
+    return (f"warning: {w.reviewer} stayed after the session: remove it before "
+            "judging this build again\n")
+
+
 def test_locked_clone(tmp):
     def left(w):
         return list(Path("/tmp/cepa-bench").glob(f"{w.id}-*"))
@@ -826,15 +831,15 @@ def test_locked_clone(tmp):
             sweep(w)
             shutil.rmtree(w.reviewer, ignore_errors=True)
 
-    for shut in (".git/config", ".git/HEAD"):  # git cannot read the clone
-        w = World(tmp)
+    for shut in (".git/config", ".git/HEAD", ".git/worktrees/{}/gitdir"):
+        w = World(tmp)  # git cannot read the clone, or no longer knows the tree
+        shut = shut.format(w.reviewer.name)
         w.scenario.update(reviewer_tree=str(w.reviewer), locked=[shut])
         try:
             p = w.judge()
             check(f"chmod 000 on {shut!r}: the reviewer's tree that stays is warned",
                   not left(w) and w.reviewer.is_dir()
-                  and f"warning: the reviewer's worktree {w.reviewer} could not "
-                  "be removed" in p.stderr, p.stdout + p.stderr)
+                  and stays(w) in p.stderr, p.stdout + p.stderr)
         finally:
             sweep(w)
             shutil.rmtree(w.reviewer, ignore_errors=True)
@@ -874,8 +879,7 @@ def test_locked_clone(tmp):
         p = w.judge()
         check("a /tmp/proof-<id> left dangling by the removal: warned",
               w.reviewer.is_symlink() and not real.exists()
-              and f"warning: the reviewer's worktree {w.reviewer} could not be "
-              "removed" in p.stderr, p.stdout + p.stderr)
+              and stays(w) in p.stderr, p.stdout + p.stderr)
     finally:
         w.reviewer.unlink(missing_ok=True)
 
@@ -904,8 +908,7 @@ def test_locked_clone(tmp):
         p = w.judge()
         check("a reviewer's tree that cannot be removed: a warning with its path",
               p.returncode == 0 and w.reviewer.is_dir() and not left(w)
-              and f"warning: the reviewer's worktree {w.reviewer} could not be "
-              "removed" in p.stderr, p.stdout + p.stderr)
+              and stays(w) in p.stderr, p.stdout + p.stderr)
     finally:
         subprocess.run(["chflags", "-R", "nouchg", str(w.reviewer)],
                        capture_output=True)
@@ -1154,9 +1157,9 @@ def test_cleanup(tmp):
     w.scenario["reviewer_dir"] = str(w.reviewer)
     try:
         p = w.judge()
-        check("a /tmp/proof-<id> that is no worktree of the repo is left alone",
+        check("a /tmp/proof-<id> that is no worktree of the repo is left alone, warned",
               p.returncode == 0 and w.reviewer.is_dir()
-              and "warning" not in p.stderr, p.stdout + p.stderr)
+              and stays(w) in p.stderr, p.stdout + p.stderr)
     finally:
         shutil.rmtree(w.reviewer, ignore_errors=True)
 
