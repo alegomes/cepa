@@ -2,13 +2,13 @@ schema_version: 1
 card: v-next-keep-refused-proof
 queue: proxima-versao-fase-1
 base_commit: 0908f65c7e3fe877772e812fcbe77f38a9d46c44
-head_commit: 307358aea04866cfa23174d65641bf624bcd9123
+head_commit: 50ac46370a037f44e0c3b56ce3a0660ad6b21cd2
 summary:
   total: 23
-  killed: 19
-  survived: 4
+  killed: 21
+  survived: 2
   timeout: 0
-  not_mutated: 115
+  not_mutated: 173
 max: 40
 mutants:
 - id: M1
@@ -21,7 +21,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 1.26
+  seconds: 1.15
   limit_seconds: 30
 - id: M2
   file: build-hex/hooks/proof-verdict-guard.py
@@ -33,7 +33,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 1.08
+  seconds: 1.05
   limit_seconds: 30
 - id: M3
   file: build-hex/hooks/proof-verdict-guard.py
@@ -46,7 +46,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 1.09
+  seconds: 1.0
   limit_seconds: 30
 - id: M4
   file: build-hex/hooks/proof-verdict-guard.py
@@ -59,7 +59,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.53
+  seconds: 3.01
   limit_seconds: 30
 - id: M5
   file: build-hex/hooks/proof-verdict-guard.py
@@ -72,7 +72,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.62
+  seconds: 2.96
   limit_seconds: 30
 - id: M6
   file: build-hex/hooks/proof-verdict-guard.py
@@ -83,7 +83,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.62
+  seconds: 3.09
   limit_seconds: 30
 - id: M7
   file: build-hex/hooks/proof-verdict-guard.py
@@ -93,8 +93,8 @@ mutants:
   mutated: stem = card.encode("utf-8", "")[:150].decode("utf-8", "ignore")
   tests:
   - tests/test_proof_refused_file_kept.py
-  state: survived
-  seconds: 2.79
+  state: killed
+  seconds: 3.05
   limit_seconds: 30
 - id: M8
   file: build-hex/hooks/proof-verdict-guard.py
@@ -105,7 +105,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: survived
-  seconds: 2.65
+  seconds: 2.97
   limit_seconds: 30
 - id: M9
   file: build-hex/hooks/proof-verdict-guard.py
@@ -116,7 +116,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.74
+  seconds: 3.01
   limit_seconds: 30
 - id: M10
   file: build-hex/hooks/proof-verdict-guard.py
@@ -126,8 +126,8 @@ mutants:
   mutated: stem = card.encode("utf-8", "replace")[:150].decode("utf-8", "")
   tests:
   - tests/test_proof_refused_file_kept.py
-  state: survived
-  seconds: 2.6
+  state: killed
+  seconds: 2.97
   limit_seconds: 30
 - id: M11
   file: build-hex/hooks/proof-verdict-guard.py
@@ -138,7 +138,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.47
+  seconds: 2.99
   limit_seconds: 30
 - id: M12
   file: build-hex/hooks/proof-verdict-guard.py
@@ -149,7 +149,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.67
+  seconds: 2.94
   limit_seconds: 30
 - id: M13
   file: build-hex/hooks/proof-verdict-guard.py
@@ -160,7 +160,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.55
+  seconds: 3.1
   limit_seconds: 30
 - id: M14
   file: build-hex/hooks/proof-verdict-guard.py
@@ -171,7 +171,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.65
+  seconds: 3.01
   limit_seconds: 30
 - id: M15
   file: build-hex/hooks/proof-verdict-guard.py
@@ -182,7 +182,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.64
+  seconds: 2.87
   limit_seconds: 30
 - id: M16
   file: build-hex/hooks/proof-verdict-guard.py
@@ -193,7 +193,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.78
+  seconds: 2.95
   limit_seconds: 30
 - id: M17
   file: build-hex/hooks/proof-verdict-guard.py
@@ -204,7 +204,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.73
+  seconds: 2.85
   limit_seconds: 30
 - id: M18
   file: build-hex/hooks/proof-verdict-guard.py
@@ -215,7 +215,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.52
+  seconds: 2.93
   limit_seconds: 30
 - id: M19
   file: build-hex/hooks/proof-verdict-guard.py
@@ -226,7 +226,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.64
+  seconds: 2.99
   limit_seconds: 30
 - id: M20
   file: build-hex/hooks/proof-verdict-guard.py
@@ -237,7 +237,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.58
+  seconds: 3.06
   limit_seconds: 30
 - id: M21
   file: build-hex/hooks/proof-verdict-guard.py
@@ -248,7 +248,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.73
+  seconds: 2.94
   limit_seconds: 30
 - id: M22
   file: build-hex/hooks/proof-verdict-guard.py
@@ -259,7 +259,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: killed
-  seconds: 2.65
+  seconds: 2.97
   limit_seconds: 30
 - id: M23
   file: build-hex/hooks/proof-verdict-guard.py
@@ -270,7 +270,7 @@ mutants:
   tests:
   - tests/test_proof_refused_file_kept.py
   state: survived
-  seconds: 2.77
+  seconds: 2.93
   limit_seconds: 30
 not_mutated:
 - file: .claude/acceptance/v-next-keep-refused-proof.yaml
@@ -618,4 +618,178 @@ not_mutated:
 - file: docs/pair-review/v-next-keep-refused-proof.yaml
   line: 33
   reason: unsupported-language
-digest: sha256:2bdfdc0c09c5d001fc2242cdc4249aa871333ade345e9a980a92b14bd20e2a5d
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 1
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 2
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 3
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 4
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 5
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 6
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 7
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 8
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 9
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 10
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 11
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 12
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 13
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 14
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 15
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 16
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 17
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 18
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 19
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 20
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 21
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 22
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 23
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 24
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 25
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 26
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 27
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 28
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 29
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 30
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 31
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 32
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 33
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 34
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 35
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 36
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 37
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 38
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 39
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 40
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 44
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 45
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 46
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 47
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 48
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 49
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 50
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 51
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 52
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 53
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 54
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 55
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 56
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 57
+  reason: unsupported-language
+- file: docs/proof/v-next-keep-refused-proof.yaml
+  line: 58
+  reason: unsupported-language
+digest: sha256:e74dfc38b4b4cbe3fcdc37a5dee3aef3baabc175ebf5be920cd1928ef91e2016
