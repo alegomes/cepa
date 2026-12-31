@@ -9,6 +9,7 @@ shows is in `tests/test_bench_judge_real_claude.py`.
     python3 tests/test_bench_judge.py
 """
 
+import itertools
 import json
 import os
 import re
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -27,6 +29,12 @@ FAILURES = []
 FAKE = r'''#!/usr/bin/env python3
 import json, os, signal, subprocess, sys, time
 from pathlib import Path
+
+# Before anything else: a `bench` that is broken may launch this in a real repo.
+# It writes and runs `git worktree add` only from inside the throwaway dir.
+here = os.path.realpath(os.getcwd())
+if not here.startswith(os.path.realpath("/tmp/cepa-bench") + os.sep):
+    sys.exit(f"fake claude: refused to run in {here}, not under /tmp/cepa-bench")
 
 s = json.loads(Path(os.environ["FAKE_SCENARIO"]).read_text())
 argv = sys.argv[1:]
@@ -41,6 +49,9 @@ Path(s["capture"] + ".repo").write_text(json.dumps({
 # What the `session-checkpoint` hook of `common` does: it writes the handoff in
 # the MAIN tree of the repo the session is in, found through git-common-dir.
 handoff = Path(git("rev-parse", "--git-common-dir")).resolve().parent / ".claude" / "handoffs"
+if not any(str(handoff).startswith(os.path.realpath(d) + os.sep)
+           for d in (here, s["root"])):
+    sys.exit(f"fake claude: refused to write the handoff in {handoff}")
 handoff.mkdir(parents=True, exist_ok=True)
 (handoff / "HEAD.md").write_text("handoff of the judge")
 if s.get("reviewer_tree"):
@@ -49,8 +60,12 @@ if s.get("reviewer_dir"):
     Path(s["reviewer_dir"]).mkdir()
 for event in s["events"]:
     print(json.dumps(event) if isinstance(event, dict) else event, flush=True)
+if s.get("junk"):  # bytes that are not UTF-8
+    sys.stdout.buffer.write(b"\xff\xfe\n")
+    sys.stdout.flush()
 print("fake stderr", file=sys.stderr)
-Path(argv[argv.index("--debug-file") + 1]).write_text(s["debug"])
+if s["debug"] is not None:
+    Path(argv[argv.index("--debug-file") + 1]).write_text(s["debug"])
 for path, text in s["files"].items():
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text)
@@ -58,6 +73,12 @@ if s.get("sleep"):
     child = subprocess.Popen(["sleep", str(s["sleep"])])
     if s.get("stubborn"):  # after the child started: it still dies of SIGTERM
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    if s.get("on_term"):  # a session that needs a moment to close
+        def closing(*_):
+            time.sleep(0.5)
+            Path(s["capture"] + ".term").write_text("closed")
+            sys.exit(0)
+        signal.signal(signal.SIGTERM, closing)
     Path(s["capture"] + ".child").write_text(str(child.pid))
     if not s.get("leave"):
         child.wait()
@@ -119,12 +140,14 @@ DELEGATION = tool_use()
 class World:
     """A toy repo, a bench home and a fake claude."""
 
-    count = 0
+    numbers = itertools.count(1)  # `next` of it is safe across the threads
 
     def __init__(self, tmp, topology="build-solo\n", extra_files=None,
-                 links=None):
-        World.count += 1
-        self.id = f"tbj-{os.getpid()}-{World.count}"
+                 links=None, branch="bench/x1"):
+        """`{id}` and `{ID}` in a path of `extra_files` or `links` are the build
+        id, as is and in upper case."""
+        self.id = f"tbj-{os.getpid()}-{next(World.numbers)}"
+        names = {"id": self.id, "ID": self.id.upper()}
         self.root = Path(tmp) / self.id
         self.repo = self.root / "repo"
         self.home = self.root / "home"
@@ -139,17 +162,20 @@ class World:
         (self.repo / "a.py").write_text("x = 1\n")
         if topology is not None:
             (self.repo / ".claude").mkdir()
-            (self.repo / ".claude" / "topology").write_text(topology)
+            (self.repo / ".claude" / "topology").write_bytes(
+                topology if isinstance(topology, bytes) else topology.encode())
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-qm", "base")
         self.base = git(self.repo, "rev-parse", "HEAD")
-        git(self.repo, "switch", "-qc", "bench/x1")
+        git(self.repo, "switch", "-qc", branch)
         (self.repo / "a.py").write_text("x = 2\n")
         (self.repo / "b file.py").write_text("y = 1\n")
         for path, text in (extra_files or {}).items():
+            path = path.format(**names)
             (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / path).write_text(text)
         for path, target in (links or {}).items():
+            path = path.format(**names)
             (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / path).symlink_to(target)
         git(self.repo, "add", "-A")
@@ -158,15 +184,17 @@ class World:
         git(self.repo, "switch", "-q", "main")
         git(self.repo, "branch", "other")
         git(self.repo, "tag", "v1")
+        if "/" not in branch:  # a tag of the same name, elsewhere
+            git(self.repo, "tag", branch, self.base)
         self.refs = self.ref_list()
         self.listed = self.worktree_list()
         self.record = {"id": self.id, "repo": str(self.repo),
-                       "base_commit": self.base[:12], "branch": "bench/x1",
+                       "base_commit": self.base[:12], "branch": branch,
                        "item_text": "AC1: x is 2 {braces}",
                        "config": "SECRET-ARM-NAME"}
         self.write_record(self.record)
         self.scenario = {
-            "capture": str(self.capture), "rc": 0,
+            "capture": str(self.capture), "root": str(self.root), "rc": 0,
             "events": ["not json", init_event([plugin("common"), BUILTIN,
                                                plugin("build-hex")]),
                        HOOK_EVENT, DELEGATION, RESULT_EVENT],
@@ -188,9 +216,9 @@ class World:
         env.update(extra)
         return env
 
-    def argv(self, *extra, build_id=None, run="r1"):
-        return [sys.executable, str(BENCH), "judge", build_id or self.id,
-                "--run", run, *extra]
+    def argv(self, *extra, build_id=None, run="r1", python=()):
+        return [sys.executable, *python, str(BENCH), "judge",
+                build_id or self.id, "--run", run, *extra]
 
     def judge(self, *extra, env=None, **kw):
         return subprocess.run(self.argv(*extra, **kw), capture_output=True,
@@ -243,9 +271,12 @@ def test_valid(tmp):
     # A hook of the user's global config would run in the clone.
     hook = w.root / "hooks" / "post-checkout"
     hook.parent.mkdir()
-    (w.root / "gitconfig").write_text(f"[core]\n\thooksPath = {hook.parent}\n")
-    hook.write_text(f"#!/bin/sh\ntouch {w.root}/git-hook-ran\n")
-    hook.chmod(0o755)
+    monitor = hook.parent / "fsmonitor"
+    (w.root / "gitconfig").write_text(
+        f"[core]\n\thooksPath = {hook.parent}\n\tfsmonitor = {monitor}\n")
+    for script, mark in ((hook, "git-hook-ran"), (monitor, "fsmonitor-ran")):
+        script.write_text(f"#!/bin/sh\ntouch {w.root}/{mark}\n")
+        script.chmod(0o755)
     run_all = (REPO / "tests" / "run-all.sh").read_text()
     unset = re.search(r"^unset (CEPA_RUN(?:.*\\\n)+.*)$", run_all, re.M)
     session_vars = unset.group(1).replace("\\", " ").split()
@@ -275,6 +306,12 @@ def test_valid(tmp):
                   "not ask questions"):
         check(f"valid: the prompt has {piece!r}", piece in prompt or
               piece in " ".join(prompt.split()), prompt)
+    flat = " ".join(prompt.split())
+    for rule in ("Delegate twice, one after the other",
+                 "Never run the two at the same time",
+                 "Only after it returns, to the subagent `common:completion-auditor`",
+                 "Do not write the proof file or the acceptance file yourself"):
+        check(f"valid: the prompt rules {rule!r}", rule in flat, flat)
     check("valid: proof-reviewer is delegated first",
           0 <= prompt.find("build-hex:proof-reviewer")
           < prompt.find("common:completion-auditor"), prompt)
@@ -290,6 +327,7 @@ def test_valid(tmp):
     check("valid: no other branch or tag of the judged repo is there",
           seen["refs"] == "refs/heads/bench/x1", str(seen))
     check("valid: git hooks are off", not (w.root / "git-hook-ran").exists())
+    check("valid: git fsmonitor is off", not (w.root / "fsmonitor-ran").exists())
     check("valid: stdin is empty", c.get("stdin") == "")
     check("valid: the session leads its own process group",
           c.get("pid") is not None and c["pid"] == c["pgid"])
@@ -366,13 +404,98 @@ def test_variants(tmp):
           p.returncode == 0 and w.judgment(2).get("acceptance_verdict", 0) is None
           and "warning: acceptance" in p.stderr, p.stdout + p.stderr)
 
-    name = f"tbj-{os.getpid()}-{World.count + 1}"
-    w = World(tmp, extra_files={f".claude/acceptance/{name}.yaml": "status: complete\n"})
-    del w.scenario["files"][f".claude/acceptance/{name}.yaml"]
+    w = World(tmp, extra_files={".claude/acceptance/{id}.yaml": "status: complete\n"})
+    del w.scenario["files"][f".claude/acceptance/{w.id}.yaml"]
     p = w.judge()
     check("acceptance already on the branch does not count as this judgment",
           p.returncode == 0 and w.judgment().get("acceptance_verdict", 0) is None
           and not (w.jdir() / "acceptance.yaml").exists(), p.stdout + p.stderr)
+
+
+def test_other_shapes(tmp):
+    """Inputs of an unusual shape that still give a valid judgment."""
+    w = World(tmp)
+    w.scenario["files"][f".claude/acceptance/{w.id}.yaml"] = "status: incomplete\n"
+    w.scenario["debug"] = ("Registered 1 hooks from 1 plugins\n"
+                           + w.scenario["debug"])
+    parent = w.jdir().parent
+    (parent / "2").mkdir(parents=True)  # 1 was removed by hand
+    (parent / ".DS_Store").write_text("")
+    p = w.judge(python=("-I", "-S"))  # no site-packages: only the vendored yaml
+    j = w.judgment(3)
+    check("no site-packages: the vendored yaml reads the proof",
+          p.returncode == 0 and j.get("verdict") == "proven", p.stdout + p.stderr)
+    check("acceptance `incomplete` is recorded",
+          j.get("acceptance_verdict") == "incomplete" and "warning" not in p.stderr,
+          p.stderr)
+    check("the last `Registered N hooks` line counts",
+          j.get("hooks_registered") == REGISTERED, str(j))
+    check("a numbering gap and a .DS_Store: the next number after the highest",
+          j.get("attempt") == 3, p.stdout + p.stderr)
+
+    w = World(tmp, topology=b"\xff\n")
+    w.scenario["junk"] = True
+    w.scenario["events"].append("[1]")
+    p = w.judge()
+    check("topology and stream that are not UTF-8, a non-object event: valid",
+          p.returncode == 0 and w.judgment().get("topology") == "\ufffd",
+          p.stdout + p.stderr)
+
+    w = World(tmp, topology=None, extra_files={".claude/topology/x": "y\n"})
+    p = w.judge()
+    check("a directory where the topology file goes: null, valid",
+          p.returncode == 0 and w.judgment().get("topology", 0) is None,
+          p.stdout + p.stderr)
+
+    # The branch removes a file whose name is not UTF-8. macOS cannot check such
+    # a file out, so the two commits are made without a working tree.
+    w = World(tmp)
+
+    def plumbing(*args, data=None):
+        return subprocess.run(["git", *args], cwd=w.repo, input=data,
+                              capture_output=True, check=True).stdout
+
+    blob = git(w.repo, "rev-parse", "main:a.py").encode()
+    tree = plumbing("mktree", "-z", data=plumbing("ls-tree", "-z", "main")
+                    + b"100644 blob " + blob + b"\tcaf\xe9.py\0").decode().strip()
+    base = git(w.repo, "commit-tree", tree, "-p", "main", "-m", "latin-1 name")
+    head = git(w.repo, "commit-tree", "bench/x1^{tree}", "-p", base, "-m", "gone")
+    git(w.repo, "update-ref", "refs/heads/bench/x1", head)
+    w.refs = w.ref_list()
+    w.write_record({**w.record, "base_commit": base})
+    p = w.judge()
+    check("a file name in the diff that is not UTF-8: valid",
+          p.returncode == 0 and "- caf\ufffd.py" in w.captured()["argv"][1],
+          p.stdout + p.stderr)
+
+    w = World(tmp, branch="x1")
+    p = w.judge()
+    check("a branch without '/' with a tag of the same name: the branch is judged",
+          p.returncode == 0 and w.captured().get("head") == w.head,
+          p.stdout + p.stderr)
+
+    w = World(tmp)
+    w.write_record({**w.record, "repo": "~/repo"})
+    p = w.judge(env=w.env(HOME=str(w.root)))
+    check("`~` in the repo of the record is expanded", p.returncode == 0,
+          p.stdout + p.stderr)
+
+    w = World(tmp)
+    manifest = json.loads(
+        (REPO / "build-hex" / ".claude-plugin" / "plugin.json").read_text())
+    manifest["hooks"].setdefault("Stop", []).append({"hooks": [
+        {"type": "command", "command": "true"}, {"type": "prompt"}]})
+    other = w.root / "build-hex" / ".claude-plugin"
+    other.mkdir(parents=True)
+    (other / "plugin.json").write_text(json.dumps(manifest))
+    w.scenario["events"][1] = init_event(
+        [plugin("common"), plugin("build-hex", w.root / "build-hex")])
+    w.scenario["debug"] = f"Registered {REGISTERED + 2} hooks from 9 plugins\n"
+    p = w.judge()
+    hooks = w.judgment().get("hooks_loaded", [])
+    check("a hook with no script file, or no command, is listed: valid",
+          p.returncode == 0 and "build-hex:Stop:true" in hooks
+          and "build-hex:Stop:" in hooks, p.stdout + p.stderr)
 
 
 def invalid(tmp, name, change, reason, **expected):
@@ -413,6 +536,23 @@ def test_invalid(tmp):
                 debug=f"Registered {REGISTERED - 1} hooks from 9 plugins\n"),
             f"registered {REGISTERED - 1} hooks", hooks_loaded=[],
             hooks_registered=REGISTERED - 1)
+    invalid(tmp, "more hooks registered than declared",
+            lambda w: w.scenario.update(
+                debug=f"Registered {REGISTERED + 1} hooks from 9 plugins\n"),
+            f"registered {REGISTERED + 1} hooks", hooks_loaded=[],
+            hooks_registered=REGISTERED + 1)
+    invalid(tmp, "no debug log", lambda w: w.scenario.update(debug=None),
+            "no `Registered N hooks` line", hooks_loaded=[], hooks_registered=None)
+    for name, text in (("not JSON", "{nope"), ("hooks a list", '{"hooks": []}'),
+                       ("groups a number", '{"hooks": {"Stop": 5}}'),
+                       ("group without hooks", '{"hooks": {"Stop": [{}]}}')):
+        def malformed(w, text=text):
+            fake = w.root / "build-hex" / ".claude-plugin"
+            fake.mkdir(parents=True)
+            (fake / "plugin.json").write_text(text)
+            plugins(plugin("common"), plugin("build-hex", w.root / "build-hex"))(w)
+        invalid(tmp, f"manifest {name}", malformed, "cannot read the hooks of",
+                hooks_loaded=[])
     invalid(tmp, "no registered line", lambda w: w.scenario.update(debug="x\n"),
             "no `Registered N hooks` line", hooks_loaded=[], hooks_registered=None)
     invalid(tmp, "no hook ran", lambda w: w.scenario["events"].remove(HOOK_EVENT),
@@ -500,13 +640,15 @@ def test_second_signal(tmp):
 
 def test_timeout(tmp):
     w = World(tmp)
-    w.scenario.update(sleep=60, reviewer_tree=str(w.reviewer))
+    w.scenario.update(sleep=60, reviewer_tree=str(w.reviewer), on_term=True)
     start = time.monotonic()
     p = w.judge("--timeout", "3")
     check("timeout: the session is killed in time", time.monotonic() - start < 30)
     check("timeout: invalid, with the reason",
           p.returncode == 1 and "timed out after 3s" in p.stdout, p.stdout + p.stderr)
     child = Path(str(w.capture) + ".child")
+    check("timeout: SIGTERM first, with time for the session to close",
+          Path(str(w.capture) + ".term").is_file())
     check("timeout: the whole process group dies",
           child.is_file() and gone(int(child.read_text())))
     check("timeout: the clone and the proof tree are removed",
@@ -527,6 +669,8 @@ def test_signals(tmp):
         out, err = p.communicate(timeout=30)
         check(f"{sig.name}: exit {128 + sig}", p.returncode == 128 + sig,
               f"rc={p.returncode} {out} {err}")
+        check(f"{sig.name}: says it was interrupted",
+              f"interrupted by signal {int(sig)}" in err, err)
         check(f"{sig.name}: the session and its child die",
               gone(w.captured()["pid"]) and gone(int(child.read_text())))
         check(f"{sig.name}: the clone and the proof tree are removed",
@@ -548,6 +692,45 @@ def test_cleanup(tmp):
     p = w.judge()
     check("an exception midway still removes the clone",
           p.returncode != 0 and not w.captured() and w.clean(), p.stderr)
+
+
+def test_signal_during_cleanup(tmp):
+    """Nothing was launched, so only the cleanup itself can ignore the signal.
+    A `git` of the test sends it from inside the cleanup's first git call."""
+    w = World(tmp, extra_files={"docs/proof/{id}.yaml": "verdict: proven\n"})
+    sent = w.root / "signal-sent"
+    wrapper = w.bin / "git"
+    wrapper.write_text(f'''#!/bin/sh
+case "$*" in *"/cepa-bench/{w.id}-"*" worktree list "*)
+    : > "{sent}"; kill -INT "$PPID" ;;
+esac
+exec "{shutil.which("git")}" "$@"
+''')
+    wrapper.chmod(0o755)
+    p = w.judge()
+    check("a signal during the cleanup is ignored: the clone is removed",
+          sent.is_file() and p.returncode == 2 and w.clean(),
+          f"rc={p.returncode} {p.stderr}")
+
+
+def test_fake_guard(tmp):
+    """The fake claude does nothing outside the throwaway dir."""
+    w = World(tmp)
+    elsewhere = w.root / "elsewhere" / "cwd"
+    elsewhere.mkdir(parents=True)
+    w.scenario["reviewer_dir"] = str(w.root / "made-by-the-fake")
+    p = subprocess.run([str(w.bin / "claude")], cwd=elsewhere, env=w.env(),
+                       capture_output=True, text=True, timeout=60, input="")
+    check("fake claude: refuses to run outside /tmp/cepa-bench",
+          p.returncode != 0 and "refused to run" in p.stderr and not w.captured()
+          and not (w.root / "made-by-the-fake").exists(), p.stderr)
+
+
+def test_help(tmp):
+    p = subprocess.run([sys.executable, str(BENCH), "judge", "--help"],
+                       capture_output=True, text=True, timeout=60)
+    check("the default timeout is one hour",
+          "(default 3600)" in " ".join(p.stdout.split()), p.stdout)
 
 
 def test_leftovers(tmp):
@@ -601,6 +784,8 @@ def test_refusals(tmp):
         refused(w, f"missing {key}", f"lacks the key `{key}`")
     w.write_record({**good, "item_text": 5})
     refused(w, "non-string value", "lacks the key `item_text`")
+    w.write_record({**good, "item_text": " \n "})
+    refused(w, "blank item_text", "lacks the key `item_text`")
 
     tree = git(w.repo, "rev-parse", "main^{tree}")
     orphan = git(w.repo, "commit-tree", tree, "-m", "orphan")
@@ -617,6 +802,8 @@ def test_refusals(tmp):
     w.write_record(good)
     refused(w, "bad build id", "invalid build id", build_id="../x")
     refused(w, "bad run name", "invalid run name", run="..")
+    refused(w, "run name with a path", "invalid run name", run="r/../x")
+    refused(w, "run name too long", "invalid run name", run="r" * 101)
     refused(w, "zero timeout", "greater than zero", "--timeout", "0")
     w.reviewer.mkdir()
     try:
@@ -629,20 +816,17 @@ def test_refusals(tmp):
     (only_git / "git").symlink_to(shutil.which("git"))
     refused(w, "no claude", "not on the PATH", env=w.env(PATH=str(only_git)))
 
-    name = f"tbj-{os.getpid()}-{World.count + 1}"
-    w = World(tmp, extra_files={f"docs/proof/{name}.yaml": "verdict: proven\n"})
+    w = World(tmp, extra_files={"docs/proof/{id}.yaml": "verdict: proven\n"})
     refused(w, "stale proof", "stale proof")
 
-    name = f"tbj-{os.getpid()}-{World.count + 1}"
-    w = World(tmp, links={f"docs/proof/{name}.yaml": "nowhere"})
+    w = World(tmp, links={"docs/proof/{id}.yaml": "nowhere"})
     refused(w, "stale proof as a dangling link", "stale proof")
 
     for link in ("docs", "docs/proof"):
         w = World(tmp, links={link: "nowhere"})
         refused(w, f"{link} symlink", f"carries {link} as a symlink")
 
-    name = f"tbj-{os.getpid()}-{World.count + 1}"
-    w = World(tmp, extra_files={f"docs/proof/{name.upper()}.yaml": "verdict: proven\n"})
+    w = World(tmp, extra_files={"docs/proof/{ID}.yaml": "verdict: proven\n"})
     w.scenario["files"] = {}
     if (w.repo.parent / "REPO").exists():
         refused(w, "stale proof in another case", "stale proof")
@@ -670,14 +854,20 @@ def test_default_home(tmp):
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        for test in (test_valid, test_variants, test_invalid, test_timeout,
-                     test_signals, test_second_signal,
-                     test_delegation, test_cleanup, test_leftovers,
-                     test_refusals, test_default_home):
+        def run(test):
             try:
                 test(tmp)
             except Exception as e:  # one broken case must not hide the others
                 check(f"{test.__name__} ran to the end", False, repr(e))
+
+        # The scenarios share nothing: each World has its own repo, home and id.
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(run, (
+                test_valid, test_variants, test_other_shapes, test_invalid,
+                test_timeout, test_signals, test_second_signal,
+                test_signal_during_cleanup, test_delegation, test_cleanup,
+                test_leftovers, test_refusals, test_default_home,
+                test_fake_guard, test_help)))
     print(f"\n{len(FAILURES)} failure(s)" if FAILURES else "\nall green")
     return 1 if FAILURES else 0
 

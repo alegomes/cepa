@@ -177,14 +177,10 @@ def refuse_stale_proof(tree, build_id):
 
 def new_judgment_dir(parent):
     parent.mkdir(parents=True, exist_ok=True)
-    while True:
-        taken = [int(p.name) for p in parent.iterdir() if p.name.isdecimal()]
-        n = max(taken, default=0) + 1
-        try:
-            (parent / str(n)).mkdir()
-            return n, parent / str(n)
-        except FileExistsError:
-            continue
+    taken = [int(p.name) for p in parent.iterdir() if p.name.isdecimal()]
+    n = max(taken, default=0) + 1
+    (parent / str(n)).mkdir()
+    return n, parent / str(n)
 
 
 def kill_group(proc):
@@ -247,7 +243,7 @@ def read_stream(path):
         if not isinstance(event, dict):
             continue
         kind = (event.get("type"), event.get("subtype"))
-        if kind == ("system", "init") and not init:
+        if kind == ("system", "init"):
             init = event
         elif kind == ("system", "hook_started"):
             started += 1
@@ -315,7 +311,7 @@ def yaml_field(path, field, allowed):
         value = document.get(field)
     except Exception as e:  # the parser raises more than YAMLError
         return None, f"unreadable ({type(e).__name__})"
-    if not isinstance(value, str) or value not in allowed:
+    if value not in allowed:
         return None, f"`{field}` is {value!r}, not one of {', '.join(allowed)}"
     return value, None
 
@@ -458,7 +454,7 @@ def main():
     p.add_argument("--run", required=True, help="name of the bench run")
     p.add_argument("--model", default="sonnet")
     p.add_argument("--timeout", type=positive, default=3600,
-                   help="seconds before the session is killed (default 3600)")
+                   help="seconds before the session is killed (default %(default)s)")
     p.set_defaults(func=judge)
     args = parser.parse_args()
     try:
