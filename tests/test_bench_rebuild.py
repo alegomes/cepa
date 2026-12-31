@@ -334,7 +334,8 @@ def test_declared_red_test(tmp):
         "session_id": "sess-1",
         "plugins": [{"name": n, "version": "9", "path": str(w.root / "plugins" / n)}
                     for n in ("p1", "p2")],
-        "hooks_loaded": HOOKS, "hooks_registered": 2, "instructions": [],
+        "hooks_loaded": HOOKS, "hooks_registered": 2, "hook_runs": 1,
+        "instructions": [],
         "claude_code_version": "2.1.358", "model": "model-x",
         "models": ["m-big", "m-small"],
         "tokens": {"m-big": {k: v for k, v in USAGE["m-big"].items()
@@ -505,7 +506,8 @@ def test_invalid(tmp):
          ["cannot read "], {"instructions": []}),
         ("HEAD elsewhere", scenario(shell=[
             "git checkout -q --orphan z", commit("orphan")]),
-         ["HEAD does not descend from the base commit"],
+         ["HEAD does not descend from the base commit",
+          "commits not reachable from HEAD are on refs/heads/item"],
          {"head_commit": published}),
         ("HEAD unborn", scenario(shell=["git checkout -q --orphan z",
                                         "git rm -rfq ."]),
@@ -516,6 +518,31 @@ def test_invalid(tmp):
          lambda w, j: ["the tree is no longer a git repository",
                        f"the branch bench/{j.get('id')} was not published"],
          {"head_commit": None, "commits": [], "leftover_commit": None}),
+        ("index.lock a directory", scenario(shell=[
+            "echo 'x = 2' > a.py", commit(), "echo new > n.py",
+            "mkdir .git/index.lock"]),
+         ["cannot remove .git/index.lock: ",
+          "the uncommitted work could not be committed: "],
+         {"head_commit": published, "leftover_commit": None}),
+        ("index.lock in a read-only .git", scenario(shell=[
+            "echo new > n.py", "touch .git/index.lock", "chmod a-w .git"]),
+         ["cannot remove .git/index.lock: ",
+          "the uncommitted work could not be committed: "],
+         {"head_commit": published}),
+        ("work left on a side branch", scenario(shell=[
+            "git checkout -q -b side", "echo 'x = 2' > a.py", commit("side"),
+            "git branch side2", "git checkout -q item"]),
+         ["commits not reachable from HEAD are on refs/heads/side, "
+          "refs/heads/side2"], {"commits": [], "head_commit": published}),
+        ("work left in a stash", scenario(shell=[
+            "echo 'x = 2' > a.py",
+            "git -c user.name=b -c user.email=b@b stash -q"]),
+         ["commits not reachable from HEAD are on refs/stash"], {}),
+        ("a repo inside the tree", scenario(shell=[
+            "git init -q sub", "cd sub && git -c user.name=b -c user.email=b@b "
+            "commit -q --allow-empty -m inner"]),
+         ["gitlink added by the build, its files are not in the branch: sub"],
+         {"head_commit": published}),
         ("work that cannot be committed", scenario(shell=[
             "echo new > n.py", "chmod -R a-w .git/objects"]),
          ["the uncommitted work could not be committed: "],
@@ -607,6 +634,91 @@ def test_only_untracked(tmp):
     check("an untracked file is work too, whatever git is configured to show",
           j.get("leftover_commit")
           and w.show(f"bench/{j.get('id')}:new.py") == "n", p.stdout + p.stderr)
+
+
+def broken_git(w, tokens, outcome):
+    """An environment where the git call of `bench` that has all of `tokens`
+    ends in `outcome`, a Python statement."""
+    patch = w.root / "patch"
+    patch.mkdir()
+    (patch / "sitecustomize.py").write_text(
+        "import subprocess, sys\n_run = subprocess.run\n"
+        "def run(cmd, *a, **k):\n"
+        "    if (sys.argv[0].endswith('bench') and cmd[0] == 'git'\n"
+        f"            and set({tokens!r}) <= set(cmd)):\n"
+        f"        {outcome}\n"
+        "    return _run(cmd, *a, **k)\nsubprocess.run = run\n")
+    return w.env(PYTHONPATH=str(patch))
+
+
+FAILS = "return subprocess.CompletedProcess(cmd, 128, '', 'boom')"
+RAISES = "raise OSError('boom')"
+
+
+def test_git_that_fails_after_the_session(tmp):
+    """A paid build gets its record whatever git does afterwards."""
+    for name, tokens, outcome, reason in (
+            ("status raises", ["status"], RAISES,
+             "what the session left could not be collected: OSError: boom"),
+            ("publication raises", ["--no-auto-maintenance"], RAISES,
+             "the branch bench/{id} was not published: OSError: boom"),
+            ("the ref check fails", ["for-each-ref", "--no-merged"], FAILS,
+             "cannot check the other refs of the tree: boom"),
+            ("the gitlink check fails", ["ls-tree", "-r"], FAILS,
+             "cannot check the tree for gitlinks: boom")):
+        w = World(tmp)
+        p = w.rebuild(env=broken_git(w, tokens, outcome))
+        j = w.record()
+        equal(f"{name}: recorded as invalid " + p.stderr,
+              (p.returncode, j.get("invalid_reasons")),
+              (1, [reason.format(id=j.get("id"))]))
+        equal(f"{name}: the branch", len(w.new_refs()),
+              0 if name == "publication raises" else 1)
+
+    w = World(tmp)
+    w.scenario["shell"] = ["echo left > left.py"]
+    p = w.rebuild(env=broken_git(w, ["status"], FAILS))
+    j = w.record()
+    check("a status that fails and says nothing: the work is committed anyway",
+          j.get("leftover_commit")
+          and w.show(f"bench/{j.get('id')}:left.py") == "left",
+          p.stdout + p.stderr)
+
+
+def test_config_env_wins(tmp):
+    w = World(tmp)
+    w.config("toy", CONFIG.format(python=sys.executable, fake=w.fake)
+             + '  CEPA_TELEMETRY_DIR: "{dir}/mine"\n'
+             + '  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "0"\n')
+    p = w.rebuild()
+    child = w.captured().get("env", {})
+    equal("the env of the configuration wins over the bench's " + p.stderr,
+          (child.get("CEPA_TELEMETRY_DIR"),
+           child.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS")),
+          (f"{w.builds / w.record().get('id', '')}/mine", "0"))
+
+
+HOOK_DID_NOT_RUN = ("the base commit has a CLAUDE.md and no instruction file was "
+                    "recorded: the InstructionsLoaded hook did not run")
+
+
+def test_instructions_of_the_base(tmp):
+    for name in ("CLAUDE.md", ".claude/CLAUDE.md"):
+        for written, valid in ((None, False), ("\n", False),
+                               ('{"file_path": "{tree}/' + name + '"}\n', True)):
+            w = World(tmp)
+            (w.repo / name).parent.mkdir(exist_ok=True)
+            (w.repo / name).write_text("rules\n")
+            git(w.repo, "add", "-f", name)
+            git(w.repo, "commit", "-qm", "instructions")
+            w.solution = git(w.repo, "rev-parse", "HEAD")
+            w.freeze([{**w.entry, "base_commit": w.solution}])
+            w.scenario.update(instructions=written, solution="0" * 40,
+                              shell=["rm " + name])
+            p = w.rebuild()
+            equal(f"{name} in the base, instructions.jsonl {written!r} " + p.stderr,
+                  w.record().get("invalid_reasons"),
+                  [] if valid else [HOOK_DID_NOT_RUN])
 
 
 def test_publication(tmp):
@@ -885,7 +997,8 @@ def test_shipped_configs(tmp):
 
 TESTS = (test_declared_red_test, test_task_without_spec_or_red_test, test_invalid,
          test_hook_shapes, test_instructions_inside, test_commits,
-         test_only_untracked, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
+         test_only_untracked, test_git_that_fails_after_the_session,
+         test_config_env_wins, test_instructions_of_the_base, test_publication, test_default_timeout, test_timeout, test_signal, test_refusals,
          test_id_retry, test_shipped_configs)
 
 

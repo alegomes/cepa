@@ -204,7 +204,8 @@ pass. The command has to write the stream-json to stdout and the debug log to
 `{dir}/debug.log`; an `InstructionsLoaded` hook writing to
 `{dir}/instructions.jsonl` records the instruction files it loaded. A build whose
 loaded plugins differ from `plugins`, or that loaded an instruction file from
-outside its tree, is invalid.
+outside its tree, is invalid. In the record, `hooks_loaded` lists plugin hooks
+only, and `hook_runs` counts every hook that ran.
 
 Shipped: `no-cepa` (no plugin, no user settings, only what the item's repo
 commits) and `build-solo`. They differ only in the plugins, the prompt prefix and

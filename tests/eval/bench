@@ -895,48 +895,90 @@ def prepare_tree(repo, base, tree):
             raise Refused(f"cannot prepare the tree: {p.stderr.strip()}")
 
 
+def commit_leftovers(tree, base, found, reasons):
+    """Fills `found` with what the session did in the tree, committing what it
+    left uncommitted."""
+    def head():
+        return git(tree, "rev-parse", "--verify", "--quiet",
+                   "HEAD^{commit}").stdout.strip() or None
+
+    try:
+        # The session is dead: a lock it left behind is nobody's.
+        (tree / ".git" / "index.lock").unlink(missing_ok=True)
+    except OSError as e:
+        reasons.append(f"cannot remove .git/index.lock: {type(e).__name__}")
+    dirty = git(tree, "status", "--porcelain", "--untracked-files=all")
+    if dirty.stdout or dirty.returncode:
+        who = {f"GIT_{role}_{key}": value
+               for role in ("AUTHOR", "COMMITTER")
+               for key, value in (("NAME", "session"),
+                                  ("EMAIL", "session@localhost"))}
+        env = {**os.environ, **who}
+        p = git(tree, "add", "-A", env=env)
+        if not p.returncode:
+            p = git(tree, "-c", "commit.gpgsign=false", "commit", "--quiet",
+                    "--no-verify", "-m", LEFTOVER_MESSAGE, env=env)
+        if p.returncode:
+            reasons.append("the uncommitted work could not be committed: "
+                           + " ".join(p.stderr.split()))
+        else:
+            found["leftover_commit"] = head()
+    found["head_commit"] = head()
+    found["commits"] = git(tree, "rev-list", "--reverse",
+                           f"{base}..HEAD").stdout.split()
+    if git(tree, "merge-base", "--is-ancestor", base, "HEAD").returncode:
+        reasons.insert(0, "HEAD does not descend from the base commit")
+    if found["head_commit"]:
+        lost_work(tree, base, reasons)
+
+
+def lost_work(tree, base, reasons):
+    """Reasons for work of the session that the published HEAD does not hold."""
+    p = git(tree, "for-each-ref", "--no-merged", "HEAD", "--format=%(refname)")
+    if p.returncode:
+        reasons.append("cannot check the other refs of the tree: "
+                       + " ".join(p.stderr.split()))
+    elif p.stdout:
+        reasons.append("commits not reachable from HEAD are on "
+                       + ", ".join(p.stdout.split()))
+    links = []
+    for rev in (base, "HEAD"):
+        p = git(tree, "ls-tree", "-r", "-z", rev)
+        if p.returncode:
+            reasons.append("cannot check the tree for gitlinks: "
+                           + " ".join(p.stderr.split()))
+            return
+        links.append({entry.partition("\t")[2] for entry in p.stdout.split("\0")
+                      if entry.startswith("160000 ")})
+    for path in sorted(links[1] - links[0]):
+        reasons.append("gitlink added by the build, its files are not in the "
+                       f"branch: {path}")
+
+
 def collect_build(repo, base, tree, build_id):
     """Commits what the session left uncommitted and publishes its HEAD as the
-    branch `bench/<id>` of `repo`. Returns (the record keys, the reasons)."""
+    branch `bench/<id>` of `repo`. Returns (the record keys, the reasons). No
+    failure here costs the record: the session is already paid."""
     found = {"head_commit": None, "commits": [], "leftover_commit": None}
     reasons = []
     # Without it git would act on whatever repo is above the tree.
     if not (tree / ".git").is_dir():
         reasons.append("the tree is no longer a git repository")
     else:
-        def head():
-            return git(tree, "rev-parse", "--verify", "--quiet",
-                       "HEAD^{commit}").stdout.strip() or None
-
-        # The session is dead: a lock it left behind is nobody's.
-        (tree / ".git" / "index.lock").unlink(missing_ok=True)
-        dirty = git(tree, "status", "--porcelain", "--untracked-files=all")
-        if dirty.stdout or dirty.returncode:
-            who = {f"GIT_{role}_{key}": value
-                   for role in ("AUTHOR", "COMMITTER")
-                   for key, value in (("NAME", "session"),
-                                      ("EMAIL", "session@localhost"))}
-            env = {**os.environ, **who}
-            p = git(tree, "add", "-A", env=env)
-            if not p.returncode:
-                p = git(tree, "-c", "commit.gpgsign=false", "commit", "--quiet",
-                        "--no-verify", "-m", LEFTOVER_MESSAGE, env=env)
-            if p.returncode:
-                reasons.append("the uncommitted work could not be committed: "
-                               + " ".join(p.stderr.split()))
-            else:
-                found["leftover_commit"] = head()
-        found["head_commit"] = head()
-        found["commits"] = git(tree, "rev-list", "--reverse",
-                               f"{base}..HEAD").stdout.split()
-        if git(tree, "merge-base", "--is-ancestor", base, "HEAD").returncode:
-            reasons.insert(0, "HEAD does not descend from the base commit")
+        try:
+            commit_leftovers(tree, base, found, reasons)
+        except OSError as e:
+            reasons.append("what the session left could not be collected: "
+                           f"{type(e).__name__}: {e}")
     said = "no repository to publish from"
-    if (tree / ".git").is_dir():
-        p = git(repo, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
-                "--no-auto-maintenance", "--no-recurse-submodules", str(tree),
-                f"HEAD:refs/heads/bench/{build_id}")
-        said = " ".join(p.stderr.split()) if p.returncode else None
+    try:
+        if (tree / ".git").is_dir():
+            p = git(repo, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+                    "--no-auto-maintenance", "--no-recurse-submodules", str(tree),
+                    f"HEAD:refs/heads/bench/{build_id}")
+            said = " ".join(p.stderr.split()) if p.returncode else None
+    except OSError as e:
+        said = f"{type(e).__name__}: {e}"
     if said is not None:
         reasons.append(f"the branch bench/{build_id} was not published: {said}")
     return found, reasons
@@ -985,6 +1027,8 @@ def instruction_files(path, tree, unread):
 def build_in(cmd, tree, bdir, env, repo, base, build_id, config, args):
     """Runs the session in `tree` and publishes what it did. Returns the record
     keys that come from it."""
+    # Asked before the launch: after it, nothing may cost the record.
+    ruled = git(repo, "ls-tree", base, "--", "CLAUDE.md", ".claude/CLAUDE.md").stdout
     started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
     clock = time.monotonic()
     rc = launch(cmd, tree, bdir, env, args)
@@ -1020,13 +1064,16 @@ def build_in(cmd, tree, bdir, env, repo, base, build_id, config, args):
     if no_hooks:
         reasons.append(no_hooks)
     reasons += outside
+    if ruled and not instructions:
+        reasons.append("the base commit has a CLAUDE.md and no instruction file "
+                       "was recorded: the InstructionsLoaded hook did not run")
     found, lost = collect_build(repo, base, Path(tree), build_id)
     reasons += lost
     return {
         "valid": not reasons, "invalid_reasons": reasons, **found,
         "session_id": said["session_id"], "plugins": said["plugins"],
         "hooks_loaded": hooks, "hooks_registered": registered,
-        "instructions": instructions,
+        "hook_runs": said["hook_runs"], "instructions": instructions,
         "claude_code_version": said["claude_code_version"],
         "model": config["model"], "models": said["models"], "tokens": tokens,
         "weighted_tokens": weighted, "cost_usd": said["cost_usd"],
