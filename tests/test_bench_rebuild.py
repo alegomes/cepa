@@ -356,6 +356,7 @@ def test_declared_red_test(tmp):
                              if k != "contextWindow"},
                    "m-small": USAGE["m-small"]},
         "weighted_tokens": WEIGHTED, "cost_usd": 1.25,
+        "tests_rewritten": None,  # the fake builder leaves no transcript
     }
     for key, value in exact.items():
         equal(f"record {key}", j.get(key, "<absent>"), value)

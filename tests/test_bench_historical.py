@@ -55,6 +55,27 @@ def cost_state(**changes):
     return {k: v for k, v in line.items() if v is not ...}
 
 
+def message(ident="msg-1", at="2026-12-01T12:00:00.000Z", usage=None,
+            content=()):
+    """An assistant line of a transcript; the two default messages add up to
+    `USAGE`."""
+    return {"type": "assistant", "timestamp": at,
+            "message": {"id": ident, "usage": usage or {}, "content": list(content)}}
+
+
+def usage(entered=0, out=0, read=0, short=0, long=0):
+    return {"input_tokens": entered, "output_tokens": out,
+            "cache_read_input_tokens": read,
+            "cache_creation_input_tokens": short + long,
+            "cache_creation": {"ephemeral_5m_input_tokens": short,
+                               "ephemeral_1h_input_tokens": long}}
+
+
+# 1375 and 22 weighted, as `USAGE`.
+MESSAGES = (message("msg-1", usage=usage(200, 30, 5000, 100, 200)),
+            message("msg-2", usage=usage(7, 3)))
+
+
 def init(session=SESSION, version="2.1.300", model="m-one", plugins=("common",)):
     return {"type": "system", "subtype": "init", "session_id": session,
             "claude_code_version": version, "model": model,
@@ -131,7 +152,7 @@ class History:
         (self.configs / "historical.yaml").write_text("not: [a configuration")
         self.transcript = w.config / "projects" / "p" / f"{SESSION}.jsonl"
         self.log = w.records / f"{RECORD}.log"
-        self.transcript.write_bytes(lines(cost_state()))
+        self.transcript.write_bytes(lines(*MESSAGES, cost_state()))
         self.log.write_bytes(lines(init()))
         p = w.list()
         assert p.returncode == 0, p.stdout + p.stderr
@@ -176,6 +197,8 @@ class History:
             "instructions": None, "claude_code_version": "2.1.300",
             "model": "m-one", "models": ["m-one", "m-two"], "tokens": TOKENS,
             "weighted_tokens": 1397.0, "cost_usd": 3.5,
+            "first_pass_weighted_tokens": 1397.0,
+            "judgeless_weighted_tokens": 1397.0, "tests_rewritten": 0,
             "started_at": "2026-12-01T12:00:00.123000+00:00", "duration_s": 754.4,
             "tree": None, **changes}
 
@@ -212,7 +235,7 @@ def test_declared_red_test(tmp):
     hook.write_text(f"#!/bin/sh\ntouch {w.root}/hook-ran\n")
     hook.chmod(0o755)
     h.transcript.write_bytes(lines(
-        b"\xff not text", "[1]", DEEP, "cut {",
+        b"\xff not text", "[1]", DEEP, "cut {", *MESSAGES,
         cost_state(totalCostUSD=99, modelUsage={"early": {"inputTokens": 5}}),
         # A line separator of Unicode is not the end of a line of JSON.
         cost_state(note="a\u2028b"),
@@ -276,7 +299,7 @@ def test_which_log(tmp):
     w = h.w
     w.hours += 100
     w.start("IT", SESSION, record="2026-12-09-0000")  # resumed
-    h.transcript.write_bytes(lines(cost_state()))  # `start` touched it
+    h.transcript.write_bytes(lines(*MESSAGES, cost_state()))  # `start` touched it
     w.start("IT", "sess-rework", record="2026-12-31-0000")
     w.start("OTHER", SESSION, record="2027-01-01-0000")
     (w.records / "2026-12-31-0000.log").write_bytes(lines(init(version="rework")))
@@ -289,7 +312,9 @@ def test_missing_data(tmp):
     """Each thing history cannot tell, alone: a record all the same."""
     h = History(tmp, "missing")
     h.forgets = True
-    no_tokens = dict(tokens=None, weighted_tokens=None, models=None)
+    no_split = dict(first_pass_weighted_tokens=None,
+                    judgeless_weighted_tokens=None, tests_rewritten=None)
+    no_tokens = dict(no_split, tokens=None, weighted_tokens=None, models=None)
     no_cost = dict(no_tokens, cost_usd=None, started_at=None, duration_s=None)
 
     h.transcript.unlink()
@@ -301,11 +326,11 @@ def test_missing_data(tmp):
     h.transcript.rmdir()
 
     def transcript(*items):
-        h.transcript.write_bytes(lines(*items))
+        h.transcript.write_bytes(lines(*MESSAGES, *items))
 
     for name, items in (("no cost-state", [{"type": "assistant"}]),
                         ("empty transcript", [])):
-        transcript(*items)
+        h.transcript.write_bytes(lines(*items))
         h.built(name,
                 [f"the transcript of session {SESSION} has no cost-state line"],
                 **no_cost)
@@ -316,7 +341,7 @@ def test_missing_data(tmp):
         h.built(name, [no_usage], **no_tokens)
     transcript(cost_state(modelUsage={"m-zero": {"inputTokens": 0}}))
     h.built("zero tokens", [no_usage], tokens={"m-zero": {"inputTokens": 0}},
-            weighted_tokens=None, models=["m-zero"])
+            weighted_tokens=None, models=["m-zero"], **no_split)
 
     for key, field in (("startTime", "started_at"),
                        ("totalDuration", "duration_s")):
@@ -372,6 +397,200 @@ def test_missing_data(tmp):
     h.built("no run record",
             [f"no run record of the item has the start of session {SESSION}",
              no_init], **no_session)
+
+
+def at(second):
+    return f"2026-12-01T12:00:{second:02d}.000Z"
+
+
+def called(ident, name, **given):
+    return {"type": "tool_use", "id": ident, "name": name, "input": given}
+
+
+def failed(ident):
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": ident, "is_error": True}]}}
+
+
+def says(ident, second, tokens=0, *content):
+    """A message of `tokens` weighted tokens."""
+    return message(ident, at(second), usage(tokens), content)
+
+
+class Session:
+    """The transcript of the original session and its subagents."""
+
+    def __init__(self, h):
+        self.h = h
+        self.folder = h.transcript.with_suffix("") / "subagents"
+
+    def agent(self, ident, kind, *events, parent=None, folder="."):
+        path = self.folder / folder / f"agent-{ident}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(lines(*events))
+        path.with_suffix(".meta.json").write_text(json.dumps(
+            {"agentType": kind, **({"parentAgentId": parent} if parent else {})}))
+        return path
+
+    def main(self, total, *events):
+        """The main transcript, its cost-state saying `total` weighted tokens."""
+        self.h.transcript.write_bytes(lines(
+            *events, cost_state(modelUsage={"m": {"inputTokens": total}})))
+
+    def built(self, name, first, judgeless, total, rewritten=0, **changes):
+        self.h.built(name, tokens={"m": {"inputTokens": total}},
+                     weighted_tokens=float(total), models=["m"],
+                     first_pass_weighted_tokens=first,
+                     judgeless_weighted_tokens=judgeless,
+                     tests_rewritten=rewritten, **changes)
+
+
+def test_judge_and_bounces(tmp):
+    """Every kind of spending has its own figure, so the sums say which stayed."""
+    h = History(tmp, "split")
+    h.forgets = True
+    s = Session(h)
+    s.main(11111111, says("m1", 1, 1), says("m2", 22, 10),
+           # The id repeats over several lines: the last one wins.
+           says("m3", 30, 999), says("m3", 31, 100))
+    s.agent("p1", "build-hex:proof-reviewer", says("a", 10, 1000),
+            says("b", 20, 1000))
+    s.agent("fix", "build-hex:qa-engineer", says("c", 25, 10000),
+            # A copy of a message of its parent is counted once, as the parent's.
+            says("m1", 25, 5))
+    s.agent("p2", "proof-reviewer", says("d", 40, 100000))
+    s.agent("child", "build-hex:qa-engineer", says("e", 11, 1000000), parent="p2",
+            folder="workflows/wf")
+    s.agent("grand", "general-purpose", says("f", 41, 1000000), parent="child")
+    s.agent("val", "build-hex:validation-lead", says("g", 50, 10000000))
+    s.agent("audit", "common:completion-auditor", says("h", 51, 20))
+    total = 1 + 10 + 100 + 2000 + 10000 + 100000 + 2000000 + 10000000 + 20
+    s.main(total, says("m1", 1, 1), says("m2", 22, 10), says("m3", 30, 999),
+           says("m3", 31, 100))
+    # Out of the first pass: the judge and its children, and what came between the
+    # proofs (m2, m3 and `fix`).
+    s.built("two proofs", 10000001.0, 10010111.0, total)
+
+
+def test_one_proof(tmp):
+    h = History(tmp, "oneproof")
+    s = Session(h)
+    s.agent("p1", "build-hex:proof-reviewer", says("a", 10, 1000))
+    s.agent("val", "build-hex:validation-lead", says("b", 20, 300))
+    s.main(1322, says("m1", 1, 2), says("m2", 30, 20))
+    s.built("validation after the only proof stays", 322.0, 322.0, 1322)
+
+
+def test_sum_that_does_not_match(tmp):
+    h = History(tmp, "sum")
+    h.forgets = True
+    s = Session(h)
+    for name, said_, total in (("2% below", 980, 1000), ("2% above", 1020, 1000)):
+        s.main(total, says("m", 1, said_))
+        s.built(name, float(said_), float(said_), total)
+    for said_ in (979, 1021):
+        s.main(1000, says("m", 1, said_))
+        s.built(f"{said_} of 1000", None, None, 1000, rewritten=None, reasons=[
+            f"the transcript adds up to {said_}.0 weighted tokens, more than 2% "
+            "away from the 1000.0 of its cost-state line"])
+
+
+def test_unreadable_subagent(tmp):
+    h = History(tmp, "subagent")
+    h.forgets = True
+    s = Session(h)
+    s.main(100, says("m", 1, 100))
+    path = s.agent("x", "build-hex:qa-engineer", says("a", 2, 0))
+    meta = path.with_suffix(".meta.json")
+    none = dict(first=None, judgeless=None, total=100, rewritten=None)
+    meta.unlink()
+    s.built("no meta", **none,
+            reasons=[f"cannot read {meta} (no regular file there)"])
+    for name, text in (("not json", "{"), ("no type", "{}"), ("a list", "[]")):
+        meta.write_text(text)
+        s.built(f"meta {name}", **none,
+                reasons=[f"cannot read {meta} (no `agentType` there)"])
+    meta.write_text(json.dumps({"agentType": "qa"}))
+    path.unlink()
+    path.mkdir()
+    s.built("subagent not a file", **none,
+            reasons=[f"cannot read {path} (no regular file there)"])
+
+
+def test_proof_without_timestamp(tmp):
+    h = History(tmp, "stamps")
+    s = Session(h)
+    s.main(100, says("m", 1, 100))
+    s.agent("p1", "proof-reviewer", message("a", at=""))
+    s.agent("p2", "proof-reviewer", says("b", 2))
+    s.built("no timestamp", None, None, 100, rewritten=None, reasons=[
+        "a proof-reviewer of the session has no timestamp: the bounces cannot be "
+        "told apart"])
+
+
+def test_tests_rewritten(tmp):
+    h = History(tmp, "rewritten")
+    s = Session(h)
+
+    def write(ident, second, path, name="Write", key="file_path"):
+        return says(f"m{ident}", second, 0, called(ident, name, **{key: path}))
+
+    def shell(ident, second, command):
+        return says(f"m{ident}", second, 0, called(ident, "Bash", command=command))
+
+    s.main(
+        100, says("m", 1, 100),
+        write("1", 2, "/w/tests/a.py"),                    # first write
+        write("2", 3, "/w/tests/a.py", "Edit"),            # 1
+        write("2", 3, "/w/tests/a.py", "Edit"),            # the same call
+        write("3", 4, "/w/src/FooTest.java"),              # first write
+        write("4", 5, "/w/src/FooTest.java", "MultiEdit"),  # 2
+        write("5", 6, "/w/n/test_n.py", key="notebook_path"),
+        write("6", 7, "/w/n/test_n.py", "NotebookEdit", "notebook_path"),  # 3
+        write("7", 8, "/w/src/Foo.java"), write("8", 9, "/w/src/Foo.java"),
+        write("9", 10, "/w/tests/a.py", "Edit"), failed("9"),
+        write("10", 11, "/w/tests/b.py"),
+        shell("11", 12, "cd /w && rm -f tests/b.py src/Foo.java 2>/dev/null"),  # 4
+        shell("12", 13, "rm tests/b.py"),                  # already removed
+        shell("13", 14, "echo 'rm tests/a.py'; ls tests/a.py"),
+        shell("14", 15, "rm tests/never_written.py"),
+        write("15", 16, "/w/tests/b.py"),                  # 5: written before
+        shell("16", 17, 'echo "x\ny"\ngit -C /w rm -q /w/tests/b.py'),  # 6
+        shell("17", 18, "rm -r src"),                      # 7: FooTest
+        shell("18", 19, "rm n/test_*.py"),                 # 8
+        shell("22", 19, "rm tests/c.py"))
+    # A subagent rewrites what the main session wrote: 9. And it wrote, before
+    # the removal, what the main session removes: 10, by the time of the calls.
+    s.agent("dev", "build-hex:adapter-dev", write("19", 20, "/w/tests/a.py"),
+            write("21", 2, "/w/tests/c.py"))
+    # The judge of the time is not the construction.
+    s.agent("p1", "build-hex:proof-reviewer", write("20", 21, "/w/tests/a.py"))
+    s.built("rewritten", 100.0, 100.0, 100, rewritten=10)
+
+
+def test_rewritten_by(tmp):
+    """The figure of a session just run, which never costs its record."""
+    h = History(tmp, "just-run")
+    os.environ["CLAUDE_CONFIG_DIR"] = str(h.w.config)
+    h.transcript.write_bytes(lines(
+        says("m1", 1, 0, called("1", "Write", file_path="/w/tests/a.py")),
+        says("m2", 2, 0, called("2", "Write", file_path="/w/tests/a.py"))))
+    equal("just run: counted", bench.rewritten_by(SESSION), 1)
+    equal("just run: no transcript", [bench.rewritten_by(None),
+                                      bench.rewritten_by("sess-none")], [None, None])
+    (h.transcript.with_suffix("") / "subagents").mkdir(parents=True)
+    (h.transcript.with_suffix("") / "subagents" / "agent-x.jsonl").write_text("")
+    equal("just run: a subagent without meta", bench.rewritten_by(SESSION), None)
+
+
+def test_test_files(tmp):
+    for path in ("a/test/x", "tests/x", "a/__tests__/x", "FooTest.java",
+                 "FooTests.java", "FooIT.java", "a/test_x.py", "x_test.go",
+                 "x.test.ts", "x.spec.js"):
+        check(f"a test file: {path}", bench.is_test(path))
+    for path in ("src/Foo.java", "test", "tests.py", "a/testing/x", "Fooit.java",
+                 "contest.py", ""):
+        check(f"not a test file: {path!r}", not bench.is_test(path))
 
 
 def test_not_published(tmp):

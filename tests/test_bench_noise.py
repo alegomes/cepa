@@ -23,8 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from test_bench_judge_blind import REAL_GIT
-from test_bench_rebuild import (BENCH, FAILURES, RESULT, check, dies, equal,
-                                git)
+from test_bench_rebuild import (BENCH, FAILURES, RESULT, WEIGHTED, check, dies,
+                                equal, git)
 from test_bench_validity import (EXIT, HEADER, LIMIT, Redo, limit, lines, said,
                                  terminate_when)
 
@@ -49,7 +49,10 @@ class Noise(Redo):
         events, log = [], []
         for item in self.items:
             session = f"sess-{item}"
-            self.transcript(item).write_text(json.dumps({
+            # The message adds up to the cost-state, as in a real transcript.
+            message = {"type": "assistant", "message": {"id": "m", "usage": {
+                "input_tokens": WEIGHTED}}}
+            self.transcript(item).write_text(json.dumps(message) + "\n" + json.dumps({
                 "type": "cost-state", "startTime": 1_796_126_400_000,
                 "totalDuration": 1000, "totalCostUSD": 1.25,
                 "modelUsage": RESULT["modelUsage"]}) + "\n")

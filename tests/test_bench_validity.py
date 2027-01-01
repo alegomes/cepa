@@ -73,9 +73,13 @@ class Redo(Blind):
                               text=True, timeout=90)
 
     def table(self):
-        return subprocess.run([sys.executable, str(BENCH), "table", "--run", "r1"],
-                              env=self.env(), capture_output=True, text=True,
-                              timeout=60)
+        """The summary; the measures and the decision after it are asserted in
+        `test_bench_table.py`."""
+        p = subprocess.run([sys.executable, str(BENCH), "table", "--run", "r1"],
+                           env=self.env(), capture_output=True, text=True,
+                           timeout=60)
+        p.stdout = p.stdout.split("measures, per item and arm:\n")[0]
+        return p
 
     def made(self, path):
         return len([p for p in path.parent.glob(path.name + ".*")
