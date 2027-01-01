@@ -267,6 +267,7 @@ def load_sheets(folder):
             head, _ = index.load(path)
             found = index.measure_problems(head.get("measure"))
             found += [f"missing key `{k}`" for k in ("id", "name", "group", "next_version") if k not in head]
+            found += index.id_problems(path, head) if "id" in head else []
             if head.get("group") not in index.GROUPS or head.get("next_version") not in index.NEXT:
                 found.append("unknown group or next_version")
         except Exception as err:
@@ -285,6 +286,9 @@ def pointed(path, target):
     Refuses when the header would no longer load as before plus that line."""
     text = path.read_bytes().decode("utf-8")
     before, head, after = text.split("---", 2)
+    # the pointer is placed by line, and only LF and CRLF end one here
+    if re.search(r"\r(?!\n)", head):
+        raise Refused(f"{path.name}: the header has lone CR line ends; save it with LF or CRLF")
     line = f"measured_in: {target}"
     if POINTER.search(head):
         new = POINTER.sub(line, head, count=1)
@@ -301,6 +305,18 @@ def pointed(path, target):
     if loaded != {**index.yaml.safe_load(head), "measured_in": target}:
         raise Refused(f"{path.name}: `measured_in` cannot be set without breaking the header")
     return "---".join([before, new, after]).encode("utf-8")
+
+
+def check_writable(path):
+    """Refuses, before anything is written, a file that could not be written."""
+    if path.exists():
+        spot, ok = path, path.is_file() and os.access(path, os.W_OK)
+    else:
+        # the folder of the table may not exist yet: then its parent has to take it
+        spot = path.parent if path.parent.exists() else path.parent.parent
+        ok = spot.is_dir() and os.access(spot, os.W_OK | os.X_OK)
+    if not ok:
+        raise Refused(f"{spot}: cannot be written")
 
 
 def main(argv=None):
@@ -326,20 +342,27 @@ def main(argv=None):
         if "runs" in wanted:
             sources["runs"] = read_runs(args.runs_root, start, args.until)
         table = render(heads, sources, start, args.until)
+        out = folder / "usage" / f"{args.until}.md"
+        newest = max([out.name] + [p.name for p in out.parent.glob("*.md") if index.TABLE_NAME.fullmatch(p.name)])
+        # every sheet is checked before anything is written, in a dry run too
+        new_sheets = [(path, pointed(path, f"docs/features/usage/{newest}")) for path, _ in sheets]
         if args.dry_run:
             print(table, end="")
             return 0
-        out = folder / "usage" / f"{args.until}.md"
-        newest = max([out.name] + [p.name for p in out.parent.glob("*.md") if index.TABLE_NAME.fullmatch(p.name)])
-        # every sheet is checked before anything is written
-        new_sheets = [(path, pointed(path, f"docs/features/usage/{newest}")) for path, _ in sheets]
-    except Refused as err:
+        for path in [out, *(path for path, _ in sheets)]:
+            check_writable(path)
+    except (Refused, OSError) as err:
         print(f"{err}\nNothing written.", file=sys.stderr)
         return 1
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(table, encoding="utf-8")
-    for path, data in new_sheets:
-        path.write_bytes(data)
+    target = out
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        for target, data in [(out, table.encode("utf-8")), *new_sheets]:
+            target.write_bytes(data)
+    except OSError as err:
+        print(f"{target}: {err.strerror}; some files may already be written, fix this and run again.",
+              file=sys.stderr)
+        return 1
     print(f"{len(sheets)} sheets, table written to {out.relative_to(args.root)}")
     return 0
 

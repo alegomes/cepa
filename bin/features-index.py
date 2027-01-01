@@ -104,7 +104,7 @@ def _side_problems(name, side):
             out.append(f"{at}: `where` is not a mapping of field to value, list of values or {{min: number}}")
     if "note" in side:
         note = side["note"]
-        if not (_text(note) and "\n" not in note and len(note) <= NOTE_MAX):
+        if not (_text(note) and "\n" not in note and "\r" not in note and len(note) <= NOTE_MAX):
             out.append(f"{at}: `note` is not one line of at most {NOTE_MAX} characters")
     return out
 
@@ -135,10 +135,14 @@ def measure_problems(measure):
     return out
 
 
+def id_problems(path, head):
+    """features-usage.py uses this too: the id names and sorts the rows."""
+    return [] if head.get("id") == path.stem else [f"id `{head.get('id')}` differs from the file name"]
+
+
 def problems(path, head, body):
     out = [f"missing key `{k}`" for k in REQUIRED if k not in head]
-    if head.get("id") != path.stem:
-        out.append(f"id `{head.get('id')}` differs from the file name")
+    out += id_problems(path, head)
     for key, allowed in (("group", GROUPS), ("state", STATES), ("next_version", NEXT)):
         if key in head and head[key] not in allowed:
             out.append(f"{key} `{head[key]}` is not one of {allowed}")

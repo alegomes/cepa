@@ -422,7 +422,8 @@ def test_pointer_lands_after_the_whole_block():
             ("a blank line in measure", "\n  benefit:", "\n\n  benefit:"),
             ("an unindented comment in measure", "\n  benefit:", "\n# why\n  benefit:"),
             ("both, then the end of the header", "\nwhere_seen: here", "\n\n# tail"),
-            ("a quoted measure key", "measure:", '"measure":')):
+            ("a quoted measure key", "measure:", '"measure":'),
+            ("a tab-only line in a quoted reason", '"nothing records', '"nothing\n\t\n  records')):
         for eol in (b"\n", b"\r\n"):
             w = World({"a": (T("k"), NM)}, [event("k")])
             a = w.sheets / "a.md"
@@ -618,6 +619,7 @@ def test_validator():
         "an empty note": {"use": T("k", note=" "), "benefit": NM},
         "a note that is not text": {"use": T("k", note=3), "benefit": NM},
         "a note of two lines": {"use": T("k", note="a\nb"), "benefit": NM},
+        "a note with a carriage return": {"use": T("k", note="a\rb"), "benefit": NM},
         "a long note": {"use": T("k", note="x" * 121), "benefit": NM},
         "a note beside not_measured": {"use": {**NM, "note": "x"}, "benefit": NM},
         "the same count twice but for the note": {"use": good, "benefit": T("k", note="x")},
@@ -690,6 +692,104 @@ def test_table_layout():
           p.stderr)
 
 
+def files(w):
+    """Every sheet and table of the world, with its bytes."""
+    return {str(p): p.read_bytes() for p in w.sheets.rglob("*.md") if p.is_file()}
+
+
+def refused_untouched(w, label, words, *args):
+    before = files(w)
+    p = w.run(*args)
+    check(f"{label}: exit 1, says why, nothing written",
+          p.returncode == 1 and words in p.stderr and "Nothing written" in p.stderr
+          and "Traceback" not in p.stderr and files(w) == before, (p.returncode, p.stderr))
+
+
+def two_sheets():
+    return World({"a": (T("k"), NM), "b": (T("k"), NM)}, [event("k")])
+
+
+def test_headers_refused():
+    old = "measured_in: docs/features/usage/2026-01-01.md\n"
+    for label, edit in (
+            ("a header with lone CR line ends", lambda t: t.replace("\n", "\r")),
+            ("one lone CR in a CRLF header",
+             lambda t: t.replace("\n", "\r\n").replace("keep\r\n", "keep\r")),
+            ("a measured_in folded by hand",
+             lambda t: t.replace("where_seen", old.replace(" ", "\n  ") + "where_seen")),
+            ("two measured_in lines", lambda t: t.replace("where_seen", old + old + "where_seen"))):
+        w = two_sheets()
+        b = w.sheets / "b.md"
+        b.write_bytes(edit(b.read_text()).encode())
+        words = "b.md: the header has lone CR line ends" if "CR" in label else "b.md: `measured_in` cannot be set"
+        refused_untouched(w, label, words)
+        refused_untouched(w, f"{label}, --dry-run", words, "--dry-run")
+    w = two_sheets()
+    b = w.sheets / "b.md"
+    b.write_text(b.read_text().replace("id: b", "id: 7"))
+    refused_untouched(w, "an id that is a number", "b.md: id `7` differs from the file name")
+
+
+def test_file_system_errors():
+    w = two_sheets()
+    (w.ledger / "events-x.jsonl").mkdir()
+    refused_untouched(w, "a folder named as a ledger file", "events-x.jsonl")
+    w = two_sheets()
+    (w.sheets / "usage").write_text("a file")
+    (w.sheets / "usage").chmod(0o755)  # executable: permissions alone would let it pass
+    refused_untouched(w, "a file where the tables folder goes", f"{w.sheets / 'usage'}: cannot be written")
+    w = two_sheets()
+    (w.sheets / "usage" / "2026-12-30.md").mkdir(parents=True)
+    refused_untouched(w, "a folder where the table goes", "2026-12-30.md: cannot be written")
+
+    if os.geteuid() == 0:
+        print("  skip  read-only sheet, table and folder: running as root, which writes them anyway")
+    else:
+        for label, target in (("a read-only sheet", "b.md"), ("a read-only table", "usage/2026-12-30.md"),
+                              ("a read-only tables folder", "usage")):
+            w = two_sheets()
+            path = w.sheets / target
+            if target.startswith("usage"):
+                (w.sheets / "usage").mkdir()
+                if target.endswith(".md"):
+                    path.write_text("old table")
+            mode = path.stat().st_mode
+            path.chmod(mode & ~0o222)
+            try:
+                refused_untouched(w, label, f"{path}: cannot be written")
+            finally:
+                path.chmod(mode)
+
+    # an error that no check can foresee: the second sheet fails in the middle of writing
+    w = two_sheets()
+    real, env = Path.write_bytes, os.environ.get("CEPA_TELEMETRY_DIR")
+
+    def full(path, data):
+        if path.name == "b.md":
+            raise OSError(28, "No space left on device")
+        return real(path, data)
+
+    err, code = io.StringIO(), None
+    os.environ["CEPA_TELEMETRY_DIR"] = str(w.ledger)
+    Path.write_bytes = full
+    try:
+        with contextlib.redirect_stderr(err):
+            code = load_usage().main(["--root", str(w.root), "--runs-root", str(w.runs), "--until", "2026-12-30"])
+    except OSError as e:
+        code = repr(e)
+    finally:
+        Path.write_bytes = real
+        if env is None:
+            del os.environ["CEPA_TELEMETRY_DIR"]
+        else:
+            os.environ["CEPA_TELEMETRY_DIR"] = env
+    said = err.getvalue()
+    check("an error in the middle of writing: exit 1, names the file, says to run again",
+          code == 1 and len(said.splitlines()) == 1 and str(w.sheets / "b.md") in said
+          and "some files may already be written" in said and "run again" in said
+          and "Nothing written" not in said, (code, said))
+
+
 def test_index():
     head = {k: "x" for k in index.REQUIRED}
     head.update(id="a", group="session", state="removed", next_version="keep",
@@ -703,6 +803,8 @@ def test_index():
     check("the index requires `measure`", found == ["missing key `measure`"], found)
     found = index.problems(path, dict(head, measure={"use": NM}), body)
     check("the index validates `measure`", found == ["measure: missing `benefit`"], found)
+    found = index.problems(path, dict(head, id=7), body)
+    check("the index refuses an id other than the file name", found == ["id `7` differs from the file name"], found)
     found = index.problems(path, dict(head, measured_in="docs/features/usage/1999-01-01.md"), body)
     check("the index refuses a table that does not exist",
           found == ["measured_in `docs/features/usage/1999-01-01.md` does not exist"], found)
