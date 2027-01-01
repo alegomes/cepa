@@ -2,13 +2,13 @@ schema_version: 1
 card: bench-10
 queue: proxima-versao-fase-1
 base_commit: b7d8e7be549a16d6d7d06e9f3e7c2cc6c482b5aa
-head_commit: 598680b86f3359a80d50ca99fbb85571374fd9cd
+head_commit: b70f44243b715eff38ab511235f44d1641a695a6
 summary:
   total: 0
   killed: 0
   survived: 0
   timeout: 0
-  not_mutated: 105
+  not_mutated: 177
 max: 40
 mutants: []
 not_mutated:
@@ -225,6 +225,9 @@ not_mutated:
 - file: .claude/acceptance/bench-10.yaml
   line: 71
   reason: unsupported-language
+- file: .claude/acceptance/bench-10.yaml
+  line: 72
+  reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
   line: 1
   reason: unsupported-language
@@ -253,13 +256,13 @@ not_mutated:
   line: 9
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
+  line: 10
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
   line: 11
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
   line: 12
-  reason: unsupported-language
-- file: docs/pair-review/bench-10.yaml
-  line: 13
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
   line: 14
@@ -271,7 +274,7 @@ not_mutated:
   line: 16
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
-  line: 18
+  line: 17
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
   line: 19
@@ -280,13 +283,7 @@ not_mutated:
   line: 20
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
-  line: 21
-  reason: unsupported-language
-- file: docs/pair-review/bench-10.yaml
   line: 22
-  reason: unsupported-language
-- file: docs/pair-review/bench-10.yaml
-  line: 23
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
   line: 24
@@ -304,13 +301,232 @@ not_mutated:
   line: 28
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
-  line: 29
+  line: 30
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
   line: 31
   reason: unsupported-language
 - file: docs/pair-review/bench-10.yaml
   line: 32
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 33
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 34
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 35
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 37
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 38
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 39
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 40
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 44
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 45
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 46
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 47
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 48
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 50
+  reason: unsupported-language
+- file: docs/pair-review/bench-10.yaml
+  line: 51
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 1
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 2
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 3
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 4
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 5
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 6
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 7
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 8
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 9
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 10
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 11
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 12
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 13
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 14
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 15
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 16
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 17
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 18
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 19
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 20
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 21
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 22
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 23
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 24
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 25
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 26
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 27
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 28
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 29
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 30
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 31
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 32
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 33
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 34
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 35
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 36
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 37
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 38
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 39
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 40
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 41
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 42
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 43
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 44
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 45
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 46
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 47
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 48
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 49
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 50
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 51
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 52
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 53
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 54
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 55
+  reason: unsupported-language
+- file: docs/proof/bench-10.yaml
+  line: 56
   reason: unsupported-language
 - file: docs/spec/bancada-de-medicao.md
   line: 169
@@ -327,4 +543,4 @@ not_mutated:
 - file: docs/spec/bancada-de-medicao.md
   line: 173
   reason: unsupported-language
-digest: sha256:3cb84f6a22341181f36aba746cb156a5f050c143bf808c1a2ff980835c51d657
+digest: sha256:e027974671e3bb73e6065518ff8df621fdb16be9298242c3ef5e523576713b9d

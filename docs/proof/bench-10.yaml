@@ -1,18 +1,17 @@
 schema_version: 2
 card: bench-10
-verdict: unproven
-unproven_reasons: [surviving-perturbation]
+verdict: proven
 proof_level: full
-reviewed_at: 2027-01-01T05:41:00-03:00
+reviewed_at: 2027-01-01T05:59:00-03:00
 base_commit: b7d8e7be
-head_commit: 598680b86f3359a80d50ca99fbb85571374fd9cd   # last commit with code or tests: 197664e7
+head_commit: b70f44243b715eff38ab511235f44d1641a695a6   # last commit with code or tests: b0cc0376
 issue_type: Feature
 scope:
   changed_classes:
     - class: "tests/eval/bench (BLIND_ITEMS, YES, NO, plain_env, first_pass_diff, blind_candidates, within, blind_form, blind_read, blind_answers, table, judged_paths, diff_lines, argparse of table)"
       module: tests/eval
       external_observable: true
-      substituted_by_double: null   # the real command runs as a subprocess over toy git repos and hand-written records
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos and hand-written records; one test puts a `git` shim in PATH that execs the real git
   base_commit_resolved: true
 levels:
   l3_load_bearing:
@@ -20,37 +19,27 @@ levels:
     pit:
       status: n/a
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "cepa mutate bench-10 --queue proxima-versao-fase-1 -> exit 0, 0 breaks, 105 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
-        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-10.yaml:1-71 docs/pair-review/bench-10.yaml:1-9 docs/pair-review/bench-10.yaml:11-16 docs/pair-review/bench-10.yaml:18-29 docs/pair-review/bench-10.yaml:31-32 docs/spec/bancada-de-medicao.md:169-173"
-        - "GREEN, throwaway worktree at 598680b8: cepa-isolate -- tests/run-all.sh --quick bench_blind_read bench_table -> 30 of 30 files, 'tudo verde'."
-        - "110 manual breaks against tests/test_bench_blind_read.py: 94 RED, 16 survived. 15 change behaviour, 1 is equivalent. Both jp breaks also survive tests/test_bench_table.py."
-        - "Each of the 15 has a candidate assertion that was run: green on HEAD, RED with the break (jp-noliteral with excluded-paths 'own*')."
-        - "SURVIVED tests/eval/bench:2410 env-nosystem: GIT_CONFIG_NOSYSTEM='1' removed. Missing: put a `git` shim first in PATH that exports GIT_CONFIG_SYSTEM=<file with diff.suppressBlankEmpty=true>, then execs the real git; the diffs must keep the blank context line ' '. No file in /etc is needed, so the author's reason not to break it does not hold."
-        - "SURVIVED :2411 env-attrnosystem: GIT_ATTR_NOSYSTEM='1' removed. Missing: the same shim logs GIT_ATTR_NOSYSTEM on each diff-tree call; assert every logged value is 1."
-        - "SURVIVED :2424 fp-hex-base-only: `for v in (base, head)` -> `for v in (base,)`. With head_commit='--output=<path>' the command writes the file. Missing: Client(tmp, 5, skip=[('IT-5', A)]), add IT-5 A with that head_commit, draw, assert the path does not exist (IT-16 covers only base_commit)."
-        - "SURVIVED :2446 bc-noisinstance: `isinstance(n, str) and n` -> `n`. A key.jsonl line with config 5 refuses with AttributeError. Missing: append {'id': 'x', 'config': 5} to key.jsonl and assert the draw works."
-        - "SURVIVED :2446 bc-noemptyfilter: -> `isinstance(n, str)`. A config '' leaves every item out. Missing: same line with config ''."
-        - "SURVIVED :2452 bc-template: '--template=' removed from git init. A template with info/attributes '*.py binary' changes the diffs. Missing: the shim exports GIT_TEMPLATE_DIR=<dir with info/attributes> when unset; the diffs must not change."
-        - "SURVIVED :2469 bc-notype: `not isinstance(text, str) or not text.strip()` -> `not text.strip()`. item_text null refuses with AttributeError. Missing: an item with texts={'IT-5': None}, assert 'item IT-5 left out: no item text'."
-        - "SURVIVED :2487 w-string: `p.exists() and p.samefile(top)` -> `p == top.resolve()`. With the checkout spelled in other case (case-insensitive disk), 12 diffs of client code are written inside this repo. Missing: refused() for REPO.parent / REPO.name.swapcase() / 'tests' / <new>, skipped if that parent does not exist."
-        - "SURVIVED :2547 br-noquote: shlex.quote removed from the printed command. Missing: draw into r.root / 'my out' and assert the quoted path in stdout."
-        - "SURVIVED :2571 ba-head-match: re.fullmatch -> re.match without the trailing \\s*. '## 3.diff junk' is taken as section 3. Missing: assert that form is refused."
-        - "SURVIVED :2571 ba-head-nolead and ba-head-notrail: the leading or trailing \\s* of the heading removed. Missing: a filled form with '  ## 1.diff  ' is read."
-        - "SURVIVED :2572 ba-ans-nolead and ba-ans-nospace: \\s* before 'answer' or before ':' removed. Missing: a filled form with '  answer : yes' is read."
-        - "SURVIVED :2724 jp-noliteral: 'literal' removed from the exclude pathspec (line moved by this card from diff_lines). An excluded path 'own*' then drops own/x from the diff. Missing: excluded-paths 'own*', a build that changes own/x, assert own/x in its diff."
-        - "Equivalent, :2724 jp-nodot: '.' removed from the pathspecs. git applies exclude-only pathspecs over the whole tree, so the diff is the same."
+        - "Second proof. Checked before carrying anything over: git diff 598680b8 HEAD -- tests/eval/bench is empty; under tests/ only test_bench_blind_read.py changed (b0cc0376), and the diff of tests/ has no removed line."
+        - "cepa mutate bench-10 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 177 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-10.yaml:1-72 docs/pair-review/bench-10.yaml:1-12 docs/pair-review/bench-10.yaml:14-17 docs/pair-review/bench-10.yaml:19-20 docs/pair-review/bench-10.yaml:22 docs/pair-review/bench-10.yaml:24-28 docs/pair-review/bench-10.yaml:30-35 docs/pair-review/bench-10.yaml:37-48 docs/pair-review/bench-10.yaml:50-51 docs/proof/bench-10.yaml:1-56 docs/spec/bancada-de-medicao.md:169-173"
+        - "GREEN, throwaway worktree at b70f4424: cepa-isolate -- tests/run-all.sh --quick bench_blind_read bench_table -> 'tudo verde'. The unperturbed copy in the break runner: 190 ok, 0 FAIL."
+        - "All 110 breaks of the first proof run again, same replacements (read from the runner the first proof wrote), in copies of the throwaway tree, against tests/test_bench_blind_read.py: 109 RED, 1 survived (jp-nodot, equivalent)."
+        - "The 15 without an assertion in the first proof, all RED now: env-nosystem, env-attrnosystem, fp-hex-base-only, bc-noisinstance, bc-noemptyfilter, bc-template, bc-notype, w-string, br-noquote, ba-head-match, ba-head-nolead, ba-head-notrail, ba-ans-nolead, ba-ans-nospace, jp-noliteral. bc-notype also in its literal form `if not text.strip():` (bc-notype-nostr): RED."
+        - "The 94 caught before were all run again, not a sample: each RED."
+        - "The copies of the runner are named tree0..tree4 (digits alone have no other case, and the case-spelling test would not run): w-string is RED on 'spelled in another case'. That test is skipped on a case-sensitive file system, where the break is not observable."
+        - "Equivalent, jp-nodot ('.' removed from the pathspecs of judged_paths): git applies exclude-only pathspecs over the whole tree. first_pass_diff runs `-C` a bare repo, so no prefix narrows it; in diff_lines this holds for a record whose repo is the root of its repo."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "no coverage tool; every changed statement was executed by a break that turned a test red, except the GIT_ATTR_NOSYSTEM keyword, which shares the env.update statement of env-global (RED)."
+    run: "no coverage tool; every changed behaviour statement has a break that turns a test red, the GIT_ATTR_NOSYSTEM keyword included (env-attrnosystem, RED now)."
   l4_adversarial_input:
     status: clean
     reason: ""
     findings: []
-    run: "real command in the throwaway tree: item text with U+2028, form feed, NUL and fake 'answer:'/'## 1.diff' lines is read correctly; --blind-answers on a folder and --seed x give rc 2 without traceback; key.jsonl with junk lines draws, rc 0."
+    run: "carried from the first proof at 598680b8, tests/eval/bench unchanged since. Real command in a throwaway tree: item text with U+2028, form feed, NUL and fake 'answer:'/'## 1.diff' lines is read correctly; --blind-answers on a folder and --seed x give rc 2 without traceback; key.jsonl with junk lines draws, rc 0."
   bugfix_regression_red_at_base:
     status: n/a
-routing_reason: "UNPROVEN. No wrong behaviour seen on HEAD. 15 breaks that change behaviour leave the covering tests green; each has a missing assertion above, tried green on HEAD and red on the break. Not run: full suite (supervisor), any real bench run."
+routing_reason: "PROVEN. No defect found. The 15 breaks without a test of the first proof now turn a test red, the 94 caught before are still red, and the one remaining survivor changes no behaviour. Carried over and not run again: only L4, with the command unchanged. Not run: full suite (supervisor), any real bench run."
