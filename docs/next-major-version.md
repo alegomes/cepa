@@ -292,11 +292,12 @@ A sheet with `state: removed` is kept as history of a deleted feature. The paths
 |---|---|
 | `source` | `telemetry` (`~/.claude/cepa-telemetry/events-*.jsonl`, or `CEPA_TELEMETRY_DIR`) or `runs` (`.claude/queues/*/until/*.jsonl` of the directories under `--runs-root`, default `~/coding/wego`) |
 | `event` | an event name, or a list of names |
-| `where` | optional, field to value or list of values, all fields must match (a list field matches when any element does) |
+| `where` | optional, field to value, list of values or `{min: N}` (a number at least N, booleans excluded); all fields must match (a list field matches when any element does) |
 | `distinct` | optional, counts distinct values of this field per repository instead of events |
 | `agent` | in place of `event`, telemetry only: counts distinct sessions in which one of these agents spent tokens |
+| `note` | optional, one line of at most 120 characters, appended to the "Counted as" cell to say what the number includes or leaves out. It does not make two sides different |
 
-Only repositories whose name starts with `wego-` are counted, because Cepa's own tests write into the same ledger. The window is the N calendar days ending on `--until`, both ends included (telemetry in UTC, run records in local time). The table shows `0` when the event kind exists and none matched, `not measured` with the reason, and `NEVER RECORDED` when no record of any month has the declared kind, which usually means a typo or an emitter that never fired. A missing or empty ledger is an error and nothing is written. The script reuses the check of `bin/features-index.py`, so both accept the same `measure`.
+Only repositories whose name starts with `wego-` are counted, because Cepa's own tests write into the same ledger. The window is the N calendar days ending on `--until`, both ends included (telemetry in UTC, run records in local time). The table shows `0` when the event kind exists and none matched, `not measured` with the reason, and `NEVER RECORDED` when no record of any month has the declared kind, or a field that `where` or `distinct` needs, which usually means a typo or an emitter that never fired. `recorded since` marks a count that covers only part of the window: the date is the first day of the kind or, with `where` or `distinct`, the first day a record of it carried those fields. A missing or empty ledger is an error, and so are run records with none of a `wego-` directory in the window; nothing is written. The script reuses the check of `bin/features-index.py`, so both accept the same `measure`.
 
 **How to fill it:** three features first, to test the format, then the rest by group. The inventory is written in English, like the other documents, and the content made from it in Portuguese.
 

@@ -11,7 +11,7 @@ use_30d: 8 calls in three WeGo repositories, all on 2026-12-30, all with zero br
 use_source: proof_mutation events in ~/.claude/cepa-telemetry, fields total, killed, survived, not_mutated, seconds
 measure:
   use: {source: telemetry, event: proof_mutation}
-  benefit: {not_measured: "surviving breaks are a number in each record, and the filter matches exact values only"}
+  benefit: {source: telemetry, event: proof_mutation, where: {survived: {min: 1}}, note: "calls that left at least one surviving break"}
 measured_in: docs/features/usage/2027-01-01.md
 where_seen: the list of killed and surviving breaks printed by cepa mutate, and docs/proof/<item>.mutants.yaml
 pieces:

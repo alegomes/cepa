@@ -8,7 +8,7 @@ state: works
 evidence: None counted. One incident with two items, on 2026-11-02
 evidence_source: the opening text of common/hooks/validation-owed-gate.py
 use_30d: not measured per repository. 29 sessions left a marker since 2026-11-30, all repositories together, and all markers are cleared today. 183 validation verdict files were written in three WeGo repositories in the same period (140 + 30 + 13)
-use_source: folders under ~/.claude/cepa-validation-owed (one per session, no repository name once the marker is removed) and docs/validation/*.yaml under ~/coding/wego/wego-*. The hook emits no event
+use_source: folders under ~/.claude/cepa-validation-owed (one per session, no repository name once the marker is removed) and docs/validation/*.yaml under ~/coding/wego/wego-*. The hook records its refusals as hook_refusal events since 2026-12-30, and nothing else
 measure:
   use: {not_measured: "the hook records only what it refuses"}
   benefit: {source: telemetry, event: hook_refusal, where: {hook: validation-owed-gate}}

@@ -8,9 +8,12 @@ case, which only reads the real sheets.
     python3 tests/test_features_usage.py
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -170,10 +173,15 @@ def test_where_distinct_agent():
     check("agent with one name", number(benefit) == "1" and "%" not in benefit, benefit)
 
 
-def test_is_part_of():
+def load_usage():
     spec = importlib.util.spec_from_file_location("features_usage", USAGE)
     usage = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(usage)
+    return usage
+
+
+def test_is_part_of():
+    usage = load_usage()
     part = usage.is_part_of
     check("fewer events are part of the use", part(T("a"), T(["a", "b"])))
     check("another event is not", not part(T("c"), T(["a", "b"])))
@@ -204,6 +212,14 @@ def test_runs():
     p = empty.run()
     check("no wego run record at all is an error, nothing written",
           p.returncode == 1 and not empty.table(), p.stderr)
+    stale = World({"a": (R("item_end"), NM)}, [event("k")],
+                  {"wego-a": [rec("item_end", "2026-11-30T23:00:00"), rec("item_end", "2026-12-31T00:00:00")]})
+    before = (stale.sheets / "a.md").read_bytes()
+    p = stale.run()
+    check("no wego run record in the window is an error, nothing written",
+          p.returncode == 1 and not stale.table() and (stale.sheets / "a.md").read_bytes() == before
+          and "between 2026-12-01 and 2026-12-30" in p.stderr and "Nothing written" in p.stderr,
+          (p.returncode, p.stderr))
 
 
 def test_states():
@@ -225,6 +241,127 @@ def test_states():
     check("a kind younger than the window says since when",
           use == "1 (recorded since 2026-12-29)", use)
     check("an agent never recorded is shown as such", "NEVER RECORDED** (agent p:ghost)" in benefit, benefit)
+
+
+def test_recorded_since_field():
+    events = [event("k", day="2026-10-01", v="old"),
+              event("k", day="2026-12-27", level="full", card="C1"),
+              event("k", day="2026-12-28", reasons=["r"], repo="cepa"),
+              event("k", day="2026-12-29", reasons=["r"], level="full"),
+              event("k", day="2026-12-20", empty="", null=None),
+              event("j", day="2026-12-05", level="full")]
+    w = World({
+        "where": (T("k", where={"level": "full"}), T("k", where={"reasons": "r"})),
+        "both": (T("k", where={"level": "full", "reasons": "r"}), T(["k", "j"], where={"level": "full"})),
+        "dist": (T("k", distinct="card"), T("k", where={"level": "other"})),
+        "never": (T("k", where={"ghost": 1}), T("k", distinct="empty")),
+        "nil": (T("k", where={"null": 1, "level": "full"}), T("k", where={"card": "C1", "reasons": "r"})),
+        "old": (T("k", where={"v": "old"}), NM),
+    }, events)
+    use, benefit = w.cells("where")
+    check("recorded since is the first day the field showed",
+          use == "2 (recorded since 2026-12-27)", use)
+    check("a field first seen outside the filter dates it too",
+          benefit.startswith("1 (recorded since 2026-12-28)"), benefit)
+    use, benefit = w.cells("both")
+    check("several fields date from the first record with all of them",
+          use == "1 (recorded since 2026-12-29)", use)
+    check("the date is the oldest among the listed events",
+          benefit.startswith("3 (recorded since 2026-12-05)"), benefit)
+    use, benefit = w.cells("dist")
+    check("distinct dates from its field", use == "1 (recorded since 2026-12-27)", use)
+    check("a field that exists and never matched is 0", number(benefit) == "0", benefit)
+    use, benefit = w.cells("never")
+    check("a where field never seen is named",
+          use == "**NEVER RECORDED** (field ghost of event k)", use)
+    check("a distinct field only ever empty is never recorded",
+          benefit == "**NEVER RECORDED** (field empty of event k)", benefit)
+    use, benefit = w.cells("nil")
+    check("only the absent field is named, null counts as absent",
+          use == "**NEVER RECORDED** (field null of event k)", use)
+    check("fields never in one record say so",
+          benefit == "**NEVER RECORDED** (fields card, reasons together of event k)", benefit)
+    use, _ = w.cells("old")
+    check("a field older than the window has no note", use == "0", use)
+
+
+def test_min():
+    events = [event("p", n=v) for v in (0, 1, 2, 5, True, "3")]
+    events += [event("p", n=[0, 4]), event("p")]
+    w = World({"a": (T("p"), T("p", where={"n": {"min": 1}}, note="what is | left out")),
+               "b": (T("p", where={"n": {"min": 2}}), T("p", where={"n": {"min": 5}})),
+               "c": ({"source": "telemetry", "agent": "x", "note": "agent note"}, NM)}, events)
+    use, benefit = w.cells("a")
+    check("min counts numbers at least N, no booleans or text", number(benefit) == "4", benefit)
+    check("min is part of an unfiltered use", "4 / 8 = 50.0%" in benefit, benefit)
+    use, benefit = w.cells("b")
+    check("a higher min is part of a lower one", number(use) == "3" and "1 / 3" in benefit, (use, benefit))
+    out = w.run("--dry-run").stdout
+    check("min and note are shown in words",
+          "| telemetry: p; n >= 1; note: what is / left out |" in out
+          and "| telemetry: sessions with agent x; note: agent note |" in out, out)
+    usage = load_usage()
+    part = usage.is_part_of
+    low, high = T("a", where={"n": {"min": 1}}), T("a", where={"n": {"min": 2}})
+    check("a lower min is not part of a higher one", not part(low, high))
+    check("values at least N are part of min", part(T("a", where={"n": [1, 2]}), low))
+    check("a value under N is not", not part(T("a", where={"n": [0, 2]}), low))
+    check("a boolean is not", not part(T("a", where={"n": True}), low))
+    check("min is not part of a list of values", not part(low, T("a", where={"n": [1, 2]})))
+
+
+def test_no_model_no_network():
+    w = World({"a": (T("k"), R("item_end"))}, [event("k")],
+              {"wego-a": [{"evento": "item_end", "quando": "2026-12-20T10:00:00"}]})
+    fake = w.root / "path"
+    fake.mkdir()
+    marker = w.root / "claude-was-called"
+    (fake / "claude").write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+    (fake / "claude").chmod(0o755)
+    old_path = os.environ["PATH"]
+    os.environ["PATH"] = f"{fake}{os.pathsep}{old_path}"
+    try:
+        p = w.run()
+    finally:
+        os.environ["PATH"] = old_path
+    check("runs with a fake claude first in PATH and never calls it",
+          p.returncode == 0 and w.table() and not marker.exists(), p.stderr)
+
+    tried = []
+
+    class Blocked(BaseException):
+        pass
+
+    def block(name):
+        def refuse(*a, **k):
+            tried.append(name)
+            raise Blocked(name)
+        return refuse
+
+    targets = [(socket.socket, "__init__"), (subprocess.Popen, "__init__")]
+    targets += [(os, n) for n in ("system", "fork", "posix_spawn", "posix_spawnp", "execv", "execve")
+                if hasattr(os, n)]
+    saved = [(owner, name, owner.__dict__[name]) for owner, name in targets]
+    env = os.environ.get("CEPA_TELEMETRY_DIR")
+    os.environ["CEPA_TELEMETRY_DIR"] = str(w.ledger)
+    code, out = None, io.StringIO()
+    try:
+        for owner, name in targets:
+            setattr(owner, name, block(name))
+        with contextlib.redirect_stdout(out):
+            code = load_usage().main(["--root", str(w.root), "--runs-root", str(w.runs),
+                                      "--until", "2026-12-30"])
+    except Blocked:
+        pass
+    finally:
+        for owner, name, value in saved:
+            setattr(owner, name, value)
+        if env is None:
+            del os.environ["CEPA_TELEMETRY_DIR"]
+        else:
+            os.environ["CEPA_TELEMETRY_DIR"] = env
+    check("runs in process with sockets and processes blocked",
+          code == 0 and not tried and "table written" in out.getvalue(), (code, tried))
 
 
 def test_ledger_errors():
@@ -299,6 +436,17 @@ def test_validator():
         "an empty where list": {"use": T("k", where={"x": []}), "benefit": NM},
         "not_measured with another key": {"use": {**NM, "source": "runs"}, "benefit": NM},
         "an empty reason": {"use": {"not_measured": " "}, "benefit": NM},
+        "a min that is not a number": {"use": T("k", where={"x": {"min": "1"}}), "benefit": NM},
+        "a boolean min": {"use": T("k", where={"x": {"min": True}}), "benefit": NM},
+        "min with another key": {"use": T("k", where={"x": {"min": 1, "max": 2}}), "benefit": NM},
+        "an empty note": {"use": T("k", note=" "), "benefit": NM},
+        "a note that is not text": {"use": T("k", note=3), "benefit": NM},
+        "a note of two lines": {"use": T("k", note="a\nb"), "benefit": NM},
+        "a long note": {"use": T("k", note="x" * 121), "benefit": NM},
+        "a note beside not_measured": {"use": {**NM, "note": "x"}, "benefit": NM},
+        "the same count twice but for the note": {"use": good, "benefit": T("k", note="x")},
+        "the same min twice": {"use": T("k", where={"x": {"min": 1}}),
+                               "benefit": T("k", where={"x": {"min": 1.0}})},
         "the same count twice": {"use": good, "benefit": T(["k"])},
         "the same filtered count twice": {"use": T("k", where={"x": "a"}),
                                           "benefit": T("k", where={"x": ["a"]})},
@@ -309,6 +457,9 @@ def test_validator():
         found = index.measure_problems(value)
         check("says `measure` is not a mapping", found == ["measure is not a mapping"], found)
     for measure in ({"use": good, "benefit": T("k", where={"x": True})}, {"use": NM, "benefit": NM},
+                    {"use": good, "benefit": T("k", where={"x": {"min": 1}}, note="x" * 120)},
+                    {"use": T("k", where={"x": {"min": 1}}), "benefit": T("k", where={"x": {"min": 2}})},
+                    {"use": T("k", where={"x": {"min": 1}}), "benefit": T("k", where={"x": "min 1.0"})},
                     {"use": {"source": "telemetry", "agent": ["a"]}, "benefit": R("k", distinct="id")}):
         check("accepts a valid measure", index.measure_problems(measure) == [],
               index.measure_problems(measure))
@@ -339,6 +490,9 @@ def test_table_layout():
     check("rows are grouped as the index and sorted by id",
           0 < out.find("## Queue") < out.find("[Name c]") < out.find("## Session")
           < out.find("[Name a]") < out.find("[Name b]"), out)
+    check("the legend explains a field never recorded and a young one",
+          "the event, agent or field declared is absent" in out
+          and "the kind, or a field the count depends on, is younger" in out, out)
     d = w.sheets / "a.md"
     sound = d.read_text()
     for label, broken, words in (

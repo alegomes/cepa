@@ -7,11 +7,11 @@ group: verification
 state: works
 evidence: None. No repository on this machine has opted in, so the lock has had nothing to refuse
 evidence_source: a search for review-gate.yaml under ~/coding/wego and ~/coding on 2026-12-30 (0 found)
-use_30d: none. The lock is silent without the config file review-gate.yaml, and no WeGo repository has one. It records no event either
-use_source: files on disk. A refusal would have to be recorded with the repository and the branch
+use_30d: none. The lock is silent without the config file review-gate.yaml, and no WeGo repository has one. A refusal is recorded as an event since 2026-12-30
+use_source: files on disk. A refusal is recorded as a hook_refusal event in ~/.claude/cepa-telemetry, with the repository and not the branch. Commands let through are not recorded
 measure:
-  use: {not_measured: "the hook records no event"}
-  benefit: {not_measured: "the hook records no event"}
+  use: {not_measured: "the hook records only what it refuses"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: no-direct-main}}
 measured_in: docs/features/usage/2027-01-01.md
 where_seen: a refused git push or git merge with the command that opens a pull request, and after a push of a work branch, one line suggesting that command
 pieces:

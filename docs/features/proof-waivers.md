@@ -7,8 +7,8 @@ group: verification
 state: works
 evidence: None that counts questions saved. What is known is the stock. 80 waivers on disk in four WeGo repositories, by reason, no test covers it 28, nothing to prove 28, the test cannot see the change 10, finding accepted by the owner 9, others 5 (28 + 28 + 10 + 9 + 5 = 80)
 evidence_source: .claude/waivers/*.yaml under ~/coding/wego/wego-*, field motivo, counted on 2026-12-30
-use_30d: 23 waivers written since 2026-11-30 in three WeGo repositories (10 + 10 + 3). Refusals of forged waivers are not recorded
-use_source: file dates of .claude/waivers/*.yaml. The write guard emits no telemetry event
+use_30d: 23 waivers written since 2026-11-30 in three WeGo repositories (10 + 10 + 3). Refusals of forged waivers are recorded since 2026-12-30
+use_source: file dates of .claude/waivers/*.yaml. The write guard records its refusals as hook_refusal events since 2026-12-30, and writing a waiver records none
 measure:
   use: {not_measured: "writing a waiver records no event"}
   benefit: {source: telemetry, event: hook_refusal, where: {hook: waiver-write-guard}}

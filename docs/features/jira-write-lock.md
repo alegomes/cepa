@@ -8,7 +8,7 @@ state: works
 evidence: 35 cards were created without the two required fields on 2026-09-14 and 2026-09-22, and the owner filled them in by hand. Nothing counts what happened after the lock, because the two hooks record nothing
 evidence_source: docstring at the top of common/hooks/jira-create-fields-gate.py
 use_30d: not measured
-use_source: neither hook writes a telemetry event. Counting would need one event per refusal, with the agent and the reason
+use_source: each hook records its refusals as hook_refusal events since 2026-12-30, without the agent, and nothing about the writes it lets through
 measure:
   use: {not_measured: "the hook records only what it refuses"}
   benefit: {source: telemetry, event: hook_refusal, where: {hook: [jira-write-lock, jira-create-fields-gate]}}

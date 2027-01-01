@@ -8,7 +8,7 @@ state: works
 evidence: None counted. The incident that created it is described in the hook, with no date and no number
 evidence_source: the opening text of common/hooks/enforcement-guard.py
 use_30d: not measured
-use_source: the hook emits no telemetry event. A refusal would have to be recorded with the agent and the target path, as the shell write lock already does
+use_source: the hook records its refusals as hook_refusal events since 2026-12-30, without the agent or the target path, and nothing about what it lets through
 measure:
   use: {not_measured: "the hook records only what it refuses"}
   benefit: {source: telemetry, event: hook_refusal, where: {hook: enforcement-guard}}

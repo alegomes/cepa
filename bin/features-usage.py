@@ -51,12 +51,13 @@ def run_day(record):
 
 class Source:
     """The records of one source: those in the window of `wego-` repositories,
-    and, over every record read, when each event kind and agent first showed."""
+    and, over every record read, when each event kind, set of fields and agent
+    first showed."""
 
     def __init__(self, name_key, day_of, start, until):
         self.name_key, self.day_of, self.start, self.until = name_key, day_of, start, until
         self.kept, self.files = [], set()
-        self.first_event, self.first_agent = {}, {}
+        self.first_event, self.first_agent, self.first_shape = {}, {}, {}
         self.read = self.wego = self.left_out = self.malformed = 0
 
     def add(self, path, repo=None):
@@ -76,6 +77,8 @@ class Source:
             self.read += 1
             self.wego += name.startswith(PREFIX)
             self.first_event[kind] = min(day, self.first_event.get(kind, day))
+            shape = kind, frozenset(k for k, v in record.items() if v not in (None, ""))
+            self.first_shape[shape] = min(day, self.first_shape.get(shape, day))
             agents = record.get("por_agente")
             for agent in agents if isinstance(agents, dict) else []:
                 self.first_agent[agent] = min(day, self.first_agent.get(agent, day))
@@ -103,8 +106,9 @@ def read_runs(root, start, until):
     source = Source("evento", run_day, start, until)
     for path in sorted(root.glob("*/.claude/queues/*/until/*.jsonl")):
         source.add(path, repo=path.relative_to(root).parts[0])
-    if not source.wego:
-        raise Refused(f"no run record of a {PREFIX} directory under the runs root")
+    if not source.kept:
+        raise Refused(f"no run record of a {PREFIX} directory under the runs root "
+                      f"between {start} and {until}")
     return source
 
 
@@ -112,8 +116,11 @@ def matches(record, where):
     for field, wanted in where.items():
         if field not in record:
             return False
-        got, wanted = index.as_list(record[field]), index.as_list(wanted)
-        if not any(g == w for g in got for w in wanted):
+        got = index.as_list(record[field])
+        if isinstance(wanted, dict):
+            if not any(index.is_number(g) and g >= wanted["min"] for g in got):
+                return False
+        elif not any(g == w for g in got for w in index.as_list(wanted)):
             return False
     return True
 
@@ -134,6 +141,15 @@ def count(side, source):
                 for repo, r in found if r.get(field) not in (None, "")})
 
 
+def within(narrow, wide):
+    """True when every value the `where` entry `narrow` accepts, `wide` accepts."""
+    if isinstance(wide, dict):
+        if isinstance(narrow, dict):
+            return narrow["min"] >= wide["min"]
+        return all(index.is_number(v) and v >= wide["min"] for v in index.as_list(narrow))
+    return not isinstance(narrow, dict) and set(index.as_list(narrow)) <= set(index.as_list(wide))
+
+
 def is_part_of(benefit, use):
     """True when everything `benefit` counts is also counted by `use`."""
     if "event" not in benefit or "event" not in use or benefit["source"] != use["source"]:
@@ -142,7 +158,7 @@ def is_part_of(benefit, use):
         return False
     narrow = benefit.get("where", {})
     return set(index.as_list(benefit["event"])) <= set(index.as_list(use["event"])) and all(
-        field in narrow and set(index.as_list(narrow[field])) <= set(index.as_list(values))
+        field in narrow and within(narrow[field], values)
         for field, values in use.get("where", {}).items())
 
 
@@ -156,10 +172,21 @@ def result(side, sources):
     seen = [first[n] for n in names if n in first]
     if not seen:
         return None, f"**NEVER RECORDED** ({key} {', '.join(names)})"
+    since = min(seen)
+    fields = set(side.get("where", {})) | ({side["distinct"]} if "distinct" in side else set())
+    if fields:
+        shapes = {s: day for s, day in source.first_shape.items() if s[0] in names}
+        carried = [day for (_, keys), day in shapes.items() if fields <= keys]
+        if not carried:
+            absent = sorted(f for f in fields if not any(f in keys for _, keys in shapes))
+            what = (f"field {', '.join(absent)}" if absent
+                    else f"fields {', '.join(sorted(fields))} together")
+            return None, f"**NEVER RECORDED** ({what} of event {', '.join(names)})"
+        since = min(carried)
     number = count(side, source)
     notes = []
-    if min(seen) > source.start:
-        notes.append(f"recorded since {min(seen)}")
+    if since > source.start:
+        notes.append(f"recorded since {since}")
     missing = [n for n in names if n not in first]
     if key == "event" and missing:
         notes.append(f"never recorded: {', '.join(missing)}")
@@ -169,15 +196,19 @@ def result(side, sources):
 def declared(side):
     if "not_measured" in side:
         return ""
+    note = f"; note: {side['note']}" if "note" in side else ""
     if "agent" in side:
-        return f"telemetry: sessions with agent {', '.join(index.as_list(side['agent']))}"
+        return f"telemetry: sessions with agent {', '.join(index.as_list(side['agent']))}{note}"
     text = f"{side['source']}: {', '.join(index.as_list(side['event']))}"
     for field, values in side.get("where", {}).items():
+        if isinstance(values, dict):
+            text += f"; {field} >= {values['min']}"
+            continue
         shown = [json.dumps(v) if isinstance(v, bool) else str(v) for v in index.as_list(values)]
         text += f"; {field} = {' or '.join(shown)}"
     if "distinct" in side:
         text += f"; distinct {side['distinct']} per repository"
-    return text
+    return text + note
 
 
 def row(head, sources):
@@ -211,9 +242,10 @@ def render(sheets, sources, start, until):
     lines += [
         "",
         "`0`: the event kind exists in the source and none matched. `not measured`: nothing records it. "
-        "**NEVER RECORDED**: declared, but absent from every record read, of every month "
+        "**NEVER RECORDED**: the event, agent or field declared is absent from every record read, of every month "
         "(run records are read only under the runs root). "
-        "`recorded since`: the kind is younger than the window, so the count covers only part of it.",
+        "`recorded since`: the kind, or a field the count depends on, is younger than the window, "
+        "so the count covers only part of it.",
     ]
     for group in index.GROUPS:
         rows = [h for h in sheets if h["group"] == group]

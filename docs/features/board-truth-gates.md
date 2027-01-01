@@ -8,7 +8,7 @@ state: works
 evidence: None counted. The review that created the closing check found six cards on the client board on 2026-08-01 whose comment still said the merge was pending, weeks after the code had landed
 evidence_source: the opening text of common/hooks/merge-truth-gate.py
 use_30d: not measured. The agent that writes to Jira ran in 213 of 691 WeGo sessions with a token record (213 / 691 = 31%), so the checks had comments to read
-use_source: token_usage events (por_agente, board-flow:atlassian-expert) in ~/.claude/cepa-telemetry. Neither hook emits an event, so refusals would have to be recorded
+use_source: token_usage events (por_agente, board-flow:atlassian-expert) in ~/.claude/cepa-telemetry. Each hook records its refusals as hook_refusal events since 2026-12-30, and nothing about what it lets through
 measure:
   use: {not_measured: "the hook records only what it refuses"}
   benefit: {source: telemetry, event: hook_refusal, where: {hook: [summary-nulls-gate, merge-truth-gate]}}

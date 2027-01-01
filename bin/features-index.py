@@ -37,7 +37,8 @@ NEXT = ["keep", "cut", "later"]
 SECTIONS = ["## How it works", "## Why it exists", "## Content angle"]
 SIDES = ["use", "benefit"]
 SOURCES = ["telemetry", "runs"]
-SIDE_KEYS = ["source", "event", "where", "distinct", "agent"]
+SIDE_KEYS = ["source", "event", "where", "distinct", "agent", "note"]
+NOTE_MAX = 120
 TABLE_NAME = re.compile(r"\d{4}-\d{2}-\d{2}\.md")
 
 
@@ -62,6 +63,16 @@ def _text(value):
 
 def _names(value):
     return bool(as_list(value)) and all(_text(v) for v in as_list(value))
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _where_value(value):
+    if isinstance(value, dict):
+        return list(value) == ["min"] and is_number(value["min"])
+    return bool(as_list(value)) and all(isinstance(x, (str, int, float)) for x in as_list(value))
 
 
 def _side_problems(name, side):
@@ -89,19 +100,25 @@ def _side_problems(name, side):
     if "where" in side:
         where = side["where"]
         if not (isinstance(where, dict) and where and all(
-                _text(k) and as_list(v) and all(isinstance(x, (str, int, float)) for x in as_list(v))
-                for k, v in where.items())):
-            out.append(f"{at}: `where` is not a mapping of field to value or list of values")
+                _text(k) and _where_value(v) for k, v in where.items())):
+            out.append(f"{at}: `where` is not a mapping of field to value, list of values or {{min: number}}")
+    if "note" in side:
+        note = side["note"]
+        if not (_text(note) and "\n" not in note and len(note) <= NOTE_MAX):
+            out.append(f"{at}: `note` is not one line of at most {NOTE_MAX} characters")
     return out
 
 
 def _canonical(side):
-    """A side with every value as a sorted list, to compare two sides."""
+    """A side with every value as a sorted list, to compare two sides. The
+    note is words for the reader, not part of what is counted."""
     def norm(value):
+        if isinstance(value, dict):
+            return [f"min {float(value['min'])}"]
         return sorted(map(repr, as_list(value)))
     return {k: {f: norm(v) for f, v in val.items()} if k == "where"
             else norm(val) if k in ("event", "agent") else val
-            for k, val in side.items()}
+            for k, val in side.items() if k != "note"}
 
 
 def measure_problems(measure):
