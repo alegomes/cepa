@@ -1554,6 +1554,7 @@ def bounce_text(jdir):
     said = "\n\n".join(
         f"--- {name} ---\n" + (jdir / name).read_text(errors="replace")
         for name in ("proof.yaml", "acceptance.yaml") if (jdir / name).is_file())
+    said = said.replace("\0", "")  # no argument can carry one: never launched
     frame = BOUNCE.format(verdict=judgment["verdict"],
                           blind=judgment["head_commit"], said="")
     room = MAX_ITEM_BYTES - len(frame.encode())

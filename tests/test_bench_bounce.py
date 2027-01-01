@@ -20,9 +20,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from test_bench_judge_blind import JUDGE, Blind, historical
-from test_bench_rebuild import (BENCH, FAILURES, FAKE, bench, check, dies, equal,
-                                git)
+from test_bench_judge_blind import JUDGE, Blind, commit, historical, write
+from test_bench_rebuild import (BENCH, CONFIG, FAILURES, FAKE, bench, check, dies,
+                                equal, git)
 
 # Each call of a fake writes `<capture>.<n>` and knows its own n.
 NUMBER = r'''
@@ -640,7 +640,12 @@ def test_long_reason(tmp):
              head + text + "v" * (room - len(mark)) + mark),
             ("cut inside a character",
              "v" * (room - len(mark) - 1) + "\u00e9" * 100,
-             head + text + "v" * (room - len(mark) - 1) + mark)):
+             head + text + "v" * (room - len(mark) - 1) + mark),
+            ("accented: fewer characters than the limit, more bytes",
+             "\u00e9" * (room // 2 + 100),
+             head + text + "\u00e9" * ((room - len(mark)) // 2) + mark),
+            ("null bytes are dropped before the cut", "v" * room + "\0" * 50,
+             head + text + "v" * room)):
         (jdir / "proof.yaml").write_text(proof, encoding="utf-8")
         equal(f"long reason, {name}", bench.bounce_text(jdir), want)
     (jdir / "proof.yaml").write_bytes(b"\xff" + b"v" * 200_000)
@@ -649,6 +654,141 @@ def test_long_reason(tmp):
     equal("long reason: bounced all the same, within the limit",
           (p.returncode, got.startswith(head + text + "\ufffdvvv"),
            got.endswith(mark), len(got.encode())), (0, True, True, 100_000))
+
+
+def test_hostile_reason(tmp):
+    """Nothing in the files of the judge may leave a text that cannot be launched:
+    the chain would stop there for ever."""
+    w = Chain(tmp, "unproven", "proven")
+    ident = w.built()
+    subprocess.run([sys.executable, str(BENCH), "judge", ident, "--run", "r1"],
+                   env=w.judge_env(), capture_output=True, timeout=60)
+    jdir = w.chain_path(ident).parent / "1"
+    (jdir / "proof.yaml").write_bytes(b"why: a\0b \xed\xa0\x80\n")  # a surrogate
+    (jdir / "acceptance.yaml").write_bytes(b"\0status: complete\0\n")
+    p = w.bounce(ident)
+    builds = w.builds_made()
+    equal("a null byte and a surrogate: bounced all the same " + p.stderr,
+          (p.returncode, w.chain(ident)["final_verdict"],
+           [b["argv"][0] for b in builds[1:]]),
+          (0, "proven", [frame("unproven", w.judgment(ident)["head_commit"])
+                         + "--- proof.yaml ---\nwhy: ab \ufffd\ufffd\ufffd\n\n\n"
+                         "--- acceptance.yaml ---\nstatus: complete\n"]))
+
+
+def test_excluded_paths_of_the_run(tmp):
+    """`--bounce` hides from the judge what the run says, every time."""
+    w = Chain(tmp, "unproven", "proven")
+    (w.home / "r1" / "excluded-paths.txt").write_text("docs/guide.md\n")
+    w.scenario["shell"] = [write("a.py", "docs/guide.md", "docs/tasks/t.yaml"),
+                           commit("patch")]
+    w.scenario["resumed"] = {"1": [write("a.py", "docs/guide.md", text="again"),
+                                   commit("fix")]}
+    ident = w.built()
+    p = w.bounce(ident)
+    seen = w.judged()
+    equal("excluded paths of the run: in both judgments " + p.stderr,
+          [(w.judgment(ident, n).get("excluded_paths"), j["diff"])
+           for n, j in enumerate(seen, 1)],
+          [([".claude", "docs/proof", "docs/guide.md"],
+            ["a.py", "docs/tasks/t.yaml"])] * 2)
+
+
+# `bench` with one function changed, for what another process or a death would do.
+HOOKED = """\
+import os, sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+sys.dont_write_bytecode = True
+loader = SourceFileLoader("hooked", sys.argv[1])
+bench = module_from_spec(spec_from_loader("hooked", loader))
+loader.exec_module(bench)
+{hook}
+sys.argv = sys.argv[1:]
+sys.exit(bench.main())
+"""
+
+
+def hooked(w, ident, hook):
+    return subprocess.run(
+        [sys.executable, "-c", HOOKED.replace("{hook}", hook),
+         *w.judge_argv(ident)[1:]],
+        env=w.judge_env(), capture_output=True, text=True, timeout=90)
+
+
+def test_two_bounces_at_once(tmp):
+    """The tree of another bounce appears after this one saw that there was none."""
+    w = Chain(tmp, "unproven")
+    ident = w.built()
+    subprocess.run([sys.executable, str(BENCH), "judge", ident, "--run", "r1"],
+                   env=w.judge_env(), capture_output=True, timeout=60)
+    tree = Path(w.record_of(ident)["tree"])
+    p = hooked(w, ident, f"""
+real = bench.new_judgment_dir
+def other_first(parent):
+    if parent.name == "bounces":
+        os.makedirs({str(tree)!r})
+        Path({str(tree)!r}, "theirs").write_text("")
+    return real(parent)
+bench.new_judgment_dir = other_first
+""")
+    equal("two at once: the second leaves the tree of the first, launches nothing",
+          (p.returncode, p.stderr.startswith("bench: refused: FileExistsError: "),
+           (tree / "theirs").is_file(), len(w.builds_made()), w.bounce_dirs(ident)),
+          (2, True, True, 1, []))
+    shutil.rmtree(tree, ignore_errors=True)
+
+
+def test_death_in_a_write(tmp):
+    """The process dies with half of the new chain record written."""
+    w = Chain(tmp, "proven")
+    ident = w.built()
+    p = hooked(w, ident, """
+real, writes = Path.write_text, []
+def cut(path, text, *a, **kw):
+    if path.name.startswith("bounces.json"):
+        writes.append(path)
+        if len(writes) == 2:
+            real(path, text[:len(text) // 2])
+            os._exit(9)
+    return real(path, text, *a, **kw)
+Path.write_text = cut
+""")
+    equal("a death in a write: the record of before, whole",
+          (p.returncode, w.chain(ident)),
+          (9, chain_record(ident, None, 0, None, [a_pass(w, ident, None, None)])))
+    p = w.bounce(ident)
+    equal("a death in a write: the same command goes on " + p.stderr,
+          (p.returncode, w.chain(ident)["final_verdict"], len(w.judged())),
+          (0, "proven", 1))
+
+
+def test_cepa_in_the_program(tmp):
+    """`{cepa}` in the program of a configuration, filled on resume too."""
+    w = Chain(tmp, "unproven", "proven")
+    program = "{cepa}/" + os.path.relpath(sys.executable,
+                                          BENCH.resolve().parents[2])
+    w.config("toy", CONFIG.format(python=f"'{program}'", fake=w.fake))
+    ident = w.built()
+    p = w.bounce(ident)
+    equal("{cepa} in the program: resumed " + p.stderr,
+          (p.returncode, len(w.builds_made())), (0, 2))
+
+
+def test_relative_program_of_the_builder(tmp):
+    """Found from where `bench` was called, not from inside the tree."""
+    w = Chain(tmp, "unproven", "proven")
+    (w.root / "run.sh").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    (w.root / "run.sh").chmod(0o755)
+    w.config("toy", CONFIG.format(python="./run.sh", fake=w.fake))
+    built = subprocess.run(w.argv(), env=w.env(), cwd=w.root, capture_output=True,
+                           text=True, timeout=60, stdin=subprocess.DEVNULL)
+    ident = w.records()[0].stem
+    p = subprocess.run(w.judge_argv(ident), env=w.judge_env(), cwd=w.root,
+                       capture_output=True, text=True, timeout=90)
+    equal("a builder by a relative path: resumed " + built.stderr + p.stderr,
+          (p.returncode, len(w.builds_made())), (0, 2))
 
 
 def proof(w, verdict, head, at, branch="proofs", text=None):
@@ -722,6 +862,20 @@ def test_history_order(tmp):
     git(w.repo, "switch", "-q", "main")
     told(w, ident, "history: the order of the author dates", "unproven", 1,
          "proven")
+
+
+def test_history_merged_branch(tmp):
+    """A version that came by a branch merged taking the other side, then deleted:
+    the file of the tip does not lead to it."""
+    w, ident, (x, y, z) = old_arm(tmp)
+    proof(w, "unproven", x, 1_700_000_100, branch="side")
+    proof(w, "proven", y, 1_700_000_200)
+    git(w.repo, "switch", "-q", "proofs")
+    git(w.repo, "merge", "-q", "-s", "ours", "--no-edit", "side")
+    git(w.repo, "switch", "-q", "main")
+    git(w.repo, "branch", "-qD", "side")
+    told(w, ident, "history: the version of a merged and deleted branch counts",
+         "unproven", 1, "proven")
 
 
 def test_history_bench_branch(tmp):
@@ -806,6 +960,12 @@ def test_always_unproven(tmp):
     equal("always unproven: stops at the third bounce",
           (p.returncode, said.get("bounces"), said.get("final_verdict"),
            len(w.builds_made()), len(w.judged())), (0, 3, "unproven", 4, 4))
+    shutil.rmtree(w.configs)  # ended, whatever the verdict: it asks for nothing
+    p = w.bounce(ident)
+    equal("finished unproven: the result, exit 0, nothing launched",
+          (p.returncode, p.stdout, p.stderr, len(w.builds_made()),
+           len(w.judged()), w.chain(ident)),
+          (0, chain_line(w, ident, "unproven", 3, "unproven"), "", 4, 4, said))
 
 
 def main():
