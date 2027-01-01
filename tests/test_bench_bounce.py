@@ -740,6 +740,18 @@ bench.new_judgment_dir = other_first
     shutil.rmtree(tree, ignore_errors=True)
 
 
+def test_parent_of_the_tree_gone(tmp):
+    """/tmp was cleared: the directory the trees are made in is made again."""
+    w = Chain(tmp, "unproven", "proven")
+    ident = w.built()
+    absent = w.root.resolve() / "absent"  # not the shared one: others use it
+    p = hooked(w, ident, f"""
+bench.free_tree = lambda record: Path({str(absent / "x")!r})
+""")
+    equal("the parent of the tree is gone: made, and bounced " + p.stderr,
+          (absent.is_dir(), w.bounce_dirs(ident)), (True, ["1"]))
+
+
 def test_death_in_a_write(tmp):
     """The process dies with half of the new chain record written."""
     w = Chain(tmp, "proven")
@@ -791,7 +803,7 @@ def test_relative_program_of_the_builder(tmp):
           (p.returncode, len(w.builds_made())), (0, 2))
 
 
-def proof(w, verdict, head, at, branch="proofs", text=None):
+def proof(w, verdict, head, at, branch="proofs", text=None, committed=None):
     """One more version of the proof file of the item, in the client."""
     if git(w.repo, "branch", "--list", branch):
         git(w.repo, "switch", "-q", branch)
@@ -804,7 +816,9 @@ def proof(w, verdict, head, at, branch="proofs", text=None):
     git(w.repo, "add", "-A")
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit",
                     "-qm", f"proof {at}"], cwd=w.repo, check=True,
-                   env={**os.environ, "GIT_AUTHOR_DATE": f"{at} +0000"})
+                   env={**os.environ, "GIT_AUTHOR_DATE": f"{at} +0000",
+                        **({"GIT_COMMITTER_DATE": f"{committed} +0000"}
+                           if committed else {})})
     git(w.repo, "switch", "-q", "main")
 
 
@@ -862,6 +876,18 @@ def test_history_order(tmp):
     git(w.repo, "switch", "-q", "main")
     told(w, ident, "history: the order of the author dates", "unproven", 1,
          "proven")
+
+
+def test_history_same_author_date(tmp):
+    """An amend keeps the author date: of two versions with the same one, the
+    first committed comes first."""
+    w, ident, (x, y, z) = old_arm(tmp)
+    proof(w, "unproven", x, 1_700_000_100, branch="original",
+          committed=1_700_000_100)
+    proof(w, "proven", y, 1_700_000_100, branch="amended",
+          committed=1_700_000_200)
+    told(w, ident, "history: the same author date, the order of the commits",
+         "unproven", 1, "proven")
 
 
 def test_history_merged_branch(tmp):
