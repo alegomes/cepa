@@ -13,6 +13,7 @@ import importlib.util
 import io
 import json
 import os
+import site
 import socket
 import subprocess
 import sys
@@ -50,6 +51,7 @@ def R(event, **more):
 
 
 NM = {"not_measured": "nothing records it"}
+WEST = {"TZ": "America/Sao_Paulo"}
 
 
 def event(kind, day="2026-12-20", repo="wego-a", at="12:00:00+00:00", **fields):
@@ -86,11 +88,11 @@ class World:
         with open(self.ledger / "events-2026-12.jsonl", "a") as f:
             f.write("".join(json.dumps(e) + "\n" for e in events) + raw)
 
-    def run(self, *args, until="2026-12-30"):
+    def run(self, *args, until="2026-12-30", env=None):
         return subprocess.run(
             [sys.executable, str(USAGE), "--root", str(self.root), "--runs-root", str(self.runs),
              *(["--until", until] if until else []), *args],
-            env={**os.environ, "CEPA_TELEMETRY_DIR": str(self.ledger)},
+            env={**os.environ, "CEPA_TELEMETRY_DIR": str(self.ledger), **(env or {})},
             capture_output=True, text=True, timeout=60)
 
     def table(self, until="2026-12-30"):
@@ -204,7 +206,7 @@ def test_runs():
     }
     w = World({"a": (R("item_end"), R("item_end", where={"status": "done"}))},
               [event("k")], runs)
-    use, benefit = w.cells("a")
+    use, benefit = w.cells("a", env=WEST)
     check("run records of wego- directories, inside the window", number(use) == "3", use)
     check("benefit over run records with share", "2 / 3 = 66.7%" in benefit, benefit)
     check("run records left out are counted", "3 records kept, 2 left out" in w.run("--dry-run").stdout)
@@ -397,7 +399,7 @@ def test_pointer_and_rerun():
     check("the table is written", p.returncode == 0 and "| Feature |" in w.table(), p.stderr)
     new_a = a.read_bytes()
     check("the line is added right after measure, the rest is byte-identical",
-          new_a.replace(line + b"\n", b"") == old_a and line + b"\nwhere_seen" in new_a, new_a)
+          new_a.replace(line + b"\r\n", b"") == old_a and line + b"\r\nwhere_seen" in new_a, new_a)
     check("the command says what it wrote",
           "2 sheets, table written to docs/features/usage/2026-12-30.md" in p.stdout, p.stdout)
     check("an existing line is replaced, the body one is not",
@@ -412,6 +414,180 @@ def test_pointer_and_rerun():
     w.run(until="2026-12-25")
     check("an older table does not move the pointer back",
           w.table("2026-12-25") and b.read_bytes() == first[2], b.read_bytes())
+
+
+def test_pointer_lands_after_the_whole_block():
+    added = "measured_in: docs/features/usage/2026-12-30.md"
+    for label, old, new in (
+            ("a blank line in measure", "\n  benefit:", "\n\n  benefit:"),
+            ("an unindented comment in measure", "\n  benefit:", "\n# why\n  benefit:"),
+            ("both, then the end of the header", "\nwhere_seen: here", "\n\n# tail"),
+            ("a quoted measure key", "measure:", '"measure":')):
+        for eol in (b"\n", b"\r\n"):
+            w = World({"a": (T("k"), NM)}, [event("k")])
+            a = w.sheets / "a.md"
+            a.write_bytes(a.read_bytes().replace(old.encode(), new.encode()).replace(b"\n", eol))
+            before = a.read_bytes()
+            first, second = w.run(), w.run()
+            after, line = a.read_bytes(), added.encode() + eol
+            head = after.split(b"---")[1]
+            check(f"{label} ({eol!r}): line after the block, rest unchanged, still loads",
+                  first.returncode == second.returncode == 0 and after.replace(line, b"") == before
+                  and (line + b"where_seen" in head or head.endswith(line)), (after, second.stderr))
+    # a flow mapping closed at column 0 leaves no safe place for the line
+    w = World({"a": (T("k"), NM), "b": (T("k"), NM)}, [event("k")])
+    b = w.sheets / "b.md"
+    flow = 'measure: {use: %s,\n  benefit: %s\n}\n' % (json.dumps(T("k")), json.dumps(NM))
+    b.write_text("---\nid: b\nname: B\ngroup: session\nnext_version: keep\n" + flow + "---\n")
+    before = [(w.sheets / n).read_bytes() for n in ("a.md", "b.md")]
+    p = w.run()
+    check("a header the line would break is refused and nothing is written",
+          p.returncode == 1 and "b.md: `measured_in` cannot be set" in p.stderr and not w.table()
+          and [(w.sheets / n).read_bytes() for n in ("a.md", "b.md")] == before, p.stderr)
+
+
+def test_defaults():
+    w = World({"a": (T("k"), R("item_end"))})
+    (w.root / "bin").mkdir()
+    for name in ("features-usage.py", "features-index.py"):
+        (w.root / "bin" / name).write_bytes((REPO / "bin" / name).read_bytes())
+    home = w.root / "home"
+    ledger = home / ".claude" / "cepa-telemetry"
+    runs = home / "coding" / "wego" / "wego-a" / ".claude" / "queues" / "q" / "until"
+    for folder in (ledger, runs):
+        folder.mkdir(parents=True)
+    (ledger / "events-2026-12.jsonl").write_text(json.dumps(event("k")) + "\n")
+    (runs / "1.jsonl").write_text('{"evento": "item_end", "quando": "2026-12-20T10:00:00"}\n')
+    env = {**os.environ, "HOME": str(home), "PYTHONUSERBASE": site.getuserbase()}
+    env.pop("CEPA_TELEMETRY_DIR", None)
+    p = subprocess.run([sys.executable, str(w.root / "bin" / "features-usage.py"), "--until", "2026-12-30"],
+                       env=env, cwd=home, capture_output=True, text=True, timeout=60)
+    check("default root, runs root and ledger",
+          p.returncode == 0 and w.table().count("1 (recorded since 2026-12-20)") == 2, (p.stderr, w.table()))
+
+
+def test_cells():
+    """One row per sheet: (use, benefit, expected use cell, expected benefit cell)."""
+    agents = lambda *a: {"source": "telemetry", "agent": list(a)}
+    events = [
+        event("p", day="2026-12-01", cmd="x:a", flag=True, n=1),
+        event("p", day="2026-12-01", cmd="x:b", flag=False, n=1),
+        event("s", day="2026-12-27", v=1), event("s", day="2026-12-29", v=2),
+        event("old", day="2026-12-05"), event("young", day="2026-12-27"),
+        event("token_usage", day="2026-12-05", sessao="s1", por_agente={"p:dev": {}}),
+        event("token_usage", day="2026-12-20", sessao="s1", por_agente={"p:dev": {}}),
+        event("token_usage", por_agente={"p:dev": {}}),
+        event("token_usage", sessao="", por_agente={"p:dev": {}}),
+        event("token_usage", sessao=["s9"], por_agente={"p:dev": {}}),
+        event("token_usage", sessao=9, por_agente={"p:dev": {}}),
+        event("token_usage", sessao="s2", por_agente=["p:dev", "p:list"]),
+        event("token_usage", sessao="s3", por_agente=5),
+    ]
+    ab = {"cmd": ["x:a", "x:b"]}
+    table = {
+        "zero": (T("p", where={"cmd": "no"}), T("p", where={"cmd": "no", "flag": True}), "0", "0"),
+        "gone": (T("p"), T("p", where={"ghost": 1}), "2", "**NEVER RECORDED** (field ghost of event p)"),
+        "shape": (T("s", where={"v": [1, 2]}), NM, "2 (recorded since 2026-12-27)", None),
+        "agent": (agents("p:dev"), NM, "1 (recorded since 2026-12-05)", None),
+        "list": (agents("p:list"), agents("p:dev", "p:ghost"),
+                 "**NEVER RECORDED** (agent p:list)", "1 (recorded since 2026-12-05)"),
+        "oldest": (T(["young", "old"]), NM, "2 (recorded since 2026-12-05)", None),
+        "samemin": (T("p", where={"n": {"min": 1}}), T("p", where={"n": {"min": 1}, "flag": True}),
+                    "2", "1; 1 / 2 = 50.0%"),
+        "subset": (T("p", where=ab), T("p", where={"cmd": "x:a"}), "2", "1; 1 / 2 = 50.0%"),
+        "absent": (T("p", where={f: 1 for f in "hcafbged"}), NM,
+                   "**NEVER RECORDED** (field a, b, c, d, e, f, g, h of event p)", None),
+    }
+    w = World({k: v[:2] for k, v in table.items()}, events)
+    for ident, (_, _, use, benefit) in table.items():
+        got = w.cells(ident)
+        check(f"cells of {ident}", got == (use, benefit or "not measured: nothing records it"), got)
+
+
+def test_whole_table():
+    w = World({"z": (T("k"), NM), "a": (T("k"), R("item_end")), "q": (NM, NM)}, [event("k")] * 1000,
+              {"wego-a": [{"evento": "item_end", "quando": "2026-12-20T10:00:00"}]})
+    (w.ledger / "events-2026-11.jsonl").write_text(json.dumps(event("k")) + "\n")
+    (w.ledger / "events-2026-10.jsonl").write_text(
+        "".join(json.dumps(e) + "\n" for e in (event("k", day="2026-10-01"), event("k", repo="cepa"))))
+    for ident, old, new in (("a", "next_version: keep", "next_version: cut"),
+                            ("q", "group: session", "group: queue")):
+        path = w.sheets / f"{ident}.md"
+        path.write_text(path.read_text().replace(old, new))
+    head = "| Feature | Use | Counted as use | Benefit | Counted as benefit |\n|---|---|---|---|---|\n"
+    since = "(recorded since 2026-12-20)"
+    nm = "not measured: nothing records it"
+    expected = (
+        "# Use and benefit per feature, 2026-12-30\n\n"
+        "Generated by `bin/features-usage.py` from the `measure` key of each sheet. Do not edit by hand.\n\n"
+        "- Window: 2026-12-01 to 2026-12-30, both included (30 days).\n"
+        "- Filter: only repositories whose name starts with `wego-`.\n"
+        "- Source read: telemetry ledger (events-*.jsonl). In the window: 1,001 events kept, 1 left out by the "
+        "filter, from 2 files with kept events. Malformed lines skipped in the whole source: 0.\n"
+        "- Source read: run records (.claude/queues/*/until/*.jsonl). In the window: 1 records kept, 0 left out "
+        "by the filter, from 1 files with kept records. Malformed lines skipped in the whole source: 0.\n\n"
+        "`0`: the event kind exists in the source and none matched. `not measured`: nothing records it. "
+        "**NEVER RECORDED**: the event, agent or field declared is absent from every record read, of every month "
+        "(run records are read only under the runs root). `recorded since`: the kind, or a field the count "
+        "depends on, is younger than the window, so the count covers only part of it.\n\n"
+        f"## Queue\n\n{head}| [Name q](../q.md) | {nm} |  | {nm} |  |\n\n"
+        f"## Session\n\n{head}| [Name z](../z.md) | 1,001 | telemetry: k | {nm} |  |\n"
+        f"| [Name a](../a.md) | 1,001 | telemetry: k | 1 {since} | runs: item_end |\n")
+    out = w.run("--dry-run").stdout
+    check("the whole table, byte for byte", out == expected, out)
+
+
+def test_odd_input():
+    w = World({"a": (T("k"), R("item_end"))},
+              [event("k", day="2026-12-30", at="23:00:00")],  # no zone: read as UTC
+              {"wego-a": [{"evento": "item_end", "quando": "2026-12-20T10:00:00", "repo": "cepa"}]},
+              raw='   \n' + "[" * 100000 + '\n{"ts": "0001-01-01T00:00:00+14:00", "event": "k"}\n')
+    with open(w.ledger / "events-2026-12.jsonl", "ab") as f:
+        f.write(json.dumps(event("k", note="@")).encode().replace(b"@", b"\xff") + b"\n")
+    (w.ledger / "other.jsonl").write_text(json.dumps(event("k")) + "\n")
+    queue = w.runs / "wego-a" / ".claude" / "queues" / "q"
+    (queue / "other").mkdir()
+    for stray in (queue / "other" / "1.jsonl", queue / "1.jsonl", w.runs / "wego-a" / "1.jsonl"):
+        stray.write_text('{"evento": "item_end", "quando": "2026-12-20T10:00:00"}\n')
+    p = w.run("--dry-run", env=WEST)
+    check("odd lines: two malformed, no crash", p.returncode == 0
+          and "Malformed lines skipped in the whole source: 2." in p.stdout, p.stderr)
+    got = w.cells("a", env=WEST)
+    check("only event and run files are read, the folder names the repository",
+          [number(c) for c in got] == ["2", "1"], got)
+    for days in ("1000000", str(10 ** 30)):
+        p = w.run("--days", days)
+        check(f"--days {days[:8]} is a clean error", p.returncode == 2 and "before year 1" in p.stderr
+              and "Traceback" not in p.stderr and not w.table(), p.stderr)
+    (w.sheets / "usage").mkdir()
+    (w.sheets / "usage" / "notes.md").write_text("not a table")
+    w.run()
+    check("the pointer names a dated table",
+          "measured_in: docs/features/usage/2026-12-30.md\n" in (w.sheets / "a.md").read_text())
+
+
+def test_sheet_refusals():
+    def refused(*edits):
+        w = World({"a": (T("k"), NM), "z": (T("k"), NM)}, [event("k")])
+        for ident, old, new in edits:
+            path = w.sheets / f"{ident}.md"
+            path.write_text(path.read_text().replace(old, new))
+        p = w.run()
+        return p.returncode, p.stderr.splitlines(), w
+    for label, old, new, words in (
+            ("no id", "id: a\n", "", "a.md: missing key `id`"),
+            ("an unknown next_version", "next_version: keep", "next_version: maybe",
+             "a.md: unknown group or next_version")):
+        code, lines, w = refused(("a", old, new))
+        check(f"refuses a sheet with {label}", code == 1 and words in lines and not w.table(), lines)
+    code, lines, w = refused(("a", "name: Name a", "name: [x"), ("z", "id: z\n", ""))
+    try:
+        index.load(w.sheets / "a.md")
+        first = ""
+    except Exception as err:
+        first = str(err).splitlines()[0]
+    check("every bad sheet is named, one line each, no traceback",
+          code == 1 and lines == [f"a.md: {first}", "z.md: missing key `id`", "Nothing written."], lines)
 
 
 def test_validator():
@@ -448,6 +624,11 @@ def test_validator():
         "the same min twice": {"use": T("k", where={"x": {"min": 1}}),
                                "benefit": T("k", where={"x": {"min": 1.0}})},
         "the same count twice": {"use": good, "benefit": T(["k"])},
+        "an event list with a non-name": {"use": T(["a", 3]), "benefit": NM},
+        "a where list with a non-value": {"use": T("k", where={"x": ["a", None]}), "benefit": NM},
+        "a where field that is not a name": {"use": T("k", where={"": "a"}), "benefit": NM},
+        "the same values in another order": {"use": T("k", where={"x": ["a", "b"]}),
+                                             "benefit": T("k", where={"x": ["b", "a"]})},
         "the same filtered count twice": {"use": T("k", where={"x": "a"}),
                                           "benefit": T("k", where={"x": ["a"]})},
     }
@@ -457,6 +638,7 @@ def test_validator():
         found = index.measure_problems(value)
         check("says `measure` is not a mapping", found == ["measure is not a mapping"], found)
     for measure in ({"use": good, "benefit": T("k", where={"x": True})}, {"use": NM, "benefit": NM},
+                    {"use": good, "benefit": T("k", where={"x": 1.5})},
                     {"use": good, "benefit": T("k", where={"x": {"min": 1}}, note="x" * 120)},
                     {"use": T("k", where={"x": {"min": 1}}), "benefit": T("k", where={"x": {"min": 2}})},
                     {"use": T("k", where={"x": {"min": 1}}), "benefit": T("k", where={"x": "min 1.0"})},
@@ -524,6 +706,19 @@ def test_index():
     found = index.problems(path, dict(head, measured_in="docs/features/usage/1999-01-01.md"), body)
     check("the index refuses a table that does not exist",
           found == ["measured_in `docs/features/usage/1999-01-01.md` does not exist"], found)
+    keys = ("id name promise pain group state evidence evidence_source use_30d use_source "
+            "where_seen pieces harness_needs next_version next_version_note measure").split()
+    lost = [k for k in keys if f"missing key `{k}`" not in
+            index.problems(path, {n: v for n, v in head.items() if n != k}, body)]
+    check("each required key is demanded", not lost, lost)
+    root, index.ROOT = index.ROOT, Path(tempfile.mkdtemp())
+    (index.ROOT / "tables").mkdir()
+    (index.ROOT / "tables" / "t.md").write_text("x")
+    for label, target, sound in (("a table under the repository", "tables/t.md", True),
+                                 ("a folder as a table", "tables", False)):
+        found = index.problems(path, dict(head, measured_in=target), body)
+        check(f"measured_in: {label}", (found == []) is sound, found)
+    index.ROOT = root
     real = index.DIR
     index.DIR = Path(tempfile.mkdtemp())
     (index.DIR / "usage").mkdir()

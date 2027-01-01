@@ -70,7 +70,7 @@ class Source:
                 kind = record[self.name_key]
                 if not isinstance(kind, str):
                     raise ValueError("no event name")
-            except (ValueError, KeyError, TypeError, OverflowError):
+            except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
                 self.malformed += 1
                 continue
             name = repo or str(record.get("repo"))
@@ -129,7 +129,7 @@ def count(side, source):
     if "agent" in side:
         agents = set(index.as_list(side["agent"]))
         return len({r.get("sessao") for _, _, r in source.kept
-                    if r.get("sessao") and isinstance(r.get("por_agente"), dict)
+                    if isinstance(r.get("sessao"), str) and r["sessao"] and isinstance(r.get("por_agente"), dict)
                     and agents & set(r["por_agente"])})
     events = set(index.as_list(side["event"]))
     found = [(repo, r) for repo, kind, r in source.kept
@@ -280,19 +280,27 @@ def load_sheets(folder):
     return sheets
 
 
-def point(path, target):
-    """Sets the `measured_in` line of the header; every other byte stays."""
+def pointed(path, target):
+    """The sheet's bytes with its `measured_in` line set and every other byte kept.
+    Refuses when the header would no longer load as before plus that line."""
     text = path.read_bytes().decode("utf-8")
     before, head, after = text.split("---", 2)
     line = f"measured_in: {target}"
     if POINTER.search(head):
-        head = POINTER.sub(line, head, count=1)
+        new = POINTER.sub(line, head, count=1)
     else:
-        block = re.search(r"^measure:[^\n]*\n(?:[ \t]+[^\n]*\n)*", head, re.M)
-        head = head[:block.end()] + line + "\n" + head[block.end():]
-    new = "---".join([before, head, after]).encode("utf-8")
-    if new != path.read_bytes():
-        path.write_bytes(new)
+        # after the whole block: blank, indented and comment lines belong to it
+        block = re.search(r"^measure:.*\n(?:(?:[ \t\r#].*)?\n)*", head, re.M)
+        cut = block.end() if block else len(head)
+        eol = "\r\n" if head.startswith("\r\n") else "\n"
+        new = head[:cut] + line + eol + head[cut:]
+    try:
+        loaded = index.yaml.safe_load(new)
+    except index.yaml.YAMLError:
+        loaded = None
+    if loaded != {**index.yaml.safe_load(head), "measured_in": target}:
+        raise Refused(f"{path.name}: `measured_in` cannot be set without breaking the header")
+    return "---".join([before, new, after]).encode("utf-8")
 
 
 def main(argv=None):
@@ -305,6 +313,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.days < 1:
         ap.error("--days must be 1 or more")
+    if args.days > args.until.toordinal():
+        ap.error("--days reaches back before year 1")
     start = args.until - timedelta(days=args.days - 1)
     folder = args.root / "docs" / "features"
     ledger = Path(os.environ.get("CEPA_TELEMETRY_DIR") or Path.home() / ".claude" / "cepa-telemetry")
@@ -315,19 +325,21 @@ def main(argv=None):
         sources = {"telemetry": read_telemetry(ledger, start, args.until)}
         if "runs" in wanted:
             sources["runs"] = read_runs(args.runs_root, start, args.until)
+        table = render(heads, sources, start, args.until)
+        if args.dry_run:
+            print(table, end="")
+            return 0
+        out = folder / "usage" / f"{args.until}.md"
+        newest = max([out.name] + [p.name for p in out.parent.glob("*.md") if index.TABLE_NAME.fullmatch(p.name)])
+        # every sheet is checked before anything is written
+        new_sheets = [(path, pointed(path, f"docs/features/usage/{newest}")) for path, _ in sheets]
     except Refused as err:
         print(f"{err}\nNothing written.", file=sys.stderr)
         return 1
-    table = render(heads, sources, start, args.until)
-    if args.dry_run:
-        print(table, end="")
-        return 0
-    out = folder / "usage" / f"{args.until}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(table, encoding="utf-8")
-    newest = sorted(p.name for p in out.parent.glob("*.md") if index.TABLE_NAME.fullmatch(p.name))[-1]
-    for path, _ in sheets:
-        point(path, f"docs/features/usage/{newest}")
+    for path, data in new_sheets:
+        path.write_bytes(data)
     print(f"{len(sheets)} sheets, table written to {out.relative_to(args.root)}")
     return 0
 
