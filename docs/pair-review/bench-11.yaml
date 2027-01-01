@@ -1,7 +1,20 @@
 id: bench-11
 verdict: OK-WITH-NOTES
-reviewed_commit: 24a2fc25..ba0600c0
+reviewed_commit: 24a2fc25..0e2d662e
 notes: |
+  TERCEIRA PASSADA, commit 0e2d662e (resposta a primeira prova, UNPROVEN em 3f68cfc0). OK-WITH-NOTES:
+  nada a consertar. `records_digest` recusa o registro ilegivel com as mesmas palavras de
+  `read_record` (`cannot read <path>: ...`); o resumo nao muda, porque os mesmos pares (caminho,
+  hash) sao ordenados antes do json.dumps. Casos novos em tests/test_bench_clean.py: registro sem
+  permissao de leitura, `clean` sem --run, ramo `bench/<id>-` mantido, e o repo sumido dito uma
+  vez so (cobre o `continue`). Escopo contido: so tests/eval/bench e esse teste.
+  `tests/run-all.sh --quick bench`: "tudo verde" (39 de 39 arquivos). Suite inteira nao rodada.
+  Breaks: o orquestrador informa quatro no relatorio do autor, cada uma vermelha num caso nomeado.
+  Nao li o relatorio nem refiz as breaks.
+  Sem exigir conserto: um registro cuja pasta da para listar mas nao para atravessar ainda sairia
+  como traceback em `p.is_file()`, que fica fora do try (lido no codigo, nao reproduzido; ja era
+  assim antes e nada e apagado). As notas A, B e C da segunda passada continuam valendo.
+
   SEGUNDA PASSADA, 052de178..ba0600c0. Os dois consertos pedidos estao feitos. Nada a consertar.
   1 (listagem): `run_branches` recusa quando o `for-each-ref` falha; `clean` escreve as palavras do
   git, sai com 1 e segue para o proximo repo. 2 (GIT_*): `rev-parse`, `for-each-ref` e `branch -D`

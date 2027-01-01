@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-11
 card: bench-11
 status: complete
-diff: 24a2fc25..ba0600c0
-audited_at: 2027-01-01T06:23:47-03:00
-audited_commit: ba0600c01652d8bdd3bd0ab047dec9ad1b00a2e2
+diff: 24a2fc25..0e2d662e
+audited_at: 2027-01-01T06:45:27-03:00
+audited_commit: 0e2d662e4750f7b4283095c66fc88bc23be8341e
 criteria:
   - id: CS-11a
     text: >
@@ -14,10 +14,10 @@ criteria:
     surface: "tests/eval/bench clean --run"
     status: complete
     demonstrated_by:
-      test: "tests/test_bench_clean.py::test_cs11, ::test_only_this_run, ::test_repos, ::test_left_behind, ::test_listing_fails, ::test_git_of_the_caller"
+      test: "tests/test_bench_clean.py::test_cs11, ::test_only_this_run, ::test_repos, ::test_left_behind, ::test_listing_fails, ::test_git_of_the_caller, ::test_unreadable_record, ::test_no_run"
       layer: cli
     evidence: verified
-    run: "at ba0600c0: tests/run-all.sh --quick bench_clean bench_table -> arquivos rodados: 30 de 30, tudo verde (test_bench_clean.py 9s); python3 tests/test_bench_clean.py -> rc=0, 77 ok lines, 0 failure(s)"
+    run: "at 0e2d662e: tests/run-all.sh --quick bench -> arquivos rodados: 39 de 39, tudo verde (test_bench_clean.py 76s, test_bench_validity.py 110s); python3 tests/test_bench_clean.py -> rc=0, 81 ok lines, 0 failure(s)"
     note: >
       Met under two readings recorded in "Decided without asking", both open to the
       owner's veto. (1) No linked worktree of a client repo is removed: at 052de178 a
@@ -36,7 +36,7 @@ criteria:
       test: "tests/test_bench_clean.py::test_cs11, ::test_no_result, ::test_result, ::test_records_changed, ::test_written_during_the_table"
       layer: cli
     evidence: verified
-    run: "same runs at ba0600c0: rc=0, 0 failure(s); tudo verde"
+    run: "same runs at 0e2d662e: rc=0, 0 failure(s); tudo verde"
     note: >
       It also refuses when records changed after the result, and a run that never
       reaches a decision is never cleaned. Both recorded in the spec.
@@ -50,7 +50,7 @@ criteria:
       test: "tests/test_bench_clean.py::test_only_this_run (feature/x, feature/bench/<id>, <id>, and a symref bench/<id> pointing at feature/x), ::test_cs11, ::test_git_of_the_caller (GIT_DIR of another repo: its branches stay)"
       layer: cli
     evidence: verified
-    run: "same runs at ba0600c0: rc=0, 0 failure(s); tudo verde"
+    run: "same runs at 0e2d662e: rc=0, 0 failure(s); tudo verde"
   - id: CS-11d
     text: >
       Red test: `tests/test_bench_clean.py`: num repo de brinquedo com os ramos
@@ -64,15 +64,17 @@ criteria:
       test: "tests/test_bench_clean.py::test_cs11"
       layer: cli
     evidence: verified
-    run: "same runs at ba0600c0: rc=0, 0 failure(s); tudo verde"
+    run: "same runs at 0e2d662e: rc=0, 0 failure(s); tudo verde"
     note: >
       The test uses random ids in place of a1 and b2, because its trees live in the
       real /tmp/cepa-bench. The literal names were also run at 052de178 (not repeated
-      at ba0600c0), in a temporary directory with a1 and b2 as ids of the run: before
+      since), in a temporary directory with a1 and b2 as ids of the run: before
       the result exit 2 with bench/a1, bench/b2, feature/x and main left; after
       `table`, exit 0 with feature/x and main.
 notes:
-  - "Run in the foreground at ba0600c0. Full suite not run (belongs to the supervisor)."
+  - "Run in the foreground at 0e2d662e. Full suite not run (belongs to the supervisor)."
+  - "0e2d662e: records_digest refuses an unreadable record by name (test_unreadable_record: exit 2, branch stays); new cases for `bench/<id>-` kept, clean without --run, and a gone repo said once. The verdict does not change."
+  - "docs/proof/bench-11.yaml is still the UNPROVEN one made at 3f68cfc0; its red test (test_bench_validity.py) is green at 0e2d662e. This audit did not re-run the three surviving breaks it lists."
   - "Red before the change, checked at 052de178: the bench of 24a2fc25, extracted to a temporary directory, answers `clean` with exit 2, invalid choice. The new test file was not run against it."
   - "This audit ran no mutants and cleaned no real run or client repo."
   - "ba0600c0: a failed `for-each-ref` is reported, exits 1 and the next repo is still cleaned (test_listing_fails); rev-parse, for-each-ref and `branch -D` of `clean` drop the caller's GIT_* (test_git_of_the_caller)."
