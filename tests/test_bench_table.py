@@ -192,6 +192,55 @@ def test_build_record_counts(tmp):
           (p.returncode, w.record().get("tests_rewritten")), (0, 1))
 
 
+def test_rule_reads_the_first_pass_of_a(tmp):
+    """The cost of A with its bounces would turn the row to retired."""
+    r = Run(tmp)
+    r.build("IT-1", A, cost=1000.0, judgeless_weighted_tokens=2000.0)
+    r.build("IT-1", B, cost=850.0)
+    r.build("IT-1", C, cost=850.0)
+    out = r.table()
+    equal("the first pass of A, not the session without the judge",
+          against(out, B)[2:], [
+              "  cost of the first pass, judge excluded: build-solo 850.00 / "
+              "historical 1000.00 = 85%", NO_LARGE])
+    equal("the comparisons in the order of CS-9",
+          [line for line in decision(out).split("\n")
+           if line.startswith("historical against")],
+          ["historical against build-solo:", "historical against no-cepa:"])
+
+
+def test_costs_as_written(tmp):
+    """A record somebody edited: only a positive number is a cost."""
+    for cost, shown in ((500, "500.00"), (0, "unknown"), ("9", "unknown")):
+        r = Run(tmp)
+        r.build("IT-1", A)
+        r.build("IT-1", B, cost=cost)
+        r.build("IT-1", C)
+        out = r.table()
+        equal(f"cost {cost!r}: printed", arm_of(out, "IT-1", B)[1].split(",")[0],
+              f"weighted tokens: first pass {shown}")
+        equal(f"cost {cost!r}: in the rule", "no decision:" in decision(out),
+              shown == "unknown")
+
+
+def test_refusals_of_a_redone_judgment(tmp):
+    r = Run(tmp)
+    ident = r.build("IT-1", A, None)
+    blocked = json.dumps({"event": "proof_block"}) + "\n"
+    for n, valid, refused in ((1, False, 2), (2, True, 1)):
+        r.write(f"judgments/{ident}/{n}/judgment.json", {
+            "valid": valid, "verdict": Y, "attempt": n,
+            "build_head_commit": "0" * 40, "invalid_reasons": ["no"],
+            "plugins": []})
+        r.write(f"judgments/{ident}/{n}/telemetry/events-2027-01.jsonl",
+                blocked * refused)
+    # Not a file of events.
+    r.write(f"judgments/{ident}/2/telemetry/refused.jsonl", blocked)
+    equal("refusals of the judgment that gave the first pass",
+          arm_of(r.table(), "IT-1", A)[-1],
+          "proof-verdict-guard refusals in the first-pass judgment: 1")
+
+
 def test_seventy(tmp):
     for cost, shown, row in ((700.0, "70%", RETIRED), (700.01, "70.001%", NO_LARGE),
                              (699.99, "69.999%", RETIRED)):
@@ -288,6 +337,8 @@ def test_discarded(tmp):
         "build-solo 0",
         "  cost of the first pass, judge excluded: build-solo 500.00 / historical "
         "1000.00 = 50%"])
+    has("discarded: the header counts what is counted", out,
+        "decision (section 8.4, first pass only, over 1 counted item(s)):")
     check("discarded: no measures of it",
           "item IT-2\n" not in out.split(MARK)[1], out)
 
@@ -391,7 +442,7 @@ def client(tmp):
                    "web/a.test.ts": "t\n", "web/a.spec.ts": "t\n",
                    "web/__tests__/b.js": "t\n", "tests/c.py": "t\n",
                    "tests/how.md": "d\n", "README.md": "d\n", "n.txt": "d\n",
-                   "a.adoc": "d\n", "img.bin": b"\0\1",
+                   "a.adoc": "d\n", "NOTES.MD": "d\n", "img.bin": b"\0\1",
                    "docs/proof/x.yaml": "p\n", ".claude/y": "p\n",
                    "own/dir/z": "p\n"})
     docs = git(repo, "rev-parse", "HEAD")
@@ -412,7 +463,7 @@ def test_diff(tmp):
     out = r.table()
     equal("diff: excluded, docs and binary apart, a rename as two files",
           arm_of(out, "IT-1", A)[4:6], [
-              "diff: +19 -2 lines in 18 file(s), 1 binary not counted",
+              "diff: +20 -2 lines in 19 file(s), 1 binary not counted",
               "test lines per code line: 11 / 4 = 2.75"])
     equal("diff: no code line added", arm_of(out, "IT-1", B)[4:6], [
         "diff: +3 -0 lines in 1 file(s)",

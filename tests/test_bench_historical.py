@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from importlib.machinery import SourceFileLoader
@@ -670,6 +671,96 @@ def test_tests_rewritten(tmp):
     s.built("rewritten", 100.0, 100.0, 100, rewritten=10)
 
 
+def test_rewrites_by_input(tmp):
+    """(the paths written first, the events after them, the count)."""
+    def tool(ident, name, given):
+        return says(f"m{ident}", 5, 0, called(ident, name, **given)
+                    if isinstance(given, dict) else
+                    {"type": "tool_use", "id": ident, "name": name, "input": given})
+
+    def shell(command):
+        return tool("s", "Bash", {"command": command})
+
+    def succeeded(ident):
+        return {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": ident}]}}
+
+    a = "/w/tests/a.py"
+    for name, path, events, count in (
+            ("a result that is no error", a, [
+                succeeded("w"), tool("2", "Write", {"file_path": a})], 1),
+            ("after another command", a, [shell("cd /w && rm tests/a.py")], 1),
+            ("before another command", a, [shell("rm tests/a.py; echo done")], 1),
+            ("a plus in the name", "/w/tests/a+b.test.ts",
+             [shell("rm tests/a+b.test.ts")], 1),
+            ("brackets in the name", "/w/app/[id]/page.test.tsx",
+             [shell("rm '/w/app/[id]/page.test.tsx'")], 1),
+            ("a path from here", a, [shell("rm ./tests/a.py")], 1),
+            ("an absolute directory", a, [shell("rm -r /w/tests")], 1),
+            ("the rm of another program", a, [shell("docker rm tests/a.py")], 0),
+            ("an input that is no mapping", a, [tool("x", "Write", "text")], 0)):
+        first = says("m0", 1, 0, called("w", "Write", file_path=path))
+        try:
+            got = bench.tests_rewritten([("", "", None, [first, *events])])
+        except Exception as e:
+            got = type(e).__name__
+        equal(f"rewrites, {name}", got, count)
+
+
+def test_rounds_by_input(tmp):
+    """(the events of a reviewer, its rounds as pairs of seconds)."""
+    start, done = prompt(10, None), reviewer("a", 20)
+    text = reviewer("t", 21, stop=None)
+    unstamped = reviewer("u", 0)
+    del unstamped["timestamp"]
+    for name, events, rounds in (
+            ("a text after the report", [start, done, text, prompt(40)],
+             [(10, 21), (40, 40)]),
+            ("an answer without timestamp", [start, done, unstamped, prompt(40)],
+             [(10, 20), (40, 40)]),
+            ("two messages before it works", [start, done, prompt(40), prompt(50)],
+             [(10, 20), (40, 40)])):
+        equal(f"rounds, {name}", bench.rounds_of(events),
+              [(at(a), at(b)) for a, b in rounds])
+
+
+def test_bounce_bounds(tmp):
+    events = [prompt(10, None), reviewer("a", 20), prompt(40), reviewer("b", 50)]
+    reasons = []
+    _, bounced = bench.judges_and_bounces(
+        [("p", "proof-reviewer", None, events)], reasons)
+    equal("bounces: strictly between the two rounds",
+          [bounced(at(s)) for s in (15, 20, 30, 40, 45)],
+          [False, False, True, False, False])
+    bench.judges_and_bounces(
+        [("p", "proof-reviewer", None, [message("a", at="")])], reasons)
+    equal("bounces: a lone proof needs no timestamp", reasons, [])
+
+    found = []
+    cycle = [("x", "qa", "y", []), ("y", "qa", "x", [])]
+    walk = threading.Thread(target=lambda: found.append(
+        bench.judges_and_bounces(cycle, [])[0]), daemon=True)
+    walk.start()
+    walk.join(5)
+    equal("parents in a circle: the walk ends", found, [set()])
+
+
+def test_spent_by_input(tmp):
+    """(the lines of a transcript, how many messages they are)."""
+    def line(kind="assistant", **keys):
+        return {"type": kind, "message": {"usage": usage(1)}, **keys}
+
+    for name, events, count in (
+            ("one uuid, no message id", [line(uuid="u"), line(uuid="u")], 1),
+            ("neither id nor uuid", [line(), line()], 2),
+            ("usage on a line of another type", [line("user")], 0)):
+        equal(f"spent, {name}", len(bench.spent([("", "", None, events)])), count)
+    logs = [("p", "proof-reviewer", None, [says("a", 1, 100)])]
+    equal("all spent by the judge: no figure, not 0",
+          bench.first_pass_cost(logs, 100.0, {"p"}, lambda stamp: False, []),
+          (None, None))
+
+
 def test_rewritten_by(tmp):
     """The figure of a session just run, which never costs its record."""
     h = History(tmp, "just-run")
@@ -683,6 +774,14 @@ def test_rewritten_by(tmp):
     (h.transcript.with_suffix("") / "subagents").mkdir(parents=True)
     (h.transcript.with_suffix("") / "subagents" / "agent-x.jsonl").write_text("")
     equal("just run: a subagent without meta", bench.rewritten_by(SESSION), None)
+    # Too deep for the parser: an error nothing below catches.
+    (h.transcript.with_suffix("") / "subagents" / "agent-x.meta.json").write_text(
+        DEEP)
+    try:
+        got = bench.rewritten_by(SESSION)
+    except Exception as e:
+        got = type(e).__name__
+    equal("just run: a meta no parser reads", got, None)
 
 
 def test_test_files(tmp):
