@@ -94,7 +94,9 @@ transcript of its session and of its subagents: each write or edit of a test fil
 (`is_test`) after the first one of that path, and each `rm` or `git rm` of one
 written before. A write or a removal made any other way through the shell (`sed`,
 a heredoc, `mv`) is not seen. For `historical` the judge agents of the time and the
-bounces are left out, as in its first-pass cost.
+bounces are left out, as in its first-pass cost. The bounces are told by the
+rounds of the `proof-reviewer` (`rounds_of`), not by its files: a resumed
+reviewer proves again in the same one.
 
 Exit: 0 list written, valid build or judgment or table, or a chain that ended
 (whatever its verdict), 1 invalid build or judgment
@@ -171,6 +173,10 @@ DEFAULT_EXCLUDED = (
 BLIND_MESSAGE = "The change under review"
 # The judge of the time of a historical session, and what it spawned.
 JUDGES = ("proof-reviewer", "completion-auditor")
+# A subagent delivered its report: the stop reasons, and the tool that hands one
+# back, after which the last message says `tool_use`.
+FINISHED = ("end_turn", "stop_sequence")
+HANDBACK = "SubagentHandback"
 # The keys of the token counts in a transcript, in the order of `TOKEN_FIELDS`.
 MESSAGE_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens",
                   "cache_creation_input_tokens", "ephemeral_5m_input_tokens",
@@ -1397,10 +1403,40 @@ def session_logs(transcript, unread):
     return logs if len(unread) == before else None
 
 
+def rounds_of(events):
+    """[(start, end)] of each round of a subagent, from the events of its file. A
+    `user` event of origin `coordinator` starts one when the report had been
+    delivered; before that it is a message sent in mid-round. A round ends at
+    its last answer, not at an event put there with the next message."""
+    rounds = []
+    start = min((str(e["timestamp"]) for e in events if e.get("timestamp")),
+                default="")
+    end, done = "", False
+    for event in events:
+        stamp = str(event.get("timestamp") or "")
+        if event.get("type") == "assistant":
+            message = message_of(event)
+            content = message.get("content")
+            tools = [b.get("name") for b in content
+                     if isinstance(b, dict) and b.get("type") == "tool_use"
+                     ] if isinstance(content, list) else []
+            if message.get("stop_reason") in FINISHED or HANDBACK in tools:
+                done = True
+            elif tools:
+                done = False
+            end = max(end, stamp)
+        elif event.get("type") == "user" and done:
+            origin = event.get("origin")
+            if isinstance(origin, dict) and origin.get("kind") == "coordinator":
+                rounds.append((start, end))  # delivered: it answered
+                start, end, done = stamp, "", False
+    return [*rounds, (start, end or start)]
+
+
 def judges_and_bounces(logs, reasons):
     """(the agent ids of the judge and of what it spawned, whether a timestamp is
-    inside the bounces: after the first `proof-reviewer` ended and before the last
-    one started)."""
+    inside the bounces: after the first round of a `proof-reviewer` ended and
+    before the last one started, over the rounds of all of them)."""
     parents = {ident: parent for ident, _, parent, _ in logs}
     kinds = {ident: kind for ident, kind, _, _ in logs}
 
@@ -1413,16 +1449,12 @@ def judges_and_bounces(logs, reasons):
             ident = parents.get(ident)
         return False
 
-    proofs = []
-    for _, kind, _, events in logs:
-        if kind == "proof-reviewer":
-            stamps = [str(e["timestamp"]) for e in events if e.get("timestamp")]
-            proofs.append((min(stamps, default=""), max(stamps, default="")))
+    rounds = sorted(r for _, kind, _, events in logs if kind == "proof-reviewer"
+                    for r in rounds_of(events))
     first_end = last_start = ""
-    if len(proofs) > 1:
-        proofs.sort()
-        first_end, last_start = proofs[0][1], proofs[-1][0]
-        if not all(start for start, _ in proofs):
+    if len(rounds) > 1:
+        first_end, last_start = rounds[0][1], rounds[-1][0]
+        if not all(start for start, _ in rounds):
             reasons.append("a proof-reviewer of the session has no timestamp: the "
                            "bounces cannot be told apart")
     return ({ident for ident in kinds if judge(ident)},
@@ -1506,6 +1538,8 @@ def removed_by(command, alive):
                 if arg.startswith("-"):
                     continue
                 arg = os.path.normpath(arg)
+                if not set(arg) - set("*?[]"):
+                    continue  # it names no file: it would take every one
                 given = arg if os.path.isabs(arg) else f"*/{arg}"
                 found.update(p for p in alive if p == arg
                              or fnmatch.fnmatchcase(p, given)
@@ -2524,7 +2558,7 @@ def measure_lines(root, arm, made, excluded):
     wall = "unknown" if wall is None else f"{wall} s"
     plugins = record.get("plugins")
     if plugins is not None:
-        plugins = ", ".join(sorted(f"{p.get('name')} {p.get('version')}"
+        plugins = ", ".join(sorted(f"{p.get('name')} {p.get('version') or 'unknown'}"
                                    for p in plugins)) or "none"
     rewritten = record.get("tests_rewritten")
     return [

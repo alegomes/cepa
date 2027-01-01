@@ -430,6 +430,7 @@ def test_measures(tmp):
                 claude_code_version="2.1.3", model="m-one")
     b = r.build("IT-1", B, tests_rewritten=3, duration_s=0.0, plugins=[])
     r.build("IT-1", C, cost=0.0)
+    r.build("IT-1", "toy", plugins=[{"name": "bare", "version": None}])
     r.write(f"judgments/{a}/1/telemetry/events-2027-01.jsonl", "".join(
         json.dumps(e) + "\n" for e in (
             {"event": "proof_verdict", "verdict": "proven", "blocked": "tag"},
@@ -453,6 +454,8 @@ def test_measures(tmp):
               "tests rewritten or removed: 3",
               "plugins: none; Claude Code unknown; model unknown",
               "proof-verdict-guard refusals in the first-pass judgment: 0"])
+    equal("measures: a plugin without a version", arm_of(out, "IT-1", "toy")[6],
+          "plugins: bare unknown; Claude Code unknown; model unknown")
     got = arm_of(out, "IT-1", C)
     equal("measures: unknown is never 0", got[1:4] + got[6:], [
         "weighted tokens: first pass unknown, with bounces unknown",

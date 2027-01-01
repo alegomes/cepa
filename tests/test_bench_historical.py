@@ -472,6 +472,106 @@ def test_judge_and_bounces(tmp):
     s.built("two proofs", 10000001.0, 10010111.0, total)
 
 
+def reviewer(ident, second, tokens=0, stop="end_turn", content=()):
+    """A message of a proof-reviewer; by default the last one of a round."""
+    event = says(ident, second, tokens, *content)
+    event["message"]["stop_reason"] = stop
+    return event
+
+
+def prompt(second, origin="coordinator", text="Re-prove"):
+    """A `user` event of a subagent that is not a tool result."""
+    return {"type": "user", "timestamp": at(second), "message": {"content": text},
+            **({"origin": {"kind": origin}} if origin else {})}
+
+
+def split_of(tmp, name, reviewers, first, judge_tokens):
+    """The main session builds 100 at second 5 and spends 900 at second 30, with
+    the proof-reviewers of `reviewers`, each the events of one file."""
+    h = History(tmp, name)
+    s = Session(h)
+    for n, events in enumerate(reviewers):
+        s.agent(f"p{n}", "build-hex:proof-reviewer", *events)
+    total = 1000 + judge_tokens
+    s.main(total, says("m1", 5, 100), says("m2", 30, 900))
+    s.built(name, first, 1000.0, total)
+
+
+def test_rounds_of_one_file(tmp):
+    """The coordinator resumes the same reviewer: one file, two proofs."""
+    for name, last in (
+            ("after end_turn", reviewer("a", 20, 7)),
+            ("after stop_sequence", reviewer("a", 20, 7, "stop_sequence")),
+            ("after a handback", reviewer("a", 20, 7, "tool_use", [
+                called("h", "SubagentHandback")]))):
+        split_of(tmp, name, [[prompt(10, None), last, prompt(40),
+                              reviewer("b", 50, 11)]], 100.0, 18)
+
+
+def test_no_new_round(tmp):
+    tool = reviewer("a", 20, 7, "tool_use", [called("t", "Bash", command="ls")])
+    for name, events in (
+            ("a message in mid-round", [tool, prompt(40)]),
+            ("the cut-off answer", [reviewer("a", 20, 7), prompt(
+                40, None, "Your response above was cut off mid-stream")]),
+            ("a task notification", [reviewer("a", 20, 7),
+                                     prompt(40, "task-notification")]),
+            # Woken after it ended, it is at work again when the message comes.
+            ("a message after it went back to work", [
+                reviewer("z", 15, 0), tool, prompt(40)])):
+        split_of(tmp, name, [[prompt(10, None), *events, reviewer("b", 50, 11)]],
+                 1000.0, 18)
+
+
+def test_rounds_of_several_files(tmp):
+    """The first reviewer is resumed after the second one ran: the bounces end
+    at the start of that last round, and began at the end of the first one."""
+    h = History(tmp, "rounds")
+    s = Session(h)
+    # The event injected at second 40 is not where the first round ended.
+    s.agent("p1", "proof-reviewer", prompt(10, None), reviewer("a", 20, 7),
+            prompt(40, None, "<system-reminder>"), prompt(60), reviewer("c", 70, 13))
+    s.agent("p2", "proof-reviewer", prompt(35, None), reviewer("b", 36, 11))
+    total = 1 + 10 + 100 + 1000 + 31
+    s.main(total, says("m1", 5, 1), says("m2", 30, 10), says("m3", 50, 100),
+           says("m4", 65, 1000))
+    s.built("several files, the first resumed", 1001.0, 1111.0, total)
+
+
+def test_round_without_an_answer(tmp):
+    """A first reviewer that answered nothing ended where it started."""
+    split_of(tmp, "no answer", [[prompt(10, None)],
+                                [prompt(40, None), reviewer("b", 50, 11)]],
+             100.0, 11)
+
+
+def test_resume_without_timestamp(tmp):
+    h = History(tmp, "resume-stamp")
+    s = Session(h)
+    resumed = prompt(0)
+    del resumed["timestamp"]
+    s.agent("p1", "proof-reviewer", reviewer("a", 20), resumed)
+    s.main(100, says("m", 1, 100))
+    s.built("a resume without timestamp", None, None, 100, rewritten=None,
+            reasons=["a proof-reviewer of the session has no timestamp: the "
+                     "bounces cannot be told apart"])
+
+
+def test_rewrites_of_a_resumed_proof(tmp):
+    h = History(tmp, "resumed-rewrites")
+    s = Session(h)
+
+    def write(ident, second):
+        return says(f"m{ident}", second, 0,
+                    called(ident, "Write", file_path="/w/tests/a.py"))
+
+    s.agent("p1", "proof-reviewer", prompt(10, None), reviewer("a", 20),
+            prompt(40), reviewer("b", 50))
+    s.main(100, says("m", 1, 100), write("1", 2), write("2", 3), write("3", 30))
+    s.built("the rework rewrites nothing of the first pass", 100.0, 100.0, 100,
+            rewritten=1)
+
+
 def test_one_proof(tmp):
     h = History(tmp, "oneproof")
     s = Session(h)
@@ -558,7 +658,9 @@ def test_tests_rewritten(tmp):
         shell("16", 17, 'echo "x\ny"\ngit -C /w rm -q /w/tests/b.py'),  # 6
         shell("17", 18, "rm -r src"),                      # 7: FooTest
         shell("18", 19, "rm n/test_*.py"),                 # 8
-        shell("22", 19, "rm tests/c.py"))
+        shell("22", 19, "rm tests/c.py"),
+        # Nothing but glob characters names no file: 2 files are alive here.
+        shell("23", 22, "rm -rf * ./* ?? [*]"))
     # A subagent rewrites what the main session wrote: 9. And it wrote, before
     # the removal, what the main session removes: 10, by the time of the calls.
     s.agent("dev", "build-hex:adapter-dev", write("19", 20, "/w/tests/a.py"),
