@@ -5,9 +5,10 @@
     tests/eval/bench list --run <name> --repo <path>... [--n 30]
     tests/eval/bench rebuild <item> --run <name> --config <name> [--timeout SEC]
                      [--no-redo]
+    tests/eval/bench rebuild --all --run <name> [--timeout SEC]
     tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
                      [--bounce] [--bounce-timeout SEC] [--no-redo]
-    tests/eval/bench table --run <name>
+    tests/eval/bench table --run <name> [--noise]
 
 `list` reads the `cepa run` records of the repos, newest item first, and writes
 `<home>/<run>/list.json` with the first N delivered items every arm can be
@@ -23,6 +24,19 @@ session did is published as the branch `bench/<opaque id>` of the item's repo;
 nothing else there changes. The record goes to `<home>/<run>/builds/<id>.json`
 and the logs to `<home>/<run>/builds/<id>/`. Which configuration built an id is
 written only as a line of `<home>/<run>/key.jsonl`.
+
+`rebuild --all` builds every item of the list in the three arms of `ARMS`, item
+by item in that order, through the same path as `rebuild` of one item. It skips a
+discarded item and a valid build already there, and stops (exit 1) at a session
+build left invalid, after its redo or waiting for it; the same command goes on.
+It starts only when the noise step holds and every build it has to make passes
+the checks made before a launch.
+
+The noise step: `NOISE_ARM` built twice and judged on the first `NOISE_ITEMS`
+items of the list, the next one taking the place of an item discarded before both
+verdicts. The first two valid constructions count. The two verdicts differ when
+one is `proven` and the other is not; with more than `MAX_NOISE_DIFFER` items
+differing, `rebuild --all` is refused. No option or variable skips that.
 
 `rebuild --config historical` (the name is reserved) launches nothing: the branch
 is the item's first pass as git has it, and the record says what the run log and
@@ -64,7 +78,9 @@ invalidity the item leaves every arm, and `rebuild` and `judge` refuse it.
 version of the judge's plugins. Otherwise it says how many there are and, for
 each item of the list, the first-pass verdict and the redos of each arm, why it
 was discarded or what is missing, then the counts. The other measures and the
-decision of the spec are not there yet.
+decision of the spec are not there yet. `table --noise` prints instead, under the
+same refusal of mixed versions, the noise step: the two verdicts of each item or
+the commands that supply what is missing, then the outcome.
 
 Exit: 0 list written, valid build or judgment or table, or a chain that ended
 (whatever its verdict), 1 invalid build or judgment
@@ -120,6 +136,14 @@ TOKEN_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens",
                 "cacheCreationEphemeral1hInputTokens", "costUSD")
 # Not a configuration file: the build that history already has.
 HISTORICAL = "historical"
+# The noise step (CS-8): this arm built twice on the first items of the list, and
+# how many of them may disagree before the other items are refused.
+NOISE_ARM = "build-solo"
+NOISE_ITEMS = 5
+MAX_NOISE_DIFFER = 1
+# The arms `rebuild --all` builds, in this order: history launches no session, so
+# an item it cannot measure is discarded before anything is paid.
+ARMS = (HISTORICAL, NOISE_ARM, "no-cepa")
 # Where the build flows write about themselves: the judge must not read there
 # which of them built the change. The first ones are excluded from every run.
 ALWAYS_EXCLUDED = (".claude", "docs/proof")
@@ -264,7 +288,7 @@ def excluded_paths(run_dir):
     """The paths of the build the judge does not get, as this run says."""
     path = run_dir / "excluded-paths.txt"
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")  # a BOM is not of the path
     except FileNotFoundError:
         return list(DEFAULT_EXCLUDED)
     named = list(ALWAYS_EXCLUDED)
@@ -1468,8 +1492,7 @@ def publish(repo, build_id, head):
     return []
 
 
-def from_history(home, args, entry, repo, base, redo_of):
-    """`rebuild` of the arm that is already built: no session is launched."""
+def first_pass_head(entry, repo, base):
     first = entry["first_pass_commit"]
     head = git(repo, "rev-parse", "--verify",
                f"{first}^{{commit}}").stdout.strip()
@@ -1478,6 +1501,12 @@ def from_history(home, args, entry, repo, base, redo_of):
     if git(repo, "merge-base", "--is-ancestor", base, head).returncode:
         raise Refused(f"first_pass_commit {head[:12]} does not descend from "
                       f"base_commit {base[:12]}")
+    return head
+
+
+def from_history(home, args, entry, repo, base, redo_of):
+    """`rebuild` of the arm that is already built: no session is launched."""
+    head = first_pass_head(entry, repo, base)
     build_id, bdir = new_build(home / args.run / "builds", repo)
     told, reasons = original_session(repo, args.item, entry["session_id"])
     reasons += publish(repo, build_id, head)
@@ -1513,16 +1542,16 @@ def report(record, bdir):
     return 0 if record["valid"] else 1
 
 
-def rebuild(args):
-    home = bench_home()
-    items = frozen_list(home, args.run)
-    config = None if args.config == HISTORICAL else read_config(args.config)
-    entries = [i for i in items["items"] if i["id"] == args.item]
+def build_request(items, run, item, name):
+    """(the entry, its repo, its base commit, the configuration, its program) of
+    a build of `item` as `name`: all that can refuse it before its launch. The
+    last two are None for `historical`."""
+    config = None if name == HISTORICAL else read_config(name)
+    entries = [i for i in items if i["id"] == item]
     if not entries:
-        raise Refused(f"the item {args.item!r} is not in the list of run "
-                      f"{args.run!r}")
+        raise Refused(f"the item {item!r} is not in the list of run {run!r}")
     if len(entries) > 1:
-        raise Refused(f"the item {args.item!r} is in the list of run {args.run!r} "
+        raise Refused(f"the item {item!r} is in the list of run {run!r} "
                       "more than once: "
                       + ", ".join(str(e["repo"]) for e in entries))
     entry = entries[0]
@@ -1540,8 +1569,25 @@ def rebuild(args):
                f"{entry['base_commit']}^{{commit}}").stdout.strip()
     if not base:
         raise Refused(f"bad base_commit {entry['base_commit']!r} in {repo}")
+    return entry, repo, base, config, program
+
+
+def rebuild(args):
+    home = bench_home()
+    if args.all:
+        return rebuild_all(home, args)
+    if args.item is None or args.config is None:
+        raise Refused("give an item and --config, or --all")
+    items = frozen_list(home, args.run)["items"]
+    request = build_request(items, args.run, args.item, args.config)
     found = constructions(home / args.run)
     refuse_discarded(found, args.run, args.item)
+    return build_item(home, args, found, *request)
+
+
+def build_item(home, args, found, entry, repo, base, config, program):
+    """The construction of `args.item` as `args.config`: the build, or the redo
+    that `found` has waiting, and the redo at once. Returns the exit code."""
     # The invalid build of this arm that is waiting for its redo.
     redo_of = next((c["first"] for c in found
                     if (c["item"], c["config"]) == (args.item, args.config)
@@ -1566,6 +1612,58 @@ def rebuild(args):
                  "try", "stdout")
             return code
         redo_of = record["id"]
+
+
+def to_build(found, item, arm):
+    """Whether `rebuild --all` has this build still to make: a valid one, judged
+    or not, is never paid again."""
+    return not discarded(found, item) and not any(
+        c["build"] for c in found if (c["item"], c["config"]) == (item, arm))
+
+
+def rebuild_all(home, args):
+    """Every item of the list in every arm of `ARMS`, once the noise step of the
+    run holds."""
+    given = [name for name, value in (("an item", args.item),
+                                      ("--config", args.config),
+                                      ("--no-redo", args.no_redo or None))
+             if value is not None]
+    if given:
+        raise Refused("--all builds every item in the three arms: it does not "
+                      f"take {', '.join(given)}")
+    items = frozen_list(home, args.run)["items"]
+    judge_versions(home / args.run / "judgments")
+    found = constructions(home / args.run)
+    refuse_noise(noise_step(items, found, args.run), args.run)
+    # All of them before the first launch: a bad item must cost nothing midway.
+    for entry in items:
+        for arm in ARMS:
+            if not to_build(found, entry["id"], arm):
+                continue
+            _, repo, base, config, _ = build_request(items, args.run,
+                                                     entry["id"], arm)
+            if not config:
+                first_pass_head(entry, repo, base)
+    for entry in items:
+        for arm in ARMS:
+            arm_signals()  # the cleanup of the last session left them ignored
+            found = constructions(home / args.run)
+            if not to_build(found, entry["id"], arm):
+                continue
+            args.item, args.config = entry["id"], arm
+            request = build_request(items, args.run, args.item, arm)
+            code = build_item(home, args, found, *request)
+            # A broken environment would otherwise discard every item of the list.
+            if code and arm != HISTORICAL:
+                tell(f"stopped at item {args.item}: a build is still invalid; "
+                     f"`bench rebuild --all --run {args.run}` goes on from there",
+                     "stdout")
+                return code
+    found = constructions(home / args.run)
+    lost = sum(bool(discarded(found, e["id"])) for e in items)
+    tell(f"all built: {len(items)} item(s), {lost} discarded, the others with a "
+         f"valid build in {', '.join(ARMS)}", "stdout")
+    return 0
 
 
 def build_once(home, args, entry, repo, base, config, program, redo_of):
@@ -1905,13 +2003,10 @@ def bounce_chain(home, args):
         write_json(path, state)
 
 
-def table(args):
-    """The gate on the judge's version, then the first pass of each item and
-    arm. The other measures and the decision of CS-9 are not here yet."""
-    home = bench_home()
-    items = frozen_list(home, args.run)["items"]
-    root = home / args.run / "judgments"
-    used = {}  # {the judge's versions: the judgments that used them}
+def judge_versions(root):
+    """{the judge's versions: the valid judgments under `root` that used them};
+    refused when they are not the same in all."""
+    used = {}
     for path in sorted(root.glob("*/*/judgment.json")):
         try:
             judgment = json.loads(path.read_text(encoding="utf-8"))
@@ -1929,12 +2024,106 @@ def table(args):
         raise Refused("the judgments of this run used different versions of the "
                       "judge: " + "; ".join(f"{versions} in {', '.join(where)}"
                                             for versions, where in used.items()))
+    return used
+
+
+def noise_step(items, found, run):
+    """(rows, outcome, count) of the noise step, from the list and the
+    `constructions` of the run. A row is (item, None) for an item skipped, else
+    (item, (its first-pass verdicts, [(what is missing, the command)])) of the
+    first two valid constructions of `NOISE_ARM`. The outcome is `short` (the
+    list cannot give `NOISE_ITEMS`), `unfinished`, `over` or `passed`."""
+    rows, done, differ, counted = [], 0, 0, 0
+    for entry in items:
+        if counted == NOISE_ITEMS:
+            break
+        item = entry["id"]
+        pair = [c for c in found
+                if (c["item"], c["config"]) == (item, NOISE_ARM)
+                and c["build"]][:2]
+        verdicts = [c["judgment"].get("verdict") for c in pair if c["judgment"]]
+        # With both verdicts it stays: a later discard must not move the window.
+        if len(verdicts) < 2 and discarded(found, item):
+            rows.append((item, None))
+            continue
+        counted += 1
+        missing = [(f"the judgment of build {c['build']}",
+                    f"bench judge {c['build']} --run {run}")
+                   for c in pair if not c["judgment"]]
+        missing += [(f"the {nth} build",
+                     f"bench rebuild {item} --run {run} --config {NOISE_ARM}")
+                    for nth in ("first", "second")[len(pair):]]
+        rows.append((item, (verdicts, missing)))
+        if not missing:
+            done += 1
+            # As in the table, `needs-human` is not proven.
+            differ += (verdicts[0] == "proven") != (verdicts[1] == "proven")
+    if counted < NOISE_ITEMS:
+        return rows, "short", (f"the list has only {counted} item(s) it can use, "
+                               f"of {NOISE_ITEMS}: the noise step can never finish")
+    if done < NOISE_ITEMS:
+        return rows, "unfinished", (
+            f"{done} of {NOISE_ITEMS} items with both verdicts, {differ} with "
+            "different verdicts: not finished")
+    count = f"{differ} of {NOISE_ITEMS} items with different verdicts"
+    if differ > MAX_NOISE_DIFFER:
+        return rows, "over", (f"{count}: over the limit of {MAX_NOISE_DIFFER}, the "
+                              "size of the experiment has to be reviewed")
+    return rows, "passed", f"{count}: passed"
+
+
+def refuse_noise(step, run):
+    """No option skips this (CS-8)."""
+    rows, outcome, count = step
+    see = f"`bench table --run {run} --noise`"
+    if outcome == "short":
+        raise Refused(count)
+    if outcome == "unfinished":
+        lacks = "; ".join(f"{item} lacks {', '.join(w for w, _ in row[1])}"
+                          for item, row in rows if row and row[1])
+        raise Refused(f"the noise step is not finished: {lacks} ({see} gives the "
+                      "commands)")
+    if outcome == "over":
+        raise Refused(f"the noise step: {count} ({see})")
+
+
+def say_noise(step):
+    rows, _, count = step
+    for item, row in rows:
+        if row is None:
+            tell(f"item {item}: discarded before both verdicts, the next item of "
+                 "the list takes its place", "stdout")
+            continue
+        verdicts, missing = row
+        if missing:
+            tell("\n".join([f"item {item}: not finished",
+                            *(f"  - missing {what}: {command}"
+                              for what, command in missing)]), "stdout")
+            continue
+        agree = (verdicts[0] == "proven") == (verdicts[1] == "proven")
+        tell(f"item {item}: {NOISE_ARM} {verdicts[0]}, {verdicts[1]}: "
+             f"{'agree' if agree else 'differ'}", "stdout")
+    tell(f"noise step: {count}", "stdout")
+
+
+def table(args):
+    """The gate on the judge's version, then the noise step, or the first pass of
+    each item and arm. The other measures and the decision of CS-9 are not here
+    yet."""
+    home = bench_home()
+    items = frozen_list(home, args.run)["items"]
+    root = home / args.run / "judgments"
+    used = judge_versions(root)
     found = constructions(home / args.run)
-    if not used and not any(discarded(found, i["id"]) for i in items):
+    if (not args.noise and not used
+            and not any(discarded(found, i["id"]) for i in items)):
         raise Refused(f"no valid judgment in {root}")
     tell("".join(f"{len(where)} valid judgment(s), judge: {versions}"
                  for versions, where in used.items())
          or "0 valid judgment(s)", "stdout")
+    if args.noise:
+        say_noise(noise_step(items, found, args.run))
+        return 0
     arms = list(dict.fromkeys(c["config"] for c in found))
     if arms:
         say_items(items, arms, found)
@@ -2007,9 +2196,12 @@ def main():
                    help="items to list (default %(default)s)")
     p.set_defaults(func=write_list, launched=False)
     p = commands.add_parser("rebuild", help="build one item in its own session")
-    p.add_argument("item")
+    p.add_argument("item", nargs="?")
     p.add_argument("--run", required=True, help="name of the bench run")
-    p.add_argument("--config", required=True, help="name of the configuration")
+    p.add_argument("--config", help="name of the configuration")
+    p.add_argument("--all", action="store_true",
+                   help="build every item of the list in the three arms, after the "
+                        "noise step")
     p.add_argument("--timeout", type=positive, default=7200,
                    help="seconds before the session is killed (default %(default)s)")
     p.add_argument("--no-redo", action="store_true", help=NO_REDO)
@@ -2029,6 +2221,8 @@ def main():
     p.set_defaults(func=judge, launched=False)
     p = commands.add_parser("table", help="check the judgments of a run")
     p.add_argument("--run", required=True, help="name of the bench run")
+    p.add_argument("--noise", action="store_true",
+                   help="print the noise step that holds `rebuild --all` back")
     p.set_defaults(func=table, launched=False)
     out, err = io.StringIO(), io.StringIO()  # the help and the usage
     try:

@@ -287,8 +287,8 @@ redo in all, shared with the first-pass judging: an invalid build is rebuilt, an
 invalid judgment of a valid build is judged again (no second build). A valid
 build starts a new construction on the next `rebuild` of the same item and
 configuration. At the second invalidity the item is discarded: it leaves every
-arm, and `rebuild` of it and `judge` of any of its builds exit 2 with nothing
-launched.
+arm, and `rebuild <item>` of it and `judge` of any of its builds exit 2 with
+nothing launched (`rebuild --all` skips it).
 
 With a `needs-human` the judge also declares the cause: the prompt asks for a
 `stopped_by` key at the top level of the proof file, and the bench reads no other
@@ -305,12 +305,50 @@ command, and say so: `--no-redo`, and a cause that would repeat at once (a usage
 limit, or Docker down). That next call is the redo and there is no third try. An
 interrupted attempt leaves no record and is not an invalidity.
 
+## Bench: the noise step
+
+Before the thirty items are paid for, the arm `build-solo` is built twice on the
+first five items of the list, and each build is judged:
+
+```sh
+tests/eval/bench rebuild <item> --run <name> --config build-solo   # twice
+tests/eval/bench judge <build-id> --run <name>                     # each build
+tests/eval/bench table --run <name> --noise
+tests/eval/bench rebuild --all --run <name>
+```
+
+The first two valid constructions of `build-solo` count for an item; a third one
+changes nothing. Their first-pass verdicts differ when one is `proven` and the
+other is not (`needs-human` beside `unproven` is an agreement). An item discarded
+before both verdicts is replaced by the next of the list; an item that has both
+stays, even if it is discarded later. A list that cannot give five items can
+never finish the step.
+
+`table --noise` prints, after the count of valid judgments, each of those items
+with its two verdicts or with each missing build or judgment and the command that
+supplies it, then the outcome: not finished, passed, or over the limit (more than
+one item of five differs: the size of the experiment has to be reviewed). It
+exits 0 whenever it prints, also with no valid judgment, and 2 on mixed versions
+of the judge.
+
+`rebuild --all` takes no item, no `--config` and no `--no-redo`. It exits 2, with
+nothing launched, on mixed versions of the judge, while the noise step is not
+finished or is over the limit, or when a build it has to make cannot start
+(configuration, program, repo, `base_commit`, `first_pass_commit`, an item twice
+in the list). No option or variable skips the noise step. Then it goes item by
+item, `historical` first (it launches no session), then `build-solo`, then
+`no-cepa`. It skips a discarded item and an arm that already has a valid build,
+judged or not; judging is still `bench judge`. An invalid `historical` build
+discards its item and the batch goes on. A session build left invalid (a usage
+limit, or invalid twice) stops the batch with exit 1, so that a broken
+environment does not discard the whole list; the same command goes on from there.
+
 ## Bench: the table
 
 `bench table --run <name>` exits 2 when the valid judgments of the run used
 different versions of the judge's plugins (`build-hex`, `common`). A judgment
-whose session declared no version for one of them is invalid. It also exits 2
-when there is no valid judgment and no discarded item.
+whose session declared no version for one of them is invalid. Without `--noise`,
+it also exits 2 when there is no valid judgment and no discarded item.
 
 Otherwise, after the count of valid judgments, it prints each item of the list
 over the arms of the run (the configurations that have a build record, oldest

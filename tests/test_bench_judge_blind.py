@@ -315,6 +315,12 @@ def test_excluded_file(tmp):
     equal("an empty file: only the two of every run",
           w.judgment(ident, 2).get("excluded_paths"), [".claude", "docs/proof"])
 
+    (w.home / "r1" / "excluded-paths.txt").write_bytes(b"\xef\xbb\xbfnotes\nout\n")
+    w.judge(ident)
+    equal("a file with a BOM: its first line counts",
+          w.judgment(ident, 3).get("excluded_paths"),
+          [".claude", "docs/proof", "notes", "out"])
+
 
 def refused(w, p, ident, name, line):
     """`line` that ends in a space goes on with text of the system."""
