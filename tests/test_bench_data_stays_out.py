@@ -267,6 +267,27 @@ def test_rows(tmp):
               out[out.index(RULE):], full[full.index(RULE):])
 
 
+def test_order_of_what_is_lacking(tmp):
+    """The lines come in the order of the list and, in an item, of the arms."""
+    r = Run(tmp, 2)
+    r.build("IT-1", A, Y)
+    r.build("IT-1", B, Y)
+    r.build("IT-2", C, Y)
+    said("order", r, counts(2, 0, 0, 2, (0, 0, 0)), [
+        *NOTHING, "  - no-cepa lacks the build: 1 item(s)",
+        "  - historical lacks the build: 1 item(s)",
+        "  - build-solo lacks the build: 1 item(s)", ""])
+
+
+def test_help(tmp):
+    p = subprocess.run([sys.executable, str(BENCH), "table", "--help"],
+                       capture_output=True, text=True, timeout=60)
+    check("help: --aggregate is what may go to docs/",
+          p.returncode == 0 and "--aggregate print only what may go to docs/: counts, "
+          "arithmetic and decision, nothing of the client" in " ".join(p.stdout.split()),
+          p.stdout + p.stderr)
+
+
 def test_writes_nothing(tmp):
     r = Run(tmp).fill([(Y, N, N)])
 
@@ -299,6 +320,11 @@ def test_gates(tmp):
     refused("mixed judge versions", aggregate(r), "different versions of the judge")
     (r.dir / "list.json").write_text("{}")
     refused("a changed list", aggregate(r), "changed after it was frozen")
+
+
+def refusal(why):
+    """The stderr of a refusal: `bench` collapses the whitespace of the message."""
+    return f"bench: refused: {' '.join(why.split())}\n"
 
 
 class Cepa:
@@ -336,13 +362,14 @@ class Cepa:
                  "PYTHONDONTWRITEBYTECODE": "1"},
             capture_output=True, text=True, timeout=60)
 
-    def refused(self, name, home, path, *args, **kw):
+    def refused(self, name, home, path, of, *args, **kw):
+        """`path` is refused for being in the tree `of`."""
         p = self.bench(home, *args, **kw)
-        check(f"{name}: exit 2, names the tree",
-              p.returncode == 2 and p.stdout == ""
-              and p.stderr.startswith(f"bench: refused: {path} is inside a tree "
-                                      "of the Cepa repo, "),
-              f"{p.returncode} {p.stdout!r} {p.stderr!r}")
+        equal(f"{name}: exit 2, nothing on stdout, the whole message",
+              (p.returncode, p.stdout, p.stderr),
+              (2, "", refusal(
+                  f"{path} is inside a tree of the Cepa repo, {of}: client data must "
+                  "not enter it; point CEPA_BENCH_HOME elsewhere")))
 
     def passes(self, name, home, **kw):
         """Past the check of the home: refused for the missing list only."""
@@ -366,21 +393,22 @@ def test_home_in_a_tree(tmp):
                 ("judge", "x"), ("rebuild", "x", "--config", "historical"),
                 ("rebuild", "--all"))
     for args in commands:
-        c.refused(f"{args[0]} {args[1:2]}", c.tree / "h", c.tree / "h", *args)
-    for name, home, path in (
-            ("the checkout itself", c.tree, c.tree),
-            ("the main clone", c.main / "h", c.main / "h"),
-            ("another worktree", c.other / "h", c.other / "h"),
-            ("through a link", c.root / "link" / "h", c.other / "h")):
-        c.refused(name, home, path)
-        c.refused(f"{name}: list", home, path, "list", "--repo", str(c.main))
+        c.refused(f"{args[0]} {args[1:2]}", c.tree / "h", c.tree / "h", c.tree, *args)
+    for name, home, path, of in (
+            ("the checkout itself", c.tree, c.tree, c.tree),
+            ("the main clone", c.main / "h", c.main / "h", c.main),
+            ("another worktree", c.other / "h", c.other / "h", c.other),
+            ("through a link", c.root / "link" / "h", c.other / "h", c.other)):
+        c.refused(name, home, path, of)
+        c.refused(f"{name}: list", home, path, of, "list", "--repo", str(c.main))
     outside = c.root / "home"
     outside.mkdir()
     (outside / "r1").symlink_to(c.main / "tests")
-    c.refused("the run folder a link into a tree", outside, c.main / "tests",
-              "list", "--repo", str(c.main))
+    for args in commands:
+        c.refused(f"the run folder a link into a tree: {args[0]} {args[1:2]}", outside,
+                  c.main / "tests", c.main, *args)
     c.refused("the home above a tree, the run its name", c.root, c.root / "cepa",
-              "list", "--repo", str(c.main), run="cepa")
+              c.main, "list", "--repo", str(c.main), run="cepa")
     check("refusals: nothing written in any tree", c.clean())
     # A name that only starts like a tree's is not in it.
     c.passes("a sibling of a tree", c.root / "cepa-home")
@@ -389,7 +417,8 @@ def test_home_in_a_tree(tmp):
     c.passes("a worktree that is gone", c.root / "home2")
     moved = c.root / "moved"
     c.tree.rename(moved)
-    c.refused("the checkout, moved by hand", moved / "h", moved / "h", tree=moved)
+    c.refused("the checkout, moved by hand", moved / "h", moved / "h", moved,
+              tree=moved)
 
 
 def test_git_of_the_caller(tmp):
@@ -416,7 +445,7 @@ def test_trees_unknown(tmp):
     # A copy that is no checkout has only its own directory.
     (c.tree / ".git").unlink()
     c.passes("no checkout: a path outside", c.root / "home")
-    c.refused("no checkout: its own directory", c.tree / "h", c.tree / "h")
+    c.refused("no checkout: its own directory", c.tree / "h", c.tree / "h", c.tree)
 
 
 def test_blind_read_folder(tmp):
@@ -425,15 +454,17 @@ def test_blind_read_folder(tmp):
     r = Client(tmp)
     c = Cepa(tmp)
     (c.root / "link").symlink_to(c.other)
-    for name, folder in (("the main clone", c.main / "read"),
-                         ("another worktree", c.other / "read"),
-                         ("through a link", c.root / "link" / "read"),
-                         ("the checkout", c.tree / "read")):
+    for name, folder, of in (
+            ("the main clone", c.main / "read", c.main),
+            ("another worktree", c.other / "read", c.other),
+            ("through a link", c.root / "link" / "read", c.other),
+            ("the checkout", c.tree / "read", c.tree)):
         p = c.bench(r.root, "table", "--blind-read", str(folder))
-        check(f"blind read in {name}: exit 2",
-              p.returncode == 2 and p.stdout == ""
-              and "is inside this Cepa checkout or another tree of its repo ("
-              in p.stderr, p.stderr)
+        equal(f"blind read in {name}: exit 2, nothing on stdout, the whole message",
+              (p.returncode, p.stdout, p.stderr),
+              (2, "", refusal(
+                  f"{of / 'read'} is inside this Cepa checkout or another tree of its "
+                  f"repo ({of}): client code must not enter this repo")))
     check("blind read: nothing written", c.clean() and not r.dir.joinpath(
         "blind-read.json").exists())
 
