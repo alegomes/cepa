@@ -44,6 +44,8 @@ class Client(Run):
     def __init__(self, tmp, items=4, heads=None, texts=None, skip=()):
         repo = Path(tempfile.mkdtemp(dir=tmp))
         git(repo, "init", "-q", "-b", "main")
+        # A user's autocrlf would change what is committed.
+        git(repo, "config", "core.autocrlf", "false")
         super().__init__(tmp, items, repo=repo)
         self.base = commit(repo, {"code.py": "a\n\nb\n"})
         self.texts = {i: f"Do {i}" for i in self.items}
@@ -253,6 +255,74 @@ def test_diff_bytes(tmp):
         r.key.unlink()
 
 
+def test_git_told_around_the_command(tmp):
+    """What the command sets aside on its own, told by a `git` first in PATH:
+    a system config, and a template for the repo it makes."""
+    r = Client(tmp)
+    folder, _, _ = r.draw("--seed", "2")
+    plain = {f.name: f.read_bytes() for f in folder.glob("*.diff")}
+    r.key.unlink()
+    told = r.root / "told"
+    (told / "bin").mkdir(parents=True)
+    (told / "template" / "info").mkdir(parents=True)
+    (told / "template" / "info" / "attributes").write_text("*.py binary\n")
+    (told / "gitconfig").write_text("[diff]\n\tsuppressBlankEmpty = true\n")
+    log = told / "attr-nosystem"
+    shim = told / "bin" / "git"
+    shim.write_text(f"""#!/bin/sh
+export GIT_CONFIG_SYSTEM={shlex.quote(str(told / 'gitconfig'))}
+[ -n "$GIT_TEMPLATE_DIR" ] || export GIT_TEMPLATE_DIR={shlex.quote(str(told / 'template'))}
+for a in "$@"; do
+    [ "$a" = diff-tree ] && echo "${{GIT_ATTR_NOSYSTEM-unset}}" >> {shlex.quote(str(log))}
+done
+exec {shlex.quote(shutil.which('git'))} "$@"
+""")
+    shim.chmod(0o755)
+    path = f"{shim.parent}{os.pathsep}{os.environ['PATH']}"
+    folder, _, _ = r.draw("--seed", "2", env={"PATH": path})
+    got = {f.name: f.read_bytes() for f in folder.glob("*.diff")}
+    equal("git told: the same diffs", got, plain)
+    check("git told: the blank context line keeps its space",
+          len(got) == 12 and all(b"\n \n" in d for d in got.values()), str(got))
+    equal("git told: no system attributes in any diff-tree",
+          log.read_text().split(), ["1"] * 12)
+
+
+def test_excluded_path_is_a_name(tmp):
+    """An excluded path is not a pattern."""
+    r = Client(tmp, skip=[("IT-1", A)])
+    r.add("IT-1", A, {"own/x": "p\n"})
+    (r.dir / "excluded-paths.txt").write_text("own*\n")
+    folder, key, _ = r.draw()
+    diff = (folder / f"{order(key).index(('IT-1', A)) + 1}.diff").read_bytes()
+    check("excluded `own*`: own/x is in the diff", b"+++ b/own/x\n" in diff,
+          str(diff))
+
+
+def test_odd_records(tmp):
+    r = Client(tmp, 6, texts={"IT-6": None}, skip=[("IT-5", A)])
+    r.add("IT-5", A, {"k.py": "1\n"}, head_commit=f"--output={r.root / 'pwned'}")
+    # A configuration that is no name, and an empty one.
+    with open(r.dir / "key.jsonl", "a") as key:
+        for config in (5, ""):
+            key.write(json.dumps({"id": "odd", "config": config}) + "\n")
+    _, key, p = r.draw("--seed", "3")
+    equal("odd records: the others are drawn", order(key),
+          expected_order(["IT-1", "IT-2", "IT-3", "IT-4"], 3))
+    for said in ("item IT-5 left out: the diff of historical cannot be obtained",
+                 "item IT-6 left out: no item text"):
+        check(f"odd records: {said}", said in p.stdout.split("\n"), p.stdout)
+    check("odd records: a head is not an option", not (r.root / "pwned").exists())
+
+
+def test_folder_with_a_space(tmp):
+    r = Client(tmp)
+    folder, _, p = r.draw(folder=r.root / "my out")
+    want = shlex.quote(str(folder.resolve() / "form.md"))
+    check("a space: the printed command is quoted",
+          p.stdout.endswith(f"--blind-answers {want}\n"), p.stdout)
+
+
 def refused(name, r, folder, *said, args=("--seed", "1")):
     """Exit 2, what it says, and nothing written: not in the folder, not a key."""
     def state():
@@ -309,6 +379,10 @@ def test_refusals(tmp):
         refused("in the checkout", r, new, checkout)
         refused("through a link", r, r.root / "to-cepa" / new.name, checkout)
         refused("the checkout itself", r, REPO, checkout)
+        # Only a file system that ignores case has this other spelling.
+        other = REPO.parent / REPO.name.swapcase() / "tests"
+        if other.is_dir():
+            refused("spelled in another case", r, other / new.name, checkout)
     finally:
         shutil.rmtree(new, ignore_errors=True)
 
@@ -414,6 +488,10 @@ def test_answers(tmp):
     for words in (("yes", "no"), ("y", "n"), ("sim", "não"), ("SIM", "NAO"),
                   ("S", "N"), ("  Yes  ", "\tNÃO "), ("yes \t", "No")):
         read(f"{words!r}", form(said, words).encode())
+    read("spaces around a heading",
+         form(said).replace("## 1.diff\n", "  ## 1.diff  \n").encode())
+    read("spaces around `answer` and the colon",
+         form(said).replace("\nanswer: ", "\n  answer : ").encode())
     read("CRLF and BOM", form(said).replace("\n", "\r\n").encode("utf-8-sig"))
     read("in another order", "".join(reversed(
         ["## " + part for part in form(said).split("## ")[1:]])).encode())
@@ -447,6 +525,9 @@ def test_bad_answers(tmp):
     bad("a section twice", good + "## 3.diff\n\n", "3 is repeated")
     bad("two answers", section(4, "answer: yes\nanswer: no\n"), "4 is repeated")
     bad("unknown number", good + "## 13.diff\n\nanswer: yes\n", "13 is unknown")
+    bad("a heading with more after it",
+        good.replace("## 3.diff\n", "## 3.diff junk\n"), "2 is repeated",
+        "3 is missing")
     bad("number zero", good + "## 0.diff\n\n", "0 is unknown")
     bad("empty answer", section(2, "answer:   \n"), "2 is unanswered")
     bad("no answer line", section(2, ""), "2 is unanswered")
