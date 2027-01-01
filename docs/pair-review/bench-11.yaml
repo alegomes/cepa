@@ -1,0 +1,75 @@
+id: bench-11
+verdict: OK-WITH-NOTES
+reviewed_commit: 24a2fc25..ba0600c0
+notes: |
+  SEGUNDA PASSADA, 052de178..ba0600c0. Os dois consertos pedidos estao feitos. Nada a consertar.
+  1 (listagem): `run_branches` recusa quando o `for-each-ref` falha; `clean` escreve as palavras do
+  git, sai com 1 e segue para o proximo repo. 2 (GIT_*): `rev-parse`, `for-each-ref` e `branch -D`
+  recebem `plain_env()`. Os dois casos novos de tests/test_bench_clean.py cobrem isso. Escopo contido.
+  `tests/run-all.sh --quick bench_clean bench_table`: "tudo verde" (30 de 30 arquivos). Suite
+  inteira nao rodada.
+
+  Sem exigir conserto:
+  A. tests/eval/bench:1093 (`remove_clone`, chamado pelo `clean`): o `git worktree remove` da arvore
+     do revisor ainda herda GIT_*, entao "GIT_* of the caller is not obeyed" nao vale para essa
+     quarta chamada. Pela leitura do codigo (nao reproduzi: o hook do run bloqueia `worktree add`),
+     com GIT_DIR exportado e uma /tmp/proof-<id> sobrando, ela ficaria, com o aviso "stayed" e saida
+     0, e o clone seria apagado, de modo que um novo `clean` nao a acharia. Caso estreito e avisado.
+     Se mexer: `env=plain_env()` nessa linha.
+  B. `safe.directory` no git config global deixa de valer (ponto do autor): saida 1 e nada apagado,
+     mas a linha 2723 diz "not a git repository" e nao repassa o motivo do git.
+  C. `for-each-ref` com saida 0 e aviso no stderr (ponto do autor): reproduzido com um ref solto
+     estragado ("warning: ignoring broken ref", rc 0). O `clean` nao o lista nem o menciona; o ref
+     fica no disco, nada se perde. Repassar o stderr resolveria.
+
+  Breaks: o orquestrador informa a secao no relatorio do autor (cada instrucao nova quebrada e vista
+  vermelha em tests/test_bench_clean.py). Nao li o relatorio nem refiz as breaks.
+
+  PRIMEIRA PASSADA, 24a2fc25..052de178 (veredito NEEDS-FIX; os itens 1 e 2 de CONSERTAR foram
+  respondidos em ba0600c0; o resto continua valendo, sem exigir conserto):
+
+  CONSERTAR
+
+  1. tests/eval/bench:2691 (`run_branches`): o codigo de saida do `git for-each-ref` nao e olhado.
+     Quando ele falha, a lista vem vazia e o `clean` diz que nao ha ramo e sai com 0, sem ter
+     removido nada. Reproduzido num repo de brinquedo com `.git/packed-refs` estragado
+     (`rev-parse --git-dir` continua passando):
+       exit 0, stdout "<repo>: no branch of this run", stderr vazio; `bench/<id>` continuava la.
+     Conserto: com returncode diferente de 0, escrever o stderr do git para aquele repo, code = 1 e
+     seguir para o proximo. Vale tambem repassar o stderr quando o returncode e 0: um ref solto
+     estragado sai como aviso "ignoring broken ref" e o ramo some da lista (este caso eu nao
+     reproduzi). Falta um caso em tests/test_bench_clean.py; nenhuma das breaks relatadas cobre a
+     falha da listagem.
+
+  2. tests/eval/bench:322 (`git`), usado por `clean` em 2732, 2691 e 2740: o ambiente e herdado.
+     Com `GIT_DIR` exportado, `git -C <repo>` age no repo do GIT_DIR. Reproduzido: exit 0,
+     "<repo>: no branch of this run", e o ramo do repo listado continuava la. No repo errado so
+     sairiam ramos com id desta corrida, entao o dano e o sucesso falso. E um caso menos provavel
+     (rodar de dentro de um hook do git, por exemplo) e o helper e anterior a esta mudanca.
+     Conserto curto: passar `env=plain_env()` (ja existe, linha 2417) nas chamadas do `clean`.
+
+  Fora isso, nao achei caminho que apague o que nao devia. As recusas vem antes de qualquer
+  remocao; so saem `bench/<id>` e `bench/<id>-<n>` dos ids de builds/; hooks do repo desligados;
+  symref apaga o symref e nao o alvo; ramo em uso numa worktree fica e e relatado. Escopo contido
+  (`say_items` virou `item_lines` para o texto poder ser gravado).
+  `tests/run-all.sh --quick bench_clean bench_table`: "tudo verde" (30 de 30 arquivos). Suite
+  inteira nao rodada.
+
+  PONTOS QUE O AUTOR PEDIU PARA OLHAR (nenhum exige conserto)
+  - list.json fora do resumo: o selo list.sha256 ja recusa lista alterada e o `list` nao regrava.
+    Logs de julgamento fora do resumo: nao mudam o que se apaga.
+  - Caminho listado que e pasta comum dentro de outro repo: o git age no de fora, onde os ids desta
+    corrida nao existem; os `bench/*` de la sao citados como de outra corrida e a saida e 0.
+  - /tmp/proof-<id> sem arvore correspondente fica, sem aviso. A bancada so limpa esse caminho junto
+    com a arvore.
+  - O aviso "before judging this build again" (linha 1096) fica estranho no `clean`; so texto.
+
+  OUTRAS NOTAS, SEM EXIGIR CONSERTO
+  - `removed ...` nao traz o sha dos ramos. `branch -D` leva junto commits que alguem tenha feito
+    em cima de `bench/<id>`; com o sha na linha daria para recuperar.
+  - Rodar o `clean` com um build ou uma devolucao em andamento apaga a arvore da sessao viva (o
+    diretorio em builds/ ja conta como id e ainda nao ha registro que mude o resumo). O README
+    manda nao rodar outro comando da corrida ao mesmo tempo.
+
+  Breaks: o orquestrador informa a secao no relatorio do autor (45 breaks vistas vermelhas, com
+  tres nao feitas, nomeadas). Nao li o relatorio nem refiz as breaks.
