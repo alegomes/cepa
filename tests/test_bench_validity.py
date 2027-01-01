@@ -21,7 +21,8 @@ from pathlib import Path
 
 from test_bench_bounce import numbered
 from test_bench_judge_blind import JUDGE, Blind, write
-from test_bench_rebuild import (BENCH, CONFIG, FAILURES, FAKE, check, equal, git)
+from test_bench_rebuild import (BENCH, CONFIG, FAILURES, FAKE, check, dies,
+                                equal, git)
 
 PER_CALL = '\ns.update(s.get("call", {}).get(str(n), {}))\n'
 BUILDER = numbered(FAKE, PER_CALL)
@@ -29,6 +30,13 @@ SEQ_JUDGE = numbered(JUDGE, PER_CALL).replace(
     '"verdict: proven\\n"', 's.get("proof", "verdict: proven\\n")').replace(
     "Path(path).write_text(text)", "text and Path(path).write_text(text)")
 assert 's.get("proof"' in SEQ_JUDGE and "text and Path" in SEQ_JUDGE
+# The judge can be caught in the middle of a session, as the builder can.
+SEQ_JUDGE = SEQ_JUDGE.replace('for event in s["events"]:', '''if s.get("sleep"):
+    child = subprocess.Popen(["sleep", str(s["sleep"])])
+    Path(s["capture"] + ".child").write_text(str(child.pid))
+    child.wait()
+for event in s["events"]:''')
+assert 's.get("sleep")' in SEQ_JUDGE
 
 EXIT = "the session exited with code 3"
 LIMIT = "the account hit its usage limit"
@@ -279,6 +287,25 @@ def test_invalid_judgment(tmp):
          "toy: proven at the first pass: 0 of 0")
 
 
+def test_invalid_judgings_after_a_valid_one(tmp):
+    """They are no invalidity of the construction, however many."""
+    w = Redo(tmp)
+    ident = w.build()
+    w.next_judgings({"proof": BAD}, {"proof": BAD})
+    for n in (2, 3):
+        said(f"judged build, invalid judging {n - 1}: no redo, no discard",
+             w.judge(ident), 1, judged_line(w, ident, n, "None", "INVALID"),
+             f"  - {BAD_WHY.format(ident)}")
+    said("judged build, two later invalid judgings: the item counts", w.table(), 0,
+         HEADER.format(1),
+         "item IT-1: counted",
+         "  - toy: proven, redos=0",
+         "counted: 1 of 1 item(s)",
+         "toy: proven at the first pass: 1 of 1")
+    said("judged build, two later invalid judgings: not refused", w.judge(ident), 0,
+         judged_line(w, ident, 4))
+
+
 def test_shared_budget(tmp):
     """An invalid build, a valid redo, an invalid judgment: discarded."""
     w = Redo(tmp)
@@ -365,6 +392,31 @@ def test_usage_limit_of_a_build(tmp):
           (p.returncode, w.record_of(w.ids()[0])["invalid_reasons"]), (0, []))
 
 
+def test_usage_limit_as_the_stream_says_it(tmp):
+    rejected, allowed = ({"type": "rate_limit_event",
+                          "rate_limit_info": {"status": status}}
+                         for status in ("rejected", "allowed"))
+    for name, events, text in (
+            ("rejected, then allowed", [rejected, allowed], None),
+            ("usage limit reached", [],
+             "Claude AI usage limit reached|1700000000"),
+            ("limit reached, resets", [], "5-hour limit reached \u00b7 resets 4pm")):
+        w = Redo(tmp)
+        cut = limit(w, "event")
+        *head, result = cut["events"][:2] + cut["events"][-1:]
+        if text:
+            result = {**result, "result": text}
+        w.next_builds({**cut, "events": [*head, *events, result]})
+        p = w.rebuild()
+        first = w.ids()[0]
+        said(f"{name}: the redo waits", p, 1, build_line(w, first),
+             "  - the session exited with code 1",
+             "  - the result event says `is_error`",
+             "  - no token usage in the result event", f"  - {LIMIT}",
+             deferred_build("usage limit"))
+        equal(f"{name}: one launch", w.builds_made(), 1)
+
+
 def stopped_by(w, ident, n):
     """The field as the judgment record has it, absent told apart from null."""
     record = json.loads((w.jdir(ident, n) / "judgment.json").read_text())
@@ -444,6 +496,20 @@ def test_needs_human_that_is_a_judgment(tmp):
          "toy: proven at the first pass: 0 of 1")
 
 
+def test_unproven_in_the_table(tmp):
+    """`(not proven)` is said of `needs-human` only."""
+    w = Redo(tmp)
+    ident = w.build(judged=False)
+    w.next_judgings({"proof": "verdict: unproven\n"})
+    w.judge(ident)
+    said("unproven: the line of the arm", w.table(), 0,
+         HEADER.format(1),
+         "item IT-1: counted",
+         "  - toy: unproven, redos=0",
+         "counted: 1 of 1 item(s)",
+         "toy: proven at the first pass: 0 of 1")
+
+
 def test_stopped_by_unreadable(tmp):
     """It cannot be told which it is, and a guess would bias an arm."""
     closed = "not one of docker, usage-limit, dead-session, none"
@@ -492,6 +558,15 @@ def test_usage_limit_of_a_judgment(tmp):
              judged_line(w, ident, 1, verdict, "INVALID"),
              f"  - {why.format(ident)}", f"  - {LIMIT}",
              deferred_judgment("usage limit"))
+
+    w = Redo(tmp)
+    ident = w.build(judged=False)
+    events = w.judge_scenario["events"]
+    w.next_judgings({"events": [*events[:-1], {
+        "type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}},
+        events[-1]]})
+    said("a judging that ended well stays valid", w.judge(ident), 0,
+         judged_line(w, ident, 1))
 
 
 def test_no_proof_file(tmp):
@@ -748,6 +823,59 @@ def test_interrupted(tmp):
           (p.returncode, w.judged()), (0, 2))
 
 
+def terminate_when(mark, argv, env):
+    """SIGTERM once the session has written `mark`: (the command, ended, its
+    stdout and stderr). The session sleeps long enough to be caught and no
+    longer than a command that ignores the signal may take to show it."""
+    proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    end = time.monotonic() + 30
+    while (not (mark.is_file() and mark.read_text()) and proc.poll() is None
+           and time.monotonic() < end):
+        time.sleep(0.05)
+    proc.send_signal(signal.SIGTERM)
+    out, err = proc.communicate(timeout=60)
+    return proc, out, err
+
+
+def test_interrupted_redo(tmp):
+    """The signals are armed again for the second session of a command."""
+    stopped = f"bench: interrupted by signal {int(signal.SIGTERM)}\n"
+
+    w = Redo(tmp)
+    mark = Path(f"{w.capture}.1.child")
+    w.next_builds({"rc": 3}, {"sleep": 10})
+    proc, out, err = terminate_when(mark, w.argv(), w.env())
+    first = w.ids()[0]
+    equal("SIGTERM in the redo of a build",
+          (proc.returncode, out, err),
+          (128 + signal.SIGTERM,
+           lines(build_line(w, first), f"  - {EXIT}"), stopped))
+    check("SIGTERM in the redo of a build: its session is dead",
+          mark.is_file() and dies(int(mark.read_text())))
+    w.next_builds({})
+    p = w.rebuild()
+    equal("SIGTERM in the redo of a build: the redo is still there",
+          (p.returncode, w.record_of(w.ids()[-1])["redo_of"]), (0, first))
+
+    w = Redo(tmp)
+    ident = w.build(judged=False)
+    mark = Path(f"{w.judge_capture}.1.child")
+    w.next_judgings({"proof": BAD}, {"sleep": 10})
+    proc, out, err = terminate_when(mark, w.judge_argv(ident), w.judge_env())
+    equal("SIGTERM in the redo of a judgment",
+          (proc.returncode, out, err),
+          (128 + signal.SIGTERM,
+           lines(judged_line(w, ident, 1, "None", "INVALID"),
+                 f"  - {BAD_WHY.format(ident)}"), stopped))
+    check("SIGTERM in the redo of a judgment: its session is dead",
+          mark.is_file() and dies(int(mark.read_text())))
+    w.next_judgings({})
+    p = w.judge(ident)
+    equal("SIGTERM in the redo of a judgment: the redo is still there",
+          (p.returncode, w.judged()), (0, 3))
+
+
 def test_records_of_something_else(tmp):
     """A judgment of another tip spends nothing; a key line that names no build
     is skipped."""
@@ -783,6 +911,10 @@ def test_unreadable_records(tmp):
     check("a record that is not JSON: refused, named",
           p.returncode == 2 and p.stderr.startswith(
               f"bench: refused: cannot read {other_path}: "), p.stderr)
+    (w.builds / f"{other}.json").chmod(0)
+    said("a record that cannot be opened: refused, named", w.table(), 2, err=(
+        f"bench: refused: cannot read {other_path}: [Errno 13] Permission denied: "
+        f"'{other_path}'\n"))
     (w.builds / f"{other}.json").unlink()
     equal("a key line with no record is skipped",
           (w.judge(ident).returncode, path.is_file()), (0, True))
