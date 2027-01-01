@@ -384,3 +384,29 @@ again. Without `--seed` the seed is random, and it is always in the key.
 the decision rule, how many of the 4 diffs of each arm would be merged. A
 missing, repeated, unknown, unanswered or unreadable number refuses the whole
 form, with no table.
+
+## Bench: cleaning up
+
+`bench table --run <name>` writes `<home>/<name>/result.json` when the decision
+rule ran: the text it printed (without the blind answers) and a digest of the
+records of the run. With the same records the file is left as it is.
+
+`bench clean --run <name>` exits 2, removing nothing, without that file, when a
+record changed after it was written (run `bench table` again) or when the item
+list is not as it was frozen. Otherwise:
+
+- In each repo of the list it deletes (`git branch -D`) `bench/<id>` and
+  `bench/<id>-<n>` for the ids under `<home>/<name>/builds/`. Every other branch
+  stays; the other `bench/*` ones are named, since they are of another run.
+- It removes the entries `<id>-*` of `/tmp/cepa-bench` of those ids, which a
+  killed command leaves behind.
+- `<home>/<name>` stays whole, and so do linked worktrees of the client repos:
+  the bench creates none.
+
+A branch git does not delete (checked out somewhere), a repo that is gone or a
+tree that stays is reported, the rest goes on, and the exit is 1. Running it
+again is safe.
+
+Do the blind read before cleaning: it needs the diffs of the branches. Run no
+other bench command of the run at the same time. A run that never reaches a
+decision has no result, so `clean` never cleans it: remove its branches by hand.

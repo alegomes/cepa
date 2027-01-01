@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Measurement bench (docs/spec/bancada-de-medicao.md). Today `list`, `rebuild`,
-`judge` and `table`.
+`judge`, `table` and `clean`.
 
     tests/eval/bench list --run <name> --repo <path>... [--n 30]
     tests/eval/bench rebuild <item> --run <name> --config <name> [--timeout SEC]
@@ -10,6 +10,7 @@
                      [--bounce] [--bounce-timeout SEC] [--no-redo]
     tests/eval/bench table --run <name> [--noise | --blind-answers <file>
                      | --blind-read <folder> [--seed N]]
+    tests/eval/bench clean --run <name>
 
 `list` reads the `cepa run` records of the repos, newest item first, and writes
 `<home>/<run>/list.json` with the first N delivered items every arm can be
@@ -100,6 +101,14 @@ item) goes to `<home>/<run>/blind-read.json`, once per run. `table
 --blind-answers <form>` prints the table and, after it, the yes answers per arm;
 they are outside the decision rule.
 
+When the decision rule ran, `table` (the blind answers left out) writes the text
+it prints to `<home>/<run>/result.json`, with a digest of the records of the run
+(`records_digest`); a file of the same records is left as it is. `clean` refuses
+without that file or with other records. Then, in each repo of the list, it
+deletes the branches `bench/<id>` and `bench/<id>-<n>` of the ids of this run,
+and removes their leftover trees in `/tmp/cepa-bench`. Any other branch stays,
+and so does everything in `<home>`.
+
 Tests rewritten or removed are counted when the build is recorded, from the
 transcript of its session and of its subagents: each write or edit of a test file
 (`is_test`) after the first one of that path, and each `rm` or `git rm` of one
@@ -110,9 +119,10 @@ rounds of the `proof-reviewer` (`rounds_of`), not by its files: a resumed
 reviewer proves again in the same one.
 
 Exit: 0 list written, valid build or judgment or table, or a chain that ended
-(whatever its verdict), 1 invalid build or judgment
-(record written, reasons printed) or an error after the launch (one line on
-stderr, no record guaranteed),
+(whatever its verdict) or nothing left to clean, 1
+invalid build or judgment (record written, reasons printed), a branch or tree
+`clean` could not remove, or an error after the launch (one line on stderr, no
+record guaranteed),
 2 refused (nothing launched: any error before the session starts), 128+N
 interrupted by signal N.
 """
@@ -2608,6 +2618,8 @@ def table(args):
     home = bench_home()
     items = frozen_list(home, args.run)["items"]
     root = home / args.run / "judgments"
+    # Before any record is read: one written meanwhile must change it.
+    digest = records_digest(home / args.run)
     used = judge_versions(root)
     found = constructions(home / args.run)
     if args.blind_read is not None:
@@ -2618,26 +2630,123 @@ def table(args):
     if (not args.noise and not used
             and not any(discarded(found, i["id"]) for i in items)):
         raise Refused(f"no valid judgment in {root}")
-    tell("".join(f"{len(where)} valid judgment(s), judge: {versions}"
-                 for versions, where in used.items())
-         or "0 valid judgment(s)", "stdout")
+    lines = ["".join(f"{len(where)} valid judgment(s), judge: {versions}"
+                     for versions, where in used.items())
+             or "0 valid judgment(s)"]
     if args.noise:
+        tell(lines[0], "stdout")
         say_noise(noise_step(items, found, args.run))
         return 0
     arms = list(dict.fromkeys(c["config"] for c in found))
+    decided = []
     if arms:
-        say_items(items, arms, found)
+        lines += item_lines(items, arms, found)
         # All read before the first line: a bad record must not cut the output.
         excluded = excluded_paths(home / args.run)
         measured = measures(home / args.run, items, arms, found, excluded)
         decided = decision(home / args.run, items, found)
-        tell("\n".join([*measured, *decided]), "stdout")
+        lines += [*measured, *decided]
+    text = "\n".join(lines)
+    # Once `clean` took the branches the same records may read poorer: kept.
+    result = home / args.run / "result.json"
+    if (decided and "no decision:" not in decided
+            and read_result(result).get("records_sha256") != digest):
+        write_json(result, {"records_sha256": digest, "table": text})
+    tell(text, "stdout")
     if merged:
         tell("\n".join([
             "blind read, outside the decision rule:",
             *(f"  {arm}: {yes} of {BLIND_ITEMS} would be merged as is"
               for arm, yes in merged.items())]), "stdout")
     return 0
+
+
+def records_digest(root):
+    """A sha256 over the records of the run directory `root`: the path and the
+    content of each."""
+    paths = [root / "key.jsonl", root / "excluded-paths.txt",
+             *(p for pattern in ("builds/*.json",
+                                 "builds/*/bounces/*/bounce.json",
+                                 "judgments/*/*/judgment.json",
+                                 "judgments/*/bounces.json")
+               for p in root.glob(pattern))]
+    # JSON of (path, hash) pairs: no path or content can pass for another's.
+    said = sorted((p.relative_to(root).as_posix(),
+                   hashlib.sha256(p.read_bytes()).hexdigest())
+                  for p in paths if p.is_file())
+    return hashlib.sha256(json.dumps(said).encode()).hexdigest()
+
+
+def read_result(path):
+    """What `table` wrote in `path`, or {} when there is nothing readable."""
+    try:
+        return read_record(path)
+    except Refused:
+        return {}
+
+
+def run_branches(repo, ids):
+    """(the branches `bench/<id>` and `bench/<id>-<n>` of `ids` in `repo`, the
+    other ones under `bench/`)."""
+    p = git(repo, "for-each-ref", "--format=%(refname)", "refs/heads/bench/")
+    mine, others = [], []
+    for ref in p.stdout.splitlines():
+        name = ref.removeprefix("refs/heads/")
+        short = name.removeprefix("bench/")
+        of_run = short in ids or re.sub(r"-[0-9]+\Z", "", short) in ids
+        (mine if of_run else others).append(name)
+    return mine, others
+
+
+def clean(args):
+    """CS-11: once the result is written, removes the branches and the leftover
+    trees of the run."""
+    home = bench_home()
+    items = frozen_list(home, args.run)["items"]
+    root = home / args.run
+    said = read_result(root / "result.json")
+    again = f"run `bench table --run {args.run}`"
+    if not said.get("records_sha256"):
+        raise Refused(f"there is no readable result {root / 'result.json'}: "
+                      f"{again}, which writes it when the decision rule runs")
+    if said["records_sha256"] != records_digest(root):
+        raise Refused(f"the records of the run changed since {root / 'result.json'}"
+                      f" was written: {again} again")
+    ids = {p.name.removesuffix(".json") for p in (root / "builds").glob("*")
+           if p.is_dir() or p.suffix == ".json"}
+    code = 0
+    for repo in dict.fromkeys(entry["repo"] for entry in items):
+        if git(repo, "rev-parse", "--git-dir").returncode:
+            tell(f"{repo}: not a git repository, nothing removed there")
+            code = 1
+            continue
+        mine, others = run_branches(repo, ids)
+        removed = []
+        for name in mine:
+            # Not `update-ref -d`: it follows a symref and takes a checked-out one.
+            p = git(repo, "branch", "-D", name)
+            if p.returncode:
+                tell(f"{repo}: {name} not deleted: {' '.join(p.stderr.split())}")
+                code = 1
+            else:
+                removed.append(name)
+        if removed:
+            tell(f"{repo}: removed {', '.join(removed)}", "stdout")
+        elif not mine:
+            tell(f"{repo}: no branch of this run", "stdout")
+        if others:
+            tell(f"{repo}: kept, not of this run: {', '.join(others)}", "stdout")
+    # `mkdtemp` adds no '-' after the prefix `<id>-`: the id is all before it.
+    for tree in sorted(Path("/tmp/cepa-bench").resolve().glob("*")):
+        build_id = tree.name.rpartition("-")[0]
+        if build_id not in ids:
+            continue
+        remove_clone(str(tree), build_id)
+        if os.path.lexists(tree):  # `remove_clone` has warned
+            code = 1
+        else:
+            tell(f"removed tree {tree}", "stdout")
+    return code
 
 
 def arm_state(found, item, arm):
@@ -2655,16 +2764,17 @@ def arm_state(found, item, arm):
     return None, "the judgment"
 
 
-def say_items(items, arms, found):
-    counted, proven = 0, dict.fromkeys(arms, 0)
+def item_lines(items, arms, found):
+    """The lines of each item over the arms, then the counts."""
+    out, counted, proven = [], 0, dict.fromkeys(arms, 0)
     for entry in items:
         item = entry["id"]
         lost = discarded(found, item)
         if lost:
-            tell(f"item {item}: discarded, out of every arm ({', '.join(arms)}): "
-                 f"invalid twice in {lost['config']}", "stdout")
+            out.append(f"item {item}: discarded, out of every arm "
+                       f"({', '.join(arms)}): invalid twice in {lost['config']}")
             for kind, reasons in lost["invalid"]:
-                tell(f"  - {kind}: {'; '.join(reasons)}", "stdout")
+                out.append(f"  - {kind}: {'; '.join(reasons)}")
             continue
         shown, missing = {}, []
         for arm in arms:
@@ -2674,19 +2784,19 @@ def say_items(items, arms, found):
             else:
                 missing.append(f"  - {arm}: missing {what}")
         if missing:
-            tell("\n".join([f"item {item}: not finished", *missing]), "stdout")
+            out += [f"item {item}: not finished", *missing]
             continue
         counted += 1
-        tell(f"item {item}: counted", "stdout")
+        out.append(f"item {item}: counted")
         for arm, made in shown.items():
             verdict = made["judgment"].get("verdict")
             proven[arm] += verdict == "proven"
             note = " (not proven)" if verdict == "needs-human" else ""
-            tell(f"  - {arm}: {verdict}{note}, redos={len(made['invalid'])}",
-                 "stdout")
-    tell(f"counted: {counted} of {len(items)} item(s)", "stdout")
+            out.append(f"  - {arm}: {verdict}{note}, redos={len(made['invalid'])}")
+    out.append(f"counted: {counted} of {len(items)} item(s)")
     for arm, passed in proven.items():
-        tell(f"{arm}: proven at the first pass: {passed} of {counted}", "stdout")
+        out.append(f"{arm}: proven at the first pass: {passed} of {counted}")
+    return out
 
 
 def figure(value):
@@ -2970,6 +3080,10 @@ def main():
                    help="seed of the draw of --blind-read (default: a random one, "
                         "kept in the key)")
     p.set_defaults(func=table, launched=False)
+    p = commands.add_parser("clean", help="remove the branches and trees of a run "
+                                          "whose result is written")
+    p.add_argument("--run", required=True, help="name of the bench run")
+    p.set_defaults(func=clean, launched=False)
     out, err = io.StringIO(), io.StringIO()  # the help and the usage
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
