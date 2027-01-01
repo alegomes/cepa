@@ -2,13 +2,13 @@ schema_version: 1
 card: v-next-feature-usage
 queue: proxima-versao-fase-1
 base_commit: 11d25641f57ab1dcd801fdcec90c205ca55e1158
-head_commit: a33fde98f6fa4d99f252a2337425e33e89ebab77
+head_commit: 3d19e23d5c2384463d7a7671c4315a0d6ed77db6
 summary:
   total: 40
   killed: 40
   survived: 0
   timeout: 0
-  not_mutated: 943
+  not_mutated: 949
 max: 40
 mutants:
 - id: M1
@@ -20,7 +20,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.24
+  seconds: 5.62
   limit_seconds: 30
 - id: M2
   file: bin/features-index.py
@@ -31,7 +31,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.53
+  seconds: 5.34
   limit_seconds: 30
 - id: M3
   file: bin/features-index.py
@@ -42,7 +42,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 3.92
+  seconds: 5.64
   limit_seconds: 30
 - id: M4
   file: bin/features-index.py
@@ -53,7 +53,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.03
+  seconds: 5.67
   limit_seconds: 30
 - id: M5
   file: bin/features-index.py
@@ -64,7 +64,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.36
+  seconds: 5.6
   limit_seconds: 30
 - id: M6
   file: bin/features-index.py
@@ -75,7 +75,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.23
+  seconds: 5.41
   limit_seconds: 30
 - id: M7
   file: bin/features-index.py
@@ -86,7 +86,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 0.6
+  seconds: 0.84
   limit_seconds: 30
 - id: M8
   file: bin/features-index.py
@@ -97,7 +97,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.32
+  seconds: 7.14
   limit_seconds: 30
 - id: M9
   file: bin/features-index.py
@@ -108,7 +108,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.3
+  seconds: 6.37
   limit_seconds: 30
 - id: M10
   file: bin/features-index.py
@@ -119,7 +119,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.75
+  seconds: 6.11
   limit_seconds: 30
 - id: M11
   file: bin/features-index.py
@@ -130,7 +130,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.48
+  seconds: 4.46
   limit_seconds: 30
 - id: M12
   file: bin/features-index.py
@@ -141,7 +141,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.37
+  seconds: 5.89
   limit_seconds: 30
 - id: M13
   file: bin/features-index.py
@@ -153,7 +153,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.4
+  seconds: 5.55
   limit_seconds: 30
 - id: M14
   file: bin/features-index.py
@@ -164,7 +164,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 3.91
+  seconds: 4.42
   limit_seconds: 30
 - id: M15
   file: bin/features-index.py
@@ -175,7 +175,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.38
+  seconds: 4.55
   limit_seconds: 30
 - id: M16
   file: bin/features-index.py
@@ -186,7 +186,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.08
+  seconds: 4.25
   limit_seconds: 30
 - id: M17
   file: bin/features-index.py
@@ -197,7 +197,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.41
+  seconds: 5.37
   limit_seconds: 30
 - id: M18
   file: bin/features-index.py
@@ -208,7 +208,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.12
+  seconds: 4.53
   limit_seconds: 30
 - id: M19
   file: bin/features-index.py
@@ -220,7 +220,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 3.9
+  seconds: 4.29
   limit_seconds: 30
 - id: M20
   file: bin/features-index.py
@@ -231,7 +231,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.49
+  seconds: 5.7
   limit_seconds: 30
 - id: M21
   file: bin/features-index.py
@@ -242,7 +242,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.07
+  seconds: 5.34
   limit_seconds: 30
 - id: M22
   file: bin/features-index.py
@@ -253,7 +253,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.33
+  seconds: 6.14
   limit_seconds: 30
 - id: M23
   file: bin/features-index.py
@@ -264,7 +264,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 19.54
+  seconds: 6.66
   limit_seconds: 30
 - id: M24
   file: bin/features-index.py
@@ -275,7 +275,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 16.65
+  seconds: 7.24
   limit_seconds: 30
 - id: M25
   file: bin/features-index.py
@@ -286,7 +286,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 5.01
+  seconds: 7.55
   limit_seconds: 30
 - id: M26
   file: bin/features-index.py
@@ -297,7 +297,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.87
+  seconds: 7.08
   limit_seconds: 30
 - id: M27
   file: bin/features-index.py
@@ -308,7 +308,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.67
+  seconds: 7.36
   limit_seconds: 30
 - id: M28
   file: bin/features-index.py
@@ -319,7 +319,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.65
+  seconds: 7.86
   limit_seconds: 30
 - id: M29
   file: bin/features-index.py
@@ -330,7 +330,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 8.13
+  seconds: 7.94
   limit_seconds: 30
 - id: M30
   file: bin/features-index.py
@@ -341,7 +341,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.77
+  seconds: 6.81
   limit_seconds: 30
 - id: M31
   file: bin/features-index.py
@@ -354,7 +354,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 6.72
+  seconds: 6.16
   limit_seconds: 30
 - id: M32
   file: bin/features-index.py
@@ -365,7 +365,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 16.35
+  seconds: 7.22
   limit_seconds: 30
 - id: M33
   file: bin/features-index.py
@@ -376,7 +376,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 5.97
+  seconds: 6.35
   limit_seconds: 30
 - id: M34
   file: bin/features-index.py
@@ -387,7 +387,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.29
+  seconds: 4.57
   limit_seconds: 30
 - id: M35
   file: bin/features-index.py
@@ -398,7 +398,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.15
+  seconds: 4.63
   limit_seconds: 30
 - id: M36
   file: bin/features-index.py
@@ -411,7 +411,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.94
+  seconds: 5.47
   limit_seconds: 30
 - id: M37
   file: bin/features-index.py
@@ -422,7 +422,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 7.92
+  seconds: 6.01
   limit_seconds: 30
 - id: M38
   file: bin/features-index.py
@@ -434,7 +434,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.27
+  seconds: 5.88
   limit_seconds: 30
 - id: M39
   file: bin/features-index.py
@@ -445,7 +445,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 4.61
+  seconds: 5.76
   limit_seconds: 30
 - id: M40
   file: bin/features-index.py
@@ -456,7 +456,7 @@ mutants:
   tests:
   - tests/test_features_usage.py
   state: killed
-  seconds: 25.68
+  seconds: 5.94
   limit_seconds: 30
 not_mutated:
 - file: .claude/acceptance/v-next-feature-usage.yaml
@@ -702,6 +702,12 @@ not_mutated:
 - file: .claude/acceptance/v-next-feature-usage.yaml
   line: 81
   reason: unsupported-language
+- file: .claude/acceptance/v-next-feature-usage.yaml
+  line: 82
+  reason: unsupported-language
+- file: .claude/acceptance/v-next-feature-usage.yaml
+  line: 83
+  reason: unsupported-language
 - file: bin/features-index.py
   line: 13
   reason: no-operator
@@ -808,25 +814,37 @@ not_mutated:
   line: 135
   reason: over-cap
 - file: bin/features-index.py
+  line: 138
+  reason: no-operator
+- file: bin/features-index.py
+  line: 139
+  reason: no-operator
+- file: bin/features-index.py
+  line: 140
+  reason: over-cap
+- file: bin/features-index.py
   line: 145
+  reason: no-operator
+- file: bin/features-index.py
+  line: 149
   reason: over-cap
 - file: bin/features-index.py
-  line: 146
+  line: 150
   reason: over-cap
 - file: bin/features-index.py
-  line: 147
+  line: 151
   reason: over-cap
 - file: bin/features-index.py
-  line: 148
+  line: 152
   reason: over-cap
 - file: bin/features-index.py
-  line: 177
+  line: 181
   reason: over-cap
 - file: bin/features-index.py
-  line: 178
+  line: 182
   reason: over-cap
 - file: bin/features-index.py
-  line: 179
+  line: 183
   reason: over-cap
 - file: bin/features-usage.py
   line: 2
@@ -1523,16 +1541,16 @@ not_mutated:
   reason: over-cap
 - file: bin/features-usage.py
   line: 272
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 273
-  reason: over-cap
-- file: bin/features-usage.py
-  line: 274
   reason: no-operator
 - file: bin/features-usage.py
-  line: 275
+  line: 274
   reason: over-cap
+- file: bin/features-usage.py
+  line: 275
+  reason: no-operator
 - file: bin/features-usage.py
   line: 276
   reason: over-cap
@@ -1549,8 +1567,8 @@ not_mutated:
   line: 280
   reason: over-cap
 - file: bin/features-usage.py
-  line: 283
-  reason: no-operator
+  line: 281
+  reason: over-cap
 - file: bin/features-usage.py
   line: 284
   reason: no-operator
@@ -1559,21 +1577,21 @@ not_mutated:
   reason: no-operator
 - file: bin/features-usage.py
   line: 286
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 287
   reason: over-cap
 - file: bin/features-usage.py
   line: 288
-  reason: no-operator
-- file: bin/features-usage.py
-  line: 289
   reason: over-cap
 - file: bin/features-usage.py
   line: 290
   reason: over-cap
 - file: bin/features-usage.py
   line: 291
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 292
   reason: no-operator
 - file: bin/features-usage.py
   line: 293
@@ -1583,30 +1601,33 @@ not_mutated:
   reason: over-cap
 - file: bin/features-usage.py
   line: 295
-  reason: over-cap
-- file: bin/features-usage.py
-  line: 296
   reason: no-operator
 - file: bin/features-usage.py
   line: 297
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 298
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 299
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 300
   reason: no-operator
 - file: bin/features-usage.py
   line: 301
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 302
   reason: no-operator
 - file: bin/features-usage.py
   line: 303
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 304
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 305
   reason: over-cap
 - file: bin/features-usage.py
   line: 306
@@ -1615,29 +1636,20 @@ not_mutated:
   line: 307
   reason: over-cap
 - file: bin/features-usage.py
-  line: 308
-  reason: over-cap
-- file: bin/features-usage.py
-  line: 309
-  reason: over-cap
-- file: bin/features-usage.py
   line: 310
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 311
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 312
   reason: over-cap
 - file: bin/features-usage.py
   line: 313
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 314
-  reason: over-cap
-- file: bin/features-usage.py
-  line: 315
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 316
   reason: over-cap
@@ -1649,19 +1661,13 @@ not_mutated:
   reason: over-cap
 - file: bin/features-usage.py
   line: 319
-  reason: over-cap
-- file: bin/features-usage.py
-  line: 320
-  reason: over-cap
-- file: bin/features-usage.py
-  line: 321
   reason: no-operator
 - file: bin/features-usage.py
   line: 322
   reason: no-operator
 - file: bin/features-usage.py
   line: 323
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 324
   reason: over-cap
@@ -1676,10 +1682,10 @@ not_mutated:
   reason: over-cap
 - file: bin/features-usage.py
   line: 328
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 329
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 330
   reason: over-cap
@@ -1693,26 +1699,29 @@ not_mutated:
   line: 333
   reason: over-cap
 - file: bin/features-usage.py
+  line: 334
+  reason: over-cap
+- file: bin/features-usage.py
   line: 335
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 336
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 337
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 338
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 339
-  reason: over-cap
+  reason: no-operator
 - file: bin/features-usage.py
   line: 340
   reason: over-cap
 - file: bin/features-usage.py
   line: 341
-  reason: no-operator
+  reason: over-cap
 - file: bin/features-usage.py
   line: 342
   reason: over-cap
@@ -1721,12 +1730,78 @@ not_mutated:
   reason: over-cap
 - file: bin/features-usage.py
   line: 344
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 345
   reason: over-cap
 - file: bin/features-usage.py
-  line: 347
+  line: 346
   reason: over-cap
 - file: bin/features-usage.py
   line: 348
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 349
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 350
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 351
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 352
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 353
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 354
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 355
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 356
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 357
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 358
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 359
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 360
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 361
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 362
+  reason: no-operator
+- file: bin/features-usage.py
+  line: 363
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 364
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 365
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 366
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 367
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 370
+  reason: over-cap
+- file: bin/features-usage.py
+  line: 371
   reason: over-cap
 - file: docs/features/README.md
   line: 7
@@ -3052,43 +3127,13 @@ not_mutated:
   line: 15
   reason: unsupported-language
 - file: docs/pair-review/v-next-feature-usage.yaml
-  line: 16
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
   line: 17
   reason: unsupported-language
 - file: docs/pair-review/v-next-feature-usage.yaml
+  line: 18
+  reason: unsupported-language
+- file: docs/pair-review/v-next-feature-usage.yaml
   line: 19
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 20
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 21
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 23
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 24
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 26
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 27
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 28
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 29
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 30
-  reason: unsupported-language
-- file: docs/pair-review/v-next-feature-usage.yaml
-  line: 31
   reason: unsupported-language
 - file: docs/proof/v-next-feature-usage.yaml
   line: 1
@@ -3261,31 +3306,4 @@ not_mutated:
 - file: docs/proof/v-next-feature-usage.yaml
   line: 57
   reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 58
-  reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 59
-  reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 60
-  reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 61
-  reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 62
-  reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 63
-  reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 64
-  reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 65
-  reason: unsupported-language
-- file: docs/proof/v-next-feature-usage.yaml
-  line: 66
-  reason: unsupported-language
-digest: sha256:eaf986d47520ef9710d147c673315abd9ee434089adc57cffbf8d277e62f54af
+digest: sha256:f7856b702f2c068e0b2eb7c8089d72fd07aec06fa0d025fef40908b1b5019c4d
