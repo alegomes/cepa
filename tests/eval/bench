@@ -53,11 +53,12 @@ and final verdict are what the versions of the proof file in git tell.
 
 A construction is one build and, if that one is invalid, its redo (`redo_of` in
 its record). It has one redo for all: an invalid build is rebuilt, an invalid
-first-pass judgment of a valid build is judged again. A `needs-human` that says
-the environment stopped the proof makes the judgment invalid. The same command
-redoes it, unless `--no-redo` or the cause is a usage limit or Docker down: then
-the next call is the redo. At the second invalidity the item leaves every arm,
-and `rebuild` and `judge` refuse it.
+first-pass judgment of a valid build is judged again. With a `needs-human` the
+judge declares in the `stopped_by` key of the proof what kept it from running:
+anything but `none` makes the judgment invalid, and so does no readable
+`stopped_by`. The same command redoes it, unless `--no-redo` or the cause is a
+usage limit or Docker down: then the next call is the redo. At the second
+invalidity the item leaves every arm, and `rebuild` and `judge` refuse it.
 
 `table` refuses the valid judgments of a run that did not all use the same
 version of the judge's plugins. Otherwise it says how many there are and, for
@@ -95,8 +96,6 @@ from pathlib import Path, PurePosixPath
 CEPA = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CEPA / "common" / "_vendor"))
 import yaml  # noqa: E402
-sys.path.insert(0, str(CEPA / "board-flow" / "bin"))
-from classify_needs_human import DID_NOT_RUN, classify  # noqa: E402
 
 PLUGINS = ("build-hex", "common")
 GUARDS = ("proof-verdict-guard", "proof-isolate-guard")
@@ -137,19 +136,10 @@ USAGE_LIMIT = re.compile(
     r"|\blimit reached\b\s*[\u00b7\u2022\u2219|-]\s*resets\b",
     re.I)
 LIMITED = "the account hit its usage limit"
-# (what a `needs-human` proof says when the environment stopped it, the wall a
-# redo made at once would hit again). Left out on purpose, as a redo does not fix
-# them or the builder may be at fault: a missing PIT or JaCoCo, a build that
-# fails, a missing base commit.
-ENVIRONMENT = (
-    (next(rule for rule, what in DID_NOT_RUN if what.startswith("Docker")),
-     "Docker down"),
-    (USAGE_LIMIT.pattern + r"|\busage (?:limit|quota) (?:was )?(?:reached|hit|"
-     r"exhausted)\b|(?:cota|limite) de uso (?:acabou|esgotad|atingid)",
-     "usage limit"),
-    (r"\bdead session\b|\bsession (?:died|crashed)\b|sess[ãa]o (?:morreu|morta|"
-     r"caiu)", None),
-)
+# What the judge may declare in `stopped_by` of a `needs-human` proof when the
+# environment stopped it: the wall a redo made at once would hit again.
+STOPPED_BY = {"docker": "Docker down", "usage-limit": "usage limit",
+              "dead-session": None}
 BOUNCE = """\
 An independent reviewer judged your work on this item and did not accept it.
 Verdict: {verdict}.
@@ -191,6 +181,11 @@ Touched files:
 The proof goes to `docs/proof/{id}.yaml` and the acceptance audit to
 `.claude/acceptance/{id}.yaml`, both in this directory. There is no queue item
 for this key.
+
+The proof file also has one more key at its top level, `stopped_by`: `docker`,
+`usage-limit` or `dead-session` when exactly that kept the proof from running,
+`none` in every other case, including a tool the project lacks, a build that
+fails, or an item whose subject is one of those things.
 
 Item text (the acceptance criteria):
 {item_text}
@@ -876,30 +871,6 @@ def read_bytes(path, unread, optional=False):
     return None
 
 
-def environment_stop(proof):
-    """(the words of the `needs-human` proof that say the environment stopped
-    it, the wall of `ENVIRONMENT`), or None when it is a judgment."""
-    def strings(value):
-        if isinstance(value, str):
-            yield " ".join(value.split())
-        elif isinstance(value, (dict, list)):
-            for each in value.values() if isinstance(value, dict) else value:
-                yield from strings(each)
-
-    try:  # a file of any shape: the judgment is paid
-        data = yaml.safe_load(proof.read_text(encoding="utf-8"))
-        if classify(data)[0] not in ("nao-rodou", "sem-motivo"):
-            return None
-        said = list(strings(data))
-        for rule, wall in ENVIRONMENT:
-            for text in said:
-                found = re.search(rule, text, re.I)
-                if found:
-                    return text[max(found.start() - 100, 0):][:200], wall
-    except Exception:
-        return None
-
-
 def judge_in(claude, tree, jdir, attempt, record, base, head, blinding, args):
     """Runs the session in `tree` and writes judgment.json, with the keys of
     `blinding` in it. Returns it."""
@@ -967,10 +938,17 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, blinding, args):
                     or yaml_field(jdir / "proof.yaml", "verdict", VERDICTS))
     if why:
         reasons.append(f"proof docs/proof/{build_id}.yaml: {why}")
-    stopped = verdict == "needs-human" and environment_stop(jdir / "proof.yaml")
-    if stopped:
-        words, args.wall = stopped
-        reasons.append(f'needs-human because of the environment: "{words}"')
+    stopped_by = None
+    if verdict == "needs-human":
+        # Declared, never guessed from the words, which may be about the product.
+        stopped_by, why = yaml_field(jdir / "proof.yaml", "stopped_by",
+                                     (*STOPPED_BY, "none"))
+        if why:
+            reasons.append(f"proof docs/proof/{build_id}.yaml: {why}")
+        elif stopped_by != "none":
+            args.wall = STOPPED_BY[stopped_by]
+            reasons.append("needs-human because of the environment: "
+                           f"`stopped_by` is {stopped_by}")
     if reasons and said["limited"]:
         reasons.append(LIMITED)
         args.wall = "usage limit"
@@ -982,7 +960,7 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, blinding, args):
     judgment = {
         "id": build_id, "attempt": attempt,
         "valid": not reasons, "invalid_reasons": reasons,
-        "verdict": verdict, "acceptance_verdict": audit,
+        "verdict": verdict, "stopped_by": stopped_by, "acceptance_verdict": audit,
         "topology": None if topology is None
         else topology.decode("utf-8", errors="replace").strip(),
         "base_commit": base, "head_commit": head, **blinding,

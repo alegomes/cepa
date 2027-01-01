@@ -402,7 +402,8 @@ def test_valid(tmp):
     check("valid: background tasks are off",
           child.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS") == "1")
     exact = {"id": w.id, "attempt": 1, "valid": True, "invalid_reasons": [],
-             "verdict": "proven", "acceptance_verdict": "complete",
+             "verdict": "proven", "stopped_by": None,
+             "acceptance_verdict": "complete",
              "topology": "build-solo", "base_commit": w.base,
              "head_commit": blind, "build_head_commit": w.head,
              "excluded_paths": [
@@ -453,7 +454,8 @@ def test_valid(tmp):
 
 def test_variants(tmp):
     w = World(tmp, topology=None)
-    w.scenario["files"] = {f"docs/proof/{w.id}.yaml": "verdict: needs-human\n"}
+    w.scenario["files"] = {f"docs/proof/{w.id}.yaml":
+                           "verdict: needs-human\nstopped_by: none\n"}
     p = w.judge()
     j = w.judgment()
     check("no topology, no acceptance: still valid", p.returncode == 0, p.stdout + p.stderr)

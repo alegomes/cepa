@@ -26,8 +26,9 @@ from test_bench_rebuild import (BENCH, CONFIG, FAILURES, FAKE, check, equal, git
 PER_CALL = '\ns.update(s.get("call", {}).get(str(n), {}))\n'
 BUILDER = numbered(FAKE, PER_CALL)
 SEQ_JUDGE = numbered(JUDGE, PER_CALL).replace(
-    '"verdict: proven\\n"', 's.get("proof", "verdict: proven\\n")')
-assert 's.get("proof"' in SEQ_JUDGE
+    '"verdict: proven\\n"', 's.get("proof", "verdict: proven\\n")').replace(
+    "Path(path).write_text(text)", "text and Path(path).write_text(text)")
+assert 's.get("proof"' in SEQ_JUDGE and "text and Path" in SEQ_JUDGE
 
 EXIT = "the session exited with code 3"
 LIMIT = "the account hit its usage limit"
@@ -37,8 +38,11 @@ BAD_WHY = ("proof docs/proof/{}.yaml: `verdict` is 'nope', not one of proven, "
 HEADER = "{} valid judgment(s), judge: build-hex 9.9.9, common 9.9.9"
 
 
-def needs_human(said, more=""):
-    return f"verdict: needs-human\nbase_commit: abc\n{more}routing_reason: {said}\n"
+def needs_human(stopped="none", said="the owner has to choose"):
+    head = "verdict: needs-human\n"
+    if stopped is not None:
+        head += f"stopped_by: {stopped}\n"
+    return f"{head}routing_reason: {said}\n"
 
 
 class Redo(Blind):
@@ -361,96 +365,165 @@ def test_usage_limit_of_a_build(tmp):
           (p.returncode, w.record_of(w.ids()[0])["invalid_reasons"]), (0, []))
 
 
-def test_environment_of_a_judgment(tmp):
-    docker = "Testcontainers could not start because Docker is not running"
-    quote = 'needs-human because of the environment: "{}"'
-    for name, text, why in (
-            ("Docker down", docker, "Docker down"),
-            ("usage limit", "the usage limit was reached mid proof", "usage limit"),
-            ("limite de uso", "a cota de uso acabou", "usage limit"),
-            ("the runner's phrase", "You've hit your session limit", "usage limit")):
+def stopped_by(w, ident, n):
+    """The field as the judgment record has it, absent told apart from null."""
+    record = json.loads((w.jdir(ident, n) / "judgment.json").read_text())
+    return record.get("stopped_by", "<absent>")
+
+
+def no_judgment(w):
+    return ("bench: refused: no valid judgment in "
+            f"{w.home.resolve() / 'r1' / 'judgments'}\n")
+
+
+def test_stopped_by_the_environment(tmp):
+    """The judge declares the cause. Docker and the usage limit would be hit
+    again at once, so the redo waits for the next call."""
+    for cause, wall in (("docker", "Docker down"), ("usage-limit", "usage limit")):
         w = Redo(tmp)
         ident = w.build(judged=False)
-        w.next_judgings({"proof": needs_human(text)})
+        why = f"needs-human because of the environment: `stopped_by` is {cause}"
+        w.next_judgings({"proof": needs_human(cause)})
         p = w.judge(ident)
-        said(f"{name}: invalid, the redo waits", p, 1,
+        said(f"{cause}: invalid, the redo waits", p, 1,
              judged_line(w, ident, 1, "needs-human", "INVALID"),
-             f"  - {quote.format(text)}", deferred_judgment(why))
-        equal(f"{name}: one judging", w.judged(), 1)
-        said(f"{name}: the table says what is missing", w.table(), 2, err=(
-            "bench: refused: no valid judgment in "
-            f"{w.home.resolve() / 'r1' / 'judgments'}\n"))
-        w.next_judgings({"proof": needs_human(text)})
+             f"  - {why}", deferred_judgment(wall))
+        equal(f"{cause}: one judging, the cause on record",
+              (w.judged(), stopped_by(w, ident, 1)), (1, cause))
+        said(f"{cause}: the table says what is missing", w.table(), 2,
+             err=no_judgment(w))
+        w.next_judgings({"proof": needs_human(cause)})
         p = w.judge(ident)
-        said(f"{name}: the next call is the redo, and the last", p, 1,
+        said(f"{cause}: the next call is the redo, and the last", p, 1,
              judged_line(w, ident, 2, "needs-human", "INVALID"),
-             f"  - {quote.format(text)}", gone())
+             f"  - {why}", gone())
+        said(f"{cause}: the table shows the cause", w.table(), 0,
+             "0 valid judgment(s)",
+             "item IT-1: discarded, out of every arm (toy): invalid twice in toy",
+             f"  - judgment: {why}", f"  - judgment: {why}",
+             "counted: 0 of 1 item(s)",
+             "toy: proven at the first pass: 0 of 0")
 
     w = Redo(tmp)
     ident = w.build(judged=False)
-    stream = [*w.judge_scenario["events"][:-1],
-              {"type": "rate_limit_event",
-               "rate_limit_info": {"status": "rejected"}},
-              w.judge_scenario["events"][-1]]
-    w.next_judgings({"proof": BAD, "events": stream})
+    w.next_judgings({"proof": needs_human("dead-session")})
     p = w.judge(ident)
-    said("the usage limit in the stream of the judge: the redo waits", p, 1,
-         judged_line(w, ident, 1, "None", "INVALID"),
-         f"  - {BAD_WHY.format(ident)}", f"  - {LIMIT}",
-         deferred_judgment("usage limit"))
-
-    for name, text in (
-            ("dead session", "a sessão morreu antes do fim"),
-            ("session died", "the reviewer session died")):
-        w = Redo(tmp)
-        ident = w.build(judged=False)
-        w.next_judgings({"proof": needs_human(text)})
-        p = w.judge(ident)
-        said(f"{name}: invalid, judged again at once", p, 0,
-             judged_line(w, ident, 1, "needs-human", "INVALID"),
-             f"  - {quote.format(text)}",
-             judged_line(w, ident, 2))
-
-    w = Redo(tmp)
-    ident = w.build(judged=False)
-    w.next_judgings({"proof": f"verdict: proven\nnote: {docker}\n"})
-    said("a verdict that is not needs-human: its words do not matter",
-         w.judge(ident), 0, judged_line(w, ident, 1))
-
-    w = Redo(tmp)
-    ident = w.build(judged=False)
-    w.next_judgings({"proof": needs_human("x" * 300 + " Docker is down " + "y" * 300)})
-    p = w.judge(ident)
-    equal("the quote is cut",
-          p.stdout.split("\n")[1],
-          "  - needs-human because of the environment: \""
-          + ("x" * 99 + " Docker is down " + "y" * 300)[:200] + '"')
+    said("dead-session: invalid, judged again at once", p, 0,
+         judged_line(w, ident, 1, "needs-human", "INVALID"),
+         "  - needs-human because of the environment: `stopped_by` is "
+         "dead-session",
+         judged_line(w, ident, 2))
+    equal("dead-session: the cause on record, null on the redo",
+          (stopped_by(w, ident, 1), stopped_by(w, ident, 2)),
+          ("dead-session", None))
 
 
 def test_needs_human_that_is_a_judgment(tmp):
-    docker = "Docker is not running"
-    for name, proof in (
-            ("PIT absent", needs_human("PIT is absent from the project")),
-            ("JaCoCo absent", needs_human("jacoco ausente")),
-            ("build failed", needs_human("build failed")),
-            ("no base commit", "verdict: needs-human\n"),
-            ("Docker fine", needs_human("Docker OK, the owner has to choose")),
-            ("L4 finding", needs_human(docker, "levels:\n  l4_adversarial_input:\n"
-                                       "    status: findings\n")),
-            ("a blind test", needs_human(f"{docker}; the mock is a no-op")),
-            ("a malformed file", needs_human(docker, "levels: 5\n"))):
+    """`none` is a judgment, whatever the words of the proof say: they are about
+    the product."""
+    words = "; ".join((
+        "o dono precisa decidir se a assinatura fica bloqueada quando o limite "
+        "de uso atingido for o do plano gratuito",
+        "should a dead session be renewed silently or ask for login again",
+        "the log-in screen shows when the session crashed",
+        "usage limit reached by the customer",
+        "no Testcontainers-based test covers the path",
+        "the shutdown hook is not asserted", "Docker is not running"))
+    w = Redo(tmp)
+    ident = w.build(judged=False)
+    w.next_judgings({"proof": needs_human(said=f'"{words}"')})
+    p = w.judge(ident)
+    said("none: valid, a verdict", p, 0,
+         judged_line(w, ident, 1, "needs-human"))
+    equal("none: on record", stopped_by(w, ident, 1), "none")
+    said("none: counts as not proven", w.table(), 0,
+         HEADER.format(1),
+         "item IT-1: counted",
+         "  - toy: needs-human (not proven), redos=0",
+         "counted: 1 of 1 item(s)",
+         "toy: proven at the first pass: 0 of 1")
+
+
+def test_stopped_by_unreadable(tmp):
+    """It cannot be told which it is, and a guess would bias an arm."""
+    closed = "not one of docker, usage-limit, dead-session, none"
+    for name, proof, why in (
+            ("missing", needs_human(None), f"`stopped_by` is None, {closed}"),
+            ("unknown", needs_human("Docker"),
+             f"`stopped_by` is 'Docker', {closed}"),
+            ("repeated", needs_human("none\nstopped_by: none"),
+             "more than one `stopped_by` key")):
         w = Redo(tmp)
         ident = w.build(judged=False)
         w.next_judgings({"proof": proof})
         p = w.judge(ident)
-        said(f"{name}: valid, a verdict", p, 0,
-             judged_line(w, ident, 1, "needs-human"))
-        said(f"{name}: counts as not proven", w.table(), 0,
-             HEADER.format(1),
-             "item IT-1: counted",
-             "  - toy: needs-human (not proven), redos=0",
-             "counted: 1 of 1 item(s)",
-             "toy: proven at the first pass: 0 of 1")
+        said(f"{name}: invalid, judged again at once", p, 0,
+             judged_line(w, ident, 1, "needs-human", "INVALID"),
+             f"  - proof docs/proof/{ident}.yaml: {why}",
+             judged_line(w, ident, 2))
+        equal(f"{name}: null on record", stopped_by(w, ident, 1), None)
+
+    for verdict, field in (("proven", "stopped_by: docker\n"),
+                           ("unproven", "stopped_by: x\nstopped_by: y\n")):
+        w = Redo(tmp)
+        ident = w.build(judged=False)
+        w.next_judgings({"proof": f"verdict: {verdict}\n{field}"})
+        said(f"{verdict}: the field is not looked at", w.judge(ident), 0,
+             judged_line(w, ident, 1, verdict))
+        equal(f"{verdict}: null on record", stopped_by(w, ident, 1), None)
+
+
+def test_usage_limit_of_a_judgment(tmp):
+    """The stream of the judge says it: the redo of any invalidity waits."""
+    for name, proof, verdict, why in (
+            ("bad verdict", BAD, "None", BAD_WHY),
+            ("no stopped_by", needs_human(None), "needs-human",
+             "proof docs/proof/{}.yaml: `stopped_by` is None, not one of docker, "
+             "usage-limit, dead-session, none")):
+        w = Redo(tmp)
+        ident = w.build(judged=False)
+        stream = [*w.judge_scenario["events"][:-1],
+                  {"type": "rate_limit_event",
+                   "rate_limit_info": {"status": "rejected"}},
+                  w.judge_scenario["events"][-1]]
+        w.next_judgings({"proof": proof, "events": stream})
+        p = w.judge(ident)
+        said(f"{name}, usage limit in the stream: the redo waits", p, 1,
+             judged_line(w, ident, 1, verdict, "INVALID"),
+             f"  - {why.format(ident)}", f"  - {LIMIT}",
+             deferred_judgment("usage limit"))
+
+
+def test_no_proof_file(tmp):
+    w = Redo(tmp)
+    ident = w.build(judged=False)
+    w.next_judgings({"proof": ""}, {"proof": ""})
+    why = f"proof docs/proof/{ident}.yaml: no file"
+    p = w.judge(ident)
+    said("no proof file twice: judged twice, discarded", p, 1,
+         judged_line(w, ident, 1, "None", "INVALID"), f"  - {why}",
+         judged_line(w, ident, 2, "None", "INVALID"), f"  - {why}", gone())
+    equal("no proof file: two judgings of one build",
+          (w.judged(), w.builds_made()), (2, 1))
+    said("no proof file: the table shows the reasons", w.table(), 0,
+         "0 valid judgment(s)",
+         "item IT-1: discarded, out of every arm (toy): invalid twice in toy",
+         f"  - judgment: {why}", f"  - judgment: {why}",
+         "counted: 0 of 1 item(s)",
+         "toy: proven at the first pass: 0 of 0")
+
+
+def test_prompt(tmp):
+    w = Redo(tmp)
+    w.build()
+    prompt = json.loads(Path(f"{w.judge_capture}.0").read_text())["prompt"]
+    asked = ("for this key. The proof file also has one more key at its top "
+             "level, `stopped_by`: `docker`, `usage-limit` or `dead-session` when "
+             "exactly that kept the proof from running, `none` in every other "
+             "case, including a tool the project lacks, a build that fails, or an "
+             "item whose subject is one of those things. Item text")
+    check("the prompt asks for `stopped_by`, inside <change>",
+          asked in " ".join(prompt.split("<change>\n")[-1].split()), prompt)
 
 
 def test_no_redo(tmp):

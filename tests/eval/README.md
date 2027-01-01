@@ -290,13 +290,14 @@ configuration. At the second invalidity the item is discarded: it leaves every
 arm, and `rebuild` of it and `judge` of any of its builds exit 2 with nothing
 launched.
 
-A judgment is also invalid when its verdict is `needs-human` and the proof says
-the environment stopped it: Docker or Testcontainers down, usage limit, dead
-session. The record keeps `verdict: needs-human`. It counts as a judgment (valid,
-not proven) in every other case: when `board-flow/bin/classify_needs_human.py`
-reads it as anything but `nao-rodou` or `sem-motivo`, and also when what stopped
-the proof is a missing PIT or JaCoCo, a build that fails or a missing base
-commit.
+With a `needs-human` the judge also declares the cause: the prompt asks for a
+`stopped_by` key at the top level of the proof file, and the bench reads no other
+words of it. `docker`, `usage-limit` or `dead-session` make the judgment invalid.
+`none` is a judgment (valid, not proven), also when what stopped the proof is a
+missing tool or a build that fails. A `needs-human` with no readable
+`stopped_by` (missing, repeated or any other value) is invalid. The record has
+`verdict: needs-human` and `stopped_by` (null when not read); with other verdicts
+the key is not looked at.
 
 The same command redoes the invalid attempt at once, printing both. Its exit code
 is that of the last one. Two cases leave the redo to the next call of the same

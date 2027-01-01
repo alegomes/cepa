@@ -50,8 +50,9 @@ if n:
 SEQ_JUDGE = numbered(JUDGE, r'''
 import time
 said = s["verdicts"][min(n, len(s["verdicts"]) - 1)]
+stopped = "stopped_by: none\n" if said == "needs-human" else ""
 ''').replace('"verdict: proven\\n"',
-             'f"verdict: {said}\\nwhy: call {n} says {{dir}} is wrong\\n"') + r'''
+             'f"verdict: {said}\\n{stopped}why: call {n} says {{dir}} is wrong\\n"') + r'''
 if n in s.get("hang", []):
     Path(s["capture"] + ".hung").write_text("")
     time.sleep(60)
@@ -157,7 +158,8 @@ def frame(verdict, blind):
 
 
 def said(verdict, call):
-    return (f"--- proof.yaml ---\nverdict: {verdict}\nwhy: call {call} says "
+    stopped = "stopped_by: none\n" if verdict == "needs-human" else ""
+    return (f"--- proof.yaml ---\nverdict: {verdict}\n{stopped}why: call {call} says "
             "{dir} is wrong\n\n\n--- acceptance.yaml ---\nstatus: complete\n")
 
 
