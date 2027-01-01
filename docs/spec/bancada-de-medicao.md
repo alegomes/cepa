@@ -150,6 +150,11 @@ Tudo o que a bancada grava vai para `~/.claude/cepa-bench/` ou para `/tmp/cepa-b
 - O primeiro julgamento de `judge --bounce` reaproveita o primeiro julgamento válido que já existe para o mesmo commit, para não pagar duas vezes a primeira passada. Vete aqui se discordar.
 - Uma devolução que não gerou commit é julgada de novo mesmo assim, e um `final_verdict` de cadeia já encerrada não é recalculado se o histórico mudar depois. Vete aqui se discordar.
 - No braço A as devoluções não param em três: a bancada escreve o que o histórico do arquivo de prova diz, e o campo `repo_first_verdict` guarda o primeiro veredito da época ao lado do veredito de primeira passada do juiz de hoje. Vete aqui se discordar.
+- Cada construção tem uma única refação, dividida entre a construção e o julgamento da primeira passada, e só se refaz o que falhou: construção inválida é construída de novo, julgamento inválido de uma construção válida é julgado de novo sem pagar outra construção. Duas invalidades descartam o item. Vete aqui se discordar.
+- Quando a causa é do ambiente (cota de uso ou Docker parado), a refação fica para a próxima chamada do mesmo comando, porque refazer na hora bateria na mesma parede e descartaria o item à toa. Vete aqui se discordar.
+- Não contam como ambiente, e portanto o `needs-human` vale como não provado: PIT ou JaCoCo ausentes no projeto, build quebrado e commit base ausente. Refazer não conserta, ou a culpa pode ser do construtor. Vete aqui se discordar.
+- Depois do descarte não há tentativa extra: `rebuild` e `judge` do item são recusados em todos os braços, para não gastar mais com um item que saiu da comparação. Vete aqui se discordar.
+- A regra de invalidez vale só até o veredito da primeira passada. Devolução ou julgamento inválido depois dela para a cadeia, como antes, e não descarta o item. Vete aqui se discordar.
 
 ## Riscos e o que ficou de fora desta especificação
 - **Como ligar plugins só numa sessão não foi verificado.** A especificação exige o efeito (a lista de plugins carregados bate com a configuração) e deixa o mecanismo para a construção. Se o Claude Code não permitir lançar uma sessão sem o `CLAUDE.md` global e sem os plugins do usuário, o CS-3 falha na configuração `no-cepa` e o braço C precisa de outro desenho.

@@ -128,7 +128,8 @@ class Blind(World):
         return self.env(FAKE_JUDGE=str(path), **extra)
 
     def judge_argv(self, ident):
-        return [sys.executable, str(BENCH), "judge", ident, "--run", "r1"]
+        return [sys.executable, str(BENCH), "judge", ident, "--run", "r1",
+                "--no-redo"]
 
     def judge(self, ident, env=None):
         self.judge_capture.unlink(missing_ok=True)
@@ -460,12 +461,15 @@ def test_judge_version(tmp):
               (p.returncode, j.get("valid"), j.get("invalid_reasons")),
               (1, False, [f"the session declared no version for the plugin {name}"]))
     other = {k: v for k, v in plugin("other").items() if k != "version"}
+    # A world of its own: the two invalid judgments above discarded that item.
+    w = Blind(tmp)
+    ident = w.built()
     w.judge_scenario["events"][0] = init_event([*good, other])
     w.judge(ident)
     check("a plugin that is not the judge's needs no version here",
           "declared no version" not in json.dumps(
-              w.judgment(ident, 3).get("invalid_reasons", [None])),
-          str(w.judgment(ident, 3)))
+              w.judgment(ident).get("invalid_reasons", "declared no version")),
+          str(w.judgment(ident)))
 
 
 def test_table(tmp):

@@ -265,9 +265,11 @@ is of that run alone.
 `final_verdict` (null until the chain ends) and `passes` (build head, branch,
 judgment number, verdict, and `bounce`, the `<n>` of the bounce that made it).
 The first pass reuses the first valid judgment of the build's tip, if there is
-one. An invalid judgment or bounce stops the chain (exit 1); an invalid bounce
-does not count. The same command goes on from where it stopped, and a finished
-chain only prints its result (exit 0, whatever the verdict).
+one. An invalid first-pass judgment is redone as "Bench: invalid builds" says.
+After the first pass, an invalid judgment or bounce stops the chain (exit 1) and
+spends nothing of the item; an invalid bounce does not count. The same command
+goes on from where it stopped, and a finished chain only prints its result (exit
+0, whatever the verdict), even when the item was discarded since.
 
 For a `historical` build nothing is resumed: the bench judges the first pass, and
 `bounces` and `final_verdict` are read from the versions of
@@ -277,9 +279,42 @@ after a non-proven one is a bounce. `repo_first_verdict` keeps what the first
 version said, which may differ from the bench's. A version without a readable
 `verdict` or `head_commit` makes the result invalid.
 
+## Bench: invalid builds
+
+A **construction** is one build and, if that build is invalid, its redo (the
+record of the redo has `redo_of: <id of the first>`, null otherwise). It has one
+redo in all, shared with the first-pass judging: an invalid build is rebuilt, an
+invalid judgment of a valid build is judged again (no second build). A valid
+build starts a new construction on the next `rebuild` of the same item and
+configuration. At the second invalidity the item is discarded: it leaves every
+arm, and `rebuild` of it and `judge` of any of its builds exit 2 with nothing
+launched.
+
+A judgment is also invalid when its verdict is `needs-human` and the proof says
+the environment stopped it: Docker or Testcontainers down, usage limit, dead
+session. The record keeps `verdict: needs-human`. It counts as a judgment (valid,
+not proven) in every other case: when `board-flow/bin/classify_needs_human.py`
+reads it as anything but `nao-rodou` or `sem-motivo`, and also when what stopped
+the proof is a missing PIT or JaCoCo, a build that fails or a missing base
+commit.
+
+The same command redoes the invalid attempt at once, printing both. Its exit code
+is that of the last one. Two cases leave the redo to the next call of the same
+command, and say so: `--no-redo`, and a cause that would repeat at once (a usage
+limit, or Docker down). That next call is the redo and there is no third try. An
+interrupted attempt leaves no record and is not an invalidity.
+
 ## Bench: the table
 
 `bench table --run <name>` exits 2 when the valid judgments of the run used
 different versions of the judge's plugins (`build-hex`, `common`). A judgment
-whose session declared no version for one of them is invalid. The measures per
-item and arm and the decision (CS-9) are not there yet.
+whose session declared no version for one of them is invalid. It also exits 2
+when there is no valid judgment and no discarded item.
+
+Otherwise, after the count of valid judgments, it prints each item of the list
+over the arms of the run (the configurations that have a build record, oldest
+first): the first-pass verdict and the redos of each arm (`needs-human` counts as
+not proven); or that it is discarded, which arm caused it and the two reasons; or
+what is missing. Of several constructions of an arm, the first with a valid build
+is shown. Then the number of items counted and, per arm, how many were proven at
+the first pass. The other measures and the decision (CS-9) are not there yet.

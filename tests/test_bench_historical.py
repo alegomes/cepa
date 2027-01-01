@@ -137,9 +137,15 @@ class History:
         assert p.returncode == 0, p.stdout + p.stderr
         self.refs = w.git("for-each-ref")
 
+    # Set where every case is to be the first build of the item: a second
+    # invalid one would discard it.
+    forgets = False
+
     def run(self, item="IT"):
+        if self.forgets:
+            (self.w.home / "r1" / "key.jsonl").unlink(missing_ok=True)
         return self.w.bench(
-            "rebuild", item, "--run", "r1", "--config", "historical",
+            "rebuild", item, "--run", "r1", "--config", "historical", "--no-redo",
             HOME=str(self.w.root), CEPA_BENCH_CONFIGS=str(self.configs))
 
     @property
@@ -160,7 +166,7 @@ class History:
             "id": ident, "repo": str(self.w.repo.resolve()),
             "base_commit": self.base, "branch": f"bench/{ident}",
             "item_text": "A title\n\nbecause\n\nAcceptance criteria:\n- it works",
-            "item": "IT", "valid": True,
+            "item": "IT", "redo_of": None, "valid": True,
             "invalid_reasons": [], "head_commit": self.x,
             "commits": self.commits, "leftover_commit": None,
             "session_id": SESSION,
@@ -183,12 +189,14 @@ class History:
                    for r in reasons]
         equal(f"{name}: the record", j, self.whole(
             ident, valid=not reasons, invalid_reasons=reasons, **changes))
+        deferred = ("not redone now (--no-redo): the next `bench rebuild` of item "
+                    "IT with this configuration is the redo, and the last try\n")
         equal(f"{name}: exit, stdout, stderr", (p.returncode, p.stdout, p.stderr), (
             1 if reasons else 0,
             "\n  - ".join([f"{'INVALID' if reasons else 'valid'} id={ident} item=IT "
                            f"commits={len(self.commits)} "
                            f"dir={self.builds.resolve() / ident}",
-                           *reasons]) + "\n", ""))
+                           *reasons]) + "\n" + (deferred if reasons else ""), ""))
         check(f"{name}: the branch is at X", bool(ident) and self.w.git(
             "for-each-ref", "--format=%(objectname)", f"refs/heads/bench/{ident}")
             == self.x)
@@ -280,6 +288,7 @@ def test_which_log(tmp):
 def test_missing_data(tmp):
     """Each thing history cannot tell, alone: a record all the same."""
     h = History(tmp, "missing")
+    h.forgets = True
     no_tokens = dict(tokens=None, weighted_tokens=None, models=None)
     no_cost = dict(no_tokens, cost_usd=None, started_at=None, duration_s=None)
 

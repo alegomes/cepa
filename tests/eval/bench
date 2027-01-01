@@ -4,8 +4,9 @@
 
     tests/eval/bench list --run <name> --repo <path>... [--n 30]
     tests/eval/bench rebuild <item> --run <name> --config <name> [--timeout SEC]
+                     [--no-redo]
     tests/eval/bench judge <build-id> --run <name> [--model M] [--timeout SEC]
-                     [--bounce] [--bounce-timeout SEC]
+                     [--bounce] [--bounce-timeout SEC] [--no-redo]
     tests/eval/bench table --run <name>
 
 `list` reads the `cepa run` records of the repos, newest item first, and writes
@@ -50,9 +51,19 @@ from there. The tokens and the cost of a resumed session are those of the whole
 session, first build included. For a historical build nothing is resumed: bounces
 and final verdict are what the versions of the proof file in git tell.
 
+A construction is one build and, if that one is invalid, its redo (`redo_of` in
+its record). It has one redo for all: an invalid build is rebuilt, an invalid
+first-pass judgment of a valid build is judged again. A `needs-human` that says
+the environment stopped the proof makes the judgment invalid. The same command
+redoes it, unless `--no-redo` or the cause is a usage limit or Docker down: then
+the next call is the redo. At the second invalidity the item leaves every arm,
+and `rebuild` and `judge` refuse it.
+
 `table` refuses the valid judgments of a run that did not all use the same
-version of the judge's plugins, and otherwise says how many there are. The
-measures per item and arm and the decision of the spec are not there yet.
+version of the judge's plugins. Otherwise it says how many there are and, for
+each item of the list, the first-pass verdict and the redos of each arm, why it
+was discarded or what is missing, then the counts. The other measures and the
+decision of the spec are not there yet.
 
 Exit: 0 list written, valid build or judgment or table, or a chain that ended
 (whatever its verdict), 1 invalid build or judgment
@@ -84,6 +95,8 @@ from pathlib import Path, PurePosixPath
 CEPA = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CEPA / "common" / "_vendor"))
 import yaml  # noqa: E402
+sys.path.insert(0, str(CEPA / "board-flow" / "bin"))
+from classify_needs_human import DID_NOT_RUN, classify  # noqa: E402
 
 PLUGINS = ("build-hex", "common")
 GUARDS = ("proof-verdict-guard", "proof-isolate-guard")
@@ -117,6 +130,26 @@ DEFAULT_EXCLUDED = (
     "docs/tasks", "docs/validation", "docs/waivers")
 BLIND_MESSAGE = "The change under review"
 MAX_BOUNCES = 3
+# The phrases of `USAGE_LIMIT` in `common/bin/cepa-run`: keep them in step.
+USAGE_LIMIT = re.compile(
+    r"(?:you'?ve|you have)\s+(?:hit|reached)\s+your\s+[\w\s-]{0,24}\blimit\b"
+    r"|\busage limit reached\b"
+    r"|\blimit reached\b\s*[\u00b7\u2022\u2219|-]\s*resets\b",
+    re.I)
+LIMITED = "the account hit its usage limit"
+# (what a `needs-human` proof says when the environment stopped it, the wall a
+# redo made at once would hit again). Left out on purpose, as a redo does not fix
+# them or the builder may be at fault: a missing PIT or JaCoCo, a build that
+# fails, a missing base commit.
+ENVIRONMENT = (
+    (next(rule for rule, what in DID_NOT_RUN if what.startswith("Docker")),
+     "Docker down"),
+    (USAGE_LIMIT.pattern + r"|\busage (?:limit|quota) (?:was )?(?:reached|hit|"
+     r"exhausted)\b|(?:cota|limite) de uso (?:acabou|esgotad|atingid)",
+     "usage limit"),
+    (r"\bdead session\b|\bsession (?:died|crashed)\b|sess[ãa]o (?:morreu|morta|"
+     r"caiu)", None),
+)
 BOUNCE = """\
 An independent reviewer judged your work on this item and did not accept it.
 Verdict: {verdict}.
@@ -705,6 +738,7 @@ def read_stream(text):
     """What the stream says, in the shapes the record takes, whatever the
     session emitted. `bad` lists why the stream cannot be trusted."""
     init, result, started, delegated, bad = {}, {}, 0, False, []
+    limited = False
     for line in text.splitlines():
         try:
             event = json.loads(line)
@@ -722,6 +756,10 @@ def read_stream(text):
             started += 1
         elif event.get("type") == "result":
             result = event
+        elif event.get("type") == "rate_limit_event":
+            info = event.get("rate_limit_info")
+            limited = limited or (isinstance(info, dict)
+                                  and info.get("status") == "rejected")
         elif event.get("type") == "assistant":
             delegated = delegated or delegates_proof(event)
 
@@ -743,7 +781,10 @@ def read_stream(text):
     if not result:
         bad.append("the session ended without a result event")
     cost = result.get("total_cost_usd")
+    limited = limited or bool(result.get("is_error") and USAGE_LIMIT.search(
+        str(result.get("result"))))
     return {
+        "limited": limited,
         "usage": usage, "is_error": bool(result.get("is_error")),
         "session_id": text(init.get("session_id")),
         "claude_code_version": text(init.get("claude_code_version")),
@@ -835,6 +876,30 @@ def read_bytes(path, unread, optional=False):
     return None
 
 
+def environment_stop(proof):
+    """(the words of the `needs-human` proof that say the environment stopped
+    it, the wall of `ENVIRONMENT`), or None when it is a judgment."""
+    def strings(value):
+        if isinstance(value, str):
+            yield " ".join(value.split())
+        elif isinstance(value, (dict, list)):
+            for each in value.values() if isinstance(value, dict) else value:
+                yield from strings(each)
+
+    try:  # a file of any shape: the judgment is paid
+        data = yaml.safe_load(proof.read_text(encoding="utf-8"))
+        if classify(data)[0] not in ("nao-rodou", "sem-motivo"):
+            return None
+        said = list(strings(data))
+        for rule, wall in ENVIRONMENT:
+            for text in said:
+                found = re.search(rule, text, re.I)
+                if found:
+                    return text[max(found.start() - 100, 0):][:200], wall
+    except Exception:
+        return None
+
+
 def judge_in(claude, tree, jdir, attempt, record, base, head, blinding, args):
     """Runs the session in `tree` and writes judgment.json, with the keys of
     `blinding` in it. Returns it."""
@@ -902,6 +967,13 @@ def judge_in(claude, tree, jdir, attempt, record, base, head, blinding, args):
                     or yaml_field(jdir / "proof.yaml", "verdict", VERDICTS))
     if why:
         reasons.append(f"proof docs/proof/{build_id}.yaml: {why}")
+    stopped = verdict == "needs-human" and environment_stop(jdir / "proof.yaml")
+    if stopped:
+        words, args.wall = stopped
+        reasons.append(f'needs-human because of the environment: "{words}"')
+    if reasons and said["limited"]:
+        reasons.append(LIMITED)
+        args.wall = "usage limit"
     audit, why = (failed.get("acceptance.yaml")
                   or yaml_field(jdir / "acceptance.yaml", "status", ACCEPTANCE))
     if why:
@@ -1214,6 +1286,9 @@ def build_in(cmd, tree, bdir, env, repo, base, build_id, config, args):
                        "was recorded: the InstructionsLoaded hook did not run")
     found, lost = collect_build(repo, base, Path(tree), build_id)
     reasons += lost
+    if reasons and said["limited"]:
+        reasons.append(LIMITED)
+        args.wall = "usage limit"
     return {
         "valid": not reasons, "invalid_reasons": reasons, **found,
         "session_id": said["session_id"], "plugins": said["plugins"],
@@ -1323,6 +1398,87 @@ def original_session(repo, item, session):
     }, reasons
 
 
+def read_record(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as e:
+        raise Refused(f"cannot read {path}: {e}") from None
+    return data
+
+
+def judged_tip(root, build_id, head):
+    """(the invalid judgments of the tip `head` of the build before its first
+    valid one, that one or None), from the run directory `root`. An interrupted
+    judging has no record and is not one of them."""
+    judgments, invalid = root / "judgments" / build_id, []
+    for n in sorted(int(p.name) for p in judgments.glob("*") if p.name.isdecimal()):
+        path = judgments / str(n) / "judgment.json"
+        if not path.is_file():
+            continue
+        judgment = read_record(path)
+        if judgment.get("build_head_commit") != head:
+            continue
+        if judgment.get("valid") is True:
+            return invalid, judgment
+        invalid.append(judgment)
+    return invalid, None
+
+
+def constructions(root):
+    """What the records of the run directory `root` say, oldest first: one entry
+    per construction, a build and its redo if the first was invalid. `build` is
+    the id of the valid build, `judgment` its first valid judgment, `invalid`
+    the (kind, reasons) of each invalidity. A build with no record (interrupted)
+    is not there."""
+    found = {}
+    key = root / "key.jsonl"
+    for line in events_of(key.read_bytes() if key.is_file() else b""):
+        ident, config = line.get("id"), line.get("config")
+        if not (isinstance(ident, str) and NAME.fullmatch(ident)
+                and isinstance(config, str)):
+            continue
+        path = root / "builds" / f"{ident}.json"
+        if not path.is_file():
+            continue
+        record = read_record(path)
+        first = str(record.get("redo_of") or ident)
+        made = found.setdefault(first, {
+            "first": first, "item": record.get("item"), "config": config,
+            "build": None, "head": None, "invalid": [], "judgment": None})
+        if record.get("valid") is True:
+            made.update(build=ident, head=record.get("head_commit"))
+        else:
+            made["invalid"].append(("build", record.get("invalid_reasons") or []))
+    for made in found.values():
+        if made["build"]:
+            invalid, made["judgment"] = judged_tip(root, made["build"],
+                                                   made["head"])
+            made["invalid"] += [("judgment", j.get("invalid_reasons"))
+                                for j in invalid]
+    return list(found.values())
+
+
+def discarded(found, item):
+    """The first construction of `item` that was invalid twice, or None."""
+    return next((c for c in found
+                 if c["item"] == item and len(c["invalid"]) >= 2), None)
+
+
+def refuse_discarded(found, run, item):
+    # No reason here: one may name the arm, and `judge` must not know it.
+    if discarded(found, item):
+        raise Refused(f"the item {item!r} is discarded from run {run!r}: a "
+                      "construction of it was invalid twice (`bench table --run "
+                      f"{run}` says why)")
+
+
+def say_discarded(item):
+    tell(f"item {item} is discarded: a construction of it was invalid twice, it "
+         "leaves every arm", "stdout")
+
+
 def publish(repo, build_id, head):
     """Creates the branch `bench/<id>` at `head`, only if it is not there.
     Returns the reasons it was not."""
@@ -1334,7 +1490,7 @@ def publish(repo, build_id, head):
     return []
 
 
-def from_history(home, args, entry, repo, base):
+def from_history(home, args, entry, repo, base, redo_of):
     """`rebuild` of the arm that is already built: no session is launched."""
     first = entry["first_pass_commit"]
     head = git(repo, "rev-parse", "--verify",
@@ -1350,7 +1506,7 @@ def from_history(home, args, entry, repo, base):
     return save_build(bdir, args.config, {
         "id": build_id, "repo": str(repo), "base_commit": base,
         "branch": f"bench/{build_id}", "item_text": entry["item_text"],
-        "item": args.item,
+        "item": args.item, "redo_of": redo_of,
         "valid": not reasons, "invalid_reasons": reasons, "head_commit": head,
         "commits": git(repo, "rev-list", "--reverse",
                        f"{base}..{head}").stdout.split(),
@@ -1392,11 +1548,13 @@ def rebuild(args):
                       "more than once: "
                       + ", ".join(str(e["repo"]) for e in entries))
     entry = entries[0]
+    program = None  # stays so for `historical`
     if config:
         program = fill(config["command"][0], {"cepa": str(CEPA)})
         found = shutil.which(program)
         if not found:
             raise Refused(f"{program!r} is not on the PATH")
+        program = os.path.abspath(found)
     repo = Path(entry["repo"])
     if git(repo, "rev-parse", "--git-dir").returncode:
         raise Refused(f"not a git repository: {repo}")
@@ -1404,12 +1562,40 @@ def rebuild(args):
                f"{entry['base_commit']}^{{commit}}").stdout.strip()
     if not base:
         raise Refused(f"bad base_commit {entry['base_commit']!r} in {repo}")
-    if not config:
-        record = from_history(home, args, entry, repo, base)
-        return report(record, home / args.run / "builds" / record["id"])
+    found = constructions(home / args.run)
+    refuse_discarded(found, args.run, args.item)
+    # The invalid build of this arm that is waiting for its redo.
+    redo_of = next((c["first"] for c in found
+                    if (c["item"], c["config"]) == (args.item, args.config)
+                    and not c["build"]), None)
+    while True:
+        if config:
+            record, bdir, wall = build_once(home, args, entry, repo, base, config,
+                                            program, redo_of)
+        else:
+            record = from_history(home, args, entry, repo, base, redo_of)
+            bdir, wall = home / args.run / "builds" / record["id"], None
+        code = report(record, bdir)
+        if record["valid"]:
+            return code
+        if redo_of:
+            say_discarded(args.item)
+            return code
+        why = "--no-redo" if args.no_redo else wall
+        if why:
+            tell(f"not redone now ({why}): the next `bench rebuild` of item "
+                 f"{args.item} with this configuration is the redo, and the last "
+                 "try", "stdout")
+            return code
+        redo_of = record["id"]
 
-    for sig in SIGNALS:
-        signal.signal(sig, on_signal)
+
+def build_once(home, args, entry, repo, base, config, program, redo_of):
+    """One session that builds the item. Returns (its record, its directory, the
+    wall a redo made at once would hit, or None)."""
+    arm_signals()
+    # Of this session alone: an earlier one must not keep a refused directory.
+    session = argparse.Namespace(timeout=args.timeout, launched=False, wall=None)
     tree = bdir = None
     try:
         build_id, bdir = new_build(home / args.run / "builds", repo)
@@ -1419,21 +1605,21 @@ def rebuild(args):
         prepare_tree(repo, base, tree)
         values = {"task": task_text(entry), "model": config["model"],
                   "cepa": str(CEPA), "dir": str(bdir)}
-        cmd = [os.path.abspath(found),
-               *(fill(part, values) for part in config["command"][1:])]
+        cmd = [program, *(fill(part, values) for part in config["command"][1:])]
         env = session_env(bdir)
         env.update({k: fill(v, values) for k, v in config["env"].items()})
-        build = build_in(cmd, tree, bdir, env, repo, base, build_id, config, args)
+        build = build_in(cmd, tree, bdir, env, repo, base, build_id, config,
+                         session)
         record = {"id": build_id, "repo": str(repo), "base_commit": base,
                   "branch": f"bench/{build_id}", "item_text": entry["item_text"],
-                  "item": args.item, **build, "tree": tree}
+                  "item": args.item, "redo_of": redo_of, **build, "tree": tree}
         save_build(bdir, args.config, record)
     finally:
-        if bdir and not args.launched:  # a refusal leaves no build behind
+        args.launched = args.launched or session.launched
+        if bdir and not session.launched:  # a refusal leaves no build behind
             shutil.rmtree(bdir, ignore_errors=True)
         cleanup(tree, None)
-
-    return report(record, bdir)
+    return record, bdir, session.wall
 
 
 def arm_signals():
@@ -1449,7 +1635,7 @@ def judge_once(home, args, claude, excluded, record, repo, base, head):
     arm_signals()
     # Of this session alone: an earlier one must not keep a refused directory.
     session = argparse.Namespace(model=args.model, timeout=args.timeout,
-                                 launched=False)
+                                 launched=False, wall=None)
     tree = jdir = staging = None
     try:
         refuse_reviewer(build_id)
@@ -1468,6 +1654,7 @@ def judge_once(home, args, claude, excluded, record, repo, base, head):
                             session)
     finally:
         args.launched = args.launched or session.launched
+        args.wall = session.wall
         if jdir and not session.launched:  # a refusal leaves no judgment behind
             shutil.rmtree(jdir, ignore_errors=True)
         cleanup(tree, build_id)
@@ -1483,6 +1670,30 @@ def say_judgment(judgment, jdir):
                        *judgment["invalid_reasons"]]), "stdout")
 
 
+def judge_first_pass(home, args, claude, excluded, record, repo, base, head):
+    """Judges the tip of the build, and once more when the judgment is invalid
+    and the construction still has its redo. Returns (the number of the last
+    judgment, that judgment)."""
+    while True:
+        number, jdir, judgment = judge_once(home, args, claude, excluded, record,
+                                            repo, base, head)
+        say_judgment(judgment, jdir)
+        # Nothing of an invalid build is counted: nothing of it is redone.
+        if judgment["valid"] or record.get("valid") is not True:
+            return number, judgment
+        invalid, first = judged_tip(home / args.run, record["id"], head)
+        if first:  # judged already: this one was not a first pass
+            return number, judgment
+        if bool(record.get("redo_of")) + len(invalid) >= 2:
+            say_discarded(record.get("item"))
+            return number, judgment
+        why = "--no-redo" if args.no_redo else args.wall
+        if why:
+            tell(f"not redone now ({why}): the next `bench judge` of this build is "
+                 "the redo, and the last try", "stdout")
+            return number, judgment
+
+
 def find_claude():
     claude = shutil.which("claude")
     if not claude:
@@ -1495,10 +1706,10 @@ def judge(args):
     if args.bounce:
         return bounce_chain(home, args)
     record, repo, base, head = load_build(home, args.run, args.build_id)
+    refuse_discarded(constructions(home / args.run), args.run, record.get("item"))
     excluded = excluded_paths(home / args.run)
-    _, jdir, judgment = judge_once(home, args, find_claude(), excluded, record,
+    _, judgment = judge_first_pass(home, args, find_claude(), excluded, record,
                                    repo, base, head)
-    say_judgment(judgment, jdir)
     return 0 if judgment["valid"] else 1
 
 
@@ -1647,6 +1858,7 @@ def bounce_chain(home, args):
         say_chain(state, path)
         return 0
     record, repo, base, head = load_build(home, args.run, args.build_id)
+    refuse_discarded(constructions(home / args.run), args.run, record.get("item"))
     excluded = excluded_paths(home / args.run)
     claude = find_claude()
     name = built_by(home, args.run, args.build_id)
@@ -1672,14 +1884,18 @@ def bounce_chain(home, args):
                                    passes[-2]["judgment"] if passes[1:] else 0)
             if found:
                 number, judgment = found
-            else:
+            elif passes[1:]:
                 number, jdir, judgment = judge_once(
                     home, args, claude, excluded, record, repo, base,
                     last["build_head"])
                 say_judgment(judgment, jdir)
-                if not judgment["valid"]:
-                    say_chain(state, path)
-                    return 1
+            else:
+                number, judgment = judge_first_pass(
+                    home, args, claude, excluded, record, repo, base,
+                    last["build_head"])
+            if not judgment["valid"]:
+                say_chain(state, path)
+                return 1
             last.update(judgment=number, verdict=judgment["verdict"])
             state["first_pass_verdict"] = passes[0]["verdict"]
             write_json(path, state)
@@ -1712,10 +1928,11 @@ def bounce_chain(home, args):
 
 
 def table(args):
-    """For now only the gate on the judge's version. The measures per item and
-    arm and the decision of CS-9 are not here yet."""
-    check_name("run name", args.run)
-    root = bench_home() / args.run / "judgments"
+    """The gate on the judge's version, then the first pass of each item and
+    arm. The other measures and the decision of CS-9 are not here yet."""
+    home = bench_home()
+    items = frozen_list(home, args.run)["items"]
+    root = home / args.run / "judgments"
     used = {}  # {the judge's versions: the judgments that used them}
     for path in sorted(root.glob("*/*/judgment.json")):
         try:
@@ -1730,15 +1947,65 @@ def table(args):
                           f"{type(e).__name__}: {e}") from None
         used.setdefault(versions, []).append(
             f"{path.parent.parent.name}/{path.parent.name}")
-    if not used:
-        raise Refused(f"no valid judgment in {root}")
     if len(used) > 1:
         raise Refused("the judgments of this run used different versions of the "
                       "judge: " + "; ".join(f"{versions} in {', '.join(where)}"
                                             for versions, where in used.items()))
-    [(versions, where)] = used.items()
-    tell(f"{len(where)} valid judgment(s), judge: {versions}", "stdout")
+    found = constructions(home / args.run)
+    if not used and not any(discarded(found, i["id"]) for i in items):
+        raise Refused(f"no valid judgment in {root}")
+    tell("".join(f"{len(where)} valid judgment(s), judge: {versions}"
+                 for versions, where in used.items())
+         or "0 valid judgment(s)", "stdout")
+    arms = list(dict.fromkeys(c["config"] for c in found))
+    if arms:
+        say_items(items, arms, found)
     return 0
+
+
+def say_items(items, arms, found):
+    counted, proven = 0, dict.fromkeys(arms, 0)
+    for entry in items:
+        item = entry["id"]
+        lost = discarded(found, item)
+        if lost:
+            tell(f"item {item}: discarded, out of every arm ({', '.join(arms)}): "
+                 f"invalid twice in {lost['config']}", "stdout")
+            for kind, reasons in lost["invalid"]:
+                tell(f"  - {kind}: {'; '.join(reasons)}", "stdout")
+            continue
+        shown, missing = {}, []
+        for arm in arms:
+            mine = [c for c in found if (c["item"], c["config"]) == (item, arm)]
+            # Of several valid constructions (the noise step), the first.
+            made = next((c for c in mine if c["build"]), None)
+            if made and made["judgment"]:
+                shown[arm] = made
+                continue
+            if not made:
+                what = "the redo of the build" if mine else "the build"
+            elif any(kind == "judgment" for kind, _ in made["invalid"]):
+                what = "the redo of the judgment"
+            else:
+                what = "the judgment"
+            missing.append(f"  - {arm}: missing {what}")
+        if missing:
+            tell("\n".join([f"item {item}: not finished", *missing]), "stdout")
+            continue
+        counted += 1
+        tell(f"item {item}: counted", "stdout")
+        for arm, made in shown.items():
+            verdict = made["judgment"].get("verdict")
+            proven[arm] += verdict == "proven"
+            note = " (not proven)" if verdict == "needs-human" else ""
+            tell(f"  - {arm}: {verdict}{note}, redos={len(made['invalid'])}",
+                 "stdout")
+    tell(f"counted: {counted} of {len(items)} item(s)", "stdout")
+    for arm, passed in proven.items():
+        tell(f"{arm}: proven at the first pass: {passed} of {counted}", "stdout")
+
+
+NO_REDO = "leave the redo of an invalid attempt to the next call"
 
 
 def positive(text):
@@ -1767,6 +2034,7 @@ def main():
     p.add_argument("--config", required=True, help="name of the configuration")
     p.add_argument("--timeout", type=positive, default=7200,
                    help="seconds before the session is killed (default %(default)s)")
+    p.add_argument("--no-redo", action="store_true", help=NO_REDO)
     p.set_defaults(func=rebuild, launched=False)
     p = commands.add_parser("judge", help="judge one build in its own session")
     p.add_argument("build_id")
@@ -1779,6 +2047,7 @@ def main():
     p.add_argument("--bounce-timeout", type=positive, default=7200,
                    help="seconds before a resumed session is killed "
                         "(default %(default)s)")
+    p.add_argument("--no-redo", action="store_true", help=NO_REDO)
     p.set_defaults(func=judge, launched=False)
     p = commands.add_parser("table", help="check the judgments of a run")
     p.add_argument("--run", required=True, help="name of the bench run")

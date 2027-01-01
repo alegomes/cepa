@@ -248,7 +248,7 @@ class World:
 
     def argv(self, *extra, item="IT-1", config="toy", run="r1"):
         return [sys.executable, str(BENCH), "rebuild", item, "--run", run,
-                "--config", config, *extra]
+                "--config", config, "--no-redo", *extra]
 
     def rebuild(self, *extra, env=None, **kw):
         return subprocess.run(self.argv(*extra, **kw), env=env or self.env(),
@@ -343,7 +343,7 @@ def test_declared_red_test(tmp):
     exact = {
         "id": ident, "repo": str(w.repo), "base_commit": w.base,
         "branch": f"bench/{ident}", "item_text": ITEM_TEXT, "item": "IT-1",
-        "valid": True, "invalid_reasons": [],
+        "redo_of": None, "valid": True, "invalid_reasons": [],
         "head_commit": head, "commits": [head], "leftover_commit": None,
         "session_id": "sess-1",
         "plugins": [{"name": n, "version": "9", "path": str(w.root / "plugins" / n)}
@@ -441,8 +441,10 @@ def invalid(tmp, name, change, reasons, **expected):
           and all(g.startswith(r) and g != r if r.endswith(" ") else g == r
                   for g, r in zip(got, reasons)),
           f"{got} != {reasons}")
+    deferred = ("not redone now (--no-redo): the next `bench rebuild` of item IT-1 "
+                "with this configuration is the redo, and the last try")
     check(f"{name}: the summary, then each reason",
-          p.stdout.split("\n")[1:-1] == [f"  - {r}" for r in got]
+          p.stdout.split("\n")[1:-1] == [*(f"  - {r}" for r in got), deferred]
           and p.stdout.startswith("INVALID id="), p.stdout)
     for key, value in expected.items():
         equal(f"{name}: {key}", j.get(key, "<absent>"),
