@@ -1636,6 +1636,7 @@ def rebuild_all(home, args):
     found = constructions(home / args.run)
     refuse_noise(noise_step(items, found, args.run), args.run)
     # All of them before the first launch: a bad item must cost nothing midway.
+    history = False  # whether a `historical` build is still to make
     for entry in items:
         for arm in ARMS:
             if not to_build(found, entry["id"], arm):
@@ -1644,6 +1645,12 @@ def rebuild_all(home, args):
                                                      entry["id"], arm)
             if not config:
                 first_pass_head(entry, repo, base)
+                history = True
+    # Over the whole list: a single transcript pruned only discards its item.
+    if history and not any(transcript_of(e["session_id"]) for e in items):
+        raise Refused("none of the original transcripts of the list of run "
+                      f"{args.run!r} is on disk: it looks like the wrong "
+                      "CLAUDE_CONFIG_DIR")
     for entry in items:
         for arm in ARMS:
             arm_signals()  # the cleanup of the last session left them ignored

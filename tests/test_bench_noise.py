@@ -13,6 +13,7 @@ write the records of the noise step as files; one makes them with the real
 
 import itertools
 import json
+import re
 import shutil
 import signal
 import subprocess
@@ -428,6 +429,65 @@ def test_arguments(tmp):
     check("table --help says what --noise does",
           "--noise print the noise step that holds `rebuild --all` back"
           in " ".join(p.stdout.split()), p.stdout)
+
+
+def test_no_option_skips_the_refusal(tmp):
+    w = Noise(tmp)
+    w.pairs(DIFFER, AGREE, DIFFER, AGREE, AGREE)
+    nothing(w, "2 of 5 differ, --timeout", lambda: w.all("--timeout", "60"),
+            REVIEW.format(2))
+    text = w.cli("rebuild", "--help").stdout
+    options = [name for line in text.splitlines() if line.startswith("  -")
+               for name in re.findall(r"--?[a-z][a-z-]*",
+                                      line.strip().split("  ")[0])]
+    equal("the options of rebuild", sorted(options),
+          sorted(["-h", "--help", "--run", "--config", "--all", "--timeout",
+                  "--no-redo"]))
+
+
+NO_TRANSCRIPT = ("none of the original transcripts of the list of run 'r1' is on "
+                 "disk: it looks like the wrong CLAUDE_CONFIG_DIR")
+
+
+def test_wrong_config_dir(tmp):
+    """`historical` reads the original transcripts: with none of them in sight the
+    batch would discard every item of the list."""
+    w = Noise(tmp)
+    w.pairs(AGREE, AGREE, AGREE, AGREE, AGREE)
+    empty = w.root / "other-config"
+    empty.mkdir()
+    nothing(w, "wrong CLAUDE_CONFIG_DIR",
+            lambda: w.all(env={**w.env(), "CLAUDE_CONFIG_DIR": str(empty)}),
+            NO_TRANSCRIPT)
+    p = w.all()
+    equal("the right CLAUDE_CONFIG_DIR: works " + p.stderr,
+          (p.returncode, p.stdout.splitlines()[-1:]), (0, [all_built(5)]))
+
+
+def test_last_transcript_pruned(tmp):
+    """The whole list is asked about, not only what is left: an item whose
+    transcript is gone is discarded, it does not hold the batch."""
+    w = Noise(tmp, count=6)
+    w.pairs(AGREE, AGREE, AGREE, AGREE, AGREE)
+    for item in w.items[:5]:
+        w.record_hand(item, None, config="historical")
+    w.transcript("IT-6").unlink()
+    p = w.all()
+    equal("only the last item lacks its transcript " + p.stderr,
+          (p.returncode, p.stdout.splitlines()[-1:]), (0, [all_built(6, 1)]))
+
+
+def test_no_historical_left(tmp):
+    """With nothing historical to build, the transcripts are not asked about."""
+    w = Noise(tmp)
+    w.pairs(AGREE, AGREE, AGREE, AGREE, AGREE)
+    for item in w.items:
+        w.record_hand(item, None, config="historical")
+        w.transcript(item).unlink()
+    p = w.all()
+    equal("no historical left: not asked " + p.stderr,
+          (p.returncode, p.stdout.splitlines()[-1:], w.builds_made()),
+          (0, [all_built(5)], 5))
 
 
 def test_preconditions(tmp):
