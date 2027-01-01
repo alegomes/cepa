@@ -4,6 +4,8 @@ Written by `bin/features-index.py` from the sheets in this folder. Do not edit b
 
 72 features. For the next major version: 54 keep, 10 cut, 8 later.
 
+Use and benefit of each feature, latest table: [2027-01-01](usage/2027-01-01.md).
+
 ## Verification
 
 | Feature | Promise | State | Next version | Note |

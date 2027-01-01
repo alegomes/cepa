@@ -9,6 +9,10 @@ evidence: None in favour. Its one run on real work (2026-08-24, 5 parallel sessi
 evidence_source: docs/maestro.md at the tag before-maestro-removal, status note at the top
 use_30d: 0 typed maestro commands in WeGo repositories and in cepa, 2026-11-30 to 2026-12-30
 use_source: prompt events in ~/.claude/cepa-telemetry (no event with a cmd starting with maestro), repositories named wego-* and cepa
+measure:
+  use: {not_measured: "removed on 2026-12-30, the commands no longer exist"}
+  benefit: {not_measured: "removed on 2026-12-30"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a plan file per program under .claude/programs/<name>/, one terminal pane per parallel session, and one merged branch per wave
 pieces:
   - maestro/commands/program-plan.md

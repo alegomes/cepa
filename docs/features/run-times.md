@@ -9,6 +9,10 @@ evidence: The measurement changed decisions twice. In August it showed 19% to 52
 evidence_source: the docstring of common/bin/cepa-clock, and docs/spec/_archive/tempos-do-run.md, section "Problema"
 use_30d: not measured for the command. The data it reads is there, 144 forecast records in WeGo runs and 104 in cepa, and item records carry each agent's time
 use_source: estimativa and item_end events in .claude/queues/*/until/*.jsonl under ~/coding. Counting calls would need a telemetry event from "cepa run times" and "cepa clock"
+measure:
+  use: {not_measured: "calls of cepa run times and cepa clock are not recorded"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a Time panel at each item launch and at the end of a run, "cepa run times" for one run or for the latest runs side by side, and "cepa clock" for one interactive session
 pieces:
   - common/bin/_run_times.py

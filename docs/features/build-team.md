@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: no session in a WeGo repository used any of its 9 agents in 30 days (0 of 691 token records). One client repository, wego-acesso-frontend, names it as its team
 use_source: token_usage events (field por_agente, agents named build-team:*) in ~/.claude/cepa-telemetry, repositories named wego-* only, 2026-11-30 to 2026-12-30, and .claude/topology in the repositories under ~/coding/wego
+measure:
+  use: {source: telemetry, agent: ["build-team:backend-dev", "build-team:engineering-lead", "build-team:frontend-dev", "build-team:planning-lead", "build-team:product-manager", "build-team:qa-engineer", "build-team:security-reviewer", "build-team:ux-researcher", "build-team:validation-lead"]}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a one-page spec, the code, and a final verdict of ready to ship, ready with caveats or blocked
 pieces:
   - build-team/agents

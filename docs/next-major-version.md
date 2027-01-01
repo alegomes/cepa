@@ -17,7 +17,7 @@
 11. Only decisions that are irreversible, costly or a matter of preference become questions. `~/.claude/CLAUDE.md` was corrected the same day.
 12. **The feature inventory is written (2026-12-30):** 72 sheets in `docs/features/`, indexed in `docs/features/README.md` by `bin/features-index.py`. Proposed destination: 54 keep, 10 cut, 8 later. **The owner approved the ten cuts on 2026-12-30:** `maestro` (already decided), `autonomous-mode`, `session-routine`, `context-fork`, `decision-debrief`, `editorial-lint`, `prompt-coverage`, `dor-and-hotspots`, `jira-drain` and `repeat-loop-budget`. Each had no measured use in the 30 days to 2026-12-30. A repository tag taken before the deletion is the way back.
 13. **Parallel work belongs to the conductor (2026-12-30).** The idea behind `maestro` holds: independent items can run at the same time, and none of the 49 client runs in the 30 days to 2026-12-30 had to wait for the 5-hour usage cap, so there is room for it. The plugin is still deleted. Running independent items in parallel is part of the conductor's scope (phase 5): between queues or repositories, and between the proof of one item and the build of the next. Items of one queue depend on each other and stay in order.
-14. **A command recomputes use and benefit per feature (2026-12-30).** It is part of the measurement bench. Each sheet in `docs/features/` declares how to measure (which event counts as use, which as benefit), the command writes a dated table, and the sheet points to it. Numbers typed into a sheet by hand go stale within weeks.
+14. **A command recomputes use and benefit per feature (2026-12-30).** It is part of the measurement bench. Each sheet in `docs/features/` declares how to measure (which event counts as use, which as benefit), the command writes a dated table, and the sheet points to it. Numbers typed into a sheet by hand go stale within weeks. **Built on 2027-01-01:** `bin/features-usage.py` (section 5.4).
 15. **The scope is closed and phase 1 has a queue (2026-12-30).** The owner confirmed the 15 destinations that were still proposals: 13 keep, 2 later (`e2e-cycle` and `investigate`). Phase 1 of section 5.3 is the queue `proxima-versao-fase-1`, 18 items. The items still open in the running queues stay in those queues.
 
 **What this is.** Since August, Cepa was reviewed or redesigned in four separate rounds. Each left its own document, and some later decisions cancel earlier ones. This document puts the four together, says what still holds, checks what was built, and proposes a scope for the next major version.
@@ -265,6 +265,10 @@ where_seen: verdict PROVEN / UNPROVEN in docs/proof/<item>.yaml
 pieces: [build-hex/agents/proof-reviewer.md, build-hex/hooks/proof-verdict-guard.py]
 harness_needs: [independent reviewer, refuse a write]
 next_version: keep           # keep | cut | later
+measure:
+  use: {source: telemetry, event: proof_verdict}
+  benefit: {source: telemetry, event: proof_verdict, where: {verdict: [unproven]}}
+measured_in: docs/features/usage/2027-01-01.md
 ---
 ## How it works
 Three steps, in plain words.
@@ -277,6 +281,22 @@ One sentence a reader outside the project would stop for.
 A sheet with `state: removed` is kept as history of a deleted feature. The paths in its `pieces` are not checked against the tree, and its note names the git tag that holds them.
 
 "Why it exists" is the richest field for content, and much of it is already written: many hooks open with the measured incident that created them.
+
+**How use and benefit are measured.** `bin/features-usage.py [--days 30] [--until YYYY-MM-DD]` reads the `measure` key of every sheet, writes the table `docs/features/usage/<until>.md` and points each sheet's `measured_in` line at the newest table. Run `bin/features-index.py` afterwards, which links that table from the index. It reads local files only, so it costs no model quota. `--dry-run` prints the table and writes nothing.
+
+`use_30d`, `use_source` and `evidence` stay as the dated hand reading made when the sheet was written. The current number is in the table.
+
+`measure` is required and has two sides, `use` (the feature did its work or was invoked) and `benefit` (it caught, avoided or produced something). Each side is either `{not_measured: "<reason>"}`, used when nothing records it, or:
+
+| Key | Meaning |
+|---|---|
+| `source` | `telemetry` (`~/.claude/cepa-telemetry/events-*.jsonl`, or `CEPA_TELEMETRY_DIR`) or `runs` (`.claude/queues/*/until/*.jsonl` of the directories under `--runs-root`, default `~/coding/wego`) |
+| `event` | an event name, or a list of names |
+| `where` | optional, field to value or list of values, all fields must match (a list field matches when any element does) |
+| `distinct` | optional, counts distinct values of this field per repository instead of events |
+| `agent` | in place of `event`, telemetry only: counts distinct sessions in which one of these agents spent tokens |
+
+Only repositories whose name starts with `wego-` are counted, because Cepa's own tests write into the same ledger. The window is the N calendar days ending on `--until`, both ends included (telemetry in UTC, run records in local time). The table shows `0` when the event kind exists and none matched, `not measured` with the reason, and `NEVER RECORDED` when no record of any month has the declared kind, which usually means a typo or an emitter that never fired. A missing or empty ledger is an error and nothing is written. The script reuses the check of `bin/features-index.py`, so both accept the same `measure`.
 
 **How to fill it:** three features first, to test the format, then the rest by group. The inventory is written in English, like the other documents, and the content made from it in Portuguese.
 

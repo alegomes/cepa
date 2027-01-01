@@ -9,6 +9,10 @@ evidence: None counted. The review that created the closing check found six card
 evidence_source: the opening text of common/hooks/merge-truth-gate.py
 use_30d: not measured. The agent that writes to Jira ran in 213 of 691 WeGo sessions with a token record (213 / 691 = 31%), so the checks had comments to read
 use_source: token_usage events (por_agente, board-flow:atlassian-expert) in ~/.claude/cepa-telemetry. Neither hook emits an event, so refusals would have to be recorded
+measure:
+  use: {not_measured: "the hook records only what it refuses"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: [summary-nulls-gate, merge-truth-gate]}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a refused comment listing the missing fields, or a refused transition to done that names the commits not yet merged
 pieces:
   - common/hooks/summary-nulls-gate.py

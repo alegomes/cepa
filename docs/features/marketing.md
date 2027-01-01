@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: no session in a WeGo repository used any of its 5 agents in 30 days (0 of 691 token records), and no repository under ~/coding/wego has a docs/marketing folder
 use_source: token_usage events (field por_agente, agents named marketing:*) in ~/.claude/cepa-telemetry, repositories named wego-* only, 2026-11-30 to 2026-12-30, and a search on disk
+measure:
+  use: {source: telemetry, agent: ["marketing:brand-style-critic", "marketing:content-lead", "marketing:content-strategist", "marketing:copywriter", "marketing:fact-checker"]}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a folder docs/marketing/<name>/ with one brief (BRIEF.md), one file per text, and a pass or revise report from each of the two checkers
 pieces:
   - marketing/agents

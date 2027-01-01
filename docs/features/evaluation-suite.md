@@ -9,6 +9,10 @@ evidence: None that a change to Cepa was ever compared with it. The golden tasks
 evidence_source: tests/eval/README.md
 use_30d: 0 runs of the golden tasks (the newest result file and the last commit in tests/eval are from September). The replay runs inside the repository's test suite and is not counted
 use_source: tests/eval/results/ and git log of tests/eval. It would need an event per evaluation run with the label and the score
+measure:
+  use: {not_measured: "an evaluation run writes no event"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a table per task (passed or failed, turns, cost, refusals) saved under tests/eval/results/, and for the replay a table of calls, refusals and holes per guard
 pieces:
   - tests/eval/run-eval.py

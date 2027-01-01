@@ -9,6 +9,10 @@ evidence: None. Refusals by the write gate are not recorded, so nothing shows ho
 evidence_source: common/hooks/write-mode-gate.py (only the two warning events are emitted)
 use_30d: 19 mode files written since 2026-11-30 and still on disk (11 WeGo, 8 cepa, 14 of them construction). The opening menu was shown 25 times in WeGo and answered with one of its options once (1 / 25 = 4%). The write gate warned 96 times in WeGo that it could not read a command's target. 14 detours captured in two WeGo repositories
 use_source: .claude/session-mode files under ~/coding/wego and ~/cepa-worktrees, mode_menu.* and modo_escrita_* events in ~/.claude/cepa-telemetry (wego-* only), dated lines in .claude/deviations.md
+measure:
+  use: {source: telemetry, event: "mode_menu.shown"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: [write-mode-gate, refactor-gate, reflection-gate]}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a line with the mode and its exit condition in every turn, a refusal naming the mode when a write falls outside it, and a list of captured detours in the final report
 pieces:
   - common/hooks/session-mode.py

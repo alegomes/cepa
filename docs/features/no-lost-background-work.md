@@ -9,6 +9,10 @@ evidence: None after the fact. The two incidents that created it cost 34 of 49 m
 evidence_source: the opening text of common/hooks/no-background-build.py
 use_30d: 18 refusals in the WeGo repositories. 11 were a build sent to the background (7 through the tool option, 4 detached in the shell) in three repositories, and 7 were a turn ending with work still pending, in five repositories. 8 more of the second kind in cepa
 use_source: background_build_block and background_pending_stop_block events in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30
+measure:
+  use: {not_measured: "the hook records only what it refuses"}
+  benefit: {source: telemetry, event: [background_build_block, background_pending_stop_block, background_monitor_block]}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the agent is told to run the build in the foreground, or is sent back to collect what it started. The owner sees an item that finishes instead of one that stalls
 pieces:
   - common/hooks/no-background-build.py

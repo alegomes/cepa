@@ -9,6 +9,10 @@ evidence: None that compares it with working item by item by hand. It is the own
 evidence_source: docs/next-major-version.md, section 5.3
 use_30d: 91 run records (50 in five WeGo repositories, 41 in cepa) and 566 item sessions (315 in WeGo, 251 in cepa), 2026-11-30 to 2026-12-30
 use_source: .claude/queues/*/until/*.jsonl under ~/coding, and prompt events with /common:queue-run in ~/.claude/cepa-telemetry
+measure:
+  use: {source: runs, event: item_end}
+  benefit: {source: runs, event: item_end, where: {status: done}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the banner and progress in the terminal, one branch until/<run> with one commit per item, and <run>.review.md with what is left for the owner
 pieces:
   - common/bin/cepa-run

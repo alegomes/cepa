@@ -9,6 +9,10 @@ evidence: None that shows a defect caught. 29 proof files exist in four WeGo rep
 evidence_source: docs/proof/ui-*.yaml under ~/coding/wego/wego-*, counted on 2026-12-30
 use_30d: none. The newest UI proof file is dated 2026-11-07, and no ui_proof_verdict event was recorded from 2026-11-30 to 2026-12-30 in the WeGo repositories or in cepa
 use_source: ui_proof_verdict events in ~/.claude/cepa-telemetry and file dates of docs/proof/ui-*.yaml
+measure:
+  use: {source: telemetry, event: ui_proof_verdict}
+  benefit: {source: telemetry, event: ui_proof_verdict, where: {verdict: [unproven]}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: PROVEN, UNPROVEN or NEEDS-HUMAN in docs/proof/ui-<flow>.yaml and a plain report after /common:prove-ui
 pieces:
   - common/agents/ui-proof-reviewer.md

@@ -9,6 +9,10 @@ evidence: None. No measurement compares a session in this mode with a normal one
 evidence_source: none
 use_30d: 0. Nobody typed /common:autonomous-start or /common:autonomous-resume in the WeGo repositories or in cepa. The 10 state files on disk in three WeGo repositories are older, the newest run being dated 2026-08-18
 use_source: prompt events in ~/.claude/cepa-telemetry (repositories wego-* and cepa), and docs/autonomous/*/state.yaml under ~/coding/wego
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: ["common:autonomous-start", "common:autonomous-resume"]}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: docs/autonomous/<run-id>/state.yaml in the project, with one log entry per agent call and one entry per decision
 pieces:
   - common/commands/autonomous-start.md

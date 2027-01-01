@@ -9,6 +9,10 @@ evidence: The measurement behind them, on the client's repositories. 441 pairs o
 evidence_source: docs/spec/planejador-de-lotes-paralelos.md, measurement list at the top
 use_30d: not measured
 use_source: Terminal commands are not recorded. Their only caller, the maestro plugin (removed on 2026-12-30), had 0 typed commands in WeGo repositories and in cepa from 2026-11-30 to 2026-12-30 (prompt events in ~/.claude/cepa-telemetry)
+measure:
+  use: {not_measured: "commands typed in a terminal are not recorded"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: READY or NOT-READY per piece of work with the gaps named, and a ranked list of files with a conflict count
 pieces:
   - common/bin/cepa-dor

@@ -9,6 +9,10 @@ evidence: None beyond its first case. It let the proof of one item (P1-sweep-mod
 evidence_source: docs/promptcov.md and a search for the mark pattern in every commands, agents and skills folder (1 file, the wave planner of maestro, removed on 2026-12-30; today only the fixture in tests/fixtures/promptcov carries marks)
 use_30d: not measured
 use_source: Nothing is recorded. The repository's own test suite runs it (tests/test_cepa_promptcov.py). It would need an event per run with the command file and the result
+measure:
+  use: {not_measured: "nothing is recorded"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a count such as 4 of 11 marks covered in the terminal, with the list of unwatched marks, and exit code 1 when any mark has no test
 pieces:
   - common/bin/cepa-promptcov

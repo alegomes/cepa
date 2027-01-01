@@ -9,6 +9,10 @@ evidence: None that compares work with and without it. Known instead, all 392 it
 evidence_source: queue.yaml files under ~/coding/wego/wego-*/.claude/queues, field finish_recusado, and docs/next-major-version.md, section 5.2
 use_30d: 20 queues changed in six WeGo repositories, 392 items (249 done, 90 pending, 36 dropped, 13 blocked, 4 in progress), 326 commits touching a queue file. By source, 8 from a specification, 5 from an Epic, 1 from a Jira triage, 6 by hand or other
 use_source: git log since 2026-11-30 on .claude/queues/**/queue.yaml in each ~/coding/wego/wego-* repository, and the status and source fields of those files
+measure:
+  use: {not_measured: "queue writes record no event"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: .claude/queues/<name>/queue.yaml in the repository, reviewed in git like any text file, and "cepa queue status"
 pieces:
   - common/bin/cepa-queue

@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: /common:recap was typed 0 times (once in all recorded months, on 2026-08-23 in a WeGo repository). The log behind it is alive, with session-log.md written in 10 WeGo clones since 2026-11-30, and it is read by the handoff and by /common:whereami
 use_source: prompt events with cmd common:recap in ~/.claude/cepa-telemetry, and modification dates of .claude/session-log.md under ~/coding/wego/*
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "common:recap"}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the file .claude/session-log.md, and a table "you asked / I delivered" when the command is typed
 pieces:
   - common/hooks/session-log.py

@@ -9,6 +9,10 @@ evidence: 77 sections of BACKLOG.md name a feedback record as their origin (coun
 evidence_source: BACKLOG.md and docs/next-major-version.md, section 5.3
 use_30d: 103 complaints recorded from 2026-11-30 to 2026-12-30 (50 in WeGo repositories, 49 in cepa, 4 elsewhere) and 53 triage records. By origin, 55 typed by hand, 25 by the skill, 21 by a command, 2 by a hook (55 + 25 + 21 + 2 = 103)
 use_source: ~/.claude/cepa-feedback/feedback-2026-11.jsonl and feedback-2026-12.jsonl, fields repo and origem
+measure:
+  use: {source: telemetry, event: feedback_capturado}
+  benefit: {not_measured: "triage happens in the Cepa repository, which the wego- filter leaves out"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one line confirming the record with its id (fb-<date>-<n>), the list printed by /common:feedback, and backlog sections that quote the owner's words with the record id
 pieces:
   - common/bin/cepa-feedback

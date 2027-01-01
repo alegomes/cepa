@@ -9,6 +9,10 @@ evidence: None. Nothing shows the owner finds the next step faster. The low coun
 evidence_source: none
 use_30d: /common:next typed 5 times in WeGo repositories and 6 in cepa. /common:whatnext and /common:queue-status typed 0 times in both. Use of the terminal forms (cepa queue status, ready, waiting) is not recorded
 use_source: prompt events in ~/.claude/cepa-telemetry, repositories wego-* and cepa. Counting the terminal forms would need an event written by cepa queue
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: ["common:next", "common:whatnext", "common:queue-status"]}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one recommended step with its reason in the session, a numbered menu when there is no queue to read, and the whole queue grouped by status in the terminal
 pieces:
   - common/commands/next.md

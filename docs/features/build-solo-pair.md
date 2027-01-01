@@ -9,6 +9,10 @@ evidence: None that compares it with the large team or with plain Claude Code. I
 evidence_source: docs/spec/bancada-de-medicao.md
 use_30d: in the Cepa repository, the builder ran in 163 sessions and the reviewer in 195, taking 23.7% of the tokens spent there (470,502,889 / 1,981,248,247), and 47 verdict files were written. In the WeGo repositories it ran in 1 session
 use_source: token_usage events (field por_agente, agents build-solo:pair-dev and build-solo:pair-reviewer) in ~/.claude/cepa-telemetry, repository cepa and repositories named wego-* counted apart, 2026-11-30 to 2026-12-30, and docs/pair-review in this repository
+measure:
+  use: {source: telemetry, agent: ["build-solo:pair-dev", "build-solo:pair-reviewer"]}
+  benefit: {not_measured: "the pair reviewer's verdicts write no event"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one file per item, docs/pair-review/<item>.yaml, with OK, OK-WITH-NOTES or NEEDS-FIX, committed with the change
 pieces:
   - build-solo/agents/pair-dev.md

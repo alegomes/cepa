@@ -9,6 +9,10 @@ evidence: None that compares work with and without it. What is known is use, bel
 evidence_source: no measurement exists; docs/strategy-is-cepa-worth-it.md does not cover the Jira commands
 use_30d: 213 sessions in five WeGo repositories called the Jira agent, 2026-11-30 to 2026-12-30. Typed commands are rare (execute 3 times, 6 board-flow commands of 448 typed, 6 / 448 = 1%) because cards are now moved mostly from inside the unattended run
 use_source: token_usage events (field por_agente, agent board-flow:atlassian-expert, distinct sessions) and prompt events in ~/.claude/cepa-telemetry, repositories named wego-* only
+measure:
+  use: {source: telemetry, agent: "board-flow:atlassian-expert"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the card changing column on the Jira board, and a comment on the card with the summary of what was built when it reaches In Review
 pieces:
   - board-flow/commands/execute.md

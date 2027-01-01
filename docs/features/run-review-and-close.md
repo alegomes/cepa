@@ -9,6 +9,10 @@ evidence: None that measures owner time saved. Known instead, the run of 2026-12
 evidence_source: docs/spec/fechamento-do-run-por-sessao.md, sections "Como chegamos aqui" and "Problema"
 use_30d: 74 end-of-run reviews written (41 in five WeGo repositories, 3 of them failed, and 33 in cepa) and 33 closing sessions opened (18 WeGo, 15 cepa), 2026-11-30 to 2026-12-30
 use_source: analise events in .claude/queues/*/until/*.jsonl under ~/coding, and prompt events with /common:run-review and /common:run-close in ~/.claude/cepa-telemetry (repositories named wego-* and cepa)
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: ["common:run-review", "common:until-review", "common:run-close"]}}
+  benefit: {source: runs, event: analise, where: {feita: true}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the file <run>.review.md next to the run record, a Claude session that opens by itself at the end of a run on a terminal, and the line "cepa run land <queue>/<run> --yes" that only the owner types
 pieces:
   - common/commands/run-review.md

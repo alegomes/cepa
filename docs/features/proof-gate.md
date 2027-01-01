@@ -9,6 +9,10 @@ evidence: 224 of 656 client items were sent back at least once (224 / 656 = 34%)
 evidence_source: docs/strategy-is-cepa-worth-it.md, section 2.3
 use_30d: 439 verdicts for 179 items in six WeGo repositories, 2026-11-30 to 2026-12-30 (181 proven, 163 unproven, 94 needs-human, 1 unreadable)
 use_source: proof_verdict events in ~/.claude/cepa-telemetry, repositories named wego-* only (Cepa's own tests also write these events)
+measure:
+  use: {source: telemetry, event: proof_verdict}
+  benefit: {source: telemetry, event: proof_verdict, where: {verdict: [unproven]}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: PROVEN, UNPROVEN or NEEDS-HUMAN in docs/proof/<item>.yaml, and the item moving forward or back in the queue or on the board
 pieces:
   - build-hex/agents/proof-reviewer.md

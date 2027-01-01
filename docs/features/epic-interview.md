@@ -9,6 +9,10 @@ evidence: None. Four Epics exist in two WeGo repositories and one in cepa, and n
 evidence_source: docs/strategy-is-cepa-worth-it.md, section 7 (component table)
 use_30d: no new Epic. One existing Epic changed in 9 commits in wego-faturamento-backend, and 5 WeGo queues changed in the period were written from an Epic cycle. /common:epic was typed once in WeGo and 0 times in cepa
 use_source: git log since 2026-11-30 on docs/epics in ~/coding/wego/wego-*, the source field of queue.yaml files, and prompt events with cmd common:epic in ~/.claude/cepa-telemetry
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "common:epic"}}
+  benefit: {not_measured: "a refusal of the readiness hook does not say whether it was an Epic or a specification"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: docs/epics/<name>.md with a table of cycles, and "cepa queue epics", which says for each cycle whether it is closed, in progress or has no queue yet
 pieces:
   - common/commands/epic.md

@@ -9,6 +9,10 @@ evidence: None. The newer batch command says the opposite of praise (drain takes
 evidence_source: common/commands/queue-run.md (description)
 use_30d: never typed in a WeGo repository in 30 days (0 prompt events), against 315 for the queue batch that replaced it
 use_source: prompt events with board-flow:drain and common:queue-run in ~/.claude/cepa-telemetry, repositories named wego-* only, 2026-11-30 to 2026-12-30
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "board-flow:drain"}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: cards leaving the ready column one after another, a lock comment on each card while it is being built, and one report at the end with done, blocked and skipped
 pieces:
   - board-flow/commands/drain.md

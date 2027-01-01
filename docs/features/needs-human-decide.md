@@ -9,6 +9,10 @@ evidence: In the pilot of 2026-08-03 over 33 real proof files, 16 were not a dec
 evidence_source: docs/needs-human-motivos.md
 use_30d: none. The command was not typed in a WeGo repository or in cepa from 2026-11-30 to 2026-12-30. The 23 waivers written in that period in WeGo repositories came by other routes (the queue's answer command or the session itself)
 use_source: prompt events with cmd board-flow:decide in ~/.claude/cepa-telemetry (0 found)
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "board-flow:decide"}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a numbered list of questions in the terminal, answered in one line such as "1 yes, 2 no", then cards moved and waivers recorded
 pieces:
   - board-flow/commands/decide.md

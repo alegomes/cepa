@@ -10,11 +10,13 @@ of the index: edit a sheet, run it again.
 
 A sheet fails the check when a required key is missing, `group`, `state`
 or `next_version` is outside its list, `id` differs from the file name,
-or a path in `pieces` does not exist in the repository. The pieces of a sheet
+`measure` has an unknown key, source or shape, `measured_in` names a table
+that does not exist, or a path in `pieces` does not exist in the repository. The pieces of a sheet
 with `state: removed` are not checked: the feature was deleted and they live in
 the git tag its note names.
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -27,12 +29,16 @@ INDEX = DIR / "README.md"
 REQUIRED = [
     "id", "name", "promise", "pain", "group", "state", "evidence",
     "evidence_source", "use_30d", "use_source", "where_seen", "pieces",
-    "harness_needs", "next_version", "next_version_note",
+    "harness_needs", "next_version", "next_version_note", "measure",
 ]
 GROUPS = ["verification", "unattended run", "queue", "session", "integrations", "teams"]
 STATES = ["works", "partial", "frozen", "removed"]
 NEXT = ["keep", "cut", "later"]
 SECTIONS = ["## How it works", "## Why it exists", "## Content angle"]
+SIDES = ["use", "benefit"]
+SOURCES = ["telemetry", "runs"]
+SIDE_KEYS = ["source", "event", "where", "distinct", "agent"]
+TABLE_NAME = re.compile(r"\d{4}-\d{2}-\d{2}\.md")
 
 
 def load(path):
@@ -46,6 +52,72 @@ def load(path):
     return head, parts[2]
 
 
+def as_list(value):
+    return value if isinstance(value, list) else [value]
+
+
+def _text(value):
+    return isinstance(value, str) and value.strip() != ""
+
+
+def _names(value):
+    return bool(as_list(value)) and all(_text(v) for v in as_list(value))
+
+
+def _side_problems(name, side):
+    at = f"measure.{name}"
+    if not isinstance(side, dict):
+        return [f"{at} is not a mapping"]
+    if "not_measured" in side:
+        if len(side) > 1:
+            return [f"{at}: `not_measured` takes no other key"]
+        return [] if _text(side["not_measured"]) else [f"{at}: `not_measured` needs a reason"]
+    out = [f"{at}: unknown key `{k}`" for k in side if k not in SIDE_KEYS]
+    if side.get("source") not in SOURCES:
+        out.append(f"{at}: source `{side.get('source')}` is not one of {SOURCES}")
+    if ("event" in side) == ("agent" in side):
+        out.append(f"{at}: needs `event` or `agent`, one of the two")
+    for key in ("event", "agent"):
+        if key in side and not _names(side[key]):
+            out.append(f"{at}: `{key}` is not a name or a list of names")
+    if "agent" in side:
+        if side.get("source") != "telemetry":
+            out.append(f"{at}: `agent` exists only in source telemetry")
+        out += [f"{at}: `agent` takes no `{k}`" for k in ("where", "distinct") if k in side]
+    if "distinct" in side and not _text(side["distinct"]):
+        out.append(f"{at}: `distinct` is not a field name")
+    if "where" in side:
+        where = side["where"]
+        if not (isinstance(where, dict) and where and all(
+                _text(k) and as_list(v) and all(isinstance(x, (str, int, float)) for x in as_list(v))
+                for k, v in where.items())):
+            out.append(f"{at}: `where` is not a mapping of field to value or list of values")
+    return out
+
+
+def _canonical(side):
+    """A side with every value as a sorted list, to compare two sides."""
+    def norm(value):
+        return sorted(map(repr, as_list(value)))
+    return {k: {f: norm(v) for f, v in val.items()} if k == "where"
+            else norm(val) if k in ("event", "agent") else val
+            for k, val in side.items()}
+
+
+def measure_problems(measure):
+    """What is wrong with the `measure` key of a sheet. features-usage.py uses
+    this same function, so what it computes is what the check accepts."""
+    if not isinstance(measure, dict):
+        return ["measure is not a mapping"]
+    out = [f"measure: unknown key `{k}`" for k in measure if k not in SIDES]
+    for name in SIDES:
+        out += _side_problems(name, measure[name]) if name in measure else [f"measure: missing `{name}`"]
+    if not out and "not_measured" not in measure["use"] \
+            and _canonical(measure["use"]) == _canonical(measure["benefit"]):
+        out.append("measure: use and benefit count the same thing")
+    return out
+
+
 def problems(path, head, body):
     out = [f"missing key `{k}`" for k in REQUIRED if k not in head]
     if head.get("id") != path.stem:
@@ -53,6 +125,10 @@ def problems(path, head, body):
     for key, allowed in (("group", GROUPS), ("state", STATES), ("next_version", NEXT)):
         if key in head and head[key] not in allowed:
             out.append(f"{key} `{head[key]}` is not one of {allowed}")
+    if "measure" in head:
+        out += measure_problems(head["measure"])
+    if "measured_in" in head and not (ROOT / str(head["measured_in"])).is_file():
+        out.append(f"measured_in `{head['measured_in']}` does not exist")
     checked = [] if head.get("state") == "removed" else head.get("pieces") or []
     for piece in checked:
         target = str(piece).split(" (")[0].strip()
@@ -81,6 +157,9 @@ def render(sheets):
     total = len(sheets)
     lines.append(f"{total} features. For the next major version: " + ", ".join(
         f"{sum(1 for h in sheets if h['next_version'] == n)} {n}" for n in NEXT) + ".")
+    tables = sorted(p.name for p in (DIR / "usage").glob("*.md") if TABLE_NAME.fullmatch(p.name))
+    if tables:
+        lines += ["", f"Use and benefit of each feature, latest table: [{tables[-1][:-3]}](usage/{tables[-1]})."]
     for group in GROUPS:
         rows = [h for h in sheets if h["group"] == group]
         if not rows:

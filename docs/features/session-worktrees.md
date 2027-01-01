@@ -9,6 +9,10 @@ evidence: None that counts collisions avoided. What is known is that the guard a
 evidence_source: worktree_remove_block events in ~/.claude/cepa-telemetry, all months
 use_30d: 66 of 846 session starts in the WeGo repositories were on a session branch (66 / 846 = 8%), over 42 distinct branches. In cepa, 117 of 594 (20%). 28 copies cleaned up automatically (20 WeGo, 8 cepa). The six worktree slash commands were typed 0 times
 use_source: session_start, worktree_auto_clean and prompt events in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30, repositories named wego-* and cepa counted apart
+measure:
+  use: {not_measured: "a session copy shows only in its branch name, which has no fixed value"}
+  benefit: {source: telemetry, event: worktree_remove_block}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a folder ~/cepa-worktrees/<repo>-<name> on branch session/<name>, a warning at session start when another live session shares the folder, and a reminder of copies that still hold unmerged work
 pieces:
   - common/bin/cepa

@@ -9,6 +9,10 @@ evidence: None. No record says how many cards went to each bucket, nor how often
 evidence_source: no measurement exists
 use_30d: typed once in a WeGo repository, and one triage file written (wego-faturamento-backend, 2026-12-08). 13 triage files exist on disk in all, 12 of them from August to October in wego-acessos-backend
 use_source: prompt events with board-flow:triage in ~/.claude/cepa-telemetry (repositories named wego-* only), and files named triagem-<date>.json under .claude/queues in ~/coding/wego
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "board-flow:triage"}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one table with a line per card (bucket, where it goes, the evidence), one batch of questions, then the cards moving on the board and the order saved in .claude/queues/<project>/triagem-<date>.json
 pieces:
   - board-flow/commands/triage.md

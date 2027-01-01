@@ -9,6 +9,10 @@ evidence: None yet. No item has been waved through. The ceiling measured before 
 evidence_source: docs/spec/proof-proportional-to-risk.md, measurement of 2026-12-23
 use_30d: 54 proof verdicts in the WeGo repositories carry a level since the field landed, all of them full. Zero at level none, and no proof file in those repositories says proof_level none
 use_source: proof_verdict events with a level field in ~/.claude/cepa-telemetry, repositories named wego-* only, and a search of docs/proof/*.yaml
+measure:
+  use: {source: telemetry, event: proof_verdict, where: {level: [full, none]}}
+  benefit: {source: telemetry, event: proof_verdict, where: {level: none}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the word none or full printed by cepa queue proof-level, and proof_level in docs/proof/<item>.yaml
 pieces:
   - common/bin/cepa-queue

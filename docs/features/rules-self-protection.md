@@ -9,6 +9,10 @@ evidence: None counted. The incident that created it is described in the hook, w
 evidence_source: the opening text of common/hooks/enforcement-guard.py
 use_30d: not measured
 use_source: the hook emits no telemetry event. A refusal would have to be recorded with the agent and the target path, as the shell write lock already does
+measure:
+  use: {not_measured: "the hook records only what it refuses"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: enforcement-guard}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the agent gets a refusal saying the target is part of the rules. The owner's own session is not restricted and can still reinstall plugins and edit settings
 pieces:
   - common/hooks/enforcement-guard.py

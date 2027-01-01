@@ -9,6 +9,10 @@ evidence: None. No record of how often the panel is open or read
 evidence_source: no source. The plugin is enabled in the owner's settings (compass@cepa in ~/.claude/settings.json), which shows it is installed, not that it helps
 use_30d: not measured
 use_source: Nothing is recorded. It would need an event when the panel opens. The git log shows 4 commits touching compass/ since 2026-11-30
+measure:
+  use: {not_measured: "opening the panel records nothing"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a 48-column pane titled Compass at the side of Claude Code, and a sound when an unattended run ends or stops at the usage limit
 pieces:
   - compass/hooks/register.tsx

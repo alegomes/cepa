@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: none. The check is off unless a project has the file .claude/editorial-lint, and no project under ~/coding has it
 use_source: a search for .claude/editorial-lint one and two levels under ~/coding on 2026-12-30. The hook records no event
+measure:
+  use: {not_measured: "the hook records no event"}
+  benefit: {not_measured: "the hook records no event"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a warning to the agent right after it writes a content file, followed by the agent's correction
 pieces:
   - common/hooks/editorial-lint.py

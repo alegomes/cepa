@@ -9,6 +9,10 @@ evidence: None. No record says how often its conclusion was right
 evidence_source: no measurement exists
 use_30d: never typed in a WeGo repository in 30 days (0 prompt events). One report was added to a docs/investigations folder in that time (wego-assinatura-backend, commit of 2026-12-28), and nothing ties it to this command. 34 reports exist on disk in all (22 + 12, two repositories)
 use_source: prompt events with build-hex:investigate in ~/.claude/cepa-telemetry (repositories named wego-* only), and docs/investigations under ~/coding/wego
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "build-hex:investigate"}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a report in docs/investigations/<name>.md and one line of conclusion in the session
 pieces:
   - build-hex/commands/investigate.md

@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: 0 uses. Neither command appears in any recorded month, and no .claude/forks folder exists in the WeGo repositories, in cepa or in the session copies
 use_source: prompt events with cmd common:branch or common:return in ~/.claude/cepa-telemetry (July to December), and a search for .claude/forks/stack.yaml under ~/coding/wego, ~/coding/cepa and ~/cepa-worktrees
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: ["common:branch", "common:return"]}}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a folder .claude/forks with one snapshot and one resolution per side discussion
 pieces:
   - common/commands/branch.md

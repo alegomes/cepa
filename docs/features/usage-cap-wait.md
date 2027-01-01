@@ -9,6 +9,10 @@ evidence: None for the 30 days, since no wait happened. Known instead, in the re
 evidence_source: pausa_de_cota and run_end events in .claude/queues/*/until/*.jsonl under ~/coding/wego, and docs/estrategia-loops-longos.md, section 2
 use_30d: 0 waits in 49 finished WeGo runs and 0 in 36 cepa runs. One switch to the fallback model and one item session cut by the limit, both in WeGo. The usage reading that feeds the forecast was empty in all 541 item records of December (WeGo and cepa together)
 use_source: run_end (esperas_de_cota), limite_de_modelo and item_end (cota_5h, motivo_fim) events in .claude/queues/*/until/*.jsonl under ~/coding, repositories wego-* and cepa
+measure:
+  use: {source: runs, event: [pausa_de_cota, limite_de_uso, limite_de_modelo, queda_de_rede]}
+  benefit: {not_measured: "what a wait saved is not recorded"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a line in the terminal saying the run sleeps until the reset time, and the rows "5h quota waits" and "network drops" in the report at the end
 pieces:
   - common/bin/cepa-run

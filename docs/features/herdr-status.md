@@ -9,6 +9,10 @@ evidence: None measured. What is known is the case that created it on 2026-12-11
 evidence_source: common/hooks/herdr-needs-you.py (opening text) and docs/spec/pergunta-do-cepa-aparece-no-herdr.md
 use_30d: not measured
 use_source: Nothing is recorded. It would need one event each time the hook marks a session as waiting, and one each time a run reports its status
+measure:
+  use: {not_measured: "nothing is recorded"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the Agents panel of the Herdr desktop app, where the session appears under "Needs you" with the first question as its message, and a run shows its current item as the terminal title
 pieces:
   - common/hooks/herdr-needs-you.py

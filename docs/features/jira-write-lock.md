@@ -9,6 +9,10 @@ evidence: 35 cards were created without the two required fields on 2026-09-14 an
 evidence_source: docstring at the top of common/hooks/jira-create-fields-gate.py
 use_30d: not measured
 use_source: neither hook writes a telemetry event. Counting would need one event per refusal, with the agent and the reason
+measure:
+  use: {not_measured: "the hook records only what it refuses"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: [jira-write-lock, jira-create-fields-gate]}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the agent that tried gets a refusal telling it to hand the request to the Jira agent, or naming the field that is missing. The owner sees nothing
 pieces:
   - common/hooks/jira-write-lock.py

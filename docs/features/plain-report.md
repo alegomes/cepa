@@ -9,6 +9,10 @@ evidence: Reports out of format fell from 247 of 501 (49%) in the month when the
 evidence_source: header of common/hooks/report-style-lint.py, report_style events in ~/.claude/cepa-telemetry (wego-* only), docs/strategy-is-cepa-worth-it.md section 2.5
 use_30d: 1,163 reports measured in the WeGo repositories, 296 with at least one fault, 281 sent back for a rewrite. In cepa, 577 measured and 152 with a fault (26%). The most common faults in WeGo were code without a caption (66), passive voice (65) and abstract wording (46)
 use_source: report_style events in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30
+measure:
+  use: {source: telemetry, event: report_style}
+  benefit: {source: telemetry, event: report_style, where: {bloqueou: true}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the shape of every final report (opening, "For you", technical detail, numbered decisions), and the agent rewriting a report before the owner sees it
 pieces:
   - common/skills/plain-report/SKILL.md

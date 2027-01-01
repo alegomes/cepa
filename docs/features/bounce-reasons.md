@@ -9,6 +9,10 @@ evidence: None yet. The rate it is meant to lower is known. 118 of 174 items in 
 evidence_source: docs/spec/unproven-reasons-reach-the-builder.md and docs/strategy-is-cepa-worth-it.md, section 2.3
 use_30d: 15 unproven verdicts in the WeGo repositories carry reasons, the first on 2026-12-28 when the field landed (the other 150 of the 165 in the window have none). Named 24 times in all, a surviving break 15, a test that passes for another reason 5, a line no test reaches 4
 use_source: proof_verdict events with a reasons field in ~/.claude/cepa-telemetry, repositories named wego-* only. Refusals by the comment hook are not recorded
+measure:
+  use: {source: telemetry, event: proof_verdict, where: {reasons: [surviving-perturbation, vacuous-test, uncovered-line, other]}}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: bounce-reason-gate}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: unproven_reasons in docs/proof/<item>.yaml, a Reason line in the card comment, a Breaks section in the builder's report, and a count per reason in cepa metrics
 pieces:
   - common/hooks/bounce-reason-gate.py

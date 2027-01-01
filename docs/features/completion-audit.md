@@ -9,6 +9,10 @@ evidence: None that counts items caught. The audit file is overwritten on each p
 evidence_source: .claude/acceptance/*.yaml under ~/coding/wego/wego-*, files modified since 2026-11-30
 use_30d: the auditor ran in 237 of 691 WeGo sessions that have a token record (237 / 691 = 34%) and left 201 audit files
 use_source: token_usage events (por_agente) in ~/.claude/cepa-telemetry, repositories named wego-* only, and the audit files on disk
+measure:
+  use: {source: telemetry, agent: "common:completion-auditor"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: acceptance-gate}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: COMPLETE or INCOMPLETE in .claude/acceptance/<item>.yaml with the missing surface named per criterion, and the card refused when it tries to move to review
 pieces:
   - common/agents/completion-auditor.md

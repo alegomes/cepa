@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: 0 uses in WeGo or cepa, 2026-11-30 to 2026-12-30. Over all recorded months it was typed 33 times (32 WeGo, 1 cepa), all between 2026-08-19 and 2026-09-17
 use_source: prompt events with cmd common:session in ~/.claude/cepa-telemetry, all months
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: "common:session"}}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: session-routine-guard}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: up to four questions at the start, silence during the routine, one final report and an offer to wrap up
 pieces:
   - common/commands/session.md

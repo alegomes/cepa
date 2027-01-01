@@ -9,6 +9,10 @@ evidence: None
 evidence_source: no measurement exists
 use_30d: one session in a WeGo repository used one of its 9 agents (the consistency reviewer, wego-faturamento-backend), and none of its six commands was typed. docs/next-major-version.md, section 7, reports 27 calls in one repository, a figure this count could not reproduce
 use_source: token_usage events (field por_agente, agents named docs:*) and prompt events in ~/.claude/cepa-telemetry, repositories named wego-* only, 2026-11-30 to 2026-12-30
+measure:
+  use: {source: telemetry, agent: ["docs:consistency-reviewer", "docs:diataxis-inventory", "docs:doc-author", "docs:docs-lead", "docs:flow-tracer", "docs:how-extractor", "docs:rationale-archaeologist", "docs:structure-surgeon", "docs:tutorial-author"]}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a docs/ tree with four shelves (tutorial, how-to, reference, explanation), a working folder docs/_survey/ with the list of open questions, and a stop for the owner's approval between phases
 pieces:
   - docs-topology/agents

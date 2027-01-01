@@ -9,6 +9,10 @@ evidence: None of its own. It is the step every item of an unattended run goes t
 evidence_source: item_end events in .claude/queues/*/until/*.jsonl under ~/coding/wego, 2026-11-30 to 2026-12-30
 use_30d: 315 sessions started with /common:queue-run in five WeGo repositories and 251 in cepa. Nearly all were started by cepa run, one item each. Batches typed by hand are not told apart
 use_source: prompt events with cmd common:queue-run in ~/.claude/cepa-telemetry, repositories wego-* and cepa
+measure:
+  use: {source: telemetry, event: prompt, where: {cmd: ["common:queue-run", "common:drain-plan"]}}
+  benefit: {not_measured: "what an item session delivers is counted under the unattended run"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: items moving from pending to in progress to done in the queue file, one commit per item, the Jira card moving with it where there is one, and a list at the end of every route left for the owner
 pieces:
   - common/commands/queue-run.md

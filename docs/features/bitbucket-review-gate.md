@@ -9,6 +9,10 @@ evidence: None. It has not been used enough to show anything
 evidence_source: no measurement exists
 use_30d: none of its four commands was typed in a WeGo repository in 30 days (0 of 448 typed commands), and no repository under ~/coding/wego has the config file review-gate.yaml. The Bitbucket agent appears in 3 sessions, in 3 repositories
 use_source: prompt events and token_usage events (agent review-gate:bitbucket-expert) in ~/.claude/cepa-telemetry, repositories named wego-* only, 2026-11-30 to 2026-12-30, and a search for review-gate.yaml on disk
+measure:
+  use: {source: telemetry, agent: "review-gate:bitbucket-expert"}
+  benefit: {not_measured: "no event says what the work produced or prevented"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the pull request appearing in Bitbucket with a title and description written from the diff, and a refusal when another agent tries to approve or merge
 pieces:
   - review-gate/commands/configure.md

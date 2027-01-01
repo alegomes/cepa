@@ -9,6 +9,10 @@ evidence: None of its own. The proof gate checks afterwards that a bug item's te
 evidence_source: build-hex/agents/proof-reviewer.md (description) and docs/features/proof-gate.md
 use_30d: 30 of the 186 proof files written in WeGo repositories since 2026-11-30 are for a bug or defect item (30 / 186 = 16%), 20 in wego-faturamento-backend and 10 in wego-assinatura-backend. The flow itself is not counted, because a command called from inside a run leaves no event
 use_source: field issue_type in docs/proof/*.yaml under ~/coding/wego, files changed since 2026-11-30, UI proofs left out. Direct counting would need an event when a flow command starts
+measure:
+  use: {not_measured: "the flow mostly runs from inside a run, which writes no event"}
+  benefit: {not_measured: "the proof verdicts do not say which item was a bug"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a new test in the commit, shown failing first and passing after, and the item or card moving to review
 pieces:
   - build-hex/commands/reproduce-fix-verify.md

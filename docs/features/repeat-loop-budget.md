@@ -9,6 +9,10 @@ evidence: None. It recorded no refusal and no warning in 30 days, in the WeGo re
 evidence_source: loop_block and loop_warn events in ~/.claude/cepa-telemetry, 2026-11-30 to 2026-12-30 (0 found)
 use_30d: zero refusals and zero warnings. No .claude/loop-state.json exists in any repository under ~/coding/wego on 2026-12-30
 use_source: loop_block and loop_warn events in ~/.claude/cepa-telemetry, and a search for the state file on disk
+measure:
+  use: {not_measured: "the hook records only what it refuses"}
+  benefit: {source: telemetry, event: [loop_block, loop_warn]}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: the lead gets a refusal naming the failure that repeats, and is told to diagnose it or to declare the item blocked
 pieces:
   - common/hooks/loop-budget.py

@@ -9,6 +9,10 @@ evidence: None that counts problems caught before they cost a task. What is know
 evidence_source: common/hooks/_pluginver.py (opening text) and common/bin/cepa (preflight comment)
 use_30d: 1 typed /common:doctor in the WeGo repositories, 2026-11-30 to 2026-12-30. The automatic run at each launch is not recorded
 use_source: prompt events with cmd common:doctor in ~/.claude/cepa-telemetry, repositories named wego-* only. Measuring the automatic run would need one event per doctor run with the count of warnings and fixes
+measure:
+  use: {not_measured: "the run at each launch records nothing, and it is the main use"}
+  benefit: {not_measured: "problems found are not recorded"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a list of checks marked ok, warning or failure in the terminal, and one line at session start when the installed version is older than the repository
 pieces:
   - common/bin/cepa-doctor

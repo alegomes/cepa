@@ -9,6 +9,10 @@ evidence: None that counts questions saved. What is known is the stock. 80 waive
 evidence_source: .claude/waivers/*.yaml under ~/coding/wego/wego-*, field motivo, counted on 2026-12-30
 use_30d: 23 waivers written since 2026-11-30 in three WeGo repositories (10 + 10 + 3). Refusals of forged waivers are not recorded
 use_source: file dates of .claude/waivers/*.yaml. The write guard emits no telemetry event
+measure:
+  use: {not_measured: "writing a waiver records no event"}
+  benefit: {source: telemetry, event: hook_refusal, where: {hook: waiver-write-guard}}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: one file per waiver in .claude/waivers/, and a proof file that cites it instead of going back to the owner
 pieces:
   - board-flow/bin/waivers.py

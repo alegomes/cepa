@@ -9,6 +9,10 @@ evidence: None. No repository on this machine has opted in, so the lock has had 
 evidence_source: a search for review-gate.yaml under ~/coding/wego and ~/coding on 2026-12-30 (0 found)
 use_30d: none. The lock is silent without the config file review-gate.yaml, and no WeGo repository has one. It records no event either
 use_source: files on disk. A refusal would have to be recorded with the repository and the branch
+measure:
+  use: {not_measured: "the hook records no event"}
+  benefit: {not_measured: "the hook records no event"}
+measured_in: docs/features/usage/2027-01-01.md
 where_seen: a refused git push or git merge with the command that opens a pull request, and after a push of a work branch, one line suggesting that command
 pieces:
   - review-gate/hooks/no-direct-main.py
