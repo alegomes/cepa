@@ -133,3 +133,4 @@
 {"evento": "verify", "id": "bench-12", "verde": true, "par": "v-next-feature-usage", "commit": "11d25641f57ab1dcd801fdcec90c205ca55e1158", "quando": "2027-01-01T10:31:47"}
 {"evento": "run_end", "motivo": "end-of-queue", "detalhe": "the queue is finished: no runnable item is left, and 2 were deferred (each with its reason in the report)", "itens": 21, "com_progresso": 20, "sem_progresso": 0, "esgotados": 0, "limite_de_uso": 0, "esperas_de_cota": 0, "quedas_de_rede": 0, "cota_apertada": 0, "entregues": 16, "travados": 0, "verify_vermelho": 1, "done_sem_commit": 0, "filas_fora": [], "quando": "2027-01-01T10:31:47"}
 {"evento": "analise", "feita": true, "arquivo": "/Users/alegomes/coding/cepa/.claude/queues/proxima-versao-fase-1/until/2026-12-30-2005.review.md", "erro": null, "quando": "2027-01-01T10:34:50"}
+{"evento": "instalado_no_pouso", "repo": "/Users/alegomes/coding/cepa", "ok": true, "segundos": 13, "motivo": null, "quando": "2027-01-01T20:24:37"}
