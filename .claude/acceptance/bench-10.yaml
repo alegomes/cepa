@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-10
 card: bench-10
 status: complete
-diff: b7d8e7be..3aa265f6
-audited_at: 2027-01-01T05:28:00-03:00
-audited_commit: 3aa265f6671d9bf11fd81f37023bf859988582bf
+diff: b7d8e7be..b0cc0376
+audited_at: 2027-01-01T05:48:39-03:00
+audited_commit: b0cc03767c5648a626bd51d39b31a6f80f02a071
 criteria:
   - id: CS-10a
     text: >
@@ -15,10 +15,10 @@ criteria:
     surface: "tests/eval/bench table --run --blind-read"
     status: complete
     demonstrated_by:
-      test: "tests/test_bench_blind_read.py::test_draw, ::test_default_seed, ::test_form, ::test_diff_bytes"
+      test: "tests/test_bench_blind_read.py::test_draw, ::test_default_seed, ::test_form, ::test_diff_bytes, ::test_git_told_around_the_command, ::test_excluded_path_is_a_name, ::test_odd_records, ::test_folder_with_a_space"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_blind_read.py -> rc=0, 174 ok lines, 0 failure(s); tests/run-all.sh --quick bench_blind_read bench_table -> ok tests/test_bench_blind_read.py (9s), 30 de 30, tudo verde"
+    run: "python3 tests/test_bench_blind_read.py -> rc=0, 190 ok lines, 0 failure(s); tests/run-all.sh --quick bench_blind_read bench_table -> arquivos rodados: 30 de 30, tudo verde (test_bench_blind_read.py 15s, test_bench_table.py 2s)"
     note: >
       The form asks "Would I merge this as is?", in English, while the criterion
       quotes the question in Portuguese. Judged met: it is the same question, asked
@@ -37,7 +37,7 @@ criteria:
       test: "tests/test_bench_blind_read.py::test_draw, ::test_refusals"
       layer: cli
     evidence: verified
-    run: "same runs: rc=0, 0 failure(s); ok tests/test_bench_blind_read.py (9s)"
+    run: "same runs at b0cc0376: rc=0, 0 failure(s); tudo verde"
   - id: CS-10c
     text: >
       `bench table --blind-answers <arquivo>` soma as respostas por braço e as
@@ -49,7 +49,7 @@ criteria:
       test: "tests/test_bench_blind_read.py::test_answers (the plain table, decision included, unchanged and followed by the counts), ::test_bad_answers, ::test_bad_key"
       layer: cli
     evidence: verified
-    run: "same runs: rc=0, 0 failure(s); ok tests/test_bench_blind_read.py (9s)"
+    run: "same runs at b0cc0376: rc=0, 0 failure(s); tudo verde"
   - id: CS-10d
     text: >
       Red test: `tests/test_bench_blind_read.py`: a pasta gerada tem 12 diffs e
@@ -62,10 +62,11 @@ criteria:
       test: "tests/test_bench_blind_read.py::test_draw, ::test_eligibility"
       layer: cli
     evidence: verified
-    run: "same runs: rc=0, 0 failure(s); ok tests/test_bench_blind_read.py (9s)"
+    run: "same runs at b0cc0376: rc=0, 0 failure(s); tudo verde"
 notes:
-  - "Run in the foreground at 3aa265f6. Full suite not run (belongs to the supervisor)."
+  - "Run in the foreground at b0cc0376. Full suite not run (belongs to the supervisor)."
   - "Red before the change was not executed (no checkout of the base allowed). The test file is new and the base parser of table has neither --blind-read nor --blind-answers."
   - "The name filter covers the arms, build-hex and the configurations of the run's key, as decided in the spec. Other process words in a client diff (cepa, proof-reviewer, pair-dev) would pass it."
-  - "No mutants were run. No blind read was drawn over a real run."
+  - "Since the audit at 3aa265f6 only tests/test_bench_blind_read.py changed among code and tests (81 lines added, 0 removed); tests/eval/bench is identical. No criterion lost its demonstration."
+  - "This audit ran no mutants. It did not check that the new cases turn red on the breaks listed in docs/proof/bench-10.yaml; that file still says unproven at 598680b8 and is for the next proof. No blind read was drawn over a real run."
   - "Out of scope and not audited: clean and result file (bench-11), --aggregate (bench-12)."

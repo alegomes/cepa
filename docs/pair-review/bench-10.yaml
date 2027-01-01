@@ -1,7 +1,26 @@
 id: bench-10
 verdict: OK-WITH-NOTES
-reviewed_commit: b7d8e7be..197664e7
+reviewed_commit: b7d8e7be..b0cc0376
 notes: |
+  SEGUNDA PASSADA, 197664e7..b0cc0376 (frase do README e casos novos de teste; tests/eval/bench
+  igual). Nada a consertar.
+  A nota 1 abaixo esta resolvida em 3aa265f6: a frase agora diz o que o codigo recusa.
+  Testes: 81 linhas so acrescentadas, nenhuma assercao retirada ou afrouxada, nenhuma vazia que eu
+  visse. `tests/run-all.sh --quick bench_blind_read` tres vezes seguidas: "tudo verde" nas tres.
+  O `git` de mentira no PATH fica dentro da pasta temporaria do teste e so vale para o processo do
+  comando; nao le nem grava configuracao da maquina. Nao sobrou tests/blind-*, "my out", `pwned`
+  nem `told`. Suite inteira nao rodada.
+
+  A. Sem conserto. O caso "spelled in another case" e pulado, sem aviso, em disco que diferencia
+     maiusculas; la, a break que compara a pasta so pelo nome fica sem teste que a pegue.
+  B. Sem conserto. O caso do `git` de mentira precisa de /bin/sh e de uma pasta temporaria que
+     permita executar; vale no macOS e no Linux comum.
+
+  Breaks: o orquestrador informa a secao no relatorio do autor, com as 15 breaks vistas vermelhas,
+  cada uma num teste nomeado. Nao li o relatorio nem refiz as breaks.
+
+  PRIMEIRA PASSADA, b7d8e7be..197664e7 (as notas 2 a 6 continuam valendo, sem exigir conserto):
+
   O comando faz o que o CS-10 pede. Nao achei caminho pelo qual o pacote, o formulario ou o stdout
   digam de que braco um diff sorteado veio. A saida antiga do `table` nao muda (`judged_paths` so
   extrai o pathspec que `diff_lines` ja montava). Escopo contido.
