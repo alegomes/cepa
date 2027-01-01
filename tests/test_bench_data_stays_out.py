@@ -45,24 +45,6 @@ def status(repo):
     return {entry[3:] for entry in out.split("\0") if entry}
 
 
-def leaked(repo, before, marks):
-    """The paths outside tests/ that are new since `before`, or already there,
-    and carry one of `marks` in their name or content. The marks are random:
-    only this run can have written them, whatever else runs beside it."""
-    found = []
-    for name in sorted(status(repo) | before):
-        if name.startswith("tests/"):
-            continue
-        path = repo / name
-        try:
-            data = path.read_bytes() if path.is_file() else b""
-        except OSError:
-            data = b""  # another test removed it
-        if any(m in name or m.encode() in data for m in marks):
-            found.append(name)
-    return found
-
-
 def transcript(w, session):
     """What the original session left: the transcript `historical` is read from
     and the run log beside the run record."""
@@ -80,8 +62,11 @@ def transcript(w, session):
 
 
 def test_declared_red_test(tmp):
-    """The red test CS-12 declares: every command for real, then neither the
-    Cepa repo nor the aggregate holds anything of the client."""
+    """The red test CS-12 declares: every command for real, then `git status`
+    of the Cepa repo shows nothing outside tests/ and the aggregate holds nothing
+    of the client. The repo is a private toy one with a copy of `bench`, so
+    anything new in it was written by these commands, marked or not."""
+    cepa = Cepa(tmp, plugins=True)
     mark = secrets.token_hex(6)
     client = listing.World(tmp, "stays-out", repo=f"zqxclient-{mark}")
     items = [f"ZQXITEM-{n}-{mark}" for n in (1, 2)]
@@ -101,19 +86,22 @@ def test_declared_red_test(tmp):
     (builder.bin / "claude").write_text(judging.FAKE)
     (builder.bin / "claude").chmod(0o755)
     env = builder.env(CLAUDE_CONFIG_DIR=str(client.config), TZ="America/Sao_Paulo",
-                      CEPA_TELEMETRY_DIR=str(builder.root / "telemetry"))
+                      CEPA_TELEMETRY_DIR=str(builder.root / "telemetry"),
+                      PYTHONDONTWRITEBYTECODE="1")
     scenario = Path(env["FAKE_SCENARIO"])
 
     def bench(*args, extra=None):
-        # From the Cepa checkout: a write by a relative path would land there.
-        p = subprocess.run([sys.executable, str(BENCH), *args, "--run", RUN],
-                           cwd=REPO, env={**env, **(extra or {})},
+        # From the toy checkout: a write by a relative path would land there.
+        p = subprocess.run([sys.executable,
+                            str(cepa.tree / "tests" / "eval" / "bench"), *args,
+                            "--run", RUN],
+                           cwd=cepa.tree, env={**env, **(extra or {})},
                            capture_output=True, text=True, timeout=90)
         check(f"red test: {' '.join(args[:3])}: exit 0", p.returncode == 0,
               p.stdout + p.stderr)
         return p
 
-    before = status(REPO)
+    equal("red test: the toy Cepa repo starts clean", cepa.outside_tests(), [])
     bench("list", "--repo", str(client.repo))
     # Verdicts per arm, on the first and on the second item.
     verdicts = {A: (Y, Y), B: (N, Y), C: (N, N)}
@@ -128,8 +116,10 @@ def test_declared_red_test(tmp):
                 "capture": str(builder.root / "judge.json"),
                 "root": str(builder.root), "rc": 0,
                 "events": [judging.init_event(
-                    [judging.plugin("common"), judging.BUILTIN,
-                     judging.plugin("build-hex")]), judging.HOOK_EVENT,
+                    [judging.plugin("common", cepa.tree / "common"),
+                     judging.BUILTIN,
+                     judging.plugin("build-hex", cepa.tree / "build-hex")]),
+                    judging.HOOK_EVENT,
                     judging.DELEGATION, judging.RESULT_EVENT],
                 "debug": f"Registered {judging.REGISTERED} hooks from 9 plugins\n",
                 "files": {
@@ -140,8 +130,8 @@ def test_declared_red_test(tmp):
     full = bench("table").stdout
     aggregate = bench("table", "--aggregate")
 
-    equal("red test: nothing of the client in the Cepa repo, outside tests/",
-          leaked(REPO, before, [mark]), [])
+    equal("red test: nothing new in the Cepa repo, outside tests/",
+          cepa.outside_tests(), [])
     names = [client.repo.name, str(client.repo), *items, *ids, mark, "ZQX",
              "sess-", "bench/", *(c for sha in commits for c in (sha, sha[:7]))]
     check("red test: the full table does name them, so the absence means something",
@@ -182,26 +172,6 @@ def test_declared_red_test(tmp):
 
 def n_of(item):
     return item.split("-")[1]
-
-
-def test_the_detector(tmp):
-    """The check of the red test sees what it is there to see."""
-    repo = Path(tempfile.mkdtemp(dir=tmp))
-    git(repo, "init", "-q")
-    (repo / "kept.md").write_text("k\n")
-    (repo / "tests").mkdir()
-    (repo / "tests" / "t").write_text("t\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "c")
-    before = status(repo)
-    (repo / "docs").mkdir()
-    (repo / "docs" / "new.md").write_text("has MARK1\n")
-    (repo / "name-MARK1").write_text("x")
-    (repo / "kept.md").write_text("MARK1 appended\n")
-    (repo / "tests" / "new").write_text("MARK1")
-    (repo / "other").write_text("of another test")
-    equal("detector: new, renamed and changed files outside tests/",
-          leaked(repo, before, ["MARK1"]), ["docs/new.md", "kept.md", "name-MARK1"])
 
 
 def aggregate(r, *args):
@@ -333,16 +303,24 @@ def test_gates(tmp):
 
 class Cepa:
     """A toy Cepa repo with a copy of `bench`: a main clone and two linked
-    worktrees, the copy run from the first."""
+    worktrees, the copy run from the first. With `plugins`, it holds copies of the
+    plugin directories `bench` reads, so that a write into one shows."""
 
-    def __init__(self, tmp):
+    def __init__(self, tmp, plugins=False):
         self.root = Path(tempfile.mkdtemp(dir=tmp)).resolve()
         self.main = self.root / "cepa"
         (self.main / "tests" / "eval").mkdir(parents=True)
         shutil.copy(BENCH, self.main / "tests" / "eval" / "bench")
-        (self.main / "common").mkdir()
-        (self.main / "common" / "_vendor").symlink_to(REPO / "common" / "_vendor")
+        if plugins:
+            for name in ("common", "build-hex"):
+                shutil.copytree(REPO / name, self.main / name, symlinks=True,
+                                ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            (self.main / "common").mkdir()
+            (self.main / "common" / "_vendor").symlink_to(REPO / "common" / "_vendor")
         git(self.main, "init", "-q", "-b", "main")
+        # An ignore list of whoever runs the test would hide a write.
+        git(self.main, "config", "core.excludesFile", os.devnull)
         git(self.main, "add", "-A")
         git(self.main, "commit", "-qm", "c")
         self.tree = self.root / "tree"
@@ -370,6 +348,11 @@ class Cepa:
         """Past the check of the home: refused for the missing list only."""
         p = self.bench(home, **kw)
         check(f"{name}: taken", "there is no item list" in p.stderr, p.stderr)
+
+    def outside_tests(self):
+        """What `git status` of each tree shows outside tests/."""
+        return [f"{t.name}: {name}" for t in (self.main, self.tree, self.other)
+                for name in sorted(status(t)) if not name.startswith("tests/")]
 
     def clean(self):
         return [status(t) for t in (self.main, self.tree, self.other)

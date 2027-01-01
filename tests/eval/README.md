@@ -376,22 +376,13 @@ Everything the bench records holds client data. `bench table --run <name>
 - the decision of section 8.4 with its arithmetic, the same lines as the table;
   or, when the rule cannot run, how many items lack each thing.
 
-It prints no item text or id, repo name or path, commit, branch, build id,
-session or discard reason, and no configuration outside those three, whose name
-is free text. Such a configuration does not change the counts either, except that
+On stdout it prints no item text or id, repo name or path, commit, branch,
+build id, session or discard reason, and no configuration outside those three,
+whose name is free text. Such a configuration does not change the counts either, except that
 an item it got discarded is discarded. It refuses what the table refuses, writes
 nothing (no `result.json`) and reads only the records, so it still works after
-`bench clean`.
-
-## Bench: client data stays out of this repo
-
-Every command exits 2, writing nothing, when `CEPA_BENCH_HOME` (or its default),
-or the folder of the run inside it, resolves with symlinks followed inside a tree
-of the Cepa repo: the checkout of the script, the main clone or any other
-worktree (`git worktree list`). `table --blind-read <folder>` refuses such a
-folder the same way. Only those two paths are checked: a symlink planted deeper
-in the run folder is followed, and a build or judge session writes wherever its
-own command and permissions let it.
+`bench clean`. The promise of no item id, path or build id is about stdout: a
+refusal, on stderr, may name a path or a build id.
 
 ### The blind read
 
@@ -413,6 +404,16 @@ again. Without `--seed` the seed is random, and it is always in the key.
 the decision rule, how many of the 4 diffs of each arm would be merged. A
 missing, repeated, unknown, unanswered or unreadable number refuses the whole
 form, with no table.
+
+## Bench: client data stays out of this repo
+
+Every command exits 2, writing nothing, when `CEPA_BENCH_HOME` (or its default),
+or the folder of the run inside it, resolves with symlinks followed inside a tree
+of the Cepa repo: the checkout of the script, the main clone or any other
+worktree (`git worktree list`). `table --blind-read <folder>` refuses such a
+folder the same way. Only those two paths are checked: a symlink planted deeper
+in the run folder is followed, and a build or judge session writes wherever its
+own command and permissions let it.
 
 ## Bench: cleaning up
 
