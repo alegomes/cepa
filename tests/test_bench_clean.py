@@ -273,6 +273,33 @@ def test_written_during_the_table(tmp):
     refused("written during the table", r.bench("clean"), "changed")
 
 
+def test_unreadable_record(tmp):
+    r = Bench(tmp)
+    one = r.ids[0]
+    branch(r.repo, f"bench/{one}")
+    r.table()
+    path = r.dir.resolve() / f"builds/{one}.json"
+    path.chmod(0)
+    p = r.bench("clean")
+    path.chmod(0o644)
+    equal("a record that cannot be opened: refused, named",
+          (p.returncode, p.stdout, p.stderr),
+          (2, "", f"bench: refused: cannot read {path}: [Errno 13] "
+                  f"Permission denied: '{path}'\n"))
+    equal("a record that cannot be opened: the branch stays", branches(r.repo),
+          [f"bench/{one}", "main"])
+
+
+def test_no_run(tmp):
+    p = subprocess.run([sys.executable, str(BENCH), "clean"],
+                       env={**os.environ, "CEPA_BENCH_HOME": tmp},
+                       capture_output=True, text=True, timeout=90)
+    check("no --run: the usage, exit 2",
+          p.returncode == 2 and p.stdout == "" and p.stderr.startswith("usage: ")
+          and "required: --run" in p.stderr,
+          f"{p.returncode} {p.stdout!r} {p.stderr!r}")
+
+
 def test_only_this_run(tmp):
     r = Bench(tmp)
     one, two, three = r.ids
@@ -283,7 +310,7 @@ def test_only_this_run(tmp):
     gone = [f"bench/{one}", f"bench/{two}-2", f"bench/{two}-13",
             f"bench/{killed}"]
     # `-1` before the id is no bounce suffix: that one is at the end.
-    kept = [f"bench/{one}-b", f"bench/{one}0", f"bench/{one}-2x",
+    kept = [f"bench/{one}-", f"bench/{one}-b", f"bench/{one}0", f"bench/{one}-2x",
             f"bench/-1{one}", "bench/zz", f"bench/old/{one}", f"feature/bench/{one}",
             f"{one}", "feature/x"]
     branch(r.repo, *gone, *kept[:-3], *kept[-2:])
@@ -357,7 +384,10 @@ def test_repos(tmp):
     r = Bench(tmp)
     r.table()
     r.relist(lost)
-    cleaned("a gone repo alone", r.bench("clean"), 1)
+    p = r.bench("clean")
+    cleaned("a gone repo alone", p, 1)
+    equal("a gone repo alone: said once, and nothing else", (p.stdout, p.stderr),
+          ("", f"{lost}: not a git repository, nothing removed there\n"))
 
 
 def test_listing_fails(tmp):
