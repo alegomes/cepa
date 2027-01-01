@@ -1,13 +1,10 @@
 schema_version: 2
 card: bench-8
-verdict: unproven
-unproven_reasons:
-  - surviving-perturbation
-  - vacuous-test
+verdict: proven
 proof_level: full
-reviewed_at: 2027-01-01T01:45:00-03:00
+reviewed_at: 2027-01-01T02:00:15-03:00
 base_commit: f29fbae1
-head_commit: 2b53ef5d8b45a8ef7b88ed2fc65acec1562adc79   # last commit with code or tests: f80f9498
+head_commit: a97be67ec7b57f898de9345a109a086b8b9edc0f   # last commit with code or tests: e6dd89b1
 issue_type: Feature
 scope:
   changed_classes:
@@ -22,31 +19,27 @@ levels:
     pit:
       status: n/a
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "cepa mutate bench-8 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 159 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
-        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-8.yaml:1-106 docs/pair-review/bench-8.yaml:1-5 docs/pair-review/bench-8.yaml:7-13 docs/pair-review/bench-8.yaml:15-20 docs/pair-review/bench-8.yaml:22 docs/pair-review/bench-8.yaml:24 docs/pair-review/bench-8.yaml:26-36 docs/pair-review/bench-8.yaml:38-44 docs/pair-review/bench-8.yaml:46-55 docs/spec/bancada-de-medicao.md:158-162"
-        - "GREEN, throwaway worktree at 2b53ef5d: cepa-isolate -- tests/run-all.sh bench_noise bench_judge_blind bench_historical bench_rebuild bench_validity -> 5 of 5 files, 'tudo verde'."
-        - "94 distinct manual breaks of tests/eval/bench, each one exact replacement with one match, run through cepa-isolate in three throwaway trees: 91 RED, 3 survived (1 changes no behaviour, 2 have no test)."
-        - "SURVIVED, no test -- noise_step, `and c[\"build\"]` removed from the pair filter (bench:2056): green in all five files. With the break, a noise item whose build-solo construction is invalid and waiting for its redo prints 'missing the judgment of build None: bench judge None --run r1' and asks for only the second build; `rebuild --all` refuses with 'IT-1 lacks the judgment of build None'. The code at HEAD is right (it asks for the first and the second build)."
-        - "SURVIVED, no test -- noise_step, the order of the two missing lists swapped (`missing +=` of the builds -> `missing[:0] =`): green in test_bench_noise. No case has an item with one unjudged build and no second build, so the order 'judgment first, then build' is not pinned."
-        - "Equivalent -- rebuild_all, the `found = constructions(...)` re-read before the summary removed: the loop reads again before each (item, arm); a discard by a session build in the last step returns before the summary (code != 0), and the last arm is no-cepa, so a historical build is never the last step. Green in test_bench_noise and test_bench_validity."
-        - "RED, noise_step: window stop removed; NOISE_ITEMS 4 and 6; MAX_NOISE_DIFFER 0 and 2; arm filter removed; last two instead of first two; slice removed; discard rule always, never, <1; skipped row dropped; skipped item counted; all or no judgments missing; ordinal from verdicts; done counted when missing; raw verdict comparison; short <= and off; unfinished off; over >=; over decided before unfinished; differ count of the unfinished message."
-        - "RED, refuse_noise and say_noise: each of the three refusals off; lacks over every row; `see` dropped from the over message; skipped line dropped; missing branch falls through; commands dropped; raw and inverted agreement; outcome line dropped."
-        - "RED, rebuild_all: each of the three refused arguments, `--no-redo or None` -> raw, refusal off; judge_versions gate; noise gate; preflight removed, first_pass_head preflight, history flag, preflight asking about built items; transcript refusal off, without `history`, all instead of any, only over what is left; arm_signals; stale `found` in the loop; skip removed; to_build without discard, needing a judgment, any record, any arm; ARMS order; arm-major order; never stop, stop at historical, exit 0 at stop, break instead of return, stop message; lost = 0; summary line."
-        - "RED, rebuild, build_request, first_pass_head, build_item: --all branch off; 'item and --config' and/off; refuse_discarded; not in list; twice in list; program not on PATH; abspath; git dir; base_commit; historical reads a config; first_pass head and ancestor; redo_of lookup."
-        - "RED, judge_versions, table, argparse, BOM: mixed-version refusal off; --noise needing a judgment; empty-run refusal off; --noise falling through and ignored; '0 valid judgment(s)' line; utf-8-sig -> utf-8 (test_bench_judge_blind); item positional required; --config required; help of --all and of --noise."
-        - "Method note: bash-path-lock denied the first attempt to write the driver scripts (a relative heredoc target after mkdir and cd into a subfolder). They were written afterwards inside the throwaway tree with literal absolute paths."
+        - "Second proof. Checked before carrying anything over: git diff 2b53ef5d HEAD -- tests/eval/bench is empty, and the only change under tests/ is 39 lines added to tests/test_bench_noise.py (test_pending_redo_and_order); no line removed."
+        - "cepa mutate bench-8 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 222 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-8.yaml:1-107 docs/pair-review/bench-8.yaml:1-5 docs/pair-review/bench-8.yaml:7-14 docs/pair-review/bench-8.yaml:16 docs/pair-review/bench-8.yaml:18 docs/pair-review/bench-8.yaml:20-26 docs/pair-review/bench-8.yaml:28-33 docs/pair-review/bench-8.yaml:35 docs/pair-review/bench-8.yaml:37 docs/pair-review/bench-8.yaml:39-49 docs/pair-review/bench-8.yaml:51-57 docs/pair-review/bench-8.yaml:59-68 docs/proof/bench-8.yaml:1-52 docs/spec/bancada-de-medicao.md:158-162"
+        - "GREEN, throwaway worktree at a97be67e: cepa-isolate -- tests/run-all.sh bench_noise bench_validity bench_rebuild bench_historical bench_judge_blind -> 5 of 5 files, 'tudo verde'. test_bench_noise.py alone: 20 test functions, 'all passed'."
+        - "The two breaks that had no test, now RED in test_bench_noise.py: `and c[\"build\"]` removed from the pair filter of noise_step ('pending redo: the table asks for both builds' and 'pending redo: refused' fail); `missing += [...]` -> `missing[:0] = [...]` ('one build, not judged: the judgment, then the second build' and 'one build, not judged: refused' fail)."
+        - "Sample re-run through the five files, each RED (test_bench_noise.py among the failing): window stop removed; NOISE_ITEMS 6; MAX_NOISE_DIFFER 0; MAX_NOISE_DIFFER 2; discard rule without the verdict count; ordinal from verdicts; arm filter removed; noise gate removed; transcript refusal off; to_build counting judgments; stop also at historical; built items not skipped; raw --no-redo in the refused arguments."
+        - "CARRIED from the first proof (2b53ef5d), not run again: the other breaks it found RED (91 of 94 in all). The command is byte for byte the same and no test line was removed."
+        - "Equivalent, run again and green in the five files -- rebuild_all, the `found = constructions(...)` re-read before the summary removed: the loop reads again before each (item, arm); a discard by a session build in the last step returns before the summary (code != 0), and the last arm is no-cepa, so a historical build is never the last step."
+        - "Method note: bash-path-lock denied one call that fed an inline Python program to the interpreter to summarise the .mutants.yaml; it was not retried, and the list of not_mutated lines came from the output of cepa mutate."
   l2_coverage:
     status: pass
     technique: perturbation
     uncovered_lines: []
-    run: "no coverage tool; every changed behaviour hunk has at least one break that turns a test red (91 of 94)."
+    run: "no coverage tool; every changed behaviour hunk has at least one break that turns a test red (93 of the 94 of the first proof; the other one changes no behaviour)."
   l4_adversarial_input:
     status: clean
     reason: ""
     findings: []
-    run: "real command, throwaway tree, through cepa-isolate: --all --timeout 0, unknown run, run '../x', --config '', item '', empty list (--all and table --noise), entries without session_id, a noise construction waiting for its redo. No traceback and nothing outside the documented behaviour; a missing session_id is refused with rc 2 as \"KeyError: 'session_id'\"."
+    run: "carried from the first proof at 2b53ef5d, tests/eval/bench unchanged since. Real command, throwaway tree, through cepa-isolate: --all --timeout 0, unknown run, run '../x', --config '', item '', empty list (--all and table --noise), entries without session_id, a noise construction waiting for its redo. No traceback and nothing outside the documented behaviour; a missing session_id is refused with rc 2 as \"KeyError: 'session_id'\"."
   bugfix_regression_red_at_base:
     status: n/a
-routing_reason: "UNPROVEN for two missing test cases, no defect found in the code at HEAD. Missing in tests/test_bench_noise.py: (1) a noise item with an invalid build-solo construction waiting for its redo, asserting that table --noise and the refusal of --all ask for the first and the second build; (2) a noise item with one unjudged build and no second build, asserting both lines in order. Not run: full suite (supervisor), any real claude session."
+routing_reason: "PROVEN. No defect found. The two breaks without a test of the first proof now turn test_bench_noise red, the sample of caught breaks is still red, the other caught breaks are carried over with the command unchanged, and the one remaining survivor changes no behaviour. Not run: full suite (supervisor), any real claude session."
