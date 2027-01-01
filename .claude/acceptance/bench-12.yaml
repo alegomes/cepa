@@ -1,0 +1,54 @@
+schema_version: 1
+key: bench-12
+card: bench-12
+status: complete
+diff: 9179a896..a1fbcf61
+audited_at: 2027-01-01T07:50:31-03:00
+audited_commit: a1fbcf617c925b11e1338c261db1be5954c1d034
+criteria:
+  - id: CS-12a
+    text: >
+      Tudo o que a bancada grava vai para `~/.claude/cepa-bench/` ou para
+      `/tmp/cepa-bench/` (the home can be moved with CEPA_BENCH_HOME, and
+      --blind-read takes a folder); none of it enters the Cepa repo.
+    altitude: cli
+    surface: "tests/eval/bench list|rebuild|judge|table|clean"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_data_stays_out.py::test_declared_red_test, ::test_home_in_a_tree, ::test_git_of_the_caller, ::test_trees_unknown, ::test_blind_read_folder; default home: tests/test_bench_list.py::test_default_home, tests/test_bench_judge.py::test_default_home"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh --quick bench_data bench_list bench_judge -> arquivos rodados: 32 de 32, tudo verde (ok test_bench_data_stays_out.py 19s, test_bench_list.py 13s, test_bench_judge.py 41s)"
+  - id: CS-12b
+    text: >
+      `bench table --aggregate` imprime a versão que pode ir para `docs/`: contagens
+      por braço, a conta e a decisão, sem texto de item, sem id de item, sem nome de
+      repo e sem commit.
+    altitude: cli
+    surface: "tests/eval/bench table --run <name> --aggregate"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_data_stays_out.py::test_declared_red_test (whole stdout compared, empty stderr), ::test_unfinished_and_discarded, ::test_extra_arm, ::test_nothing_counted, ::test_no_cost, ::test_rows, ::test_writes_nothing, ::test_gates"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh --quick bench_data bench_list bench_judge -> arquivos rodados: 32 de 32, tudo verde"
+  - id: CS-12c
+    text: >
+      Red test: `tests/test_bench_data_stays_out.py`: depois de `list`, `rebuild`,
+      `judge` e `table` sobre o repo de brinquedo, `git status` do repo Cepa não
+      mostra arquivo novo fora de `tests/`; e a saída de `--aggregate` não contém o
+      nome do repo de brinquedo, nenhum id de item da lista e nenhum dos commits.
+    altitude: cli
+    surface: "tests/eval/bench list, rebuild, judge, table, table --aggregate"
+    status: complete
+    demonstrated_by:
+      test: "tests/test_bench_data_stays_out.py::test_declared_red_test"
+      layer: cli
+    evidence: verified
+    run: "tests/run-all.sh --quick bench_data bench_list bench_judge -> arquivos rodados: 32 de 32, tudo verde"
+notes:
+  - "Second audit. The first (INCOMPLETE at 6efa0bc7) had two gaps, both closed: the declared test now runs from a private toy Cepa repo (main clone and two worktrees) and accepts no new file outside tests/, marked or not; the default-home tests ran green."
+  - "'The Cepa repo' in CS-12c is read as a toy repo holding copies of bench, common and build-hex, from which the copied bench resolves its own repo. It avoids noise from tests running in parallel."
+  - "Check of the detector: test_declared_red_test run against two throwaway mutants of bench in a mktemp dir (unmarked file in the cwd; unmarked file in common/ of the checkout). Each failed on 'nothing new in the Cepa repo' only. The removed test_the_detector is covered by this run, not by a test in the tree."
+  - "By reading, not a run: besides the two folders, bench involves the --blind-read folder (CS-10), bench/* branches in the client repo (CS-3, CS-5) and the proof reviewer's /tmp/proof-<build id> worktree, removed after the session. None is in the Cepa repo."
+  - "Full suite not run (belongs to the supervisor)."

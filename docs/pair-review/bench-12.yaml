@@ -1,0 +1,78 @@
+id: bench-12
+verdict: OK-WITH-NOTES
+reviewed_commit: 9179a896..a1fbcf61
+notes: |
+  SEGUNDA PASSADA, commit a1fbcf61 (sobre 6efa0bc7). OK-WITH-NOTES: nada a consertar. Os dois itens
+  de CONSERTAR da primeira passada estao respondidos.
+  1. README: a secao "## Bench: client data stays out of this repo" esta agora logo antes de
+     "## Bench: cleaning up" (linha 408), e "### The blind read" voltou para baixo de "## Bench: the
+     table". O texto diz que a promessa sobre id de item, caminho e id de build vale para o stdout.
+  2. Breaks: recebi a lista pelo orquestrador. Conferi por leitura dos testes, por amostra, que os
+     casos nomeados ficariam vermelhos; nao refiz as breaks nem achei item sem caso. O caso de
+     tests/test_bench_table.py chama-se por inteiro "unfinished: no decision, with what is missing".
+     Nenhum .py ou o script mudou neste commit alem do teste.
+
+  Teste vermelho reescrito (tests/test_bench_data_stays_out.py): os comandos rodam a partir de uma
+  copia do `bench` num repo de brinquedo, com cwd nele, e o `git status` das tres arvores nao pode
+  mostrar nada fora de tests/, com ou sem a marca da corrida. Isso e o que o CS-12 declara e mais
+  forte que o `leaked()` anterior; o teste do detector saiu junto com a funcao. O repo de brinquedo
+  comeca conferido como limpo, ignora o core.excludesFile de quem roda e nao tem .gitignore na raiz.
+  Escopo contido: so o README e esse teste.
+
+  `tests/run-all.sh --quick bench_data bench_clean bench_table`: "tudo verde" (31 de 31 arquivos,
+  37 s no mais lento). Suite inteira nao rodada. `git status` depois da rodada mostra so o veredito
+  e o .claude/acceptance/bench-12.yaml, que ja estavam sem commit.
+
+  Sem exigir conserto: .claude/acceptance/bench-12.yaml ainda descreve 6efa0bc7 (status incomplete,
+  CS-12c); quem reaudita e o acceptance, nao esta revisao. As notas "sem exigir conserto" da
+  primeira passada sobre o codigo continuam valendo; a do `leaked()` e a do stdout foram resolvidas.
+
+  PRIMEIRA PASSADA. NEEDS-FIX por duas coisas que nao sao de codigo. No codigo nao achei defeito.
+
+  CONSERTAR
+
+  1. tests/eval/README.md:386: a secao "## Bench: client data stays out of this repo" entrou no
+     meio de "## Bench: the table", e a subsecao "### The blind read" (linha 396) agora pende do
+     titulo errado. Conserto: mover o bloco das linhas 386-395 para logo antes de "## Bench:
+     cleaning up" (linha 417).
+
+  2. Breaks: a mudanca altera comportamento e nao recebi relatorio do autor com a secao `Breaks`
+     (recebi so os pontos que ele pediu para olhar; nao achei relatorio em disco nem na mensagem do
+     commit). Pela regra da revisao, isso e NEEDS-FIX. Se a secao ja existe, basta entrega-la: nao
+     ha o que mudar no codigo por causa deste item.
+
+  AS TRES PERGUNTAS
+  Faz o pedido (CS-12): o `--aggregate` imprime so contagens, conta e decisao, e a recusa cobre o
+  checkout, o clone principal e as outras worktrees, com links seguidos. Escopo contido (a linha
+  `aggregate=False` em tests/test_bench_clean.py e necessaria; a recusa em todos os comandos e no
+  `--blind-read` serve ao CS-12 e esta registrada na spec).
+
+  O QUE TENTEI QUEBRAR
+  - stdout do `--aggregate`: nao achei texto de registro ou da lista que chegue la. Os `what` que
+    entram na contagem do que falta sao frases fixas, as linhas de `compare` usam so os nomes de
+    ARMS, e motivo de descarte e braco de fora nao sao impressos.
+  - stderr: as recusas citam caminho e id de build. Reproduzido em diretorio descartavel: registro
+    de build estragado da exit 2, stdout vazio e "cannot read .../builds/b1.json" no stderr. Pela
+    leitura, versoes misturadas do juiz tambem citam ids de build. Nao citam texto de item. Quem
+    redireciona so o stdout para docs/ nao leva nada disso.
+  - Escrita no repo: home, pasta da corrida e pasta do blind read sao conferidas antes de gravar.
+    Nao achei caminho novo alem do link fundo, ja registrado como decisao.
+  - Uso legitimo bloqueado: nenhum no caso normal.
+
+  SEM EXIGIR CONSERTO
+  - README.md:379 diz que o `--aggregate` nao imprime build id; vale para o stdout, nao para as
+    recusas no stderr. Uma palavra ("stdout") resolve.
+  - tests/eval/bench:386 (`cepa_tree_of`) sem -z: so quebraria com quebra de linha no caminho de uma
+    worktree do Cepa. Nao vale mexer.
+  - O mesmo `cepa_tree_of` usa `plain_env()`, que ignora `safe.directory` do config global: num
+    checkout de outro dono todos os comandos passariam a recusar (lido no codigo, nao reproduzido).
+    Uma entrada `prunable` cujo caminho volte a existir tambem e recusada; `git worktree prune`
+    resolve.
+  - `leaked()` em tests/test_bench_data_stays_out.py so acusa arquivo com a marca da corrida, so
+    olha este checkout e nao ve arquivo ignorado pelo git. Serve ao teste vermelho declarado na
+    spec; a garantia de recusa vem dos outros casos, que conferem as quatro formas de arvore.
+  - A classe `Cepa` monta o repo de brinquedo num tempfile, com o script copiado: nao toca o repo
+    real.
+
+  `tests/run-all.sh --quick bench_data bench_clean bench_table bench_blind`: "tudo verde" (32 de 32
+  arquivos, 34 s). Suite inteira nao rodada.
