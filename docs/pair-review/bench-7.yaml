@@ -1,7 +1,20 @@
 id: bench-7
 verdict: OK-WITH-NOTES
-reviewed_commit: 1d1fb03f..b59fad3b
+reviewed_commit: 1d1fb03f..5c2a9c3b
 notes: |
+  Quarta passada (5c2a9c3b, resposta à segunda prova UNPROVEN): sem defeito.
+  - Desde b59fad3b, em testes só mudou `tests/test_bench_validity.py` (três casos); produção igual.
+  - As comparações de saída são exatas (código, stdout, stderr). O caso do limite de uso confere os
+    quatro motivos de cada construção juntos na linha da tabela.
+  - `test_judgings_in_number_order` é sempre verde no código correto: `judged_tip` ordena por número
+    e a próxima pasta é o maior número mais 1, então a ordem de listagem não entra no resultado.
+  - Ele pega a ordem por nome em qualquer sistema de arquivos (10 antes de 2). Já a falta total de
+    ordenação depende da listagem: no APFS desta máquina o `glob` devolve 11 e 16 antes de 10 e 2
+    depois (conferido em diretório temporário), logo fica vermelho; em outro sistema não é garantido.
+  - `tests/run-all.sh bench_validity`: verde (23s).
+  - Breaks: recebi pelo orquestrador (bench:1965, :1953, :1394, vermelhos e restaurados). Conferi
+    por leitura que cada caso cobre a sua linha. Não refiz.
+
   Terceira passada (b59fad3b, resposta à prova UNPROVEN): sem defeito.
   - Desde 391a8e51, em testes só mudou `tests/test_bench_validity.py`; produção igual.
   - Um caso por sobrevivente não equivalente, mais o de `read_record`. As comparações de saída são

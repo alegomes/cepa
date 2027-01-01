@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-7
 card: bench-7
 status: complete
-diff: 1d1fb03f..b59fad3b
-audited_at: 2026-12-31T23:33:00-03:00
-audited_commit: b59fad3b9e15b0b5c4df76225527161e1c5a9947
+diff: 1d1fb03f..5c2a9c3b
+audited_at: 2027-01-01T00:45:00-03:00
+audited_commit: 5c2a9c3bf1529d39c8cdc3916a8c9d04afab1fc3
 criteria:
   - id: CS-7a
     text: "Uma construção é inválida quando termina sem arquivo de prova."
@@ -15,7 +15,7 @@ criteria:
       test: "tests/test_bench_validity.py::test_no_proof_file"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_validity.py -> exit 0, 124 ok lines, 0 FAIL, all green"
+    run: "tests/run-all.sh bench_validity -> 1 de 1, tudo verde (5c2a9c3b); python3 tests/test_bench_validity.py -> exit 0, 133 ok lines, 0 FAIL, all green"
   - id: CS-7b
     text: "Uma construção é inválida quando termina sem registro de tokens."
     altitude: cli
@@ -25,7 +25,7 @@ criteria:
       test: "tests/test_bench_rebuild.py (NO_USAGE cases); tests/test_bench_historical.py::test_missing_data; tests/test_bench_validity.py::test_usage_limit_of_a_build"
       layer: cli
     evidence: verified
-    run: "tests/run-all.sh bench_rebuild bench_judge bench_historical bench_bounce -> 5 de 5 arquivos, tudo verde"
+    run: "at b59fad3b, not rerun (this test and production unchanged since): tests/run-all.sh bench_rebuild bench_judge bench_historical bench_bounce -> 5 de 5 arquivos, tudo verde"
   - id: CS-7c
     text: "Uma construção é inválida quando termina com plugins diferentes dos declarados."
     altitude: cli
@@ -35,7 +35,7 @@ criteria:
       test: "tests/test_bench_rebuild.py::test_declared_red_test and the 'plugin missing' / 'a plugin loaded twice' cases"
       layer: cli
     evidence: verified
-    run: "tests/run-all.sh bench_rebuild ... -> 5 de 5, tudo verde"
+    run: "at b59fad3b, not rerun (this test and production unchanged since): tests/run-all.sh bench_rebuild ... -> 5 de 5, tudo verde"
     note: >
       The test runs with --no-redo. The redo does not depend on the kind of
       invalidity (it reads record.valid) and is shown for other kinds.
@@ -50,7 +50,7 @@ criteria:
       test: "tests/test_bench_validity.py::test_stopped_by_the_environment, ::test_stopped_by_unreadable, ::test_usage_limit_of_a_judgment, ::test_prompt"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_validity.py -> exit 0, all green"
+    run: "tests/run-all.sh bench_validity -> 1 de 1, tudo verde (5c2a9c3b); python3 tests/test_bench_validity.py -> exit 0, 133 ok lines, 0 FAIL, all green"
     note: >
       The cause is what the judge declares in `stopped_by`. Whether the real
       proof-reviewer writes that key is not verified (fake judge only); the spec
@@ -64,7 +64,7 @@ criteria:
       test: "tests/test_bench_validity.py::test_declared_red_test, ::test_invalid_judgment, ::test_shared_budget, ::test_no_redo, ::test_redo_that_cannot_start, ::test_bounce, ::test_historical"
       layer: cli
     evidence: verified
-    run: "tests/run-all.sh bench_validity -> 1 de 1, tudo verde"
+    run: "tests/run-all.sh bench_validity -> 1 de 1, tudo verde (5c2a9c3b); python3 tests/test_bench_validity.py -> exit 0, 133 ok lines, 0 FAIL, all green"
     note: >
       On usage limit or Docker down the redo waits for the next call (a recorded,
       vetoable decision in the spec).
@@ -77,7 +77,7 @@ criteria:
       test: "tests/test_bench_validity.py::test_declared_red_test, ::test_invalid_judgment"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_validity.py -> exit 0, all green"
+    run: "tests/run-all.sh bench_validity -> 1 de 1, tudo verde (5c2a9c3b); python3 tests/test_bench_validity.py -> exit 0, 133 ok lines, 0 FAIL, all green"
   - id: CS-7f
     text: >
       Na segunda invalidez o item sai da comparação em todos os braços e aparece
@@ -89,7 +89,7 @@ criteria:
       test: "tests/test_bench_validity.py::test_declared_red_test (declared red test), ::test_discarded_build, ::test_invalid_judgment, ::test_no_proof_file"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_validity.py -> exit 0, all green"
+    run: "tests/run-all.sh bench_validity -> 1 de 1, tudo verde (5c2a9c3b); python3 tests/test_bench_validity.py -> exit 0, 133 ok lines, 0 FAIL, all green"
   - id: CS-7g
     text: "Um `needs-human` que é julgamento conta como não provado."
     altitude: cli
@@ -99,13 +99,13 @@ criteria:
       test: "tests/test_bench_validity.py::test_needs_human_that_is_a_judgment"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_validity.py -> exit 0, all green"
+    run: "tests/run-all.sh bench_validity -> 1 de 1, tudo verde (5c2a9c3b); python3 tests/test_bench_validity.py -> exit 0, 133 ok lines, 0 FAIL, all green"
     note: >
       Closes the gap of the first audit: the proof text carries the usage limit,
       dead session and crashed session phrases with stopped_by none; the
       judgment is valid and the table shows 'needs-human (not proven)'.
 notes:
-  - "Refreshed at b59fad3b: since 391a8e51 only tests/test_bench_validity.py changed among tests and no production file changed. The diff adds cases; the one removed line is an import, replaced by the same import plus `dies`. No covering test removed or weakened."
-  - "Run in the foreground: tests/run-all.sh bench_validity, and bench_rebuild bench_judge bench_historical bench_bounce (also picks bench_judge_blind). Full suite not run."
+  - "Refreshed at 5c2a9c3b: since b59fad3b the only change under tests is tests/test_bench_validity.py (57 lines added, 0 removed) and no production file changed. Added: test_judgings_in_number_order, test_redone_build_not_judged, and a table assertion in test_usage_limit_of_a_build. No covering test removed or weakened."
+  - "Run in the foreground at 5c2a9c3b: tests/run-all.sh bench_validity, then the same file directly for the case count. bench_rebuild, bench_judge, bench_historical, bench_bounce and bench_judge_blind were last run at b59fad3b. Full suite not run."
   - "Red by ordering: tests/test_bench_validity.py is a new file in the diff; the base code was not executed."
   - "Changes in the other bench tests (--no-redo, redo_of, stopped_by in fixtures, a fresh world in test_judge_version) remove or weaken no assertion."
