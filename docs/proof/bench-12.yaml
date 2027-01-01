@@ -1,0 +1,57 @@
+schema_version: 2
+card: bench-12
+verdict: unproven
+unproven_reasons:
+  - surviving-perturbation
+  - vacuous-test
+proof_level: full
+reviewed_at: 2027-01-01T08:09:28-03:00
+base_commit: 9179a896
+head_commit: 936039ba   # last commit with code or tests: a1fbcf61
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (cepa_tree_of, bench_home and its callers, the folder check of blind_read, aggregate_lines, the aggregate branch of table, first_passes, decision, argparse of table)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos and hand-written records, with a fake builder and a fake claude at the far boundary
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: survived
+      results:
+        - "cepa mutate bench-12 --queue proxima-versao-fase-1 -> 0 breaks (0 killed, 0 survived, 0 timeout), 126 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-12.yaml:1-54 docs/pair-review/bench-12.yaml:1-13 docs/pair-review/bench-12.yaml:15-20 docs/pair-review/bench-12.yaml:22-24 docs/pair-review/bench-12.yaml:26-28 docs/pair-review/bench-12.yaml:30 docs/pair-review/bench-12.yaml:32 docs/pair-review/bench-12.yaml:34-37 docs/pair-review/bench-12.yaml:39-42 docs/pair-review/bench-12.yaml:44-48 docs/pair-review/bench-12.yaml:50-60 docs/pair-review/bench-12.yaml:62-75 docs/pair-review/bench-12.yaml:77-78 docs/spec/bancada-de-medicao.md:179-183"
+        - "GREEN, throwaway worktree at 936039ba: cepa-isolate -- tests/run-all.sh --quick bench_data bench_table bench_clean bench_blind -> arquivos rodados: 32 de 32, tudo verde."
+        - "Breaks: 69, each in its own git copy of the throwaway tree with /tmp/cepa-bench pointed at a private path; each ran tests/run-all.sh bench_data bench_table bench_clean bench_blind (4 of 4 files; the unbroken copy is green). 58 RED, 11 survived, 0 timeout."
+        - "RED, cepa_tree_of (11): own tree dropped; worktree list never run; always run; environment of the caller; return code ignored; message and stderr of the listing failure; removeprefix removed; only the first tree; path == tree; path.parent == tree."
+        - "RED, bench_home (6): home not resolved; only home checked; only the run folder checked; run folder not resolved; refusal removed; list passing no run name."
+        - "RED, blind read (3): folder not checked; only this checkout checked (the old code); head of the message."
+        - "RED, aggregate_lines (16): discard ignored, not counted, or not skipped; all -> any; counted not incremented; verdict != 'unproven'; any verdict; header; each of the four count lines; 'of' the items of the list; decision without aggregate; decision removed; item ids printed."
+        - "RED, table (8): branch off; no return; exit 1; stderr; joined by space; branch moved above the judgment gate; judge line printed; branch moved after the write of result.json."
+        - "RED, first_passes and decision (13): item dropped or invented in each of the three kinds of lack; Counter over every entry; count replaced by the total or by 1; item-less line dropped or duplicated; item name dropped or always added; aggregate never, always, and default True."
+        - "RED, argparse (1): --aggregate out of the exclusive group."
+        - "SURVIVED, missing test case, h08-table/rebuild/judge/clean-run-not-checked (the cli behaviour of CS-12a): bench_home(args.run) -> bench_home(\"\") in table, rebuild, judge or clean stays green. Those four commands are never tried with <home>/<run> a link into a tree; only `list` is. Catching case, in test_home_in_a_tree after `(outside / 'r1').symlink_to(c.main / 'tests')`: `for args in commands: c.refused(..., outside, c.main / 'tests', *args)`. Written in a throwaway copy: GREEN unbroken, RED under each of the four."
+        - "SURVIVED, missing test case, h06-msg-no-tree and h07-msg-no-advice: Cepa.refused is labelled 'names the tree' but only compares the message up to 'tree of the Cepa repo, '. Catching case: compare the whole stderr. GREEN unbroken, RED under both."
+        - "SURVIVED, missing test case, f04-msg-no-tree and f05-msg-tail: test_blind_read_folder matches only the head of the message. Catching case: also require 'repo (<tree>): client code must not enter this repo'. GREEN unbroken, RED under both."
+        - "SURVIVED, missing test case, cosmetic, p02-help: the help string of --aggregate replaced. Catching case: `table --help` mentions docs/."
+        - "SURVIVED, equivalent to what is promised, d14-sorted: told.items() -> sorted(told.items()) changes only the order of the lines of what is lacking, which neither spec nor README promises; the two orders coincide in the fixtures."
+        - "SURVIVED, equivalent, c08-any-line: `if line.startswith('worktree ')` -> `if line`. The other porcelain lines (HEAD, branch, detached) are relative names that are no directory, so within() is False; it would differ only if the current directory held a directory named like one of those lines."
+        - "No defect found: every survivor is in code that behaves as the item asks."
+  l2_coverage:
+    status: pass
+    technique: perturbation
+    uncovered_lines: []
+    run: "no coverage tool; every changed behaviour hunk is executed by a break that turned a test red. The run name passed by table, rebuild, judge and clean is executed but not asserted: counted in l3, not as uncovered."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "real command on a private toy repo (Python 3.14.0rc1): run folder a symlink loop and run name of 300 chars (table, clean, table --aggregate); run name ../cepa/h and absolute into the tree; relative CEPA_BENCH_HOME with cwd in the tree; home spelled in another case; home a file in the tree -> all exit 2, empty stdout, no traceback, git status of the toy repo empty. A link planted deeper inside the run folder is a decision recorded in the spec (line 182) and was not tried."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "UNPROVEN for missing tests, no defect found. The refusal of a run folder that links into the Cepa repo is asserted only for `list`: table, rebuild, judge and clean can stop passing the run name and the four bench test files stay green. Five message strings are also unasserted. The cases that close them were written in a throwaway copy and turn the breaks red. Not run: full suite (supervisor), any real bench run."
