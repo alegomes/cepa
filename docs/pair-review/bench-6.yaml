@@ -1,7 +1,18 @@
 id: bench-6
 verdict: OK-WITH-NOTES
-reviewed_commit: 20713a67..c7b6a715
+reviewed_commit: 20713a67..79e3f2d7
 notes: |
+  Segunda passada (79e3f2d7, resposta à primeira prova UNPROVEN): sem bloqueio.
+  - Produção: uma linha em `bounce_text` descarta NULs antes de medir e cortar o texto. Correta.
+  - Testes: só acréscimos (casos novos e imports); nenhuma asserção removida ou afrouxada; sem
+    escopo extra.
+  - O auxiliar `hooked` não é vazio: os dois testes exigem efeitos que só o gancho produz
+    (`FileExistsError` com o arquivo da outra árvore preservado; saída 9 com o registro anterior
+    inteiro).
+  - `tests/run-all.sh --quick bench_bounce`: 29 de 29 arquivos, tudo verde.
+  - As dez quebras reaplicadas em cópias são relato do pair-dev; não refiz.
+
+  Primeira passada (20713a67..c7b6a715), ainda válida:
   Sem bloqueio. Faz o que o CS-6 pede; não achei bug na cadeia, no limite de três devoluções,
   nos sinais, na limpeza nem no `judge_once`, e nada de CS-7/8/9 entrou.
 

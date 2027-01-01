@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-6
 card: bench-6
 status: complete
-diff: 20713a67..c7b6a715
-audited_at: 2026-12-31T21:00:00-03:00
-audited_commit: c7b6a7152e3d30e915ed0047641819b8d67b4f7c
+diff: 20713a67..79e3f2d7
+audited_at: 2026-12-31T21:36:00-03:00
+audited_commit: 79e3f2d74231977f44fa429846834562d73c14c4
 criteria:
   - id: CS-6
     text: >
@@ -21,12 +21,13 @@ criteria:
       layer: cli (subprocess of tests/eval/bench over a toy repo, fake builder and fake judge)
     evidence: verified
     run: >
-      At c7b6a715, foreground. `tests/run-all.sh --quick bench_bounce` -> 29 of
-      29 files, "tudo verde". `python3 tests/test_bench_bounce.py` -> exit 0, 139
-      "ok" lines, "all green". Regression: test_bench_judge_blind.py 102 ok,
-      test_bench_judge.py 536 ok, test_bench_rebuild.py 540 ok,
-      test_bench_historical.py 145 ok, test_bench_list.py 108 ok, all exit 0.
-      Full suite not run (belongs to the supervisor).
+      At 79e3f2d7, foreground. `tests/run-all.sh --quick bench_bounce` -> 29 of
+      29 files, "tudo verde", exit 0. `python3 tests/test_bench_bounce.py` ->
+      exit 0, 150 "ok" lines, "all green". Full suite not run (belongs to the
+      supervisor). Earlier audit at c7b6a715 also ran, all exit 0:
+      test_bench_judge_blind.py 102 ok, test_bench_judge.py 536 ok,
+      test_bench_rebuild.py 540 ok, test_bench_historical.py 145 ok,
+      test_bench_list.py 108 ok; not rerun at 79e3f2d7.
     red_by_ordering: >
       At 20713a67 the test file does not exist and tests/eval/bench has no
       `--bounce` (0 occurrences). The old code was not executed.
@@ -35,7 +36,8 @@ criteria:
         status: met
         note: >
           The resumed argv is the configuration's command plus `--resume sess-1`,
-          same directory, at the tip judged; the text is compared whole; each
+          same directory, at the tip judged; the text is compared whole (null
+          bytes dropped from it, since 79e3f2d7); each
           later judging is blind like the first. needs-human counts as not
           proven; first pass proven means no bounce.
       - sentence: "at most three times"
@@ -62,7 +64,18 @@ criteria:
           resumed twice with the text) and test_always_unproven (stops at 3).
     notes:
       - >
-        Not verified with a real session: that `claude -p ... --resume <id>` from
+        Since c7b6a715: 79e3f2d7 adds one production line (bounce_text drops NUL
+        characters before measuring and cutting the text, so the resume command
+        can be launched) and new cases in tests/test_bench_bounce.py; no
+        assertion removed or weakened. The proof's breaks were not reapplied by
+        this audit; docs/proof/bench-6.yaml still reads unproven, at 2c81656f.
+      - >
+        Orchestrator's measurement, not the auditor's (2026-12-31, Claude Code
+        2.1.358, haiku): with the directory deleted and recreated at the same
+        path, `--resume` kept the same session_id, InstructionsLoaded fired
+        again and usage was cumulative.
+      - >
+        Not verified by the auditor with a real session: that `claude -p ... --resume <id>` from
         the recreated directory finds the session and reports the same session_id.
         `claude --help` (2.1.358) lists --fork-session as the option that creates
         a new id, and neither configuration disables session persistence. A
