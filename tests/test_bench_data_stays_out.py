@@ -281,6 +281,7 @@ def test_order_of_what_is_lacking(tmp):
 
 def test_help(tmp):
     p = subprocess.run([sys.executable, str(BENCH), "table", "--help"],
+                       env={**os.environ, "PYTHON_COLORS": "0"},
                        capture_output=True, text=True, timeout=60)
     check("help: --aggregate is what may go to docs/",
           p.returncode == 0 and "--aggregate print only what may go to docs/: counts, "
