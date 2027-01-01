@@ -1,15 +1,22 @@
 id: bench-6
 verdict: OK-WITH-NOTES
-reviewed_commit: 20713a67..79e3f2d7
+reviewed_commit: 20713a67..2f37819f
 notes: |
-  Segunda passada (79e3f2d7, resposta à primeira prova UNPROVEN): sem bloqueio.
-  - Produção: uma linha em `bounce_text` descarta NULs antes de medir e cortar o texto. Correta.
-  - Testes: só acréscimos (casos novos e imports); nenhuma asserção removida ou afrouxada; sem
-    escopo extra.
-  - O auxiliar `hooked` não é vazio: os dois testes exigem efeitos que só o gancho produz
-    (`FileExistsError` com o arquivo da outra árvore preservado; saída 9 com o registro anterior
-    inteiro).
+  Terceira passada (2f37819f, resposta à segunda prova UNPROVEN): sem bloqueio.
+  - Só `tests/test_bench_bounce.py`: dois casos novos (quebras N3 e H7 da prova) e um parâmetro
+    opcional `committed` no auxiliar `proof`. Nenhuma asserção removida ou afrouxada; produção
+    intocada; sem escopo extra.
+  - N3: o gancho aponta a árvore para um diretório privado do teste, sem apagar o `/tmp/cepa-bench`
+    compartilhado, e exige o diretório criado e a devolução "1".
+  - H7: mesma data de autor, datas de commit distintas em dois ramos; os valores esperados
+    (`unproven`, 1, `proven`) batem com a ordem que `proof_history` aplica.
   - `tests/run-all.sh --quick bench_bounce`: 29 de 29 arquivos, tudo verde.
+  - Não recebi o relatório do pair-dev deste commit, então não conferi a seção Breaks dele. O commit
+    não muda comportamento. Não refiz as quebras N3 e H7.
+
+  Segunda passada (79e3f2d7, resposta à primeira prova UNPROVEN), ainda válida: sem bloqueio.
+  - Produção: uma linha em `bounce_text` descarta NULs antes de medir e cortar o texto. Correta.
+  - O auxiliar `hooked` não é vazio: os testes exigem efeitos que só o gancho produz.
   - As dez quebras reaplicadas em cópias são relato do pair-dev; não refiz.
 
   Primeira passada (20713a67..c7b6a715), ainda válida:
