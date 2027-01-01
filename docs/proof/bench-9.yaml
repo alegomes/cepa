@@ -1,11 +1,10 @@
 schema_version: 2
 card: bench-9
-verdict: unproven
-unproven_reasons: [surviving-perturbation, vacuous-test, uncovered-line]
+verdict: proven
 proof_level: full
-reviewed_at: 2027-01-01T03:32:00-03:00
+reviewed_at: 2027-01-01T03:43:00-03:00
 base_commit: 4499b5ba
-head_commit: f9024922334112d13387b7e8c8930b786e3be2ea   # last commit with code or tests: 44904055
+head_commit: addbdaad2fbe08794e0003e0b536d3cc0d57ffb3   # last commit with code or tests: 8d305785
 issue_type: Feature
 scope:
   changed_classes:
@@ -20,26 +19,26 @@ levels:
     pit:
       status: n/a
     perturbation:
-      status: survived
+      status: pass
       results:
-        - "cepa mutate bench-9 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 109 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
-        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-9.yaml:1-80 docs/pair-review/bench-9.yaml:1-5 docs/pair-review/bench-9.yaml:7-16 docs/pair-review/bench-9.yaml:18-22 docs/pair-review/bench-9.yaml:24-25 docs/spec/bancada-de-medicao.md:163-168 docs/spec/bancada-de-medicao.md:174"
-        - "GREEN, throwaway worktrees at f9024922: cepa-isolate -- tests/run-all.sh <terms> -> bench_table, bench_historical, bench_validity, bench_noise, bench_rebuild, bench_judge_blind, each 2 of 2 per call, 'tudo verde'."
-        - "Manual breaks: 191 one-replacement breaks, each compiled first; 156 RED, 35 SURVIVED the six files, 0 timeout. A survivor was declared only after all six files stayed green."
-        - "SURVIVED, equivalent (3). R-noendreset (`start, end, done = stamp, \"\", False` keeps the old `end`): it shows only in a resumed round with no answer, which is never rounds[0], and only rounds[0][1] and rounds[-1][0] are read. M-noflags (the `arg.startswith('-')` skip removed): '-rf' matches only a path with a component named '-rf'. X-pstrict (`p <= ALPHA` -> `p < ALPHA`): p is k/2^n with n the counted items and never equals the float 0.05."
-        - "SURVIVED, missing test, can change a figure or the decision on records and transcripts of the normal flow (14). H-judgeless: `first_passes` reads judgeless_weighted_tokens for arm A (all decision fixtures have it equal to the first pass). W-anyresult: any tool_result counts as failed, `block.get('is_error')` removed (no fixture has a successful result; original 1, broken 0). M-noreset: `segment = []` removed, `cd /w && rm tests/a.py` no longer counted (original 1, broken 0; masked in test_tests_rewritten by the later `rm tests/b.py`). M-nopunct: `rm tests/a.py; echo done` (1 -> 0). L-attempt: refusals read from attempt 1, wrong for a redone judgment. Y-len: header counts len(items), wrong with a discarded item. D-nolower: README.MD counted as code. M-nonorm: `rm ./tests/a.py` (1 -> 0). M-absstar: `rm -r /w/tests` (1 -> 0). M-nows: `rm tests/a+b.test.ts` (1 -> 0). M-noexact: `rm '/w/app/[id]/page.test.tsx'` (1 -> 0). M-rmanywhere: `docker rm tests/a.py` counted (0 -> 1). J-firststart: rounds[0][0] instead of rounds[0][1], drops from the first pass what non-judge agents spend during the first proof. R-textresets: a text line without stop_reason after a delivered report undoes `done`."
-        - "SURVIVED, missing test, needs a boundary stamp, a malformed or hand-edited input, or changes only order or an unprinted field (18). J-le-left, J-le-right (message stamped exactly at a bound). J-gt0 (a lone proof-reviewer without timestamps would invalidate the build). J-noseen (cyclic parentAgentId would loop). R-endlast (assistant event without timestamp or out of order). R-nodonereset (two coordinator messages before any tool call). P-nouuid, P-nofallback (line without message id or uuid). P-anytype (usage on a non-assistant line). F-zero, F-zero2 (a zero first-pass or judgeless total recorded as 0.0 instead of null; table prints unknown either way). G-floatonly (int cost printed unknown). G-anytype (a string cost raises instead of unknown). H-nonecheck (`figure(cost) == 'unknown'` -> `cost is None`: a 0 or a string cost enters the rule). W-nodict (non-dict tool input raises AttributeError). B-noguard (`except Exception` narrowed: an unreadable shape would cost the build record). E-allfiles (`events-*.jsonl` -> `*`). Y-swap (A against no-cepa printed before A against build-solo; CS-9 states the other order)."
-        - "Method notes: breaks applied by a driver kept outside the repo, one exact text replacement at a time in three throwaway worktrees, all through cepa-isolate. The first three runs hit the 10-minute Bash limit and were finished by a second driver; every one of the 191 ids has a result. bash-path-lock refused a heredoc that wrote the driver and a `kill` of my own run; neither was worked around (the driver was written with Write, the run was left to end at its limit)."
+        - "Second proof. Checked before carrying anything over: git diff f9024922 HEAD -- tests/eval/bench is empty; under tests/ only test_bench_table.py and test_bench_historical.py changed. The one changed assertion line in test_diff goes from '+19 -2 lines in 18 file(s)' to '+20 -2 lines in 19 file(s)' because the fixture gained NOTES.MD; no assertion was removed."
+        - "cepa mutate bench-9 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 165 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-9.yaml:1-81 docs/pair-review/bench-9.yaml:1-5 docs/pair-review/bench-9.yaml:7-15 docs/pair-review/bench-9.yaml:17 docs/pair-review/bench-9.yaml:19-28 docs/pair-review/bench-9.yaml:30-34 docs/pair-review/bench-9.yaml:36-37 docs/proof/bench-9.yaml:1-45 docs/spec/bancada-de-medicao.md:163-168 docs/spec/bancada-de-medicao.md:174"
+        - "GREEN, throwaway worktree at addbdaad: cepa-isolate -- tests/run-all.sh bench_table bench_historical bench_judge_blind -> 3 of 3, 'tudo verde'; bench_validity bench_noise bench_rebuild -> 3 of 3, 'tudo verde'."
+        - "The 32 non-equivalent survivors of the first proof, same replacements, covering file only, all RED now. test_bench_table.py: H-judgeless, L-attempt, Y-len, D-nolower, G-floatonly, G-anytype, H-nonecheck, E-allfiles, Y-swap. test_bench_historical.py: W-anyresult, M-noreset, M-nopunct, M-nonorm, M-absstar, M-nows, M-noexact, M-rmanywhere, J-firststart, R-textresets, J-le-left, J-le-right, J-gt0, J-noseen, R-endlast, R-nodonereset, P-nouuid, P-nofallback, P-anytype, F-zero, F-zero2, W-nodict, B-noguard."
+        - "Sample of 10 of the 156 caught before, run again, each RED: K-nokey, S-noparent, R-nofinished, F-firstbounce, W-nofailed, RETIRE-71, ALPHA-007, H-nomade, D-renames, O-swap."
+        - "CARRIED from the first proof (f9024922), not run again: the other 146 caught breaks. The command is byte for byte the same and no assertion was removed."
+        - "Equivalent (3), not run again. R-noendreset (`start, end, done = stamp, \"\", False` keeps the old `end`): it shows only in a resumed round with no answer, which is never rounds[0], and only rounds[0][1] and rounds[-1][0] are read. M-noflags (the `arg.startswith('-')` skip removed): '-rf' matches only a path with a component named '-rf'. X-pstrict (`p <= ALPHA` -> `p < ALPHA`): p is k/2^n with n the counted items and never equals the float 0.05."
   l2_coverage:
-    status: gap
+    status: pass
     technique: perturbation
-    uncovered_lines: ["tests/eval/bench:1591-1592"]
-    run: "no coverage tool; B-noguard survives because no test reaches `except Exception: return None` of rewritten_by. Every changed function has at least one break that turns a test red."
+    uncovered_lines: []
+    run: "no coverage tool; every changed behaviour hunk has a break that turns a test red, the `except Exception` of rewritten_by included (B-noguard, RED now)."
   l4_adversarial_input:
     status: clean
     reason: ""
     findings: []
-    run: "real `table` command on hand-corrupted records, throwaway tree, cepa-isolate: cost as string, negative, zero, bool, null, list, NaN -> 'unknown' and 'no decision'; repo gone, repo a file or a number, commits as numbers or option-like -> 'diff: unknown', no file written; bounces.json cut, not an object, wrong passes, missing bounce.json, plugins of a wrong shape, events path a directory, cost Infinity or 1e308, cost of A 0.001 -> rc 2 'bench: refused: ...' after the counts, no traceback, no measures and no decision. Redone judgment: refusals read from attempt 2. judgeless differing from first pass: the rule uses the first pass."
+    run: "carried from the first proof at f9024922, tests/eval/bench unchanged since. Real `table` command on hand-corrupted records: wrong values print 'unknown' and hold the decision, or rc 2 'bench: refused: ...'; no traceback, no wrong figure."
   bugfix_regression_red_at_base:
     status: n/a
-routing_reason: "UNPROVEN. No defect found in the command. 32 breaks that change behaviour leave the six test files green, 14 of them on inputs of the normal flow; the most serious is that the rule of 70% could read the wrong cost field of arm A with every test green. Not run: full suite (supervisor), any real claude session, any real run end to end."
+routing_reason: "PROVEN. No defect found. The 32 breaks without a test of the first proof now turn a test red, the sample of caught breaks is still red, the other caught breaks are carried over with the command unchanged, and the three remaining survivors change no behaviour. Not run: full suite (supervisor), any real claude session, any real run end to end."
