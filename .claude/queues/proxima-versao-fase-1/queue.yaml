@@ -74,37 +74,30 @@ items:
     Os outros nove cortes não entram aqui: o plano só põe o maestro na fase 1'
   status: done
   blocked_by: []
-  human_pending: 'Enviar ao GitHub a marca com a versão anterior do Maestro: git
-    push origin before-maestro-removal'
+  human_pending: null
   block: A
-  evidence: 'maestro/, docs/maestro.md and cepa queue promote removed (8bfd11ea),
-    review notes (c07feb2c), two installer cases (4b9d7a9f), all on until/2026-12-30-2005.
-    Annotated tag before-maestro-removal on 4d1f8084 holds the 32 files; it is local
-    only (not on origin). Followed the launch pre-read: promote deleted along with
-    the plugin. completion-auditor COMPLETE and pair-reviewer OK-WITH-NOTES at 4b9d7a9f;
-    proof-reviewer UNPROVEN at c07feb2c (two installer breaks unseen), PROVEN at
-    4b9d7a9f. Left out: the other nine cuts; full suite (supervisor). Known limits:
-    real ''claude plugin uninstall --scope project|local'' not exercised, only a
-    fake claude; bin/features-index.py --check fails in a clean worktree because
-    evaluation-suite.md cites the git-ignored tests/eval/results (pre-existing).
-    cepa/maestro-calibrar-porteiro no longer has an object.'
+  evidence: 'Resposta do dono em 2027-01-01: sim, a marca before-maestro-removal
+    está no GitHub. Dada no chat, na mensagem do dono de 2027-01-01 23:40:59 UTC
+    («sim, encerra o Maestro e roda a primeira etapa da bancada»), e gravada pelo
+    agente. Rota humana fechada pelo dono: Enviar ao GitHub a marca com a versão
+    anterior do Maestro: git push origin before-maestro-removal. Pergunta respondida:
+    A marca com a versão anterior do Maestro já foi enviada ao GitHub? Recomendo
+    enviar: sem ela, outra cópia do repositório não recupera o plugin. O que cada
+    opção prometia: se sim, Qualquer cópia do repositório consegue recuperar o Maestro,
+    e nada mais falta neste trabalho; se não, O Maestro continua recuperável só
+    nesta máquina, e o aviso segue aberto até o envio. O dono escolheu o "sim".
+    Evidência anterior: maestro/, docs/maestro.md and cepa queue promote removed
+    (8bfd11ea), review notes (c07feb2c), two installer cases (4b9d7a9f), all on
+    until/2026-12-30-2005. Annotated tag before-maestro-removal on 4d1f8084 holds
+    the 32 files; it is local only (not on origin). Followed the launch pre-read:
+    promote deleted along with the plugin. completion-auditor COMPLETE and pair-reviewer
+    OK-WITH-NOTES at 4b9d7a9f; proof-reviewer UNPROVEN at c07feb2c (two installer
+    breaks unseen), PROVEN at 4b9d7a9f. Left out: the other nine cuts; full suite
+    (supervisor). Known limits: real ''claude plugin uninstall --scope project|local''
+    not exercised, only a fake claude; bin/features-index.py --check fails in a
+    clean worktree because evaluation-suite.md cites the git-ignored tests/eval/results
+    (pre-existing). cepa/maestro-calibrar-porteiro no longer has an object.'
   head_commit: 0908f65c7e3fe877772e812fcbe77f38a9d46c44
-  route_kind: owner-task
-  owner_question: 'A marca com a versão anterior do Maestro já foi enviada ao GitHub?
-    Recomendo enviar: sem ela, outra cópia do repositório não recupera o plugin.'
-  owner_summary:
-    pedido: Apagar o Maestro do repositório, guardando antes uma marca com a versão
-      anterior
-    pronto: O Maestro saiu do código, dos comandos, do instalador e da documentação,
-      e a marca existe nesta máquina
-    impede: A marca que permite recuperar o Maestro só existe nesta máquina, e o
-      envio ao GitHub é proibido durante a rodada desatendida
-    se_sim: Qualquer cópia do repositório consegue recuperar o Maestro, e nada mais
-      falta neste trabalho.
-    se_nao: O Maestro continua recuperável só nesta máquina, e o aviso segue aberto
-      até o envio.
-    item_se_sim: nenhum
-    item_se_nao: nenhum
   decisions:
   - texto: O comando que listava itens da fila para o Maestro saiu junto com o plugin
     commit: 8bfd11ea5f2fb9454e21b4deff25163aee8df46f
@@ -117,6 +110,16 @@ items:
   - texto: A versão do plugin common subiu para 4.0.0, porque um comando deixou
       de existir
     commit: 8bfd11ea5f2fb9454e21b4deff25163aee8df46f
+  owner_answers:
+  - date: '2027-01-01'
+    question: 'A marca com a versão anterior do Maestro já foi enviada ao GitHub?
+      Recomendo enviar: sem ela, outra cópia do repositório não recupera o plugin.'
+    answer: sim, a marca before-maestro-removal está no GitHub
+    if_yes: Qualquer cópia do repositório consegue recuperar o Maestro, e nada mais
+      falta neste trabalho.
+    if_no: O Maestro continua recuperável só nesta máquina, e o aviso segue aberto
+      até o envio.
+    outcome: done
 - id: v-next-land-names
   title: Os nomes novos dos 12 plugins chegam à main
   why: 'depois do maestro, pela ordem da fase 1 (seção 5.3 de docs/next-major-version.md).
