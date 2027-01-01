@@ -1,7 +1,20 @@
 id: bench-7
 verdict: OK-WITH-NOTES
-reviewed_commit: 1d1fb03f..391a8e51
+reviewed_commit: 1d1fb03f..b59fad3b
 notes: |
+  Terceira passada (b59fad3b, resposta à prova UNPROVEN): sem defeito.
+  - Desde 391a8e51, em testes só mudou `tests/test_bench_validity.py`; produção igual.
+  - Um caso por sobrevivente não equivalente, mais o de `read_record`. As comparações de saída são
+    exatas (código, stdout, stderr).
+  - Os casos de SIGTERM esperam o arquivo escrito pela sessão falsa (30s) antes do sinal e conferem
+    que o processo filho morreu; a sessão dorme 10s, então um comando que ignore o sinal fica vermelho.
+  - Não alcançam o `claude` real: o PATH é o falso mais SAFE_PATH (sem diretório com `claude`).
+  - `tests/run-all.sh bench_validity`: verde (23s). Os seis arquivos da bancada juntos, em paralelo,
+    3 rodadas: verdes.
+  - Breaks: recebi a lista pelo orquestrador (cada um vermelho e restaurado). Não refiz.
+  - Notas, sem conserto: o caso `chmod(0)` não falharia como esperado rodando como root; se o
+    `communicate` de `terminate_when` estourar, o processo não é morto (o sono de 10s limita).
+
   Segunda passada (391a8e51, resposta ao NEEDS-FIX de 3bffd374): sem bloqueio.
   - Os dois defeitos da primeira passada sumiram. `environment_stop`, `ENVIRONMENT` e a importação
     de `classify_needs_human` não existem mais. A bancada lê só a chave `stopped_by` (tests/eval/bench,

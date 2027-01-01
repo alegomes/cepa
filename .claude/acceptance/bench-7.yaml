@@ -2,9 +2,9 @@ schema_version: 1
 key: bench-7
 card: bench-7
 status: complete
-diff: 1d1fb03f..391a8e51
-audited_at: 2026-12-31T22:56:00-03:00
-audited_commit: 391a8e51f7b512a33d6d98bf076a26a407ca4cdb
+diff: 1d1fb03f..b59fad3b
+audited_at: 2026-12-31T23:33:00-03:00
+audited_commit: b59fad3b9e15b0b5c4df76225527161e1c5a9947
 criteria:
   - id: CS-7a
     text: "Uma construção é inválida quando termina sem arquivo de prova."
@@ -15,7 +15,7 @@ criteria:
       test: "tests/test_bench_validity.py::test_no_proof_file"
       layer: cli
     evidence: verified
-    run: "python3 tests/test_bench_validity.py -> exit 0, 105 ok lines, 0 FAIL, all green"
+    run: "python3 tests/test_bench_validity.py -> exit 0, 124 ok lines, 0 FAIL, all green"
   - id: CS-7b
     text: "Uma construção é inválida quando termina sem registro de tokens."
     altitude: cli
@@ -105,6 +105,7 @@ criteria:
       dead session and crashed session phrases with stopped_by none; the
       judgment is valid and the table shows 'needs-human (not proven)'.
 notes:
+  - "Refreshed at b59fad3b: since 391a8e51 only tests/test_bench_validity.py changed among tests and no production file changed. The diff adds cases; the one removed line is an import, replaced by the same import plus `dies`. No covering test removed or weakened."
   - "Run in the foreground: tests/run-all.sh bench_validity, and bench_rebuild bench_judge bench_historical bench_bounce (also picks bench_judge_blind). Full suite not run."
   - "Red by ordering: tests/test_bench_validity.py is a new file in the diff; the base code was not executed."
   - "Changes in the other bench tests (--no-redo, redo_of, stopped_by in fixtures, a fresh world in test_judge_version) remove or weaken no assertion."
