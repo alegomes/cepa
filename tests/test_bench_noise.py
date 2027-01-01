@@ -280,6 +280,45 @@ def test_what_is_missing(tmp):
             "second build (`bench table --run r1 --noise` gives the commands)")
 
 
+def test_pending_redo_and_order(tmp):
+    """An invalid build waiting for its redo is none of the two, and the judgment
+    that is missing comes before the build that is missing."""
+    build = "bench rebuild IT-1 --run r1 --config build-solo"
+    end = ("noise step: 4 of 5 items with both verdicts, 0 with different "
+           "verdicts: not finished")
+    rest = [f"item IT-{n}: build-solo proven, proven: agree" for n in range(2, 6)]
+    why = ("the noise step is not finished: IT-1 lacks {} (`bench table --run r1 "
+           "--noise` gives the commands)")
+
+    w = Noise(tmp)
+    for item in w.items[1:]:
+        w.record_hand(item, *AGREE)
+    w.next_builds({"rc": 3})
+    p = w.rebuild("--no-redo", item="IT-1", config=SOLO)
+    assert p.returncode == 1, p.stdout + p.stderr
+    said("pending redo: the table asks for both builds", w.noise(), 0,
+         HEADER.format(8),
+         "item IT-1: not finished",
+         f"  - missing the first build: {build}",
+         f"  - missing the second build: {build}",
+         *rest, end)
+    nothing(w, "pending redo", w.all,
+            why.format("the first build, the second build"))
+
+    w = Noise(tmp)
+    [ident] = w.record_hand("IT-1", None)
+    for item in w.items[1:]:
+        w.record_hand(item, *AGREE)
+    said("one build, not judged: the judgment, then the second build", w.noise(), 0,
+         HEADER.format(8),
+         "item IT-1: not finished",
+         f"  - missing the judgment of build {ident}: bench judge {ident} --run r1",
+         f"  - missing the second build: {build}",
+         *rest, end)
+    nothing(w, "one build, not judged", w.all,
+            why.format(f"the judgment of build {ident}, the second build"))
+
+
 def test_over_and_passed(tmp):
     w = Noise(tmp)
     w.pairs(DIFFER, ("unproven", "proven"), AGREE, ("unproven", "unproven"),
