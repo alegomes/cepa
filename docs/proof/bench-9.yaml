@@ -1,0 +1,45 @@
+schema_version: 2
+card: bench-9
+verdict: unproven
+unproven_reasons: [surviving-perturbation, vacuous-test, uncovered-line]
+proof_level: full
+reviewed_at: 2027-01-01T03:32:00-03:00
+base_commit: 4499b5ba
+head_commit: f9024922334112d13387b7e8c8930b786e3be2ea   # last commit with code or tests: 44904055
+issue_type: Feature
+scope:
+  changed_classes:
+    - class: "tests/eval/bench (session_logs, rounds_of, judges_and_bounces, message_of, spent, first_pass_cost, is_test, removed_by, tests_rewritten, rewritten_by, original_session, build_in tests_rewritten key, arm_state, figure, chain_of, bounced_cost, diff_lines, refusals, measure_lines, measures, first_passes, compare, decision, table, constants JUDGES..MEASURES)"
+      module: tests/eval
+      external_observable: true
+      substituted_by_double: null   # the real command runs as a subprocess over toy git repos and hand-written records; only the model sessions are faked
+  base_commit_resolved: true
+levels:
+  l3_load_bearing:
+    technique: mechanical+perturbation
+    pit:
+      status: n/a
+    perturbation:
+      status: survived
+      results:
+        - "cepa mutate bench-9 --queue proxima-versao-fase-1 -> exit 0, 0 breaks (0 killed, 0 survived, 0 timeout), 109 lines not_mutated (unsupported-language); tests/eval/bench is under tests/, so every break of it is manual."
+        - "not_mutated, records and a spec note that change no behaviour of the command: .claude/acceptance/bench-9.yaml:1-80 docs/pair-review/bench-9.yaml:1-5 docs/pair-review/bench-9.yaml:7-16 docs/pair-review/bench-9.yaml:18-22 docs/pair-review/bench-9.yaml:24-25 docs/spec/bancada-de-medicao.md:163-168 docs/spec/bancada-de-medicao.md:174"
+        - "GREEN, throwaway worktrees at f9024922: cepa-isolate -- tests/run-all.sh <terms> -> bench_table, bench_historical, bench_validity, bench_noise, bench_rebuild, bench_judge_blind, each 2 of 2 per call, 'tudo verde'."
+        - "Manual breaks: 191 one-replacement breaks, each compiled first; 156 RED, 35 SURVIVED the six files, 0 timeout. A survivor was declared only after all six files stayed green."
+        - "SURVIVED, equivalent (3). R-noendreset (`start, end, done = stamp, \"\", False` keeps the old `end`): it shows only in a resumed round with no answer, which is never rounds[0], and only rounds[0][1] and rounds[-1][0] are read. M-noflags (the `arg.startswith('-')` skip removed): '-rf' matches only a path with a component named '-rf'. X-pstrict (`p <= ALPHA` -> `p < ALPHA`): p is k/2^n with n the counted items and never equals the float 0.05."
+        - "SURVIVED, missing test, can change a figure or the decision on records and transcripts of the normal flow (14). H-judgeless: `first_passes` reads judgeless_weighted_tokens for arm A (all decision fixtures have it equal to the first pass). W-anyresult: any tool_result counts as failed, `block.get('is_error')` removed (no fixture has a successful result; original 1, broken 0). M-noreset: `segment = []` removed, `cd /w && rm tests/a.py` no longer counted (original 1, broken 0; masked in test_tests_rewritten by the later `rm tests/b.py`). M-nopunct: `rm tests/a.py; echo done` (1 -> 0). L-attempt: refusals read from attempt 1, wrong for a redone judgment. Y-len: header counts len(items), wrong with a discarded item. D-nolower: README.MD counted as code. M-nonorm: `rm ./tests/a.py` (1 -> 0). M-absstar: `rm -r /w/tests` (1 -> 0). M-nows: `rm tests/a+b.test.ts` (1 -> 0). M-noexact: `rm '/w/app/[id]/page.test.tsx'` (1 -> 0). M-rmanywhere: `docker rm tests/a.py` counted (0 -> 1). J-firststart: rounds[0][0] instead of rounds[0][1], drops from the first pass what non-judge agents spend during the first proof. R-textresets: a text line without stop_reason after a delivered report undoes `done`."
+        - "SURVIVED, missing test, needs a boundary stamp, a malformed or hand-edited input, or changes only order or an unprinted field (18). J-le-left, J-le-right (message stamped exactly at a bound). J-gt0 (a lone proof-reviewer without timestamps would invalidate the build). J-noseen (cyclic parentAgentId would loop). R-endlast (assistant event without timestamp or out of order). R-nodonereset (two coordinator messages before any tool call). P-nouuid, P-nofallback (line without message id or uuid). P-anytype (usage on a non-assistant line). F-zero, F-zero2 (a zero first-pass or judgeless total recorded as 0.0 instead of null; table prints unknown either way). G-floatonly (int cost printed unknown). G-anytype (a string cost raises instead of unknown). H-nonecheck (`figure(cost) == 'unknown'` -> `cost is None`: a 0 or a string cost enters the rule). W-nodict (non-dict tool input raises AttributeError). B-noguard (`except Exception` narrowed: an unreadable shape would cost the build record). E-allfiles (`events-*.jsonl` -> `*`). Y-swap (A against no-cepa printed before A against build-solo; CS-9 states the other order)."
+        - "Method notes: breaks applied by a driver kept outside the repo, one exact text replacement at a time in three throwaway worktrees, all through cepa-isolate. The first three runs hit the 10-minute Bash limit and were finished by a second driver; every one of the 191 ids has a result. bash-path-lock refused a heredoc that wrote the driver and a `kill` of my own run; neither was worked around (the driver was written with Write, the run was left to end at its limit)."
+  l2_coverage:
+    status: gap
+    technique: perturbation
+    uncovered_lines: ["tests/eval/bench:1591-1592"]
+    run: "no coverage tool; B-noguard survives because no test reaches `except Exception: return None` of rewritten_by. Every changed function has at least one break that turns a test red."
+  l4_adversarial_input:
+    status: clean
+    reason: ""
+    findings: []
+    run: "real `table` command on hand-corrupted records, throwaway tree, cepa-isolate: cost as string, negative, zero, bool, null, list, NaN -> 'unknown' and 'no decision'; repo gone, repo a file or a number, commits as numbers or option-like -> 'diff: unknown', no file written; bounces.json cut, not an object, wrong passes, missing bounce.json, plugins of a wrong shape, events path a directory, cost Infinity or 1e308, cost of A 0.001 -> rc 2 'bench: refused: ...' after the counts, no traceback, no measures and no decision. Redone judgment: refusals read from attempt 2. judgeless differing from first pass: the rule uses the first pass."
+  bugfix_regression_red_at_base:
+    status: n/a
+routing_reason: "UNPROVEN. No defect found in the command. 32 breaks that change behaviour leave the six test files green, 14 of them on inputs of the normal flow; the most serious is that the rule of 70% could read the wrong cost field of arm A with every test green. Not run: full suite (supervisor), any real claude session, any real run end to end."
